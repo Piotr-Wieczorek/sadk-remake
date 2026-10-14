@@ -250,9 +250,9 @@ public partial class MapViewer : Node3D
         Toggle(shows, "Depth of field", App.Args.ContainsKey("dof"), v => camera.Attributes = v ? dof : null);
         Toggle(shows, "Original sky", App.Args.ContainsKey("originalsky"), SetOriginalSky);
         showParticles = Toggle(shows, "Particles", !App.Args.ContainsKey("noparticles"), v => { if (particles is not null) particles.Visible = v; });
-        // the original lights its objects and buildings per vertex; per pixel is the remake's option
-        Toggle(shows, "Per-pixel lighting", App.Args.ContainsKey("pixellight"), v => RenderingServer.GlobalShaderParameterSet("sadk_pixel_light", v));
-        RenderingServer.GlobalShaderParameterSet("sadk_pixel_light", App.Args.ContainsKey("pixellight"));
+        // the original lights its objects and buildings per vertex; per pixel is the remake's default
+        Toggle(shows, "Per-pixel lighting", !App.Args.ContainsKey("vertexlight"), v => RenderingServer.GlobalShaderParameterSet("sadk_pixel_light", v));
+        RenderingServer.GlobalShaderParameterSet("sadk_pixel_light", !App.Args.ContainsKey("vertexlight"));
         // the reflection view draws everything, particles included, only at the highest detail level (rendering.md
         // §3.1), which "Reflect objects" stands for
         reflectObjects = Toggle(shows, "Reflect objects", !App.Args.ContainsKey("noreflectobjects"), _ => reflCam.CullMask = ReflectionMask());

@@ -19,9 +19,6 @@ namespace Sadk.Viewer;
 public partial class ModelViewer
 {
     static GameSettings? settings;
-    static SettlerColours? colours;
-    static readonly PaletteGenerator palettes = new();
-    static float[][]? playerColours;
 
     VBoxContainer extras = null!;
     DirectionalLight3D sun = null!;
@@ -40,8 +37,8 @@ public partial class ModelViewer
         try
         {
             settings = GameSettings.Load(install.Data);
-            colours = SettlerColours.Load(settings);
-            playerColours = SettlerColours.PlayerColours(settings);
+            var log = new List<string>();
+            Subjects.Load(settings, log);
         }
         catch (Exception e) { info.Text += $"\nsettings: {e.Message}"; }
     }
@@ -68,53 +65,21 @@ public partial class ModelViewer
         buildingMaterials.Clear(); houseMeshes.Clear();
         settler = null; building = null; settlerMaterial = null;
         LoadSettings();
-        if (settings is null || colours is null || install is null) return (null, false);
+        if (settings is null || Subjects.Colours is null || install is null) return (null, false);
 
-        settler = colours.Characters.FirstOrDefault(c => c.Meshes.Any(m => SamePath(m, rel)));
+        settler = Subjects.Colours.Characters.FirstOrDefault(c => c.Meshes.Any(m => SamePath(m, rel)));
         if (settler is not null)
         {
-            var index = TextureLoader.Load(settings.Resolve(settler.Color), log);
-            settlerMaterial = new ShaderMaterial { Shader = ShaderFiles.Settler };
-            settlerMaterial.SetShaderParameter("index_tex", index);
+            settlerMaterial = Subjects.SettlerMaterial(settler, settings, log, Vector3.One);
             int n = args.TryGetValue("palette", out var p) && int.TryParse(p, out int pn) ? Math.Max(pn, 1) : 1;
-            for (int i = 0; i < n; i++) NewPalette();
+            for (int i = 1; i < n; i++) NewPalette();
             SetTeam(args.TryGetValue("team", out var t) && int.TryParse(t, out int tn) ? tn : 0);
             return ((_, _) => settlerMaterial, false);
         }
 
         building = settings.Buildings.Values.FirstOrDefault(b => SamePath(b.Mesh, rel) || SamePath(Lod0(b.Mesh), rel));
         if (building is null) return (null, false);
-        // the house is the mesh named House, else the first mesh (BuildingDesc::LoadResources S 006d4060)
-        var house = file.Meshes.FirstOrDefault(m => m.Name == "House") ?? file.Meshes.FirstOrDefault();
-        var colorMap = TextureLoader.Load(settings.Resolve(settings.BuildingColorMap), log);
-        return ((m, mat) =>
-        {
-            var diffuse = mat.TextureFile("DiffuseColor");
-            var tex = diffuse is null ? null : KexScene.Texture(diffuse, install, log);
-            if (m.Name == "GROUND")
-            {
-                // the ground decal: blended by the texture's alpha, no depth write (rendering.md §3.9 "Ground decal")
-                var d = new ShaderMaterial { Shader = ShaderFiles.Object(new ShaderFiles.ObjectStyle(0, false, Kind: ShaderFiles.ObjectKind.Decal)) };
-                if (tex is not null) { d.SetShaderParameter("albedo_tex", tex); d.SetShaderParameter("has_tex", true); }
-                return d;
-            }
-            if (m != house) return null;
-            var light = mat.TextureFile("Self-Illumination");
-            var sm = new ShaderMaterial { Shader = ShaderFiles.Building };
-            sm.SetShaderParameter("diffuse_tex", tex);
-            if (light is not null && KexScene.Texture(light, install, log) is { } lt)
-            {
-                sm.SetShaderParameter("light_tex", lt);
-                sm.SetShaderParameter("has_light_map", true);
-            }
-            if (colorMap is not null)
-            {
-                sm.SetShaderParameter("color_map", colorMap);
-                sm.SetShaderParameter("has_color_map", true);
-            }
-            buildingMaterials.Add(sm);
-            return sm;
-        }, true);
+        return (Subjects.BuildingMaterials(file, settings, install, log, buildingMaterials), true);
     }
 
     /// The LOD0 file of a building mesh: the path up to its first '.' + "LOD0" + the rest.
@@ -211,33 +176,24 @@ public partial class ModelViewer
 
     void NewPalette()
     {
-        if (colours is null || settler is null || settlerMaterial is null) return;
-        var argb = palettes.Build(colours, settler.SlotMap);
-        var bytes = new byte[256 * 4];
-        for (int i = 0; i < 256; i++)
-        {
-            uint c = argb[i];
-            bytes[4 * i] = (byte)(c >> 16); bytes[4 * i + 1] = (byte)(c >> 8); bytes[4 * i + 2] = (byte)c; bytes[4 * i + 3] = 255;
-        }
-        settlerMaterial.SetShaderParameter("palette_tex", ImageTexture.CreateFromImage(Image.CreateFromData(16, 16, false, Image.Format.Rgba8, bytes)));
+        if (settler is not null && settlerMaterial is not null) Subjects.NewPalette(settlerMaterial, settler);
     }
 
     void ShowPalette()
     {
-        if (paletteLabel is not null) paletteLabel.Text = "ramp variants of the 16 slots: " + string.Join(" ", palettes.LastVariants);
+        if (paletteLabel is not null) paletteLabel.Text = "ramp variants of the 16 slots: " + string.Join(" ", Subjects.Palettes.LastVariants);
     }
 
     void SetTeam(int i)
     {
-        var c = i <= 0 || playerColours is null ? new[] { 1f, 1f, 1f } : playerColours[Math.Min(i - 1, 7)];
-        settlerMaterial?.SetShaderParameter("player_color", new Vector3(c[0], c[1], c[2]));
+        settlerMaterial?.SetShaderParameter("player_color", i <= 0 ? Vector3.One : Subjects.PlayerColour(Math.Min(i - 1, 7)));
     }
 
     /// COLORMAP_OFFSET = (instanceId mod numVariations) / numVariations (rendering.md §3.9 "Colour variation").
     void SetVariation(int v)
     {
-        int n = Math.Max(settings?.BuildingVariations ?? 1, 1);
-        foreach (var m in buildingMaterials) m.SetShaderParameter("color_map_offset", (float)(v % n) / n);
+        if (settings is null) return;
+        foreach (var m in buildingMaterials) m.SetShaderParameter("color_map_offset", Subjects.ColorMapOffset(settings, v));
     }
 
     /// 0..1: the frame phase (built = 1 - remainingB), stage = min(N, trunc(0.5 + (N + 1) * built)), no building yet;

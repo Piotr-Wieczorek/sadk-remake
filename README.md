@@ -61,7 +61,8 @@ texture, in gamma space as the original computes it; for objects the direct term
 as the original's object shaders do, with the normal through the scaled instance matrix (so a tree scaled 0.6 gets
 60 % of the direct light, as in the original), the vertex colour only for `tree_shader.fx`, and the wheat fields'
 `weed_shader.fx` light (`lightColor - ambient`, tinted by their height scale); *Per-pixel lighting* (Display tab and
-model viewer, off by default) takes N·L per pixel instead, with the same scale and tint rules; with the shadow factor `1 - clamp(elevationFactor *
+model viewer, on by default; `--vertexlight` for the original's per-vertex light) takes N·L per pixel instead, with the
+same scale and tint rules; with the shadow factor `1 - clamp(elevationFactor *
 shadowIntensity)`; colours, shadow and fog come from the map's `.bin` (else `local_enviroment.xml`), blended with the
 map's local environment spheres by where the camera looks. The model viewer uses the same model with the default
 environment.
@@ -160,7 +161,7 @@ redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m
       --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --focus=<landscape element> --hover=<px>,<py> \
       --water=<0|1|2> --dof --noui --noreflectobjects --noparticles --aniso=<0..4> \
       --effect=<particle effect> --fxstep=<seconds per frame> --stats --reflscale=<0.25..1> --reflrate=<1..4> \
-      --reflshadows --pixellight --shot=out.png
+      --reflshadows --vertexlight --shot=out.png
 redot --path src/Sadk.Viewer -- --model=game/buildings/PB_B_BowMaker01.kex --construction=<0..2> --variation=<n> --shot=out.png
 redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_carrier_mesh.KEX --palette=<n> --team=<0..8> --shot=out.png
 ```

@@ -85,7 +85,7 @@ sadk_sky_apex={
 }
 sadk_pixel_light={
 "type": "bool",
-"value": false
+"value": true
 }
 sadk_mirror_min_depth={
 "type": "float",
