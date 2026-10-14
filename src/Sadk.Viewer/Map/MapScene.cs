@@ -174,13 +174,20 @@ public sealed class MapScene
                 meshes[e.Mesh] = mesh;
             }
             if (mesh.Mesh is null) continue;
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = WithBlendMode(mesh.Mesh, e.Mesh, e.BlendMode, DoubleSided(e.Shader)), InstanceCount = list.Count };
-            for (int i = 0; i < list.Count; i++) mm.SetInstanceTransform(i, list[i] * mesh.Import);
-            root.AddChild(new MultiMeshInstance3D
+            var drawn = WithBlendMode(mesh.Mesh, e.Mesh, e.BlendMode, DoubleSided(e.Shader));
+            // Blended elements in one batch per 4 x 4 cell block (the original attaches objects to its terrain blocks),
+            // so Godot can sort them back to front by block; the others in one batch per element.
+            var groups = e.BlendMode == 0 ? new[] { list } : list.GroupBy(BlockOf).Select(gr => gr.ToList()).ToArray();
+            foreach (var group in groups)
             {
-                Name = name, Multimesh = mm,
-                CastShadow = e.BlendMode == 2 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
-            });
+                var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = drawn, InstanceCount = group.Count };
+                for (int i = 0; i < group.Count; i++) mm.SetInstanceTransform(i, group[i] * mesh.Import);
+                root.AddChild(new MultiMeshInstance3D
+                {
+                    Name = name, Multimesh = mm,
+                    CastShadow = e.BlendMode == 2 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
+                });
+            }
         }
         return root;
     }
@@ -192,6 +199,9 @@ public sealed class MapScene
 
     /// The object shaders whose passes set `Cullmode = None` (rendering.md §3.11).
     static bool DoubleSided(string shader) => shader.Equals("weed_shader.fx", StringComparison.OrdinalIgnoreCase);
+
+    (int, int) BlockOf(Transform3D t) =>
+        ((int)MathF.Floor((t.Origin.X - g.OriginX) / (16 * g.StepX)), (int)MathF.Floor((-t.Origin.Z - g.OriginZ) / (16 * g.StepZ)));
 
     public int InstanceCount => instances.Values.Sum(l => l.Count);
 

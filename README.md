@@ -66,6 +66,8 @@ The two prototype maps in `game/map/` have the old layout and are reported as un
 (`tools/s2m_upgrade.py` in sadk-resurrected converts them).
 
 Back faces are culled as in the original; only objects drawn with `weed_shader.fx` show both sides.
+Blended foliage (blend mode 1) writes depth for its opaque pixels first and is batched per 4 x 4 cell block, so plants
+sort correctly; the original blends it without depth writes.
 
 Known limits: only the `DiffuseColor` texture is used. Settler textures are colour-index maps (`*_colorindices_luminance.dds`), which the game colours
 through a palette, so settlers look green and blue here.

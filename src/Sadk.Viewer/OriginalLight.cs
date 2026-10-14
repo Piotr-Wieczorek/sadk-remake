@@ -60,7 +60,10 @@ void light() {
 
     /// Material of a .KEX mesh: texture times the light. `mode` is the landscape element's blend mode
     /// (rendering.md §3.11): 0 alpha test at 0.5 when the texture has alpha, 1 alpha test and blending, 2 additive
-    /// without fog. Back faces are culled as in the original (D3DCULL_CW in the main view, Scene::RenderPasses
+    /// without fog. Mode 1 first writes depth for its opaque pixels (Godot's alpha depth prepass), unlike the original,
+    /// whose blending turns depth writes off (SetAlphaBlend S 004d4710): with instances drawn unsorted that lets
+    /// foliage cards paint over nearer ones in hard rectangles. Translucent parts still blend in drawing order.
+    /// Back faces are culled as in the original (D3DCULL_CW in the main view, Scene::RenderPasses
     /// S 0067eb20 and CGraphicDevice::SetCullMode S 004d3c20); `doubleSided` for the shaders whose passes set
     /// `Cullmode = None` (of the map objects only `weed_shader.fx`).
     public static Shader ObjectShader(int mode, bool alphaTest, bool doubleSided = false)
@@ -74,7 +77,7 @@ void light() {
 
     static string ObjectCode(int mode, bool alphaTest, bool doubleSided) => $$"""
 shader_type spatial;
-render_mode {{(doubleSided ? "cull_disabled" : "cull_back")}}{{mode switch { 1 => ", blend_mix, depth_draw_never", 2 => ", blend_add, depth_draw_never, fog_disabled", _ => "" }}};
+render_mode {{(doubleSided ? "cull_disabled" : "cull_back")}}{{mode switch { 1 => ", blend_mix, depth_prepass_alpha", 2 => ", blend_add, depth_draw_never, fog_disabled", _ => "" }}};
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_tex = false;
 uniform vec3 tint = vec3(1.0);
