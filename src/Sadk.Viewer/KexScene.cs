@@ -54,10 +54,13 @@ public static class KexScene
         }
 
         var textures = SharedTextures;
+        // the import scale stays in the root transform: normals 1 / s long as the original bakes them (normal_scale)
+        float s = modelScale / (model.UnitScale > 0 ? model.UnitScale : 1f);
         foreach (var m in model.Meshes)
         {
             var mesh = BuildMesh(m, install, textures, log, true, materials, rigid);
             if (mesh is null) continue;
+            SetNormalScale(mesh, 1 / (s * s));
             var mi = new MeshInstance3D { Name = Safe(m.Name), Mesh = mesh };
             bool skinned = m.BoneNames.Count > 0 && m.Stream(KexStreamType.BoneIndices) is not null;
             if (skinned && skel is not null && skeleton is not null)
@@ -110,7 +113,16 @@ public static class KexScene
                 all.SurfaceSetMaterial(all.GetSurfaceCount() - 1, one.SurfaceGetMaterial(i));
             }
         }
+        // the vertices carry the bake's scale and the normals are unit: the original's are 1 / s long
+        float s = bake.Basis.Scale.X;
+        if (all is not null && s > 0) SetNormalScale(all, 1 / s);
         return all;
+    }
+
+    static void SetNormalScale(ArrayMesh mesh, float factor)
+    {
+        for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+            (mesh.SurfaceGetMaterial(i) as ShaderMaterial)?.SetShaderParameter("normal_scale", factor);
     }
 
     static ArrayMesh? BuildMesh(KexMesh m, GameInstall install, Dictionary<string, Texture2D?> textures, List<string> log, bool skinned = true,

@@ -13,6 +13,11 @@ global uniform vec3 sadk_ambient;
 global uniform float sadk_shadow;
 global uniform vec3 sadk_light_dir;      // the direction the light travels, in the original's world
 global uniform bool sadk_pixel_light;
+// The original bakes the model scale s into the mesh at load and transforms the normals with the inverse transpose,
+// so a mesh's normals are 1 / s long (animals scaled 0.013: 77, which saturates N . L). KexScene sets this factor so
+// that MODEL_MATRIX * NORMAL * normal_scale has that length: 1 / s^2 where s stays in the node transform, 1 / s where
+// the vertices are baked.
+uniform float normal_scale = 1.0;
 varying vec3 v_direct;
 varying vec3 v_normal;                   // the world normal of the vertex, for the per-pixel option
 varying float v_normal_len;

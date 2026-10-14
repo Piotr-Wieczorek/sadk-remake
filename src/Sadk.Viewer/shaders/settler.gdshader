@@ -14,7 +14,8 @@ global uniform vec3 sadk_light_dir;      // the direction the light travels, in 
 
 uniform sampler2D index_tex : filter_nearest_mipmap, repeat_enable;     // point min, mag and mip (FILTER_MODE_0 Point)
 uniform sampler2D palette_tex : filter_linear, repeat_disable;
-uniform vec3 player_color = vec3(1.0);   // g_PlayerColors[owner]; white for a settler shown without a player
+uniform vec3 player_color = vec3(1.0);
+uniform float normal_scale = 1.0;        // the original's baked normal length (original_light.gdshaderinc)   // g_PlayerColors[owner]; white for a settler shown without a player
 
 varying vec3 n_world;                    // interpolated, not renormalised (as the original)
 varying vec3 w_pos;
@@ -22,7 +23,7 @@ varying vec4 idx;
 varying float slot_row;
 
 void vertex() {
-	n_world = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	n_world = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz * normal_scale;
 	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 

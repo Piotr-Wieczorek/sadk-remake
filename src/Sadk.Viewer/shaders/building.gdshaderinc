@@ -28,6 +28,7 @@ uniform bool has_light_map = false;
 uniform bool has_color_map = false;
 uniform float color_map_offset = 0.0;
 uniform float clip_y = 1e9;
+uniform float normal_scale = 1.0;        // see original_light.gdshaderinc
 
 varying vec3 v_direct;
 varying vec3 v_normal;
@@ -37,7 +38,7 @@ varying vec3 w_pos;
 varying vec3 lm;
 
 void vertex() {
-	vec3 n = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	vec3 n = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz * normal_scale;
 	vec3 l = vec3(sadk_light_dir.x, sadk_light_dir.y, -sadk_light_dir.z);
 	v_direct = clamp(clamp(dot(n, -l), 0.0, 1.0) * sadk_light_color, 0.0, 1.0);
 	v_normal = n;

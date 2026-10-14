@@ -89,7 +89,7 @@ void vertex() {
 	v_normal_len = 0.0;
 	weed_tint = clamp(mix(vec3(0.5, 8.0, 0.2), vec3(1.0), sy), 0.0, 1.0);
 #else
-	vec3 nw = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	vec3 nw = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz * normal_scale;
 #if defined(VCOL_DIRECT)
 	v_factor = COLOR.rgb;
 #else

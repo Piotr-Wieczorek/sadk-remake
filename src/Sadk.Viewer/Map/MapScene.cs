@@ -371,7 +371,10 @@ public sealed class MapScene
     string Describe(string kind, int id) => props.Get(kind, id) is { } r ? $"{kind} {r.Variable}" : $"{kind} {unchecked((uint)id):x8} unknown";
 
     /// Where the first object of a landscape element stands, for pointing the camera at it.
-    public Vector3? FirstInstance(string element) => instances.TryGetValue(element, out var l) && l.Count > 0 ? l[0].Origin : null;
+    /// The position of the first object of a landscape element, or of the first animal of an animals.xml type.
+    public Vector3? FirstInstance(string element) => instances.TryGetValue(element, out var l) && l.Count > 0 ? l[0].Origin
+        : firstAnimal.TryGetValue(element, out var p) ? p : null;
+    readonly Dictionary<string, Vector3> firstAnimal = new(StringComparer.OrdinalIgnoreCase);
 
     /// The object shaders whose passes set `Cullmode = None` (rendering.md §3.11).
     static bool DoubleSided(string shader) => shader.Equals("weed_shader.fx", StringComparison.OrdinalIgnoreCase);
@@ -396,6 +399,7 @@ public sealed class MapScene
             var n = (Node3D)t.Duplicate();
             var cell = a.CurrentCell.X >= 0 ? a.CurrentCell : a.Home;
             n.Position = g.CellCenter(cell);
+            firstAnimal.TryAdd(gfx, n.Position);
             n.Rotate(Vector3.Up, (float)random.NextDouble() * Mathf.Tau);
             root.AddChild(n);
             if (n.GetNodeOrNull<AnimationPlayer>("Model/Player") is { } p && p.HasAnimation("idle"))
