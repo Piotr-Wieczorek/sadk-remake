@@ -66,8 +66,8 @@ public sealed class MapScene
         mat.SetShaderParameter("light_dir", LightDirectionD3D(env));
         mat.SetShaderParameter("light_color", V3(env.LightColor));
         mat.SetShaderParameter("ambient", V3(env.Ambient));
-        mat.SetShaderParameter("mirror", V3(env.Background));
         mat.SetShaderParameter("reflection_factor", preset.ReflectionFactor);
+        mat.SetShaderParameter("reflection_noise", new Vector2(preset.ReflectionNoise[0], preset.ReflectionNoise[1]));
         float r0 = Mathf.DegToRad(settings.Water.Tex0Rot), r1 = Mathf.DegToRad(settings.Water.Tex1Rot);
         mat.SetShaderParameter("tex_rot", new Vector4(MathF.Cos(r0), MathF.Sin(r0), MathF.Cos(r1), MathF.Sin(r1)));
         mat.SetShaderParameter("phase", new Vector4(settings.Water.PhaseSpeed0[0], settings.Water.PhaseSpeed0[1], settings.Water.PhaseSpeed1[0], settings.Water.PhaseSpeed1[1]));
@@ -106,6 +106,25 @@ public sealed class MapScene
 
     // ── Landscape objects (rendering.md §3.11) ──────────────────────────────────────────────────────────────
     readonly Dictionary<string, (ArrayMesh? Mesh, Transform3D Import)> meshes = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<(string, int), ArrayMesh> blended = new();
+
+    /// The element's blend mode on copies of the mesh's materials (rendering.md §3.11 "Blend modes",
+    /// MapObjLayer::RenderEntries S 0068d360): 0 alpha test, 1 alpha test and blending, 2 additive without fog.
+    ArrayMesh WithBlendMode(ArrayMesh mesh, string meshKey, int mode)
+    {
+        if (mode is not (1 or 2)) return mesh;
+        if (blended.TryGetValue((meshKey, mode), out var b)) return b;
+        b = (ArrayMesh)mesh.Duplicate();
+        for (int i = 0; i < b.GetSurfaceCount(); i++)
+        {
+            if (b.SurfaceGetMaterial(i)?.Duplicate() is not StandardMaterial3D mat) continue;
+            mat.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+            if (mode == 2) { mat.BlendMode = BaseMaterial3D.BlendModeEnum.Add; mat.DisableFog = true; }
+            b.SurfaceSetMaterial(i, mat);
+        }
+        blended[(meshKey, mode)] = b;
+        return b;
+    }
     readonly Dictionary<string, List<Transform3D>> instances = new(StringComparer.Ordinal);
     readonly Random random = new(1);
 
@@ -159,14 +178,21 @@ public sealed class MapScene
                 meshes[e.Mesh] = mesh;
             }
             if (mesh.Mesh is null) continue;
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh.Mesh, InstanceCount = list.Count };
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = WithBlendMode(mesh.Mesh, e.Mesh, e.BlendMode), InstanceCount = list.Count };
             for (int i = 0; i < list.Count; i++) mm.SetInstanceTransform(i, list[i] * mesh.Import);
-            root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm });
+            root.AddChild(new MultiMeshInstance3D
+            {
+                Name = name, Multimesh = mm,
+                CastShadow = e.BlendMode == 2 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
+            });
         }
         return root;
     }
 
     string Describe(string kind, int id) => props.Get(kind, id) is { } r ? $"{kind} {r.Variable}" : $"{kind} {unchecked((uint)id):x8} unknown";
+
+    /// Where the first object of a landscape element stands, for pointing the camera at it.
+    public Vector3? FirstInstance(string element) => instances.TryGetValue(element, out var l) && l.Count > 0 ? l[0].Origin : null;
 
     public int InstanceCount => instances.Values.Sum(l => l.Count);
 

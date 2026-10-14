@@ -47,8 +47,13 @@ the map's `.bin` (else `local_enviroment.xml`).
   ranges, spawn points, ship routes, harbors with exits and docks, start and chest positions, ambient sound emitters,
   continents and terrain patterns. *Overlays on top* draws them through hills.
 - Right panel: everything the map stores about the cell under the mouse, and the legend of the shown layers.
-- *Sky in water* runs the water shader's mirror branch with the sky colour in place of a reflection; off is the
-  original's exact branch for hardware without a reflection target.
+- *Reflection (2nd camera)* renders the scene a second time from the camera mirrored about the water plane, as the
+  original's reflection view does, and the water mirrors it (the shader's mirror branch); it costs a second full
+  render, so it can be switched off, which leaves the original's branch for hardware without a reflection target.
+  *Reflect objects* adds trees, stones and animals to the reflection (the original's highest detail level); off,
+  the reflection holds the sky and the terrain.
+- The sky is the original's sky plane, a shallow bowl under the map with the map's skydome texture, which shows mainly
+  in the water's reflection.
 
 The two prototype maps in `game/map/` have the old layout and are reported as unreadable
 (`tools/s2m_upgrade.py` in sadk-resurrected converts them).
@@ -57,15 +62,16 @@ Known limits: both sides of every triangle are drawn (the winding is not settled
 texture is used. Settler textures are colour-index maps (`*_colorindices_luminance.dds`), which the game colours
 through a palette, so settlers look green and blue here.
 
-Map viewer: no fog of war, no ground cover (this build of the original draws none either), no water reflection pass,
-no map border skirt; object placement uses its own random numbers for rotation and scale.
+Map viewer: no fog of war, no ground cover (this build of the original draws none either), no map border skirt;
+object placement uses its own random numbers for rotation and scale; the reflection is half the window's size.
 
 Unattended checks (used during development, with a virtual display on Linux):
 
 ```
 redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_baker_mesh.KEX --anim=60 --time=0.3 --shot=out.png
 redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --layers=routes,harbors \
-      --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --hover=<px>,<py> --shot=out.png
+      --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --focus=<landscape element> --hover=<px>,<py> \
+      --noreflection --reflectobjects --shot=out.png
 ```
 
 ### Building on Linux
