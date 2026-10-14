@@ -132,7 +132,17 @@ public static class KexScene
                 arrays[(int)Mesh.ArrayType.Bones] = bones;
                 arrays[(int)Mesh.ArrayType.Weights] = weights;
             }
-            arrays[(int)Mesh.ArrayType.Index] = m.Indices.Skip(start).Take(count).Select(i => (int)i).ToArray();
+            // Front faces are counter-clockwise on screen in the original (D3DCULL_CW) and the import keeps the
+            // file's order (two swaps, animation-models.md §3.1 step 5 and §3.2 step 3); Godot's front faces are
+            // clockwise, so every triangle is reversed.
+            var idx = new int[count];
+            for (int k = 0; k < count; k += 3)
+            {
+                idx[k] = (int)m.Indices[start + k];
+                idx[k + 1] = (int)m.Indices[start + k + 2];
+                idx[k + 2] = (int)m.Indices[start + k + 1];
+            }
+            arrays[(int)Mesh.ArrayType.Index] = idx;
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, Material(mat, install, textures, log));
         }
@@ -140,7 +150,6 @@ public static class KexScene
     }
 
     /// The diffuse texture under the original's light (OriginalLight), alpha-tested when it has alpha.
-    /// Winding is not settled yet (animation-models.md §3.1 step 6, §3.2 step 3): both sides are drawn.
     /// The meta "alpha" tells MapScene which shader a blend-mode copy needs.
     static ShaderMaterial Material(KexMaterial mat, GameInstall install, Dictionary<string, Texture2D?> textures, List<string> log)
     {

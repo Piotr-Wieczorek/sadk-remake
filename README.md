@@ -65,8 +65,9 @@ environment.
 The two prototype maps in `game/map/` have the old layout and are reported as unreadable
 (`tools/s2m_upgrade.py` in sadk-resurrected converts them).
 
-Known limits: both sides of every triangle are drawn (the winding is not settled yet); only the `DiffuseColor`
-texture is used. Settler textures are colour-index maps (`*_colorindices_luminance.dds`), which the game colours
+Back faces are culled as in the original; only objects drawn with `weed_shader.fx` show both sides.
+
+Known limits: only the `DiffuseColor` texture is used. Settler textures are colour-index maps (`*_colorindices_luminance.dds`), which the game colours
 through a palette, so settlers look green and blue here.
 
 Map viewer: no fog of war, no ground cover (this build of the original draws none either), no map border skirt;

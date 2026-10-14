@@ -60,19 +60,21 @@ void light() {
 
     /// Material of a .KEX mesh: texture times the light. `mode` is the landscape element's blend mode
     /// (rendering.md §3.11): 0 alpha test at 0.5 when the texture has alpha, 1 alpha test and blending, 2 additive
-    /// without fog.
-    public static Shader ObjectShader(int mode, bool alphaTest)
+    /// without fog. Back faces are culled as in the original (D3DCULL_CW in the main view, Scene::RenderPasses
+    /// S 0067eb20 and CGraphicDevice::SetCullMode S 004d3c20); `doubleSided` for the shaders whose passes set
+    /// `Cullmode = None` (of the map objects only `weed_shader.fx`).
+    public static Shader ObjectShader(int mode, bool alphaTest, bool doubleSided = false)
     {
-        if (!Shaders.TryGetValue((mode, alphaTest), out var s))
-            Shaders[(mode, alphaTest)] = s = new Shader { Code = ObjectCode(mode, alphaTest) };
+        if (!Shaders.TryGetValue((mode, alphaTest, doubleSided), out var s))
+            Shaders[(mode, alphaTest, doubleSided)] = s = new Shader { Code = ObjectCode(mode, alphaTest, doubleSided) };
         return s;
     }
 
-    static readonly Dictionary<(int, bool), Shader> Shaders = new();
+    static readonly Dictionary<(int, bool, bool), Shader> Shaders = new();
 
-    static string ObjectCode(int mode, bool alphaTest) => $$"""
+    static string ObjectCode(int mode, bool alphaTest, bool doubleSided) => $$"""
 shader_type spatial;
-render_mode cull_disabled{{mode switch { 1 => ", blend_mix, depth_draw_never", 2 => ", blend_add, depth_draw_never, fog_disabled", _ => "" }}};
+render_mode {{(doubleSided ? "cull_disabled" : "cull_back")}}{{mode switch { 1 => ", blend_mix, depth_draw_never", 2 => ", blend_add, depth_draw_never, fog_disabled", _ => "" }}};
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_tex = false;
 uniform vec3 tint = vec3(1.0);
@@ -84,8 +86,8 @@ void fragment() {
 	{{(mode is 1 or 2 ? "ALPHA = t.a;" : "")}}
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	// Godot turns the normal of a back face toward the viewer; the original lights both sides of its double-sided
-	// meshes with the mesh's own normal.
+	// Godot turns the normal of a back face toward the viewer; the original lights the back of a double-sided
+	// mesh with the mesh's own normal.
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 }
 """;

@@ -107,18 +107,18 @@ public sealed class MapScene
 
     /// The element's blend mode on copies of the mesh's materials (rendering.md §3.11 "Blend modes",
     /// MapObjLayer::RenderEntries S 0068d360): 0 alpha test, 1 alpha test and blending, 2 additive without fog.
-    ArrayMesh WithBlendMode(ArrayMesh mesh, string meshKey, int mode)
+    ArrayMesh WithBlendMode(ArrayMesh mesh, string meshKey, int mode, bool doubleSided)
     {
-        if (mode is not (1 or 2)) return mesh;
-        if (blended.TryGetValue((meshKey, mode), out var b)) return b;
+        if (mode is not (1 or 2) && !doubleSided) return mesh;
+        if (blended.TryGetValue((meshKey + (doubleSided ? "|2" : ""), mode), out var b)) return b;
         b = (ArrayMesh)mesh.Duplicate();
         for (int i = 0; i < b.GetSurfaceCount(); i++)
         {
             if (b.SurfaceGetMaterial(i)?.Duplicate() is not ShaderMaterial mat) continue;
-            mat.Shader = OriginalLight.ObjectShader(mode, mat.HasMeta("alpha") && (bool)mat.GetMeta("alpha"));
+            mat.Shader = OriginalLight.ObjectShader(mode, mat.HasMeta("alpha") && (bool)mat.GetMeta("alpha"), doubleSided);
             b.SurfaceSetMaterial(i, mat);
         }
-        blended[(meshKey, mode)] = b;
+        blended[(meshKey + (doubleSided ? "|2" : ""), mode)] = b;
         return b;
     }
     readonly Dictionary<string, List<Transform3D>> instances = new(StringComparer.Ordinal);
@@ -174,7 +174,7 @@ public sealed class MapScene
                 meshes[e.Mesh] = mesh;
             }
             if (mesh.Mesh is null) continue;
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = WithBlendMode(mesh.Mesh, e.Mesh, e.BlendMode), InstanceCount = list.Count };
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = WithBlendMode(mesh.Mesh, e.Mesh, e.BlendMode, DoubleSided(e.Shader)), InstanceCount = list.Count };
             for (int i = 0; i < list.Count; i++) mm.SetInstanceTransform(i, list[i] * mesh.Import);
             root.AddChild(new MultiMeshInstance3D
             {
@@ -189,6 +189,9 @@ public sealed class MapScene
 
     /// Where the first object of a landscape element stands, for pointing the camera at it.
     public Vector3? FirstInstance(string element) => instances.TryGetValue(element, out var l) && l.Count > 0 ? l[0].Origin : null;
+
+    /// The object shaders whose passes set `Cullmode = None` (rendering.md §3.11).
+    static bool DoubleSided(string shader) => shader.Equals("weed_shader.fx", StringComparison.OrdinalIgnoreCase);
 
     public int InstanceCount => instances.Values.Sum(l => l.Count);
 
