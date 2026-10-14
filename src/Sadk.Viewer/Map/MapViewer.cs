@@ -634,8 +634,11 @@ public partial class MapViewer : Node3D
     }
 
     /// The reflection camera: the main camera mirrored about the water plane (S 006d7cc0 reflects the view by
-    /// diag(1, -1, 1)); kept upright here, which renders the same picture flipped, and the water looks it up by
-    /// projecting each water point through this camera, so the flip does not matter.
+    /// diag(1, -1, 1), so its picture has the main view's axes). Godot's camera cannot hold a mirror matrix; with the
+    /// mirrored eye, view direction and up vector its frustum is the mirrored frustum and the picture comes out
+    /// flipped left to right only. The water and the ice look it up by projecting each point through this camera; the
+    /// ice also shifts its lookup along the picture's vertical axis (terrain_shader.fx type 6), which therefore has to
+    /// point the way the original's does.
     void UpdateReflection()
     {
         if (geo is null || waterReflection.Selected != 2) return;
@@ -660,8 +663,12 @@ public partial class MapViewer : Node3D
         var t = camera.GlobalTransform;
         var pos = new Vector3(t.Origin.X, 2 * h - t.Origin.Y, t.Origin.Z);
         var fwd = -t.Basis.Z; fwd.Y = -fwd.Y;
+        // the main camera's up, mirrored: never parallel to the mirrored view direction, and it keeps the frustum's
+        // roll (a fixed up vector rolls the frustum against the main view's when looking straight down, and the
+        // reflection loses what falls outside it)
+        var up = t.Basis.Y; up.Y = -up.Y;
         reflCam.Fov = camera.Fov; reflCam.Near = camera.Near; reflCam.Far = MathF.Min(camera.Far, reflRange);
-        reflCam.LookAtFromPosition(pos, pos + fwd, MathF.Abs(fwd.Y) > 0.999f ? Vector3.Forward : Vector3.Up);
+        reflCam.LookAtFromPosition(pos, pos + fwd, up);
         var vp = reflCam.GetCameraProjection() * new Projection(reflCam.GlobalTransform.AffineInverse());
         (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("mirror_vp", vp);
         RenderingServer.GlobalShaderParameterSet("sadk_mirror_vp", vp);
