@@ -74,7 +74,9 @@ void fragment() {
     /// S 006af260): a dome y = -(x^2 + z^2) / 5010 over [-span/2, span/2]^2 whose apex sits 15 units above the
     /// main camera's eye, drawn before everything else. As a sky shader it is found per pixel by intersecting the view
     /// ray with that surface, which gives the same picture for any camera, the mirrored one of the reflection
-    /// included; outside the dome the background colour.
+    /// included. The original's mesh ends at a 633-unit square, so far from the camera the water's reflection shows
+    /// the background colour behind a hard edge (a presentation quirk); by default the surface continues past it,
+    /// `original_edge` restores the cut.
     public static readonly Shader Sky = new()
     {
         Code = """
@@ -86,6 +88,7 @@ uniform vec2 rot = vec2(1.0, 0.0);   // cos, sin of the skydome's rotation
 uniform vec3 apex;                   // the main camera's eye + (0, 15, 0)
 uniform float span = 632.8;
 uniform float outer = 5010.0;
+uniform bool original_edge = false;  // the original's mesh ends at the square; off: the dome's surface continues
 
 void sky() {
 	vec3 o = POSITION - apex, d = EYEDIR;           // dome space: y = -(x^2 + z^2) / outer
@@ -105,7 +108,7 @@ void sky() {
 	if (has_tex && t > 0.0) {
 		vec3 p = o + t * d;
 		vec2 g = vec2(p.x, -p.z) / span + 0.5;             // col / n and row / n; z of the original's world
-		if (all(greaterThanEqual(g, vec2(0.0))) && all(lessThanEqual(g, vec2(1.0)))) {
+		if (!original_edge || (all(greaterThanEqual(g, vec2(0.0))) && all(lessThanEqual(g, vec2(1.0))))) {
 			vec2 uv = vec2(7.0 * g.x, 7.0 * (1.0 - g.y));
 			uv = vec2(uv.x * rot.x - uv.y * rot.y, uv.x * rot.y + uv.y * rot.x) + vec2(TIME * 0.015, TIME * 0.005);
 			vec4 tx = texture(sky_tex, uv);
