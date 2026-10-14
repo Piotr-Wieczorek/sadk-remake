@@ -295,8 +295,13 @@ public sealed class TerrainBuilder
             mat.SetShaderParameter("spec", new Vector2(def.SpecularIntensity, def.SpecularPower));
             return mat;
         }
+        if (def.Type == 2)
+        {
+            envCube ??= TextureLoader.LoadCubemap(settings.Resolve("[data]\\enviroment\\cube_0.dds"), Log);
+        }
         var solid = Make(ShaderFiles.TerrainSolid);
         var blend = Make(ShaderFiles.TerrainBlend);
+        if (def.Type == 2 && envCube is not null) { solid.SetShaderParameter("env_cube", envCube); blend.SetShaderParameter("env_cube", envCube); }
         var mask = def.Transition >= 0 && def.Transition < settings.Transitions.Count ? Texture(settings.Transitions[def.Transition]) : null;
         blend.SetShaderParameter("mask_tex", mask);
         blend.RenderPriority = Math.Clamp(r.Order - 64, -128, 127);  // blend layers in record order (§3.3 draw order)
@@ -304,6 +309,9 @@ public sealed class TerrainBuilder
         cache[p] = mm;
         return mm;
     }
+
+    /// The environment cube map of the swamp patterns (`<Enviroment><Cubemap>` in graphics.xml).
+    static Cubemap? envCube;
 
     readonly Dictionary<string, Texture2D?> texCache = new(StringComparer.OrdinalIgnoreCase);
     public Texture2D? Texture(string? dataPath)

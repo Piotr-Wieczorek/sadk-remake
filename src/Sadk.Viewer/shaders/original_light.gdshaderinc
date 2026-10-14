@@ -13,6 +13,10 @@ global uniform float sadk_shadow;
 
 void light() {
 	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+#ifdef NO_SHADOW_RECEIVE
+	float sh = 1.0;                  // shadowReceive="false" in map_objects.xml
+#else
 	float sh = mix(sadk_shadow, 1.0, ATTENUATION);
+#endif
 	DIFFUSE_LIGHT = pow(max(sadk_ambient + sadk_light_color * ndl * sh * DIRECT_TINT, vec3(0.0)), vec3(2.2));
 }

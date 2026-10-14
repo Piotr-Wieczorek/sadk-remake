@@ -41,3 +41,15 @@ sadk_light_dir={
 "type": "vec3",
 "value": Vector3(0, -1, 0)
 }
+sadk_mirror_tex={
+"type": "sampler2D",
+"value": ""
+}
+sadk_mirror_vp={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+sadk_use_mirror={
+"type": "bool",
+"value": false
+}

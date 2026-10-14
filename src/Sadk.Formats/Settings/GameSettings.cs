@@ -84,6 +84,8 @@ public sealed class GameSettings
                 Rot = Vec(e, "rot", 0, 0), ScaleX = Vec(e, "scaleX", 1, 1), ScaleY = Vec(e, "scaleY", 1, 1), ScaleZ = Vec(e, "scaleZ", 1, 1),
                 Offset = Vec(e, "offset", 0, 0), AlignOnWater = Bool(e, "alignOnWater"), BlendMode = (int)Num(e, "blendMode", 0),
                 Transparent = Bool(e, "transparent"),
+                ShadowCast = e.Attribute("shadowCast") is null || Bool(e, "shadowCast"),          // default true
+                ShadowReceive = e.Attribute("shadowReceive") is null || Bool(e, "shadowReceive"),
                 MeshNone = e.Attribute("meshType")?.Value == "none",
             });
         }
@@ -179,7 +181,7 @@ public sealed class LandscapeElement
     public string Name = "", Mesh = "", Shader = "";
     public string? Type;
     public float[] Rot = null!, ScaleX = null!, ScaleY = null!, ScaleZ = null!, Offset = null!;
-    public bool AlignOnWater, MeshNone, Transparent;
+    public bool AlignOnWater, MeshNone, Transparent, ShadowCast = true, ShadowReceive = true;
     public int BlendMode;
 }
 

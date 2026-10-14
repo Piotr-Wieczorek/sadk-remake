@@ -3,7 +3,7 @@
 // the projected position plus reflectionNoise * N.xz in projective coordinates (the original's g_MirrorTex and
 // tex2Dproj). The water computes its own light from the globals of original_light.gdshaderinc, as the original.
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode blend_mix, depth_draw_never, cull_disabled;
 uniform sampler2D normal0 : filter_linear_mipmap, repeat_enable;
 uniform sampler2D normal1 : filter_linear_mipmap, repeat_enable;
 uniform sampler2D overlay : filter_linear, repeat_disable;     // "WorldElevationMap": blue = 1 - relative depth
@@ -13,6 +13,7 @@ uniform vec2 opacity;
 global uniform vec3 sadk_light_dir;      // direction the light travels, original's world
 global uniform vec3 sadk_light_color;
 global uniform vec3 sadk_ambient;
+global uniform float sadk_shadow;
 uniform bool use_mirror = false;
 uniform sampler2D mirror_tex : filter_linear, repeat_disable;
 uniform mat4 mirror_vp;        // view-projection of the reflection camera
@@ -25,6 +26,13 @@ uniform vec4 overlay_map;      // u = x * .x + .y ; v = z * .z + .w
 varying vec3 wpos;
 
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+
+// The shadowed techniques multiply the colour by saturate(shadow + 0.8) (shadow: 1 lit, g_ShadowIntensity in shadow);
+// everything else the fragment computes itself.
+void light() {
+	float sh = clamp(mix(sadk_shadow, 1.0, ATTENUATION) + 0.8, 0.0, 1.0);
+	DIFFUSE_LIGHT = vec3(pow(sh, 2.2));
+}
 
 vec2 rot(vec2 v, float c, float s) { return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
 
@@ -58,4 +66,6 @@ void fragment() {
 	a *= clamp(1.2 - hm.b, 0.0, 1.0);
 	ALBEDO = pow(max(rgb, vec3(0.0)), vec3(2.2));
 	ALPHA = clamp(a, 0.0, 1.0);
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
 }

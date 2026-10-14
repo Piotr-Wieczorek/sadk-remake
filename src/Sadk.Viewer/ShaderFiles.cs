@@ -34,7 +34,8 @@ public static class ShaderFiles
 
     /// How one material of a landscape element is drawn.
     public readonly record struct ObjectStyle(int BlendMode, bool AlphaTest, bool DoubleSided = false,
-        ObjectAnim Anim = ObjectAnim.None, ObjectKind Kind = ObjectKind.Plain, bool ClipWater = false);
+        ObjectAnim Anim = ObjectAnim.None, ObjectKind Kind = ObjectKind.Plain, bool ClipWater = false,
+        bool ShadowReceive = true);
 
     /// The kind that goes with an object shader of map_objects.xml (the files in game/gfx/fx_20).
     public static ObjectKind KindOf(string shader) => shader.ToLowerInvariant() switch
@@ -69,6 +70,7 @@ public static class ShaderFiles
         if (HazeOf(st.Kind) is not null) defines.Add("HAZE");
         if (st.DoubleSided) defines.Add("DOUBLE_SIDED");
         if (st.ClipWater) defines.Add("CLIP_WATER");
+        if (!st.ShadowReceive) defines.Add("NO_SHADOW_RECEIVE");
         if (st.Anim != ObjectAnim.None) defines.Add("ANIM_" + st.Anim.ToString().ToUpperInvariant());
         s = new Shader
         {

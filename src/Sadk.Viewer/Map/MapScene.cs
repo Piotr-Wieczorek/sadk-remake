@@ -75,6 +75,82 @@ public sealed class MapScene
         return new MeshInstance3D { Name = "Water", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
 
+    /// The map border skirt (rendering.md §3.5, S 006a7fa0 [inferred]): for every edge block a segment reaching 200
+    /// units beyond the map edge at the block's lowest edge height, drawn as flat black ground, with a wall down to it
+    /// from the terrain's edge; the water continues over it. Returns the ground; `water` gets the outer water.
+    public MeshInstance3D BuildBorder(MeshInstance3D water)
+    {
+        const float reach = 200;
+        int vw = m.VertexWidth, vh = m.VertexHeight;
+        var pos = new List<Vector3>(); var idx = new List<int>();
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            int k = pos.Count; pos.Add(a); pos.Add(b); pos.Add(c); pos.Add(d);
+            idx.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3, k, k + 2, k + 1, k, k + 3, k + 2 });   // both sides
+        }
+        // one side: the edge vertices in order, the outward direction
+        void Side(IList<(int vx, int vy)> edge, Vector3 outward)
+        {
+            for (int i0 = 0; i0 + 1 < edge.Count; i0 += 16)
+            {
+                int i1 = Math.Min(i0 + 16, edge.Count - 1);
+                float h = float.MaxValue;
+                for (int i = i0; i <= i1; i++) h = MathF.Min(h, m.HeightAt(edge[i].vx, edge[i].vy) * g.HeightScale);
+                for (int i = i0; i < i1; i++)
+                {
+                    var a = g.Vertex(edge[i].vx, edge[i].vy); var b = g.Vertex(edge[i + 1].vx, edge[i + 1].vy);
+                    Quad(a, b, new Vector3(b.X, h, b.Z), new Vector3(a.X, h, a.Z));                       // wall
+                }
+                var e0 = g.Vertex(edge[i0].vx, edge[i0].vy); var e1 = g.Vertex(edge[i1].vx, edge[i1].vy);
+                var f0 = new Vector3(e0.X, h, e0.Z); var f1 = new Vector3(e1.X, h, e1.Z);
+                Quad(f0, f1, f1 + outward * reach, f0 + outward * reach);                                      // ground
+            }
+        }
+        var top = Enumerable.Range(0, vw).Select(x => (x, 0)).ToList();
+        var bottom = Enumerable.Range(0, vw).Select(x => (x, vh - 1)).ToList();
+        var left = Enumerable.Range(0, vh).Select(y => (0, y)).ToList();
+        var right = Enumerable.Range(0, vh).Select(y => (vw - 1, y)).ToList();
+        Side(top, new Vector3(0, 0, 1)); Side(bottom, new Vector3(0, 0, -1));
+        Side(left, new Vector3(-1, 0, 0)); Side(right, new Vector3(1, 0, 0));
+        // corners, at the lowest of the two corner vertices
+        foreach (var (cx, cy, ox, oz) in new[] { (0, 0, -1f, 1f), (vw - 1, 0, 1f, 1f), (0, vh - 1, -1f, -1f), (vw - 1, vh - 1, 1f, -1f) })
+        {
+            var c = g.Vertex(cx, cy);
+            float h = c.Y;
+            Quad(new(c.X, h, c.Z), new(c.X + ox * reach, h, c.Z), new(c.X + ox * reach, h, c.Z + oz * reach), new(c.X, h, c.Z + oz * reach));
+        }
+        var mesh = new ArrayMesh();
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = pos.ToArray();
+        arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        mesh.SurfaceSetMaterial(0, new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Black });
+
+        // the water over the skirt: a frame around the map at the water height
+        if (water.Mesh is ArrayMesh wm && wm.GetSurfaceCount() > 0)
+        {
+            float x0 = g.OriginX, x1 = g.OriginX + (vw - 1) * g.StepX + g.StepX / 2, z0 = -g.D3DZ(0), z1 = -g.D3DZ(vh - 1), y = g.WaterY;
+            var wp = new List<Vector3>(); var wi = new List<int>();
+            void W(float ax, float az, float bx, float bz)
+            {
+                int k = wp.Count;
+                wp.Add(new(ax, y, az)); wp.Add(new(bx, y, az)); wp.Add(new(bx, y, bz)); wp.Add(new(ax, y, bz));
+                wi.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
+            }
+            W(x0 - reach, z0, x1 + reach, z0 + reach); W(x0 - reach, z1 - reach, x1 + reach, z1);
+            W(x0 - reach, z1, x0, z0); W(x1, z1, x1 + reach, z0);
+            var wa = new Godot.Collections.Array();
+            wa.Resize((int)Mesh.ArrayType.Max);
+            wa[(int)Mesh.ArrayType.Vertex] = wp.ToArray();
+            wa[(int)Mesh.ArrayType.Normal] = wp.Select(_ => Vector3.Up).ToArray();
+            wa[(int)Mesh.ArrayType.Index] = wi.ToArray();
+            wm.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, wa);
+            wm.SurfaceSetMaterial(wm.GetSurfaceCount() - 1, wm.SurfaceGetMaterial(0));
+        }
+        return new MeshInstance3D { Name = "Border", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    }
+
     /// The overlay "WorldElevationMap" (rendering.md §3.7): (2W + 1) x H texels, cell (x, y) owns texels 2x and
     /// 2x + 1 of row y, one texel further right on odd rows; blue = 1 - relative depth below the water level.
     ImageTexture BuildOverlayTexture()
@@ -122,7 +198,7 @@ public sealed class MapScene
             if (b.SurfaceGetMaterial(i)?.Duplicate() is not ShaderMaterial mat) continue;
             bool alpha = mat.HasMeta("alpha") && (bool)mat.GetMeta("alpha");
             mat.Shader = ShaderFiles.Object(new ShaderFiles.ObjectStyle(e.BlendMode, alpha, DoubleSided(e.Shader),
-                ShaderFiles.AnimOf(e.Shader, e.Name), kind, e.Transparent));
+                ShaderFiles.AnimOf(e.Shader, e.Name), kind, e.Transparent, e.ShadowReceive));
             if (ShaderFiles.HazeOf(kind) is { } h)
             {
                 mat.SetShaderParameter("haze_top", h.Top);
@@ -198,7 +274,7 @@ public sealed class MapScene
                 root.AddChild(new MultiMeshInstance3D
                 {
                     Name = name, Multimesh = mm,
-                    CastShadow = e.BlendMode == 2 ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
+                    CastShadow = e.BlendMode == 2 || !e.ShadowCast ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
                 });
             }
         }

@@ -35,6 +35,8 @@ public partial class MapViewer : Node3D
     Godot.Environment env = null!;
     DirectionalLight3D sun = null!;
     Camera3D camera = null!;
+    CameraAttributesPractical dof = null!;
+    float focal = -1;
     SubViewport reflView = null!;
     Camera3D reflCam = null!;
     ShaderMaterial skyMat = null!;
@@ -86,6 +88,14 @@ public partial class MapViewer : Node3D
         sun = new DirectionalLight3D { ShadowEnabled = true, DirectionalShadowMaxDistance = 250, ShadowOpacity = 1 };
         AddChild(sun);
         camera = new Camera3D { Near = 0.1f, Far = 3000f, Fov = 45, Current = true };
+        // Depth of field as the original's post processor (rendering.md §3.13): sharp at the focal distance, fully
+        // blurred 25 units (focalScale) in front of and behind it; Godot's own blur, Forward+ only.
+        dof = new CameraAttributesPractical
+        {
+            DofBlurNearEnabled = true, DofBlurFarEnabled = true, DofBlurAmount = 0.08f,
+            DofBlurNearTransition = 25, DofBlurFarTransition = 25,
+        };
+        camera.Attributes = dof;
         AddChild(camera);
         // The reflection view (rendering.md §3.1, RenderReflectionPass S 00680ab0): the scene seen from the camera
         // mirrored about the water plane, into a texture the water samples. A second full render, so it can be off.
@@ -122,6 +132,7 @@ public partial class MapViewer : Node3D
         showAnimals = Toggle("Animals", true, v => { if (animals is not null) animals.Visible = v; });
         showWater = Toggle("Water", true, v => { if (water is not null) water.Visible = v; });
         showFog = Toggle("Fog", false, v => env.FogEnabled = v);
+        Toggle("Depth of field", !App.Args.ContainsKey("nodof"), v => camera.Attributes = v ? dof : null);
         reflection = Toggle("Reflection (2nd camera)", !App.Args.ContainsKey("noreflection"), v => SetReflection());
         Toggle("Original sky", App.Args.ContainsKey("originalsky"), v => skyMat.SetShaderParameter("original_sky", v));
         reflectObjects = Toggle("Reflect objects", App.Args.ContainsKey("reflectobjects"), v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects : 0));
@@ -182,6 +193,9 @@ public partial class MapViewer : Node3D
         water = scene.BuildWater(preset, mapEnv, terrain.Texture);
         water.Visible = showWater.ButtonPressed;
         (water.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("mirror_tex", reflView.GetTexture());
+        var border = scene.BuildBorder(water);
+        world.AddChild(border);
+        SetLayers(border, LayerTerrain);
         SetLayers(water, LayerWater);
         world.AddChild(water);
         objects = scene.BuildObjects();
@@ -324,6 +338,9 @@ public partial class MapViewer : Node3D
         bool on = reflection.ButtonPressed;
         reflView.RenderTargetUpdateMode = on ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
         (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("use_mirror", on);
+        // the ice patterns of the terrain mirror the same picture (terrain_shader.fx type 6)
+        RenderingServer.GlobalShaderParameterSet("sadk_mirror_tex", reflView.GetTexture());
+        RenderingServer.GlobalShaderParameterSet("sadk_use_mirror", on);
     }
 
     /// The reflection camera: the main camera mirrored about the water plane (S 006d7cc0 reflects the view by
@@ -342,10 +359,17 @@ public partial class MapViewer : Node3D
         reflCam.LookAtFromPosition(pos, pos + fwd, MathF.Abs(fwd.Y) > 0.999f ? Vector3.Forward : Vector3.Up);
         var vp = reflCam.GetCameraProjection() * new Projection(reflCam.GlobalTransform.AffineInverse());
         (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("mirror_vp", vp);
+        RenderingServer.GlobalShaderParameterSet("sadk_mirror_vp", vp);
     }
 
     public override void _Process(double delta)
     {
+        // The focal distance eases toward the camera's focus point at focusSpeed 3 (PostProcessor::BeginScene
+        // S 00696d20; the focus is the orbit target here).
+        float want = camera.GlobalPosition.DistanceTo(target);
+        focal = focal < 0 ? want : focal + (want - focal) * MathF.Min(1, 3f * (float)delta);
+        dof.DofBlurFarDistance = focal;
+        dof.DofBlurNearDistance = MathF.Max(focal, 0.1f);
         // The sky plane follows the active camera's eye, 15 units above it (SkyRenderer::Update S 006af210 takes
         // the eye once per frame, so the reflection view sees the dome of the main camera as well).
         skyMat.SetShaderParameter("apex", camera.GlobalPosition + new Vector3(0, 15, 0));

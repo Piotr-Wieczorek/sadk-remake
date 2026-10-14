@@ -13,6 +13,7 @@
 //   VCOL_ALL        rock_shader2.fx: the whole light times the vertex colour
 //   HAZE            the "water haze" of rock_shader*, waterplants, waterlily and duck_shader: the lower a vertex, the more
 //                   its colour turns into the haze colour (haze_top, haze_bottom, haze_max per shader)
+//   NO_SHADOW_RECEIVE  the element's shadowReceive="false": no shadow falls on it
 //   CLIP_WATER      only the part above the water is drawn (elements with transparent="true" are drawn by
 //                   MapObjLayer::RenderClippedEntries S 0068d610 with a clip plane at the water height)
 //   ANIM_TREE, ANIM_WILLOW, ANIM_FLAG, ANIM_WATERPLANT, ANIM_WATERLILY, ANIM_DUCK, ANIM_ICE, ANIM_ROUTEBUOY
@@ -59,7 +60,11 @@ global uniform vec3 sadk_ambient;
 global uniform float sadk_shadow;
 void light() {
 	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+#ifdef NO_SHADOW_RECEIVE
+	vec3 D = sadk_light_color * ndl + sadk_ambient;
+#else
 	vec3 D = sadk_light_color * ndl * mix(sadk_shadow, 1.0, ATTENUATION) + sadk_ambient;
+#endif
 	vec3 refl = normalize(2.0 * D * NORMAL - LIGHT);
 	float S = pow(clamp(dot(refl, VIEW), 0.0, 1.0), 16.0);
 	DIFFUSE_LIGHT = pow(max(D + S * spec_mask, vec3(0.0)), vec3(2.2));
