@@ -92,6 +92,9 @@ public partial class MapViewer : Node3D
             FogMode = Godot.Environment.FogModeEnum.Depth,
             // scaled for 6-unit cells (Godot's defaults are for metre-sized scenes)
             SsaoEnabled = !App.Args.ContainsKey("nossao"), SsaoRadius = 4f, SsaoIntensity = 2f, SsaoPower = 1.5f, SsaoDetail = 0.5f, SsaoLightAffect = 0.6f,
+            // the light-affect value only acts in proportion to this one (scene_forward_clustered.glsl:
+            // ao_light_affect = mix(ao_light_affect, max(ao_light_affect, ssao_light_affect), ssao_ao_affect))
+            SsaoAOChannelAffect = 1f,
         };
         AddChild(new WorldEnvironment { Environment = env });
         sun = new DirectionalLight3D { ShadowEnabled = !App.Args.ContainsKey("noshadow"), DirectionalShadowMaxDistance = 250, ShadowOpacity = 1 };
