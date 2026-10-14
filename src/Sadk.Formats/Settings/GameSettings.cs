@@ -18,6 +18,9 @@ public sealed class GameSettings
     public Dictionary<string, AnimalGfx> Animals { get; } = new(StringComparer.Ordinal);
     public EnvData DefaultEnvironment = new();
     public float StreetWidth = 1;                                   // <Street width>
+    /// <Landscape><ResourceFX minTime maxTime>: the interval of the resource hints in whole seconds
+    /// (Landscape_LoadSettingsXml S 00689bf0, GetAttrInt; code defaults 10 and 30, S 00881554).
+    public int ResourceFxMinTime = 10, ResourceFxMaxTime = 30;
     public List<(string Name, string Texture, float Rotation)> Skydomes { get; } = new();   // by the .bin's skydome index
 
     GameSettings(string gameData) => GameData = gameData;
@@ -34,6 +37,11 @@ public sealed class GameSettings
             s.MapScaling = (v[0], v[1], v[2]);
         }
         if (g.Descendants("Street").FirstOrDefault() is { } st) s.StreetWidth = Num(st, "width", 1);
+        if (g.Descendants("Landscape").Elements("ResourceFX").FirstOrDefault() is { } fx)
+        {
+            if (int.TryParse(fx.Attribute("minTime")?.Value.Trim(), out var a)) s.ResourceFxMinTime = a;
+            if (int.TryParse(fx.Attribute("maxTime")?.Value.Trim(), out var b)) s.ResourceFxMaxTime = b;
+        }
         foreach (var t in g.Descendants("Transitions").Elements("Transition")) s.Transitions.Add(t.Attribute("texture")!.Value);
         foreach (var d in g.Descendants("Enviroment").Elements("Skydome"))
             s.Skydomes.Add((d.Attribute("name")?.Value ?? "", d.Attribute("texture")?.Value ?? "", Num(d, "rotation", 0)));

@@ -4,6 +4,7 @@ using Godot;
 using Sadk.Formats.Map;
 using Sadk.Formats.Properties;
 using Sadk.Formats.Settings;
+using Sadk.Viewer.Particles;
 
 namespace Sadk.Viewer.Map;
 
@@ -55,7 +56,17 @@ public partial class MapViewer : Node3D
 
     // Render layers: the reflection camera sees the terrain (and the sky), with the option of the objects, never the
     // water or the overlays.
-    const uint LayerTerrain = 1, LayerObjects = 2, LayerWater = 4, LayerOverlays = 8;
+    const uint LayerTerrain = 1, LayerObjects = 2, LayerWater = 4, LayerOverlays = 8, LayerParticles = 16;
+    // Particle effects (docs/sim/particles.md): the scene's realTime, the resource hints, the gates' fires and the
+    // effect started by hand at the orbit target
+    ParticleView? particles;
+    ResourceHints? hints;
+    readonly List<Gate> gates = new();
+    sealed class Gate { public Aabb Box; public bool Burning; }
+    float fxTime;
+    ParticleEmitter? testEffect;
+    OptionButton effectChoice = null!;
+    CheckBox showParticles = null!;
     Vector3 target;
     float yaw, pitch = Mathf.DegToRad(50), distance = 120;
     Cell? hovered;
@@ -217,8 +228,22 @@ public partial class MapViewer : Node3D
         showFog = Toggle(shows, "Fog", !App.Args.ContainsKey("nofog"), v => env.FogEnabled = v);   // the map's fog range (.bin)
         Toggle(shows, "Depth of field", App.Args.ContainsKey("dof"), v => camera.Attributes = v ? dof : null);
         Toggle(shows, "Original sky", App.Args.ContainsKey("originalsky"), v => skyMat.SetShaderParameter("original_sky", v));
-        reflectObjects = Toggle(shows, "Reflect objects", !App.Args.ContainsKey("noreflectobjects"), v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects : 0));
-        reflCam.CullMask = LayerTerrain | (reflectObjects.ButtonPressed ? LayerObjects : 0);
+        showParticles = Toggle(shows, "Particles", !App.Args.ContainsKey("noparticles"), v => { if (particles is not null) particles.Visible = v; });
+        // the reflection view draws everything, particles included, only at the highest detail level (rendering.md
+        // §3.1), which "Reflect objects" stands for
+        reflectObjects = Toggle(shows, "Reflect objects", !App.Args.ContainsKey("noreflectobjects"),
+            v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects | LayerParticles : 0));
+        reflCam.CullMask = LayerTerrain | (reflectObjects.ButtonPressed ? LayerObjects | LayerParticles : 0);
+        var fxRow = new HBoxContainer();
+        fxRow.AddChild(new Label { Text = "Effect at target", CustomMinimumSize = new Vector2(150, 0) });
+        effectChoice = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        effectChoice.AddItem("(none)");
+        effectChoice.ItemSelected += _ => StartTestEffect();
+        fxRow.AddChild(effectChoice);
+        var again = new Button { Text = "Again" };
+        again.Pressed += StartTestEffect;
+        fxRow.AddChild(again);
+        display.AddChild(fxRow);
         waterReflection = Choice(display, "Water reflection", new[] { "Off (original, no mirror)", "Screen-space", "Planar (2nd camera)" },
             App.Args.TryGetValue("water", out var wm) && int.TryParse(wm, out int wmi) ? wmi : App.Args.ContainsKey("noreflection") ? 0 : 2,
             _ => SetReflection());
@@ -356,6 +381,20 @@ public partial class MapViewer : Node3D
         animals.Visible = showAnimals.ButtonPressed;
         world.AddChild(animals);
         long tAnimals = sw.ElapsedMilliseconds;
+        if (particles is null)
+        {
+            particles = new ParticleView(settings.Resolve("[data]\\scripts\\effects"), settings.Resolve("[data]\\gfx\\particles_texture.tga"),
+                                         settings.Resolve("[data]\\gfx\\sphere_normal.tga")) { Name = "Particles", Layers = LayerParticles };
+            particles.Visible = showParticles.ButtonPressed;
+            AddChild(particles);
+            foreach (var n in particles.EffectNames) effectChoice.AddItem(n);
+        }
+        particles.Clear();
+        testEffect = null;
+        fxTime = 0;                                                  // a new scene's realTime
+        hints = new ResourceHints(map, geo, props!, particles, settings.ResourceFxMinTime, settings.ResourceFxMaxTime);
+        gates.Clear();
+        gates.AddRange(scene.GateBoxes.Select(b => new Gate { Box = b }));
 
         layers = new Overlays(geo, props!).Build();
         string? group = null;
@@ -381,7 +420,9 @@ public partial class MapViewer : Node3D
             + $"{map.Routes.Count} routes, {map.Spawns.Count} spawns; {scene.InstanceCount} objects drawn\n");
         if (scene.Missing.Count > 0)
             sbReport.Append("No landscape element for: " + string.Join(", ", scene.Missing.OrderByDescending(k => k.Value).Select(k => $"{k.Key} ×{k.Value}")) + "\n");
-        foreach (var l in terrain.Log.Concat(scene.Log).Distinct().Take(12)) sbReport.Append(l + "\n");
+        sbReport.Append($"particles: {particles.EffectNames.Count()} effects, resource hints over {hints.CandidateCells} cells"
+            + (hints.FirstCandidate() is { } fc ? $" (first at {fc.X:0.#}, {fc.Z:0.#})" : "") + $", {gates.Count} gate fires\n");
+        foreach (var l in terrain.Log.Concat(scene.Log).Concat(particles.Log).Distinct().Take(12)) sbReport.Append(l + "\n");
         sbReport.Append($"read {tParse} ms, terrain {tTerrain - tParse} ms, objects {tObjects - tTerrain} ms, animals {tAnimals - tObjects} ms, overlays {sw.ElapsedMilliseconds - tAnimals} ms");
         loadReport = sbReport.ToString();
         report.Text = loadReport;
@@ -398,7 +439,50 @@ public partial class MapViewer : Node3D
         if (App.Args.TryGetValue("focus", out var focus) && scene.FirstInstance(focus) is { } at) target = at;
         target.Y = Math.Max(geo.HeightAt(target.X, target.Z), geo.WaterY);
         UpdateCamera();
+        if (App.Args.TryGetValue("effect", out var fx))
+            for (int i = 0; i < effectChoice.ItemCount; i++)
+                if (string.Equals(effectChoice.GetItemText(i), fx, StringComparison.OrdinalIgnoreCase)) { effectChoice.Selected = i; StartTestEffect(); }
         ShotIfAsked();
+    }
+
+    /// The effect of "Effect at target", started as Particles::StartByIndex starts one (active, emitting, now, the
+    /// orbit target; reseeded by that position) and kept until another is chosen.
+    void StartTestEffect()
+    {
+        if (particles is null) return;
+        if (testEffect is not null) particles.Remove(testEffect);
+        testEffect = null;
+        if (effectChoice.Selected <= 0) return;
+        testEffect = particles.Start(effectChoice.GetItemText(effectChoice.Selected), true, true, fxTime,
+                                     new System.Numerics.Vector3(target.X, target.Y, -target.Z), fxTime);
+    }
+
+    /// One frame of the particle effects (particles.md §4): CMapRenderer::Update starts the resource hints and the
+    /// gates' fires, then the manager deletes, culls, updates and draws. --fxstep=<seconds> advances the clock by a
+    /// fixed step per frame (unattended checks).
+    void UpdateParticles(double delta)
+    {
+        if (particles is null || hints is null) return;
+        fxTime += App.Args.TryGetValue("fxstep", out var st) && float.TryParse(st, System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : (float)delta;
+        particles.FogStart = env.FogDepthBegin;
+        particles.FogEnd = env.FogDepthEnd;
+        hints.Frame(camera, fxTime);
+        var planes = camera.GetFrustum();
+        foreach (var gt in gates)
+        {
+            if (gt.Burning || !ParticleView.InFrustum(planes, gt.Box)) continue;
+            // S2CG::Stargate::UpdateAnimation S 006dc410 on the gate's first drawn frame: Fire, active,
+            // Restart(realTime), emitting, then the position (the centre of its world bounds); no reseed
+            gt.Burning = true;
+            var em = particles.Load("Fire", fxTime);
+            if (em is null) continue;
+            em.Active = true;
+            em.Restart(fxTime);
+            em.Emitting = true;
+            var c = gt.Box.GetCenter();
+            em.SetPosition(new System.Numerics.Vector3(c.X, c.Y, -c.Z));
+        }
+        particles.Frame(camera, fxTime);
     }
 
     EnvData? mapEnv;
@@ -535,6 +619,7 @@ public partial class MapViewer : Node3D
         skyMat.SetShaderParameter("apex", camera.GlobalPosition + new Vector3(0, 15, 0));
         UpdateLight();
         UpdateReflection();
+        UpdateParticles(delta);
         var move = Vector3.Zero;
         if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move.Z -= 1;
         if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move.Z += 1;
@@ -615,6 +700,8 @@ public partial class MapViewer : Node3D
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         GetViewport().GetTexture().GetImage().SavePng(App.Args["shot"]);
         GD.Print(report.GetParsedText() + "\n" + info.GetParsedText());
+        if (hints is not null && particles is not null)
+            GD.Print($"particles at {fxTime:0.##} s: {particles.EmitterCount} emitters, {hints.Shown} resource hints, last: {hints.Last}");
         GetTree().Quit();
     }
 }

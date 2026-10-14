@@ -249,6 +249,8 @@ public sealed class MapScene
         return b;
     }
     readonly Dictionary<string, List<Transform3D>> instances = new(StringComparer.Ordinal);
+    /// The world bounds (Godot's axes) of every placed gate (`map_objects.xml` type "gate").
+    public readonly List<Aabb> GateBoxes = new();
     /// The map objects' generator: the static Park-Miller generator S 0088d4ec, seeded 0x5432ace0 at program start
     /// (S 007cab10) and never reseeded; reseeded here per map, which matches the first map after a start.
     ParkMiller placementRng = new(0x5432ACE0);
@@ -333,6 +335,9 @@ public sealed class MapScene
                 meshes[e.Mesh] = mesh;
             }
             if (mesh.Mesh is null) continue;
+            // gates burn a Fire effect at the centre of their world bounds (S2CG::Stargate::CreateFireEffect S 006dc310)
+            if (e.Type == "gate")
+                foreach (var t in list) GateBoxes.Add(t * mesh.Import * mesh.Mesh.GetAabb());
             var drawn = WithMaterial(mesh.Mesh, e);
             // Blended elements in one batch per 4 x 4 cell block (the original attaches objects to its terrain blocks),
             // so Godot can sort them back to front by block; the others in one batch per element.

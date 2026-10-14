@@ -82,4 +82,17 @@ public static class ShaderFiles
     }
 
     static readonly Dictionary<ObjectStyle, Shader> objects = new();
+
+    /// A pass of particle_shader.fx (`particle.gdshaderinc`, sadk-resurrected docs/sim/particles.md §3.11); a
+    /// pass index outside 0..5 (no shipped effect has one) falls back to pass 0 here.
+    public static Shader Particle(int pass)
+    {
+        if (pass is < 0 or > 5) pass = 0;
+        return particles[pass] ??= new Shader
+        {
+            Code = $"shader_type spatial;\n#define PASS_{pass}\n#include \"res://shaders/particle.gdshaderinc\"\n",
+        };
+    }
+
+    static readonly Shader?[] particles = new Shader?[6];
 }

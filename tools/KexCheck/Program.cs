@@ -1,4 +1,4 @@
-// Parses every .KEX under a folder with Sadk.Formats and reports any that fail or do not end exactly.
+// Parses every .KEX and .pfx under a folder with Sadk.Formats and reports any that fail or do not end exactly.
 // Usage: dotnet run --project tools/KexCheck -- <game data folder>
 using Sadk.Formats.Kex;
 
@@ -42,4 +42,13 @@ foreach (var path in Directory.EnumerateFiles(args[0], "*", SearchOption.AllDire
     catch (Exception e) { encBad++; Console.WriteLine($"BAD {Path.GetRelativePath(args[0], path)}: {e.Message}"); }
 }
 Console.WriteLine($"{enc} encrypted files, {encBad} failed; against the reference: {same} equal, {diff} different");
-return bad == 0 && encBad == 0 && diff == 0 ? 0 : 1;
+
+// every particle effect parses to its last byte (Sadk.Formats.Effects.PfxFile)
+int pfx = 0, pfxBad = 0;
+foreach (var path in Directory.EnumerateFiles(args[0], "*.pfx", SearchOption.AllDirectories).Order())
+{
+    try { Sadk.Formats.Effects.PfxFile.Load(path); pfx++; }
+    catch (Exception e) { pfxBad++; Console.WriteLine($"BAD {Path.GetRelativePath(args[0], path)}: {e.Message}"); }
+}
+Console.WriteLine($"{pfx} particle effects parsed exactly, {pfxBad} failed");
+return bad == 0 && encBad == 0 && diff == 0 && pfxBad == 0 ? 0 : 1;

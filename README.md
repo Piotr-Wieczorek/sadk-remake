@@ -8,9 +8,9 @@ Design: `../sadk-resurrected/docs/remake-architecture.md`. Behaviour: `../sadk-r
 
 | Path | What |
 |---|---|
-| `src/Sadk.Formats/` | Readers for the original's files, no engine dependency: `.KEX` scenes (`Kex/`, with the client's load-time bake), the encrypted data files (`Container/`), maps (`Map/`), the presentation settings XML (`Settings/`) and the ids and names of the property scripts (`Properties/`, a pattern-matching stopgap until the Lua runtime exists). |
+| `src/Sadk.Formats/` | Readers for the original's files, no engine dependency: `.KEX` scenes (`Kex/`, with the client's load-time bake), the encrypted data files (`Container/`), maps (`Map/`), particle effects (`Effects/`, `.pfx`), the presentation settings XML (`Settings/`) and the ids and names of the property scripts (`Properties/`, a pattern-matching stopgap until the Lua runtime exists). |
 | `src/Sadk.Viewer/` | Redot project: model viewer and map viewer. |
-| `tools/KexCheck/` | Reads every `.KEX` and decrypts every encrypted file of an installation; with a second folder, compares the decryption byte by byte. |
+| `tools/KexCheck/` | Reads every `.KEX` and `.pfx` and decrypts every encrypted file of an installation; with a second folder, compares the decryption byte by byte. |
 | `tools/MapCheck/` | Parses every `.s2m` of an installation to its last byte and lists what each map holds. |
 
 ## Viewer
@@ -81,6 +81,15 @@ environment.
   (named after the map's internal name, as the original looks it up), else `local_enviroment.xml`; *Fog* is on by
   default, as in the original.
 - Around the map the original's border: black ground reaching 200 units out, with water over it.
+- Particle effects (`Particles/`, sadk-resurrected `docs/sim/particles.md`): the original's emitters with its random
+  draws, life cycles, curves, quad builders and the six passes of `particle_shader.fx`, from the atlas
+  `particles_texture.tga`. On a map they run as in a fresh match: the resource hints (now and then a few sparkles
+  over a random resource cell in view; the original resolves its five good names to the first good of each name, so
+  on the shipped maps only gemstones sparkle) and the fires of gates (only the prototype map `Presentation.s2m` has
+  one, and the viewer cannot read that layout yet). *Effect at target* starts any of the 64 effects at the orbit
+  target, *Again* restarts it; *Particles* hides them; with *Reflect objects* the planar reflection shows them too.
+  Passes 1 and 2 light the sprite through `sphere_normal.tga`, which the original never binds (what it samples there
+  is open); blending happens in Godot's linear space, the original's in gamma space.
 - The sky is the remake's own: the map's skydome texture as an endless cloud layer above the camera, reaching the
   horizon, where it fades into a haze of the map's background colour; the water's reflection mirrors it. *Original
   sky* shows the original's instead: a 633-unit dome 15 units above the camera, which leaves the horizon bare and
@@ -112,7 +121,8 @@ Unattended checks (used during development, with a virtual display on Linux):
 redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_baker_mesh.KEX --anim=60 --time=0.3 --shot=out.png
 redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --layers=routes,harbors \
       --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --focus=<landscape element> --hover=<px>,<py> \
-      --water=<0|1|2> --dof --noui --noreflectobjects --shot=out.png
+      --water=<0|1|2> --dof --noui --noreflectobjects --noparticles --aniso=<0..4> \
+      --effect=<particle effect> --fxstep=<seconds per frame> --shot=out.png
 ```
 
 ### Building on Linux
