@@ -52,10 +52,10 @@ the map's `.bin` (else `local_enviroment.xml`).
   render, so it can be switched off, which leaves the original's branch for hardware without a reflection target.
   *Reflect objects* adds trees, stones and animals to the reflection (the original's highest detail level); off,
   the reflection holds the sky and the terrain.
-- The sky is the original's sky plane: a shallow dome with the map's skydome texture whose top stays 15 units above the
-  camera; it shows above the horizon and in the water's reflection. The original's mesh ends at a 633-unit square, so
-  far from the camera the reflection cuts to the background colour; the viewer continues the dome past that edge,
-  *Original sky edge* shows the cut.
+- The sky is the remake's own: the map's skydome texture as an endless cloud layer above the camera, reaching the
+  horizon, where it fades into a haze of the map's background colour; the water's reflection mirrors it. *Original
+  sky* shows the original's instead: a 633-unit dome 15 units above the camera, which leaves the horizon bare and
+  cuts the reflection off at its edge (`docs/sim/rendering.md` §3.13 in sadk-resurrected).
 
 The two prototype maps in `game/map/` have the old layout and are reported as unreadable
 (`tools/s2m_upgrade.py` in sadk-resurrected converts them).

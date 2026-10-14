@@ -69,7 +69,7 @@ public partial class MapViewer : Node3D
     void BuildWorld()
     {
         skyMat = new ShaderMaterial { Shader = TerrainShaders.Sky };
-        skyMat.SetShaderParameter("original_edge", App.Args.ContainsKey("originalsky"));
+        skyMat.SetShaderParameter("original_sky", App.Args.ContainsKey("originalsky"));
         env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
@@ -119,7 +119,7 @@ public partial class MapViewer : Node3D
         showWater = Toggle("Water", true, v => { if (water is not null) water.Visible = v; });
         showFog = Toggle("Fog", false, v => env.FogEnabled = v);
         reflection = Toggle("Reflection (2nd camera)", !App.Args.ContainsKey("noreflection"), v => SetReflection());
-        Toggle("Original sky edge", App.Args.ContainsKey("originalsky"), v => skyMat.SetShaderParameter("original_edge", v));
+        Toggle("Original sky", App.Args.ContainsKey("originalsky"), v => skyMat.SetShaderParameter("original_sky", v));
         reflectObjects = Toggle("Reflect objects", App.Args.ContainsKey("reflectobjects"), v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects : 0));
         onTop = Toggle("Overlays on top", false, Overlays.SetOnTop);
 
