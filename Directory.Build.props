@@ -6,6 +6,8 @@
   <PropertyGroup Condition="'$(UsingGodotNETSdk)' != 'true'">
     <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)/obj/$(OS)/</BaseIntermediateOutputPath>
     <BaseOutputPath>$(MSBuildProjectDirectory)/bin/$(OS)/</BaseOutputPath>
+    <!-- only the own OS's folder is excluded by default; the other system's generated sources must not compile -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
   </PropertyGroup>
   <PropertyGroup Condition="'$(UsingGodotNETSdk)' == 'true'">
     <BaseIntermediateOutputPath>$(GodotProjectDir).godot/mono/temp/obj/$(OS)/</BaseIntermediateOutputPath>

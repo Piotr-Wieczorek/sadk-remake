@@ -26,6 +26,13 @@ public static class TextureLoader
             var probe = (Image)img.Duplicate();
             if (probe.IsCompressed()) probe.Decompress();
             bool alpha = probe.DetectAlpha() != Image.AlphaMode.None;
+            // Godot's Vulkan renderers upload DXT1 as RGB and force alpha to 1, which loses the one-bit alpha that the
+            // original's foliage cuts its leaves out with; such textures go to the GPU decompressed.
+            if (alpha && img.GetFormat() == Image.Format.Dxt1)
+            {
+                img = probe;
+                if (!img.HasMipmaps()) img.GenerateMipmaps();
+            }
             var tex = ImageTexture.CreateFromImage(img);
             if (alpha) tex.SetMeta("alpha", true);
             return tex;
