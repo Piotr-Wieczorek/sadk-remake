@@ -245,7 +245,8 @@ public partial class MapViewer : Node3D
         Toggle(q, "TAA (temporal)", false, v => vp.UseTaa = v);
         q.AddChild(new Label { Text = "Upscaling", Modulate = new Color(1, 0.85f, 0.5f) });
         Choice(q, "Scaler", new[] { "Bilinear", "FSR 1.0", "FSR 2.2" }, 0, i => vp.Scaling3DMode = (Viewport.Scaling3DModeEnum)i);
-        Slider(q, "Render scale", 0.5, 1.0, 0.05, 1.0, v => vp.Scaling3DScale = (float)v);
+        // above 1 Godot supersamples and downsamples bilinearly, whatever the scaler (FSR only upscales)
+        Slider(q, "Render scale", 0.5, 2.0, 0.05, 1.0, v => vp.Scaling3DScale = (float)v);
         Slider(q, "FSR sharpness", 0, 2, 0.05, vp.FsrSharpness, v => vp.FsrSharpness = (float)v);
         q.AddChild(new Label { Text = "Ambient occlusion", Modulate = new Color(1, 0.85f, 0.5f) });
         Toggle(q, "SSAO", !App.Args.ContainsKey("nossao"), v => env.SsaoEnabled = v);
@@ -256,7 +257,8 @@ public partial class MapViewer : Node3D
         Slider(q, "Radius", 0.5, 16, 0.5, env.SsaoRadius, v => env.SsaoRadius = (float)v);
         q.AddChild(new Label
         {
-            Text = "FSR 2.2 at render scale 1 works as anti-aliasing on its own. DLSS is not part of Redot.",
+            Text = "FSR 2.2 at render scale 1 works as anti-aliasing on its own. Render scale above 1 supersamples (bilinear "
+                 + "downsampling; 2 = four times the pixels). DLSS is not part of Redot.",
             AutowrapMode = TextServer.AutowrapMode.WordSmart, Modulate = new Color(1, 1, 1, 0.6f),
         });
 
