@@ -68,7 +68,7 @@ map's local environment spheres by where the camera looks. The model viewer uses
 environment.
 
 - Left drag moves, right drag turns and tilts, the wheel zooms; WASD or the arrow keys move, Q/E turn.
-- The left panel has the tabs Map (the map list and what the map holds), Display, Shadows and Overlays. *Hide UI*
+- The left panel has the tabs Map (the map list and what the map holds), Display, Shadows, Quality, Overlays and Place. *Hide UI*
   or Tab hides both panels for an unobstructed view; Tab or *Show UI* brings them back.
 - Quality tab (the remake's own, mostly Forward+): MSAA 2x/4x/8x, FXAA or SMAA, TAA; upscaling bilinear, FSR 1.0 or
   FSR 2.2 with render scale 0.5-2 and sharpness (FSR 2.2 at scale 1 is anti-aliasing by itself; above 1 the 3D
@@ -87,6 +87,16 @@ environment.
   ranges, spawn points, ship routes, harbors with exits and docks, start and chest positions, ambient sound emitters,
   continents and terrain patterns. *Overlays on top* draws them through hills.
 - Right panel: everything the map stores about the cell under the mouse, and the legend of the shown layers.
+- Place tab (an experiment of the testbed; in a match the simulation places them): *Headquarters at the start
+  positions* puts a castle on every start position, in the slot's colour and tribe (*Tribe* sets one tribe for all;
+  the maps' slots are defaults the pre-game room lets the players change), with *Settlers around each* settlers of
+  that tribe standing on land 3 to 6 cells around it. *Left click places* puts the chosen building type or character
+  on the cell under the mouse (a click without dragging), the settler in the chosen *Owner colour*. Buildings stand
+  at the centre vertex of their cell, turned by -30 degrees, with the light map and the colour-map variation of their
+  instance number and their `GROUND` mesh clipped against the terrain triangles under it and laid on them 0.01 above
+  (`GroundDecalMesh::Build`). Settlers have the character manager's scale 1.2, a palette of their own, the owner's
+  colour, the `Stand` animation at a random phase, and their level-of-detail meshes on one skeleton, switched at 30,
+  40 and 60 units.
 - *Water reflection*: Off (the original's look on hardware without a reflection target), Screen-space (the reflected
   ray is traced through the picture already drawn, with the sky's cloud layer where it leaves the screen; cheaper;
   only this mode makes Godot copy the screen and the depth buffer each frame) or Planar (default: the original's
@@ -143,7 +153,8 @@ Blended foliage (blend mode 1) writes depth for its opaque pixels first and is b
 sort correctly; the original blends it without depth writes.
 
 Known limits: other models use only their `DiffuseColor` texture; military flags, building fires and the upgrade
-display (old and new type cut by one plane) are not shown yet.
+display (old and new type cut by one plane) are not shown yet. Placed buildings stand finished, without door or work
+animations, and do not clear the trees and doodads under them.
 
 Map viewer: no fog of war, no ground cover (this build of the original draws none either).
 
@@ -161,7 +172,10 @@ redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m
       --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --focus=<landscape element> --hover=<px>,<py> \
       --water=<0|1|2> --dof --noui --noreflectobjects --noparticles --aniso=<0..4> \
       --effect=<particle effect> --fxstep=<seconds per frame> --stats --reflscale=<0.25..1> --reflrate=<1..4> \
-      --reflshadows --vertexlight --shot=out.png
+      --reflshadows --vertexlight --noobjects --tab=<title> --shot=out.png
+redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --hq=<settlers per headquarters> \
+      --tribe=<Bavarian|Egyptian|Scots> --focus=<hq<k>|settler> --place=<building type or character> --owner=<0..7> \
+      --click=<px>,<py> --shot=out.png
 redot --path src/Sadk.Viewer -- --model=game/buildings/PB_B_BowMaker01.kex --construction=<0..2> --variation=<n> --shot=out.png
 redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_carrier_mesh.KEX --palette=<n> --team=<0..8> --shot=out.png
 ```

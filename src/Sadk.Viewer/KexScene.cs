@@ -53,6 +53,17 @@ public static class KexScene
             root.AddChild(skel);
         }
 
+        AddMeshes(root, skel, skeleton, model, install, log, modelScale, materials, rigid);
+        return root;
+    }
+
+    /// Builds the meshes of `model` into `root` (an existing Build result): skinned ones on `skel`, the others below
+    /// `root`. A settler's level-of-detail files go onto the skeleton of its first mesh file this way. Returns the
+    /// mesh instances added.
+    public static List<MeshInstance3D> AddMeshes(Node3D root, Skeleton3D? skel, KexSkeleton? skeleton, KexFile model, GameInstall install,
+        List<string> log, float modelScale = 1f, MaterialHook? materials = null, bool rigid = false)
+    {
+        var added = new List<MeshInstance3D>();
         var textures = SharedTextures;
         // the import scale stays in the root transform: normals 1 / s long as the original bakes them (normal_scale)
         float s = modelScale / (model.UnitScale > 0 ? model.UnitScale : 1f);
@@ -62,6 +73,7 @@ public static class KexScene
             if (mesh is null) continue;
             SetNormalScale(mesh, 1 / (s * s));
             var mi = new MeshInstance3D { Name = Safe(m.Name), Mesh = mesh };
+            added.Add(mi);
             bool skinned = m.BoneNames.Count > 0 && m.Stream(KexStreamType.BoneIndices) is not null;
             if (skinned && skel is not null && skeleton is not null)
             {
@@ -82,7 +94,7 @@ public static class KexScene
                 root.AddChild(mi);
             }
         }
-        return root;
+        return added;
     }
 
     /// All meshes of a file as one static mesh (map objects: no skeleton), its vertices taken through `bake`

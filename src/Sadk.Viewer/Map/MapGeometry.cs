@@ -28,6 +28,35 @@ public sealed class MapGeometry
     public Vector3 Vertex(int vx, int vy) => new(D3DX(vx, vy), Map.HeightAt(vx, vy) * HeightScale, -D3DZ(vy));
     public Vector3 CellCenter(Cell c) { var (vx, vy) = S2mMap.CellVertex(c.X, c.Y); return Vertex(vx, vy); }
 
+    /// The terrain's triangles that overlap a Godot x, z rectangle, as Godot positions. The vertex grid with its odd
+    /// rows shifted by half a step is a triangular lattice, so its triangulation is unique: between rows r and r + 1
+    /// an "up" and a "down" triangle per column (the small triangles TerrainBuilder draws).
+    public IEnumerable<(Vector3 A, Vector3 B, Vector3 C)> TerrainTriangles(float x0, float z0, float x1, float z1)
+    {
+        // rows from the original's z (Godot z negated), columns from x with the half-step shift
+        float d0 = -Math.Max(z0, z1), d1 = -Math.Min(z0, z1);
+        int r0 = Math.Clamp((int)MathF.Floor((d0 - OriginZ) / StepZ) - 1, 0, Map.VertexHeight - 2);
+        int r1 = Math.Clamp((int)MathF.Floor((d1 - OriginZ) / StepZ) + 1, 0, Map.VertexHeight - 2);
+        int c0 = Math.Clamp((int)MathF.Floor((Math.Min(x0, x1) - OriginX) / StepX) - 2, 0, Map.VertexWidth - 2);
+        int c1 = Math.Clamp((int)MathF.Floor((Math.Max(x0, x1) - OriginX) / StepX) + 2, 0, Map.VertexWidth - 2);
+        for (int r = r0; r <= r1; r++)
+            for (int i = c0; i <= c1; i++)
+            {
+                if ((r & 1) == 0)
+                {
+                    // row r + 1 is shifted right: its vertex i lies between i and i + 1 of row r
+                    yield return (Vertex(i, r), Vertex(i + 1, r), Vertex(i, r + 1));
+                    yield return (Vertex(i + 1, r), Vertex(i + 1, r + 1), Vertex(i, r + 1));
+                }
+                else
+                {
+                    // row r is shifted right: vertex i + 1 of row r + 1 lies between i and i + 1 of row r
+                    yield return (Vertex(i, r), Vertex(i + 1, r), Vertex(i + 1, r + 1));
+                    yield return (Vertex(i, r), Vertex(i + 1, r + 1), Vertex(i, r + 1));
+                }
+            }
+    }
+
     /// Terrain height at a Godot (x, z), bilinear on the shifted vertex rows.
     public float HeightAt(float x, float z)
     {

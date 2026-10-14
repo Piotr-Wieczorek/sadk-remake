@@ -30,7 +30,8 @@ foreach (var path in Directory.EnumerateFiles(args[0], "*.s2m", SearchOption.All
         }
         Console.WriteLine($"OK {Path.GetRelativePath(args[0], path)}: {m.Info.Name} {m.Width}x{m.Height}, deposits {m.Deposits.Count}, animals {m.Animals.Count}, "
             + $"doodads {m.Doodads[0].Count}/{m.Doodads[1].Count}/{m.Doodads[2].Count}, harbors {m.Harbors.Count}, routes {m.Routes.Count}, "
-            + $"spawns {m.Spawns.Count}, ambients {m.Ambients.Count}, continents {m.Continents.Count}, water preset {m.Info.WaterPreset}"
+            + $"spawns {m.Spawns.Count}, ambients {m.Ambients.Count}, continents {m.Continents.Count}, water preset {m.Info.WaterPreset}, "
+            + $"slot tribes {string.Join("/", m.Info.Players.Take(m.Info.StartPositions.Count).Select(p => props.Get("tp", p.Tribe)?.Name ?? $"{unchecked((uint)p.Tribe):x8}").Distinct())}"
             + (unknown.Count > 0 ? $"; unknown ids: {string.Join(", ", unknown)}" : ""));
     }
     catch (Exception e) { bad++; Console.WriteLine($"BAD {Path.GetRelativePath(args[0], path)}: {e.Message}"); }

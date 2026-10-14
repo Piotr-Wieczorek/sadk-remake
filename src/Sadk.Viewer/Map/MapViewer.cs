@@ -13,7 +13,7 @@ namespace Sadk.Viewer.Map;
 ///
 /// Arguments (after `--`): `--map=<path below data>`, and for unattended checks `--layers=<key,key>`,
 /// `--cam=<x>,<z>,<distance>,<yaw°>,<pitch°>`, `--focus=<landscape element>` (centre on its first object),
-/// `--hover=<px>,<py>`, `--noreflection`, `--reflectobjects`, `--wait=<frames>`, `--shot=<png>` (save one frame,
+/// `--hover=<px>,<py>`, `--hq=<n>`, `--focus=hq<k>`, `--place=`, `--click=` (Place tab), `--tab=<title>`, `--noobjects`, `--noreflection`, `--reflectobjects`, `--wait=<frames>`, `--shot=<png>` (save one frame,
 /// then quit).
 public partial class MapViewer : Node3D
 {
@@ -93,6 +93,7 @@ public partial class MapViewer : Node3D
             props ??= PropertyScripts.Load(Path.Combine(install.Data, "game", "scripts", "properties"));
         }
         catch (Exception e) { info.Text = $"Reading the game settings failed: {e.Message}"; return; }
+        FillPlaceChoices();
         foreach (var f in Directory.EnumerateFiles(install.Data, "*.s2m", SearchOption.AllDirectories)
                                    .Select(p => Path.GetRelativePath(install.Data, p).Replace('\\', '/')).Order(StringComparer.OrdinalIgnoreCase))
             files.AddItem(f);
@@ -243,7 +244,7 @@ public partial class MapViewer : Node3D
         }
         var shows = new HFlowContainer();
         display.AddChild(shows);
-        showObjects = Toggle(shows, "Objects", true, v => { if (objects is not null) objects.Visible = v; });
+        showObjects = Toggle(shows, "Objects", !App.Args.ContainsKey("noobjects"), v => { if (objects is not null) objects.Visible = v; });
         showAnimals = Toggle(shows, "Animals", true, v => { if (animals is not null) animals.Visible = v; });
         showWater = Toggle(shows, "Water", true, v => { if (water is not null) water.Visible = v; });
         showFog = Toggle(shows, "Fog", !App.Args.ContainsKey("nofog"), v => env.FogEnabled = v);   // the map's fog range (.bin)
@@ -351,6 +352,10 @@ public partial class MapViewer : Node3D
         layerBox = new VBoxContainer();
         ov.AddChild(layerBox);
 
+        // ── Place ──
+        BuildPlaceTab(Tab("Place"));
+        if (App.Args.TryGetValue("tab", out var tabName) && tabs.GetNodeOrNull(tabName) is Control shown) tabs.CurrentTab = shown.GetIndex();
+
         // Right: legend of the shown layers and what the map stores at the cell under the mouse
         var right = new PanelContainer { CustomMinimumSize = new Vector2(420, 0) };
         right.SetAnchorsPreset(Control.LayoutPreset.RightWide);
@@ -454,6 +459,7 @@ public partial class MapViewer : Node3D
         UpdateLegend();
         index = new CellIndex(map, props!);
         SetReflection();
+        PlacementForMap();
 
         sbReport.Append($"[b]{map.Info.Name}[/b] ({rel}) {map.Width} x {map.Height} cells, {map.Info.StartPositions.Count} start positions, water preset {preset.Name}\n");
         sbReport.Append($"{map.Deposits.Count} deposits, {map.Animals.Count} animals, {map.Doodads.Sum(l => l.Count)} doodads, {map.Harbors.Count} harbors, "
@@ -477,7 +483,7 @@ public partial class MapViewer : Node3D
             var v = cam.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             target = new Vector3(v[0], 0, v[1]); distance = v[2]; yaw = Mathf.DegToRad(v[3]); pitch = Mathf.DegToRad(v[4]);
         }
-        if (App.Args.TryGetValue("focus", out var focus) && scene.FirstInstance(focus) is { } at) target = at;
+        if (App.Args.TryGetValue("focus", out var focus) && (FocusStart(focus) ?? scene.FirstInstance(focus)) is { } at) target = at;
         target.Y = Math.Max(geo.HeightAt(target.X, target.Z), geo.WaterY);
         UpdateCamera();
         if (App.Args.TryGetValue("effect", out var fx))
@@ -742,8 +748,10 @@ public partial class MapViewer : Node3D
             }
             else Hover(mm.Position);
         }
-        else if (e is InputEventMouseButton mb && mb.Pressed)
+        else if (e is InputEventMouseButton mb)
         {
+            if (PlaceClick(mb)) return;
+            if (!mb.Pressed) return;
             if (mb.ButtonIndex == MouseButton.WheelUp) { distance = MathF.Max(distance * 0.88f, 5); UpdateCamera(); }
             if (mb.ButtonIndex == MouseButton.WheelDown) { distance = MathF.Min(distance * 1.12f, 3000); UpdateCamera(); }
         }
@@ -752,16 +760,23 @@ public partial class MapViewer : Node3D
     void Hover(Vector2 screen)
     {
         if (geo is null || index is null) return;
+        var cell = CellUnder(screen);
+        if (cell is null || cell == hovered) return;
+        hovered = cell;
+        info.Text = cell is { } c ? index.Describe(c, geo) : "";
+    }
+
+    /// The cell of the first terrain or water point along the mouse ray.
+    Cell? CellUnder(Vector2 screen)
+    {
+        if (geo is null) return null;
         var o = camera.ProjectRayOrigin(screen); var d = camera.ProjectRayNormal(screen);
         float Surface(Vector3 p) => MathF.Max(geo.HeightAt(p.X, p.Z), geo.WaterY);
         float t = 0, step = 0.5f, limit = camera.Far;
         while (t < limit && o.Y + d.Y * t > Surface(o + d * t)) t += step * MathF.Max(1, t / 100);
-        if (t >= limit) return;
+        if (t >= limit) return null;
         var hit = o + d * t;
-        var cell = geo.CellAt(hit.X, hit.Z);
-        if (cell == hovered) return;
-        hovered = cell;
-        info.Text = cell is { } c ? index.Describe(c, geo) : "";
+        return geo.CellAt(hit.X, hit.Z);
     }
 
     // ── Unattended screenshots ──────────────────────────────────────────────────────────────────────────────
@@ -819,11 +834,17 @@ public partial class MapViewer : Node3D
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             Hover(new Vector2(p[0], p[1]));
         }
+        if (App.Args.TryGetValue("click", out var ck))
+        {
+            var p = ck.Split(',').Select(float.Parse).ToArray();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            ClickAt(new Vector2(p[0], p[1]));
+        }
         int wait = App.Args.TryGetValue("wait", out var w) && int.TryParse(w, out int n) ? n : 8;
         for (int i = 0; i < wait; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         GetViewport().GetTexture().GetImage().SavePng(App.Args["shot"]);
-        GD.Print(report.GetParsedText() + "\n" + info.GetParsedText());
+        GD.Print(report.GetParsedText() + "\n" + info.GetParsedText() + (placement is null ? "" : "\n" + placedLabel.Text));
         if (App.Args.ContainsKey("stats")) GD.Print(StatsText());
         if (hints is not null && particles is not null)
             GD.Print($"particles at {fxTime:0.##} s: {particles.EmitterCount} emitters, {hints.Shown} resource hints, last: {hints.Last}");
