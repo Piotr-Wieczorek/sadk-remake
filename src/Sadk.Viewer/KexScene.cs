@@ -181,7 +181,7 @@ public static class KexScene
             textures[file] = tex;
         }
         bool alpha = tex?.HasMeta("alpha") == true;
-        var sm = new ShaderMaterial { Shader = ShaderFiles.Object(0, alpha) };
+        var sm = new ShaderMaterial { Shader = ShaderFiles.Object(new ShaderFiles.ObjectStyle(0, alpha)) };
         sm.SetMeta("alpha", alpha);
         if (tex is not null) { sm.SetShaderParameter("albedo_tex", tex); sm.SetShaderParameter("has_tex", true); }
         else sm.SetShaderParameter("tint", file is null ? new Vector3(0.7f, 0.7f, 0.7f) : new Vector3(1f, 0.3f, 1f));

@@ -29,26 +29,55 @@ public static class ShaderFiles
         _ => ObjectAnim.None,
     };
 
-    /// The object shader for a blend mode (rendering.md §3.11: 0 alpha test, 1 alpha test and blending, 2 additive),
-    /// alpha test, double-sidedness and vertex animation.
-    public static Shader Object(int blendMode, bool alphaTest, bool doubleSided = false, ObjectAnim anim = ObjectAnim.None)
+    /// What an object shader of the original does beyond the plain doodad path (`object.gdshaderinc`).
+    public enum ObjectKind { Plain, PassBlend, Stone, Rock, Rock2, WaterHaze }
+
+    /// How one material of a landscape element is drawn.
+    public readonly record struct ObjectStyle(int BlendMode, bool AlphaTest, bool DoubleSided = false,
+        ObjectAnim Anim = ObjectAnim.None, ObjectKind Kind = ObjectKind.Plain, bool ClipWater = false);
+
+    /// The kind that goes with an object shader of map_objects.xml (the files in game/gfx/fx_20).
+    public static ObjectKind KindOf(string shader) => shader.ToLowerInvariant() switch
     {
-        var key = (blendMode, alphaTest, doubleSided, anim);
-        if (objects.TryGetValue(key, out var s)) return s;
+        "tree_shader2.fx" or "tree_shader_winter.fx" or "tree_shader_willow.fx" or "weed_shader.fx" => ObjectKind.PassBlend,
+        "stone_shader.fx" => ObjectKind.Stone,
+        "rock_shader.fx" => ObjectKind.Rock,
+        "rock_shader2.fx" => ObjectKind.Rock2,
+        "waterplants_shader.fx" or "waterlily_shader.fx" or "duck_shader.fx" => ObjectKind.WaterHaze,
+        _ => ObjectKind.Plain,
+    };
+
+    /// The water haze constants of a kind (g_waterHazeColorTop, g_waterHazeColorBottom, g_waterHazeMax of its file).
+    public static (Vector3 Top, Vector3 Bottom, float Max)? HazeOf(ObjectKind k) => k switch
+    {
+        ObjectKind.Rock => (new Vector3(0.5f, 0.5f, 0.8f), new Vector3(0, 0, 0.05f), 5.5f),
+        ObjectKind.Rock2 => (new Vector3(0.3f, 0.3f, 0.8f), new Vector3(0, 0, 0.05f), 7.0f),
+        ObjectKind.WaterHaze => (new Vector3(0, 0.8f, 0.3f), new Vector3(0, 0, 0.05f), 7.0f),
+        _ => null,
+    };
+
+    public static Shader Object(ObjectStyle st)
+    {
+        if (objects.TryGetValue(st, out var s)) return s;
         var defines = new List<string>();
-        if (blendMode == 1) defines.Add("BLEND_MIX");
-        if (blendMode == 2) defines.Add("BLEND_ADD");
-        if (alphaTest) defines.Add("ALPHA_TEST");
-        if (doubleSided) defines.Add("DOUBLE_SIDED");
-        if (anim != ObjectAnim.None) defines.Add("ANIM_" + anim.ToString().ToUpperInvariant());
+        if (st.Kind == ObjectKind.PassBlend) defines.Add("PASS_BLEND");
+        else if (st.BlendMode == 1) defines.Add("BLEND_MIX");
+        else if (st.BlendMode == 2) defines.Add("BLEND_ADD");
+        if (st.Kind == ObjectKind.Stone) defines.Add("STONE");
+        else if (st.AlphaTest) defines.Add("ALPHA_TEST");
+        if (st.Kind == ObjectKind.Rock2) defines.Add("VCOL_ALL");
+        if (HazeOf(st.Kind) is not null) defines.Add("HAZE");
+        if (st.DoubleSided) defines.Add("DOUBLE_SIDED");
+        if (st.ClipWater) defines.Add("CLIP_WATER");
+        if (st.Anim != ObjectAnim.None) defines.Add("ANIM_" + st.Anim.ToString().ToUpperInvariant());
         s = new Shader
         {
             Code = "shader_type spatial;\n" + string.Concat(defines.Select(d => $"#define {d}\n"))
                  + "#include \"res://shaders/object.gdshaderinc\"\n",
         };
-        objects[key] = s;
+        objects[st] = s;
         return s;
     }
 
-    static readonly Dictionary<(int, bool, bool, ObjectAnim), Shader> objects = new();
+    static readonly Dictionary<ObjectStyle, Shader> objects = new();
 }

@@ -6,12 +6,25 @@
 //   ALPHA_TEST      discard below alpha 0.5 (texture with alpha)
 //   DOUBLE_SIDED    no culling (the shaders whose passes set Cullmode = None: weed_shader.fx); otherwise back faces
 //                   are culled as in the original's main view (D3DCULL_CW)
+//   PASS_BLEND      the shader's own pass states blend with the alpha test and keep writing depth
+//                   (tree_shader2, tree_shader_winter, tree_shader_willow, weed_shader: STATES_ZENABLE_ZWRITE_ABLEND_ATEST127;
+//                   a pass's states are set after the element's, so they win)
+//   STONE           stone_shader.fx: no alpha test, the texture's alpha masks a specular highlight
+//   VCOL_ALL        rock_shader2.fx: the whole light times the vertex colour
+//   HAZE            the "water haze" of rock_shader*, waterplants, waterlily and duck_shader: the lower a vertex, the more
+//                   its colour turns into the haze colour (haze_top, haze_bottom, haze_max per shader)
+//   CLIP_WATER      only the part above the water is drawn (elements with transparent="true" are drawn by
+//                   MapObjLayer::RenderClippedEntries S 0068d610 with a clip plane at the water height)
 //   ANIM_TREE, ANIM_WILLOW, ANIM_FLAG, ANIM_WATERPLANT, ANIM_WATERLILY, ANIM_DUCK, ANIM_ICE, ANIM_ROUTEBUOY
 //                   the vertex animation of the original shader (game/gfx/fx_20/*.fx) or of RouteBuoy::UpdateAnimation
 // The animations work on the mesh's own coordinates p (the original's left-handed model space: Godot's with z
 // negated) before the instance matrix, except the two marked "world". tx, ty, tz are the instance's world
 // translation in the original's axes (mat._41, _42, _43), sy is mat._22.
-#if defined(DOUBLE_SIDED) && defined(BLEND_MIX)
+#if defined(DOUBLE_SIDED) && defined(PASS_BLEND)
+render_mode cull_disabled, blend_mix, depth_draw_always;
+#elif defined(PASS_BLEND)
+render_mode cull_back, blend_mix, depth_draw_always;
+#elif defined(DOUBLE_SIDED) && defined(BLEND_MIX)
 render_mode cull_disabled, blend_mix, depth_prepass_alpha;
 #elif defined(DOUBLE_SIDED) && defined(BLEND_ADD)
 render_mode cull_disabled, blend_add, depth_draw_never, fog_disabled;
@@ -29,10 +42,32 @@ uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_tex = false;
 uniform vec3 tint = vec3(1.0);
 uniform float water_y = -0.1;
+uniform vec3 haze_top = vec3(0.0, 0.8, 0.3);
+uniform vec3 haze_bottom = vec3(0.0, 0.0, 0.05);
+uniform float haze_max = 7.0;
 varying vec3 vcol;
+varying vec3 world_pos;
+varying float haze_a;
+varying vec3 haze_col;
+varying float spec_mask;
 
+#ifdef STONE
+// stone_shader.fx: D = lightColor * saturate(N.L) * shadow + ambient; refl = normalize(2 D N + mainLight);
+// colour = tex * D + pow(saturate(dot(refl, V)), 16) * tex.a * tex (D is a colour used as a vector, as written)
+global uniform vec3 sadk_light_color;
+global uniform vec3 sadk_ambient;
+global uniform float sadk_shadow;
+void light() {
+	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	vec3 D = sadk_light_color * ndl * mix(sadk_shadow, 1.0, ATTENUATION) + sadk_ambient;
+	vec3 refl = normalize(2.0 * D * NORMAL - LIGHT);
+	float S = pow(clamp(dot(refl, VIEW), 0.0, 1.0), 16.0);
+	DIFFUSE_LIGHT = pow(max(D + S * spec_mask, vec3(0.0)), vec3(2.2));
+}
+#else
 #define DIRECT_TINT vcol
 #include "res://shaders/original_light.gdshaderinc"
+#endif
 
 void vertex() {
 #if defined(ANIM_TREE) || defined(ANIM_WILLOW)
@@ -95,16 +130,35 @@ void vertex() {
 	w.y += water_y - MODEL_MATRIX[3].y + 0.15 * sin(TIME * PI * 0.45 + tx + tz * 143.5);
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
 #endif
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	haze_a = clamp((world_pos.y + haze_max + 0.05) / haze_max, 0.0, 1.0);
+	haze_col = mix(haze_bottom, haze_top, haze_a - 0.3);
 }
 
 void fragment() {
+#ifdef CLIP_WATER
+	if (world_pos.y < water_y) discard;
+#endif
 	vec4 t = has_tex ? texture(albedo_tex, UV) : vec4(tint, 1.0);
-	ALBEDO = pow(max(t.rgb, vec3(0.0)), vec3(2.2));
-#if defined(ALPHA_TEST) || defined(BLEND_MIX)
+	vec3 rgb = t.rgb;
+#ifdef VCOL_ALL
+	rgb *= COLOR.rgb;
+#endif
+	ALBEDO = pow(max(rgb, vec3(0.0)), vec3(2.2));
+#ifdef STONE
+	spec_mask = t.a;
+#else
+#if defined(ALPHA_TEST) || defined(BLEND_MIX) || defined(PASS_BLEND)
 	if (t.a < 0.5) discard;
 #endif
-#if defined(BLEND_MIX) || defined(BLEND_ADD)
+#if defined(BLEND_MIX) || defined(BLEND_ADD) || defined(PASS_BLEND)
 	ALPHA = t.a;
+#endif
+#endif
+#ifdef HAZE
+	// lerp(hazeColour, lit, hazeA): the lit part through ALBEDO, the haze as emission
+	ALBEDO *= haze_a;
+	EMISSION = pow(max(haze_col, vec3(0.0)), vec3(2.2)) * (1.0 - haze_a);
 #endif
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

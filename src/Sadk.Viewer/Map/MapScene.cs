@@ -56,7 +56,9 @@ public sealed class MapScene
             arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         }
-        var mat = new ShaderMaterial { Shader = ShaderFiles.Water };
+        // drawn after the blended objects, so that what lies under the water is behind it (rendering.md §3.1:
+        // CMapRenderer::RenderObjectsAndWater draws the objects, then the water)
+        var mat = new ShaderMaterial { Shader = ShaderFiles.Water, RenderPriority = 10 };
         mat.SetShaderParameter("normal0", texture(preset.NormalMap0));
         mat.SetShaderParameter("normal1", texture(preset.NormalMap1));
         mat.SetShaderParameter("overlay", BuildOverlayTexture());
@@ -107,16 +109,26 @@ public sealed class MapScene
 
     /// The element's blend mode on copies of the mesh's materials (rendering.md §3.11 "Blend modes",
     /// MapObjLayer::RenderEntries S 0068d360): 0 alpha test, 1 alpha test and blending, 2 additive without fog.
-    ArrayMesh WithMaterial(ArrayMesh mesh, string meshKey, int mode, bool doubleSided, ShaderFiles.ObjectAnim anim)
+    /// The element's materials (rendering.md §3.11): blend mode, culling, the per-shader look and animation, the
+    /// water clip of `transparent` elements.
+    ArrayMesh WithMaterial(ArrayMesh mesh, LandscapeElement e)
     {
-        if (mode is not (1 or 2) && !doubleSided && anim == ShaderFiles.ObjectAnim.None) return mesh;
-        var key = (meshKey + "|" + doubleSided + "|" + anim, mode);
+        var key = (e.Mesh + "|" + e.Shader + "|" + e.Transparent + "|" + e.Name, e.BlendMode);
         if (blended.TryGetValue(key, out var b)) return b;
         b = (ArrayMesh)mesh.Duplicate();
+        var kind = ShaderFiles.KindOf(e.Shader);
         for (int i = 0; i < b.GetSurfaceCount(); i++)
         {
             if (b.SurfaceGetMaterial(i)?.Duplicate() is not ShaderMaterial mat) continue;
-            mat.Shader = ShaderFiles.Object(mode, mat.HasMeta("alpha") && (bool)mat.GetMeta("alpha"), doubleSided, anim);
+            bool alpha = mat.HasMeta("alpha") && (bool)mat.GetMeta("alpha");
+            mat.Shader = ShaderFiles.Object(new ShaderFiles.ObjectStyle(e.BlendMode, alpha, DoubleSided(e.Shader),
+                ShaderFiles.AnimOf(e.Shader, e.Name), kind, e.Transparent));
+            if (ShaderFiles.HazeOf(kind) is { } h)
+            {
+                mat.SetShaderParameter("haze_top", h.Top);
+                mat.SetShaderParameter("haze_bottom", h.Bottom);
+                mat.SetShaderParameter("haze_max", h.Max);
+            }
             b.SurfaceSetMaterial(i, mat);
         }
         blended[key] = b;
@@ -175,10 +187,10 @@ public sealed class MapScene
                 meshes[e.Mesh] = mesh;
             }
             if (mesh.Mesh is null) continue;
-            var drawn = WithMaterial(mesh.Mesh, e.Mesh, e.BlendMode, DoubleSided(e.Shader), ShaderFiles.AnimOf(e.Shader, e.Name));
+            var drawn = WithMaterial(mesh.Mesh, e);
             // Blended elements in one batch per 4 x 4 cell block (the original attaches objects to its terrain blocks),
             // so Godot can sort them back to front by block; the others in one batch per element.
-            var groups = e.BlendMode == 0 ? new[] { list } : list.GroupBy(BlockOf).Select(gr => gr.ToList()).ToArray();
+            var groups = e.BlendMode == 0 && ShaderFiles.KindOf(e.Shader) != ShaderFiles.ObjectKind.PassBlend ? new[] { list } : list.GroupBy(BlockOf).Select(gr => gr.ToList()).ToArray();
             foreach (var group in groups)
             {
                 var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = drawn, InstanceCount = group.Count };
