@@ -91,7 +91,7 @@ public partial class MapViewer : Node3D
             TonemapMode = Godot.Environment.ToneMapper.Linear,
             FogMode = Godot.Environment.FogModeEnum.Depth,
             // scaled for 6-unit cells (Godot's defaults are for metre-sized scenes)
-            SsaoEnabled = !App.Args.ContainsKey("nossao"), SsaoRadius = 4f, SsaoIntensity = 2f, SsaoPower = 1.5f, SsaoDetail = 0.5f,
+            SsaoEnabled = !App.Args.ContainsKey("nossao"), SsaoRadius = 4f, SsaoIntensity = 2f, SsaoPower = 1.5f, SsaoDetail = 0.5f, SsaoLightAffect = 0.6f,
         };
         AddChild(new WorldEnvironment { Environment = env });
         sun = new DirectionalLight3D { ShadowEnabled = !App.Args.ContainsKey("noshadow"), DirectionalShadowMaxDistance = 250, ShadowOpacity = 1 };
@@ -203,8 +203,6 @@ public partial class MapViewer : Node3D
         showWater = Toggle(shows, "Water", true, v => { if (water is not null) water.Visible = v; });
         showFog = Toggle(shows, "Fog", !App.Args.ContainsKey("nofog"), v => env.FogEnabled = v);   // the map's fog range (.bin)
         Toggle(shows, "Depth of field", App.Args.ContainsKey("dof"), v => camera.Attributes = v ? dof : null);
-        // ambient occlusion (the remake's own; Forward+ only)
-        Toggle(shows, "SSAO", !App.Args.ContainsKey("nossao"), v => env.SsaoEnabled = v);
         Toggle(shows, "Original sky", App.Args.ContainsKey("originalsky"), v => skyMat.SetShaderParameter("original_sky", v));
         reflectObjects = Toggle(shows, "Reflect objects", App.Args.ContainsKey("reflectobjects"), v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects : 0));
         reflCam.CullMask = LayerTerrain | (reflectObjects.ButtonPressed ? LayerObjects : 0);
@@ -235,6 +233,30 @@ public partial class MapViewer : Node3D
         sh.AddChild(new Label
         {
             Text = "Darkness 1 = the map's own shadow strength (.bin). Softness widens the edges with distance (Forward+).",
+            AutowrapMode = TextServer.AutowrapMode.WordSmart, Modulate = new Color(1, 1, 1, 0.6f),
+        });
+
+        // ── Quality (the remake's own; most of it Forward+ only) ──
+        var q = Tab("Quality");
+        var vp = GetViewport();
+        q.AddChild(new Label { Text = "Anti-aliasing", Modulate = new Color(1, 0.85f, 0.5f) });
+        Choice(q, "MSAA", new[] { "Off", "2x", "4x", "8x" }, 0, i => vp.Msaa3D = (Viewport.Msaa)i);
+        Choice(q, "Screen-space AA", new[] { "Off", "FXAA", "SMAA" }, 0, i => vp.ScreenSpaceAA = (Viewport.ScreenSpaceAAEnum)i);
+        Toggle(q, "TAA (temporal)", false, v => vp.UseTaa = v);
+        q.AddChild(new Label { Text = "Upscaling", Modulate = new Color(1, 0.85f, 0.5f) });
+        Choice(q, "Scaler", new[] { "Bilinear", "FSR 1.0", "FSR 2.2" }, 0, i => vp.Scaling3DMode = (Viewport.Scaling3DModeEnum)i);
+        Slider(q, "Render scale", 0.5, 1.0, 0.05, 1.0, v => vp.Scaling3DScale = (float)v);
+        Slider(q, "FSR sharpness", 0, 2, 0.05, vp.FsrSharpness, v => vp.FsrSharpness = (float)v);
+        q.AddChild(new Label { Text = "Ambient occlusion", Modulate = new Color(1, 0.85f, 0.5f) });
+        Toggle(q, "SSAO", !App.Args.ContainsKey("nossao"), v => env.SsaoEnabled = v);
+        // Godot's SSAO darkens only Godot's own ambient light, which is black here: the original's ambient is part of
+        // the light() functions. "On lit surfaces" applies it to that light as well.
+        Slider(q, "On lit surfaces", 0, 1, 0.05, env.SsaoLightAffect, v => env.SsaoLightAffect = (float)v);
+        Slider(q, "Intensity", 0, 8, 0.1, env.SsaoIntensity, v => env.SsaoIntensity = (float)v);
+        Slider(q, "Radius", 0.5, 16, 0.5, env.SsaoRadius, v => env.SsaoRadius = (float)v);
+        q.AddChild(new Label
+        {
+            Text = "FSR 2.2 at render scale 1 works as anti-aliasing on its own. DLSS is not part of Redot.",
             AutowrapMode = TextServer.AutowrapMode.WordSmart, Modulate = new Color(1, 1, 1, 0.6f),
         });
 

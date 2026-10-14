@@ -50,6 +50,10 @@ environment.
 - Left drag moves, right drag turns and tilts, the wheel zooms; WASD or the arrow keys move, Q/E turn.
 - The left panel has the tabs Map (the map list and what the map holds), Display, Shadows and Overlays. *Hide UI*
   or Tab hides both panels for an unobstructed view; Tab or *Show UI* brings them back.
+- Quality tab (the remake's own, mostly Forward+): MSAA 2x/4x/8x, FXAA or SMAA, TAA; upscaling bilinear, FSR 1.0 or
+  FSR 2.2 with render scale and sharpness (FSR 2.2 at scale 1 is anti-aliasing by itself; Redot has no DLSS); SSAO
+  with intensity, radius and *On lit surfaces*: Godot's SSAO darkens only Godot's ambient light, which is black
+  here because the original's ambient is part of the light functions, so this slider is what makes it visible.
 - Shadows tab: on/off, shadow map size (2048-16384), filter (hard to soft ultra), cascade splits, range as a
   multiple of the zoom distance, darkness relative to the map's own strength, softness (light angle, Forward+),
   blur, bias and normal bias.
