@@ -2,7 +2,12 @@
 
 Remake of *Die Siedler: Aufbruch der Kulturen* (2008). Local only for now.
 
-Design: `../sadk-resurrected/docs/remake-architecture.md`. Behaviour: `../sadk-resurrected/docs/sim/`.
+Design: `../sadk-resurrected/docs/remake-architecture.md`. Behaviour: `../sadk-resurrected/docs/sim/`. Renderer
+decisions and findings: `../sadk-resurrected/docs/remake-rendering.md`.
+
+**The viewer is a testbed**, not the game: it reads the original's files directly and builds a fixed picture, to get
+the rough shape right and to find things out. The game is set up separately after the architecture document; this
+code is a reference for formulas and pitfalls, not a base to extend.
 
 ## Layout
 
