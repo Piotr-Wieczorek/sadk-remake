@@ -93,6 +93,10 @@ public partial class ModelViewer : Node3D
         anims = new OptionButton();
         anims.ItemSelected += i => PlayAnimation((int)i - 1);
         box.AddChild(anims);
+        var pixel = new CheckBox { Text = "Per-pixel lighting (the original lights per vertex)", ButtonPressed = args.ContainsKey("pixellight") };
+        pixel.Toggled += v => RenderingServer.GlobalShaderParameterSet("sadk_pixel_light", v);
+        RenderingServer.GlobalShaderParameterSet("sadk_pixel_light", pixel.ButtonPressed);
+        box.AddChild(pixel);
         extras = new VBoxContainer();
         box.AddChild(extras);
         info = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(360, 0) };

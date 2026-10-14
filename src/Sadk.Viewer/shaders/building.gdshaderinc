@@ -19,6 +19,7 @@ global uniform vec3 sadk_light_color;
 global uniform vec3 sadk_ambient;
 global uniform float sadk_shadow;
 global uniform vec3 sadk_light_dir;
+global uniform bool sadk_pixel_light;    // the remake's option: N . L per pixel (original_light.gdshaderinc)
 
 uniform sampler2D diffuse_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D light_tex : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -29,6 +30,8 @@ uniform float color_map_offset = 0.0;
 uniform float clip_y = 1e9;
 
 varying vec3 v_direct;
+varying vec3 v_normal;
+varying float v_normal_len;
 varying vec2 uv_cm;
 varying vec3 w_pos;
 varying vec3 lm;
@@ -37,6 +40,8 @@ void vertex() {
 	vec3 n = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	vec3 l = vec3(sadk_light_dir.x, sadk_light_dir.y, -sadk_light_dir.z);
 	v_direct = clamp(clamp(dot(n, -l), 0.0, 1.0) * sadk_light_color, 0.0, 1.0);
+	v_normal = n;
+	v_normal_len = length(n);
 	uv_cm = CUSTOM0.xy + 0.5 / vec2(textureSize(color_map, 0)) + vec2(color_map_offset, 0.0);
 	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -56,7 +61,12 @@ void fragment() {
 
 void light() {
 	float sh = mix(sadk_shadow, 1.0, ATTENUATION);
-	vec3 D = sadk_ambient + v_direct * sh;
+	vec3 direct = v_direct;
+	if (sadk_pixel_light && v_normal_len > 0.0) {
+		vec3 l = vec3(sadk_light_dir.x, sadk_light_dir.y, -sadk_light_dir.z);
+		direct = clamp(clamp(dot(normalize(v_normal), -l) * v_normal_len, 0.0, 1.0) * sadk_light_color, 0.0, 1.0);
+	}
+	vec3 D = sadk_ambient + direct * sh;
 	vec3 k = D * mix(vec3(1.0), lm, clamp(1.5 - D, 0.0, 1.0));
 	DIFFUSE_LIGHT = pow(max(k, vec3(0.0)), vec3(2.2));
 }

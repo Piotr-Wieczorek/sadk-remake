@@ -85,12 +85,19 @@ void vertex() {
 #ifndef STONE
 	// the direct light per vertex, from the mesh normal before the vertex animation moves the vertex (as the original)
 #if defined(WEED)
-	v_direct = sadk_light_color - sadk_ambient;
+	v_direct = sadk_light_color - sadk_ambient;          // no N . L, per pixel or not
+	v_normal_len = 0.0;
 	weed_tint = clamp(mix(vec3(0.5, 8.0, 0.2), vec3(1.0), sy), 0.0, 1.0);
-#elif defined(VCOL_DIRECT)
-	v_direct = original_direct(NORMAL, MODEL_MATRIX, COLOR.rgb);
 #else
-	v_direct = original_direct(NORMAL, MODEL_MATRIX, vec3(1.0));
+	vec3 nw = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+#if defined(VCOL_DIRECT)
+	v_factor = COLOR.rgb;
+#else
+	v_factor = vec3(1.0);
+#endif
+	v_normal = nw;
+	v_normal_len = length(nw);
+	v_direct = original_direct(nw, v_factor);
 #endif
 #endif
 	vec3 p = vec3(VERTEX.x, VERTEX.y, -VERTEX.z);
