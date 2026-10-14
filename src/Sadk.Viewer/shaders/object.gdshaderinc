@@ -136,6 +136,9 @@ void vertex() {
 }
 
 void fragment() {
+	// The reflection camera sits below the water: draw only what is above it (the original's user clip plane 0,
+	// set for the whole mirrored view).
+	if (CAMERA_POSITION_WORLD.y < water_y && world_pos.y < water_y) discard;
 #ifdef CLIP_WATER
 	if (world_pos.y < water_y) discard;
 #endif

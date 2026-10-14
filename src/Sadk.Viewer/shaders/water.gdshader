@@ -17,6 +17,7 @@ uniform bool use_mirror = false;
 uniform sampler2D mirror_tex : filter_linear, repeat_disable;
 uniform mat4 mirror_vp;        // view-projection of the reflection camera
 uniform vec2 reflection_noise;
+uniform float noise_min_depth = 20.0;
 uniform float reflection_factor;
 uniform vec4 tex_rot;          // cos, sin of tex0Rot, tex1Rot
 uniform vec4 phase;            // phaseSpeed0, phaseSpeed1
@@ -42,8 +43,11 @@ void fragment() {
 	vec3 M = vec3(1.0);
 	if (use_mirror) {
 		vec4 c = mirror_vp * vec4(wpos, 1.0);
-		vec2 m = vec2(0.5 * c.x + 0.5 * c.w, -0.5 * c.y + 0.5 * c.w) + reflection_noise * N.xz;
-		M = texture(mirror_tex, m / c.w).rgb;                       // the viewport's picture is sRGB, as the formula wants
+		// The original adds the noise before the projective divide, so the shift grows as 1 / depth and warps the
+		// reflection strongly right in front of the camera; below noise_min_depth it stops growing (0 = original).
+		vec2 m = vec2(0.5 * c.x + 0.5 * c.w, -0.5 * c.y + 0.5 * c.w) / c.w
+		       + reflection_noise * N.xz / max(c.w, noise_min_depth);
+		M = texture(mirror_tex, m).rgb;                             // the viewport's picture is sRGB, as the formula wants
 	}
 	vec3 rgb = use_mirror ? clamp(D, 0.0, 1.0) * mix(C, M, reflection_factor * D.r) : D * C;
 	vec3 h = normalize(normalize(L) + V);
