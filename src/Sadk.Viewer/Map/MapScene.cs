@@ -39,8 +39,8 @@ public sealed class MapScene
                     for (int vx = vx0; vx <= vx1; vx++) min = Math.Min(min, m.HeightAt(vx, vy));
                 if (min > g.SeaLevel) continue;
                 // Quads meet edge to edge, so no water is blended twice; the last row and column reach the map edge.
-                float minX = g.D3DX(vx0, 0), maxX = x1 == W - 1 ? g.D3DX(m.VertexWidth - 1, 1) : g.D3DX(4 * x1, 0);
-                int vyEnd = y1 == H - 1 ? m.VertexHeight - 1 : vy1;
+                float minX = g.D3DX(vx0, 0), maxX = x1 == W - 1 ? g.D3DX(4 * (W - 1) + 2, 0) : g.D3DX(4 * x1, 0);
+                int vyEnd = vy1;
                 float z0 = -g.D3DZ(vy0), z1 = -g.D3DZ(vyEnd), y = g.WaterY;
                 int b = verts.Count;
                 verts.Add(new(minX, y, z0)); verts.Add(new(maxX, y, z0)); verts.Add(new(maxX, y, z1)); verts.Add(new(minX, y, z1));
@@ -96,24 +96,35 @@ public sealed class MapScene
                 int i1 = Math.Min(i0 + 16, edge.Count - 1);
                 float h = float.MaxValue;
                 for (int i = i0; i <= i1; i++) h = MathF.Min(h, m.HeightAt(edge[i].vx, edge[i].vy) * g.HeightScale);
+                // per edge segment: the wall down to the block's lowest height and the ground from there outward; the
+                // ground follows the edge's zigzag (odd vertex rows are shifted half a step), so no gap opens
                 for (int i = i0; i < i1; i++)
                 {
                     var a = g.Vertex(edge[i].vx, edge[i].vy); var b = g.Vertex(edge[i + 1].vx, edge[i + 1].vy);
-                    Quad(a, b, new Vector3(b.X, h, b.Z), new Vector3(a.X, h, a.Z));                       // wall
+                    var ah = new Vector3(a.X, h, a.Z); var bh = new Vector3(b.X, h, b.Z);
+                    Quad(a, b, bh, ah);
+                    Quad(ah, bh, bh + outward * reach, ah + outward * reach);
                 }
-                var e0 = g.Vertex(edge[i0].vx, edge[i0].vy); var e1 = g.Vertex(edge[i1].vx, edge[i1].vy);
-                var f0 = new Vector3(e0.X, h, e0.Z); var f1 = new Vector3(e1.X, h, e1.Z);
-                Quad(f0, f1, f1 + outward * reach, f0 + outward * reach);                                      // ground
             }
         }
-        var top = Enumerable.Range(0, vw).Select(x => (x, 0)).ToList();
-        var bottom = Enumerable.Range(0, vw).Select(x => (x, vh - 1)).ToList();
-        var left = Enumerable.Range(0, vh).Select(y => (0, y)).ToList();
-        var right = Enumerable.Range(0, vh).Select(y => (vw - 1, y)).ToList();
+        // The terrain's boundary: the outermost cells' sample points, joined along the patch subdivision (TerrainBuilder),
+        // so it zigzags at cell scale on the west and east sides and ends at row 4(H-1), short of the height grid's edge.
+        int W = m.Width, H = m.Height;
+        (int, int) Along(int u0, int u1, int row0, int j) { float u = u0 + (u1 - u0) * j / 4f; int row = row0 + j; return ((int)MathF.Round(u - 0.5f * (row & 1)), row); }
+        var left = new List<(int, int)>(); var right = new List<(int, int)>();
+        for (int y = 0; y + 1 < H; y++)
+            for (int jj = y == 0 ? 0 : 1; jj <= 4; jj++)
+            {
+                left.Add(Along(2 * (y & 1), 2 * ((y + 1) & 1), 4 * y, jj));
+                right.Add(Along(4 * (W - 1) + 2 * (y & 1), 4 * (W - 1) + 2 * ((y + 1) & 1), 4 * y, jj));
+            }
+        int lastRow = 4 * (H - 1), shiftLast = 2 * ((H - 1) & 1);
+        var top = Enumerable.Range(0, 4 * (W - 1) + 1).Select(x => (x, 0)).ToList();
+        var bottom = Enumerable.Range(shiftLast, 4 * (W - 1) + 1).Select(x => (x, lastRow)).ToList();
         Side(top, new Vector3(0, 0, 1)); Side(bottom, new Vector3(0, 0, -1));
         Side(left, new Vector3(-1, 0, 0)); Side(right, new Vector3(1, 0, 0));
-        // corners, at the lowest of the two corner vertices
-        foreach (var (cx, cy, ox, oz) in new[] { (0, 0, -1f, 1f), (vw - 1, 0, 1f, 1f), (0, vh - 1, -1f, -1f), (vw - 1, vh - 1, 1f, -1f) })
+        // corners, at the corner vertex's height
+        foreach (var ((cx, cy), ox, oz) in new[] { (left[0], -1f, 1f), (right[0], 1f, 1f), (left[^1], -1f, -1f), (right[^1], 1f, -1f) })
         {
             var c = g.Vertex(cx, cy);
             float h = c.Y;
@@ -130,16 +141,16 @@ public sealed class MapScene
         // the water over the skirt: a frame around the map at the water height
         if (water.Mesh is ArrayMesh wm && wm.GetSurfaceCount() > 0)
         {
-            float x0 = g.OriginX, x1 = g.OriginX + (vw - 1) * g.StepX + g.StepX / 2, z0 = -g.D3DZ(0), z1 = -g.D3DZ(vh - 1), y = g.WaterY;
+            float x0 = g.OriginX, x1 = g.D3DX(4 * (m.Width - 1) + 2, 0), z0 = -g.D3DZ(0), z1 = -g.D3DZ(4 * (m.Height - 1)), y = g.WaterY;
             var wp = new List<Vector3>(); var wi = new List<int>();
-            void W(float ax, float az, float bx, float bz)
+            void WaterQuad(float ax, float az, float bx, float bz)
             {
                 int k = wp.Count;
                 wp.Add(new(ax, y, az)); wp.Add(new(bx, y, az)); wp.Add(new(bx, y, bz)); wp.Add(new(ax, y, bz));
                 wi.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
             }
-            W(x0 - reach, z0, x1 + reach, z0 + reach); W(x0 - reach, z1 - reach, x1 + reach, z1);
-            W(x0 - reach, z1, x0, z0); W(x1, z1, x1 + reach, z0);
+            WaterQuad(x0 - reach, z0, x1 + reach, z0 + reach); WaterQuad(x0 - reach, z1 - reach, x1 + reach, z1);
+            WaterQuad(x0 - reach, z1, x0, z0); WaterQuad(x1, z1, x1 + reach, z0);
             var wa = new Godot.Collections.Array();
             wa.Resize((int)Mesh.ArrayType.Max);
             wa[(int)Mesh.ArrayType.Vertex] = wp.ToArray();

@@ -87,6 +87,8 @@ public partial class MapViewer : Node3D
             ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled,
             TonemapMode = Godot.Environment.ToneMapper.Linear,
             FogMode = Godot.Environment.FogModeEnum.Depth,
+            // SSR tuned to the map's scale (a cell is 6 units wide; Godot's defaults are for metre-sized scenes)
+            SsrMaxSteps = 128, SsrDepthTolerance = 2.0f, SsrFadeIn = 0.1f, SsrFadeOut = 1.0f,
         };
         AddChild(new WorldEnvironment { Environment = env });
         sun = new DirectionalLight3D { ShadowEnabled = true, DirectionalShadowMaxDistance = 250, ShadowOpacity = 1 };

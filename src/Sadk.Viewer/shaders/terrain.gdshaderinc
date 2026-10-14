@@ -75,10 +75,12 @@ void fragment() {
 		ALBEDO = lin(rgb) * COLOR.a;
 		EMISSION = lin(COLOR.rgb) * (1.0 - COLOR.a);
 	} else if ((type == 2 || (type == 6 && !sadk_use_mirror)) && sadk_ssr) {   // ice prefers the planar mirror
+		// non-metallic, smooth and fully specular where the alpha is set: a metallic surface would tint the
+		// reflection with the swamp's murky albedo
 		ALBEDO = lin(rgb);
-		METALLIC = d.a * (type == 6 ? 0.6 : 0.4);
-		ROUGHNESS = mix(1.0, type == 6 ? 0.08 : 0.15, d.a);
-		SPECULAR = 0.5;
+		METALLIC = 0.0;
+		ROUGHNESS = mix(1.0, type == 6 ? 0.05 : 0.1, d.a);
+		SPECULAR = d.a;
 	} else if (type == 2) {                          // swamp: the environment cube map, wobbling
 		vec3 dir = cam - p + 5.0 * sin((TIME * 1.5 + p.x + p.z) * 1.5);
 		vec3 env = texture(env_cube, vec3(dir.x, dir.y, -dir.z)).rgb;
