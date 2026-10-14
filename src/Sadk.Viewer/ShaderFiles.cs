@@ -10,6 +10,9 @@ public static class ShaderFiles
     public static readonly Shader TerrainBlend = GD.Load<Shader>("res://shaders/terrain_blend.gdshader");
     public static readonly Shader Water = GD.Load<Shader>("res://shaders/water.gdshader");
     public static readonly Shader WaterScreenSpace = GD.Load<Shader>("res://shaders/water_ssr.gdshader");
+    public static readonly Shader Settler = GD.Load<Shader>("res://shaders/settler.gdshader");
+    public static readonly Shader Building = GD.Load<Shader>("res://shaders/building.gdshader");
+    public static readonly Shader BuildingCut = GD.Load<Shader>("res://shaders/building_cut.gdshader");
     public static readonly Shader Sky = GD.Load<Shader>("res://shaders/sky.gdshader");
     public static readonly Shader SkyOriginal = GD.Load<Shader>("res://shaders/sky_original.gdshader");
     public static readonly Shader Overlay = GD.Load<Shader>("res://shaders/overlay.gdshader");
@@ -32,7 +35,7 @@ public static class ShaderFiles
     };
 
     /// What an object shader of the original does beyond the plain doodad path (`object.gdshaderinc`).
-    public enum ObjectKind { Plain, PassBlend, Stone, Rock, Rock2, WaterHaze }
+    public enum ObjectKind { Plain, PassBlend, Stone, Rock, Rock2, WaterHaze, Decal }
 
     /// The direct light of an object shader's vertex shader: saturate(N.L) * lightColor, times the vertex colour in
     /// tree_shader.fx, and lightColor - ambient without N.L in weed_shader.fx.
@@ -74,7 +77,8 @@ public static class ShaderFiles
     {
         if (objects.TryGetValue(st, out var s)) return s;
         var defines = new List<string>();
-        if (st.Kind == ObjectKind.PassBlend) defines.Add("PASS_BLEND");
+        if (st.Kind == ObjectKind.Decal) defines.Add("DECAL");
+        else if (st.Kind == ObjectKind.PassBlend) defines.Add("PASS_BLEND");
         else if (st.BlendMode == 1) defines.Add("BLEND_MIX");
         else if (st.BlendMode == 2) defines.Add("BLEND_ADD");
         if (st.Kind == ObjectKind.Stone) defines.Add("STONE");

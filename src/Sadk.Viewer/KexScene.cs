@@ -27,7 +27,14 @@ public static class KexScene
         return new Transform3D(FileToGodot.Scaled(new Vector3(s, s, s)), Vector3.Zero);
     }
 
-    public static Node3D Build(KexFile model, KexSkeleton? skeleton, GameInstall install, List<string> log, float modelScale = 1f)
+    /// Chooses the material of one subset instead of the default diffuse material (settlers, buildings); null keeps
+    /// the default.
+    public delegate Material? MaterialHook(KexMesh mesh, KexMaterial material);
+
+    /// <param name="rigid">every vertex follows its first bone with weight 1, as the original's buildings do
+    /// (house_shader.fx reads BLENDINDICES.x only)</param>
+    public static Node3D Build(KexFile model, KexSkeleton? skeleton, GameInstall install, List<string> log, float modelScale = 1f,
+        MaterialHook? materials = null, bool rigid = false)
     {
         var root = new Node3D { Name = "Model" };
         root.Transform = Import(model, modelScale);
@@ -49,7 +56,7 @@ public static class KexScene
         var textures = SharedTextures;
         foreach (var m in model.Meshes)
         {
-            var mesh = BuildMesh(m, install, textures, log);
+            var mesh = BuildMesh(m, install, textures, log, true, materials, rigid);
             if (mesh is null) continue;
             var mi = new MeshInstance3D { Name = Safe(m.Name), Mesh = mesh };
             bool skinned = m.BoneNames.Count > 0 && m.Stream(KexStreamType.BoneIndices) is not null;
@@ -89,6 +96,7 @@ public static class KexScene
             for (int i = 0; i < one.GetSurfaceCount(); i++)
             {
                 var arrays = one.SurfaceGetArrays(i);
+                arrays[(int)Mesh.ArrayType.Custom0] = new Variant();      // the third UV set: buildings only
                 var v = (Vector3[])arrays[(int)Mesh.ArrayType.Vertex];
                 for (int k = 0; k < v.Length; k++) v[k] = bake * v[k];
                 arrays[(int)Mesh.ArrayType.Vertex] = v;
@@ -105,13 +113,22 @@ public static class KexScene
         return all;
     }
 
-    static ArrayMesh? BuildMesh(KexMesh m, GameInstall install, Dictionary<string, Texture2D?> textures, List<string> log, bool skinned = true)
+    static ArrayMesh? BuildMesh(KexMesh m, GameInstall install, Dictionary<string, Texture2D?> textures, List<string> log, bool skinned = true,
+        MaterialHook? materials = null, bool rigid = false)
     {
         var posStream = m.Stream(KexStreamType.Position);
         if (posStream is null || m.Materials.Count == 0) return null;
         var pos = posStream.AsVector3().Select(V).ToArray();
         var nrm = m.Stream(KexStreamType.Normal)?.AsVector3().Select(n => V(NVec3.Normalize(n))).ToArray();
         var uv = m.Stream(KexStreamType.TexCoord0)?.AsVector2().Select(t => new Vector2(t.X, t.Y)).ToArray();
+        // the second set (buildings: the light map) as UV2, the third (buildings: the colour map) in CUSTOM0
+        var uv2 = m.Stream(KexStreamType.TexCoord1)?.AsVector2().Select(t => new Vector2(t.X, t.Y)).ToArray();
+        float[]? uv3 = null;
+        if (m.Stream(KexStreamType.TexCoord2)?.AsVector2() is { } t2 && t2.Length == pos.Length)
+        {
+            uv3 = new float[t2.Length * 2];
+            for (int k = 0; k < t2.Length; k++) { uv3[2 * k] = t2[k].X; uv3[2 * k + 1] = t2[k].Y; }
+        }
         // stream 3: one D3DCOLOR per vertex, bytes b, g, r, a
         Color[]? col = null;
         if (m.Stream(KexStreamType.Color) is { } cs && cs.Data.Length == 4 * m.VertexCount)
@@ -126,7 +143,9 @@ public static class KexScene
             bones = bs.AsBytes().Select(b => (int)b).ToArray();
             var w = ws.AsVector4();
             weights = new float[w.Length * 4];
-            for (int i = 0; i < w.Length; i++)
+            if (rigid)
+                for (int i = 0; i < w.Length; i++) weights[i * 4] = 1;
+            else for (int i = 0; i < w.Length; i++)
             {
                 float sum = w[i].X + w[i].Y + w[i].Z + w[i].W;   // CMesh::FillVertices divides by the sum
                 if (sum <= 0) sum = 1;
@@ -146,6 +165,8 @@ public static class KexScene
             arrays[(int)Mesh.ArrayType.Vertex] = pos;
             if (nrm is not null) arrays[(int)Mesh.ArrayType.Normal] = nrm;
             if (uv is not null) arrays[(int)Mesh.ArrayType.TexUV] = uv;
+            if (uv2 is not null && uv2.Length == pos.Length) arrays[(int)Mesh.ArrayType.TexUV2] = uv2;
+            if (uv3 is not null) arrays[(int)Mesh.ArrayType.Custom0] = uv3;
             if (col is not null) arrays[(int)Mesh.ArrayType.Color] = col;
             if (bones is not null && weights is not null)
             {
@@ -163,8 +184,9 @@ public static class KexScene
                 idx[k + 2] = (int)m.Indices[start + k + 1];
             }
             arrays[(int)Mesh.ArrayType.Index] = idx;
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, Material(mat, install, textures, log));
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, uv3 is null ? 0
+                : (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift));
+            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, materials?.Invoke(m, mat) ?? Material(mat, install, textures, log));
         }
         return mesh.GetSurfaceCount() > 0 ? mesh : null;
     }
@@ -186,6 +208,13 @@ public static class KexScene
         if (tex is not null) { sm.SetShaderParameter("albedo_tex", tex); sm.SetShaderParameter("has_tex", true); }
         else sm.SetShaderParameter("tint", file is null ? new Vector3(0.7f, 0.7f, 0.7f) : new Vector3(1f, 0.3f, 1f));
         return sm;
+    }
+
+    /// A texture of a material, by file name, loaded once per run.
+    public static Texture2D? Texture(string file, GameInstall install, List<string> log)
+    {
+        if (SharedTextures.TryGetValue(file, out var t)) return t;
+        return SharedTextures[file] = LoadTexture(file, install, log);
     }
 
     static Texture2D? LoadTexture(string file, GameInstall install, List<string> log)

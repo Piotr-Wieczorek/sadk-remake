@@ -43,6 +43,8 @@ public partial class ModelViewer : Node3D
         }
         FillFiles("");
         info.Text = $"{install.KexFiles.Count} KEX files in {install.Data}";
+        LoadSettings();
+        SetLight();
         if (args.TryGetValue("model", out var m)) LoadModel(m);
     }
 
@@ -61,7 +63,7 @@ public partial class ModelViewer : Node3D
                 TonemapMode = Godot.Environment.ToneMapper.Linear,
             },
         });
-        var sun = new DirectionalLight3D { ShadowEnabled = true, ShadowOpacity = 1 };
+        sun = new DirectionalLight3D { ShadowEnabled = true, ShadowOpacity = 1 };
         AddChild(sun);
         sun.RotationDegrees = new Vector3(-50, 30, 0);
         pivot = new Node3D();
@@ -91,6 +93,8 @@ public partial class ModelViewer : Node3D
         anims = new OptionButton();
         anims.ItemSelected += i => PlayAnimation((int)i - 1);
         box.AddChild(anims);
+        extras = new VBoxContainer();
+        box.AddChild(extras);
         info = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(360, 0) };
         var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, 220) };
         scroll.AddChild(info);
@@ -135,7 +139,8 @@ public partial class ModelViewer : Node3D
                 }
         }
 
-        model = KexScene.Build(file, skeleton, install, log);
+        var (hook, rigid) = PrepareSubject(rel, file, log);
+        model = KexScene.Build(file, skeleton, install, log, 1f, hook, rigid);
         AddChild(model);
         FrameModel();
 
@@ -148,6 +153,7 @@ public partial class ModelViewer : Node3D
             lines.Add($"  mesh {m.Name}: {m.VertexCount} vertices, {m.Indices.Length / 3} triangles, {m.BoneNames.Count} bones, "
                       + string.Join(", ", m.Materials.Select(x => x.TextureFile("DiffuseColor") ?? x.Name)));
         if (skeleton is not null) lines.Add($"skeleton {skeleton.Name} ({skeleton.Bones.Count} bones) from {skeletonFile}");
+        SubjectBuilt(lines, log);
         lines.AddRange(log);
         info.Text = string.Join("\n", lines);
 

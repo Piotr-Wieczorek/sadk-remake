@@ -8,9 +8,9 @@ Design: `../sadk-resurrected/docs/remake-architecture.md`. Behaviour: `../sadk-r
 
 | Path | What |
 |---|---|
-| `src/Sadk.Formats/` | Readers for the original's files, no engine dependency: `.KEX` scenes (`Kex/`, with the client's load-time bake), the encrypted data files (`Container/`), maps (`Map/`), particle effects (`Effects/`, `.pfx`), the presentation settings XML (`Settings/`) and the ids and names of the property scripts (`Properties/`, a pattern-matching stopgap until the Lua runtime exists). |
+| `src/Sadk.Formats/` | Readers for the original's files, no engine dependency: `.KEX` scenes (`Kex/`, with the client's load-time bake), the encrypted data files (`Container/`), maps (`Map/`), particle effects (`Effects/`, `.pfx`), the presentation settings XML (`Settings/`, with the buildings and the settlers' colour ramps, colour maps and palettes), TGA pictures (`Images/`) and the ids and names of the property scripts (`Properties/`, a pattern-matching stopgap until the Lua runtime exists). |
 | `src/Sadk.Viewer/` | Redot project: model viewer and map viewer. |
-| `tools/KexCheck/` | Reads every `.KEX` and `.pfx` and decrypts every encrypted file of an installation; with a second folder, compares the decryption byte by byte. |
+| `tools/KexCheck/` | Reads every `.KEX` and `.pfx` and decrypts every encrypted file of an installation; with a second folder, compares the decryption byte by byte; checks the settler palette generator against the test vector of `animation-models.md` §3.15. |
 | `tools/MapCheck/` | Parses every `.s2m` of an installation to its last byte and lists what each map holds. |
 
 ## Viewer
@@ -29,6 +29,16 @@ path on `C:`, then `~/sadk_game`. Another folder: environment variable `SADK_INS
 - Left: every `.KEX` file of the installation; the filter field matches any part of the path.
 - A mesh file without a skeleton (settlers: `game/character/meshes`) gets the first skeleton from its folder or the
   sibling folders that has every bone its meshes name (`game/character/models/settler_model.KEX`).
+- Settlers are coloured as the original colours them (`skin_color_mesh.fx`, sadk-resurrected
+  `docs/sim/animation-models.md` §3.15): the character's colour-index texture (point sampled) and a palette drawn as
+  the original draws it for a new settler (the same generator and draws: the first palette of a run is the first the
+  game gives); *New palette* draws the next one, *Team colour* sets the player colour of the cloth (white without a
+  player). Only the luminances of the light and ambient enter, as in the original.
+- Buildings (the `mesh` of a `buildings.xml` type) are drawn as `house_shader.fx` draws them (`docs/sim/rendering.md`
+  §3.9): diffuse, the light map where the light is weak, the colour map of the variation (*Variation*; nearly every
+  house is white in all eight), every vertex on its first bone, the `GROUND` mesh as the ground decal.
+  *Construction*: 0-1 the frame grows stage by stage, 1-2 the building rises inside the finished frame (cut at
+  `(height - 0.1) * progress / 0.9`, both sides drawn), 2 finished.
 - *Animation* lists the animations of the file itself, of a folder named after it (a building's door and work
   animations) and of the neighbouring folders, where most of the tracks name bones of that skeleton; they loop.
 - Left drag turns, right drag moves, the wheel zooms.
@@ -122,8 +132,8 @@ Back faces are culled as in the original; only objects drawn with `weed_shader.f
 Blended foliage (blend mode 1) writes depth for its opaque pixels first and is batched per 4 x 4 cell block, so plants
 sort correctly; the original blends it without depth writes.
 
-Known limits: only the `DiffuseColor` texture is used. Settler textures are colour-index maps (`*_colorindices_luminance.dds`), which the game colours
-through a palette, so settlers look green and blue here.
+Known limits: other models use only their `DiffuseColor` texture; military flags, building fires and the upgrade
+display (old and new type cut by one plane) are not shown yet.
 
 Map viewer: no fog of war, no ground cover (this build of the original draws none either).
 
@@ -142,6 +152,8 @@ redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m
       --water=<0|1|2> --dof --noui --noreflectobjects --noparticles --aniso=<0..4> \
       --effect=<particle effect> --fxstep=<seconds per frame> --stats --reflscale=<0.25..1> --reflrate=<1..4> \
       --reflshadows --shot=out.png
+redot --path src/Sadk.Viewer -- --model=game/buildings/PB_B_BowMaker01.kex --construction=<0..2> --variation=<n> --shot=out.png
+redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_carrier_mesh.KEX --palette=<n> --team=<0..8> --shot=out.png
 ```
 
 ### Building on Linux

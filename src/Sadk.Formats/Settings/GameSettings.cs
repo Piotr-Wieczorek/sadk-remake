@@ -21,6 +21,12 @@ public sealed class GameSettings
     /// <Landscape><ResourceFX minTime maxTime>: the interval of the resource hints in whole seconds
     /// (Landscape_LoadSettingsXml S 00689bf0, GetAttrInt; code defaults 10 and 30, S 00881554).
     public int ResourceFxMinTime = 10, ResourceFxMaxTime = 30;
+    /// `settings\buildings.xml` (BuildingDesc::LoadFromXml S 006d3880, rendering.md §3.9): the types by name and the root's
+    /// colour map, variation count (1 without the attribute, S 008819d0) and LOD defaults.
+    public Dictionary<string, BuildingGfx> Buildings { get; } = new(StringComparer.Ordinal);
+    public string BuildingColorMap = "[data]\\buildings\\colors.tga";
+    public int BuildingVariations = 1;
+    public float BuildingLodBias, BuildingLodScale = 1;
     public List<(string Name, string Texture, float Rotation)> Skydomes { get; } = new();   // by the .bin's skydome index
 
     GameSettings(string gameData) => GameData = gameData;
@@ -109,6 +115,26 @@ public sealed class GameSettings
                 Animations = e.Descendants("Animation").Select(a => (a.Attribute("name")?.Value ?? "", a.Attribute("filename")?.Value ?? "")).ToList(),
             };
 
+        var bx = Xml(Path.Combine(dir, "buildings.xml"));
+        if (bx.Descendants("Buildings").FirstOrDefault() is { } broot)
+        {
+            s.BuildingColorMap = broot.Attribute("colorMap")?.Value ?? s.BuildingColorMap;
+            s.BuildingVariations = (int)Num(broot, "numVariations", 1);
+            s.BuildingLodBias = Num(broot, "lodBias", 0); s.BuildingLodScale = Num(broot, "lodScale", 1);
+            foreach (var b in broot.Elements("Building"))
+            {
+                var name = b.Attribute("name")?.Value;
+                if (name is null || b.Attribute("mesh")?.Value is not { } mesh) continue;
+                s.Buildings.TryAdd(name, new BuildingGfx
+                {
+                    Name = name, Mesh = mesh, Frame = b.Attribute("frame")?.Value,
+                    Heading = Num(b, "heading", -30),                          // BuildingDesc::ctor S 006a0990
+                    DoorOpen = b.Element("DoorOpen")?.Attribute("file")?.Value, DoorClose = b.Element("DoorClose")?.Attribute("file")?.Value,
+                    Working = b.Element("Working")?.Attribute("file")?.Value,
+                });
+            }
+        }
+
         if (Xml(Path.Combine(dir, "local_enviroment.xml")).Descendants("Enviroment").FirstOrDefault() is { } env)
             s.DefaultEnvironment = new EnvData
             {
@@ -143,7 +169,7 @@ public sealed class GameSettings
         return File.Exists(dir) ? dir : null;
     }
 
-    static XDocument Xml(string path)
+    internal static XDocument Xml(string path)
     {
         var text = System.Text.Encoding.Latin1.GetString(SadkContainer.ReadFile(path));
         if (text.StartsWith("ï»¿")) text = text[3..];               // UTF-8 BOM read as Latin-1
@@ -193,6 +219,13 @@ public sealed class LandscapeElement
     public float[] Rot = null!, ScaleX = null!, ScaleY = null!, ScaleZ = null!, Offset = null!;
     public bool AlignOnWater, MeshNone, Transparent, ShadowCast = true, ShadowReceive = true;
     public int BlendMode;
+}
+
+public sealed class BuildingGfx
+{
+    public string Name = "", Mesh = "";
+    public string? Frame, DoorOpen, DoorClose, Working;
+    public float Heading = -30;
 }
 
 public sealed class AnimalGfx

@@ -3,6 +3,8 @@
 //   BLEND_MIX       blend mode 1: alpha test and blending (rendering.md §3.11); the opaque pixels write depth first
 //                   (Godot's alpha depth prepass), unlike the original, whose blending turns depth writes off
 //   BLEND_ADD       blend mode 2: additive, no fog
+//   DECAL           a building's ground decal (house_decal): blended by the texture's alpha, no depth write, no
+//                   alpha test
 //   ALPHA_TEST      discard below alpha 0.5 (texture with alpha)
 //   DOUBLE_SIDED    no culling (the shaders whose passes set Cullmode = None: weed_shader.fx); otherwise back faces
 //                   are culled as in the original's main view (D3DCULL_CW)
@@ -24,7 +26,9 @@
 // The animations work on the mesh's own coordinates p (the original's left-handed model space: Godot's with z
 // negated) before the instance matrix, except the two marked "world". tx, ty, tz are the instance's world
 // translation in the original's axes (mat._41, _42, _43), sy is mat._22.
-#if defined(DOUBLE_SIDED) && defined(PASS_BLEND)
+#if defined(DECAL)
+render_mode cull_back, blend_mix, depth_draw_never;
+#elif defined(DOUBLE_SIDED) && defined(PASS_BLEND)
 render_mode cull_disabled, blend_mix, depth_draw_always;
 #elif defined(PASS_BLEND)
 render_mode cull_back, blend_mix, depth_draw_always;
@@ -170,7 +174,7 @@ void fragment() {
 #if defined(ALPHA_TEST) || defined(BLEND_MIX) || defined(PASS_BLEND)
 	if (t.a < 0.5) discard;
 #endif
-#if defined(BLEND_MIX) || defined(BLEND_ADD) || defined(PASS_BLEND)
+#if defined(BLEND_MIX) || defined(BLEND_ADD) || defined(PASS_BLEND) || defined(DECAL)
 	ALPHA = t.a;
 #endif
 #endif

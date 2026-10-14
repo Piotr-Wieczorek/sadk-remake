@@ -51,4 +51,22 @@ foreach (var path in Directory.EnumerateFiles(args[0], "*.pfx", SearchOption.All
     catch (Exception e) { pfxBad++; Console.WriteLine($"BAD {Path.GetRelativePath(args[0], path)}: {e.Message}"); }
 }
 Console.WriteLine($"{pfx} particle effects parsed exactly, {pfxBad} failed");
-return bad == 0 && encBad == 0 && diff == 0 && pfxBad == 0 ? 0 : 1;
+
+// the settlers' palettes: the first palette of a process for bavarian_carrier takes the variants of
+// animation-models.md §3.15 part 4 (its test vector)
+int paletteBad = 0;
+try
+{
+    var settings = Sadk.Formats.Settings.GameSettings.Load(args[0]);
+    var colours = Sadk.Formats.Settings.SettlerColours.Load(settings);
+    var gen = new Sadk.Formats.Settings.PaletteGenerator();
+    gen.Build(colours, "bavarian_carrier");
+    var want = new[] { 15, 10, 14, 14, 3, 11, 11, 2, 1, 10, 0, 10, 14, 12, 2, 2 };
+    bool match = gen.LastVariants.SequenceEqual(want);
+    if (!match) paletteBad++;
+    Console.WriteLine($"settler colours: {colours.Characters.Count} characters, {colours.RampGroups.Count} ramp groups, {colours.ColourMaps.Count} colour maps; "
+        + $"first bavarian_carrier palette variants {string.Join(",", gen.LastVariants)} {(match ? "as expected" : "DIFFER from " + string.Join(",", want))}");
+    foreach (var l in colours.Log) Console.WriteLine(l);
+}
+catch (Exception e) { paletteBad++; Console.WriteLine($"BAD settler colours: {e.Message}"); }
+return bad == 0 && encBad == 0 && diff == 0 && pfxBad == 0 && paletteBad == 0 ? 0 : 1;

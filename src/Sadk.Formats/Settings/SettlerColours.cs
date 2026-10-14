@@ -1,0 +1,181 @@
+using System.Globalization;
+using System.Xml.Linq;
+using Sadk.Formats.Container;
+using Sadk.Formats.Images;
+
+namespace Sadk.Formats.Settings;
+
+/// One `<Character>` of `character\settler_config.xml` (CCharacterMgr::LoadFromXml S 00695130): the meshes of its
+/// levels of detail, the colour-index texture and the colour map that fills its palette.
+public sealed class SettlerDef
+{
+    public string Name = "", Mesh = "", Color = "", SlotMap = "";
+    public string? Mesh1, Mesh2, Mesh3;
+    public IEnumerable<string> Meshes => new[] { Mesh, Mesh1, Mesh2, Mesh3 }.Where(m => m is not null)!;
+}
+
+/// The settlers' colours (sadk-resurrected docs/sim/animation-models.md §3.15): the character definitions, the
+/// colour ramps of `character\color_slots.xml` grouped by slot name (ColorMapTable::LoadFromXml S 006c9d20,
+/// AddRampVariant S 006c9bc0) and the colour maps that assign a ramp group to each of the 16 palette slots.
+/// A ramp variant is 16 ARGB colours, index 0 the lit end.
+public sealed class SettlerColours
+{
+    public List<SettlerDef> Characters { get; } = new();
+    public List<(string Name, List<uint[]> Variants)> RampGroups { get; } = new();
+    public List<(string Name, int[] RampIndexBySlot)> ColourMaps { get; } = new();
+    public List<string> Log { get; } = new();
+    readonly Dictionary<string, int> groupIndex = new(StringComparer.Ordinal);
+
+    public static SettlerColours Load(GameSettings settings)
+    {
+        var c = new SettlerColours();
+        var config = GameSettings.Xml(settings.Resolve("[data]\\character\\settler_config.xml"));
+        foreach (var e in config.Descendants("Character"))
+        {
+            string? A(string n) => e.Attribute(n)?.Value;
+            if (A("name") is not { } name || A("color") is not { } color) continue;      // both required
+            c.Characters.Add(new SettlerDef
+            {
+                Name = name, Mesh = A("mesh") ?? "", Mesh1 = A("mesh1"), Mesh2 = A("mesh2"), Mesh3 = A("mesh3"),
+                Color = color, SlotMap = A("slotMap") ?? "",
+            });
+        }
+        var slots = GameSettings.Xml(settings.Resolve("[data]\\character\\color_slots.xml"));
+        foreach (var r in slots.Descendants("ColorRamps").Elements("ColorRamp"))
+            if (r.Attribute("slot")?.Value is { } slot)
+                foreach (var v in c.Variants(r, settings)) c.AddVariant(slot, v);
+        foreach (var m in slots.Descendants("ColorMaps").Elements())      // the element name is not tested
+        {
+            var bySlot = Enumerable.Repeat(-1, 16).ToArray();
+            foreach (var mat in m.Elements("Material"))
+            {
+                if (!int.TryParse(mat.Attribute("index")?.Value, out int index) || index < 1 || index > 16) continue;
+                bySlot[index - 1] = mat.Attribute("slot")?.Value is { } s && c.groupIndex.TryGetValue(s, out int g) ? g : -1;
+            }
+            c.ColourMaps.Add((m.Attribute("name")?.Value ?? "", bySlot));
+        }
+        return c;
+    }
+
+    /// `g_PlayerColors` S 0087ead8 as `scripts\menu.cfg` sets them (`menu.setPlayerColor(i, r, g, b)`, players-victory.md):
+    /// eight RGB colours; entries the file does not set stay white.
+    public static float[][] PlayerColours(GameSettings settings)
+    {
+        var colours = Enumerable.Range(0, 8).Select(_ => new[] { 1f, 1f, 1f }).ToArray();
+        try
+        {
+            var text = System.Text.Encoding.Latin1.GetString(SadkContainer.ReadFile(settings.Resolve("[data]\\scripts\\menu.cfg")));
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text,
+                         @"setPlayerColor\s*\(\s*(\d+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)"))
+            {
+                int i = int.Parse(m.Groups[1].Value);
+                if (i is < 0 or > 7) continue;
+                colours[i] = new[] { F(m.Groups[2].Value), F(m.Groups[3].Value), F(m.Groups[4].Value) };
+            }
+        }
+        catch (Exception) { }
+        return colours;
+        static float F(string v) => float.Parse(v, CultureInfo.InvariantCulture);
+    }
+
+    void AddVariant(string slot, uint[] v)
+    {
+        if (!groupIndex.TryGetValue(slot, out int g)) { g = RampGroups.Count; groupIndex[slot] = g; RampGroups.Add((slot, new())); }
+        RampGroups[g].Variants.Add(v);
+    }
+
+    /// The variants one `<ColorRamp>` adds, by the first attribute present: `solid`, `lit`/`dark`, `texture` (one per
+    /// row), else the 16 `value` children.
+    IEnumerable<uint[]> Variants(XElement r, GameSettings settings)
+    {
+        if (r.Attribute("solid") is { } solid)
+        {
+            var col = Pack(Floats(solid.Value));
+            yield return Enumerable.Repeat(col, 16).ToArray();
+        }
+        else if (r.Attribute("lit") is { } lit && r.Attribute("dark") is { } dark)
+        {
+            float[] l = Floats(lit.Value), d = Floats(dark.Value);       // ColorRamp16::FillGradient S 006c11d0
+            var v = new uint[16];
+            for (int i = 0; i < 16; i++)
+            {
+                float t = i * 0.06666667f;
+                v[i] = Pack(new[] { l[0] + t * (d[0] - l[0]), l[1] + t * (d[1] - l[1]), l[2] + t * (d[2] - l[2]) });
+            }
+            yield return v;
+        }
+        else if (r.Attribute("texture") is { } tex)
+        {
+            var img = LoadTable(tex.Value, settings);
+            if (img is null) yield break;
+            int rows = int.TryParse(r.Attribute("rows")?.Value, out int n) && n > 0 ? n : img.Height;
+            for (int y = 0; y < Math.Min(rows, img.Height); y++)
+            {
+                var v = new uint[16];
+                for (int i = 0; i < 16; i++) v[i] = img[Math.Min(i, img.Width - 1), y] | 0xff000000u;
+                yield return v;
+            }
+        }
+        else
+        {
+            var values = r.Elements().Take(16).Select(e => Pack(Floats(e.Attribute("value")?.Value ?? "0 0 0"))).ToArray();
+            if (values.Length == 16) yield return values;
+        }
+    }
+
+    TgaImage? LoadTable(string path, GameSettings settings)
+    {
+        var full = settings.Resolve(path);
+        // three ramps name "data\character\..." without the [data] prefix, and every Egyptian settler uses them, so
+        // the game resolves them somehow ([TODO] in animation-models.md); here they are read as below [data]
+        if (!File.Exists(full) && path.StartsWith("data\\", StringComparison.OrdinalIgnoreCase))
+            full = settings.Resolve("[data]\\" + path[5..]);
+        try { return TgaImage.Parse(SadkContainer.ReadFile(full)); }
+        catch (Exception e) { Log.Add($"ramp table {path}: {e.Message}"); return null; }
+    }
+
+    /// Gfx_PackColorARGB S 004a8380: each component clamped to 0..1, times 255, rounded half to even; alpha 255.
+    static uint Pack(float[] c)
+    {
+        uint B(float x) => (uint)MathF.Round(Math.Clamp(x, 0, 1) * 255f);
+        return 0xff000000u | B(c[0]) << 16 | B(c.Length > 1 ? c[1] : 0) << 8 | B(c.Length > 2 ? c[2] : 0);
+    }
+
+    static float[] Floats(string s) =>
+        s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+}
+
+/// The settlers' random palettes (ColorMapTable::BuildRandomPalette S 006c9770): one generator per process, the
+/// function-local static of CCharacterMgr::CreateCharacter seeded 0x5432ace0 and never reseeded, advanced by every
+/// settler created; one draw per slot in slot order, the chosen variant copied reversed into the slot's row.
+public sealed class PaletteGenerator
+{
+    readonly ParkMiller rng = new(0x5432ace0);
+
+    /// The variant chosen for each slot by the last Build (for checks).
+    public int[] LastVariants { get; } = new int[16];
+
+    /// 256 ARGB colours, row = slot, column = shade (column 0 the darkest).
+    public uint[] Build(SettlerColours c, string slotMap)
+    {
+        var map = c.ColourMaps.FirstOrDefault(m => m.Name == slotMap);
+        if (map.RampIndexBySlot is null) map = c.ColourMaps.Count > 0 ? c.ColourMaps[0] : ("", Enumerable.Repeat(-1, 16).ToArray());
+        var palette = new uint[256];
+        for (int slot = 0; slot < 16; slot++)
+        {
+            int g = map.RampIndexBySlot[slot];
+            if (g < 0 || g >= c.RampGroups.Count || c.RampGroups[g].Variants.Count == 0)
+            {
+                // the engine reads before its array here; no shipped map has such a slot. Magenta marks it.
+                for (int i = 0; i < 16; i++) palette[slot * 16 + i] = 0xffff00ffu;
+                LastVariants[slot] = -1;
+                continue;
+            }
+            var variants = c.RampGroups[g].Variants;
+            int v = (int)(rng.Next() % (uint)variants.Count);      // NextInRange(0, count - 1), also for one variant
+            LastVariants[slot] = v;
+            for (int i = 0; i < 16; i++) palette[slot * 16 + i] = variants[v][15 - i];
+        }
+        return palette;
+    }
+}
