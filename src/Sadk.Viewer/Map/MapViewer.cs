@@ -27,6 +27,9 @@ public partial class MapViewer : Node3D
     float reflectionStrength = 1;
     bool mapHasIce;
     CheckBox reflectObjects = null!;
+    Control ui = null!;
+    Button showUi = null!;
+    float shadowRange = 3f, shadowDarkness = 1f;
     readonly Dictionary<string, CheckBox> layerChecks = new();
 
     Node3D? world;
@@ -121,71 +124,131 @@ public partial class MapViewer : Node3D
     {
         var layer = new CanvasLayer();
         AddChild(layer);
+        ui = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        ui.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        layer.AddChild(ui);
+        // shown while the panels are hidden (Tab toggles as well)
+        showUi = new Button { Text = "Show UI (Tab)", Visible = false, Position = new Vector2(8, 8) };
+        showUi.Pressed += ToggleUi;
+        layer.AddChild(showUi);
+
         var panel = new PanelContainer { CustomMinimumSize = new Vector2(400, 0) };
         panel.SetAnchorsPreset(Control.LayoutPreset.LeftWide);
-        layer.AddChild(panel);
+        ui.AddChild(panel);
         var box = new VBoxContainer();
         panel.AddChild(box);
-        box.AddChild(App.ModeSwitch(1));
-        files = new ItemList { CustomMinimumSize = new Vector2(0, 170) };
-        files.ItemSelected += i => LoadMap(files.GetItemText((int)i));
-        box.AddChild(files);
+        var top = new HBoxContainer();
+        var mode = App.ModeSwitch(1);
+        mode.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        top.AddChild(mode);
+        var hide = new Button { Text = "Hide UI (Tab)" };
+        hide.Pressed += ToggleUi;
+        top.AddChild(hide);
+        box.AddChild(top);
+        var tabs = new TabContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        box.AddChild(tabs);
+        VBoxContainer Tab(string title)
+        {
+            var scroll = new ScrollContainer { Name = title, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+            var v = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            scroll.AddChild(v);
+            tabs.AddChild(scroll);
+            return v;
+        }
 
-        var shows = new HFlowContainer();
-        box.AddChild(shows);
-        CheckBox Toggle(string text, bool on, Action<bool> act)
+        // ── Map ──
+        var mapTab = Tab("Map");
+        files = new ItemList { CustomMinimumSize = new Vector2(0, 420), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        files.ItemSelected += i => LoadMap(files.GetItemText((int)i));
+        mapTab.AddChild(files);
+        report = new RichTextLabel { BbcodeEnabled = true, FitContent = true };
+        mapTab.AddChild(report);
+
+        // ── Display ──
+        var display = Tab("Display");
+        CheckBox Toggle(Container into, string text, bool on, Action<bool> act)
         {
             var c = new CheckBox { Text = text, ButtonPressed = on };
             c.Toggled += v => act(v);
-            shows.AddChild(c);
+            into.AddChild(c);
             return c;
         }
-        showObjects = Toggle("Objects", true, v => { if (objects is not null) objects.Visible = v; });
-        showAnimals = Toggle("Animals", true, v => { if (animals is not null) animals.Visible = v; });
-        showWater = Toggle("Water", true, v => { if (water is not null) water.Visible = v; });
-        showFog = Toggle("Fog", !App.Args.ContainsKey("nofog"), v => env.FogEnabled = v);   // the map's fog range (.bin)
-        Toggle("Depth of field", App.Args.ContainsKey("dof"), v => camera.Attributes = v ? dof : null);
+        HSlider Slider(Container into, string text, double min, double max, double step, double value, Action<double> act)
+        {
+            var row = new HBoxContainer();
+            row.AddChild(new Label { Text = text, CustomMinimumSize = new Vector2(150, 0) });
+            var sl = new HSlider { MinValue = min, MaxValue = max, Step = step, Value = value, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            var val = new Label { Text = value.ToString("0.##"), CustomMinimumSize = new Vector2(44, 0) };
+            sl.ValueChanged += v => { val.Text = v.ToString("0.##"); act(v); };
+            row.AddChild(sl); row.AddChild(val);
+            into.AddChild(row);
+            return sl;
+        }
+        OptionButton Choice(Container into, string text, string[] items, int selected, Action<int> act)
+        {
+            var row = new HBoxContainer();
+            row.AddChild(new Label { Text = text, CustomMinimumSize = new Vector2(150, 0) });
+            var o = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            foreach (var it in items) o.AddItem(it);
+            o.Selected = selected;
+            o.ItemSelected += i => act((int)i);
+            row.AddChild(o);
+            into.AddChild(row);
+            return o;
+        }
+        var shows = new HFlowContainer();
+        display.AddChild(shows);
+        showObjects = Toggle(shows, "Objects", true, v => { if (objects is not null) objects.Visible = v; });
+        showAnimals = Toggle(shows, "Animals", true, v => { if (animals is not null) animals.Visible = v; });
+        showWater = Toggle(shows, "Water", true, v => { if (water is not null) water.Visible = v; });
+        showFog = Toggle(shows, "Fog", !App.Args.ContainsKey("nofog"), v => env.FogEnabled = v);   // the map's fog range (.bin)
+        Toggle(shows, "Depth of field", App.Args.ContainsKey("dof"), v => camera.Attributes = v ? dof : null);
         // ambient occlusion (the remake's own; Forward+ only)
-        Toggle("SSAO", !App.Args.ContainsKey("nossao"), v => env.SsaoEnabled = v);
-        Toggle("Original sky", App.Args.ContainsKey("originalsky"), v => skyMat.SetShaderParameter("original_sky", v));
-        reflectObjects = Toggle("Reflect objects", App.Args.ContainsKey("reflectobjects"), v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects : 0));
+        Toggle(shows, "SSAO", !App.Args.ContainsKey("nossao"), v => env.SsaoEnabled = v);
+        Toggle(shows, "Original sky", App.Args.ContainsKey("originalsky"), v => skyMat.SetShaderParameter("original_sky", v));
+        reflectObjects = Toggle(shows, "Reflect objects", App.Args.ContainsKey("reflectobjects"), v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects : 0));
         reflCam.CullMask = LayerTerrain | (reflectObjects.ButtonPressed ? LayerObjects : 0);
-        onTop = Toggle("Overlays on top", false, Overlays.SetOnTop);
-
-        var wr = new HBoxContainer();
-        wr.AddChild(new Label { Text = "Water reflection" });
-        waterReflection = new OptionButton();
-        waterReflection.AddItem("Off (original, no mirror)");
-        waterReflection.AddItem("Screen-space");
-        waterReflection.AddItem("Planar (2nd camera)");
-        waterReflection.Selected = App.Args.TryGetValue("water", out var wm) && int.TryParse(wm, out int wmi) ? wmi
-            : App.Args.ContainsKey("noreflection") ? 0 : 2;
-        waterReflection.ItemSelected += _ => SetReflection();
-        wr.AddChild(waterReflection);
-        box.AddChild(wr);
-        var ws = new HBoxContainer();
-        ws.AddChild(new Label { Text = "Reflection strength" });
-        var strength = new HSlider { MinValue = 0, MaxValue = 2, Step = 0.05, Value = 1, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        strength.ValueChanged += v =>
+        waterReflection = Choice(display, "Water reflection", new[] { "Off (original, no mirror)", "Screen-space", "Planar (2nd camera)" },
+            App.Args.TryGetValue("water", out var wm) && int.TryParse(wm, out int wmi) ? wmi : App.Args.ContainsKey("noreflection") ? 0 : 2,
+            _ => SetReflection());
+        Slider(display, "Reflection strength", 0, 2, 0.05, 1, v =>
         {
             reflectionStrength = (float)v;
             (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("reflection_strength", reflectionStrength);
-        };
-        ws.AddChild(strength);
-        box.AddChild(ws);
+        });
 
-        var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        box.AddChild(scroll);
-        var inner = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        scroll.AddChild(inner);
+        // ── Shadows ──
+        var sh = Tab("Shadows");
+        Toggle(sh, "Shadows", !App.Args.ContainsKey("noshadow"), v => sun.ShadowEnabled = v);
+        Choice(sh, "Shadow map", new[] { "2048", "4096", "8192", "16384" }, 2,
+            i => RenderingServer.DirectionalShadowAtlasSetSize(2048 << i, true));
+        Choice(sh, "Filter", new[] { "Hard", "Soft, very low", "Soft, low", "Soft, medium", "Soft, high", "Soft, ultra" }, 1,
+            i => RenderingServer.DirectionalSoftShadowFilterSetQuality((RenderingServer.ShadowQuality)i));
+        Choice(sh, "Splits", new[] { "None (orthogonal)", "2 splits", "4 splits" }, 2,
+            i => sun.DirectionalShadowMode = (DirectionalLight3D.ShadowMode)i);
+        Slider(sh, "Range (x zoom)", 1, 10, 0.5, shadowRange, v => { shadowRange = (float)v; UpdateCamera(); });
+        Slider(sh, "Darkness (x map)", 0, 2, 0.05, 1, v => { shadowDarkness = (float)v; UpdateLight(); });
+        Slider(sh, "Softness (deg)", 0, 3, 0.05, 0, v => sun.LightAngularDistance = (float)v);
+        Slider(sh, "Blur", 0, 4, 0.1, 1, v => sun.ShadowBlur = (float)v);
+        Slider(sh, "Bias", 0, 1, 0.01, sun.ShadowBias, v => sun.ShadowBias = (float)v);
+        Slider(sh, "Normal bias", 0, 5, 0.1, sun.ShadowNormalBias, v => sun.ShadowNormalBias = (float)v);
+        sh.AddChild(new Label
+        {
+            Text = "Darkness 1 = the map's own shadow strength (.bin). Softness widens the edges with distance (Forward+).",
+            AutowrapMode = TextServer.AutowrapMode.WordSmart, Modulate = new Color(1, 1, 1, 0.6f),
+        });
+
+        // ── Overlays ──
+        var ov = Tab("Overlays");
+        onTop = Toggle(ov, "Overlays on top", false, Overlays.SetOnTop);
         layerBox = new VBoxContainer();
-        inner.AddChild(layerBox);
+        ov.AddChild(layerBox);
 
         // Right: legend of the shown layers and what the map stores at the cell under the mouse
         var right = new PanelContainer { CustomMinimumSize = new Vector2(420, 0) };
         right.SetAnchorsPreset(Control.LayoutPreset.RightWide);
         right.OffsetLeft = -420;
-        layer.AddChild(right);
+        ui.AddChild(right);
         var rbox = new VBoxContainer();
         right.AddChild(rbox);
         rbox.AddChild(new Label { Text = "Cell under the mouse", Modulate = new Color(1, 0.85f, 0.5f) });
@@ -194,9 +257,14 @@ public partial class MapViewer : Node3D
         rbox.AddChild(new Label { Text = "Legend", Modulate = new Color(1, 0.85f, 0.5f) });
         legend = new RichTextLabel { BbcodeEnabled = true, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         rbox.AddChild(legend);
-        report = new RichTextLabel { BbcodeEnabled = true, FitContent = true };
-        box.AddChild(report);
-        box.AddChild(new Label { Text = "Left drag: move · right drag: turn · wheel: zoom · WASD, Q/E", Modulate = new Color(1, 1, 1, 0.6f) });
+        box.AddChild(new Label { Text = "Left drag: move · right drag: turn · wheel: zoom · WASD, Q/E · Tab: UI", Modulate = new Color(1, 1, 1, 0.6f) });
+        if (App.Args.ContainsKey("noui")) ToggleUi();
+    }
+
+    void ToggleUi()
+    {
+        ui.Visible = !ui.Visible;
+        showUi.Visible = !ui.Visible;
     }
 
     // ── Loading ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -336,7 +404,9 @@ public partial class MapViewer : Node3D
         if (sum < 1) Add(e, 1 - sum);
         Vector3 V(float[] c) => new(c[0], c[1], c[2]);
         var dD3D = MapScene.LightDirectionD3D(e);
-        OriginalLight.Set(V(light), V(amb), OriginalLight.ShadowFactor(e.Elevation, shadow), dD3D);
+        // darkness scales how much direct light the shadow takes away (1 = the map's own strength)
+        float factor = 1 - Math.Clamp((1 - OriginalLight.ShadowFactor(e.Elevation, shadow)) * shadowDarkness, 0, 1);
+        OriginalLight.Set(V(light), V(amb), factor, dD3D);
         var bgc = new Color(bg[0], bg[1], bg[2]);
         RenderingServer.GlobalShaderParameterSet("sadk_sky_background", new Vector3(bg[0], bg[1], bg[2]));
         env.FogLightColor = bgc;
@@ -360,7 +430,7 @@ public partial class MapViewer : Node3D
     {
         // The shadow map covers what the camera sees, as the original fits it to the view (rendering.md §3.13),
         // instead of a fixed 250 units: close views get sharp shadows.
-        sun.DirectionalShadowMaxDistance = Math.Clamp(distance * 3f, 60f, 600f);
+        sun.DirectionalShadowMaxDistance = Math.Clamp(distance * shadowRange, 30f, 1500f);
         var offset = new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch)) * distance;
         var eye = target + offset;
         if (geo is not null) eye.Y = MathF.Max(eye.Y, MathF.Max(geo.HeightAt(eye.X, eye.Z), geo.WaterY) + 1.5f);   // stay above ground
@@ -439,6 +509,15 @@ public partial class MapViewer : Node3D
         target += new Vector3(by.X, 0, by.Z);
         if (geo is not null) target.Y = Math.Max(geo.HeightAt(target.X, target.Z), geo.WaterY);
         UpdateCamera();
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Tab })
+        {
+            ToggleUi();
+            GetViewport().SetInputAsHandled();
+        }
     }
 
     public override void _UnhandledInput(InputEvent e)

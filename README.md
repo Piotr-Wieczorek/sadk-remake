@@ -48,6 +48,11 @@ map's local environment spheres by where the camera looks. The model viewer uses
 environment.
 
 - Left drag moves, right drag turns and tilts, the wheel zooms; WASD or the arrow keys move, Q/E turn.
+- The left panel has the tabs Map (the map list and what the map holds), Display, Shadows and Overlays. *Hide UI*
+  or Tab hides both panels for an unobstructed view; Tab or *Show UI* brings them back.
+- Shadows tab: on/off, shadow map size (2048-16384), filter (hard to soft ultra), cascade splits, range as a
+  multiple of the zoom distance, darkness relative to the map's own strength, softness (light angle, Forward+),
+  blur, bias and normal bias.
 - Overlays (left panel): every grid bit (blocked, water, shore, mining, cliff, buildable, logic object, dock, harbor,
   exit, ship route, ship ground, ...), ground resources, deposits by type, blocking doodads, animals, their roam
   ranges, spawn points, ship routes, harbors with exits and docks, start and chest positions, ambient sound emitters,
@@ -101,7 +106,7 @@ Unattended checks (used during development, with a virtual display on Linux):
 redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_baker_mesh.KEX --anim=60 --time=0.3 --shot=out.png
 redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --layers=routes,harbors \
       --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --focus=<landscape element> --hover=<px>,<py> \
-      --water=<0|1|2> --dof --reflectobjects --shot=out.png
+      --water=<0|1|2> --dof --noui --reflectobjects --shot=out.png
 ```
 
 ### Building on Linux
