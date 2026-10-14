@@ -204,7 +204,7 @@ public partial class MapViewer : Node3D
         showFog = Toggle(shows, "Fog", !App.Args.ContainsKey("nofog"), v => env.FogEnabled = v);   // the map's fog range (.bin)
         Toggle(shows, "Depth of field", App.Args.ContainsKey("dof"), v => camera.Attributes = v ? dof : null);
         Toggle(shows, "Original sky", App.Args.ContainsKey("originalsky"), v => skyMat.SetShaderParameter("original_sky", v));
-        reflectObjects = Toggle(shows, "Reflect objects", App.Args.ContainsKey("reflectobjects"), v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects : 0));
+        reflectObjects = Toggle(shows, "Reflect objects", !App.Args.ContainsKey("noreflectobjects"), v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects : 0));
         reflCam.CullMask = LayerTerrain | (reflectObjects.ButtonPressed ? LayerObjects : 0);
         waterReflection = Choice(display, "Water reflection", new[] { "Off (original, no mirror)", "Screen-space", "Planar (2nd camera)" },
             App.Args.TryGetValue("water", out var wm) && int.TryParse(wm, out int wmi) ? wmi : App.Args.ContainsKey("noreflection") ? 0 : 2,

@@ -66,7 +66,7 @@ environment.
   ray is traced through the picture already drawn, with the sky's cloud layer where it leaves the screen; cheaper) or
   Planar (default: the original's reflection view, a second camera mirrored about the water plane, rendered without
   fog so the water is fogged once; a second full render). *Reflect
-  objects* adds trees, stones and animals to the planar reflection. *Reflection strength* scales the original's
+  objects* (on by default) adds trees, stones and animals to the planar reflection. *Reflection strength* scales the original's
   `reflectionFactor` (1 = as the original).
 - Ice mirrors the planar picture, as in the original, so it reflects only while the water reflection is Planar.
 - *SSAO* (Forward+, the remake's own): Godot's ambient occlusion, scaled for 6-unit cells.
@@ -110,7 +110,7 @@ Unattended checks (used during development, with a virtual display on Linux):
 redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_baker_mesh.KEX --anim=60 --time=0.3 --shot=out.png
 redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --layers=routes,harbors \
       --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --focus=<landscape element> --hover=<px>,<py> \
-      --water=<0|1|2> --dof --noui --reflectobjects --shot=out.png
+      --water=<0|1|2> --dof --noui --noreflectobjects --shot=out.png
 ```
 
 ### Building on Linux
