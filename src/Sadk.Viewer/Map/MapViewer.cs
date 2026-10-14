@@ -103,8 +103,7 @@ public partial class MapViewer : Node3D
     // ── World and UI ────────────────────────────────────────────────────────────────────────────────────────
     void BuildWorld()
     {
-        skyMat = new ShaderMaterial { Shader = ShaderFiles.Sky };
-        skyMat.SetShaderParameter("original_sky", App.Args.ContainsKey("originalsky"));
+        skyMat = new ShaderMaterial();
         env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
@@ -122,6 +121,7 @@ public partial class MapViewer : Node3D
             SsaoAOChannelAffect = 1f,
         };
         AddChild(new WorldEnvironment { Environment = env });
+        SetOriginalSky(App.Args.ContainsKey("originalsky"));
         sun = new DirectionalLight3D { ShadowEnabled = !App.Args.ContainsKey("noshadow"), DirectionalShadowMaxDistance = 250, ShadowOpacity = 1, Layers = LayerSun };
         AddChild(sun);
         reflSun = new DirectionalLight3D { ShadowEnabled = false, Layers = LayerReflSun };
@@ -248,7 +248,7 @@ public partial class MapViewer : Node3D
         showWater = Toggle(shows, "Water", true, v => { if (water is not null) water.Visible = v; });
         showFog = Toggle(shows, "Fog", !App.Args.ContainsKey("nofog"), v => env.FogEnabled = v);   // the map's fog range (.bin)
         Toggle(shows, "Depth of field", App.Args.ContainsKey("dof"), v => camera.Attributes = v ? dof : null);
-        Toggle(shows, "Original sky", App.Args.ContainsKey("originalsky"), v => skyMat.SetShaderParameter("original_sky", v));
+        Toggle(shows, "Original sky", App.Args.ContainsKey("originalsky"), SetOriginalSky);
         showParticles = Toggle(shows, "Particles", !App.Args.ContainsKey("noparticles"), v => { if (particles is not null) particles.Visible = v; });
         // the reflection view draws everything, particles included, only at the highest detail level (rendering.md
         // §3.1), which "Reflect objects" stands for
@@ -397,6 +397,7 @@ public partial class MapViewer : Node3D
         var terrain = new TerrainBuilder(geo, settings, props!, install);
         world.AddChild(terrain.Build(preset));
         mapHasIce = terrain.HasIce;
+        mirrorBlocks = terrain.MirrorBlocks();
         long tTerrain = sw.ElapsedMilliseconds;
         var scene = new MapScene(geo, settings, props!, install);
         water = scene.BuildWater(preset, mapEnv, terrain.Texture);
@@ -456,6 +457,7 @@ public partial class MapViewer : Node3D
             + $"{map.Routes.Count} routes, {map.Spawns.Count} spawns; {scene.InstanceCount} objects drawn\n");
         if (scene.Missing.Count > 0)
             sbReport.Append("No landscape element for: " + string.Join(", ", scene.Missing.OrderByDescending(k => k.Value).Select(k => $"{k.Key} ×{k.Value}")) + "\n");
+        sbReport.Append($"reflection needed over {mirrorBlocks.Count} terrain blocks ({terrain.IceBlocks} with ice)\n");
         sbReport.Append($"particles: {particles.EffectNames.Count()} effects, resource hints over {hints.CandidateCells} cells"
             + (hints.FirstCandidate() is { } fc ? $" (first at {fc.X:0.#}, {fc.Z:0.#})" : "") + $", {gates.Count} gate fires\n");
         foreach (var l in terrain.Log.Concat(scene.Log).Concat(particles.Log).Distinct().Take(12)) sbReport.Append(l + "\n");
@@ -637,12 +639,21 @@ public partial class MapViewer : Node3D
     void UpdateReflection()
     {
         if (geo is null || waterReflection.Selected != 2) return;
+        // only while water or ice is in view, as the original (which then draws only the sky into it)
+        var planes = camera.GetFrustum();
+        mirrorInView = (mirrorBlocksInView = mirrorBlocks.Count(b => Particles.ParticleView.InFrustum(planes, b))) > 0;
+        if (!mirrorInView)
+        {
+            reflView.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+            return;
+        }
         // every n-th frame: the picture and the camera it was taken with stay until the next one
         if (reflRate > 1)
         {
             if (reflFrame++ % reflRate != 0) return;
             reflView.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
         }
+        else reflView.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
         var size = (Vector2I)(GetViewport().GetVisibleRect().Size * reflScale);
         if (reflView.Size != size && size.X > 0 && size.Y > 0) reflView.Size = size;
         float h = geo.WaterY;
@@ -666,7 +677,9 @@ public partial class MapViewer : Node3D
         dof.DofBlurNearDistance = MathF.Max(focal, 0.1f);
         // The sky plane follows the active camera's eye, 15 units above it (SkyRenderer::Update S 006af210 takes
         // the eye once per frame, so the reflection view sees the dome of the main camera as well).
-        skyMat.SetShaderParameter("apex", camera.GlobalPosition + new Vector3(0, 15, 0));
+        RenderingServer.GlobalShaderParameterSet("sadk_sky_apex", camera.GlobalPosition + new Vector3(0, 15, 0));
+        skyTime += delta;
+        RenderingServer.GlobalShaderParameterSet("sadk_time", (float)(skyTime % 3600));
         UpdateLight();
         reflSun.GlobalTransform = sun.GlobalTransform;
         UpdateReflection();
@@ -737,6 +750,21 @@ public partial class MapViewer : Node3D
     }
 
     // ── Unattended screenshots ──────────────────────────────────────────────────────────────────────────────
+    double skyTime;
+    List<Aabb> mirrorBlocks = new();
+    bool mirrorInView;
+    int mirrorBlocksInView;
+
+    /// The remake's sky reads only globals, so Godot renders its radiance cubemap once and never again (nothing uses
+    /// it: ambient and reflected light are off); the original's sky needs the eye of the camera being drawn, which
+    /// makes Godot re-render it as the camera moves, so it gets the real-time mode.
+    void SetOriginalSky(bool original)
+    {
+        skyMat.Shader = original ? ShaderFiles.SkyOriginal : ShaderFiles.Sky;
+        env.Sky.ProcessMode = original ? Sky.ProcessModeEnum.Realtime : Sky.ProcessModeEnum.Quality;
+        env.Sky.RadianceSize = original ? Sky.RadianceSizeEnum.Size256 : Sky.RadianceSizeEnum.Size32;
+    }
+
     uint ReflectionMask() => LayerTerrain | (reflectObjects.ButtonPressed ? LayerObjects | LayerParticles : 0)
                              | (reflShadows ? LayerSun : LayerReflSun);
 
@@ -760,7 +788,8 @@ public partial class MapViewer : Node3D
         return $"{Engine.GetFramesPerSecond():0} fps, frame CPU {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0} ms, "
              + $"video memory {Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576:0} MB\n"
              + View("main view", GetViewport().GetViewportRid()) + "\n"
-             + (refl ? lastReflStats : "reflection: off");
+             + (!refl ? "reflection: off" : !mirrorInView ? "reflection: not drawn, no water or ice in view"
+                : lastReflStats + $" (for {mirrorBlocksInView} water or ice blocks in view)");
     }
     string lastReflStats = "reflection: not drawn yet";
 

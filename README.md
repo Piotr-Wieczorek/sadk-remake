@@ -74,7 +74,8 @@ environment.
   a second render of the scene). Its cost: *Reflection resolution* (part of the window, default one half),
   *Reflection range* (its far plane), *Reflection updates* (every frame up to every 4th; the picture and the camera
   it was taken with stay in between) and *Shadows in reflection* (off by default: the reflection camera sees a copy
-  of the sun without a shadow map, so Godot draws no second shadow map for it). *Reflect
+  of the sun without a shadow map, so Godot draws no second shadow map for it). As in the original, the reflection is
+  drawn only while a terrain block at or below the water level or with ice is in view. *Reflect
   objects* (on by default) adds trees, stones and animals to the planar reflection. *Reflection strength* scales the original's
   `reflectionFactor` (1 = as the original).
 - Ice mirrors the planar picture, as in the original, so it reflects only while the water reflection is Planar.
@@ -101,7 +102,9 @@ environment.
   Passes 1 and 2 light the sprite through `sphere_normal.tga`, which the original never binds (what it samples there
   is open); blending happens in Godot's linear space, the original's in gamma space.
 - The sky is the remake's own: the map's skydome texture as an endless cloud layer above the camera, reaching the
-  horizon, where it fades into a haze of the map's background colour; the water's reflection mirrors it. *Original
+  horizon, where it fades into a haze of the map's background colour; the water's reflection mirrors it. It reads only
+  global parameters, so Godot renders its radiance cubemap once (a sky shader that reads `TIME` or `POSITION` makes
+  Godot render and filter it again every frame, per viewport, though nothing here uses it). *Original
   sky* shows the original's instead: a 633-unit dome 15 units above the camera, which leaves the horizon bare and
   cuts the reflection off at its edge (`docs/sim/rendering.md` §3.13 in sadk-resurrected).
 

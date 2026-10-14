@@ -75,3 +75,11 @@ sadk_sky_rot={
 "type": "vec2",
 "value": Vector2(1, 0)
 }
+sadk_time={
+"type": "float",
+"value": 0.0
+}
+sadk_sky_apex={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}

@@ -5,6 +5,9 @@ global uniform sampler2D sadk_sky_tex : source_color, filter_linear_mipmap_aniso
 global uniform bool sadk_sky_has_tex;
 global uniform vec3 sadk_sky_background;
 global uniform vec2 sadk_sky_rot;          // cos, sin of the skydome's rotation
+// The clock of the clouds, set every frame by MapViewer. A sky shader that reads TIME or POSITION makes Godot render
+// and filter its radiance cubemap again every frame, once per viewport, which nothing here uses; globals do not.
+global uniform float sadk_time;
 
 const float SKY_SPAN = 632.8;              // the original dome's width: the texture's 7-fold tiling spans it
 const float SKY_CLOUD_HEIGHT = 15.0;       // the layer's height above the eye, as the original dome's apex

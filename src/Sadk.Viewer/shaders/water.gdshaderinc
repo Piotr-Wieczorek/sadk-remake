@@ -108,7 +108,7 @@ void fragment() {
 		vec3 nv = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 		vec3 rv = reflect(normalize(VERTEX), nv);
 		vec3 rw = (INV_VIEW_MATRIX * vec4(rv, 0.0)).xyz;
-		vec3 sky = layered_sky(normalize(rw), TIME);
+		vec3 sky = layered_sky(normalize(rw), sadk_time);
 		vec4 hit = trace(VERTEX, rv, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 		// the screen holds linear colour; the formula works in gamma
 		M = mix(sky, pow(max(hit.rgb, vec3(0.0)), vec3(1.0 / 2.2)), hit.a);

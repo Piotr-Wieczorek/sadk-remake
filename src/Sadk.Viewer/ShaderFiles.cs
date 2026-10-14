@@ -11,6 +11,7 @@ public static class ShaderFiles
     public static readonly Shader Water = GD.Load<Shader>("res://shaders/water.gdshader");
     public static readonly Shader WaterScreenSpace = GD.Load<Shader>("res://shaders/water_ssr.gdshader");
     public static readonly Shader Sky = GD.Load<Shader>("res://shaders/sky.gdshader");
+    public static readonly Shader SkyOriginal = GD.Load<Shader>("res://shaders/sky_original.gdshader");
     public static readonly Shader Overlay = GD.Load<Shader>("res://shaders/overlay.gdshader");
     public static readonly Shader OverlayOnTop = GD.Load<Shader>("res://shaders/overlay_on_top.gdshader");
 

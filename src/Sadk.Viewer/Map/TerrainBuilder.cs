@@ -49,6 +49,40 @@ public sealed class TerrainBuilder
 
     /// Whether the map uses an ice pattern (type 6), which mirrors the planar reflection picture.
     public bool HasIce => Records.Values.Any(r => r.Def?.Type == 6);
+    /// How many of the last MirrorBlocks() hold ice (for the load report).
+    public int IceBlocks;
+
+    /// The world bounds of the terrain blocks that look at the reflection picture: those whose lowest vertex is at
+    /// or below the water level (the water over them) and those holding an ice pattern (type 6). The original draws
+    /// the reflection scene only while such a block is visible, and the sky alone otherwise (Scene::Render
+    /// S 006836b0 with the counters +0x154 and +0x158 of the pattern manager, S 00688f40; it also counts swamp
+    /// blocks, whose cube map does not use the mirror).
+    public List<Aabb> MirrorBlocks()
+    {
+        IceBlocks = 0;
+        var list = new List<Aabb>();
+        for (int by = 0; by * 4 < m.Height; by++)
+            for (int bx = 0; bx * 4 < m.Width; bx++)
+            {
+                int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, m.Width - 1), y1 = Math.Min(y0 + 4, m.Height - 1);
+                int vx0 = 4 * x0 + 2 * (y0 & 1), vx1 = Math.Min(4 * x1 + 2 * (y1 & 1), m.VertexWidth - 1);
+                int vy0 = 4 * y0, vy1 = Math.Min(4 * y1, m.VertexHeight - 1);
+                int lo = int.MaxValue, hi = int.MinValue;
+                for (int vy = vy0; vy <= vy1; vy++)
+                    for (int vx = vx0; vx <= vx1; vx++) { int h = m.HeightAt(vx, vy); lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
+                bool ice = false;
+                for (int y = y0; y <= y1 && !ice; y++)
+                    for (int x = x0; x <= x1 && !ice; x++)
+                        ice = Records.TryGetValue(m.Patterns[m.CellIndex(x, y)], out var r) && r.Def?.Type == 6;
+                if (lo > g.SeaLevel && !ice) continue;
+                if (ice) IceBlocks++;
+                var a = g.Vertex(vx0, vy0); var b = g.Vertex(vx1, vy1);
+                var min = new Vector3(Math.Min(a.X, b.X) - g.StepX, lo * g.HeightScale, Math.Min(a.Z, b.Z));
+                var max = new Vector3(Math.Max(a.X, b.X) + g.StepX, Math.Max(hi * g.HeightScale, g.WaterY), Math.Max(a.Z, b.Z));
+                list.Add(new Aabb(min, max - min));
+            }
+        return list;
+    }
 
     // Accumulators per record
     sealed class Surface
