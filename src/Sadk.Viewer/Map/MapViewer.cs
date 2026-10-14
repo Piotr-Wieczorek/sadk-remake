@@ -42,6 +42,7 @@ public partial class MapViewer : Node3D
     float focal = -1;
     SubViewport reflView = null!;
     Camera3D reflCam = null!;
+    Godot.Environment reflEnv = null!;
     ShaderMaterial skyMat = null!;
 
     // Render layers: the reflection camera sees the terrain (and the sky), with the option of the objects, never the
@@ -104,7 +105,12 @@ public partial class MapViewer : Node3D
         // mirrored about the water plane, into a texture the water samples. A second full render, so it can be off.
         reflView = new SubViewport { Size = new Vector2I(800, 450), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
         AddChild(reflView);
-        reflCam = new Camera3D { Near = 0.1f, Far = 3000f, Fov = 45, CullMask = LayerTerrain, Current = true };
+        // Its own environment without fog: the original fogs the reflection view as well, over the mirrored path's
+        // length (twice the camera height included), and the water is fogged again on top (presentation quirk).
+        reflEnv = (Godot.Environment)env.Duplicate();
+        reflEnv.FogEnabled = false;
+        reflEnv.SsrEnabled = false;
+        reflCam = new Camera3D { Near = 0.1f, Far = 3000f, Fov = 45, CullMask = LayerTerrain, Current = true, Environment = reflEnv };
         reflView.AddChild(reflCam);
     }
 
@@ -149,7 +155,7 @@ public partial class MapViewer : Node3D
         waterReflection.AddItem("Screen-space");
         waterReflection.AddItem("Planar (2nd camera)");
         waterReflection.Selected = App.Args.TryGetValue("water", out var wm) && int.TryParse(wm, out int wmi) ? wmi
-            : App.Args.ContainsKey("noreflection") ? 0 : 1;
+            : App.Args.ContainsKey("noreflection") ? 0 : 2;
         waterReflection.ItemSelected += _ => SetReflection();
         wr.AddChild(waterReflection);
         box.AddChild(wr);

@@ -5,8 +5,9 @@
 // other type has a white vertex colour); 2 swamp (environment cube map, wobble); 3 specular; 4, 5 lava; 6 ice
 // (planar reflection of the water's reflection picture). The swamp, lava and ice colours replace the lit colour
 // by the texture's alpha, after lighting: here the lit part through ALBEDO, the replacement as EMISSION.
-// With sadk_ssr (the remake's own) swamp water and ice are instead smooth and reflective where the texture's alpha
-// is set, and Godot's screen-space reflections (with the map's reflection probe behind them) mirror the scene.
+// With sadk_ssr (the remake's own) swamp water, and ice while the planar mirror is off, are instead smooth and
+// reflective where the texture's alpha is set, and Godot's screen-space reflections (with the map's reflection
+// probe behind them) mirror the scene.
 #ifdef BLEND
 render_mode blend_mix, depth_draw_never;
 uniform sampler2D mask_tex : filter_linear_mipmap, repeat_enable;
@@ -73,7 +74,7 @@ void fragment() {
 	if (type == 1) {                                 // under-water tint: lerp(vertexColour, lit, vertexAlpha)
 		ALBEDO = lin(rgb) * COLOR.a;
 		EMISSION = lin(COLOR.rgb) * (1.0 - COLOR.a);
-	} else if ((type == 2 || type == 6) && sadk_ssr) {
+	} else if ((type == 2 || (type == 6 && !sadk_use_mirror)) && sadk_ssr) {   // ice prefers the planar mirror
 		ALBEDO = lin(rgb);
 		METALLIC = d.a * (type == 6 ? 0.6 : 0.4);
 		ROUGHNESS = mix(1.0, type == 6 ? 0.08 : 0.15, d.a);

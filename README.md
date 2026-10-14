@@ -52,12 +52,14 @@ environment.
   ranges, spawn points, ship routes, harbors with exits and docks, start and chest positions, ambient sound emitters,
   continents and terrain patterns. *Overlays on top* draws them through hills.
 - Right panel: everything the map stores about the cell under the mouse, and the legend of the shown layers.
-- *Water reflection*: Off (the original's look on hardware without a reflection target), Screen-space (default: the
-  reflected ray is traced through the picture already drawn, with a sky gradient where it leaves the screen) or Planar
-  (the original's reflection view, a second camera mirrored about the water plane; a second full render). *Reflect
+- *Water reflection*: Off (the original's look on hardware without a reflection target), Screen-space (the reflected
+  ray is traced through the picture already drawn, with the sky's cloud layer where it leaves the screen; cheaper) or
+  Planar (default: the original's reflection view, a second camera mirrored about the water plane, rendered without
+  fog so the water is fogged once; a second full render). *Reflect
   objects* adds trees, stones and animals to the planar reflection. *Reflection strength* scales the original's
   `reflectionFactor` (1 = as the original).
-- *Screen-space reflections* (Forward+): Godot's SSR on the swamp water and ice of the terrain, with one reflection
+- *Screen-space reflections* (Forward+): Godot's SSR on the swamp water of the terrain, and on ice while the water
+  reflection is not Planar (ice mirrors the planar picture when it exists), with one reflection
   probe over the map, captured at load, where a ray leaves the screen; off, the original's environment cube map and
   mirror.
 - *Depth of field* (Forward+): the original's post effect, sharp at the orbit target's distance, fully blurred 25
