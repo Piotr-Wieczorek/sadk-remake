@@ -52,8 +52,8 @@ the map's `.bin` (else `local_enviroment.xml`).
   render, so it can be switched off, which leaves the original's branch for hardware without a reflection target.
   *Reflect objects* adds trees, stones and animals to the reflection (the original's highest detail level); off,
   the reflection holds the sky and the terrain.
-- The sky is the original's sky plane, a shallow bowl under the map with the map's skydome texture, which shows mainly
-  in the water's reflection.
+- The sky is the original's sky plane: a shallow dome with the map's skydome texture whose top stays 15 units above the
+  camera; it shows above the horizon and in the water's reflection.
 
 The two prototype maps in `game/map/` have the old layout and are reported as unreadable
 (`tools/s2m_upgrade.py` in sadk-resurrected converts them).

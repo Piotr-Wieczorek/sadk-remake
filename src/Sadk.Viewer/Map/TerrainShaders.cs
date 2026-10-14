@@ -70,10 +70,11 @@ void fragment() {
     /// `Water_PS_2_0`, unexplored parts left out. Without `use_mirror` the branch for hardware without a reflection
     /// target; with it the mirror branch, sampling the reflection camera's picture at the projected position plus
     /// `reflectionNoise * N.xz` in projective coordinates (the original's g_MirrorTex and tex2Dproj).
-    /// The original's sky plane (rendering.md §3.13, SkyRenderer::BuildGeometry S 006af490): a bowl
-    /// y = -(x^2 + z^2) / 5010 over [-span/2, span/2]^2 at the world origin, drawn before everything else. As a sky
-    /// shader it is found per pixel by intersecting the view ray with that surface, which gives the same picture
-    /// for any camera, the mirrored one of the reflection included; outside the bowl the background colour.
+    /// The original's sky plane (rendering.md §3.13, SkyRenderer::BuildGeometry S 006af490, BeginSkydomePass
+    /// S 006af260): a dome y = -(x^2 + z^2) / 5010 over [-span/2, span/2]^2 whose apex sits 15 units above the
+    /// main camera's eye, drawn before everything else. As a sky shader it is found per pixel by intersecting the view
+    /// ray with that surface, which gives the same picture for any camera, the mirrored one of the reflection
+    /// included; outside the dome the background colour.
     public static readonly Shader Sky = new()
     {
         Code = """
@@ -82,11 +83,12 @@ uniform sampler2D sky_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool has_tex = false;
 uniform vec3 background : source_color;
 uniform vec2 rot = vec2(1.0, 0.0);   // cos, sin of the skydome's rotation
+uniform vec3 apex;                   // the main camera's eye + (0, 15, 0)
 uniform float span = 632.8;
 uniform float outer = 5010.0;
 
 void sky() {
-	vec3 o = POSITION, d = EYEDIR;
+	vec3 o = POSITION - apex, d = EYEDIR;           // dome space: y = -(x^2 + z^2) / outer
 	float a = (d.x * d.x + d.z * d.z) / outer;
 	float b = d.y + 2.0 * (o.x * d.x + o.z * d.z) / outer;
 	float c = o.y + (o.x * o.x + o.z * o.z) / outer;
@@ -96,7 +98,7 @@ void sky() {
 		float disc = b * b - 4.0 * a * c;
 		if (disc >= 0.0) {
 			float s = sqrt(disc), t0 = (-b - s) / (2.0 * a), t1 = (-b + s) / (2.0 * a);
-			t = t0 > 0.0 ? t0 : t1;
+			t = min(t0, t1) > 0.0 ? min(t0, t1) : max(t0, t1);
 		}
 	}
 	vec3 col = background;

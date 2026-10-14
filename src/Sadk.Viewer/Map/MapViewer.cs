@@ -272,7 +272,9 @@ public partial class MapViewer : Node3D
     void UpdateCamera()
     {
         var offset = new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch)) * distance;
-        camera.LookAtFromPosition(target + offset, target, Vector3.Up);
+        var eye = target + offset;
+        if (geo is not null) eye.Y = MathF.Max(eye.Y, MathF.Max(geo.HeightAt(eye.X, eye.Z), geo.WaterY) + 1.5f);   // stay above ground
+        camera.LookAtFromPosition(eye, target, Vector3.Up);
     }
 
     static void SetLayers(Node n, uint mask)
@@ -308,6 +310,9 @@ public partial class MapViewer : Node3D
 
     public override void _Process(double delta)
     {
+        // The sky plane follows the active camera's eye, 15 units above it (SkyRenderer::Update S 006af210 takes
+        // the eye once per frame, so the reflection view sees the dome of the main camera as well).
+        skyMat.SetShaderParameter("apex", camera.GlobalPosition + new Vector3(0, 15, 0));
         UpdateReflection();
         var move = Vector3.Zero;
         if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move.Z -= 1;
@@ -337,7 +342,7 @@ public partial class MapViewer : Node3D
             else if ((mm.ButtonMask & MouseButtonMask.Right) != 0)
             {
                 yaw -= mm.Relative.X * 0.006f;
-                pitch = Math.Clamp(pitch + mm.Relative.Y * 0.006f, Mathf.DegToRad(5), Mathf.DegToRad(89));
+                pitch = Math.Clamp(pitch + mm.Relative.Y * 0.006f, Mathf.DegToRad(2), Mathf.DegToRad(89));
                 UpdateCamera();
             }
             else Hover(mm.Position);
