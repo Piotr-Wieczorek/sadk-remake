@@ -17,6 +17,7 @@ public sealed class GameSettings
     public Dictionary<string, LandscapeElement> Elements { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, AnimalGfx> Animals { get; } = new(StringComparer.Ordinal);
     public EnvData DefaultEnvironment = new();
+    public float StreetWidth = 1;                                   // <Street width>
     public List<(string Name, string Texture, float Rotation)> Skydomes { get; } = new();   // by the .bin's skydome index
 
     GameSettings(string gameData) => GameData = gameData;
@@ -32,6 +33,7 @@ public sealed class GameSettings
             var v = Floats(sc.Value);
             s.MapScaling = (v[0], v[1], v[2]);
         }
+        if (g.Descendants("Street").FirstOrDefault() is { } st) s.StreetWidth = Num(st, "width", 1);
         foreach (var t in g.Descendants("Transitions").Elements("Transition")) s.Transitions.Add(t.Attribute("texture")!.Value);
         foreach (var d in g.Descendants("Enviroment").Elements("Skydome"))
             s.Skydomes.Add((d.Attribute("name")?.Value ?? "", d.Attribute("texture")?.Value ?? "", Num(d, "rotation", 0)));

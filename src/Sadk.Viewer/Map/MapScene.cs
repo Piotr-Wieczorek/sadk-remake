@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Formats.Container;
 using Sadk.Formats.Kex;
 using Sadk.Formats.Map;
 using Sadk.Formats.Properties;
@@ -243,10 +244,21 @@ public sealed class MapScene
         return b;
     }
     readonly Dictionary<string, List<Transform3D>> instances = new(StringComparer.Ordinal);
+    /// The map objects' generator: the static Park-Miller generator S 0088d4ec, seeded 0x5432ace0 at program start
+    /// (S 007cab10) and never reseeded; reseeded here per map, which matches the first map after a start.
+    ParkMiller placementRng = new(0x5432ACE0);
+    /// The animals' facing and idle phase: the viewer's own (the original's come from AnimalMgr, not traced).
     readonly Random random = new(1);
 
+    /// Math_Random_NextUnitFloat S 006ec410: (next % 1000001) / 1000000, rounded to float.
+    float NextUnit() => (float)((placementRng.Next() % 1000001) / 1000000.0);
+
     /// The model of a logic object is the landscape element whose name equals its gfx name exactly
-    /// (MapObjLayer::SpawnLandscapeObject S 00690240: case-sensitive compare; no match draws nothing).
+    /// (MapObjLayer::SpawnLandscapeObject S 00690240: case-sensitive compare; no match draws nothing and consumes no
+    /// random numbers). The instance as MapObjLayer::AddInstance S 0068dd40 builds it: flags and harbor markers
+    /// (kinds 1, 9) shifted by +-1.3 street widths on z by a hash of the vertex, the element's offset, a yaw from
+    /// one draw and a per-axis scale from three, world = scale * rotationY * translation (row vectors), the height
+    /// sampled at the final position and, with alignOnWater, raised to the water level when below it.
     void Place(string? gfxName, int vx, int vy, string what = "")
     {
         if (gfxName is null || !settings.Elements.TryGetValue(gfxName, out var e))
@@ -255,28 +267,49 @@ public sealed class MapScene
             Missing[k] = Missing.GetValueOrDefault(k) + 1;
             return;
         }
-        float R(float[] r) => r[0] + (float)random.NextDouble() * (r[1] - r[0]);
-        var pos = g.Vertex(Math.Clamp(vx, 0, m.VertexWidth - 1), Math.Clamp(vy, 0, m.VertexHeight - 1));
-        pos += new Vector3(e.Offset[0], 0, -e.Offset[1]);
-        if (e.AlignOnWater) pos.Y = g.WaterY;
-        var basis = new Basis(Vector3.Up, -Mathf.DegToRad(R(e.Rot))).Scaled(new Vector3(R(e.ScaleX), R(e.ScaleY), R(e.ScaleZ)));
+        vx = Math.Clamp(vx, 0, m.VertexWidth - 1); vy = Math.Clamp(vy, 0, m.VertexHeight - 1);
+        float x = g.D3DX(vx, vy), z = g.D3DZ(vy);                     // the original's world
+        if (e.Type is "flag" or "harbor")
+        {
+            uint i = (uint)(vy * m.VertexWidth + vx);
+            uint u = unchecked(i * 0x3a ^ i * 0x74000);
+            float f = (float)(unchecked((0x3434b6 - (u * u * 0x4bd9 + 0x2e48d) * u) & 0x4b746f)) / 3354521.0f;
+            z += f <= 0.5f ? -settings.StreetWidth * 1.3f : settings.StreetWidth * 1.3f;
+        }
+        x += e.Offset[0]; z += e.Offset[1];
+        float rot0 = (int)e.Rot[0] * 0.017453292f, rot1 = (int)e.Rot[1] * 0.017453292f;   // read as integer degrees
+        float yaw = NextUnit() * (rot1 - rot0) + rot0;
+        float sx = NextUnit() * (e.ScaleX[1] - e.ScaleX[0]) + e.ScaleX[0];
+        float sy = NextUnit() * (e.ScaleY[1] - e.ScaleY[0]) + e.ScaleY[0];
+        float sz = NextUnit() * (e.ScaleZ[1] - e.ScaleZ[0]) + e.ScaleZ[0];
+        float y = g.HeightAt(x, -z);
+        if (e.AlignOnWater && y <= g.WaterY) y = g.WaterY;
+        if (e.MeshNone) return;                                      // meshType="none": placed, never drawn
+        // D3DX RotationY(a) in the left-handed world is a rotation by -a about Godot's Y; scale in the model's axes
+        var basis = new Basis(Vector3.Up, -yaw) * Basis.FromScale(new Vector3(sx, sy, sz));
         if (!instances.TryGetValue(e.Name, out var list)) instances[e.Name] = list = new();
-        list.Add(new Transform3D(basis, pos));
+        list.Add(new Transform3D(basis, new Vector3(x, y, -z)));
     }
 
     public Node3D BuildObjects()
     {
-        foreach (var d in m.Deposits) Place(props.Get("dp", d.PropertyId)?.GfxName, d.FinePos.X, d.FinePos.Y, Describe("dp", d.PropertyId));
-        foreach (var list in m.Doodads)
-            foreach (var d in list) Place(props.Get("dd", d.PropertyId)?.GfxName, d.FinePos.X, d.FinePos.Y, Describe("dd", d.PropertyId));
-        foreach (var h in m.Harbors) { var (vx, vy) = S2mMap.CellVertex(h.Cell.X, h.Cell.Y); Place("z_harbor_00", vx, vy); }
-        foreach (var s in m.Spawns) { var (vx, vy) = S2mMap.CellVertex(s.Cell.X, s.Cell.Y); Place(props.Get("sp", s.PropertyId)?.GfxName, vx, vy); }
+        // The order the map's objects reach the renderer, which fixes the random draws (NLogic::System::PostLoad
+        // S 005273d0): the navy (sea routes, then harbors), then the resources (deposits in file order, when grown),
+        // then the doodads (the static, temporary and blocking maps, each in ascending id), then the spawns.
+        placementRng = new ParkMiller(0x5432ACE0);
         // A route buoy on the first cell of every sea route, and on the last when both harbor ends are set (S 00683040).
         foreach (var r in m.Routes.Where(r => r.Path.Count > 0))
         {
             var (vx, vy) = S2mMap.CellVertex(r.Path[0].X, r.Path[0].Y); Place("RouteBuoy", vx, vy);
             if (r.HarborA is not null && r.HarborB is not null) { (vx, vy) = S2mMap.CellVertex(r.Path[^1].X, r.Path[^1].Y); Place("RouteBuoy", vx, vy); }
         }
+        foreach (var h in m.Harbors) { var (vx, vy) = S2mMap.CellVertex(h.Cell.X, h.Cell.Y); Place("z_harbor_00", vx, vy); }
+        foreach (var d in m.Deposits.Where(d => d.Growth > 0))
+            Place(props.Get("dp", d.PropertyId)?.GfxName, d.FinePos.X, d.FinePos.Y, Describe("dp", d.PropertyId));
+        foreach (var list in m.Doodads)
+            foreach (var d in list.OrderBy(d => d.Id ?? long.MaxValue))
+                Place(props.Get("dd", d.PropertyId)?.GfxName, d.FinePos.X, d.FinePos.Y, Describe("dd", d.PropertyId));
+        foreach (var s in m.Spawns) { var (vx, vy) = S2mMap.CellVertex(s.Cell.X, s.Cell.Y); Place(props.Get("sp", s.PropertyId)?.GfxName, vx, vy); }
 
         var root = new Node3D { Name = "Objects" };
         foreach (var (name, list) in instances.OrderBy(k => k.Key, StringComparer.Ordinal))

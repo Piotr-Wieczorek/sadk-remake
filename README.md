@@ -35,7 +35,8 @@ path on `C:`, then `~/sadk_game`. Another folder: environment variable `SADK_INS
 
 ### Map viewer
 
-Lists every `.s2m` of the installation. A map is drawn as the original builds it (sadk-resurrected
+Lists every `.s2m` of the installation. Objects get the original's yaw and scale: the same generator, seed and
+draws in the order the original creates them (`docs/sim/rendering.md` §3.11), as for the first map after a start. A map is drawn as the original builds it (sadk-resurrected
 `docs/sim/rendering.md` §3.3-§3.5, §3.11): terrain patterns blended per 4 x 4 block with their transition masks,
 animated water from `water_shader.fx` with its fade toward the shore, trees, stones, doodads, harbors, spawn markers
 and route buoys from `map_objects.xml`, animals from `animals.xml` playing their idle animation.
@@ -81,7 +82,7 @@ Known limits: only the `DiffuseColor` texture is used. Settler textures are colo
 through a palette, so settlers look green and blue here.
 
 Map viewer: no fog of war, no ground cover (this build of the original draws none either), no map border skirt;
-object placement uses its own random numbers for rotation and scale; the reflection is half the window's size; no
+the reflection is half the window's size; no
 specular light (terrain type 3, stone shader), objects lit per pixel instead of per vertex.
 
 Animated as the original's vertex shaders: trees in the wind (with their vertex colours), waving flags, water plants,
