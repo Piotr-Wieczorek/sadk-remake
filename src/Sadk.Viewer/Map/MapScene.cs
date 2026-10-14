@@ -180,6 +180,8 @@ public sealed class MapScene
             wa[(int)Mesh.ArrayType.Index] = wi.ToArray();
             wm.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, wa);
             wm.SurfaceSetMaterial(wm.GetSurfaceCount() - 1, wm.SurfaceGetMaterial(0));
+            // the frame's inner edge: beyond it the water shader draws the border water (water.gdshader)
+            (wm.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("map_rect", new Vector4(x0, x1, z1, z0));
         }
         return new MeshInstance3D { Name = "Border", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }

@@ -31,6 +31,11 @@ uniform float reflection_factor;
 uniform vec4 tex_rot;          // cos, sin of tex0Rot, tex1Rot
 uniform vec4 phase;            // phaseSpeed0, phaseSpeed1
 uniform vec4 overlay_map;      // u = x * .x + .y ; v = z * .z + .w
+// The map's water area in Godot's axes (x0, x1, z min, z max); beyond it lies the border skirt. The border water
+// mirrors nothing and has the opacity of deep water in every reflection mode, so it reads as the black ground under
+// a faint sheen (the remake's choice: beyond the map the overlay clamps to its edge column, which alternates per row
+// and would stripe the water's opacity; in the original the reflection view draws neither skirt nor water).
+uniform vec4 map_rect = vec4(-1e9, 1e9, -1e9, 1e9);
 varying vec3 wpos;
 
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -89,7 +94,10 @@ void fragment() {
 	vec3 D = mix(1.0, 0.4, clamp(dot(L, N), 0.0, 1.0)) * sadk_light_color + sadk_ambient;
 	vec3 C = mix(wave_color, water_color, N.y);
 	vec3 M = vec3(1.0);
-	if (reflection_mode == 1) {
+	bool border = wpos.x < map_rect.x || wpos.x > map_rect.y || wpos.z < map_rect.z || wpos.z > map_rect.w;
+	if (border) {
+		M = vec3(0.0);
+	} else if (reflection_mode == 1) {
 		vec3 nw = normalize(vec3(N.x * ssr_strength, 1.0, -N.z * ssr_strength));   // Godot axes
 		vec3 nv = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 		vec3 rv = reflect(normalize(VERTEX), nv);
@@ -106,13 +114,13 @@ void fragment() {
 		       + reflection_noise * N.xz / max(c.w, noise_min_depth);
 		M = texture(mirror_tex, m).rgb;                             // the viewport's picture is sRGB, as the formula wants
 	}
-	vec3 rgb = reflection_mode != 0 ? clamp(D, 0.0, 1.0) * mix(C, M, clamp(reflection_factor * reflection_strength * D.r, 0.0, 1.0)) : D * C;
+	vec3 rgb = reflection_mode != 0 || border ? clamp(D, 0.0, 1.0) * mix(C, M, clamp(reflection_factor * reflection_strength * D.r, 0.0, 1.0)) : D * C;
 	vec3 h = normalize(normalize(L) + V);
 	float S = clamp(pow(max(dot(h, N), 0.0), 8.0), 0.0, 1.0) * 0.4;
 	float a = (M.r + 0.15) * clamp(opacity.y - abs(V.y) * opacity.x, 0.0, 1.0);
 	vec4 hm = texture(overlay, vec2(p.x * overlay_map.x + overlay_map.y, p.z * overlay_map.z + overlay_map.w));
 	a += S * 0.6;
-	a *= clamp(1.2 - hm.b, 0.0, 1.0);
+	a *= border ? 1.0 : clamp(1.2 - hm.b, 0.0, 1.0);
 	ALBEDO = pow(max(rgb, vec3(0.0)), vec3(2.2));
 	ALPHA = clamp(a, 0.0, 1.0);
 	ROUGHNESS = 1.0;

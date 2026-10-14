@@ -56,7 +56,7 @@ public partial class MapViewer : Node3D
 
     // Render layers: the reflection camera sees the terrain (and the sky), with the option of the objects, never the
     // water or the overlays.
-    const uint LayerTerrain = 1, LayerObjects = 2, LayerWater = 4, LayerOverlays = 8, LayerParticles = 16;
+    const uint LayerTerrain = 1, LayerObjects = 2, LayerWater = 4, LayerOverlays = 8, LayerParticles = 16, LayerBorder = 32;
     // Particle effects (docs/sim/particles.md): the scene's realTime, the resource hints, the gates' fires and the
     // effect started by hand at the orbit target
     ParticleView? particles;
@@ -368,7 +368,7 @@ public partial class MapViewer : Node3D
         (water.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("mirror_tex", reflView.GetTexture());
         var border = scene.BuildBorder(water);
         world.AddChild(border);
-        SetLayers(border, LayerTerrain);
+        SetLayers(border, LayerBorder);            // like the original's reflection view, the mirror leaves it out
         SetLayers(water, LayerWater);
         world.AddChild(water);
         objects = scene.BuildObjects();

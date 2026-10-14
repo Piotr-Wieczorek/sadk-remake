@@ -80,7 +80,10 @@ environment.
 - Light, colours, shadow strength, fog range, skydome and the local environment spheres come from the map's `.bin`
   (named after the map's internal name, as the original looks it up), else `local_enviroment.xml`; *Fog* is on by
   default, as in the original.
-- Around the map the original's border: black ground reaching 200 units out, with water over it.
+- Around the map the original's border: black ground reaching 200 units out, with water over it. The water there
+  mirrors nothing and has the opacity of deep water in every reflection mode (the remake's choice: beyond the map the
+  height overlay clamps to its edge column, which alternates per row and stripes the water); the reflection view
+  leaves the skirt out, as the original's does.
 - Particle effects (`Particles/`, sadk-resurrected `docs/sim/particles.md`): the original's emitters with its random
   draws, life cycles, curves, quad builders and the six passes of `particle_shader.fx`, from the atlas
   `particles_texture.tga`. On a map they run as in a fresh match: the resource hints (now and then a few sparkles
