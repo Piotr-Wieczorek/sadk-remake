@@ -89,15 +89,24 @@ public sealed class MapScene
             idx.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3, k, k + 2, k + 1, k, k + 3, k + 2 });   // both sides
         }
         // one side: the edge vertices in order, the outward direction
-        void Side(IList<(int vx, int vy)> edge, Vector3 outward)
+        // Riser between two ground heights along the line from an edge point outward.
+        void Riser(Vector3 at, Vector3 outward, float h0, float h1)
         {
+            if (MathF.Abs(h0 - h1) < 1e-4f) return;
+            var a = new Vector3(at.X, h0, at.Z); var b = new Vector3(at.X, h1, at.Z);
+            Quad(a, a + outward * reach, b + outward * reach, b);
+        }
+        // One side: per 16-vertex block the wall down to the block's lowest height and the ground from there outward;
+        // the ground follows the edge's zigzag, and risers close the steps between blocks. Returns the end blocks'
+        // heights for the corners.
+        (float First, float Last) Side(IList<(int vx, int vy)> edge, Vector3 outward)
+        {
+            float first = 0, prev = float.NaN;
             for (int i0 = 0; i0 + 1 < edge.Count; i0 += 16)
             {
                 int i1 = Math.Min(i0 + 16, edge.Count - 1);
                 float h = float.MaxValue;
                 for (int i = i0; i <= i1; i++) h = MathF.Min(h, m.HeightAt(edge[i].vx, edge[i].vy) * g.HeightScale);
-                // per edge segment: the wall down to the block's lowest height and the ground from there outward; the
-                // ground follows the edge's zigzag (odd vertex rows are shifted half a step), so no gap opens
                 for (int i = i0; i < i1; i++)
                 {
                     var a = g.Vertex(edge[i].vx, edge[i].vy); var b = g.Vertex(edge[i + 1].vx, edge[i + 1].vy);
@@ -105,7 +114,20 @@ public sealed class MapScene
                     Quad(a, b, bh, ah);
                     Quad(ah, bh, bh + outward * reach, ah + outward * reach);
                 }
+                if (i0 == 0) first = h; else Riser(g.Vertex(edge[i0].vx, edge[i0].vy), outward, prev, h);
+                prev = h;
             }
+            return (first, prev);
+        }
+        // A corner square at the lower of the two neighbouring end blocks, with risers to both.
+        void Corner((int vx, int vy) cv, Vector3 outA, float hA, Vector3 outB, float hB)
+        {
+            var c = g.Vertex(cv.vx, cv.vy);
+            float h = MathF.Min(hA, hB);
+            var p = new Vector3(c.X, h, c.Z);
+            Quad(p, p + outA * reach, p + (outA + outB) * reach, p + outB * reach);
+            Riser(c, outA, hB, h);       // along side A's outward line the neighbour is side B's end block
+            Riser(c, outB, hA, h);
         }
         // The terrain's boundary: the outermost cells' sample points, joined along the patch subdivision (TerrainBuilder),
         // so it zigzags at cell scale on the west and east sides and ends at row 4(H-1), short of the height grid's edge.
@@ -121,15 +143,14 @@ public sealed class MapScene
         int lastRow = 4 * (H - 1), shiftLast = 2 * ((H - 1) & 1);
         var top = Enumerable.Range(0, 4 * (W - 1) + 1).Select(x => (x, 0)).ToList();
         var bottom = Enumerable.Range(shiftLast, 4 * (W - 1) + 1).Select(x => (x, lastRow)).ToList();
-        Side(top, new Vector3(0, 0, 1)); Side(bottom, new Vector3(0, 0, -1));
-        Side(left, new Vector3(-1, 0, 0)); Side(right, new Vector3(1, 0, 0));
-        // corners, at the corner vertex's height
-        foreach (var ((cx, cy), ox, oz) in new[] { (left[0], -1f, 1f), (right[0], 1f, 1f), (left[^1], -1f, -1f), (right[^1], 1f, -1f) })
-        {
-            var c = g.Vertex(cx, cy);
-            float h = c.Y;
-            Quad(new(c.X, h, c.Z), new(c.X + ox * reach, h, c.Z), new(c.X + ox * reach, h, c.Z + oz * reach), new(c.X, h, c.Z + oz * reach));
-        }
+        Vector3 north = new(0, 0, 1), south = new(0, 0, -1), west = new(-1, 0, 0), east = new(1, 0, 0);
+        var t = Side(top, north); var bo = Side(bottom, south);
+        var l = Side(left, west); var r = Side(right, east);
+        // corners: top-left joins the top side's first block and the left side's first, and so on
+        Corner(left[0], west, l.First, north, t.First);
+        Corner(right[0], east, r.First, north, t.Last);
+        Corner(left[^1], west, l.Last, south, bo.First);
+        Corner(right[^1], east, r.Last, south, bo.Last);
         var mesh = new ArrayMesh();
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
