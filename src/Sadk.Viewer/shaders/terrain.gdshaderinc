@@ -7,7 +7,7 @@
 // by the texture's alpha, after lighting: here the lit part through ALBEDO, the replacement as EMISSION.
 #ifdef BLEND
 render_mode blend_mix, depth_draw_never;
-uniform sampler2D mask_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D mask_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 #endif
 uniform sampler2D diffuse_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;

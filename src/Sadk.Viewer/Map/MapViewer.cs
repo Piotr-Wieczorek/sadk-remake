@@ -44,6 +44,11 @@ public partial class MapViewer : Node3D
     CameraAttributesPractical dof = null!;
     float focal = -1;
     SubViewport reflView = null!;
+    // the remake's default; the original filters trilinearly without anisotropy (shared.inc SAMPLER_0..3)
+    // (--aniso=0..4 for unattended checks: trilinear, 2x .. 16x)
+    static Viewport.AnisotropicFiltering TextureFiltering =>
+        App.Args.TryGetValue("aniso", out var a) && int.TryParse(a, out var n) ? (Viewport.AnisotropicFiltering)Math.Clamp(n, 0, 4)
+                                                                             : Viewport.AnisotropicFiltering.Anisotropy16X;
     Camera3D reflCam = null!;
     Godot.Environment reflEnv = null!;
     ShaderMaterial skyMat = null!;
@@ -91,7 +96,7 @@ public partial class MapViewer : Node3D
             TonemapMode = Godot.Environment.ToneMapper.Linear,
             FogMode = Godot.Environment.FogModeEnum.Depth,
             // scaled for 6-unit cells (Godot's defaults are for metre-sized scenes)
-            SsaoEnabled = !App.Args.ContainsKey("nossao"), SsaoRadius = 4f, SsaoIntensity = 2f, SsaoPower = 1.5f, SsaoDetail = 0.5f, SsaoLightAffect = 0.6f,
+            SsaoEnabled = !App.Args.ContainsKey("nossao"), SsaoRadius = 4f, SsaoIntensity = 4f, SsaoPower = 1.5f, SsaoDetail = 0.5f, SsaoLightAffect = 0.6f,
             // the light-affect value only acts in proportion to this one (scene_forward_clustered.glsl:
             // ao_light_affect = mix(ao_light_affect, max(ao_light_affect, ssao_light_affect), ssao_ao_affect))
             SsaoAOChannelAffect = 1f,
@@ -112,8 +117,13 @@ public partial class MapViewer : Node3D
         AddChild(camera);
         // The reflection view (rendering.md §3.1, RenderReflectionPass S 00680ab0): the scene seen from the camera
         // mirrored about the water plane, into a texture the water samples. A second full render, so it can be off.
-        reflView = new SubViewport { Size = new Vector2I(800, 450), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        reflView = new SubViewport
+        {
+            Size = new Vector2I(800, 450), RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+            AnisotropicFilteringLevel = TextureFiltering,
+        };
         AddChild(reflView);
+        GetViewport().AnisotropicFilteringLevel = TextureFiltering;
         // Its own environment without fog: the original fogs the reflection view as well, over the mirrored path's
         // length (twice the camera height included), and the water is fogged again on top (presentation quirk).
         reflEnv = (Godot.Environment)env.Duplicate();
@@ -251,6 +261,12 @@ public partial class MapViewer : Node3D
         // above 1 Godot supersamples and downsamples bilinearly, whatever the scaler (FSR only upscales)
         Slider(q, "Render scale", 0.5, 2.0, 0.05, 1.0, v => vp.Scaling3DScale = (float)v);
         Slider(q, "FSR sharpness", 0, 2, 0.05, vp.FsrSharpness, v => vp.FsrSharpness = (float)v);
+        // Anisotropic filtering keeps ground and water sharp at the flat angles of the map camera.
+        q.AddChild(new Label { Text = "Textures", Modulate = new Color(1, 0.85f, 0.5f) });
+        Choice(q, "Filtering", new[] { "Trilinear (original)", "Anisotropic 2x", "Anisotropic 4x", "Anisotropic 8x", "Anisotropic 16x" },
+            (int)TextureFiltering, i => vp.AnisotropicFilteringLevel = reflView.AnisotropicFilteringLevel = (Viewport.AnisotropicFiltering)i);
+        // negative values pick sharper mipmap levels (FSR adds its own bias when it upscales)
+        Slider(q, "Mipmap bias", -2, 1, 0.1, 0, v => vp.TextureMipmapBias = reflView.TextureMipmapBias = (float)v);
         q.AddChild(new Label { Text = "Ambient occlusion", Modulate = new Color(1, 0.85f, 0.5f) });
         Toggle(q, "SSAO", !App.Args.ContainsKey("nossao"), v => env.SsaoEnabled = v);
         // Godot's SSAO darkens only Godot's own ambient light, which is black here: the original's ambient is part of

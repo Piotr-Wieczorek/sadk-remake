@@ -8,8 +8,8 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled;
 #include "res://shaders/sky_layer.gdshaderinc"
-uniform sampler2D normal0 : filter_linear_mipmap, repeat_enable;
-uniform sampler2D normal1 : filter_linear_mipmap, repeat_enable;
+uniform sampler2D normal0 : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal1 : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D overlay : filter_linear, repeat_disable;     // "WorldElevationMap": blue = 1 - relative depth
 uniform vec3 water_color;
 uniform vec3 wave_color;
