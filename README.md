@@ -54,7 +54,10 @@ environment.
   FSR 2.2 with render scale 0.5-2 and sharpness (FSR 2.2 at scale 1 is anti-aliasing by itself; above 1 the 3D
   picture is supersampled and downsampled bilinearly, FSR only upscales; Redot has no DLSS); texture filtering
   (anisotropic 16x by default, 2x-8x, or trilinear as the original's effect files ask for) and mipmap bias; SSAO
-  (intensity 4 by default) with radius and *On lit surfaces*: Godot's SSAO darkens only Godot's ambient light, which is black
+  (intensity 4 by default) with radius and *On lit surfaces*; frame pacing: *VSync* and *Frame limit* (the original
+  waits for the vertical sync and has no limiter); *Show performance*: frames per second, the frame's CPU time and,
+  per view, the GPU and CPU time Godot measured, the draw calls of the visible and of the shadow pass, the triangles
+  and the video memory (Godot reports no times for a reflection that is drawn only every n-th frame): Godot's SSAO darkens only Godot's ambient light, which is black
   here because the original's ambient is part of the light functions, so this slider is what makes it visible.
 - Shadows tab: on/off, shadow map size (2048-16384), filter (hard to soft ultra), cascade splits, range as a
   multiple of the zoom distance, darkness relative to the map's own strength, softness (light angle, Forward+),
@@ -65,9 +68,13 @@ environment.
   continents and terrain patterns. *Overlays on top* draws them through hills.
 - Right panel: everything the map stores about the cell under the mouse, and the legend of the shown layers.
 - *Water reflection*: Off (the original's look on hardware without a reflection target), Screen-space (the reflected
-  ray is traced through the picture already drawn, with the sky's cloud layer where it leaves the screen; cheaper) or
-  Planar (default: the original's reflection view, a second camera mirrored about the water plane, rendered without
-  fog so the water is fogged once; a second full render). *Reflect
+  ray is traced through the picture already drawn, with the sky's cloud layer where it leaves the screen; cheaper;
+  only this mode makes Godot copy the screen and the depth buffer each frame) or Planar (default: the original's
+  reflection view, a second camera mirrored about the water plane, rendered without fog so the water is fogged once;
+  a second render of the scene). Its cost: *Reflection resolution* (part of the window, default one half),
+  *Reflection range* (its far plane), *Reflection updates* (every frame up to every 4th; the picture and the camera
+  it was taken with stay in between) and *Shadows in reflection* (off by default: the reflection camera sees a copy
+  of the sun without a shadow map, so Godot draws no second shadow map for it). *Reflect
   objects* (on by default) adds trees, stones and animals to the planar reflection. *Reflection strength* scales the original's
   `reflectionFactor` (1 = as the original).
 - Ice mirrors the planar picture, as in the original, so it reflects only while the water reflection is Planar.
@@ -101,6 +108,10 @@ environment.
 The two prototype maps in `game/map/` have the old layout and are reported as unreadable
 (`tools/s2m_upgrade.py` in sadk-resurrected converts them).
 
+Terrain and opaque objects are batched per region of 4 x 4 terrain blocks (16 x 16 cells), so that the view, the
+shadow cascades and the reflection leave out what they do not see; the original's terrain LOD and tessellation are
+not reproduced.
+
 Back faces are culled as in the original; only objects drawn with `weed_shader.fx` show both sides.
 Blended foliage (blend mode 1) writes depth for its opaque pixels first and is batched per 4 x 4 cell block, so plants
 sort correctly; the original blends it without depth writes.
@@ -108,9 +119,8 @@ sort correctly; the original blends it without depth writes.
 Known limits: only the `DiffuseColor` texture is used. Settler textures are colour-index maps (`*_colorindices_luminance.dds`), which the game colours
 through a palette, so settlers look green and blue here.
 
-Map viewer: no fog of war, no ground cover (this build of the original draws none either), no map border skirt;
-the reflection is half the window's size; no
-specular light (terrain type 3, stone shader), objects lit per pixel instead of per vertex.
+Map viewer: no fog of war, no ground cover (this build of the original draws none either); objects lit per pixel
+instead of per vertex.
 
 Animated as the original's vertex shaders: trees in the wind (with their vertex colours), waving flags, water plants,
 water lilies, ducks swimming in circles, rocking ice floes and bobbing route buoys.
@@ -125,7 +135,8 @@ redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_baker_mes
 redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --layers=routes,harbors \
       --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --focus=<landscape element> --hover=<px>,<py> \
       --water=<0|1|2> --dof --noui --noreflectobjects --noparticles --aniso=<0..4> \
-      --effect=<particle effect> --fxstep=<seconds per frame> --shot=out.png
+      --effect=<particle effect> --fxstep=<seconds per frame> --stats --reflscale=<0.25..1> --reflrate=<1..4> \
+      --reflshadows --shot=out.png
 ```
 
 ### Building on Linux

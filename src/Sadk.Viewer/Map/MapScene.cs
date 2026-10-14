@@ -342,8 +342,10 @@ public sealed class MapScene
                 foreach (var t in list) GateBoxes.Add(t * mesh.Import * mesh.Mesh.GetAabb());
             var drawn = WithMaterial(mesh.Mesh, e);
             // Blended elements in one batch per 4 x 4 cell block (the original attaches objects to its terrain blocks),
-            // so Godot can sort them back to front by block; the others in one batch per element.
-            var groups = e.BlendMode == 0 && ShaderFiles.KindOf(e.Shader) != ShaderFiles.ObjectKind.PassBlend ? new[] { list } : list.GroupBy(BlockOf).Select(gr => gr.ToList()).ToArray();
+            // so Godot can sort them back to front by block; the others in one batch per region of terrain blocks, so
+            // that the view, the shadow cascades and the reflection leave out what they do not see.
+            var groups = (e.BlendMode == 0 && ShaderFiles.KindOf(e.Shader) != ShaderFiles.ObjectKind.PassBlend
+                ? list.GroupBy(RegionOf) : list.GroupBy(BlockOf)).Select(gr => gr.ToList()).ToArray();
             foreach (var group in groups)
             {
                 var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = drawn, InstanceCount = group.Count };
@@ -376,6 +378,7 @@ public sealed class MapScene
 
     (int, int) BlockOf(Transform3D t) =>
         ((int)MathF.Floor((t.Origin.X - g.OriginX) / (16 * g.StepX)), (int)MathF.Floor((-t.Origin.Z - g.OriginZ) / (16 * g.StepZ)));
+    (int, int) RegionOf(Transform3D t) { var (x, y) = BlockOf(t); return (x / TerrainBuilder.RegionBlocks, y / TerrainBuilder.RegionBlocks); }
 
     public int InstanceCount => instances.Values.Sum(l => l.Count);
 

@@ -57,6 +57,15 @@ public partial class MapViewer : Node3D
     // Render layers: the reflection camera sees the terrain (and the sky), with the option of the objects, never the
     // water or the overlays.
     const uint LayerTerrain = 1, LayerObjects = 2, LayerWater = 4, LayerOverlays = 8, LayerParticles = 16, LayerBorder = 32;
+    // The sun is drawn by the main camera; the reflection camera sees its own copy without a shadow map unless
+    // "Shadows in reflection" is on (Godot renders a directional shadow map per camera that sees a shadowed light).
+    const uint LayerSun = 1 << 10, LayerReflSun = 1 << 11;
+    DirectionalLight3D reflSun = null!;
+    float reflScale = 0.5f, reflRange = 3000;
+    int reflRate = 1, reflFrame;
+    bool reflShadows;
+    Label stats = null!;
+    double statsTimer;
     // Particle effects (docs/sim/particles.md): the scene's realTime, the resource hints, the gates' fires and the
     // effect started by hand at the orbit target
     ParticleView? particles;
@@ -113,9 +122,11 @@ public partial class MapViewer : Node3D
             SsaoAOChannelAffect = 1f,
         };
         AddChild(new WorldEnvironment { Environment = env });
-        sun = new DirectionalLight3D { ShadowEnabled = !App.Args.ContainsKey("noshadow"), DirectionalShadowMaxDistance = 250, ShadowOpacity = 1 };
+        sun = new DirectionalLight3D { ShadowEnabled = !App.Args.ContainsKey("noshadow"), DirectionalShadowMaxDistance = 250, ShadowOpacity = 1, Layers = LayerSun };
         AddChild(sun);
-        camera = new Camera3D { Near = 0.1f, Far = 3000f, Fov = 45, Current = true };
+        reflSun = new DirectionalLight3D { ShadowEnabled = false, Layers = LayerReflSun };
+        AddChild(reflSun);
+        camera = new Camera3D { Near = 0.1f, Far = 3000f, Fov = 45, Current = true, CullMask = 0xFFFFF & ~LayerReflSun };
         // Depth of field after the original's post processor (rendering.md §3.13), which blurs fully 25 units
         // (focalScale) in front of and behind the focal distance; much gentler here (the maintainer found the
         // original's strength too much), off by default; Godot's own blur, Forward+ only.
@@ -140,12 +151,22 @@ public partial class MapViewer : Node3D
         reflEnv = (Godot.Environment)env.Duplicate();
         reflEnv.FogEnabled = false;
         reflEnv.SsaoEnabled = false;
-        reflCam = new Camera3D { Near = 0.1f, Far = 3000f, Fov = 45, CullMask = LayerTerrain, Current = true, Environment = reflEnv };
+        reflCam = new Camera3D { Near = 0.1f, Far = 3000f, Fov = 45, CullMask = LayerTerrain | LayerReflSun, Current = true, Environment = reflEnv };
         reflView.AddChild(reflCam);
+        RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
+        RenderingServer.ViewportSetMeasureRenderTime(reflView.GetViewportRid(), true);
     }
 
     void BuildUi()
     {
+        var statsLayer = new CanvasLayer { Layer = 2 };
+        AddChild(statsLayer);
+        stats = new Label { Visible = App.Args.ContainsKey("stats"), Modulate = new Color(1, 1, 0.8f) };
+        stats.AddThemeColorOverride("font_outline_color", Colors.Black);
+        stats.AddThemeConstantOverride("outline_size", 4);
+        stats.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
+        stats.OffsetLeft = -260; stats.OffsetTop = 4;
+        statsLayer.AddChild(stats);
         var layer = new CanvasLayer();
         AddChild(layer);
         ui = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -231,9 +252,11 @@ public partial class MapViewer : Node3D
         showParticles = Toggle(shows, "Particles", !App.Args.ContainsKey("noparticles"), v => { if (particles is not null) particles.Visible = v; });
         // the reflection view draws everything, particles included, only at the highest detail level (rendering.md
         // §3.1), which "Reflect objects" stands for
-        reflectObjects = Toggle(shows, "Reflect objects", !App.Args.ContainsKey("noreflectobjects"),
-            v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects | LayerParticles : 0));
-        reflCam.CullMask = LayerTerrain | (reflectObjects.ButtonPressed ? LayerObjects | LayerParticles : 0);
+        reflectObjects = Toggle(shows, "Reflect objects", !App.Args.ContainsKey("noreflectobjects"), _ => reflCam.CullMask = ReflectionMask());
+        reflShadows = App.Args.ContainsKey("reflshadows");
+        if (App.Args.TryGetValue("reflscale", out var rs) && float.TryParse(rs, System.Globalization.CultureInfo.InvariantCulture, out var rsv)) reflScale = Math.Clamp(rsv, 0.25f, 1);
+        if (App.Args.TryGetValue("reflrate", out var rr) && int.TryParse(rr, out var rrv)) reflRate = Math.Clamp(rrv, 1, 4);
+        reflCam.CullMask = ReflectionMask();
         var fxRow = new HBoxContainer();
         fxRow.AddChild(new Label { Text = "Effect at target", CustomMinimumSize = new Vector2(150, 0) });
         effectChoice = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -252,6 +275,12 @@ public partial class MapViewer : Node3D
             reflectionStrength = (float)v;
             (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("reflection_strength", reflectionStrength);
         });
+        // the cost of the planar reflection, a second render of the scene (the remake's own settings)
+        Slider(display, "Reflection resolution", 0.25, 1, 0.05, reflScale, v => reflScale = (float)v);
+        Slider(display, "Reflection range", 100, 3000, 50, reflRange, v => reflRange = (float)v);
+        Choice(display, "Reflection updates", new[] { "Every frame", "Every 2nd frame", "Every 3rd frame", "Every 4th frame" }, reflRate - 1,
+            i => { reflRate = i + 1; SetReflection(); });
+        Toggle(display, "Shadows in reflection", reflShadows, v => { reflShadows = v; reflCam.CullMask = ReflectionMask(); });
 
         // ── Shadows ──
         var sh = Tab("Shadows");
@@ -292,6 +321,13 @@ public partial class MapViewer : Node3D
             (int)TextureFiltering, i => vp.AnisotropicFilteringLevel = reflView.AnisotropicFilteringLevel = (Viewport.AnisotropicFiltering)i);
         // negative values pick sharper mipmap levels (FSR adds its own bias when it upscales)
         Slider(q, "Mipmap bias", -2, 1, 0.1, 0, v => vp.TextureMipmapBias = reflView.TextureMipmapBias = (float)v);
+        // the original waits for the vertical sync (engine.xml vsync="true") and has no frame limiter
+        q.AddChild(new Label { Text = "Frame pacing", Modulate = new Color(1, 0.85f, 0.5f) });
+        Choice(q, "VSync", new[] { "Off", "On (original)", "Adaptive", "Mailbox" }, (int)DisplayServer.WindowGetVsyncMode(),
+            i => DisplayServer.WindowSetVsyncMode((DisplayServer.VSyncMode)i));
+        int[] caps = { 0, 30, 60, 90, 120, 144, 165, 240 };
+        Choice(q, "Frame limit", caps.Select(c => c == 0 ? "None (original)" : $"{c} fps").ToArray(), 0, i => Engine.MaxFps = caps[i]);
+        Toggle(q, "Show performance", App.Args.ContainsKey("stats"), v => stats.Visible = v);
         q.AddChild(new Label { Text = "Ambient occlusion", Modulate = new Color(1, 0.85f, 0.5f) });
         Toggle(q, "SSAO", !App.Args.ContainsKey("nossao"), v => env.SsaoEnabled = v);
         // Godot's SSAO darkens only Godot's own ambient light, which is black here: the original's ambient is part of
@@ -579,7 +615,15 @@ public partial class MapViewer : Node3D
         // ice mirrors the planar picture, so it reflects with the water's Planar mode and not otherwise
         bool planar = mode == 2;
         bool ice = mapHasIce && planar;
-        reflView.RenderTargetUpdateMode = planar ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
+        reflView.RenderTargetUpdateMode = !planar ? SubViewport.UpdateMode.Disabled
+            : reflRate == 1 ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Once;
+        reflFrame = 0;
+        if (water?.Mesh?.SurfaceGetMaterial(0) is ShaderMaterial wm)
+        {
+            // only the screen-space variant reads the screen and depth textures (a copy of each per frame)
+            var want = mode == 1 ? ShaderFiles.WaterScreenSpace : ShaderFiles.Water;
+            if (wm.Shader != want) wm.Shader = want;
+        }
         (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("reflection_mode", mode);
         (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("reflection_strength", reflectionStrength);
         // the ice patterns of the terrain mirror the same picture (terrain_shader.fx type 6)
@@ -593,13 +637,19 @@ public partial class MapViewer : Node3D
     void UpdateReflection()
     {
         if (geo is null || waterReflection.Selected != 2) return;
-        var size = (Vector2I)(GetViewport().GetVisibleRect().Size / 2);
+        // every n-th frame: the picture and the camera it was taken with stay until the next one
+        if (reflRate > 1)
+        {
+            if (reflFrame++ % reflRate != 0) return;
+            reflView.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+        }
+        var size = (Vector2I)(GetViewport().GetVisibleRect().Size * reflScale);
         if (reflView.Size != size && size.X > 0 && size.Y > 0) reflView.Size = size;
         float h = geo.WaterY;
         var t = camera.GlobalTransform;
         var pos = new Vector3(t.Origin.X, 2 * h - t.Origin.Y, t.Origin.Z);
         var fwd = -t.Basis.Z; fwd.Y = -fwd.Y;
-        reflCam.Fov = camera.Fov; reflCam.Near = camera.Near; reflCam.Far = camera.Far;
+        reflCam.Fov = camera.Fov; reflCam.Near = camera.Near; reflCam.Far = MathF.Min(camera.Far, reflRange);
         reflCam.LookAtFromPosition(pos, pos + fwd, MathF.Abs(fwd.Y) > 0.999f ? Vector3.Forward : Vector3.Up);
         var vp = reflCam.GetCameraProjection() * new Projection(reflCam.GlobalTransform.AffineInverse());
         (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("mirror_vp", vp);
@@ -618,8 +668,10 @@ public partial class MapViewer : Node3D
         // the eye once per frame, so the reflection view sees the dome of the main camera as well).
         skyMat.SetShaderParameter("apex", camera.GlobalPosition + new Vector3(0, 15, 0));
         UpdateLight();
+        reflSun.GlobalTransform = sun.GlobalTransform;
         UpdateReflection();
         UpdateParticles(delta);
+        if (stats.Visible && (statsTimer += delta) >= 0.25) { statsTimer = 0; stats.Text = StatsText(); }
         var move = Vector3.Zero;
         if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move.Z -= 1;
         if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move.Z += 1;
@@ -685,6 +737,33 @@ public partial class MapViewer : Node3D
     }
 
     // ── Unattended screenshots ──────────────────────────────────────────────────────────────────────────────
+    uint ReflectionMask() => LayerTerrain | (reflectObjects.ButtonPressed ? LayerObjects | LayerParticles : 0)
+                             | (reflShadows ? LayerSun : LayerReflSun);
+
+    /// Frame rate, the CPU time of the frame, and per view the GPU and CPU time Godot measured and the draw calls of
+    /// the visible pass and of the shadow pass.
+    string StatsText()
+    {
+        static long Info(Rid v, RenderingServer.ViewportRenderInfoType t, RenderingServer.ViewportRenderInfo i) =>
+            RenderingServer.ViewportGetRenderInfo(v, t, i);
+        string View(string name, Rid v) =>
+            $"{name}: GPU {RenderingServer.ViewportGetMeasuredRenderTimeGpu(v):0.00} ms, CPU {RenderingServer.ViewportGetMeasuredRenderTimeCpu(v):0.00} ms, "
+            + $"{Info(v, RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)} draws "
+            + $"+ {Info(v, RenderingServer.ViewportRenderInfoType.Shadow, RenderingServer.ViewportRenderInfo.DrawCallsInFrame)} shadow, "
+            + $"{Info(v, RenderingServer.ViewportRenderInfoType.Visible, RenderingServer.ViewportRenderInfo.PrimitivesInFrame) / 1000}k triangles";
+        bool refl = waterReflection.Selected == 2;
+        // a reflection drawn every n-th frame keeps the numbers of its last measured frame (Godot reports no times
+        // for a viewport that draws once on request, so they may stay at 0 there)
+        var rv = reflView.GetViewportRid();
+        if (refl && (RenderingServer.ViewportGetMeasuredRenderTimeGpu(rv) > 0 || lastReflStats.StartsWith("reflection: ")))
+            lastReflStats = View($"reflection {reflView.Size.X} x {reflView.Size.Y}", rv) + (reflRate > 1 ? $", every {reflRate switch { 2 => "2nd", 3 => "3rd", _ => $"{reflRate}th" }} frame" : "");
+        return $"{Engine.GetFramesPerSecond():0} fps, frame CPU {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0} ms, "
+             + $"video memory {Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576:0} MB\n"
+             + View("main view", GetViewport().GetViewportRid()) + "\n"
+             + (refl ? lastReflStats : "reflection: off");
+    }
+    string lastReflStats = "reflection: not drawn yet";
+
     void ShotIfAsked() { if (App.Args.ContainsKey("shot")) TakeShot(); }
 
     async void TakeShot()
@@ -700,6 +779,7 @@ public partial class MapViewer : Node3D
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         GetViewport().GetTexture().GetImage().SavePng(App.Args["shot"]);
         GD.Print(report.GetParsedText() + "\n" + info.GetParsedText());
+        if (App.Args.ContainsKey("stats")) GD.Print(StatsText());
         if (hints is not null && particles is not null)
             GD.Print($"particles at {fxTime:0.##} s: {particles.EmitterCount} emitters, {hints.Shown} resource hints, last: {hints.Last}");
         GetTree().Quit();

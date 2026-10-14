@@ -68,13 +68,17 @@ public sealed class TerrainBuilder
     {
         ComputeNormals();
         ComputeTint(preset);
-        var solids = new Dictionary<int, Surface>();
-        var blends = new Dictionary<int, Surface>();
+        // Surfaces per region of RegionBlocks x RegionBlocks terrain blocks and pattern, so that Godot can leave out
+        // the regions outside the view, the shadow cascades and the reflection (the remake's own batching)
+        var solids = new Dictionary<(int Region, int Pattern), Surface>();
+        var blends = new Dictionary<(int Region, int Pattern), Surface>();
         int W = m.Width, H = m.Height;
+        int regionsX = (W + 4 * RegionBlocks - 1) / (4 * RegionBlocks);
         for (int by = 0; by * 4 < H; by++)
             for (int bx = 0; bx * 4 < W; bx++)
             {
                 int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, W - 1), y1 = Math.Min(y0 + 4, H - 1);
+                int region = by / RegionBlocks * regionsX + bx / RegionBlocks;
                 var pats = new SortedSet<int>();
                 var distinct = new HashSet<int>();
                 for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) distinct.Add(m.Patterns[m.CellIndex(x, y)]);
@@ -97,7 +101,7 @@ public sealed class TerrainBuilder
                                     minRank = Math.Min(minRank, Rank(id));
                                 }
                                 if (n == 3 || (n is 1 or 2 && rp <= minRank))
-                                    AddSolid(Get(solids, p), c);
+                                    AddSolid(Get(solids, (region, p)), c);
                                 if (rp != blockLowest && n is 1 or 2)
                                 {
                                     int bi = -1;
@@ -106,27 +110,34 @@ public sealed class TerrainBuilder
                                         bool has = m.Patterns[m.CellIndex(c[k].X, c[k].Y)] == p;
                                         if (n == 1 ? has : !has) bi = k;
                                     }
-                                    AddBlend(Get(blends, p), c, c[bi], n == 1);
+                                    AddBlend(Get(blends, (region, p)), c, c[bi], n == 1);
                                 }
                             }
                 }
             }
 
         var root = new Node3D { Name = "Terrain" };
-        var mesh = new ArrayMesh();
         var materials = new Dictionary<int, (ShaderMaterial solid, ShaderMaterial blend)>();
-        foreach (var (p, s) in solids.OrderBy(k => Records[k.Key].Order))
-            AddSurface(mesh, s, MaterialFor(p, materials).solid);
-        var opaque = new MeshInstance3D { Name = "Solid", Mesh = mesh };
-        root.AddChild(opaque);
-        var bmesh = new ArrayMesh();
-        foreach (var (p, s) in blends.OrderBy(k => Records[k.Key].Order))
-            AddSurface(bmesh, s, MaterialFor(p, materials).blend);
-        root.AddChild(new MeshInstance3D { Name = "Blend", Mesh = bmesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        // one mesh per region; inside it the layers in rank order, as the original draws them per block
+        foreach (var region in solids.Keys.Select(k => k.Region).Concat(blends.Keys.Select(k => k.Region)).Distinct().Order())
+        {
+            var mesh = new ArrayMesh();
+            foreach (var (k, s) in solids.Where(k => k.Key.Region == region).OrderBy(k => Records[k.Key.Pattern].Order))
+                AddSurface(mesh, s, MaterialFor(k.Pattern, materials).solid);
+            if (mesh.GetSurfaceCount() > 0) root.AddChild(new MeshInstance3D { Name = $"Solid{region}", Mesh = mesh });
+            var bmesh = new ArrayMesh();
+            foreach (var (k, s) in blends.Where(k => k.Key.Region == region).OrderBy(k => Records[k.Key.Pattern].Order))
+                AddSurface(bmesh, s, MaterialFor(k.Pattern, materials).blend);
+            if (bmesh.GetSurfaceCount() > 0)
+                root.AddChild(new MeshInstance3D { Name = $"Blend{region}", Mesh = bmesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
         return root;
     }
 
-    static Surface Get(Dictionary<int, Surface> d, int p) { if (!d.TryGetValue(p, out var s)) d[p] = s = new Surface(); return s; }
+    /// The side of a batching region in terrain blocks (4 x 4 cells each).
+    public static int RegionBlocks { get; set; } = 4;
+
+    static Surface Get(Dictionary<(int, int), Surface> d, (int, int) key) { if (!d.TryGetValue(key, out var s)) d[key] = s = new Surface(); return s; }
 
     /// The three corner cells of triangle t of quad (x, y), by row parity (tables S 007fad68 / S 007fad80).
     static Cell[] Triangle(int x, int y, int t)
