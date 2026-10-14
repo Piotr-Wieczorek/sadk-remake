@@ -26,6 +26,7 @@ public partial class MapViewer : Node3D
     OptionButton waterReflection = null!;
     float reflectionStrength = 1;
     bool mapHasIce;
+    CheckBox iceReflection = null!;
     CheckBox reflectObjects = null!;
     readonly Dictionary<string, CheckBox> layerChecks = new();
 
@@ -87,9 +88,11 @@ public partial class MapViewer : Node3D
             ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled,
             TonemapMode = Godot.Environment.ToneMapper.Linear,
             FogMode = Godot.Environment.FogModeEnum.Depth,
+            // scaled for 6-unit cells (Godot's defaults are for metre-sized scenes)
+            SsaoEnabled = !App.Args.ContainsKey("nossao"), SsaoRadius = 4f, SsaoIntensity = 2f, SsaoPower = 1.5f, SsaoDetail = 0.5f,
         };
         AddChild(new WorldEnvironment { Environment = env });
-        sun = new DirectionalLight3D { ShadowEnabled = true, DirectionalShadowMaxDistance = 250, ShadowOpacity = 1 };
+        sun = new DirectionalLight3D { ShadowEnabled = !App.Args.ContainsKey("noshadow"), DirectionalShadowMaxDistance = 250, ShadowOpacity = 1 };
         AddChild(sun);
         camera = new Camera3D { Near = 0.1f, Far = 3000f, Fov = 45, Current = true };
         // Depth of field after the original's post processor (rendering.md §3.13), which blurs fully 25 units
@@ -110,6 +113,7 @@ public partial class MapViewer : Node3D
         // length (twice the camera height included), and the water is fogged again on top (presentation quirk).
         reflEnv = (Godot.Environment)env.Duplicate();
         reflEnv.FogEnabled = false;
+        reflEnv.SsaoEnabled = false;
         reflCam = new Camera3D { Near = 0.1f, Far = 3000f, Fov = 45, CullMask = LayerTerrain, Current = true, Environment = reflEnv };
         reflView.AddChild(reflCam);
     }
@@ -142,6 +146,9 @@ public partial class MapViewer : Node3D
         showWater = Toggle("Water", true, v => { if (water is not null) water.Visible = v; });
         showFog = Toggle("Fog", !App.Args.ContainsKey("nofog"), v => env.FogEnabled = v);   // the map's fog range (.bin)
         Toggle("Depth of field", App.Args.ContainsKey("dof"), v => camera.Attributes = v ? dof : null);
+        // ambient occlusion (the remake's own; Forward+ only)
+        Toggle("SSAO", !App.Args.ContainsKey("nossao"), v => env.SsaoEnabled = v);
+        iceReflection = Toggle("Ice reflections", !App.Args.ContainsKey("noice"), _ => SetReflection());
         Toggle("Original sky", App.Args.ContainsKey("originalsky"), v => skyMat.SetShaderParameter("original_sky", v));
         reflectObjects = Toggle("Reflect objects", App.Args.ContainsKey("reflectobjects"), v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects : 0));
         reflCam.CullMask = LayerTerrain | (reflectObjects.ButtonPressed ? LayerObjects : 0);
@@ -371,13 +378,14 @@ public partial class MapViewer : Node3D
     {
         int mode = waterReflection.Selected;
         // the planar picture is rendered for planar water, and for the ice of maps that have it
-        bool planar = mode == 2 || mapHasIce;
+        bool ice = mapHasIce && iceReflection.ButtonPressed;
+        bool planar = mode == 2 || ice;
         reflView.RenderTargetUpdateMode = planar ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
         (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("reflection_mode", mode);
         (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("reflection_strength", reflectionStrength);
         // the ice patterns of the terrain mirror the same picture (terrain_shader.fx type 6)
         RenderingServer.GlobalShaderParameterSet("sadk_mirror_tex", reflView.GetTexture());
-        RenderingServer.GlobalShaderParameterSet("sadk_use_mirror", planar);
+        RenderingServer.GlobalShaderParameterSet("sadk_use_mirror", ice);
     }
 
     /// The reflection camera: the main camera mirrored about the water plane (S 006d7cc0 reflects the view by
@@ -385,7 +393,7 @@ public partial class MapViewer : Node3D
     /// projecting each water point through this camera, so the flip does not matter.
     void UpdateReflection()
     {
-        if (geo is null || (waterReflection.Selected != 2 && !mapHasIce)) return;
+        if (geo is null || (waterReflection.Selected != 2 && !(mapHasIce && iceReflection.ButtonPressed))) return;
         var size = (Vector2I)(GetViewport().GetVisibleRect().Size / 2);
         if (reflView.Size != size && size.X > 0 && size.Y > 0) reflView.Size = size;
         float h = geo.WaterY;

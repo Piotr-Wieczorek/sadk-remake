@@ -220,9 +220,12 @@ public sealed class MapScene
     /// MapObjLayer::RenderEntries S 0068d360): 0 alpha test, 1 alpha test and blending, 2 additive without fog.
     /// The element's materials (rendering.md §3.11): blend mode, culling, the per-shader look and animation, the
     /// water clip of `transparent` elements.
-    ArrayMesh WithMaterial(ArrayMesh mesh, LandscapeElement e)
+    /// With `shadowCaster` the opaque, alpha-tested version for a shadow-only copy of a blended element: Godot
+    /// never lets transparent materials cast shadows; the original draws tree shadows in a pass of their own
+    /// (`forceShadowPass`).
+    ArrayMesh WithMaterial(ArrayMesh mesh, LandscapeElement e, bool shadowCaster = false)
     {
-        var key = (e.Mesh + "|" + e.Shader + "|" + e.Transparent + "|" + e.Name, e.BlendMode);
+        var key = (e.Mesh + "|" + e.Shader + "|" + e.Transparent + "|" + e.Name + "|" + shadowCaster, e.BlendMode);
         if (blended.TryGetValue(key, out var b)) return b;
         b = (ArrayMesh)mesh.Duplicate();
         var kind = ShaderFiles.KindOf(e.Shader);
@@ -230,8 +233,10 @@ public sealed class MapScene
         {
             if (b.SurfaceGetMaterial(i)?.Duplicate() is not ShaderMaterial mat) continue;
             bool alpha = mat.HasMeta("alpha") && (bool)mat.GetMeta("alpha");
-            mat.Shader = ShaderFiles.Object(new ShaderFiles.ObjectStyle(e.BlendMode, alpha, DoubleSided(e.Shader),
-                ShaderFiles.AnimOf(e.Shader, e.Name), kind, e.Transparent, e.ShadowReceive));
+            mat.Shader = shadowCaster
+                ? ShaderFiles.Object(new ShaderFiles.ObjectStyle(0, true, DoubleSided(e.Shader), ShaderFiles.AnimOf(e.Shader, e.Name)))
+                : ShaderFiles.Object(new ShaderFiles.ObjectStyle(e.BlendMode, alpha, DoubleSided(e.Shader),
+                    ShaderFiles.AnimOf(e.Shader, e.Name), kind, e.Transparent, e.ShadowReceive));
             if (ShaderFiles.HazeOf(kind) is { } h)
             {
                 mat.SetShaderParameter("haze_top", h.Top);
@@ -336,11 +341,19 @@ public sealed class MapScene
             {
                 var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = drawn, InstanceCount = group.Count };
                 for (int i = 0; i < group.Count; i++) mm.SetInstanceTransform(i, group[i] * mesh.Import);
+                bool casts = e.BlendMode != 2 && e.ShadowCast;
+                bool blended = e.BlendMode == 1 || ShaderFiles.KindOf(e.Shader) == ShaderFiles.ObjectKind.PassBlend;
                 root.AddChild(new MultiMeshInstance3D
                 {
                     Name = name, Multimesh = mm,
-                    CastShadow = e.BlendMode == 2 || !e.ShadowCast ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
+                    CastShadow = casts && !blended ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
                 });
+                if (casts && blended)
+                {
+                    var smm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = WithMaterial(mesh.Mesh, e, true), InstanceCount = group.Count };
+                    for (int i = 0; i < group.Count; i++) smm.SetInstanceTransform(i, group[i] * mesh.Import);
+                    root.AddChild(new MultiMeshInstance3D { Name = name + "_shadow", Multimesh = smm, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
+                }
             }
         }
         return root;

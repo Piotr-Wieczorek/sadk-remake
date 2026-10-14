@@ -59,7 +59,12 @@ environment.
   fog so the water is fogged once; a second full render). *Reflect
   objects* adds trees, stones and animals to the planar reflection. *Reflection strength* scales the original's
   `reflectionFactor` (1 = as the original).
-- Ice mirrors the planar picture, as in the original; on maps with ice it is rendered whatever the water mode.
+- *Ice reflections*: ice mirrors the planar picture, as in the original; on maps with ice the second camera then
+  runs whatever the water mode. Off (with the water reflection not Planar) the second camera does not run at all.
+- *SSAO* (Forward+, the remake's own): Godot's ambient occlusion, scaled for 6-unit cells.
+- Shadows: elements with `shadowCast` cast them; blended ones (most trees, ferns, calmus) through a shadow-only
+  alpha-tested copy, as the original draws tree shadows in a pass of their own, since Godot's transparent materials
+  cast none.
 - *Depth of field* (Forward+, off by default): after the original's post effect, sharp at the orbit target's
   distance; much gentler than the original, which blurs fully 25 units in front of and behind it. The original's bloom never reaches its screen, so there is none.
 - Light, colours, shadow strength, fog range, skydome and the local environment spheres come from the map's `.bin`
