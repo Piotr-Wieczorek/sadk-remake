@@ -53,10 +53,6 @@ sadk_use_mirror={
 "type": "bool",
 "value": false
 }
-sadk_ssr={
-"type": "bool",
-"value": true
-}
 sadk_sky_tex={
 "type": "sampler2D",
 "value": ""

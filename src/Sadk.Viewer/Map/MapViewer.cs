@@ -25,8 +25,8 @@ public partial class MapViewer : Node3D
     CheckBox showObjects = null!, showAnimals = null!, showWater = null!, showFog = null!, onTop = null!;
     OptionButton waterReflection = null!;
     float reflectionStrength = 1;
-    CheckBox ssr = null!, reflectObjects = null!;
-    ReflectionProbe? probe;
+    bool mapHasIce;
+    CheckBox reflectObjects = null!;
     readonly Dictionary<string, CheckBox> layerChecks = new();
 
     Node3D? world;
@@ -87,21 +87,20 @@ public partial class MapViewer : Node3D
             ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled,
             TonemapMode = Godot.Environment.ToneMapper.Linear,
             FogMode = Godot.Environment.FogModeEnum.Depth,
-            // SSR tuned to the map's scale (a cell is 6 units wide; Godot's defaults are for metre-sized scenes)
-            SsrMaxSteps = 128, SsrDepthTolerance = 2.0f, SsrFadeIn = 0.1f, SsrFadeOut = 1.0f,
         };
         AddChild(new WorldEnvironment { Environment = env });
         sun = new DirectionalLight3D { ShadowEnabled = true, DirectionalShadowMaxDistance = 250, ShadowOpacity = 1 };
         AddChild(sun);
         camera = new Camera3D { Near = 0.1f, Far = 3000f, Fov = 45, Current = true };
-        // Depth of field as the original's post processor (rendering.md §3.13): sharp at the focal distance, fully
-        // blurred 25 units (focalScale) in front of and behind it; Godot's own blur, Forward+ only.
+        // Depth of field after the original's post processor (rendering.md §3.13), which blurs fully 25 units
+        // (focalScale) in front of and behind the focal distance; much gentler here (the maintainer found the
+        // original's strength too much), off by default; Godot's own blur, Forward+ only.
         dof = new CameraAttributesPractical
         {
-            DofBlurNearEnabled = true, DofBlurFarEnabled = true, DofBlurAmount = 0.08f,
-            DofBlurNearTransition = 25, DofBlurFarTransition = 25,
+            DofBlurNearEnabled = true, DofBlurFarEnabled = true, DofBlurAmount = 0.015f,
+            DofBlurNearTransition = 60, DofBlurFarTransition = 120,
         };
-        camera.Attributes = dof;
+        camera.Attributes = App.Args.ContainsKey("dof") ? dof : null;
         AddChild(camera);
         // The reflection view (rendering.md §3.1, RenderReflectionPass S 00680ab0): the scene seen from the camera
         // mirrored about the water plane, into a texture the water samples. A second full render, so it can be off.
@@ -111,7 +110,6 @@ public partial class MapViewer : Node3D
         // length (twice the camera height included), and the water is fogged again on top (presentation quirk).
         reflEnv = (Godot.Environment)env.Duplicate();
         reflEnv.FogEnabled = false;
-        reflEnv.SsrEnabled = false;
         reflCam = new Camera3D { Near = 0.1f, Far = 3000f, Fov = 45, CullMask = LayerTerrain, Current = true, Environment = reflEnv };
         reflView.AddChild(reflCam);
     }
@@ -143,8 +141,7 @@ public partial class MapViewer : Node3D
         showAnimals = Toggle("Animals", true, v => { if (animals is not null) animals.Visible = v; });
         showWater = Toggle("Water", true, v => { if (water is not null) water.Visible = v; });
         showFog = Toggle("Fog", !App.Args.ContainsKey("nofog"), v => env.FogEnabled = v);   // the map's fog range (.bin)
-        Toggle("Depth of field", !App.Args.ContainsKey("nodof"), v => camera.Attributes = v ? dof : null);
-        ssr = Toggle("Screen-space reflections", !App.Args.ContainsKey("nossr"), v => SetReflection());
+        Toggle("Depth of field", App.Args.ContainsKey("dof"), v => camera.Attributes = v ? dof : null);
         Toggle("Original sky", App.Args.ContainsKey("originalsky"), v => skyMat.SetShaderParameter("original_sky", v));
         reflectObjects = Toggle("Reflect objects", App.Args.ContainsKey("reflectobjects"), v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects : 0));
         reflCam.CullMask = LayerTerrain | (reflectObjects.ButtonPressed ? LayerObjects : 0);
@@ -222,20 +219,12 @@ public partial class MapViewer : Node3D
 
         var terrain = new TerrainBuilder(geo, settings, props!, install);
         world.AddChild(terrain.Build(preset));
+        mapHasIce = terrain.HasIce;
         long tTerrain = sw.ElapsedMilliseconds;
         var scene = new MapScene(geo, settings, props!, install);
         water = scene.BuildWater(preset, mapEnv, terrain.Texture);
         water.Visible = showWater.ButtonPressed;
         (water.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("mirror_tex", reflView.GetTexture());
-        // One reflection probe over the whole map, captured once: what screen-space reflections fall back to where
-        // their ray leaves the screen (the remake's own; the original has a fixed cube map)
-        float ex = map.Width * 4 * geo.StepX, ez = map.Height * 4 * geo.StepZ;
-        probe = new ReflectionProbe
-        {
-            Size = new Vector3(ex + 40, 120, ez + 40), Position = new Vector3(0, 30, 0), UpdateMode = ReflectionProbe.UpdateModeEnum.Once,
-            CullMask = LayerTerrain | LayerObjects, MaxDistance = 2000, AmbientMode = ReflectionProbe.AmbientModeEnum.Disabled,
-        };
-        world.AddChild(probe);
         var border = scene.BuildBorder(water);
         world.AddChild(border);
         SetLayers(border, LayerTerrain);
@@ -376,19 +365,17 @@ public partial class MapViewer : Node3D
         foreach (var c in n.GetChildren()) SetLayers(c, mask);
     }
 
-    /// Water: 0 off, 1 screen-space, 2 planar (the second camera, only rendered in this mode). Opaque surfaces:
-    /// Godot's screen-space reflections (Forward+) on the swamp water and ice of the terrain, the original's cube map
-    /// and mirror when off.
+    /// Water: 0 off, 1 screen-space, 2 planar (the second camera, only rendered in this mode). The terrain's ice
+    /// mirrors the planar picture when it exists, as in the original.
     void SetReflection()
     {
         int mode = waterReflection.Selected;
-        bool planar = mode == 2;
+        // the planar picture is rendered for planar water, and for the ice of maps that have it
+        bool planar = mode == 2 || mapHasIce;
         reflView.RenderTargetUpdateMode = planar ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
         (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("reflection_mode", mode);
         (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("reflection_strength", reflectionStrength);
-        env.SsrEnabled = ssr.ButtonPressed;
-        RenderingServer.GlobalShaderParameterSet("sadk_ssr", ssr.ButtonPressed);
-        // the ice patterns of the terrain mirror the same picture when SSR is off (terrain_shader.fx type 6)
+        // the ice patterns of the terrain mirror the same picture (terrain_shader.fx type 6)
         RenderingServer.GlobalShaderParameterSet("sadk_mirror_tex", reflView.GetTexture());
         RenderingServer.GlobalShaderParameterSet("sadk_use_mirror", planar);
     }
@@ -398,7 +385,7 @@ public partial class MapViewer : Node3D
     /// projecting each water point through this camera, so the flip does not matter.
     void UpdateReflection()
     {
-        if (geo is null || waterReflection.Selected != 2) return;
+        if (geo is null || (waterReflection.Selected != 2 && !mapHasIce)) return;
         var size = (Vector2I)(GetViewport().GetVisibleRect().Size / 2);
         if (reflView.Size != size && size.X > 0 && size.Y > 0) reflView.Size = size;
         float h = geo.WaterY;

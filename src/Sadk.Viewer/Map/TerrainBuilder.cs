@@ -47,6 +47,9 @@ public sealed class TerrainBuilder
 
     int Rank(int patternId) => Records[patternId].Rank;
 
+    /// Whether the map uses an ice pattern (type 6), which mirrors the planar reflection picture.
+    public bool HasIce => Records.Values.Any(r => r.Def?.Type == 6);
+
     // Accumulators per record
     sealed class Surface
     {

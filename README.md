@@ -58,12 +58,9 @@ environment.
   fog so the water is fogged once; a second full render). *Reflect
   objects* adds trees, stones and animals to the planar reflection. *Reflection strength* scales the original's
   `reflectionFactor` (1 = as the original).
-- *Screen-space reflections* (Forward+): Godot's SSR on the swamp water of the terrain, and on ice while the water
-  reflection is not Planar (ice mirrors the planar picture when it exists), with one reflection
-  probe over the map, captured at load, where a ray leaves the screen; off, the original's environment cube map and
-  mirror.
-- *Depth of field* (Forward+): the original's post effect, sharp at the orbit target's distance, fully blurred 25
-  units in front of and behind it. The original's bloom never reaches its screen, so there is none.
+- Ice mirrors the planar picture, as in the original; on maps with ice it is rendered whatever the water mode.
+- *Depth of field* (Forward+, off by default): after the original's post effect, sharp at the orbit target's
+  distance; much gentler than the original, which blurs fully 25 units in front of and behind it. The original's bloom never reaches its screen, so there is none.
 - Light, colours, shadow strength, fog range, skydome and the local environment spheres come from the map's `.bin`
   (named after the map's internal name, as the original looks it up), else `local_enviroment.xml`; *Fog* is on by
   default, as in the original.
@@ -99,7 +96,7 @@ Unattended checks (used during development, with a virtual display on Linux):
 redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_baker_mesh.KEX --anim=60 --time=0.3 --shot=out.png
 redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --layers=routes,harbors \
       --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --focus=<landscape element> --hover=<px>,<py> \
-      --water=<0|1|2> --nossr --nodof --reflectobjects --shot=out.png
+      --water=<0|1|2> --dof --reflectobjects --shot=out.png
 ```
 
 ### Building on Linux
