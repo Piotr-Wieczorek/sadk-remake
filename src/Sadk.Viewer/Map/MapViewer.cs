@@ -660,7 +660,10 @@ public partial class MapViewer : Node3D
             reflView.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
         }
         else reflView.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
-        var size = (Vector2I)(GetViewport().GetVisibleRect().Size * reflScale);
+        // a guard band of a quarter of the picture above and below the screen at the same pixel density, so the
+        // water's wave offset and the ice's bump offset stay inside the picture (the remake's own; the original's
+        // reflection covers the screen exactly and clamps)
+        var size = (Vector2I)(GetViewport().GetVisibleRect().Size * reflScale * new Vector2(1, 1 + 2 * ReflectionGuard));
         if (reflView.Size != size && size.X > 0 && size.Y > 0) reflView.Size = size;
         float h = geo.WaterY;
         var t = camera.GlobalTransform;
@@ -670,7 +673,9 @@ public partial class MapViewer : Node3D
         // roll (a fixed up vector rolls the frustum against the main view's when looking straight down, and the
         // reflection loses what falls outside it)
         var up = t.Basis.Y; up.Y = -up.Y;
-        reflCam.Fov = camera.Fov; reflCam.Near = camera.Near; reflCam.Far = MathF.Min(camera.Far, reflRange);
+        // the vertical field of view widened by the guard band; Godot keeps the height, so the horizontal one stays
+        reflCam.Fov = Mathf.RadToDeg(2 * MathF.Atan(MathF.Tan(Mathf.DegToRad(camera.Fov) / 2) * (1 + 2 * ReflectionGuard)));
+        reflCam.Near = camera.Near; reflCam.Far = MathF.Min(camera.Far, reflRange);
         reflCam.LookAtFromPosition(pos, pos + fwd, up);
         var vp = reflCam.GetCameraProjection() * new Projection(reflCam.GlobalTransform.AffineInverse());
         (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("mirror_vp", vp);
@@ -761,6 +766,7 @@ public partial class MapViewer : Node3D
 
     // ── Unattended screenshots ──────────────────────────────────────────────────────────────────────────────
     double skyTime;
+    const float ReflectionGuard = 0.25f;
     List<Aabb> mirrorBlocks = new();
     bool mirrorInView;
     int mirrorBlocksInView;

@@ -87,3 +87,7 @@ sadk_pixel_light={
 "type": "bool",
 "value": false
 }
+sadk_mirror_min_depth={
+"type": "float",
+"value": 20.0
+}

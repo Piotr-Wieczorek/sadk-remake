@@ -92,7 +92,10 @@ environment.
   drawn only while a terrain block at or below the water level or with ice is in view. *Reflect
   objects* (on by default) adds trees, stones and animals to the planar reflection. *Reflection strength* scales the original's
   `reflectionFactor` (1 = as the original).
-- Ice mirrors the planar picture, as in the original, so it reflects only while the water reflection is Planar.
+- Ice mirrors the planar picture, as in the original, so it reflects only while the water reflection is Planar. Its
+  bump offset grows as one over depth like the water's wave offset and is capped the same way, and the reflection
+  picture reaches a quarter beyond the screen above and below; without both, ice near the camera reads past the
+  picture's edge and smears it into streaks (the original's clamped sampler does the same).
 - *SSAO* (Forward+, the remake's own): Godot's ambient occlusion, scaled for 6-unit cells.
 - Shadows: elements with `shadowCast` cast them; blended ones (most trees, ferns, calmus) through a shadow-only
   alpha-tested copy, as the original draws tree shadows in a pass of their own, since Godot's transparent materials

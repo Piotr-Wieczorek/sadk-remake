@@ -23,6 +23,10 @@ global uniform vec3 sadk_ambient;
 global uniform float sadk_shadow;
 global uniform sampler2D sadk_mirror_tex : filter_linear, repeat_disable;
 global uniform mat4 sadk_mirror_vp;
+// the ice's bump offset grows as one over depth (it is added before the projective divide); below this depth it stops
+// growing, as the water's wave offset (noise_min_depth; 0 = the original, which smears the picture's edge near the
+// camera through its clamped sampler)
+global uniform float sadk_mirror_min_depth;
 global uniform bool sadk_use_mirror;
 varying vec3 wpos;
 varying float spec_mask;
@@ -84,7 +88,7 @@ void fragment() {
 	} else if (type == 6 && sadk_use_mirror) {       // ice: the water's reflection picture, toned
 		vec4 c = sadk_mirror_vp * vec4(wpos, 1.0);
 		vec2 m = vec2(0.5 * c.x + 0.5 * c.w, -0.5 * c.y + 0.5 * c.w) / c.w;
-		m.y += nm.a * 8.0 * cam.y * 0.015 / c.w;
+		m.y += nm.a * 8.0 * cam.y * 0.015 / max(c.w, sadk_mirror_min_depth);
 		vec3 r = texture(sadk_mirror_tex, m).rgb;
 		r.rg *= 0.8;
 		r = r * 1.5 - 0.25;
