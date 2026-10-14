@@ -26,7 +26,6 @@ public partial class MapViewer : Node3D
     OptionButton waterReflection = null!;
     float reflectionStrength = 1;
     bool mapHasIce;
-    CheckBox iceReflection = null!;
     CheckBox reflectObjects = null!;
     readonly Dictionary<string, CheckBox> layerChecks = new();
 
@@ -148,7 +147,6 @@ public partial class MapViewer : Node3D
         Toggle("Depth of field", App.Args.ContainsKey("dof"), v => camera.Attributes = v ? dof : null);
         // ambient occlusion (the remake's own; Forward+ only)
         Toggle("SSAO", !App.Args.ContainsKey("nossao"), v => env.SsaoEnabled = v);
-        iceReflection = Toggle("Ice reflections", !App.Args.ContainsKey("noice"), _ => SetReflection());
         Toggle("Original sky", App.Args.ContainsKey("originalsky"), v => skyMat.SetShaderParameter("original_sky", v));
         reflectObjects = Toggle("Reflect objects", App.Args.ContainsKey("reflectobjects"), v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects : 0));
         reflCam.CullMask = LayerTerrain | (reflectObjects.ButtonPressed ? LayerObjects : 0);
@@ -376,13 +374,14 @@ public partial class MapViewer : Node3D
     }
 
     /// Water: 0 off, 1 screen-space, 2 planar (the second camera, only rendered in this mode). The terrain's ice
-    /// mirrors the planar picture when it exists, as in the original.
+    /// mirrors the planar picture, as in the original, so it reflects only in Planar mode.
     void SetReflection()
     {
         int mode = waterReflection.Selected;
         // the planar picture is rendered for planar water, and for the ice of maps that have it
-        bool ice = mapHasIce && iceReflection.ButtonPressed;
-        bool planar = mode == 2 || ice;
+        // ice mirrors the planar picture, so it reflects with the water's Planar mode and not otherwise
+        bool planar = mode == 2;
+        bool ice = mapHasIce && planar;
         reflView.RenderTargetUpdateMode = planar ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
         (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("reflection_mode", mode);
         (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("reflection_strength", reflectionStrength);
@@ -396,7 +395,7 @@ public partial class MapViewer : Node3D
     /// projecting each water point through this camera, so the flip does not matter.
     void UpdateReflection()
     {
-        if (geo is null || (waterReflection.Selected != 2 && !(mapHasIce && iceReflection.ButtonPressed))) return;
+        if (geo is null || waterReflection.Selected != 2) return;
         var size = (Vector2I)(GetViewport().GetVisibleRect().Size / 2);
         if (reflView.Size != size && size.X > 0 && size.Y > 0) reflView.Size = size;
         float h = geo.WaterY;
