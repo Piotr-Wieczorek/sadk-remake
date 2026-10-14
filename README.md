@@ -52,11 +52,20 @@ environment.
   ranges, spawn points, ship routes, harbors with exits and docks, start and chest positions, ambient sound emitters,
   continents and terrain patterns. *Overlays on top* draws them through hills.
 - Right panel: everything the map stores about the cell under the mouse, and the legend of the shown layers.
-- *Reflection (2nd camera)* renders the scene a second time from the camera mirrored about the water plane, as the
-  original's reflection view does, and the water mirrors it (the shader's mirror branch); it costs a second full
-  render, so it can be switched off, which leaves the original's branch for hardware without a reflection target.
-  *Reflect objects* adds trees, stones and animals to the reflection (the original's highest detail level); off,
-  the reflection holds the sky and the terrain.
+- *Water reflection*: Off (the original's look on hardware without a reflection target), Screen-space (default: the
+  reflected ray is traced through the picture already drawn, with a sky gradient where it leaves the screen) or Planar
+  (the original's reflection view, a second camera mirrored about the water plane; a second full render). *Reflect
+  objects* adds trees, stones and animals to the planar reflection. *Reflection strength* scales the original's
+  `reflectionFactor` (1 = as the original).
+- *Screen-space reflections* (Forward+): Godot's SSR on the swamp water and ice of the terrain, with one reflection
+  probe over the map, captured at load, where a ray leaves the screen; off, the original's environment cube map and
+  mirror.
+- *Depth of field* (Forward+): the original's post effect, sharp at the orbit target's distance, fully blurred 25
+  units in front of and behind it. The original's bloom never reaches its screen, so there is none.
+- Light, colours, shadow strength, fog range, skydome and the local environment spheres come from the map's `.bin`
+  (named after the map's internal name, as the original looks it up), else `local_enviroment.xml`; *Fog* is on by
+  default, as in the original.
+- Around the map the original's border: black ground reaching 200 units out, with water over it.
 - The sky is the remake's own: the map's skydome texture as an endless cloud layer above the camera, reaching the
   horizon, where it fades into a haze of the map's background colour; the water's reflection mirrors it. *Original
   sky* shows the original's instead: a 633-unit dome 15 units above the camera, which leaves the horizon bare and
@@ -88,7 +97,7 @@ Unattended checks (used during development, with a virtual display on Linux):
 redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_baker_mesh.KEX --anim=60 --time=0.3 --shot=out.png
 redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --layers=routes,harbors \
       --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --focus=<landscape element> --hover=<px>,<py> \
-      --noreflection --reflectobjects --shot=out.png
+      --water=<0|1|2> --nossr --nodof --reflectobjects --shot=out.png
 ```
 
 ### Building on Linux

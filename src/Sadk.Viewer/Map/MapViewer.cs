@@ -23,7 +23,10 @@ public partial class MapViewer : Node3D
     VBoxContainer layerBox = null!;
     RichTextLabel legend = null!, info = null!, report = null!;
     CheckBox showObjects = null!, showAnimals = null!, showWater = null!, showFog = null!, onTop = null!;
-    CheckBox reflection = null!, reflectObjects = null!;
+    OptionButton waterReflection = null!;
+    float reflectionStrength = 1;
+    CheckBox ssr = null!, reflectObjects = null!;
+    ReflectionProbe? probe;
     readonly Dictionary<string, CheckBox> layerChecks = new();
 
     Node3D? world;
@@ -131,12 +134,35 @@ public partial class MapViewer : Node3D
         showObjects = Toggle("Objects", true, v => { if (objects is not null) objects.Visible = v; });
         showAnimals = Toggle("Animals", true, v => { if (animals is not null) animals.Visible = v; });
         showWater = Toggle("Water", true, v => { if (water is not null) water.Visible = v; });
-        showFog = Toggle("Fog", false, v => env.FogEnabled = v);
+        showFog = Toggle("Fog", !App.Args.ContainsKey("nofog"), v => env.FogEnabled = v);   // the map's fog range (.bin)
         Toggle("Depth of field", !App.Args.ContainsKey("nodof"), v => camera.Attributes = v ? dof : null);
-        reflection = Toggle("Reflection (2nd camera)", !App.Args.ContainsKey("noreflection"), v => SetReflection());
+        ssr = Toggle("Screen-space reflections", !App.Args.ContainsKey("nossr"), v => SetReflection());
         Toggle("Original sky", App.Args.ContainsKey("originalsky"), v => skyMat.SetShaderParameter("original_sky", v));
         reflectObjects = Toggle("Reflect objects", App.Args.ContainsKey("reflectobjects"), v => reflCam.CullMask = LayerTerrain | (v ? LayerObjects : 0));
+        reflCam.CullMask = LayerTerrain | (reflectObjects.ButtonPressed ? LayerObjects : 0);
         onTop = Toggle("Overlays on top", false, Overlays.SetOnTop);
+
+        var wr = new HBoxContainer();
+        wr.AddChild(new Label { Text = "Water reflection" });
+        waterReflection = new OptionButton();
+        waterReflection.AddItem("Off (original, no mirror)");
+        waterReflection.AddItem("Screen-space");
+        waterReflection.AddItem("Planar (2nd camera)");
+        waterReflection.Selected = App.Args.TryGetValue("water", out var wm) && int.TryParse(wm, out int wmi) ? wmi
+            : App.Args.ContainsKey("noreflection") ? 0 : 1;
+        waterReflection.ItemSelected += _ => SetReflection();
+        wr.AddChild(waterReflection);
+        box.AddChild(wr);
+        var ws = new HBoxContainer();
+        ws.AddChild(new Label { Text = "Reflection strength" });
+        var strength = new HSlider { MinValue = 0, MaxValue = 2, Step = 0.05, Value = 1, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        strength.ValueChanged += v =>
+        {
+            reflectionStrength = (float)v;
+            (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("reflection_strength", reflectionStrength);
+        };
+        ws.AddChild(strength);
+        box.AddChild(ws);
 
         var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         box.AddChild(scroll);
@@ -193,6 +219,15 @@ public partial class MapViewer : Node3D
         water = scene.BuildWater(preset, mapEnv, terrain.Texture);
         water.Visible = showWater.ButtonPressed;
         (water.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("mirror_tex", reflView.GetTexture());
+        // One reflection probe over the whole map, captured once: what screen-space reflections fall back to where
+        // their ray leaves the screen (the remake's own; the original has a fixed cube map)
+        float ex = map.Width * 4 * geo.StepX, ez = map.Height * 4 * geo.StepZ;
+        probe = new ReflectionProbe
+        {
+            Size = new Vector3(ex + 40, 120, ez + 40), Position = new Vector3(0, 30, 0), UpdateMode = ReflectionProbe.UpdateModeEnum.Once,
+            CullMask = LayerTerrain | LayerObjects, MaxDistance = 2000, AmbientMode = ReflectionProbe.AmbientModeEnum.Disabled,
+        };
+        world.AddChild(probe);
         var border = scene.BuildBorder(water);
         world.AddChild(border);
         SetLayers(border, LayerTerrain);
@@ -264,10 +299,10 @@ public partial class MapViewer : Node3D
         // The sky with the skydome of the map's index (CEnviromentMgr::RenderSkydome S 00683e50)
         var dome = e.Skydome >= 0 && e.Skydome < settings!.Skydomes.Count ? settings.Skydomes[e.Skydome] : default;
         var tex = dome.Texture is { Length: > 0 } ? TextureLoader.Load(settings.Resolve(dome.Texture), new List<string>()) : null;
-        skyMat.SetShaderParameter("sky_tex", tex);
-        skyMat.SetShaderParameter("has_tex", tex is not null);
+        if (tex is not null) RenderingServer.GlobalShaderParameterSet("sadk_sky_tex", tex);
+        RenderingServer.GlobalShaderParameterSet("sadk_sky_has_tex", tex is not null);
         float r = Mathf.DegToRad(dome.Rotation);
-        skyMat.SetShaderParameter("rot", new Vector2(MathF.Cos(r), MathF.Sin(r)));
+        RenderingServer.GlobalShaderParameterSet("sadk_sky_rot", new Vector2(MathF.Cos(r), MathF.Sin(r)));
         UpdateLight();
     }
 
@@ -301,7 +336,7 @@ public partial class MapViewer : Node3D
         var dD3D = MapScene.LightDirectionD3D(e);
         OriginalLight.Set(V(light), V(amb), OriginalLight.ShadowFactor(e.Elevation, shadow), dD3D);
         var bgc = new Color(bg[0], bg[1], bg[2]);
-        skyMat.SetShaderParameter("background", bgc);
+        RenderingServer.GlobalShaderParameterSet("sadk_sky_background", new Vector3(bg[0], bg[1], bg[2]));
         env.FogLightColor = bgc;
         env.FogDepthBegin = fog[0];
         env.FogDepthEnd = fog[1];
@@ -333,14 +368,21 @@ public partial class MapViewer : Node3D
         foreach (var c in n.GetChildren()) SetLayers(c, mask);
     }
 
+    /// Water: 0 off, 1 screen-space, 2 planar (the second camera, only rendered in this mode). Opaque surfaces:
+    /// Godot's screen-space reflections (Forward+) on the swamp water and ice of the terrain, the original's cube map
+    /// and mirror when off.
     void SetReflection()
     {
-        bool on = reflection.ButtonPressed;
-        reflView.RenderTargetUpdateMode = on ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
-        (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("use_mirror", on);
-        // the ice patterns of the terrain mirror the same picture (terrain_shader.fx type 6)
+        int mode = waterReflection.Selected;
+        bool planar = mode == 2;
+        reflView.RenderTargetUpdateMode = planar ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
+        (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("reflection_mode", mode);
+        (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("reflection_strength", reflectionStrength);
+        env.SsrEnabled = ssr.ButtonPressed;
+        RenderingServer.GlobalShaderParameterSet("sadk_ssr", ssr.ButtonPressed);
+        // the ice patterns of the terrain mirror the same picture when SSR is off (terrain_shader.fx type 6)
         RenderingServer.GlobalShaderParameterSet("sadk_mirror_tex", reflView.GetTexture());
-        RenderingServer.GlobalShaderParameterSet("sadk_use_mirror", on);
+        RenderingServer.GlobalShaderParameterSet("sadk_use_mirror", planar);
     }
 
     /// The reflection camera: the main camera mirrored about the water plane (S 006d7cc0 reflects the view by
@@ -348,7 +390,7 @@ public partial class MapViewer : Node3D
     /// projecting each water point through this camera, so the flip does not matter.
     void UpdateReflection()
     {
-        if (geo is null || !reflection.ButtonPressed) return;
+        if (geo is null || waterReflection.Selected != 2) return;
         var size = (Vector2I)(GetViewport().GetVisibleRect().Size / 2);
         if (reflView.Size != size && size.X > 0 && size.Y > 0) reflView.Size = size;
         float h = geo.WaterY;

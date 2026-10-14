@@ -1,9 +1,13 @@
-// Port of Water_PS_2_0 (water_shader.fx; rendering.md §3.5), unexplored parts left out. Without use_mirror the branch
-// for hardware without a reflection target; with it the mirror branch, sampling the reflection camera's picture at
-// the projected position plus reflectionNoise * N.xz in projective coordinates (the original's g_MirrorTex and
-// tex2Dproj). The water computes its own light from the globals of original_light.gdshaderinc, as the original.
+// Port of Water_PS_2_0 (water_shader.fx; rendering.md §3.5), unexplored parts left out. The water computes its own
+// light from the globals of original_light.gdshaderinc, as the original. reflection_mode picks the mirror M:
+//   0 off: the branch for hardware without a reflection target (M = 1)
+//   1 screen-space: the remake's own; the reflected view ray is marched through the picture and depth drawn so far,
+//     a sky gradient where it leaves the screen
+//   2 planar: the original's mirror branch, sampling the reflection camera's picture at the projected position plus
+//     reflectionNoise * N.xz (the original's g_MirrorTex and tex2Dproj)
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled;
+#include "res://shaders/sky_layer.gdshaderinc"
 uniform sampler2D normal0 : filter_linear_mipmap, repeat_enable;
 uniform sampler2D normal1 : filter_linear_mipmap, repeat_enable;
 uniform sampler2D overlay : filter_linear, repeat_disable;     // "WorldElevationMap": blue = 1 - relative depth
@@ -14,7 +18,11 @@ global uniform vec3 sadk_light_dir;      // direction the light travels, origina
 global uniform vec3 sadk_light_color;
 global uniform vec3 sadk_ambient;
 global uniform float sadk_shadow;
-uniform bool use_mirror = false;
+uniform int reflection_mode = 1;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+uniform float reflection_strength = 1.0;          // scales reflectionFactor (the remake's own slider)
+uniform float ssr_strength = 0.12;                // how much the waves bend the screen-space reflection
 uniform sampler2D mirror_tex : filter_linear, repeat_disable;
 uniform mat4 mirror_vp;        // view-projection of the reflection camera
 uniform vec2 reflection_noise;
@@ -34,6 +42,38 @@ void light() {
 	DIFFUSE_LIGHT = vec3(pow(sh, 2.2));
 }
 
+// view-space depth of the opaque scene at a screen position
+float scene_z(vec2 uv, mat4 inv_proj) {
+	float d = texture(depth_tex, uv).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec4 ndc = vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+#else
+	vec4 ndc = vec4(uv * 2.0 - 1.0, d, 1.0);
+#endif
+	vec4 v = inv_proj * ndc;
+	return v.z / v.w;
+}
+
+// The reflection of a view-space point along a view-space direction; .a = how much was found on screen.
+vec4 trace(vec3 origin, vec3 dir, mat4 proj, mat4 inv_proj) {
+	vec3 p = origin;
+	float step = 0.4;
+	for (int i = 0; i < 48; i++) {
+		p += dir * step;
+		step *= 1.1;
+		vec4 c = proj * vec4(p, 1.0);
+		vec2 uv = c.xy / c.w * 0.5 + 0.5;
+		if (c.w <= 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
+		float z = scene_z(uv, inv_proj);
+		if (p.z < z && p.z > z - step * 3.0) {        // behind the drawn surface, but not far behind it
+			vec2 e = min(uv, 1.0 - uv);
+			float fade = clamp(min(e.x, e.y) * 10.0, 0.0, 1.0) * (1.0 - float(i) / 48.0);
+			return vec4(textureLod(screen_tex, uv, 0.0).rgb, fade);
+		}
+	}
+	return vec4(0.0);
+}
+
 vec2 rot(vec2 v, float c, float s) { return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
 
 void fragment() {
@@ -49,7 +89,16 @@ void fragment() {
 	vec3 D = mix(1.0, 0.4, clamp(dot(L, N), 0.0, 1.0)) * sadk_light_color + sadk_ambient;
 	vec3 C = mix(wave_color, water_color, N.y);
 	vec3 M = vec3(1.0);
-	if (use_mirror) {
+	if (reflection_mode == 1) {
+		vec3 nw = normalize(vec3(N.x * ssr_strength, 1.0, -N.z * ssr_strength));   // Godot axes
+		vec3 nv = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+		vec3 rv = reflect(normalize(VERTEX), nv);
+		vec3 rw = (INV_VIEW_MATRIX * vec4(rv, 0.0)).xyz;
+		vec3 sky = layered_sky(normalize(rw), TIME);
+		vec4 hit = trace(VERTEX, rv, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
+		// the screen holds linear colour; the formula works in gamma
+		M = mix(sky, pow(max(hit.rgb, vec3(0.0)), vec3(1.0 / 2.2)), hit.a);
+	} else if (reflection_mode == 2) {
 		vec4 c = mirror_vp * vec4(wpos, 1.0);
 		// The original adds the noise before the projective divide, so the shift grows as 1 / depth and warps the
 		// reflection strongly right in front of the camera; below noise_min_depth it stops growing (0 = original).
@@ -57,7 +106,7 @@ void fragment() {
 		       + reflection_noise * N.xz / max(c.w, noise_min_depth);
 		M = texture(mirror_tex, m).rgb;                             // the viewport's picture is sRGB, as the formula wants
 	}
-	vec3 rgb = use_mirror ? clamp(D, 0.0, 1.0) * mix(C, M, reflection_factor * D.r) : D * C;
+	vec3 rgb = reflection_mode != 0 ? clamp(D, 0.0, 1.0) * mix(C, M, clamp(reflection_factor * reflection_strength * D.r, 0.0, 1.0)) : D * C;
 	vec3 h = normalize(normalize(L) + V);
 	float S = clamp(pow(max(dot(h, N), 0.0), 8.0), 0.0, 1.0) * 0.4;
 	float a = (M.r + 0.15) * clamp(opacity.y - abs(V.y) * opacity.x, 0.0, 1.0);

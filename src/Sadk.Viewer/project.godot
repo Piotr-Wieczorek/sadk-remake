@@ -53,3 +53,23 @@ sadk_use_mirror={
 "type": "bool",
 "value": false
 }
+sadk_ssr={
+"type": "bool",
+"value": true
+}
+sadk_sky_tex={
+"type": "sampler2D",
+"value": ""
+}
+sadk_sky_has_tex={
+"type": "bool",
+"value": false
+}
+sadk_sky_background={
+"type": "vec3",
+"value": Vector3(0.8, 0.9, 1)
+}
+sadk_sky_rot={
+"type": "vec2",
+"value": Vector2(1, 0)
+}
