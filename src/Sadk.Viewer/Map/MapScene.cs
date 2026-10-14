@@ -238,7 +238,7 @@ public sealed class MapScene
             mat.Shader = shadowCaster
                 ? ShaderFiles.Object(new ShaderFiles.ObjectStyle(0, true, DoubleSided(e.Shader), ShaderFiles.AnimOf(e.Shader, e.Name)))
                 : ShaderFiles.Object(new ShaderFiles.ObjectStyle(e.BlendMode, alpha, DoubleSided(e.Shader),
-                    ShaderFiles.AnimOf(e.Shader, e.Name), kind, e.Transparent, e.ShadowReceive));
+                    ShaderFiles.AnimOf(e.Shader, e.Name), kind, e.Transparent, e.ShadowReceive, ShaderFiles.LightOf(e.Shader)));
             if (ShaderFiles.HazeOf(kind) is { } h)
             {
                 mat.SetShaderParameter("haze_top", h.Top);

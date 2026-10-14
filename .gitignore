@@ -4,3 +4,4 @@ obj/
 .mono/
 *.user
 *.swp
+src/Sadk.Viewer/release/

@@ -42,7 +42,10 @@ animated water from `water_shader.fx` with its fade toward the shore, trees, sto
 and route buoys from `map_objects.xml`, animals from `animals.xml` playing their idle animation.
 
 Light is the original's model (`OriginalLight.cs`): `ambient + lightColor * saturate(N·L) * shadow` times the
-texture, in gamma space as the original computes it, with the shadow factor `1 - clamp(elevationFactor *
+texture, in gamma space as the original computes it; for objects the direct term per vertex and the shadow per pixel,
+as the original's object shaders do, with the normal through the scaled instance matrix (so a tree scaled 0.6 gets
+60 % of the direct light, as in the original), the vertex colour only for `tree_shader.fx`, and the wheat fields'
+`weed_shader.fx` light (`lightColor - ambient`, tinted by their height scale); with the shadow factor `1 - clamp(elevationFactor *
 shadowIntensity)`; colours, shadow and fog come from the map's `.bin` (else `local_enviroment.xml`), blended with the
 map's local environment spheres by where the camera looks. The model viewer uses the same model with the default
 environment.
@@ -122,8 +125,7 @@ sort correctly; the original blends it without depth writes.
 Known limits: only the `DiffuseColor` texture is used. Settler textures are colour-index maps (`*_colorindices_luminance.dds`), which the game colours
 through a palette, so settlers look green and blue here.
 
-Map viewer: no fog of war, no ground cover (this build of the original draws none either); objects lit per pixel
-instead of per vertex.
+Map viewer: no fog of war, no ground cover (this build of the original draws none either).
 
 Animated as the original's vertex shaders: trees in the wind (with their vertex colours), waving flags, water plants,
 water lilies, ducks swimming in circles, rocking ice floes and bobbing route buoys.

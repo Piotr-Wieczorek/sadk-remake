@@ -16,6 +16,9 @@
 //   NO_SHADOW_RECEIVE  the element's shadowReceive="false": no shadow falls on it
 //   CLIP_WATER      only the part above the water is drawn (elements with transparent="true" are drawn by
 //                   MapObjLayer::RenderClippedEntries S 0068d610 with a clip plane at the water height)
+//   VCOL_DIRECT     tree_shader.fx: the direct light times the vertex colour (tree_shader2, _winter, _willow leave it out)
+//   WEED            weed_shader.fx: direct light = lightColor - ambient without N.L, the colour tinted by
+//                   saturate(lerp((0.5, 8, 0.2), 1, scaleY))
 //   ANIM_TREE, ANIM_WILLOW, ANIM_FLAG, ANIM_WATERPLANT, ANIM_WATERLILY, ANIM_DUCK, ANIM_ICE, ANIM_ROUTEBUOY
 //                   the vertex animation of the original shader (game/gfx/fx_20/*.fx) or of RouteBuoy::UpdateAnimation
 // The animations work on the mesh's own coordinates p (the original's left-handed model space: Godot's with z
@@ -46,8 +49,8 @@ uniform float water_y = -0.1;
 uniform vec3 haze_top = vec3(0.0, 0.8, 0.3);
 uniform vec3 haze_bottom = vec3(0.0, 0.0, 0.05);
 uniform float haze_max = 7.0;
-varying vec3 vcol;
 varying vec3 world_pos;
+varying vec3 weed_tint;
 varying float haze_a;
 varying vec3 haze_col;
 varying float spec_mask;
@@ -70,17 +73,22 @@ void light() {
 	DIFFUSE_LIGHT = pow(max(D + S * spec_mask, vec3(0.0)), vec3(2.2));
 }
 #else
-#define DIRECT_TINT vcol
 #include "res://shaders/original_light.gdshaderinc"
 #endif
 
 void vertex() {
-#if defined(ANIM_TREE) || defined(ANIM_WILLOW)
-	vcol = COLOR.rgb;                    // the trees multiply the direct light by the vertex colour (tree_shader*.fx)
-#else
-	vcol = vec3(1.0);
-#endif
 	float tx = MODEL_MATRIX[3].x, ty = MODEL_MATRIX[3].y, tz = -MODEL_MATRIX[3].z, sy = MODEL_MATRIX[1].y;
+#ifndef STONE
+	// the direct light per vertex, from the mesh normal before the vertex animation moves the vertex (as the original)
+#if defined(WEED)
+	v_direct = sadk_light_color - sadk_ambient;
+	weed_tint = clamp(mix(vec3(0.5, 8.0, 0.2), vec3(1.0), sy), 0.0, 1.0);
+#elif defined(VCOL_DIRECT)
+	v_direct = original_direct(NORMAL, MODEL_MATRIX, COLOR.rgb);
+#else
+	v_direct = original_direct(NORMAL, MODEL_MATRIX, vec3(1.0));
+#endif
+#endif
 	vec3 p = vec3(VERTEX.x, VERTEX.y, -VERTEX.z);
 #if defined(ANIM_TREE) || defined(ANIM_WILLOW)
 	// tree_shader*.fx: waveSpeed 0.35 pi, waveStrength 0.003 (0.3 times that for the willow)
@@ -152,6 +160,9 @@ void fragment() {
 #ifdef VCOL_ALL
 	rgb *= COLOR.rgb;
 #endif
+#ifdef WEED
+	rgb *= weed_tint;
+#endif
 	ALBEDO = pow(max(rgb, vec3(0.0)), vec3(2.2));
 #ifdef STONE
 	spec_mask = t.a;
@@ -170,7 +181,9 @@ void fragment() {
 #endif
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+#ifdef STONE
 	// Godot turns the normal of a back face toward the viewer; the original lights the back of a double-sided mesh
-	// with the mesh's own normal.
+	// with the mesh's own normal (the other variants take the normal per vertex, unturned).
 	if (!FRONT_FACING) NORMAL = -NORMAL;
+#endif
 }

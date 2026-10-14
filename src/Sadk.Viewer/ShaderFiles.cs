@@ -34,10 +34,21 @@ public static class ShaderFiles
     /// What an object shader of the original does beyond the plain doodad path (`object.gdshaderinc`).
     public enum ObjectKind { Plain, PassBlend, Stone, Rock, Rock2, WaterHaze }
 
+    /// The direct light of an object shader's vertex shader: saturate(N.L) * lightColor, times the vertex colour in
+    /// tree_shader.fx, and lightColor - ambient without N.L in weed_shader.fx.
+    public enum ObjectLight { Direct, DirectVertexColour, Weed }
+
+    public static ObjectLight LightOf(string shader) => shader.ToLowerInvariant() switch
+    {
+        "tree_shader.fx" => ObjectLight.DirectVertexColour,
+        "weed_shader.fx" => ObjectLight.Weed,
+        _ => ObjectLight.Direct,
+    };
+
     /// How one material of a landscape element is drawn.
     public readonly record struct ObjectStyle(int BlendMode, bool AlphaTest, bool DoubleSided = false,
         ObjectAnim Anim = ObjectAnim.None, ObjectKind Kind = ObjectKind.Plain, bool ClipWater = false,
-        bool ShadowReceive = true);
+        bool ShadowReceive = true, ObjectLight Light = ObjectLight.Direct);
 
     /// The kind that goes with an object shader of map_objects.xml (the files in game/gfx/fx_20).
     public static ObjectKind KindOf(string shader) => shader.ToLowerInvariant() switch
@@ -73,6 +84,8 @@ public static class ShaderFiles
         if (st.DoubleSided) defines.Add("DOUBLE_SIDED");
         if (st.ClipWater) defines.Add("CLIP_WATER");
         if (!st.ShadowReceive) defines.Add("NO_SHADOW_RECEIVE");
+        if (st.Light == ObjectLight.DirectVertexColour) defines.Add("VCOL_DIRECT");
+        else if (st.Light == ObjectLight.Weed) defines.Add("WEED");
         if (st.Anim != ObjectAnim.None) defines.Add("ANIM_" + st.Anim.ToString().ToUpperInvariant());
         s = new Shader
         {
