@@ -8,11 +8,14 @@ Design: `../sadk-resurrected/docs/remake-architecture.md`. Behaviour: `../sadk-r
 
 | Path | What |
 |---|---|
-| `src/Sadk.Formats/` | Readers for the original's files, no engine dependency: `.KEX` scenes (`Kex/`, with the client's load-time bake) and the encrypted data files (`Container/`). |
-| `src/Sadk.Viewer/` | Redot project: model viewer for `.KEX` files (first milestone). |
+| `src/Sadk.Formats/` | Readers for the original's files, no engine dependency: `.KEX` scenes (`Kex/`, with the client's load-time bake), the encrypted data files (`Container/`), maps (`Map/`), the presentation settings XML (`Settings/`) and the ids and names of the property scripts (`Properties/`, a pattern-matching stopgap until the Lua runtime exists). |
+| `src/Sadk.Viewer/` | Redot project: model viewer and map viewer. |
 | `tools/KexCheck/` | Reads every `.KEX` and decrypts every encrypted file of an installation; with a second folder, compares the decryption byte by byte. |
+| `tools/MapCheck/` | Parses every `.s2m` of an installation to its last byte and lists what each map holds. |
 
-## Model viewer
+## Viewer
+
+The selector at the top of the left panel switches between the model viewer and the map viewer.
 
 Needs **Redot 26.2 (.NET build)** and a **.NET SDK 8 or newer**.
 
@@ -30,14 +33,39 @@ path on `C:`, then `~/sadk_game`. Another folder: environment variable `SADK_INS
   animations) and of the neighbouring folders, where most of the tracks name bones of that skeleton; they loop.
 - Left drag turns, right drag moves, the wheel zooms.
 
+### Map viewer
+
+Lists every `.s2m` of the installation. A map is drawn as the original builds it (sadk-resurrected
+`docs/sim/rendering.md` §3.3-§3.5, §3.11): terrain patterns blended per 4 x 4 block with their transition masks,
+animated water from `water_shader.fx` with its fade toward the shore, trees, stones, doodads, harbors, spawn markers
+and route buoys from `map_objects.xml`, animals from `animals.xml` playing their idle animation, light and colours from
+the map's `.bin` (else `local_enviroment.xml`).
+
+- Left drag moves, right drag turns and tilts, the wheel zooms; WASD or the arrow keys move, Q/E turn.
+- Overlays (left panel): every grid bit (blocked, water, shore, mining, cliff, buildable, logic object, dock, harbor,
+  exit, ship route, ship ground, ...), ground resources, deposits by type, blocking doodads, animals, their roam
+  ranges, spawn points, ship routes, harbors with exits and docks, start and chest positions, ambient sound emitters,
+  continents and terrain patterns. *Overlays on top* draws them through hills.
+- Right panel: everything the map stores about the cell under the mouse, and the legend of the shown layers.
+- *Sky in water* runs the water shader's mirror branch with the sky colour in place of a reflection; off is the
+  original's exact branch for hardware without a reflection target.
+
+The two prototype maps in `game/map/` have the old layout and are reported as unreadable
+(`tools/s2m_upgrade.py` in sadk-resurrected converts them).
+
 Known limits: both sides of every triangle are drawn (the winding is not settled yet); only the `DiffuseColor`
 texture is used. Settler textures are colour-index maps (`*_colorindices_luminance.dds`), which the game colours
 through a palette, so settlers look green and blue here.
 
-Unattended check (used during development, with a virtual display on Linux):
+Map viewer: no fog of war, no ground cover (this build of the original draws none either), no water reflection pass,
+no map border skirt; object placement uses its own random numbers for rotation and scale.
+
+Unattended checks (used during development, with a virtual display on Linux):
 
 ```
 redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_baker_mesh.KEX --anim=60 --time=0.3 --shot=out.png
+redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --layers=routes,harbors \
+      --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --hover=<px>,<py> --shot=out.png
 ```
 
 ### Building on Linux
@@ -48,6 +76,7 @@ The Redot SDK packages come with the editor download; register them once:
 dotnet nuget add source ~/tools/redot-26.2/GodotSharp/Tools/nupkgs -n redot-26.2
 dotnet build src/Sadk.Viewer/Sadk.Viewer.sln
 dotnet run --project tools/KexCheck -c Release -- ~/sadk_game/data ~/sadk_game_decrypted
+dotnet run --project tools/MapCheck -c Release -- ~/sadk_game/data
 ```
 
 On Windows the Redot editor registers its own copy of those packages when it starts. If a build reports that

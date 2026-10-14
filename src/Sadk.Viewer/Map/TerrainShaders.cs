@@ -1,0 +1,121 @@
+using Godot;
+
+namespace Sadk.Viewer.Map;
+
+/// Ports of `terrain_shader.fx` (rendering.md §3.4) and `water_shader.fx` (§3.5) to Godot shaders.
+/// The original computes in gamma space; these do the same and convert the result to linear for Godot.
+/// Lighting of the terrain is Godot's (one directional light plus ambient, as in the original's model).
+public static class TerrainShaders
+{
+    static string Terrain(bool blend) => (blend ? "#define BLEND\n" : "") + """
+shader_type spatial;
+#ifdef BLEND
+render_mode blend_mix, depth_draw_never, diffuse_lambert;
+uniform sampler2D mask_tex : filter_linear_mipmap, repeat_enable;
+#else
+render_mode diffuse_lambert;
+#endif
+uniform sampler2D diffuse_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool has_normal;
+uniform vec2 tex_scale = vec2(1.0);
+uniform vec2 nrm_scale = vec2(1.0);
+uniform int type;
+uniform vec2 spec;
+varying vec3 wpos;
+
+vec3 lin(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
+
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+
+void fragment() {
+	vec3 p = vec3(wpos.x, wpos.y, -wpos.z);         // the original's left-handed world
+	vec2 uv = p.xz * tex_scale;                      // TEXCOORD0 = world x, z through the texScale matrix
+	if (type == 1 && p.y < -0.15) {                  // BaseLayerCaustics: wobble under water
+		float s = 0.008 * clamp(-p.y * 1.42, 0.0, 1.0);
+		uv += s * vec2(sin((TIME + (p.z + p.y) / 0.4) * 2.25), sin((TIME + (p.x + p.y) / 0.4) * 2.25));
+	}
+	if (type == 2) uv.y += sin((TIME + (p.x + p.y) * 0.1) * 1.5) * 0.004;
+	vec4 d = texture(diffuse_tex, uv);
+	vec3 rgb = d.rgb;
+#ifdef BLEND
+	vec4 mask = texture(mask_tex, UV2 + 0.5 / vec2(textureSize(mask_tex, 0)));
+	rgb = clamp(rgb + (mask.r * 2.0 - 1.0), 0.0, 1.0);   // the mask's red channel brightens or darkens the seam
+	ALPHA = mask.a;
+#endif
+	vec4 nm = vec4(0.5, 0.5, 1.0, 0.0);
+	if (has_normal) { nm = texture(normal_tex, p.xz * nrm_scale); NORMAL_MAP = nm.rgb; }
+	ROUGHNESS = 1.0;
+	SPECULAR = type == 3 ? clamp(spec.x * nm.a, 0.0, 1.0) : 0.0;
+	if (type == 4 || type == 5) {                    // lava: glowing where the diffuse alpha is set
+		vec2 luv = type == 5 ? uv + vec2(0.0, fract(TIME * 0.1)) : uv + 0.04 * sin(TIME * 2.25 + uv.yx * 6.28) - 0.02 * sin(TIME * 1.3 + uv * 6.28);
+		vec3 lava = mix(vec3(1.0, 0.3, 0.0), vec3(1.0, 0.7, 0.4), texture(diffuse_tex, luv).a);
+		ALBEDO = lin(rgb * (1.0 - d.a));
+		EMISSION = lin(lava) * d.a;
+	} else if (type == 1) {                          // under-water tint: lerp(vertexColour, lit, vertexAlpha)
+		ALBEDO = lin(rgb) * COLOR.a;
+		EMISSION = lin(COLOR.rgb) * (1.0 - COLOR.a);
+	} else {
+		ALBEDO = lin(rgb * COLOR.rgb);
+	}
+}
+""";
+
+    public static readonly Shader Solid = new() { Code = Terrain(false) };
+    public static readonly Shader Blend = new() { Code = Terrain(true) };
+
+    /// `Water_PS_2_0`, unexplored parts left out. Default: the branch without the mirror texture, as the original
+    /// draws it on hardware without a reflection target. With `use_mirror` the mirror branch runs with one colour
+    /// (the sky's background) in place of the reflection texture, which this viewer does not render.
+    public static readonly Shader Water = new()
+    {
+        Code = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform sampler2D normal0 : filter_linear_mipmap, repeat_enable;
+uniform sampler2D normal1 : filter_linear_mipmap, repeat_enable;
+uniform sampler2D overlay : filter_linear, repeat_disable;     // "WorldElevationMap": blue = 1 - relative depth
+uniform vec3 water_color;
+uniform vec3 wave_color;
+uniform vec2 opacity;
+uniform vec3 light_dir;        // direction the light travels, original's world
+uniform vec3 light_color;
+uniform vec3 ambient;
+uniform bool use_mirror = false;
+uniform vec3 mirror;           // stands in for the reflection texture
+uniform float reflection_factor;
+uniform vec4 tex_rot;          // cos, sin of tex0Rot, tex1Rot
+uniform vec4 phase;            // phaseSpeed0, phaseSpeed1
+uniform vec4 overlay_map;      // u = x * .x + .y ; v = z * .z + .w
+varying vec3 wpos;
+
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+
+vec2 rot(vec2 v, float c, float s) { return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
+
+void fragment() {
+	vec3 p = vec3(wpos.x, wpos.y, -wpos.z);
+	vec3 cam = vec3(CAMERA_POSITION_WORLD.x, CAMERA_POSITION_WORLD.y, -CAMERA_POSITION_WORLD.z);
+	vec2 t0 = rot(p.xz * vec2(0.19, 0.17) * 0.3, tex_rot.x, tex_rot.y) + TIME * phase.xy;
+	vec2 t1 = rot(p.zx * vec2(0.23, 0.19) * 0.3, tex_rot.z, tex_rot.w) + TIME * phase.zw;
+	vec3 V = normalize(cam - p);
+	vec3 N0 = 2.0 * texture(normal0, t0 * 1.7).rgb - 1.0;
+	vec3 N1 = 2.0 * texture(normal1, t1 * 1.6).rgb - 1.0;
+	vec3 N = normalize(N0.xzy * N1.xzy * 2.0);
+	vec3 L = -light_dir;
+	vec3 D = mix(1.0, 0.4, clamp(dot(L, N), 0.0, 1.0)) * light_color + ambient;
+	vec3 C = mix(wave_color, water_color, N.y);
+	vec3 M = use_mirror ? mirror : vec3(1.0);
+	vec3 rgb = use_mirror ? clamp(D, 0.0, 1.0) * mix(C, M, reflection_factor * D.r) : D * C;
+	vec3 h = normalize(normalize(L) + V);
+	float S = clamp(pow(max(dot(h, N), 0.0), 8.0), 0.0, 1.0) * 0.4;
+	float a = (M.r + 0.15) * clamp(opacity.y - abs(V.y) * opacity.x, 0.0, 1.0);
+	vec4 hm = texture(overlay, vec2(p.x * overlay_map.x + overlay_map.y, p.z * overlay_map.z + overlay_map.w));
+	a += S * 0.6;
+	a *= clamp(1.2 - hm.b, 0.0, 1.0);
+	ALBEDO = pow(max(rgb, vec3(0.0)), vec3(2.2));
+	ALPHA = clamp(a, 0.0, 1.0);
+}
+""",
+    };
+}

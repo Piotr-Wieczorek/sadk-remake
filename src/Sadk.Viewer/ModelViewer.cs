@@ -6,12 +6,12 @@ namespace Sadk.Viewer;
 /// Model viewer for the original's .KEX scenes: pick a file, see its meshes on their skeleton, play the
 /// animations that fit that skeleton.
 ///
-/// Arguments (after `--`): `--install=<game folder>`, and for unattended checks `--model=<path below data>`,
+/// Arguments (after `--`, see App): for unattended checks `--model=<path below data>`,
 /// `--anim=<n>`, `--time=<seconds>`, `--shot=<png>` (save one frame, then quit).
-public partial class Viewer : Node3D
+public partial class ModelViewer : Node3D
 {
     GameInstall? install;
-    readonly Dictionary<string, string> args = new();
+    Dictionary<string, string> args => App.Args;
 
     ItemList files = null!;
     LineEdit filter = null!;
@@ -32,15 +32,10 @@ public partial class Viewer : Node3D
 
     public override void _Ready()
     {
-        foreach (var a in OS.GetCmdlineUserArgs())
-        {
-            var kv = a.TrimStart('-').Split('=', 2);
-            args[kv[0]] = kv.Length > 1 ? kv[1] : "";
-        }
         BuildWorld();
         BuildUi();
 
-        install = GameInstall.Find(args.GetValueOrDefault("install"));
+        install = App.Install;
         if (install is null)
         {
             info.Text = "No game installation found. Start with -- --install=<game folder> (the folder that holds data).";
@@ -82,6 +77,7 @@ public partial class Viewer : Node3D
         layer.AddChild(panel);
         var box = new VBoxContainer();
         panel.AddChild(box);
+        box.AddChild(App.ModeSwitch(0));
         filter = new LineEdit { PlaceholderText = "Filter (part of the path)" };
         filter.TextChanged += FillFiles;
         box.AddChild(filter);

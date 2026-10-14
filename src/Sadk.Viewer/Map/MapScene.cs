@@ -1,0 +1,230 @@
+using Godot;
+using Sadk.Formats.Kex;
+using Sadk.Formats.Map;
+using Sadk.Formats.Properties;
+using Sadk.Formats.Settings;
+
+namespace Sadk.Viewer.Map;
+
+/// Water, environment, landscape objects and animals of one map.
+public sealed class MapScene
+{
+    readonly MapGeometry g;
+    readonly S2mMap m;
+    readonly GameSettings settings;
+    readonly PropertyScripts props;
+    readonly GameInstall install;
+    public readonly List<string> Log = new();
+    public readonly Dictionary<string, int> Missing = new();    // gfx names without a landscape element
+
+    public MapScene(MapGeometry geometry, GameSettings settings, PropertyScripts props, GameInstall install)
+    {
+        g = geometry; m = geometry.Map; this.settings = settings; this.props = props; this.install = install;
+    }
+
+    // ── Water (rendering.md §3.5) ───────────────────────────────────────────────────────────────────────────
+    /// One flat quad per 4 x 4 block whose lowest vertex is at or below the water level, at the water height.
+    public MeshInstance3D BuildWater(WaterPreset preset, EnvData env, Func<string?, Texture2D?> texture)
+    {
+        var verts = new List<Vector3>();
+        var idx = new List<int>();
+        int W = m.Width, H = m.Height;
+        for (int by = 0; by * 4 < H; by++)
+            for (int bx = 0; bx * 4 < W; bx++)
+            {
+                int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, W - 1), y1 = Math.Min(y0 + 4, H - 1);
+                int vx0 = 4 * x0, vx1 = Math.Min(4 * x1 + 2, m.VertexWidth - 1), vy0 = 4 * y0, vy1 = 4 * y1;
+                int min = int.MaxValue;
+                for (int vy = vy0; vy <= vy1; vy++)
+                    for (int vx = vx0; vx <= vx1; vx++) min = Math.Min(min, m.HeightAt(vx, vy));
+                if (min > g.SeaLevel) continue;
+                // Quads meet edge to edge, so no water is blended twice; the last row and column reach the map edge.
+                float minX = g.D3DX(vx0, 0), maxX = x1 == W - 1 ? g.D3DX(m.VertexWidth - 1, 1) : g.D3DX(4 * x1, 0);
+                int vyEnd = y1 == H - 1 ? m.VertexHeight - 1 : vy1;
+                float z0 = -g.D3DZ(vy0), z1 = -g.D3DZ(vyEnd), y = g.WaterY;
+                int b = verts.Count;
+                verts.Add(new(minX, y, z0)); verts.Add(new(maxX, y, z0)); verts.Add(new(maxX, y, z1)); verts.Add(new(minX, y, z1));
+                idx.AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3 });
+            }
+        var mesh = new ArrayMesh();
+        if (verts.Count > 0)
+        {
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
+            arrays[(int)Mesh.ArrayType.Normal] = verts.Select(_ => Vector3.Up).ToArray();
+            arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        }
+        var mat = new ShaderMaterial { Shader = TerrainShaders.Water };
+        mat.SetShaderParameter("normal0", texture(preset.NormalMap0));
+        mat.SetShaderParameter("normal1", texture(preset.NormalMap1));
+        mat.SetShaderParameter("overlay", BuildOverlayTexture());
+        mat.SetShaderParameter("water_color", V3(preset.WaterColor));
+        mat.SetShaderParameter("wave_color", V3(preset.WaveColor));
+        mat.SetShaderParameter("opacity", new Vector2(preset.Opacity[0], preset.Opacity[1]));
+        mat.SetShaderParameter("light_dir", LightDirectionD3D(env));
+        mat.SetShaderParameter("light_color", V3(env.LightColor));
+        mat.SetShaderParameter("ambient", V3(env.Ambient));
+        mat.SetShaderParameter("mirror", V3(env.Background));
+        mat.SetShaderParameter("reflection_factor", preset.ReflectionFactor);
+        float r0 = Mathf.DegToRad(settings.Water.Tex0Rot), r1 = Mathf.DegToRad(settings.Water.Tex1Rot);
+        mat.SetShaderParameter("tex_rot", new Vector4(MathF.Cos(r0), MathF.Sin(r0), MathF.Cos(r1), MathF.Sin(r1)));
+        mat.SetShaderParameter("phase", new Vector4(settings.Water.PhaseSpeed0[0], settings.Water.PhaseSpeed0[1], settings.Water.PhaseSpeed1[0], settings.Water.PhaseSpeed1[1]));
+        mat.SetShaderParameter("overlay_map", new Vector4(1f / (4 * W * g.StepX), 0.5f / (2 * W + 1) + 0.5f, 1f / (4 * H * g.StepZ), 0.5f / H + 0.5f));
+        if (mesh.GetSurfaceCount() > 0) mesh.SurfaceSetMaterial(0, mat);
+        return new MeshInstance3D { Name = "Water", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    }
+
+    /// The overlay "WorldElevationMap" (rendering.md §3.7): (2W + 1) x H texels, cell (x, y) owns texels 2x and
+    /// 2x + 1 of row y, one texel further right on odd rows; blue = 1 - relative depth below the water level.
+    ImageTexture BuildOverlayTexture()
+    {
+        int W = m.Width, H = m.Height, tw = 2 * W + 1;
+        var img = Image.CreateEmpty(tw, H, false, Image.Format.Rgba8);
+        for (int y = 0; y < H; y++)
+            for (int t = 0; t < tw; t++)
+            {
+                int x = Math.Clamp(((y & 1) != 0 ? t - 1 : t) / 2, 0, W - 1);
+                var (vx, vy) = S2mMap.CellVertex(x, y);
+                float h = m.HeightAt(vx, vy);
+                float blue = 1 - Math.Clamp((h - g.SeaLevel) / (float)(g.DeepWaterLevel - g.SeaLevel), 0, 1);
+                img.SetPixel(t, y, new Color(1, 1, blue, 1));
+            }
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    /// Unit Z rotated by yaw = heading and pitch = elevation (MapEnvData::ApplyToDevice S 006ae3a0 with
+    /// Matrix44::RotationYawPitchRoll; D3DX convention [inferred]): the direction the light travels.
+    public static Vector3 LightDirectionD3D(EnvData env)
+    {
+        float h = Mathf.DegToRad(env.Heading), e = MathF.Abs(Mathf.DegToRad(env.Elevation));
+        return new Vector3(MathF.Cos(e) * MathF.Sin(h), -MathF.Sin(e), MathF.Cos(e) * MathF.Cos(h));
+    }
+
+    public static Vector3 V3(float[] c) => new(c[0], c[1], c[2]);
+
+    // ── Landscape objects (rendering.md §3.11) ──────────────────────────────────────────────────────────────
+    readonly Dictionary<string, (ArrayMesh? Mesh, Transform3D Import)> meshes = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, List<Transform3D>> instances = new(StringComparer.Ordinal);
+    readonly Random random = new(1);
+
+    /// The model of a logic object is the landscape element whose name equals its gfx name exactly
+    /// (MapObjLayer::SpawnLandscapeObject S 00690240: case-sensitive compare; no match draws nothing).
+    void Place(string? gfxName, int vx, int vy, string what = "")
+    {
+        if (gfxName is null || !settings.Elements.TryGetValue(gfxName, out var e))
+        {
+            var k = gfxName ?? $"(no gfx name: {what})";
+            Missing[k] = Missing.GetValueOrDefault(k) + 1;
+            return;
+        }
+        float R(float[] r) => r[0] + (float)random.NextDouble() * (r[1] - r[0]);
+        var pos = g.Vertex(Math.Clamp(vx, 0, m.VertexWidth - 1), Math.Clamp(vy, 0, m.VertexHeight - 1));
+        pos += new Vector3(e.Offset[0], 0, -e.Offset[1]);
+        if (e.AlignOnWater) pos.Y = g.WaterY;
+        var basis = new Basis(Vector3.Up, -Mathf.DegToRad(R(e.Rot))).Scaled(new Vector3(R(e.ScaleX), R(e.ScaleY), R(e.ScaleZ)));
+        if (!instances.TryGetValue(e.Name, out var list)) instances[e.Name] = list = new();
+        list.Add(new Transform3D(basis, pos));
+    }
+
+    public Node3D BuildObjects()
+    {
+        foreach (var d in m.Deposits) Place(props.Get("dp", d.PropertyId)?.GfxName, d.FinePos.X, d.FinePos.Y, Describe("dp", d.PropertyId));
+        foreach (var list in m.Doodads)
+            foreach (var d in list) Place(props.Get("dd", d.PropertyId)?.GfxName, d.FinePos.X, d.FinePos.Y, Describe("dd", d.PropertyId));
+        foreach (var h in m.Harbors) { var (vx, vy) = S2mMap.CellVertex(h.Cell.X, h.Cell.Y); Place("z_harbor_00", vx, vy); }
+        foreach (var s in m.Spawns) { var (vx, vy) = S2mMap.CellVertex(s.Cell.X, s.Cell.Y); Place(props.Get("sp", s.PropertyId)?.GfxName, vx, vy); }
+        // A route buoy on the first cell of every sea route, and on the last when both harbor ends are set (S 00683040).
+        foreach (var r in m.Routes.Where(r => r.Path.Count > 0))
+        {
+            var (vx, vy) = S2mMap.CellVertex(r.Path[0].X, r.Path[0].Y); Place("RouteBuoy", vx, vy);
+            if (r.HarborA is not null && r.HarborB is not null) { (vx, vy) = S2mMap.CellVertex(r.Path[^1].X, r.Path[^1].Y); Place("RouteBuoy", vx, vy); }
+        }
+
+        var root = new Node3D { Name = "Objects" };
+        foreach (var (name, list) in instances.OrderBy(k => k.Key, StringComparer.Ordinal))
+        {
+            var e = settings.Elements[name];
+            if (!meshes.TryGetValue(e.Mesh, out var mesh))
+            {
+                mesh = (null, Transform3D.Identity);
+                var path = settings.Resolve(e.Mesh);
+                try
+                {
+                    var f = KexReader.Load(path);
+                    mesh = (KexScene.BuildStatic(f, install, Log), KexScene.Import(f));
+                }
+                catch (Exception ex) { Log.Add($"{name}: {Path.GetFileName(path)}: {ex.Message}"); }
+                meshes[e.Mesh] = mesh;
+            }
+            if (mesh.Mesh is null) continue;
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh.Mesh, InstanceCount = list.Count };
+            for (int i = 0; i < list.Count; i++) mm.SetInstanceTransform(i, list[i] * mesh.Import);
+            root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm });
+        }
+        return root;
+    }
+
+    string Describe(string kind, int id) => props.Get(kind, id) is { } r ? $"{kind} {r.Variable}" : $"{kind} {unchecked((uint)id):x8} unknown";
+
+    public int InstanceCount => instances.Values.Sum(l => l.Count);
+
+    // ── Animals (animals.xml; rendering.md §3.12) ───────────────────────────────────────────────────────────
+    public Node3D BuildAnimals()
+    {
+        var root = new Node3D { Name = "Animals" };
+        var templates = new Dictionary<string, Node3D?>();
+        foreach (var a in m.Animals)
+        {
+            var gfx = props.Get("an", a.PropertyId)?.GfxName;
+            if (gfx is null || !settings.Animals.TryGetValue(gfx, out var def)) { Missing[gfx ?? "(animal)"] = Missing.GetValueOrDefault(gfx ?? "(animal)") + 1; continue; }
+            if (!templates.TryGetValue(gfx, out var t)) templates[gfx] = t = AnimalTemplate(def);
+            if (t is null) continue;
+            var n = (Node3D)t.Duplicate();
+            var cell = a.CurrentCell.X >= 0 ? a.CurrentCell : a.Home;
+            n.Position = g.CellCenter(cell);
+            n.Rotate(Vector3.Up, (float)random.NextDouble() * Mathf.Tau);
+            root.AddChild(n);
+            if (n.GetNodeOrNull<AnimationPlayer>("Model/Player") is { } p && p.HasAnimation("idle"))
+            {
+                p.Play("idle");
+                p.Seek(random.NextDouble() * p.CurrentAnimationLength, true);
+            }
+        }
+        foreach (var t in templates.Values) t?.Free();
+        return root;
+    }
+
+    Node3D? AnimalTemplate(AnimalGfx def)
+    {
+        try
+        {
+            if (def.Mesh is null || def.Model is null) return null;
+            var meshFile = KexReader.Load(settings.Resolve(def.Mesh));
+            var modelFile = KexReader.Load(settings.Resolve(def.Model));
+            if (modelFile.Skeletons.Count != 1) return null;               // CAnimatedObject::Load S 0076b4a0
+            var skel = modelFile.Skeletons[0];
+            var model = KexScene.Build(meshFile, skel, install, Log, def.Scale);
+            var holder = new Node3D { Name = def.Name };
+            holder.AddChild(model);
+            var idle = def.Animations.FirstOrDefault(x => x.Name.StartsWith("Stand"));
+            if (idle.File is not null)
+            {
+                var af = KexReader.Load(settings.Resolve(idle.File));
+                // the animation whose name equals the skeleton's name, else the first (AddAnimation S 0076b230)
+                var anim = af.Animations.FirstOrDefault(x => x.Name == skel.Name) ?? af.Animations.FirstOrDefault();
+                if (anim is not null)
+                {
+                    var player = new AnimationPlayer { Name = "Player" };
+                    model.AddChild(player);
+                    var lib = new AnimationLibrary();
+                    lib.AddAnimation("idle", KexScene.BuildAnimation(anim, skel, KexScene.SkeletonNode));
+                    player.AddAnimationLibrary("", lib);
+                }
+            }
+            return holder;
+        }
+        catch (Exception e) { Log.Add($"animal {def.Name}: {e.Message}"); return null; }
+    }
+}

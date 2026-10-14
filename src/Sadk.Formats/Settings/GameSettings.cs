@@ -1,0 +1,212 @@
+using System.Globalization;
+using System.Xml.Linq;
+using Sadk.Formats.Container;
+
+namespace Sadk.Formats.Settings;
+
+/// The presentation settings a map view needs, read from the encrypted XML files of `data/game/settings`
+/// (sadk-resurrected/docs/sim/rendering.md §6). `[data]` in a path is `data/game`.
+public sealed class GameSettings
+{
+    public string GameData { get; }                               // <install>/data/game
+    public (float X, float Height, float Z) MapScaling = (1.5f, 0.001f, 1.2990375f);
+    public List<TerrainPattern> Patterns { get; } = new();         // in file order = blend rank
+    public List<string> Transitions { get; } = new();              // mask textures by index
+    public List<WaterPreset> WaterPresets { get; } = new();
+    public WaterParams Water = new();
+    public Dictionary<string, LandscapeElement> Elements { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, AnimalGfx> Animals { get; } = new(StringComparer.Ordinal);
+    public EnvData DefaultEnvironment = new();
+
+    GameSettings(string gameData) => GameData = gameData;
+
+    public static GameSettings Load(string dataFolder)
+    {
+        var s = new GameSettings(Path.Combine(dataFolder, "game"));
+        var dir = Path.Combine(s.GameData, "settings");
+
+        var g = Xml(Path.Combine(dir, "graphics.xml"));
+        if (g.Descendants("Map").FirstOrDefault()?.Attribute("scaling") is { } sc)
+        {
+            var v = Floats(sc.Value);
+            s.MapScaling = (v[0], v[1], v[2]);
+        }
+        foreach (var t in g.Descendants("Transitions").Elements("Transition")) s.Transitions.Add(t.Attribute("texture")!.Value);
+        if (g.Descendants("Water").FirstOrDefault() is { } w)
+        {
+            s.Water = new WaterParams
+            {
+                PhaseSpeed0 = Vec(w, "phaseSpeed0", 0, 0), PhaseSpeed1 = Vec(w, "phaseSpeed1", 0, 0),
+                Tex0Rot = Num(w, "tex0Rot", 0), Tex1Rot = Num(w, "tex1Rot", 0),
+            };
+            foreach (var p in w.Elements("WaterProperty"))
+                s.WaterPresets.Add(new WaterPreset
+                {
+                    Name = p.Attribute("name")?.Value ?? "",
+                    WaterColor = Vec(p, "waterColor", .3f, .55f, .7f), WaveColor = Vec(p, "waveColor", .92f, .97f, 1f),
+                    Opacity = Vec(p, "opacity", .75f, .94f), ReflectionFactor = Num(p, "reflectionFactor", .8f),
+                    ReflectionNoise = Vec(p, "reflectionNoise", 1.2f, 1.2f),
+                    NormalMap0 = p.Attribute("normalMap0")?.Value, NormalMap1 = p.Attribute("normalMap1")?.Value,
+                    ShallowColor = Vec(p, "shallowColor", 0, .8f, .5f), DeepColor = Vec(p, "deepColor", 0, 0, .1f),
+                });
+        }
+
+        // TerrainPatterns_RegisterFromXml S 006bade0: a second <Pattern> of a known name is ignored.
+        var t2 = Xml(Path.Combine(dir, "terrain_static_data.xml"));
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var p in t2.Descendants("Pattern"))
+        {
+            var name = p.Attribute("name")?.Value ?? "";
+            if (!seen.Add(name)) continue;
+            s.Patterns.Add(new TerrainPattern
+            {
+                Rank = s.Patterns.Count, Name = name,
+                Alias = p.Attribute("alias")?.Value, Texture = p.Attribute("texture")?.Value, Normal = p.Attribute("normal")?.Value,
+                TexScale = Vec(p, "texScale", 1, 1), NrmScale = Vec(p, "nrmScale", 1, 1),
+                Transition = (int)Num(p, "transition", 0), Type = (int)Num(p, "type", 0),
+                SpecularIntensity = Num(p, "specularIntensity", 0), SpecularPower = Num(p, "specularPower", 0),
+            });
+        }
+
+        // MapObjDefs_ParseLandscapeElement S 0068f200: an element without mesh or shader is not stored.
+        var mo = Xml(Path.Combine(dir, "map_objects.xml"));
+        foreach (var e in mo.Descendants("LandscapeElement"))
+        {
+            var mesh = e.Attribute("mesh")?.Value; var shader = e.Attribute("shader")?.Value;
+            var name = e.Attribute("name")?.Value;
+            if (mesh is null || shader is null || name is null) continue;
+            s.Elements.TryAdd(name, new LandscapeElement
+            {
+                Name = name, Mesh = mesh, Shader = shader, Type = e.Attribute("type")?.Value,
+                Rot = Vec(e, "rot", 0, 0), ScaleX = Vec(e, "scaleX", 1, 1), ScaleY = Vec(e, "scaleY", 1, 1), ScaleZ = Vec(e, "scaleZ", 1, 1),
+                Offset = Vec(e, "offset", 0, 0), AlignOnWater = Bool(e, "alignOnWater"), BlendMode = (int)Num(e, "blendMode", 0),
+                MeshNone = e.Attribute("meshType")?.Value == "none",
+            });
+        }
+
+        var an = Xml(Path.Combine(dir, "animals.xml"));
+        foreach (var e in an.Root!.Elements())
+            s.Animals[e.Name.LocalName] = new AnimalGfx
+            {
+                Name = e.Name.LocalName, Model = e.Attribute("model")?.Value, Mesh = e.Attribute("mesh")?.Value,
+                Scale = Num(e, "scale", 1),
+                Animations = e.Descendants("Animation").Select(a => (a.Attribute("name")?.Value ?? "", a.Attribute("filename")?.Value ?? "")).ToList(),
+            };
+
+        if (Xml(Path.Combine(dir, "local_enviroment.xml")).Descendants("Enviroment").FirstOrDefault() is { } env)
+            s.DefaultEnvironment = new EnvData
+            {
+                Skydome = (int)Num(env, "skydomeindex", 0), Heading = (int)Num(env, "lightheading", 55), Elevation = (int)Num(env, "lightelevation", 50),
+                Background = Vec(env, "background", .8f, .9f, 1), Ambient = Vec(env, "lightambient", .6f, .5f, .6f),
+                LightColor = Vec(env, "lightcolor", .94f, .9f, .78f), ShadowIntensity = Num(env, "shadowIntensity", .9f),
+                Fog = Vec(env, "fog", 100, 200),
+            };
+        return s;
+    }
+
+    /// `[data]\map\textures\x.dds` → the file under data/game.
+    public string Resolve(string path)
+    {
+        var p = path.Replace("[data]", "", StringComparison.OrdinalIgnoreCase).TrimStart('\\', '/');
+        var full = Path.Combine(GameData, p.Replace('\\', Path.DirectorySeparatorChar));
+        return File.Exists(full) ? full : FindIgnoringCase(GameData, p.Split('\\', '/')) ?? full;
+    }
+
+    /// The data names files without regard to case (Windows); on other systems each part is matched.
+    static string? FindIgnoringCase(string dir, string[] parts)
+    {
+        foreach (var part in parts)
+        {
+            if (part.Length == 0) continue;
+            var next = Directory.Exists(dir)
+                ? Directory.EnumerateFileSystemEntries(dir).FirstOrDefault(e => string.Equals(Path.GetFileName(e), part, StringComparison.OrdinalIgnoreCase))
+                : null;
+            if (next is null) return null;
+            dir = next;
+        }
+        return File.Exists(dir) ? dir : null;
+    }
+
+    static XDocument Xml(string path)
+    {
+        var text = System.Text.Encoding.Latin1.GetString(SadkContainer.ReadFile(path));
+        if (text.StartsWith("ï»¿")) text = text[3..];               // UTF-8 BOM read as Latin-1
+        return XDocument.Parse(text);
+    }
+
+    internal static float[] Floats(string s) =>
+        s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+    static float Num(XElement e, string a, float def) => e.Attribute(a) is { } v ? Floats(v.Value)[0] : def;
+    static bool Bool(XElement e, string a) => e.Attribute(a)?.Value.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) == true;
+    static float[] Vec(XElement e, string a, params float[] def)
+    {
+        if (e.Attribute(a) is not { } v) return def;
+        var f = Floats(v.Value);
+        return f.Length >= def.Length ? f : f.Concat(def.Skip(f.Length)).ToArray();
+    }
+}
+
+public sealed class TerrainPattern
+{
+    public int Rank;
+    public string Name = "";
+    public string? Alias, Texture, Normal;
+    public float[] TexScale = { 1, 1 }, NrmScale = { 1, 1 };
+    public int Transition, Type;
+    public float SpecularIntensity, SpecularPower;
+}
+
+public sealed class WaterPreset
+{
+    public string Name = "";
+    public float[] WaterColor = null!, WaveColor = null!, Opacity = null!, ReflectionNoise = null!, ShallowColor = null!, DeepColor = null!;
+    public float ReflectionFactor;
+    public string? NormalMap0, NormalMap1;
+}
+
+public sealed class WaterParams
+{
+    public float[] PhaseSpeed0 = { 0, 0 }, PhaseSpeed1 = { 0, 0 };
+    public float Tex0Rot, Tex1Rot;                                  // degrees
+}
+
+public sealed class LandscapeElement
+{
+    public string Name = "", Mesh = "", Shader = "";
+    public string? Type;
+    public float[] Rot = null!, ScaleX = null!, ScaleY = null!, ScaleZ = null!, Offset = null!;
+    public bool AlignOnWater, MeshNone;
+    public int BlendMode;
+}
+
+public sealed class AnimalGfx
+{
+    public string Name = "";
+    public string? Model, Mesh;
+    public float Scale = 1;
+    public List<(string Name, string File)> Animations = new();
+}
+
+/// One environment (`EnvData`): from a map's `.bin` sidecar (map-format.md §4.17) or `local_enviroment.xml`.
+public sealed class EnvData
+{
+    public int Skydome, Heading = 55, Elevation = 50;
+    public float[] Background = { .8f, .9f, 1 }, Ambient = { .6f, .5f, .6f }, LightColor = { .94f, .9f, .78f }, Fog = { 100, 200 };
+    public float ShadowIntensity = .9f;
+
+    /// The map's `<name>.bin` (ai::render::MapEnvData::LoadBin S 006aea80); null when absent or too short.
+    public static EnvData? LoadBin(string path)
+    {
+        if (!File.Exists(path)) return null;
+        var b = File.ReadAllBytes(path);
+        if (b.Length < 64) return null;
+        float F(int o) => BitConverter.ToSingle(b, o);
+        var c = Enumerable.Range(0, 9).Select(i => F(0x0c + 4 * i)).ToArray();   // interleaved per component
+        return new EnvData
+        {
+            Skydome = BitConverter.ToInt32(b, 0), Heading = BitConverter.ToInt32(b, 4), Elevation = BitConverter.ToInt32(b, 8),
+            Background = new[] { c[0], c[3], c[6] }, Ambient = new[] { c[1], c[4], c[7] }, LightColor = new[] { c[2], c[5], c[8] },
+            ShadowIntensity = F(0x30), Fog = new[] { F(0x34), F(0x38) },
+        };
+    }
+}

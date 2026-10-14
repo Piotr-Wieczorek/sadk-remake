@@ -1,5 +1,4 @@
 using Godot;
-using Sadk.Formats.Container;
 using Sadk.Formats.Kex;
 using NVec3 = System.Numerics.Vector3;
 using NQuat = System.Numerics.Quaternion;
@@ -13,12 +12,25 @@ public static class KexScene
 {
     public static readonly string SkeletonNode = "Skeleton";
 
-    public static Node3D Build(KexFile model, KexSkeleton? skeleton, GameInstall install, List<string> log)
+    /// The client's import transform for every shipped file (animation-models.md §3.1 step 6): a file point
+    /// (x, y, z) becomes the engine point (-y, z, x), left-handed with Y up; Godot is the same with z negated,
+    /// so the file point lands at (-y, z, -x). Both handedness flips cancel: this is a plain rotation.
+    /// Textures by file name, loaded once per run.
+    public static readonly Dictionary<string, Texture2D?> SharedTextures = new(StringComparer.OrdinalIgnoreCase);
+
+    public static readonly Basis FileToGodot = new(new Vector3(0, 0, -1), new Vector3(-1, 0, 0), new Vector3(0, 1, 0));
+
+    /// The root transform for a file loaded with the given model scale: B * (modelScale / file.unitScale).
+    public static Transform3D Import(KexFile file, float modelScale = 1f)
+    {
+        float s = modelScale / (file.UnitScale > 0 ? file.UnitScale : 1f);
+        return new Transform3D(FileToGodot.Scaled(new Vector3(s, s, s)), Vector3.Zero);
+    }
+
+    public static Node3D Build(KexFile model, KexSkeleton? skeleton, GameInstall install, List<string> log, float modelScale = 1f)
     {
         var root = new Node3D { Name = "Model" };
-        float s = model.UnitScale > 0 ? 1f / model.UnitScale : 1f;
-        // file x → Godot x, file y → Godot -z, file z → Godot y
-        root.Transform = new Transform3D(new Basis(new Vector3(1, 0, 0), new Vector3(0, 0, -1), new Vector3(0, 1, 0)).Scaled(new Vector3(s, s, s)), Vector3.Zero);
+        root.Transform = Import(model, modelScale);
 
         Skeleton3D? skel = null;
         if (skeleton is not null)
@@ -34,7 +46,7 @@ public static class KexScene
             root.AddChild(skel);
         }
 
-        var textures = new Dictionary<string, Texture2D?>(StringComparer.OrdinalIgnoreCase);
+        var textures = SharedTextures;
         foreach (var m in model.Meshes)
         {
             var mesh = BuildMesh(m, install, textures, log);
@@ -63,7 +75,26 @@ public static class KexScene
         return root;
     }
 
-    static ArrayMesh? BuildMesh(KexMesh m, GameInstall install, Dictionary<string, Texture2D?> textures, List<string> log)
+    /// All meshes of a file as one static mesh in file space (map objects: no skeleton).
+    public static ArrayMesh? BuildStatic(KexFile file, GameInstall install, List<string> log)
+    {
+        var textures = SharedTextures;
+        ArrayMesh? all = null;
+        foreach (var m in file.Meshes)
+        {
+            var one = BuildMesh(m, install, textures, log, skinned: false);
+            if (one is null) continue;
+            all ??= new ArrayMesh();
+            for (int i = 0; i < one.GetSurfaceCount(); i++)
+            {
+                all.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, one.SurfaceGetArrays(i));
+                all.SurfaceSetMaterial(all.GetSurfaceCount() - 1, one.SurfaceGetMaterial(i));
+            }
+        }
+        return all;
+    }
+
+    static ArrayMesh? BuildMesh(KexMesh m, GameInstall install, Dictionary<string, Texture2D?> textures, List<string> log, bool skinned = true)
     {
         var posStream = m.Stream(KexStreamType.Position);
         if (posStream is null || m.Materials.Count == 0) return null;
@@ -71,7 +102,7 @@ public static class KexScene
         var nrm = m.Stream(KexStreamType.Normal)?.AsVector3().Select(n => V(NVec3.Normalize(n))).ToArray();
         var uv = m.Stream(KexStreamType.TexCoord0)?.AsVector2().Select(t => new Vector2(t.X, t.Y)).ToArray();
         int[]? bones = null; float[]? weights = null;
-        if (m.Stream(KexStreamType.BoneIndices) is { } bs && m.Stream(KexStreamType.BoneWeights) is { } ws)
+        if (skinned && m.Stream(KexStreamType.BoneIndices) is { } bs && m.Stream(KexStreamType.BoneWeights) is { } ws)
         {
             bones = bs.AsBytes().Select(b => (int)b).ToArray();
             var w = ws.AsVector4();
@@ -133,20 +164,7 @@ public static class KexScene
     {
         var path = install.Texture(file);
         if (path is null) { log.Add($"texture {file} not found"); return null; }
-        try
-        {
-            var bytes = SadkContainer.ReadFile(path);
-            var img = new Image();
-            var err = path.EndsWith(".dds", StringComparison.OrdinalIgnoreCase) ? img.LoadDdsFromBuffer(bytes) : img.LoadTgaFromBuffer(bytes);
-            if (err != Error.Ok) { log.Add($"texture {file}: {err}"); return null; }
-            var probe = (Image)img.Duplicate();
-            if (probe.IsCompressed()) probe.Decompress();
-            bool alpha = probe.DetectAlpha() != Image.AlphaMode.None;
-            var tex = ImageTexture.CreateFromImage(img);
-            if (alpha) tex.SetMeta("alpha", true);
-            return tex;
-        }
-        catch (Exception e) { log.Add($"texture {file}: {e.Message}"); return null; }
+        return TextureLoader.Load(path, log);
     }
 
     /// The file's animations as Godot animations on the skeleton's bones, keyed at i * length / keyCount and

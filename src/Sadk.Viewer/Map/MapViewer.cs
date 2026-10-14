@@ -1,0 +1,320 @@
+using System.Diagnostics;
+using System.Text;
+using Godot;
+using Sadk.Formats.Map;
+using Sadk.Formats.Properties;
+using Sadk.Formats.Settings;
+
+namespace Sadk.Viewer.Map;
+
+/// Map viewer: terrain with its pattern blending, animated water, landscape objects and animals of a .s2m map,
+/// plus overlay layers for what the map stores (grid bits, resources, spawns, ship routes, ...).
+///
+/// Arguments (after `--`): `--map=<path below data>`, and for unattended checks `--layers=<key,key>`,
+/// `--cam=<x>,<z>,<distance>,<yaw°>,<pitch°>`, `--shot=<png>` (save one frame, then quit).
+public partial class MapViewer : Node3D
+{
+    static GameSettings? settings;
+    static PropertyScripts? props;
+
+    ItemList files = null!;
+    VBoxContainer layerBox = null!;
+    RichTextLabel legend = null!, info = null!, report = null!;
+    CheckBox showObjects = null!, showAnimals = null!, showWater = null!, showFog = null!, onTop = null!, skyMirror = null!;
+    readonly Dictionary<string, CheckBox> layerChecks = new();
+
+    Node3D? world;
+    Node3D? objects, animals;
+    MeshInstance3D? water;
+    List<OverlayLayer> layers = new();
+    MapGeometry? geo;
+    string loadReport = "";
+    Godot.Environment env = null!;
+    DirectionalLight3D sun = null!;
+    Camera3D camera = null!;
+    Vector3 target;
+    float yaw, pitch = Mathf.DegToRad(50), distance = 120;
+    Cell? hovered;
+    CellIndex? index;
+
+    public override void _Ready()
+    {
+        BuildWorld();
+        BuildUi();
+        var install = App.Install;
+        if (install is null) { info.Text = "No game installation found. Start with -- --install=<game folder>."; return; }
+        try
+        {
+            settings ??= GameSettings.Load(install.Data);
+            props ??= PropertyScripts.Load(Path.Combine(install.Data, "game", "scripts", "properties"));
+        }
+        catch (Exception e) { info.Text = $"Reading the game settings failed: {e.Message}"; return; }
+        foreach (var f in Directory.EnumerateFiles(install.Data, "*.s2m", SearchOption.AllDirectories)
+                                   .Select(p => Path.GetRelativePath(install.Data, p).Replace('\\', '/')).Order(StringComparer.OrdinalIgnoreCase))
+            files.AddItem(f);
+        info.Text = "Pick a map.";
+        if (App.Args.TryGetValue("map", out var map)) LoadMap(map);
+    }
+
+    // ── World and UI ────────────────────────────────────────────────────────────────────────────────────────
+    void BuildWorld()
+    {
+        env = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Color,
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            TonemapMode = Godot.Environment.ToneMapper.Linear,
+            FogMode = Godot.Environment.FogModeEnum.Depth,
+        };
+        AddChild(new WorldEnvironment { Environment = env });
+        sun = new DirectionalLight3D { ShadowEnabled = true, DirectionalShadowMaxDistance = 250, ShadowOpacity = 0.6f };
+        AddChild(sun);
+        camera = new Camera3D { Near = 0.1f, Far = 3000f, Fov = 45 };
+        AddChild(camera);
+    }
+
+    void BuildUi()
+    {
+        var layer = new CanvasLayer();
+        AddChild(layer);
+        var panel = new PanelContainer { CustomMinimumSize = new Vector2(400, 0) };
+        panel.SetAnchorsPreset(Control.LayoutPreset.LeftWide);
+        layer.AddChild(panel);
+        var box = new VBoxContainer();
+        panel.AddChild(box);
+        box.AddChild(App.ModeSwitch(1));
+        files = new ItemList { CustomMinimumSize = new Vector2(0, 170) };
+        files.ItemSelected += i => LoadMap(files.GetItemText((int)i));
+        box.AddChild(files);
+
+        var shows = new HFlowContainer();
+        box.AddChild(shows);
+        CheckBox Toggle(string text, bool on, Action<bool> act)
+        {
+            var c = new CheckBox { Text = text, ButtonPressed = on };
+            c.Toggled += v => act(v);
+            shows.AddChild(c);
+            return c;
+        }
+        showObjects = Toggle("Objects", true, v => { if (objects is not null) objects.Visible = v; });
+        showAnimals = Toggle("Animals", true, v => { if (animals is not null) animals.Visible = v; });
+        showWater = Toggle("Water", true, v => { if (water is not null) water.Visible = v; });
+        showFog = Toggle("Fog", false, v => env.FogEnabled = v);
+        skyMirror = Toggle("Sky in water", false, v => (water?.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("use_mirror", v));
+        onTop = Toggle("Overlays on top", false, Overlays.SetOnTop);
+
+        var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        box.AddChild(scroll);
+        var inner = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        scroll.AddChild(inner);
+        layerBox = new VBoxContainer();
+        inner.AddChild(layerBox);
+
+        // Right: legend of the shown layers and what the map stores at the cell under the mouse
+        var right = new PanelContainer { CustomMinimumSize = new Vector2(420, 0) };
+        right.SetAnchorsPreset(Control.LayoutPreset.RightWide);
+        right.OffsetLeft = -420;
+        layer.AddChild(right);
+        var rbox = new VBoxContainer();
+        right.AddChild(rbox);
+        rbox.AddChild(new Label { Text = "Cell under the mouse", Modulate = new Color(1, 0.85f, 0.5f) });
+        info = new RichTextLabel { BbcodeEnabled = true, CustomMinimumSize = new Vector2(0, 300), ScrollFollowing = false };
+        rbox.AddChild(info);
+        rbox.AddChild(new Label { Text = "Legend", Modulate = new Color(1, 0.85f, 0.5f) });
+        legend = new RichTextLabel { BbcodeEnabled = true, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        rbox.AddChild(legend);
+        report = new RichTextLabel { BbcodeEnabled = true, FitContent = true };
+        box.AddChild(report);
+        box.AddChild(new Label { Text = "Left drag: move · right drag: turn · wheel: zoom · WASD, Q/E", Modulate = new Color(1, 1, 1, 0.6f) });
+    }
+
+    // ── Loading ─────────────────────────────────────────────────────────────────────────────────────────────
+    void LoadMap(string rel)
+    {
+        var install = App.Install!;
+        world?.QueueFree(); world = null; objects = animals = null; water = null;
+        foreach (var c in layerBox.GetChildren()) c.QueueFree();
+        layerChecks.Clear(); legend.Text = ""; hovered = null;
+        Overlays.Materials.Clear();
+        var sw = Stopwatch.StartNew();
+        var sbReport = new StringBuilder();
+        S2mMap map;
+        try { map = S2mReader.Load(install.Full(rel), id => (props!.Get("dd", id)?.Int("setLifeTime") ?? -1) >= 0); }
+        catch (Exception e) { report.Text = $"{rel}: {e.Message}"; ShotIfAsked(); return; }
+        long tParse = sw.ElapsedMilliseconds;
+
+        geo = new MapGeometry(map, settings!.MapScaling);
+        world = new Node3D { Name = "World" };
+        AddChild(world);
+        var mapEnv = EnvData.LoadBin(Path.Combine(Path.GetDirectoryName(install.Full(rel))!, map.Info.Name + ".bin")) ?? settings.DefaultEnvironment;
+        ApplyEnvironment(mapEnv);
+        var preset = settings.WaterPresets.Count == 0 ? new WaterPreset()
+            : settings.WaterPresets[map.Info.WaterPreset >= 0 && map.Info.WaterPreset < settings.WaterPresets.Count ? map.Info.WaterPreset : 0];
+
+        var terrain = new TerrainBuilder(geo, settings, props!, install);
+        world.AddChild(terrain.Build(preset));
+        long tTerrain = sw.ElapsedMilliseconds;
+        var scene = new MapScene(geo, settings, props!, install);
+        water = scene.BuildWater(preset, mapEnv, terrain.Texture);
+        water.Visible = showWater.ButtonPressed;
+        (water.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("use_mirror", skyMirror.ButtonPressed);
+        world.AddChild(water);
+        objects = scene.BuildObjects();
+        objects.Visible = showObjects.ButtonPressed;
+        world.AddChild(objects);
+        long tObjects = sw.ElapsedMilliseconds;
+        animals = scene.BuildAnimals();
+        animals.Visible = showAnimals.ButtonPressed;
+        world.AddChild(animals);
+        long tAnimals = sw.ElapsedMilliseconds;
+
+        layers = new Overlays(geo, props!).Build();
+        string? group = null;
+        var wanted = App.Args.GetValueOrDefault("layers", "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+        foreach (var l in layers)
+        {
+            world.AddChild(l.Node);
+            if (l.Group != group) { group = l.Group; layerBox.AddChild(new Label { Text = group, Modulate = new Color(1, 0.85f, 0.5f) }); }
+            var c = new CheckBox { Text = l.Title, ButtonPressed = wanted.Contains(l.Key) };
+            var layerRef = l;
+            c.Toggled += v => { layerRef.Node.Visible = v; UpdateLegend(); };
+            layerBox.AddChild(c);
+            layerChecks[l.Key] = c;
+            l.Node.Visible = c.ButtonPressed;
+        }
+        UpdateLegend();
+        index = new CellIndex(map, props!);
+
+        sbReport.Append($"[b]{map.Info.Name}[/b] ({rel}) {map.Width} x {map.Height} cells, {map.Info.StartPositions.Count} start positions, water preset {preset.Name}\n");
+        sbReport.Append($"{map.Deposits.Count} deposits, {map.Animals.Count} animals, {map.Doodads.Sum(l => l.Count)} doodads, {map.Harbors.Count} harbors, "
+            + $"{map.Routes.Count} routes, {map.Spawns.Count} spawns; {scene.InstanceCount} objects drawn\n");
+        if (scene.Missing.Count > 0)
+            sbReport.Append("No landscape element for: " + string.Join(", ", scene.Missing.OrderByDescending(k => k.Value).Select(k => $"{k.Key} ×{k.Value}")) + "\n");
+        foreach (var l in terrain.Log.Concat(scene.Log).Distinct().Take(12)) sbReport.Append(l + "\n");
+        sbReport.Append($"read {tParse} ms, terrain {tTerrain - tParse} ms, objects {tObjects - tTerrain} ms, animals {tAnimals - tObjects} ms, overlays {sw.ElapsedMilliseconds - tAnimals} ms");
+        loadReport = sbReport.ToString();
+        report.Text = loadReport;
+        info.Text = "";
+
+        // Camera: the whole map from the south, or as given
+        target = Vector3.Zero; yaw = 0; pitch = Mathf.DegToRad(55);
+        distance = map.Width * 4 * geo.StepX * 1.1f;
+        if (App.Args.TryGetValue("cam", out var cam))
+        {
+            var v = cam.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            target = new Vector3(v[0], 0, v[1]); distance = v[2]; yaw = Mathf.DegToRad(v[3]); pitch = Mathf.DegToRad(v[4]);
+        }
+        target.Y = Math.Max(geo.HeightAt(target.X, target.Z), geo.WaterY);
+        UpdateCamera();
+        ShotIfAsked();
+    }
+
+    void ApplyEnvironment(EnvData e)
+    {
+        Color C(float[] c) => new(c[0], c[1], c[2]);
+        env.BackgroundColor = C(e.Background);
+        env.AmbientLightColor = C(e.Ambient);
+        env.AmbientLightEnergy = 1;
+        env.FogLightColor = C(e.Background);
+        env.FogDepthBegin = e.Fog[0];
+        env.FogDepthEnd = e.Fog[1];
+        env.FogEnabled = showFog.ButtonPressed;
+        sun.LightColor = C(e.LightColor);
+        var d = MapScene.LightDirectionD3D(e);
+        var dir = new Vector3(d.X, d.Y, -d.Z);
+        sun.LookAtFromPosition(Vector3.Zero, dir, MathF.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+    }
+
+    void UpdateLegend()
+    {
+        var sb = new StringBuilder();
+        foreach (var l in layers.Where(l => l.Node.Visible))
+        {
+            sb.Append($"[b]{l.Title}[/b]\n");
+            foreach (var (c, t) in l.Legend) sb.Append($"[color=#{c.ToHtml(false)}]■[/color] {t}\n");
+        }
+        legend.Text = sb.ToString();
+    }
+
+    // ── Camera and picking ──────────────────────────────────────────────────────────────────────────────────
+    void UpdateCamera()
+    {
+        var offset = new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch)) * distance;
+        camera.LookAtFromPosition(target + offset, target, Vector3.Up);
+    }
+
+    public override void _Process(double delta)
+    {
+        var move = Vector3.Zero;
+        if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move.Z -= 1;
+        if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move.Z += 1;
+        if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move.X -= 1;
+        if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move.X += 1;
+        float turn = (Input.IsKeyPressed(Key.Q) ? 1 : 0) - (Input.IsKeyPressed(Key.E) ? 1 : 0);
+        if (move == Vector3.Zero && turn == 0) return;
+        if (GetViewport().GuiGetFocusOwner() is LineEdit) return;
+        yaw += turn * (float)delta * 1.5f;
+        Pan(move.Rotated(Vector3.Up, yaw) * (float)delta * distance * 0.8f);
+    }
+
+    void Pan(Vector3 by)
+    {
+        target += new Vector3(by.X, 0, by.Z);
+        if (geo is not null) target.Y = Math.Max(geo.HeightAt(target.X, target.Z), geo.WaterY);
+        UpdateCamera();
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (e is InputEventMouseMotion mm)
+        {
+            if ((mm.ButtonMask & MouseButtonMask.Left) != 0)
+                Pan(new Vector3(-mm.Relative.X, 0, -mm.Relative.Y).Rotated(Vector3.Up, yaw) * distance * 0.0015f);
+            else if ((mm.ButtonMask & MouseButtonMask.Right) != 0)
+            {
+                yaw -= mm.Relative.X * 0.006f;
+                pitch = Math.Clamp(pitch + mm.Relative.Y * 0.006f, Mathf.DegToRad(5), Mathf.DegToRad(89));
+                UpdateCamera();
+            }
+            else Hover(mm.Position);
+        }
+        else if (e is InputEventMouseButton mb && mb.Pressed)
+        {
+            if (mb.ButtonIndex == MouseButton.WheelUp) { distance = MathF.Max(distance * 0.88f, 5); UpdateCamera(); }
+            if (mb.ButtonIndex == MouseButton.WheelDown) { distance = MathF.Min(distance * 1.12f, 3000); UpdateCamera(); }
+        }
+    }
+
+    void Hover(Vector2 screen)
+    {
+        if (geo is null || index is null) return;
+        var o = camera.ProjectRayOrigin(screen); var d = camera.ProjectRayNormal(screen);
+        float Surface(Vector3 p) => MathF.Max(geo.HeightAt(p.X, p.Z), geo.WaterY);
+        float t = 0, step = 0.5f, limit = camera.Far;
+        while (t < limit && o.Y + d.Y * t > Surface(o + d * t)) t += step * MathF.Max(1, t / 100);
+        if (t >= limit) return;
+        var hit = o + d * t;
+        var cell = geo.CellAt(hit.X, hit.Z);
+        if (cell == hovered) return;
+        hovered = cell;
+        info.Text = cell is { } c ? index.Describe(c, geo) : "";
+    }
+
+    // ── Unattended screenshots ──────────────────────────────────────────────────────────────────────────────
+    void ShotIfAsked() { if (App.Args.ContainsKey("shot")) TakeShot(); }
+
+    async void TakeShot()
+    {
+        if (App.Args.TryGetValue("hover", out var hv))
+        {
+            var p = hv.Split(',').Select(float.Parse).ToArray();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Hover(new Vector2(p[0], p[1]));
+        }
+        for (int i = 0; i < 8; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        GetViewport().GetTexture().GetImage().SavePng(App.Args["shot"]);
+        GD.Print(report.GetParsedText() + "\n" + info.GetParsedText());
+        GetTree().Quit();
+    }
+}
