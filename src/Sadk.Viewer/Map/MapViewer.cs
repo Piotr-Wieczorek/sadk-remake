@@ -360,6 +360,9 @@ public partial class MapViewer : Node3D
     // ── Camera and picking ──────────────────────────────────────────────────────────────────────────────────
     void UpdateCamera()
     {
+        // The shadow map covers what the camera sees, as the original fits it to the view (rendering.md §3.13),
+        // instead of a fixed 250 units: close views get sharp shadows.
+        sun.DirectionalShadowMaxDistance = Math.Clamp(distance * 3f, 60f, 600f);
         var offset = new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch)) * distance;
         var eye = target + offset;
         if (geo is not null) eye.Y = MathF.Max(eye.Y, MathF.Max(geo.HeightAt(eye.X, eye.Z), geo.WaterY) + 1.5f);   // stay above ground

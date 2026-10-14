@@ -23,6 +23,11 @@ window/size/viewport_height=900
 
 project/assembly_name="Sadk.Viewer"
 
+[rendering]
+
+lights_and_shadows/directional_shadow/size=8192
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
+
 [shader_globals]
 
 sadk_light_color={
