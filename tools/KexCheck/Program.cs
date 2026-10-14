@@ -1,0 +1,45 @@
+// Parses every .KEX under a folder with Sadk.Formats and reports any that fail or do not end exactly.
+// Usage: dotnet run --project tools/KexCheck -- <game data folder>
+using Sadk.Formats.Kex;
+
+if (args.Length < 1) { Console.Error.WriteLine("usage: KexCheck <data folder> [<decrypted reference folder>]"); return 2; }
+int ok = 0, bad = 0, meshes = 0, skeletons = 0, animations = 0;
+foreach (var path in Directory.EnumerateFiles(args[0], "*", SearchOption.AllDirectories)
+                              .Where(p => p.EndsWith(".kex", StringComparison.OrdinalIgnoreCase)).Order())
+{
+    try
+    {
+        var f = KexReader.Load(path);
+        ok++; meshes += f.Meshes.Count; skeletons += f.Skeletons.Count; animations += f.Animations.Count;
+        foreach (var m in f.Meshes)
+        {
+            if (m.Stream(KexStreamType.Position) is { } pos && pos.Data.Length != m.VertexCount * 12)
+                throw new InvalidDataException($"mesh {m.Name}: position stream does not match the vertex count");
+            if (m.Indices.Any(i => i >= m.VertexCount))
+                throw new InvalidDataException($"mesh {m.Name}: index out of range");
+        }
+    }
+    catch (Exception e) { bad++; Console.WriteLine($"BAD {Path.GetRelativePath(args[0], path)}: {e.Message}"); }
+}
+Console.WriteLine($"{ok} parsed exactly, {bad} failed; {meshes} meshes, {skeletons} skeletons, {animations} animations");
+
+// Containers: decrypt every encrypted file and compare with the reference decryption when one is given.
+int enc = 0, encBad = 0, same = 0, diff = 0;
+string? reference = args.Length > 1 ? args[1] : null;
+foreach (var path in Directory.EnumerateFiles(args[0], "*", SearchOption.AllDirectories).Order())
+{
+    using (var fs = File.OpenRead(path)) { var head = new byte[8]; if (fs.Read(head) < 8 || !Sadk.Formats.Container.SadkContainer.IsEncrypted(head)) continue; }
+    enc++;
+    try
+    {
+        var plain = Sadk.Formats.Container.SadkContainer.ReadFile(path);
+        if (reference is not null)
+        {
+            var refPath = Path.Combine(reference, Path.GetRelativePath(args[0], path));
+            if (File.Exists(refPath)) { if (File.ReadAllBytes(refPath).AsSpan().SequenceEqual(plain)) same++; else { diff++; Console.WriteLine($"DIFF {refPath}"); } }
+        }
+    }
+    catch (Exception e) { encBad++; Console.WriteLine($"BAD {Path.GetRelativePath(args[0], path)}: {e.Message}"); }
+}
+Console.WriteLine($"{enc} encrypted files, {encBad} failed; against the reference: {same} equal, {diff} different");
+return bad == 0 && encBad == 0 && diff == 0 ? 0 : 1;

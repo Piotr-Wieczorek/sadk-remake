@@ -1,0 +1,191 @@
+using Godot;
+using Sadk.Formats.Container;
+using Sadk.Formats.Kex;
+using NVec3 = System.Numerics.Vector3;
+using NQuat = System.Numerics.Quaternion;
+
+namespace Sadk.Viewer;
+
+/// Turns KEX data into Godot nodes. Everything below the returned root stays in the file's own space
+/// (right-handed, Z up, row-vector matrices read as column-vector transforms); only the root rotates it to
+/// Godot's Y up and applies 1 / unitScale.
+public static class KexScene
+{
+    public static readonly string SkeletonNode = "Skeleton";
+
+    public static Node3D Build(KexFile model, KexSkeleton? skeleton, GameInstall install, List<string> log)
+    {
+        var root = new Node3D { Name = "Model" };
+        float s = model.UnitScale > 0 ? 1f / model.UnitScale : 1f;
+        // file x → Godot x, file y → Godot -z, file z → Godot y
+        root.Transform = new Transform3D(new Basis(new Vector3(1, 0, 0), new Vector3(0, 0, -1), new Vector3(0, 1, 0)).Scaled(new Vector3(s, s, s)), Vector3.Zero);
+
+        Skeleton3D? skel = null;
+        if (skeleton is not null)
+        {
+            skel = new Skeleton3D { Name = SkeletonNode };
+            foreach (var b in skeleton.Bones)
+            {
+                int i = skel.AddBone(b.Name);
+                if (b.Parent >= 0) skel.SetBoneParent(i, b.Parent);
+                skel.SetBoneRest(i, Local(b.Key.Position, b.Key.Rotation));
+            }
+            skel.ResetBonePoses();
+            root.AddChild(skel);
+        }
+
+        var textures = new Dictionary<string, Texture2D?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in model.Meshes)
+        {
+            var mesh = BuildMesh(m, install, textures, log);
+            if (mesh is null) continue;
+            var mi = new MeshInstance3D { Name = Safe(m.Name), Mesh = mesh };
+            bool skinned = m.BoneNames.Count > 0 && m.Stream(KexStreamType.BoneIndices) is not null;
+            if (skinned && skel is not null && skeleton is not null)
+            {
+                var skin = new Skin();
+                foreach (var name in m.BoneNames)
+                {
+                    int bi = skeleton.FindBone(name);
+                    if (bi < 0) { log.Add($"mesh {m.Name}: bone {name} is not in the skeleton"); bi = 0; }
+                    skin.AddBind(bi, InverseBind(skeleton.Bones[bi].InverseBind));
+                }
+                mi.Skin = skin;
+                skel.AddChild(mi);
+                mi.Skeleton = "..";
+            }
+            else
+            {
+                if (skinned) log.Add($"mesh {m.Name}: skinned, but no skeleton found; shown unskinned");
+                root.AddChild(mi);
+            }
+        }
+        return root;
+    }
+
+    static ArrayMesh? BuildMesh(KexMesh m, GameInstall install, Dictionary<string, Texture2D?> textures, List<string> log)
+    {
+        var posStream = m.Stream(KexStreamType.Position);
+        if (posStream is null || m.Materials.Count == 0) return null;
+        var pos = posStream.AsVector3().Select(V).ToArray();
+        var nrm = m.Stream(KexStreamType.Normal)?.AsVector3().Select(n => V(NVec3.Normalize(n))).ToArray();
+        var uv = m.Stream(KexStreamType.TexCoord0)?.AsVector2().Select(t => new Vector2(t.X, t.Y)).ToArray();
+        int[]? bones = null; float[]? weights = null;
+        if (m.Stream(KexStreamType.BoneIndices) is { } bs && m.Stream(KexStreamType.BoneWeights) is { } ws)
+        {
+            bones = bs.AsBytes().Select(b => (int)b).ToArray();
+            var w = ws.AsVector4();
+            weights = new float[w.Length * 4];
+            for (int i = 0; i < w.Length; i++)
+            {
+                float sum = w[i].X + w[i].Y + w[i].Z + w[i].W;   // CMesh::FillVertices divides by the sum
+                if (sum <= 0) sum = 1;
+                weights[i * 4] = w[i].X / sum; weights[i * 4 + 1] = w[i].Y / sum;
+                weights[i * 4 + 2] = w[i].Z / sum; weights[i * 4 + 3] = w[i].W / sum;
+            }
+        }
+
+        var mesh = new ArrayMesh();
+        foreach (var mat in m.Materials)
+        {
+            if (mat.TriangleCount == 0) continue;
+            int start = (int)mat.StartIndex, count = (int)mat.TriangleCount * 3;
+            if (start + count > m.Indices.Length) { log.Add($"mesh {m.Name}: material {mat.Name} out of range"); continue; }
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = pos;
+            if (nrm is not null) arrays[(int)Mesh.ArrayType.Normal] = nrm;
+            if (uv is not null) arrays[(int)Mesh.ArrayType.TexUV] = uv;
+            if (bones is not null && weights is not null)
+            {
+                arrays[(int)Mesh.ArrayType.Bones] = bones;
+                arrays[(int)Mesh.ArrayType.Weights] = weights;
+            }
+            arrays[(int)Mesh.ArrayType.Index] = m.Indices.Skip(start).Take(count).Select(i => (int)i).ToArray();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, Material(mat, install, textures, log));
+        }
+        return mesh.GetSurfaceCount() > 0 ? mesh : null;
+    }
+
+    static StandardMaterial3D Material(KexMaterial mat, GameInstall install, Dictionary<string, Texture2D?> textures, List<string> log)
+    {
+        // Winding is not settled yet (animation-models.md §3.1 step 6, §3.2 step 3): draw both sides.
+        var sm = new StandardMaterial3D { CullMode = BaseMaterial3D.CullModeEnum.Disabled, AlbedoColor = Colors.White };
+        var file = mat.TextureFile("DiffuseColor");
+        if (file is null) { sm.AlbedoColor = new Color(0.7f, 0.7f, 0.7f); return sm; }
+        if (!textures.TryGetValue(file, out var tex))
+        {
+            tex = LoadTexture(file, install, log);
+            textures[file] = tex;
+        }
+        if (tex is null) { sm.AlbedoColor = new Color(1f, 0.3f, 1f); return sm; }
+        sm.AlbedoTexture = tex;
+        if (tex.HasMeta("alpha"))
+        {
+            sm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
+            sm.AlphaScissorThreshold = 0.5f;
+        }
+        return sm;
+    }
+
+    static Texture2D? LoadTexture(string file, GameInstall install, List<string> log)
+    {
+        var path = install.Texture(file);
+        if (path is null) { log.Add($"texture {file} not found"); return null; }
+        try
+        {
+            var bytes = SadkContainer.ReadFile(path);
+            var img = new Image();
+            var err = path.EndsWith(".dds", StringComparison.OrdinalIgnoreCase) ? img.LoadDdsFromBuffer(bytes) : img.LoadTgaFromBuffer(bytes);
+            if (err != Error.Ok) { log.Add($"texture {file}: {err}"); return null; }
+            var probe = (Image)img.Duplicate();
+            if (probe.IsCompressed()) probe.Decompress();
+            bool alpha = probe.DetectAlpha() != Image.AlphaMode.None;
+            var tex = ImageTexture.CreateFromImage(img);
+            if (alpha) tex.SetMeta("alpha", true);
+            return tex;
+        }
+        catch (Exception e) { log.Add($"texture {file}: {e.Message}"); return null; }
+    }
+
+    /// The file's animations as Godot animations on the skeleton's bones, keyed at i * length / keyCount and
+    /// looped back to key 0 (KAnimation::ComputeKeyInterp, animation-models.md §3.4).
+    public static Animation BuildAnimation(KexAnimation a, KexSkeleton skeleton, string skeletonPath)
+    {
+        var anim = new Animation { Length = a.Length > 0 ? a.Length : 1f, LoopMode = Animation.LoopModeEnum.Linear };
+        float step = a.KeyCount > 0 ? anim.Length / a.KeyCount : 0;
+        foreach (var t in a.Tracks)
+        {
+            if (skeleton.FindBone(t.Bone) < 0) continue;     // KAnimationControl ignores tracks without a bone
+            if (t.Positions is null && t.Rotations is null) continue;   // no channel left after the bake: no contribution
+            var path = new NodePath($"{skeletonPath}:{t.Bone}");
+            // A sampled pose without a position (or rotation) channel has that flag clear, and
+            // KBoneKey_ToMat4 then uses no translation (identity rotation) instead of the bind pose (§3.4, §3.5).
+            int pt = anim.AddTrack(Animation.TrackType.Position3D);
+            anim.TrackSetPath(pt, path);
+            int rt = anim.AddTrack(Animation.TrackType.Rotation3D);
+            anim.TrackSetPath(rt, path);
+            for (int i = 0; i < a.KeyCount; i++)
+            {
+                anim.PositionTrackInsertKey(pt, i * step, t.Positions is null ? Vector3.Zero : V(t.Positions[i]));
+                anim.RotationTrackInsertKey(rt, i * step, t.Rotations is null ? Quaternion.Identity : Q(t.Rotations[i]));
+            }
+        }
+        return anim;
+    }
+
+    static Transform3D Local(NVec3 p, NQuat q) => new(new Basis(Q(q)), V(p));
+
+    // The file's row-vector 4x4 read as a column-vector transform: its rows 0-2 become the basis columns,
+    // elements 12-14 the origin (animation-models.md §2.1, §3.6: skin = inverseBind * world).
+    static Transform3D InverseBind(float[] m) =>
+        new(new Basis(new Vector3(m[0], m[1], m[2]), new Vector3(m[4], m[5], m[6]), new Vector3(m[8], m[9], m[10])),
+            new Vector3(m[12], m[13], m[14]));
+
+    static Vector3 V(NVec3 v) => new(v.X, v.Y, v.Z);
+    // The row-vector matrix of a quaternion is the usual rotation matrix transposed (§2.1), so as a
+    // column-vector rotation it is the quaternion itself.
+    static Quaternion Q(NQuat q) { var g = new Quaternion(q.X, q.Y, q.Z, q.W); return g.LengthSquared() > 0 ? g.Normalized() : Quaternion.Identity; }
+    static string Safe(string n) => string.IsNullOrEmpty(n) ? "Mesh" : n.Replace(':', '_').Replace('/', '_').Replace('.', '_');
+}

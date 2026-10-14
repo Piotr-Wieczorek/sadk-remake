@@ -1,0 +1,13 @@
+<Project Sdk="Redot.NET.Sdk/26.2.0">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>Sadk.Viewer</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sadk.Formats/Sadk.Formats.csproj" />
+  </ItemGroup>
+</Project>
