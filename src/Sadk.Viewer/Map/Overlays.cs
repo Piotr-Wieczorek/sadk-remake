@@ -263,19 +263,12 @@ public sealed class Overlays
         return new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
 
-    static string OverlayCode(bool onTop) => $$"""
-shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled{{(onTop ? ", depth_test_disabled" : "")}};
-void fragment() { ALBEDO = COLOR.rgb; ALPHA = COLOR.a * 0.75; }
-""";
-    public static readonly Shader OverlayShader = new() { Code = OverlayCode(false) };
-    public static readonly Shader OverlayShaderOnTop = new() { Code = OverlayCode(true) };
 
     /// Draw every overlay through the terrain (or hidden by it again).
-    public static void SetOnTop(bool onTop) { foreach (var mat in Materials) mat.Shader = onTop ? OverlayShaderOnTop : OverlayShader; }
+    public static void SetOnTop(bool onTop) { foreach (var mat in Materials) mat.Shader = onTop ? ShaderFiles.OverlayOnTop : ShaderFiles.Overlay; }
     static ShaderMaterial OverlayMaterial()
     {
-        var mat = new ShaderMaterial { Shader = OverlayShader, RenderPriority = 100 };
+        var mat = new ShaderMaterial { Shader = ShaderFiles.Overlay, RenderPriority = 100 };
         Materials.Add(mat);
         return mat;
     }

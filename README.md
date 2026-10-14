@@ -74,7 +74,13 @@ through a palette, so settlers look green and blue here.
 
 Map viewer: no fog of war, no ground cover (this build of the original draws none either), no map border skirt;
 object placement uses its own random numbers for rotation and scale; the reflection is half the window's size; no
-specular light (terrain type 3, stone shader), no tree vertex colours, objects lit per pixel instead of per vertex.
+specular light (terrain type 3, stone shader), objects lit per pixel instead of per vertex.
+
+Animated as the original's vertex shaders: trees in the wind (with their vertex colours), waving flags, water plants,
+water lilies, ducks swimming in circles, rocking ice floes and bobbing route buoys.
+
+Shaders are files in `src/Sadk.Viewer/shaders/`; `ShaderFiles.cs` loads them and picks the object shader's variant by
+preprocessor defines.
 
 Unattended checks (used during development, with a virtual display on Linux):
 

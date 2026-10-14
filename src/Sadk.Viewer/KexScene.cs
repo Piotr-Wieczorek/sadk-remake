@@ -75,8 +75,9 @@ public static class KexScene
         return root;
     }
 
-    /// All meshes of a file as one static mesh in file space (map objects: no skeleton).
-    public static ArrayMesh? BuildStatic(KexFile file, GameInstall install, List<string> log)
+    /// All meshes of a file as one static mesh (map objects: no skeleton), its vertices taken through `bake`
+    /// (the import transform, so the shaders see the original's model space).
+    public static ArrayMesh? BuildStatic(KexFile file, GameInstall install, List<string> log, Transform3D bake)
     {
         var textures = SharedTextures;
         ArrayMesh? all = null;
@@ -87,7 +88,17 @@ public static class KexScene
             all ??= new ArrayMesh();
             for (int i = 0; i < one.GetSurfaceCount(); i++)
             {
-                all.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, one.SurfaceGetArrays(i));
+                var arrays = one.SurfaceGetArrays(i);
+                var v = (Vector3[])arrays[(int)Mesh.ArrayType.Vertex];
+                for (int k = 0; k < v.Length; k++) v[k] = bake * v[k];
+                arrays[(int)Mesh.ArrayType.Vertex] = v;
+                if (arrays[(int)Mesh.ArrayType.Normal].VariantType != Variant.Type.Nil)
+                {
+                    var n = (Vector3[])arrays[(int)Mesh.ArrayType.Normal];
+                    for (int k = 0; k < n.Length; k++) n[k] = (bake.Basis * n[k]).Normalized();
+                    arrays[(int)Mesh.ArrayType.Normal] = n;
+                }
+                all.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
                 all.SurfaceSetMaterial(all.GetSurfaceCount() - 1, one.SurfaceGetMaterial(i));
             }
         }
@@ -101,6 +112,14 @@ public static class KexScene
         var pos = posStream.AsVector3().Select(V).ToArray();
         var nrm = m.Stream(KexStreamType.Normal)?.AsVector3().Select(n => V(NVec3.Normalize(n))).ToArray();
         var uv = m.Stream(KexStreamType.TexCoord0)?.AsVector2().Select(t => new Vector2(t.X, t.Y)).ToArray();
+        // stream 3: one D3DCOLOR per vertex, bytes b, g, r, a
+        Color[]? col = null;
+        if (m.Stream(KexStreamType.Color) is { } cs && cs.Data.Length == 4 * m.VertexCount)
+        {
+            col = new Color[m.VertexCount];
+            for (int k = 0; k < col.Length; k++)
+                col[k] = new Color(cs.Data[4 * k + 2] / 255f, cs.Data[4 * k + 1] / 255f, cs.Data[4 * k] / 255f, cs.Data[4 * k + 3] / 255f);
+        }
         int[]? bones = null; float[]? weights = null;
         if (skinned && m.Stream(KexStreamType.BoneIndices) is { } bs && m.Stream(KexStreamType.BoneWeights) is { } ws)
         {
@@ -127,6 +146,7 @@ public static class KexScene
             arrays[(int)Mesh.ArrayType.Vertex] = pos;
             if (nrm is not null) arrays[(int)Mesh.ArrayType.Normal] = nrm;
             if (uv is not null) arrays[(int)Mesh.ArrayType.TexUV] = uv;
+            if (col is not null) arrays[(int)Mesh.ArrayType.Color] = col;
             if (bones is not null && weights is not null)
             {
                 arrays[(int)Mesh.ArrayType.Bones] = bones;
@@ -161,7 +181,7 @@ public static class KexScene
             textures[file] = tex;
         }
         bool alpha = tex?.HasMeta("alpha") == true;
-        var sm = new ShaderMaterial { Shader = OriginalLight.ObjectShader(0, alpha) };
+        var sm = new ShaderMaterial { Shader = ShaderFiles.Object(0, alpha) };
         sm.SetMeta("alpha", alpha);
         if (tex is not null) { sm.SetShaderParameter("albedo_tex", tex); sm.SetShaderParameter("has_tex", true); }
         else sm.SetShaderParameter("tint", file is null ? new Vector3(0.7f, 0.7f, 0.7f) : new Vector3(1f, 0.3f, 1f));

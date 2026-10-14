@@ -12,7 +12,8 @@ namespace Sadk.Viewer.Map;
 ///
 /// Arguments (after `--`): `--map=<path below data>`, and for unattended checks `--layers=<key,key>`,
 /// `--cam=<x>,<z>,<distance>,<yaw°>,<pitch°>`, `--focus=<landscape element>` (centre on its first object),
-/// `--hover=<px>,<py>`, `--noreflection`, `--reflectobjects`, `--shot=<png>` (save one frame, then quit).
+/// `--hover=<px>,<py>`, `--noreflection`, `--reflectobjects`, `--wait=<frames>`, `--shot=<png>` (save one frame,
+/// then quit).
 public partial class MapViewer : Node3D
 {
     static GameSettings? settings;
@@ -68,7 +69,7 @@ public partial class MapViewer : Node3D
     // ── World and UI ────────────────────────────────────────────────────────────────────────────────────────
     void BuildWorld()
     {
-        skyMat = new ShaderMaterial { Shader = TerrainShaders.Sky };
+        skyMat = new ShaderMaterial { Shader = ShaderFiles.Sky };
         skyMat.SetShaderParameter("original_sky", App.Args.ContainsKey("originalsky"));
         env = new Godot.Environment
         {
@@ -416,7 +417,8 @@ public partial class MapViewer : Node3D
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             Hover(new Vector2(p[0], p[1]));
         }
-        for (int i = 0; i < 8; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        int wait = App.Args.TryGetValue("wait", out var w) && int.TryParse(w, out int n) ? n : 8;
+        for (int i = 0; i < wait; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         GetViewport().GetTexture().GetImage().SavePng(App.Args["shot"]);
         GD.Print(report.GetParsedText() + "\n" + info.GetParsedText());

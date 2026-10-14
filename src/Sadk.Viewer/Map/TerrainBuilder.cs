@@ -295,8 +295,8 @@ public sealed class TerrainBuilder
             mat.SetShaderParameter("spec", new Vector2(def.SpecularIntensity, def.SpecularPower));
             return mat;
         }
-        var solid = Make(TerrainShaders.Solid);
-        var blend = Make(TerrainShaders.Blend);
+        var solid = Make(ShaderFiles.TerrainSolid);
+        var blend = Make(ShaderFiles.TerrainBlend);
         var mask = def.Transition >= 0 && def.Transition < settings.Transitions.Count ? Texture(settings.Transitions[def.Transition]) : null;
         blend.SetShaderParameter("mask_tex", mask);
         blend.RenderPriority = Math.Clamp(r.Order - 64, -128, 127);  // blend layers in record order (§3.3 draw order)
