@@ -139,24 +139,23 @@ public static class KexScene
         return mesh.GetSurfaceCount() > 0 ? mesh : null;
     }
 
-    static StandardMaterial3D Material(KexMaterial mat, GameInstall install, Dictionary<string, Texture2D?> textures, List<string> log)
+    /// The diffuse texture under the original's light (OriginalLight), alpha-tested when it has alpha.
+    /// Winding is not settled yet (animation-models.md §3.1 step 6, §3.2 step 3): both sides are drawn.
+    /// The meta "alpha" tells MapScene which shader a blend-mode copy needs.
+    static ShaderMaterial Material(KexMaterial mat, GameInstall install, Dictionary<string, Texture2D?> textures, List<string> log)
     {
-        // Winding is not settled yet (animation-models.md §3.1 step 6, §3.2 step 3): draw both sides.
-        var sm = new StandardMaterial3D { CullMode = BaseMaterial3D.CullModeEnum.Disabled, AlbedoColor = Colors.White };
         var file = mat.TextureFile("DiffuseColor");
-        if (file is null) { sm.AlbedoColor = new Color(0.7f, 0.7f, 0.7f); return sm; }
-        if (!textures.TryGetValue(file, out var tex))
+        Texture2D? tex = null;
+        if (file is not null && !textures.TryGetValue(file, out tex))
         {
             tex = LoadTexture(file, install, log);
             textures[file] = tex;
         }
-        if (tex is null) { sm.AlbedoColor = new Color(1f, 0.3f, 1f); return sm; }
-        sm.AlbedoTexture = tex;
-        if (tex.HasMeta("alpha"))
-        {
-            sm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
-            sm.AlphaScissorThreshold = 0.5f;
-        }
+        bool alpha = tex?.HasMeta("alpha") == true;
+        var sm = new ShaderMaterial { Shader = OriginalLight.ObjectShader(0, alpha) };
+        sm.SetMeta("alpha", alpha);
+        if (tex is not null) { sm.SetShaderParameter("albedo_tex", tex); sm.SetShaderParameter("has_tex", true); }
+        else sm.SetShaderParameter("tint", file is null ? new Vector3(0.7f, 0.7f, 0.7f) : new Vector3(1f, 0.3f, 1f));
         return sm;
     }
 

@@ -54,11 +54,14 @@ public partial class ModelViewer : Node3D
             {
                 BackgroundMode = Godot.Environment.BGMode.Color,
                 BackgroundColor = new Color(0.22f, 0.24f, 0.27f),
+                // the original's light model (OriginalLight) brings its own ambient
                 AmbientLightSource = Godot.Environment.AmbientSource.Color,
-                AmbientLightColor = new Color(0.55f, 0.55f, 0.6f),
+                AmbientLightColor = new Color(0, 0, 0),
+                ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled,
+                TonemapMode = Godot.Environment.ToneMapper.Linear,
             },
         });
-        var sun = new DirectionalLight3D { LightEnergy = 1.1f };
+        var sun = new DirectionalLight3D { ShadowEnabled = true, ShadowOpacity = 1 };
         AddChild(sun);
         sun.RotationDegrees = new Vector3(-50, 30, 0);
         pivot = new Node3D();

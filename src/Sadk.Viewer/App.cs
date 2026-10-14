@@ -27,6 +27,7 @@ public partial class App : Node
     public override void _Ready()
     {
         instance = this;
+        OriginalLight.Register();
         foreach (var a in OS.GetCmdlineUserArgs())
         {
             var kv = a.TrimStart('-').Split('=', 2);

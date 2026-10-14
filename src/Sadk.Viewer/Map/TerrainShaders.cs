@@ -4,7 +4,7 @@ namespace Sadk.Viewer.Map;
 
 /// Ports of `terrain_shader.fx` (rendering.md §3.4) and `water_shader.fx` (§3.5) to Godot shaders.
 /// The original computes in gamma space; these do the same and convert the result to linear for Godot.
-/// Lighting of the terrain is Godot's (one directional light plus ambient, as in the original's model).
+/// The terrain is lit by the original's model (OriginalLight); the water computes its own light, as the original.
 public static class TerrainShaders
 {
     static string Terrain(bool blend) => (blend ? "#define BLEND\n" : "") + """
@@ -24,6 +24,7 @@ uniform int type;
 uniform vec2 spec;
 uniform float water_y = -0.1;
 varying vec3 wpos;
+""" + OriginalLight.LightFunction + """
 
 vec3 lin(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
 
@@ -153,9 +154,9 @@ uniform sampler2D overlay : filter_linear, repeat_disable;     // "WorldElevatio
 uniform vec3 water_color;
 uniform vec3 wave_color;
 uniform vec2 opacity;
-uniform vec3 light_dir;        // direction the light travels, original's world
-uniform vec3 light_color;
-uniform vec3 ambient;
+global uniform vec3 sadk_light_dir;      // direction the light travels, original's world
+global uniform vec3 sadk_light_color;
+global uniform vec3 sadk_ambient;
 uniform bool use_mirror = false;
 uniform sampler2D mirror_tex : filter_linear, repeat_disable;
 uniform mat4 mirror_vp;        // view-projection of the reflection camera
@@ -179,8 +180,8 @@ void fragment() {
 	vec3 N0 = 2.0 * texture(normal0, t0 * 1.7).rgb - 1.0;
 	vec3 N1 = 2.0 * texture(normal1, t1 * 1.6).rgb - 1.0;
 	vec3 N = normalize(N0.xzy * N1.xzy * 2.0);
-	vec3 L = -light_dir;
-	vec3 D = mix(1.0, 0.4, clamp(dot(L, N), 0.0, 1.0)) * light_color + ambient;
+	vec3 L = -sadk_light_dir;
+	vec3 D = mix(1.0, 0.4, clamp(dot(L, N), 0.0, 1.0)) * sadk_light_color + sadk_ambient;
 	vec3 C = mix(wave_color, water_color, N.y);
 	vec3 M = vec3(1.0);
 	if (use_mirror) {

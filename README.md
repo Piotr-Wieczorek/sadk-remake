@@ -38,8 +38,13 @@ path on `C:`, then `~/sadk_game`. Another folder: environment variable `SADK_INS
 Lists every `.s2m` of the installation. A map is drawn as the original builds it (sadk-resurrected
 `docs/sim/rendering.md` §3.3-§3.5, §3.11): terrain patterns blended per 4 x 4 block with their transition masks,
 animated water from `water_shader.fx` with its fade toward the shore, trees, stones, doodads, harbors, spawn markers
-and route buoys from `map_objects.xml`, animals from `animals.xml` playing their idle animation, light and colours from
-the map's `.bin` (else `local_enviroment.xml`).
+and route buoys from `map_objects.xml`, animals from `animals.xml` playing their idle animation.
+
+Light is the original's model (`OriginalLight.cs`): `ambient + lightColor * saturate(N·L) * shadow` times the
+texture, in gamma space as the original computes it, with the shadow factor `1 - clamp(elevationFactor *
+shadowIntensity)`; colours, shadow and fog come from the map's `.bin` (else `local_enviroment.xml`), blended with the
+map's local environment spheres by where the camera looks. The model viewer uses the same model with the default
+environment.
 
 - Left drag moves, right drag turns and tilts, the wheel zooms; WASD or the arrow keys move, Q/E turn.
 - Overlays (left panel): every grid bit (blocked, water, shore, mining, cliff, buildable, logic object, dock, harbor,
@@ -65,7 +70,8 @@ texture is used. Settler textures are colour-index maps (`*_colorindices_luminan
 through a palette, so settlers look green and blue here.
 
 Map viewer: no fog of war, no ground cover (this build of the original draws none either), no map border skirt;
-object placement uses its own random numbers for rotation and scale; the reflection is half the window's size.
+object placement uses its own random numbers for rotation and scale; the reflection is half the window's size; no
+specular light (terrain type 3, stone shader), no tree vertex colours, objects lit per pixel instead of per vertex.
 
 Unattended checks (used during development, with a virtual display on Linux):
 

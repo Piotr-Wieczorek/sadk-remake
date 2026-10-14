@@ -74,12 +74,15 @@ public partial class MapViewer : Node3D
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
             Sky = new Sky { SkyMaterial = skyMat },
+            // the original's light model (OriginalLight) brings its own ambient
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = new Color(0, 0, 0),
+            ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled,
             TonemapMode = Godot.Environment.ToneMapper.Linear,
             FogMode = Godot.Environment.FogModeEnum.Depth,
         };
         AddChild(new WorldEnvironment { Environment = env });
-        sun = new DirectionalLight3D { ShadowEnabled = true, DirectionalShadowMaxDistance = 250, ShadowOpacity = 0.6f };
+        sun = new DirectionalLight3D { ShadowEnabled = true, DirectionalShadowMaxDistance = 250, ShadowOpacity = 1 };
         AddChild(sun);
         camera = new Camera3D { Near = 0.1f, Far = 3000f, Fov = 45, Current = true };
         AddChild(camera);
@@ -235,28 +238,58 @@ public partial class MapViewer : Node3D
         ShotIfAsked();
     }
 
+    EnvData? mapEnv;
+
     void ApplyEnvironment(EnvData e)
     {
-        Color C(float[] c) => new(c[0], c[1], c[2]);
-        env.BackgroundColor = C(e.Background);
-        env.AmbientLightColor = C(e.Ambient);
-        env.AmbientLightEnergy = 1;
-        env.FogLightColor = C(e.Background);
-        env.FogDepthBegin = e.Fog[0];
-        env.FogDepthEnd = e.Fog[1];
-        env.FogEnabled = showFog.ButtonPressed;
-        sun.LightColor = C(e.LightColor);
+        mapEnv = e;
         var d = MapScene.LightDirectionD3D(e);
         var dir = new Vector3(d.X, d.Y, -d.Z);
         sun.LookAtFromPosition(Vector3.Zero, dir, MathF.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
-        // The sky plane with the skydome of the map's index (CEnviromentMgr::RenderSkydome S 00683e50)
-        skyMat.SetShaderParameter("background", C(e.Background));
+        // The sky with the skydome of the map's index (CEnviromentMgr::RenderSkydome S 00683e50)
         var dome = e.Skydome >= 0 && e.Skydome < settings!.Skydomes.Count ? settings.Skydomes[e.Skydome] : default;
         var tex = dome.Texture is { Length: > 0 } ? TextureLoader.Load(settings.Resolve(dome.Texture), new List<string>()) : null;
         skyMat.SetShaderParameter("sky_tex", tex);
         skyMat.SetShaderParameter("has_tex", tex is not null);
         float r = Mathf.DegToRad(dome.Rotation);
         skyMat.SetShaderParameter("rot", new Vector2(MathF.Cos(r), MathF.Sin(r)));
+        UpdateLight();
+    }
+
+    /// The environment at the camera's ground focus, with the map's local environment spheres
+    /// (MapEnvData::Update S 006ae700 [inferred]: weight 1 inside the inner radius, falling linearly to 0 at the outer
+    /// one, by 2D distance; the weights divided by the number of spheres that have any; the map default fills the
+    /// rest up to 1). The sphere centres are taken as world x, z of the original [inferred], then the light, ambient,
+    /// shadow and fog of the result are applied (MapEnvData::ApplyToDevice S 006ae3a0).
+    void UpdateLight()
+    {
+        if (mapEnv is not { } e) return;
+        float fx = target.X, fz = -target.Z;
+        var weights = e.Spheres.Select(sp =>
+        {
+            float dist = MathF.Sqrt((fx - sp.CentreX) * (fx - sp.CentreX) + (fz - sp.CentreZ) * (fz - sp.CentreZ));
+            return dist <= sp.Inner ? 1f : dist >= sp.Outer ? 0f : 1 - (dist - sp.Inner) / Math.Max(sp.Outer - sp.Inner, 1e-6f);
+        }).ToList();
+        int n = weights.Count(w => w > 0);
+        float sum = 0;
+        float[] bg = new float[3], amb = new float[3], light = new float[3], fog = new float[2];
+        float shadow = 0;
+        void Add(EnvData v, float w)
+        {
+            for (int k = 0; k < 3; k++) { bg[k] += w * v.Background[k]; amb[k] += w * v.Ambient[k]; light[k] += w * v.LightColor[k]; }
+            fog[0] += w * v.Fog[0]; fog[1] += w * v.Fog[1]; shadow += w * v.ShadowIntensity;
+        }
+        for (int k = 0; k < weights.Count; k++)
+            if (weights[k] > 0) { float w = weights[k] / n; Add(e.Spheres[k].Env, w); sum += w; }
+        if (sum < 1) Add(e, 1 - sum);
+        Vector3 V(float[] c) => new(c[0], c[1], c[2]);
+        var dD3D = MapScene.LightDirectionD3D(e);
+        OriginalLight.Set(V(light), V(amb), OriginalLight.ShadowFactor(e.Elevation, shadow), dD3D);
+        var bgc = new Color(bg[0], bg[1], bg[2]);
+        skyMat.SetShaderParameter("background", bgc);
+        env.FogLightColor = bgc;
+        env.FogDepthBegin = fog[0];
+        env.FogDepthEnd = fog[1];
     }
 
     void UpdateLegend()
@@ -315,6 +348,7 @@ public partial class MapViewer : Node3D
         // The sky plane follows the active camera's eye, 15 units above it (SkyRenderer::Update S 006af210 takes
         // the eye once per frame, so the reflection view sees the dome of the main camera as well).
         skyMat.SetShaderParameter("apex", camera.GlobalPosition + new Vector3(0, 15, 0));
+        UpdateLight();
         UpdateReflection();
         var move = Vector3.Zero;
         if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move.Z -= 1;

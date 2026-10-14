@@ -63,9 +63,6 @@ public sealed class MapScene
         mat.SetShaderParameter("water_color", V3(preset.WaterColor));
         mat.SetShaderParameter("wave_color", V3(preset.WaveColor));
         mat.SetShaderParameter("opacity", new Vector2(preset.Opacity[0], preset.Opacity[1]));
-        mat.SetShaderParameter("light_dir", LightDirectionD3D(env));
-        mat.SetShaderParameter("light_color", V3(env.LightColor));
-        mat.SetShaderParameter("ambient", V3(env.Ambient));
         mat.SetShaderParameter("reflection_factor", preset.ReflectionFactor);
         mat.SetShaderParameter("reflection_noise", new Vector2(preset.ReflectionNoise[0], preset.ReflectionNoise[1]));
         float r0 = Mathf.DegToRad(settings.Water.Tex0Rot), r1 = Mathf.DegToRad(settings.Water.Tex1Rot);
@@ -117,9 +114,8 @@ public sealed class MapScene
         b = (ArrayMesh)mesh.Duplicate();
         for (int i = 0; i < b.GetSurfaceCount(); i++)
         {
-            if (b.SurfaceGetMaterial(i)?.Duplicate() is not StandardMaterial3D mat) continue;
-            mat.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
-            if (mode == 2) { mat.BlendMode = BaseMaterial3D.BlendModeEnum.Add; mat.DisableFog = true; }
+            if (b.SurfaceGetMaterial(i)?.Duplicate() is not ShaderMaterial mat) continue;
+            mat.Shader = OriginalLight.ObjectShader(mode, mat.HasMeta("alpha") && (bool)mat.GetMeta("alpha"));
             b.SurfaceSetMaterial(i, mat);
         }
         blended[(meshKey, mode)] = b;

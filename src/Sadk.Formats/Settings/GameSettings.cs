@@ -196,6 +196,8 @@ public sealed class EnvData
     public int Skydome, Heading = 55, Elevation = 50;
     public float[] Background = { .8f, .9f, 1 }, Ambient = { .6f, .5f, .6f }, LightColor = { .94f, .9f, .78f }, Fog = { 100, 200 };
     public float ShadowIntensity = .9f;
+    /// Local environments of the map (EnvSphere): the same values, weighted by the camera's distance to a centre.
+    public List<(float CentreX, float CentreZ, float Inner, float Outer, EnvData Env)> Spheres { get; } = new();
 
     /// The map's `<name>.bin` (ai::render::MapEnvData::LoadBin S 006aea80); null when absent or too short.
     public static EnvData? LoadBin(string path)
@@ -204,12 +206,21 @@ public sealed class EnvData
         var b = File.ReadAllBytes(path);
         if (b.Length < 64) return null;
         float F(int o) => BitConverter.ToSingle(b, o);
-        var c = Enumerable.Range(0, 9).Select(i => F(0x0c + 4 * i)).ToArray();   // interleaved per component
-        return new EnvData
+        // 12 floats: background, ambient and light colour interleaved per component, shadow intensity, fog start, end
+        EnvData Values(int o, EnvData into)
         {
-            Skydome = BitConverter.ToInt32(b, 0), Heading = BitConverter.ToInt32(b, 4), Elevation = BitConverter.ToInt32(b, 8),
-            Background = new[] { c[0], c[3], c[6] }, Ambient = new[] { c[1], c[4], c[7] }, LightColor = new[] { c[2], c[5], c[8] },
-            ShadowIntensity = F(0x30), Fog = new[] { F(0x34), F(0x38) },
-        };
+            var c = Enumerable.Range(0, 9).Select(i => F(o + 4 * i)).ToArray();
+            into.Background = new[] { c[0], c[3], c[6] }; into.Ambient = new[] { c[1], c[4], c[7] }; into.LightColor = new[] { c[2], c[5], c[8] };
+            into.ShadowIntensity = F(o + 0x24); into.Fog = new[] { F(o + 0x28), F(o + 0x2c) };
+            return into;
+        }
+        var env = Values(0x0c, new EnvData { Skydome = BitConverter.ToInt32(b, 0), Heading = BitConverter.ToInt32(b, 4), Elevation = BitConverter.ToInt32(b, 8) });
+        int count = BitConverter.ToInt32(b, 0x3c);
+        for (int k = 0; k < count && 0x40 + 64 * (k + 1) <= b.Length; k++)    // EnvSphere::Load S 006ae290: values, centre, radii
+        {
+            int o = 0x40 + 64 * k;
+            env.Spheres.Add((F(o + 0x30), F(o + 0x34), F(o + 0x38), F(o + 0x3c), Values(o, new EnvData())));
+        }
+        return env;
     }
 }
