@@ -87,6 +87,7 @@ public static class Converter
                 {
                     Name = job.Name, Kind = job.Kind, Version = JobKinds.Version(job.Kind),
                     Sources = job.Sources.ToList(),
+                    Dependencies = job.Dependencies.Count > 0 ? job.Dependencies.ToList() : null,
                     Outputs = ctx.OutputsOf(job).OrderBy(o => o.Path, StringComparer.Ordinal).ToList(),
                     Error = error,
                 };
@@ -104,6 +105,8 @@ public static class Converter
         record.Language = install.Identity.Language;
         record.KindVersions = new Dictionary<string, int>(JobKinds.Versions);
         foreach (var (path, crc) in ctx.CompatCrcs) record.CompatCrcs[path] = crc;
+        foreach (var path in record.CompatCrcs.Keys.Where(p => install.Get(p) is null).ToList()) record.CompatCrcs.Remove(path);
+        CheckBuildChecksum(install, record, report);
         record.Sources = HashSources(install, record.Sources);
         record.Save(outputRoot);
         File.WriteAllText(Path.Combine(outputRoot, "report.md"), FormatReport(install, toRun.Count, failed, clock.Elapsed, report));
@@ -123,6 +126,22 @@ public static class Converter
             result.Add(new SourceRecord(f.Path, f.Size, ticks, Hashing.Sha256Hex(s)));
         });
         return result.OrderBy(s => s.Path, StringComparer.Ordinal).ToList();
+    }
+
+    /// The original's build checksum over the kept CRCs (`GameData_ComputeBuildChecksum` S 005ab800, data-loading.md
+    /// §3): the XOR of the plain CRC of every `scripts/**/*.lua` and `settings/**/*.xml`. The reference installation's
+    /// 171 files give 0x555bfa51; a known build with another value means a file differs from the retail data.
+    public const uint KnownBuildChecksum = 0x555bfa51;
+
+    public static uint BuildChecksum(ConversionRecord record) => record.CompatCrcs.Values.Aggregate(0u, (a, c) => a ^ c);
+
+    static void CheckBuildChecksum(Installation install, ConversionRecord record, ConversionReport report)
+    {
+        uint sum = BuildChecksum(record);
+        string line = $"{record.CompatCrcs.Count} files, checksum 0x{sum:x8}";
+        if (install.Identity.IsKnown && sum != KnownBuildChecksum)
+            report.Add("compatibility: build checksum differs from the retail data", $"{line}, retail 0x{KnownBuildChecksum:x8}: compatibility-mode matches with original clients will fail");
+        else report.Add("compatibility: build checksum", line);
     }
 
     static void DeleteOutputs(string outputRoot, JobRecord job)

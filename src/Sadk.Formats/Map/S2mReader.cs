@@ -14,6 +14,16 @@ public static class S2mReader
     public static S2mMap Load(string path, Func<int, bool> doodadHasLifetime) =>
         Parse(SadkContainer.ReadFile(path), doodadHasLifetime);
 
+    /// Only the file header and MapInfo: name, size, players, the map's UUID; no property scripts needed.
+    public static MapInfo ReadInfo(byte[] data)
+    {
+        var r = new R(data);
+        r.Hdr("Game File Map", 0, 1);
+        var info = new MapInfo();
+        ReadMapInfo(r, info);
+        return info;
+    }
+
     public static S2mMap Parse(byte[] data, Func<int, bool> doodadHasLifetime)
     {
         var r = new R(data);

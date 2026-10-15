@@ -42,6 +42,12 @@ public sealed class ConversionContext
 
     public IReadOnlyDictionary<string, uint> CompatCrcs => compat;
 
+    readonly ConcurrentDictionary<string, Lazy<object>> shared = new();
+
+    /// A value made once per run and shared by all jobs (the property scripts the map self-check needs).
+    public T Shared<T>(string key, Func<T> make) where T : class =>
+        (T)shared.GetOrAdd(key, _ => new Lazy<object>(() => make(), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+
     /// Writes a file of the converted tree at a logical path (`game/buildings/x.glb`). Written to a temporary
     /// file and renamed, so an interrupted run never leaves a half file under the real name.
     public void Write(ConversionJob job, string logicalPath, ReadOnlySpan<byte> data) =>

@@ -51,7 +51,7 @@ public static class StartCheck
             string? why = null;
             if (!recordedJobs.TryGetValue(j.Name, out var r)) why = "new";
             else if (r.Version != JobKinds.Version(j.Kind)) why = $"{j.Kind} converter version {r.Version} → {JobKinds.Version(j.Kind)}";
-            else if (j.Sources.FirstOrDefault(changed.Contains) is { } src) why = $"source changed: {src}";
+            else if (j.Sources.Concat(j.Dependencies).FirstOrDefault(changed.Contains) is { } src) why = $"source changed: {src}";
             else if (r.Outputs.FirstOrDefault(o => !File.Exists(Path.Combine(outputRoot, o.Path))) is { } gone) why = $"output missing: {gone.Path}";
             if (why is null) continue;
             stale.Add(j.Name);

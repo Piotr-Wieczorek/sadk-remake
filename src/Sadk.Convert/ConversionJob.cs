@@ -12,6 +12,10 @@ public abstract class ConversionJob
     /// The source files, relative to the installation's `data` folder as the installation spells them.
     public IReadOnlyList<string> Sources { get; }
 
+    /// Files the job reads without converting them (a map reads the text tables for its own keys). A change to one
+    /// makes the job stale like a change to a source; other jobs may claim them.
+    public IReadOnlyList<string> Dependencies { get; init; } = Array.Empty<string>();
+
     /// Unique per conversion; the record knows jobs by it.
     public string Name { get; }
 

@@ -13,9 +13,10 @@ static class BuiltInJobs
         ImageJob.Factory,        // .tga, .bmp → .png
         ModelJob.Factory,        // .kex → .glb
         SoundJob.Factory,        // .ogg, .wav
-        TextJob.Factory,         // language text tables
+        TextJob.Factory,         // language text tables, to UTF-8
         EffectJob.Factory,       // .pfx → .pfx.json
         XmlJob.Factory,          // settings XML, layouts, lobby data
+        CopyJob.Factory,         // ini files and the lobby tables, as they are
         LuaJob.Factory,          // scripts and menu.cfg
         SelfCheckJob.Factory,    // checks that need no source file of their own
     };

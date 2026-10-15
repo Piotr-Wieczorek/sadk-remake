@@ -1,6 +1,10 @@
+using System.Text;
+using Sadk.Formats.Effects;
+
 namespace Sadk.Convert.Jobs;
 
-/// [stub] Converts .pfx files.
+/// Particle effects (`scripts/effects/*.pfx`) as `.pfx.json`: every field of the binary file under its name
+/// (assets.md §6.1). The reader is the self-check: every file must parse to its last byte (particles.md §3.1).
 sealed class EffectJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new PerFileFactory(
@@ -11,5 +15,9 @@ sealed class EffectJob : ConversionJob
 
     public override string Kind => "effect";
 
-    public override void Run(ConversionContext ctx) => throw new NotImplementedException();
+    public override void Run(ConversionContext ctx)
+    {
+        var pfx = PfxFile.Parse(ctx.Read(Sources[0]), applyLoadFixups: false);
+        ctx.Write(this, Sources[0] + ".json", new UTF8Encoding(false).GetBytes(PfxJson.Write(pfx)));
+    }
 }

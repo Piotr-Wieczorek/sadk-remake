@@ -1,6 +1,9 @@
+using Sadk.Formats.Audio;
+
 namespace Sadk.Convert.Jobs;
 
-/// [stub] Converts .ogg, .wav files.
+/// `.ogg` and PCM16 `.wav` unchanged; IMA ADPCM and float `.wav` (16 and 7 files, audio.md §6) as PCM16 `.wav`,
+/// which every loader reads (assets.md §6.1).
 sealed class SoundJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new PerFileFactory(
@@ -11,5 +14,20 @@ sealed class SoundJob : ConversionJob
 
     public override string Kind => "sound";
 
-    public override void Run(ConversionContext ctx) => throw new NotImplementedException();
+    public override void Run(ConversionContext ctx)
+    {
+        var path = Sources[0];
+        var bytes = ctx.Read(path);
+        if (path.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase))
+        {
+            if (bytes.Length < 4 || !bytes.AsSpan(0, 4).SequenceEqual("OggS"u8)) throw new InvalidDataException("not an Ogg file");
+            ctx.Write(this, path, bytes);
+            return;
+        }
+        var wav = WavFile.Parse(bytes);
+        if (wav.FormatTag == WavFile.Pcm && wav.BitsPerSample == 16) { ctx.Write(this, path, bytes); return; }
+        var pcm = wav.ToPcm16();
+        ctx.Write(this, path, WavFile.WritePcm16(pcm, wav.Channels, wav.SampleRate));
+        ctx.Report.Add("sound: converted to PCM16", $"{path} (format {wav.FormatTag}, {wav.Channels} ch, {wav.SampleRate} Hz, {pcm.Length / wav.Channels} samples)");
+    }
 }

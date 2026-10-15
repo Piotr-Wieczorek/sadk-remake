@@ -13,6 +13,7 @@ public sealed class JobRecord
     public string Kind { get; set; } = "";
     public int Version { get; set; }
     public List<string> Sources { get; set; } = new();
+    public List<string>? Dependencies { get; set; }
     public List<OutputRecord> Outputs { get; set; } = new();
     public string? Error { get; set; }
 }

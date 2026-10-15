@@ -1,0 +1,131 @@
+using System.Globalization;
+using System.Text;
+using Sadk.Formats.Text;
+
+namespace Sadk.Formats.Fonts;
+
+public sealed record BmGlyph(int Id, int X, int Y, int Width, int Height, int XOffset, int YOffset, int XAdvance);
+
+/// An AngelCode BMFont in its text form, as the original's fonts are (formats-inventory.md §3.6): `info`,
+/// `common`, `page`, `char` and `kerning` lines of `key=value` tokens.
+public sealed class BmFont
+{
+    public string Face = "";
+    public int Size, LineHeight, Base, ScaleW, ScaleH;
+    public bool Bold, Italic;
+    public int[] Padding = new int[4];    // up, right, down, left
+    public int[] Spacing = new int[2];    // x, y
+    public string? PageFile;
+    public List<BmGlyph> Glyphs { get; } = new();
+    public List<(int First, int Second, int Amount)> Kernings { get; } = new();
+
+    public static BmFont Parse(string text)
+    {
+        var f = new BmFont();
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r', ' ', '\t');
+            var tokens = Tokenize(line);
+            if (tokens.Count == 0) continue;
+            var tag = tokens[0].Key;
+            var kv = tokens.Skip(1).GroupBy(t => t.Key).ToDictionary(g => g.Key, g => g.Last().Value);
+            int I(string k) => kv.TryGetValue(k, out var v) && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0;
+            switch (tag)
+            {
+                case "info":
+                    f.Face = kv.GetValueOrDefault("face", "");
+                    f.Size = I("size"); f.Bold = I("bold") != 0; f.Italic = I("italic") != 0;
+                    if (kv.TryGetValue("padding", out var pad)) f.Padding = Ints(pad, 4);
+                    if (kv.TryGetValue("spacing", out var sp)) f.Spacing = Ints(sp, 2);
+                    break;
+                case "common":
+                    f.LineHeight = I("lineHeight"); f.Base = I("base"); f.ScaleW = I("scaleW"); f.ScaleH = I("scaleH");
+                    break;
+                case "page":
+                    f.PageFile = kv.GetValueOrDefault("file");
+                    break;
+                case "char":
+                    f.Glyphs.Add(new BmGlyph(I("id"), I("x"), I("y"), I("width"), I("height"), I("xoffset"), I("yoffset"), I("xadvance")));
+                    break;
+                case "kerning":
+                    f.Kernings.Add((I("first"), I("second"), I("amount")));
+                    break;
+            }
+        }
+        if (f.Glyphs.Count == 0) throw new InvalidDataException("font without a char line");   // the original fails too
+        return f;
+    }
+
+    /// The glyphs as the original computes them from the file (`ParseCharLine` S 004e28b0), padding and spacing
+    /// applied the original's way, so that a font written with these glyphs and zero padding draws the same.
+    public IEnumerable<BmGlyph> EffectiveGlyphs() => Glyphs.Select(g => new BmGlyph(g.Id,
+        g.X - Padding[3], g.Y - Padding[0], g.Width + Padding[2] + Padding[0], g.Height + Padding[3] + Padding[1],
+        g.XOffset - Padding[3], g.YOffset - Padding[0], g.XAdvance + Spacing[0]));
+
+    /// The converted form (assets.md §6.1): glyph ids from Windows-1252 bytes to Unicode code points, the
+    /// original's glyph arithmetic applied (padding and spacing then 0), one `page` line naming the given file.
+    public string WriteConverted(string pageFile)
+    {
+        var w = new StringBuilder();
+        var inv = CultureInfo.InvariantCulture;
+        w.Append(inv, $"info face=\"{Face}\" size={Size} bold={(Bold ? 1 : 0)} italic={(Italic ? 1 : 0)} charset=\"\" unicode=1 stretchH=100 smooth=1 aa=1 padding=0,0,0,0 spacing=0,0\n");
+        w.Append(inv, $"common lineHeight={LineHeight} base={Base} scaleW={ScaleW} scaleH={ScaleH} pages=1 packed=0\n");
+        w.Append(inv, $"page id=0 file=\"{pageFile}\"\n");
+        var glyphs = EffectiveGlyphs().Select(g => g with { Id = Unicode(g.Id) }).OrderBy(g => g.Id).ToList();
+        w.Append(inv, $"chars count={glyphs.Count}\n");
+        foreach (var g in glyphs)
+            w.Append(inv, $"char id={g.Id} x={g.X} y={g.Y} width={g.Width} height={g.Height} xoffset={g.XOffset} yoffset={g.YOffset} xadvance={g.XAdvance} page=0 chnl=15\n");
+        if (Kernings.Count > 0)
+        {
+            w.Append(inv, $"kernings count={Kernings.Count}\n");
+            foreach (var (a, b, n) in Kernings) w.Append(inv, $"kerning first={Unicode(a)} second={Unicode(b)} amount={n}\n");
+        }
+        return w.ToString();
+    }
+
+    static int Unicode(int id) => id is >= 0 and <= 255 ? Cp1252.ToChar((byte)id) : id;
+
+    static int[] Ints(string v, int n)
+    {
+        var parts = v.Split(',');
+        var r = new int[n];
+        for (int i = 0; i < n && i < parts.Length; i++) int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out r[i]);
+        return r;
+    }
+
+    /// `tag key=value key="quoted value" ...`; the tag has no value.
+    static List<(string Key, string Value)> Tokenize(string line)
+    {
+        var r = new List<(string, string)>();
+        int i = 0;
+        while (i < line.Length)
+        {
+            while (i < line.Length && line[i] is ' ' or '\t') i++;
+            int start = i;
+            while (i < line.Length && line[i] is not ' ' and not '\t' and not '=') i++;
+            if (i == start) break;
+            var key = line[start..i];
+            if (i < line.Length && line[i] == '=')
+            {
+                i++;
+                string value;
+                if (i < line.Length && line[i] == '"')
+                {
+                    int end = line.IndexOf('"', i + 1);
+                    if (end < 0) end = line.Length;
+                    value = line[(i + 1)..end];
+                    i = Math.Min(end + 1, line.Length);
+                }
+                else
+                {
+                    int vs = i;
+                    while (i < line.Length && line[i] is not ' ' and not '\t') i++;
+                    value = line[vs..i];
+                }
+                r.Add((key, value));
+            }
+            else r.Add((key, ""));
+        }
+        return r;
+    }
+}

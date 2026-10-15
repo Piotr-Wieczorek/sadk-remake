@@ -1,18 +1,42 @@
+using Sadk.Formats.Settings;
+
 namespace Sadk.Convert.Jobs;
 
-/// [stub] Checks that belong to no single file (the settler palette test vector, AM §3.15).
+/// Checks that belong to no single output (docs/remake/assets.md §4.2). The per-file checks are the readers
+/// themselves (container CRCs, every `.KEX` and `.pfx` and map to its last byte); this job runs the settler palette
+/// test vector: the first palette of a process for `bavarian_carrier` takes the variants of animation-models.md
+/// §3.15 part 4. A failure fails the job, which the report lists.
 sealed class SelfCheckJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new SelfCheckFactory();
 
-    SelfCheckJob(string name) : base("selfcheck:" + name, Array.Empty<string>()) { }
+    static readonly int[] ExpectedVariants = { 15, 10, 14, 14, 3, 11, 11, 2, 1, 10, 0, 10, 14, 12, 2, 2 };
+
+    SelfCheckJob(IReadOnlyList<string> dependencies) : base("selfcheck:settler-palette", Array.Empty<string>())
+    {
+        Dependencies = dependencies;
+    }
 
     public override string Kind => "selfcheck";
 
-    public override void Run(ConversionContext ctx) { }
+    public override void Run(ConversionContext ctx)
+    {
+        var settings = GameSettings.Load(ctx.Install.Data);
+        var colours = SettlerColours.Load(settings);
+        var gen = new PaletteGenerator();
+        gen.Build(colours, "bavarian_carrier");
+        if (!gen.LastVariants.SequenceEqual(ExpectedVariants))
+            throw new InvalidDataException($"settler palette: variants {string.Join(",", gen.LastVariants)}, expected {string.Join(",", ExpectedVariants)}");
+    }
 
     sealed class SelfCheckFactory : IJobFactory
     {
-        public IEnumerable<ConversionJob> Claim(Installation install, ISet<string> unclaimed) => Array.Empty<ConversionJob>();
+        public IEnumerable<ConversionJob> Claim(Installation install, ISet<string> unclaimed)
+        {
+            var deps = install.Files.Select(f => f.Path)
+                .Where(p => p.StartsWith("game/character/", StringComparison.OrdinalIgnoreCase) && p.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            yield return new SelfCheckJob(deps);
+        }
     }
 }

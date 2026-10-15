@@ -246,10 +246,11 @@ public sealed class EnvData
     public List<(float CentreX, float CentreZ, float Inner, float Outer, EnvData Env)> Spheres { get; } = new();
 
     /// The map's `<name>.bin` (ai::render::MapEnvData::LoadBin S 006aea80); null when absent or too short.
-    public static EnvData? LoadBin(string path)
+    public static EnvData? LoadBin(string path) => File.Exists(path) ? ParseBin(File.ReadAllBytes(path)) : null;
+
+    /// The `.bin` sidecar's bytes (map-format.md §4.17); null when too short.
+    public static EnvData? ParseBin(byte[] b)
     {
-        if (!File.Exists(path)) return null;
-        var b = File.ReadAllBytes(path);
         if (b.Length < 64) return null;
         float F(int o) => BitConverter.ToSingle(b, o);
         // 12 floats: background, ambient and light colour interleaved per component, shadow intensity, fog start, end
@@ -269,4 +270,57 @@ public sealed class EnvData
         }
         return env;
     }
+
+    /// The map package's `world/environment.xml` (docs/remake/assets.md §7): the `.bin` fields under the names
+    /// `local_enviroment.xml` gives them, floats in their shortest round-trip form, so nothing is lost.
+    public System.Xml.Linq.XElement ToXml()
+    {
+        var root = new System.Xml.Linq.XElement("Environment",
+            new System.Xml.Linq.XAttribute("skydomeindex", Skydome),
+            new System.Xml.Linq.XAttribute("lightheading", Heading),
+            new System.Xml.Linq.XAttribute("lightelevation", Elevation));
+        root.Add(ValuesXml(this));
+        foreach (var (cx, cz, inner, outer, env) in Spheres)
+            root.Add(new System.Xml.Linq.XElement("Sphere",
+                new System.Xml.Linq.XAttribute("center", Floats(cx, cz)),
+                new System.Xml.Linq.XAttribute("innerRadius", Float(inner)),
+                new System.Xml.Linq.XAttribute("outerRadius", Float(outer)),
+                ValuesXml(env)));
+        return root;
+    }
+
+    public static EnvData FromXml(System.Xml.Linq.XElement root)
+    {
+        int I(string n) => int.Parse((string?)root.Attribute(n) ?? "0", System.Globalization.CultureInfo.InvariantCulture);
+        var env = ReadValues(root.Element("Values")!, new EnvData { Skydome = I("skydomeindex"), Heading = I("lightheading"), Elevation = I("lightelevation") });
+        foreach (var s in root.Elements("Sphere"))
+        {
+            var c = ParseFloats((string)s.Attribute("center")!);
+            env.Spheres.Add((c[0], c[1], ParseFloats((string)s.Attribute("innerRadius")!)[0],
+                             ParseFloats((string)s.Attribute("outerRadius")!)[0], ReadValues(s.Element("Values")!, new EnvData())));
+        }
+        return env;
+    }
+
+    static System.Xml.Linq.XElement ValuesXml(EnvData e) => new("Values",
+        new System.Xml.Linq.XAttribute("background", Floats(e.Background)),
+        new System.Xml.Linq.XAttribute("lightambient", Floats(e.Ambient)),
+        new System.Xml.Linq.XAttribute("lightcolor", Floats(e.LightColor)),
+        new System.Xml.Linq.XAttribute("shadowIntensity", Float(e.ShadowIntensity)),
+        new System.Xml.Linq.XAttribute("fog", Floats(e.Fog)));
+
+    static EnvData ReadValues(System.Xml.Linq.XElement v, EnvData into)
+    {
+        into.Background = ParseFloats((string)v.Attribute("background")!);
+        into.Ambient = ParseFloats((string)v.Attribute("lightambient")!);
+        into.LightColor = ParseFloats((string)v.Attribute("lightcolor")!);
+        into.ShadowIntensity = ParseFloats((string)v.Attribute("shadowIntensity")!)[0];
+        into.Fog = ParseFloats((string)v.Attribute("fog")!);
+        return into;
+    }
+
+    static string Float(float f) => f.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+    static string Floats(params float[] f) => string.Join(' ', f.Select(Float));
+    static float[] ParseFloats(string s) =>
+        s.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
 }

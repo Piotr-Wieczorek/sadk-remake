@@ -32,7 +32,8 @@ public sealed class PfxFile
 
     public static PfxFile Load(string path) => Parse(File.ReadAllBytes(path));
 
-    public static PfxFile Parse(byte[] data)
+    /// `applyLoadFixups`: the ttl correction the original applies after reading (S 004f3250); off for a lossless copy.
+    public static PfxFile Parse(byte[] data, bool applyLoadFixups = true)
     {
         int at = 0;
         int I32() { int v = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(at, 4)); at += 4; return v; }
@@ -55,7 +56,7 @@ public sealed class PfxFile
         f.Pos = V3(); f.PosVar = V3(); f.Vel = V3(); f.VelVar = V3();
         f.Size = F32(); f.SizeVar = F32(); f.Ttl = F32(); f.TtlVar = F32(); f.Spawn = F32(); f.SpawnVar = F32();
         f.Color = V4(); f.ColorVar = V4();
-        if (f.Ttl - f.TtlVar <= 0) f.TtlVar = MathF.Max(f.Ttl - 0.1f, 0);          // S 004f3250
+        if (applyLoadFixups) f.ApplyLoadFixups();
         var renderer = Str();
         f.Renderer = renderer switch                                            // case sensitive (S 004f0f10)
         {
@@ -88,5 +89,12 @@ public sealed class PfxFile
         if (f.Version == "0002") f.PassIndex = I32();
         if (at != data.Length) throw new InvalidDataException($"{data.Length - at} bytes after the last field");
         return f;
+    }
+
+    /// After the params block: `ttl - ttlVar <= 0` sets `ttlVar = max(ttl - 0.1, 0)` (S 004f3250; no shipped file
+    /// triggers it).
+    public void ApplyLoadFixups()
+    {
+        if (Ttl - TtlVar <= 0) TtlVar = MathF.Max(Ttl - 0.1f, 0);
     }
 }

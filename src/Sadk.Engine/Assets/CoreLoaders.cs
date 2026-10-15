@@ -1,0 +1,39 @@
+using System.Xml.Linq;
+using Sadk.Formats.Effects;
+using Sadk.Formats.Text;
+
+namespace Sadk.Engine.Assets;
+
+/// Lua source as the host gets it: the converted text (Latin-1, one byte per character, lua.md §3.2) and its
+/// logical path for error reports.
+public sealed record LuaSource(string Path, string Text);
+
+/// A text table: key → value (formats-inventory.md §3.9). A missing key shows the key, as in the original.
+public sealed class TextTableAsset
+{
+    public IReadOnlyDictionary<string, string> Entries { get; }
+    public TextTableAsset(IReadOnlyDictionary<string, string> entries) => Entries = entries;
+    public string Get(string key) => Entries.TryGetValue(key, out var v) ? v : key;
+}
+
+/// The loaders that need no engine: XML documents, text tables, Lua source, particle effects, shader text.
+public static class CoreLoaders
+{
+    public static void Register(AssetLoaders loaders)
+    {
+        loaders.Register(new AssetLoader<XDocument>(AssetKinds.Xml, ".xml", s =>
+        {
+            using var stream = s.Open();
+            return XDocument.Load(stream);
+        }));
+        loaders.Register(new AssetLoader<TextTableAsset>(AssetKinds.TextTable, ".txt",
+            s => new TextTableAsset(TextTable.Parse(System.Text.Encoding.UTF8.GetString(s.ReadAllBytes())))));
+        loaders.Register(new AssetLoader<LuaSource>(AssetKinds.Lua, ".lua",
+            s => new LuaSource(s.Path, System.Text.Encoding.Latin1.GetString(s.ReadAllBytes()))));
+        loaders.Register(new AssetLoader<PfxFile>(AssetKinds.Effect, ".pfx.json",
+            s => PfxJson.Read(System.Text.Encoding.UTF8.GetString(s.ReadAllBytes()))));
+        loaders.Register(new AssetLoader<PfxFile>(AssetKinds.Effect, ".pfx", s => PfxFile.Parse(s.ReadAllBytes())));
+        foreach (var (kind, ext) in new[] { (AssetKinds.Shader, ".gdshader"), (AssetKinds.ShaderInclude, ".gdshaderinc"), (AssetKinds.Glsl, ".glsl") })
+            loaders.Register(new AssetLoader<string>(kind, ext, s => System.Text.Encoding.UTF8.GetString(s.ReadAllBytes())));
+    }
+}
