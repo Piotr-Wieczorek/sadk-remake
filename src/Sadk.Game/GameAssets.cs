@@ -19,9 +19,10 @@ public static class GameAssets
         return l;
     }
 
-    /// Mounts the converted installation as the bottom layer.
+    /// Mounts the converted installation as the bottom layer; the mod set mounts its layers above it.
     public static void MountConversion(string conversionFolder)
     {
+        GameMods.Unload();
         foreach (var old in Vfs.Layers.ToList()) Vfs.Unmount(old);
         Vfs.Mount(new DirectoryLayer("install", Path.Combine(conversionFolder, "data")));
     }

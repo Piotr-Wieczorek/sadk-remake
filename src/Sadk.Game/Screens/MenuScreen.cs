@@ -22,6 +22,7 @@ public partial class MenuScreen : PanelContainer
             box.AddChild(b);
         }
         Add("Asset browser", () => boot.Show(new AssetBrowserScreen(boot)));
+        Add("Mods", () => boot.Show(new ModsScreen(boot)));
         Add("Check all assets", async () =>
         {
             var check = new AssetCheckScreen();

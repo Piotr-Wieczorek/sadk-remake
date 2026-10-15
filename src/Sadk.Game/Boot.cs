@@ -11,7 +11,8 @@ namespace Sadk.Game;
 /// The first start asks for the installation (when none is found) and for the folder the converted files go into, and
 /// keeps both in `settings.xml` in the game's own folder (GameFolderSettings, assets.md §3).
 ///
-/// Arguments (after `--`): `--install=<game folder>` uses that installation; `--conversion=<folder>` keeps the
+/// Arguments (after `--`): `--mod-dir=<folder>[;<folder>]` adds mod folders under development;
+/// `--install=<game folder>` uses that installation; `--conversion=<folder>` keeps the
 /// converted files there; `--check-assets` loads every asset once
 /// the file system is mounted and writes `user://asset-check.txt`; `--quit` ends after that (exit code 1 on a
 /// failure), for unattended runs; `--browse=<kind>:<logical path>` opens the asset browser on that asset, and
@@ -157,6 +158,20 @@ public partial class Boot : Node
             }
         }
         GameAssets.MountConversion(ConversionFolder);
+
+        // the mods (mods.md §6.1 steps 1-8): the profile's set; on errors the player may go on with the base game
+        GameMods.Scan(Args.TryGetValue("mod-dir", out var dev) ? dev.Split(';', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>());
+        var modErrors = GameMods.Load(GameMods.Profile.Enabled);
+        if (modErrors.Count > 0)
+        {
+            foreach (var e in modErrors) GD.PrintErr($"mods: {e}");
+            if (Unattended) { GetTree().Quit(3); return; }
+            var ask = new MessageScreen("The enabled mods could not be loaded:\n\n" + string.Join("\n", modErrors) + "\n\nThe game goes on with the base game alone.");
+            Show(ask);
+            await ToSignal(GetTree().CreateTimer(1.0), SceneTreeTimer.SignalName.Timeout);
+            var baseErrors = GameMods.Load(Array.Empty<string>());
+            if (baseErrors.Count > 0) { Show(new MessageScreen("The base game could not be loaded:\n" + string.Join("\n", baseErrors))); return; }
+        }
         GD.Print($"file system: {string.Join(", ", GameAssets.Vfs.Layers.Select(l => $"{l.Name} ({l.Count} files)"))}");
 
         if (Args.ContainsKey("check-assets"))

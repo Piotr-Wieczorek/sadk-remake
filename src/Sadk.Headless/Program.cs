@@ -12,6 +12,9 @@ namespace Sadk.Headless;
 ///   check   [--install=...] [--out=...]      the start check alone
 ///   verify  [--install=...] [--out=...]      loads every converted asset through the virtual file system
 ///   compare <folder a> <folder b>            compares two conversions output by output (determinism)
+///   validate-mods [--install=...] [--out=...] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]
+///       loads a mod set like the game (without client code): load order, patch report, settings, data stage,
+///       registry checksum; then unloads it and checks that every mod's code was released (mods.md §11)
 ///   reference --install=<original> --name=<id> [--drm-free=<exe>] --out=<file.json.gz>
 ///       the fingerprint of an unmodified installation (every file's hash), for Sadk.Convert/Reference
 ///
@@ -37,6 +40,7 @@ static class Program
                 "verify" => VerifyCommand(opts),
                 "compare" when positional.Count == 2 => CompareCommand(positional[0], positional[1]),
                 "reference" => ReferenceCommand(opts),
+                "validate-mods" => ValidateModsCommand(opts),
                 _ => Usage(),
             };
         }
@@ -147,6 +151,56 @@ static class Program
         if (!v.HasWarnings) return;
         if (opts.ContainsKey("accept-differences")) { Converter.AcceptDifferences(output); Console.WriteLine("differences accepted"); }
         else if (!record.DifferencesSettled) Console.WriteLine("not accepted yet: --accept-differences accepts them (the game asks)");
+    }
+
+    /// The game's own mods for the headless runner; `base`'s entry points come with Sadk.Base.
+    public static IReadOnlyList<Type> BaseEntryTypes { get; set; } = Array.Empty<Type>();
+
+    static int ValidateModsCommand(Dictionary<string, string> opts)
+    {
+        var (_, output) = Locate(opts);
+        var gameFolder = opts.GetValueOrDefault("game-folder") ?? Environment.CurrentDirectory;
+        var modsFolder = Path.Combine(gameFolder, "mods");
+        var dev = opts.GetValueOrDefault("mod-dir")?.Split(';', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+        var builtIn = new Sadk.Engine.Mods.ModSource
+        {
+            Manifest = new Sadk.Engine.Mods.ModManifest { Id = "base", Version = new Sadk.Engine.Mods.SemVer(1, 0, 0), Simulation = true, Title = "base" },
+            Origin = Sadk.Engine.Mods.ModOrigin.BuiltIn,
+            Location = Path.Combine(modsFolder, "base"),
+            BuiltInEntryTypes = BaseEntryTypes,
+        };
+        var catalog = Sadk.Engine.Mods.ModCatalog.Scan(new[] { builtIn }, modsFolder, dev);
+        foreach (var p in catalog.Problems) Console.WriteLine($"catalog: {p}");
+        var enabled = opts.TryGetValue("enable", out var list)
+            ? list.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            : Sadk.Engine.Mods.ModProfile.Load(Path.Combine(gameFolder, "profiles"), opts.GetValueOrDefault("profile") ?? "default").Enabled.ToArray();
+        var (order, errors) = Sadk.Engine.Mods.LoadOrder.Resolve(catalog, enabled);
+        foreach (var e in errors) Console.WriteLine($"error: {e}");
+        if (errors.Count > 0) return 1;
+        Console.WriteLine($"load order: {string.Join(", ", order.Select(m => m.Manifest.ToString()))}");
+        using var vfs = new VirtualFileSystem();
+        vfs.Mount(new DirectoryLayer("install", Path.Combine(output, "data")));
+        var loaders = new AssetLoaders();
+        CoreLoaders.Register(loaders);
+        var host = new Sadk.Engine.Mods.ModHost { Vfs = vfs, AssetLoaders = loaders, Log = Console.WriteLine };
+        Sadk.Engine.Mods.ModSet set;
+        try { set = Sadk.Engine.Mods.ModSet.Load(host, order); }
+        catch (Sadk.Engine.Mods.ModLoadException e)
+        {
+            foreach (var x in e.Errors) Console.WriteLine($"error: {x}");
+            return 1;
+        }
+        Console.WriteLine($"layers: {string.Join(", ", vfs.Layers.Select(l => $"{l.Name} ({l.Count} files)"))}");
+        foreach (var (name, value) in set.Settings.Startup()) Console.WriteLine($"startup setting {name} = {value}");
+        // every patched document built now, so patches that miss their target show here and not first in the game
+        int patchProblems = set.Documents!.Problems.Count;
+        foreach (var file in set.Documents.PatchedFiles.Order(StringComparer.Ordinal))
+            Console.WriteLine(set.Documents.Get(file) is null ? $"error: a patch names {file}, which no layer has" : $"patched document: {file}");
+        bool patchesFailed = set.Documents.Problems.Count > patchProblems;
+        Console.WriteLine($"registry checksum: {(set.Registry.Checksum.Length > 0 ? set.Registry.Checksum : "(none)")}");
+        var result = set.Unload();
+        Console.WriteLine(result.Clean ? "unloaded: every mod's code released" : $"unloaded, but still in memory: {string.Join(", ", result.StillLoaded)}");
+        return result.Clean && !patchesFailed ? 0 : 1;
     }
 
     static int ReferenceCommand(Dictionary<string, string> opts)
