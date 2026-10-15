@@ -5,9 +5,14 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Sadk.Presentation</RootNamespace>
+    <!-- Redot's source generators, so classes that derive from Godot classes (VfsResourceLoader) have their overrides
+         called by the engine; as a "tools project" the res:// script paths and the game's entry point stay off, as for
+         mods (Mods/Mod.props) -->
+    <IsGodotToolsProject>true</IsGodotToolsProject>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="RedotSharp" Version="26.2.0" />
+    <PackageReference Include="Redot.SourceGenerators" Version="26.2.0" PrivateAssets="all" />
     <ProjectReference Include="../Sadk.Engine/Sadk.Engine.csproj" />
   </ItemGroup>
 </Project>
