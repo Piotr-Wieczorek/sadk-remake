@@ -1,0 +1,89 @@
+using Godot;
+using Sadk.Engine.Assets;
+using Sadk.Formats.Effects;
+
+namespace Sadk.Game.Screens;
+
+/// Every asset of the virtual file system by kind, loaded through the asset cache and shown: textures, fonts,
+/// sounds, texts, documents and scripts; models as a node tree (meshes and bones as nodes one can inspect).
+/// Development screen.
+public partial class AssetBrowserScreen : HSplitContainer
+{
+    readonly OptionButton kinds = new();
+    readonly LineEdit filter = new() { PlaceholderText = "filter" };
+    readonly ItemList list = new() { SizeFlagsVertical = SizeFlags.ExpandFill };
+    readonly Label info = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+    readonly MarginContainer view = new() { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+    List<VfsEntry> entries = new();
+
+    public AssetBrowserScreen(Boot boot)
+    {
+        var left = new VBoxContainer { CustomMinimumSize = new Vector2(480, 0) };
+        var back = new Button { Text = "← Menu" };
+        back.Pressed += () => boot.Show(new MenuScreen(boot));
+        left.AddChild(back);
+        foreach (var k in AssetKinds.All) kinds.AddItem(k.Name);
+        left.AddChild(kinds);
+        left.AddChild(filter);
+        left.AddChild(list);
+        AddChild(left);
+        var right = new VBoxContainer();
+        right.AddChild(info);
+        right.AddChild(view);
+        AddChild(right);
+        kinds.ItemSelected += _ => Fill();
+        filter.TextChanged += _ => Fill();
+        list.ItemSelected += i => ShowEntry(entries[(int)i]);
+        Fill();
+    }
+
+    AssetKind Kind => AssetKinds.All[kinds.Selected];
+
+    void Fill()
+    {
+        entries = GameAssets.Vfs.Enumerate(Kind).Where(e => filter.Text.Length == 0 || e.Path.Contains(filter.Text, StringComparison.OrdinalIgnoreCase)).ToList();
+        list.Clear();
+        foreach (var e in entries.Take(5000)) list.AddItem(e.Path);
+        info.Text = $"{entries.Count} {Kind.Name} assets";
+    }
+
+    void ShowEntry(VfsEntry e)
+    {
+        foreach (var c in view.GetChildren()) c.QueueFree();
+        object asset;
+        try { asset = GameAssets.Cache.Load<object>(e.Path, Kind); }
+        catch (Exception x) { info.Text = $"{e}: {x.Message}"; return; }
+        info.Text = $"{e}  ({e.Size:N0} bytes) → {asset.GetType().Name}";
+        view.AddChild(asset switch
+        {
+            Texture2D t => new TextureRect { Texture = t, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize },
+            Cubemap => new Label { Text = "cube map (six faces)" },
+            FontFile f => new Label
+            {
+                Text = "Die Siedler – Aufbruch der Kulturen\nÄÖÜ äöü ß € „Grüße“ 0123456789",
+                LabelSettings = new LabelSettings { Font = f, FontSize = f.FixedSize > 0 ? f.FixedSize : 16 },
+            },
+            AudioStream s => Player(s),
+            TextTableAsset t => Text(string.Join("\n", t.Entries.Take(500).Select(kv => $"{kv.Key}\t{kv.Value.Replace("\n", "\\n")}"))),
+            System.Xml.Linq.XDocument d => Text(d.ToString()),
+            LuaSource l => Text(l.Text),
+            PfxFile p => Text(PfxJson.Write(p)),
+            Shader s => Text(s.Code),
+            string s => Text(s),
+            _ => new Label { Text = asset.ToString() ?? "" },
+        });
+    }
+
+    static Control Text(string text) => new TextEdit { Text = text.Length > 200_000 ? text[..200_000] : text, Editable = false };
+
+    static Control Player(AudioStream stream)
+    {
+        var box = new VBoxContainer();
+        var player = new AudioStreamPlayer { Stream = stream };
+        var play = new Button { Text = $"Play ({stream.GetLength():F1} s)" };
+        play.Pressed += () => player.Play();
+        box.AddChild(player);
+        box.AddChild(play);
+        return box;
+    }
+}

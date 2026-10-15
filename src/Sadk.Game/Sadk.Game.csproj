@@ -1,0 +1,15 @@
+<Project Sdk="Redot.NET.Sdk/26.2.0">
+  <!-- The executable: bootstrap, screens, glue (docs/remake/sim-boundary.md §3). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>Sadk.Game</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sadk.Presentation/Sadk.Presentation.csproj" />
+    <ProjectReference Include="../Sadk.Convert/Sadk.Convert.csproj" />
+  </ItemGroup>
+</Project>

@@ -62,6 +62,18 @@ public sealed class ConversionContext
     public IReadOnlyList<OutputRecord> OutputsOf(ConversionJob job) =>
         outputs.TryGetValue(job, out var l) ? l : Array.Empty<OutputRecord>();
 
+    /// Deletes what a job wrote before it failed.
+    public void DiscardOutputs(ConversionJob job)
+    {
+        if (!outputs.TryRemove(job, out var list)) return;
+        lock (list)
+            foreach (var o in list)
+            {
+                var p = Path.Combine(OutputRoot, o.Path);
+                if (File.Exists(p)) File.Delete(p);
+            }
+    }
+
     void WriteFile(ConversionJob job, string recordPath, string fullPath, ReadOnlySpan<byte> data)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);

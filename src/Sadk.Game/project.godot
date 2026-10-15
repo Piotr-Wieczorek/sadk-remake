@@ -1,0 +1,26 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="SAdK Remake"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("26.2", "C#", "Redot")
+config/use_custom_user_dir=true
+config/custom_user_dir_name="sadk-remake"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+
+[dotnet]
+
+project/assembly_name="Sadk.Game"

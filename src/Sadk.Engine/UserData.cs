@@ -7,10 +7,14 @@ public static class UserData
 {
     public const string FolderName = "sadk-remake";
 
+    /// Set by the game to Godot's `OS.GetUserDataDir()`, so the engine and Godot never disagree.
+    public static string? RootOverride { get; set; }
+
     public static string Root
     {
         get
         {
+            if (RootOverride is { Length: > 0 } given) return given;
             if (Environment.GetEnvironmentVariable("SADK_USER_DATA") is { Length: > 0 } custom) return custom;
             if (OperatingSystem.IsWindows())
                 return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), FolderName);

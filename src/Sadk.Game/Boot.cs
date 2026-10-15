@@ -1,0 +1,96 @@
+using Godot;
+using Sadk.Convert;
+using Sadk.Engine;
+using Sadk.Game.Screens;
+
+namespace Sadk.Game;
+
+/// Start of the game (docs/remake/assets.md §8, mods.md §6.1 steps 0-2): settings, the installation found and
+/// checked, the first-start conversion when needed, the virtual file system mounted, then the menu.
+///
+/// Arguments (after `--`): `--install=<game folder>` uses that installation; `--check-assets` loads every asset once
+/// the file system is mounted and writes `user://asset-check.txt`; `--quit` ends after that (exit code 1 on a
+/// failure), for unattended runs.
+public partial class Boot : Node
+{
+    public static Dictionary<string, string> Args { get; } = new();
+
+    public static string ConversionFolder { get; private set; } = "";
+
+    Control? screen;
+    CanvasLayer layer = null!;
+
+    public override async void _Ready()
+    {
+        foreach (var a in OS.GetCmdlineUserArgs())
+        {
+            var kv = a.TrimStart('-').Split('=', 2);
+            Args[kv[0]] = kv.Length > 1 ? kv[1] : "";
+        }
+        UserData.RootOverride = OS.GetUserDataDir();
+        layer = new CanvasLayer();
+        AddChild(layer);
+        await Start(Args.GetValueOrDefault("install"));
+    }
+
+    bool Unattended => Args.ContainsKey("quit");
+
+    public void Show(Control next)
+    {
+        screen?.QueueFree();
+        screen = next;
+        screen.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        layer.AddChild(screen);
+    }
+
+    /// Finds the installation: the one given, the recorded one, the known places; else asks the player.
+    async Task Start(string? given)
+    {
+        string? recorded = File.Exists(UserData.InstallSetting) ? File.ReadAllText(UserData.InstallSetting).Trim() : null;
+        Installation? install = null;
+        if (!string.IsNullOrEmpty(given)) install = Installation.LooksLikeInstall(given) ? Installation.Open(given) : null;
+        else if (!string.IsNullOrEmpty(recorded)) install = Installation.LooksLikeInstall(recorded) ? Installation.Open(recorded) : null;
+        else install = Installation.Find();
+        if (install is null)
+        {
+            // assets.md §4.1 step 3: no start without the installation; say which folder was expected
+            var expected = !string.IsNullOrEmpty(given) ? given : recorded;
+            GD.PrintErr(expected is null ? "no installation found" : $"installation missing: {expected}");
+            if (Unattended) { GetTree().Quit(2); return; }
+            Show(new InstallScreen(expected, path => _ = Start(path)));
+            return;
+        }
+        Directory.CreateDirectory(UserData.Root);
+        File.WriteAllText(UserData.InstallSetting, install.Root);
+        await Continue(install);
+    }
+
+    async Task Continue(Installation install)
+    {
+        var id = install.Identity;
+        GD.Print($"installation {install.Root}: build {id.Build}, patch level {id.PatchLevel}, language {id.Language}{(id.IsKnown ? "" : " (not the known build)")}");
+        ConversionFolder = Path.Combine(UserData.Converted, install.InstallId);
+        Show(new MessageScreen("Checking the installation …"));
+        var check = await Task.Run(() => StartCheck.Run(install, ConversionFolder));
+        GD.Print($"start check: {check.State}, {check.JobsToRun.Count} jobs");
+        if (check.NeedsConversion)
+        {
+            var conversion = new ConversionScreen();
+            Show(conversion);
+            var result = await conversion.Run(install, ConversionFolder, check, autoContinue: Unattended);
+            GD.Print($"conversion: {result.Ran} jobs in {result.Elapsed.TotalSeconds:F1} s, {result.Failed} failed");
+        }
+        GameAssets.MountConversion(ConversionFolder);
+        GD.Print($"file system: {string.Join(", ", GameAssets.Vfs.Layers.Select(l => $"{l.Name} ({l.Count} files)"))}");
+
+        if (Args.ContainsKey("check-assets"))
+        {
+            var check2 = new AssetCheckScreen();
+            Show(check2);
+            bool ok = await check2.Run(this);
+            if (Unattended) { GetTree().Quit(ok ? 0 : 1); return; }
+        }
+        else if (Unattended) { GetTree().Quit(0); return; }
+        Show(new MenuScreen(this));
+    }
+}

@@ -79,6 +79,8 @@ public static class Converter
                 try { job.Run(ctx); }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
+                    // a failed job leaves nothing behind: half a font is worse than none
+                    ctx.DiscardOutputs(job);
                     error = e is InvalidDataException or NotSupportedException ? e.Message : e.ToString();
                     report.Add("failed jobs", $"{job.Name}: {e.Message}");
                     Interlocked.Increment(ref failed);
