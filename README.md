@@ -80,6 +80,18 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
     -- --install=$HOME/sadk_game --quit "--emit=core.game.match?map=MP_2P_steinfjord" --shot-after=15 --shot=/path/match.png
 ```
 
+The characters (GPU-skinned settlers, oxen, animals, ships; sadk-resurrected `docs/remake/renderer.md` §9) have a mode of
+their own without a simulation, `core.game.charactergallery`: every settler type of a tribe in a grid playing a clip, the
+animals, the ox and the tribe's ship, settlers walking to and fro on synthetic samples at 10 ticks per second, a row for
+the levels of detail; switches for the clip, Godot's levels, the notifiers and own walk cycles; `field=1000&stats=true`
+measures (the parameters are in `CharacterGalleryMode`):
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
+    -- --install=$HOME/sadk_game --quit "--emit=core.game.charactergallery?map=MP_2P_steinfjord&tribe=Scots&clip=Walk&hud=false" \
+    --shot-after=14 --shot=gallery.png
+```
+
 Without Godot:
 
 ```
