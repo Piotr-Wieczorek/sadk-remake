@@ -213,8 +213,9 @@ A theme stops at a `CanvasLayer`: a layer of your own (a HUD over your 3D view) 
 
 ### Shaders for the world
 
-The world is fogged as the original fogs it: linear on view depth, in the map's background colour. Every shader of the
-engine and the base game writes that fog itself through Godot's `FOG` output; do the same in a world shader of yours:
+The world's fog has the map's background colour and the player's choice of curve (Options, Graphics: smooth, Godot's
+own, or linear on the view depth as in the original). Every shader of the engine and the base game writes it itself
+through Godot's `FOG` output; do the same in a world shader of yours:
 
 ```glsl
 #include "vfs://shaders/sadk/fog.gdshaderinc"
@@ -226,8 +227,8 @@ void fragment() {
 ```
 
 A material that writes no `FOG` (a `StandardMaterial3D`, or a shader of yours without the line above) still gets fog:
-Godot's own, in the same colour and over the same distances, but with Godot's curve (an S-curve on the distance from
-the camera), so it reads slightly differently from the original's at mid distance. Additive effects (glows, sparks)
+Godot's own, in the same colour and over the same distances. That is exactly the smooth curve; with the linear one
+chosen it reads slightly differently at mid distance. Additive effects (glows, sparks)
 are not fogged in the original: give them `render_mode fog_disabled;`. The shared includes under `shaders/sadk/`
 (light, shadow, gamma, reflection) are the engine's and may be replaced by a mod like any other file.
 

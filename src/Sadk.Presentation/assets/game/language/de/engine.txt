@@ -33,7 +33,10 @@
 !engine.graphics.Reflections.fog.tip	Das Original vernebelt das Spiegelbild über den gespiegelten Weg und das Wasser davor noch einmal.
 !engine.graphics.Reflections.minDepth	Grenze der Verzerrung
 !engine.graphics.Reflections.minDepth.tip	Tiefe, unter der die Wellen- und Bump-Versätze nicht mehr wachsen; 0 ist das Original, das den Rand des Spiegelbilds direkt vor der Kamera verschmiert.
+!engine.graphics.Fog	Nebel
 !engine.graphics.Fog.mode	Nebel
+!engine.graphics.Fog.curve	Nebelverlauf
+!engine.graphics.Fog.curve.tip	Weich: der Nebel setzt sanft ein und schließt sanft (Godots Nebelkurve). Linear: er wächst gleichmäßig mit der Tiefe, wie im Original.
 !engine.graphics.Sky.style	Himmel
 !engine.graphics.Light.perPixel	Licht pro Pixel
 !engine.graphics.Light.perPixel.tip	Das Original beleuchtet Objekte pro Eckpunkt.
@@ -89,6 +92,8 @@
 !engine.graphics.FogMode.Dynamic	Folgt dem Zoom
 !engine.graphics.FogMode.Fixed	Fest (Original)
 !engine.graphics.FogMode.Off	Aus
+!engine.graphics.FogCurve.Smooth	Weich
+!engine.graphics.FogCurve.Linear	Linear (Original)
 !engine.graphics.SkyStyle.Clouds	Wolkenschicht
 !engine.graphics.SkyStyle.Original	Kuppel (Original)
 !engine.graphics.ShadowSplits.None	Eine Karte (Original)
