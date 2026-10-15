@@ -341,31 +341,65 @@ public sealed class MapScene
             if (e.Type == "gate")
                 foreach (var t in list) GateBoxes.Add(t * mesh.Import * mesh.Mesh.GetAabb());
             var drawn = WithMaterial(mesh.Mesh, e);
-            // Blended elements in one batch per 4 x 4 cell block (the original attaches objects to its terrain blocks),
-            // so Godot can sort them back to front by block; the others in one batch per region of terrain blocks, so
-            // that the view, the shadow cascades and the reflection leave out what they do not see.
-            var groups = (e.BlendMode == 0 && ShaderFiles.KindOf(e.Shader) != ShaderFiles.ObjectKind.PassBlend
-                ? list.GroupBy(RegionOf) : list.GroupBy(BlockOf)).Select(gr => gr.ToList()).ToArray();
-            foreach (var group in groups)
+            // One batch per region of terrain blocks, so that the view, the shadow map and the reflection leave out
+            // what they do not see. Blended elements draw back to front inside their batch: SortBlended orders the
+            // instances along the camera's view direction whenever the camera has turned (see there); Godot orders
+            // the batches by distance.
+            bool casts = e.BlendMode != 2 && e.ShadowCast;
+            bool blended = e.BlendMode == 1 || ShaderFiles.KindOf(e.Shader) == ShaderFiles.ObjectKind.PassBlend;
+            foreach (var group in list.GroupBy(RegionOf).Select(gr => gr.Select(t => t * mesh.Import).ToArray()))
             {
-                var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = drawn, InstanceCount = group.Count };
-                for (int i = 0; i < group.Count; i++) mm.SetInstanceTransform(i, group[i] * mesh.Import);
-                bool casts = e.BlendMode != 2 && e.ShadowCast;
-                bool blended = e.BlendMode == 1 || ShaderFiles.KindOf(e.Shader) == ShaderFiles.ObjectKind.PassBlend;
+                var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = drawn, InstanceCount = group.Length };
+                for (int i = 0; i < group.Length; i++) mm.SetInstanceTransform(i, group[i]);
                 root.AddChild(new MultiMeshInstance3D
                 {
                     Name = name, Multimesh = mm,
                     CastShadow = casts && !blended ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
                 });
+                if (blended) blendedBatches.Add((mm, group));
                 if (casts && blended)
                 {
-                    var smm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = WithMaterial(mesh.Mesh, e, true), InstanceCount = group.Count };
-                    for (int i = 0; i < group.Count; i++) smm.SetInstanceTransform(i, group[i] * mesh.Import);
+                    // the shadow-only copy needs no order: one batch per region as well
+                    var smm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = WithMaterial(mesh.Mesh, e, true), InstanceCount = group.Length };
+                    for (int i = 0; i < group.Length; i++) smm.SetInstanceTransform(i, group[i]);
                     root.AddChild(new MultiMeshInstance3D { Name = name + "_shadow", Multimesh = smm, CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
                 }
             }
         }
         return root;
+    }
+
+    /// The blended batches with their instances' world transforms, for SortBlended.
+    readonly List<(MultiMesh Mesh, Transform3D[] Instances)> blendedBatches = new();
+    float sortedYaw = float.NaN;
+
+    /// Orders the instances of every blended batch back to front along the camera's horizontal view direction, so
+    /// overlapping plants of one batch blend in the right order (a MultiMesh draws its instances in buffer order).
+    /// The order depends only on the direction, not on the position (far objects first along the view direction is
+    /// back to front for the map camera's views), so it is redone only when the camera has turned by more than
+    /// `step` radians: a few thousand instances sorted and uploaded, no work while the camera only moves or zooms.
+    public void SortBlended(Vector3 cameraForward, float step = 0.17f)
+    {
+        var f = new Vector2(cameraForward.X, cameraForward.Z);
+        if (f.LengthSquared() < 1e-6f || blendedBatches.Count == 0) return;
+        float yaw = MathF.Atan2(f.Y, f.X);
+        if (!float.IsNaN(sortedYaw) && MathF.Abs(Mathf.AngleDifference(sortedYaw, yaw)) < step) return;
+        sortedYaw = yaw;
+        f = f.Normalized();
+        foreach (var (mm, inst) in blendedBatches)
+        {
+            if (inst.Length < 2) continue;
+            var order = inst.OrderByDescending(t => t.Origin.X * f.X + t.Origin.Z * f.Y).ToArray();
+            var buffer = new float[order.Length * 12];
+            for (int i = 0; i < order.Length; i++)
+            {
+                var t = order[i]; int o = i * 12;
+                buffer[o] = t.Basis.X.X; buffer[o + 1] = t.Basis.Y.X; buffer[o + 2] = t.Basis.Z.X; buffer[o + 3] = t.Origin.X;
+                buffer[o + 4] = t.Basis.X.Y; buffer[o + 5] = t.Basis.Y.Y; buffer[o + 6] = t.Basis.Z.Y; buffer[o + 7] = t.Origin.Y;
+                buffer[o + 8] = t.Basis.X.Z; buffer[o + 9] = t.Basis.Y.Z; buffer[o + 10] = t.Basis.Z.Z; buffer[o + 11] = t.Origin.Z;
+            }
+            mm.Buffer = buffer;
+        }
     }
 
     string Describe(string kind, int id) => props.Get(kind, id) is { } r ? $"{kind} {r.Variable}" : $"{kind} {unchecked((uint)id):x8} unknown";
@@ -406,6 +440,13 @@ public sealed class MapScene
             {
                 p.Play("idle");
                 p.Seek(random.NextDouble() * p.CurrentAnimationLength, true);
+                // An animal out of every view keeps its last pose and costs no animation work (Godot animates and
+                // skins every playing animal each frame otherwise); the box covers the largest animal (one cell).
+                n.AddChild(new VisibleOnScreenEnabler3D
+                {
+                    Aabb = new Aabb(new Vector3(-4, -1, -4), new Vector3(8, 7, 8)),
+                    EnableNodePath = new NodePath("../Model/Player"),
+                });
             }
         }
         foreach (var t in templates.Values) t?.Free();

@@ -78,6 +78,7 @@ public partial class MapViewer : Node3D
     CheckBox showParticles = null!;
     Vector3 target;
     float yaw, pitch = Mathf.DegToRad(50), distance = 120;
+    MapScene? mapScene;
     Cell? hovered;
     CellIndex? index;
 
@@ -115,6 +116,11 @@ public partial class MapViewer : Node3D
             ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled,
             TonemapMode = Godot.Environment.ToneMapper.Linear,
             FogMode = Godot.Environment.FogModeEnum.Depth,
+            // the map's fog range from the .bin, full strength at its end, as the original's linear table fog
+            FogEnabled = App.Args.ContainsKey("fog"), FogDensity = 1,
+            // the sky fades into the fog colour by itself (sky_layer.gdshaderinc: below the horizon it is that colour);
+            // Godot would otherwise fog the whole sky, which it treats as infinitely far
+            FogSkyAffect = 0,
             // scaled for 6-unit cells (Godot's defaults are for metre-sized scenes)
             SsaoEnabled = !App.Args.ContainsKey("nossao"), SsaoRadius = 4f, SsaoIntensity = 4f, SsaoPower = 1.5f, SsaoDetail = 0.5f, SsaoLightAffect = 0.6f,
             // the light-affect value only acts in proportion to this one (scene_forward_clustered.glsl:
@@ -123,7 +129,7 @@ public partial class MapViewer : Node3D
         };
         AddChild(new WorldEnvironment { Environment = env });
         SetOriginalSky(App.Args.ContainsKey("originalsky"));
-        sun = new DirectionalLight3D { ShadowEnabled = !App.Args.ContainsKey("noshadow"), DirectionalShadowMaxDistance = 250, ShadowOpacity = 1, Layers = LayerSun };
+        sun = new DirectionalLight3D { ShadowEnabled = !App.Args.ContainsKey("noshadow"), DirectionalShadowMaxDistance = 250, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal, ShadowOpacity = 1, Layers = LayerSun };
         AddChild(sun);
         reflSun = new DirectionalLight3D { ShadowEnabled = false, Layers = LayerReflSun };
         AddChild(reflSun);
@@ -247,7 +253,9 @@ public partial class MapViewer : Node3D
         showObjects = Toggle(shows, "Objects", !App.Args.ContainsKey("noobjects"), v => { if (objects is not null) objects.Visible = v; });
         showAnimals = Toggle(shows, "Animals", true, v => { if (animals is not null) animals.Visible = v; });
         showWater = Toggle(shows, "Water", true, v => { if (water is not null) water.Visible = v; });
-        showFog = Toggle(shows, "Fog", !App.Args.ContainsKey("nofog"), v => env.FogEnabled = v);   // the map's fog range (.bin)
+        // the map's fog range (.bin); off by default, since the viewer's overview distances lie far beyond the fog's
+        // end (the original's camera stays within about 85 units)
+        showFog = Toggle(shows, "Fog", env.FogEnabled, v => { env.FogEnabled = v; UpdateCamera(); });
         Toggle(shows, "Depth of field", App.Args.ContainsKey("dof"), v => camera.Attributes = v ? dof : null);
         Toggle(shows, "Original sky", App.Args.ContainsKey("originalsky"), SetOriginalSky);
         showParticles = Toggle(shows, "Particles", !App.Args.ContainsKey("noparticles"), v => { if (particles is not null) particles.Visible = v; });
@@ -289,11 +297,11 @@ public partial class MapViewer : Node3D
         // ── Shadows ──
         var sh = Tab("Shadows");
         Toggle(sh, "Shadows", !App.Args.ContainsKey("noshadow"), v => sun.ShadowEnabled = v);
-        Choice(sh, "Shadow map", new[] { "2048", "4096", "8192", "16384" }, 2,
+        Choice(sh, "Shadow map", new[] { "2048", "4096", "8192", "16384" }, 1,
             i => RenderingServer.DirectionalShadowAtlasSetSize(2048 << i, true));
-        Choice(sh, "Filter", new[] { "Hard", "Soft, very low", "Soft, low", "Soft, medium", "Soft, high", "Soft, ultra" }, 1,
+        Choice(sh, "Filter", new[] { "Hard", "Soft, very low", "Soft, low", "Soft, medium", "Soft, high", "Soft, ultra" }, 0,
             i => RenderingServer.DirectionalSoftShadowFilterSetQuality((RenderingServer.ShadowQuality)i));
-        Choice(sh, "Splits", new[] { "None (orthogonal)", "2 splits", "4 splits" }, 2,
+        Choice(sh, "Splits", new[] { "None (orthogonal)", "2 splits", "4 splits" }, 0,
             i => sun.DirectionalShadowMode = (DirectionalLight3D.ShadowMode)i);
         Slider(sh, "Range (x zoom)", 1, 10, 0.5, shadowRange, v => { shadowRange = (float)v; UpdateCamera(); });
         Slider(sh, "Darkness (x map)", 0, 2, 0.05, 1, v => { shadowDarkness = (float)v; UpdateLight(); });
@@ -407,7 +415,7 @@ public partial class MapViewer : Node3D
         mapHasIce = terrain.HasIce;
         mirrorBlocks = terrain.MirrorBlocks();
         long tTerrain = sw.ElapsedMilliseconds;
-        var scene = new MapScene(geo, settings, props!, install);
+        var scene = mapScene = new MapScene(geo, settings, props!, install);
         water = scene.BuildWater(preset, mapEnv, terrain.Texture);
         water.Visible = showWater.ButtonPressed;
         (water.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("mirror_tex", reflView.GetTexture());
@@ -586,6 +594,18 @@ public partial class MapViewer : Node3D
         env.FogLightColor = bgc;
         env.FogDepthBegin = fog[0];
         env.FogDepthEnd = fog[1];
+        ApplyFogRange();
+    }
+
+    /// With the fog on, nothing beyond its end is seen: it is fog colour, as the sky is below the horizon. The camera's
+    /// far plane, the shadow map's range and the reflection then end there, which leaves out everything the fog
+    /// hides (and gives the shadow map its resolution for what is seen).
+    void ApplyFogRange()
+    {
+        float far = env.FogEnabled && env.FogDepthEnd > 1 ? env.FogDepthEnd * 1.02f : 3000f;
+        if (camera.Far != far) camera.Far = far;
+        float shadow = Math.Clamp(distance * shadowRange, 30f, 1500f);
+        sun.DirectionalShadowMaxDistance = env.FogEnabled && env.FogDepthEnd > 1 ? MathF.Min(shadow, far) : shadow;
     }
 
     void UpdateLegend()
@@ -603,8 +623,8 @@ public partial class MapViewer : Node3D
     void UpdateCamera()
     {
         // The shadow map covers what the camera sees, as the original fits it to the view (rendering.md §3.13),
-        // instead of a fixed 250 units: close views get sharp shadows.
-        sun.DirectionalShadowMaxDistance = Math.Clamp(distance * shadowRange, 30f, 1500f);
+        // instead of a fixed 250 units: close views get sharp shadows; with the fog on, no farther than its end.
+        ApplyFogRange();
         var offset = new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch)) * distance;
         var eye = target + offset;
         if (geo is not null) eye.Y = MathF.Max(eye.Y, MathF.Max(geo.HeightAt(eye.X, eye.Z), geo.WaterY) + 1.5f);   // stay above ground
@@ -653,7 +673,9 @@ public partial class MapViewer : Node3D
         if (geo is null || waterReflection.Selected != 2) return;
         // only while water or ice is in view, as the original (which then draws only the sky into it)
         var planes = camera.GetFrustum();
-        mirrorInView = (mirrorBlocksInView = mirrorBlocks.Count(b => Particles.ParticleView.InFrustum(planes, b))) > 0;
+        // the count is only shown in the performance readout; otherwise the first block in view is enough
+        if (stats.Visible) mirrorInView = (mirrorBlocksInView = mirrorBlocks.Count(b => Particles.ParticleView.InFrustum(planes, b))) > 0;
+        else mirrorInView = mirrorBlocks.Any(b => Particles.ParticleView.InFrustum(planes, b));
         if (!mirrorInView)
         {
             reflView.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
@@ -705,6 +727,7 @@ public partial class MapViewer : Node3D
         reflSun.GlobalTransform = sun.GlobalTransform;
         UpdateReflection();
         UpdateParticles(delta);
+        mapScene?.SortBlended(-camera.GlobalTransform.Basis.Z);
         if (stats.Visible && (statsTimer += delta) >= 0.25) { statsTimer = 0; stats.Text = StatsText(); }
         var move = Vector3.Zero;
         if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move.Z -= 1;
