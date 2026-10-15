@@ -175,16 +175,17 @@ public readonly record struct MapLayer(string Name)
 
 /// <summary>
 /// A map layer changed inside a rectangle (sim-boundary.md §5.1): cells, or vertices for <see cref="MapLayer.Heights"/>;
-/// <c>Player</c> is the player whose layer it is (exploration, construction flags), −1 for a layer of the map.
+/// <c>Player</c> is the player whose layer it is (exploration, construction flags), −1 for a layer of the map or for every
+/// player's (the simulation has no local player; the original announces the whole map's exploration for its local one).
 /// </summary>
 public sealed record MapChanged(MapLayer Layer, GridRect Rect, int Player = -1) : SimEvent;
 
 /// <summary>
 /// A player joined the world (<c>PlayerTable::CreatePlayer</c> S 005be100, which notifies its observers): slot index, name
-/// (a text key when <c>NameIsKey</c>: the original's localised computer names), kind (0 none, 1 computer, 2 local human,
-/// 3 remote human, as the setup gave it), tribe, colour index and team (−1 none).
+/// (a text key when <c>NameIsKey</c>: the original's localised computer names), kind as the setup gave it (the local and
+/// the remote human differ per machine), tribe, colour index and team (−1 none).
 /// </summary>
-public sealed record PlayerAdded(int Index, string Name, bool NameIsKey, int Kind, RegistryEntry? Tribe, int Colour, int Team) : SimEvent;
+public sealed record PlayerAdded(int Index, string Name, bool NameIsKey, SlotKind Kind, RegistryEntry? Tribe, int Colour, int Team) : SimEvent;
 
 /// <summary>
 /// A player's name changed (a computer gets its localised name after its creation; <c>NameIsKey</c>: a text key).

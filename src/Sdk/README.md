@@ -227,6 +227,24 @@ public sealed class RaidSystem : SimSystem
 
 `Sadk.Headless validate-mods` lists every command and the order of the systems.
 
+A world built from a map goes through the original's phases before tick 0 (`WorldBuildPhase`: the map read, its script,
+the post-load that announces every stored object, the new game's players and start buildings, the whole-map refresh, then
+`onStarted` and `onLoaded`); a system takes part by overriding `Build`, and moves itself within one phase with
+`[BuildOrder]` where the original's order there differs from the tick order. What the build announces (`EntityAdded`,
+`MapChanged`, `PlayerAdded`, ...) reaches the presentation with the first frame, the same events a running match sends:
+
+```csharp
+public override void Build(WorldBuildPhase phase, WorldBuild build)
+{
+    if (phase == WorldBuildPhase.PostLoad)
+        foreach (var camp in camps) World.Emit(new EntityAdded(camp.Id, new EntityKind("vikings.camp"), camp.Type, camp.Owner,
+                                                               camp.Cell, camp.Cell.SampleVertex, AddReason.Loaded));
+}
+```
+
+The hex grid is the engine's (`HexGrid`: directions 0..5 by number, `Step`, `Distance`, `Spiral`, `Ring`, `DirectionTo`,
+`SampleVertex`); new objects take their ids from `World.Ids.NewId()`, inside a tick, a command or the build only.
+
 ### Your own node types
 
 Mods may define Godot node types: `public partial class RaidPanel : PanelContainer` with `_Ready`, `_Process`,

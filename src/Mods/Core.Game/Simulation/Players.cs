@@ -701,7 +701,7 @@ public sealed class PlayerTable : SimSystem, IPlayersView
             var p = players[i];
             p.Init(i, slot.Name, slot.Kind, tribe, slot.Tribe, slot.Team, setup.StartResources, build.Warn);
             p.ColorIndex = slot.Colour;
-            World.Emit(new PlayerAdded(i, p.Name, false, (int)p.Kind, tribe, p.ColorIndex, p.Team));
+            World.Emit(new PlayerAdded(i, p.Name, false, p.Kind, tribe, p.ColorIndex, p.Team));
         }
         RevealAllies();
         var handlers = World.Systems.OfType<INewPlayerHandler>().ToList();
