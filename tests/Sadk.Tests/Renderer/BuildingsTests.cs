@@ -1,0 +1,394 @@
+using System.Runtime.CompilerServices;
+using System.Xml.Linq;
+using Core.Game.Rendering.Buildings;
+using Godot;
+using Sadk.Formats.Container;
+using Sadk.Tests.Gltf;
+
+namespace Sadk.Tests.Renderer;
+
+/// <summary>
+/// The parts of core.game's building layer without a scene tree (docs/remake/renderer.md §13; sadk-resurrected
+/// docs/sim/rendering.md §3.9): the colour slots, the construction and LOD formulas, the descriptors of
+/// <c>buildings.xml</c> and core.game's <c>visuals/buildings.xml</c>, the ground decal's clipping, and the conversion of
+/// the model data's matrices and quaternions.
+/// </summary>
+public sealed class BuildingsTests
+{
+    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string CoreGameAssets => Path.Combine(Repo(), "src", "Mods", "Core.Game", "assets");
+
+    // ── colour-map variation slots ──────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void SlotsAreOneBasedAndTheSlotFreedLastIsTakenFirst()
+    {
+        var s = new VariationSlots();
+        Assert.Equal(new[] { 1, 2, 3, 4 }, Enumerable.Range(0, 4).Select(_ => s.Take()));
+        s.Return(2);
+        s.Return(4);
+        Assert.Equal(4, s.Take());            // LIFO: the slot freed last
+        Assert.Equal(2, s.Take());
+        Assert.Equal(5, s.Take());            // then new slots at the end
+        Assert.Equal(5, s.InUse);
+        Assert.Throws<ArgumentException>(() => s.Return(9));
+    }
+
+    [Fact]
+    public void AnUpgradesCompletionKeepsTheSlot()
+    {
+        // "building removed" and "building added" in the same tick (rendering.md §3.2, §3.9)
+        var s = new VariationSlots();
+        s.Take();
+        int upgraded = s.Take();
+        s.Take();
+        s.Return(upgraded);
+        Assert.Equal(upgraded, s.Take());
+    }
+
+    [Theory]
+    [InlineData(1, 8, 0.125f)]
+    [InlineData(7, 8, 0.875f)]
+    [InlineData(8, 8, 0f)]
+    [InlineData(9, 8, 0.125f)]
+    [InlineData(5, 1, 0f)]
+    [InlineData(5, 0, 0f)]
+    public void TheOffsetIsTheSlotModuloTheVariations(int slot, int variations, float offset) =>
+        Assert.Equal(offset, VariationSlots.Offset(slot, variations), 6);
+
+    // ── construction ────────────────────────────────────────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(4, 0f, 0)]
+    [InlineData(4, 0.09f, 0)]            // 0.5 + 5 · 0.09 = 0.95
+    [InlineData(4, 0.1f, 1)]             // 1.0
+    [InlineData(4, 0.5f, 3)]             // 3.0
+    [InlineData(4, 0.7f, 4)]             // the whole frame from (N − 0.5) / (N + 1) = 0.7 on
+    [InlineData(4, 0.69f, 3)]
+    [InlineData(4, 1f, 4)]
+    [InlineData(0, 0.5f, 0)]
+    [InlineData(145, 1f, 145)]
+    public void TheFrameStageFollowsTheFramePhase(int stages, float built, int stage) =>
+        Assert.Equal(stage, BuildingRules.Stage(stages, built));
+
+    [Fact]
+    public void TheCutReachesTheRoofAtNineTenths()
+    {
+        // planeY − worldPos.y = (modelHeight − 0.1) · p / 0.9 (S 006aabe0)
+        Assert.Equal(0f, BuildingRules.CutHeight(12f, 0f));
+        Assert.Equal(11.9f, BuildingRules.CutHeight(12f, 0.9f), 5);
+        Assert.Equal(11.9f / 0.9f, BuildingRules.CutHeight(12f, 1f), 5);
+        Assert.Equal(11.9f / 0.9f * 0.5f, BuildingRules.CutHeight(12f, 0.5f), 5);
+    }
+
+    [Fact]
+    public void ProgressMovesToTheNewValueOverTheTickAfterTheWrite()
+    {
+        Assert.Equal(0.2f, BuildingRules.Interpolate(0.2f, 0.4f, 0, 0.1), 6);
+        Assert.Equal(0.3f, BuildingRules.Interpolate(0.2f, 0.4f, 0.05, 0.1), 6);
+        Assert.Equal(0.4f, BuildingRules.Interpolate(0.2f, 0.4f, 0.1, 0.1), 6);
+        Assert.Equal(0.4f, BuildingRules.Interpolate(0.2f, 0.4f, 0.5, 0.1), 6);     // held once the next tick is due
+        Assert.Equal(0.4f, BuildingRules.Interpolate(0.2f, 0.4f, 0.05, 0), 6);
+    }
+
+    [Fact]
+    public void OneProgressSplitsIntoTheTwoPhasesByMaterial()
+    {
+        // 2 units of frame cost, 6 of cost: the frame phase is the first quarter
+        Assert.Equal((0f, 0f), BuildingRules.SplitProgress(0, 2, 6));
+        Assert.Equal((0.5f, 0f), BuildingRules.SplitProgress(0.125f, 2, 6));
+        Assert.Equal((1f, 0f), BuildingRules.SplitProgress(0.25f, 2, 6));
+        var (f, b) = BuildingRules.SplitProgress(0.625f, 2, 6);
+        Assert.Equal(1f, f);
+        Assert.Equal(0.5f, b, 6);
+        Assert.Equal((1f, 1f), BuildingRules.SplitProgress(1, 2, 6));
+        Assert.Equal((1f, 0.3f), BuildingRules.SplitProgress(0.3f, 0, 0));
+        Assert.Equal((1f, 0.5f), BuildingRules.SplitProgress(0.5f, 0, 4));
+    }
+
+    [Fact]
+    public void TheStateComesFromTheSitesRemainingFractions()
+    {
+        var placed = BuildingState.FromRemaining(1, 1);
+        Assert.Equal(BuildingState.Placed, placed);
+        Assert.True(placed.UnderConstruction);
+        var main = BuildingState.FromRemaining(0.25f, 0);
+        Assert.Equal((1f, 0.75f), (main.Frame, main.Build));
+        Assert.False(BuildingState.FromRemaining(0, 0).UnderConstruction);
+        Assert.Equal(BuildingState.Finished, BuildingState.FromRemaining(-0.01f, 0));      // the last stroke overshoots
+    }
+
+    [Theory]
+    [InlineData(true, 0, false, false, 0, 1, 0)]
+    [InlineData(true, 3, false, true, 2, 4, 2)]
+    [InlineData(true, 3, true, true, -1, 15, 0)]
+    [InlineData(true, 14, true, false, 1, 22, 0)]     // soldiers capped at 10
+    [InlineData(false, 5, true, true, 1, 0, 1)]
+    public void TheFlagsMeshAndTextureFollowItsState(bool active, int soldiers, bool bow, bool military, int zone, int mesh, int texture)
+    {
+        var flag = new MilitaryFlagState(active, soldiers, bow, military, zone);
+        Assert.Equal(mesh, BuildingRules.FlagMesh(flag));
+        Assert.Equal(texture, BuildingRules.FlagTexture(flag));
+    }
+
+    [Theory]
+    [InlineData(1f, 31, 0)]
+    [InlineData(0f, 31, 31)]
+    [InlineData(0.5f, 31, 16)]           // 15.5 + 0.5
+    [InlineData(0.9f, 5, 1)]             // 0.5 + 0.5 = 1.0
+    [InlineData(0.91f, 5, 0)]            // 0.45 + 0.5 = 0.95
+    [InlineData(0.3f, 0, 0)]
+    public void FiresBurnByTheLostHitPoints(float health, int points, int burning) =>
+        Assert.Equal(burning, BuildingRules.BurningFires(health, points));
+
+    [Fact]
+    public void ADemolishedBuildingSinksByTheSquareOfItsProgress()
+    {
+        Assert.Equal(0f, BuildingRules.DemolitionDepth(10, 0));
+        Assert.Equal(2.5f, BuildingRules.DemolitionDepth(10, 0.5f), 6);
+        Assert.Equal(10f, BuildingRules.DemolitionDepth(10, 1));
+        Assert.Equal(0.35f, BuildingRules.DemolitionRate);
+    }
+
+    // ── LOD ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    // the original's choice of a building's part (BuildingRenderer::Update S 0069ff70)
+    static int OriginalLod(float lodBias, float lodScale, float objectDetails, float d, int parts) =>
+        Math.Clamp((int)(0.05f * (1 - objectDetails) * (lodBias + lodScale * d) + 0.5f), 0, parts - 1);
+
+    [Fact]
+    public void TheLodStartIsWhereTheOriginalsFormulaSwitches()
+    {
+        float start = BuildingRules.LodStart(-70, 1.2f, 0);
+        Assert.Equal((10f + 70f) / 1.2f, start, 3);                       // 66.7 units at the lowest preset
+        foreach (float od in new[] { 0f, 0.25f, 0.5f, 0.75f })
+        {
+            float s = BuildingRules.LodStart(-70, 1.2f, od);
+            Assert.Equal(0, OriginalLod(-70, 1.2f, od, s - 0.01f, 2));
+            Assert.Equal(1, OriginalLod(-70, 1.2f, od, s + 0.01f, 2));
+        }
+        Assert.True(float.IsPositiveInfinity(BuildingRules.LodStart(-70, 1.2f, 1)));    // top preset: part 0 always
+        Assert.Equal(0f, BuildingRules.LodStart(-70, 1.2f, 0, 0));
+    }
+
+    // ── descriptors ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    const string SampleBuildings = """
+        <Buildings lodBias="-70.0" lodScale="1.2" colorMap="[data]\buildings\colors.tga" numVariations="8">
+          <Building name="Bavarian_Sawmill" mesh="[data]\buildings\PB_B_Sawmill01.KEX" frame="[data]\buildings\PB_B_Sawmill01ConstructionSite.KEX">
+            <DoorOpen file="[data]\buildings\PB_B_Sawmill01\door_open.KEX"/>
+            <DoorClose file="[data]\buildings\PB_B_Sawmill01\door_close.KEX"/>
+            <Working file="[data]\buildings\PB_B_Sawmill01\working.KEX">
+              <Sound start="4" duration="56" name="sawmill blades"/>
+              <Particle start="9.36" duration="7.3" name="SawDust" slot="sawdust00"/>
+            </Working>
+          </Building>
+          <Building name="Bavarian_Castle" mesh="[data]\buildings\PB_B_Castle01.KEX" enterDistance="0.2" heading="15"/>
+          <Building name="Bavarian_Bakery" mesh="[data]\buildings\PB_B_Bakery01.KEX" lodBias="-60" lodScale="x"/>
+          <Building name="Bavarian_Donkeybreeding" mesh="[data]\buildings\PB_B_Cowbreeder01.KEX">
+            <Production mesh="[data]\animals\FarmOx.KEX" scale="0.010" numAnims="1" anim0="[data]\animals\FarmOx_idle.KEX"
+                        numModels="2" boneLink0="ox1" boneLink1="ox2"/>
+          </Building>
+          <Building name="Bavarian_Castle" mesh="[data]\buildings\other.KEX"/>
+          <Building mesh="[data]\buildings\nameless.KEX"/>
+        </Buildings>
+        """;
+
+    [Fact]
+    public void DescriptorsReadAsTheOriginalReadsThem()
+    {
+        var d = BuildingDescriptors.Parse(XDocument.Parse(SampleBuildings));
+        Assert.Equal(-70f, d.LodBias);
+        Assert.Equal(1.2f, d.LodScale);
+        Assert.Equal(8, d.Variations);
+        Assert.Equal(4, d.ByName.Count);
+
+        var saw = d.Find("Bavarian_Sawmill")!;
+        Assert.Equal("[data]\\buildings\\PB_B_Sawmill01ConstructionSite.KEX", saw.Frame);
+        Assert.Equal(-30f, saw.Heading);                 // BuildingDesc::ctor
+        Assert.Equal(0.3f, saw.EnterDistance);
+        Assert.Equal(0f, saw.LeaveDistance);
+        Assert.Equal(-70f, saw.LodBias);                 // the root's
+        Assert.Equal("[data]\\buildings\\PB_B_Sawmill01\\door_open.KEX", saw.DoorOpen!.File);
+        Assert.Equal(2, saw.Working!.Events.Count);
+        Assert.Equal(new ClipEvent("Particle", 9.36f, 7.3f, "SawDust", "sawdust00", null), saw.Working.Events[1]);
+        Assert.Null(saw.Production);
+
+        var castle = d.Find("Bavarian_Castle")!;
+        Assert.Equal("[data]\\buildings\\PB_B_Castle01.KEX", castle.Mesh);    // the first of two wins
+        Assert.Equal(0.2f, castle.EnterDistance);
+        Assert.Equal(15f, castle.Heading);
+        Assert.Null(castle.Frame);
+        Assert.Null(castle.DoorOpen);
+
+        var bakery = d.Find("Bavarian_Bakery")!;
+        Assert.Equal(-60f, bakery.LodBias);
+        Assert.Equal(1.2f, bakery.LodScale);             // "x" is no number: the root's
+        var farm = d.Find("Bavarian_Donkeybreeding")!.Production!;
+        Assert.Equal(new[] { "ox1", "ox2" }, farm.BoneLinks);
+        Assert.Equal(new[] { "[data]\\animals\\FarmOx_idle.KEX" }, farm.Animations);
+        Assert.Equal(0.01f, farm.Scale, 6);
+
+        Assert.Contains(d.Problems, p => p.Contains("lodScale", StringComparison.Ordinal));
+        Assert.Contains(d.Problems, p => p.Contains("twice", StringComparison.Ordinal));
+        Assert.Contains(d.Problems, p => p.Contains("without name", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void WithoutTheRootsValuesTheDefaultsHold()
+    {
+        var d = BuildingDescriptors.Parse(XDocument.Parse("<Buildings><Building name=\"A\" mesh=\"a.KEX\"/></Buildings>"));
+        Assert.Null(d.LodBias);
+        Assert.Null(d.Find("A")!.LodScale);
+        Assert.Equal(1, d.Variations);                   // S 008819d0
+        Assert.Equal("[data]\\buildings\\colors.tga", d.ColorMap);
+        Assert.NotEmpty(BuildingDescriptors.Parse(null).Problems);
+    }
+
+    [Fact]
+    public void TheLodPartsAreTheFilesWithLodBeforeTheFirstDot()
+    {
+        var d = new BuildingDescriptor { Name = "x", Mesh = "[data]\\buildings\\PB_B_Mill01.KEX" };
+        var files = new HashSet<string> { "[data]\\buildings\\PB_B_Mill01LOD0.KEX" };
+        Assert.Equal(new[] { "[data]\\buildings\\PB_B_Mill01LOD0.KEX" }, d.LodFiles(files.Contains));
+        files.Add("[data]\\buildings\\PB_B_Mill01LOD1.KEX");
+        Assert.Equal(2, d.LodFiles(files.Contains).Count());
+        Assert.Empty(new BuildingDescriptor { Name = "y", Mesh = "nodot" }.LodFiles(_ => true));
+    }
+
+    [Fact]
+    public void TheShippedLooksNameShadersThatExistAndEveryFlag()
+    {
+        var looks = BuildingLooks.Parse(XDocument.Load(Path.Combine(CoreGameAssets, "visuals", "buildings.xml")));
+        Assert.Empty(looks.Problems);
+        foreach (var path in new[] { looks.HouseShader, looks.CutShader, looks.FrameShader, looks.DecalShader, looks.FlagShader })
+            Assert.True(File.Exists(Path.Combine(CoreGameAssets, path)), path);
+        Assert.Equal(23, looks.FlagMeshes.Count);        // 1 inactive + 11 sword + 11 bow
+        Assert.EndsWith("MilitaryFlagInactive.KEX", looks.FlagMeshes[0]);
+        Assert.EndsWith("MilitaryFlagSword00.KEX", looks.FlagMeshes[1]);
+        Assert.EndsWith("MilitaryFlagBow00.KEX", looks.FlagMeshes[12]);
+        Assert.EndsWith("MilitaryFlagBow10.KEX", looks.FlagMeshes[22]);
+        Assert.Equal(3, looks.FlagTextures.Count);
+        Assert.True(looks.LodMargin > 0);
+        Assert.NotEmpty(BuildingLooks.Parse(null).Problems);
+    }
+
+    [Fact]
+    public void TheAnimationSpeedComesFromGraphicsXml()
+    {
+        Assert.Equal(1.8f, BuildingLayer.AnimationSpeed(XDocument.Parse("<Settings><Animations globalSpeed=\"1.8\"/></Settings>")));
+        Assert.Equal(1f, BuildingLayer.AnimationSpeed(XDocument.Parse("<Settings/>")));
+        var problems = new List<string>();
+        Assert.Equal(1f, BuildingLayer.AnimationSpeed(XDocument.Parse("<Settings><Animations globalSpeed=\"fast\"/></Settings>"), problems));
+        Assert.Single(problems);
+    }
+
+    /// <summary>
+    /// The installation's <c>buildings.xml</c> against the facts of rendering.md §3.9: 112 types, 3 with a farm's animals,
+    /// the root's values, the one type with its own enter distance and the one with its own LOD values; 36 of the 106
+    /// distinct model files have a <c>LOD0</c> part, none a <c>LOD1</c>.
+    /// </summary>
+    [InstallFact]
+    public void TheShippedDescriptorsHoldWhatTheReDocumentsSay()
+    {
+        var data = Path.Combine(InstallFactAttribute.Root, "data", "game");
+        var text = System.Text.Encoding.Latin1.GetString(SadkContainer.ReadFile(Path.Combine(data, "settings", "buildings.xml")));
+        if (text.StartsWith("ï»¿", StringComparison.Ordinal)) text = text[3..];
+        var d = BuildingDescriptors.Parse(XDocument.Parse(text));
+        Assert.Empty(d.Problems);
+        Assert.Equal(112, d.ByName.Count);
+        Assert.Equal(3, d.ByName.Values.Count(b => b.Production is not null));
+        Assert.Equal((-70f, 1.2f, 8), (d.LodBias!.Value, d.LodScale!.Value, d.Variations));
+        Assert.Equal(new[] { "Bavarian_Castle" }, d.ByName.Values.Where(b => b.EnterDistance != 0.3f).Select(b => b.Name));
+        Assert.All(d.ByName.Values, b => Assert.Equal(-30f, b.Heading));
+
+        var files = new HashSet<string>(Directory.EnumerateFiles(Path.Combine(data, "buildings"), "*", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(data, f).Replace('/', '\\')), StringComparer.OrdinalIgnoreCase);
+        bool Exists(string reference) => files.Contains(reference.Replace("[data]\\", "", StringComparison.OrdinalIgnoreCase));
+        var meshes = d.ByName.Values.Select(b => b.Mesh).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        Assert.Equal(106, meshes.Count);
+        var withLod = meshes.Where(m => new BuildingDescriptor { Name = "", Mesh = m }.LodFiles(Exists).Any()).ToList();
+        Assert.Equal(36, withLod.Count);
+        Assert.All(meshes, m => Assert.True(new BuildingDescriptor { Name = "", Mesh = m }.LodFiles(Exists).Count() <= 1));
+    }
+
+    // ── ground decal ────────────────────────────────────────────────────────────────────────────────────────────
+
+    // a flat ground of unit right triangles at height 2 (two per unit square), as the terrain's triangles over a rectangle
+    static DecalGround FlatGround(int subdivision = 1) => new(
+        (x0, z0, x1, z1) =>
+        {
+            var list = new List<(Vector3, Vector3, Vector3)>();
+            for (int z = (int)MathF.Floor(z0) - 1; z <= (int)MathF.Ceiling(z1); z++)
+                for (int x = (int)MathF.Floor(x0) - 1; x <= (int)MathF.Ceiling(x1); x++)
+                {
+                    list.Add((new Vector3(x, 2, z), new Vector3(x + 1, 2, z), new Vector3(x, 2, z + 1)));
+                    list.Add((new Vector3(x + 1, 2, z), new Vector3(x + 1, 2, z + 1), new Vector3(x, 2, z + 1)));
+                }
+            return list;
+        },
+        (_, _) => 2f, (_, _) => Vector3.Up, subdivision);
+
+    static float Area(DecalGeometry g)
+    {
+        float a = 0;
+        for (int i = 0; i < g.Positions.Length; i += 3)
+        {
+            var e = (g.Positions[i + 1] - g.Positions[i]).Cross(g.Positions[i + 2] - g.Positions[i]);
+            a += 0.5f * MathF.Abs(e.Y);
+        }
+        return a;
+    }
+
+    [Fact]
+    public void ADecalIsClippedIntoTheGroundsTrianglesAndLiftedAboveThem()
+    {
+        // a 3 × 2 rectangle as two triangles, not on the grid's lines
+        var tris = new[]
+        {
+            new Vector3(0.5f, 0, 0.25f), new Vector3(3.5f, 0, 0.25f), new Vector3(3.5f, 0, 2.25f),
+            new Vector3(0.5f, 0, 0.25f), new Vector3(3.5f, 0, 2.25f), new Vector3(0.5f, 0, 2.25f),
+        };
+        var uvs = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 0), new Vector2(1, 1), new Vector2(0, 1) };
+        var g = GroundDecal.Build(tris, uvs, FlatGround());
+        Assert.Equal(6f, Area(g), 3);                                  // nothing lost, nothing doubled
+        Assert.True(g.TriangleCount > 12);                             // cut along the ground's edges
+        Assert.All(g.Positions, p => Assert.Equal(2 + GroundDecal.Lift, p.Y, 5));
+        Assert.All(g.Uvs, uv => Assert.InRange(uv.X, -1e-4f, 1 + 1e-4f));
+        for (int i = 0; i < g.Positions.Length; i += 3)                // every triangle faces up in Godot's front-face order
+            Assert.True((g.Positions[i + 1] - g.Positions[i]).Cross(g.Positions[i + 2] - g.Positions[i]).Y <= 0);
+        // the texture follows the decal: a point's u is its x across the rectangle
+        for (int i = 0; i < g.Positions.Length; i++) Assert.Equal((g.Positions[i].X - 0.5f) / 3, g.Uvs[i].X, 3);
+    }
+
+    [Fact]
+    public void OnACurvedSurfaceTheDecalIsSplitAsTheTerrainIs()
+    {
+        var tris = new[] { new Vector3(0.2f, 0, 0.2f), new Vector3(0.8f, 0, 0.2f), new Vector3(0.2f, 0, 0.8f) };
+        var uvs = new Vector2[3];
+        var one = GroundDecal.Build(tris, uvs, FlatGround(1));
+        var four = GroundDecal.Build(tris, uvs, FlatGround(2));
+        Assert.Equal(one.TriangleCount * 4, four.TriangleCount);
+        Assert.Equal(Area(one), Area(four), 4);
+        var none = GroundDecal.Clip(new List<Vector2> { new(5, 5), new(6, 5), new(5, 6) }, new Vector3(0, 0, 0), new Vector3(1, 0, 0), new Vector3(0, 0, 1));
+        Assert.Empty(none);
+    }
+
+    // ── model data ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void ARowVectorMatrixAndItsQuaternionGiveGodotTheSameRotation()
+    {
+        var q = System.Numerics.Quaternion.Normalize(new System.Numerics.Quaternion(0.2f, -0.5f, 0.3f, 0.8f));
+        var m = System.Numerics.Matrix4x4.CreateFromQuaternion(q);
+        m.Translation = new System.Numerics.Vector3(1, 2, 3);
+        var t = BuildingVisuals.ToGodot(m);
+        var b = new Basis(BuildingVisuals.Q(q));
+        Assert.True(t.Basis.IsEqualApprox(b), $"{t.Basis} vs {b}");
+        Assert.Equal(new Vector3(1, 2, 3), t.Origin);
+        // a row vector times the matrix is the transform applied to the column vector
+        var v = new System.Numerics.Vector3(0.7f, -1.1f, 2.3f);
+        var row = System.Numerics.Vector3.Transform(v, m);
+        Assert.True((t * new Vector3(v.X, v.Y, v.Z)).IsEqualApprox(new Vector3(row.X, row.Y, row.Z)));
+    }
+}

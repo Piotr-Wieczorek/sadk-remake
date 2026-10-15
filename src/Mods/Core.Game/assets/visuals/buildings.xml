@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How core.game draws buildings beyond what buildings.xml says (docs/remake/renderer.md §5, §13), a presentation
+     document: a mod replaces it or patches an entry (BuildingLooks.cs).
+     <Shaders>: the remake's shader per building pass. house: house_shader.fx pass RenderHouse (light map, colour map,
+     alpha test > 127); cut: the same with the construction cut, both sides drawn (the original's user clip plane and
+     D3DCULL_NONE); frame: pass RenderFrame, the construction frames and the ruins; decal: house_decal.fx; flag:
+     house_soldierflag.fx (sadk-resurrected docs/sim/rendering.md §3.9).
+     <MilitaryFlags>: the meshes CMilitaryFlagRenderer packs in this order (S 006d2d80): 0 the inactive flag, 1 .. 11
+     sword soldiers 0 .. 10, 12 .. 22 bowmen 0 .. 10; and the textures it names in code, MilitaryFlag<i>.dds for
+     i = 1 .. 3 (S 006d2ec0).
+     <Lod margin>: the refined LOD switch's hysteresis in world units, the remake's own value (the faithful switch has
+     none). -->
+<BuildingLooks>
+  <Shaders house="shaders/buildings/house.gdshader" cut="shaders/buildings/house_cut.gdshader"
+           frame="shaders/buildings/frame.gdshader" decal="shaders/buildings/decal.gdshader"
+           flag="shaders/buildings/soldierflag.gdshader"/>
+  <MilitaryFlags>
+    <Mesh file="[data]\buildings\MilitaryFlagInactive.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagSword00.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagSword01.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagSword02.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagSword03.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagSword04.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagSword05.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagSword06.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagSword07.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagSword08.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagSword09.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagSword10.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagBow00.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagBow01.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagBow02.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagBow03.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagBow04.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagBow05.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagBow06.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagBow07.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagBow08.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagBow09.KEX"/>
+    <Mesh file="[data]\buildings\MilitaryFlagBow10.KEX"/>
+    <Texture file="[data]\buildings\MilitaryFlag1.dds"/>
+    <Texture file="[data]\buildings\MilitaryFlag2.dds"/>
+    <Texture file="[data]\buildings\MilitaryFlag3.dds"/>
+  </MilitaryFlags>
+  <Lod margin="6"/>
+</BuildingLooks>

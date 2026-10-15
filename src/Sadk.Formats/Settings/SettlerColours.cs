@@ -79,14 +79,24 @@ public sealed class SettlerColours
     /// </summary>
     public static float[][] PlayerColours(GameSettings settings, List<string>? log = null)
     {
-        var colours = ImagePlayerColours.Select(c => (float[])c.Clone()).ToArray();
         string text;
         try { text = System.Text.Encoding.Latin1.GetString(SadkContainer.ReadFile(settings.Resolve("[data]\\scripts\\menu.cfg"))); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             log?.Add($"menu.cfg: {e.Message}; the player colours keep the program image's values");
-            return colours;
+            return ImagePlayerColours.Select(c => (float[])c.Clone()).ToArray();
         }
+        return PlayerColours(text);
+    }
+
+    /// <summary>
+    /// <c>g_PlayerColors</c> as the text of a <c>menu.cfg</c> sets them (the game reads the converted file through its file
+    /// system): eight RGB colours, an entry the text does not set keeping the program image's value.
+    /// </summary>
+    public static float[][] PlayerColours(string menuCfg)
+    {
+        var colours = ImagePlayerColours.Select(c => (float[])c.Clone()).ToArray();
+        var text = menuCfg;
         foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text,
                      @"setPlayerColor\s*\(\s*(\d+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)"))
         {

@@ -1,0 +1,851 @@
+using System.Xml.Linq;
+using Core.Game.Rendering.Objects;
+using Core.Game.Rendering.Terrain;
+using Godot;
+using Sadk.Engine.Content;
+
+namespace Core.Game.Rendering.Buildings;
+
+/// <summary>
+/// core.game's building layer (docs/remake/renderer.md §13; sadk-resurrected docs/sim/rendering.md §3.9): every building
+/// and ruin is a node tree of its own (<see cref="BuildingNode"/>) under <c>Buildings</c>, made, changed and freed through
+/// <see cref="IBuildingSink"/> by the layer's <see cref="Source"/> (the simulation's adapter in a match, the building
+/// gallery now). What it draws comes from data: <c>buildings.xml</c> (models, frames, clips), the registry (gfx and tribe
+/// names), core.game's <c>visuals/buildings.xml</c> (shaders, military flags).
+/// <list type="bullet">
+/// <item><description>House: LOD part 0 on the type's skeleton, the house shader (light map, colour map of the building's
+/// variation slot, alpha test &gt; 127); the <c>…LOD0</c> part switched by Godot's visibility ranges
+/// (<see cref="LodMode"/>).</description></item>
+/// <item><description>Construction: the frame's stages <c>0 .. stage − 1</c>, the rising building cut in model space with
+/// both sides drawn; an upgrade cuts the old type away from below while the target rises.</description></item>
+/// <item><description>Ground decal laid on the drawn terrain surface, rebuilt when the terrain detail changes the
+/// surface.</description></item>
+/// <item><description>Door and work clips on two animation players, switched off by the building's visibility notifier
+/// while no camera sees it and set to the clock's point on <c>screen_entered</c>.</description></item>
+/// <item><description>Military flag at the <c>MILFLAG</c> bone; demolition sink; fire points counted for the particle
+/// layer.</description></item>
+/// </list>
+/// </summary>
+public sealed class BuildingLayer : IMapLayer, IBuildingSink
+{
+    sealed class Record
+    {
+        public required long Id;
+        public required BuildingVisual Visual;
+        public required BuildingNode Node;
+        public required BuildingParts Parts;
+        public required Vector3 Base;
+        public BuildingSpawn? Spawn;
+        public BuildingState State = BuildingState.Finished;
+        public int Slot;
+        // construction (or the upgrade's) progress: the previous and current logic values and when they were written
+        public float BuildPrev, BuildCur, UpPrev, UpCur;
+        public double BuildWritten = double.NegativeInfinity, UpWritten = double.NegativeInfinity;
+        public BuildingVisual? Target;
+        public BuildingParts? TargetParts;
+        public MeshInstance3D? Frame, TargetFrame, Decal, Flag;
+        public Node3D? FlagHolder;
+        public AnimationPlayer? DoorPlayer, WorkPlayer;
+        public VisibleOnScreenNotifier3D? Notifier;
+        public bool DoorPending, WorkRunning;
+        public double DoorClose, DoorStart, WorkStart, WorkRemaining;
+        public float WorkSpeed = 1, WorkOffset;
+        public float Demolition = -1;
+        public bool Gone;
+        // the ground decal being laid on a worker thread, and the type whose decal it is
+        public Task<DecalGeometry>? DecalJob;
+        public BuildingVisual? DecalVisual;
+        // Godot reports a notifier entering or leaving the view, never one that was not in view to begin with: once two
+        // frames were drawn with it, its state is read once (renderer.md §4.7)
+        public ulong SettleAfter = ulong.MaxValue;
+        public bool Settled;
+    }
+
+    readonly Dictionary<long, Record> records = new();
+    readonly List<Record> leaving = new(), pendingDecals = new();
+    readonly HashSet<string> reported = new(StringComparer.Ordinal);
+    readonly List<string> log = new();
+    VariationSlots slots = new();
+    MapRenderer? renderer;
+    MapData? map;
+    BuildingDescriptors? descriptors;
+    BuildingLooks? looks;
+    BuildingVisuals? visuals;
+    IBuildingSource? source;
+    IDisposable? connection;
+    double tick = 0.1;
+    TerrainDetail decalDetail;
+    Vector3 lightTravel;
+    BuildingLodMode lodMode = BuildingLodMode.Part0;
+    float objectDetails;
+    int added, refused, decals;
+    long decalTicks;
+
+    public string Name => "core.game.buildings";
+
+    /// <summary>
+    /// The building nodes' root (<c>Buildings</c>, under the renderer's pausable <see cref="WorldRenderer.Animated"/> node, so
+    /// the clips stop with the game).
+    /// </summary>
+    public Node3D? Root { get; private set; }
+
+    /// <summary>
+    /// What feeds the layer. Set before or after a map is shown; the layer connects while a map is shown.
+    /// </summary>
+    public IBuildingSource? Source
+    {
+        get => source;
+        set
+        {
+            if (source == value) return;
+            Disconnect();
+            source = value;
+            if (map is not null) Connect();
+        }
+    }
+
+    /// <summary>
+    /// How the LOD parts switch; <see cref="BuildingLodMode.Part0"/> (the original at its top preset) by default.
+    /// </summary>
+    public BuildingLodMode LodMode
+    {
+        get => lodMode;
+        set
+        {
+            lodMode = value;
+            foreach (var r in records.Values) ApplyLod(r);
+        }
+    }
+
+    /// <summary>
+    /// The original's <c>objectDetails</c> of the quality preset the distance switch follows: 0, 0.25, 0.5, 0.75 or 1 for
+    /// the presets 0 to 4 (S 00695860); 0 by default, the lowest preset, where part 1 starts at 66.7 units with the shipped
+    /// values.
+    /// </summary>
+    public float ObjectDetails
+    {
+        get => objectDetails;
+        set
+        {
+            objectDetails = Math.Clamp(value, 0, 1);
+            foreach (var r in records.Values) ApplyLod(r);
+        }
+    }
+
+    /// <summary>
+    /// The model-space bounds a building type draws (its parts and frame at rest), or null when it has no visual
+    /// (reported); the building gallery spaces its grid by them.
+    /// </summary>
+    public Aabb? TypeBounds(string type, string tribe) =>
+        map is not null && visuals is not null && DescriptorName(BaseKinds.Building, type, tribe) is { } n && visuals.Get(n) is { } v
+            ? v.Bounds : null;
+
+    public int Count => records.Count;
+    public IEnumerable<BuildingNode> Nodes => records.Values.Select(r => r.Node);
+    public BuildingNode? Node(long id) => records.GetValueOrDefault(id)?.Node;
+
+    /// <summary>
+    /// What could not be drawn and why, each once.
+    /// </summary>
+    public IReadOnlyList<string> Log => visuals is null ? log : log.Concat(visuals.Log).ToList();
+
+    public void Show(MapRenderer renderer, MapData map)
+    {
+        this.renderer = renderer;
+        this.map = map;
+        var rc = renderer.Context;
+        descriptors = BuildingDescriptors.Parse(rc.Document("game/settings/buildings.xml"));
+        looks = BuildingLooks.Parse(rc.Document("visuals/buildings.xml"));
+        float speed = AnimationSpeed(rc.Document("game/settings/graphics.xml"), log);
+        RenderGlobals.Set("sadk_anim_speed", speed);
+        visuals = new BuildingVisuals(rc, descriptors, looks, speed);
+        tick = TickSeconds(map.Registry);
+        slots = new VariationSlots();
+        decalDetail = renderer.Settings.TerrainDetail;
+        Root = new Node3D { Name = "Buildings" };
+        renderer.Animated.AddChild(Root);
+        lightTravel = LightTravel();
+        Connect();
+    }
+
+    public void Clear()
+    {
+        Disconnect();
+        foreach (var r in records.Values.Concat(leaving)) r.Node.QueueFree();
+        records.Clear();
+        leaving.Clear();
+        pendingDecals.Clear();
+        if (Root is not null)
+        {
+            Root.GetParent()?.RemoveChild(Root);
+            Root.QueueFree();
+            Root = null;
+        }
+        visuals = null;
+        map = null;
+        added = refused = decals = 0;
+        decalTicks = 0;
+    }
+
+    public void Frame(double delta)
+    {
+        if (renderer is null || map is null) return;
+        double now = PresentationClock.Current.Game;
+        FollowLight();
+        FinishDecals();
+        foreach (var r in records.Values) Step(r, now, delta);
+        for (int i = leaving.Count - 1; i >= 0; i--)
+        {
+            var r = leaving[i];
+            if (r.Gone)
+            {
+                // the instance goes on the frame after the sink ended (the original: on the next logic tick)
+                if (r.Slot > 0) slots.Return(r.Slot);
+                r.Node.QueueFree();
+                leaving.RemoveAt(i);
+                continue;
+            }
+            r.Demolition = Math.Min(1, r.Demolition + (float)delta * BuildingRules.DemolitionRate);
+            r.Node.Demolition = r.Demolition;
+            r.Node.Position = r.Base - new Vector3(0, BuildingRules.DemolitionDepth(r.Visual.ModelHeight, r.Demolition), 0);
+            if (r.Demolition >= 1) r.Gone = true;
+        }
+    }
+
+    public void ApplySettings()
+    {
+        // the terrain detail changes the drawn surface: the decals are laid again (the buildings stand on sample
+        // vertices, which every surface passes through)
+        if (renderer is null || map is null || renderer.Settings.TerrainDetail == decalDetail) return;
+        decalDetail = renderer.Settings.TerrainDetail;
+        foreach (var r in records.Values)
+            if (r.DecalVisual is not null) LayDecal(r, r.DecalVisual);
+    }
+
+    public void Report(List<string> lines)
+    {
+        if (map is null) return;
+        int ruins = records.Values.Count(r => r.Visual.Ruin);
+        lines.Add($"buildings: {records.Count - ruins} buildings, {ruins} ruins shown ({added} added, {refused} refused), "
+                  + $"{visuals?.Resolved.Count() ?? 0} types resolved, colour slots in use {slots.InUse}, LOD {lodMode}");
+        var all = records.Values.ToList();
+        lines.Add($"  in view {all.Count(r => r.Node.InView)}; clips: {all.Count(r => r.DoorPlayer is not null)} door players "
+                  + $"({all.Count(r => r.DoorPlayer?.IsPlaying() == true)} playing), {all.Count(r => r.WorkPlayer is not null)} work players "
+                  + $"({all.Count(r => r.WorkPlayer?.IsPlaying() == true)} playing); under construction {all.Count(r => r.State.UnderConstruction)}, "
+                  + $"upgrading {all.Count(r => r.Target is not null)}, demolishing {leaving.Count}, burning fire points {all.Sum(r => r.Node.BurningFires)}, "
+                  + $"flags {all.Count(r => r.Node.FlagMesh >= 0)}; {decals} ground decals laid in "
+                  + $"{decalTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0.0} ms");
+        if (visuals is { UnitScales.Count: > 0 } v)
+            lines.Add("  model unit scales (normal lengths): " + string.Join(", ", v.UnitScales.Order()));
+        foreach (var l in Log) lines.Add("  " + l);
+    }
+
+    // ── the sink ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+    public bool Add(BuildingSpawn spawn)
+    {
+        if (map is null || visuals is null || Root is null || records.ContainsKey(spawn.Id)) { refused++; return false; }
+        var name = DescriptorName(BaseKinds.Building, spawn.Type, spawn.Tribe);
+        if (name is null || visuals.Get(name) is not { } v) { refused++; return false; }
+        var r = Make(spawn.Id, v, spawn.Cell, spawn.Heading, spawn.Type, spawn.Tribe);
+        r.Spawn = spawn;
+        r.Node.OwnerSlot = spawn.Owner;
+        r.Node.OwnerColour = spawn.OwnerColour;
+        r.Slot = slots.Take();
+        r.Parts.ColourOffset = VariationSlots.Offset(r.Slot, descriptors!.Variations);
+        r.Node.ColourSlot = r.Slot;
+        r.Node.ColourOffset = r.Parts.ColourOffset;
+        r.Frame = FrameNode(r.Node, v, "Frame");
+        MakePlayers(r);
+        // the first state: no glide from zero (prev = current)
+        r.BuildPrev = r.BuildCur = spawn.State.Build;
+        r.UpPrev = r.UpCur = spawn.State.Upgrade?.Build ?? 0;
+        Apply(r, spawn.State, PresentationClock.Current.Game);
+        added++;
+        return true;
+    }
+
+    public bool AddRemains(RemainsSpawn spawn)
+    {
+        if (map is null || visuals is null || Root is null || records.ContainsKey(spawn.Id)) { refused++; return false; }
+        var name = DescriptorName(BaseKinds.Remains, spawn.Remains, spawn.Tribe);
+        if (name is null || visuals.GetRuin(name) is not { } v) { refused++; return false; }
+        var r = Make(spawn.Id, v, spawn.Cell, spawn.Heading, spawn.Remains, spawn.Tribe);
+        r.Node.Ruin = true;
+        added++;
+        return true;
+    }
+
+    public bool Update(long id, BuildingState state)
+    {
+        if (!records.TryGetValue(id, out var r) || r.Visual.Ruin) return false;
+        double now = PresentationClock.Current.Game;
+        // the original keeps the previous tick's logic value and the new one, and moves between them over the next tick
+        r.BuildPrev = r.BuildCur;
+        r.BuildCur = state.Build;
+        r.BuildWritten = now;
+        if (state.Upgrade is { } up)
+        {
+            r.UpPrev = r.State.Upgrade?.Target == up.Target ? r.UpCur : up.Build;
+            r.UpCur = up.Build;
+            r.UpWritten = now;
+        }
+        Apply(r, state, now);
+        return true;
+    }
+
+    public bool Remove(long id, BuildingExit exit)
+    {
+        if (!records.Remove(id, out var r)) return false;
+        if (exit == BuildingExit.Vanish || r.Visual.Ruin)
+        {
+            if (r.Slot > 0) slots.Return(r.Slot);
+            r.Node.QueueFree();
+            return true;
+        }
+        // DemolitionDust / SmallDemolitionDust is the particle layer's (renderer.md §16); the decal, the frame and the
+        // flag go, the building sinks
+        Free(ref r.Decal);
+        r.DecalJob = null;
+        r.DecalVisual = null;
+        Free(ref r.Frame);
+        Free(ref r.TargetFrame);
+        r.TargetParts?.Free();
+        r.TargetParts = null;
+        r.Target = null;
+        r.FlagHolder?.QueueFree();
+        r.FlagHolder = null;
+        r.Flag = null;
+        r.Demolition = 0;
+        r.Node.Demolition = 0;
+        leaving.Add(r);
+        return true;
+    }
+
+    public bool Door(long id)
+    {
+        if (!records.TryGetValue(id, out var r) || r.Demolition >= 0) return false;
+        if (r.State.UnderConstruction || r.DoorPlayer is null) return true;      // nothing plays under construction
+        double now = PresentationClock.Current.Game;
+        r.DoorClose = now + BuildingRules.DoorHoldSeconds;
+        if (!r.DoorPending)
+        {
+            r.DoorPending = true;
+            Play(r, r.DoorPlayer, "DoorOpen", now, 0, 1);
+        }
+        return true;
+    }
+
+    public bool Work(long id, float duration, float offset = 0, float speed = 1)
+    {
+        if (!records.TryGetValue(id, out var r) || r.Demolition >= 0) return false;
+        if (r.State.UnderConstruction || r.WorkPlayer is null) return true;
+        double now = PresentationClock.Current.Game;
+        if (!r.WorkRunning)
+        {
+            r.WorkRunning = true;
+            r.WorkSpeed = speed;
+            r.WorkOffset = offset;
+            Play(r, r.WorkPlayer, "Working", now - offset, offset, speed);
+        }
+        r.WorkStart = now - offset;
+        r.WorkRemaining = duration;
+        return true;
+    }
+
+    // ── building nodes ──────────────────────────────────────────────────────────────────────────────────────────
+
+    Record Make(long id, BuildingVisual v, Sadk.Formats.Map.Cell cell, float? heading, string type, string tribe)
+    {
+        var g = map!.Geometry;
+        float h = heading ?? v.Descriptor.Heading;
+        var basePos = g.CellCenter(cell);
+        var node = new BuildingNode
+        {
+            Name = $"Building {id}", Entity = id, Type = type, Tribe = tribe, Descriptor = v.Descriptor.Name,
+            Cell = new Vector2I(cell.X, cell.Y), Heading = h, StageCount = v.StageCount,
+            FirePoints = v.FireBones.Count, Parts = v.Parts.Select(p => p.File).ToArray(),
+            // the original's RotationY(heading) in its left-handed world is a turn by −heading about Godot's y
+            Transform = new Transform3D(new Basis(Vector3.Up, -Mathf.DegToRad(h)), basePos),
+        };
+        Root!.AddChild(node);
+        var parts = new BuildingParts(v, node);
+        var r = new Record { Id = id, Visual = v, Node = node, Parts = parts, Base = basePos };
+        records[id] = r;
+        ApplyLod(r);
+        LayDecal(r, v);
+        MakeNotifier(r);
+        return r;
+    }
+
+    // the type's descriptor name: <tribe name>_<gfx name> (rendering.md §3.9 [inferred]); a miss is reported once
+    string? DescriptorName(string kind, string key, string tribeKey)
+    {
+        var registry = map!.Registry;
+        if (!registry.TryGet(BaseKinds.Tribe, tribeKey, out var te) || te.Definition is not TribeDef tribe)
+        {
+            Report($"tribe {tribeKey} is not in the registry: its buildings are not drawn");
+            return null;
+        }
+        if (!registry.TryGet(kind, key, out var e)) { Report($"{kind} {key} is not in the registry: not drawn"); return null; }
+        string? gfx = e.Definition switch
+        {
+            BuildingDef b => b.GfxName,
+            RemainsDef rm => rm.GfxName,
+            _ => null,
+        };
+        if (gfx is null) { Report($"{kind} {key} has no gfx name: not drawn"); return null; }
+        return $"{tribe.Name}_{gfx}";
+    }
+
+    MeshInstance3D? FrameNode(Node3D holder, BuildingVisual v, string name)
+    {
+        if (v.Frame is null) return null;
+        var mi = new MeshInstance3D
+        {
+            Name = name, Mesh = v.Frame, Layers = RenderLayers.Objects, Visible = false,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.On,
+        };
+        holder.AddChild(mi);
+        return mi;
+    }
+
+    void ApplyLod(Record r)
+    {
+        var d = r.Visual.Descriptor;
+        // a type without LOD values draws part 0 only
+        var mode = d.LodBias is null || d.LodScale is null ? BuildingLodMode.Part0 : lodMode;
+        r.Parts.SetLod(mode, d.LodBias ?? 0, d.LodScale ?? 1, objectDetails, looks?.LodMargin ?? 0);
+        if (r.TargetParts is { } t)
+        {
+            var td = t.Visual.Descriptor;
+            t.SetLod(td.LodBias is null || td.LodScale is null ? BuildingLodMode.Part0 : lodMode, td.LodBias ?? 0, td.LodScale ?? 1,
+                objectDetails, looks?.LodMargin ?? 0);
+        }
+    }
+
+    // a state of the tick: frame stages, the cut, the upgrade's parts, fires, the flag, the selection
+    void Apply(Record r, BuildingState state, double now)
+    {
+        var old = r.State;
+        r.State = state;
+        var n = r.Node;
+        n.Health = state.Health;
+        n.Selected = state.Selected;
+        n.BurningFires = BuildingRules.BurningFires(state.Health, r.Visual.FireBones.Count);
+        if (state.Upgrade?.Target != old.Upgrade?.Target)
+        {
+            if (state.Upgrade is { } up) BeginUpgrade(r, up);
+            else EndUpgrade(r);
+        }
+        n.UpgradeTarget = state.Upgrade?.Target ?? "";
+        if (state.UnderConstruction && (r.DoorPending || r.WorkRunning)) StopClips(r);
+        Shape(r, now);
+        SetFlag(r, state);
+    }
+
+    // the frame and the cut for this moment
+    void Shape(Record r, double now)
+    {
+        var s = r.State;
+        var n = r.Node;
+        if (r.Demolition >= 0) return;
+        if (s.UnderConstruction)
+        {
+            // the building's own construction: the frame follows the frame phase, the house rises in the main phase
+            n.FrameDone = s.Frame;
+            n.Built = s.Build;
+            SetStage(r.Frame, r.Visual.StageCount, s.Frame, n);
+            float p = BuildingRules.Interpolate(r.BuildPrev, r.BuildCur, now - r.BuildWritten, tick);
+            bool rising = s.Build > 0;
+            r.Parts.Visible = rising;
+            r.Parts.SetCut(rising ? BuildingRules.CutHeight(r.Visual.ModelHeight, p) : null, 1);
+            n.CutHeight = rising ? BuildingRules.CutHeight(r.Visual.ModelHeight, p) : -1;
+            return;
+        }
+        if (r.Frame is not null) r.Frame.Visible = false;
+        if (s.Upgrade is { } up && r.Target is { } target)
+        {
+            // the old building stays whole while the target's frame grows; in the main phase it is cut away from below
+            // while the target rises in its place, both at the target's plane
+            n.FrameDone = up.Frame;
+            n.Built = up.Build;
+            SetStage(r.TargetFrame, target.StageCount, up.Frame, n);
+            float p = BuildingRules.Interpolate(r.UpPrev, r.UpCur, now - r.UpWritten, tick);
+            float h = BuildingRules.CutHeight(target.ModelHeight, p);
+            bool main = up.Build > 0;
+            r.Parts.Visible = true;
+            r.Parts.SetCut(main ? h : null, -1);
+            if (r.TargetParts is { } tp)
+            {
+                tp.Visible = main;
+                tp.SetCut(main ? h : null, 1);
+            }
+            n.CutHeight = main ? h : -1;
+            return;
+        }
+        n.FrameDone = n.Built = 1;
+        n.Stage = 0;
+        n.CutHeight = -1;
+        r.Parts.Visible = true;
+        r.Parts.SetCut(null, 1);
+    }
+
+    static void SetStage(MeshInstance3D? frame, int stageCount, float done, BuildingNode n)
+    {
+        int stage = BuildingRules.Stage(stageCount, done);
+        n.Stage = stage;
+        if (frame is null) return;
+        frame.Visible = stage > 0;
+        frame.SetInstanceShaderParameter("stage", (float)stage);
+    }
+
+    // "upgrade started": the target's parts and frame join the node, its decal replaces the building's (S 006ab5b0)
+    void BeginUpgrade(Record r, BuildingUpgrade up)
+    {
+        EndUpgrade(r);
+        var tribe = r.Spawn?.Tribe ?? "";
+        if (DescriptorName(BaseKinds.Building, up.Target, tribe) is not { } name || visuals!.Get(name) is not { } v) return;
+        r.Target = v;
+        var holder = new Node3D { Name = "Upgrade" };
+        r.Node.AddChild(holder);
+        r.TargetParts = new BuildingParts(v, holder) { ColourOffset = r.Parts.ColourOffset, Visible = false };
+        r.TargetFrame = FrameNode(holder, v, "Frame");
+        ApplyLod(r);
+        LayDecal(r, v);
+        r.UpPrev = r.UpCur = up.Build;
+    }
+
+    // "upgrade cancelled" (S 006ab710): the old decal back, the target dropped
+    void EndUpgrade(Record r)
+    {
+        if (r.Target is null) return;
+        r.TargetParts?.Holder.QueueFree();
+        r.TargetParts = null;
+        r.TargetFrame = null;
+        r.Target = null;
+        if (r.Demolition < 0) LayDecal(r, r.Visual);
+    }
+
+    // ── per frame ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    void Step(Record r, double now, double delta)
+    {
+        if (!r.Settled && r.Notifier is { } notifier && notifier.IsInsideTree())
+        {
+            ulong drawn = (ulong)Godot.Engine.GetFramesDrawn();
+            if (r.SettleAfter == ulong.MaxValue) r.SettleAfter = drawn + 2;
+            else if (drawn >= r.SettleAfter)
+            {
+                r.Settled = true;
+                if (!notifier.IsOnScreen()) Hide(r);
+            }
+        }
+        var s = r.State;
+        // the cut moves within the tick after each write
+        if (s.UnderConstruction && now - r.BuildWritten <= tick * 1.5 || s.Upgrade is not null && now - r.UpWritten <= tick * 1.5)
+            Shape(r, now);
+        if (r.DoorPending && now >= r.DoorClose && r.DoorPlayer is not null)
+        {
+            r.DoorPending = false;
+            Play(r, r.DoorPlayer, "DoorClose", now, 0, 1);
+        }
+        if (r.WorkRunning)
+        {
+            r.WorkRemaining -= delta;
+            if (r.WorkRemaining <= 0)
+            {
+                // the slot's clip is removed; the bones keep its last pose (animation-models.md §3.5)
+                r.WorkRunning = false;
+                r.WorkPlayer?.Stop(true);
+                r.Node.WorkClip = "";
+            }
+        }
+    }
+
+    void StopClips(Record r)
+    {
+        r.DoorPending = r.WorkRunning = false;
+        r.DoorPlayer?.Stop(true);
+        r.WorkPlayer?.Stop(true);
+        r.Node.DoorClip = r.Node.WorkClip = "";
+    }
+
+    // ── clips (renderer.md §13) ─────────────────────────────────────────────────────────────────────────────────
+
+    void MakePlayers(Record r)
+    {
+        if (r.Parts.Skeleton is null) return;
+        r.DoorPlayer = Player(r.Node, "DoorPlayer", r.Visual.DoorClips);
+        r.WorkPlayer = Player(r.Node, "WorkPlayer", r.Visual.WorkClips);
+    }
+
+    AnimationPlayer? Player(BuildingNode node, string name, AnimationLibrary? clips)
+    {
+        if (clips is null) return null;
+        var p = new AnimationPlayer { Name = name, RootNode = "..", Active = true };
+        p.AddAnimationLibrary("", clips);
+        node.AddChild(p);
+        return p;
+    }
+
+    // a clip on a slot from `start` (presentation time), `offset` seconds into it, at `speed` times the global speed
+    void Play(Record r, AnimationPlayer player, string clip, double start, float offset, float speed)
+    {
+        if (!player.HasAnimation(clip)) return;
+        float g = visuals?.AnimationSpeed ?? 1;
+        player.Stop(true);
+        player.SpeedScale = g * speed;
+        player.Play(clip);
+        player.Seek(g * offset, true);
+        if (player == r.DoorPlayer) { r.DoorStart = start; r.Node.DoorClip = clip; }
+        else { r.Node.WorkClip = clip; }
+        player.Active = r.Node.InView;
+    }
+
+    // back in view: each running clip shows where it would be by now (a play-once clip holds its last key)
+    void Resume(Record r)
+    {
+        double now = PresentationClock.Current.Game;
+        float g = visuals?.AnimationSpeed ?? 1;
+        Seek(r.DoorPlayer, g * (now - r.DoorStart));
+        Seek(r.WorkPlayer, g * r.WorkOffset + g * r.WorkSpeed * (now - r.WorkStart - r.WorkOffset));
+
+        static void Seek(AnimationPlayer? p, double t)
+        {
+            if (p is null) return;
+            p.Active = true;
+            string current = p.CurrentAnimation;
+            if (current.Length == 0) return;
+            p.Seek(Math.Clamp(t, 0, p.CurrentAnimationLength), true);
+        }
+    }
+
+    // the building's visibility notifier: its players are off while no camera sees it (renderer.md §4.7, §13)
+    void MakeNotifier(Record r)
+    {
+        var n = new VisibleOnScreenNotifier3D { Name = "Notifier", Layers = RenderLayers.Objects, TopLevel = true };
+        // top level: its box is in world space
+        r.Node.AddChild(n);
+        n.Aabb = NotifierBox(r);
+        n.ScreenEntered += () =>
+        {
+            r.Settled = true;
+            r.Node.InView = true;
+            Resume(r);
+        };
+        n.ScreenExited += () =>
+        {
+            r.Settled = true;
+            Hide(r);
+        };
+        r.Notifier = n;
+    }
+
+    // out of every camera's view: the players stop (the clock keeps the clips' time, Resume)
+    static void Hide(Record r)
+    {
+        r.Node.InView = false;
+        if (r.DoorPlayer is not null) r.DoorPlayer.Active = false;
+        if (r.WorkPlayer is not null) r.WorkPlayer.Active = false;
+    }
+
+    Aabb NotifierBox(Record r) => NotifierBoxes.For(r.Node.Transform * r.Visual.Bounds, r.Base.Y, lightTravel);
+
+    Vector3 LightTravel()
+    {
+        var sun = renderer!.Environment.Sun;
+        var basis = sun.IsInsideTree() ? sun.GlobalTransform.Basis : sun.Transform.Basis;
+        return -basis.Z;
+    }
+
+    // the boxes reach along the shadows: a turned sun rebuilds them
+    void FollowLight()
+    {
+        var travel = LightTravel();
+        if (travel.DistanceSquaredTo(lightTravel) < 1e-4f) return;
+        lightTravel = travel;
+        foreach (var r in records.Values)
+            if (r.Notifier is { } n) n.Aabb = NotifierBox(r);
+    }
+
+    // ── ground decal ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Lays the decal of a type under the building on the drawn terrain surface, on a worker thread (renderer.md §13); the
+    /// mesh joins the building's node in a later frame (<see cref="FinishDecals"/>). At the terrain detail's finest level a
+    /// curved surface is split as the terrain splits it; at one triangle per fine triangle (the faithful and the lowest
+    /// refined detail) the drawn terrain is flat between the samples and so is the decal.
+    /// </summary>
+    void LayDecal(Record r, BuildingVisual v)
+    {
+        Free(ref r.Decal);
+        r.DecalJob = null;
+        r.DecalVisual = null;
+        if (v.Ground is not { } ground || v.DecalMaterial is null || map is null || renderer is null) return;
+        var g = map.Geometry;
+        var chain = TerrainLodChain.For(decalDetail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
+        int k = Math.Max(1, chain.Resolutions[0] / 4);
+        var mode = chain.Mode;
+        var surface = g.Surface;
+        var toWorld = r.Node.Transform;
+        var world = ground.Positions.Select(p => toWorld * p).ToArray();
+        var uvs = ground.Uvs;
+        r.DecalVisual = v;
+        r.DecalJob = Task.Run(() =>
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var geometry = GroundDecal.Build(world, uvs, new DecalGround(
+                g.TerrainTriangles,
+                (x, z) => surface.HeightAt(x, z, mode),
+                (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
+                k));
+            Interlocked.Add(ref decalTicks, System.Diagnostics.Stopwatch.GetTimestamp() - start);
+            return geometry;
+        });
+        pendingDecals.Add(r);
+    }
+
+    // the decals laid since the last frame join their buildings (a building removed or laid again since drops its job)
+    void FinishDecals()
+    {
+        for (int i = pendingDecals.Count - 1; i >= 0; i--)
+        {
+            var r = pendingDecals[i];
+            if (r.DecalJob is not { } job || r.DecalVisual is not { } v || r.Demolition >= 0
+                || !records.TryGetValue(r.Id, out var current) || current != r)
+            {
+                pendingDecals.RemoveAt(i);
+                continue;
+            }
+            if (!job.IsCompleted) continue;
+            pendingDecals.RemoveAt(i);
+            r.DecalJob = null;
+            if (job.IsFaulted) { Report($"{v.Descriptor.Name}: ground decal: {job.Exception?.InnerException?.Message}"); continue; }
+            decals++;
+            var geometry = job.Result;
+            if (geometry.TriangleCount == 0) continue;
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = geometry.Positions;
+            arrays[(int)Mesh.ArrayType.Normal] = geometry.Normals;
+            arrays[(int)Mesh.ArrayType.TexUV] = geometry.Uvs;
+            var mesh = new ArrayMesh { ResourceName = $"{v.Descriptor.Name}:decal" };
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            mesh.SurfaceSetMaterial(0, v.DecalMaterial);
+            var mi = new MeshInstance3D
+            {
+                Name = "Decal", Mesh = mesh, Layers = RenderLayers.Objects, TopLevel = true,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            r.Node.AddChild(mi);
+            r.Decal = mi;
+        }
+    }
+
+    // ── military flag ────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The flag (<c>CMilitaryFlagRenderer::DrawFlags</c> S 006d2820): drawn for a building whose own construction is done
+    /// and which has one, at the <c>MILFLAG</c> bone, else turned 90° at <c>(centre.x + 0.33 · size.x, 0, centre.z − 0.55 ·
+    /// size.z)</c> of the type's bounds in the original's axes; mesh and texture by the flag's state, the cloth in the
+    /// owner's colour.
+    /// </summary>
+    void SetFlag(Record r, BuildingState s)
+    {
+        var flag = s.UnderConstruction || r.Demolition >= 0 ? null : s.Flag;
+        if (flag is null || visuals is null)
+        {
+            if (r.FlagHolder is not null) r.FlagHolder.Visible = false;
+            r.Node.FlagMesh = r.Node.FlagTexture = -1;
+            return;
+        }
+        int meshIndex = BuildingRules.FlagMesh(flag), texIndex = BuildingRules.FlagTexture(flag);
+        if (r.FlagHolder is null)
+        {
+            if (r.Visual.FlagBone is { } bone && r.Parts.Skeleton is { } sk)
+            {
+                var at = new BoneAttachment3D { Name = "MilitaryFlag", BoneName = bone };
+                sk.AddChild(at);
+                r.FlagHolder = at;
+            }
+            else
+            {
+                // S 006d2820 without the bone: RotationY(90°) and the offset from the type's bounds, in the original's
+                // axes (Godot's z is its negation)
+                var b = r.Visual.Parts[0].Bounds;
+                var c = b.GetCenter();
+                r.FlagHolder = new Node3D
+                {
+                    Name = "MilitaryFlag",
+                    Transform = new Transform3D(new Basis(Vector3.Up, -Mathf.Pi / 2), new Vector3(c.X + 0.33f * b.Size.X, 0, c.Z + 0.55f * b.Size.Z)),
+                };
+                r.Node.AddChild(r.FlagHolder);
+            }
+            r.Flag = new MeshInstance3D { Name = "Flag", Layers = RenderLayers.Objects, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
+            r.FlagHolder.AddChild(r.Flag);
+        }
+        r.FlagHolder.Visible = true;
+        if (r.Node.FlagMesh != meshIndex || r.Node.FlagTexture != texIndex)
+        {
+            var mesh = visuals.FlagMesh(meshIndex, out float unit);
+            r.Flag!.Mesh = mesh;
+            r.Flag.MaterialOverride = mesh is null ? null : visuals.FlagMaterial(texIndex, unit);
+            r.Node.FlagMesh = meshIndex;
+            r.Node.FlagTexture = texIndex;
+        }
+        var colour = r.Spawn?.OwnerColour ?? Colors.White;
+        r.Flag!.SetInstanceShaderParameter("flag_color", new Vector3(colour.R, colour.G, colour.B));
+    }
+
+    // ── helpers ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    void Connect()
+    {
+        if (source is null || connection is not null) return;
+        connection = source.Connect(this);
+    }
+
+    void Disconnect()
+    {
+        connection?.Dispose();
+        connection = null;
+    }
+
+    static void Free(ref MeshInstance3D? mi)
+    {
+        if (mi is not null && GodotObject.IsInstanceValid(mi))
+        {
+            mi.GetParent()?.RemoveChild(mi);
+            mi.QueueFree();
+        }
+        mi = null;
+    }
+
+    /// <summary>
+    /// The clips' speed: <c>graphics.xml &lt;Animations globalSpeed&gt;</c> (<c>Scene::LoadSettingsFromXml</c> S 0067edd0);
+    /// 1.0 without the element, the program image's value of <c>g_AnimTimeScale</c> S 00884a6c.
+    /// </summary>
+    public static float AnimationSpeed(XDocument? graphics, List<string>? problems = null)
+    {
+        var a = graphics?.Descendants("Animations").FirstOrDefault()?.Attribute("globalSpeed")?.Value;
+        if (a is null) return 1f;
+        if (float.TryParse(a.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)) return v;
+        problems?.Add($"graphics.xml: <Animations globalSpeed=\"{a}\"> is no number: 1.0");
+        return 1f;
+    }
+
+    /// <summary>
+    /// Seconds per logic tick, over which a progress moves between two ticks: <c>GameConfig.GameSpeed</c>
+    /// (<c>cfg_setGameSpeed</c>; <c>constrProgressRate = 1 / gameSpeed</c>, rendering.md §3.9); without a game config in the
+    /// registry, the record's own default (the program's, S 00555780).
+    /// </summary>
+    static double TickSeconds(Sadk.Engine.Registry.Registry registry) =>
+        registry.TryGet(BaseKinds.Config, BaseKinds.GameConfigKey, out var e) && e.Definition is GameConfigDef c && c.GameSpeed > 0
+            ? c.GameSpeed : new GameConfigDef().GameSpeed;
+
+    void Report(string line)
+    {
+        if (reported.Add(line)) log.Add(line);
+    }
+}

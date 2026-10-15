@@ -10,3 +10,16 @@
 !core.game.simdebug.saved	Protokoll geschrieben: {0}
 !core.game.simdebug.close	Schließen
 !core.game.simdebug.hang	Die Sitzung hängt: {0}
+!core.game.buildinggallery.back	← Zurück
+!core.game.buildinggallery.nomap	Das Dateisystem enthält kein Kartenpaket.
+!core.game.buildinggallery.progress	Bau
+!core.game.buildinggallery.lod	Detailstufe
+!core.game.buildinggallery.lod.Part0	Teil 0 (Original, höchste Stufe)
+!core.game.buildinggallery.lod.ByDistance	Nach Entfernung (Original)
+!core.game.buildinggallery.lod.ByDistanceSmooth	Nach Entfernung, mit Hysterese
+!core.game.buildinggallery.lod.LastPart	Nur der LOD-Teil
+!core.game.buildinggallery.flags	Militärflaggen
+!core.game.buildinggallery.door	Türen
+!core.game.buildinggallery.work	Arbeit
+!core.game.buildinggallery.demolish	Abreißen
+!core.game.buildinggallery.rebuild	Neu bauen

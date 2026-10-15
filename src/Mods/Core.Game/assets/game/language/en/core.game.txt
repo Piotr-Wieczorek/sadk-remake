@@ -10,3 +10,16 @@
 !core.game.simdebug.saved	Log written: {0}
 !core.game.simdebug.close	Close
 !core.game.simdebug.hang	The session hangs: {0}
+!core.game.buildinggallery.back	← Back
+!core.game.buildinggallery.nomap	The file system holds no map package.
+!core.game.buildinggallery.progress	Construction
+!core.game.buildinggallery.lod	Level of detail
+!core.game.buildinggallery.lod.Part0	Part 0 (original, top detail)
+!core.game.buildinggallery.lod.ByDistance	By distance (original)
+!core.game.buildinggallery.lod.ByDistanceSmooth	By distance, with hysteresis
+!core.game.buildinggallery.lod.LastPart	LOD part only
+!core.game.buildinggallery.flags	Military flags
+!core.game.buildinggallery.door	Doors
+!core.game.buildinggallery.work	Work
+!core.game.buildinggallery.demolish	Demolish
+!core.game.buildinggallery.rebuild	Rebuild
