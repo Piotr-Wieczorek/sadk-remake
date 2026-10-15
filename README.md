@@ -2,21 +2,62 @@
 
 Remake of *Die Siedler: Aufbruch der Kulturen* (2008). Local only for now.
 
-Design: `../sadk-resurrected/docs/remake-architecture.md`. Behaviour: `../sadk-resurrected/docs/sim/`. Renderer
-decisions and findings: `../sadk-resurrected/docs/remake-rendering.md`.
+Design: `../sadk-resurrected/docs/remake-architecture.md` (binding) and the design set
+`../sadk-resurrected/docs/remake/` (start with its `README.md`). Behaviour: `../sadk-resurrected/docs/sim/`.
 
-**The viewer is a testbed**, not the game: it reads the original's files directly and builds a fixed picture, to get
-the rough shape right and to find things out. The game is set up separately after the architecture document; this
-code is a reference for formulas and pitfalls, not a base to extend.
+**The game** (`src/Sadk.Game` and the libraries under it) is built after that design. Its first step is the loader:
+the first-start conversion of the player's installation, the virtual file system, a loader per asset kind, and an
+asset check that loads every asset (`docs/remake/assets.md`). **The viewer is a testbed**, not the game: it reads the
+original's files directly and builds a fixed picture; it is a reference for formulas and pitfalls, not a base to
+extend.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `src/Sadk.Formats/` | Readers for the original's files, no engine dependency: `.KEX` scenes (`Kex/`, with the client's load-time bake), the encrypted data files (`Container/`), maps (`Map/`), particle effects (`Effects/`, `.pfx`), the presentation settings XML (`Settings/`, with the buildings and the settlers' colour ramps, colour maps and palettes), TGA pictures (`Images/`) and the ids and names of the property scripts (`Properties/`, a pattern-matching stopgap until the Lua runtime exists). |
-| `src/Sadk.Viewer/` | Redot project: model viewer and map viewer. |
-| `tools/KexCheck/` | Reads every `.KEX` and `.pfx` and decrypts every encrypted file of an installation; with a second folder, compares the decryption byte by byte; checks the settler palette generator against the test vector of `animation-models.md` §3.15. |
-| `tools/MapCheck/` | Parses every `.s2m` of an installation to its last byte and lists what each map holds. |
+| `Sadk.sln` | All projects except the viewer. |
+| `src/Sadk.Formats/` | Readers (and the converter's writers) for the original's files, no engine dependency: `.KEX` scenes (`Kex/`), glTF (`Gltf/`), the encrypted data files (`Container/`), maps (`Map/`), particle effects (`Effects/`, `.pfx` and `.pfx.json`), pictures (`Images/`: DDS, block compression, TGA, BMP, PNG), sounds (`Audio/`), bitmap fonts (`Fonts/`), texts (`Text/`: Windows-1252, text tables), Lua 5.0 sources (`Lua/`), the original's bare-name file lookup (`Install/`), the presentation settings XML (`Settings/`) and the property-script stopgap (`Properties/`). |
+| `src/Sadk.Engine/` | The engine without Godot: the virtual file system (`Assets/`: logical paths, layers, kinds, loaders, cache) and the user-data folder; registry, load stages and Lua host follow. |
+| `src/Sadk.Convert/` | The first-start conversion: the installation and its identity, the start check, the job runner with its record (`conversion.json`), one job per kind (`Jobs/`). |
+| `src/Sadk.Presentation/` | The Godot side: loaders that make engine resources (textures, models, sounds, fonts, shaders); renderer, audio and UI follow. |
+| `src/Sadk.Game/` | Redot project, the executable: finds and checks the installation, converts it, mounts the file system, development menu, asset check and asset browser. |
+| `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`. |
+| `src/Sadk.Viewer/` | Redot project: the testbed model and map viewer. |
+| `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
+| `tools/KexCheck/`, `tools/MapCheck/` | The viewer's whole-install checks (their checks now also run inside the conversion). |
+
+## Game
+
+Needs **Redot 26.2 (.NET build)** and a **.NET SDK 8 or newer**. On Windows: open Redot, *Import*, choose
+`src\Sadk.Game\project.godot` of this folder (over the share as for the viewer), then run it (F5).
+
+At its first start the game looks for the original game: the folder given with `-- --install=<folder>`, the one it
+recorded last time, the retail folders on drives C to F, `~/sadk_game`; if none holds `data/game`, it asks for the
+folder. It then converts the installation into its user folder (`%APPDATA%\sadk-remake` on Windows,
+`~/.local/share/sadk-remake` on Linux): `converted/<install id>/` holds `data/` (the bottom layer of the virtual file
+system), `maps/` (map packages, `.sadkmap`), `conversion.json` (sources and outputs) and `report.md` (what was
+converted, skipped, rewritten or failed). Later starts compare the installation with the record and convert only what
+changed (milliseconds when nothing did).
+
+The development menu has an **asset browser** (every asset of the file system by kind, loaded and shown) and **Check
+all assets**, which loads every asset with the game's own loaders and every map package as a mounted layer, and
+writes `asset-check.txt` into the user folder.
+
+Unattended (Linux, compatibility renderer, no window manager needed):
+
+```
+xvfb-run -a redot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
+    -- --install=$HOME/sadk_game --check-assets --quit
+```
+
+The exit code is 0 when every asset loaded. Without Godot:
+
+```
+dotnet run --project src/Sadk.Headless -- convert --install=$HOME/sadk_game     # start check + conversion
+dotnet run --project src/Sadk.Headless -- verify --install=$HOME/sadk_game      # loads every converted asset
+dotnet run --project src/Sadk.Headless -- convert --full --out=<a>; ... --out=<b>; ... compare <a> <b>   # determinism
+dotnet test tests/Sadk.Tests
+```
 
 ## Viewer
 
