@@ -47,13 +47,52 @@ public class GameSettingsTests
     }
 
     [Fact]
-    public void AMissingDocumentReadsAsEmptyWithItsDefaults()
+    public void WhatTheFilesDoNotGiveStaysAbsent()
     {
         var s = Load(("graphics.xml", "<Graphics/>"));
-        Assert.Equal((1.5f, 0.001f, 1.2990375f), s.MapScaling);
-        Assert.Equal(@"[data]\enviroment\cube_0.dds", s.EnvironmentCube);
+        Assert.Null(s.MapScaling);
+        Assert.Null(s.EnvironmentCube);
+        Assert.Null(s.DefaultEnvironment);
+        Assert.Null(s.StreetWidth);
         Assert.Empty(s.Patterns);
-        Assert.Equal(55, s.DefaultEnvironment.Heading);
+        Assert.Contains("graphics.xml: <Map scaling>", s.Problems);
         Assert.Equal(new[] { "terrain_static_data.xml", "map_objects.xml", "animals.xml", "buildings.xml", "local_enviroment.xml" }, s.Missing);
+    }
+
+    [Fact]
+    public void AnIncompletePresetKeepsOnlyTheExecutablesDefaults()
+    {
+        var s = Load(("graphics.xml", """<Graphics><Water><WaterProperty name="Thin" opacity="0.5 1"/></Water></Graphics>"""));
+        var p = s.WaterPresets.Single();
+        Assert.False(p.IsComplete);
+        Assert.Null(p.WaterColor);
+        Assert.Equal(new[] { 0.5f, 1f }, p.Opacity);
+        // Gfx_Water_LoadFromXml S 006a93c0: absent shallow and deep colours take the globals S 00881ae0 and S 00881af0
+        Assert.Equal(new[] { 0f, 0.8f, 0.3f }, p.ShallowColor);
+        Assert.Equal(new[] { 0f, 0f, 0.05f }, p.DeepColor);
+        Assert.Contains("graphics.xml: WaterProperty Thin: waterColor", s.Problems);
+    }
+
+    [Fact]
+    public void APatternWithoutTypeOrTransitionHasNone()
+    {
+        var s = Load(("graphics.xml", "<Graphics/>"), ("terrain_static_data.xml", """<T><Pattern name="bare" texture="x.dds"/></T>"""));
+        var p = s.Patterns.Single();
+        Assert.Equal(-1, p.Type);
+        Assert.Equal(-1, p.Transition);
+        Assert.Equal(new[] { 1f, 1f }, p.TexScale);           // the parser's default (S 006bade0)
+        Assert.Contains("terrain_static_data.xml: Pattern bare: type", s.Problems);
+    }
+
+    [Fact]
+    public void ADefaultEnvironmentNeedsEveryValue()
+    {
+        var full = """<l><Enviroment skydomeindex="1" lightelevation="40" lightheading="30" background="1 1 1" lightambient="0.5 0.5 0.5" lightcolor="1 0.9 0.8" shadowIntensity="0.7" fog="10 20"/></l>""";
+        var s = Load(("graphics.xml", "<Graphics/>"), ("local_enviroment.xml", full));
+        Assert.Equal(30, s.DefaultEnvironment!.Heading);
+        Assert.Equal(new[] { 10f, 20f }, s.DefaultEnvironment.Fog);
+        var partial = Load(("graphics.xml", "<Graphics/>"), ("local_enviroment.xml", """<l><Enviroment skydomeindex="1"/></l>"""));
+        Assert.Null(partial.DefaultEnvironment);
+        Assert.Contains(partial.Problems, p => p.StartsWith("local_enviroment.xml: <Enviroment> lightheading"));
     }
 }

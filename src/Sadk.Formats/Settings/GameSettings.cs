@@ -5,21 +5,39 @@ using Sadk.Formats.Container;
 namespace Sadk.Formats.Settings;
 
 /// <summary>
-/// The presentation settings a map view needs, read from the encrypted XML files of <c>data/game/settings</c>
+/// The presentation settings a map view needs, read from the XML files of <c>data/game/settings</c>
 /// (sadk-resurrected/docs/sim/rendering.md §6). <c>[data]</c> in a path is <c>data/game</c>.
+/// <para>
+/// Every value comes from the files. Where an attribute is absent, a value applies only when it is the original
+/// executable's own default, cited with its address; otherwise the value stays absent (null, or -1 for an index) and
+/// <see cref="Problems"/> names it, so the renderer reports it and does without, instead of drawing with a value the
+/// data never gave.
+/// </para>
 /// </summary>
 public sealed class GameSettings
 {
     public string GameData { get; }                               // <install>/data/game
-    public (float X, float Height, float Z) MapScaling = (1.5f, 0.001f, 1.2990375f);
+    /// <summary>
+    /// <c>&lt;Map scaling&gt;</c>: step x, height scale, step z (rendering.md §2.1); null when absent.
+    /// </summary>
+    public (float X, float Height, float Z)? MapScaling;
     public List<TerrainPattern> Patterns { get; } = new();         // in file order = blend rank
     public List<string> Transitions { get; } = new();              // mask textures by index
     public List<WaterPreset> WaterPresets { get; } = new();
     public WaterParams Water = new();
     public Dictionary<string, LandscapeElement> Elements { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, AnimalGfx> Animals { get; } = new(StringComparer.Ordinal);
-    public EnvData DefaultEnvironment = new();
-    public float StreetWidth = 1;                                   // <Street width>
+    /// <summary>
+    /// <c>local_enviroment.xml &lt;Enviroment&gt;</c> (MapEnvData::LoadDefaultsXml S 006aec60, EnvData::LoadFromXml
+    /// S 006ae0b0, which keep a field unchanged when its attribute is absent); null when the file, the element or one
+    /// of its attributes is absent.
+    /// </summary>
+    public EnvData? DefaultEnvironment;
+
+    /// <summary>
+    /// <c>&lt;Street width&gt;</c>; null when absent.
+    /// </summary>
+    public float? StreetWidth;
     /// <summary>
     /// &lt;Landscape&gt;&lt;ResourceFX minTime maxTime&gt;: the interval of the resource hints in whole seconds
     /// (Landscape_LoadSettingsXml S 00689bf0, GetAttrInt; code defaults 10 and 30, S 00881554).
@@ -30,20 +48,34 @@ public sealed class GameSettings
     /// colour map, variation count (1 without the attribute, S 008819d0) and LOD defaults.
     /// </summary>
     public Dictionary<string, BuildingGfx> Buildings { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The root's <c>colorMap</c>; the code's default without it (rendering.md §3.9).
+    /// </summary>
     public string BuildingColorMap = "[data]\\buildings\\colors.tga";
     public int BuildingVariations = 1;
-    public float BuildingLodBias, BuildingLodScale = 1;
+
+    /// <summary>
+    /// The root's <c>lodBias</c> and <c>lodScale</c>, the defaults of every building (BuildingDesc::ctor S 006a0990); null
+    /// when absent.
+    /// </summary>
+    public float? BuildingLodBias, BuildingLodScale;
     public List<(string Name, string Texture, float Rotation)> Skydomes { get; } = new();   // by the .bin's skydome index
 
     /// <summary>
     /// <c>&lt;Enviroment&gt;&lt;Cubemap texture&gt;</c>: the environment cube map the swamp patterns mirror (terrain_shader.fx type 2).
     /// </summary>
-    public string EnvironmentCube = "[data]\\enviroment\\cube_0.dds";
+    public string? EnvironmentCube;
 
     /// <summary>
-    /// The settings files that were not there (their defaults apply).
+    /// The settings files that were not there.
     /// </summary>
     public List<string> Missing { get; } = new();
+
+    /// <summary>
+    /// Attributes the renderer needs that the files do not give and the original has no default for
+    /// (<c>graphics.xml: &lt;Map scaling&gt;</c>, <c>graphics.xml: WaterProperty Default: waterColor</c>, ...).
+    /// </summary>
+    public List<string> Problems { get; } = new();
 
     GameSettings(string gameData) => GameData = gameData;
 
@@ -73,12 +105,10 @@ public sealed class GameSettings
         }
 
         var g = Doc("graphics.xml");
-        if (g.Descendants("Map").FirstOrDefault()?.Attribute("scaling") is { } sc)
-        {
-            var v = Floats(sc.Value);
+        if (g.Descendants("Map").FirstOrDefault()?.Attribute("scaling") is { } sc && Floats(sc.Value) is { Length: >= 3 } v)
             s.MapScaling = (v[0], v[1], v[2]);
-        }
-        if (g.Descendants("Street").FirstOrDefault() is { } st) s.StreetWidth = Num(st, "width", 1);
+        else s.Problems.Add("graphics.xml: <Map scaling>");
+        if (g.Descendants("Street").FirstOrDefault() is { } st) s.StreetWidth = Opt(st, "width");
         if (g.Descendants("Landscape").Elements("ResourceFX").FirstOrDefault() is { } fx)
         {
             if (int.TryParse(fx.Attribute("minTime")?.Value.Trim(), out var a)) s.ResourceFxMinTime = a;
@@ -88,6 +118,10 @@ public sealed class GameSettings
         if (g.Descendants("Enviroment").Elements("Cubemap").FirstOrDefault()?.Attribute("texture")?.Value is { } cube) s.EnvironmentCube = cube;
         foreach (var d in g.Descendants("Enviroment").Elements("Skydome"))
             s.Skydomes.Add((d.Attribute("name")?.Value ?? "", d.Attribute("texture")?.Value ?? "", Num(d, "rotation", 0)));
+        // Gfx_Water_LoadFromXml S 006a93c0: the <Water> values go into globals that start at zero (S 0088d9b4..d9d8), so
+        // an absent one is 0. A preset's fields stay as the empty slot left them (Gfx_WaterPreset_ctor S 006a8880 sets
+        // only the strings), except shallowColor and deepColor, which default to the globals S 00881ae0 (0, 0.8, 0.3) and
+        // S 00881af0 (0, 0, 0.05) as the executable initialises them.
         if (g.Descendants("Water").FirstOrDefault() is { } w)
         {
             s.Water = new WaterParams
@@ -96,18 +130,29 @@ public sealed class GameSettings
                 Tex0Rot = Num(w, "tex0Rot", 0), Tex1Rot = Num(w, "tex1Rot", 0),
             };
             foreach (var p in w.Elements("WaterProperty"))
+            {
+                var name = p.Attribute("name")?.Value ?? "";
+                float[]? Need(string a, int n)
+                {
+                    var v = Opt(p, a, n);
+                    if (v is null) s.Problems.Add($"graphics.xml: WaterProperty {name}: {a}");
+                    return v;
+                }
                 s.WaterPresets.Add(new WaterPreset
                 {
-                    Name = p.Attribute("name")?.Value ?? "",
-                    WaterColor = Vec(p, "waterColor", .3f, .55f, .7f), WaveColor = Vec(p, "waveColor", .92f, .97f, 1f),
-                    Opacity = Vec(p, "opacity", .75f, .94f), ReflectionFactor = Num(p, "reflectionFactor", .8f),
-                    ReflectionNoise = Vec(p, "reflectionNoise", 1.2f, 1.2f),
+                    Name = name,
+                    WaterColor = Need("waterColor", 3), WaveColor = Need("waveColor", 3), Opacity = Need("opacity", 2),
+                    ReflectionFactor = Need("reflectionFactor", 1)?[0], ReflectionNoise = Need("reflectionNoise", 2),
                     NormalMap0 = p.Attribute("normalMap0")?.Value, NormalMap1 = p.Attribute("normalMap1")?.Value,
-                    ShallowColor = Vec(p, "shallowColor", 0, .8f, .5f), DeepColor = Vec(p, "deepColor", 0, 0, .1f),
+                    ShallowColor = Opt(p, "shallowColor", 3) ?? new[] { 0f, 0.8f, 0.3f },
+                    DeepColor = Opt(p, "deepColor", 3) ?? new[] { 0f, 0f, 0.05f },
                 });
+            }
         }
 
-        // TerrainPatterns_RegisterFromXml S 006bade0: a second <Pattern> of a known name is ignored.
+        // TerrainPatterns_RegisterFromXml S 006bade0: a second <Pattern> of a known name is ignored; texScale and nrmScale
+        // default to 1 1; transition, type and the specular values are only written when present (the slot keeps what
+        // it held), so they stay absent here: -1 for the indices, 0 for the specular values (the remake's choice).
         var t2 = Doc("terrain_static_data.xml");
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var p in t2.Descendants("Pattern"))
@@ -119,12 +164,15 @@ public sealed class GameSettings
                 Rank = s.Patterns.Count, Name = name,
                 Alias = p.Attribute("alias")?.Value, Texture = p.Attribute("texture")?.Value, Normal = p.Attribute("normal")?.Value,
                 TexScale = Vec(p, "texScale", 1, 1), NrmScale = Vec(p, "nrmScale", 1, 1),
-                Transition = (int)Num(p, "transition", 0), Type = (int)Num(p, "type", 0),
+                Transition = (int)Num(p, "transition", -1), Type = (int)Num(p, "type", -1),
                 SpecularIntensity = Num(p, "specularIntensity", 0), SpecularPower = Num(p, "specularPower", 0),
             });
+            if (p.Attribute("type") is null) s.Problems.Add($"terrain_static_data.xml: Pattern {name}: type");
         }
 
-        // MapObjDefs_ParseLandscapeElement S 0068f200: an element without mesh or shader is not stored.
+        // MapObjDefs_ParseLandscapeElement S 0068f200: an element without mesh or shader is not stored; its defaults for
+        // absent attributes: rot 0 0, the three scales 1 1, offset 0 0, shadowCast and shadowReceive true, blendMode 0,
+        // alignOnWater and transparent false (rendering.md §3.11).
         var mo = Doc("map_objects.xml");
         foreach (var e in mo.Descendants("LandscapeElement"))
         {
@@ -148,7 +196,7 @@ public sealed class GameSettings
             s.Animals[e.Name.LocalName] = new AnimalGfx
             {
                 Name = e.Name.LocalName, Model = e.Attribute("model")?.Value, Mesh = e.Attribute("mesh")?.Value,
-                Scale = Num(e, "scale", 1),
+                Scale = Opt(e, "scale"),
                 Animations = e.Descendants("Animation").Select(a => (a.Attribute("name")?.Value ?? "", a.Attribute("filename")?.Value ?? "")).ToList(),
             };
 
@@ -157,7 +205,7 @@ public sealed class GameSettings
         {
             s.BuildingColorMap = broot.Attribute("colorMap")?.Value ?? s.BuildingColorMap;
             s.BuildingVariations = (int)Num(broot, "numVariations", 1);
-            s.BuildingLodBias = Num(broot, "lodBias", 0); s.BuildingLodScale = Num(broot, "lodScale", 1);
+            s.BuildingLodBias = Opt(broot, "lodBias"); s.BuildingLodScale = Opt(broot, "lodScale");
             foreach (var b in broot.Elements("Building"))
             {
                 var name = b.Attribute("name")?.Value;
@@ -173,13 +221,18 @@ public sealed class GameSettings
         }
 
         if (Doc("local_enviroment.xml").Descendants("Enviroment").FirstOrDefault() is { } env)
-            s.DefaultEnvironment = new EnvData
-            {
-                Skydome = (int)Num(env, "skydomeindex", 0), Heading = (int)Num(env, "lightheading", 55), Elevation = (int)Num(env, "lightelevation", 50),
-                Background = Vec(env, "background", .8f, .9f, 1), Ambient = Vec(env, "lightambient", .6f, .5f, .6f),
-                LightColor = Vec(env, "lightcolor", .94f, .9f, .78f), ShadowIntensity = Num(env, "shadowIntensity", .9f),
-                Fog = Vec(env, "fog", 100, 200),
-            };
+        {
+            var absent = new[] { "skydomeindex", "lightheading", "lightelevation", "background", "lightambient", "lightcolor", "shadowIntensity", "fog" }
+                .Where(a => env.Attribute(a) is null).ToList();
+            if (absent.Count > 0) s.Problems.Add($"local_enviroment.xml: <Enviroment> {string.Join(", ", absent)}");
+            else
+                s.DefaultEnvironment = new EnvData
+                {
+                    Skydome = (int)Num(env, "skydomeindex", 0), Heading = (int)Num(env, "lightheading", 0), Elevation = (int)Num(env, "lightelevation", 0),
+                    Background = Opt(env, "background", 3)!, Ambient = Opt(env, "lightambient", 3)!, LightColor = Opt(env, "lightcolor", 3)!,
+                    ShadowIntensity = Num(env, "shadowIntensity", 0), Fog = Opt(env, "fog", 2)!,
+                };
+        }
         return s;
     }
 
@@ -220,6 +273,14 @@ public sealed class GameSettings
     internal static float[] Floats(string s) =>
         s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray();
     static float Num(XElement e, string a, float def) => e.Attribute(a) is { } v ? Floats(v.Value)[0] : def;
+
+    /// <summary>
+    /// The first <c>n</c> numbers of an attribute; null when it is absent or has fewer.
+    /// </summary>
+    static float[]? Opt(XElement e, string a, int n) =>
+        e.Attribute(a) is { } v && Floats(v.Value) is { } f && f.Length >= n ? f[..n] : null;
+
+    static float? Opt(XElement e, string a) => Opt(e, a, 1)?[0];
     static bool Bool(XElement e, string a) => e.Attribute(a)?.Value.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) == true;
     static float[] Vec(XElement e, string a, params float[] def)
     {
@@ -235,16 +296,31 @@ public sealed class TerrainPattern
     public string Name = "";
     public string? Alias, Texture, Normal;
     public float[] TexScale = { 1, 1 }, NrmScale = { 1, 1 };
-    public int Transition, Type;
+
+    /// <summary>
+    /// The transition mask index and the shading type (0..6); -1 when absent.
+    /// </summary>
+    public int Transition = -1, Type = -1;
     public float SpecularIntensity, SpecularPower;
 }
 
+/// <summary>
+/// One <c>&lt;WaterProperty&gt;</c>. A value the preset does not give is null (the original has no default for it);
+/// <c>ShallowColor</c> and <c>DeepColor</c> fall back to the executable's own defaults.
+/// </summary>
 public sealed class WaterPreset
 {
     public string Name = "";
-    public float[] WaterColor = null!, WaveColor = null!, Opacity = null!, ReflectionNoise = null!, ShallowColor = null!, DeepColor = null!;
-    public float ReflectionFactor;
+    public float[]? WaterColor, WaveColor, Opacity, ReflectionNoise;
+    public float? ReflectionFactor;
+    public float[] ShallowColor = null!, DeepColor = null!;
     public string? NormalMap0, NormalMap1;
+
+    /// <summary>
+    /// Whether every value the water shader needs is there.
+    /// </summary>
+    public bool IsComplete => WaterColor is not null && WaveColor is not null && Opacity is not null && ReflectionNoise is not null
+                              && ReflectionFactor is not null;
 }
 
 public sealed class WaterParams
@@ -273,7 +349,7 @@ public sealed class AnimalGfx
 {
     public string Name = "";
     public string? Model, Mesh;
-    public float Scale = 1;
+    public float? Scale;
     public List<(string Name, string File)> Animations = new();
 }
 
@@ -282,9 +358,10 @@ public sealed class AnimalGfx
 /// </summary>
 public sealed class EnvData
 {
-    public int Skydome, Heading = 55, Elevation = 50;
-    public float[] Background = { .8f, .9f, 1 }, Ambient = { .6f, .5f, .6f }, LightColor = { .94f, .9f, .78f }, Fog = { 100, 200 };
-    public float ShadowIntensity = .9f;
+    // every reader sets every value (ParseBin, FromXml, local_enviroment.xml); these are only zeros of the right size
+    public int Skydome, Heading, Elevation;
+    public float[] Background = new float[3], Ambient = new float[3], LightColor = new float[3], Fog = new float[2];
+    public float ShadowIntensity;
     /// <summary>
     /// Local environments of the map (EnvSphere): the same values, weighted by the camera's distance to a centre.
     /// </summary>

@@ -28,7 +28,7 @@ public static class RenderLayers
 
     /// <summary>
     /// A marker only the mirror camera has in its cull mask: shaders tell the mirror pass by it
-    /// (<c>is_mirror_pass</c> in <c>shaders/sadk/mirror.gdshaderinc</c>, renderer.md §8.3).
+    /// (<c>sadk_is_mirror_pass</c> in <c>shaders/sadk/mirror.gdshaderinc</c>, renderer.md §8.3).
     /// </summary>
     public const uint MirrorMarker = 1u << 19;
 
@@ -39,17 +39,162 @@ public static class RenderLayers
 }
 
 /// <summary>
-/// core.game's map renderer (docs/remake/renderer.md): a node that draws one map — terrain, water, border, sky and
-/// environment, map objects — through a camera of its own. The map view mode uses it, and so may any other mod
-/// (a map editor): make it with a <see cref="RenderContext"/>, add it to the tree, <see cref="Show"/> a map, and move
-/// <see cref="Camera"/> (a <see cref="MapCamera"/> does that from the mouse and keys) with <see cref="SetView"/> telling
-/// the renderer where the camera looks.
-/// <para>
-/// Each part of the picture lives in a file of its own (<c>MapRenderer.Terrain.cs</c>, <c>MapRenderer.Water.cs</c>,
-/// <c>MapRenderer.Objects.cs</c>, ...), joined through the partial methods below: <c>Show*</c> when a map is shown,
-/// <c>Clear*</c> before it goes, <c>Frame*</c> every frame, <c>Apply*</c> when the settings change, <c>Report*</c> for the
-/// load report.
-/// </para>
+/// One part of a map's picture (terrain, water, environment, map objects, or anything a mod adds): made when a map is
+/// shown, updated every frame, taken away before the next map. A layer adds its nodes under the renderer (or its
+/// instances to <c>renderer.GetWorld3D().Scenario</c>) and asks for the mirror picture through
+/// <see cref="MapRenderer.Mirror"/> where its materials read it.
+/// </summary>
+public interface IMapLayer
+{
+    /// <summary>
+    /// The layer's name in reports.
+    /// </summary>
+    string Name { get; }
+
+    /// <summary>
+    /// Builds the layer's picture of a map.
+    /// </summary>
+    void Show(MapRenderer renderer, MapData map);
+
+    /// <summary>
+    /// Takes the layer's picture away (before the next map, or when the renderer goes).
+    /// </summary>
+    void Clear();
+
+    /// <summary>
+    /// Every frame while a map is shown.
+    /// </summary>
+    void Frame(double delta) { }
+
+    /// <summary>
+    /// The renderer's settings changed.
+    /// </summary>
+    void ApplySettings() { }
+
+    /// <summary>
+    /// Lines for the load report: what was drawn, and what was missing and left out.
+    /// </summary>
+    void Report(List<string> lines) { }
+}
+
+/// <summary>
+/// The layers every map renderer is made with, in order. core.game registers its own (environment, terrain, water,
+/// map objects) when it loads; any other mod may add one the same way (a grid for a map editor, a heat map) and must
+/// dispose the registration in its <c>OnUnload</c>, so nothing keeps its code alive:
+/// <code><![CDATA[
+/// registration = MapLayers.Register("mymod.grid", 500, () => new GridLayer());
+/// // OnUnload:
+/// registration.Dispose();
+/// ]]></code>
+/// A renderer made before a registration does not get the layer; <see cref="MapRenderer.AddLayer"/> adds one to a
+/// single renderer.
+/// </summary>
+public static class MapLayers
+{
+    sealed record Entry(string Name, int Order, Func<IMapLayer> Create) : IDisposable
+    {
+        public void Dispose() => entries.Remove(this);
+    }
+
+    static readonly List<Entry> entries = new();
+
+    /// <summary>
+    /// Registers a layer factory; lower <c>order</c> is shown first and drawn as built (core.game: environment 100,
+    /// terrain 200, water 300, map objects 400).
+    /// </summary>
+    public static IDisposable Register(string name, int order, Func<IMapLayer> create)
+    {
+        var e = new Entry(name, order, create);
+        entries.Add(e);
+        return e;
+    }
+
+    /// <summary>
+    /// A new layer of every registered kind, in order.
+    /// </summary>
+    public static IEnumerable<IMapLayer> CreateAll() =>
+        entries.OrderBy(e => e.Order).ThenBy(e => e.Name, StringComparer.Ordinal).Select(e => e.Create()).ToList();
+}
+
+/// <summary>
+/// Requests for the mirror picture (renderer.md §8.3): a layer whose material reads it — the water, a mirroring terrain
+/// pattern, a mod's glass — states the world bounds where it does; the mirror view is drawn only while one of them is in
+/// view, as the original draws its reflection scene only while water or ice is visible.
+/// </summary>
+public sealed class MirrorRequests
+{
+    readonly Dictionary<object, IReadOnlyList<Aabb>> requests = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Sets the bounds a requester needs the mirror over (replacing its earlier ones); an empty list withdraws.
+    /// </summary>
+    public void Set(object requester, IReadOnlyList<Aabb> bounds)
+    {
+        if (bounds.Count == 0) requests.Remove(requester);
+        else requests[requester] = bounds;
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Withdraws a requester's bounds.
+    /// </summary>
+    public void Remove(object requester)
+    {
+        if (requests.Remove(requester)) Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Whether anyone needs the mirror anywhere.
+    /// </summary>
+    public bool Any => requests.Count > 0;
+
+    /// <summary>
+    /// The requesters, with their bounds.
+    /// </summary>
+    public IEnumerable<(object Requester, IReadOnlyList<Aabb> Bounds)> All => requests.Select(r => (r.Key, r.Value));
+
+    /// <summary>
+    /// How many requested boxes a frustum (<c>Camera3D.GetFrustum()</c>, planes facing out) touches; stops at
+    /// <c>limit</c>.
+    /// </summary>
+    public int CountInView(IReadOnlyList<Plane> frustum, int limit = int.MaxValue)
+    {
+        int n = 0;
+        foreach (var boxes in requests.Values)
+            foreach (var b in boxes)
+                if (InFrustum(frustum, b) && ++n >= limit) return n;
+        return n;
+    }
+
+    /// <summary>
+    /// Raised when a request is set or withdrawn.
+    /// </summary>
+    public event Action? Changed;
+
+    internal void Clear() => requests.Clear();
+
+    /// <summary>
+    /// Whether a box is at least partly inside a frustum whose planes face out.
+    /// </summary>
+    public static bool InFrustum(IReadOnlyList<Plane> planes, Aabb b)
+    {
+        foreach (var p in planes)
+        {
+            bool allOut = true;
+            for (int k = 0; k < 8 && allOut; k++) allOut = p.DistanceTo(b.GetEndpoint(k)) > 0;
+            if (allOut) return false;
+        }
+        return true;
+    }
+}
+
+/// <summary>
+/// core.game's map renderer (docs/remake/renderer.md): a node that draws one map through a camera of its own. Its
+/// picture is made by layers (<see cref="IMapLayer"/>): the ones registered in <see cref="MapLayers"/> when it is made,
+/// plus any added to it. The map view mode uses it, and so may any other mod (a map editor): make it with a
+/// <see cref="RenderContext"/>, add it to the tree, <see cref="Show"/> a map, and move <see cref="Camera"/> (a
+/// <see cref="MapCamera"/> does that from the input actions) with <see cref="SetView"/> telling the renderer where the
+/// camera looks.
 /// </summary>
 public sealed partial class MapRenderer : Node3D
 {
@@ -58,6 +203,8 @@ public sealed partial class MapRenderer : Node3D
     /// </summary>
     public const float OriginalEyeDistance = 84;
 
+    readonly List<IMapLayer> layers = new();
+
     public RenderContext Context { get; } = null!;
     public RenderSettings Settings { get; } = null!;
 
@@ -65,6 +212,16 @@ public sealed partial class MapRenderer : Node3D
     /// The map shown, or null.
     /// </summary>
     public MapData? Map { get; private set; }
+
+    /// <summary>
+    /// The renderer's layers, in the order they are shown.
+    /// </summary>
+    public IReadOnlyList<IMapLayer> Layers => layers;
+
+    /// <summary>
+    /// Who needs the mirror picture where.
+    /// </summary>
+    public MirrorRequests Mirror { get; } = new();
 
     /// <summary>
     /// The main camera, made current when the renderer enters the tree. Its far plane follows the fog
@@ -119,6 +276,7 @@ public sealed partial class MapRenderer : Node3D
             CullMask = RenderLayers.MainView,
         };
         AddChild(Camera);
+        layers.AddRange(MapLayers.CreateAll());
         settings.Changed += ApplySettings;
     }
 
@@ -135,7 +293,35 @@ public sealed partial class MapRenderer : Node3D
         };
     }
 
-    public override void _ExitTree() => Settings.Changed -= ApplySettings;
+    public override void _ExitTree()
+    {
+        Settings.Changed -= ApplySettings;
+        Clear();
+    }
+
+    /// <summary>
+    /// Adds a layer to this renderer only; it is shown at once when a map is shown already.
+    /// </summary>
+    public void AddLayer(IMapLayer layer)
+    {
+        layers.Add(layer);
+        if (Map is { } map) layer.Show(this, map);
+    }
+
+    /// <summary>
+    /// Takes a layer away from this renderer.
+    /// </summary>
+    public void RemoveLayer(IMapLayer layer)
+    {
+        if (!layers.Remove(layer)) return;
+        if (Map is not null) layer.Clear();
+        Mirror.Remove(layer);
+    }
+
+    /// <summary>
+    /// The first layer of a type, or null.
+    /// </summary>
+    public T? Layer<T>() where T : class, IMapLayer => layers.OfType<T>().FirstOrDefault();
 
     /// <summary>
     /// Shows a map in place of the previous one. The renderer does not own the map: dispose it after <see cref="Clear"/>.
@@ -151,10 +337,7 @@ public sealed partial class MapRenderer : Node3D
         RenderGlobals.Set("sadk_map_rect", new Vector4(x0, x1, z0, z1));
         RenderGlobals.Set("sadk_pixel_light", Settings.PixelLight);
         Focus = new Vector3(0, MathF.Max(g.HeightAt(0, 0), g.WaterY), 0);
-        ShowEnvironment(map);
-        ShowTerrain(map);
-        ShowWater(map);
-        ShowObjects(map);
+        foreach (var l in layers) l.Show(this, map);
         MapShown?.Invoke(map);
     }
 
@@ -164,10 +347,8 @@ public sealed partial class MapRenderer : Node3D
     public void Clear()
     {
         if (Map is null) return;
-        ClearObjects();
-        ClearWater();
-        ClearTerrain();
-        ClearEnvironment();
+        for (int i = layers.Count - 1; i >= 0; i--) layers[i].Clear();
+        Mirror.Clear();
         Map = null;
     }
 
@@ -198,17 +379,15 @@ public sealed partial class MapRenderer : Node3D
         Map?.Geometry.Raycast(Camera.ProjectRayOrigin(screen), Camera.ProjectRayNormal(screen), Camera.Far);
 
     /// <summary>
-    /// The load report: what was drawn and what could not be (missing patterns, textures, landscape elements).
+    /// The load report: what was drawn and what could not be (missing settings, patterns, textures, elements).
     /// </summary>
     public List<string> Report()
     {
         var lines = new List<string>();
         if (Map is { } m)
         {
-            lines.Add($"{m.Map.Info.Name} ({m.Path}): {m.Map.Width} × {m.Map.Height} cells, water preset {m.Water.Name}");
-            ReportTerrain(lines);
-            ReportWater(lines);
-            ReportObjects(lines);
+            lines.Add($"{m.Map.Info.Name} ({m.Path}): {m.Map.Width} × {m.Map.Height} cells, water preset {m.Water?.Name ?? "none"}");
+            foreach (var l in layers) l.Report(lines);
             lines.AddRange(m.Log);
         }
         lines.AddRange(Context.Log);
@@ -223,41 +402,12 @@ public sealed partial class MapRenderer : Node3D
         RenderGlobals.Set("sadk_time", (float)(Time % 3600));
         RenderGlobals.Set("sadk_real_time", (float)(RealTime % 3600));
         if (Map is null) return;
-        FrameEnvironment(delta);
-        FrameWater(delta);
-        FrameObjects(delta);
+        foreach (var l in layers) l.Frame(delta);
     }
 
     void ApplySettings()
     {
         RenderGlobals.Set("sadk_pixel_light", Settings.PixelLight);
-        ApplyEnvironmentSettings();
-        ApplyWaterSettings();
-        ApplyObjectSettings();
+        foreach (var l in layers) l.ApplySettings();
     }
-
-    // Terrain (MapRenderer.Terrain.cs)
-    partial void ShowTerrain(MapData map);
-    partial void ClearTerrain();
-    partial void ReportTerrain(List<string> lines);
-
-    // Environment, sky, light, fog (MapRenderer.Environment.cs)
-    partial void ShowEnvironment(MapData map);
-    partial void ClearEnvironment();
-    partial void FrameEnvironment(double delta);
-    partial void ApplyEnvironmentSettings();
-
-    // Water, border skirt, mirror view (MapRenderer.Water.cs)
-    partial void ShowWater(MapData map);
-    partial void ClearWater();
-    partial void FrameWater(double delta);
-    partial void ApplyWaterSettings();
-    partial void ReportWater(List<string> lines);
-
-    // Map objects (MapRenderer.Objects.cs)
-    partial void ShowObjects(MapData map);
-    partial void ClearObjects();
-    partial void FrameObjects(double delta);
-    partial void ApplyObjectSettings();
-    partial void ReportObjects(List<string> lines);
 }

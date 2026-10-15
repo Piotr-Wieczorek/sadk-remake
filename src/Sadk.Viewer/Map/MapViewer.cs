@@ -419,10 +419,12 @@ public partial class MapViewer : Node3D
         catch (Exception e) { report.Text = $"{rel}: {e.Message}"; ShotIfAsked(); return; }
         long tParse = sw.ElapsedMilliseconds;
 
-        geo = new MapGeometry(map, settings!.MapScaling);
+        if (settings!.MapScaling is not { } scaling) { report.Text = "graphics.xml gives no <Map scaling>"; ShotIfAsked(); return; }
+        geo = new MapGeometry(map, scaling);
         world = new Node3D { Name = "World" };
         AddChild(world);
-        var mapEnv = EnvData.LoadBin(Path.Combine(Path.GetDirectoryName(install.Full(rel))!, map.Info.Name + ".bin")) ?? settings.DefaultEnvironment;
+        var mapEnv = EnvData.LoadBin(Path.Combine(Path.GetDirectoryName(install.Full(rel))!, map.Info.Name + ".bin"))
+                     ?? settings.DefaultEnvironment ?? new EnvData();
         ApplyEnvironment(mapEnv);
         var preset = settings.WaterPresets.Count == 0 ? new WaterPreset()
             : settings.WaterPresets[map.Info.WaterPreset >= 0 && map.Info.WaterPreset < settings.WaterPresets.Count ? map.Info.WaterPreset : 0];

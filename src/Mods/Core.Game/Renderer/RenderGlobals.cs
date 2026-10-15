@@ -21,36 +21,39 @@ public static class RenderGlobals
     public sealed record Global(string Name, GlobalType Type, Variant Default);
 
     /// <summary>
-    /// The renderer's globals.
+    /// The renderer's globals. Their declared values only stand until a renderer sets them from the map, the settings
+    /// files and the render settings, so they are neutral (no light, no sky, unit scales), never values of the original's
+    /// data.
     /// </summary>
     public static IReadOnlyList<Global> All { get; } = new Global[]
     {
         // light (the original's model, set by the environment from the map and its spheres)
-        new("sadk_light_color", GlobalType.Vec3, new Vector3(0.94f, 0.9f, 0.78f)),
-        new("sadk_ambient", GlobalType.Vec3, new Vector3(0.6f, 0.5f, 0.6f)),
-        new("sadk_shadow", GlobalType.Float, 0.5f),
+        new("sadk_light_color", GlobalType.Vec3, Vector3.Zero),
+        new("sadk_ambient", GlobalType.Vec3, Vector3.Zero),
+        new("sadk_shadow", GlobalType.Float, 1f),
         new("sadk_light_dir", GlobalType.Vec3, new Vector3(0, -1, 0)),
         new("sadk_pixel_light", GlobalType.Bool, true),
         // sky
         new("sadk_sky_tex", GlobalType.Sampler2D, default(Variant)),
         new("sadk_sky_has_tex", GlobalType.Bool, false),
-        new("sadk_sky_background", GlobalType.Vec3, new Vector3(0.8f, 0.9f, 1)),
+        new("sadk_sky_background", GlobalType.Vec3, Vector3.Zero),
         new("sadk_sky_rot", GlobalType.Vec2, new Vector2(1, 0)),
         new("sadk_sky_apex", GlobalType.Vec3, Vector3.Zero),
         // time: the presentation clock, which stops when the game is paused (shaders read it instead of TIME)
         new("sadk_time", GlobalType.Float, 0f),
         new("sadk_real_time", GlobalType.Float, 0f),
-        // mirror (the planar reflection picture, read by the water and the ice)
+        // mirror (the planar reflection picture, read by the water and the ice); the minimum depth of the 1 / depth
+        // offsets is the remake's own setting (0 = the original)
         new("sadk_mirror_tex", GlobalType.Sampler2D, default(Variant)),
         new("sadk_mirror_vp", GlobalType.Mat4, Projection.Identity),
-        new("sadk_mirror_min_depth", GlobalType.Float, 20f),
+        new("sadk_mirror_min_depth", GlobalType.Float, 0f),
         new("sadk_mirror_enabled", GlobalType.Bool, false),
-        // map
-        new("sadk_water_level", GlobalType.Float, -0.1f),
+        // map: set from the map's geometry when it is shown
+        new("sadk_water_level", GlobalType.Float, 0f),
         new("sadk_map_rect", GlobalType.Vec4, new Vector4(-1e9f, 1e9f, -1e9f, 1e9f)),
-        new("sadk_height_scale", GlobalType.Float, 0.001f),
-        // animation
-        new("sadk_anim_speed", GlobalType.Float, 1.8f),
+        new("sadk_height_scale", GlobalType.Float, 1f),
+        // animation: graphics.xml <Animations globalSpeed>, set by whoever animates
+        new("sadk_anim_speed", GlobalType.Float, 1f),
     };
 
     // the rendering server lists its globals only in the editor, so the declared ones are tracked here
