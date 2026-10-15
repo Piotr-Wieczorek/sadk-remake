@@ -147,6 +147,33 @@ public sealed class HexGridTests
         Assert.Equal(new MapPos(3, 3), HexGrid.NearestCell(new FinePos(400, 400), 4, 4));
     }
 
+    /// <summary>
+    /// <c>GetHexDirectionTo</c> without trigonometry against the original's formula (<c>atan2</c> in doubles, truncated,
+    /// binned; the kernels' test grid computes it literally) for every pair of points in a window, on both row parities.
+    /// </summary>
+    [Fact]
+    public void TheDirectionToAPointIsTheOriginalsFormula()
+    {
+        var reference = new Kernels.TestHexGrid(64, 64);
+        int checkedPairs = 0;
+        foreach (var from in new[] { new FinePos(40, 40), new FinePos(41, 41), new FinePos(40, 41), new FinePos(7, 2) })
+            for (int y = from.Y - 25; y <= from.Y + 25; y++)
+                for (int x = from.X - 25; x <= from.X + 25; x++)
+                {
+                    var to = new FinePos(x, y);
+                    Assert.Equal(reference.DirectionTo(new(from.X, from.Y), new(to.X, to.Y)), HexGrid.DirectionTo(from, to));
+                    checkedPairs++;
+                }
+        Assert.Equal(4 * 51 * 51, checkedPairs);
+        // equal points: 0; one row: 0 to the right, 3 to the left; straight up and down a column zig-zag
+        Assert.Equal(0, HexGrid.DirectionTo(new FinePos(5, 5), new FinePos(5, 5)));
+        Assert.Equal(3, HexGrid.DirectionTo(new FinePos(5, 5), new FinePos(1, 5)));
+        // each neighbour lies in its own direction
+        foreach (var c in new[] { new MapPos(10, 10), new MapPos(10, 11) })
+            for (int dir = 0; dir < 6; dir++)
+                Assert.Equal(dir, HexGrid.DirectionTo(c, HexGrid.Step(c, dir)));
+    }
+
     [Fact]
     public void RectanglesGrowAndClamp()
     {

@@ -166,6 +166,46 @@ public static class HexGrid
     }
 
     /// <summary>
+    /// <c>MapPos::GetHexDirectionTo(from, to)</c> S 00675090 (map-resources.md §3.1) on cells: the direction 0..5 of the
+    /// angle from one point to another, equal points 0.
+    /// </summary>
+    public static int DirectionTo(MapPos from, MapPos to) => DirectionTo(from.X, from.Y, to.X, to.Y);
+
+    /// <summary>
+    /// The same on vertices (the original passes either).
+    /// </summary>
+    public static int DirectionTo(FinePos from, FinePos to) => DirectionTo(from.X, from.Y, to.X, to.Y);
+
+    // the boundary angles of GetHexDirectionTo as unit vectors: T degrees with the original's pi, T · 3.1415926535 / 180
+    // (computed once to 50 digits; the original's angle comparisons need nothing finer)
+    static readonly (double Cos, double Sin) A30 = (0.8660254037919214, 0.4999999999870395), A90 = (4.489661923132169e-11, 1.0),
+        A150 = (-0.8660254037470247, 0.5000000000648027), A31 = (0.8571673007100771, 0.5150380748967986),
+        A91 = (-0.017452406391894958, 0.9998476951571835), A151 = (-0.8746197071028767, 0.48480962031221914);
+
+    /// <summary>
+    /// The original computes, in doubles, <c>a = trunc(atan2(from.y − to.y, tx − fx) · 1000 / 3.1415926535 · 180 / −1000)</c>
+    /// (with x + 0.5 on odd rows), <c>angle = (90 − a) mod 360</c> and <c>dir = {5, 0, 1, 2, 3, 4}[angle / 60]</c>; on one row it
+    /// takes 90 or 270. Because <c>a</c> is truncated toward zero, the directions change where the scaled angle
+    /// <c>t = −atan2 · 180 / 3.1415926535</c> crosses −150, −90, −30 (into the lower bin) and 31, 91, 151 (the next whole degree
+    /// on the positive side). The remake decides the same bins without trigonometry (architecture §7): it compares the
+    /// vector with the six boundary directions by cross products; with grid coordinates the nearest vector lies about
+    /// 1e-7 rad from a boundary, the products err by less than 1e-12. A vertical step falls just past the 90° boundary,
+    /// as in the original (its pi is short by 9e-11).
+    /// </summary>
+    static int DirectionTo(int fx2, int fy, int tx2, int ty)
+    {
+        double fx = fx2 + ((fy & 1) != 0 ? 0.5 : 0), tx = tx2 + ((ty & 1) != 0 ? 0.5 : 0);
+        double x = tx - fx;
+        if (fy == ty) return x >= 0 ? 0 : 3;
+        double y = fy - ty;
+        // the angle of (x, y) is at least the boundary angle (both in (0, pi))
+        static bool AtLeast(double x, double y, (double Cos, double Sin) a) => a.Cos * y - a.Sin * x >= 0;
+        if (y > 0) return !AtLeast(x, y, A30) ? 0 : !AtLeast(x, y, A90) ? 1 : !AtLeast(x, y, A150) ? 2 : 3;
+        y = -y;
+        return !AtLeast(x, y, A31) ? 0 : !AtLeast(x, y, A91) ? 5 : !AtLeast(x, y, A151) ? 4 : 3;
+    }
+
+    /// <summary>
     /// The vertex a cell samples its height at: <c>(4x + 2(y &amp; 1), 4y)</c> (S 00676200).
     /// </summary>
     public static FinePos SampleVertex(MapPos c) => new(4 * c.X + 2 * (c.Y & 1), 4 * c.Y);

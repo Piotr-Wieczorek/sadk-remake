@@ -43,6 +43,12 @@ public sealed class MapSystem : SimSystem, IMapView, IMapBatchHandler
     /// </summary>
     public MapInfoState Info { get; } = new();
 
+    /// <summary>
+    /// The geometry and grids as the kernels read them (<see cref="MapGrid"/>).
+    /// </summary>
+    public MapGrid Grid => grid ??= new MapGrid(this);
+    MapGrid? grid;
+
     public ReadOnlySpan<int> Heights => heights;
     public ReadOnlySpan<int> Patterns => patterns;
     public ReadOnlySpan<uint> GridStates => gridStates;

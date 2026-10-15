@@ -156,6 +156,45 @@ public sealed class WorldBuildTests
         Assert.Equal(map.Heights[7], world.Map!.HeightAt(new FinePos(7, 0)));
     }
 
+    /// <summary>
+    /// The map's geometry and grids as the kernels read them (<see cref="MapGrid"/>) agree with the kernels' own test grid
+    /// and with the map's bits and heights.
+    /// </summary>
+    [Fact]
+    public void TheMapGridServesTheKernelsContracts()
+    {
+        var m = SmallMap();
+        m.GridStates[2 * 8 + 3] = GridBits.Water | GridBits.Deposit;
+        m.GridStates[5 * 8 + 6] = GridBits.Building;
+        var world = Small(Types(), map: m);
+        var grid = world.System<MapSystem>().Grid;
+        var reference = new Kernels.TestHexGrid(8, 8);
+        Assert.Equal((reference.Width, reference.Height, reference.FineWidth, reference.FineHeight), (grid.Width, grid.Height, grid.FineWidth, grid.FineHeight));
+        for (int y = -1; y <= 8; y++)
+            for (int x = -1; x <= 8; x++)
+            {
+                var c = new Core.Game.Map.Kernels.GridCell(x, y);
+                var f = new Core.Game.Map.Kernels.FinePoint(4 * x + 1, 4 * y + 3);
+                for (int dir = 0; dir < 6; dir++)
+                {
+                    Assert.Equal(reference.Step(c, dir), grid.Step(c, dir));
+                    Assert.Equal(reference.Step(f, dir), grid.Step(f, dir));
+                }
+                Assert.Equal(reference.Distance(c, new(3, 4)), grid.Distance(c, new(3, 4)));
+                Assert.Equal(reference.Distance(f, new(13, 9)), grid.Distance(f, new(13, 9)));
+                Assert.Equal(reference.DirectionTo(f, new(13, 9)), grid.DirectionTo(f, new(13, 9)));
+                Assert.Equal(reference.CenterOf(c), grid.CenterOf(c));
+                Assert.Equal(reference.CellOf(f), grid.CellOf(f));
+            }
+        Core.Game.Map.Kernels.IWalkTerrain terrain = grid;
+        Assert.False(terrain.IsWalkable(new(3, 2)));
+        Assert.True(terrain.IsWater(new(3, 2)) && terrain.HasDepositBit(new(3, 2)));
+        Assert.False(terrain.IsWalkable(new(6, 5)));
+        Assert.True(terrain.IsWalkable(new(1, 1)));
+        Assert.False(terrain.IsWalkable(new(-1, 1)));
+        Assert.Equal(m.Heights[9 * 33 + 13], terrain.VertexHeight(new(13, 9)));
+    }
+
     [Fact]
     public void AnIdStoredTwiceKeepsTheLaterObjectAndIsReported()
     {
