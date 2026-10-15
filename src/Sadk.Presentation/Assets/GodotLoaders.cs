@@ -5,7 +5,7 @@ using Sadk.Formats.Fonts;
 
 namespace Sadk.Presentation.Assets;
 
-/// The loaders that make engine resources (docs/remake/assets.md §5.2, §6.1): textures, sounds, fonts, shaders.
+/// The loaders that make engine resources (docs/remake/assets.md §5.2, §6.1): textures, models, sounds, fonts, shaders.
 /// Decoding (file → `Image`, stream objects) runs on any thread; textures reach the GPU in `Finish`, on the main
 /// thread (assets.md §5.5).
 public static class GodotLoaders
@@ -27,6 +27,8 @@ public static class GodotLoaders
             s => AudioStreamWav.LoadFromBuffer(s.ReadAllBytes(), new Godot.Collections.Dictionary()) ?? throw new InvalidDataException("WAVE file not readable")));
         loaders.Register(new AssetLoader<AudioStream>(AssetKinds.Sound, ".mp3",
             s => AudioStreamMP3.LoadFromBuffer(s.ReadAllBytes()) ?? throw new InvalidDataException("MP3 stream not readable")));
+
+        ModelLoader.Register(loaders);
 
         loaders.Register(new AssetLoader<FontFile>(AssetKinds.Font, ".fnt", DecodeBitmapFont));
         foreach (var ext in new[] { ".ttf", ".otf" })

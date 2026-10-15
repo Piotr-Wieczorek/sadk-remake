@@ -58,6 +58,7 @@ public partial class AssetBrowserScreen : HSplitContainer
         {
             Texture2D t => new TextureRect { Texture = t, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize },
             Cubemap => new Label { Text = "cube map (six faces)" },
+            Sadk.Presentation.Assets.ModelAsset m => ModelView(m),
             FontFile f => new Label
             {
                 Text = "Die Siedler – Aufbruch der Kulturen\nÄÖÜ äöü ß € „Grüße“ 0123456789",
@@ -72,6 +73,35 @@ public partial class AssetBrowserScreen : HSplitContainer
             string s => Text(s),
             _ => new Label { Text = asset.ToString() ?? "" },
         });
+    }
+
+    /// The model as nodes in a small 3D view of its own: meshes and bones are named nodes (renderer.md §4.6), which the
+    /// remote scene tree shows while the game runs.
+    static Control ModelView(Sadk.Presentation.Assets.ModelAsset model)
+    {
+        var container = new SubViewportContainer { Stretch = true, SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var viewport = new SubViewport { OwnWorld3D = true };
+        container.AddChild(viewport);
+        var node = Sadk.Presentation.Assets.ModelLoader.Instantiate(model, path =>
+        {
+            try { return GameAssets.Cache.Load<Texture2D>(path, AssetKinds.Texture); }
+            catch (AssetLoadException) { return null; }
+        });
+        viewport.AddChild(node);
+        var box = new Aabb();
+        bool first = true;
+        foreach (var mesh in model.Meshes.Values)
+        {
+            box = first ? mesh.GetAabb() : box.Merge(mesh.GetAabb());
+            first = false;
+        }
+        float radius = Mathf.Max(box.Size.Length() * 0.5f, 0.5f);
+        var camera = new Camera3D();
+        viewport.AddChild(camera);
+        camera.LookAtFromPosition(box.GetCenter() + new Vector3(1, 0.8f, 1).Normalized() * radius * 2.5f, box.GetCenter(), Vector3.Up);
+        viewport.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-50, 40, 0) });
+        viewport.AddChild(new WorldEnvironment { Environment = new Godot.Environment { AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.6f, 0.6f, 0.6f), BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.25f, 0.28f, 0.32f) } });
+        return container;
     }
 
     static Control Text(string text) => new TextEdit { Text = text.Length > 200_000 ? text[..200_000] : text, Editable = false };
