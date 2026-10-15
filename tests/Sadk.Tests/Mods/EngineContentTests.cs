@@ -103,10 +103,10 @@ public sealed class EngineContentTests : IDisposable
 
     /// <summary>
     /// core.game's data stage through the engine's database gives the same records as when core.game defined the kinds
-    /// itself: 892 creates. The reference installation's checksum is 60cea541… since the move: each entry's canonical form
-    /// names its type with the namespace (DefWalker), which went from <c>Core.Game.Defs</c> to <c>Sadk.Engine.Content</c>;
-    /// with the old namespace written instead, the move gives the earlier bb11cd11… exactly (checked 2026-10-15). Owners
-    /// are not part of the checksum. Skipped without a conversion.
+    /// itself: 892 creates. The reference installation's checksum is 22926df0…: each entry's canonical form names its type
+    /// without namespace (DefWalker), so moving the types into the engine or anywhere else does not change it (written
+    /// with the namespace, the move had given 60cea541… instead of the earlier bb11cd11…). Owners are not part of the
+    /// checksum. Skipped without a conversion.
     /// </summary>
     [Fact]
     public void CoreGamesRecordsComeOutTheSame()
@@ -121,7 +121,7 @@ public sealed class EngineContentTests : IDisposable
         });
         Assert.Equal(892, set.Properties!.Creates.Count);
         Assert.All(set.Registry.Entries(BaseKinds.Building), e => Assert.Equal("core.game", e.Owner));
-        Assert.Equal("60cea54186b5e009451868d074793a6032ce0ced5b9180926f4a3f498b5bb158", set.Registry.Checksum);
+        Assert.Equal("22926df009667bac100016b7b8ebd901838d65795b537f09dcfb26e0b02943b3", set.Registry.Checksum);
         Assert.True(set.Unload().Clean);
     }
 

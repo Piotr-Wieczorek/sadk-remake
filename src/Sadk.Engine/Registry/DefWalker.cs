@@ -150,8 +150,10 @@ internal sealed class DefWalker
         }
         var ms = MembersOf(type);
         s.Tag(9);
-        // the type's own name without generic arguments (those would carry assembly versions)
-        s.String($"{type.Namespace}.{type.Name}");
+        // the type's own name, without namespace and generic arguments: the checksum covers data, so moving a type to
+        // another namespace or assembly must not change it (code is covered by the match set's content hashes,
+        // mods.md §9.1); generic arguments would carry assembly versions
+        s.String(type.Name);
         s.Int32(ms.Count(m => !m.Presentation));
         foreach (var m in ms)
         {
