@@ -26,7 +26,8 @@ public sealed class VirtualFileSystemTests : IDisposable
 
     [Theory]
     [InlineData(@"[data]\game\Buildings\X.kex", "game/Buildings/X.kex")]
-    [InlineData("data/game//a/./b.dds", "game/a/b.dds")]
+    [InlineData("game//a/./b.dds", "game/a/b.dds")]
+    [InlineData("data/data.lua", "data/data.lua")]
     [InlineData("/game/a.txt", "game/a.txt")]
     public void Normalizes(string input, string expected) => Assert.Equal(expected, LogicalPath.Normalize(input));
 

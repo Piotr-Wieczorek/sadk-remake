@@ -19,8 +19,8 @@ public sealed class ModHost
     /// The game loads client assemblies (presentation); the headless runner does not.
     public bool LoadClientCode { get; init; }
 
-    /// Creates the data stage's Lua state with the libraries registered for it, and runs a chunk in it; null where
-    /// no Lua host exists (a mod with `data/*.lua` then fails to load).
+    /// Overrides for tests: how the data stage's Lua state is made and a data file run. By default the state is an
+    /// `Original`-profile data-stage state and files are converted from Lua 5.0 before they run.
     public Func<LuaLibraries, Action<string>, LuaState>? CreateDataStageState { get; init; }
     public Action<LuaState, byte[], string>? RunDataFile { get; init; }
 
@@ -221,13 +221,11 @@ public sealed class ModSet
         bool anyLua = mods.Any(m => DataFiles.Any(f => m.Files.TryGet(f.File, out _)));
         bool anyCode = mods.Any(m => m.Context.DataStages.Count > 0);
         if (!anyLua && !anyCode) return;
-        LuaState? lua = null;
-        if (host.CreateDataStageState is { } create) lua = create(LuaLibraries, host.Log);
-        else if (anyLua || anyCode)
-        {
-            var needing = mods.Where(m => DataFiles.Any(f => m.Files.TryGet(f.File, out _))).Select(m => m.Id).ToList();
-            if (needing.Count > 0) { errors.Add($"no Lua host for the data stage; these mods have data files: {string.Join(", ", needing)}"); return; }
-        }
+        // one data-stage state for the whole run, shared by every mod (lua.md §2.2), with the libraries the mods
+        // registered for it (base's `properties`)
+        var lua = host.CreateDataStageState?.Invoke(LuaLibraries, host.Log)
+                  ?? LuaState.Create(LuaContext.DataStage, LuaProfile.Original, LuaLibraries, host.Log);
+        var run = host.RunDataFile ?? RunConverted;
         try
         {
             foreach (var (stage, file) in DataFiles)
@@ -235,7 +233,7 @@ public sealed class ModSet
                 {
                     var ctx = new DataStageContext
                     {
-                        ModId = m.Id, Stage = stage, Registry = Registry, Lua = lua!, Vfs = host.Vfs, Log = m.Context.Log,
+                        ModId = m.Id, Stage = stage, Registry = Registry, Lua = lua, Vfs = host.Vfs, Log = m.Context.Log,
                     };
                     Call(m, errors, () =>
                     {
@@ -247,12 +245,22 @@ public sealed class ModSet
                                 case DataSubStage.FinalFixes: s.FinalFixes(ctx); break;
                             }
                     }, $"data stage ({stage})");
-                    if (lua is not null && host.RunDataFile is { } run && m.Files.TryGet(file, out var entry))
-                        Call(m, errors, () => run(lua, m.Files.ReadAllBytes(entry), $"{m.Id}/{file}"), $"{file}");
+                    if (errors.Count == 0 && m.Files.TryGet(file, out var entry))
+                        Call(m, errors, () => run(lua, m.Files.ReadAllBytes(entry), $"{m.Id}/{file}"), file);
                     if (errors.Count > 0) return;
                 }
         }
-        finally { lua?.Dispose(); }
+        finally { lua.Dispose(); }
+    }
+
+    /// A mod's data file: Lua 5.0 as the original's property mods are written, converted first (lua.md §3), then run;
+    /// a Lua error stops the load with the mod, file and line.
+    static void RunConverted(LuaState lua, byte[] source, string chunkName)
+    {
+        var converted = Sadk.Formats.Lua.Lua50Converter.Convert(source, chunkName);
+        if (!converted.Success) throw new InvalidDataException(string.Join("; ", converted.Errors));
+        var result = lua.RunChunk(converted.Output!, chunkName);
+        if (!result.Ok) throw new InvalidDataException(result.Error);
     }
 
     /// Every patched method with the mods that patch it and the kinds of patch (mods.md §7.3); two transpilers on one

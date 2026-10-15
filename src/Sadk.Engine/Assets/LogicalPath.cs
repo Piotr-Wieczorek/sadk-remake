@@ -4,14 +4,15 @@ namespace Sadk.Engine.Assets;
 /// data tree (`game/buildings/pb_b_bowmaker01.kex`), no `[data]` prefix, compared case-insensitively.
 public static class LogicalPath
 {
-    /// The path in its canonical spelling: backslashes become slashes, a leading `[data]` or `data/` and leading
-    /// slashes go, `.` segments go and doubled slashes collapse. `..` is refused: a reference never leaves the tree.
+    /// The path in its canonical spelling: backslashes become slashes, a leading `[data]` and leading slashes go, `.`
+    /// segments go and doubled slashes collapse. `..` is refused: a reference never leaves the tree. A leading `data/`
+    /// stays: it is a real folder in a mod (`data/data.lua`); the original's few references written `data\...` are
+    /// resolved by its bare-name rule (assets.md §5.4), not here.
     public static string Normalize(string path)
     {
         var p = path.Replace('\\', '/').Trim();
         if (p.StartsWith("[data]", StringComparison.OrdinalIgnoreCase)) p = p[6..];
         p = p.TrimStart('/');
-        if (p.StartsWith("data/", StringComparison.OrdinalIgnoreCase)) p = p[5..];
         if (!p.Contains("//") && !p.Contains("./") && !p.EndsWith("/.") && p != ".") return p;
         var parts = new List<string>();
         foreach (var s in p.Split('/'))

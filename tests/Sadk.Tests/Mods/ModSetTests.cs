@@ -98,3 +98,44 @@ public sealed class ModSetTests : IDisposable
 
 [CollectionDefinition("harmony", DisableParallelization = true)]
 public sealed class HarmonyCollection { }
+
+/// The data stage over mods: one shared Lua state, sub-stages over all mods in load order, errors with mod and line.
+public sealed class DataStageTests : IDisposable
+{
+    readonly ModTestKit kit = new();
+    public void Dispose() => kit.Dispose();
+
+    ModSet Load(params string[] enabled)
+    {
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), enabled);
+        Assert.Empty(errors);
+        return ModSet.Load(kit.Host(new VirtualFileSystem(), new AssetLoaders()), order);
+    }
+
+    [Fact]
+    public void SubStagesRunOverAllModsInOrderInOneState()
+    {
+        var a = kit.Mod("a");
+        var b = kit.Mod("b", extra: "<Dependencies><Requires id=\"a\"/></Dependencies>");
+        // Lua 5.0 as the original's property mods write it: converted before it runs (for k, v in t do ...)
+        kit.File(a, "data/data.lua", "trace = {}\r\ntrace[1] = \"a.data\"\r\nt = { x = 1 }\r\nfor k, v in t do trace[2] = k end\r\n");
+        kit.File(b, "data/data.lua", "trace[3] = \"b.data\"\r\n");
+        kit.File(a, "data/data-updates.lua", "if trace[3] ~= \"b.data\" then error(\"updates before b's definitions\") end\r\n");
+        kit.File(b, "data/data-final-fixes.lua", "if trace[2] ~= \"x\" then error(\"no shared state\") end\r\n");
+        var set = Load("b", "a");
+        Assert.True(set.Unload().Clean);
+    }
+
+    [Fact]
+    public void ALuaErrorStopsTheLoadNamingModFileAndLine()
+    {
+        var c = kit.Mod("c");
+        kit.File(c, "data/data.lua", "x = 1\r\n\r\nerror(\"broken on purpose\")\r\n");
+        var (order, _) = LoadOrder.Resolve(kit.Catalog(), new[] { "c" });
+        ModLoadException? e = null;
+        try { ModSet.Load(kit.Host(new VirtualFileSystem(), new AssetLoaders()), order); }
+        catch (ModLoadException x) { e = x; }
+        Assert.True(e is not null, "no error; log:\n" + string.Join("\n", kit.Log));
+        Assert.Contains(e!.Errors, x => x.Contains("[c]") && x.Contains("c/data/data.lua:3") && x.Contains("broken on purpose"));
+    }
+}
