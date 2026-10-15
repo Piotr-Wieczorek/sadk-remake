@@ -20,8 +20,16 @@ public interface ISimHost
     NetTickState Net { get; }
 
     /// <summary>
+    /// The session has no other machines (offline, a replay): the original's network role 0, where the pause and the
+    /// offline cheats are allowed (<see cref="ICommandTransport.Local"/>).
+    /// </summary>
+    bool Local { get; }
+
+    /// <summary>
     /// A command of the local player. While the session hangs it is dropped (game-commands.md §3.1) unless <c>force</c> is
-    /// set (the session's own commands).
+    /// set (the session's own commands). A command the transport hands back for the gap between ticks (offline) runs at
+    /// once, inside this call, as the original runs it inside the interface call; its events are published with the next
+    /// advance.
     /// </summary>
     SubmitResult Submit(IGameCommand command, bool force = false);
 
@@ -112,9 +120,15 @@ public sealed record SimHostOptions
 /// Every tick: the counter; on the tick that closes a net tick (<c>S = netTickLength × gameSpeed</c> logic ticks, the
 /// original's model also offline, where the length is 1) the transport's commands for that boundary, then the checksum and
 /// the transport's exchange; then the systems in their order. Commands the transport hands over between ticks (offline)
-/// run before the next tick with the previous tick's counter. Every command that runs goes into <see cref="Log"/> with
-/// its tick and phase, every checksum with its net tick, so a replay (<see cref="ReplayTransport"/>) runs the same session
-/// again.
+/// run between two ticks with the previous tick's counter: as soon as they are submitted (the original's
+/// <c>QueueGameCommand</c> S 00408b10 dispatches them inside the interface call), else before the next tick. Every command
+/// that runs goes into <see cref="Log"/> with its tick and phase, every checksum with its net tick, so a replay
+/// (<see cref="ReplayTransport"/>) runs the same session again.
+/// </para>
+/// <para>
+/// An offline pause feeds no simulation seconds and the real ones (the original sets its speed scale to 0 and keeps its
+/// frame loop running): no tick is due, commands still run at once, and after <see cref="SimHostOptions.HangSeconds"/>
+/// of real time the session hangs and drops them (logic-core.md §3.1, §3.2).
 /// </para>
 /// </summary>
 public sealed class SimHost : ISimHost
@@ -126,6 +140,7 @@ public sealed class SimHost : ISimHost
     readonly List<TickRecord> published = new();
     readonly List<ScheduledCommand> due = new();
     TickRecord? built;
+    bool advancing;
     double now, nextTickTime, simDelta, realDelta, realNow;
     double? lastTickReal;
     int netTick, subTick;
@@ -165,6 +180,8 @@ public sealed class SimHost : ISimHost
 
     public NetTickState Net => State;
 
+    public bool Local => transport.Local;
+
     NetTickState State => new(world.Tick, netTick, subTick, world.Session.TicksPerNetTick);
 
     public SimClock Clock => new(world.Tick, options.TickInterval, nextTickTime, now, simDelta, realDelta, world.Session.GameSpeed, stalled, Hang);
@@ -188,7 +205,10 @@ public sealed class SimHost : ISimHost
     {
         world.Catalog.Commands.Of(command);
         if (!force && Hang is { IsHanging: true } hang) return SubmitResult.Dropped(hang.ToString());
-        return transport.Submit(options.LocalPlayer, command);
+        var result = transport.Submit(options.LocalPlayer, command);
+        // offline: at once, between two ticks (not while a tick or gap runs: then it waits for the next gap)
+        if (result.Queued && !advancing) RunGap(publish: false);
+        return result;
     }
 
     public FrameTicks Advance(double simSeconds, double realSeconds)
@@ -197,7 +217,7 @@ public sealed class SimHost : ISimHost
         realDelta = realSeconds > 0 ? realSeconds : 0;
         realNow += realDelta;
         Begin();
-        RunGap();
+        RunGap(publish: true);
         // the original's frame (logic-core.md §3.1): the scaled frame time, one interval for a frame over the clamp
         double frameDelta = simSeconds > options.MaxFrameSeconds ? options.TickInterval : simSeconds;
         double previous = now;
@@ -205,7 +225,7 @@ public sealed class SimHost : ISimHost
         int ticks = 0;
         while (nextTickTime <= now)
         {
-            if (ticks > 0) RunGap();
+            if (ticks > 0) RunGap(publish: true);
             if (!transport.CanAdvance(State))
             {
                 // the lockstep gate: back to one interval before the due time; the frame's delta may become 0 or negative
@@ -223,6 +243,11 @@ public sealed class SimHost : ISimHost
     }
 
     /// <summary>
+    /// Whether an advance, step or flush is running (a command submitted then waits for the next gap).
+    /// </summary>
+    public bool Advancing => advancing;
+
+    /// <summary>
     /// Runs <c>count</c> ticks now, whatever the clock says (headless runs, replays, tests); stops early when the
     /// transport's gate refuses one. Commands due between ticks run before each.
     /// </summary>
@@ -233,7 +258,7 @@ public sealed class SimHost : ISimHost
         int ticks = 0;
         for (; ticks < count; ticks++)
         {
-            RunGap();
+            RunGap(publish: true);
             if (!transport.CanAdvance(State)) { stalled = true; break; }
             now = Math.Max(now, nextTickTime);
             RunTick();
@@ -248,7 +273,7 @@ public sealed class SimHost : ISimHost
     public FrameTicks Flush()
     {
         Begin();
-        RunGap();
+        RunGap(publish: true);
         return Publish(0);
     }
 
@@ -264,6 +289,7 @@ public sealed class SimHost : ISimHost
 
     void Begin()
     {
+        advancing = true;
         published.Clear();
         stalled = false;
         if (built is not null)
@@ -274,17 +300,29 @@ public sealed class SimHost : ISimHost
         transport.Pump(State);
     }
 
-    FrameTicks Publish(int ticks) => new(published.Count == 0 ? Array.Empty<TickRecord>() : published.ToArray(), ticks, stalled);
+    FrameTicks Publish(int ticks)
+    {
+        advancing = false;
+        return new(published.Count == 0 ? Array.Empty<TickRecord>() : published.ToArray(), ticks, stalled);
+    }
 
-    void RunGap()
+    /// <summary>
+    /// The commands due between two ticks. Their events stay with the world until the gap is published (by an advance),
+    /// so the commands of one gap, submitted one by one, make one record.
+    /// </summary>
+    void RunGap(bool publish)
     {
         due.Clear();
         transport.TakeGapCommands(State, due);
-        if (due.Count == 0) return;
-        CheckFences();
-        foreach (var c in due) Execute(c, CommandPhase.BetweenTicks);
-        Fence();
-        published.Add(new TickRecord(world.Tick, true, world.TakeEvents(), null, netTick));
+        if (due.Count > 0)
+        {
+            CheckFences();
+            foreach (var c in due) Execute(c, CommandPhase.BetweenTicks);
+            Fence();
+        }
+        if (!publish) return;
+        var events = world.TakeEvents();
+        if (events.Length > 0) published.Add(new TickRecord(world.Tick, true, events, null, netTick));
     }
 
     void RunTick()

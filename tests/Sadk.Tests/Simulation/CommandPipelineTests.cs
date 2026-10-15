@@ -13,20 +13,21 @@ namespace Sadk.Tests.Simulation;
 public sealed class CommandPipelineTests
 {
     [Fact]
-    public void AnOfflineCommandRunsBeforeTheNextTickWithThePreviousTicksCounter()
+    public void AnOfflineCommandRunsAtOnceBetweenTicksWithThePreviousTicksCounter()
     {
         var (world, host, transport) = SimKit.Offline();
         host.Advance(0, 0);                                   // tick 0
         Assert.True(host.Submit(new Note(1)).Queued);
-        Assert.Equal(1, transport.Pending);
-        Assert.Equal(new[] { "update 0" }, world.System<Recorder>().Journal);
-        var frame = host.Advance(0.01, 0.01);                 // no tick due; the command runs in the gap
+        // inside the submission, as the original's QueueGameCommand dispatches it offline
+        Assert.Equal(0, transport.Pending);
+        Assert.Equal(new[] { "update 0", "note 1 at 0 from 0" }, world.System<Recorder>().Journal);
+        Assert.Equal(new LoggedCommand(0, CommandPhase.BetweenTicks, 0, new Note(1)), Assert.Single(host.Log.Commands));
+        var frame = host.Advance(0.01, 0.01);                 // no tick due; the gap's events are published
         Assert.Equal(0, frame.Ticks);
         var gap = Assert.Single(frame.Records);
         Assert.True(gap.BetweenTicks);
         Assert.Equal(0, gap.Tick);
         Assert.Equal(new SimEvent[] { new Noted(1), new CommandResolved(0, "test.note", CommandResult.Ok) }, gap.Events.ToArray());
-        Assert.Equal(new LoggedCommand(0, CommandPhase.BetweenTicks, 0, new Note(1)), Assert.Single(host.Log.Commands));
         host.Advance(SimKit.Interval, SimKit.Interval);
         Assert.Equal(new[] { "update 0", "note 1 at 0 from 0", "update 1" }, world.System<Recorder>().Journal);
     }

@@ -53,6 +53,8 @@ public sealed class ReplayTransport : ICommandTransport
 
     public void EndNetTick(NetTickState state, uint checksum) => Compare(state.NetTick, state.Tick, checksum);
 
+    public bool Local => true;
+
     public string? Waiting => null;
 
     public string? Hang => null;

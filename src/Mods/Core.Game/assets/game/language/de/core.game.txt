@@ -9,3 +9,4 @@
 !core.game.simdebug.save	Protokoll speichern
 !core.game.simdebug.saved	Protokoll geschrieben: {0}
 !core.game.simdebug.close	Schließen
+!core.game.simdebug.hang	Die Sitzung hängt: {0}

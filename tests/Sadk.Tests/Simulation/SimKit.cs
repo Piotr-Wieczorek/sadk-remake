@@ -65,6 +65,7 @@ sealed class ScriptedTransport : ICommandTransport
     }
 
     public void EndNetTick(NetTickState state, uint checksum) => Ended.Add((state.NetTick, state.Tick, checksum));
+    public bool Local { get; set; }
     public string? Waiting => "the script";
     public string? Hang => null;
 }

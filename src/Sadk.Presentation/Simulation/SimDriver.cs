@@ -10,11 +10,13 @@ namespace Sadk.Presentation.Simulation;
 /// clock; then it hands the frame's tick records to its consumers in order (<see cref="Published"/>), and sets the time
 /// scale from the simulation's game speed when the speed command changed it. Nothing else sets the time scale of a match.
 /// <para>
-/// It is pausable: while the scene tree is paused (an offline pause, <c>SceneTree.Paused</c>) it is not processed and no tick
-/// runs, and Godot's animations, particles and timers stop with it. It runs in <c>_Process</c>, not in the physics step: a
-/// stall or a pause must not make physics frames that Godot would interpolate across (godot-capabilities.md §6). When it
-/// leaves the tree the time scale goes back to 1. A simulation that throws stops: the driver keeps the exception
-/// (<see cref="Failure"/>) and advances no further.
+/// It keeps running while the scene tree is paused (an offline pause, <c>SceneTree.Paused</c>, which stops Godot's
+/// animations, particles and timers of the world): it then feeds the host no simulation seconds and the real ones, as the
+/// original's frame loop goes on with a speed scale of 0 (<see cref="LocalPause"/>). So no tick becomes due, commands
+/// still run at once, and the session hangs after 2 s of real time and drops them, as the original's does
+/// (logic-core.md §3.2). It runs in <c>_Process</c>, not in the physics step: a stall or a pause must not make physics
+/// frames that Godot would interpolate across (godot-capabilities.md §6). When it leaves the tree the time scale goes back
+/// to 1. A simulation that throws stops: the driver keeps the exception (<see cref="Failure"/>) and advances no further.
 /// </para>
 /// </summary>
 public sealed partial class SimDriver : Node
@@ -22,7 +24,7 @@ public sealed partial class SimDriver : Node
     public SimDriver()
     {
         Name = "SimDriver";
-        ProcessMode = ProcessModeEnum.Pausable;
+        ProcessMode = ProcessModeEnum.Always;
     }
 
     /// <summary>
@@ -51,7 +53,7 @@ public sealed partial class SimDriver : Node
     {
         if (Host is not { } host || Failure is not null) return;
         FrameTicks frame;
-        try { frame = host.Advance(delta, PresentationClock.Current.RealDelta); }
+        try { frame = host.Advance(LocalPause.SimSeconds(GetTree().Paused, delta), PresentationClock.Current.RealDelta); }
         catch (Exception e)
         {
             Failure = e;

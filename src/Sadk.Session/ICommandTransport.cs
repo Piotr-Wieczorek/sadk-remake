@@ -39,7 +39,8 @@ public readonly record struct SubmitResult(bool Queued, string? Reason)
 /// and the net tick counters, and asks the transport, in this order:
 /// <list type="number">
 /// <item><see cref="Start"/> once, with the checksum of the world as built (net tick 0);</item>
-/// <item>per frame <see cref="Pump"/>, then <see cref="TakeGapCommands"/> for the commands to run before the next tick;</item>
+/// <item>per frame <see cref="Pump"/>, then <see cref="TakeGapCommands"/> for the commands to run before the next tick; the
+/// same right after every <see cref="Submit"/> outside a frame's advance (offline commands run at once);</item>
 /// <item>per due tick <see cref="CanAdvance"/> (the lockstep gate; a refusal stalls the clock);</item>
 /// <item>on the tick that closes a net tick, right after the tick counter: <see cref="TakeBoundaryCommands"/>, executed
 /// before the tick's systems; then, with the net tick raised and the checksum taken, <see cref="EndNetTick"/>.</item>
@@ -93,6 +94,12 @@ public interface ICommandTransport
     /// commands, before the tick's systems.
     /// </summary>
     void EndNetTick(NetTickState state, uint checksum);
+
+    /// <summary>
+    /// The session has no other machines (the original's network role 0: offline, and a replay): a pause and the offline
+    /// cheats are allowed (<c>TogglePause</c> S 005da400 does nothing in roles 1..4).
+    /// </summary>
+    bool Local { get; }
 
     /// <summary>
     /// What the transport waits for while it refuses ticks (<c>player 2's package of net tick 17</c>), else null.

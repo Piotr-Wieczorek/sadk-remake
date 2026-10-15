@@ -9,3 +9,4 @@
 !core.game.simdebug.save	Save log
 !core.game.simdebug.saved	Log written: {0}
 !core.game.simdebug.close	Close
+!core.game.simdebug.hang	The session hangs: {0}

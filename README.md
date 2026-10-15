@@ -65,8 +65,9 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 ```
 
 The exit code is 0 when every asset loaded. No match exists yet; the tick driver runs a world without a map in the
-overlay `core.game.simdebug` (its speed button goes the way every action will: intent, handler, command), which can stop
-after some ticks and write the session's command log for a replay:
+overlay `core.game.simdebug` (its speed button goes the way every action will: intent, handler, command; P pauses as the
+original's pause key, with its panel), which can stop after some ticks and write the session's command log for a replay,
+or pause and take pictures of the pause panel (`pauseat=20&shots=<folder>`):
 
 ```
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
