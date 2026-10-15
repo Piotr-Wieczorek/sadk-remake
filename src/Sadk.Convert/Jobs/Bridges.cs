@@ -4,9 +4,9 @@ namespace Sadk.Convert.Jobs;
 /// the Lua converter).
 static class Bridges
 {
-    public static byte[] PreviewToPng(byte[] bmp) => throw new NotImplementedException("BMP → PNG: textures branch");
+    public static byte[] PreviewToPng(byte[] bmp) => Sadk.Formats.Images.PictureToPng.FromBmp(bmp);
 
-    public static byte[] TgaToPng(byte[] tga) => throw new NotImplementedException("TGA → PNG: textures branch");
+    public static byte[] TgaToPng(byte[] tga) => Sadk.Formats.Images.PictureToPng.FromTga(tga);
 
     public static byte[] ConvertLua(ConversionContext ctx, byte[] plain, string source) => LuaJob.ConvertScript(ctx, plain, source);
 }
