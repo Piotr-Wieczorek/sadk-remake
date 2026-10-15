@@ -237,6 +237,19 @@ public sealed class ObjectLayer : IMapLayer
     }
 
     /// <summary>
+    /// How many objects a camera would see but which are not in their batches: those whose drawn bounds lie in its
+    /// frustum while they hold no slots (the statistics' check that the notifiers answer in time; a loop over every
+    /// object, for measuring only).
+    /// </summary>
+    public int Missed(IReadOnlyList<Plane> frustum)
+    {
+        int missed = 0;
+        foreach (var r in records.Values)
+            if (r.Visual is { } v && !Drawn(r) && MirrorRequests.InFrustum(frustum, r.Transform * v.Bounds)) missed++;
+        return missed;
+    }
+
+    /// <summary>
     /// What the layer did for the visibility since the last call: objects that entered or left their batches, batch
     /// uploads, and the time spent on the notifiers, slots and uploads in milliseconds (the map view's statistics).
     /// </summary>
