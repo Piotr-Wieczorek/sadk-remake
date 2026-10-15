@@ -1,0 +1,9 @@
+<Mod id="core.game" version="0.1.0">
+  <Title>Die Siedler – Aufbruch der Kulturen</Title>
+  <Description>The base game: its content from the player's installation (the registry built by the original's property scripts). Rendering, the HUD, matches and their networking come here too.</Description>
+  <EnabledByDefault>true</EnabledByDefault>
+  <Simulation>true</Simulation>
+  <Assemblies>
+    <Simulation>bin/Core.Game.dll</Simulation>
+  </Assemblies>
+</Mod>

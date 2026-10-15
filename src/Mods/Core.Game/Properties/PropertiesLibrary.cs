@@ -1,8 +1,8 @@
-using Sadk.Base.Defs;
+using Core.Game.Defs;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base.Properties;
+namespace Core.Game.Properties;
 
 /// The original's `properties` table (`Properties_RegisterLuaLibrary` S 00550e40; lua-surface.md §3.3): all 243
 /// bindings, of which the shipped property scripts call 224. Semantics after properties-data.md §3 and lua.md §3.3:
@@ -18,7 +18,7 @@ namespace Sadk.Base.Properties;
 /// - references are ids; -1 is "no record" (null) in scalar fields; a reference to an id not created (yet) stays
 ///   pending until the freeze, which fails on it.
 ///
-/// One instance serves a data-stage state; `base` attaches its `PropertyDatabase` when its data stage starts.
+/// One instance serves a data-stage state; core.game attaches its `PropertyDatabase` when its data stage starts.
 [LuaLibrary("properties")]
 public partial class PropertiesLibrary : LuaLibrary
 {

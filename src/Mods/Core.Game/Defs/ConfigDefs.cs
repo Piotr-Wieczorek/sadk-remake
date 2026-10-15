@@ -1,6 +1,6 @@
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base.Defs;
+namespace Core.Game.Defs;
 
 /// `GameConfig` (0x60, `PropertiesDb+0x24`, ctor S 00555780; properties-data.md §2.10), `cfg_*`: the game's scalar
 /// constants. The registration flag (+0x3c) and the unread +0x4c are left out.

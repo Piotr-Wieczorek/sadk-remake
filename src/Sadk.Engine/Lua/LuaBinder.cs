@@ -1,5 +1,5 @@
-using System.Collections.Concurrent;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter;
 
 namespace Sadk.Engine.Lua;
@@ -12,11 +12,13 @@ static class LuaBinder
     /// One bindable method of a binding class.
     sealed record Binding(string Name, BindingClass Class, MethodInfo Method);
 
-    static readonly ConcurrentDictionary<Type, Binding[]> BindingsByType = new();
+    /// Weak in the type: a mod's binding class (core.game's `properties`) must not outlive the mod's code, and a
+    /// dictionary keyed by the type would keep the mod's load context alive after unloading (mods.md §9.3).
+    static readonly ConditionalWeakTable<Type, Binding[]> BindingsByType = new();
 
     /// The `[LuaFunction]` methods of a binding class, in declaration order; a method with a wrong signature is an
     /// error of the binding class, reported when it is first installed.
-    static Binding[] BindingsOf(Type type) => BindingsByType.GetOrAdd(type, t =>
+    static Binding[] BindingsOf(Type type) => BindingsByType.GetValue(type, t =>
         t.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
             .Select(m => (Method: m, Attr: m.GetCustomAttribute<LuaFunctionAttribute>()))
             .Where(x => x.Attr is not null)

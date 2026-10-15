@@ -1,7 +1,7 @@
-using Sadk.Base.Defs;
+using Core.Game.Defs;
 using Sadk.Engine.Lua;
 
-namespace Sadk.Base.Properties;
+namespace Core.Game.Properties;
 
 /// `tp_*` (tribes, properties-data.md §2.3) and `hp_*` (harbours, §2.9).
 public partial class PropertiesLibrary

@@ -1,7 +1,7 @@
 using System.IO.Compression;
-using Sadk.Base;
-using Sadk.Base.Defs;
-using Sadk.Base.Properties;
+using Core.Game;
+using Core.Game.Defs;
+using Core.Game.Properties;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Data;
 using Sadk.Engine.Registry;
@@ -12,7 +12,7 @@ using Sadk.Tests.Lua;
 namespace Sadk.Tests.Base;
 
 /// `base`'s data stage end to end on the reference installation (`~/sadk_game`): the 22 property scripts converted,
-/// mounted in a virtual file system and run through `BaseDataStage.Define` on the MoonSharp stand-in host; the
+/// mounted in a virtual file system and run through `CoreGameDataStage.Define` on the MoonSharp stand-in host; the
 /// registry is then frozen. Expected values are those of properties-data.md (record counts §2.1, examples §2-§3).
 public sealed class ShippedPropertyScriptsTests
 {
@@ -41,11 +41,11 @@ public sealed class ShippedPropertyScriptsTests
     static Run Execute()
     {
         var registry = new Sadk.Engine.Registry.Registry();
-        var mod = new BaseMod();
+        var mod = new CoreGameMod();
         var log = new List<string>();
         var host = new MoonSharpPropertyHost(mod.Properties);
         using var vfs = ConvertedPropertyScripts();
-        var db = BaseDataStage.Define(mod, registry, "base", vfs, new ModLog("base", log.Add), host);
+        var db = CoreGameDataStage.Define(mod, registry, "base", vfs, new ModLog("base", log.Add), host);
         registry.Freeze();
         return new Run(registry, db, host, log);
     }

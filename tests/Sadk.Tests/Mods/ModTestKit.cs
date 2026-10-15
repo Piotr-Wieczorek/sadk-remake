@@ -9,7 +9,6 @@ sealed class ModTestKit : IDisposable
 {
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "sadk-mods-" + Guid.NewGuid().ToString("N"));
     public string ModsFolder => Path.Combine(Root, "mods");
-    public string BaseAssets => Path.Combine(Root, "base-assets");
     public List<string> Log { get; } = new();
 
     public ModTestKit() => Directory.CreateDirectory(ModsFolder);
@@ -39,14 +38,8 @@ sealed class ModTestKit : IDisposable
         return dir;
     }
 
-    public ModSource BaseSource() => new()
-    {
-        Manifest = new ModManifest { Id = "base", Version = new SemVer(1, 0, 0), Simulation = true },
-        Origin = ModOrigin.BuiltIn,
-        Location = BaseAssets,
-    };
-
-    public ModCatalog Catalog() => ModCatalog.Scan(new[] { BaseSource() }, ModsFolder, Array.Empty<string>());
+    /// The mods folder's mods; no built-in mods (the base game is the core mods, maintainer 2026-10-15).
+    public ModCatalog Catalog() => ModCatalog.Scan(Array.Empty<ModSource>(), ModsFolder, Array.Empty<string>());
 
     public ModHost Host(VirtualFileSystem vfs, AssetLoaders loaders) => new()
     {

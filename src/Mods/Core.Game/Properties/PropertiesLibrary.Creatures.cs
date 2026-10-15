@@ -1,8 +1,8 @@
-using Sadk.Base.Defs;
+using Core.Game.Defs;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base.Properties;
+namespace Core.Game.Properties;
 
 /// `an_*` (animals), `sp_*` (spawn point types) (properties-data.md §2.6) and `sn_*` (sounds, §2.9).
 public partial class PropertiesLibrary

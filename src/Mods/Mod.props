@@ -10,12 +10,15 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <IsGodotToolsProject>true</IsGodotToolsProject>
+    <IsGodotToolsProject Condition="'$(ModUsesGodot)' != 'false'">true</IsGodotToolsProject>
     <!-- the game's mods folder: next to the executable in a release, the project folder when run from the editor -->
     <GameModsFolder>$(MSBuildThisFileDirectory)../Sadk.Game/mods/</GameModsFolder>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(MSBuildThisFileDirectory)../Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+  </ItemGroup>
+  <!-- client code: Godot, the presentation and the generators; a simulation-only mod sets ModUsesGodot to false -->
+  <ItemGroup Condition="'$(ModUsesGodot)' != 'false'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)../Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
     <PackageReference Include="RedotSharp" Version="26.2.0" ExcludeAssets="runtime" />
     <PackageReference Include="Redot.SourceGenerators" Version="26.2.0" PrivateAssets="all" />

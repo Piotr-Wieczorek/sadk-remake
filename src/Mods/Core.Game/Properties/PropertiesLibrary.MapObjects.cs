@@ -1,7 +1,7 @@
-using Sadk.Base.Defs;
+using Core.Game.Defs;
 using Sadk.Engine.Lua;
 
-namespace Sadk.Base.Properties;
+namespace Core.Game.Properties;
 
 /// `rm_*` (remains), `dd_*` (doodads), `dp_*` (deposits), `pa_*` (patterns) (properties-data.md §2.6).
 public partial class PropertiesLibrary

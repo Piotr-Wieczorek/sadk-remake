@@ -1,8 +1,8 @@
-using Sadk.Base.Defs;
+using Core.Game.Defs;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base.Properties;
+namespace Core.Game.Properties;
 
 /// `gp_*`: goods, professions and soldier ranks (properties-data.md §2.4).
 public partial class PropertiesLibrary

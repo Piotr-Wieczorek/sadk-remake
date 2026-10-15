@@ -1,7 +1,7 @@
-using Sadk.Base.Defs;
+using Core.Game.Defs;
 using Sadk.Engine.Lua;
 
-namespace Sadk.Base.Properties;
+namespace Core.Game.Properties;
 
 /// `ai_*`: computer-player profiles (properties-data.md §2.8).
 public partial class PropertiesLibrary

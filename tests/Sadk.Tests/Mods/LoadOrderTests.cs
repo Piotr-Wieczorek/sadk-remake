@@ -27,7 +27,19 @@ public sealed class LoadOrderTests : IDisposable
         kit.Mod("beta");
         var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "middle", "alpha", "zeta", "beta" });
         Assert.Empty(errors);
-        Assert.Equal(new[] { "base", "beta", "zeta", "alpha", "middle" }, order.Select(m => m.Id));
+        Assert.Equal(new[] { "beta", "zeta", "alpha", "middle" }, order.Select(m => m.Id));
+    }
+
+    [Fact]
+    public void NoModIsForcedInAndRefinedComesBeforeTheOthers()
+    {
+        Assert.Empty(LoadOrder.Resolve(kit.Catalog(), Array.Empty<string>()).Order);
+        kit.Mod("core.game");
+        kit.Mod("refined", extra: Deps("<Requires id=\"core.game\"/>"));
+        kit.Mod("aaa");
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "aaa", "refined", "core.game" });
+        Assert.Empty(errors);
+        Assert.Equal(new[] { "core.game", "refined", "aaa" }, order.Select(m => m.Id));
     }
 
     [Fact]

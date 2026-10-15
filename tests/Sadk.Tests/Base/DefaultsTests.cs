@@ -1,4 +1,4 @@
-using Sadk.Base.Defs;
+using Core.Game.Defs;
 
 namespace Sadk.Tests.Base;
 

@@ -27,28 +27,10 @@ public static class GameMods
     public static string ModsFolder => Path.Combine(Boot.GameFolder, "mods");
     public static string ProfilesFolder => Path.Combine(Boot.GameFolder, "profiles");
 
-    /// The game's own mods: `base` (its code is part of the game; its assets folder is `mods/base/` of the game).
-    static IEnumerable<ModSource> BuiltIns()
-    {
-        yield return new ModSource
-        {
-            Manifest = new ModManifest
-            {
-                Id = LoadOrder.Base, Version = new SemVer(1, 0, 0), Simulation = true,
-                Title = "Die Siedler – Aufbruch der Kulturen", Description = "The base game, from the original installation.",
-            },
-            Origin = ModOrigin.BuiltIn,
-            Location = Path.Combine(ModsFolder, LoadOrder.Base),
-            BuiltInEntryTypes = BaseEntryTypes,
-        };
-    }
-
-    /// Set by the game's composition root once `Sadk.Base` exists.
-    public static IReadOnlyList<Type> BaseEntryTypes { get; set; } = Array.Empty<Type>();
-
     public static void Scan(IEnumerable<string> developmentFolders)
     {
-        Catalog = ModCatalog.Scan(BuiltIns(), ModsFolder, developmentFolders);
+        // no built-in mods: the base game is the core mods in the mods folder, switched off like any other
+        Catalog = ModCatalog.Scan(Array.Empty<ModSource>(), ModsFolder, developmentFolders);
         Profile = ModProfile.Load(ProfilesFolder);
         foreach (var p in Catalog.Problems) GD.PrintErr($"mods: {p}");
     }
@@ -63,7 +45,7 @@ public static class GameMods
         Intents = Intents,
     };
 
-    /// Loads the given mods (with `base`); on failure nothing is loaded and the errors are returned.
+    /// Loads the given mods; on failure nothing is loaded and the errors are returned.
     public static IReadOnlyList<string> Load(IEnumerable<string> enabled)
     {
         var (order, errors) = LoadOrder.Resolve(Catalog, enabled);

@@ -1,7 +1,7 @@
 using System.Reflection;
 using Sadk.Engine.Lua;
 
-namespace Sadk.Base.Properties;
+namespace Core.Game.Properties;
 
 /// The vocabulary replay (lua.md §2.2): a match state reruns the data stage's scripts, so that the globals map scripts
 /// pass (`woodCutter`, `SizeLarge`, the helper functions) exist with the same values. Its `properties` table is in

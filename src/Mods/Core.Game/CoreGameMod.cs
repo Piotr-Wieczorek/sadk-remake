@@ -1,17 +1,18 @@
-using Sadk.Base.Properties;
+using Core.Game.Properties;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Data;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Mods;
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base;
+namespace Core.Game;
 
-/// The base game as a mod (architecture §3, §8): it registers the `properties` library for the data stage and a data
-/// stage that builds the registry from the player's installation by running the original's property scripts.
-public class BaseMod : IMod
+/// core.game, the base game as a mod (architecture §3, §8; mods.md §11a): it registers the `properties` library for
+/// the data stage and a data stage that builds the registry from the player's installation by running the original's
+/// property scripts. Like every mod it can be switched off; without it there is no game content.
+public class CoreGameMod : IMod
 {
-    /// The `properties` table of the data-stage state; attached to a database while `base`'s data stage runs.
+    /// The `properties` table of the data-stage state; attached to a database while core.game's data stage runs.
     public PropertiesLibrary Properties { get; } = new();
 
     /// The database of the last data stage: the create recording for the vocabulary replay, the singleton blocks.
@@ -20,21 +21,21 @@ public class BaseMod : IMod
     public void OnLoad(ModContext ctx)
     {
         ctx.AddLuaLibrary(LuaContext.DataStage, Properties);
-        ctx.AddDataStage(new BaseDataStage(this));
+        ctx.AddDataStage(new CoreGameDataStage(this));
     }
 
     /// Lets go of the registry the database holds (mods.md §9.3: nothing outlives the set).
     public void OnUnload(ModContext ctx) => Properties.Detach();
 }
 
-/// `base`'s data stage (mods.md §6.3). Definitions: the kinds, the singleton blocks, then the property scripts.
+/// core.game's data stage (mods.md §6.3). Definitions: the kinds, the singleton blocks, then the property scripts.
 /// Nothing the original keeps outside the property scripts is added (mods.md §8.3: no simulation value is known to
 /// come from the settings XML; mods.md §13 item 7 is open).
-public class BaseDataStage : IDataStage
+public class CoreGameDataStage : IDataStage
 {
-    readonly BaseMod mod;
+    readonly CoreGameMod mod;
 
-    public BaseDataStage(BaseMod mod) => this.mod = mod;
+    public CoreGameDataStage(CoreGameMod mod) => this.mod = mod;
 
     public void Definitions(DataStageContext ctx)
     {
@@ -44,7 +45,7 @@ public class BaseDataStage : IDataStage
     }
 
     /// The whole definitions step with an explicit host (the tests run it on MoonSharp).
-    public static PropertyDatabase Define(BaseMod mod, Registry registry, string modId, VirtualFileSystem vfs, ModLog log,
+    public static PropertyDatabase Define(CoreGameMod mod, Registry registry, string modId, VirtualFileSystem vfs, ModLog log,
         IPropertyScriptHost host)
     {
         BaseKinds.Register(registry, modId);

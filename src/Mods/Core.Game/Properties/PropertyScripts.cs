@@ -3,12 +3,12 @@ using Sadk.Engine.Data;
 using Sadk.Engine.Lua;
 using Sadk.Formats.Install;
 
-namespace Sadk.Base.Properties;
+namespace Core.Game.Properties;
 
 /// [seam] What running the property scripts needs from the Lua host, for one data-stage state (lua.md §2.2, §3.3).
 /// The coordinator implements it over `Sadk.Lua`'s `LuaState` once that can run chunks, and sets
 /// `PropertyScripts.HostFactory`; the tests implement it on MoonSharp. The `properties` table itself is installed by
-/// the engine from `base`'s registration (`ModContext.AddLuaLibrary`).
+/// the engine from core.game's registration (`ModContext.AddLuaLibrary`).
 public interface IPropertyScriptHost
 {
     /// Calls `onAssigned(name, value)` for every assignment to a global of the state, values converted as for

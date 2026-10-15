@@ -1,6 +1,6 @@
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base.Defs;
+namespace Core.Game.Defs;
 
 /// One effect of a sacrifice, `sf_addEffect(id, type, arg1, arg2, value)` (properties-data.md §2.7, §3.9): the
 /// original's 16 bytes `{type, arg1, arg2, threshold}`, the threshold being the fifth argument read as a float and

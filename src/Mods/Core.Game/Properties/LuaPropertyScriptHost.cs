@@ -1,7 +1,7 @@
 using MoonSharp.Interpreter;
 using Sadk.Engine.Lua;
 
-namespace Sadk.Base.Properties;
+namespace Core.Game.Properties;
 
 /// Base's Lua seam on the engine's data-stage state (lua.md §3.3): chunks run in an empty proxy of the globals whose
 /// `__newindex` sees every assignment, so the first global a create call's id is assigned to names the entry; the

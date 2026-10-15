@@ -1,6 +1,6 @@
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base.Defs;
+namespace Core.Game.Defs;
 
 /// `HarbourProperty` (0x9c, ctor S 00554900; properties-data.md §2.9), `hp_*`: one record per facing; the id is the
 /// orientation stored in maps.

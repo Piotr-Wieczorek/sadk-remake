@@ -19,7 +19,8 @@ namespace Sadk.Game;
 /// `--install=<game folder>` uses that installation; `--conversion=<folder>` keeps the converted files there;
 /// `--emit=<key>[?name=value&...][;...]` emits intents once the start has settled (`tools.assetbrowser.check?quit=true`
 /// checks every asset and ends the game with the result); `--press=<button text>[;...]` then presses those buttons one
-/// after the other, as the player would (each must be visible); `--trace-intents` logs every intent and the mods' intent
+/// after the other, as the player would (each must be visible; the text or its start; a check box is ticked or
+/// unticked); `--trace-intents` logs every intent and the mods' intent
 /// table; `--quit` ends right after the start unless `--emit` or a picture is asked for; `--shot=<png file>` saves a
 /// picture of the window once the intents have settled (then quits with `--quit`); with `--shot-after=<seconds>` the
 /// picture is taken after that time whatever shows, and the game ends.
@@ -189,11 +190,10 @@ public partial class Boot : Node
         {
             foreach (var e in modErrors) GD.PrintErr($"mods: {e}");
             if (Unattended) { GetTree().Quit(3); return; }
-            var ask = new MessageScreen("The enabled mods could not be loaded:\n\n" + string.Join("\n", modErrors) + "\n\nThe game goes on with the base game alone.");
-            Show(ask);
-            await ToSignal(GetTree().CreateTimer(1.0), SceneTreeTimer.SignalName.Timeout);
-            var baseErrors = GameMods.Load(Array.Empty<string>());
-            if (baseErrors.Count > 0) { Show(new MessageScreen("The base game could not be loaded:\n" + string.Join("\n", baseErrors))); return; }
+            // without mods the start ends in the game's own shell, whose mods screen shows the errors again
+            Show(new MessageScreen("The enabled mods could not be loaded:\n\n" + string.Join("\n", modErrors) + "\n\nThe game starts without mods; open \"Mods\" to change them."));
+            await ToSignal(GetTree().CreateTimer(3.0), SceneTreeTimer.SignalName.Timeout);
+            GameMods.Load(Array.Empty<string>());
         }
         GD.Print($"file system: {string.Join(", ", GameAssets.Vfs.Layers.Select(l => $"{l.Name} ({l.Count} files)"))}");
 
@@ -210,10 +210,11 @@ public partial class Boot : Node
         if (Args.TryGetValue("press", out var presses))
             foreach (var text in presses.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                var button = FindButton(GetTree().Root, text);
+                var button = FindButton(GetTree().Root, text, exact: true) ?? FindButton(GetTree().Root, text, exact: false);
                 if (button is null) { GD.PrintErr($"--press: no visible button \"{text}\""); if (Unattended) { GetTree().Quit(4); return; } break; }
-                GD.Print($"--press: {text}");
-                button.EmitSignal(BaseButton.SignalName.Pressed);
+                GD.Print($"--press: {(button as Button)?.Text}");
+                if (button.ToggleMode) button.ButtonPressed = !button.ButtonPressed;   // a check box: ticked or unticked
+                else button.EmitSignal(BaseButton.SignalName.Pressed);
                 await Settle(bus);
             }
         if (Args.TryGetValue("shot", out var shot) && !Args.ContainsKey("shot-after"))
@@ -228,11 +229,12 @@ public partial class Boot : Node
         if (Unattended && !Args.ContainsKey("emit") && !Args.ContainsKey("shot-after")) GetTree().Quit(0);
     }
 
-    static BaseButton? FindButton(Node node, string text)
+    /// A visible button whose text is `text`, or (not exact) starts with it.
+    static BaseButton? FindButton(Node node, string text, bool exact)
     {
-        if (node is BaseButton b and (Button or LinkButton) && b.IsVisibleInTree() && (b as Button)?.Text == text) return b;
+        if (node is Button b && b.IsVisibleInTree() && (exact ? b.Text == text : b.Text.StartsWith(text, StringComparison.Ordinal))) return b;
         foreach (var child in node.GetChildren())
-            if (FindButton(child, text) is { } found) return found;
+            if (FindButton(child, text, exact) is { } found) return found;
         return null;
     }
 

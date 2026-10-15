@@ -1,7 +1,7 @@
 using System.Collections;
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base.Defs;
+namespace Core.Game.Defs;
 
 /// `{good, amount}` of the original's cost and resource lists and of a building's product slots
 /// (properties-data.md §2.3-§2.7). `Good` null is the original's -1, "no record".

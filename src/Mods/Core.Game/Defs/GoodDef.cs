@@ -1,6 +1,6 @@
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base.Defs;
+namespace Core.Game.Defs;
 
 /// `GoodProperty` (0xc0, ctor S 00554da0; properties-data.md §2.4), `gp_*`. One table for wares, settler professions
 /// and soldier ranks (type `Settler`, `Jobs.lua`) and good groups; the defaults are the ctor's.

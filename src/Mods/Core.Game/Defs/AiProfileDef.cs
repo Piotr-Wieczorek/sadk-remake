@@ -1,6 +1,6 @@
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base.Defs;
+namespace Core.Game.Defs;
 
 /// A favourite sacrifice of an AI profile with its weight (`ai_addFavoritSacrifice`, parallel vectors in the
 /// original; properties-data.md §2.8).

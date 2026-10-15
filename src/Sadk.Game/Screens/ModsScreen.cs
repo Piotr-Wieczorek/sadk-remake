@@ -4,9 +4,12 @@ using Sadk.Engine.Mods;
 
 namespace Sadk.Game.Screens;
 
-/// The mods (`engine.mods`): every mod of the catalog with its version, origin and description, enabled ones ticked.
-/// "Apply" unloads the loaded set in the process and loads the ticked one (decision 2026-10-15); "Back" starts again
-/// (`engine.start`). It holds no object of a mod, only manifests, so it never keeps a mod's code alive.
+/// The mods (`engine.mods`): every mod of the catalog with its version, origin and description, enabled ones ticked;
+/// every one can be switched off, the core mods too (they are the base game, maintainer 2026-10-15). Ticking a mod
+/// ticks the mods it requires, unticking one unticks the mods that require it. "Apply" unloads the loaded set in the
+/// process and loads the ticked one (decision 2026-10-15); "Back" starts again (`engine.start`, which ends in the
+/// game's own shell when no mod enters a mode). It holds no object of a mod, only manifests, so it never keeps a mod's
+/// code alive.
 public partial class ModsScreen : VBoxContainer
 {
     readonly Dictionary<string, CheckBox> boxes = new();
@@ -29,17 +32,23 @@ public partial class ModsScreen : VBoxContainer
         scroll.AddChild(list);
         AddChild(scroll);
         var loaded = GameMods.Current?.Mods.Select(m => m.Id).ToHashSet() ?? new HashSet<string>();
-        foreach (var m in GameMods.Catalog.Mods.Where(m => m.Origin != ModOrigin.Received).OrderBy(m => m.Origin != ModOrigin.BuiltIn).ThenBy(m => m.Id, StringComparer.Ordinal))
+        var mods = GameMods.Catalog.Mods.Where(m => m.Origin != ModOrigin.Received)
+            .OrderBy(m => !m.Manifest.EnabledByDefault).ThenBy(m => m.Id, StringComparer.Ordinal).ToList();
+        foreach (var m in mods)
         {
             var box = new CheckBox
             {
                 Text = $"{m.Manifest.Title}  ({m.Id} {m.Manifest.Version}, {m.Origin}{(m.Manifest.Simulation ? ", changes the simulation" : "")})",
-                ButtonPressed = m.Origin == ModOrigin.BuiltIn || loaded.Contains(m.Id),
+                ButtonPressed = loaded.Contains(m.Id),
                 TooltipText = $"{m.Manifest.Description}\n{m.Location}{(m.Manifest.EnabledByDefault ? "\non by default" : "")}",
-                Disabled = m.Origin == ModOrigin.BuiltIn,
             };
             boxes[m.Id] = box;
             list.AddChild(box);
+        }
+        foreach (var m in mods)
+        {
+            var id = m.Id;
+            boxes[id].Toggled += on => Cascade(id, on);
         }
         AddChild(status);
         var lines = new List<string>();
@@ -48,9 +57,19 @@ public partial class ModsScreen : VBoxContainer
         status.Text = string.Join("\n", lines);
     }
 
+    /// On: the mods it requires come on too; off: the mods that require it go off too.
+    void Cascade(string id, bool on)
+    {
+        var related = on
+            ? GameMods.Catalog.Find(id)?.Manifest.Dependencies.Where(d => d.Kind == DependencyKind.Requires).Select(d => d.Id) ?? Array.Empty<string>()
+            : GameMods.Catalog.Mods.Where(m => m.Manifest.Dependencies.Any(d => d.Kind == DependencyKind.Requires && d.Id == id)).Select(m => m.Id);
+        foreach (var other in related.ToList())
+            if (boxes.TryGetValue(other, out var box) && box.ButtonPressed != on) box.ButtonPressed = on;   // toggles on in turn
+    }
+
     void Apply()
     {
-        var enabled = boxes.Where(kv => kv.Value.ButtonPressed && kv.Key != LoadOrder.Base).Select(kv => kv.Key).ToList();
+        var enabled = boxes.Where(kv => kv.Value.ButtonPressed).Select(kv => kv.Key).ToList();
         var (unload, errors) = GameMods.Apply(enabled);
         var lines = new List<string>();
         if (!unload.Clean) lines.Add($"[color=orange]could not be unloaded, restart to remove: {string.Join(", ", unload.StillLoaded)}[/color]");
@@ -58,8 +77,8 @@ public partial class ModsScreen : VBoxContainer
         {
             lines.Add("[color=red]the mods were not loaded:[/color]");
             lines.AddRange(errors.Select(e => "  " + e));
-            var fallback = GameMods.Load(Array.Empty<string>());
-            lines.Add(fallback.Count == 0 ? "running the base game alone" : "the base game failed too: " + string.Join("; ", fallback));
+            GameMods.Load(Array.Empty<string>());
+            lines.Add("running without mods");
         }
         else
         {

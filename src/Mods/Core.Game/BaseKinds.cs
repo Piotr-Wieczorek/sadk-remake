@@ -1,9 +1,9 @@
-using Sadk.Base.Defs;
+using Core.Game.Defs;
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base;
+namespace Core.Game;
 
-/// The registry kinds `base` registers (mods.md §6.4): one per table of the original's `PropertiesDb`
+/// The registry kinds core.game registers (mods.md §6.4): one per table of the original's `PropertiesDb`
 /// (properties-data.md §2.1), plus `config` for its three singleton blocks and the sign table. Professions and soldier
 /// ranks are goods (type `Settler`) in the original's one goods table, so there is no separate `job` kind.
 public static class BaseKinds

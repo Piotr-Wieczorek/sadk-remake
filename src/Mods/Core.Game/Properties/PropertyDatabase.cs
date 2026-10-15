@@ -1,8 +1,8 @@
-using Sadk.Base.Defs;
+using Core.Game.Defs;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base.Properties;
+namespace Core.Game.Properties;
 
 /// `Str_ParseHexUInt32` S 005455b0 (properties-data.md §2.2): the id parser of every `*_create`. At most 32
 /// characters; `0x2a..0x3f` give their low nibble (`0`..`9`, but also `*`..`/`, `:`..`?`), `a`..`f` and `A`..`F` give
@@ -62,7 +62,7 @@ public class PropertyDatabase
 
     /// The mod whose script is running: owner of the entries its creates define. The data-stage state names the mod
     /// it runs (`LuaState.Owner`, set by the engine before each mod's step); outside a Lua call the database's own
-    /// owner (`base`) counts.
+    /// owner (core.game) counts.
     public string Owner
     {
         get => Sadk.Engine.Lua.LuaState.Current?.Owner is { Length: > 0 } running ? running : owner;

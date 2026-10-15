@@ -1,7 +1,7 @@
-using Sadk.Base.Defs;
+using Core.Game.Defs;
 using Sadk.Engine.Lua;
 
-namespace Sadk.Base.Properties;
+namespace Core.Game.Properties;
 
 /// The singleton blocks (properties-data.md §2.10): `cfg_*` (`GameConfig`), `mi_*` (`MilitaryConfig`), `sh_*`
 /// (`ShipConfig`) and `si_addSignDoodadId` (the sign table). They take no record id; `mi_*` and several `sh_*` take a

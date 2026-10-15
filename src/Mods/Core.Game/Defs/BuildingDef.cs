@@ -1,6 +1,6 @@
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base.Defs;
+namespace Core.Game.Defs;
 
 /// `BuildingProperty` (0xf8, ctor S 00553cf0; properties-data.md §2.5), `bp_*`. Field use is specified in
 /// village-buildings.md §2.1 and §6; the defaults are the ctor's.

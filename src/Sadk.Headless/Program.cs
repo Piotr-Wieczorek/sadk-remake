@@ -154,23 +154,14 @@ static class Program
         else if (!record.DifferencesSettled) Console.WriteLine("not accepted yet: --accept-differences accepts them (the game asks)");
     }
 
-    /// The game's own mods for the headless runner; `base`'s entry points come with Sadk.Base.
-    public static IReadOnlyList<Type> BaseEntryTypes { get; set; } = new[] { typeof(Sadk.Base.BaseMod) };
-
     static int ValidateModsCommand(Dictionary<string, string> opts)
     {
         var (_, output) = Locate(opts);
         var gameFolder = opts.GetValueOrDefault("game-folder") ?? Environment.CurrentDirectory;
         var modsFolder = Path.Combine(gameFolder, "mods");
         var dev = opts.GetValueOrDefault("mod-dir")?.Split(';', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
-        var builtIn = new Sadk.Engine.Mods.ModSource
-        {
-            Manifest = new Sadk.Engine.Mods.ModManifest { Id = "base", Version = new Sadk.Engine.Mods.SemVer(1, 0, 0), Simulation = true, Title = "base" },
-            Origin = Sadk.Engine.Mods.ModOrigin.BuiltIn,
-            Location = Path.Combine(modsFolder, "base"),
-            BuiltInEntryTypes = BaseEntryTypes,
-        };
-        var catalog = Sadk.Engine.Mods.ModCatalog.Scan(new[] { builtIn }, modsFolder, dev);
+        // the game's mods folder holds the base game too: core.game is a mod like any other
+        var catalog = Sadk.Engine.Mods.ModCatalog.Scan(Array.Empty<Sadk.Engine.Mods.ModSource>(), modsFolder, dev);
         foreach (var p in catalog.Problems) Console.WriteLine($"catalog: {p}");
         var enabled = opts.TryGetValue("enable", out var list)
             ? list.Split(',', StringSplitOptions.RemoveEmptyEntries)
@@ -191,6 +182,18 @@ static class Program
             foreach (var x in e.Errors) Console.WriteLine($"error: {x}");
             return 1;
         }
+        bool patchesFailed = Report(set, vfs);
+        var result = set.Unload();
+        Console.WriteLine(result.Clean ? "unloaded: every mod's code released" : $"unloaded, but still in memory: {string.Join(", ", result.StillLoaded)}");
+        return result.Clean && !patchesFailed ? 0 : 1;
+    }
+
+    /// What the loaded set holds; true when a patch failed. In a frame of its own: a Debug build keeps a method's hidden
+    /// locals (a loop over the registry's kinds, which are the mods' types) alive to its end, which would keep the mods'
+    /// code alive through the unload that follows.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static bool Report(Sadk.Engine.Mods.ModSet set, VirtualFileSystem vfs)
+    {
         Console.WriteLine($"layers: {string.Join(", ", vfs.Layers.Select(l => $"{l.Name} ({l.Count} files)"))}");
         foreach (var (name, value) in set.Settings.Startup()) Console.WriteLine($"startup setting {name} = {value}");
         // every patched document built now, so patches that miss their target show here and not first in the game
@@ -201,20 +204,10 @@ static class Program
         foreach (var kind in set.Registry.Kinds) Console.WriteLine($"registry {kind.Name,-15} {kind.Entries.Count,4} entries");
         foreach (var w in set.Registry.Warnings.Take(10)) Console.WriteLine($"registry warning: {w}");
         Console.WriteLine($"registry checksum: {(set.Registry.Checksum.Length > 0 ? set.Registry.Checksum : "(none)")}");
-        ReportIntents(set);
-        var result = set.Unload();
-        Console.WriteLine(result.Clean ? "unloaded: every mod's code released" : $"unloaded, but still in memory: {string.Join(", ", result.StillLoaded)}");
-        return result.Clean && !patchesFailed ? 0 : 1;
-    }
-
-    /// The intent table, in a frame of its own: a Debug build keeps a method's hidden locals (a loop over the mods)
-    /// alive to its end, which would keep the mods' code alive through the unload that follows.
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    static void ReportIntents(Sadk.Engine.Mods.ModSet set)
-    {
         foreach (var line in set.Intents!.Describe()) Console.WriteLine($"intents: {line}");
         var headless = set.Mods.Where(m => m.ClientCodeMissing).Select(m => m.Id).ToList();
         if (headless.Count > 0) Console.WriteLine($"intents: client code not loaded, not checked: {string.Join(", ", headless)}");
+        return patchesFailed;
     }
 
     static int ReferenceCommand(Dictionary<string, string> opts)

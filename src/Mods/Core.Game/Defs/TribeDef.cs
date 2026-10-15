@@ -1,6 +1,6 @@
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base.Defs;
+namespace Core.Game.Defs;
 
 /// `TribeProperty` (0xc4, ctor S 00556300; properties-data.md §2.3), `tp_*`. Three records: bavarians, egyptians,
 /// scots. Everything tribe-specific is expressed by these lists (§3.11).

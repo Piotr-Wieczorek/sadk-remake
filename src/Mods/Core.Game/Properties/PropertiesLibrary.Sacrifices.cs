@@ -1,8 +1,8 @@
-using Sadk.Base.Defs;
+using Core.Game.Defs;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 
-namespace Sadk.Base.Properties;
+namespace Core.Game.Properties;
 
 /// `sf_*`: sacrifices (properties-data.md §2.7, §3.2, §3.9).
 public partial class PropertiesLibrary

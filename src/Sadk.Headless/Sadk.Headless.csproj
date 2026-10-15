@@ -11,6 +11,5 @@
   <ItemGroup>
     <ProjectReference Include="../Sadk.Convert/Sadk.Convert.csproj" />
     <ProjectReference Include="../Sadk.Engine/Sadk.Engine.csproj" />
-    <ProjectReference Include="../Sadk.Base/Sadk.Base.csproj" />
   </ItemGroup>
 </Project>

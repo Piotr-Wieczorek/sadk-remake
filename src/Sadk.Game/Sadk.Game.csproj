@@ -13,6 +13,7 @@
     <ProjectReference Include="../Sadk.Convert/Sadk.Convert.csproj" />
     <!-- the mods that come with the game (docs/remake/mods.md §11a): built with it into its mods/ folder, never
          referenced by its code -->
+    <ProjectReference Include="../Mods/Core.Game/Core.Game.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Core.MainMenu/Core.MainMenu.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Tools.AssetBrowser/Tools.AssetBrowser.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

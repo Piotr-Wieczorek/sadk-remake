@@ -10,19 +10,19 @@ public static class EngineInfo
 /// layers, presentation documents, registrations.
 public static class LoadOrder
 {
-    public const string Base = "base";
     public const string Refined = "refined";
 
-    /// The enabled mods with `base` (and `refined` when enabled) in load order, or the reasons they cannot be loaded,
-    /// each naming the mods involved. Nothing is loaded when there is any error.
+    /// The enabled mods in load order, or the reasons they cannot be loaded, each naming the mods involved. Nothing is
+    /// loaded when there is any error. No mod is forced in: the base game is the core mods (`core.game`,
+    /// `core.mainmenu`, `core.lobby`), which the player may switch off like any other (maintainer, 2026-10-15).
     public static (List<ModSource> Order, List<string> Errors) Resolve(ModCatalog catalog, IEnumerable<string> enabled)
     {
         var errors = new List<string>();
         var set = new Dictionary<string, ModSource>(StringComparer.Ordinal);
-        foreach (var id in new[] { Base }.Concat(enabled).Distinct())
+        foreach (var id in enabled.Distinct())
         {
             var m = catalog.Mods.FirstOrDefault(x => x.Id == id && x.Origin != ModOrigin.Received);
-            if (m is null) errors.Add(id == Base ? "the base game (mod \"base\") is missing" : $"the enabled mod \"{id}\" is not installed");
+            if (m is null) errors.Add($"the enabled mod \"{id}\" is not installed");
             else set[id] = m;
         }
         foreach (var m in set.Values)
@@ -50,15 +50,14 @@ public static class LoadOrder
         }
         if (errors.Count > 0) return (new List<ModSource>(), errors);
 
-        // topological order: required and present optional dependencies first; base, then refined, before all others;
-        // ties by ordinal id so every machine computes the same order from the same set
+        // topological order: required and present optional dependencies first; refined before all mods that are not
+        // its own dependencies; ties by ordinal id so every machine computes the same order from the same set
         var before = set.Keys.ToDictionary(id => id, _ => new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
         foreach (var m in set.Values)
         {
             foreach (var d in m.Manifest.Dependencies)
                 if (d.Kind != DependencyKind.Incompatible && set.ContainsKey(d.Id) && d.Id != m.Id) before[m.Id].Add(d.Id);
-            if (m.Id != Base) before[m.Id].Add(Base);
-            if (m.Id is not Base and not Refined && set.ContainsKey(Refined)) before[m.Id].Add(Refined);
+            if (m.Id != Refined && set.ContainsKey(Refined) && !DependsOn(set, Refined, m.Id)) before[m.Id].Add(Refined);
         }
         var order = new List<ModSource>();
         var done = new HashSet<string>(StringComparer.Ordinal);
@@ -79,5 +78,20 @@ public static class LoadOrder
             return (new List<ModSource>(), errors);
         }
         return (order, errors);
+    }
+
+    /// Whether `id` needs `other`, directly or through its own dependencies.
+    static bool DependsOn(IReadOnlyDictionary<string, ModSource> set, string id, string other)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var todo = new Stack<string>(new[] { id });
+        while (todo.Count > 0)
+            if (set.TryGetValue(todo.Pop(), out var m))
+                foreach (var d in m.Manifest.Dependencies.Where(d => d.Kind != DependencyKind.Incompatible))
+                {
+                    if (d.Id == other) return true;
+                    if (seen.Add(d.Id)) todo.Push(d.Id);
+                }
+        return false;
     }
 }

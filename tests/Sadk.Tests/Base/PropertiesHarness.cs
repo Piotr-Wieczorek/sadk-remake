@@ -1,6 +1,6 @@
 using System.Reflection;
-using Sadk.Base;
-using Sadk.Base.Properties;
+using Core.Game;
+using Core.Game.Properties;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 
