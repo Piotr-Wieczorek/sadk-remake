@@ -44,7 +44,8 @@ public sealed class LuaJobTests : IDisposable
         var bad = ConversionRecord.Load(Output)!.Jobs.Single(j => j.Name == "lua:game/scripts/info/bad.lua");
         Assert.Contains("game/scripts/info/bad.lua:1: unexpected symbol (no modulo operator '%' in Lua 5.0) near '%'", bad.Error);
         Assert.False(File.Exists(Path.Combine(Output, "data/game/scripts/info/bad.lua")));
-        Assert.True(File.Exists(Path.Combine(Output, "data/game/scripts/info/bad.lua.orig")));
+        // a failed job leaves nothing behind (Converter.RunAsync); the error and the line are in the record and report
+        Assert.False(File.Exists(Path.Combine(Output, "data/game/scripts/info/bad.lua.orig")));
         Assert.Contains(result.Report.Topics.Single(t => t.Topic == "failed jobs").Lines, l => l.StartsWith("lua:game/scripts/info/bad.lua: not Lua 5.0"));
     }
 }

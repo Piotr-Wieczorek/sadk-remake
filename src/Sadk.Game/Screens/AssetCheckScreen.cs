@@ -50,7 +50,7 @@ public partial class AssetCheckScreen : PanelContainer
             {
                 var decoded = await Task.Run(() => chunk.AsParallel().AsOrdered().Select(e =>
                 {
-                    try { return (e, loader: cache.LoaderFor(e, kind), value: (object?)null, error: (string?)null); }
+                    try { return (e, loader: (IAssetLoader?)cache.LoaderFor(e, kind), value: (object?)null, error: (string?)null); }
                     catch (AssetLoadException x) { return (e, loader: (IAssetLoader?)null, value: null, error: x.Message); }
                 }).Select(t =>
                 {
