@@ -265,6 +265,10 @@ public sealed class TerrainSurface
     /// <summary>
     /// The smooth surface's vertex normals: per grid vertex the average of the normals its surrounding patches have there.
     /// </summary>
+    // the six lattice neighbours of a grid vertex in turn (one allocation, not one per vertex)
+    static readonly Vector2[] LatticeNeighbours =
+        { new(1, 0), new(0.5f, 1), new(-0.5f, 1), new(-1, 0), new(-0.5f, -1), new(0.5f, -1) };
+
     Vector3[] SmoothNormals()
     {
         if (smoothNormals is { } done) return done;
@@ -278,7 +282,7 @@ public sealed class TerrainSurface
                 {
                     var g = GridPoint(vx, vy);
                     // the six lattice neighbours in turn; each two consecutive ones close a triangle with the vertex
-                    Span<Vector2> dirs = stackalloc Vector2[6] { new(1, 0), new(0.5f, 1), new(-0.5f, 1), new(-1, 0), new(-0.5f, -1), new(0.5f, -1) };
+                    var dirs = LatticeNeighbours;
                     var sum = Vector3.Zero;
                     for (int k = 0; k < 6; k++)
                     {
