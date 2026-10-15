@@ -1,0 +1,17 @@
+// core.game's own texts (key TAB text, as the original's tables)
+!core.game.mapview.back	← Zurück
+!core.game.mapview.nomap	Das Dateisystem enthält kein Kartenpaket.
+!core.game.mapview.reflection	Wasserspiegelung
+!core.game.mapview.fog	Nebel
+!core.game.mapview.sky	Himmel
+!core.game.mapview.shadows	Schatten
+!core.game.mapview.pixellight	Licht pro Pixel
+!core.game.mapview.foliage	Laub überblendet (Original)
+!core.game.WaterReflection.Off	Aus
+!core.game.WaterReflection.ScreenSpace	Bildschirmraum
+!core.game.WaterReflection.Planar	Planar (Original)
+!core.game.FogMode.Dynamic	Folgt dem Zoom
+!core.game.FogMode.Fixed	Fest (Original)
+!core.game.FogMode.Off	Aus
+!core.game.SkyStyle.Clouds	Wolkenschicht
+!core.game.SkyStyle.Original	Kuppel (Original)

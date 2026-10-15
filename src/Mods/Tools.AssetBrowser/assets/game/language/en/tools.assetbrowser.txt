@@ -1,0 +1,5 @@
+// tools.assetbrowser's texts (key TAB text, as the original's tables)
+!tools.assetbrowser.browse	ASSET BROWSER
+!tools.assetbrowser.check	CHECK ALL ASSETS
+!tools.assetbrowser.back	← Main menu
+!tools.assetbrowser.viewmap	View map

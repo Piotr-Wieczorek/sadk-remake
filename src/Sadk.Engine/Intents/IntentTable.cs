@@ -140,6 +140,8 @@ public sealed class IntentTable
         new IntentDeclaration { Id = "engine.close", Kind = IntentKind.Handler, Owner = Engine, Source = "engine",
                                 Params = new[] { new ParamDeclaration("overlay", "string", true, null) } },
         new IntentDeclaration { Id = "engine.mods", Kind = IntentKind.Mode, Owner = Engine, Source = "engine" },
+        new IntentDeclaration { Id = "engine.language", Kind = IntentKind.Handler, Owner = Engine, Source = "engine",
+                                Params = new[] { new ParamDeclaration("code", "string", true, null) } },
         new IntentDeclaration { Id = "engine.shell", Kind = IntentKind.Mode, Owner = Engine, Source = "engine",
                                 Params = new[] { new ParamDeclaration("reason", "string", false, null) } },
     };

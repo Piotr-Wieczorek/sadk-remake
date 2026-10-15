@@ -10,7 +10,8 @@ namespace Core.Game;
 /// <summary>
 /// core.game, the base game as a mod (architecture §3, §8; mods.md §11a): it registers the <c>properties</c> library for
 /// the data stage and a data stage that builds the registry from the player's installation by running the original's
-/// property scripts. Like every mod it can be switched off; without it there is no game content.
+/// property scripts, and the <c>txt</c> library for match scripts. Like every mod it can be switched off; without it there
+/// is no game content.
 /// </summary>
 public class CoreGameMod : IMod
 {
@@ -27,6 +28,7 @@ public class CoreGameMod : IMod
     public void OnLoad(ModContext ctx)
     {
         ctx.AddLuaLibrary(LuaContext.DataStage, Properties);
+        ctx.AddLuaLibrary(LuaContext.Match, new TxtLibrary(ctx.Text));
         ctx.AddDataStage(new CoreGameDataStage(this));
     }
 

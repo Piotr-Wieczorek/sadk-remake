@@ -1,0 +1,3 @@
+// core.mainmenu's own texts (key TAB text, as the original's tables); the original's keys it uses: !SplashText, !EXIT
+!core.mainmenu.mods	MODS
+!core.mainmenu.build	SAdK Remake – Entwicklungsversion
