@@ -20,6 +20,7 @@ namespace Sadk.Game;
 /// Arguments (after <c>--</c>): <c>--mod-dir=&lt;folder&gt;[;&lt;folder&gt;]</c> adds mod folders under development; <c>--enable=&lt;id&gt;[,&lt;id&gt;]</c>
 /// switches mods on for this run (the profile stays as it is);
 /// <c>--install=&lt;game folder&gt;</c> uses that installation; <c>--conversion=&lt;folder&gt;</c> keeps the converted files there;
+/// <c>--language=&lt;code&gt;</c> shows the texts in that language for this run (the setting stays; <c>engine.language</c> changes it);
 /// <c>--emit=&lt;key&gt;[?name=value&amp;...][;...]</c> emits intents once the start has settled (<c>tools.assetbrowser.check?quit=true</c>
 /// checks every asset and ends the game with the result); <c>--press=&lt;button text&gt;[;...]</c> then presses those buttons one
 /// after the other, as the player would (each must be visible; the text or its start; a check box is ticked or
@@ -66,6 +67,13 @@ public partial class Boot : Node
         bus.HostMode("engine.shell", () => new ShellMode());
         bus.HostMode("engine.mods", () => new ModsMode());
         bus.HostHandler("engine.quit", i => GetTree().Quit(i.Int("code")));
+        // the player's language: every translated control follows at once; the choice is kept in settings.xml
+        bus.HostHandler("engine.language", i =>
+        {
+            GameText.SetLanguage(i.String("code") ?? "");
+            settings.Language = GameText.Service?.Language;
+            SaveSettings();
+        });
         GameMods.Attach(bus);
         if (Args.TryGetValue("shot-after", out var after) && Args.TryGetValue("shot", out var file) && double.TryParse(after, out var seconds))
             GetTree().CreateTimer(seconds).Timeout += () =>
@@ -197,6 +205,8 @@ public partial class Boot : Node
             }
         }
         GameAssets.MountConversion(ConversionFolder);
+        // the texts (assets.md §8): the player's language, else the installation's
+        GameText.Start(id.Language, Args.GetValueOrDefault("language") is { Length: > 0 } lang ? lang : settings.Language);
 
         // the mods (mods.md §6.1 steps 1-8): the profile's set; on errors the player may go on with the base game
         GameMods.Scan(Args.TryGetValue("mod-dir", out var dev) ? dev.Split(';', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>());
@@ -230,7 +240,7 @@ public partial class Boot : Node
             {
                 var button = FindButton(GetTree().Root, text, exact: true) ?? FindButton(GetTree().Root, text, exact: false);
                 if (button is null) { GD.PrintErr($"--press: no visible button \"{text}\""); if (Unattended) { GetTree().Quit(4); return; } break; }
-                GD.Print($"--press: {(button as Button)?.Text}");
+                GD.Print($"--press: {(button is Button pressed ? Shown(pressed) : "")}");
                 if (button.ToggleMode) button.ButtonPressed = !button.ButtonPressed;   // a check box: ticked or unticked
                 else button.EmitSignal(BaseButton.SignalName.Pressed);
                 await Settle(bus);
@@ -250,13 +260,22 @@ public partial class Boot : Node
     /// <summary>
     /// A visible button whose text is <c>text</c>, or (not exact) starts with it.
     /// </summary>
+    /// <summary>
+    /// A visible button by the text it shows (its key translated) or by its text as set (the key itself).
+    /// </summary>
     static BaseButton? FindButton(Node node, string text, bool exact)
     {
-        if (node is Button b && b.IsVisibleInTree() && (exact ? b.Text == text : b.Text.StartsWith(text, StringComparison.Ordinal))) return b;
+        bool Matches(string s) => exact ? s == text : s.StartsWith(text, StringComparison.Ordinal);
+        if (node is Button b && b.IsVisibleInTree() && (Matches(Shown(b)) || Matches(b.Text))) return b;
         foreach (var child in node.GetChildren())
             if (FindButton(child, text, exact) is { } found) return found;
         return null;
     }
+
+    /// <summary>
+    /// The text a button shows: its text through the translations when it translates.
+    /// </summary>
+    static string Shown(Button b) => b.CanAutoTranslate() ? b.Tr(b.Text) : b.Text;
 
     /// <summary>
     /// Waits until the bus has nothing left to do (it runs in <c>_Process</c>).
