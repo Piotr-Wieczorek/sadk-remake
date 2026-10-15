@@ -8,8 +8,13 @@ using Sadk.Formats.Effects;
 namespace Tools.AssetBrowser;
 
 /// <summary>
-/// <c>tools.assetbrowser.browse {kind?, path?}</c>: the asset browser as a mode of its own, opened on a kind and an asset
-/// when given; "← Main menu" goes back (<c>core.mainmenu.main</c>).
+/// <c>tools.assetbrowser.browse {kind?, path?, compare?, lod?, wire?, height?, zoom?, pixels?, yaw?, angle?}</c>: the asset
+/// browser as a mode of its own, opened on a kind and an asset when given; "← Main menu" goes back
+/// (<c>core.mainmenu.main</c>). With <c>compare</c> a model opens in the comparison of its levels of detail
+/// (<see cref="LodCompareView"/>, <see cref="LodCompareSetup"/> for the other parameters), for example
+/// <code><![CDATA[
+/// --emit=tools.assetbrowser.browse?kind=model&path=game/character/meshes/egypt_carpenter_mesh.glb&compare=true&lod=3&wire=true&height=0.9&zoom=5
+/// ]]></code>
 /// </summary>
 [Mode("tools.assetbrowser.browse")]
 public sealed class BrowseMode : Mode<BrowseParams>
@@ -18,10 +23,18 @@ public sealed class BrowseMode : Mode<BrowseParams>
 
     public BrowseMode(ModContext ctx) => cache = ctx.Assets ?? throw new InvalidOperationException("the asset browser needs the game's asset cache");
 
-    protected override object? Enter(BrowseParams p) => new AssetBrowserView(cache, Intents, p.Kind, p.Path);
+    protected override object? Enter(BrowseParams p) => new AssetBrowserView(cache, Intents, p.Kind, p.Path,
+        p.Compare == true ? p.Setup : null);
 }
 
-public sealed record BrowseParams(string? Kind = null, string? Path = null);
+public sealed record BrowseParams(string? Kind = null, string? Path = null, bool? Compare = null, int? Lod = null,
+    bool? Wire = null, float? Height = null, float? Zoom = null, float? Pixels = null, float? Yaw = null, float? Angle = null)
+{
+    /// <summary>
+    /// The comparison's start from the parameters; Godot's import default for the merge angle (60 degrees).
+    /// </summary>
+    public LodCompareSetup Setup => new(Lod, Wire ?? true, Height ?? 0.5f, Zoom ?? 1, Pixels, Yaw ?? 30, Angle ?? 60);
+}
 
 /// <summary>
 /// Every asset of the virtual file system by kind, loaded through the asset cache and shown: textures, fonts,
@@ -43,7 +56,8 @@ public partial class AssetBrowserView : HSplitContainer
     /// </summary>
     public AssetBrowserView() => cache = null!;
 
-    public AssetBrowserView(AssetCache cache, IntentEmitter intents, string? kind = null, string? select = null)
+    public AssetBrowserView(AssetCache cache, IntentEmitter intents, string? kind = null, string? select = null,
+        LodCompareSetup? compare = null)
     {
         this.cache = cache;
         this.intents = intents;
@@ -71,6 +85,7 @@ public partial class AssetBrowserView : HSplitContainer
             int at = entries.FindIndex(e => e.Key == entry.Key);
             if (at >= 0) { list.Select(at); list.EnsureCurrentIsVisible(); }
             ShowEntry(entry);
+            if (compare is not null && Kind == AssetKinds.Model) Compare(entry, compare);
         }
     }
 
@@ -100,7 +115,7 @@ public partial class AssetBrowserView : HSplitContainer
         {
             Texture2D t => new TextureRect { Texture = t, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize },
             Cubemap => new Label { Text = "!tools.assetbrowser.cubemap" },
-            Sadk.Presentation.Assets.ModelAsset m => ModelView(m),
+            Sadk.Presentation.Assets.ModelAsset m => ModelEntry(e, m),
             FontFile f => new Label
             {
                 // the browser's own sample: the alphabet, the Windows-1252 letters the fonts hold, digits
@@ -117,6 +132,26 @@ public partial class AssetBrowserView : HSplitContainer
             string s => Text(s),
             _ => new Label { Text = asset.ToString() ?? "" },
         });
+    }
+
+    /// <summary>
+    /// A model: its view, and a button that compares its levels of detail (the original's against Godot's).
+    /// </summary>
+    Control ModelEntry(VfsEntry e, Sadk.Presentation.Assets.ModelAsset model)
+    {
+        var box = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var compare = new Button { Text = "!tools.assetbrowser.lods", SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+        compare.Pressed += () => Compare(e, new BrowseParams().Setup);
+        box.AddChild(compare);
+        box.AddChild(ModelView(model));
+        return box;
+    }
+
+    void Compare(VfsEntry e, LodCompareSetup setup)
+    {
+        foreach (var c in view.GetChildren()) c.QueueFree();
+        try { view.AddChild(new LodCompareView(cache, e.Path, setup)); }
+        catch (Exception x) when (x is AssetLoadException or InvalidCastException) { info.Text = $"{e}: {x.Message}"; }
     }
 
     /// <summary>

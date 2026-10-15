@@ -11,3 +11,14 @@
 !tools.assetbrowser.loading	Alle Assets werden geladen …
 !tools.assetbrowser.close	Schließen
 !tools.assetbrowser.summary	{0} Assets geladen, {1} fehlgeschlagen, {2:F1} s
+!tools.assetbrowser.lods	Detailstufen vergleichen
+!tools.assetbrowser.lod.level	Stufe
+!tools.assetbrowser.lod.wire	Drahtgitter
+!tools.assetbrowser.lod.angle	Winkel zum Verschmelzen der Normalen
+!tools.assetbrowser.lod.pick.original	Original LoD{0} ({1:N0} Dreiecke)
+!tools.assetbrowser.lod.pick.godot	Godot-Stufe {0} ({1:N0} Dreiecke)
+!tools.assetbrowser.lod.original	Original LoD{0}: {1:N0} Dreiecke
+!tools.assetbrowser.lod.full	Volles Modell: {0:N0} Dreiecke
+!tools.assetbrowser.lod.godot	Godot-Stufe {0}: {1:N0} Dreiecke, Fehler {2:G3}
+!tools.assetbrowser.lod.levels	Godots Stufen (Dreiecke, Fehler): {0}
+!tools.assetbrowser.lod.none	Godot hat für dieses Modell keine Stufen erzeugt.

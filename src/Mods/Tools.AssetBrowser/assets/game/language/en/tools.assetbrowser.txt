@@ -11,3 +11,14 @@
 !tools.assetbrowser.loading	Loading every asset …
 !tools.assetbrowser.close	Close
 !tools.assetbrowser.summary	{0} assets loaded, {1} failed, {2:F1} s
+!tools.assetbrowser.lods	Compare levels of detail
+!tools.assetbrowser.lod.level	Level
+!tools.assetbrowser.lod.wire	Wireframe
+!tools.assetbrowser.lod.angle	Normal merge angle
+!tools.assetbrowser.lod.pick.original	Original LoD{0} ({1:N0} triangles)
+!tools.assetbrowser.lod.pick.godot	Godot level {0} ({1:N0} triangles)
+!tools.assetbrowser.lod.original	Original LoD{0}: {1:N0} triangles
+!tools.assetbrowser.lod.full	Full model: {0:N0} triangles
+!tools.assetbrowser.lod.godot	Godot level {0}: {1:N0} triangles, error {2:G3}
+!tools.assetbrowser.lod.levels	Godot's levels (triangles, error): {0}
+!tools.assetbrowser.lod.none	Godot made no levels for this model.
