@@ -28,8 +28,41 @@ uniform vec2 tex_scale = vec2(1.0);
 uniform vec2 nrm_scale = vec2(1.0);
 varying vec3 wpos;
 varying float spec_mask;
+// The levels of detail (docs/remake/renderer.md §10.3; core.game's globals, set by the terrain layer every frame): the
+// refined settings' vertices blend toward the next coarser level's position and normal, which the CPU stored in CUSTOM0
+// and CUSTOM1, by their x, z distance from the point the levels are chosen from (CUSTOM0.w where the blend starts,
+// CUSTOM1.w where it is complete). Everything else (the surface, the stitching) is in the vertex buffers already.
+global uniform vec2 sadk_terrain_eye;
+global uniform bool sadk_terrain_morph;
+global uniform bool sadk_terrain_debug;   // colour the levels (UV.x: the level)
+// The smooth surface's normals baked on the CPU (renderer.md §10.2), two bytes per texel (x and z; y follows), over the
+// map's x, z rectangle (x0, z0, width, depth): the light of every terrain detail but the faithful one reads them, so it
+// follows the surface's curvature without more triangles.
+global uniform sampler2D sadk_terrain_normals : filter_linear_mipmap, repeat_disable;
+global uniform vec4 sadk_terrain_normal_rect;
+global uniform bool sadk_terrain_normal_on;
 
-void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+// The baked normal at a world point (world axes).
+vec3 terrain_baked_normal(vec3 world) {
+	vec2 nxz = texture(sadk_terrain_normals, (world.xz - sadk_terrain_normal_rect.xy) / sadk_terrain_normal_rect.zw).rg * 2.0 - 1.0;
+	return vec3(nxz.x, sqrt(max(0.0, 1.0 - dot(nxz, nxz))), nxz.y);
+}
+
+void vertex() {
+	if (sadk_terrain_morph) {
+		float m = clamp((distance(VERTEX.xz, sadk_terrain_eye) - CUSTOM0.w) / max(CUSTOM1.w - CUSTOM0.w, 1e-3), 0.0, 1.0);
+		VERTEX = mix(VERTEX, CUSTOM0.xyz, m);
+		NORMAL = normalize(mix(NORMAL, CUSTOM1.xyz, m));
+	}
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+// The level colours over the lit colour (finest red, then orange, yellow, green, blue).
+vec3 terrain_debug(vec3 albedo, vec2 uv) {
+	if (!sadk_terrain_debug) return albedo;
+	const vec3 c[5] = vec3[5](vec3(1.0, 0.1, 0.1), vec3(1.0, 0.55, 0.1), vec3(1.0, 1.0, 0.1), vec3(0.2, 0.9, 0.2), vec3(0.2, 0.4, 1.0));
+	return mix(albedo, c[clamp(int(uv.x + 0.5), 0, 4)] * 0.6, 0.6);
+}
 
 // The normal map at a point in the original's axes: rgb the normal, a the mask of the specular light and the ice's
 // bump; flat and unmasked without a map.

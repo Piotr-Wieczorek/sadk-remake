@@ -7,13 +7,15 @@ using Sadk.Presentation.Ui;
 namespace Core.Game.Rendering;
 
 /// <summary>
-/// <c>core.game.mapview {map?, back?, x?, z?, yaw?, pitch?, distance?, orbit?, stats?}</c>: a map drawn by core.game's
+/// <c>core.game.mapview {map?, back?, x?, z?, yaw?, pitch?, distance?, orbit?, stats?, levels?, wire?}</c>: a map drawn by core.game's
 /// renderer with a free camera, outside a match (nothing moves; renderer.md §23 step 2). <c>map</c> is a package's
 /// logical path or name (the first map package when absent); <c>back</c> is the intent the back button emits (the main
 /// menu when absent); the camera starts at <c>x</c>, <c>z</c> (Godot axes, the map's centre by default), turned by
 /// <c>yaw</c> and tilted by <c>pitch</c> degrees, <c>distance</c> units away. <c>orbit</c> turns it by that many degrees
 /// per second of real time, for measuring a moving view unattended; <c>stats</c> prints the frame's cost every two
-/// seconds (renderer.md §20). For an unattended picture or measurement:
+/// seconds (renderer.md §20); <c>levels</c> colours the terrain's levels of detail (finest red, then orange, yellow,
+/// green, blue; renderer.md §10.3); <c>wire</c> draws every triangle's edges (Godot's wireframe view). For an unattended
+/// picture or measurement:
 /// <code><![CDATA[
 /// --emit=core.game.mapview?map=MP_2P_steinfjord&distance=150 --shot-after=5 --shot=out.png
 /// --quit --emit=core.game.mapview?map=MP_2P_steinfjord&distance=150&orbit=30&stats=true --shot-after=20 --shot=out.png
@@ -39,7 +41,8 @@ public sealed class MapViewMode : Mode<MapViewParams>
 }
 
 public sealed record MapViewParams(string? Map = null, string? Back = null, float? X = null, float? Z = null,
-    float? Yaw = null, float? Pitch = null, float? Distance = null, float? Orbit = null, bool Stats = false);
+    float? Yaw = null, float? Pitch = null, float? Distance = null, float? Orbit = null, bool Stats = false, bool Levels = false,
+    bool Wire = false);
 
 /// <summary>
 /// The map view's node: the renderer, the engine's orbit camera, and a small HUD (back, the options screen, the engine's
@@ -53,6 +56,7 @@ public sealed partial class MapView : Node3D
     readonly Label report = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 0) };
     readonly float orbit;
     readonly MapViewStats? stats;
+    readonly bool wire;
     MapData? map;
     long shownMs;
     double sinceReport;
@@ -102,6 +106,10 @@ public sealed partial class MapView : Node3D
             return;
         }
         var sw = System.Diagnostics.Stopwatch.StartNew();
+        Terrain.TerrainLayer.DebugLevels = p.Levels;
+        // the wireframes are made with the meshes: asked for before the map is shown
+        wire = p.Wire;
+        if (wire) RenderingServer.SetDebugGenerateWireframes(true);
         renderer.Show(map);
         if (p.X is { } x || p.Z is not null) camera.Focus = new Vector3(p.X ?? 0, 0, p.Z ?? 0);
         if (p.Yaw is { } yaw) camera.Yaw = Mathf.DegToRad(yaw);
@@ -125,6 +133,7 @@ public sealed partial class MapView : Node3D
     public override void _Ready()
     {
         if (stats is not null) AddChild(stats);
+        if (wire) GetViewport().DebugDraw = Viewport.DebugDrawEnum.Wireframe;
     }
 
     public override void _Process(double delta)

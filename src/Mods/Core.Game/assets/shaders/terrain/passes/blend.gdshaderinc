@@ -9,6 +9,13 @@ void fragment() {
 	// the pixel's view, for a type part that reflects (sadk/reflection.gdshaderinc)
 	SadkView view = sadk_view(VERTEX, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 	vec3 p = sadk_to_d3d(wpos);
+	if (sadk_terrain_normal_on) {
+		// the baked smooth normal in place of the interpolated one, its tangent made as the vertices' ((n x X) x n)
+		vec3 n = terrain_baked_normal(wpos);
+		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+		TANGENT = normalize((VIEW_MATRIX * vec4(cross(cross(n, vec3(1.0, 0.0, 0.0)), n), 0.0)).xyz);
+		BINORMAL = cross(NORMAL, TANGENT);
+	}
 	vec3 cam = sadk_to_d3d(CAMERA_POSITION_WORLD);
 	vec2 uv = terrain_uv(p.xz * tex_scale, p);
 	vec4 d = texture(diffuse_tex, uv);
@@ -21,6 +28,7 @@ void fragment() {
 	vec3 emission;
 	ALBEDO = terrain_surface(view, d.rgb + (mask.r * 2.0 - 1.0), d.a, p, cam, uv, nm, COLOR, emission);
 	EMISSION = emission;
+	ALBEDO = terrain_debug(ALBEDO, UV);
 	ALPHA = mask.a;
 	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
 }

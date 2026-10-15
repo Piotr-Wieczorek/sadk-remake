@@ -1,0 +1,356 @@
+using System.Numerics;
+using Sadk.Formats.Map;
+
+namespace Core.Game.Rendering.Terrain;
+
+/// <summary>
+/// How the ground between the height samples is shaped (docs/remake/renderer.md §10.2).
+/// </summary>
+public enum SurfaceMode
+{
+    /// <summary>
+    /// The original's: flat triangles of the fine vertex grid, normals interpolated from the stored vertex normals.
+    /// </summary>
+    Flat,
+
+    /// <summary>
+    /// The refined look's: a cubic patch per fine triangle through the three samples, its edges shaped by the samples
+    /// further along their lattice lines.
+    /// </summary>
+    Smooth,
+}
+
+/// <summary>
+/// The terrain's surface, without Godot (renderer.md §10.2): the one height function of the mesh builder, object
+/// placement and picking. Heights sit on the fine vertex grid, a triangular lattice (odd rows half a step to the right);
+/// positions are in Godot's axes (the original's z negated).
+/// <para>
+/// Points are addressed in grid space (<c>u</c>, <c>row</c>): <c>row</c> the vertex row, <c>u</c> the column with odd rows'
+/// half step added, so that <c>x = u · stepX + originX</c> and the original's <c>z = row · stepZ + originZ</c>.
+/// </para>
+/// <para>
+/// The smooth surface (the maintainer's formula, 2026-10-15): every fine-triangle edge lies on one of the lattice's three
+/// lines. Along an edge A → B the height is a cubic Hermite curve whose slopes come from the samples next in line,
+/// <c>P₋₁ = A − (B − A)</c> and <c>P₂ = B + (B − A)</c> (Catmull-Rom: <c>m_A = (h(B) − h(P₋₁)) / 2</c>,
+/// <c>m_B = (h(P₂) − h(A)) / 2</c> per step; one-sided at the map's border), limited monotonically (Fritsch–Carlson: a
+/// vertex whose two secants on the line differ in sign or one is zero gets slope 0, otherwise at most three times the
+/// smaller secant). So an edge depends only on its own line's samples (neighbouring triangles meet without cracks), never
+/// overshoots, a level plot stays level, a straight ramp stays straight and a ridge along one line stays sharp across it.
+/// Inside, the cubic Bézier triangle with exactly those edges (edge controls a third of the way along, from the Hermite
+/// slopes), its centre control by the PN-triangle rule and limited to the corners' range.
+/// </para>
+/// <para>
+/// Normals: at a grid vertex the average of the surrounding patches' normals there (from their derivatives); between the
+/// vertices the PN-triangle quadratic normal field over those, which is continuous across the edges, so the light is
+/// smooth while it still follows the curvature inside a triangle.
+/// </para>
+/// </summary>
+public sealed class TerrainSurface
+{
+    readonly float[] heights;       // world heights per grid vertex
+    readonly Vector3[] normals;     // the stored vertex normals (the original's, S 006c0410)
+    Vector3[]? smoothNormals;       // the smooth surface's vertex normals, made on first use
+    readonly object smoothLock = new();
+
+    public int VertexWidth { get; }
+    public int VertexHeight { get; }
+    public float StepX { get; }
+    public float StepZ { get; }
+    public float HeightScale { get; }
+    public float OriginX { get; }
+    public float OriginZ { get; }
+
+    /// <param name="map">the map</param>
+    /// <param name="scaling"><c>graphics.xml &lt;Map scaling&gt;</c>: step x, height scale, step z</param>
+    public TerrainSurface(S2mMap map, (float X, float Height, float Z) scaling)
+    {
+        (StepX, HeightScale, StepZ) = scaling;
+        VertexWidth = map.VertexWidth;
+        VertexHeight = map.VertexHeight;
+        OriginX = -(VertexWidth - 1) * StepX / 2;
+        OriginZ = -(VertexHeight - 1) * StepZ / 2;
+        heights = new float[VertexWidth * VertexHeight];
+        for (int i = 0; i < heights.Length; i++) heights[i] = map.Heights[i] * HeightScale;
+        normals = new Vector3[heights.Length];
+        ComputeNormals();
+    }
+
+    /// <summary>
+    /// A grid vertex's height.
+    /// </summary>
+    public float Sample(int vx, int vy) => heights[vy * VertexWidth + vx];
+
+    /// <summary>
+    /// A grid vertex's stored normal (unit length).
+    /// </summary>
+    public Vector3 StoredNormal(int vx, int vy) => normals[vy * VertexWidth + vx];
+
+    /// <summary>
+    /// A grid vertex's normal on the smooth surface: the average of the surrounding patches' normals there.
+    /// </summary>
+    public Vector3 SmoothNormal(int vx, int vy) => SmoothNormals()[vy * VertexWidth + vx];
+
+    /// <summary>
+    /// A grid vertex's place in grid space.
+    /// </summary>
+    public static Vector2 GridPoint(int vx, int vy) => new(vx + 0.5f * (vy & 1), vy);
+
+    /// <summary>
+    /// The Godot x of a grid-space point.
+    /// </summary>
+    public float X(float u) => u * StepX + OriginX;
+
+    /// <summary>
+    /// The Godot z of a grid row (the original's z negated).
+    /// </summary>
+    public float Z(float row) => -(row * StepZ + OriginZ);
+
+    /// <summary>
+    /// The grid-space point of a Godot x, z.
+    /// </summary>
+    public Vector2 ToGrid(float x, float z) => new((x - OriginX) / StepX, (-z - OriginZ) / StepZ);
+
+    /// <summary>
+    /// The map's extent in Godot's x and z: (x0, z0) the smaller corner, (x1, z1) the larger.
+    /// </summary>
+    public (Vector2 Min, Vector2 Max) Extent =>
+        (new Vector2(OriginX, Z(VertexHeight - 1)), new Vector2(X(VertexWidth - 1 + 0.5f), Z(0)));
+
+    /// <summary>
+    /// The height at a Godot x, z, clamped to the map.
+    /// </summary>
+    public float HeightAt(float x, float z, SurfaceMode mode) => At(ToGrid(x, z), mode).Height;
+
+    /// <summary>
+    /// The normal at a Godot x, z (unit length).
+    /// </summary>
+    public Vector3 NormalAt(float x, float z, SurfaceMode mode) => At(ToGrid(x, z), mode).Normal;
+
+    /// <summary>
+    /// The surface at a grid-space point: its height and its normal (unit length). In <see cref="SurfaceMode.Flat"/> the
+    /// normal is the stored vertex normals interpolated across the fine triangle, as the original draws it.
+    /// </summary>
+    public (float Height, Vector3 Normal) At(Vector2 p, SurfaceMode mode)
+    {
+        Locate(p, out var ia, out var ib, out var ic, out float wa, out float wb, out float wc);
+        if (mode == SurfaceMode.Flat)
+        {
+            float h = wa * Sample(ia.X, ia.Y) + wb * Sample(ib.X, ib.Y) + wc * Sample(ic.X, ic.Y);
+            var n = wa * StoredNormal(ia.X, ia.Y) + wb * StoredNormal(ib.X, ib.Y) + wc * StoredNormal(ic.X, ic.Y);
+            return (h, Vector3.Normalize(n));
+        }
+        var patch = new Patch(this, ia, ib, ic);
+        return (patch.Height(wa, wb, wc), NormalField(ia, ib, ic, wa, wb, wc));
+    }
+
+    /// <summary>
+    /// The fine triangle under a grid-space point and the point's barycentric weights in it (corners as grid vertices),
+    /// the same split as the drawn triangles (renderer.md §10.1): in skewed coordinates, even rows split each square
+    /// along the diagonal from (1, 0) to (0, 1), odd rows from (0, 0) to (1, 1).
+    /// </summary>
+    public void Locate(Vector2 p, out (int X, int Y) a, out (int X, int Y) b, out (int X, int Y) c,
+        out float wa, out float wb, out float wc)
+    {
+        float fy = Math.Clamp(p.Y, 0, VertexHeight - 1);
+        int r = Math.Min((int)fy, VertexHeight - 2);
+        float t = Math.Clamp(fy - r, 0, 1);
+        bool even = (r & 1) == 0;
+        float s = even ? p.X - 0.5f * t : p.X - 0.5f * (1 - t);
+        s = Math.Clamp(s, 0, VertexWidth - 1);
+        int i = Math.Min((int)s, VertexWidth - 2);
+        float sf = Math.Clamp(s - i, 0, 1);
+        if (even)
+        {
+            if (sf + t <= 1) { a = (i, r); b = (i + 1, r); c = (i, r + 1); wa = 1 - sf - t; wb = sf; wc = t; }
+            else { a = (i + 1, r + 1); b = (i, r + 1); c = (i + 1, r); wa = sf + t - 1; wb = 1 - sf; wc = 1 - t; }
+        }
+        else
+        {
+            if (sf >= t) { a = (i, r); b = (i + 1, r); c = (i + 1, r + 1); wa = 1 - sf; wb = sf - t; wc = t; }
+            else { a = (i, r); b = (i + 1, r + 1); c = (i, r + 1); wa = 1 - t; wb = sf; wc = t - sf; }
+        }
+    }
+
+    // ── The smooth surface ──────────────────────────────────────────────────────────────────────────────────────
+
+    bool Inside(int vx, int vy) => vx >= 0 && vy >= 0 && vx < VertexWidth && vy < VertexHeight;
+
+    // the grid vertex at a grid-space point (u, row) on the lattice
+    static (int X, int Y) Vertex(Vector2 g) { int vy = (int)MathF.Round(g.Y); return ((int)MathF.Round(g.X - 0.5f * (vy & 1)), vy); }
+
+    /// <summary>
+    /// The Hermite slope at vertex <c>a</c> toward its lattice neighbour <c>b</c>, per step: Catmull-Rom from the sample
+    /// before <c>a</c> on the line and <c>b</c>, limited monotonically (Fritsch–Carlson); one-sided at the map's border.
+    /// </summary>
+    float Slope((int X, int Y) a, (int X, int Y) b)
+    {
+        var ga = GridPoint(a.X, a.Y);
+        var before = Vertex(ga - (GridPoint(b.X, b.Y) - ga));
+        float ha = Sample(a.X, a.Y), forward = Sample(b.X, b.Y) - ha;
+        if (!Inside(before.X, before.Y)) return forward;
+        float back = ha - Sample(before.X, before.Y);
+        if (back * forward <= 0) return 0;
+        float m = (back + forward) / 2;
+        float limit = 3 * MathF.Min(MathF.Abs(back), MathF.Abs(forward));
+        return Math.Clamp(m, -limit, limit);
+    }
+
+    /// <summary>
+    /// One fine triangle's cubic patch: the corners, the edge controls from the Hermite slopes and the centre control.
+    /// </summary>
+    readonly struct Patch
+    {
+        readonly float ha, hb, hc, b210, b120, b021, b012, b102, b201, b111;
+        public readonly Vector2 Pa, Pb, Pc;     // corners in Godot's x, z
+
+        public Patch(TerrainSurface s, (int X, int Y) a, (int X, int Y) b, (int X, int Y) c)
+        {
+            ha = s.Sample(a.X, a.Y); hb = s.Sample(b.X, b.Y); hc = s.Sample(c.X, c.Y);
+            // a Hermite edge from p to q: its controls a third of the way along (b = corner + slope / 3, per step)
+            b210 = ha + s.Slope(a, b) / 3; b120 = hb + s.Slope(b, a) / 3;
+            b021 = hb + s.Slope(b, c) / 3; b012 = hc + s.Slope(c, b) / 3;
+            b102 = hc + s.Slope(c, a) / 3; b201 = ha + s.Slope(a, c) / 3;
+            float e = (b210 + b120 + b021 + b012 + b102 + b201) / 6, v = (ha + hb + hc) / 3;
+            b111 = Math.Clamp(e + (e - v) / 2, MathF.Min(ha, MathF.Min(hb, hc)), MathF.Max(ha, MathF.Max(hb, hc)));
+            Pa = s.XZ(a); Pb = s.XZ(b); Pc = s.XZ(c);
+        }
+
+        public float Height(float u, float v, float w) =>
+            ha * u * u * u + hb * v * v * v + hc * w * w * w
+            + 3 * b210 * u * u * v + 3 * b120 * u * v * v + 3 * b201 * u * u * w
+            + 3 * b021 * v * v * w + 3 * b102 * u * w * w + 3 * b012 * v * w * w + 6 * b111 * u * v * w;
+
+        /// <summary>
+        /// The normal from the patch's derivative at barycentric weights (unit length).
+        /// </summary>
+        public Vector3 Normal(float u, float v, float w)
+        {
+            float du = 3 * ha * u * u + 6 * b210 * u * v + 3 * b120 * v * v + 6 * b201 * u * w + 3 * b102 * w * w + 6 * b111 * v * w;
+            float dv = 3 * hb * v * v + 6 * b120 * u * v + 3 * b210 * u * u + 6 * b021 * v * w + 3 * b012 * w * w + 6 * b111 * u * w;
+            float dw = 3 * hc * w * w + 6 * b102 * u * w + 3 * b201 * u * u + 6 * b012 * v * w + 3 * b021 * v * v + 6 * b111 * u * v;
+            float fu = du - dw, fv = dv - dw;        // dh/du and dh/dv with w = 1 - u - v
+            // x, z = pc + u (pa - pc) + v (pb - pc): solve J^T g = (fu, fv)
+            var e1 = Pa - Pc; var e2 = Pb - Pc;
+            float det = e1.X * e2.Y - e1.Y * e2.X;
+            var g = MathF.Abs(det) < 1e-12f ? Vector2.Zero
+                : new Vector2((fu * e2.Y - fv * e1.Y) / det, (fv * e1.X - fu * e2.X) / det);
+            return Vector3.Normalize(new Vector3(-g.X, 1, -g.Y));
+        }
+    }
+
+    Vector2 XZ((int X, int Y) v) => new(X(v.X + 0.5f * (v.Y & 1)), Z(v.Y));
+
+    Vector3 Position((int X, int Y) v) => new(X(v.X + 0.5f * (v.Y & 1)), Sample(v.X, v.Y), Z(v.Y));
+
+    /// <summary>
+    /// The PN-triangle quadratic normal field over the vertex normals of a fine triangle (unit length).
+    /// </summary>
+    Vector3 NormalField((int X, int Y) a, (int X, int Y) b, (int X, int Y) c, float u, float v, float w)
+    {
+        var sn = SmoothNormals();
+        Vector3 na = sn[a.Y * VertexWidth + a.X], nb = sn[b.Y * VertexWidth + b.X], nc = sn[c.Y * VertexWidth + c.X];
+        Vector3 pa = Position(a), pb = Position(b), pc = Position(c);
+        static Vector3 Mid(Vector3 p0, Vector3 n0, Vector3 p1, Vector3 n1)
+        {
+            var d = p1 - p0;
+            float vij = 2 * Vector3.Dot(d, n0 + n1) / Vector3.Dot(d, d);
+            var m = n0 + n1 - vij * d;
+            return m.LengthSquared() < 1e-12f ? Vector3.Normalize(n0 + n1) : Vector3.Normalize(m);
+        }
+        var n = na * (u * u) + nb * (v * v) + nc * (w * w)
+                + Mid(pa, na, pb, nb) * (u * v) + Mid(pb, nb, pc, nc) * (v * w) + Mid(pc, nc, pa, na) * (w * u);
+        return Vector3.Normalize(n);
+    }
+
+    /// <summary>
+    /// The smooth surface's vertex normals: per grid vertex the average of the normals its surrounding patches have there.
+    /// </summary>
+    Vector3[] SmoothNormals()
+    {
+        if (smoothNormals is { } done) return done;
+        lock (smoothLock)
+        {
+            if (smoothNormals is { } d2) return d2;
+            var result = new Vector3[heights.Length];
+            Parallel.For(0, VertexHeight, vy =>
+            {
+                for (int vx = 0; vx < VertexWidth; vx++)
+                {
+                    var g = GridPoint(vx, vy);
+                    // the six lattice neighbours in turn; each two consecutive ones close a triangle with the vertex
+                    Span<Vector2> dirs = stackalloc Vector2[6] { new(1, 0), new(0.5f, 1), new(-0.5f, 1), new(-1, 0), new(-0.5f, -1), new(0.5f, -1) };
+                    var sum = Vector3.Zero;
+                    for (int k = 0; k < 6; k++)
+                    {
+                        var p = Vertex(g + dirs[k]); var q = Vertex(g + dirs[(k + 1) % 6]);
+                        if (!Inside(p.X, p.Y) || !Inside(q.X, q.Y)) continue;
+                        sum += new Patch(this, (vx, vy), p, q).Normal(1, 0, 0);
+                    }
+                    result[vy * VertexWidth + vx] = sum == Vector3.Zero ? Vector3.UnitY : Vector3.Normalize(sum);
+                }
+            });
+            smoothNormals = result;
+            return result;
+        }
+    }
+
+    // ── The original's stored normals ───────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The stored vertex normals as the original computes them (S 006c0410): the slope along the row from the two row
+    /// neighbours, across the rows from the neighbouring rows' heights at the vertex's x.
+    /// </summary>
+    void ComputeNormals()
+    {
+        int vw = VertexWidth, vh = VertexHeight;
+        for (int vy = 0; vy < vh; vy++)
+            for (int vx = 0; vx < vw; vx++)
+            {
+                float x = X(vx + 0.5f * (vy & 1)), y = Sample(vx, vy);
+                int l = Math.Max(vx - 1, 0), r = Math.Min(vx + 1, vw - 1);
+                float xl = X(l + 0.5f * (vy & 1)), xr = X(r + 0.5f * (vy & 1));
+                float zUp = vy > 0 ? RowHeight(vy - 1, x) : y, zDn = vy < vh - 1 ? RowHeight(vy + 1, x) : y;
+                float dx = (Sample(r, vy) - Sample(l, vy)) / Math.Max(xr - xl, 1e-6f);
+                float dzD3d = (zDn - zUp) / (2 * StepZ);                     // along the original's +z
+                normals[vy * vw + vx] = Vector3.Normalize(new Vector3(-dx, 1, dzD3d));   // Godot z = -D3D z
+            }
+    }
+
+    // The height along a vertex row at a Godot x, linear between the row's vertices (clamped to the row).
+    float RowHeight(int vy, float x)
+    {
+        float fx = (x - OriginX) / StepX - 0.5f * (vy & 1);
+        int c0 = Math.Clamp((int)MathF.Floor(fx), 0, VertexWidth - 1), c1 = Math.Min(c0 + 1, VertexWidth - 1);
+        float t = Math.Clamp(fx - c0, 0, 1);
+        return Sample(c0, vy) + (Sample(c1, vy) - Sample(c0, vy)) * t;
+    }
+
+    // ── The baked normal texture ────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The smooth surface's normals over the map's extent at <c>perStep</c> texels per fine-grid step (renderer.md §10.2:
+    /// the light of the cheap settings follows the curvature without more triangles), as two bytes per texel: the
+    /// normal's x and z mapped from −1 .. 1 to 0 .. 255 (y follows, the normals point up). Row 0 is the extent's smaller
+    /// z. Made once on the CPU (and again where heights change).
+    /// </summary>
+    public (int Width, int Height, byte[] Texels) BakeNormals(int perStep)
+    {
+        var (min, max) = Extent;
+        int w = Math.Max(1, (int)MathF.Ceiling((max.X - min.X) / StepX * perStep));
+        int h = Math.Max(1, (int)MathF.Ceiling((max.Y - min.Y) / StepZ * perStep));
+        var texels = new byte[w * h * 2];
+        SmoothNormals();
+        Parallel.For(0, h, j =>
+        {
+            float z = min.Y + (j + 0.5f) / h * (max.Y - min.Y);
+            for (int i = 0; i < w; i++)
+            {
+                float x = min.X + (i + 0.5f) / w * (max.X - min.X);
+                var n = NormalAt(x, z, SurfaceMode.Smooth);
+                texels[(j * w + i) * 2] = (byte)Math.Clamp(MathF.Round((n.X * 0.5f + 0.5f) * 255), 0, 255);
+                texels[(j * w + i) * 2 + 1] = (byte)Math.Clamp(MathF.Round((n.Z * 0.5f + 0.5f) * 255), 0, 255);
+            }
+        });
+        return (w, h, texels);
+    }
+}

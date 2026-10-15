@@ -1,3 +1,4 @@
+using Godot;
 using Sadk.Engine.Mods;
 
 namespace Core.Game.Rendering;
@@ -14,6 +15,13 @@ public sealed class RendererMod : IClientMod
 
     public void OnLoad(ModContext ctx)
     {
+        // the terrain's own globals (its levels of detail, renderer.md §10.3), before any terrain shader is compiled
+        RenderGlobals.Declare(Terrain.TerrainLayer.EyeGlobal, RenderingServer.GlobalShaderParameterType.Vec2, Vector2.Zero);
+        RenderGlobals.Declare(Terrain.TerrainLayer.MorphGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
+        RenderGlobals.Declare(Terrain.TerrainLayer.DebugGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
+        RenderGlobals.Declare(Terrain.TerrainLayer.NormalsGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
+        RenderGlobals.Declare(Terrain.TerrainLayer.NormalRectGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 1, 1));
+        RenderGlobals.Declare(Terrain.TerrainLayer.NormalOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         registrations.Add(MapLayers.Register("core.game.environment", 100, () => new MapEnvironmentLayer()));
         registrations.Add(MapLayers.Register("core.game.terrain", 200, () => new Terrain.TerrainLayer()));
         registrations.Add(MapLayers.Register("core.game.water", 300, () => new WaterLayer()));
@@ -24,5 +32,11 @@ public sealed class RendererMod : IClientMod
     {
         foreach (var r in registrations) r.Dispose();
         registrations.Clear();
+        RenderGlobals.Remove(Terrain.TerrainLayer.EyeGlobal);
+        RenderGlobals.Remove(Terrain.TerrainLayer.MorphGlobal);
+        RenderGlobals.Remove(Terrain.TerrainLayer.DebugGlobal);
+        RenderGlobals.Remove(Terrain.TerrainLayer.NormalsGlobal);
+        RenderGlobals.Remove(Terrain.TerrainLayer.NormalRectGlobal);
+        RenderGlobals.Remove(Terrain.TerrainLayer.NormalOnGlobal);
     }
 }

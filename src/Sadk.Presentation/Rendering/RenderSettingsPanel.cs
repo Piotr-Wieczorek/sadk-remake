@@ -16,7 +16,7 @@ public sealed partial class RenderSettingsPanel : SettingsForm
     /// </summary>
     public static IReadOnlyList<string> Shown { get; } = new[]
     {
-        nameof(RenderSettings.Reflections), nameof(RenderSettings.Fog), nameof(RenderSettings.FogCurve), nameof(RenderSettings.Sky),
+        nameof(RenderSettings.Reflections), nameof(RenderSettings.Fog), nameof(RenderSettings.FogCurve), nameof(RenderSettings.TerrainDetail), nameof(RenderSettings.Sky),
         nameof(RenderSettings.Shadows), nameof(RenderSettings.PixelLight), nameof(RenderSettings.BlendedFoliage),
     };
 

@@ -79,6 +79,8 @@ public sealed class ObjectLayer : IMapLayer
     MapObjectVisuals? objectVisuals;
     int regionBlocks = 1;
     bool blendedFoliage, useVisibility;
+    // the terrain surface the objects were placed on (the terrain layer sets it from the terrain detail)
+    Terrain.SurfaceMode heightMode;
     int placed;
     float sortedYaw = float.NaN;
     Vector2 sortedDirection;
@@ -117,6 +119,7 @@ public sealed class ObjectLayer : IMapLayer
         this.map = map;
         var rc = renderer.Context;
         blendedFoliage = renderer.Settings.BlendedFoliage;
+        heightMode = map.Geometry.HeightMode;
         regionBlocks = Math.Max(1, renderer.Settings.RegionBlocks);
         useVisibility = renderer.Settings.ObjectVisibility;
         objectVisuals = MapObjectVisuals.Parse(rc.Document("visuals/map-objects.xml"));
@@ -194,7 +197,7 @@ public sealed class ObjectLayer : IMapLayer
         // a new reflection mode swaps the reflecting materials' shaders
         visuals?.ApplyReflections(renderer.Settings.Reflections);
         if (renderer.Settings.BlendedFoliage == blendedFoliage && Math.Max(1, renderer.Settings.RegionBlocks) == regionBlocks
-            && renderer.Settings.ObjectVisibility == useVisibility) return;
+            && renderer.Settings.ObjectVisibility == useVisibility && map.Geometry.HeightMode == heightMode) return;
         var (r, m) = (renderer, map);
         Clear();
         Show(r, m);

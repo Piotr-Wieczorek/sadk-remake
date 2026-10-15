@@ -44,6 +44,11 @@ public sealed class GameSettings
     /// </summary>
     public int ResourceFxMinTime = 10, ResourceFxMaxTime = 30;
     /// <summary>
+    /// <c>&lt;Landscape lodDistance&gt;</c>: the base distance of the terrain's levels of detail (rendering.md §3.3;
+    /// <c>Landscape_LoadSettingsXml</c> S 00689bf0 into <c>g_Landscape_LodDistance</c> S 0088d478, which is 0 until it is read).
+    /// </summary>
+    public float LandscapeLodDistance;
+    /// <summary>
     /// <c>settings\buildings.xml</c> (BuildingDesc::LoadFromXml S 006d3880, rendering.md §3.9): the types by name and the root's
     /// colour map, variation count (1 without the attribute, S 008819d0) and LOD defaults.
     /// </summary>
@@ -109,6 +114,8 @@ public sealed class GameSettings
             s.MapScaling = (v[0], v[1], v[2]);
         else s.Problems.Add("graphics.xml: <Map scaling>");
         if (g.Descendants("Street").FirstOrDefault() is { } st) s.StreetWidth = Opt(st, "width");
+        if (g.Descendants("Landscape").FirstOrDefault() is { } land && Opt(land, "lodDistance") is { } lod) s.LandscapeLodDistance = lod;
+        else s.Problems.Add("graphics.xml: <Landscape lodDistance> (the terrain's levels of detail use the program's 0)");
         if (g.Descendants("Landscape").Elements("ResourceFX").FirstOrDefault() is { } fx)
         {
             if (int.TryParse(fx.Attribute("minTime")?.Value.Trim(), out var a)) s.ResourceFxMinTime = a;

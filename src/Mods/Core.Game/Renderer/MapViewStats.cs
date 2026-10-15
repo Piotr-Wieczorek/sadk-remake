@@ -21,6 +21,7 @@ public sealed partial class MapViewStats : Node
     int frames;
     double mainCpu, mainGpu, mirrorCpu, mirrorGpu, draws, primitives, objects, changes, uploads, bookkeeping, missed, mirrorMissed;
     int missedMost, mirrorMissedMost;
+    double terrainRebuilds, terrainMs, terrainBuilt;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -45,7 +46,12 @@ public sealed partial class MapViewStats : Node
         clock += real;
         var layer = renderer.Layer<ObjectLayer>();
         var counters = layer?.TakeCounters() ?? default;
+        var terrain = renderer.Layer<Terrain.TerrainLayer>();
+        var tc = terrain?.TakeCounters() ?? default;
         if (clock < Settle) return;
+        terrainRebuilds += tc.Rebuilds;
+        terrainMs += tc.Milliseconds;
+        terrainBuilt += tc.Built;
         var main = GetViewport().GetViewportRid();
         var mirror = renderer.Environment.Mirror.GetViewportRid();
         frames++;
@@ -80,9 +86,25 @@ public sealed partial class MapViewStats : Node
                  + string.Create(c, $" mirror cpu={mirrorCpu / n:0.00}ms gpu={mirrorGpu / n:0.00}ms draws={draws / n:0} primitives={primitives / n:0}")
                  + string.Create(c, $" instances={objects / n:0} | map objects in batches={inBatches}/{withVisual} in view={inView}")
                  + string.Create(c, $" changes/frame={changes / n:0.0} uploads/frame={uploads / n:0.0} bookkeeping={bookkeeping / n:0.000}ms/frame")
-                 + string.Create(c, $" missed main={missedMost}/{missed / n:0.0} mirror={mirrorMissedMost}/{mirrorMissed / n:0.0}"));
+                 + string.Create(c, $" missed main={missedMost}/{missed / n:0.0} mirror={mirrorMissedMost}/{mirrorMissed / n:0.0}")
+                 + TerrainLine(terrain, n));
         frames = missedMost = mirrorMissedMost = 0;
         window = mainCpu = mainGpu = mirrorCpu = mirrorGpu = draws = primitives = objects = changes = uploads = bookkeeping = 0;
         missed = mirrorMissed = 0;
+        terrainRebuilds = terrainMs = terrainBuilt = 0;
+    }
+
+    // the terrain's levels (renderer.md §10.3): blocks per level, what is drawn, the vertex buffers, and per frame the
+    // meshes rebuilt, the main thread's milliseconds for that and the levels built on workers
+    string TerrainLine(Terrain.TerrainLayer? terrain, double n)
+    {
+        if (terrain?.Chain is not { } chain) return "";
+        var st = terrain.State();
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        string levels = string.Join("/", st.BlocksPerLevel);
+        return string.Create(c, $" | terrain {chain.Detail} levels {string.Join("/", chain.Resolutions)} blocks {levels}")
+               + string.Create(c, $" vertices={st.Vertices} triangles={st.Triangles} buffers={st.GpuBytes / 1048576.0:0.0}MB normals={terrain.NormalTextureBytes / 1048576.0:0.0}MB")
+               + string.Create(c, $" cached={st.Cached} ({st.CpuVertices / 1000}k vertices) rebuilds/frame={terrainRebuilds / n:0.00}")
+               + string.Create(c, $" ms/frame={terrainMs / n:0.000} built/frame={terrainBuilt / n:0.00}");
     }
 }

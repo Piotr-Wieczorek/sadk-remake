@@ -68,6 +68,38 @@ public enum FogCurve
 }
 
 /// <summary>
+/// The terrain's shape and density near the camera (renderer.md §10.2, §10.3; the maintainer's ladder of 2026-10-15). A
+/// fine triangle splits evenly only into k × k triangles, so the steps are 1, 4, 9 and 16 times the original's.
+/// </summary>
+public enum TerrainDetail
+{
+    /// <summary>
+    /// The original: flat triangles of the fine grid near the camera, its two coarser levels by distance, switched hard.
+    /// </summary>
+    Faithful,
+
+    /// <summary>
+    /// The original's density (k = 1) on the smooth surface, the levels blended into each other instead of switched.
+    /// </summary>
+    Low,
+
+    /// <summary>
+    /// Four times the original's triangles near the camera (k = 2), on the smooth surface (the default).
+    /// </summary>
+    Moderate,
+
+    /// <summary>
+    /// Nine times the original's triangles near the camera (k = 3).
+    /// </summary>
+    High,
+
+    /// <summary>
+    /// Sixteen times the original's triangles near the camera (k = 4).
+    /// </summary>
+    VeryHigh,
+}
+
+/// <summary>
 /// Which sky is drawn (renderer.md §11).
 /// </summary>
 public enum SkyStyle
@@ -256,6 +288,12 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Fog", "curve")]
     public FogCurve FogCurve { get; set; } = FogCurve.Smooth;
+
+    /// <summary>
+    /// The terrain's shape and density near the camera; changing it builds the terrain again in the background.
+    /// </summary>
+    [Setting("Terrain", "detail")]
+    public TerrainDetail TerrainDetail { get; set; } = TerrainDetail.Moderate;
 
     /// <summary>
     /// The sky.

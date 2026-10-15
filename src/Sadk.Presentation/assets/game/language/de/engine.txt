@@ -42,6 +42,8 @@
 !engine.graphics.Fog.mode.tip	Folgt dem Zoom: der Nebel der Karte bis zum weitesten Zoom des Originals, darüber hinaus weiter hinausgeschoben. Fest: der Nebel der Karte bei jedem Zoom, wie im Original. Aus: kein Nebel.
 !engine.graphics.Fog.curve	Nebelverlauf
 !engine.graphics.Fog.curve.tip	Weich: der Nebel setzt sanft ein und schließt sanft (Godots Nebelkurve). Linear: er wächst gleichmäßig mit der Tiefe, wie im Original.
+!engine.graphics.Terrain.detail	Geländedetail
+!engine.graphics.Terrain.detail.tip	Original zeichnet den flachen Boden des Originals mit seinen drei Detailstufen, hart umgeschaltet. Die anderen formen den Boden zwischen den Höhenpunkten glatt und blenden die Stufen ineinander über; Mittel, Hoch und Sehr hoch zeichnen nahe der Kamera 4, 9 und 16 Mal so viele Dreiecke.
 !engine.graphics.Sky.style	Himmel
 !engine.graphics.Sky.style.tip	Kuppel: die Himmelskuppel des Originals über der Kamera. Wolkenschicht: der Himmel des Remakes, bis zum Horizont.
 !engine.graphics.Light.perPixel	Licht pro Pixel
@@ -104,6 +106,11 @@
 !engine.graphics.FogMode.Off	Aus
 !engine.graphics.FogCurve.Smooth	Weich
 !engine.graphics.FogCurve.Linear	Linear (Original)
+!engine.graphics.TerrainDetail.Faithful	Original
+!engine.graphics.TerrainDetail.Low	Niedrig
+!engine.graphics.TerrainDetail.Moderate	Mittel
+!engine.graphics.TerrainDetail.High	Hoch
+!engine.graphics.TerrainDetail.VeryHigh	Sehr hoch
 !engine.graphics.SkyStyle.Clouds	Wolkenschicht
 !engine.graphics.SkyStyle.Original	Kuppel (Original)
 !engine.graphics.ShadowSplits.None	Eine Karte (Original)

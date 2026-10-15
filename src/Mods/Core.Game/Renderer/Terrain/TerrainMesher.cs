@@ -38,10 +38,10 @@ public sealed class TerrainRecord
 }
 
 /// <summary>
-/// One surface of a terrain region: the solid or the blend patches of one pattern, as vertex and index arrays in
-/// Godot's axes (the original's z negated). Positions, normals and tangents are 3 and 4 floats per vertex.
+/// One surface of terrain geometry: the solid or the blend patches of one pattern, as vertex and index arrays in Godot's
+/// axes (the original's z negated). Tangents are four floats per vertex (x, y, z, the binormal sign 1).
 /// </summary>
-public sealed class TerrainSurface
+public sealed class TerrainMeshSurface
 {
     public int Region { get; init; }
     public int MapPatternId { get; init; }
@@ -53,10 +53,6 @@ public sealed class TerrainSurface
 
     public Vector3[] Positions { get; init; } = Array.Empty<Vector3>();
     public Vector3[] Normals { get; init; } = Array.Empty<Vector3>();
-
-    /// <summary>
-    /// x, y, z and the binormal sign (always 1) per vertex.
-    /// </summary>
     public float[] Tangents { get; init; } = Array.Empty<float>();
 
     /// <summary>
@@ -69,64 +65,103 @@ public sealed class TerrainSurface
     /// </summary>
     public Vector2[] Uv2 { get; init; } = Array.Empty<Vector2>();
 
+    /// <summary>
+    /// For the refined levels: the vertex's position one level coarser (xyz) and the distance where it starts to blend
+    /// toward it (w); empty in the faithful look, which does not blend.
+    /// </summary>
+    public Vector4[] Morph { get; init; } = Array.Empty<Vector4>();
+
+    /// <summary>
+    /// The coarser level's normal at the vertex (xyz, not normalised) and the distance where the blend is complete (w).
+    /// </summary>
+    public Vector4[] MorphNormal { get; init; } = Array.Empty<Vector4>();
+
     public int[] Indices { get; init; } = Array.Empty<int>();
+
+    /// <summary>
+    /// The level each vertex was built at (an index into the chain), for the level colours.
+    /// </summary>
+    public float[] Levels { get; init; } = Array.Empty<float>();
+
+    /// <summary>
+    /// The box of the positions and the coarser positions together.
+    /// </summary>
+    public (Vector3 Min, Vector3 Max) Bounds { get; init; }
 }
 
 /// <summary>
-/// The terrain's mesh data: the records, and the surfaces per region in draw order (solid surfaces by record order,
-/// then blend surfaces by record order).
+/// A terrain made of whole surfaces: the records and the surfaces in draw order (solid surfaces by record order, then
+/// blend surfaces by record order), for one region or for the whole map at one level.
 /// </summary>
 public sealed class TerrainMeshData
 {
     public required IReadOnlyDictionary<int, TerrainRecord> Records { get; init; }
-    public required IReadOnlyList<TerrainSurface> Surfaces { get; init; }
-
-    /// <summary>
-    /// The number of regions across the map (a region's index is <c>row * RegionsX + column</c>).
-    /// </summary>
+    public required IReadOnlyList<TerrainMeshSurface> Surfaces { get; init; }
     public int RegionsX { get; init; }
     public int RegionsY { get; init; }
-
     public int VertexCount => Surfaces.Sum(s => s.Positions.Length);
     public int TriangleCount => Surfaces.Sum(s => s.Indices.Length / 3);
 }
 
 /// <summary>
+/// One block's geometry at one level (renderer.md §10.3): its patches per pattern as lattice points of the cell
+/// triangles, positioned on the CPU on the terrain's surface, with the vertices on the block's edges listed for the
+/// stitching to a coarser neighbour.
+/// </summary>
+public sealed class TerrainBlockMesh
+{
+    public required int Block { get; init; }
+    public required int Level { get; init; }
+    public required int Resolution { get; init; }
+    public required IReadOnlyList<TerrainMesher.Part> Parts { get; init; }
+    public required IReadOnlyList<TerrainMesher.BorderVertex> Border { get; init; }
+    public int VertexCount => Parts.Sum(p => p.Pos.Count);
+    public int TriangleCount => Parts.Sum(p => p.Idx.Count / 3);
+}
+
+/// <summary>
 /// Builds the terrain like the original's <c>CLandscape</c> (sadk-resurrected docs/sim/rendering.md §3.3,
-/// docs/remake/renderer.md §10.1), without Godot: per 4 × 4 cell block, solid and blend patches per pattern. A patch is
-/// one triangle of a cell quad, subdivided four times on the vertex grid (16 flat triangles). A triangle whose three
-/// corners have the pattern, or which has the pattern at one or two corners and no lower-ranked pattern, is solid; a
-/// pattern that is not the block's lowest is also laid as a blend patch over every triangle where it holds one or two
-/// corners, with the transition mask centred on the corner that differs.
-/// <para>
-/// The surfaces are grouped per region of <c>regionBlocks</c> × <c>regionBlocks</c> blocks and per pattern, so that the
-/// renderer can leave out the regions outside a view (the remake's batching, renderer.md §4.3).
-/// </para>
+/// docs/remake/renderer.md §10), without Godot. Per 4 × 4 cell block and per pattern, solid and blend patches: a patch
+/// is one cell triangle. A triangle whose three corners have the pattern, or which has the pattern at one or two corners
+/// and no lower-ranked pattern, is solid; a pattern that is not the block's lowest is also laid as a blend patch over
+/// every triangle where it holds one or two corners, with the transition mask centred on the corner that differs. The
+/// patches do not depend on the level; a level only sets how finely each cell triangle is split
+/// (<see cref="TerrainLodChain"/>): its vertices are the lattice points of the triangle, placed on the
+/// <see cref="TerrainSurface"/> on the CPU, with the mask coordinates linear in x and z around the blend vertex.
 /// </summary>
 public sealed class TerrainMesher
 {
     readonly S2mMap m;
-    readonly float stepX, heightScale, stepZ, originX, originZ;
     readonly Dictionary<int, TerrainRecord> records = new();
-    Vector3[] normals = Array.Empty<Vector3>();
-    Vector4[] tint = Array.Empty<Vector4>();
+    readonly BlockPatches[] blocks;
+    Vector3 shallow, deep;
+    bool tinted;
 
     /// <summary>
     /// The records by map pattern id.
     /// </summary>
     public IReadOnlyDictionary<int, TerrainRecord> Records => records;
 
+    /// <summary>
+    /// The surface the vertices are placed on.
+    /// </summary>
+    public TerrainSurface Surface { get; }
+
+    /// <summary>
+    /// The blocks as the level selection sees them.
+    /// </summary>
+    public TerrainBlockGrid Grid { get; }
+
     /// <param name="map">the map</param>
     /// <param name="scaling"><c>graphics.xml &lt;Map scaling&gt;</c>: step x, height scale, step z</param>
     /// <param name="patternOf">the pattern a map pattern id draws with (by the registry's gfx name), or null</param>
     /// <param name="textureSource">the pattern whose textures a pattern uses (its alias, or itself)</param>
+    /// <param name="surface">the map's surface when one is made already (the map geometry's), else a new one</param>
     public TerrainMesher(S2mMap map, (float X, float Height, float Z) scaling, Func<int, TerrainPattern?> patternOf,
-        Func<TerrainPattern, TerrainPattern> textureSource)
+        Func<TerrainPattern, TerrainPattern> textureSource, TerrainSurface? surface = null)
     {
         m = map;
-        (stepX, heightScale, stepZ) = scaling;
-        originX = -(map.VertexWidth - 1) * stepX / 2;
-        originZ = -(map.VertexHeight - 1) * stepZ / 2;
+        Surface = surface ?? new TerrainSurface(map, scaling);
         var used = new List<int>();
         foreach (var id in m.Patterns)
         {
@@ -138,98 +173,44 @@ public sealed class TerrainMesher
         int order = 0;
         foreach (var r in records.Values.Where(r => r.Pattern is { Alias: null }).OrderBy(r => r.Rank)) r.Order = order++;
         foreach (var id in used) if (records[id].Pattern is { Alias: not null }) records[id].Order = order++;
-    }
-
-    // ── Geometry (the same formulas as MapGeometry, in System.Numerics) ─────────────────────────────────────────
-    float D3DX(int vx, int vy) => vx * stepX + originX + ((vy & 1) != 0 ? stepX / 2 : 0);
-    float D3DZ(int vy) => vy * stepZ + originZ;
-
-    /// <summary>
-    /// A vertex's position in Godot's axes.
-    /// </summary>
-    public Vector3 Vertex(int vx, int vy) => new(D3DX(vx, vy), m.HeightAt(vx, vy) * heightScale, -D3DZ(vy));
-
-    /// <summary>
-    /// The height along a vertex row at the original's x, linear between the row's vertices (clamped to the row).
-    /// </summary>
-    float RowHeight(int vy, float x)
-    {
-        float fx = (x - originX - ((vy & 1) != 0 ? stepX / 2 : 0)) / stepX;
-        int c0 = Math.Clamp((int)MathF.Floor(fx), 0, m.VertexWidth - 1), c1 = Math.Min(c0 + 1, m.VertexWidth - 1);
-        float t = Math.Clamp(fx - c0, 0, 1);
-        return (m.HeightAt(c0, vy) + (m.HeightAt(c1, vy) - m.HeightAt(c0, vy)) * t) * heightScale;
+        (blocks, Grid) = BuildPatches();
     }
 
     int Rank(int patternId) => records[patternId].Rank;
 
     /// <summary>
-    /// The mesh data. <c>water</c> gives the under-water tint's shallow and deep colours; without a preset (graphics.xml
-    /// has no <c>&lt;WaterProperty&gt;</c>) the ground under water has no tint.
+    /// The under-water tint's colours: the water preset's shallow and deep colours; without a preset (graphics.xml has no
+    /// <c>&lt;WaterProperty&gt;</c>) the ground under water has no tint.
     /// </summary>
-    public TerrainMeshData Build(WaterPreset? water, int regionBlocks)
+    public void SetWater(WaterPreset? water)
     {
-        if (regionBlocks < 1) throw new ArgumentOutOfRangeException(nameof(regionBlocks));
-        ComputeNormals();
-        ComputeTint(water);
-        var solids = new Dictionary<(int Region, int Pattern), Builder>();
-        var blends = new Dictionary<(int Region, int Pattern), Builder>();
-        int W = m.Width, H = m.Height;
-        int regionsX = (W + 4 * regionBlocks - 1) / (4 * regionBlocks);
-        int regionsY = (H + 4 * regionBlocks - 1) / (4 * regionBlocks);
-        var distinct = new HashSet<int>();
-        for (int by = 0; by * 4 < H; by++)
-            for (int bx = 0; bx * 4 < W; bx++)
-            {
-                int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, W - 1), y1 = Math.Min(y0 + 4, H - 1);
-                int region = by / regionBlocks * regionsX + bx / regionBlocks;
-                distinct.Clear();
-                for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) distinct.Add(m.Patterns[m.CellIndex(x, y)]);
-                var ordered = distinct.OrderBy(Rank).ToList();
-                int blockLowest = Rank(ordered[0]);
-                foreach (int p in ordered)
-                {
-                    if (records[p].Pattern is null) continue;
-                    int rp = Rank(p);
-                    for (int y = y0; y < y1; y++)
-                        for (int x = x0; x < x1; x++)
-                            for (int t = 0; t < 2; t++)
-                            {
-                                var c = Triangle(x, y, t);
-                                int n = 0, minRank = int.MaxValue;
-                                foreach (var cc in c)
-                                {
-                                    int id = m.Patterns[m.CellIndex(cc.X, cc.Y)];
-                                    if (id == p) n++;
-                                    minRank = Math.Min(minRank, Rank(id));
-                                }
-                                if (n == 3 || (n is 1 or 2 && rp <= minRank))
-                                    AddSolid(Get(solids, (region, p)), c);
-                                if (rp != blockLowest && n is 1 or 2)
-                                {
-                                    int bi = -1;
-                                    for (int k = 0; k < 3; k++)
-                                    {
-                                        bool has = m.Patterns[m.CellIndex(c[k].X, c[k].Y)] == p;
-                                        if (n == 1 ? has : !has) bi = k;
-                                    }
-                                    AddBlend(Get(blends, (region, p)), c, c[bi], n == 1);
-                                }
-                            }
-                }
-            }
-        var surfaces = new List<TerrainSurface>();
-        foreach (var (k, b) in solids.OrderBy(k => k.Key.Region).ThenBy(k => records[k.Key.Pattern].Order))
-            surfaces.Add(b.ToSurface(k.Region, k.Pattern, blend: false));
-        foreach (var (k, b) in blends.OrderBy(k => k.Key.Region).ThenBy(k => records[k.Key.Pattern].Order))
-            surfaces.Add(b.ToSurface(k.Region, k.Pattern, blend: true));
-        return new TerrainMeshData { Records = records, Surfaces = surfaces, RegionsX = regionsX, RegionsY = regionsY };
+        tinted = water?.ShallowColor is { Length: >= 3 } && water.DeepColor is { Length: >= 3 };
+        if (!tinted) return;
+        var sc = water!.ShallowColor!; var dc = water.DeepColor!;
+        shallow = new Vector3(sc[0], sc[1], sc[2]);
+        deep = new Vector3(dc[0], dc[1], dc[2]);
     }
 
-    static Builder Get(Dictionary<(int, int), Builder> d, (int, int) key)
+    /// <summary>
+    /// The under-water ground tint at a height (TerrainDrawBatch::ComputeUnderwaterTint S 006bd770), computed for every
+    /// drawn vertex as the original does; the shaders of the types that use it read it as the vertex colour. White above
+    /// the water; below it the preset's shallow colour turning into its deep one, the alpha falling as the depth grows.
+    /// The constants (the 0.05 offset, the 7-unit depth range, 0.97 above -10, the 0.07 floor below -0.1) are that
+    /// function's. Without a preset every vertex is white.
+    /// </summary>
+    public Vector4 Tint(float y)
     {
-        if (!d.TryGetValue(key, out var s)) d[key] = s = new Builder();
-        return s;
+        if (!tinted) return Vector4.One;
+        float d = (y + 0.05f) / 7.0f;
+        if (d >= 0) return Vector4.One;
+        if (d <= -1) return Vector4.Zero;
+        float t = Math.Clamp(-MathF.Sin(d * MathF.PI / 2), 0, 1);
+        if (y > -10) t *= 0.97f;
+        if (y < -0.1f) t = Math.Clamp(t, 0.07f, 1);
+        return new Vector4(Vector3.Lerp(shallow, deep, t), 1 - t);
     }
+
+    // ── Patches ─────────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
     /// The three corner cells of triangle t of quad (x, y), by row parity (tables S 007fad68 / S 007fad80).
@@ -241,176 +222,439 @@ public sealed class TerrainMesher
         return t == 0 ? new[] { c0, c1, c3 } : new[] { c3, c2, c0 };
     }
 
-    // A corner as (u, row) on the vertex grid, u = vx + 0.5 for odd rows (the true horizontal position).
-    static (float u, int row) Corner(Cell c) => (4 * c.X + 2 * (c.Y & 1), 4 * c.Y);
+    /// <summary>
+    /// A cell's sample vertex in grid space (<see cref="TerrainSurface"/>).
+    /// </summary>
+    public static Vector2 Corner(Cell c) => new(4 * c.X + 2 * (c.Y & 1), 4 * c.Y);
+
+    sealed class PatternPatches
+    {
+        public int Pattern;
+        public readonly List<Cell[]> Solid = new();
+        public readonly List<(Cell[] Tri, Cell BlendCell, bool OneCorner)> Blend = new();
+    }
+
+    sealed class BlockPatches
+    {
+        public int X0, Y0, X1, Y1;
+        public readonly List<PatternPatches> Patterns = new();
+    }
+
+    (BlockPatches[], TerrainBlockGrid) BuildPatches()
+    {
+        int W = m.Width, H = m.Height;
+        int columns = Math.Max(1, (W - 1 + 3) / 4), rows = Math.Max(1, (H - 1 + 3) / 4);
+        var list = new BlockPatches[columns * rows];
+        var centres = new Vector2[list.Length];
+        var rects = new (Vector2, Vector2)[list.Length];
+        var distinct = new HashSet<int>();
+        for (int by = 0; by < rows; by++)
+            for (int bx = 0; bx < columns; bx++)
+            {
+                int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, W - 1), y1 = Math.Min(y0 + 4, H - 1);
+                var b = new BlockPatches { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1 };
+                list[by * columns + bx] = b;
+                distinct.Clear();
+                for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) distinct.Add(m.Patterns[m.CellIndex(x, y)]);
+                var ordered = distinct.OrderBy(Rank).ToList();
+                int blockLowest = Rank(ordered[0]);
+                var min = new Vector2(float.MaxValue); var max = new Vector2(float.MinValue);
+                foreach (int p in ordered)
+                {
+                    var pp = new PatternPatches { Pattern = p };
+                    int rp = Rank(p);
+                    for (int y = y0; y < y1; y++)
+                        for (int x = x0; x < x1; x++)
+                            for (int t = 0; t < 2; t++)
+                            {
+                                var c = Triangle(x, y, t);
+                                foreach (var cc in c)
+                                {
+                                    var g = Corner(cc);
+                                    var xz = new Vector2(Surface.X(g.X), Surface.Z(g.Y));
+                                    min = Vector2.Min(min, xz); max = Vector2.Max(max, xz);
+                                }
+                                if (records[p].Pattern is null) continue;
+                                int n = 0, minRank = int.MaxValue;
+                                foreach (var cc in c)
+                                {
+                                    int id = m.Patterns[m.CellIndex(cc.X, cc.Y)];
+                                    if (id == p) n++;
+                                    minRank = Math.Min(minRank, Rank(id));
+                                }
+                                if (n == 3 || (n is 1 or 2 && rp <= minRank)) pp.Solid.Add(c);
+                                if (rp != blockLowest && n is 1 or 2)
+                                {
+                                    int bi = -1;
+                                    for (int k = 0; k < 3; k++)
+                                    {
+                                        bool has = m.Patterns[m.CellIndex(c[k].X, c[k].Y)] == p;
+                                        if (n == 1 ? has : !has) bi = k;
+                                    }
+                                    pp.Blend.Add((c, c[bi], n == 1));
+                                }
+                            }
+                    if (pp.Solid.Count > 0 || pp.Blend.Count > 0) b.Patterns.Add(pp);
+                }
+                if (min.X > max.X) { min = max = Vector2.Zero; }
+                centres[by * columns + bx] = (min + max) / 2;
+                rects[by * columns + bx] = (min, max);
+            }
+        return (list, new TerrainBlockGrid(columns, rows, centres, rects));
+    }
+
+    // ── One block at one level ─────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// The 15 vertex-grid points of a triangle subdivided four times.
+    /// The vertices and triangles of one pattern's solid or blend patches in one block.
     /// </summary>
-    public static (int vx, int vy)[] Points(Cell[] c)
+    public sealed class Part
     {
-        var a = Corner(c[0]);
-        var b = Corner(c[1]);
-        var d = Corner(c[2]);
-        var pts = new (int, int)[15];
-        int k = 0;
-        for (int j = 0; j <= 4; j++)
-            for (int i = 0; i <= 4 - j; i++)
-            {
-                float u = a.u + (b.u - a.u) * i / 4f + (d.u - a.u) * j / 4f;
-                int row = a.row + (b.row - a.row) * i / 4 + (d.row - a.row) * j / 4;
-                pts[k++] = ((int)MathF.Round(u - 0.5f * (row & 1)), row);
-            }
-        return pts;
-    }
-
-    static int P(int i, int j) => j * (11 - j) / 2 + i;    // index of point (i, j) in Points()
-
-    static IEnumerable<(int, int, int)> SmallTriangles()
-    {
-        for (int j = 0; j < 4; j++)
-            for (int i = 0; i < 4 - j; i++)
-            {
-                yield return (P(i, j), P(i + 1, j), P(i, j + 1));
-                if (i + j < 3) yield return (P(i + 1, j), P(i + 1, j + 1), P(i, j + 1));
-            }
-    }
-
-    /// <summary>
-    /// The 16 small triangles of a subdivided patch, as indices into <see cref="Points"/>.
-    /// </summary>
-    public static readonly (int A, int B, int C)[] Small = SmallTriangles().ToArray();
-
-    void AddSolid(Builder s, Cell[] c)
-    {
-        var pts = Points(c);
-        Span<int> local = stackalloc int[15];
-        for (int k = 0; k < 15; k++)
-        {
-            var (vx, vy) = pts[k];
-            int gi = vy * m.VertexWidth + vx;
-            if (!s.Remap.TryGetValue(gi, out int li))
-            {
-                li = s.Pos.Count;
-                s.Remap[gi] = li;
-                AddVertex(s, vx, vy, null);
-            }
-            local[k] = li;
-        }
-        AddTriangles(s, local);
-    }
-
-    void AddBlend(Builder s, Cell[] c, Cell blendCorner, bool oneCorner)
-    {
-        var pts = Points(c);
-        var (bvx, bvy) = S2mMap.CellVertex(blendCorner.X, blendCorner.Y);
-        float bx = D3DX(bvx, bvy), bz = D3DZ(bvy);
-        int baseIdx = s.Pos.Count;
-        Span<int> local = stackalloc int[15];
-        float inv = 1f / (4 * stepX);                           // one over the cell width
-        for (int k = 0; k < 15; k++)
-        {
-            var (vx, vy) = pts[k];
-            // Transition mask coordinates (S 006bd940): two masks side by side, centred on the blend vertex.
-            float u = ((D3DX(vx, vy) - bx) * inv + 1) * 0.25f + (oneCorner ? 0.5f : 0f);
-            float v = ((D3DZ(vy) - bz) * inv + 1) * 0.5f;
-            AddVertex(s, vx, vy, new Vector2(u, v));
-            local[k] = baseIdx + k;
-        }
-        AddTriangles(s, local);
-    }
-
-    void AddVertex(Builder s, int vx, int vy, Vector2? uv2)
-    {
-        int gi = vy * m.VertexWidth + vx;
-        s.Pos.Add(Vertex(vx, vy));
-        var n = normals[gi];
-        s.Nrm.Add(n);
-        // Tangent (n x a) x n with the fixed axis a = unit X (S 006c0410).
-        var t = Vector3.Normalize(Vector3.Cross(Vector3.Cross(n, Vector3.UnitX), n));
-        s.Tan.Add(t.X); s.Tan.Add(t.Y); s.Tan.Add(t.Z); s.Tan.Add(1);
-        s.Col.Add(tint[gi]);
-        if (uv2 is { } u) s.Uv2.Add(u);
-    }
-
-    static void AddTriangles(Builder s, ReadOnlySpan<int> local)
-    {
-        foreach (var (a, b, c) in Small)
-        {
-            int ia = local[a], ib = local[b], ic = local[c];
-            // Godot's front faces are clockwise seen from the camera: from above the normal must point down.
-            var n = Vector3.Cross(s.Pos[ib] - s.Pos[ia], s.Pos[ic] - s.Pos[ia]);
-            if (n.Y > 0) (ib, ic) = (ic, ib);
-            s.Idx.Add(ia); s.Idx.Add(ib); s.Idx.Add(ic);
-        }
-    }
-
-    // ── Per-vertex data ─────────────────────────────────────────────────────────────────────────────────────
-    void ComputeNormals()
-    {
-        int vw = m.VertexWidth, vh = m.VertexHeight;
-        normals = new Vector3[vw * vh];
-        for (int vy = 0; vy < vh; vy++)
-            for (int vx = 0; vx < vw; vx++)
-            {
-                var p = Vertex(vx, vy);
-                var l = Vertex(Math.Max(vx - 1, 0), vy);
-                var r = Vertex(Math.Min(vx + 1, vw - 1), vy);
-                float zUp = vy > 0 ? RowHeight(vy - 1, p.X) : p.Y, zDn = vy < vh - 1 ? RowHeight(vy + 1, p.X) : p.Y;
-                float dx = (r.Y - l.Y) / Math.Max(r.X - l.X, 1e-6f);
-                float dzD3d = (zDn - zUp) / (2 * stepZ);           // along the original's +z
-                normals[vy * vw + vx] = Vector3.Normalize(new Vector3(-dx, 1, dzD3d));   // Godot z = -D3D z
-            }
-    }
-
-    /// <summary>
-    /// The under-water ground tint (TerrainDrawBatch::ComputeUnderwaterTint S 006bd770), computed for every vertex as the
-    /// original does; the shaders of the types that use it read it as the vertex colour. White above the water; below
-    /// it the preset's shallow colour turning into its deep one, the alpha falling as the depth grows.
-    /// The constants (the 0.05 offset, the 7-unit depth range, 0.97 above -10, the 0.07 floor below -0.1) are that
-    /// function's. Without a preset, or one lacking the colours, every vertex is white (no tint).
-    /// </summary>
-    void ComputeTint(WaterPreset? water)
-    {
-        tint = new Vector4[m.Heights.Length];
-        if (water?.ShallowColor is not { Length: >= 3 } sc || water.DeepColor is not { Length: >= 3 } dc)
-        {
-            Array.Fill(tint, Vector4.One);
-            return;
-        }
-        var shallow = new Vector3(sc[0], sc[1], sc[2]);
-        var deep = new Vector3(dc[0], dc[1], dc[2]);
-        for (int i = 0; i < tint.Length; i++)
-        {
-            float y = m.Heights[i] * heightScale;
-            float d = (y + 0.05f) / 7.0f;
-            if (d >= 0) { tint[i] = Vector4.One; continue; }
-            if (d <= -1) { tint[i] = Vector4.Zero; continue; }
-            float t = Math.Clamp(-MathF.Sin(d * MathF.PI / 2), 0, 1);
-            if (y > -10) t *= 0.97f;
-            if (y < -0.1f) t = Math.Clamp(t, 0.07f, 1);
-            var c = Vector3.Lerp(shallow, deep, t);
-            tint[i] = new Vector4(c, 1 - t);
-        }
-    }
-
-    /// <summary>
-    /// The accumulators of one surface.
-    /// </summary>
-    sealed class Builder
-    {
+        public int Pattern;
+        public bool Blend;
         public readonly List<Vector3> Pos = new(), Nrm = new();
-        public readonly List<Vector4> Col = new();
+        public readonly List<Vector4> Col = new(), Morph = new(), MorphNormal = new();
         public readonly List<Vector2> Uv2 = new();
-        public readonly List<float> Tan = new();
         public readonly List<int> Idx = new();
-        public readonly Dictionary<int, int> Remap = new();   // vertex grid index → local index (solid surfaces)
+    }
 
-        public TerrainSurface ToSurface(int region, int pattern, bool blend) => new()
+    /// <summary>
+    /// A vertex on one of its block's four edges (not a corner): the part and index it sits at, the side (0: x − 1,
+    /// 1: x + 1, 2: y − 1, 3: y + 1), the cell triangle edge in grid space and the vertex's place along it (0 .. 1).
+    /// </summary>
+    public readonly record struct BorderVertex(int Part, int Index, int Side, Vector2 P0, Vector2 P1, float T);
+
+    /// <summary>
+    /// One block's patches at one level of a chain. Thread-safe: it reads the map and the surface only.
+    /// </summary>
+    public TerrainBlockMesh BuildBlock(int block, TerrainLodChain chain, int level)
+    {
+        var bp = blocks[block];
+        int n = chain.Resolutions[level];
+        int nc = level + 1 < chain.Count ? chain.Resolutions[level + 1] : 0;
+        var morph = chain.Morph[level];
+        // the refined levels carry their next coarser level's position in every vertex (the last level: its own, never
+        // blended), the faithful ones none
+        bool blends = !chain.Faithful;
+        bool coarser = blends && nc > 0 && morph.Start < TerrainLodChain.Never;
+        var cache = new Dictionary<long, (float H, Vector3 N)>();
+        var parts = new List<Part>();
+        var border = new List<BorderVertex>();
+        // solids first, by record order; then blends by record order (the region merge keeps this order)
+        foreach (bool blend in new[] { false, true })
+            foreach (var pp in bp.Patterns)
+            {
+                var tris = blend ? pp.Blend.Select(b => (b.Tri, (Cell?)b.BlendCell, b.OneCorner)).ToList()
+                                 : pp.Solid.Select(c => (c, (Cell?)null, false)).ToList();
+                if (tris.Count == 0) continue;
+                var part = new Part { Pattern = pp.Pattern, Blend = blend };
+                int partIndex = parts.Count;
+                parts.Add(part);
+                var shared = blend ? null : new Dictionary<long, int>();
+                foreach (var (tri, blendCell, oneCorner) in tris)
+                    AddTriangle(part, partIndex, tri, blendCell, oneCorner, n, coarser ? nc : 0, blends, morph, chain.Mode, bp, shared, cache, border);
+            }
+        return new TerrainBlockMesh { Block = block, Level = level, Resolution = n, Parts = parts, Border = border };
+    }
+
+    static long Key(Vector2 p) => ((long)MathF.Round(p.X * 48) << 32) ^ (uint)(int)MathF.Round(p.Y * 48);
+
+    (float H, Vector3 N) SurfaceAt(Vector2 p, SurfaceMode mode, Dictionary<long, (float, Vector3)> cache)
+    {
+        long k = Key(p);
+        if (cache.TryGetValue(k, out var v)) return v;
+        v = Surface.At(p, mode);
+        cache[k] = v;
+        return v;
+    }
+
+    void AddTriangle(Part part, int partIndex, Cell[] c, Cell? blendCell, bool oneCorner, int n, int nc, bool blends,
+        (float Start, float End) morph, SurfaceMode mode, BlockPatches bp, Dictionary<long, int>? shared,
+        Dictionary<long, (float, Vector3)> cache, List<BorderVertex> border)
+    {
+        Vector2 a = Corner(c[0]), b = Corner(c[1]), cc = Corner(c[2]);
+        Vector2 Point(float i, float j, int res) => a + (b - a) * (i / res) + (cc - a) * (j / res);
+        // the block edges this triangle's edges lie on: AB (j = 0), AC (i = 0), BC (i + j = n)
+        int SideOf(Cell p, Cell q)
         {
-            Region = region, MapPatternId = pattern, Blend = blend,
+            if (p.X == bp.X0 && q.X == bp.X0) return 0;
+            if (p.X == bp.X1 && q.X == bp.X1) return 1;
+            if (p.Y == bp.Y0 && q.Y == bp.Y0) return 2;
+            if (p.Y == bp.Y1 && q.Y == bp.Y1) return 3;
+            return -1;
+        }
+        int sideAB = SideOf(c[0], c[1]), sideAC = SideOf(c[0], c[2]), sideBC = SideOf(c[1], c[2]);
+        float bx = 0, bz = 0, inv = 0;
+        if (blendCell is { } bc)
+        {
+            var g = Corner(bc);
+            bx = Surface.X(g.X); bz = Surface.Z(g.Y);
+            inv = 1f / (4 * Surface.StepX);                 // one over the cell width
+        }
+        var local = new int[(n + 1) * (n + 2) / 2];
+        int L(int i, int j) => j * (2 * n + 3 - j) / 2 + i;
+        for (int j = 0; j <= n; j++)
+            for (int i = 0; i <= n - j; i++)
+            {
+                var p = Point(i, j, n);
+                long key = Key(p);
+                if (shared is not null && shared.TryGetValue(key, out int existing)) { local[L(i, j)] = existing; continue; }
+                var (h, nrm) = SurfaceAt(p, mode, cache);
+                var pos = new Vector3(Surface.X(p.X), h, Surface.Z(p.Y));
+                int index = part.Pos.Count;
+                part.Pos.Add(pos);
+                part.Nrm.Add(nrm);
+                part.Col.Add(Tint(h));
+                if (blendCell is not null)
+                {
+                    // the transition mask's coordinates (S 006bd940): two masks side by side, centred on the blend vertex
+                    // (the original's z: Godot's negated)
+                    float u = ((pos.X - bx) * inv + 1) * 0.25f + (oneCorner ? 0.5f : 0f);
+                    float v = ((-pos.Z - -bz) * inv + 1) * 0.5f;
+                    part.Uv2.Add(new Vector2(u, v));
+                }
+                if (blends)
+                {
+                    var (mp, mn) = nc > 0 ? Coarser(i, j, n, nc, Point, mode, cache) : (pos, nrm);
+                    part.Morph.Add(new Vector4(mp, nc > 0 ? morph.Start : TerrainLodChain.Never));
+                    part.MorphNormal.Add(new Vector4(mn, nc > 0 ? morph.End : TerrainLodChain.Never));
+                }
+                local[L(i, j)] = index;
+                shared?.Add(key, index);
+                // on a block edge (not at a corner): listed for the stitching
+                void Edge(int side, Vector2 p0, Vector2 p1, float t)
+                {
+                    if (side >= 0 && t > 1e-4f && t < 1 - 1e-4f) border.Add(new BorderVertex(partIndex, index, side, p0, p1, t));
+                }
+                if (j == 0) Edge(sideAB, a, b, (float)i / n);
+                if (i == 0) Edge(sideAC, a, cc, (float)j / n);
+                if (i + j == n) Edge(sideBC, b, cc, (float)j / n);
+            }
+        // Godot's front faces are clockwise seen from the camera: from above the normal must point down
+        var pa = new Vector3(Surface.X(a.X), 0, Surface.Z(a.Y));
+        var pb = new Vector3(Surface.X(b.X), 0, Surface.Z(b.Y));
+        var pc = new Vector3(Surface.X(cc.X), 0, Surface.Z(cc.Y));
+        bool flip = Vector3.Cross(pb - pa, pc - pa).Y > 0;
+        void Tri(int x, int y, int z)
+        {
+            if (flip) (y, z) = (z, y);
+            part.Idx.Add(x); part.Idx.Add(y); part.Idx.Add(z);
+        }
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n - j; i++)
+            {
+                Tri(local[L(i, j)], local[L(i + 1, j)], local[L(i, j + 1)]);
+                if (i + j < n - 1) Tri(local[L(i + 1, j)], local[L(i + 1, j + 1)], local[L(i, j + 1)]);
+            }
+    }
+
+    /// <summary>
+    /// The position and normal one level coarser at lattice point (i, j) of resolution n: the coarser level's triangle
+    /// through its own vertices, interpolated linearly (its normal not normalised).
+    /// </summary>
+    (Vector3 P, Vector3 N) Coarser(int i, int j, int n, int nc, Func<float, float, int, Vector2> point, SurfaceMode mode,
+        Dictionary<long, (float, Vector3)> cache)
+    {
+        float ci = (float)i * nc / n, cj = (float)j * nc / n;
+        int i0 = (int)MathF.Floor(ci + 1e-4f), j0 = (int)MathF.Floor(cj + 1e-4f);
+        float fi = Math.Max(0, ci - i0), fj = Math.Max(0, cj - j0);
+        Span<(int I, int J, float W)> corners = stackalloc (int, int, float)[3];
+        if (fi + fj <= 1 + 1e-4f) { corners[0] = (i0, j0, 1 - fi - fj); corners[1] = (i0 + 1, j0, fi); corners[2] = (i0, j0 + 1, fj); }
+        else { corners[0] = (i0 + 1, j0 + 1, fi + fj - 1); corners[1] = (i0, j0 + 1, 1 - fi); corners[2] = (i0 + 1, j0, 1 - fj); }
+        Vector3 p = Vector3.Zero, nn = Vector3.Zero;
+        foreach (var (ki, kj, w) in corners)
+        {
+            if (w <= 1e-5f) continue;
+            var q = point(ki, kj, nc);
+            var (h, qn) = SurfaceAt(q, mode, cache);
+            p += w * new Vector3(Surface.X(q.X), h, Surface.Z(q.Y));
+            nn += w * qn;
+        }
+        return (p, nn);
+    }
+
+    // ── Stitching ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The faithful stitch of a vertex on a block edge (TerrainDrawBatch::AddPatch S 006bd940): an odd vertex of the
+    /// edge at its own resolution takes the average height and normal of its two neighbours on the edge; x, z and the
+    /// other attributes stay. Null for an even vertex, which keeps its own.
+    /// </summary>
+    public (float H, Vector3 N)? FaithfulStitch(BorderVertex v, int resolution)
+    {
+        int k = (int)MathF.Round(v.T * resolution);
+        if ((k & 1) == 0) return null;
+        var (h0, n0) = Surface.At(Vector2.Lerp(v.P0, v.P1, (float)(k - 1) / resolution), SurfaceMode.Flat);
+        var (h1, n1) = Surface.At(Vector2.Lerp(v.P0, v.P1, (float)(k + 1) / resolution), SurfaceMode.Flat);
+        return ((h0 + h1) / 2, (n0 + n1) / 2);
+    }
+
+    /// <summary>
+    /// The refined stitch of a vertex on a block edge toward a coarser neighbour: what the neighbour's level draws at
+    /// the same place on the shared edge (its position, normal, coarser position and blend distances), so that both
+    /// blocks move the edge alike.
+    /// </summary>
+    public (Vector3 P, Vector3 N, Vector4 Morph, Vector4 MorphNormal) RefinedStitch(BorderVertex v, TerrainLodChain chain, int neighbourLevel)
+    {
+        int nn = chain.Resolutions[neighbourLevel];
+        float s = v.T * nn;
+        int s0 = (int)MathF.Floor(s + 1e-4f);
+        float f = Math.Max(0, s - s0);
+        var d0 = EdgeVertex(v.P0, v.P1, (float)s0 / nn, chain, neighbourLevel);
+        if (f < 1e-4f) return d0;
+        var d1 = EdgeVertex(v.P0, v.P1, (float)(s0 + 1) / nn, chain, neighbourLevel);
+        return (Vector3.Lerp(d0.P, d1.P, f), Vector3.Lerp(d0.N, d1.N, f),
+                Vector4.Lerp(d0.Morph, d1.Morph, f), Vector4.Lerp(d0.MorphNormal, d1.MorphNormal, f));
+    }
+
+    /// <summary>
+    /// A level's vertex at a lattice point of a cell triangle edge (t a multiple of one over the level's resolution).
+    /// </summary>
+    (Vector3 P, Vector3 N, Vector4 Morph, Vector4 MorphNormal) EdgeVertex(Vector2 p0, Vector2 p1, float t, TerrainLodChain chain, int level)
+    {
+        var q = Vector2.Lerp(p0, p1, t);
+        var (h, n) = Surface.At(q, chain.Mode);
+        var pos = new Vector3(Surface.X(q.X), h, Surface.Z(q.Y));
+        var morph = chain.Morph[level];
+        if (level + 1 >= chain.Count || morph.Start >= TerrainLodChain.Never)
+            return (pos, n, new Vector4(pos, TerrainLodChain.Never), new Vector4(n, TerrainLodChain.Never));
+        int nc = chain.Resolutions[level + 1];
+        float s = t * nc;
+        int s0 = (int)MathF.Floor(s + 1e-4f);
+        float f = Math.Max(0, s - s0);
+        (Vector3 P, Vector3 N) At(float tt)
+        {
+            var qq = Vector2.Lerp(p0, p1, tt);
+            var (hh, nn) = Surface.At(qq, chain.Mode);
+            return (new Vector3(Surface.X(qq.X), hh, Surface.Z(qq.Y)), nn);
+        }
+        var c0 = At((float)s0 / nc);
+        if (f >= 1e-4f)
+        {
+            var c1 = At((float)(s0 + 1) / nc);
+            c0 = (Vector3.Lerp(c0.P, c1.P, f), Vector3.Lerp(c0.N, c1.N, f));
+        }
+        return (pos, n, new Vector4(c0.P, morph.Start), new Vector4(c0.N, morph.End));
+    }
+
+    // ── Regions ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The surfaces of a set of blocks drawn together (a region, or one block drawn on its own): their parts concatenated
+    /// per pattern in draw order, with every edge that stitches to a coarser neighbour moved onto that neighbour's edge.
+    /// <c>stitch</c> is each block's stitch bits, <c>levels</c> every block's level (by block index).
+    /// </summary>
+    public IReadOnlyList<TerrainMeshSurface> Merge(int region, IEnumerable<TerrainBlockMesh> members, Func<int, int> stitch,
+        Func<int, int> levels, TerrainLodChain chain)
+    {
+        var acc = new SortedDictionary<(bool Blend, int Order, int Pattern), Acc>();
+        foreach (var bm in members)
+        {
+            int mask = stitch(bm.Block);
+            // the stitched values, by part and vertex
+            var replace = new Dictionary<(int, int), (Vector3 P, Vector3 N, Vector4 M, Vector4 MN, bool Full)>();
+            if (mask != 0)
+                foreach (var v in bm.Border)
+                {
+                    if ((mask & (1 << v.Side)) == 0) continue;
+                    var part = bm.Parts[v.Part];
+                    if (chain.Faithful)
+                    {
+                        if (FaithfulStitch(v, bm.Resolution) is not { } st) continue;
+                        var old = part.Pos[v.Index];
+                        replace[(v.Part, v.Index)] = (new Vector3(old.X, st.H, old.Z), st.N, default, default, false);
+                    }
+                    else
+                    {
+                        int nb = TerrainGridNeighbour(bm.Block, v.Side);
+                        if (nb < 0) continue;
+                        var st = RefinedStitch(v, chain, levels(nb));
+                        replace[(v.Part, v.Index)] = (st.P, st.N, st.Morph, st.MorphNormal, true);
+                    }
+                }
+            for (int pi = 0; pi < bm.Parts.Count; pi++)
+            {
+                var part = bm.Parts[pi];
+                var key = (part.Blend, records[part.Pattern].Order, part.Pattern);
+                if (!acc.TryGetValue(key, out var a)) acc[key] = a = new Acc { Pattern = part.Pattern, Blend = part.Blend };
+                int baseIndex = a.Pos.Count;
+                for (int vi = 0; vi < part.Pos.Count; vi++)
+                {
+                    var pos = part.Pos[vi]; var nrm = part.Nrm[vi];
+                    Vector4 mo = part.Morph.Count > 0 ? part.Morph[vi] : default, mn = part.MorphNormal.Count > 0 ? part.MorphNormal[vi] : default;
+                    if (replace.TryGetValue((pi, vi), out var r))
+                    {
+                        pos = r.P; nrm = r.N;
+                        if (r.Full && part.Morph.Count > 0) { mo = r.M; mn = r.MN; }
+                    }
+                    a.Add(pos, nrm, part.Nrm[vi], part.Col[vi], part.Uv2.Count > 0 ? part.Uv2[vi] : default, part.Morph.Count > 0, mo, mn);
+                    a.Level.Add(bm.Level);
+                }
+                foreach (int i in part.Idx) a.Idx.Add(baseIndex + i);
+            }
+        }
+        return acc.Values.Select(a => a.ToSurface(region)).ToList();
+    }
+
+    int TerrainGridNeighbour(int block, int side) => Grid.Neighbour(block, side);
+
+    sealed class Acc
+    {
+        public int Pattern;
+        public bool Blend;
+        public readonly List<Vector3> Pos = new(), Nrm = new();
+        public readonly List<float> Tan = new();
+        public readonly List<Vector4> Col = new(), Morph = new(), MorphNormal = new();
+        public readonly List<Vector2> Uv2 = new();
+        public readonly List<int> Idx = new();
+        public readonly List<float> Level = new();
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+
+        public void Add(Vector3 pos, Vector3 nrm, Vector3 ownNormal, Vector4 col, Vector2 uv2, bool morph, Vector4 mo, Vector4 mn)
+        {
+            Pos.Add(pos);
+            Nrm.Add(nrm);
+            // tangent (n x a) x n with the fixed axis a = unit X (S 006c0410), from the vertex's own normal: a stitched
+            // vertex keeps its tangent, as the original's
+            var t = Vector3.Normalize(Vector3.Cross(Vector3.Cross(ownNormal, Vector3.UnitX), ownNormal));
+            Tan.Add(t.X); Tan.Add(t.Y); Tan.Add(t.Z); Tan.Add(1);
+            Col.Add(col);
+            if (Blend) Uv2.Add(uv2);
+            min = Vector3.Min(min, pos); max = Vector3.Max(max, pos);
+            if (!morph) return;
+            Morph.Add(mo);
+            MorphNormal.Add(mn);
+            var mp = new Vector3(mo.X, mo.Y, mo.Z);
+            min = Vector3.Min(min, mp); max = Vector3.Max(max, mp);
+        }
+
+        public TerrainMeshSurface ToSurface(int region) => new()
+        {
+            Region = region, MapPatternId = Pattern, Blend = Blend,
             Positions = Pos.ToArray(), Normals = Nrm.ToArray(), Tangents = Tan.ToArray(), Colors = Col.ToArray(),
-            Uv2 = Uv2.ToArray(), Indices = Idx.ToArray(),
+            Uv2 = Uv2.ToArray(), Morph = Morph.ToArray(), MorphNormal = MorphNormal.ToArray(), Indices = Idx.ToArray(),
+            Levels = Level.ToArray(), Bounds = (min, max),
         };
+    }
+
+    /// <summary>
+    /// The whole map at one level, merged per region of <c>regionBlocks</c> × <c>regionBlocks</c> blocks and without
+    /// stitching (every block at the same level): for tests and reports.
+    /// </summary>
+    public TerrainMeshData BuildAll(TerrainLodChain chain, int level, int regionBlocks)
+    {
+        if (regionBlocks < 1) throw new ArgumentOutOfRangeException(nameof(regionBlocks));
+        int rx = (Grid.Columns + regionBlocks - 1) / regionBlocks, ry = (Grid.Rows + regionBlocks - 1) / regionBlocks;
+        var surfaces = new List<TerrainMeshSurface>();
+        for (int r = 0; r < rx * ry; r++)
+        {
+            int cx = r % rx, cy = r / rx;
+            var members = new List<TerrainBlockMesh>();
+            for (int by = cy * regionBlocks; by < Math.Min(Grid.Rows, (cy + 1) * regionBlocks); by++)
+                for (int bx = cx * regionBlocks; bx < Math.Min(Grid.Columns, (cx + 1) * regionBlocks); bx++)
+                    members.Add(BuildBlock(by * Grid.Columns + bx, chain, level));
+            surfaces.AddRange(Merge(r, members, _ => 0, _ => level, chain));
+        }
+        return new TerrainMeshData { Records = records, Surfaces = surfaces, RegionsX = rx, RegionsY = ry };
     }
 }

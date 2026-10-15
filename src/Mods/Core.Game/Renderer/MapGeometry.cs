@@ -1,3 +1,4 @@
+using Core.Game.Rendering.Terrain;
 using Godot;
 using Sadk.Formats.Map;
 
@@ -8,9 +9,11 @@ namespace Core.Game.Rendering;
 /// <c>x = vx * stepX + originX (+ stepX / 2 on odd vy)</c>, <c>y = height * heightScale</c>, <c>z = vy * stepZ + originZ</c>,
 /// centred on the origin. Godot gets the same point with z negated; "D3D z" below is the original's z.
 /// <para>
-/// The vertex grid with its odd rows shifted by half a step is a triangular lattice, so its triangulation is unique; the
-/// terrain is drawn as those flat triangles (docs/remake/renderer.md §10.1), and <see cref="HeightAt"/> is the plane of the
-/// triangle under a point: the one height function of the renderer, the picking and object placement.
+/// The vertex grid with its odd rows shifted by half a step is a triangular lattice, so its triangulation is unique.
+/// <see cref="HeightAt"/> is the drawn terrain's surface (<see cref="Surface"/> in <see cref="HeightMode"/>, which the
+/// terrain layer sets from the terrain detail setting): the original's flat triangles, or the smooth surface of the
+/// refined look (docs/remake/renderer.md §10.2). It is the one height function of the renderer, the picking and object
+/// placement.
 /// </para>
 /// </summary>
 public sealed class MapGeometry
@@ -46,7 +49,21 @@ public sealed class MapGeometry
         (StepX, HeightScale, StepZ) = scaling;
         OriginX = -(map.VertexWidth - 1) * StepX / 2;
         OriginZ = -(map.VertexHeight - 1) * StepZ / 2;
+        surface = new Lazy<TerrainSurface>(() => new TerrainSurface(map, scaling));
     }
+
+    readonly Lazy<TerrainSurface> surface;
+
+    /// <summary>
+    /// The terrain's surface (the heights, the stored normals, the smooth patches), made on first use.
+    /// </summary>
+    public TerrainSurface Surface => surface.Value;
+
+    /// <summary>
+    /// The surface <see cref="HeightAt"/> follows: the original's flat triangles until the terrain layer sets the smooth
+    /// one for the refined terrain detail.
+    /// </summary>
+    public SurfaceMode HeightMode { get; set; } = SurfaceMode.Flat;
 
     /// <summary>
     /// The original's x of a vertex.
@@ -109,34 +126,9 @@ public sealed class MapGeometry
     }
 
     /// <summary>
-    /// The terrain's height at a Godot (x, z): the plane of the drawn triangle under the point, clamped to the map.
-    /// <para>
-    /// In skewed coordinates <c>s</c> (columns, shifted with the row) and <c>t</c> (between rows r and r + 1) the lattice
-    /// is a square grid: on even rows each square splits along the diagonal from (1, 0) to (0, 1), on odd rows from
-    /// (0, 0) to (1, 1).
-    /// </para>
+    /// The terrain's height at a Godot (x, z), clamped to the map: the drawn surface (<see cref="HeightMode"/>).
     /// </summary>
-    public float HeightAt(float x, float z)
-    {
-        float fy = Math.Clamp((-z - OriginZ) / StepZ, 0, Map.VertexHeight - 1);
-        int r = Math.Min((int)fy, Map.VertexHeight - 2);
-        float t = Math.Clamp(fy - r, 0, 1);
-        float u = (x - OriginX) / StepX;
-        bool even = (r & 1) == 0;
-        float s = even ? u - 0.5f * t : u - 0.5f * (1 - t);
-        s = Math.Clamp(s, 0, Map.VertexWidth - 1);
-        int i = Math.Min((int)s, Map.VertexWidth - 2);
-        float sf = Math.Clamp(s - i, 0, 1);
-        float hA = Map.HeightAt(i, r), hB = Map.HeightAt(i + 1, r), hC = Map.HeightAt(i, r + 1), hD = Map.HeightAt(i + 1, r + 1);
-        float h;
-        if (even)
-            h = sf + t <= 1 ? hA + (hB - hA) * sf + (hC - hA) * t
-                            : hD + (hC - hD) * (1 - sf) + (hB - hD) * (1 - t);
-        else
-            h = sf >= t ? hA + (hB - hA) * (sf - t) + (hD - hA) * t
-                        : hA + (hD - hA) * sf + (hC - hA) * (t - sf);
-        return h * HeightScale;
-    }
+    public float HeightAt(float x, float z) => Surface.HeightAt(x, z, HeightMode);
 
     /// <summary>
     /// The cell whose sample vertex is nearest to a Godot (x, z); null outside the map.
@@ -169,19 +161,19 @@ public sealed class MapGeometry
     public Vector3? Raycast(Vector3 origin, Vector3 direction, float maxDistance)
     {
         var d = direction.Normalized();
-        float Surface(Vector3 p) => MathF.Max(HeightAt(p.X, p.Z), WaterY);
+        float Ground(Vector3 p) => MathF.Max(HeightAt(p.X, p.Z), WaterY);
         float t = 0, prev = 0;
         while (t < maxDistance)
         {
             var p = origin + d * t;
-            if (p.Y <= Surface(p))
+            if (p.Y <= Ground(p))
             {
                 float lo = prev, hi = t;
                 for (int k = 0; k < 20; k++)
                 {
                     float mid = (lo + hi) / 2;
                     var q = origin + d * mid;
-                    if (q.Y <= Surface(q)) hi = mid; else lo = mid;
+                    if (q.Y <= Ground(q)) hi = mid; else lo = mid;
                 }
                 return origin + d * hi;
             }
