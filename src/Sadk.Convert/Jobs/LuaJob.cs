@@ -1,6 +1,11 @@
+using Sadk.Formats.Lua;
+
 namespace Sadk.Convert.Jobs;
 
-/// [stub] Converts .lua, .cfg files.
+/// Converts the original's Lua 5.0 scripts for MoonSharp (docs/remake/lua.md §3): every `.lua` and `menu.cfg`
+/// (a Lua chunk) that the map packager left, written at its own logical path, with the original's plain text beside
+/// it as `<path>.orig` for error reports (§3.1). Map scripts and cutscene paths go into the map packages through
+/// `ConvertScript`.
 sealed class LuaJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new PerFileFactory(
@@ -11,5 +16,22 @@ sealed class LuaJob : ConversionJob
 
     public override string Kind => "lua";
 
-    public override void Run(ConversionContext ctx) => throw new NotImplementedException();
+    public override void Run(ConversionContext ctx)
+    {
+        var path = Sources[0];
+        var plain = ctx.Read(path);
+        ctx.Write(this, path + ".orig", plain);
+        ctx.Write(this, path, ConvertScript(ctx, plain, path));
+    }
+
+    /// Converts one chunk (`path` is its chunk name in error messages), reports every rewrite under "lua rewrites",
+    /// and throws `InvalidDataException` with the compile errors when the chunk is not valid Lua 5.0: the original
+    /// would not have run it either (lua.md §2.7).
+    public static byte[] ConvertScript(ConversionContext ctx, byte[] plain, string path)
+    {
+        var result = Lua50Converter.Convert(plain, path);
+        foreach (var rewrite in result.Rewrites) ctx.Report.Add("lua rewrites", $"{path}:{rewrite}");
+        if (!result.Success) throw new InvalidDataException("not Lua 5.0: " + string.Join("; ", result.Errors));
+        return result.Output!;
+    }
 }
