@@ -22,6 +22,12 @@ public static class Converter
     public static IReadOnlyList<ConversionJob> Plan(Installation install, ConversionReport? report = null)
     {
         var unclaimed = new SortedSet<string>(install.Files.Select(f => f.Path), StringComparer.Ordinal);
+        foreach (var path in unclaimed.ToList())
+            if (Ignored.Select(r => r(path)).FirstOrDefault(r => r is not null) is { } reason)
+            {
+                unclaimed.Remove(path);
+                report?.Add("not converted: ignored", $"{path} ({reason})");
+            }
         var jobs = new List<ConversionJob>();
         foreach (var f in Factories)
             foreach (var job in f.Claim(install, unclaimed).ToList())
@@ -29,11 +35,7 @@ public static class Converter
                 foreach (var s in job.Sources) unclaimed.Remove(s);
                 jobs.Add(job);
             }
-        foreach (var path in unclaimed)
-        {
-            var reason = Ignored.Select(r => r(path)).FirstOrDefault(r => r is not null);
-            report?.Add(reason is null ? "not converted: no converter" : "not converted: ignored", reason is null ? path : $"{path} ({reason})");
-        }
+        foreach (var path in unclaimed) report?.Add("not converted: no converter", path);
         var dup = jobs.GroupBy(j => j.Name).FirstOrDefault(g => g.Count() > 1);
         if (dup is not null) throw new InvalidOperationException($"two jobs named {dup.Key}");
         return jobs;
