@@ -10,7 +10,9 @@ and `example/` (a mod that adds a tribe).
 
 ## What you need
 
-- the .NET 8 SDK or newer (`dotnet --version`);
+- the .NET 8 SDK or newer (`dotnet --version`). Nothing else is downloaded: the game's assemblies, Godot's and the
+  source generator come from the game folder. With an SDK newer than 8, the first build fetches .NET 8's reference
+  packs from nuget.org once;
 - this game folder, started once, so the converted files exist;
 - an editor with C# support (VS Code with C# Dev Kit, Visual Studio, Rider).
 
