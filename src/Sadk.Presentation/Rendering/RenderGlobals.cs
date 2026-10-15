@@ -58,6 +58,12 @@ public static class RenderGlobals
         // frame by the environment (EnvironmentRig.SetLight)
         new("sadk_fog_start", GlobalType.Float, 0f),
         new("sadk_fog_end", GlobalType.Float, 0f),
+        // the fog in effect (start, end; scaled with the zoom per RenderSettings.Fog; no fog while the end is not beyond
+        // the start), whether the mirror view is fogged, and the main camera's forward direction, which the sky's fog
+        // needs (EnvironmentRig.Frame)
+        new("sadk_fog_range", GlobalType.Vec2, Vector2.Zero),
+        new("sadk_mirror_fog", GlobalType.Bool, true),
+        new("sadk_view_forward", GlobalType.Vec3, new Vector3(0, 0, -1)),
         // animation: graphics.xml <Animations globalSpeed>, set by whoever animates
         new("sadk_anim_speed", GlobalType.Float, 1f),
     };

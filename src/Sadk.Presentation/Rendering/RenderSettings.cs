@@ -211,6 +211,14 @@ public sealed class RenderSettings : SettingsSection
     public bool ReflectionShadows { get; set; }
 
     /// <summary>
+    /// Whether the mirror view is fogged: the original fogs the reflected scene over the mirrored path's length (which
+    /// includes twice the camera's height), and the water in front of it again (sadk-resurrected docs/sim/rendering.md
+    /// §3.13); off, the reflection is fogged only as the water that shows it.
+    /// </summary>
+    [Setting("Reflections", "fog")]
+    public bool ReflectionFog { get; set; } = true;
+
+    /// <summary>
     /// The depth below which the mirror lookups' 1 / depth offsets (the water's wave noise, the bump of mirroring terrain)
     /// stop growing, in world units (global <c>sadk_mirror_min_depth</c>). The remake's own setting: 0 is the original,
     /// which adds the offsets before the projective divide and so smears the picture's edge right in front of the camera.

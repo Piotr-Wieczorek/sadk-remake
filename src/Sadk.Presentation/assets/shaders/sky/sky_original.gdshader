@@ -3,10 +3,14 @@
 // the main camera's eye (sadk_sky_apex), found per pixel by intersecting the view ray with it; outside the square the
 // background colour, which cuts the water's reflection off at a hard edge. It reads POSITION (the eye of the camera
 // being drawn, the mirror camera's for the mirror), so Godot re-renders its radiance as the camera moves; the
-// environment gives it the real-time mode.
+// environment gives it the real-time mode. The dome is fogged as the original's (RenderSkydome S 00683e50 with the
+// scene's fog flag, which its constructor sets, S 0067ff07): linear on the view depth of the point the ray meets.
 shader_type sky;
 #include "layer.gdshaderinc"
+#include "../sadk/fog.gdshaderinc"
 const float OUTER = 5010.0;
+// The mirror view's copy (EnvironmentRig): its camera looks along the main camera's forward mirrored about the water.
+uniform bool mirror_view;
 
 vec3 dome_sky(vec3 pos, vec3 d, float time) {
 	vec3 o = pos - sadk_sky_apex;                            // dome space: y = -(x^2 + z^2) / outer
@@ -31,6 +35,9 @@ vec3 dome_sky(vec3 pos, vec3 d, float time) {
 			vec4 tx = sky_clouds(g, time);
 			col = mix(background, tx.rgb, tx.a);
 		}
+		vec3 forward = mirror_view ? sadk_view_forward * vec3(1.0, -1.0, 1.0) : sadk_view_forward;
+		float fog = mirror_view && !sadk_mirror_fog ? 0.0 : sadk_fog_amount(t * dot(d, forward));
+		col = mix(col, sadk_fog_color(), fog);
 	}
 	return col;
 }

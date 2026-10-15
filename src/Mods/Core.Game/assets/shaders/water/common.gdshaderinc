@@ -10,6 +10,7 @@
 #include "../sadk/gamma.gdshaderinc"
 #include "../sadk/axes.gdshaderinc"
 #include "../sadk/shadow.gdshaderinc"
+#include "../sadk/fog.gdshaderinc"
 
 uniform sampler2D normal0 : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal1 : filter_linear_mipmap_anisotropic, repeat_enable;

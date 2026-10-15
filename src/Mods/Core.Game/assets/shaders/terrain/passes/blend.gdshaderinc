@@ -22,4 +22,5 @@ void fragment() {
 	ALBEDO = terrain_surface(view, d.rgb + (mask.r * 2.0 - 1.0), d.a, p, cam, uv, nm, COLOR, emission);
 	EMISSION = emission;
 	ALPHA = mask.a;
+	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
 }
