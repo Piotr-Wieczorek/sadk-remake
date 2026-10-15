@@ -13,6 +13,12 @@ public static class GameAssets
     public static AssetLoaders Loaders { get; } = CreateLoaders();
     public static AssetCache Cache { get; } = new(Vfs, Loaders);
 
+    /// <summary>
+    /// The file system in Godot's <c>ResourceLoader</c> under <c>vfs://</c> (a mod's <c>.tres</c> may name
+    /// <c>vfs://game/map/textures/x.dds</c>; shaders loaded from <c>vfs://</c> resolve their includes through it).
+    /// </summary>
+    public static VfsResourceLoader ResourceLoader { get; } = VfsResourceLoader.Register(Cache);
+
     static AssetLoaders CreateLoaders()
     {
         var l = new AssetLoaders();

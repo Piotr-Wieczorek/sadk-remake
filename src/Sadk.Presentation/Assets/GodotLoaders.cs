@@ -36,10 +36,12 @@ public static class GodotLoaders
         foreach (var ext in new[] { ".ttf", ".otf" })
             loaders.Register(new AssetLoader<FontFile>(AssetKinds.Font, ext, s => new FontFile { Data = s.ReadAllBytes() }));
 
-        // Shaders: their includes expanded through the virtual file system (a mod may replace an include), compiled on the
-        // main thread (renderer.md §7.2)
+        // Shaders: made by the vfs:// loader on the main thread, so Godot's preprocessor resolves their includes through the
+        // virtual file system (a mod's file replaces an include for every shader) and a shader recompiles when an include
+        // changes; asked for either way, it is the same resource (renderer.md §7.2)
         loaders.Register(new AssetLoader<string>(AssetKinds.Shader, ".gdshader",
-            s => ShaderIncludes.Expand(s.Vfs, s.Entry), code => new Shader { Code = code }));
+            s => VfsResourceLoader.PathOf(s.Entry.Path),
+            path => ResourceLoader.Load<Shader>(path) ?? throw new InvalidDataException($"{path}: not loaded (is the vfs:// loader registered?)")));
     }
 
     /// <summary>
