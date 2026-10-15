@@ -67,13 +67,15 @@ public sealed partial class MapView : Node3D
         hud.AddChild(panel);
         var box = new VBoxContainer();
         panel.AddChild(box);
-        var back = new Button { Text = "← Back" };
+        // texts are keys of core.game's tables (assets/game/language/<lang>/core.game.txt); controls translate them
+        var back = new Button { Text = "!core.game.mapview.back", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
         back.Pressed += () => intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
         box.AddChild(back);
         box.AddChild(Switches());
         box.AddChild(report);
 
-        if (mapPath is null) { report.Text = "No map package in the file system."; return; }
+        if (mapPath is null) { report.Text = "!core.game.mapview.nomap"; return; }
+        report.AutoTranslateMode = AutoTranslateModeEnum.Disabled;      // the report is data, not text keys
         try { map = MapData.Load(rc, mapPath); }
         catch (Exception e) when (e is IOException or InvalidDataException or KeyNotFoundException)
         {
@@ -104,7 +106,7 @@ public sealed partial class MapView : Node3D
             grid.AddChild(new Label { Text = label });
             var o = new OptionButton();
             var values = Enum.GetValues<T>();
-            foreach (var v in values) o.AddItem(v.ToString());
+            foreach (var v in values) o.AddItem($"!core.game.{typeof(T).Name}.{v}");
             o.Selected = Array.IndexOf(values, current);
             o.ItemSelected += i => { set(values[i]); settings.NotifyChanged(); };
             grid.AddChild(o);
@@ -116,12 +118,12 @@ public sealed partial class MapView : Node3D
             c.Toggled += v => { set(v); settings.NotifyChanged(); };
             grid.AddChild(c);
         }
-        Choice("Water reflection", settings.WaterReflection, v => settings.WaterReflection = v);
-        Choice("Fog", settings.Fog, v => settings.Fog = v);
-        Choice("Sky", settings.Sky, v => settings.Sky = v);
-        Toggle("Shadows", settings.Shadows, v => settings.Shadows = v);
-        Toggle("Per-pixel light", settings.PixelLight, v => settings.PixelLight = v);
-        Toggle("Blended foliage", settings.BlendedFoliage, v => settings.BlendedFoliage = v);
+        Choice("!core.game.mapview.reflection", settings.WaterReflection, v => settings.WaterReflection = v);
+        Choice("!core.game.mapview.fog", settings.Fog, v => settings.Fog = v);
+        Choice("!core.game.mapview.sky", settings.Sky, v => settings.Sky = v);
+        Toggle("!core.game.mapview.shadows", settings.Shadows, v => settings.Shadows = v);
+        Toggle("!core.game.mapview.pixellight", settings.PixelLight, v => settings.PixelLight = v);
+        Toggle("!core.game.mapview.foliage", settings.BlendedFoliage, v => settings.BlendedFoliage = v);
         return grid;
     }
 

@@ -156,7 +156,7 @@ public partial class AssetBrowserView : HSplitContainer
     Control MapEntry(VfsEntry e, object asset)
     {
         var box = new VBoxContainer();
-        var show = new Button { Text = "View map", SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+        var show = new Button { Text = "!tools.assetbrowser.viewmap", SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
         show.Pressed += () => intents.Emit("core.game.mapview", ("map", e.Path),
             ("back", $"tools.assetbrowser.browse?kind=map&path={Uri.EscapeDataString(e.Path)}"));
         box.AddChild(show);

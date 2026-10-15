@@ -2,3 +2,4 @@
 !tools.assetbrowser.browse	ASSET BROWSER
 !tools.assetbrowser.check	CHECK ALL ASSETS
 !tools.assetbrowser.back	← Main menu
+!tools.assetbrowser.viewmap	View map
