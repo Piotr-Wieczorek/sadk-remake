@@ -13,7 +13,18 @@ namespace Core.Game.Rendering.Terrain;
 /// <param name="Mirror">the material reads the planar mirror picture: the terrain asks for the mirror over the blocks
 /// that hold such a pattern</param>
 /// <param name="EnvironmentCube">the material gets the environment cube map (<c>graphics.xml &lt;Enviroment&gt;&lt;Cubemap&gt;</c>)</param>
-public sealed record TerrainType(int Id, string Name, string Solid, string Blend, bool Mirror, bool EnvironmentCube);
+/// <param name="Reflections">the type's shaders in other reflection modes (<c>&lt;Reflection&gt;</c> children; roles
+/// <c>solid</c> and <c>blend</c>); <see cref="ReflectionVariants.None"/> when it has none</param>
+public sealed record TerrainType(int Id, string Name, string Solid, string Blend, bool Mirror, bool EnvironmentCube,
+    ReflectionVariants? Reflections = null)
+{
+    /// <summary>
+    /// The shader of a pass (<c>solid</c> or <c>blend</c>) in a reflection mode; <c>fellBack</c> as
+    /// <see cref="ReflectionVariants.ShaderFor"/>.
+    /// </summary>
+    public string? ShaderFor(string pass, ReflectionMode mode, out bool fellBack) =>
+        (Reflections ?? ReflectionVariants.None).ShaderFor(pass, mode, pass == "blend" ? Blend : Solid, out fellBack);
+}
 
 /// <summary>
 /// The terrain pattern types (<c>shaders/terrain/types.xml</c>, a presentation document that mods patch): which shaders
@@ -60,7 +71,8 @@ public sealed class TerrainTypes
                 t.Problems.Add($"{Path}: <Type id=\"{id}\"> needs a numeric id and both solid and blend");
                 continue;
             }
-            t.byId[n] = new TerrainType(n, (string?)e.Attribute("name") ?? $"type {n}", solid, blend, Flag(e, "mirror"), Flag(e, "environmentCube"));
+            t.byId[n] = new TerrainType(n, (string?)e.Attribute("name") ?? $"type {n}", solid, blend, Flag(e, "mirror"), Flag(e, "environmentCube"),
+                ReflectionVariants.Read(e, $"{Path}: <Type id=\"{id}\">", t.Problems));
         }
         return t;
     }

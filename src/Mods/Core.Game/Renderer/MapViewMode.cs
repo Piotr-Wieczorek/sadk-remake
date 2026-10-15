@@ -118,7 +118,7 @@ public sealed partial class MapView : Node3D
             c.Toggled += v => { set(v); settings.NotifyChanged(); };
             grid.AddChild(c);
         }
-        Choice("!core.game.mapview.reflection", settings.WaterReflection, v => settings.WaterReflection = v);
+        Choice("!core.game.mapview.reflection", settings.Reflections, v => settings.Reflections = v);
         Choice("!core.game.mapview.fog", settings.Fog, v => settings.Fog = v);
         Choice("!core.game.mapview.sky", settings.Sky, v => settings.Sky = v);
         Toggle("!core.game.mapview.shadows", settings.Shadows, v => settings.Shadows = v);

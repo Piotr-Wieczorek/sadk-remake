@@ -73,6 +73,9 @@ public sealed class ObjectVisuals
     readonly ShaderMap shaders;
     readonly MapObjectVisuals objectVisuals;
     readonly bool blendedFoliage;
+    ReflectionMode reflections;
+    // the materials of entries that reflect or have variants, so a change of the reflection mode swaps their shaders
+    readonly List<(ShaderMaterial Material, FxEntry Fx, ObjectPass Pass)> reflective = new();
     readonly Dictionary<string, ObjectVisual?> byElement = new(StringComparer.Ordinal);
     readonly HashSet<string> reported = new(StringComparer.Ordinal);
 
@@ -88,13 +91,45 @@ public sealed class ObjectVisuals
     /// <param name="shaders">the shader map</param>
     /// <param name="objectVisuals">core.game's <c>visuals/map-objects.xml</c> (render kinds by element type)</param>
     /// <param name="blendedFoliage">draw what the original blends blended (renderer.md §12) instead of as cutouts</param>
-    public ObjectVisuals(RenderContext rc, GameSettings settings, ShaderMap shaders, MapObjectVisuals objectVisuals, bool blendedFoliage)
+    /// <param name="reflections">the reflection mode, which picks a reflecting entry's shaders</param>
+    public ObjectVisuals(RenderContext rc, GameSettings settings, ShaderMap shaders, MapObjectVisuals objectVisuals, bool blendedFoliage,
+        ReflectionMode reflections = ReflectionMode.Planar)
     {
         this.rc = rc;
         this.settings = settings;
         this.shaders = shaders;
         this.objectVisuals = objectVisuals;
         this.blendedFoliage = blendedFoliage;
+        this.reflections = reflections;
+        foreach (var p in shaders.Problems) Report(p);
+    }
+
+    /// <summary>
+    /// Swaps the shaders of the reflecting entries' materials for a reflection mode; nothing is rebuilt.
+    /// </summary>
+    public void ApplyReflections(ReflectionMode mode)
+    {
+        if (mode == reflections) return;
+        reflections = mode;
+        foreach (var (mat, fx, pass) in reflective)
+            if (ShaderPath(fx, pass) is { } path && LoadShader(path) is { } shader && mat.Shader != shader) mat.Shader = shader;
+    }
+
+    /// <summary>
+    /// An entry's shader for a render state in the current reflection mode; a reflecting entry without a variant for the
+    /// mode is reported and drawn with its own shader, without reflection.
+    /// </summary>
+    string? ShaderPath(FxEntry fx, ObjectPass pass)
+    {
+        var path = fx.ShaderFor(pass, reflections, out bool fellBack);
+        if (fellBack && fx.Mirror) Report($"shader map entry {fx.Id}: no {reflections} variant: drawn without reflection");
+        return path;
+    }
+
+    Shader? LoadShader(string path)
+    {
+        try { return rc.Assets.Load<Shader>(path, AssetKinds.Shader); }
+        catch (AssetLoadException x) { Report($"{path}: {x.Message}"); return null; }
     }
 
     /// <summary>
@@ -181,12 +216,13 @@ public sealed class ObjectVisuals
                 if (path is null) { Report($"{name}: {m.Name}: material {p.Material.Name} has no diffuse texture: not drawn"); continue; }
                 if (rc.Texture(path) is not { } tex) { Report($"{name}: {m.Name}: texture {path} missing: not drawn"); continue; }
                 var pass = passFor(HasAlpha(tex));
-                var shaderPath = fx.ShaderFor(pass);
+                var shaderPath = ShaderPath(fx, pass);
                 if (shaderPath is null) { Report($"{name}: shader map entry {fx.Id} has no shader"); continue; }
                 Shader shader;
                 try { shader = rc.Assets.Load<Shader>(shaderPath, AssetKinds.Shader); }
                 catch (AssetLoadException x) { Report($"{name}: {shaderPath}: {x.Message}"); continue; }
                 var mat = new ShaderMaterial { Shader = shader };
+                if (fx.Mirror || fx.Reflections is { } rv && rv.Modes.Any()) reflective.Add((mat, fx, pass));
                 mat.SetShaderParameter("albedo_tex", tex);
                 mat.SetShaderParameter("normal_scale", normalScale);
                 mat.SetShaderParameter("receive_shadow", e.ShadowReceive);
@@ -229,5 +265,6 @@ public sealed class ObjectVisuals
     {
         foreach (var v in Resolved) v.Free();
         byElement.Clear();
+        reflective.Clear();
     }
 }

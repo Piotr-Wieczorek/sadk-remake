@@ -6,27 +6,37 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// core.game's water layer (docs/remake/renderer.md §11): one mesh per region with a quad per block at or below the
-/// water level (<see cref="WaterMesher"/>), the water over the border skirt, which mirrors nothing
-/// (<c>shaders/water/water_border.gdshader</c>), and the skirt itself (<see cref="BorderSkirt"/>). One material for the
-/// map's water, whose shader follows <see cref="RenderSettings.WaterReflection"/>: <c>water</c> (planar mirror),
-/// <c>water_plain</c> (none) or <c>water_ssr</c> (screen-space). Drawn on <see cref="RenderLayers.Water"/>, after the
-/// blended objects (render priority 10; the original draws the objects, then the water,
-/// CMapRenderer::RenderObjectsAndWater).
+/// water level (<see cref="WaterMesher"/>), the water over the border skirt, which mirrors nothing, and the skirt itself
+/// (<see cref="BorderSkirt"/>). Its shaders come from the table <c>shaders/water/water.xml</c>: the water's own (planar)
+/// shader, its variant per reflection mode (<see cref="ReflectionVariants"/>), the border water's and the skirt's. Drawn
+/// on <see cref="RenderLayers.Water"/> and <see cref="RenderLayers.Border"/>, after the blended objects (render priority
+/// 10; the original draws the objects, then the water, CMapRenderer::RenderObjectsAndWater).
 /// <para>
-/// In the planar mode the layer asks for the mirror picture (<see cref="MapRenderer.Mirror"/>) over the blocks whose
-/// lowest height sample is at or below the water level, their bounds reaching up to the water.
+/// When the table says the water reads the mirror, the layer asks for the planar picture
+/// (<see cref="MapRenderer.Mirror"/>) over the blocks whose lowest height sample is at or below the water level, their
+/// bounds reaching up to the water; the picture is drawn only in the planar mode.
 /// </para>
 /// <para>
 /// The water's values come from the map's preset (graphics.xml <c>&lt;Water&gt;&lt;WaterProperty&gt;</c>) and
 /// <c>&lt;Water&gt;</c> itself. Without a complete preset no water is drawn and the report says so; the skirt is drawn in
-/// any case.
+/// any case. With the fog other than <see cref="FogMode.Fixed"/> the skirt and the border water keep the original's fog
+/// distances at any zoom (<c>shaders/water/edge.gdshaderinc</c>), since a camera that zooms out farther than the
+/// original's would otherwise see the black skirt as a frame around the map.
 /// </para>
 /// </summary>
 public sealed class WaterLayer : IMapLayer
 {
+    /// <summary>
+    /// The logical path of the water's table.
+    /// </summary>
+    public const string TablePath = "shaders/water/water.xml";
+
     MapRenderer? renderer;
     Node3D? root;
-    ShaderMaterial? material, borderMaterial;
+    ShaderMaterial? material, borderMaterial, skirtMaterial;
+    string? ownShader, currentShader;
+    ReflectionVariants variants = ReflectionVariants.None;
+    bool readsMirror;
     List<Aabb> mirrorBoxes = new();
     readonly List<string> report = new();
 
@@ -52,18 +62,34 @@ public sealed class WaterLayer : IMapLayer
         renderer = r;
         report.Clear();
         BlockCount = RegionCount = 0;
+        var rc = r.Context;
+        var table = rc.Document(TablePath)?.Root;
+        if (table is null)
+        {
+            report.Add($"water: {TablePath} not found: no water and no border skirt drawn");
+            return;
+        }
+        var problems = new List<string>();
+        variants = ReflectionVariants.Read(table, TablePath, problems);
+        report.AddRange(problems);
+        ownShader = (string?)table.Attribute("shader");
+        readsMirror = string.Equals((string?)table.Attribute("mirror"), "true", StringComparison.OrdinalIgnoreCase);
         root = new Node3D { Name = "Water" };
-        root.AddChild(BorderSkirt.Build(map));
         r.AddChild(root);
+        if (Shader(rc, (string?)table.Attribute("skirt"), "skirt") is { } skirtShader)
+        {
+            skirtMaterial = new ShaderMaterial { Shader = skirtShader };
+            root.AddChild(BorderSkirt.Build(map, skirtMaterial));
+        }
         if (map.Water is not { IsComplete: true } preset)
         {
             report.Add(map.Water is null ? "water: no preset, no water drawn" : $"water: preset {map.Water.Name} is incomplete, no water drawn");
+            ApplySettings();
             return;
         }
         var g = map.Geometry;
-        var rc = r.Context;
         material = new ShaderMaterial { RenderPriority = 10 };
-        borderMaterial = new ShaderMaterial { RenderPriority = 10, Shader = Shader(rc, "shaders/water/water_border.gdshader") };
+        borderMaterial = new ShaderMaterial { RenderPriority = 10, Shader = Shader(rc, (string?)table.Attribute("border"), "border") };
         SetParameters(rc, map, preset);
         float y = g.WaterY;
         foreach (var (region, rects) in WaterMesher.Blocks(g, r.Settings.RegionBlocks))
@@ -81,6 +107,7 @@ public sealed class WaterLayer : IMapLayer
             end.Y = MathF.Max(end.Y, y);
             return new Aabb(b.Bounds.Position, end - b.Bounds.Position);
         }).ToList();
+        if (readsMirror && mirrorBoxes.Count > 0) r.Mirror.Set(this, mirrorBoxes);
         ApplySettings();
     }
 
@@ -119,40 +146,59 @@ public sealed class WaterLayer : IMapLayer
         renderer?.Mirror.Remove(this);
         root?.QueueFree();
         root = null;
-        material = borderMaterial = null;
+        material = borderMaterial = skirtMaterial = null;
         mirrorBoxes = new List<Aabb>();
         renderer = null;
     }
 
     /// <summary>
-    /// The reflection mode and strength; the mirror is asked for only in the planar mode.
+    /// The water's shader for the reflection mode (swapped at once), the reflection strength, and the edge fade.
     /// </summary>
     public void ApplySettings()
     {
-        if (renderer is null || material is null || borderMaterial is null) return;
+        if (renderer is null) return;
         var s = renderer.Settings;
-        var path = s.WaterReflection switch
+        // beyond the map's edge: the original's fog at any zoom; with the map's fixed fog that is Godot's fog already
+        bool fade = s.Fog != FogMode.Fixed;
+        skirtMaterial?.SetShaderParameter("edge_fade", fade);
+        borderMaterial?.SetShaderParameter("edge_fade", fade);
+        if (material is null || borderMaterial is null) return;
+        var path = variants.ShaderFor("shader", s.Reflections, ownShader, out bool fellBack);
+        if (fellBack && readsMirror) Note($"water: {TablePath} has no {s.Reflections} variant: drawn without reflection");
+        if (Shader(renderer.Context, path, "shader") is { } shader && material.Shader != shader)
         {
-            WaterReflection.Planar => "shaders/water/water.gdshader",
-            WaterReflection.ScreenSpace => "shaders/water/water_ssr.gdshader",
-            _ => "shaders/water/water_plain.gdshader",
-        };
-        var shader = Shader(renderer.Context, path);
-        if (material.Shader != shader) material.Shader = shader;
+            material.Shader = shader;
+            currentShader = path;
+        }
         material.SetShaderParameter("reflection_strength", s.ReflectionStrength);
         borderMaterial.SetShaderParameter("reflection_strength", s.ReflectionStrength);
-        if (s.WaterReflection == WaterReflection.Planar && mirrorBoxes.Count > 0) renderer.Mirror.Set(this, mirrorBoxes);
-        else renderer.Mirror.Remove(this);
     }
 
     public void Report(List<string> lines)
     {
         if (renderer is null) return;
-        if (BlockCount > 0) lines.Add($"water: {BlockCount} blocks in {RegionCount} regions; mirror wanted over {mirrorBoxes.Count} blocks");
+        if (BlockCount > 0)
+            lines.Add($"water: {BlockCount} blocks in {RegionCount} regions"
+                      + (readsMirror ? $"; mirror wanted over {mirrorBoxes.Count} blocks" : "")
+                      + $"; shader {currentShader}");
         lines.AddRange(report);
     }
 
-    static Shader Shader(RenderContext rc, string path) => rc.Assets.Load<Shader>(path, AssetKinds.Shader);
+    void Note(string line)
+    {
+        if (!report.Contains(line)) report.Add(line);
+    }
+
+    Shader? Shader(RenderContext rc, string? path, string role)
+    {
+        if (path is null) { Note($"water: {TablePath} names no {role} shader"); return null; }
+        try { return rc.Assets.Load<Shader>(path, AssetKinds.Shader); }
+        catch (AssetLoadException e)
+        {
+            Note($"water: {path}: {e.Message}");
+            return null;
+        }
+    }
 
     static MeshInstance3D Mesh(string name, IReadOnlyList<WaterRect> rects, float y, Material material)
     {

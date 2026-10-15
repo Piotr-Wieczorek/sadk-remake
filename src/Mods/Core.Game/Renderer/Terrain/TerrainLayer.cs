@@ -23,6 +23,9 @@ public sealed class TerrainLayer : IMapLayer
     Node3D? root;
     TerrainTypes types = new();
     readonly Dictionary<int, (ShaderMaterial Solid, ShaderMaterial? Blend)> materials = new();
+    // every material with its type and pass, so a change of the reflection mode swaps their shaders at once
+    readonly List<(ShaderMaterial Material, TerrainType Type, string Pass)> shaded = new();
+    ReflectionMode reflections;
     readonly List<string> log = new();
 
     public string Name => "terrain";
@@ -51,6 +54,7 @@ public sealed class TerrainLayer : IMapLayer
     {
         this.renderer = renderer;
         this.map = map;
+        reflections = renderer.Settings.Reflections;
         var rc = renderer.Context;
         types = TerrainTypes.Read(rc.Document(TerrainTypes.Path));
         foreach (var p in types.Problems) Note(p);
@@ -94,9 +98,33 @@ public sealed class TerrainLayer : IMapLayer
         root = null;
         MirrorBlocks = 0;
         materials.Clear();
+        shaded.Clear();
         Records = new Dictionary<int, TerrainRecord>();
         log.Clear();
         map = null;
+    }
+
+    /// <summary>
+    /// A new reflection mode swaps the shaders of the patterns whose types have variants for it (types.xml); nothing is
+    /// rebuilt.
+    /// </summary>
+    public void ApplySettings()
+    {
+        if (renderer is null || root is null || renderer.Settings.Reflections == reflections) return;
+        reflections = renderer.Settings.Reflections;
+        foreach (var (mat, type, pass) in shaded)
+            if (ShaderOf(type, pass) is { } shader && mat.Shader != shader) mat.Shader = shader;
+    }
+
+    /// <summary>
+    /// The shader of a type's pass in the current reflection mode; a reflecting type without a variant for the mode is
+    /// reported and drawn with its own shader, without reflection.
+    /// </summary>
+    Shader? ShaderOf(TerrainType type, string pass)
+    {
+        var path = type.ShaderFor(pass, reflections, out bool fellBack);
+        if (fellBack && type.Mirror) Note($"type {type.Name}: no {reflections} variant in {TerrainTypes.Path}: drawn without reflection");
+        return path is null ? null : Shader(path);
     }
 
     public void Report(List<string> lines)
@@ -191,9 +219,10 @@ public sealed class TerrainLayer : IMapLayer
             cube = rc.Cubemap(map!.Settings.EnvironmentCube);
             if (cube is null) Note($"type {type.Name}: no environment cube map (graphics.xml <Enviroment><Cubemap>): drawn without it");
         }
-        ShaderMaterial Make(string file)
+        ShaderMaterial Make(string pass)
         {
-            var mat = new ShaderMaterial { Shader = Shader(file) };
+            var mat = new ShaderMaterial { Shader = ShaderOf(type, pass) };
+            shaded.Add((mat, type, pass));
             mat.SetShaderParameter("diffuse_tex", OrNil(diffuse));
             mat.SetShaderParameter("normal_tex", OrNil(normal));
             mat.SetShaderParameter("has_normal", normal is not null);
@@ -207,14 +236,17 @@ public sealed class TerrainLayer : IMapLayer
             }
             return mat;
         }
-        var solid = Make(type.Solid);
+        var solid = Make("solid");
+        // a solid pass whose shader reads the screen (a screen-space reflection) is drawn in Godot's transparent pass;
+        // the lowest priority keeps it before every blend layer there, as the original draws the solid patches first
+        solid.RenderPriority = (int)Material.RenderPriorityMin;
         var transitions = map!.Settings.Transitions;
         var mask = def.Transition >= 0 && def.Transition < transitions.Count ? rc.Texture(transitions[def.Transition]) : null;
         ShaderMaterial? blend = null;
         if (mask is null) Note($"pattern {def.Name}: no transition mask (index {def.Transition}): its blend patches are not drawn");
         else
         {
-            blend = Make(type.Blend);
+            blend = Make("blend");
             blend.SetShaderParameter("mask_tex", mask);
             // the blend layers in record order (rendering.md §3.3 draw order); the offset centres Godot's priority range
             blend.RenderPriority = Math.Clamp(r.Order - 64, -128, 127);

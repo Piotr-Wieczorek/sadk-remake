@@ -5,7 +5,10 @@
      (ShaderMap.cs). passBlend: the .fx file's own passes blend whatever the element's blend mode
      (STATES_ZENABLE_ZWRITE_ABLEND_ATEST127). kind: the render kind when the element's type names none. An entry with a
      type applies to elements of that type only. Each entry's id is what a mod's file of this path replaces, or a
-     patch addresses. -->
+     patch addresses. mirror="true": the entry's shaders read the planar mirror picture, and the layer asks for it over
+     those objects; the state attributes are then the shaders of the planar reflection mode, and a child
+     <Reflection mode="ScreenSpace|Off" cutout="..." .../> names its shaders in another mode (RenderSettings.Reflections);
+     a mode without one draws the own shaders, without reflection. -->
 <ShaderMap>
   <Fx id="doodads_shader.fx" kind="mapobject.plain"
       opaque="shaders/objects/doodad.gdshader" cutout="shaders/objects/doodad_cutout.gdshader"

@@ -98,7 +98,8 @@ public sealed class ObjectLayer : IMapLayer
         blendedFoliage = renderer.Settings.BlendedFoliage;
         regionBlocks = Math.Max(1, renderer.Settings.RegionBlocks);
         objectVisuals = MapObjectVisuals.Parse(rc.Document("visuals/map-objects.xml"));
-        visuals = new ObjectVisuals(rc, map.Settings, ShaderMap.Parse(rc.Document("shaders/fx-map.xml")), objectVisuals, blendedFoliage);
+        visuals = new ObjectVisuals(rc, map.Settings, ShaderMap.Parse(rc.Document("shaders/fx-map.xml")), objectVisuals, blendedFoliage,
+            renderer.Settings.Reflections);
         Root = new Node3D { Name = "Objects" };
         renderer.AddChild(Root);
 
@@ -158,6 +159,8 @@ public sealed class ObjectLayer : IMapLayer
     {
         // what changes the batches rebuilds them
         if (renderer is null || map is null) return;
+        // a new reflection mode swaps the reflecting materials' shaders
+        visuals?.ApplyReflections(renderer.Settings.Reflections);
         if (renderer.Settings.BlendedFoliage == blendedFoliage && Math.Max(1, renderer.Settings.RegionBlocks) == regionBlocks) return;
         var (r, m) = (renderer, map);
         Clear();
