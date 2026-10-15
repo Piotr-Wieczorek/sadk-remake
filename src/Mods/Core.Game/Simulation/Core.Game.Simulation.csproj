@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- core.game's simulation side (docs/remake/mods.md §11a): the registry kinds and definitions of the original's
+       property database, the `properties.*` bindings that fill them from the player's installation, and the data
+       stage that runs the property scripts; later the systems, logic.* and the match. No Godot, no original values:
+       the headless runner loads it too. -->
+  <PropertyGroup>
+    <ModId>core.game</ModId>
+    <ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>
+    <RootNamespace>Core.Game</RootNamespace>
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../../Mod.props" />
+</Project>

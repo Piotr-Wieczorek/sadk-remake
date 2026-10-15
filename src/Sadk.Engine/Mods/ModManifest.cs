@@ -24,9 +24,11 @@ public sealed partial class ModManifest
     public bool EnabledByDefault { get; init; }
     public IReadOnlyList<ModDependency> Dependencies { get; init; } = Array.Empty<ModDependency>();
 
-    /// Entry assemblies, relative to the mod's folder.
-    public string? SimulationAssembly { get; init; }
-    public string? ClientAssembly { get; init; }
+    /// The mod's assemblies, relative to its folder, in load order: simulation ones (no Godot; the headless runner loads
+    /// them too) and client ones (presentation; the game only). A mod may have several of each, core.game its
+    /// `Core.Game.Simulation` and `Core.Game.Renderer`; another mod uses them through a dependency (mods.md §7.1).
+    public IReadOnlyList<string> SimulationAssemblies { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<string> ClientAssemblies { get; init; } = Array.Empty<string>();
 
     /// `allowed`, `forbidden` or `manual` (mods.md §3).
     public string Transfer { get; init; } = "allowed";
@@ -79,8 +81,8 @@ public sealed partial class ModManifest
             Simulation = bool.TryParse((string?)root.Element("Simulation"), out var sim) && sim,
             EnabledByDefault = bool.TryParse((string?)root.Element("EnabledByDefault"), out var on) && on,
             Dependencies = deps,
-            SimulationAssembly = (string?)root.Element("Assemblies")?.Element("Simulation"),
-            ClientAssembly = (string?)root.Element("Assemblies")?.Element("Client"),
+            SimulationAssemblies = root.Element("Assemblies")?.Elements("Simulation").Select(e => e.Value.Trim()).ToList() ?? new List<string>(),
+            ClientAssemblies = root.Element("Assemblies")?.Elements("Client").Select(e => e.Value.Trim()).ToList() ?? new List<string>(),
             Transfer = (string?)root.Element("Transfer") ?? "allowed",
             SaveCompatibleFrom = SemVer.TryParse(save, out var sv) ? sv : null,
         };

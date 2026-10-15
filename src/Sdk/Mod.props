@@ -28,6 +28,10 @@
     <GameFolder Condition="'$(GameFolder)' == '' and '$(SadkSourceRepository)' != ''">$(SadkSourceRepository)/Sadk.Game</GameFolder>
     <GameFolder Condition="'$(GameFolder)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</GameFolder>
     <CopyModToGame Condition="'$(CopyModToGame)' == ''">true</CopyModToGame>
+    <!-- where mod.xml, intents.xml, assets/ and patches/ are: the project's folder, or ModRoot for a mod of several
+         projects under one mod.xml (a simulation and a client assembly, as core.game) -->
+    <ModRoot Condition="'$(ModRoot)' == ''">$(MSBuildProjectDirectory)</ModRoot>
+    <ModRoot>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(ModRoot)'))))</ModRoot>
     <!-- a "tools project" for Redot's generators: no res:// script paths, no game entry point (mods.md §7.1) -->
     <IsGodotToolsProject Condition="'$(ModUsesGodot)' != 'false'">true</IsGodotToolsProject>
   </PropertyGroup>
@@ -90,8 +94,8 @@
       <_GameEngine Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Engine.dll" />
     </ItemGroup>
     <Error Condition="'@(_GameEngine)' == ''" Text="no game in $(GameFolder) (no data_Sadk.Game_*/Sadk.Engine.dll): set GameFolder to the exported game's folder" />
-    <Error Condition="!Exists('$(MSBuildProjectDirectory)/mod.xml')" Text="the mod's project needs its mod.xml next to it" />
-    <XmlPeek XmlInputPath="$(MSBuildProjectDirectory)/mod.xml" Query="/Mod/Dependencies/*[self::Requires or self::Optional]/@id">
+    <Error Condition="!Exists('$(ModRoot)mod.xml')" Text="no mod.xml in $(ModRoot): the mod's project needs it next to it, or ModRoot naming its folder" />
+    <XmlPeek XmlInputPath="$(ModRoot)mod.xml" Query="/Mod/Dependencies/*[self::Requires or self::Optional]/@id">
       <Output TaskParameter="Result" ItemName="_ModDependency" />
     </XmlPeek>
     <ItemGroup>
@@ -106,14 +110,16 @@
   <Target Name="CopyModToGame" AfterTargets="Build" Condition="'$(CopyModToGame)' == 'true'">
     <Error Condition="'$(ModId)' == ''" Text="set ModId in the mod's project (its id from mod.xml)" />
     <ItemGroup>
-      <_ModTop Include="mod.xml" />
-      <_ModTop Include="intents.xml" Condition="Exists('intents.xml')" />
-      <_ModFiles Include="assets/**/*;patches/**/*" />
+      <_ModTop Include="$(ModRoot)mod.xml" />
+      <_ModTop Include="$(ModRoot)intents.xml" Condition="Exists('$(ModRoot)intents.xml')" />
+      <_ModAssets Include="$(ModRoot)assets/**/*" />
+      <_ModPatches Include="$(ModRoot)patches/**/*" />
       <_ModCode Include="$(TargetPath)" />
       <_ModCode Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
     </ItemGroup>
     <Copy SourceFiles="@(_ModTop)" DestinationFolder="$(GameFolder)/mods/$(ModId)" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(_ModFiles)" DestinationFiles="@(_ModFiles->'$(GameFolder)/mods/$(ModId)/%(Identity)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModAssets)" DestinationFiles="@(_ModAssets->'$(GameFolder)/mods/$(ModId)/assets/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModPatches)" DestinationFiles="@(_ModPatches->'$(GameFolder)/mods/$(ModId)/patches/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModCode)" DestinationFolder="$(GameFolder)/mods/$(ModId)/bin" SkipUnchangedFiles="true" />
   </Target>
 </Project>

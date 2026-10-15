@@ -22,12 +22,13 @@
     <ProjectReference Include="../TestMods/GodotSimMod/GodotSimMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/IntentMod/IntentMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/TribeMod/TribeMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/SplitMod.Client/SplitMod.Client.csproj" ReferenceOutputAssembly="false" />
     <!-- the runtime the converted scripts must compile on: MoonSharp in our fork (docs/remake/lua.md §2.1) -->
     <ProjectReference Include="../../src/Sadk.Lua/Sadk.Lua.csproj" />
-    <ProjectReference Include="../../src/Mods/Core.Game/Core.Game.csproj" />
+    <ProjectReference Include="../../src/Mods/Core.Game/Simulation/Core.Game.Simulation.csproj" />
   </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">
-    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../../src/Mods/Core.Game/Core.Game.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../../src/Mods/Core.Game/Simulation/Core.Game.Simulation.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="TestModAssembly" />
     </MSBuild>
     <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />

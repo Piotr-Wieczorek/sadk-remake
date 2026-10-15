@@ -7,6 +7,6 @@
   <ItemGroup>
     <!-- the engine comes from the game, core.game's assembly from core.game: a mod never ships either -->
     <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
-    <ProjectReference Include="../../../src/Mods/Core.Game/Core.Game.csproj" Private="false" />
+    <ProjectReference Include="../../../src/Mods/Core.Game/Simulation/Core.Game.Simulation.csproj" Private="false" />
   </ItemGroup>
 </Project>

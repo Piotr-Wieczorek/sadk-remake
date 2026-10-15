@@ -74,7 +74,7 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
     public void TheCompiledCoreGameLoadsAndUnloadsLikeAnyMod()
     {
         if (Conversion() is not { } conversion) return;
-        kit.CodeMod("core.game", "Core.Game");
+        kit.CodeMod("core.game", "Core.Game.Simulation");
         PropertyMod();
         for (int round = 0; round < 2; round++)
         {
@@ -88,7 +88,7 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
     public void ACSharpModAddsATribeWithCoreGamesOwnTypes()
     {
         if (Conversion() is not { } conversion) return;
-        kit.CodeMod("core.game", "Core.Game");
+        kit.CodeMod("core.game", "Core.Game.Simulation");
         kit.CodeMod("tribemod", "TribeMod", extra: "<Dependencies><Requires id=\"core.game\"/></Dependencies>");
         var set = LoadTribes(conversion);
         var result = set.Unload();

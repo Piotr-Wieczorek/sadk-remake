@@ -138,4 +138,49 @@ public sealed class DataStageTests : IDisposable
         Assert.True(e is not null, "no error; log:\n" + string.Join("\n", kit.Log));
         Assert.Contains(e!.Errors, x => x.Contains("[c]") && x.Contains("c/data/data.lua:3") && x.Contains("broken on purpose"));
     }
+
+    [Fact]
+    public void AManifestListsSeveralAssembliesPerSide()
+    {
+        var m = ModManifest.Parse("""
+            <Mod id="core.game" version="0.1.0"><Assemblies>
+              <Simulation>bin/Core.Game.Simulation.dll</Simulation>
+              <Client>bin/Core.Game.Renderer.dll</Client>
+              <Client>bin/Core.Game.Hud.dll</Client>
+            </Assemblies></Mod>
+            """, "test");
+        Assert.Equal(new[] { "bin/Core.Game.Simulation.dll" }, m.SimulationAssemblies);
+        Assert.Equal(new[] { "bin/Core.Game.Renderer.dll", "bin/Core.Game.Hud.dll" }, m.ClientAssemblies);
+    }
+
+    [Fact]
+    public void AModsClientAssemblyUsesTheCopyOfItsSimulationAssembly()
+    {
+        var dir = kit.Mod("split", extra: "<Simulation>true</Simulation><Assemblies><Simulation>bin/SplitMod.Simulation.dll</Simulation><Client>bin/SplitMod.Client.dll</Client></Assemblies>");
+        Directory.CreateDirectory(Path.Combine(dir, "bin"));
+        foreach (var name in new[] { "SplitMod.Simulation", "SplitMod.Client" })
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "testmods", name, "bin", name + ".dll"), Path.Combine(dir, "bin", name + ".dll"));
+        for (int round = 0; round < 2; round++)
+        {
+            var set = LoadSplit();
+            var result = set.Unload();
+            Assert.True(result.Clean, $"still loaded: {string.Join(", ", result.StillLoaded)}");
+        }
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    ModSet LoadSplit()
+    {
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "split" });
+        Assert.Empty(errors);
+        var loaders = new AssetLoaders();
+        CoreLoaders.Register(loaders);
+        var set = ModSet.Load(new ModHost { Vfs = new VirtualFileSystem(), AssetLoaders = loaders, Log = kit.Log.Add, LoadClientCode = true }, order);
+        var m = set.Mods.Single();
+        Assert.Equal(new[] { "SplitMod.Simulation", "SplitMod.Client" }, m.Code.Select(a => a.GetName().Name));
+        var client = m.ClientEntries.Single();
+        var shared = (Type)client.GetType().GetProperty("SharedType")!.GetValue(client)!;
+        Assert.Same(m.Code[0], shared.Assembly);   // the simulation half's copy in the mod's context, not a second one
+        return set;
+    }
 }

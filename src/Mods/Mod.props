@@ -13,6 +13,10 @@
     <IsGodotToolsProject Condition="'$(ModUsesGodot)' != 'false'">true</IsGodotToolsProject>
     <!-- the game's mods folder: next to the executable in a release, the project folder when run from the editor -->
     <GameModsFolder>$(MSBuildThisFileDirectory)../Sadk.Game/mods/</GameModsFolder>
+    <!-- where mod.xml, intents.xml, assets/ and patches/ are: the project's folder, or the folder above it for a mod of
+         several projects (core.game: Simulation/ and Renderer/ under one mod.xml) -->
+    <ModRoot Condition="'$(ModRoot)' == ''">$(MSBuildProjectDirectory)</ModRoot>
+    <ModRoot>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(ModRoot)'))))</ModRoot>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(MSBuildThisFileDirectory)../Sadk.Engine/Sadk.Engine.csproj" Private="false" />
@@ -27,14 +31,16 @@
   <!-- after the build: mod.xml, intents.xml, assets/ and patches/ and the mod's own assembly into mods/<id>/ -->
   <Target Name="CopyModToGame" AfterTargets="Build">
     <ItemGroup>
-      <_ModTop Include="mod.xml" />
-      <_ModTop Include="intents.xml" Condition="Exists('intents.xml')" />
-      <_ModFiles Include="assets/**/*;patches/**/*" />
+      <_ModTop Include="$(ModRoot)mod.xml" />
+      <_ModTop Include="$(ModRoot)intents.xml" Condition="Exists('$(ModRoot)intents.xml')" />
+      <_ModAssets Include="$(ModRoot)assets/**/*" />
+      <_ModPatches Include="$(ModRoot)patches/**/*" />
       <_ModCode Include="$(TargetPath)" />
       <_ModCode Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
     </ItemGroup>
     <Copy SourceFiles="@(_ModTop)" DestinationFolder="$(GameModsFolder)$(ModId)" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(_ModFiles)" DestinationFiles="@(_ModFiles->'$(GameModsFolder)$(ModId)/%(Identity)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModAssets)" DestinationFiles="@(_ModAssets->'$(GameModsFolder)$(ModId)/assets/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModPatches)" DestinationFiles="@(_ModPatches->'$(GameModsFolder)$(ModId)/patches/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModCode)" DestinationFolder="$(GameModsFolder)$(ModId)/bin" SkipUnchangedFiles="true" />
     <!-- Redot must not import the mods folder as part of the game's project -->
     <WriteLinesToFile File="$(GameModsFolder).gdignore" Lines="" Overwrite="true" Condition="!Exists('$(GameModsFolder).gdignore')" />

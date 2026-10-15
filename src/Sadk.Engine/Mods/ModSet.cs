@@ -222,13 +222,14 @@ public sealed class ModSet : IModObjects
                 }
                 return;
             }
-            if (manifest.SimulationAssembly is null && manifest.ClientAssembly is null) return;
-            m.ClientCodeMissing = manifest.ClientAssembly is not null && !host.LoadClientCode;
+            if (manifest.SimulationAssemblies.Count == 0 && manifest.ClientAssemblies.Count == 0) return;
+            m.ClientCodeMissing = manifest.ClientAssemblies.Count > 0 && !host.LoadClientCode;
             // the resolver lives in the mod's load context: it must hold nothing of the mod (only ids), or the context
             // would keep the mod's own objects reachable and never be collected
             var dependencies = DependencyIds(m.Source.Manifest);
             m.Assemblies = new ModAssemblyContext(m.Id, m.Files, fromDependencies: name => DependencyAssembly(dependencies, name));
-            if (manifest.SimulationAssembly is { } simPath)
+            // simulation assemblies first: a client assembly of the mod may use their types (one context, one copy)
+            foreach (var simPath in manifest.SimulationAssemblies)
             {
                 var asm = m.Assemblies.LoadFromMod(simPath) ?? throw new FileNotFoundException($"{simPath} not found in the mod");
                 var godot = asm.GetReferencedAssemblies().FirstOrDefault(r => r.Name is "GodotSharp" or "RedotSharp");
@@ -242,12 +243,13 @@ public sealed class ModSet : IModObjects
                 m.Code.Add(asm);
                 m.Entries.AddRange(EntryPoints<IMod>(asm));
             }
-            if (manifest.ClientAssembly is { } clientPath && host.LoadClientCode)
-            {
-                var asm = m.Assemblies.LoadFromMod(clientPath) ?? throw new FileNotFoundException($"{clientPath} not found in the mod");
-                m.Code.Add(asm);
-                m.ClientEntries.AddRange(EntryPoints<IClientMod>(asm));
-            }
+            if (host.LoadClientCode)
+                foreach (var clientPath in manifest.ClientAssemblies)
+                {
+                    var asm = m.Assemblies.LoadFromMod(clientPath) ?? throw new FileNotFoundException($"{clientPath} not found in the mod");
+                    m.Code.Add(asm);
+                    m.ClientEntries.AddRange(EntryPoints<IClientMod>(asm));
+                }
         }
         catch (Exception e) when (e is FileNotFoundException or BadImageFormatException or FileLoadException or ReflectionTypeLoadException or MissingMethodException or TargetInvocationException)
         {

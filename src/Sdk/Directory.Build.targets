@@ -2,6 +2,6 @@
   <!-- In the source repository only: the example's dependencies (its mod.xml requires core.game) as the repository's
        projects; in an exported game the SDK takes them from the game's mods folder. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Example.Tribe'">
-    <ProjectReference Include="$(SadkSourceRepository)/Mods/Core.Game/Core.Game.csproj" Private="false" />
+    <ProjectReference Include="$(SadkSourceRepository)/Mods/Core.Game/Simulation/Core.Game.Simulation.csproj" Private="false" />
   </ItemGroup>
 </Project>

@@ -56,6 +56,7 @@ Properties you may set before the import:
 | `GameFolder` | the folder above `sdk` | the game this project builds against |
 | `ModUsesGodot` | `true` | `false` for simulation-only code: no Godot references (the game refuses a simulation assembly that uses Godot) |
 | `CopyModToGame` | `true` | `false` to build without copying |
+| `ModRoot` | the project's folder | the folder with `mod.xml`, `intents.xml`, `assets\` and `patches\`, for a mod of several projects (below) |
 | `GameArguments`, `GameEngineArguments` | | options for the game `dotnet run` starts (below) |
 
 ## Starting the game from your project
@@ -102,6 +103,12 @@ machine, without a window there unless it has a desktop.
   </Assemblies>
 </Mod>
 ```
+
+A mod may have several assemblies of each kind: list them in the order they load. core.game has
+`bin/Core.Game.Simulation.dll` and `bin/Core.Game.Renderer.dll`; a mod that requires core.game may use both (a map
+editor uses the renderer). For such a mod, keep one `mod.xml` in a folder and a project per assembly below it, each
+with the same `ModId` and `<ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>`; a client project references its
+simulation project with `Private="false"`, and in the game both share one copy of the simulation assembly.
 
 Ids use `a-z 0-9 . - _`. Name the mod's folder (or `.zip`) like its id; the mods screen warns otherwise.
 
