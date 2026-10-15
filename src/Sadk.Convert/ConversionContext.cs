@@ -90,11 +90,26 @@ public sealed class ConversionReport
 
     public void Add(string topic, string line) => lines.GetOrAdd(topic, _ => new()).Add(line);
 
-    public IEnumerable<(string Topic, IReadOnlyList<string> Lines)> Topics =>
-        lines.OrderBy(t => t.Key, StringComparer.Ordinal)
-             .Select(t => (t.Key, (IReadOnlyList<string>)t.Value.Order(StringComparer.Ordinal).ToList()));
+    readonly ConcurrentDictionary<string, ConcurrentDictionary<string, int>> tallies = new();
 
-    public int Count(string topic) => lines.TryGetValue(topic, out var b) ? b.Count : 0;
+    /// Counts instead of a line each: the topic shows one line `key: count` per key (the model converter's missing
+    /// textures of a whole folder).
+    public void Tally(string topic, string key, int n = 1) =>
+        tallies.GetOrAdd(topic, _ => new()).AddOrUpdate(key, n, (_, c) => c + n);
+
+    public IEnumerable<(string Topic, IReadOnlyList<string> Lines)> Topics =>
+        lines.Keys.Union(tallies.Keys).Order(StringComparer.Ordinal).Select(t => (t, Lines(t)));
+
+    IReadOnlyList<string> Lines(string topic)
+    {
+        var l = lines.TryGetValue(topic, out var b) ? b.ToList() : new List<string>();
+        if (tallies.TryGetValue(topic, out var c)) l.AddRange(c.Select(kv => $"{kv.Key}: {kv.Value}"));
+        return l.Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// Lines plus tallied counts.
+    public int Count(string topic) =>
+        (lines.TryGetValue(topic, out var b) ? b.Count : 0) + (tallies.TryGetValue(topic, out var c) ? c.Values.Sum() : 0);
 
     public string Format()
     {
