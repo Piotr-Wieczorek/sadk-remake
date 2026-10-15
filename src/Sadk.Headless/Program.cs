@@ -374,6 +374,33 @@ static class Program
             }
         foreach (var (_, line) in names.OrderBy(k => k.Key)) Console.WriteLine("  " + line);
         foreach (var w in world.BuildWarnings) Console.WriteLine($"  warning: {w}");
+        // the placed buildings and flags, and per player its territory and construction flags
+        foreach (var b in built.OfType<Sadk.Engine.Simulation.BuildingAdded>())
+        {
+            world.TryGet<Sadk.Engine.Simulation.IBuildingView>(b.Id, out var view);
+            Console.WriteLine($"  building {b.Id}: {b.Type?.Key}, player {b.Owner}, anchor {b.Cell}, entrance {b.Entrance}, flag {view?.EntranceFlag}, " +
+                              (view is { UnderConstruction: false } ? "completed" : $"site {view?.RemainingA}/{view?.RemainingB}"));
+        }
+        foreach (var f in built.OfType<Sadk.Engine.Simulation.EntityAdded>().Where(e => e.Kind == Sadk.Engine.Simulation.EntityKind.Flag))
+            Console.WriteLine($"  flag {f.Id}: player {f.Owner}, cell {f.Cell}");
+        if (world.Map is { } mv)
+            foreach (var p in names.Keys.Order())
+            {
+                int owned = 0, flagCells = 0, military = 0;
+                var sizes = new SortedDictionary<uint, int>();
+                for (int y = 0; y < mv.Height; y++)
+                    for (int x = 0; x < mv.Width; x++)
+                    {
+                        var c = new Sadk.Engine.Simulation.MapPos(x, y);
+                        if (mv.Territory[y * mv.Width + x] == p) owned++;
+                        uint f = mv.ConstructionFlagsAt(c, p);
+                        if ((f & 0x1f) != 0) sizes[f & 0x1f] = sizes.GetValueOrDefault(f & 0x1f) + 1;
+                        if ((f & 0x20) != 0) flagCells++;
+                        if ((f & 0x40) != 0) military++;
+                    }
+                Console.WriteLine($"  player {p}: territory {owned} cells; construction flags {string.Join(", ", sizes.Select(kv => $"{kv.Key}: {kv.Value}"))}; " +
+                                  $"flag {flagCells}, military {military}");
+            }
         Console.WriteLine($"net tick 0 checksum: {host.Log.Checksums[0].Value:x8}");
         Console.WriteLine($"state hash: {world.ComputeStateHash():x8}");
         int ticks = Int("ticks", 0);
