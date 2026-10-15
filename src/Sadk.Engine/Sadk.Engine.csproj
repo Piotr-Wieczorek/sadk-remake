@@ -9,6 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Sadk.Formats/Sadk.Formats.csproj" />
+    <!-- the Lua runtime: MoonSharp in a fork of our own (docs/remake/lua.md §2.1) -->
+    <ProjectReference Include="../Sadk.Lua/Sadk.Lua.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- the one Harmony of the game, shared with every mod; HarmonyX because Lib.Harmony 2 keeps unloaded mods

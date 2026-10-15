@@ -1,11 +1,235 @@
+using MoonSharp.Interpreter;
+
 namespace Sadk.Engine.Lua;
 
-/// [stub, filled by the Lua host work] One Lua state of a context and profile (lua.md §2.2, §2.3), on the MoonSharp
-/// fork (`Sadk.Lua`).
+/// The language level and standard libraries of a state (lua.md §2.3).
+public enum LuaProfile
+{
+    /// Lua 5.0 as converted (§3): base, `coroutine`, `math` with the 5.0 names (`math.mod`, the global `__pow`) and
+    /// 5.0's leftovers (`loadstring`, `gcinfo`, `unpack`, `getfenv` / `setfenv`); no `string`, no `table`, as in the
+    /// original, which opens only the base and math libraries (LR §2.1). The default for converted maps and the
+    /// property scripts.
+    Original,
+
+    /// MoonSharp's Lua 5.2 dialect: the base libraries plus `string`, `table`; `math` without `random` /
+    /// `randomseed` (scripts draw with `sadk.random`).
+    Remake1,
+}
+
+/// What a protected call into Lua gave (lua.md §2.7): its results as plain values, or the error, decorated with the
+/// chunk name and line (`C02.lua:123: attempt to compare nil with number`), which is also in the log.
+public readonly record struct LuaCallResult(bool Ok, string? Error, IReadOnlyList<object?> Values)
+{
+    /// The first result, or null (nil) when there is none.
+    public object? First => Values.Count > 0 ? Values[0] : null;
+
+    internal static LuaCallResult Success(object?[] values) => new(true, null, values);
+    internal static LuaCallResult Failure(string error) => new(false, error, Array.Empty<object?>());
+}
+
+/// One Lua state of a context and profile (lua.md §2.2, §2.3) on the MoonSharp fork (`Sadk.Lua`): the data stage,
+/// a match, a short-lived recording state or the UI. Every call into Lua is protected (§2.7): an error aborts the
+/// running chunk or function at the failing statement, keeps what it did before, is logged with chunk name and
+/// line, and is returned to the caller; the next call starts normally. Not thread-safe: one thread at a time.
 public sealed partial class LuaState : IDisposable
 {
-    /// Installs a binding class as the global table it names.
-    public void Install(LuaLibrary library) => throw new NotImplementedException("Lua host: Sadk.Lua work");
+    [ThreadStatic] static LuaState? current;
 
-    public void Dispose() { }
+    readonly Action<string> log;
+    readonly Dictionary<string, string> installedBy = new(StringComparer.Ordinal);
+    bool disposed;
+
+    LuaState(LuaContext context, LuaProfile profile, Action<string> log, int scriptSeed, NumberModel numbers)
+    {
+        Context = context;
+        Profile = profile;
+        this.log = log;
+        ScriptRandom = new ScriptRandom(scriptSeed);
+        Script = new Script(LuaStandardLibraries.ModulesFor(profile));
+        var options = Script.Options;
+        options.NumberModel = numbers;
+        options.UseLuaErrorLocations = true;     // `chunk:line: message`, Lua's own form
+        options.ScriptLoader = new RefusingScriptLoader();
+        options.DebugPrint = s => log(s);
+        options.DebugInput = null;
+        options.Stdin = options.Stdout = options.Stderr = null;
+        LuaStandardLibraries.Install(this);
+    }
+
+    /// Creates a state and installs every library `libraries` lists for the context, in registration order (= load
+    /// order; a later library of the same table and function name replaces the function). `scriptSeed` seeds the
+    /// `original` profile's `math.random` stream (§2.6: from the game seed in a match). `numbers` selects the
+    /// arithmetic: `Single24` as the original (§2.5), `Double` only for comparisons.
+    public static LuaState Create(LuaContext context, LuaProfile profile, LuaLibraries? libraries, Action<string> log,
+        int scriptSeed = 0, NumberModel numbers = NumberModel.Single24)
+    {
+        var state = new LuaState(context, profile, log, scriptSeed, numbers);
+        if (libraries is not null)
+            foreach (var library in libraries.For(context))
+            {
+                try
+                {
+                    library.Install(state);
+                }
+                catch (Exception e)
+                {
+                    log($"Lua library {library.Name} of {library.Owner} could not be installed ({context}): {e.Message}");
+                }
+            }
+        return state;
+    }
+
+    public LuaContext Context { get; }
+
+    public LuaProfile Profile { get; }
+
+    /// The MoonSharp script behind the state, for engine code that needs more than this class offers. Code that
+    /// uses it keeps the protection rules: run Lua only through `RunChunk` and `Call`.
+    public Script Script { get; }
+
+    /// The `original` profile's `math.random` stream (§2.6); kept apart from the simulation generator.
+    public ScriptRandom ScriptRandom { get; }
+
+    /// Errors raised in this state so far (for the debug overlay, §2.7).
+    public int ErrorCount { get; private set; }
+
+    /// The state whose Lua code called the binding that is running on this thread; null outside a binding call.
+    /// Bindings reach it through `LuaLibrary.State`.
+    public static LuaState? Current
+    {
+        get => current;
+        internal set => current = value;
+    }
+
+    /// Runs a chunk given as the bytes of a (converted) script file, one byte per character (Latin-1, lua.md §3.2).
+    public LuaCallResult RunChunk(ReadOnlySpan<byte> latin1, string chunkName) =>
+        RunChunk(System.Text.Encoding.Latin1.GetString(latin1), chunkName);
+
+    /// Compiles and runs a chunk; its return values are the results. A compile error runs nothing (§2.7: every
+    /// function the chunk would have defined stays undefined).
+    public LuaCallResult RunChunk(string text, string chunkName)
+    {
+        ThrowIfDisposed();
+        DynValue function;
+        try
+        {
+            function = LuaStandardLibraries.Load(Script, text, null, chunkName);
+        }
+        catch (InterpreterException e)
+        {
+            return Fail(chunkName, e.DecoratedMessage ?? e.Message);
+        }
+        return Protected(chunkName, () => Script.Call(function));
+    }
+
+    /// Calls the global function `name` with plain arguments (`double` / `int`, `string`, `bool`, null, tables and
+    /// opaque values from this state), as the original's `CallGlobal` does (LR §3.4): a missing function is an
+    /// error ("attempt to call a nil value"); test with `HasFunction` first where a callback is optional.
+    public LuaCallResult Call(string name, params object?[] args)
+    {
+        ThrowIfDisposed();
+        var function = Script.Globals.Get(name);
+        if (function.Type != DataType.Function && function.Type != DataType.ClrFunction)
+            return Fail(name + "()", $"attempt to call a {function.Type.ToLuaTypeString()} value (global '{name}')");
+        DynValue[] dyn;
+        try
+        {
+            dyn = args.Select(a => LuaValues.ToDyn(a, Script)).ToArray();
+        }
+        catch (ArgumentException e)
+        {
+            return Fail(name + "()", e.Message);
+        }
+        if (function.Type == DataType.ClrFunction)
+            return Protected(name + "()", () => Script.Call(Trampoline, dyn.Prepend(function).ToArray()));
+        return Protected(name + "()", () => Script.Call(function, dyn));
+    }
+
+    /// Whether the global `name` is a function.
+    public bool HasFunction(string name)
+    {
+        var v = Script.Globals.Get(name);
+        return v.Type == DataType.Function || v.Type == DataType.ClrFunction;
+    }
+
+    /// A global as a plain value (raw: no metamethods).
+    public object? GetGlobal(string name) => LuaValues.ToPlain(Script.Globals.Get(name), this);
+
+    /// Sets a global from a plain value (raw).
+    public void SetGlobal(string name, object? value) => Script.Globals.Set(name, LuaValues.ToDyn(value, Script));
+
+    /// Installs a binding class as the global table it names (lua.md §10): every `[LuaFunction]` method becomes a
+    /// function of that table; a function of the same table and name installed earlier is replaced, with a log line.
+    public void Install(LuaLibrary library)
+    {
+        ThrowIfDisposed();
+        LuaBinder.Install(this, library, installedBy);
+    }
+
+    public void Dispose() => disposed = true;
+
+    internal void Log(string line) => log(line);
+
+    /// `function(fn, ...) return fn(...) end`: calls a CLR function through the VM, which follows its tail calls
+    /// and continuations (`pcall`, `tostring` with `__tostring`); MoonSharp's `Script.Call` would hand them back.
+    internal DynValue Trampoline { get; set; } = DynValue.Nil;
+
+    LuaCallResult Protected(string what, Func<DynValue> run)
+    {
+        try
+        {
+            return LuaCallResult.Success(LuaValues.ToPlainArray(run(), this));
+        }
+        catch (InterpreterException e)
+        {
+            return Fail(what, e.DecoratedMessage ?? e.Message);
+        }
+        catch (Exception e)
+        {
+            // not a Lua error: a fault of the host or of the interpreter; logged with its stack
+            log($"Lua internal error in {what}: {e}");
+            ErrorCount++;
+            return LuaCallResult.Failure($"{what}: internal error: {e.Message}");
+        }
+    }
+
+    LuaCallResult Fail(string what, string message)
+    {
+        ErrorCount++;
+        log($"Lua error in {what}: {message}");
+        return LuaCallResult.Failure(message);
+    }
+
+    void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
+}
+
+/// The original's script `rand()` stream for `math.random` in the `original` profile (lua.md §2.6): the MSVC C
+/// runtime's generator (`seed = seed * 214013 + 2531011`, result bits 16..30), seeded by the state's creator from
+/// the game seed instead of being shared, unseeded, with audio and UI as in the original. Deterministic per state.
+public sealed class ScriptRandom
+{
+    public ScriptRandom(int seed) => State = unchecked((uint)seed);
+
+    /// The generator's state; saved and restored with the script state if a save ever needs it.
+    public uint State { get; set; }
+
+    /// `rand()`: 0 .. 32767.
+    public int Next()
+    {
+        State = unchecked(State * 214013u + 2531011u);
+        return (int)((State >> 16) & 0x7FFF);
+    }
+}
+
+/// The script loader of every state: no file access (lua.md §2.4). The profiles never reach it (`dofile`,
+/// `loadfile`, `require` are replaced); it guards MoonSharp's own file paths.
+sealed class RefusingScriptLoader : MoonSharp.Interpreter.Loaders.IScriptLoader
+{
+    public object LoadFile(string file, Table globalContext) =>
+        throw new ScriptRuntimeException($"cannot read {file}: no file access from Lua");
+
+    [Obsolete("kept by MoonSharp for compatibility")]
+    public string ResolveFileName(string filename, Table globalContext) => filename;
+
+    public string? ResolveModuleName(string modname, Table globalContext) => null;
 }

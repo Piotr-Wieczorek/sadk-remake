@@ -10,8 +10,6 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
-    <!-- the runtime the converted scripts must compile on (docs/remake/lua.md §2.1); tests only, the fork comes later -->
-    <PackageReference Include="MoonSharp" Version="2.0.0" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Sadk.Formats/Sadk.Formats.csproj" />
@@ -22,6 +20,8 @@
     <ProjectReference Include="../TestMods/PatchMod/PatchMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/LeakyMod/LeakyMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/GodotSimMod/GodotSimMod.csproj" ReferenceOutputAssembly="false" />
+    <!-- the runtime the converted scripts must compile on: MoonSharp in our fork (docs/remake/lua.md §2.1) -->
+    <ProjectReference Include="../../src/Sadk.Lua/Sadk.Lua.csproj" />
   </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">
     <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
