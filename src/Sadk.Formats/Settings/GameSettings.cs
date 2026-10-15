@@ -151,8 +151,9 @@ public sealed class GameSettings
         }
 
         // TerrainPatterns_RegisterFromXml S 006bade0: a second <Pattern> of a known name is ignored; texScale and nrmScale
-        // default to 1 1; transition, type and the specular values are only written when present (the slot keeps what
-        // it held), so they stay absent here: -1 for the indices, 0 for the specular values (the remake's choice).
+        // default to 1 1; transition, type and the specular values are only written when present, so an absent one keeps
+        // the value the slot was constructed with: every slot comes from TerrainPatternDef::NewArray S 006ba520, which
+        // runs TerrainPatternDef::ctor S 006ba3f0 (transition 0, type 0, specularIntensity 0, specularPower 1).
         var t2 = Doc("terrain_static_data.xml");
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var p in t2.Descendants("Pattern"))
@@ -164,10 +165,9 @@ public sealed class GameSettings
                 Rank = s.Patterns.Count, Name = name,
                 Alias = p.Attribute("alias")?.Value, Texture = p.Attribute("texture")?.Value, Normal = p.Attribute("normal")?.Value,
                 TexScale = Vec(p, "texScale", 1, 1), NrmScale = Vec(p, "nrmScale", 1, 1),
-                Transition = (int)Num(p, "transition", -1), Type = (int)Num(p, "type", -1),
-                SpecularIntensity = Num(p, "specularIntensity", 0), SpecularPower = Num(p, "specularPower", 0),
+                Transition = (int)Num(p, "transition", 0), Type = (int)Num(p, "type", 0),
+                SpecularIntensity = Num(p, "specularIntensity", 0), SpecularPower = Num(p, "specularPower", 1),
             });
-            if (p.Attribute("type") is null) s.Problems.Add($"terrain_static_data.xml: Pattern {name}: type");
         }
 
         // MapObjDefs_ParseLandscapeElement S 0068f200: an element without mesh or shader is not stored; its defaults for
@@ -298,10 +298,14 @@ public sealed class TerrainPattern
     public float[] TexScale = { 1, 1 }, NrmScale = { 1, 1 };
 
     /// <summary>
-    /// The transition mask index and the shading type (0..6); -1 when absent.
+    /// The transition mask index and the shading type; 0 when absent (TerrainPatternDef::ctor S 006ba3f0).
     /// </summary>
-    public int Transition = -1, Type = -1;
-    public float SpecularIntensity, SpecularPower;
+    public int Transition, Type;
+
+    /// <summary>
+    /// <c>specularIntensity</c> and <c>specularPower</c>; 0 and 1 when absent (TerrainPatternDef::ctor S 006ba3f0).
+    /// </summary>
+    public float SpecularIntensity, SpecularPower = 1;
 }
 
 /// <summary>
