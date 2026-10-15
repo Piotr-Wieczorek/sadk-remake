@@ -1,6 +1,6 @@
 using System.Xml.Linq;
 
-namespace Core.Game.Rendering;
+namespace Sadk.Presentation.Rendering;
 
 /// <summary>
 /// The shaders a reflective material draws with in each reflection mode (<see cref="RenderSettings.Reflections"/>,

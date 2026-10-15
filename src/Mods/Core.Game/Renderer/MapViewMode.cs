@@ -38,13 +38,13 @@ public sealed record MapViewParams(string? Map = null, string? Back = null, floa
     float? Yaw = null, float? Pitch = null, float? Distance = null);
 
 /// <summary>
-/// The map view's node: the renderer, its camera controller, and a small HUD (back, the load report, the renderer's
-/// switches).
+/// The map view's node: the renderer, the engine's orbit camera, and a small HUD (back, the engine's render switches,
+/// the load report).
 /// </summary>
 public sealed partial class MapView : Node3D
 {
     readonly MapRenderer renderer = null!;
-    readonly MapCamera camera = null!;
+    readonly OrbitCamera camera = null!;
     readonly RenderSettings settings = new();
     readonly Label report = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 0) };
     MapData? map;
@@ -59,7 +59,7 @@ public sealed partial class MapView : Node3D
         Name = "MapView";
         renderer = new MapRenderer(rc, settings);
         AddChild(renderer);
-        camera = new MapCamera(renderer);
+        camera = new OrbitCamera(renderer);
         AddChild(camera);
         var hud = new CanvasLayer { Name = "Hud" };
         AddChild(hud);
@@ -71,7 +71,7 @@ public sealed partial class MapView : Node3D
         var back = new Button { Text = "!core.game.mapview.back", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
         back.Pressed += () => intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
         box.AddChild(back);
-        box.AddChild(Switches());
+        box.AddChild(new RenderSettingsPanel(settings));
         box.AddChild(report);
 
         if (mapPath is null) { report.Text = "!core.game.mapview.nomap"; return; }
@@ -93,38 +93,6 @@ public sealed partial class MapView : Node3D
         lines.Add($"shown in {sw.ElapsedMilliseconds} ms");
         report.Text = string.Join("\n", lines.Take(16));
         GD.Print(string.Join("\n", lines));
-    }
-
-    /// <summary>
-    /// The renderer's switches that apply at once.
-    /// </summary>
-    Control Switches()
-    {
-        var grid = new GridContainer { Columns = 2 };
-        void Choice<T>(string label, T current, Action<T> set) where T : struct, Enum
-        {
-            grid.AddChild(new Label { Text = label });
-            var o = new OptionButton();
-            var values = Enum.GetValues<T>();
-            foreach (var v in values) o.AddItem($"!core.game.{typeof(T).Name}.{v}");
-            o.Selected = Array.IndexOf(values, current);
-            o.ItemSelected += i => { set(values[i]); settings.NotifyChanged(); };
-            grid.AddChild(o);
-        }
-        void Toggle(string label, bool current, Action<bool> set)
-        {
-            grid.AddChild(new Label { Text = label });
-            var c = new CheckBox { ButtonPressed = current };
-            c.Toggled += v => { set(v); settings.NotifyChanged(); };
-            grid.AddChild(c);
-        }
-        Choice("!core.game.mapview.reflection", settings.Reflections, v => settings.Reflections = v);
-        Choice("!core.game.mapview.fog", settings.Fog, v => settings.Fog = v);
-        Choice("!core.game.mapview.sky", settings.Sky, v => settings.Sky = v);
-        Toggle("!core.game.mapview.shadows", settings.Shadows, v => settings.Shadows = v);
-        Toggle("!core.game.mapview.pixellight", settings.PixelLight, v => settings.PixelLight = v);
-        Toggle("!core.game.mapview.foliage", settings.BlendedFoliage, v => settings.BlendedFoliage = v);
-        return grid;
     }
 
     /// <summary>

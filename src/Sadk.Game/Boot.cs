@@ -57,6 +57,10 @@ public partial class Boot : Node
         UserData.RootOverride = OS.GetUserDataDir();
         settings = LoadSettings();
         GD.Print($"settings: {settings.Path}");
+        // the world renderers' global shader parameters and the free camera's input actions live as long as the game
+        // (renderer.md §7.3, §8.1): declared before any shader compiles, whichever mods come and go
+        Sadk.Presentation.Rendering.RenderGlobals.DeclareAll();
+        Sadk.Presentation.Rendering.CameraActions.Declare();
         var world = new Node { Name = "World" };
         AddChild(world);
         layer = new CanvasLayer { Name = "Modes" };

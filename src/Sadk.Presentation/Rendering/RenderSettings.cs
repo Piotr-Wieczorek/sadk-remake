@@ -1,4 +1,4 @@
-namespace Core.Game.Rendering;
+namespace Sadk.Presentation.Rendering;
 
 /// <summary>
 /// How every reflective material reflects (docs/remake/renderer.md §8.3): the water, the mirroring terrain patterns,
@@ -32,12 +32,13 @@ public enum ReflectionMode
 public enum FogMode
 {
     /// <summary>
-    /// The map's distances up to the original's farthest eye distance (84 units), scaled with the eye distance beyond.
+    /// The world's distances up to the renderer's reference eye distance (a match map: the original's farthest, 84 units),
+    /// scaled with the eye distance beyond.
     /// </summary>
     Dynamic,
 
     /// <summary>
-    /// The map's distances at every zoom (the original's behaviour; a far view sees only fog).
+    /// The world's distances at every zoom (the original's behaviour; a far view sees only fog).
     /// </summary>
     Fixed,
 
@@ -64,11 +65,11 @@ public enum SkyStyle
 }
 
 /// <summary>
-/// The renderer's switches and their defaults (renderer.md §19): the choices are the faithful look's where the original
-/// has one; the numbers (reflection size, range and rate, shadow range, region size, anisotropy) are the remake's own
+/// The world renderers' switches and their defaults (renderer.md §19): the choices are the faithful look's where the
+/// original has one; the numbers (reflection size, range and rate, shadow range, region size, anisotropy) are the remake's own
 /// settings, not values of the original. Changing a value and calling <see cref="NotifyChanged"/> applies it at once where
 /// it is a global or a node property; values that shape meshes or batches (<see cref="RegionBlocks"/>) apply when the
-/// next map is shown. Saved as XML later.
+/// next world is shown. Saved as XML later.
 /// </summary>
 public sealed class RenderSettings
 {
@@ -135,7 +136,7 @@ public sealed class RenderSettings
     public float ShadowRange { get; set; } = 2.5f;
 
     /// <summary>
-    /// How much of the direct light a shadow takes away, relative to the map's own strength (1).
+    /// How much of the direct light a shadow takes away, relative to the world's own strength (1).
     /// </summary>
     public float ShadowDarkness { get; set; } = 1;
 
@@ -150,7 +151,7 @@ public sealed class RenderSettings
     public bool BlendedFoliage { get; set; }
 
     /// <summary>
-    /// The side of a batching region in terrain blocks of 4 × 4 cells (renderer.md §4.3).
+    /// The side of a batching region in the world's blocks (a map's terrain blocks of 4 × 4 cells; renderer.md §4.3).
     /// </summary>
     public int RegionBlocks { get; set; } = 4;
 

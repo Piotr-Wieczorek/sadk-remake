@@ -1,13 +1,13 @@
 using Godot;
 
-namespace Core.Game.Rendering;
+namespace Sadk.Presentation.Rendering;
 
 /// <summary>
 /// The planar mirror (docs/remake/renderer.md §8.3; the original's RenderReflectionPass S 00680ab0): the scene seen from
-/// the main camera mirrored about the water plane, into a picture that any material may read (globals
+/// the main camera mirrored about the mirror plane (<see cref="EnvironmentRig.MirrorPlaneY"/>; a map's water level), into a picture that any material may read (globals
 /// <c>sadk_mirror_tex</c>, <c>sadk_mirror_vp</c>, <c>sadk_mirror_enabled</c>; <c>shaders/sadk/reflection_planar.gdshaderinc</c>). A
 /// second render of the scene, so it is drawn only in the planar reflection mode and only while a box that some layer
-/// requested (<see cref="MapRenderer.Mirror"/>) is in the main camera's view, as the original draws its reflection scene
+/// requested (<see cref="WorldRenderer.Mirror"/>) is in the main camera's view, as the original draws its reflection scene
 /// only while water or ice is visible.
 /// <para>
 /// Godot's camera cannot hold a mirror matrix (the original reflects the view by diag(1, −1, 1), S 006d7cc0); with the
@@ -86,7 +86,7 @@ public sealed partial class MirrorView : SubViewport
     /// <see cref="RenderSettings.ReflectionRate"/>-th frame; its range ends at <c>far</c> (the fog's end) or
     /// <see cref="RenderSettings.ReflectionRange"/>, whichever is nearer.
     /// </summary>
-    public void Frame(MapRenderer renderer, float waterY, float far, RenderSettings s)
+    public void Frame(WorldRenderer renderer, float planeY, float far, RenderSettings s)
     {
         var main = renderer.Camera;
         Frames++;
@@ -108,7 +108,7 @@ public sealed partial class MirrorView : SubViewport
         var size = (Vector2I)(screen * Math.Clamp(s.ReflectionScale, 0.1f, 1) * new Vector2(1, 1 + 2 * GuardBand));
         if (Size != size && size.X > 0 && size.Y > 0) Size = size;
         var t = main.GlobalTransform;
-        var pos = new Vector3(t.Origin.X, 2 * waterY - t.Origin.Y, t.Origin.Z);
+        var pos = new Vector3(t.Origin.X, 2 * planeY - t.Origin.Y, t.Origin.Z);
         var fwd = -t.Basis.Z;
         fwd.Y = -fwd.Y;
         // the main camera's up, mirrored: never parallel to the mirrored view direction, and it keeps the frustum's roll

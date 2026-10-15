@@ -4,6 +4,7 @@
 #   tools/export-game.sh <output folder> windows|linux [windows|linux]
 #
 # Into <output folder>/windows/ or /linux/: the executable, its .pck, the data_ folder with the game's assemblies,
+# engine/ (the engine's own assets: shared shaders, skies, texts; the bottom layer of the file system),
 # mods/ (core.game, core.mainmenu, tools.assetbrowser, built with the export) and sdk/ (README.md, Mod.props, Redot's source
 # generator, the example mod; docs/remake/mods.md §7.1), then checks the SDK as an editor sees it (tools/check-sdk.sh).
 # Nothing else in the output folder is touched, so a game folder's settings.xml and profiles/ stay.
@@ -30,7 +31,7 @@ mkdir -p "$scratch"
 trap 'rm -rf "$scratch"' EXIT
 cp "$repo/Directory.Build.props" "$scratch/"
 (cd "$repo" && tar -c --exclude=.godot --exclude=obj --exclude=bin --exclude=release --exclude=release-linux \
-    --exclude=src/Sadk.Game/mods --exclude=src/Sadk.Game/profiles --exclude=settings.xml \
+    --exclude=src/Sadk.Game/mods --exclude=src/Sadk.Game/engine --exclude=src/Sadk.Game/profiles --exclude=settings.xml \
     src/Sadk.Formats src/Sadk.Lua src/Sadk.Engine src/Sadk.Convert src/Sadk.Presentation src/Sadk.Game src/Mods src/Sdk) \
   | tar -x -C "$scratch"
 game="$scratch/src/Sadk.Game"
@@ -50,9 +51,11 @@ for platform in "$@"; do
   "$redot" --headless --path "$game" --export-release "$preset" "$stage/$exe" > "$scratch/export-$platform.log" 2>&1 \
     || { cat "$scratch/export-$platform.log" >&2; exit 1; }
   # the game's files and mods are replaced; settings.xml, profiles/ and mods the player added stay
-  rm -rf "$target/$exe" "$target/${exe%.*}.pck" "$target"/data_Sadk.Game_* "$target/sdk"
+  rm -rf "$target/$exe" "$target/${exe%.*}.pck" "$target"/data_Sadk.Game_* "$target/sdk" "$target/engine"
   for mod in "$game"/mods/*/; do rm -rf "$target/mods/$(basename "$mod")"; done
   cp -r "$stage"/* "$target/"
+  cp -r "$game/engine" "$target/"
+  rm -f "$target/engine/.gdignore"   # only the editor's project needs it
   mkdir -p "$target/mods" "$target/sdk/analyzers"
   for mod in "$game"/mods/*/; do cp -r "$mod" "$target/mods/"; done
   cp "$repo/src/Sdk/Mod.props" "$repo/src/Sdk/README.md" "$target/sdk/"
@@ -68,7 +71,8 @@ for platform in "$@"; do
   done
   # the SDK as a mod author's editor sees it (tools/check-sdk.sh); SKIP_SDK_CHECK=1 leaves it out
   checked="sdk not checked"
-  if [ "${SKIP_SDK_CHECK:-0}" != 1 ]; then "$repo/tools/check-sdk.sh" "$target" > "$scratch/sdk-check-$platform.log" 2>&1 \
+  # (its own scratch folder inside the export's: both scripts honour SCRATCH, and the check removes its folder when done)
+  if [ "${SKIP_SDK_CHECK:-0}" != 1 ]; then SCRATCH="$scratch/sdk-check" "$repo/tools/check-sdk.sh" "$target" > "$scratch/sdk-check-$platform.log" 2>&1 \
     || { cat "$scratch/sdk-check-$platform.log" >&2; echo "$platform: the SDK check failed" >&2; exit 1; }; checked="sdk checked"; fi
   echo "$platform: $target ($checked)"
 done

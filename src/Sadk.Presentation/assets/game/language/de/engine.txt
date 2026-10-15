@@ -1,0 +1,15 @@
+// the engine's own texts (key TAB text, as the original's tables)
+!engine.render.reflections	Spiegelungen
+!engine.render.fog	Nebel
+!engine.render.sky	Himmel
+!engine.render.shadows	Schatten
+!engine.render.pixellight	Licht pro Pixel
+!engine.render.foliage	Laub überblendet (Original)
+!engine.render.ReflectionMode.Off	Aus
+!engine.render.ReflectionMode.ScreenSpace	Bildschirmraum
+!engine.render.ReflectionMode.Planar	Planar (Original)
+!engine.render.FogMode.Dynamic	Folgt dem Zoom
+!engine.render.FogMode.Fixed	Fest (Original)
+!engine.render.FogMode.Off	Aus
+!engine.render.SkyStyle.Clouds	Wolkenschicht
+!engine.render.SkyStyle.Original	Kuppel (Original)

@@ -4,8 +4,9 @@ using Sadk.Presentation.Assets;
 namespace Sadk.Game;
 
 /// <summary>
-/// The game's virtual file system with its loaders and cache (docs/remake/assets.md §5). Layers today: the converted
-/// installation; <c>base</c>'s own files, <c>refined</c> and the mods follow with the mod loader (mods.md §6.1 step 2).
+/// The game's virtual file system with its loaders and cache (docs/remake/assets.md §5). Layers, bottom to top: the
+/// engine's own assets (<see cref="EngineAssets"/>), the converted installation, then the mods with the mod loader
+/// (mods.md §6.1 step 2).
 /// </summary>
 public static class GameAssets
 {
@@ -28,12 +29,15 @@ public static class GameAssets
     }
 
     /// <summary>
-    /// Mounts the converted installation as the bottom layer; the mod set mounts its layers above it.
+    /// Mounts the engine's assets as the bottom layer and the converted installation above it; the mod set mounts its
+    /// layers on top. A missing engine folder is reported.
     /// </summary>
     public static void MountConversion(string conversionFolder)
     {
         GameMods.Unload();
         foreach (var old in Vfs.Layers.ToList()) Vfs.Unmount(old);
+        if (EngineAssets.Open(Boot.GameFolder) is { } engine) Vfs.Mount(engine);
+        else Godot.GD.PrintErr($"engine assets missing: {Path.Combine(Boot.GameFolder, EngineAssets.FolderName)} (the world renderers' shaders will not load)");
         Vfs.Mount(new DirectoryLayer("install", Path.Combine(conversionFolder, "data")));
     }
 }

@@ -2,13 +2,12 @@ using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Mods;
 using Sadk.Formats.Install;
-using Sadk.Formats.Settings;
 
-namespace Core.Game.Rendering;
+namespace Sadk.Presentation.Rendering;
 
 /// <summary>
-/// What a renderer reads from the loaded mod set: the file system, the asset cache, the frozen registry and the
-/// original's settings XML as the mods merged and patched them. Any mod's <c>ModContext</c> makes one, so another mod (a
+/// What a world renderer reads from the loaded mod set: the file system, the asset cache, the frozen registry and the
+/// presentation documents as the mods merged and patched them. Any mod's <c>ModContext</c> makes one, so another mod (a
 /// map editor) draws maps through core.game's renderer the same way the map view does:
 /// <code><![CDATA[
 /// var rc = new RenderContext(ctx);
@@ -17,13 +16,14 @@ namespace Core.Game.Rendering;
 /// AddChild(renderer);
 /// renderer.Show(map);
 /// ]]></code>
+/// What a world reads once per context (core.game's parsed settings XML) is kept with <see cref="Shared{T}"/>.
 /// </summary>
 public sealed class RenderContext
 {
     readonly Dictionary<string, Texture2D?> textures = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, Cubemap?> cubes = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<string> reported = new(StringComparer.OrdinalIgnoreCase);
-    GameSettings? settings;
+    readonly Dictionary<Type, object> shared = new();
     BareNameIndex? names;
 
     public VirtualFileSystem Vfs { get; }
@@ -48,10 +48,16 @@ public sealed class RenderContext
     }
 
     /// <summary>
-    /// The original's presentation settings (<c>game/settings/*.xml</c> through the presentation documents, so a mod's
-    /// patch of <c>terrain_static_data.xml</c> or <c>graphics.xml</c> counts), read on first use.
+    /// One object of a type per context, made on first use (a world's parsed settings, read once for every renderer and
+    /// map that shares the context).
     /// </summary>
-    public GameSettings Settings => settings ??= GameSettings.Load(name => Document($"game/settings/{name}"));
+    public T Shared<T>(Func<T> create) where T : class
+    {
+        if (shared.TryGetValue(typeof(T), out var o)) return (T)o;
+        var made = create();
+        shared[typeof(T)] = made;
+        return made;
+    }
 
     /// <summary>
     /// A presentation document: merged and patched when the mod set has documents, else the top layer's file.

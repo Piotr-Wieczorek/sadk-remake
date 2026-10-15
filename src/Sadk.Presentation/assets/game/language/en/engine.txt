@@ -1,0 +1,15 @@
+// the engine's own texts (key TAB text, as the original's tables)
+!engine.render.reflections	Reflections
+!engine.render.fog	Fog
+!engine.render.sky	Sky
+!engine.render.shadows	Shadows
+!engine.render.pixellight	Per-pixel light
+!engine.render.foliage	Blended foliage (original)
+!engine.render.ReflectionMode.Off	Off
+!engine.render.ReflectionMode.ScreenSpace	Screen space
+!engine.render.ReflectionMode.Planar	Planar (original)
+!engine.render.FogMode.Dynamic	Follows the zoom
+!engine.render.FogMode.Fixed	Fixed (original)
+!engine.render.FogMode.Off	Off
+!engine.render.SkyStyle.Clouds	Cloud layer
+!engine.render.SkyStyle.Original	Dome (original)

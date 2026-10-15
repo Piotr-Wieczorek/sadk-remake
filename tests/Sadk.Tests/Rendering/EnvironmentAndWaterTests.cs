@@ -20,7 +20,7 @@ public sealed class EnvironmentAndWaterTests
     [Fact]
     public void WithoutSpheresTheMapsValuesApply()
     {
-        var b = EnvironmentMath.Blend(Env(0.5f), 0, 0);
+        var b = MapEnvironment.Blend(Env(0.5f), 0, 0);
         Assert.Equal(new Vector3(0.5f, 0.5f, 0.5f), b.Background);
         Assert.Equal(0.5f, b.ShadowIntensity, 5);
         Assert.Equal((100f, 200f), (b.FogStart, b.FogEnd));
@@ -31,10 +31,10 @@ public sealed class EnvironmentAndWaterTests
     {
         var env = Env(0);
         env.Spheres.Add((10, 20, 4, 8, Env(1, 300, 400)));
-        Assert.Equal(1f, EnvironmentMath.Blend(env, 10, 23).LightColor.X, 5);        // inside the inner radius
-        Assert.Equal(0.5f, EnvironmentMath.Blend(env, 10, 26).LightColor.X, 5);      // half way between the radii
-        Assert.Equal(200f, EnvironmentMath.Blend(env, 10, 26).FogStart, 3);          // 0.5 × 300 + 0.5 × 100
-        Assert.Equal(0f, EnvironmentMath.Blend(env, 10, 29).LightColor.X, 5);        // beyond the outer radius
+        Assert.Equal(1f, MapEnvironment.Blend(env, 10, 23).LightColor.X, 5);        // inside the inner radius
+        Assert.Equal(0.5f, MapEnvironment.Blend(env, 10, 26).LightColor.X, 5);      // half way between the radii
+        Assert.Equal(200f, MapEnvironment.Blend(env, 10, 26).FogStart, 3);          // 0.5 × 300 + 0.5 × 100
+        Assert.Equal(0f, MapEnvironment.Blend(env, 10, 29).LightColor.X, 5);        // beyond the outer radius
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public sealed class EnvironmentAndWaterTests
         env.Spheres.Add((0, 0, 5, 10, Env(1)));
         env.Spheres.Add((0, 0, 5, 10, Env(0.5f)));
         // both weigh 1, divided by the two that have weight: 0.5 × 1 + 0.5 × 0.5, nothing left for the default
-        Assert.Equal(0.75f, EnvironmentMath.Blend(env, 0, 0).Ambient.X, 5);
+        Assert.Equal(0.75f, MapEnvironment.Blend(env, 0, 0).Ambient.X, 5);
     }
 
     [Fact]
@@ -52,9 +52,9 @@ public sealed class EnvironmentAndWaterTests
     {
         var env = Env(1);
         env.Fog = null!;
-        var b = EnvironmentMath.Blend(env, 0, 0);
+        var b = MapEnvironment.Blend(env, 0, 0);
         Assert.Equal(0f, b.FogEnd);
-        Assert.Null(EnvironmentMath.Fog(b.FogStart, b.FogEnd, 50, FogMode.Dynamic));
+        Assert.Null(EnvironmentMath.Fog(b.FogStart, b.FogEnd, 50, FogMode.Dynamic, MapRenderer.OriginalEyeDistance));
     }
 
     [Theory]
@@ -69,11 +69,11 @@ public sealed class EnvironmentAndWaterTests
     [Fact]
     public void TheFogIsTheMapsWithinTheOriginalsZoomAndScalesBeyond()
     {
-        Assert.Equal((145f, 235f), EnvironmentMath.Fog(145, 235, 42, FogMode.Dynamic)!.Value);
-        Assert.Equal((145f, 235f), EnvironmentMath.Fog(145, 235, MapRenderer.OriginalEyeDistance, FogMode.Dynamic)!.Value);
-        Assert.Equal((290f, 470f), EnvironmentMath.Fog(145, 235, 2 * MapRenderer.OriginalEyeDistance, FogMode.Dynamic)!.Value);
-        Assert.Equal((145f, 235f), EnvironmentMath.Fog(145, 235, 1000, FogMode.Fixed)!.Value);
-        Assert.Null(EnvironmentMath.Fog(145, 235, 50, FogMode.Off));
+        Assert.Equal((145f, 235f), EnvironmentMath.Fog(145, 235, 42, FogMode.Dynamic, MapRenderer.OriginalEyeDistance)!.Value);
+        Assert.Equal((145f, 235f), EnvironmentMath.Fog(145, 235, MapRenderer.OriginalEyeDistance, FogMode.Dynamic, MapRenderer.OriginalEyeDistance)!.Value);
+        Assert.Equal((290f, 470f), EnvironmentMath.Fog(145, 235, 2 * MapRenderer.OriginalEyeDistance, FogMode.Dynamic, MapRenderer.OriginalEyeDistance)!.Value);
+        Assert.Equal((145f, 235f), EnvironmentMath.Fog(145, 235, 1000, FogMode.Fixed, MapRenderer.OriginalEyeDistance)!.Value);
+        Assert.Null(EnvironmentMath.Fog(145, 235, 50, FogMode.Off, MapRenderer.OriginalEyeDistance));
     }
 
     [Fact]
