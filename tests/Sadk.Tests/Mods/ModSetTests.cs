@@ -162,7 +162,7 @@ public sealed class DataStageTests : IDisposable
     [Fact]
     public void AModsClientAssemblyUsesTheCopyOfItsSimulationAssembly()
     {
-        var dir = kit.Mod("split", extra: "<Simulation>true</Simulation><Assemblies><Simulation>bin/SplitMod.Simulation.dll</Simulation><Client>bin/SplitMod.Client.dll</Client></Assemblies>");
+        var dir = kit.Mod("split", extra: "<Assemblies><Simulation>bin/SplitMod.Simulation.dll</Simulation><Client>bin/SplitMod.Client.dll</Client></Assemblies>");
         Directory.CreateDirectory(Path.Combine(dir, "bin"));
         foreach (var name in new[] { "SplitMod.Simulation", "SplitMod.Client" })
             File.Copy(Path.Combine(AppContext.BaseDirectory, "testmods", name, "bin", name + ".dll"), Path.Combine(dir, "bin", name + ".dll"));

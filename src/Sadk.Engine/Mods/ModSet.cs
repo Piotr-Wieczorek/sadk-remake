@@ -304,8 +304,6 @@ public sealed class ModSet : IModObjects
                     errors.Add($"[{m.Id}] {simPath} references {godot.Name}: simulation assemblies must not reference Godot (mods.md §7.1)");
                     return;
                 }
-                if (!manifest.Simulation)
-                    errors.Add($"[{m.Id}] has a simulation assembly but mod.xml says <Simulation>false</Simulation> (mods.md §2)");
                 m.Code.Add(asm);
                 m.Entries.AddRange(EntryPoints<IMod>(asm));
             }
@@ -370,7 +368,10 @@ public sealed class ModSet : IModObjects
         }
     }
 
-    static readonly (DataSubStage Stage, string File)[] DataFiles =
+    /// <summary>
+    /// The data-stage scripts in the order the stage runs them, each over every mod (mods.md §6).
+    /// </summary>
+    internal static readonly (DataSubStage Stage, string File)[] DataFiles =
     {
         (DataSubStage.Definitions, "data/data.lua"), (DataSubStage.Updates, "data/data-updates.lua"), (DataSubStage.FinalFixes, "data/data-final-fixes.lua"),
     };

@@ -33,9 +33,9 @@ sealed class ModTestKit : IDisposable
     /// <summary>
     /// A code mod: a test mod's compiled assembly as <c>bin/&lt;name&gt;.dll</c> of a new mod folder.
     /// </summary>
-    public string CodeMod(string id, string assembly, bool simulation = true, string extra = "")
+    public string CodeMod(string id, string assembly, string extra = "")
     {
-        var dir = Mod(id, extra: $"<Simulation>{simulation.ToString().ToLowerInvariant()}</Simulation><Assemblies><Simulation>bin/{assembly}.dll</Simulation></Assemblies>{extra}");
+        var dir = Mod(id, extra: $"<Assemblies><Simulation>bin/{assembly}.dll</Simulation></Assemblies>{extra}");
         var built = Path.Combine(AppContext.BaseDirectory, "testmods", assembly, "bin", assembly + ".dll");
         Directory.CreateDirectory(Path.Combine(dir, "bin"));
         System.IO.File.Copy(built, Path.Combine(dir, "bin", assembly + ".dll"));

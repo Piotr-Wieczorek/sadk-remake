@@ -40,7 +40,7 @@ public partial class ModsScreen : VBoxContainer
         {
             var box = new CheckBox
             {
-                Text = $"{m.Manifest.Title}  ({m.Id} {m.Manifest.Version}, {m.Origin}{(m.Manifest.Simulation ? ", changes the simulation" : "")})",
+                Text = $"{m.Manifest.Title}  ({m.Id} {m.Manifest.Version}, {m.Origin}{(m.ChangesSimulation ? ", changes the simulation" : "")})",
                 ButtonPressed = loaded.Contains(m.Id),
                 TooltipText = $"{m.Manifest.Description}\n{m.Location}{(m.Manifest.EnabledByDefault ? "\non by default" : "")}",
             };

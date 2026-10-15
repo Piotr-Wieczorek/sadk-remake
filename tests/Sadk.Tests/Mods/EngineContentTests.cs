@@ -54,7 +54,7 @@ public sealed class EngineContentTests : IDisposable
         using var vfs = new VirtualFileSystem();
         var set = Load(vfs, new ModSource
         {
-            Manifest = new ModManifest { Id = "vikings", Version = new SemVer(1, 0, 0), Simulation = true },
+            Manifest = new ModManifest { Id = "vikings", Version = new SemVer(1, 0, 0) },
             Origin = ModOrigin.BuiltIn, Location = kit.Mod("vikings"), BuiltInEntryTypes = new[] { typeof(VikingsEntry) },
         });
         var vikings = set.Registry.Get("tribe", "vikings.vikings");
@@ -68,7 +68,7 @@ public sealed class EngineContentTests : IDisposable
     [Fact]
     public void AModWithoutCoreGameAddsATribeInLua()
     {
-        var mod = kit.Mod("luatribes", extra: "<Simulation>true</Simulation>");
+        var mod = kit.Mod("luatribes");
         kit.File(mod, "data/data.lua", """
             vikings = properties.tp_createNamed("vikings")
             properties.tp_setName(vikings, "Wikinger")
@@ -116,7 +116,7 @@ public sealed class EngineContentTests : IDisposable
         vfs.Mount(new DirectoryLayer("install", Path.Combine(conversion, "data")));
         var set = Load(vfs, new ModSource
         {
-            Manifest = new ModManifest { Id = "core.game", Version = new SemVer(0, 1, 0), Simulation = true },
+            Manifest = new ModManifest { Id = "core.game", Version = new SemVer(0, 1, 0) },
             Origin = ModOrigin.BuiltIn, Location = kit.Mod("core.game-builtin"), BuiltInEntryTypes = new[] { typeof(Core.Game.CoreGameMod) },
         });
         Assert.Equal(892, set.Properties!.Creates.Count);
