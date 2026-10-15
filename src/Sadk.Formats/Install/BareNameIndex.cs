@@ -1,55 +1,58 @@
 namespace Sadk.Formats.Install;
 
-/// The original's file lookup (docs/remake/assets.md §5.4): a request is found by its bare file name through an
-/// index of every file below `data`; the folders a request names only decide between files of the same name.
-/// The remake applies the rule once, in the converter, to every reference of the shipped data, and in the Lua
-/// host's compatibility resolver.
+/// The original's file lookup (docs/remake/assets.md §5.4; formats-inventory.md §3.1): an index of every file below
+/// `data`, built once, keyed by the lower-case file name; the folders a request names only decide between files of
+/// the same name. `FileScan::ResolvePath` S 006ef8a0:
 ///
-/// [provisional] The choice between several files of one name is refined after formats-inventory §3.1
-/// (`FileScan::ResolvePath` S 006ef8a0, `PickCandidateByParentDir` S 006ef680).
+/// 1. `/` becomes `\`, the request is lower-cased, the name is the part after the last `\`;
+/// 2. no file of that name: nothing;
+/// 3. one: that file, whatever folders the request names (`[data]\scripts\campaignMaps\C02_11bigBUILD.lua` finds
+///    the file in `maps\campaignMaps`);
+/// 4. several, and the request has no `\`: nothing;
+/// 5. several: the first candidate in scan order whose last folder name plus `\` occurs anywhere in the request,
+///    as a plain substring (`PickCandidateByParentDir` S 006ef680; `maps\` also matches `campaignmaps\`); none:
+///    nothing.
+///
+/// The scan order is the file system's (`FindFirstFile`); NTFS sorts names upper-cased, which this index imitates
+/// folder by folder. It only matters when two candidates pass the test, which no shipped reference does.
 public sealed class BareNameIndex
 {
-    readonly Dictionary<string, List<string>> byName = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, List<string>> byName = new(StringComparer.Ordinal);
 
-    /// `paths`: relative to `data`, '/' separated.
+    /// `paths`: relative to `data`, '/' separated, as the installation spells them.
     public BareNameIndex(IEnumerable<string> paths)
     {
-        foreach (var p in paths.OrderBy(p => p, StringComparer.Ordinal))
+        foreach (var p in paths.OrderBy(p => p, ScanOrder.Instance))
         {
-            var name = FileName(p);
+            var name = FileName(p.Replace('\\', '/')).ToLowerInvariant();
             if (!byName.TryGetValue(name, out var list)) byName[name] = list = new List<string>();
             list.Add(p);
         }
     }
 
-    /// Every file with this bare name, in ordinal path order.
-    public IReadOnlyList<string> Candidates(string reference) =>
-        byName.TryGetValue(FileName(Normalize(reference)), out var l) ? l : Array.Empty<string>();
+    /// Every file with the request's bare name, in scan order.
+    public IReadOnlyList<string> Candidates(string request) =>
+        byName.TryGetValue(FileName(request.Replace('\\', '/')).ToLowerInvariant(), out var l) ? l : Array.Empty<string>();
 
-    /// The file a reference resolves to, as `data`-relative path, or null.
-    public string? Resolve(string reference) => Resolve(reference, out _);
+    /// The file a request resolves to (`data`-relative), or null where the original finds nothing.
+    public string? Resolve(string request) => Resolve(request, out _);
 
-    /// As `Resolve`; `candidates` is how many files carry the bare name (more than one = a duplicate name, which
-    /// the conversion report lists).
-    public string? Resolve(string reference, out int candidates)
+    /// As `Resolve`; `candidates` is how many files carry the bare name (more than one = a duplicate name, which the
+    /// conversion report lists).
+    public string? Resolve(string request, out int candidates)
     {
-        var r = Normalize(reference);
-        var list = Candidates(r);
+        var list = Candidates(request);
         candidates = list.Count;
         if (list.Count == 0) return null;
         if (list.Count == 1) return list[0];
-        var folder = LastFolder(r);
-        if (folder.Length > 0)
-            foreach (var c in list)
-                if (LastFolder(c).Contains(folder, StringComparison.OrdinalIgnoreCase)) return c;
-        return list[0];
-    }
-
-    static string Normalize(string reference)
-    {
-        var r = reference.Replace('\\', '/').Trim();
-        if (r.StartsWith("[data]", StringComparison.OrdinalIgnoreCase)) r = r[6..];
-        return r.TrimStart('/');
+        var r = request.Replace('/', '\\').ToLowerInvariant();
+        if (!r.Contains('\\')) return null;
+        foreach (var c in list)
+        {
+            var folder = LastFolder(c).ToLowerInvariant();
+            if (folder.Length > 0 && r.Contains(folder + "\\", StringComparison.Ordinal)) return c;
+        }
+        return null;
     }
 
     static string FileName(string path)
@@ -60,10 +63,29 @@ public sealed class BareNameIndex
 
     static string LastFolder(string path)
     {
-        int i = path.LastIndexOf('/');
+        var p = path.Replace('\\', '/');
+        int i = p.LastIndexOf('/');
         if (i <= 0) return "";
-        var dir = path[..i];
+        var dir = p[..i];
         int j = dir.LastIndexOf('/');
         return j < 0 ? dir : dir[(j + 1)..];
+    }
+
+    /// Folder by folder, names compared upper-cased (NTFS order).
+    sealed class ScanOrder : IComparer<string>
+    {
+        public static readonly ScanOrder Instance = new();
+
+        public int Compare(string? a, string? b)
+        {
+            var x = a!.Replace('\\', '/').Split('/');
+            var y = b!.Replace('\\', '/').Split('/');
+            for (int i = 0; i < Math.Min(x.Length, y.Length); i++)
+            {
+                int c = string.CompareOrdinal(x[i].ToUpperInvariant(), y[i].ToUpperInvariant());
+                if (c != 0) return c;
+            }
+            return x.Length.CompareTo(y.Length);
+        }
     }
 }
