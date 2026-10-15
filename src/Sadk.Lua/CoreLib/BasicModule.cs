@@ -104,7 +104,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue tail = executionContext.GetMetamethodTailCall(v, "__tostring", v);
 			
 			if (tail == null || tail.IsNil())
-				return DynValue.NewString(v.ToPrintString());
+				return DynValue.NewString(v.ToPrintString(executionContext.GetScript()));	// Sadk.Lua fork: per-script numbers
 
 			tail.TailCallData.Continuation = new CallbackFunction(__tostring_continuation, "__tostring");
 
@@ -203,7 +203,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					return DynValue.Nil;
 
 				double d;
-				if (double.TryParse(e.String, NumberStyles.Any, CultureInfo.InvariantCulture, out d))
+				if (LuaNumberFormat.TryParse(e.String, out d))	// Sadk.Lua fork: Lua 5.0's rules; upstream took NumberStyles.Any
 				{
 					return DynValue.NewNumber(d);
 				}

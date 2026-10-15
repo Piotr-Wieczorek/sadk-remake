@@ -42,6 +42,7 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.Power:
 				case OpCode.CNot:
 				case OpCode.ToBool:
+				case OpCode.ForPrep:
 					return InstructionFieldUsage.None;
 				case OpCode.Pop:
 				case OpCode.Copy:

@@ -60,12 +60,17 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			bc.LoopTracker.Loops.Push(L);
 
+			// Sadk.Lua fork: Lua evaluates start, limit, step in this order (upstream: limit, step, start); the swaps
+			// give the VM's layout limit, step, start (top), and ForPrep is Lua's FORPREP subtraction (ExecForPrep)
+			m_Start.Compile(bc);
+			bc.Emit_ToNum(1);
 			m_End.Compile(bc);
 			bc.Emit_ToNum(3);
 			m_Step.Compile(bc);
 			bc.Emit_ToNum(2);
-			m_Start.Compile(bc);
-			bc.Emit_ToNum(1);
+			bc.Emit_Swap(0, 2);
+			bc.Emit_Swap(1, 2);
+			bc.Emit_ForPrep();
 
 			int start = bc.GetJumpPointForNextInstruction();
 			var jumpend = bc.Emit_Jump(OpCode.JFor, -1);

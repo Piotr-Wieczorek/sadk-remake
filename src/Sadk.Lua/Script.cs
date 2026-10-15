@@ -84,6 +84,14 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public static ScriptOptions DefaultOptions { get; private set; }
 
+		// Sadk.Lua fork: the counter behind the per-script numbers tostring shows for tables and functions
+		private int m_ObjectNumbers;
+
+		internal int NextObjectNumber()
+		{
+			return ++m_ObjectNumbers;
+		}
+
 		/// <summary>
 		/// Gets access to the script options. 
 		/// </summary>

@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using MoonSharp.Interpreter.Execution;
 
 namespace MoonSharp.Interpreter
@@ -149,6 +150,19 @@ namespace MoonSharp.Interpreter
 		public DynValue GetUpvalue(int idx)
 		{
 			return ClosureContext[idx];
+		}
+
+		/// <summary>
+		/// Sadk.Lua fork: gives this closure a cell of its own for upvalue <paramref name="idx"/>, holding
+		/// <paramref name="value"/>; other closures that shared the old cell keep it. Closures this one creates later
+		/// capture the new cell. Used for Lua 5.0's <c>setfenv(f, t)</c> on the <c>_ENV</c> upvalue: in 5.0 the
+		/// environment belongs to the function, while MoonSharp's functions of one chunk share one <c>_ENV</c> cell.
+		/// </summary>
+		public void DetachUpvalue(int idx, DynValue value)
+		{
+			if (ReferenceEquals(ClosureContext, emptyClosure))
+				throw new ArgumentOutOfRangeException("idx");
+			ClosureContext[idx] = value.CloneAsWritable();
 		}
 
 		/// <summary>

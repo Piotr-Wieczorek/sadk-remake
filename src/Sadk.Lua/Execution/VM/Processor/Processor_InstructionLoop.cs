@@ -176,6 +176,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 						case OpCode.ToNum:
 							ExecToNum(i);
 							break;
+						case OpCode.ForPrep:
+							ExecForPrep(i);
+							break;
 						case OpCode.JFor:
 							instructionPtr = ExecJFor(i, instructionPtr);
 							if (instructionPtr == YIELD_SPECIAL_TRAP) goto yield_to_calling_coroutine;
@@ -538,6 +541,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 
+		/// <summary>
+		/// Sadk.Lua fork: Lua's FORPREP. Stack: limit, step, start (top). Lua 5.0 and 5.2 subtract the step from the
+		/// start before the loop and add it again in the first FORLOOP, both under the number model, so the first
+		/// value of the loop variable is (start - step) + step; under Single24 a fractional start comes out rounded
+		/// to 24 bits, as in the original.
+		/// </summary>
+		private void ExecForPrep(Instruction i)
+		{
+			NumberModel model = m_Script.Options.NumberModel;
+			double start = m_ValueStack.Pop().Number;
+			double step = m_ValueStack.Peek(0).Number;
+			m_ValueStack.Push(DynValue.NewNumber(LuaArithmetic.Add(LuaArithmetic.Sub(start, step, model), step, model)));
+		}
+
 		private void ExecIncr(Instruction i)
 		{
 			DynValue top = m_ValueStack.Peek(0);
@@ -553,7 +570,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_ValueStack.Push(top);
 			}
 
-			top.AssignNumber(top.Number + btm.Number);
+			top.AssignNumber(LuaArithmetic.Add(top.Number, btm.Number, m_Script.Options.NumberModel));	// Sadk.Lua fork: number model
 		}
 
 
@@ -703,7 +720,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				IList<DynValue> args = CreateArgsListForFunctionCall(argsCount, 0);
 				// we expand tuples before callbacks
 				// args = DynValue.ExpandArgumentsToList(args);
-				SourceRef sref = GetCurrentSourceRef(instructionPtr);
+				// Sadk.Lua fork: instructionPtr is the return address; the calling instruction is the one before it
+				// (as FillDebugData has it). Upstream took the next instruction's location, so CLR functions saw the
+				// line after the call, or none, as their CallingLocation.
+				SourceRef sref = GetCurrentSourceRef(instructionPtr - 1);
 
 				m_ExecutionStack.Push(new CallStackItem()
 				{
@@ -891,7 +911,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (ln.HasValue && rn.HasValue)
 			{
-				m_ValueStack.Push(DynValue.NewNumber(ln.Value + rn.Value));
+				m_ValueStack.Push(DynValue.NewNumber(LuaArithmetic.Add(ln.Value, rn.Value, m_Script.Options.NumberModel)));	// Sadk.Lua fork: number model
 				return instructionPtr;
 			}
 			else
@@ -912,7 +932,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (ln.HasValue && rn.HasValue)
 			{
-				m_ValueStack.Push(DynValue.NewNumber(ln.Value - rn.Value));
+				m_ValueStack.Push(DynValue.NewNumber(LuaArithmetic.Sub(ln.Value, rn.Value, m_Script.Options.NumberModel)));	// Sadk.Lua fork: number model
 				return instructionPtr;
 			}
 			else
@@ -934,7 +954,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (ln.HasValue && rn.HasValue)
 			{
-				m_ValueStack.Push(DynValue.NewNumber(ln.Value * rn.Value));
+				m_ValueStack.Push(DynValue.NewNumber(LuaArithmetic.Mul(ln.Value, rn.Value, m_Script.Options.NumberModel)));	// Sadk.Lua fork: number model
 				return instructionPtr;
 			}
 			else
@@ -955,9 +975,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (ln.HasValue && rn.HasValue)
 			{
-				double mod = Math.IEEERemainder(ln.Value, rn.Value);
-				if (mod < 0) mod += rn.Value;
-				m_ValueStack.Push(DynValue.NewNumber(mod));
+				// Sadk.Lua fork: the exact floored modulo under the number model (upstream: IEEERemainder, wrong for b < 0)
+				m_ValueStack.Push(DynValue.NewNumber(LuaArithmetic.Mod(ln.Value, rn.Value, m_Script.Options.NumberModel)));
 				return instructionPtr;
 			}
 			else
@@ -978,7 +997,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (ln.HasValue && rn.HasValue)
 			{
-				m_ValueStack.Push(DynValue.NewNumber(ln.Value / rn.Value));
+				m_ValueStack.Push(DynValue.NewNumber(LuaArithmetic.Div(ln.Value, rn.Value, m_Script.Options.NumberModel)));	// Sadk.Lua fork: number model
 				return instructionPtr;
 			}
 			else
@@ -998,7 +1017,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (ln.HasValue && rn.HasValue)
 			{
-				m_ValueStack.Push(DynValue.NewNumber(Math.Pow(ln.Value, rn.Value)));
+				m_ValueStack.Push(DynValue.NewNumber(LuaArithmetic.Pow(ln.Value, rn.Value, m_Script.Options.NumberModel)));	// Sadk.Lua fork: number model
 				return instructionPtr;
 			}
 			else
@@ -1082,7 +1101,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			else if (l.Type == DataType.String && r.Type == DataType.String)
 			{
-				m_ValueStack.Push(DynValue.NewBoolean(l.String.CompareTo(r.String) < 0));
+				m_ValueStack.Push(DynValue.NewBoolean(string.CompareOrdinal(l.String, r.String) < 0));	// Sadk.Lua fork: byte order, not the culture's
 			}
 			else
 			{
@@ -1110,7 +1129,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (l.Type == DataType.String && r.Type == DataType.String)
 			{
 				m_ValueStack.Push(DynValue.False);
-				m_ValueStack.Push(DynValue.NewBoolean(l.String.CompareTo(r.String) <= 0));
+				m_ValueStack.Push(DynValue.NewBoolean(string.CompareOrdinal(l.String, r.String) <= 0));	// Sadk.Lua fork: byte order, not the culture's
 			}
 			else
 			{

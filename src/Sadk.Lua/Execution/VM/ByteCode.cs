@@ -196,6 +196,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ToNum, NumVal = stage });
 		}
 
+		// Sadk.Lua fork: Lua's FORPREP (OpCode.ForPrep)
+		public Instruction Emit_ForPrep()
+		{
+			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ForPrep });
+		}
+
 		public Instruction Emit_Incr(int i)
 		{
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.Incr, NumVal = i });

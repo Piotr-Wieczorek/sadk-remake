@@ -87,7 +87,7 @@ namespace MoonSharp.Interpreter.Serialization
 			else if (dynValue.Type == DataType.Tuple)
 				return (dynValue.Tuple.Any() ? SerializeValue(dynValue.Tuple[0], tabs) : "nil");
 			else if (dynValue.Type == DataType.Number)
-				return dynValue.Number.ToString("r");
+				return dynValue.Number.ToString("r", System.Globalization.CultureInfo.InvariantCulture);	// Sadk.Lua fork: no culture
 			else if (dynValue.Type == DataType.Boolean)
 				return dynValue.Boolean ? "true" : "false";
 			else if (dynValue.Type == DataType.String)

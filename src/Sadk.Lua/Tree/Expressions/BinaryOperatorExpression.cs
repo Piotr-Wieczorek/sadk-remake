@@ -367,11 +367,12 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 			else
 			{
-				return DynValue.NewNumber(EvalArithmetic(v1, v2));
+				return DynValue.NewNumber(EvalArithmetic(v1, v2, context.GetScript().Options.NumberModel));
 			}
 		}
 
-		private double EvalArithmetic(DynValue v1, DynValue v2)
+		// Sadk.Lua fork: arithmetic under the script's number model, as the VM does it; ^ was missing upstream
+		private double EvalArithmetic(DynValue v1, DynValue v2, NumberModel model)
 		{
 			double? nd1 = v1.CastToNumber();
 			double? nd2 = v2.CastToNumber();
@@ -385,19 +386,17 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			switch (m_Operator)
 			{
 				case Operator.Add:
-					return d1 + d2;
+					return LuaArithmetic.Add(d1, d2, model);
 				case Operator.Sub:
-					return d1 - d2;
+					return LuaArithmetic.Sub(d1, d2, model);
 				case Operator.Mul:
-					return d1 * d2;
+					return LuaArithmetic.Mul(d1, d2, model);
 				case Operator.Div:
-					return d1 / d2;
+					return LuaArithmetic.Div(d1, d2, model);
 				case Operator.Mod:
-					{
-						double mod = Math.IEEERemainder(d1, d2);
-						if (mod < 0) mod += d2;
-						return mod;
-					}
+					return LuaArithmetic.Mod(d1, d2, model);
+				case Operator.Power:
+					return LuaArithmetic.Pow(d1, d2, model);
 				default:
 					throw new DynamicExpressionException("Unsupported operator {0}", m_Operator);
 			}
@@ -414,7 +413,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					}
 					else if (l.Type == DataType.String && r.Type == DataType.String)
 					{
-						return (l.String.CompareTo(r.String) < 0);
+						return (string.CompareOrdinal(l.String, r.String) < 0);	// Sadk.Lua fork: byte order
 					}
 					else
 					{
@@ -427,7 +426,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					}
 					else if (l.Type == DataType.String && r.Type == DataType.String)
 					{
-						return (l.String.CompareTo(r.String) <= 0);
+						return (string.CompareOrdinal(l.String, r.String) <= 0);	// Sadk.Lua fork: byte order
 					}
 					else
 					{

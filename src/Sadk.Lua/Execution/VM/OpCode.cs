@@ -72,6 +72,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		IterUpd,	// Updates the var part of an iterator
 
 		// Meta
+		ForPrep,	// Sadk.Lua fork: Lua's FORPREP: replaces the start value on top of the v-stack by (start - step) + step under the number model; step is the value below it
 		Invalid,	// Crashes the executor with an unrecoverable NotImplementedException. This MUST always be the last opcode in enum
 	}
 }

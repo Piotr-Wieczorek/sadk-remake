@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- MoonSharp 2.0.0.0 (https://github.com/moonsharp-devs/moonsharp, tag v2.0.0.0, MIT, LICENSE) as source, forked
+  <!-- MoonSharp 2.0.0.0 (https://github.com/moonsharp-devs/moonsharp, tag v2.0.0.0, 3-clause BSD license in LICENSE) as source, forked
        for the remake's Lua runtime (sadk-resurrected docs/remake/lua.md §2.1). Every change is listed in FORK.md. The
        namespaces stay MoonSharp.Interpreter.*. -->
   <PropertyGroup>

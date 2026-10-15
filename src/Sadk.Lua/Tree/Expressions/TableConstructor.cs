@@ -8,6 +8,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		bool m_Shared = false;
 		List<Expression> m_PositionalValues = new List<Expression>();
 		List<KeyValuePair<Expression, Expression>> m_CtorArgs = new List<KeyValuePair<Expression, Expression>>();
+		// Sadk.Lua fork: every field in source order (Key == null: positional), for Compile
+		List<KeyValuePair<Expression, Expression>> m_Fields = new List<KeyValuePair<Expression, Expression>>();
 
 		public TableConstructor(ScriptLoadingContext lcontext, bool shared)
 			: base(lcontext)
@@ -67,6 +69,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			Expression value = Expr(lcontext);
 
 			m_CtorArgs.Add(new KeyValuePair<Expression, Expression>(key, value));
+			m_Fields.Add(new KeyValuePair<Expression, Expression>(key, value));
 		}
 
 		private void StructField(ScriptLoadingContext lcontext)
@@ -79,6 +82,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			Expression value = Expr(lcontext);
 
 			m_CtorArgs.Add(new KeyValuePair<Expression, Expression>(key, value));
+			m_Fields.Add(new KeyValuePair<Expression, Expression>(key, value));
 		}
 
 
@@ -86,6 +90,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			Expression e = Expr(lcontext);
 			m_PositionalValues.Add(e);
+			m_Fields.Add(new KeyValuePair<Expression, Expression>(null, e));
 		}
 
 
@@ -93,17 +98,24 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			bc.Emit_NewTable(m_Shared);
 
-			foreach (var kvp in m_CtorArgs)
+			// Sadk.Lua fork: the fields in source order, as Lua evaluates them (upstream: all named fields, then all
+			// positional ones), which is also the table's insertion order; and only a call in the last field expands
+			// to all its values (upstream: the last positional field, even with named fields after it)
+			for (int i = 0; i < m_Fields.Count; i++)
 			{
-				kvp.Key.Compile(bc);
-				kvp.Value.Compile(bc);
-				bc.Emit_TblInitN();
-			}
+				var field = m_Fields[i];
 
-			for (int i = 0; i < m_PositionalValues.Count; i++ )
-			{
-				m_PositionalValues[i].Compile(bc);
-				bc.Emit_TblInitI(i == m_PositionalValues.Count - 1);
+				if (field.Key != null)
+				{
+					field.Key.Compile(bc);
+					field.Value.Compile(bc);
+					bc.Emit_TblInitN();
+				}
+				else
+				{
+					field.Value.Compile(bc);
+					bc.Emit_TblInitI(i == m_Fields.Count - 1);
+				}
 			}
 		}
 

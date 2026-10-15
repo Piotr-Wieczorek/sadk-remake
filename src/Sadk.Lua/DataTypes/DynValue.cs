@@ -453,6 +453,16 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public string ToPrintString()
 		{
+			return ToPrintString(null);
+		}
+
+		/// <summary>
+		/// Sadk.Lua fork: as <see cref="ToPrintString()"/>, with tables, functions and coroutines shown by their
+		/// stable number in <paramref name="script"/> (or in their owner script when it is null) instead of the
+		/// process-wide reference id.
+		/// </summary>
+		public string ToPrintString(Script script)
+		{
 			if (this.m_Object != null && this.m_Object is RefIdObject)
 			{
 				RefIdObject refid = (RefIdObject)m_Object;
@@ -467,7 +477,8 @@ namespace MoonSharp.Interpreter
 						return str;
 				}
 
-				return refid.FormatTypeString(typeString);
+				IScriptPrivateResource owned = m_Object as IScriptPrivateResource;
+				return refid.FormatTypeString(typeString, script ?? (owned != null ? owned.OwnerScript : null));
 			}
 
 			switch (Type)
@@ -475,7 +486,7 @@ namespace MoonSharp.Interpreter
 				case DataType.String:
 					return String;
 				case DataType.Tuple:
-					return string.Join("\t", Tuple.Select(t => t.ToPrintString()).ToArray());
+					return string.Join("\t", Tuple.Select(t => t.ToPrintString(script)).ToArray());
 				case DataType.TailCallRequest:
 					return "(TailCallRequest -- INTERNAL!)";
 				case DataType.YieldRequest:
@@ -536,9 +547,9 @@ namespace MoonSharp.Interpreter
 				case DataType.Nil:
 					return "nil";
 				case DataType.Boolean:
-					return Boolean.ToString().ToLower();
+					return Boolean ? "true" : "false";	// Sadk.Lua fork: no culture
 				case DataType.Number:
-					return Number.ToString(CultureInfo.InvariantCulture);
+					return LuaNumberFormat.Format(Number);	// Sadk.Lua fork: %.14g
 				case DataType.String:
 					return "\"" + String + "\"";
 				case DataType.Function:
@@ -687,7 +698,7 @@ namespace MoonSharp.Interpreter
 			DynValue rv = ToScalar();
 			if (rv.Type == DataType.Number)
 			{
-				return rv.Number.ToString();
+				return LuaNumberFormat.Format(rv.Number);	// Sadk.Lua fork: %.14g; upstream used the current culture
 			}
 			else if (rv.Type == DataType.String)
 			{
@@ -710,7 +721,7 @@ namespace MoonSharp.Interpreter
 			else if (rv.Type == DataType.String)
 			{
 				double num;
-				if (double.TryParse(rv.String, NumberStyles.Any, CultureInfo.InvariantCulture, out num))
+				if (LuaNumberFormat.TryParse(rv.String, out num))	// Sadk.Lua fork: Lua 5.0's rules; upstream took NumberStyles.Any
 					return num;
 			}
 			return null;

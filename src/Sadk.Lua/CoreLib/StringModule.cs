@@ -181,14 +181,14 @@ namespace MoonSharp.Interpreter.CoreLib
         public static DynValue lower(ScriptExecutionContext executionContext, CallbackArguments args)
         {
             DynValue arg_s = args.AsType(0, "lower", DataType.String, false);
-            return DynValue.NewString(arg_s.String.ToLower());
+            return DynValue.NewString(LuaCType.ToLower(arg_s.String));	// Sadk.Lua fork: C locale, not the culture
         }
 
         [MoonSharpModuleMethod]
         public static DynValue upper(ScriptExecutionContext executionContext, CallbackArguments args)
         {
             DynValue arg_s = args.AsType(0, "upper", DataType.String, false);
-            return DynValue.NewString(arg_s.String.ToUpper());
+            return DynValue.NewString(LuaCType.ToUpper(arg_s.String));	// Sadk.Lua fork: C locale, not the culture
         }
 
         [MoonSharpModuleMethod]

@@ -27,6 +27,8 @@ namespace MoonSharp.Interpreter
 			this.ScriptLoader = defaults.ScriptLoader;
 
 			this.CheckThreadAccess = defaults.CheckThreadAccess;
+
+			this.NumberModel = defaults.NumberModel;
 		}
 
 		/// <summary>
@@ -95,6 +97,12 @@ namespace MoonSharp.Interpreter
 		/// you are not calling MoonSharp execution concurrently as it is not supported.
 		/// </summary>
 		public bool CheckThreadAccess { get; set; }
+
+		/// <summary>
+		/// Sadk.Lua fork: how arithmetic rounds (<see cref="Interpreter.NumberModel"/>); <c>Double</c> by default, as
+		/// upstream. The remake's game states choose <c>Single24</c>.
+		/// </summary>
+		public NumberModel NumberModel { get; set; }
 
 	}
 }

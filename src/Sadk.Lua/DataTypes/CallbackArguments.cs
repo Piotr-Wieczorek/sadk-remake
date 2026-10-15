@@ -203,7 +203,7 @@ namespace MoonSharp.Interpreter
 			}
 			else
 			{
-				return (this[argNum].ToPrintString());
+				return (this[argNum].ToPrintString(executionContext.GetScript()));	// Sadk.Lua fork: per-script numbers
 			}
 		}
 

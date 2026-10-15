@@ -536,8 +536,12 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public void CollectDeadKeys()
 		{
-			for (LinkedListNode<TablePair> node = m_Values.First; node != null; node = node.Next)
+			// Sadk.Lua fork: take the next node before removing this one; upstream read node.Next after the removal,
+			// which LinkedList clears, so only the first dead key was collected and the rest stayed for ever
+			for (LinkedListNode<TablePair> node = m_Values.First, next; node != null; node = next)
 			{
+				next = node.Next;
+
 				if (node.Value.Value.IsNil())
 				{
 					Remove(node.Value.Key);
