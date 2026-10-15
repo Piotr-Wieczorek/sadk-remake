@@ -1,8 +1,7 @@
-using Core.Game.Defs;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 
-namespace Core.Game.Properties;
+namespace Sadk.Engine.Content.Properties;
 
 /// <summary>
 /// <c>sf_*</c>: sacrifices (properties-data.md §2.7, §3.2, §3.9).

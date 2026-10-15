@@ -1,6 +1,6 @@
 using Sadk.Engine.Registry;
 
-namespace Core.Game.Defs;
+namespace Sadk.Engine.Content;
 
 /// <summary>
 /// <c>GoodProperty</c> (0xc0, ctor S 00554da0; properties-data.md §2.4), <c>gp_*</c>. One table for wares, settler professions

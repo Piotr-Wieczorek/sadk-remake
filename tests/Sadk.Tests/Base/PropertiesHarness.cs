@@ -1,8 +1,9 @@
 using System.Reflection;
 using Core.Game;
-using Core.Game.Properties;
+using Sadk.Engine.Content.Properties;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
+using Sadk.Engine.Content;
 
 namespace Sadk.Tests.Base;
 

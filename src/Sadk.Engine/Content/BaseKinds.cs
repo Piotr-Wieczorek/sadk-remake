@@ -1,12 +1,13 @@
-using Core.Game.Defs;
 using Sadk.Engine.Registry;
 
-namespace Core.Game;
+namespace Sadk.Engine.Content;
 
 /// <summary>
-/// The registry kinds core.game registers (mods.md §6.4): one per table of the original's <c>PropertiesDb</c>
-/// (properties-data.md §2.1), plus <c>config</c> for its three singleton blocks and the sign table. Professions and soldier
-/// ranks are goods (type <c>Settler</c>) in the original's one goods table, so there is no separate <c>job</c> kind.
+/// The registry kinds every game has (mods.md §6.4), defined by the engine before any mod (owner <c>engine</c>,
+/// <c>ModSet.EngineOwner</c>), so a mod adds records of them without depending on core.game: one per table of the
+/// original's <c>PropertiesDb</c> (properties-data.md §2.1), plus <c>config</c> for its three singleton blocks and the sign
+/// table. Professions and soldier ranks are goods (type <c>Settler</c>) in the original's one goods table, so there is no
+/// separate <c>job</c> kind.
 /// </summary>
 public static class BaseKinds
 {
@@ -38,7 +39,7 @@ public static class BaseKinds
     /// Registers the kinds. Every record table of the original is a <c>std::map&lt;int, T&gt;</c> ordered by signed id
     /// (properties-data.md §2.1), so each keeps the signed-id order at the freeze.
     /// </summary>
-    public static void Register(Registry registry, string owner)
+    public static void Register(Registry.Registry registry, string owner)
     {
         registry.DefineKind<TribeDef>(Tribe, owner, orderedByOriginalId: true);
         registry.DefineKind<GoodDef>(Good, owner, orderedByOriginalId: true);

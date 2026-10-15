@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- core.game's simulation side (docs/remake/mods.md §11a): the registry kinds and definitions of the original's
-       property database, the `properties.*` bindings that fill them from the player's installation, and the data
-       stage that runs the property scripts; later the systems, logic.* and the match. No Godot, no original values:
-       the headless runner loads it too. -->
+  <!-- core.game's simulation side (docs/remake/mods.md §11a): the data stage that runs the original's property scripts
+       from the player's installation through the engine's `properties` API (the record types and kinds are the
+       engine's, Sadk.Engine.Content), the `txt` library; later the systems, logic.* and the match. No Godot, no original
+       values: the headless runner loads it too. -->
   <PropertyGroup>
     <ModId>core.game</ModId>
     <ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>

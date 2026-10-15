@@ -1,6 +1,6 @@
 using Sadk.Engine.Registry;
 
-namespace Core.Game.Defs;
+namespace Sadk.Engine.Content;
 
 /// <summary>
 /// One effect of a sacrifice, <c>sf_addEffect(id, type, arg1, arg2, value)</c> (properties-data.md §2.7, §3.9): the

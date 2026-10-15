@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using Core.Game.Defs;
+using Sadk.Engine.Content;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Mods;
 
@@ -89,7 +89,7 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
     }
 
     [Fact]
-    public void ACSharpModAddsATribeWithCoreGamesOwnTypes()
+    public void ACSharpModAddsATribeAndChangesABaseTribe()
     {
         if (Conversion() is not { } conversion) return;
         kit.CodeMod("core.game", "Core.Game.Simulation");
@@ -109,9 +109,9 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
         Assert.Equal(4, tribes.Count);
         var vikings = set.Registry.Get("tribe", "tribemod_vikings");
         Assert.Equal("tribemod", vikings.Owner);
-        // the tribe mod's TribeDef is core.game's: one type, from the assembly core.game loaded
-        var coreGame = set.Mods.First(m => m.Id == "core.game").Code.Single();
-        Assert.Same(coreGame, vikings.Definition.GetType().Assembly);
+        // the tribe mod's TribeDef is the engine's, the same type core.game's records have
+        Assert.Same(typeof(TribeDef), vikings.Definition.GetType());
+        Assert.Same(typeof(TribeDef), set.Registry.Entries("tribe").First(t => t.Owner == "core.game").Definition.GetType());
         Assert.Equal("Wikinger", vikings.Definition.GetType().GetProperty("Name")!.GetValue(vikings.Definition));
         Assert.Contains(tribes, t => ((string)t.Definition.GetType().GetProperty("Name")!.GetValue(t.Definition)!).EndsWith(" (changed by tribemod)"));
         return set;

@@ -1,6 +1,8 @@
 using System.Reflection;
 using HarmonyLib;
 using Sadk.Engine.Assets;
+using Sadk.Engine.Content;
+using Sadk.Engine.Content.Properties;
 using Sadk.Engine.Data;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Lua;
@@ -126,6 +128,21 @@ public sealed class ModSet : IModObjects
     /// </summary>
     public IntentTable? Intents { get; private set; }
     public Registry.Registry Registry { get; private set; } = new();
+
+    /// <summary>
+    /// The owner of what the engine itself defines in the registry: the record kinds and the singleton blocks.
+    /// </summary>
+    public const string EngineOwner = "engine";
+
+    /// <summary>
+    /// The engine's property database of this set (lua.md §3.3): the record kinds every game has, defined by the engine
+    /// before any mod runs, with the original's create rules; every mod's data stage writes to it, in C#
+    /// (<c>DataStageContext.Properties</c>) or in Lua (the <c>properties</c> table). Its create recording is what a match
+    /// state's vocabulary replay needs (<c>new VocabularyReplay(set.Properties.Creates)</c>). Null after unloading.
+    /// </summary>
+    public PropertyDatabase? Properties { get; private set; }
+
+    PropertiesLibrary? propertiesLibrary;
     public LuaLibraries LuaLibraries { get; private set; } = new();
     public ModSettings Settings { get; private set; } = new();
     public PresentationDocuments? Documents { get; private set; }
@@ -155,6 +172,14 @@ public sealed class ModSet : IModObjects
 
     void LoadAll(IReadOnlyList<ModSource> order, List<string> errors)
     {
+        // step 1: the engine's own content model: the record kinds and the singleton blocks, before any mod, so a mod
+        // that adds a tribe needs nothing but the engine (the maintainer, 2026-10-15)
+        BaseKinds.Register(Registry, EngineOwner);
+        Properties = new PropertyDatabase(Registry, EngineOwner);
+        propertiesLibrary = new PropertiesLibrary();
+        propertiesLibrary.Attach(Properties);
+        var engineLibrary = propertiesLibrary;
+        LuaLibraries.Add(LuaContext.DataStage, new LuaLibraryEntry(engineLibrary.TableName, EngineOwner, state => state.Install(engineLibrary)));
         // step 2: files, layers, contexts
         foreach (var source in order)
         {
@@ -355,10 +380,13 @@ public sealed class ModSet : IModObjects
         bool anyLua = mods.Any(m => DataFiles.Any(f => m.Files.TryGet(f.File, out _)));
         bool anyCode = mods.Any(m => m.Context.DataStages.Count > 0);
         if (!anyLua && !anyCode) return;
-        // one data-stage state for the whole run, shared by every mod (lua.md §2.2), with the libraries the mods
-        // registered for it (base's `properties`)
+        // one data-stage state for the whole run, shared by every mod (lua.md §2.2), with the engine's `properties` table
+        // and the libraries the mods registered for it; every chunk runs through the global naming of records (§3.3)
         var lua = host.CreateDataStageState?.Invoke(LuaLibraries, host.Log)
                   ?? LuaState.Create(LuaContext.DataStage, LuaProfile.Original, LuaLibraries, host.Log);
+        var properties = Properties!;
+        var scriptHost = new LuaPropertyScriptHost(lua);
+        scriptHost.HookGlobalAssignments(properties.OnGlobalAssigned);
         var run = host.RunDataFile ?? RunConverted;
         try
         {
@@ -368,8 +396,10 @@ public sealed class ModSet : IModObjects
                     var ctx = new DataStageContext
                     {
                         ModId = m.Id, Stage = stage, Registry = Registry, Lua = lua, Vfs = host.Vfs, Log = m.Context.Log,
+                        Properties = properties, ScriptHost = scriptHost,
                     };
                     lua.Owner = m.Id;
+                    properties.Owner = m.Id;
                     Call(m, errors, () =>
                     {
                         foreach (var s in m.Context.DataStages)
@@ -385,7 +415,11 @@ public sealed class ModSet : IModObjects
                     if (errors.Count > 0) return;
                 }
         }
-        finally { lua.Dispose(); }
+        finally
+        {
+            properties.Owner = EngineOwner;
+            lua.Dispose();
+        }
     }
 
     /// <summary>
@@ -461,6 +495,9 @@ public sealed class ModSet : IModObjects
                 alc.Unload();
             }
         mods = new List<LoadedMod>();
+        propertiesLibrary?.Detach();
+        propertiesLibrary = null;
+        Properties = null;
         Registry = new Registry.Registry();
         LuaLibraries = new LuaLibraries();
         Settings = new ModSettings();

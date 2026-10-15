@@ -1,6 +1,6 @@
 using Core.Game;
-using Core.Game.Defs;
-using Core.Game.Properties;
+using Sadk.Engine.Content;
+using Sadk.Engine.Content.Properties;
 using Sadk.Engine.Lua;
 using static Sadk.Tests.Base.PropertiesHarness;
 
@@ -90,6 +90,22 @@ public sealed class NamedIdsTests
     [Fact]
     public void AnEmptyNameIsALuaError() =>
         Assert.Throws<LuaBindingException>(() => new PropertiesHarness().Call("pa_createNamed", ""));
+
+    [Fact]
+    public void AHexCreateOfAnotherModsNamedIdIsALuaErrorNotATakeover()
+    {
+        // a mod without dependencies loads first and derives its id; core.game's script creates that id with hex later
+        var h = new PropertiesHarness();
+        h.Db.Owner = "marble";
+        int id = (int)(double)h.Call("pa_createNamed", "marble_00")[0]!;
+        h.Db.Owner = "core.game";
+        var e = Assert.Throws<LuaBindingException>(() => h.Call("pa_create", ((uint)id).ToString("x8")));
+        Assert.Contains("marble.marble_00", e.Message);
+        Assert.Equal("marble", h.Registry.GetByOriginalId(BaseKinds.Pattern, id).Owner);
+        // the same mod may still create over its own id
+        h.Db.Owner = "marble";
+        h.Call("pa_create", ((uint)id).ToString("x8"));
+    }
 
     [Fact]
     public void TheReplayAnswersNamedCreatesToo()

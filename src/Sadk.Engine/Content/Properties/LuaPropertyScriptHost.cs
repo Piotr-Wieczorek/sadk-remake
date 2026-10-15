@@ -1,10 +1,10 @@
 using MoonSharp.Interpreter;
 using Sadk.Engine.Lua;
 
-namespace Core.Game.Properties;
+namespace Sadk.Engine.Content.Properties;
 
 /// <summary>
-/// Base's Lua seam on the engine's data-stage state (lua.md §3.3): chunks run in an empty proxy of the globals whose
+/// The property-script seam on the engine's data-stage state (lua.md §3.3): chunks run in an empty proxy of the globals whose
 /// <c>__newindex</c> sees every assignment, so the first global a create call's id is assigned to names the entry; the
 /// proxy becomes the state's chunk environment, so the later mods' <c>data*.lua</c> pass the same hook. <c>Default.CallScript</c>
 /// is a function of the state; a chunk's error ends that chunk only and is logged, as the original's <c>RunFile</c> does

@@ -1,8 +1,7 @@
-using Core.Game.Defs;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 
-namespace Core.Game.Properties;
+namespace Sadk.Engine.Content.Properties;
 
 /// <summary>
 /// <c>Str_ParseHexUInt32</c> S 005455b0 (properties-data.md §2.2): the id parser of every <c>*_create</c>. At most 32
@@ -43,12 +42,13 @@ public class PropertyDatabase
 {
     readonly List<CreateCall> creates = new();
     readonly List<RegistryEntry> unnamed = new();
+    readonly HashSet<RegistryEntry> named = new();
 
     /// <summary>
     /// Registers nothing: the kinds must exist (<c>BaseKinds.Register</c>). Defines the singleton blocks with the ctor
     /// defaults, as the original's <c>PropertiesDb</c> ctor S 00549dd0 creates them.
     /// </summary>
-    public PropertyDatabase(Registry registry, string owner)
+    public PropertyDatabase(Registry.Registry registry, string owner)
     {
         Registry = registry;
         Owner = owner;
@@ -66,12 +66,12 @@ public class PropertyDatabase
         return def;
     }
 
-    public Registry Registry { get; }
+    public Registry.Registry Registry { get; }
 
     /// <summary>
     /// The mod whose script is running: owner of the entries its creates define. The data-stage state names the mod
     /// it runs (<c>LuaState.Owner</c>, set by the engine before each mod's step); outside a Lua call the database's own
-    /// owner (core.game) counts.
+    /// owner counts, which the engine also sets to the running mod for its C# data stage.
     /// </summary>
     public string Owner
     {
@@ -101,6 +101,11 @@ public class PropertyDatabase
     /// under the key <c>&lt;kind&gt;_&lt;hex id&gt;</c> until a global names it, and returns the id. Over an existing id a pointer table
     /// (<c>replace</c>) gets a new record and loses every earlier value; an inline table (doodads, remains, sounds) keeps
     /// its record (S 0054fe10, S 0054fa80, S 00550880).
+    /// <para>
+    /// An id that an earlier <c>X_createNamed</c> derived for another mod's record is a Lua error naming both: a mod that
+    /// needs no other mod may load before the one whose scripts create that hex id, and the original's replace rule would
+    /// silently take the named record over.
+    /// </para>
     /// </summary>
     public int Create<T>(string function, string kind, string argument, bool replace, Action<T, RegistryEntry>? init = null)
         where T : Def, new()
@@ -109,6 +114,10 @@ public class PropertyDatabase
         bool replaced = false;
         if (Registry.TryGetByOriginalId(kind, id, out var entry))
         {
+            if (named.Contains(entry) && entry.Owner != Owner)
+                throw new LuaBindingException(
+                    $"{function}(\"{argument}\"): id {(uint)id:x8} is the named record '{entry.Key}' of {entry.Owner}, whose id was derived " +
+                    "from its name before this create ran; rename that record");
             if (replace)
             {
                 var def = new T();
@@ -172,6 +181,7 @@ public class PropertyDatabase
         {
             throw new LuaBindingException($"{function}: {e.Message}");
         }
+        named.Add(entry);
         init?.Invoke(def, entry);
         creates.Add(new CreateCall(function, name, id, kind, false));
         return id;

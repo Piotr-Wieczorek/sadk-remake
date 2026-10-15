@@ -93,7 +93,7 @@ machine, without a window there unless it has a desktop.
   <Description>A fourth tribe.</Description>
   <Simulation>true</Simulation>              <!-- the mod changes the simulation: every player of a match needs it -->
   <Dependencies>
-    <Requires id="core.game" version="^0.1"/>   <!-- its types and its data come first -->
+    <Requires id="core.game" version="^0.1"/>   <!-- only to read or change the base game's entries -->
     <Optional id="other.mod"/>                   <!-- loaded before yours when present -->
     <Incompatible id="old.vikings"/>
   </Dependencies>
@@ -124,6 +124,10 @@ Ids use `a-z 0-9 . - _`. Name the mod's folder (or `.zip`) like its id; the mods
 
 ### Content in C#
 
+The record types (`TribeDef`, `GoodDef`, `BuildingDef`, ...), the registry's kinds (`BaseKinds`) and the `properties`
+API are the engine's (`Sadk.Engine.Content`), so a mod that adds a tribe needs no other mod. It requires `core.game`
+only when it reads or changes the base game's entries: a tribe that uses the base goods, a change to a base building.
+
 ```csharp
 public sealed class VikingsMod : IMod, IDataStage
 {
@@ -138,7 +142,16 @@ public sealed class VikingsMod : IMod, IDataStage
 
 ### Content in Lua
 
-The original game's property mods run unchanged as `data\data-updates.lua` of a mod that requires `core.game`:
+Every mod's `data\*.lua` has the engine's `properties` table, the original's API (`tp_create`, `gp_setName`, ...) plus
+`X_createNamed(name)`, which derives the id from the name so a mod needs no hex id of its own:
+
+```lua
+vikings = properties.tp_createNamed("vikings")
+properties.tp_setName(vikings, "Wikinger")
+```
+
+The original game's property mods run unchanged as `data\data-updates.lua` of a mod that requires `core.game` (they
+change its entries):
 
 ```lua
 properties.bp_setProductionTime(brauhaus, 300)

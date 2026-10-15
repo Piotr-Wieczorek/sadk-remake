@@ -1,8 +1,7 @@
-using Core.Game.Defs;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 
-namespace Core.Game.Properties;
+namespace Sadk.Engine.Content.Properties;
 
 /// <summary>
 /// The original's <c>properties</c> table (<c>Properties_RegisterLuaLibrary</c> S 00550e40; lua-surface.md §3.3): all 243
@@ -20,7 +19,8 @@ namespace Core.Game.Properties;
 /// pending until the freeze, which fails on it.</description></item>
 /// </list>
 /// <para>
-/// One instance serves a data-stage state; core.game attaches its <c>PropertyDatabase</c> when its data stage starts.
+/// One instance serves a data-stage state: the engine installs it, attached to the mod set's <c>PropertyDatabase</c>, in
+/// the data-stage state of every mod set (<c>ModSet.Properties</c>), so every mod's <c>data*.lua</c> has it.
 /// </para>
 /// </summary>
 [LuaLibrary("properties")]

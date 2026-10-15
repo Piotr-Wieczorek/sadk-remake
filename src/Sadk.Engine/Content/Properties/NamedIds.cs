@@ -1,4 +1,4 @@
-namespace Core.Game.Properties;
+namespace Sadk.Engine.Content.Properties;
 
 /// <summary>
 /// Record ids for <c>X_createNamed(name)</c> (the remake's addition to the <c>properties</c> API, lua.md §3.3): maps store
@@ -15,8 +15,10 @@ namespace Core.Game.Properties;
 /// exhausted).</description></item>
 /// </list>
 /// <para>
-/// The result depends only on the name and on which ids are taken when the call runs, which the load order fixes: the
-/// base game's ids are always there first; two mods whose names hash to the same id get their ids in load order.
+/// The result depends only on the name and on which ids are taken when the call runs, which the load order fixes: two
+/// mods whose names hash to the same id get their ids in load order. A mod that loads before core.game may take an id
+/// that core.game's scripts create later with a hex id; that create is then a load error naming both records
+/// (<see cref="PropertyDatabase"/>), never a silent takeover.
 /// </para>
 /// </summary>
 public static class NamedIds

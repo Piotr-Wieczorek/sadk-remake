@@ -1,14 +1,13 @@
-using Core.Game;
-using Core.Game.Defs;
+using Sadk.Engine.Content;
 using Sadk.Engine.Data;
 using Sadk.Engine.Mods;
 
 namespace TribeMod;
 
 /// <summary>
-/// A content mod in C# (docs/remake/mods.md §6.3, §7.1): a new tribe with core.game's own definition type, and a change
-/// to one of the original's tribes. It uses core.game's types, so it requires core.game, whose loaded assembly its
-/// reference resolves to.
+/// A content mod in C# (docs/remake/mods.md §6.3, §7.1): a new tribe with the engine's definition type, and a change to
+/// one of the original's tribes. The change needs core.game's content (its data stage defines the original's tribes),
+/// so the mod requires core.game; the types are the engine's.
 /// </summary>
 public sealed class Entry : IMod, IDataStage
 {

@@ -1,7 +1,8 @@
 using System.IO.Compression;
 using Core.Game;
-using Core.Game.Defs;
+using Sadk.Engine.Content;
 using Core.Game.Properties;
+using Sadk.Engine.Content.Properties;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Data;
 using Sadk.Engine.Registry;
@@ -42,12 +43,16 @@ public sealed class ShippedPropertyScriptsTests
 
     static Run Execute()
     {
+        // what the engine does before any mod (ModSet): the kinds, the database, the `properties` table on it
         var registry = new Sadk.Engine.Registry.Registry();
-        var mod = new CoreGameMod();
+        BaseKinds.Register(registry, "engine");
+        var db = new PropertyDatabase(registry, "base");
+        var library = new PropertiesLibrary();
+        library.Attach(db);
         var log = new List<string>();
-        var host = new MoonSharpPropertyHost(mod.Properties);
+        var host = new MoonSharpPropertyHost(library);
         using var vfs = ConvertedPropertyScripts();
-        var db = CoreGameDataStage.Define(mod, registry, "base", vfs, new ModLog("base", log.Add), host);
+        CoreGameDataStage.Define(db, vfs, new ModLog("base", log.Add), host);
         registry.Freeze();
         return new Run(registry, db, host, log);
     }

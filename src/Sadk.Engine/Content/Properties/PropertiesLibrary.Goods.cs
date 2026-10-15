@@ -1,8 +1,7 @@
-using Core.Game.Defs;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 
-namespace Core.Game.Properties;
+namespace Sadk.Engine.Content.Properties;
 
 /// <summary>
 /// <c>gp_*</c>: goods, professions and soldier ranks (properties-data.md §2.4).

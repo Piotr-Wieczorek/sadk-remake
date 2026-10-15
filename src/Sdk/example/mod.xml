@@ -1,11 +1,9 @@
 <Mod id="example.tribe" version="0.1.0">
   <Title>Example: a tribe</Title>
-  <Description>Adds a tribe in C# with core.game's own definition type.</Description>
+  <Description>Adds a tribe in C# with the engine's definition type; needs no other mod.</Description>
   <Simulation>true</Simulation>
-  <Dependencies>
-    <!-- core.game's types (TribeDef, BaseKinds) come from here: the SDK references its assembly -->
-    <Requires id="core.game" version="^0.1"/>
-  </Dependencies>
+  <!-- no dependency: TribeDef and BaseKinds are the engine's. A mod that reads or changes the base game's entries
+       (its goods, its tribes) requires core.game, whose data stage defines them. -->
   <Assemblies>
     <Simulation>bin/Example.Tribe.dll</Simulation>
   </Assemblies>

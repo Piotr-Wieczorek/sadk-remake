@@ -1,7 +1,7 @@
 using System.Collections;
 using Sadk.Engine.Registry;
 
-namespace Core.Game.Defs;
+namespace Sadk.Engine.Content;
 
 /// <summary>
 /// <c>{good, amount}</c> of the original's cost and resource lists and of a building's product slots

@@ -20,8 +20,8 @@ public interface IDataStage
 }
 
 /// <summary>
-/// What a mod's data-stage code sees. One registry and one Lua data-stage state are shared by all mods of a run
-/// (lua.md §2.2); the context names the mod that is running.
+/// What a mod's data-stage code sees. One registry, one property database and one Lua data-stage state are shared by all
+/// mods of a run (lua.md §2.2); the context names the mod that is running.
 /// </summary>
 public sealed class DataStageContext
 {
@@ -31,4 +31,17 @@ public sealed class DataStageContext
     public required LuaState Lua { get; init; }
     public required VirtualFileSystem Vfs { get; init; }
     public required ModLog Log { get; init; }
+
+    /// <summary>
+    /// The engine's property database: the registry's record kinds with the original's create rules (<c>Create</c>,
+    /// <c>CreateNamed</c>, the singleton blocks); the same one the <c>properties</c> table of <see cref="Lua"/> writes to. A record
+    /// created through it while this mod runs is the mod's.
+    /// </summary>
+    public required Content.Properties.PropertyDatabase Properties { get; init; }
+
+    /// <summary>
+    /// The data-stage state's script host: runs chunks with the global naming of records (lua.md §3.3) and defines
+    /// <c>Default.CallScript</c>.
+    /// </summary>
+    public required Content.Properties.IPropertyScriptHost ScriptHost { get; init; }
 }

@@ -1,7 +1,6 @@
-using Core.Game.Defs;
 using Sadk.Engine.Lua;
 
-namespace Core.Game.Properties;
+namespace Sadk.Engine.Content.Properties;
 
 /// <summary>
 /// <c>tp_*</c> (tribes, properties-data.md §2.3) and <c>hp_*</c> (harbours, §2.9).

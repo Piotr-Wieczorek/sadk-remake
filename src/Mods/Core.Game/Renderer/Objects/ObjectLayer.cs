@@ -1,4 +1,4 @@
-using Core.Game.Defs;
+using Sadk.Engine.Content;
 using Godot;
 
 namespace Core.Game.Rendering.Objects;

@@ -6,8 +6,9 @@
 # Each mod below is opened with tools/SdkCheck, which loads a project the way the editor's language server does
 # (Roslyn's MSBuildWorkspace: a design-time build, then the compiler with the project's generators and analyzers),
 # outside the game folder, against <game folder>/sdk/Mod.props:
-#   1. the SDK's example as shipped: no errors, core.game's simulation and the engine among its references;
-#   2. the example with a misspelled member of core.game's TribeDef: exactly CS0117;
+#   1. the SDK's example as shipped: no errors, the engine among its references (the record types are the engine's,
+#      the example requires no mod);
+#   2. the example with a misspelled member of the engine's TribeDef: exactly CS0117;
 #   3. a client mod with a node type of its own, an overlay and a dependency on core.mainmenu: no errors (the source
 #      generator ran), Godot, the presentation and core.mainmenu among its references;
 #   4. that node type without `partial`: exactly Redot's GD0001;
@@ -39,11 +40,11 @@ check() {   # check <name> <project> <SdkCheck options...>
 # 1, 2: the example, as a mod author copies it out of the game folder
 cp -r "$game/sdk/example" "$work/tribe"
 sed -i "s|<Import Project=\"../Mod.props\" />|<Import Project=\"$game/sdk/Mod.props\" />|" "$work/tribe/Example.Tribe.csproj"
-check "example as shipped" "$work/tribe/Example.Tribe.csproj" --reference=Core.Game.Simulation,Sadk.Engine \
-  --doc=Core.Game.Defs.TribeDef,Sadk.Engine.Mods.ModContext,HarmonyLib.Harmony
+check "example as shipped" "$work/tribe/Example.Tribe.csproj" --reference=Sadk.Engine \
+  --doc=Sadk.Engine.Content.TribeDef,Sadk.Engine.Mods.ModContext,HarmonyLib.Harmony
 cp -r "$work/tribe" "$work/tribe-typo"
 sed -i 's/new TribeDef { Name = /new TribeDef { Nmae = /' "$work/tribe-typo/TribeMod.cs"
-check "a misspelled member of core.game's type" "$work/tribe-typo/Example.Tribe.csproj" --expect=CS0117
+check "a misspelled member of the engine's type" "$work/tribe-typo/Example.Tribe.csproj" --expect=CS0117
 
 # 3, 4: a client mod with its own node type
 mkdir -p "$work/client"
@@ -92,7 +93,7 @@ sed -i 's/public partial class PanelView/public class PanelView/' "$work/client-
 check "a node type without partial" "$work/client-nopartial/Check.Client.csproj" --expect=GD0001
 
 # 5: the example in the source repository
-check "the example in the repository" "$repo/src/Sdk/example/Example.Tribe.csproj" --reference=Core.Game.Simulation,Sadk.Engine \
-  --doc=Core.Game.Defs.TribeDef,Sadk.Engine.Mods.ModContext
+check "the example in the repository" "$repo/src/Sdk/example/Example.Tribe.csproj" --reference=Sadk.Engine \
+  --doc=Sadk.Engine.Content.TribeDef,Sadk.Engine.Mods.ModContext
 
 [ $failed -eq 0 ] && echo "sdk check: ok" || { echo "sdk check: FAILED" >&2; exit 1; }

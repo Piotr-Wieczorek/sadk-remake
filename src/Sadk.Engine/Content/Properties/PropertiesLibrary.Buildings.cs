@@ -1,8 +1,7 @@
-using Core.Game.Defs;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 
-namespace Core.Game.Properties;
+namespace Sadk.Engine.Content.Properties;
 
 /// <summary>
 /// <c>bp_*</c>: building types (properties-data.md §2.5; village-buildings.md §6).

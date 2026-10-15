@@ -1,6 +1,6 @@
 using Sadk.Engine.Registry;
 
-namespace Core.Game.Defs;
+namespace Sadk.Engine.Content;
 
 /// <summary>
 /// <c>BuildingProperty</c> (0xf8, ctor S 00553cf0; properties-data.md §2.5), <c>bp_*</c>. Field use is specified in

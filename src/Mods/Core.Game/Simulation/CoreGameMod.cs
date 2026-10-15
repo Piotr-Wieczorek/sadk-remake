@@ -1,73 +1,48 @@
 using Core.Game.Properties;
 using Sadk.Engine.Assets;
+using Sadk.Engine.Content.Properties;
 using Sadk.Engine.Data;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Mods;
-using Sadk.Engine.Registry;
 
 namespace Core.Game;
 
 /// <summary>
-/// core.game, the base game as a mod (architecture §3, §8; mods.md §11a): it registers the <c>properties</c> library for
-/// the data stage and a data stage that builds the registry from the player's installation by running the original's
-/// property scripts, and the <c>txt</c> library for match scripts. Like every mod it can be switched off; without it there
-/// is no game content.
+/// core.game, the base game as a mod (architecture §3, §8; mods.md §11a): its content and its logic. The record types,
+/// the registry's kinds and the <c>properties</c> API are the engine's (<c>Sadk.Engine.Content</c>), so a mod that adds a
+/// tribe needs no core.game; core.game fills the registry from the player's installation by running the original's
+/// property scripts through that API, registers the <c>txt</c> library for match scripts, and uses whatever the registry
+/// holds. Like every mod it can be switched off; without it there is no game content.
 /// </summary>
 public class CoreGameMod : IMod
 {
-    /// <summary>
-    /// The <c>properties</c> table of the data-stage state; attached to a database while core.game's data stage runs.
-    /// </summary>
-    public PropertiesLibrary Properties { get; } = new();
-
-    /// <summary>
-    /// The database of the last data stage: the create recording for the vocabulary replay, the singleton blocks.
-    /// </summary>
-    public PropertyDatabase? Database => Properties.Database;
-
     public void OnLoad(ModContext ctx)
     {
-        ctx.AddLuaLibrary(LuaContext.DataStage, Properties);
         ctx.AddLuaLibrary(LuaContext.Match, new TxtLibrary(ctx.Text));
-        ctx.AddDataStage(new CoreGameDataStage(this));
+        ctx.AddDataStage(new CoreGameDataStage());
     }
-
-    /// <summary>
-    /// Lets go of the registry the database holds (mods.md §9.3: nothing outlives the set).
-    /// </summary>
-    public void OnUnload(ModContext ctx) => Properties.Detach();
 }
 
 /// <summary>
-/// core.game's data stage (mods.md §6.3). Definitions: the kinds, the singleton blocks, then the property scripts.
-/// Nothing the original keeps outside the property scripts is added (mods.md §8.3: no simulation value is known to
-/// come from the settings XML; mods.md §13 item 7 is open).
+/// core.game's data stage (mods.md §6.3): in the definitions sub-stage, the original's property scripts. Nothing the
+/// original keeps outside the property scripts is added (mods.md §8.3: no simulation value is known to come from the
+/// settings XML; mods.md §13 item 7 is open).
 /// </summary>
 public class CoreGameDataStage : IDataStage
 {
-    readonly CoreGameMod mod;
-
-    public CoreGameDataStage(CoreGameMod mod) => this.mod = mod;
-
-    public void Definitions(DataStageContext ctx)
-    {
-        var factory = PropertyScripts.HostFactory
-            ?? throw new InvalidOperationException("[seam] PropertyScripts.HostFactory is not set: no Lua host to run the property scripts");
-        Define(mod, ctx.Registry, ctx.ModId, ctx.Vfs, ctx.Log, factory(ctx.Lua));
-    }
+    public void Definitions(DataStageContext ctx) => Define(ctx.Properties, ctx.Vfs, ctx.Log, ctx.ScriptHost);
 
     /// <summary>
-    /// The whole definitions step with an explicit host (the tests run it on MoonSharp).
+    /// Runs the original's property scripts into a property database through a script host (the tests run it on
+    /// MoonSharp); returns how many records they created.
     /// </summary>
-    public static PropertyDatabase Define(CoreGameMod mod, Registry registry, string modId, VirtualFileSystem vfs, ModLog log,
-        IPropertyScriptHost host)
+    public static int Define(PropertyDatabase db, VirtualFileSystem vfs, ModLog log, IPropertyScriptHost host)
     {
-        BaseKinds.Register(registry, modId);
-        var db = new PropertyDatabase(registry, modId);
-        mod.Properties.Attach(db);
+        int before = db.Creates.Count;
         PropertyScripts.Run(vfs, log, db, host);
-        log.Info($"property scripts: {db.Creates.Count} records created" +
+        int created = db.Creates.Count - before;
+        log.Info($"property scripts: {created} records created" +
                  (db.Unnamed.Count > 0 ? $", {db.Unnamed.Count} not named by a global" : ""));
-        return db;
+        return created;
     }
 }

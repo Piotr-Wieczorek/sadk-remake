@@ -1,4 +1,4 @@
-using Core.Game.Defs;
+using Sadk.Engine.Content;
 using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Map;

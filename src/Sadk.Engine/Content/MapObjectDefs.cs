@@ -1,6 +1,6 @@
 using Sadk.Engine.Registry;
 
-namespace Core.Game.Defs;
+namespace Sadk.Engine.Content;
 
 /// <summary>
 /// <c>DepositProperty</c> (0x84, ctor S 005553d0; properties-data.md §2.6), <c>dp_*</c>: trees, fields, stone piles. Use in

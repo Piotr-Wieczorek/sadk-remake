@@ -1,6 +1,6 @@
 using Sadk.Engine.Registry;
 
-namespace Core.Game.Defs;
+namespace Sadk.Engine.Content;
 
 /// <summary>
 /// <c>HarbourProperty</c> (0x9c, ctor S 00554900; properties-data.md §2.9), <c>hp_*</c>: one record per facing; the id is the

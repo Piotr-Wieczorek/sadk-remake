@@ -1,7 +1,6 @@
-using Core.Game.Defs;
 using Sadk.Engine.Lua;
 
-namespace Core.Game.Properties;
+namespace Sadk.Engine.Content.Properties;
 
 /// <summary>
 /// <c>ai_*</c>: computer-player profiles (properties-data.md §2.8).

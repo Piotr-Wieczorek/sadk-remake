@@ -17,12 +17,12 @@ extend.
 |---|---|
 | `Sadk.sln` | All projects except the viewer. |
 | `src/Sadk.Formats/` | Readers (and the converter's writers) for the original's files, no engine dependency: `.KEX` scenes (`Kex/`), glTF (`Gltf/`), the encrypted data files (`Container/`), maps (`Map/`), particle effects (`Effects/`, `.pfx` and `.pfx.json`), pictures (`Images/`: DDS, block compression, TGA, BMP, PNG), sounds (`Audio/`), bitmap fonts (`Fonts/`), texts (`Text/`: Windows-1252, text tables), Lua 5.0 sources (`Lua/`), the original's bare-name file lookup (`Install/`), the presentation settings XML (`Settings/`) and the property-script stopgap (`Properties/`). |
-| `src/Sadk.Engine/` | The engine without Godot: the virtual file system (`Assets/`: logical paths, layers, kinds, loaders, cache), the user-data folder, the mod loader (`Mods/`), the registry (`Registry/`), the Lua host (`Lua/`) and the intents (`Intents/`: modes, overlays, handlers, events, listeners, routes). |
+| `src/Sadk.Engine/` | The engine without Godot: the virtual file system (`Assets/`: logical paths, layers, kinds, loaders, cache), the user-data folder, the mod loader (`Mods/`), the registry (`Registry/`), the game's content model (`Content/`: the record types, the registry's kinds and, in `Content/Properties/`, the `properties` data-stage API every mod writes records with), the Lua host (`Lua/`) and the intents (`Intents/`: modes, overlays, handlers, events, listeners, routes). |
 | `src/Sadk.Lua/` | MoonSharp in a fork of our own (docs/remake/lua.md §2.1). |
 | `src/Sadk.Convert/` | The first-start conversion: the installation and its identity, the start check, the job runner with its record (`conversion.json`), one job per kind (`Jobs/`). |
 | `src/Sadk.Presentation/` | The Godot side: loaders that make engine resources (textures, models, sounds, fonts, shaders); renderer, audio and UI follow. |
 | `src/Sadk.Game/` | Redot project, the executable and nothing more than a host: finds and checks the installation, converts it, mounts the file system, loads the mods, shows their modes and overlays; its own `engine.shell` and mods screen. |
-| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Core.Game` (`Simulation/`, `Renderer/`), `Core.MainMenu`, `Tools.AssetBrowser`; `Mod.props` are their build rules. |
+| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Core.Game` (`Simulation/`: the original's content through the engine's `properties` API, later the match logic; `Renderer/`), `Core.MainMenu`, `Tools.AssetBrowser`; `Mod.props` are their build rules. |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
 | `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`. |
 | `src/Sadk.Viewer/` | Redot project: the testbed model and map viewer. |

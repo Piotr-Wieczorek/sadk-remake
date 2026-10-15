@@ -1,6 +1,6 @@
 using Sadk.Engine.Registry;
 
-namespace Core.Game.Defs;
+namespace Sadk.Engine.Content;
 
 /// <summary>
 /// <c>GameConfig</c> (0x60, <c>PropertiesDb+0x24</c>, ctor S 00555780; properties-data.md §2.10), <c>cfg_*</c>: the game's scalar

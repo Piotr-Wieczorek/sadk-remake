@@ -1,7 +1,6 @@
-using Core.Game.Defs;
 using Sadk.Engine.Lua;
 
-namespace Core.Game.Properties;
+namespace Sadk.Engine.Content.Properties;
 
 /// <summary>
 /// <c>rm_*</c> (remains), <c>dd_*</c> (doodads), <c>dp_*</c> (deposits), <c>pa_*</c> (patterns) (properties-data.md §2.6).

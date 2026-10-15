@@ -1,6 +1,6 @@
 using Core.Game;
-using Core.Game.Defs;
-using Core.Game.Properties;
+using Sadk.Engine.Content;
+using Sadk.Engine.Content.Properties;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 using static Sadk.Tests.Base.PropertiesHarness;

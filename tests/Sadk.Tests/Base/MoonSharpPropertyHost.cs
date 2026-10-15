@@ -1,5 +1,5 @@
 using MoonSharp.Interpreter;
-using Core.Game.Properties;
+using Sadk.Engine.Content.Properties;
 using Sadk.Engine.Lua;
 
 namespace Sadk.Tests.Base;
