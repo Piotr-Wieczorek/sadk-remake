@@ -51,11 +51,15 @@ public partial class Boot : Node
     Control? screen;
     CanvasLayer layer = null!;
     GameFolderSettings settings = null!;
-    // seconds until the changed settings are written (negative: nothing to write)
-    double saveIn = -1;
+    // when the changed settings are written, in real seconds (PresentationClock.Real; NaN: nothing to write)
+    double saveAt = double.NaN;
 
     public override async void _Ready()
     {
+        // the host, the interface and the overlays keep working while the game is paused (SceneTree.Paused); the world
+        // pauses, apart from what keeps itself running (the renderer, the free camera)
+        ProcessMode = ProcessModeEnum.Always;
+        Sadk.Presentation.Rendering.ClockDriver.Ensure(this);
         foreach (var a in OS.GetCmdlineUserArgs())
         {
             var kv = a.TrimStart('-').Split('=', 2);
@@ -67,6 +71,7 @@ public partial class Boot : Node
         // the player's settings: the window's apply now, before the first picture; the graphics' when a world is drawn
         settings.Bind(WindowSettings.Current);
         settings.Bind(RenderSettings.Current);
+        settings.Bind(InputSettings.Current);
         foreach (var p in settings.Problems) GD.PrintErr(p);
         WindowSettings.Current.Apply();
         WindowSettings.Current.Changed += () =>
@@ -75,11 +80,13 @@ public partial class Boot : Node
             SettingsChanged();
         };
         RenderSettings.Current.Changed += SettingsChanged;
+        InputSettings.Current.Changed += SettingsChanged;
         // the world renderers' global shader parameters and the free camera's input actions live as long as the game
-        // (renderer.md §7.3, §8.1): declared before any shader compiles, whichever mods come and go
+        // (renderer.md §7.3, §8.1): declared before any shader compiles, whichever mods come and go; the actions with
+        // the player's bindings (settings.xml <Input>)
         Sadk.Presentation.Rendering.RenderGlobals.DeclareAll();
         Sadk.Presentation.Rendering.CameraActions.Declare();
-        var world = new Node { Name = "World" };
+        var world = new Node { Name = "World", ProcessMode = ProcessModeEnum.Pausable };
         AddChild(world);
         layer = new CanvasLayer { Name = "Modes" };
         AddChild(layer);
@@ -99,7 +106,7 @@ public partial class Boot : Node
         });
         GameMods.Attach(bus);
         if (Args.TryGetValue("shot-after", out var after) && Args.TryGetValue("shot", out var file) && double.TryParse(after, out var seconds))
-            GetTree().CreateTimer(seconds).Timeout += () =>
+            GetTree().CreateTimer(seconds, processAlways: true, processInPhysics: false, ignoreTimeScale: true).Timeout += () =>
             {
                 GetViewport().GetTexture().GetImage().SavePng(file);
                 GD.Print($"saved {file}");
@@ -113,18 +120,19 @@ public partial class Boot : Node
     public override void _Process(double delta)
     {
         GameMods.Intents?.Pump();
-        if (saveIn >= 0 && (saveIn -= delta) < 0) SaveSettings();
+        if (PresentationClock.Current.Real >= saveAt) SaveSettings();
     }
 
     public override void _ExitTree()
     {
-        if (saveIn >= 0) SaveSettings();
+        if (!double.IsNaN(saveAt)) SaveSettings();
     }
 
     /// <summary>
-    /// A setting changed: written half a second after the last change (a slider being dragged writes once).
+    /// A setting changed: written half a real second after the last change (a slider being dragged writes once), whatever
+    /// the game speed and also while paused.
     /// </summary>
-    void SettingsChanged() => saveIn = 0.5;
+    void SettingsChanged() => saveAt = PresentationClock.Current.Real + 0.5;
 
     /// <summary>
     /// Shows a screen of the start or a mode's view in place of the previous one.
@@ -159,7 +167,7 @@ public partial class Boot : Node
 
     void SaveSettings()
     {
-        saveIn = -1;
+        saveAt = double.NaN;
         if (settings.TrySave()) return;
         GD.PrintErr($"{settings.Path} is not writable; the settings are kept in {UserData.Root}");
         settings.Relocate(UserData.Root);
@@ -255,7 +263,7 @@ public partial class Boot : Node
             if (Unattended) { GetTree().Quit(3); return; }
             // without mods the start ends in the game's own shell, whose mods screen shows the errors again
             Show(new MessageScreen("The enabled mods could not be loaded:\n\n" + string.Join("\n", modErrors) + "\n\nThe game starts without mods; open \"Mods\" to change them."));
-            await ToSignal(GetTree().CreateTimer(3.0), SceneTreeTimer.SignalName.Timeout);
+            await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
             GameMods.Load(Array.Empty<string>());
         }
         GD.Print($"file system: {string.Join(", ", GameAssets.Vfs.Layers.Select(l => $"{l.Name} ({l.Count} files)"))}");

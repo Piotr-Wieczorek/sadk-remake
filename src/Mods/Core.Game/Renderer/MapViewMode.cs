@@ -61,7 +61,8 @@ public sealed partial class MapView : Node3D
         AddChild(renderer);
         camera = new OrbitCamera(renderer);
         AddChild(camera);
-        var hud = new CanvasLayer { Name = "Hud" };
+        // interface: it answers while the game is paused (the world it sits in pauses)
+        var hud = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always };
         AddChild(hud);
         var panel = new PanelContainer { Position = new Vector2(8, 8) };
         hud.AddChild(panel);

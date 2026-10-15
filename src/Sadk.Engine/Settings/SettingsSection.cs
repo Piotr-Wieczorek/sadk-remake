@@ -1,3 +1,5 @@
+using System.Xml.Linq;
+
 namespace Sadk.Engine.Settings;
 
 /// <summary>
@@ -29,6 +31,19 @@ public abstract class SettingsSection
     /// Applies changed values where they are used and has them saved.
     /// </summary>
     public void NotifyChanged() => Changed?.Invoke();
+
+    /// <summary>
+    /// Reads what the section keeps in its element beyond its declared settings (lists, such as the key bindings), after
+    /// the settings are read; <c>element</c> is null when the file has none. What the element has wrong goes into
+    /// <c>problems</c>, one line each.
+    /// </summary>
+    protected internal virtual void ReadElement(XElement? element, ICollection<string> problems) { }
+
+    /// <summary>
+    /// Writes what <see cref="ReadElement"/> reads into the section's element, after the declared settings, keeping what
+    /// else the element has.
+    /// </summary>
+    protected internal virtual void WriteElement(XElement element) { }
 }
 
 /// <summary>

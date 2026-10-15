@@ -1,12 +1,14 @@
 using Godot;
+using Sadk.Presentation.Settings;
 
 namespace Sadk.Presentation.Rendering;
 
 /// <summary>
 /// The free camera's input actions (Godot's <c>InputMap</c>), so the controls can be rebound like any other action. The
-/// engine declares them once when the game starts, with their default keys and buttons, unless an action of that name
-/// already exists (a player's own binding wins). The default bindings are the remake's own for its free orbit camera
-/// (<see cref="OrbitCamera"/>); the match camera's controls follow the original's (camera-input-cutscenes.md).
+/// engine declares them once when the game starts through <see cref="InputActions"/>: the player's bindings
+/// from <c>settings.xml &lt;Input&gt;</c> where it has them, else these defaults. The default bindings are the remake's own
+/// for its free orbit camera (<see cref="OrbitCamera"/>); the match camera's controls follow the original's
+/// (camera-input-cutscenes.md).
 /// </summary>
 public static class CameraActions
 {
@@ -49,17 +51,12 @@ public static class CameraActions
     };
 
     /// <summary>
-    /// Declares the actions that do not exist yet (once, when the game starts).
+    /// Declares the actions that do not exist yet (once, when the game starts, after the settings are read).
     /// </summary>
     public static void Declare()
     {
         foreach (var (action, events) in Defaults)
-        {
-            if (InputMap.HasAction(action)) continue;
-            InputMap.AddAction(action);
-            foreach (var e in events) InputMap.ActionAddEvent(action, e);
-            declared.Add(action);
-        }
+            if (InputActions.Declare(action, events)) declared.Add(action);
     }
 
     /// <summary>
@@ -67,8 +64,7 @@ public static class CameraActions
     /// </summary>
     public static void Remove()
     {
-        foreach (var action in declared)
-            if (InputMap.HasAction(action)) InputMap.EraseAction(action);
+        foreach (var action in declared) InputActions.Remove(action);
         declared.Clear();
     }
 
