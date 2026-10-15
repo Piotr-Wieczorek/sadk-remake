@@ -151,8 +151,11 @@ public sealed class SimHost : ISimHost
     public SimHost(World world, ICommandTransport transport, SimHostOptions options)
     {
         if (!(options.TickInterval > 0)) throw new ArgumentOutOfRangeException(nameof(options), options.TickInterval, "the tick interval must be above 0");
-        if (world.Tick != -1) throw new ArgumentException("the world has run ticks already; a loaded world comes with the save format", nameof(world));
+        if (world.Tick != world.BuiltTick) throw new ArgumentException("the world has run ticks already; a loaded world comes with the save format", nameof(world));
         this.world = world;
+        // the logic system's timing as the world was built (zero, or a map's values with the load rule)
+        now = world.StartClock.AccumulatedTime;
+        nextTickTime = world.StartClock.NextTickTime;
         this.transport = transport;
         this.options = options;
         checksum = options.Checksum ?? (w => w.ComputeChecksum());

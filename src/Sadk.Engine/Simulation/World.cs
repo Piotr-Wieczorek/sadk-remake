@@ -1,9 +1,11 @@
+using Sadk.Formats.Map;
+
 namespace Sadk.Engine.Simulation;
 
 /// <summary>
 /// What the presentation may read of a world (docs/remake/sim-boundary.md §6.1): read-only views, valid between two
-/// advances of the tick driver. Systems offer views by implementing view interfaces; the map, the players and the
-/// entities come as such views with the world build.
+/// advances of the tick driver. Systems offer views by implementing view interfaces; the map is one of them, and the
+/// systems that hold entities answer the entity lookups.
 /// </summary>
 public interface IWorldView
 {
@@ -15,16 +17,42 @@ public interface IWorldView
     ISessionView Session { get; }
 
     /// <summary>
+    /// The map's grids; null for a world without a map system.
+    /// </summary>
+    IMapView? Map { get; }
+
+    /// <summary>
     /// The first system (in tick order) that offers the view, or null.
     /// </summary>
     TView? View<TView>() where TView : class;
+
+    /// <summary>
+    /// An entity's view: the entity with this id that a system holds (systems asked in tick order), if it offers
+    /// <c>TView</c>.
+    /// </summary>
+    bool TryGet<TView>(EntityId id, out TView view) where TView : class;
+
+    /// <summary>
+    /// The ids of the entities of a kind whose cell lies in a rectangle, ordered by id.
+    /// </summary>
+    void Query(EntityKind kind, GridRect cells, List<EntityId> into);
 }
 
 /// <summary>
 /// The simulation's state of one match (docs/remake/sim-boundary.md §2, §3; logic-core.md §2.1): the tick counter, the
-/// systems of the tick in their fixed order, the simulation random generator, the unique id counter, the session values
-/// and the events of the running tick. It is a function of its setup and the commands it executed: it reads no frame
-/// time, wall time, local player, camera or language, and runs the same with or without a presentation.
+/// systems of the tick in their fixed order, the simulation random generator, the unique id counter, the session values,
+/// the map-update batch and the events of the running tick. It is a function of its setup, its inputs (the registry and
+/// the map) and the commands it executed: it reads no frame time, wall time, local player, camera or language, and runs
+/// the same with or without a presentation.
+/// <para>
+/// The constructor builds the world (<c>nGame::System::BuildWorld</c> S 00784d40): the set-up (<see cref="SimSystem.Start"/>,
+/// with one map-update bracket closed first so the batch rests at 1), then, from a map, the map-update batch opened,
+/// <see cref="WorldBuildBegin"/>, the map's logic record (unique id counter, running flag, timing, tick counter, read as
+/// <c>NLogic::System::Load</c> S 00527d60 does), the build phases of <see cref="WorldBuildPhase"/> up to
+/// <see cref="WorldBuildPhase.InitAfterMapLoad"/>, <see cref="WorldBuildEnd"/>, the batch closed, then
+/// <see cref="WorldBuildPhase.Started"/> (a new game) and <see cref="WorldBuildPhase.Loaded"/>. A world without a map emits
+/// only the begin and end events. What the build emitted stays with the world until the tick driver takes it.
+/// </para>
 /// <para>
 /// The tick driver (<c>Sadk.Session.SimHost</c>) runs it: <see cref="BeginTick"/> (the counter), the commands due at the tick
 /// (<see cref="Execute"/>), <see cref="UpdateSystems"/>, then it takes the tick's events (<see cref="TakeEvents"/>).
@@ -33,34 +61,87 @@ public interface IWorldView
 public sealed class World : IWorldView
 {
     readonly SimSystem[] systems;
+    readonly Dictionary<string, SimSystem> byId = new(StringComparer.Ordinal);
     readonly List<SimEvent> events = new();
+    readonly List<string> warnings = new();
 
-    public World(SimulationCatalog catalog, MatchSetup setup)
+    /// <summary>
+    /// A world without a map (tests, the debug world).
+    /// </summary>
+    public World(SimulationCatalog catalog, MatchSetup setup) : this(catalog, setup, null) { }
+
+    public World(SimulationCatalog catalog, MatchSetup setup, WorldInputs? inputs)
     {
         if (catalog.Errors.Count > 0) throw new InvalidOperationException($"the simulation catalog has errors: {catalog.Errors[0]}");
+        var map = inputs?.Map;
+        if (setup.Map is not null && map is null) throw new ArgumentException($"the setup names the map {setup.Map.Path}, but no map was given", nameof(inputs));
+        if (setup.Map is null && map is not null) throw new ArgumentException("a map was given, but the setup names none (a replay could not find it)", nameof(inputs));
+        if (map is not null && setup.Players.Count > 0) throw new ArgumentException("a world from a map takes its players from the setup's slots, not from Players", nameof(setup));
+        if (map is not null && inputs?.Registry is null) throw new ArgumentException("a world from a map needs the registry", nameof(inputs));
         Catalog = catalog;
         Setup = setup;
+        Registry = inputs?.Registry;
         Random = new SimRandom(setup.RandomSeed);
         Ids = new UniqueIds();
         Session = new SessionState(this, setup);
+        MapBatch = new MapUpdateBatch(this);
         systems = catalog.Systems.Select(s => s.Create()).ToArray();
-        for (int i = 0; i < systems.Length; i++) systems[i].Attach(this, catalog.Systems[i].Id);
-        foreach (var s in systems) s.Start(setup);
+        for (int i = 0; i < systems.Length; i++)
+        {
+            systems[i].Attach(this, catalog.Systems[i].Id);
+            byId[catalog.Systems[i].Id] = systems[i];
+        }
+        Build(map);
+        BuiltTick = Tick;
     }
 
     public SimulationCatalog Catalog { get; }
     public MatchSetup Setup { get; }
 
     /// <summary>
+    /// The registry the world's types come from; null for a world built without one (a world without a map may).
+    /// </summary>
+    public Registry.Registry? Registry { get; }
+
+    /// <summary>
     /// The logic tick counter: -1 before tick 0, raised by one before each tick, so the first tick is tick 0
-    /// (<c>NLogic::System</c> +0x88, logic-core.md §3.1).
+    /// (<c>NLogic::System</c> +0x88, logic-core.md §3.1). A world from a map takes the map's stored counter (−1 in every
+    /// shipped map).
     /// </summary>
     public int Tick { get; private set; } = -1;
+
+    /// <summary>
+    /// The tick counter when the build ended: a tick driver starts a world only at it.
+    /// </summary>
+    public int BuiltTick { get; }
+
+    /// <summary>
+    /// The logic system's <c>running</c> flag (+0x04): set by the set-up, then the map's stored value. It gates the map's
+    /// elevation batch (<see cref="MapUpdateBatch"/>).
+    /// </summary>
+    public bool Running { get; private set; }
+
+    /// <summary>
+    /// The timing the world starts with (<see cref="LogicClock"/>).
+    /// </summary>
+    public LogicClock StartClock { get; private set; }
 
     public SimRandom Random { get; }
     public UniqueIds Ids { get; }
     public SessionState Session { get; }
     ISessionView IWorldView.Session => Session;
+
+    /// <summary>
+    /// The bracket that collects the map's dirty areas (<c>NLogic::System</c> +0x44).
+    /// </summary>
+    public MapUpdateBatch MapBatch { get; }
+
+    /// <summary>
+    /// What the build worked around, in order (<see cref="WorldBuild.Warn"/>).
+    /// </summary>
+    public IReadOnlyList<string> BuildWarnings => warnings;
+
+    internal void AddBuildWarning(string message) => warnings.Add(message);
 
     /// <summary>
     /// The systems in tick order.
@@ -81,6 +162,11 @@ public sealed class World : IWorldView
         return false;
     }
 
+    /// <summary>
+    /// The system with a declared id, or null.
+    /// </summary>
+    public SimSystem? SystemById(string id) => byId.GetValueOrDefault(id);
+
     public TView? View<TView>() where TView : class
     {
         foreach (var s in systems)
@@ -88,10 +174,81 @@ public sealed class World : IWorldView
         return null;
     }
 
+    public IMapView? Map => View<IMapView>();
+
+    public bool TryGet<TView>(EntityId id, out TView view) where TView : class
+    {
+        foreach (var s in systems)
+            if (s is IEntityProvider p && p.TryGetEntity(id, out var e) && e is TView v)
+            {
+                view = v;
+                return true;
+            }
+        view = null!;
+        return false;
+    }
+
+    public void Query(EntityKind kind, GridRect cells, List<EntityId> into)
+    {
+        int start = into.Count;
+        foreach (var s in systems)
+            if (s is IEntityProvider p) p.Query(kind, cells, into);
+        into.Sort(start, into.Count - start, Comparer<EntityId>.Default);
+    }
+
     /// <summary>
-    /// Appends an event to the running tick's (or, between ticks, the running gap's) list.
+    /// Appends an event to the running tick's (or, between ticks, the running gap's, or the build's) list.
     /// </summary>
     public void Emit(SimEvent e) => events.Add(e ?? throw new ArgumentNullException(nameof(e)));
+
+    void Build(S2mMap? map)
+    {
+        // NLogic::System::SetUp S 005280a0: the generator is set up (the constructor's), one map-update bracket is closed,
+        // InitSubsystems, running = 1
+        MapBatch.End();
+        foreach (var s in systems) s.Start(Setup);
+        Running = true;
+        if (map is null)
+        {
+            Emit(new WorldBuildBegin(null, 0, 0));
+            Emit(new WorldBuildEnd());
+            return;
+        }
+        // Game_LoadWorldFromDescriptor S 005ac770
+        bool newGame = MatchSetup.IsNewGameType(Setup.MapType);
+        var build = new WorldBuild(this, map, newGame);
+        MapBatch.Begin();
+        Emit(new WorldBuildBegin(map.Info.Name, map.Width, map.Height));
+        LoadLogic(map);
+        Run(WorldBuildPhase.LoadMap, build);
+        Run(WorldBuildPhase.MapScript, build);
+        Run(WorldBuildPhase.PostLoad, build);
+        if (newGame) Run(WorldBuildPhase.NewGame, build);
+        Run(WorldBuildPhase.InitAfterMapLoad, build);
+        Emit(new WorldBuildEnd());
+        MapBatch.End();
+        if (newGame || Setup.MapType == 0x65) Run(WorldBuildPhase.Started, build);
+        Run(WorldBuildPhase.Loaded, build);
+    }
+
+    void Run(WorldBuildPhase phase, WorldBuild build)
+    {
+        foreach (var type in Catalog.PhaseOrder(phase)) byId[type.Id].Build(phase, build);
+    }
+
+    /// <summary>
+    /// The map's <c>LogicSystem</c> record (map-format.md §4.3): the unique id counter, <c>running</c>, the three timing
+    /// floats with the load rule, the tick counter.
+    /// </summary>
+    void LoadLogic(S2mMap map)
+    {
+        Ids.Load(unchecked((ulong)map.UidCounter));
+        Running = map.Running;
+        float accumulated = map.AccumulatedTime;
+        if (map.NextTickTime <= accumulated) accumulated = (float)(map.NextTickTime - 0.01);
+        StartClock = new LogicClock(map.FrameDelta, map.NextTickTime, accumulated);
+        Tick = unchecked((int)map.TickCounter);
+    }
 
     /// <summary>
     /// Step 1 of a tick: the counter goes up.
@@ -134,7 +291,8 @@ public sealed class World : IWorldView
     /// <summary>
     /// The default checksum of the state (sim-boundary.md §4.1, a hook of the tick driver): the tick, the random
     /// generator, the session values, every system in tick order, the unique id counter, as a CRC-32
-    /// (<see cref="ChecksumWriter"/>).
+    /// (<see cref="ChecksumWriter"/>). Like the original's (logic-core.md §3.6) it leaves out what the systems leave out of
+    /// <see cref="SimSystem.WriteChecksum"/>: the map, the resources, the doodads.
     /// </summary>
     public uint ComputeChecksum()
     {
@@ -143,6 +301,22 @@ public sealed class World : IWorldView
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
         foreach (var s in systems) s.WriteChecksum(w);
+        Ids.WriteChecksum(w);
+        return w.Value;
+    }
+
+    /// <summary>
+    /// The hash of the whole state (sim-boundary.md §10, the state fence; the tests' determinism checks): as
+    /// <see cref="ComputeChecksum"/>, with every system's <see cref="SimSystem.WriteState"/>, the map's grids and entities
+    /// included.
+    /// </summary>
+    public uint ComputeStateHash()
+    {
+        var w = new ChecksumWriter();
+        w.Int32(Tick);
+        Random.WriteChecksum(w);
+        Session.WriteChecksum(w);
+        foreach (var s in systems) s.WriteState(w);
         Ids.WriteChecksum(w);
         return w.Value;
     }

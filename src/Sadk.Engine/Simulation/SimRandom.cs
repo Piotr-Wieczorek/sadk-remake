@@ -112,9 +112,11 @@ public sealed class SimRandom
 
 /// <summary>
 /// The 64-bit counter of the simulation's unique ids (<c>NLogic::Unique::AssignNew</c> S 005386c0; logic-core.md §2.3): every
-/// object that gets an id takes the counter's value, and the counter goes up by one. It starts at 0 for a new world, is
-/// saved and is part of the checksum; the order of the draws is simulation state. Presentation code never takes an id
-/// (the id fence, sim-boundary.md §10).
+/// object that gets an id takes the counter's value, and the counter goes up by one. It is 0 for an empty world and a
+/// world built from a map takes the map's stored counter (<c>LogicId_LoadGlobal</c> from <c>NLogic::System::Load</c>
+/// S 00527d60; the global S 00889ad0 has no other writers than <c>AssignNew</c> and the reset at <c>Shutdown</c>). It is saved
+/// and part of the checksum; the order of the draws is simulation state. Presentation code never takes an id (the id
+/// fence, sim-boundary.md §10).
 /// </summary>
 public sealed class UniqueIds
 {
@@ -129,6 +131,16 @@ public sealed class UniqueIds
     public ulong Assign() => Next++;
 
     /// <summary>
+    /// A new id as an entity's identity.
+    /// </summary>
+    public EntityId NewId() => new(unchecked((long)Assign()));
+
+    /// <summary>
+    /// Sets the counter as a loaded world part does (<c>LogicId_LoadGlobal</c>).
+    /// </summary>
+    internal void Load(ulong next) => Next = next;
+
+    /// <summary>
     /// <c>LogicId_StoreGlobal</c> S 00538760: the counter as 8 bytes.
     /// </summary>
     public void WriteChecksum(ChecksumWriter w) => w.UInt64(Next);
@@ -136,4 +148,33 @@ public sealed class UniqueIds
     public void Write(SimBinaryWriter w) => w.UInt64(Next);
 
     public void Read(SimBinaryReader r) => Next = r.UInt64();
+}
+
+/// <summary>
+/// The identity of a simulation object (docs/remake/sim-boundary.md §5.1): the original's 64-bit unique id
+/// (<c>NLogic::Unique</c>, logic-core.md §2.3), taken from <see cref="UniqueIds"/> or, for objects stored in a map, the id the
+/// map stores. The invalid id is all ones (the default constructor S 005370f0); an id whose high dword is negative counts
+/// as none (object layers, map-resources.md §2.3). Ids compare as signed 64-bit numbers, as <c>NLogic::Unique::Less</c>
+/// S 005370b0 orders the original's containers (high dword signed, low dword unsigned).
+/// </summary>
+public readonly record struct EntityId(long Value) : IComparable<EntityId>
+{
+    /// <summary>
+    /// No entity: all bits set.
+    /// </summary>
+    public static EntityId None => new(-1);
+
+    /// <summary>
+    /// The id names an entity: its high dword is not negative.
+    /// </summary>
+    public bool IsValid => Value >= 0;
+
+    public int CompareTo(EntityId other) => Value.CompareTo(other.Value);
+
+    public static bool operator <(EntityId a, EntityId b) => a.Value < b.Value;
+    public static bool operator >(EntityId a, EntityId b) => a.Value > b.Value;
+    public static bool operator <=(EntityId a, EntityId b) => a.Value <= b.Value;
+    public static bool operator >=(EntityId a, EntityId b) => a.Value >= b.Value;
+
+    public override string ToString() => IsValid ? Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none";
 }

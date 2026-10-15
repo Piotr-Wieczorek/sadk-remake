@@ -14,7 +14,13 @@ public sealed class S2mMap
 {
     public int GameFileVersion;
     public MapInfo Info = new();
+
+    // The LogicSystem record (§4.3): the next unique id, the running flag, the three timing floats, the tick counter
     public long UidCounter;
+    public bool Running = true;
+    public float FrameDelta, NextTickTime, AccumulatedTime;
+    public uint TickCounter = 0xFFFFFFFF;
+
     public int Width, Height;
 
     // Terrain grids (§4.5-§4.11)
@@ -25,6 +31,7 @@ public sealed class S2mMap
     public uint[] GridStates = Array.Empty<uint>();
     public GroundResource[] GroundResources = Array.Empty<GroundResource>();
     public int[] Territory = Array.Empty<int>();
+    public byte[][] Exploration = Enumerable.Range(0, 8).Select(_ => Array.Empty<byte>()).ToArray();   // per player slot, 0 or 1 per cell (§4.10)
     public int[] Continent = Array.Empty<int>();
     public List<ContinentInfo> Continents { get; } = new();
     public uint LandCellCount;
@@ -34,6 +41,7 @@ public sealed class S2mMap
     public List<Deposit> Deposits { get; } = new();
     public List<Animal> Animals { get; } = new();
     public int MapTreeType = 100;                // the constructor's value; maps before resources v6 keep it (map-format.md §4.12)
+    public int RoamTurn, RoamSearchesThisTick;  // the animals' roam scheduling (resources v > 3; 0 before)
     public List<Doodad>[] Doodads = { new(), new(), new() };   // 0 static, 1 temporary, 2 blocking (§4.13)
     public List<Ambient> Ambients { get; } = new();
     public List<ShipRoute> Routes { get; } = new();
@@ -85,8 +93,14 @@ public sealed class Animal
     public long? Id;
     public float TimeStamp;
     public Cell Home, CurrentCell, TargetCell, NextCell;
+    public Cell? RegisteredCell;                 // the cell of the animals-by-cell index ("Navy Movement" v1); null before
     public List<Cell> Path { get; } = new();
+    public bool PathActive, PathValid, PathNew;  // "Movement Path Base": an active path with its validity, index and new flag
+    public uint PathIndex;
+    public float InterpolatorProgress = -1, InterpolatorA, InterpolatorB;   // "Movement Interpolator": three floats, -1 at rest
     public int State, Counter;
+    public long? Hunter;                         // the hunter building's reservation (v2)
+    public uint StackIndex;                      // +0xb0, goods picked up (v3)
 }
 
 public sealed class Doodad

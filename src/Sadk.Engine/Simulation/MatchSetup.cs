@@ -1,13 +1,50 @@
 namespace Sadk.Engine.Simulation;
 
 /// <summary>
-/// What a world is built from besides the mod set: the seed of the simulation generator, the net tick length to start
-/// with and the active player slots. Every machine of a match, and every replay of it, builds the same world from the
-/// same setup (docs/remake/sim-boundary.md §2: the simulation is a function of initial state and command stream). The
-/// map and the players' tribes, colours and teams come here with the world build.
+/// Who plays a slot (<c>MapInfo +0x48</c>, players-victory.md §2.4; the player's <c>kind</c>). The lobby session numbers its
+/// slot states differently (0 open, 1 human, 2 computer, 3 closed; match-setup-room.md §3.6): convert, never copy.
+/// The local and the remote human differ per machine: only presentation reads the difference.
+/// </summary>
+public enum SlotKind : byte
+{
+    Closed = 0,
+    Computer = 1,
+    LocalHuman = 2,
+    RemoteHuman = 3,
+}
+
+/// <summary>
+/// One player slot of the setup, as the original's descriptor carries it (<c>MapInfo +0x48..+0xe8</c>, players-victory.md
+/// §2.4): kind, tribe (the tribe entry's original id, −1 none), colour index 0..7, team (−1 none), computer level 0..2 and
+/// name. The defaults are <c>MapInfo::Reset</c>'s (S 0052b8d0; the colour is the slot index there).
+/// </summary>
+public sealed record MatchSlot(SlotKind Kind = SlotKind.Closed, int Tribe = -1, int Colour = 0, int Team = -1, int AiLevel = 0,
+    string Name = "<invalid>");
+
+/// <summary>
+/// A map package the world is built from: its logical path and the content hash of its manifest (assets.md §7), so a
+/// replay and every peer build from the same bytes.
+/// </summary>
+public sealed record MapRef(string Path, string ContentHash);
+
+/// <summary>
+/// What a world is built from besides the mod set: the original's <c>GameLoadDescriptor</c> (app-shell.md §2.3,
+/// players-victory.md §2.4) and the session's values. Every machine of a match, and every replay of it, builds the same
+/// world from the same setup (docs/remake/sim-boundary.md §2: the simulation is a function of initial state and command
+/// stream).
+/// <para>
+/// A world without a map (<see cref="Map"/> null) activates <see cref="Players"/> and nothing else; a world from a map
+/// creates its players from <see cref="Slots"/> by the original's rules (players-victory.md §3.4). The start-position
+/// shuffle (<c>+0x24</c>) is left out: the original never enables it.
+/// </para>
 /// </summary>
 public sealed record MatchSetup
 {
+    /// <summary>
+    /// The number of player slots: the simulation's (<c>NLogic::System::ctor</c> S 00528360) and the descriptor's.
+    /// </summary>
+    public static int SlotCount => 8;
+
     /// <summary>
     /// The seed of <see cref="SimRandom"/>; the original's every new game uses <see cref="SimRandom.DefaultSeed"/>.
     /// </summary>
@@ -19,9 +56,62 @@ public sealed record MatchSetup
     public int NetTickLength { get; init; } = 1;
 
     /// <summary>
-    /// The player indices that take part, ascending.
+    /// For a world without a map: the player indices that take part, ascending. A world from a map takes its players
+    /// from <see cref="Slots"/>, and this list must be empty.
     /// </summary>
     public IReadOnlyList<int> Players { get; init; } = Array.Empty<int>();
+
+    /// <summary>
+    /// The map package (<c>+0x04</c> map name); null: a world without a map.
+    /// </summary>
+    public MapRef? Map { get; init; }
+
+    /// <summary>
+    /// The map type (<c>+0x00</c>, app-shell.md §2.4): 0 a free game, the <c>-map</c> start or a lobby match; 1 a campaign map
+    /// (players from the map's own setup); 0x65 an <c>.a2m</c>; 110 a save.
+    /// </summary>
+    public int MapType { get; init; }
+
+    /// <summary>
+    /// Start resources (<c>+0x20</c>), 0..3, default 2: every player's <c>state</c> (players-victory.md §3.4).
+    /// </summary>
+    public int StartResources { get; init; } = 2;
+
+    /// <summary>
+    /// Fog of war off (<c>+0x28</c> = 1): every player explores the whole map at the start.
+    /// </summary>
+    public bool RevealMap { get; init; }
+
+    /// <summary>
+    /// The eight slots (<c>+0x2c</c> embedded <c>MapInfo</c>); slot index = start position index.
+    /// </summary>
+    public IReadOnlyList<MatchSlot> Slots { get; init; } = DefaultSlots;
+
+    /// <summary>
+    /// The win condition (<c>+0x244</c>): 0 endless, 1 destroy all enemies, 2 conquer, 3 coin.
+    /// </summary>
+    public int WinCondition { get; init; }
+
+    /// <summary>
+    /// The lobby's game seed (NComm <c>GameSeed</c>): non-zero only in a network match, where it seeds the chest placement;
+    /// an offline match has none and gets no chests (players-victory.md §3.4).
+    /// </summary>
+    public uint GameSeed { get; init; }
+
+    /// <summary>
+    /// Eight closed slots as <c>MapInfo::Reset</c> leaves them: colour = slot index.
+    /// </summary>
+    public static IReadOnlyList<MatchSlot> DefaultSlots { get; } = Enumerable.Range(0, 8).Select(i => new MatchSlot(Colour: i)).ToArray();
+
+    /// <summary>
+    /// The map types that create players from the setup (<c>MapType_IsDataDirS2mMap</c> S 0052c270: 0, 1, 2, 100, 0x66).
+    /// </summary>
+    public static bool IsNewGameType(int mapType) => mapType is 0 or 1 or 2 or 100 or 0x66;
+
+    /// <summary>
+    /// The version of <see cref="Write"/>'s form.
+    /// </summary>
+    public static int FormatVersion => 2;
 
     public void Write(SimBinaryWriter w)
     {
@@ -29,19 +119,62 @@ public sealed record MatchSetup
         w.VarInt(NetTickLength);
         w.VarUInt((ulong)Players.Count);
         foreach (var p in Players) w.VarInt(p);
+        w.Bool(Map is not null);
+        if (Map is not null)
+        {
+            w.String(Map.Path);
+            w.String(Map.ContentHash);
+        }
+        w.VarInt(MapType);
+        w.VarInt(StartResources);
+        w.Bool(RevealMap);
+        w.VarInt(WinCondition);
+        w.UInt32(GameSeed);
+        w.VarUInt((ulong)Slots.Count);
+        foreach (var s in Slots)
+        {
+            w.Byte((byte)s.Kind);
+            w.VarInt(s.Tribe);
+            w.VarInt(s.Colour);
+            w.VarInt(s.Team);
+            w.VarInt(s.AiLevel);
+            w.String(s.Name);
+        }
     }
 
-    public static MatchSetup Read(SimBinaryReader r)
+    /// <summary>
+    /// Reads a setup written in <c>version</c>'s form (1: seed, net tick length and players only).
+    /// </summary>
+    public static MatchSetup Read(SimBinaryReader r, int version = 2)
     {
         uint seed = r.UInt32();
         int length = (int)r.VarInt();
         var players = new int[r.Count()];
         for (int i = 0; i < players.Length; i++) players[i] = (int)r.VarInt();
-        return new MatchSetup { RandomSeed = seed, NetTickLength = length, Players = players };
+        var setup = new MatchSetup { RandomSeed = seed, NetTickLength = length, Players = players };
+        if (version < 2) return setup;
+        MapRef? map = r.Bool() ? new MapRef(r.String() ?? "", r.String() ?? "") : null;
+        int mapType = (int)r.VarInt(), resources = (int)r.VarInt();
+        bool reveal = r.Bool();
+        int win = (int)r.VarInt();
+        uint gameSeed = r.UInt32();
+        var slots = new MatchSlot[r.Count(6)];
+        for (int i = 0; i < slots.Length; i++)
+        {
+            var kind = (SlotKind)r.Byte();
+            slots[i] = new MatchSlot(kind, (int)r.VarInt(), (int)r.VarInt(), (int)r.VarInt(), (int)r.VarInt(), r.String() ?? "");
+        }
+        return setup with
+        {
+            Map = map, MapType = mapType, StartResources = resources, RevealMap = reveal, WinCondition = win, GameSeed = gameSeed,
+            Slots = slots,
+        };
     }
 
     public bool Equals(MatchSetup? other) =>
-        other is not null && RandomSeed == other.RandomSeed && NetTickLength == other.NetTickLength && Players.SequenceEqual(other.Players);
+        other is not null && RandomSeed == other.RandomSeed && NetTickLength == other.NetTickLength && Players.SequenceEqual(other.Players)
+        && Equals(Map, other.Map) && MapType == other.MapType && StartResources == other.StartResources && RevealMap == other.RevealMap
+        && WinCondition == other.WinCondition && GameSeed == other.GameSeed && Slots.SequenceEqual(other.Slots);
 
-    public override int GetHashCode() => HashCode.Combine(RandomSeed, NetTickLength, Players.Count);
+    public override int GetHashCode() => HashCode.Combine(RandomSeed, NetTickLength, Players.Count, Map, MapType, Slots.Count);
 }

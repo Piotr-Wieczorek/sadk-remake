@@ -22,9 +22,22 @@ public abstract class SimSystem
     }
 
     /// <summary>
-    /// After every system of the world exists, in their order, before the first tick.
+    /// The set-up (the original's <c>InitSubsystems</c> S 00527f70, called by <c>NLogic::System::SetUp</c> S 005280a0): after
+    /// every system of the world exists, in their order, before the map is read and before the first tick.
     /// </summary>
     public virtual void Start(MatchSetup setup) { }
+
+    /// <summary>
+    /// One phase of building the world from a map (<see cref="WorldBuildPhase"/>); not called for a world without a map.
+    /// </summary>
+    public virtual void Build(WorldBuildPhase phase, WorldBuild build) { }
+
+    /// <summary>
+    /// The system's whole state in canonical form, for the state fence and the tests (sim-boundary.md §10: "hash the whole
+    /// save stream"); by default what <see cref="WriteChecksum"/> writes. A system whose state the net tick checksum leaves
+    /// out, as the original's leaves out the map, resources and doodads (logic-core.md §3.6), writes it here.
+    /// </summary>
+    public virtual void WriteState(ChecksumWriter w) => WriteChecksum(w);
 
     /// <summary>
     /// Once per logic tick, after the commands of the tick and the systems before it.
@@ -59,6 +72,11 @@ public sealed class SimSystemAttribute : Attribute
 /// </summary>
 public sealed record SystemType(string Id, string Owner, Type Type, string? After, string? Before)
 {
+    /// <summary>
+    /// Its moves within build phases (<see cref="BuildOrderAttribute"/>).
+    /// </summary>
+    public IReadOnlyList<BuildOrderAttribute> BuildOrders { get; init; } = Array.Empty<BuildOrderAttribute>();
+
     internal SimSystem Create()
     {
         var ctor = Type.GetConstructor(Type.EmptyTypes) ?? throw new InvalidOperationException($"{Type.FullName} needs a public constructor without parameters");

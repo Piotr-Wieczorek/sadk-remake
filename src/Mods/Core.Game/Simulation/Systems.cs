@@ -17,10 +17,14 @@ namespace Core.Game;
 public sealed class StreetPlannerSystem : SimSystem { }
 
 /// <summary>
-/// Step 5: opens the bracket that collects the map's dirty areas (<c>MapUpdateBatch_Begin</c> S 00532180).
+/// Step 5: opens the bracket that collects the map's dirty areas (<c>MapUpdateBatch_Begin</c> S 00532180; the world's
+/// <see cref="MapUpdateBatch"/>).
 /// </summary>
 [SimSystem("core.game.mapbatch.begin", After = "core.game.players")]
-public sealed class MapBatchBeginSystem : SimSystem { }
+public sealed class MapBatchBeginSystem : SimSystem
+{
+    public override void Update() => World.MapBatch.Begin();
+}
 
 /// <summary>
 /// Step 6: buildings (<c>NVillage::System::Update</c>; village-buildings.md).
@@ -39,7 +43,10 @@ public sealed class StreetNetSystem : SimSystem { }
 /// the dirty rectangle (<c>MapUpdateBatch_End</c> S 005321c0).
 /// </summary>
 [SimSystem("core.game.mapbatch.end", After = "core.game.streetnet")]
-public sealed class MapBatchEndSystem : SimSystem { }
+public sealed class MapBatchEndSystem : SimSystem
+{
+    public override void Update() => World.MapBatch.End();
+}
 
 /// <summary>
 /// Step 9: settlers (<c>NSettlers::System::Update</c>; settlers-jobs.md).
@@ -54,28 +61,10 @@ public sealed class SettlerSystem : SimSystem { }
 public sealed class TransportSystem : SimSystem { }
 
 /// <summary>
-/// Step 11: resources and animals (<c>NResources::System::Update</c>; map-resources.md).
-/// </summary>
-[SimSystem("core.game.resources", After = "core.game.transport")]
-public sealed class ResourceSystem : SimSystem { }
-
-/// <summary>
-/// Step 12: doodads (<c>NDoodads::System::Update</c>).
-/// </summary>
-[SimSystem("core.game.doodads", After = "core.game.resources")]
-public sealed class DoodadSystem : SimSystem { }
-
-/// <summary>
 /// Step 13: fights (<c>NMilitary::System::Update</c>; military.md).
 /// </summary>
 [SimSystem("core.game.military", After = "core.game.doodads")]
 public sealed class MilitarySystem : SimSystem { }
-
-/// <summary>
-/// Step 14: ships (<c>NNavy::System</c>, vtable slot +4; navy.md).
-/// </summary>
-[SimSystem("core.game.navy", After = "core.game.military")]
-public sealed class NavySystem : SimSystem { }
 
 /// <summary>
 /// Step 15: statistics, when initialised (<c>NLogic::Statistics::Update</c> S 00537ba0).
@@ -84,10 +73,13 @@ public sealed class NavySystem : SimSystem { }
 public sealed class StatisticsSystem : SimSystem { }
 
 /// <summary>
-/// Step 16: computer players (<c>NAI::System::Tick</c> S 00581a30; ai-player.md).
+/// Step 16: computer players (<c>NAI::System::Tick</c> S 00581a30; ai-player.md). Its post-load runs after the resources', as
+/// in <c>NLogic::System::PostLoad</c>. A new game's computer slots are activated through <see cref="INewPlayerHandler"/>
+/// (<c>NAI::System::ActivatePlayer</c>); the AI's own id allocations (an AI cell per new building, needs) come with it.
 /// </summary>
 [SimSystem("core.game.ai", After = "core.game.statistics")]
-public sealed class ComputerPlayerSystem : SimSystem { }
+[BuildOrder(WorldBuildPhase.PostLoad, After = "core.game.resources")]
+public sealed class ComputerPlayerSystem : SimSystem, INewPlayerHandler { }
 
 /// <summary>
 /// Step 17: sacrifices (<c>NSacrifice::System</c>, vtable slot +4).
@@ -96,16 +88,22 @@ public sealed class ComputerPlayerSystem : SimSystem { }
 public sealed class SacrificeSystem : SimSystem { }
 
 /// <summary>
-/// Step 18: spawn points (<c>LogicSpawnSystem::Update</c> S 0052ccc0; logic-core.md §3.5).
-/// </summary>
-[SimSystem("core.game.spawns", After = "core.game.sacrifices")]
-public sealed class SpawnPointSystem : SimSystem { }
-
-/// <summary>
-/// Step 19: map chests (<c>LogicChestSystem::Update</c> S 0052d660; logic-core.md §3.5).
+/// Step 19: map chests (<c>LogicChestSystem::Update</c> S 0052d660; logic-core.md §3.5). Its post-load (the "chest added"
+/// events) runs before the spawn points', as in <c>NLogic::System::PostLoad</c>. A new game with a game seed (a network
+/// match) distributes the chests after the players (<c>Game_DistributeChestsForNetworkMatch</c> S 00775dd0,
+/// players-victory.md §3.4); an offline match has no seed and no chests. The distribution is not built yet: a seeded setup
+/// is reported.
 /// </summary>
 [SimSystem("core.game.chests", After = "core.game.spawns")]
-public sealed class ChestSystem : SimSystem { }
+[BuildOrder(WorldBuildPhase.PostLoad, Before = "core.game.spawns")]
+public sealed class ChestSystem : SimSystem
+{
+    public override void Build(WorldBuildPhase phase, WorldBuild build)
+    {
+        if (phase == WorldBuildPhase.NewGame && build.Setup.GameSeed != 0)
+            build.Warn($"the setup has the game seed {build.Setup.GameSeed:x8}: the chests of a network match are not distributed yet");
+    }
+}
 
 /// <summary>
 /// Step 20: eliminations, progress, the winner (<c>VictoryCond_Update</c> S 00535d70; players-victory.md).
@@ -115,7 +113,11 @@ public sealed class VictorySystem : SimSystem { }
 
 /// <summary>
 /// Step 23: the map script's <c>onLogicTick(tick)</c> (<c>GameScript_CallOnLogicTick</c> S 005b20d0), part of the
-/// deterministic tick: it may change the simulation and draw random numbers (logic-core.md §4.2; lua.md).
+/// deterministic tick: it may change the simulation and draw random numbers (logic-core.md §4.2; lua.md). In the world build
+/// it runs the script's top-level chunk (<see cref="WorldBuildPhase.MapScript"/>, before any player exists),
+/// <c>onStarted()</c> (<see cref="WorldBuildPhase.Started"/>) and <c>onLoaded()</c> (<see cref="WorldBuildPhase.Loaded"/>), all
+/// with the tick counter at −1 (lua.md §4.1). The script host is not built yet: the twenty shipped free-game maps have no
+/// script; a map package that carries one says so (<c>LoadedMap.HasScript</c>), and the session reports that it does not run.
 /// </summary>
 [SimSystem("core.game.mapscript", After = "core.game.victory")]
 public sealed class MapScriptSystem : SimSystem { }

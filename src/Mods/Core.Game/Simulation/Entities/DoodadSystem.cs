@@ -1,0 +1,237 @@
+using Sadk.Engine.Content;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+/// <summary>
+/// Step 12 of the tick: doodads (<c>NDoodads::System</c>, map-resources.md §2.7, §3.11): three id-keyed containers (static:
+/// permanent and not blocking; temporary: with a lifetime; blocking: permanent and blocking) and the vertex indices of the
+/// static and the blocking ones. Each tick the temporary doodads age and expire; when a map-update batch closes, the
+/// doodads something now stands on are removed (<see cref="IMapBatchHandler"/>). A doodad's cell is the nearest cell to its
+/// vertex (<see cref="HexGrid.NearestCell"/>, the rule of <c>FinePos::ToNearestPatternCursor</c> S 00675500).
+/// <para>
+/// The net tick checksum leaves the doodads out, as the original's does (logic-core.md §3.6); the state hash covers them.
+/// </para>
+/// </summary>
+[SimSystem("core.game.doodads", After = "core.game.resources")]
+public sealed class DoodadSystem : SimSystem, IEntityProvider, IMapBatchHandler
+{
+    readonly SortedDictionary<EntityId, Doodad>[] classes = { new(), new(), new() };
+    // the vertex indices (+0x10 static, +0x34 blocking): key fineY * (4W + 1) + fineX, one doodad per vertex, the last wins
+    readonly SortedDictionary<int, Doodad> staticAt = new(), blockingAt = new();
+
+    public bool Initialized { get; private set; }
+
+    /// <summary>
+    /// The doodads of a class by ascending id.
+    /// </summary>
+    public IReadOnlyCollection<Doodad> Of(DoodadClass c) => classes[(int)c].Values;
+
+    public int Count => classes.Sum(c => c.Count);
+
+    public Doodad? ById(EntityId id)
+    {
+        foreach (var c in classes)
+            if (c.TryGetValue(id, out var d)) return d;
+        return null;
+    }
+
+    public bool TryGetEntity(EntityId id, out object entity)
+    {
+        var d = ById(id);
+        entity = d!;
+        return d is not null;
+    }
+
+    public void Query(EntityKind kind, GridRect cells, ICollection<EntityId> into)
+    {
+        if (kind != EntityKind.Doodad) return;
+        foreach (var c in classes)
+            foreach (var d in c.Values)
+                if (cells.Contains(d.Cell)) into.Add(d.Id);
+    }
+
+    public override void Build(WorldBuildPhase phase, WorldBuild build)
+    {
+        if (phase == WorldBuildPhase.LoadMap) Load(build);
+        else if (phase == WorldBuildPhase.PostLoad)
+            // NDoodads::System's post-load (vtable slot 3, S 00543f50): every doodad's post-load, the static, the temporary and
+            // the blocking ones, each by ascending id; each raises "doodad added"
+            foreach (var c in classes)
+                foreach (var d in c.Values) World.Emit(d.Added(AddReason.Loaded));
+    }
+
+    /// <summary>
+    /// <c>NDoodads::System::Load</c> S 00544ef0 (read 2026-10-16): the three lists into their id maps, the static and the
+    /// blocking ones also into their vertex index; each doodad's cell from its vertex. Grid bit 0x400 of a blocking doodad
+    /// is not set: the map stores it. The list a record is in decides its class (the property would decide when a doodad
+    /// is created; map-format.md §4.13 found every stored doodad in its property's list).
+    /// </summary>
+    void Load(WorldBuild build)
+    {
+        var m = build.Map;
+        Initialized = true;
+        for (int list = 0; list < 3; list++)
+            foreach (var s in m.Doodads[list])
+            {
+                var type = StoredIds.Type(build, BaseKinds.Doodad, s.PropertyId, "a doodad");
+                if (type is null) continue;
+                var fine = StoredIds.Fine(s.FinePos);
+                var d = new Doodad
+                {
+                    Id = StoredIds.Of(s.Id), Type = type, TypeId = s.PropertyId, FinePos = fine, Class = (DoodadClass)list,
+                    Cell = HexGrid.NearestCell(fine, m.Width, m.Height), Lifetime = s.Lifetime ?? -1,
+                };
+                StoredIds.Put(build, classes[list], d, $"a {d.Class.ToString().ToLowerInvariant()} doodad");
+                int key = fine.Y * m.VertexWidth + fine.X;
+                if (d.Class == DoodadClass.Static) staticAt[key] = d;
+                else if (d.Class == DoodadClass.Blocking) blockingAt[key] = d;
+            }
+        StoredIds.CheckCounter(build, classes.SelectMany(c => c.Keys), "doodad");
+    }
+
+    /// <summary>
+    /// <c>NDoodads::System::Update</c> S 005446c0: every temporary doodad by ascending id counts its lifetime down while it is
+    /// positive and goes when <see cref="ShouldBeRemoved"/> holds.
+    /// </summary>
+    public override void Update()
+    {
+        var temporary = classes[(int)DoodadClass.Temporary];
+        if (temporary.Count == 0) return;
+        foreach (var d in temporary.Values.ToList())
+        {
+            if (d.Lifetime > 0) d.Lifetime--;
+            if (ShouldBeRemoved(d)) Remove(d, d.Lifetime == 0 ? RemoveReason.Expired : RemoveReason.Obstructed);
+        }
+    }
+
+    /// <summary>
+    /// <c>NDoodads::Object::ShouldBeRemoved</c> S 005454f0 (read 2026-10-16): never when indestructible; removed when its type
+    /// is deleted by streets and its cell has the street bit, when its cell has the building bit, when its cell has the
+    /// deposit bit and that deposit is drawn at the doodad's vertex, or when a flag stands on its cell; else when its
+    /// lifetime reached 0 (a permanent doodad's is −1).
+    /// </summary>
+    public bool ShouldBeRemoved(Doodad d)
+    {
+        var def = d.Definition;
+        if (def?.Indestructible == true) return false;
+        var map = World.System<MapSystem>();
+        if (!map.InMap(d.Cell)) return d.Lifetime == 0;
+        uint bits = map.GridStateAt(d.Cell);
+        if ((def?.DeleteByStreet ?? true) && (bits & GridBits.Street) != 0) return true;
+        if ((bits & GridBits.Building) != 0) return true;
+        if ((bits & GridBits.Deposit) != 0 && World.System<ResourceSystem>().DepositAt(d.Cell) is { } deposit && deposit.FinePos == d.FinePos) return true;
+        if (map.ObjectAt(d.Cell, CellLayer.Flag).IsValid) return true;
+        return d.Lifetime == 0;
+    }
+
+    /// <summary>
+    /// <c>RemoveDoodad</c> S 00544480: from its container and index; a blocking doodad clears grid bit 0x400; "doodad
+    /// destroyed".
+    /// </summary>
+    public void Remove(Doodad d, RemoveReason reason)
+    {
+        if (!classes[(int)d.Class].Remove(d.Id)) return;
+        var map = World.System<MapSystem>();
+        int key = d.FinePos.Y * map.VertexWidth + d.FinePos.X;
+        var index = d.Class == DoodadClass.Static ? staticAt : d.Class == DoodadClass.Blocking ? blockingAt : null;
+        if (index is not null && index.TryGetValue(key, out var at) && at == d) index.Remove(key);
+        if (d.Class == DoodadClass.Blocking && map.InMap(d.Cell)) map.ClearBits(d.Cell, GridBits.LogicObject);
+        World.Emit(d.Removed(reason));
+    }
+
+    /// <summary>
+    /// <c>System::AddDoodadAtFinePos</c> S 00544e00: a new doodad of a type at a vertex: a new unique id, the nearest cell, a
+    /// blocking type snapped to its cell's sample vertex; then by type: a lifetime of at least 1 makes it temporary, else
+    /// not blocking static, else blocking with grid bit 0x400 on its cell; "doodad added".
+    /// </summary>
+    public Doodad Add(Sadk.Engine.Registry.RegistryEntry type, FinePos at, AddReason reason = AddReason.Placed)
+    {
+        var def = type.Definition as DoodadDef ?? throw new ArgumentException($"{type} is not a doodad type", nameof(type));
+        var map = World.System<MapSystem>();
+        var cell = HexGrid.NearestCell(at, map.Width, map.Height);
+        var cls = def.LifeTime >= 1 ? DoodadClass.Temporary : !def.Blocking ? DoodadClass.Static : DoodadClass.Blocking;
+        if (def.Blocking) at = cell.SampleVertex;
+        var d = new Doodad
+        {
+            Id = World.Ids.NewId(), Type = type, TypeId = type.OriginalId ?? -1, FinePos = at, Cell = cell, Class = cls, Lifetime = def.LifeTime,
+        };
+        classes[(int)cls][d.Id] = d;
+        int key = at.Y * map.VertexWidth + at.X;
+        if (cls == DoodadClass.Static) staticAt[key] = d;
+        else if (cls == DoodadClass.Blocking)
+        {
+            blockingAt[key] = d;
+            map.SetBits(cell, GridBits.LogicObject);
+        }
+        World.Emit(d.Added(reason));
+        return d;
+    }
+
+    /// <summary>
+    /// <c>RemoveObstructedInRect</c> S 00544b70 (read 2026-10-16): the cell rectangle as a vertex rectangle with a margin of
+    /// two (<c>MapRect::CellToElevationRect</c> S 00676620: corners <c>(4·minX (+2 on an odd minY) − 2, 4·minY − 2)</c> and
+    /// <c>(4·maxX (+2 on an odd maxY) + 2, 4·maxY + 2)</c>; a first corner with a negative x leaves only the second corner),
+    /// every vertex of it x outer, y inner, looked up in the static index by <c>y·(4W + 1) + x</c> without a range check;
+    /// then the temporary doodads by ascending id whose cell lies in the cell rectangle.
+    /// </summary>
+    public void RemoveObstructedInRect(GridRect cells)
+    {
+        var map = World.System<MapSystem>();
+        int ax = 4 * cells.X0 + ((cells.Y0 & 1) != 0 ? 2 : 0) - 2, ay = 4 * cells.Y0 - 2;
+        int bx = 4 * cells.X1 + ((cells.Y1 & 1) != 0 ? 2 : 0) + 2, by = 4 * cells.Y1 + 2;
+        var fine = ax < 0 ? new GridRect(bx, by, bx, by) : new GridRect(Math.Min(ax, bx), Math.Min(ay, by), Math.Max(ax, bx), Math.Max(ay, by));
+        for (int x = fine.X0; x <= fine.X1; x++)
+            for (int y = fine.Y0; y <= fine.Y1; y++)
+                if (staticAt.TryGetValue(map.VertexWidth * y + x, out var d) && ShouldBeRemoved(d)) Remove(d, RemoveReason.Obstructed);
+        foreach (var d in classes[(int)DoodadClass.Temporary].Values.ToList())
+            if (cells.Contains(d.Cell) && ShouldBeRemoved(d)) Remove(d, RemoveReason.Obstructed);
+    }
+
+    /// <summary>
+    /// <c>RemoveObstructedAll</c>: every static and temporary doodad that should go (a batch whose closing checks all, after a
+    /// deposit was created inside it); the blocking ones are never checked.
+    /// </summary>
+    public void RemoveObstructedAll()
+    {
+        foreach (var cls in new[] { DoodadClass.Static, DoodadClass.Temporary })
+            foreach (var d in classes[(int)cls].Values.ToList())
+                if (ShouldBeRemoved(d)) Remove(d, RemoveReason.Obstructed);
+    }
+
+    /// <summary>
+    /// <c>RemoveObstructedAtFinePos</c> S 00544ad0: the static doodad on the vertex, then the temporary ones on it.
+    /// </summary>
+    public void RemoveObstructedAt(FinePos v)
+    {
+        var map = World.System<MapSystem>();
+        if (staticAt.TryGetValue(v.Y * map.VertexWidth + v.X, out var s) && ShouldBeRemoved(s)) Remove(s, RemoveReason.Obstructed);
+        foreach (var d in classes[(int)DoodadClass.Temporary].Values.ToList())
+            if (d.FinePos == v && ShouldBeRemoved(d)) Remove(d, RemoveReason.Obstructed);
+    }
+
+    void IMapBatchHandler.FlushDoodads(MapBatchFlush flush)
+    {
+        if (flush.AllDoodads) RemoveObstructedAll();
+        else if (!flush.DoodadCells.IsEmpty) RemoveObstructedInRect(flush.DoodadCells);
+    }
+
+    void IMapBatchHandler.CheckDoodadsAt(FinePos v) => RemoveObstructedAt(v);
+
+    public override void WriteState(ChecksumWriter w)
+    {
+        w.Bool(Initialized);
+        foreach (var c in classes)
+        {
+            w.Int32(c.Count);
+            foreach (var d in c.Values)
+            {
+                w.Int64(d.Id.Value);
+                w.Int32(d.TypeId);
+                w.Int32(d.FinePos.X); w.Int32(d.FinePos.Y);
+                w.Int32(d.Cell.X); w.Int32(d.Cell.Y);
+                w.Int32(d.Lifetime);
+            }
+        }
+    }
+}
