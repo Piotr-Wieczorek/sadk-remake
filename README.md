@@ -113,9 +113,10 @@ environment.
   picture reaches a quarter beyond the screen above and below; without both, ice near the camera reads past the
   picture's edge and smears it into streaks (the original's clamped sampler does the same).
 - *SSAO* (Forward+, the remake's own): Godot's ambient occlusion, scaled for 6-unit cells.
-- Shadows: elements with `shadowCast` cast them; blended ones (most trees, ferns, calmus) through a shadow-only
-  alpha-tested copy, as the original draws tree shadows in a pass of their own, since Godot's transparent materials
-  cast none.
+- Shadows: elements with `shadowCast` cast them. Foliage the original blends (most trees, ferns, calmus, the wheat)
+  is drawn as an opaque cutout by default and casts its own shadow; with *Blended foliage (original)* it blends as in
+  the original and casts through a shadow-only alpha-tested copy (the original draws tree shadows in a pass of their
+  own; Godot's transparent materials cast none).
 - *Depth of field* (Forward+, off by default): after the original's post effect, sharp at the orbit target's
   distance; much gentler than the original, which blurs fully 25 units in front of and behind it. The original's bloom never reaches its screen, so there is none.
 - Light, colours, shadow strength, fog range, skydome and the local environment spheres come from the map's `.bin`
@@ -152,10 +153,15 @@ shadow cascades and the reflection leave out what they do not see; the original'
 not reproduced.
 
 Back faces are culled as in the original; only objects drawn with `weed_shader.fx` show both sides.
-Blended foliage (blend mode 1) writes depth for its opaque pixels first and is batched per region as well; inside a
-batch its instances are sorted back to front along the camera's view direction, again whenever the camera has turned
-by 10 degrees, so plants blend in the right order (the original blends them without depth writes). Its shadow-only
-copies are batched per region too. Animals out of view keep their pose and cost no animation work.
+Foliage the original blends (blend mode 1 and the shaders whose passes blend: `tree_shader2`, `_winter`, `_willow`,
+`weed_shader`) is an opaque cutout by default: alpha tested at 0.5 (the original's 127) in the opaque pass, so it
+needs no sorting, writes depth and casts its own shadow, and with MSAA alpha to coverage smooths its edges (the
+leaf textures have one-bit alpha, so the original's blending only softens the filtered edge pixels). *Blended
+foliage (original)* in the Display tab (`--blendedfoliage`) draws it as the original does: alpha test and blending,
+batched per region with the instances sorted back to front along the camera's view direction, again whenever the
+camera has turned by 10 degrees (the original blends without depth writes), and shadow-only copies per region; the
+map is built again when the box changes. Animals out of view keep their pose and cost no animation work.
+`--msaa=<0..3>` sets the MSAA of the Quality tab at start (unattended checks).
 
 Known limits: other models use only their `DiffuseColor` texture; military flags, building fires and the upgrade
 display (old and new type cut by one plane) are not shown yet. Placed buildings stand finished, without door or work

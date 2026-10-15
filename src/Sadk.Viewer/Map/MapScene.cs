@@ -231,13 +231,17 @@ public sealed class MapScene
         if (blended.TryGetValue(key, out var b)) return b;
         b = (ArrayMesh)mesh.Duplicate();
         var kind = ShaderFiles.KindOf(e.Shader);
+        // the original's blended foliage as an opaque cutout (the default) or blended as the original draws it
+        bool cutout = IsBlended(e) && !BlendedFoliage;
+        int blendMode = cutout ? 0 : e.BlendMode;
+        if (cutout && kind == ShaderFiles.ObjectKind.PassBlend) kind = ShaderFiles.ObjectKind.Plain;
         for (int i = 0; i < b.GetSurfaceCount(); i++)
         {
             if (b.SurfaceGetMaterial(i)?.Duplicate() is not ShaderMaterial mat) continue;
             bool alpha = mat.HasMeta("alpha") && (bool)mat.GetMeta("alpha");
             mat.Shader = shadowCaster
                 ? ShaderFiles.Object(new ShaderFiles.ObjectStyle(0, true, DoubleSided(e.Shader), ShaderFiles.AnimOf(e.Shader, e.Name)))
-                : ShaderFiles.Object(new ShaderFiles.ObjectStyle(e.BlendMode, alpha, DoubleSided(e.Shader),
+                : ShaderFiles.Object(new ShaderFiles.ObjectStyle(blendMode, alpha || cutout, DoubleSided(e.Shader),
                     ShaderFiles.AnimOf(e.Shader, e.Name), kind, e.Transparent, e.ShadowReceive, ShaderFiles.LightOf(e.Shader)));
             if (ShaderFiles.HazeOf(kind) is { } h)
             {
@@ -346,7 +350,8 @@ public sealed class MapScene
             // instances along the camera's view direction whenever the camera has turned (see there); Godot orders
             // the batches by distance.
             bool casts = e.BlendMode != 2 && e.ShadowCast;
-            bool blended = e.BlendMode == 1 || ShaderFiles.KindOf(e.Shader) == ShaderFiles.ObjectKind.PassBlend;
+            // cutout foliage is opaque: it casts its own shadow and needs no order
+            bool blended = IsBlended(e) && BlendedFoliage;
             foreach (var group in list.GroupBy(RegionOf).Select(gr => gr.Select(t => t * mesh.Import).ToArray()))
             {
                 var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = drawn, InstanceCount = group.Length };
@@ -368,6 +373,13 @@ public sealed class MapScene
         }
         return root;
     }
+
+    /// Draw the original's blended foliage blended, as the original does (alpha test and blending, sorted per batch),
+    /// instead of as an opaque cutout with alpha to coverage (the default: no sorting, shadows of its own, cheaper).
+    public static bool BlendedFoliage = App.Args.ContainsKey("blendedfoliage");
+
+    /// Blend mode 1, or a shader whose passes blend (tree_shader2, _winter, _willow, weed_shader).
+    static bool IsBlended(LandscapeElement e) => e.BlendMode == 1 || ShaderFiles.KindOf(e.Shader) == ShaderFiles.ObjectKind.PassBlend;
 
     /// The blended batches with their instances' world transforms, for SortBlended.
     readonly List<(MultiMesh Mesh, Transform3D[] Instances)> blendedBatches = new();

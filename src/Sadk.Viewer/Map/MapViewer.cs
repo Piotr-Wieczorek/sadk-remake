@@ -262,6 +262,13 @@ public partial class MapViewer : Node3D
         // the original lights its objects and buildings per vertex; per pixel is the remake's default
         Toggle(shows, "Per-pixel lighting", !App.Args.ContainsKey("vertexlight"), v => RenderingServer.GlobalShaderParameterSet("sadk_pixel_light", v));
         RenderingServer.GlobalShaderParameterSet("sadk_pixel_light", !App.Args.ContainsKey("vertexlight"));
+        // the original blends most trees, ferns and the wheat; the default draws them as opaque cutouts (a different
+        // pass, so the map is built again)
+        Toggle(shows, "Blended foliage (original)", MapScene.BlendedFoliage, v =>
+        {
+            MapScene.BlendedFoliage = v;
+            if (currentMap is not null) LoadMap(currentMap);
+        });
         // the reflection view draws everything, particles included, only at the highest detail level (rendering.md
         // §3.1), which "Reflect objects" stands for
         reflectObjects = Toggle(shows, "Reflect objects", !App.Args.ContainsKey("noreflectobjects"), _ => reflCam.CullMask = ReflectionMask());
@@ -319,7 +326,10 @@ public partial class MapViewer : Node3D
         var q = Tab("Quality");
         var vp = GetViewport();
         q.AddChild(new Label { Text = "Anti-aliasing", Modulate = new Color(1, 0.85f, 0.5f) });
-        Choice(q, "MSAA", new[] { "Off", "2x", "4x", "8x" }, 0, i => vp.Msaa3D = (Viewport.Msaa)i);
+        // MSAA also smooths the edges of cutout foliage (alpha to coverage); --msaa=<0..3> for unattended checks
+        int msaa = App.Args.TryGetValue("msaa", out var ms) && int.TryParse(ms, out var msv) ? Math.Clamp(msv, 0, 3) : 0;
+        vp.Msaa3D = (Viewport.Msaa)msaa;
+        Choice(q, "MSAA", new[] { "Off", "2x", "4x", "8x" }, msaa, i => vp.Msaa3D = (Viewport.Msaa)i);
         Choice(q, "Screen-space AA", new[] { "Off", "FXAA", "SMAA" }, 0, i => vp.ScreenSpaceAA = (Viewport.ScreenSpaceAAEnum)i);
         Toggle(q, "TAA (temporal)", false, v => vp.UseTaa = v);
         q.AddChild(new Label { Text = "Upscaling", Modulate = new Color(1, 0.85f, 0.5f) });
@@ -388,8 +398,12 @@ public partial class MapViewer : Node3D
     }
 
     // ── Loading ─────────────────────────────────────────────────────────────────────────────────────────────
+    string? currentMap;
+
     void LoadMap(string rel)
     {
+        bool reload = currentMap == rel;
+        currentMap = rel;
         var install = App.Install!;
         world?.QueueFree(); world = null; objects = animals = null; water = null;
         foreach (var c in layerBox.GetChildren()) c.QueueFree();
@@ -483,15 +497,18 @@ public partial class MapViewer : Node3D
         report.Text = loadReport;
         info.Text = "";
 
-        // Camera: the whole map from the south, or as given
-        target = Vector3.Zero; yaw = 0; pitch = Mathf.DegToRad(55);
-        distance = map.Width * 4 * geo.StepX * 1.1f;
-        if (App.Args.TryGetValue("cam", out var cam))
+        // Camera: the whole map from the south, or as given; a map built again (a setting changed) keeps the view
+        if (!reload)
         {
-            var v = cam.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-            target = new Vector3(v[0], 0, v[1]); distance = v[2]; yaw = Mathf.DegToRad(v[3]); pitch = Mathf.DegToRad(v[4]);
+            target = Vector3.Zero; yaw = 0; pitch = Mathf.DegToRad(55);
+            distance = map.Width * 4 * geo.StepX * 1.1f;
+            if (App.Args.TryGetValue("cam", out var cam))
+            {
+                var v = cam.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                target = new Vector3(v[0], 0, v[1]); distance = v[2]; yaw = Mathf.DegToRad(v[3]); pitch = Mathf.DegToRad(v[4]);
+            }
+            if (App.Args.TryGetValue("focus", out var focus) && (FocusStart(focus) ?? scene.FirstInstance(focus)) is { } at) target = at;
         }
-        if (App.Args.TryGetValue("focus", out var focus) && (FocusStart(focus) ?? scene.FirstInstance(focus)) is { } at) target = at;
         target.Y = Math.Max(geo.HeightAt(target.X, target.Z), geo.WaterY);
         UpdateCamera();
         if (App.Args.TryGetValue("effect", out var fx))
