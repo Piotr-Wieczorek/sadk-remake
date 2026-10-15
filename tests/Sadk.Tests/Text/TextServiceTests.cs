@@ -182,4 +182,12 @@ public sealed class TextServiceTests
         using var s = new LuaTestState(libraries: libraries);
         Assert.Equal("true false false", s.Eval("return tostring(txt.isValid('!ONLY_BASE')) .. ' ' .. tostring(txt.isValid('!ONLY_YY')) .. ' ' .. tostring(txt.isValid('nope'))"));
     }
+
+    [Theory]
+    [InlineData("game/language/de/ui.txt", "de")]
+    [InlineData("Game/Language/EN/mods.txt", "en")]
+    [InlineData("locale/fr/map.txt", "fr")]
+    [InlineData("game/language/ui.txt", null)]
+    [InlineData("mods/x/strings.txt", null)]
+    public void LanguageOfATableFile(string path, string? language) => Assert.Equal(language, TextService.LanguageOf(path));
 }

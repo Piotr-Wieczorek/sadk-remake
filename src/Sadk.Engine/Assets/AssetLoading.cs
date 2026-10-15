@@ -104,7 +104,8 @@ public sealed class AssetLoadException : Exception
 
 /// <summary>
 /// Loaded assets by kind and logical path (docs/remake/assets.md §5.5): loaded on first use and cached; an entry
-/// belongs to the layer that provided it and is dropped when that layer leaves the file system.
+/// belongs to the layer that provided it and is dropped when that layer leaves the file system, or when a layer mounted
+/// on top has a file of the same stem.
 /// </summary>
 public sealed class AssetCache
 {
@@ -119,6 +120,7 @@ public sealed class AssetCache
         this.vfs = vfs;
         this.loaders = loaders;
         vfs.Unmounted += Release;
+        vfs.Mounted += ReleaseShadowed;
     }
 
     public VirtualFileSystem Vfs => vfs;
@@ -127,18 +129,25 @@ public sealed class AssetCache
 
     /// <summary>
     /// The asset a reference names, loaded on this thread (both steps). Throws when the reference resolves to
-    /// nothing or no loader takes the file's format.
+    /// nothing or no loader takes the file's format. Threads asking for the same asset at once get the same object: the
+    /// first loads it, the others wait for it.
     /// </summary>
     public T Load<T>(string reference, AssetKind kind) where T : class
     {
         var key = (kind.Name, LogicalPath.Key(LogicalPath.WithoutExtension(reference)));
         if (cache.TryGetValue(key, out var c)) return Cast<T>(c.Asset, c.Entry);
-        var entry = vfs.Resolve(reference, kind) ?? throw new AssetLoadException($"{kind} {reference}: not found");
-        var loader = LoaderFor(entry, kind);
-        var asset = loader.Finish(Decode(loader, entry, kind));
-        cache[key] = new Cached(entry, asset);
-        return Cast<T>(asset, entry);
+        lock (gates.GetOrAdd(key, _ => new object()))
+        {
+            if (cache.TryGetValue(key, out c)) return Cast<T>(c.Asset, c.Entry);
+            var entry = vfs.Resolve(reference, kind) ?? throw new AssetLoadException($"{kind} {reference}: not found");
+            var loader = LoaderFor(entry, kind);
+            var asset = loader.Finish(Decode(loader, entry, kind));
+            cache[key] = new Cached(entry, asset);
+            return Cast<T>(asset, entry);
+        }
     }
+
+    readonly ConcurrentDictionary<(string Kind, string Key), object> gates = new();
 
     public bool TryGet<T>(string reference, AssetKind kind, out T? asset) where T : class
     {
@@ -168,7 +177,16 @@ public sealed class AssetCache
     /// <summary>
     /// Drops every cached asset: the loaders or layers changed (a mod set was loaded or unloaded).
     /// </summary>
-    public void Clear() => cache.Clear();
+    public void Clear()
+    {
+        cache.Clear();
+        Cleared?.Invoke();
+    }
+
+    /// <summary>
+    /// Raised after <see cref="Clear"/>: caches that hand out the same assets (Godot's, through <c>vfs://</c>) drop theirs.
+    /// </summary>
+    public event Action? Cleared;
 
     public void Put(VfsEntry entry, AssetKind kind, object asset) =>
         cache[(kind.Name, LogicalPath.Key(LogicalPath.WithoutExtension(entry.Path)))] = new Cached(entry, asset);
@@ -177,6 +195,17 @@ public sealed class AssetCache
     {
         foreach (var (k, v) in cache)
             if (v.Entry.Layer == layer) cache.TryRemove(k, out _);
+    }
+
+    /// <summary>
+    /// A layer joined on top: what it has a file for (by stem, whatever the extension) now resolves to that file.
+    /// </summary>
+    void ReleaseShadowed(VfsLayer layer)
+    {
+        if (cache.IsEmpty) return;
+        var stems = new HashSet<string>(layer.Entries.Select(e => LogicalPath.Key(LogicalPath.WithoutExtension(e.Path))), StringComparer.Ordinal);
+        foreach (var (k, v) in cache)
+            if (v.Entry.Layer != layer && stems.Contains(k.Key)) cache.TryRemove(k, out _);
     }
 
     static T Cast<T>(object asset, VfsEntry entry) where T : class =>

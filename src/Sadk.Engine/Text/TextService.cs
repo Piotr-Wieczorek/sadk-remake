@@ -42,6 +42,23 @@ public sealed class TextService
     const string GamePrefix = "game/language/";
     const string MapPrefix = "locale/";
 
+    /// <summary>
+    /// The language of a table file by its place: <c>de</c> for <c>game/language/de/ui.txt</c> (game scope) or
+    /// <c>locale/de/map.txt</c> (a map package's own files); null for a table elsewhere.
+    /// </summary>
+    public static string? LanguageOf(string logicalPath)
+    {
+        var key = LogicalPath.Key(logicalPath);
+        foreach (var prefix in new[] { GamePrefix, MapPrefix })
+        {
+            if (!key.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            var rest = key[prefix.Length..];
+            int slash = rest.IndexOf('/');
+            return slash > 0 ? rest[..slash] : null;
+        }
+        return null;
+    }
+
     readonly VirtualFileSystem vfs;
     volatile Tables game = Tables.Empty;
     volatile Tables? map;
