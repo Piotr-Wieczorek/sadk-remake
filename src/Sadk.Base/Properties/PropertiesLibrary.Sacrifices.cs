@@ -1,0 +1,142 @@
+using Sadk.Base.Defs;
+using Sadk.Engine.Lua;
+using Sadk.Engine.Registry;
+
+namespace Sadk.Base.Properties;
+
+/// `sf_*`: sacrifices (properties-data.md §2.7, §3.2, §3.9).
+public partial class PropertiesLibrary
+{
+    SacrificeDef Sacrifice(LuaArgs a) => Rec<SacrificeDef>(BaseKinds.Sacrifice, a);
+
+    /// S 0054f170; `Properties_CreateSacrificeProperty` S 00549d50.
+    [LuaFunction("sf_create", Class = BindingClass.Data)]
+    public LuaResult SfCreate(LuaArgs a) => Create<SacrificeDef>("sf_create", BaseKinds.Sacrifice, a, replace: true);
+
+    /// S 0054f260.
+    [LuaFunction("sf_setName", Class = BindingClass.Data)]
+    public LuaResult SfSetName(LuaArgs a)
+    {
+        Sacrifice(a).Name = a.String(1);
+        return Nothing;
+    }
+
+    /// S 0054f330.
+    [LuaFunction("sf_setGfxName", Class = BindingClass.Data)]
+    public LuaResult SfSetGfxName(LuaArgs a)
+    {
+        Sacrifice(a).GfxName = a.String(1);
+        return Nothing;
+    }
+
+    /// S 0054f4d0.
+    [LuaFunction("sf_setDuration", Class = BindingClass.Data)]
+    public LuaResult SfSetDuration(LuaArgs a)
+    {
+        Sacrifice(a).Duration = a.Int(1);
+        return Nothing;
+    }
+
+    /// S 0054f520 (§3.2): `(sacrifice, good, n)` does three things, in this order:
+    /// 1. `{good, n}` into the sacrifice's costs (merging, S 005564c0);
+    /// 2. `{good, 1}` into the costs of the good named by `GameConfig.sacrificeGoodId` (so that list counts the calls
+    ///    naming each good);
+    /// 3. when the cost good's arrangement group is not the good itself, `{group, 1}` into the same list.
+    /// The sacrifice good and the cost good are read through the unchecked getter: both must exist (a Lua error here).
+    [LuaFunction("sf_addCost", Class = BindingClass.Data)]
+    public LuaResult SfAddCost(LuaArgs a)
+    {
+        var sacrifice = Sacrifice(a);
+        var good = OptRefArg<GoodDef>(BaseKinds.Good, a, 1);
+        int n = a.Int(2);
+        var sacrificeGood = Db.GameConfig.SacrificeGood?.Entry?.Definition as GoodDef
+            ?? throw new LuaBindingException($"sf_addCost: the sacrifice good {Db.GameConfig.SacrificeGood?.ToString() ?? "-1"} does not exist (cfg_setSacrificeGoodId)");
+        var costGood = Db.Record<GoodDef>(BaseKinds.Good, a.Int(1));
+        sacrifice.Costs.AddAmount(good, n);
+        sacrificeGood.Costs.AddAmount(good, 1);
+        var group = costGood.ArrangementGood;
+        if (group is null || !group.SameTarget(Ref<GoodDef>.To(costGood.Entry!))) sacrificeGood.Costs.AddAmount(group, 1);
+        return Nothing;
+    }
+
+    /// S 0054f670 → `SacrificeProperty::AddEffect` S 005568d0: `(sacrifice, type, arg1, arg2, value)` appended as
+    /// `{type, arg1, arg2, threshold}`, the fifth argument read as a float and truncated. For a good exchange (1001)
+    /// `arg1` is a good, kept as a reference too.
+    [LuaFunction("sf_addEffect", Class = BindingClass.Data)]
+    public LuaResult SfAddEffect(LuaArgs a)
+    {
+        var s = Sacrifice(a);
+        var type = (SacrificeEffectType)a.Int(1);
+        int arg1 = a.Int(2);
+        s.Effects.Add(new SacrificeEffect(type, arg1, a.Int(3), Truncate(a.Float(4)))
+        {
+            Good = type == SacrificeEffectType.FunctionGoodExchange ? Db.RefOrNone<GoodDef>(BaseKinds.Good, arg1) : null,
+        });
+        return Nothing;
+    }
+
+    /// S 0054f6f0.
+    [LuaFunction("sf_setAbortable", Class = BindingClass.Data)]
+    public LuaResult SfSetAbortable(LuaArgs a)
+    {
+        Sacrifice(a).Abortable = a.Bool(1);
+        return Nothing;
+    }
+
+    /// S 0054f120.
+    [LuaFunction("sf_setCategory", Class = BindingClass.Data)]
+    public LuaResult SfSetCategory(LuaArgs a)
+    {
+        Sacrifice(a).Category = (SacrificeCategory)a.Int(1);
+        return Nothing;
+    }
+
+    /// S 0054f400.
+    [LuaFunction("sf_setBuffGfxName", Class = BindingClass.Data)]
+    public LuaResult SfSetBuffGfxName(LuaArgs a)
+    {
+        Sacrifice(a).BuffGfxName = a.String(1);
+        return Nothing;
+    }
+
+    /// S 0054f740.
+    [LuaFunction("sf_setRegenerationDelay", Class = BindingClass.Data)]
+    public LuaResult SfSetRegenerationDelay(LuaArgs a)
+    {
+        Sacrifice(a).RegenerationDelay = a.Int(1);
+        return Nothing;
+    }
+
+    /// S 0054f790.
+    [LuaFunction("sf_setTarget", Class = BindingClass.Data)]
+    public LuaResult SfSetTarget(LuaArgs a)
+    {
+        Sacrifice(a).Target = (SacrificeTarget)a.Int(1);
+        return Nothing;
+    }
+
+    /// S 0054f7e0: reads its arguments and calls an empty function; building dependences are discarded in the
+    /// original (§2.7, §9), so nothing is stored. Never called by the shipped scripts.
+    [LuaFunction("sf_addBuildingDependence", Class = BindingClass.Data)]
+    public LuaResult SfAddBuildingDependence(LuaArgs a)
+    {
+        Sacrifice(a);
+        return Nothing;
+    }
+
+    /// S 0054f830.
+    [LuaFunction("sf_setResearchDuration", Class = BindingClass.Data)]
+    public LuaResult SfSetResearchDuration(LuaArgs a)
+    {
+        Sacrifice(a).ResearchDuration = a.Int(1);
+        return Nothing;
+    }
+
+    /// S 0054f880.
+    [LuaFunction("sf_setForCampaign", Class = BindingClass.Data)]
+    public LuaResult SfSetForCampaign(LuaArgs a)
+    {
+        Sacrifice(a).ForCampaign = a.Bool(1);
+        return Nothing;
+    }
+}

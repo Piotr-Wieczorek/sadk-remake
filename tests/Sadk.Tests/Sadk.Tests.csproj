@@ -22,6 +22,7 @@
     <ProjectReference Include="../TestMods/GodotSimMod/GodotSimMod.csproj" ReferenceOutputAssembly="false" />
     <!-- the runtime the converted scripts must compile on: MoonSharp in our fork (docs/remake/lua.md §2.1) -->
     <ProjectReference Include="../../src/Sadk.Lua/Sadk.Lua.csproj" />
+    <ProjectReference Include="../../src/Sadk.Base/Sadk.Base.csproj" />
   </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">
     <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
