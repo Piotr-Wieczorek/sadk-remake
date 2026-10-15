@@ -24,9 +24,11 @@ public enum GaramondRole
 /// (widened by its <c>variation_transform</c>), drawn with multichannel signed distance fields, given the original
 /// glyphs' look by a shared material per role (<see cref="Material"/>, the shader <c>ui/text/garamond.gdshader</c>) whose
 /// colours and widths are the variation's own theme items, so a mod's <c>ui/theme.tres</c> restyles them:
-/// <c>garamond_body</c>, <c>garamond_highlight</c>, <c>garamond_shade</c>, <c>garamond_outline</c> (colours) and
-/// <c>garamond_weight</c>, <c>garamond_outline_width</c>, <c>garamond_bevel</c>, <c>garamond_shadow_soft</c> (constants
-/// in hundredths of a screen pixel).</description></item>
+/// <c>garamond_body</c>, <c>garamond_highlight</c> and <c>garamond_shade</c> (the core, and the band inside the edge where
+/// it faces the light and where it faces away), <c>garamond_rim</c> and <c>garamond_edge</c> (the rim at the edge, lit and
+/// shaded), <c>garamond_outline</c> (colours) and <c>garamond_weight</c>, <c>garamond_outline_width</c>,
+/// <c>garamond_rim_width</c>, <c>garamond_bevel</c>, <c>garamond_shadow_soft</c> (constants in hundredths of a screen
+/// pixel).</description></item>
 /// <item><description><see cref="InterfaceFont.Original"/>: the language folder's bitmap fonts at the sizes they were drawn for,
 /// their look in their glyphs; the materials pass the text through.</description></item>
 /// </list>
@@ -153,10 +155,13 @@ public static class UiFonts
             m.SetShaderParameter("px_range", (float)GodotLoaders.VectorMsdfPixelRange);
             m.SetShaderParameter("body_color", Item(theme, variation, "garamond_body", new Color(0.643f, 0.333f, 0f)));
             m.SetShaderParameter("highlight_color", Item(theme, variation, "garamond_highlight", new Color(1f, 1f, 0.745f)));
-            m.SetShaderParameter("shade_color", Item(theme, variation, "garamond_shade", new Color(0.408f, 0.212f, 0f)));
-            m.SetShaderParameter("outline_color", Item(theme, variation, "garamond_outline", new Color(0f, 0f, 0f, 0.75f)));
+            m.SetShaderParameter("shade_color", Item(theme, variation, "garamond_shade", new Color(0.761f, 0.557f, 0.247f)));
+            m.SetShaderParameter("rim_color", Item(theme, variation, "garamond_rim", new Color(0.643f, 0.333f, 0f)));
+            m.SetShaderParameter("edge_color", Item(theme, variation, "garamond_edge", new Color(0.408f, 0.212f, 0f)));
+            m.SetShaderParameter("outline_color", Item(theme, variation, "garamond_outline", new Color(0.216f, 0.11f, 0f, 0.85f)));
             m.SetShaderParameter("weight_px", Pixels(theme, variation, "garamond_weight", 0));
             m.SetShaderParameter("outline_px", Pixels(theme, variation, "garamond_outline_width", 100));
+            m.SetShaderParameter("rim_px", Pixels(theme, variation, "garamond_rim_width", 80));
             m.SetShaderParameter("bevel_px", Pixels(theme, variation, "garamond_bevel", 160));
             m.SetShaderParameter("shadow_soft_px", Pixels(theme, variation, "garamond_shadow_soft", 150));
         }
