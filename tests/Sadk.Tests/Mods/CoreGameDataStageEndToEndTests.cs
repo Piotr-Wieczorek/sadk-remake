@@ -84,6 +84,35 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
         }
     }
 
+    [Fact]
+    public void ACSharpModAddsATribeWithCoreGamesOwnTypes()
+    {
+        if (Conversion() is not { } conversion) return;
+        kit.CodeMod("core.game", "Core.Game");
+        kit.CodeMod("tribemod", "TribeMod", extra: "<Dependencies><Requires id=\"core.game\"/></Dependencies>");
+        var set = LoadTribes(conversion);
+        var result = set.Unload();
+        Assert.True(result.Clean, $"still loaded: {string.Join(", ", result.StillLoaded)}");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    ModSet LoadTribes(string conversion)
+    {
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "tribemod", "core.game" });
+        Assert.Empty(errors);
+        var set = ModSet.Load(kit.Host(Install(conversion), new AssetLoaders()), order);
+        var tribes = set.Registry.Entries("tribe");
+        Assert.Equal(4, tribes.Count);
+        var vikings = set.Registry.Get("tribe", "tribemod_vikings");
+        Assert.Equal("tribemod", vikings.Owner);
+        // the tribe mod's TribeDef is core.game's: one type, from the assembly core.game loaded
+        var coreGame = set.Mods.First(m => m.Id == "core.game").Code.Single();
+        Assert.Same(coreGame, vikings.Definition.GetType().Assembly);
+        Assert.Equal("Wikinger", vikings.Definition.GetType().GetProperty("Name")!.GetValue(vikings.Definition));
+        Assert.Contains(tribes, t => ((string)t.Definition.GetType().GetProperty("Name")!.GetValue(t.Definition)!).EndsWith(" (changed by tribemod)"));
+        return set;
+    }
+
     /// In a frame of its own: nothing of the mods may stay in a local when the set unloads.
     [MethodImpl(MethodImplOptions.NoInlining)]
     ModSet LoadAndCheck(string conversion)

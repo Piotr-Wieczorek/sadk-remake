@@ -224,7 +224,10 @@ public sealed class ModSet : IModObjects
             }
             if (manifest.SimulationAssembly is null && manifest.ClientAssembly is null) return;
             m.ClientCodeMissing = manifest.ClientAssembly is not null && !host.LoadClientCode;
-            m.Assemblies = new ModAssemblyContext(m.Id, m.Files);
+            // the resolver lives in the mod's load context: it must hold nothing of the mod (only ids), or the context
+            // would keep the mod's own objects reachable and never be collected
+            var dependencies = DependencyIds(m.Source.Manifest);
+            m.Assemblies = new ModAssemblyContext(m.Id, m.Files, fromDependencies: name => DependencyAssembly(dependencies, name));
             if (manifest.SimulationAssembly is { } simPath)
             {
                 var asm = m.Assemblies.LoadFromMod(simPath) ?? throw new FileNotFoundException($"{simPath} not found in the mod");
@@ -251,6 +254,33 @@ public sealed class ModSet : IModObjects
             errors.Add($"[{m.Id}] cannot load its code: {e.Message}");
         }
     }
+
+    /// The ids of the mods a mod depends on (required or optional, and their dependencies in turn) that are in the set.
+    List<string> DependencyIds(ModManifest manifest)
+    {
+        var ids = new List<string>();
+        var todo = new Queue<string>(Dependencies(manifest));
+        while (todo.Count > 0)
+        {
+            var id = todo.Dequeue();
+            if (ids.Contains(id) || mods.Find(x => x.Id == id) is not { } dep) continue;
+            ids.Add(id);
+            foreach (var next in Dependencies(dep.Source.Manifest)) todo.Enqueue(next);
+        }
+        return ids;
+    }
+
+    /// An assembly of those mods, by name: the copy that mod loaded. A mod uses another mod's types only through a
+    /// declared dependency (mods.md §7.1). Nothing once the set is unloaded.
+    Assembly? DependencyAssembly(List<string> dependencies, AssemblyName name)
+    {
+        foreach (var id in dependencies)
+            if (mods.Find(x => x.Id == id)?.Code.FirstOrDefault(a => a.GetName().Name == name.Name) is { } found) return found;
+        return null;
+    }
+
+    static IEnumerable<string> Dependencies(ModManifest manifest) =>
+        manifest.Dependencies.Where(d => d.Kind != DependencyKind.Incompatible).Select(d => d.Id);
 
     static IEnumerable<T> EntryPoints<T>(Assembly asm) where T : class =>
         asm.GetTypes().Where(t => typeof(T).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false })
@@ -360,6 +390,8 @@ public sealed class ModSet : IModObjects
             }
             m.Objects.Clear();
             m.Code.Clear();
+            m.Entries.Clear();
+            m.ClientEntries.Clear();
             host.AssetLoaders.RemoveOwner(m.Id);
             TryLog(m, () => m.Context.Harmony.UnpatchSelf(), "unpatch");
             if (m.AssetsLayer is not null) host.Vfs.Unmount(m.AssetsLayer);
