@@ -1,4 +1,4 @@
-using System.Globalization;
+using MoonSharp.Interpreter;
 
 namespace Sadk.Engine.Lua;
 
@@ -47,6 +47,12 @@ public abstract class LuaLibrary
     public string TableName =>
         (GetType().GetCustomAttributes(typeof(LuaLibraryAttribute), false).FirstOrDefault() as LuaLibraryAttribute)?.Table
         ?? throw new InvalidOperationException($"{GetType().Name} has no [LuaLibrary]");
+
+    /// The state whose script called the running binding: for bindings that call back into Lua
+    /// (`vi_forEachBuilding` calls the global it is given, LR §3.6) or keep data per state. One library instance
+    /// serves every state of its context, so this is only valid during a call.
+    protected static LuaState State =>
+        LuaState.Current ?? throw new InvalidOperationException("LuaLibrary.State outside a binding call");
 }
 
 /// A Lua error raised by a binding: aborts the running callback at the failing statement, as the original's
@@ -116,19 +122,10 @@ public readonly struct LuaArgs
 
     static int Truncate(double d) => double.IsNaN(d) || d >= 2147483648.0 || d < -2147483648.0 ? int.MinValue : (int)Math.Truncate(d);
 
-    static bool TryNumber(string s, out double d)
-    {
-        var t = s.Trim();
-        if (t.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-        {
-            bool ok = long.TryParse(t[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out long l);
-            d = l;
-            return ok;
-        }
-        return double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out d);
-    }
+    /// `lua_tonumber` of a string: Lua 5.0's `luaO_str2d` over the MSVC `strtod`, decimal only (no `0x`).
+    static bool TryNumber(string s, out double d) => LuaNumberFormat.TryParse(s, out d);
 
-    static string LuaTypeName(object v) => v switch { bool => "boolean", ILuaTable => "table", _ => "userdata" };
+    static string LuaTypeName(object v) => v switch { bool => "boolean", ILuaTable => "table", LuaOpaque o => o.TypeName, _ => "userdata" };
 }
 
 /// What a binding returns: **no value** on a failed guard (nil in an expression, so `x == false` is not satisfied),
@@ -152,21 +149,10 @@ public readonly struct LuaResult
         new(values.Select(v => v switch { int i => (object?)(double)i, float f => (double)f, _ => v }).ToArray());
 }
 
-/// The original's number formatting (lua.md §2.5): `%.14g` of the C runtime, integers without a decimal point,
-/// culture-invariant (MoonSharp's `CastToString` uses the current culture: a German Windows would print `20,4`).
+/// The original's number formatting (lua.md §2.5): `%.14g` of its C runtime, integers without a decimal point,
+/// culture-invariant; the same function the Lua runtime uses for `tostring` and `..` (`Sadk.Lua`'s
+/// `LuaNumberFormat.Format`: three exponent digits as MSVC writes them, `1e+015`).
 public static class LuaNumbers
 {
-    public static string Format(double d)
-    {
-        if (double.IsNaN(d)) return d < 0 ? "-nan" : "nan";      // the C runtime's spelling; no shipped script reaches it
-        if (double.IsInfinity(d)) return d > 0 ? "inf" : "-inf";
-        if (d == Math.Floor(d) && Math.Abs(d) < 1e15) return ((long)d).ToString(CultureInfo.InvariantCulture);
-        var s = d.ToString("G14", CultureInfo.InvariantCulture);
-        int e = s.IndexOf('E');
-        if (e < 0) return s;
-        // C's exponent form: at least two digits, explicit sign ("1e+15", "1.5e-07")
-        var mantissa = s[..e];
-        var exp = int.Parse(s[(e + 1)..], CultureInfo.InvariantCulture);
-        return $"{mantissa}e{(exp < 0 ? '-' : '+')}{Math.Abs(exp):00}";
-    }
+    public static string Format(double d) => LuaNumberFormat.Format(d);
 }

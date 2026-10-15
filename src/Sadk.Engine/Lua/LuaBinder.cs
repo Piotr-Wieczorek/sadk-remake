@@ -1,0 +1,97 @@
+using System.Collections.Concurrent;
+using System.Reflection;
+using MoonSharp.Interpreter;
+
+namespace Sadk.Engine.Lua;
+
+/// Installs binding classes into a state (lua.md §10): every `[LuaFunction]` method `LuaResult M(LuaArgs a)` of a
+/// `[LuaLibrary("t")]` class becomes the function `t.name`, a CLR callback that converts the arguments to plain
+/// values, calls the method and converts the result back.
+static class LuaBinder
+{
+    /// One bindable method of a binding class.
+    sealed record Binding(string Name, BindingClass Class, MethodInfo Method);
+
+    static readonly ConcurrentDictionary<Type, Binding[]> BindingsByType = new();
+
+    /// The `[LuaFunction]` methods of a binding class, in declaration order; a method with a wrong signature is an
+    /// error of the binding class, reported when it is first installed.
+    static Binding[] BindingsOf(Type type) => BindingsByType.GetOrAdd(type, t =>
+        t.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+            .Select(m => (Method: m, Attr: m.GetCustomAttribute<LuaFunctionAttribute>()))
+            .Where(x => x.Attr is not null)
+            .OrderBy(x => x.Method.MetadataToken)
+            .Select(x =>
+            {
+                var p = x.Method.GetParameters();
+                if (x.Method.ReturnType != typeof(LuaResult) || p.Length != 1 || p[0].ParameterType != typeof(LuaArgs))
+                    throw new InvalidOperationException(
+                        $"{t.Name}.{x.Method.Name}: a [LuaFunction] must be `LuaResult {x.Method.Name}(LuaArgs a)`");
+                return new Binding(x.Attr!.Name, x.Attr.Class, x.Method);
+            })
+            .ToArray());
+
+    public static void Install(LuaState state, LuaLibrary library, Dictionary<string, string> installedBy)
+    {
+        string tableName = library.TableName;
+        var globals = state.Script.Globals;
+        var existing = globals.RawGet(tableName);
+        Table table;
+        if (existing is { Type: DataType.Table })
+            table = existing.Table;
+        else
+        {
+            if (existing is not null && !existing.IsNil())
+                state.Log($"Lua: global {tableName} ({existing.Type.ToLuaTypeString()}) replaced by the library table");
+            table = new Table(state.Script);
+            globals[tableName] = table;
+        }
+
+        string libraryName = library.GetType().Name;
+        foreach (var binding in BindingsOf(library.GetType()))
+        {
+            var fn = (Func<LuaArgs, LuaResult>)(binding.Method.IsStatic
+                ? binding.Method.CreateDelegate(typeof(Func<LuaArgs, LuaResult>))
+                : binding.Method.CreateDelegate(typeof(Func<LuaArgs, LuaResult>), library));
+            string fullName = tableName + "." + binding.Name;
+            if (installedBy.TryGetValue(fullName, out var previous))
+                state.Log($"Lua binding {fullName} of {previous} replaced by {libraryName}");
+            installedBy[fullName] = libraryName;
+            table[binding.Name] = DynValue.NewCallback((ctx, args) => Invoke(state, fullName, fn, args), fullName);
+        }
+    }
+
+    /// A binding call: the arguments as plain values, `LuaState.Current` set for the binding, a
+    /// `LuaBindingException` turned into a Lua error at the calling statement (lua.md §2.7). Any other exception
+    /// of the binding is a Lua error too, so that the script's call aborts cleanly instead of the exception leaving
+    /// the interpreter half-unwound; it is logged with its stack.
+    static DynValue Invoke(LuaState state, string fullName, Func<LuaArgs, LuaResult> fn, CallbackArguments args)
+    {
+        var values = new object?[args.Count];
+        for (int i = 0; i < values.Length; i++) values[i] = LuaValues.ToPlain(args.RawGet(i, true), state);
+
+        var previous = LuaState.Current;
+        LuaState.Current = state;
+        try
+        {
+            return LuaValues.FromResult(fn(new LuaArgs(values)), state.Script);
+        }
+        catch (LuaBindingException e)
+        {
+            throw new ScriptRuntimeException($"{fullName}: {e.Message}");
+        }
+        catch (InterpreterException)
+        {
+            throw;
+        }
+        catch (Exception e)
+        {
+            state.Log($"Lua binding {fullName} failed: {e}");
+            throw new ScriptRuntimeException($"{fullName}: internal error: {e.GetType().Name}: {e.Message}");
+        }
+        finally
+        {
+            LuaState.Current = previous;
+        }
+    }
+}
