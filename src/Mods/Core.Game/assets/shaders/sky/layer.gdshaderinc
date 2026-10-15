@@ -5,8 +5,8 @@
 // render and filter its radiance cubemap again every frame, once per viewport, which nothing here uses.
 // Colours are returned linear: the background is the original's gamma-space colour, linearised like everything else
 // (sadk/gamma.gdshaderinc), so the horizon meets the fog, which Godot linearises the same way.
-#include "shaders/sadk/globals.gdshaderinc"
-#include "shaders/sadk/gamma.gdshaderinc"
+#include "../sadk/globals.gdshaderinc"
+#include "../sadk/gamma.gdshaderinc"
 
 const float SKY_SPAN = 632.8;              // the original dome's width: the texture's 7-fold tiling spans it
 const float SKY_CLOUD_HEIGHT = 15.0;       // the layer's height above the eye, as the original dome's apex

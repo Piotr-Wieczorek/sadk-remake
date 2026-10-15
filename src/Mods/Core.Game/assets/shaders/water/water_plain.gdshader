@@ -2,7 +2,7 @@
 // target, M = 1.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled;
-#include "shaders/water/common.gdshaderinc"
+#include "common.gdshaderinc"
 
 void fragment() {
 	WaterSample s = water_sample(wpos, CAMERA_POSITION_WORLD);

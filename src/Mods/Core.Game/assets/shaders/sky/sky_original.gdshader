@@ -5,7 +5,7 @@
 // being drawn, the mirror camera's for the mirror), so Godot re-renders its radiance as the camera moves; the
 // environment gives it the real-time mode.
 shader_type sky;
-#include "shaders/sky/layer.gdshaderinc"
+#include "layer.gdshaderinc"
 const float OUTER = 5010.0;
 
 vec3 dome_sky(vec3 pos, vec3 d, float time) {

@@ -5,8 +5,8 @@
 // what lies under the water is behind it.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled;
-#include "shaders/water/common.gdshaderinc"
-#include "shaders/sadk/mirror.gdshaderinc"
+#include "common.gdshaderinc"
+#include "../sadk/mirror.gdshaderinc"
 
 void fragment() {
 	WaterSample s = water_sample(wpos, CAMERA_POSITION_WORLD);

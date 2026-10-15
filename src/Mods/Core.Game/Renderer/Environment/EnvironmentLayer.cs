@@ -116,6 +116,7 @@ public sealed class EnvironmentLayer : IMapLayer
         RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
         RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.Hard);
         Mirror = new MirrorView(MirrorEnvironment);
+        mirrorTextureSet = false;
         root.AddChild(Mirror);
         r.AddChild(root);
         r.Mirror.Changed += MirrorChanged;
@@ -270,6 +271,6 @@ public sealed class EnvironmentLayer : IMapLayer
         var requests = renderer.Mirror.All.ToList();
         if (requests.Count == 0) { lines.Add("mirror: not requested"); return; }
         lines.Add("mirror: requested by " + string.Join(", ", requests.Select(q => $"{(q.Requester as IMapLayer)?.Name ?? q.Requester.GetType().Name} ({q.Bounds.Count} boxes)"))
-                  + (Mirror is { } m ? $"; {m.BoxesInView} in view in the last frame" : ""));
+                  + (Mirror is { Frames: > 0 } m ? $"; {(m.BoxesInView > 0 ? "drawn" : "not drawn")} in the last frame ({m.BoxesInView}{(m.CountAll ? "" : "+")} boxes in view)" : ""));
     }
 }

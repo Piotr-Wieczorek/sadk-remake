@@ -43,6 +43,11 @@ public sealed partial class MirrorView : SubViewport
     public bool CountAll { get; set; }
 
     /// <summary>
+    /// How many frames the mirror has looked at the view since it was made.
+    /// </summary>
+    public int Frames { get; private set; }
+
+    /// <summary>
     /// For Redot, which makes a node type's objects itself in some cases.
     /// </summary>
     public MirrorView() { }
@@ -82,6 +87,7 @@ public sealed partial class MirrorView : SubViewport
     public void Frame(MapRenderer renderer, float waterY, float far, RenderSettings s)
     {
         var main = renderer.Camera;
+        Frames++;
         BoxesInView = renderer.Mirror.Any ? renderer.Mirror.CountInView(main.GetFrustum(), CountAll ? int.MaxValue : 1) : 0;
         if (BoxesInView == 0)
         {

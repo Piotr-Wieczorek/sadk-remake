@@ -6,10 +6,10 @@
 //   water_plain.gdshader   the branch for hardware without a reflection target (M = 1)
 //   water_ssr.gdshader     the remake's screen-space reflection (the screen and depth textures)
 //   water_border.gdshader  the water over the border skirt: no mirror (M = 0), the opacity of deep water
-#include "shaders/sadk/globals.gdshaderinc"
-#include "shaders/sadk/gamma.gdshaderinc"
-#include "shaders/sadk/axes.gdshaderinc"
-#include "shaders/sadk/shadow.gdshaderinc"
+#include "../sadk/globals.gdshaderinc"
+#include "../sadk/gamma.gdshaderinc"
+#include "../sadk/axes.gdshaderinc"
+#include "../sadk/shadow.gdshaderinc"
 
 uniform sampler2D normal0 : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal1 : filter_linear_mipmap_anisotropic, repeat_enable;

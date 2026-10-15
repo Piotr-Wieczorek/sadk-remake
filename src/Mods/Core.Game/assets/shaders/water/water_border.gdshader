@@ -4,7 +4,7 @@
 // alternates per row and would stripe the water's opacity.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled;
-#include "shaders/water/common.gdshaderinc"
+#include "common.gdshaderinc"
 
 void fragment() {
 	WaterSample s = water_sample(wpos, CAMERA_POSITION_WORLD);
