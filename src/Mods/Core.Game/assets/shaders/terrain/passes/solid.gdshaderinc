@@ -3,11 +3,7 @@ void fragment() {
 	// the mirror view draws only what lies above the water (the original's user clip plane 0)
 	if (sadk_is_mirror_pass(CAMERA_VISIBLE_LAYERS) && wpos.y < sadk_water_level) discard;
 	// the pixel's view, for a type part that reflects (sadk/reflection.gdshaderinc)
-	sadk_v_view_pos = VERTEX;
-	sadk_v_view = VIEW_MATRIX;
-	sadk_v_inv_view = INV_VIEW_MATRIX;
-	sadk_v_projection = PROJECTION_MATRIX;
-	sadk_v_inv_projection = INV_PROJECTION_MATRIX;
+	SadkView view = sadk_view(VERTEX, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 	vec3 p = sadk_to_d3d(wpos);
 	vec3 cam = sadk_to_d3d(CAMERA_POSITION_WORLD);
 	vec2 uv = terrain_uv(p.xz * tex_scale, p);
@@ -18,6 +14,6 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	vec3 emission;
-	ALBEDO = terrain_surface(d.rgb, d.a, p, cam, uv, nm, COLOR, emission);
+	ALBEDO = terrain_surface(view, d.rgb, d.a, p, cam, uv, nm, COLOR, emission);
 	EMISSION = emission;
 }

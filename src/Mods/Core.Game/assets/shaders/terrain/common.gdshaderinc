@@ -7,7 +7,7 @@
 //   vec2 terrain_uv(vec2 uv, vec3 p)
 //       the diffuse texture coordinate; uv = the original's world x, z through the pattern's texScale, p = the point
 //       in the original's axes
-//   vec3 terrain_surface(vec3 rgb, float alpha, vec3 p, vec3 cam, vec2 uv, vec4 nm, vec4 color, out vec3 emission)
+//   vec3 terrain_surface(SadkView view, vec3 rgb, float alpha, vec3 p, vec3 cam, vec2 uv, vec4 nm, vec4 color, out vec3 emission)
 //       the lit part (returned, as Godot albedo) and the part that replaces the lit colour after lighting (emission);
 //       rgb, alpha = the diffuse sample, cam = the eye in the original's axes, nm = the normal map's sample (its alpha
 //       masks the specular light and the ice's bump), color = the vertex colour (the under-water tint)

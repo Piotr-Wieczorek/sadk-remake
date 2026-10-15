@@ -10,31 +10,31 @@ uniform sampler2D sadk_screen_tex : hint_screen_texture, filter_linear, repeat_d
 uniform sampler2D sadk_depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 
 // view-space depth of the scene drawn so far at a screen position
-float sadk_scene_z(vec2 uv) {
+float sadk_scene_z(SadkView view, vec2 uv) {
 	float d = texture(sadk_depth_tex, uv).r;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	vec4 ndc = vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
 #else
 	vec4 ndc = vec4(uv * 2.0 - 1.0, d, 1.0);
 #endif
-	vec4 v = sadk_v_inv_projection * ndc;
+	vec4 v = view.inv_projection * ndc;
 	return v.z / v.w;
 }
 
-vec4 sadk_reflect(vec3 world, vec3 normal, vec2 offset) {
-	vec3 nv = normalize((sadk_v_view * vec4(normal, 0.0)).xyz);
-	vec3 dir = reflect(normalize(sadk_v_view_pos), nv);
-	vec3 sky = sadk_gamma(layered_sky(normalize((sadk_v_inv_view * vec4(dir, 0.0)).xyz), sadk_time));
-	vec2 shift = vec2(-offset.x, -offset.y) / max(-sadk_v_view_pos.z, sadk_mirror_min_depth);
-	vec3 p = sadk_v_view_pos;
+vec4 sadk_reflect(SadkView view, vec3 world, vec3 normal, vec2 offset) {
+	vec3 nv = normalize((view.view * vec4(normal, 0.0)).xyz);
+	vec3 dir = reflect(normalize(view.view_pos), nv);
+	vec3 sky = sadk_gamma(layered_sky(normalize((view.inv_view * vec4(dir, 0.0)).xyz), sadk_time));
+	vec2 shift = vec2(-offset.x, -offset.y) / max(-view.view_pos.z, sadk_mirror_min_depth);
+	vec3 p = view.view_pos;
 	float step = 0.4;
 	for (int i = 0; i < 48; i++) {
 		p += dir * step;
 		step *= 1.1;
-		vec4 c = sadk_v_projection * vec4(p, 1.0);
+		vec4 c = view.projection * vec4(p, 1.0);
 		vec2 uv = c.xy / c.w * 0.5 + 0.5;
 		if (c.w <= 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
-		float z = sadk_scene_z(uv);
+		float z = sadk_scene_z(view, uv);
 		if (p.z < z && p.z > z - step * 3.0) {        // behind the drawn surface, but not far behind it
 			vec2 e = min(uv, 1.0 - uv);
 			float fade = clamp(min(e.x, e.y) * 10.0, 0.0, 1.0) * (1.0 - float(i) / 48.0);

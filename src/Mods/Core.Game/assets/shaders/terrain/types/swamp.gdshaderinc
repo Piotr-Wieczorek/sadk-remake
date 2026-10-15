@@ -10,7 +10,7 @@ vec2 terrain_uv(vec2 uv, vec3 p) {
 	return uv;
 }
 
-vec3 terrain_surface(vec3 rgb, float alpha, vec3 p, vec3 cam, vec2 uv, vec4 nm, vec4 color, out vec3 emission) {
+vec3 terrain_surface(SadkView view, vec3 rgb, float alpha, vec3 p, vec3 cam, vec2 uv, vec4 nm, vec4 color, out vec3 emission) {
 	emission = vec3(0.0);
 	if (!has_env_cube) return sadk_lin(rgb);
 	vec3 dir = cam - p + 5.0 * sin((sadk_time * 1.5 + p.x + p.z) * 1.5);

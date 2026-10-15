@@ -7,9 +7,9 @@
 
 vec2 terrain_uv(vec2 uv, vec3 p) { return uv; }
 
-vec3 terrain_surface(vec3 rgb, float alpha, vec3 p, vec3 cam, vec2 uv, vec4 nm, vec4 color, out vec3 emission) {
+vec3 terrain_surface(SadkView view, vec3 rgb, float alpha, vec3 p, vec3 cam, vec2 uv, vec4 nm, vec4 color, out vec3 emission) {
 	emission = vec3(0.0);
-	vec4 m = sadk_reflect(sadk_from_d3d(p), vec3(0.0, 1.0, 0.0), vec2(0.0, nm.a * 8.0 * cam.y * 0.015));
+	vec4 m = sadk_reflect(view, sadk_from_d3d(p), vec3(0.0, 1.0, 0.0), vec2(0.0, nm.a * 8.0 * cam.y * 0.015));
 	if (m.a <= 0.0) return sadk_lin(rgb);
 	vec3 r = m.rgb;
 	r.rg *= 0.8;

@@ -6,13 +6,9 @@
 #include "common.gdshaderinc"
 
 void fragment() {
-	sadk_v_view_pos = VERTEX;
-	sadk_v_view = VIEW_MATRIX;
-	sadk_v_inv_view = INV_VIEW_MATRIX;
-	sadk_v_projection = PROJECTION_MATRIX;
-	sadk_v_inv_projection = INV_PROJECTION_MATRIX;
+	SadkView view = sadk_view(VERTEX, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 	WaterSample s = water_sample(wpos, CAMERA_POSITION_WORLD);
-	vec4 m = sadk_reflect(wpos, vec3(0.0, 1.0, 0.0), reflection_noise * s.N.xz);
+	vec4 m = sadk_reflect(view, wpos, vec3(0.0, 1.0, 0.0), reflection_noise * s.N.xz);
 	vec4 c = m.a > 0.0 ? water_finish(s, m.rgb, true, water_shore(s.p))
 	                   : water_finish(s, vec3(1.0), false, water_shore(s.p));
 	ALBEDO = c.rgb;

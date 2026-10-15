@@ -4,7 +4,7 @@
 #include "reflection.gdshaderinc"
 #include "mirror.gdshaderinc"
 
-vec4 sadk_reflect(vec3 world, vec3 normal, vec2 offset) {
+vec4 sadk_reflect(SadkView view, vec3 world, vec3 normal, vec2 offset) {
 	if (!sadk_mirror_enabled) return vec4(0.0);
 	vec4 clip;
 	vec2 uv = sadk_mirror_uv(world, clip) + offset / max(clip.w, sadk_mirror_min_depth);
