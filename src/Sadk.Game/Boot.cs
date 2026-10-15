@@ -33,7 +33,7 @@ namespace Sadk.Game;
 /// unticked); <c>--trace-intents</c> logs every intent and the mods' intent
 /// table; <c>--quit</c> ends right after the start unless <c>--emit</c> or a picture is asked for; <c>--shot=&lt;png file&gt;</c> saves a
 /// picture of the window once the intents have settled (then quits with <c>--quit</c>); with <c>--shot-after=&lt;seconds&gt;</c> the
-/// picture is taken after that time whatever shows, and the game ends.
+/// picture is taken after that time whatever shows (the next frame drawn after it), and the game ends.
 /// </para>
 /// </summary>
 public partial class Boot : Node
@@ -114,8 +114,11 @@ public partial class Boot : Node
         });
         GameMods.Attach(bus);
         if (Args.TryGetValue("shot-after", out var after) && Args.TryGetValue("shot", out var file) && double.TryParse(after, out var seconds))
-            GetTree().CreateTimer(seconds, processAlways: true, processInPhysics: false, ignoreTimeScale: true).Timeout += () =>
+            GetTree().CreateTimer(seconds, processAlways: true, processInPhysics: false, ignoreTimeScale: true).Timeout += async () =>
             {
+                // the picture drawn after this frame's work, not the last one drawn: a long frame (shaders compiling)
+                // can let the time run out before anything of the current state was drawn
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 GetViewport().GetTexture().GetImage().SavePng(file);
                 GD.Print($"saved {file}");
                 GetTree().Quit(0);
