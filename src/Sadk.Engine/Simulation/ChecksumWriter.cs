@@ -93,6 +93,24 @@ public sealed class ChecksumWriter
     /// </summary>
     public void Single(float v) => UInt32(BitConverter.SingleToUInt32Bits(v));
 
+    /// <summary>
+    /// Every value of a span, each as <see cref="Int32"/> would write it.
+    /// </summary>
+    public void Int32s(ReadOnlySpan<int> values)
+    {
+        if (BitConverter.IsLittleEndian) Bytes(System.Runtime.InteropServices.MemoryMarshal.AsBytes(values));
+        else foreach (var v in values) Int32(v);
+    }
+
+    /// <summary>
+    /// Every value of a span, each as <see cref="UInt32"/> would write it.
+    /// </summary>
+    public void UInt32s(ReadOnlySpan<uint> values)
+    {
+        if (BitConverter.IsLittleEndian) Bytes(System.Runtime.InteropServices.MemoryMarshal.AsBytes(values));
+        else foreach (var v in values) UInt32(v);
+    }
+
     public void String(string? s)
     {
         if (s is null) { Int32(-1); return; }

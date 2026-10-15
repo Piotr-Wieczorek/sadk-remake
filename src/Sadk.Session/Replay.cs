@@ -99,15 +99,16 @@ public sealed record ReplayResult(int EndTick, uint EndChecksum, uint? LoggedEnd
 public static class Replay
 {
     /// <summary>
-    /// Builds the log's world from <c>catalog</c> and runs <c>ticks</c> ticks (by default as many as the logged session ran),
-    /// then the commands that ran after its last tick.
+    /// Builds the log's world from <c>catalog</c> (and, for a world from a map, the registry and the map the log's setup
+    /// names) and runs <c>ticks</c> ticks (by default as many as the logged session ran), then the commands that ran after
+    /// its last tick.
     /// </summary>
-    public static ReplayResult Run(SimulationCatalog catalog, CommandLog log, SimHostOptions options, int? ticks = null)
+    public static ReplayResult Run(SimulationCatalog catalog, CommandLog log, SimHostOptions options, int? ticks = null, WorldInputs? inputs = null)
     {
-        var world = new World(catalog, log.Setup);
+        var world = new World(catalog, log.Setup, inputs);
         var transport = new ReplayTransport(log);
         var host = new SimHost(world, transport, options);
-        int n = ticks ?? log.EndTick + 1;
+        int n = ticks ?? log.EndTick - world.Tick;
         host.Step(n);
         host.Flush();
         bool atEnd = world.Tick == log.EndTick;

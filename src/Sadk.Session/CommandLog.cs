@@ -34,7 +34,8 @@ public sealed record CommandLogHeader(MatchSetup Setup, string RegistryChecksum,
 /// its commands run inside the interface call and cannot be replayed from tick stamps alone (game-commands.md §8).
 /// <para>
 /// File form (<c>.sadkreplay</c>), in the simulation's binary form (<see cref="SimBinaryWriter"/>): the magic
-/// <c>SADKCLOG</c> and a format version (u16); a header block (registry checksum, mods as id and version, the setup); the
+/// <c>SADKCLOG</c> and a format version (u16; 2 since the setup carries the map and the slots, 1 is still read); a header
+/// block (registry checksum, mods as id and version, the setup); the
 /// end (last tick, checksum at the end); the command table (id, version and field signature of every command used, so a
 /// command that changed incompatibly is noticed); the commands (tick, phase, sender, table index, fields as a block); the
 /// checksums (net tick, tick, value).
@@ -47,7 +48,7 @@ public sealed class CommandLog
     /// <summary>
     /// The version of the file form this code writes.
     /// </summary>
-    public static ushort FormatVersion => 1;
+    public static ushort FormatVersion => 2;
 
     public CommandLog(MatchSetup setup) => Setup = setup;
 
@@ -132,24 +133,26 @@ public sealed class CommandLog
             throw new InvalidDataException("no command log (the file does not start with SADKCLOG)");
         r.Bytes(Magic.Length);
         ushort version = r.UInt16();
-        if (version != FormatVersion) throw new InvalidDataException($"a command log of format {version}; this build reads {FormatVersion}");
+        if (version is < 1 || version > FormatVersion) throw new InvalidDataException($"a command log of format {version}; this build reads 1..{FormatVersion}");
         return r;
     }
 
-    static CommandLogHeader ReadHeader(SimBinaryReader r)
+    static int VersionOf(byte[] data) => System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(Magic.Length));
+
+    static CommandLogHeader ReadHeader(SimBinaryReader r, int version)
     {
         var h = r.Block();
         var checksum = h.String() ?? "";
         var mods = new (string, string)[h.Count(2)];
         for (int i = 0; i < mods.Length; i++) mods[i] = (h.String() ?? "", h.String() ?? "");
-        var setup = MatchSetup.Read(h);
+        var setup = MatchSetup.Read(h, version < 2 ? 1 : 2);
         return new CommandLogHeader(setup, checksum, mods);
     }
 
     /// <summary>
     /// The header alone, without the mod set the commands need.
     /// </summary>
-    public static CommandLogHeader ReadHeader(byte[] data) => ReadHeader(Open(data));
+    public static CommandLogHeader ReadHeader(byte[] data) => ReadHeader(Open(data), VersionOf(data));
 
     /// <summary>
     /// A whole log; its commands are read with the given registry. A command the registry lacks, one written by a newer
@@ -158,7 +161,7 @@ public sealed class CommandLog
     public static CommandLog Read(byte[] data, CommandRegistry registry)
     {
         var r = Open(data);
-        var header = ReadHeader(r);
+        var header = ReadHeader(r, VersionOf(data));
         var log = new CommandLog(header.Setup) { RegistryChecksum = header.RegistryChecksum, Mods = header.Mods };
         log.EndTick = (int)r.VarInt();
         bool hasEnd = r.Bool();

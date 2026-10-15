@@ -23,3 +23,6 @@
 !core.game.buildinggallery.work	Work
 !core.game.buildinggallery.demolish	Demolish
 !core.game.buildinggallery.rebuild	Rebuild
+!core.game.match.back	← Back
+!core.game.match.nomap	The file system holds no map package.
+!core.game.match.title	Simulation (match)

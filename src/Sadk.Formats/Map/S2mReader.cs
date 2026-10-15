@@ -35,7 +35,8 @@ public static class S2mReader
         var m = new S2mMap { GameFileVersion = r.Hdr("Game File Map", 0, 1) };
         ReadMapInfo(r, m.Info);
         r.Hdr("LogicSystem", 8);                                   // NLogic::System::Load S 00527d60
-        m.UidCounter = r.I64(); r.B32(); r.F32(); r.F32(); r.F32(); r.U32();
+        m.UidCounter = r.I64(); m.Running = r.B32(); m.FrameDelta = r.F32(); m.NextTickTime = r.F32(); m.AccumulatedTime = r.F32();
+        m.TickCounter = r.U32();
         ReadMapSystem(r, m);
         ReadResources(r, m);
         ReadDoodads(r, m, doodadHasLifetime);
@@ -98,7 +99,8 @@ public static class S2mReader
         m.GroundResources = new GroundResource[checked(w * h)];
         for (int k = 0; k < m.GroundResources.Length; k++) m.GroundResources[k] = new GroundResource(r.I32(), r.I32());
         r.Hdr("Map Territory", 0); r.B32(); w = r.I32(); h = r.I32(); m.Territory = r.I32Array(checked(w * h));
-        r.Hdr("Map Exploration", 0, 1); r.B32(); w = r.I32(); h = r.I32(); r.Skip(checked(8 * 4 * w * h));
+        r.Hdr("Map Exploration", 0, 1); r.B32(); w = r.I32(); h = r.I32();   // a byte flag widened to 4 bytes, per player
+        for (int p = 0; p < 8; p++) m.Exploration[p] = Array.ConvertAll(r.I32Array(checked(w * h)), v => v != 0 ? (byte)1 : (byte)0);
         r.Hdr("Map Continents", 1); r.B32(); w = r.I32(); h = r.I32();   // Continents::Load S 006791b0
         m.Continent = r.I32Array(checked(w * h));
         for (uint n = r.Count(24); n > 0; n--)
@@ -133,20 +135,20 @@ public static class S2mReader
             int mv = r.Hdr("Navy Movement", 0, 1);                  // NResources::Movement::Load S 00543750
             r.Hdr("Resources Path", 0);
             int pv = r.Hdr("Movement Path Base", 0, 1);             // PathBase::Load S 00772e40
-            bool active = r.B32();
-            if (pv == 0 || active) { a.Path.AddRange(r.PcVec()); r.B32(); r.U32(); r.B32(); }
-            if (mv > 0) r.Pc();                                     // registered cell
+            a.PathActive = r.B32();
+            if (pv == 0 || a.PathActive) { a.Path.AddRange(r.PcVec()); a.PathValid = r.B32(); a.PathIndex = r.U32(); a.PathNew = r.B32(); }
+            if (mv > 0) a.RegisteredCell = r.Pc();
             r.Hdr("Movement Base", 0);
             a.CurrentCell = r.Pc(); a.TargetCell = r.Pc(); a.NextCell = r.Pc();
-            r.Hdr("Movement Interpolator", 0); r.F32(); r.F32(); r.F32();
+            r.Hdr("Movement Interpolator", 0); a.InterpolatorProgress = r.F32(); a.InterpolatorA = r.F32(); a.InterpolatorB = r.F32();
             a.State = r.I32();
             if (av >= 1) a.Counter = r.I32();
-            if (av >= 2) r.Uniq();                                  // hunter reservation
-            if (av >= 3) r.U32();
+            if (av >= 2) a.Hunter = r.Uniq();
+            if (av >= 3) a.StackIndex = r.U32();
             m.Animals.Add(a);
         }
         if (v is 3 or 4) r.Skip(32);
-        if (v > 3) { r.I32(); r.I32(); }                            // roam scheduling
+        if (v > 3) { m.RoamTurn = r.I32(); m.RoamSearchesThisTick = r.I32(); }   // roam scheduling
         if (v > 5) m.MapTreeType = r.I32();
     }
 

@@ -23,3 +23,6 @@
 !core.game.buildinggallery.work	Arbeit
 !core.game.buildinggallery.demolish	Abreißen
 !core.game.buildinggallery.rebuild	Neu bauen
+!core.game.match.back	← Zurück
+!core.game.match.nomap	Das Dateisystem enthält kein Kartenpaket.
+!core.game.match.title	Simulation (Partie)

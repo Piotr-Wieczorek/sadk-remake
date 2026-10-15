@@ -1,5 +1,6 @@
 using Core.Game.Rendering.Terrain;
 using Godot;
+using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 
 namespace Core.Game.Rendering;
@@ -81,12 +82,17 @@ public sealed class MapGeometry
     public Vector3 Vertex(int vx, int vy) => new(D3DX(vx, vy), Map.HeightAt(vx, vy) * HeightScale, -D3DZ(vy));
 
     /// <summary>
-    /// A cell's sample vertex (its centre) as a Godot position.
+    /// A cell's sample vertex (its centre, the engine's <c>HexGrid.SampleVertex</c>) as a Godot position.
     /// </summary>
-    public Vector3 CellCenter(Cell c)
+    public Vector3 CellCenter(Cell c) => CellCenter(new MapPos(c.X, c.Y));
+
+    /// <summary>
+    /// A cell's sample vertex as a Godot position.
+    /// </summary>
+    public Vector3 CellCenter(MapPos c)
     {
-        var (vx, vy) = S2mMap.CellVertex(c.X, c.Y);
-        return Vertex(vx, vy);
+        var v = HexGrid.SampleVertex(c);
+        return Vertex(v.X, v.Y);
     }
 
     /// <summary>

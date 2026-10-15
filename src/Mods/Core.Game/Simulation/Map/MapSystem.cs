@@ -1,0 +1,278 @@
+using Sadk.Engine.Simulation;
+using Sadk.Formats.Map;
+
+namespace Core.Game;
+
+/// <summary>
+/// The map (<c>NMap::System</c>, map-resources.md §2.2, §2.3; <c>MapModifier</c> §2.4): the seven stored grids exactly as the map
+/// file holds them (vertex heights with the water level, pattern ids, grid-state bits, ground resources, territory owners,
+/// exploration per player, continents), the per-player construction flags (not stored: computed at the close of the
+/// world build's batch by the system that implements the placement rules) and the five object layers (not stored:
+/// re-registered by every object's post-load). Nothing in the grids is recomputed when a map is loaded
+/// (map-resources.md §7, map-format.md §5.5): maps carry their derived bits.
+/// <para>
+/// It is the world's <see cref="IMapView"/>. It is no step of the tick: it comes first in the tick order and its update
+/// does nothing; it answers the other systems' calls inside their steps. Its post-load step (empty) runs after the
+/// military's, as in <c>NLogic::System::PostLoad</c> S 005273d0. The net tick checksum leaves the map out, as the
+/// original's does (logic-core.md §3.6); the state hash (<see cref="WriteState"/>) covers the stored grids.
+/// </para>
+/// </summary>
+[SimSystem("core.game.map", Before = "core.game.streetplanners")]
+[BuildOrder(WorldBuildPhase.PostLoad, After = "core.game.military")]
+public sealed class MapSystem : SimSystem, IMapView, IMapBatchHandler
+{
+    int[] heights = Array.Empty<int>(), patterns = Array.Empty<int>(), territory = Array.Empty<int>(), continents = Array.Empty<int>();
+    uint[] gridStates = Array.Empty<uint>();
+    CellResource[] resources = Array.Empty<CellResource>();
+    byte[][] exploration = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => Array.Empty<byte>()).ToArray();
+    uint[][] construction = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => Array.Empty<uint>()).ToArray();
+    EntityId[][] layers = Enumerable.Range(0, 5).Select(_ => Array.Empty<EntityId>()).ToArray();
+    List<ContinentInfo> continentList = new();
+    uint landCells;
+    int elevationDepth;
+    GridRect elevationDirty = GridRect.Empty;
+
+    public int Width { get; private set; }
+    public int Height { get; private set; }
+    public int VertexWidth { get; private set; }
+    public int VertexHeight { get; private set; }
+    public int WaterLevel { get; private set; } = -100;
+
+    /// <summary>
+    /// The map info (<c>NLogic::MapInfo</c>).
+    /// </summary>
+    public MapInfoState Info { get; } = new();
+
+    /// <summary>
+    /// The geometry and grids as the kernels read them (<see cref="MapGrid"/>).
+    /// </summary>
+    public MapGrid Grid => grid ??= new MapGrid(this);
+    MapGrid? grid;
+
+    public ReadOnlySpan<int> Heights => heights;
+    public ReadOnlySpan<int> Patterns => patterns;
+    public ReadOnlySpan<uint> GridStates => gridStates;
+    public ReadOnlySpan<int> Territory => territory;
+
+    /// <summary>
+    /// The continent list as stored (map-format.md §4.11), and the land cell count.
+    /// </summary>
+    public IReadOnlyList<ContinentInfo> Continents => continentList;
+    public uint LandCellCount => landCells;
+
+    /// <summary>
+    /// The whole map as a cell rectangle.
+    /// </summary>
+    public GridRect All => GridRect.All(Width, Height);
+
+    public bool InMap(MapPos c) => c.X >= 0 && c.Y >= 0 && c.X < Width && c.Y < Height;
+
+    public bool InVertexGrid(FinePos v) => v.X >= 0 && v.Y >= 0 && v.X < VertexWidth && v.Y < VertexHeight;
+
+    int Index(MapPos c) => InMap(c) ? c.Y * Width + c.X : throw new ArgumentOutOfRangeException(nameof(c), c, $"outside the {Width} × {Height} map");
+
+    public int HeightAt(FinePos v) => InVertexGrid(v) ? heights[v.Y * VertexWidth + v.X]
+        : throw new ArgumentOutOfRangeException(nameof(v), v, $"outside the {VertexWidth} × {VertexHeight} vertex grid");
+
+    public int PatternAt(MapPos c) => patterns[Index(c)];
+    public uint GridStateAt(MapPos c) => gridStates[Index(c)];
+    public bool HasBits(MapPos c, uint mask) => (gridStates[Index(c)] & mask) != 0;
+    public CellResource ResourceAt(MapPos c) => resources[Index(c)];
+    public int TerritoryAt(MapPos c) => territory[Index(c)];
+    public bool IsExplored(MapPos c, int player) => exploration[player][Index(c)] != 0;
+    public int ContinentAt(MapPos c) => continents[Index(c)];
+    public uint ConstructionFlagsAt(MapPos c, int player) => construction[player][Index(c)];
+    public EntityId ObjectAt(MapPos c, CellLayer layer) => layers[(int)layer][Index(c)];
+
+    // ── Writers: the only way other systems change the grids (the original's MapModifier) ──────────────────────────
+
+    public void SetBits(MapPos c, uint mask) => gridStates[Index(c)] |= mask;
+    public void ClearBits(MapPos c, uint mask) => gridStates[Index(c)] &= ~mask;
+
+    /// <summary>
+    /// Puts an entity into a cell's object layer (<c>SetDepositAtCell</c> and its siblings, S 006737d0..00674040).
+    /// </summary>
+    public void SetObject(MapPos c, CellLayer layer, EntityId id) => layers[(int)layer][Index(c)] = id;
+
+    /// <summary>
+    /// Empties a cell's object layer.
+    /// </summary>
+    public void ClearObject(MapPos c, CellLayer layer) => layers[(int)layer][Index(c)] = EntityId.None;
+
+    /// <summary>
+    /// A player's construction flags of a cell, for the system that computes them.
+    /// </summary>
+    public void SetConstructionFlags(MapPos c, int player, uint flags) => construction[player][Index(c)] = flags;
+
+    public void SetTerritory(MapPos c, int owner) => territory[Index(c)] = owner;
+
+    public void SetResource(MapPos c, CellResource r) => resources[Index(c)] = r;
+
+    /// <summary>
+    /// A vertex's height; the caller reports the change (<see cref="HeightsChanged"/>).
+    /// </summary>
+    public void SetHeight(FinePos v, int height)
+    {
+        if (!InVertexGrid(v)) throw new ArgumentOutOfRangeException(nameof(v), v, $"outside the {VertexWidth} × {VertexHeight} vertex grid");
+        heights[v.Y * VertexWidth + v.X] = height;
+    }
+
+    /// <summary>
+    /// Vertices whose heights changed: inside an elevation batch they join its rectangle, flushed when the outermost
+    /// batch closes; with none open they are announced at once. The flush grows the rectangle by 16 vertices and clamps
+    /// it to the grid before it raises <c>ElevationRectChanged</c> (<c>MapModifier_FlushElevationDirtyRect</c> S 00672df0), here
+    /// <see cref="MapChanged"/> with <see cref="MapLayer.Heights"/>.
+    /// </summary>
+    public void HeightsChanged(GridRect vertices)
+    {
+        elevationDirty = elevationDirty.Union(vertices);
+        if (elevationDepth == 0) FlushElevation();
+    }
+
+    void FlushElevation()
+    {
+        if (elevationDirty.IsEmpty) return;
+        var rect = elevationDirty.Inflate(16).Clamp(VertexWidth, VertexHeight);
+        elevationDirty = GridRect.Empty;
+        if (!rect.IsEmpty) World.Emit(new MapChanged(MapLayer.Heights, rect));
+    }
+
+    void IMapBatchHandler.BatchOpened() => elevationDepth++;
+
+    void IMapBatchHandler.BatchClosing()
+    {
+        if (elevationDepth > 0) elevationDepth--;
+        if (elevationDepth == 0) FlushElevation();
+    }
+
+    // ── Exploration (map-resources.md §3.7) ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>MapModifier::ExploreArea</c> S 00674800 (re-read 2026-10-16): for every active slot 0..7 that is not an enemy of
+    /// <c>player</c> (so the player too), the spiral of <c>radius</c> around <c>center</c> is revealed
+    /// (<see cref="RevealHexArea"/>) and announced for the rectangle <c>center ± (radius + 1)</c> clamped to the map; then,
+    /// walking the same spiral, every in-map cell that has a territory owner and a building (object layer 1) makes every
+    /// active player who has the cell explored spot that owner.
+    /// </summary>
+    public void ExploreArea(MapPos center, int radius, int player)
+    {
+        var players = World.System<PlayerTable>();
+        var who = players[player];
+        var rect = new GridRect(
+            Math.Clamp(center.X - (radius + 1), 0, Width - 1), Math.Clamp(center.Y - (radius + 1), 0, Height - 1),
+            Math.Clamp(center.X + radius + 1, 0, Width - 1), Math.Clamp(center.Y + radius + 1, 0, Height - 1));
+        for (int p = 0; p < PlayerTable.SlotCount; p++)
+        {
+            if (!players[p].Active || players[p].IsEnemyOf(who)) continue;
+            RevealHexArea(center, radius, p);
+            World.Emit(new MapChanged(MapLayer.Exploration, rect, p));
+        }
+        foreach (var c in HexGrid.Spiral(center, radius))
+        {
+            if (!InMap(c)) continue;
+            int i = c.Y * Width + c.X;
+            int owner = territory[i];
+            if (owner == -1 || !layers[(int)CellLayer.Building][i].IsValid) continue;
+            for (int p = 0; p < PlayerTable.SlotCount; p++)
+                if (exploration[p][i] != 0 && players[p].Active) players[p].SetSpotted(owner);
+        }
+    }
+
+    /// <summary>
+    /// <c>Exploration::RevealHexArea</c> S 00677570: every cell of the spiral with <c>0 &lt; x &lt; W − 2</c> and
+    /// <c>0 &lt; y &lt; H − 2</c> becomes explored for the player; column 0, the last two columns, row 0 and the last two rows
+    /// never are.
+    /// </summary>
+    public void RevealHexArea(MapPos center, int radius, int player)
+    {
+        var grid = exploration[player];
+        foreach (var c in HexGrid.Spiral(center, radius))
+            if (c.X > 0 && c.X < Width - 2 && c.Y > 0 && c.Y < Height - 2) grid[c.Y * Width + c.X] = 1;
+    }
+
+    // ── Build ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    public override void Build(WorldBuildPhase phase, WorldBuild build)
+    {
+        switch (phase)
+        {
+            case WorldBuildPhase.LoadMap:
+                Load(build.Map, build);
+                World.Emit(new MapChanged(MapLayer.Reinitialised, All));
+                break;
+            case WorldBuildPhase.InitAfterMapLoad:
+                // MapModifier_InitAfterMapLoad S 00673000 (read 2026-10-16): the whole construction map, TerritoryChanged and
+                // PlayerRectChanged over the whole map for the local player. The recomputation is requested from the batch,
+                // which is open here, so it runs once when the build's batch closes, after the start buildings; the
+                // exploration notice goes to every player: the simulation has no local player.
+                World.MapBatch.InvalidateAllConstruction();
+                World.Emit(new MapChanged(MapLayer.Territory, All));
+                World.Emit(new MapChanged(MapLayer.Exploration, All));
+                break;
+            case WorldBuildPhase.Started:
+                // after the batch closed, for a new game and type 0x65 (S 005ac770): NLogic::MapInfo::SetWinCondition, mapType
+                Info.WinCondition = build.Setup.WinCondition;
+                Info.MapType = build.Setup.MapType;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The map's <c>MapInfo</c> and <c>MapSystem</c> sections (map-format.md §4.2, §4.4..§4.11), copied: the map object stays
+    /// the caller's.
+    /// </summary>
+    void Load(S2mMap m, WorldBuild build)
+    {
+        Info.Load(m);
+        Width = m.Width;
+        Height = m.Height;
+        VertexWidth = m.VertexWidth;
+        VertexHeight = m.VertexHeight;
+        int cells = checked(Width * Height);
+        if (VertexWidth != 4 * Width + 1 || VertexHeight != 4 * Height + 1)
+            build.Warn($"the height grid is {VertexWidth} × {VertexHeight}, not (4W+1) × (4H+1) for {Width} × {Height} cells");
+        WaterLevel = m.MinHeight;
+        heights = m.Heights.ToArray();
+        patterns = Sized(m.Patterns, cells, -1, "pattern", build);
+        gridStates = Sized(m.GridStates, cells, 0u, "grid state", build);
+        resources = Sized(m.GroundResources.Select(r => new CellResource(r.Amount, r.Type)).ToArray(), cells, CellResource.None, "ground resource", build);
+        territory = Sized(m.Territory, cells, -1, "territory", build);
+        for (int p = 0; p < PlayerTable.SlotCount; p++) exploration[p] = Sized(m.Exploration[p], cells, (byte)0, "exploration", build);
+        continents = Sized(m.Continent, cells, -1, "continent", build);
+        continentList = m.Continents.ToList();
+        landCells = m.LandCellCount;
+        for (int p = 0; p < PlayerTable.SlotCount; p++) construction[p] = new uint[cells];
+        for (int l = 0; l < layers.Length; l++) layers[l] = Enumerable.Repeat(EntityId.None, cells).ToArray();
+    }
+
+    // a stored grid of another size than W·H (the loaders do not cross-check, map-format.md §4.4): cut or padded
+    static T[] Sized<T>(T[] stored, int cells, T fill, string what, WorldBuild build)
+    {
+        if (stored.Length == cells) return stored.ToArray();
+        build.Warn($"the {what} grid has {stored.Length} cells, the map {cells}: cut or padded");
+        var a = new T[cells];
+        Array.Fill(a, fill);
+        Array.Copy(stored, a, Math.Min(cells, stored.Length));
+        return a;
+    }
+
+    /// <summary>
+    /// The stored grids and the map info in canonical form (the net tick checksum leaves the map out).
+    /// </summary>
+    public override void WriteState(ChecksumWriter w)
+    {
+        w.Int32(Width);
+        w.Int32(Height);
+        w.Int32(WaterLevel);
+        w.Int32s(heights);
+        w.Int32s(patterns);
+        w.UInt32s(gridStates);
+        foreach (var r in resources) { w.Int32(r.Amount); w.Int32(r.Type); }
+        w.Int32s(territory);
+        foreach (var e in exploration) w.Bytes(e);
+        w.Int32s(continents);
+        w.Int32(continentList.Count);
+        w.UInt32(landCells);
+        Info.WriteState(w);
+    }
+}

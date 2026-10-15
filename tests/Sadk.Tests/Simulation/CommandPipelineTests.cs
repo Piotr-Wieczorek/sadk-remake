@@ -77,8 +77,10 @@ public sealed class CommandPipelineTests
     public void OfflineEveryTickClosesANetTickUntilTheSpeedPacksMore()
     {
         var (_, host, _) = SimKit.Offline();
+        // the build's record (the world's begin and end) comes first, between ticks
         var first = host.Step(4).Records;
-        Assert.All(first, r => Assert.NotNull(r.Checksum));
+        Assert.True(first[0].BetweenTicks && first[0].Tick == -1);
+        Assert.All(first.Skip(1), r => Assert.NotNull(r.Checksum));
         host.Submit(new SetGameSpeed(2));
         var after = host.Step(6).Records.Where(r => !r.BetweenTicks).ToList();
         Assert.Equal(new[] { false, true, false, true, false, true }, after.Select(r => r.Checksum is not null));

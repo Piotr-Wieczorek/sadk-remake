@@ -19,12 +19,21 @@ public sealed record SimulationSource(string Owner, IReadOnlyList<Assembly> Code
 /// </summary>
 public sealed class SimulationCatalog
 {
-    SimulationCatalog(CommandRegistry commands, IReadOnlyList<SystemType> systems, IReadOnlyList<string> errors)
+    readonly Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases;
+
+    SimulationCatalog(CommandRegistry commands, IReadOnlyList<SystemType> systems, IReadOnlyList<string> errors,
+        Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases)
     {
         Commands = commands;
         Systems = systems;
         Errors = errors;
+        this.phases = phases;
     }
+
+    /// <summary>
+    /// The systems in the order a build phase calls them: the tick order with the moves of <see cref="BuildOrderAttribute"/>.
+    /// </summary>
+    public IReadOnlyList<SystemType> PhaseOrder(WorldBuildPhase phase) => phases.GetValueOrDefault(phase) ?? Systems;
 
     public CommandRegistry Commands { get; }
 
@@ -70,11 +79,47 @@ public sealed class SimulationCatalog
                     errors.Add($"[{source.Owner}] {where} declares the system {s.Id}, which is outside its own namespace \"{source.Owner}.\"");
                 else if (t.GetConstructor(Type.EmptyTypes) is null) errors.Add($"[{source.Owner}] {s.Id}: {where} needs a public constructor without parameters");
                 else if (declared.Find(d => d.Id == s.Id) is { } first) errors.Add($"[{source.Owner}] declares the system {s.Id} a second time (first: {first.Type.FullName})");
-                else declared.Add(new SystemType(s.Id, source.Owner, t, s.After, s.Before));
+                else declared.Add(new SystemType(s.Id, source.Owner, t, s.After, s.Before)
+                {
+                    BuildOrders = t.GetCustomAttributes<BuildOrderAttribute>().ToList(),
+                });
             }
         }
         var ordered = Order(declared, errors);
-        return new SimulationCatalog(commands, ordered, errors);
+        return new SimulationCatalog(commands, ordered, errors, PhaseOrders(ordered, errors));
+    }
+
+    /// <summary>
+    /// Each build phase's order: the tick order, then each move of a system (in tick order of the moving systems) applied
+    /// in turn: the system is taken out and put right before or after the one it names.
+    /// </summary>
+    static Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> PhaseOrders(IReadOnlyList<SystemType> ordered, List<string> errors)
+    {
+        var result = new Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>>();
+        foreach (var phase in Enum.GetValues<WorldBuildPhase>())
+        {
+            var list = ordered.ToList();
+            foreach (var s in ordered)
+                foreach (var move in s.BuildOrders.Where(m => m.Phase == phase))
+                {
+                    if ((move.After is null) == (move.Before is null))
+                    {
+                        errors.Add($"[{s.Owner}] {s.Id}: a [BuildOrder({phase})] names exactly one of After and Before");
+                        continue;
+                    }
+                    var name = move.After ?? move.Before!;
+                    if (name == s.Id || list.FindIndex(x => x.Id == name) < 0)
+                    {
+                        errors.Add($"[{s.Owner}] the system {s.Id} moves {(move.After is not null ? "after" : "before")} {name} in the build phase {phase}, which no loaded mod declares");
+                        continue;
+                    }
+                    list.Remove(s);
+                    int at = list.FindIndex(x => x.Id == name);
+                    list.Insert(move.After is not null ? at + 1 : at, s);
+                }
+            result[phase] = list;
+        }
+        return result;
     }
 
     static IEnumerable<Type> TypesOf(Assembly asm, string owner, List<string> errors)

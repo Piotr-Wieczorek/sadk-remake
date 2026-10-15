@@ -25,7 +25,7 @@ extend.
 | `src/Sadk.Game/` | Godot project, the executable and nothing more than a host: finds and checks the installation, converts it, mounts the file system, loads the mods, shows their modes and overlays; its own `engine.shell` and mods screen. |
 | `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Core.Game` (`Simulation/`: the original's content through the engine's `properties` API, later the match logic; `Renderer/`), `Core.MainMenu`, `Tools.AssetBrowser`; `Mod.props` are their build rules. |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
-| `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`. |
+| `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`. |
 | `src/Sadk.Viewer/` | Godot project: the testbed model and map viewer. |
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `tools/KexCheck/`, `tools/MapCheck/` | The viewer's whole-install checks (their checks now also run inside the conversion). |
@@ -64,15 +64,20 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
     -- --install=$HOME/sadk_game --check-assets --quit
 ```
 
-The exit code is 0 when every asset loaded. No match exists yet; the tick driver runs a world without a map in the
-overlay `core.game.simdebug` (its speed button goes the way every action will: intent, handler, command; P pauses as the
-original's pause key, with its panel), which can stop after some ticks and write the session's command log for a replay,
-or pause and take pictures of the pause panel (`pauseat=20&shots=<folder>`):
+The exit code is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
+driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `resources`, `reveal`, `win`) and shows it,
+the map objects coming from the world's events; there are no buildings yet. The tick driver also runs a world without a map
+in the overlay `core.game.simdebug`. Both show the debug panel (its speed button goes the way every action will: intent,
+handler, command; P pauses as the original's pause key, with its panel), which can stop after some ticks and write the
+session's command log for a replay, or (the overlay) pause and take pictures of the pause panel
+(`pauseat=20&shots=<folder>`):
 
 ```
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
     -- --install=$HOME/sadk_game --quit "--emit=core.game.simdebug?ticks=60&quit=true&log=/path/run.sadkreplay" \
     "--press=!core.game.simdebug.speed"
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
+    -- --install=$HOME/sadk_game --quit "--emit=core.game.match?map=MP_2P_steinfjord" --shot-after=15 --shot=/path/match.png
 ```
 
 Without Godot:
@@ -82,6 +87,7 @@ dotnet run --project src/Sadk.Headless -- convert --install=$HOME/sadk_game     
 dotnet run --project src/Sadk.Headless -- verify --install=$HOME/sadk_game      # loads every converted asset
 dotnet run --project src/Sadk.Headless -- convert --full --out=<a>; ... --out=<b>; ... compare <a> <b>   # determinism
 dotnet run --project src/Sadk.Headless -- replay --log=<file.sadkreplay> --game-folder=src/Sadk.Game   # a session again
+dotnet run --project src/Sadk.Headless -- world --map=MP_6P_ship_ahoi --game-folder=src/Sadk.Game   # a world from a map
 dotnet test tests/Sadk.Tests
 ```
 

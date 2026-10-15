@@ -14,7 +14,13 @@ public sealed class S2mMap
 {
     public int GameFileVersion;
     public MapInfo Info = new();
+
+    // The LogicSystem record (§4.3): the next unique id, the running flag, the three timing floats, the tick counter
     public long UidCounter;
+    public bool Running = true;
+    public float FrameDelta, NextTickTime, AccumulatedTime;
+    public uint TickCounter = 0xFFFFFFFF;
+
     public int Width, Height;
 
     // Terrain grids (§4.5-§4.11)
@@ -25,6 +31,7 @@ public sealed class S2mMap
     public uint[] GridStates = Array.Empty<uint>();
     public GroundResource[] GroundResources = Array.Empty<GroundResource>();
     public int[] Territory = Array.Empty<int>();
+    public byte[][] Exploration = Enumerable.Range(0, 8).Select(_ => Array.Empty<byte>()).ToArray();   // per player slot, 0 or 1 per cell (§4.10)
     public int[] Continent = Array.Empty<int>();
     public List<ContinentInfo> Continents { get; } = new();
     public uint LandCellCount;
@@ -34,6 +41,7 @@ public sealed class S2mMap
     public List<Deposit> Deposits { get; } = new();
     public List<Animal> Animals { get; } = new();
     public int MapTreeType = 100;                // the constructor's value; maps before resources v6 keep it (map-format.md §4.12)
+    public int RoamTurn, RoamSearchesThisTick;  // the animals' roam scheduling (resources v > 3; 0 before)
     public List<Doodad>[] Doodads = { new(), new(), new() };   // 0 static, 1 temporary, 2 blocking (§4.13)
     public List<Ambient> Ambients { get; } = new();
     public List<ShipRoute> Routes { get; } = new();
@@ -42,6 +50,9 @@ public sealed class S2mMap
 
     public int CellIndex(int x, int y) => y * Width + x;
     public bool InMap(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height;
+    /// <summary>
+    /// The vertex a cell samples its height at (the reader's copy of the engine's <c>HexGrid.SampleVertex</c>).
+    /// </summary>
     public static (int vx, int vy) CellVertex(int x, int y) => (4 * x + 2 * (y & 1), 4 * y);
     public int HeightAt(int vx, int vy) => Heights[vy * VertexWidth + vx];
 }
@@ -85,8 +96,14 @@ public sealed class Animal
     public long? Id;
     public float TimeStamp;
     public Cell Home, CurrentCell, TargetCell, NextCell;
+    public Cell? RegisteredCell;                 // the cell of the animals-by-cell index ("Navy Movement" v1); null before
     public List<Cell> Path { get; } = new();
+    public bool PathActive, PathValid, PathNew;  // "Movement Path Base": an active path with its validity, index and new flag
+    public uint PathIndex;
+    public float InterpolatorProgress = -1, InterpolatorA, InterpolatorB;   // "Movement Interpolator": three floats, -1 at rest
     public int State, Counter;
+    public long? Hunter;                         // the hunter building's reservation (v2)
+    public uint StackIndex;                      // +0xb0, goods picked up (v3)
 }
 
 public sealed class Doodad
@@ -97,7 +114,10 @@ public sealed class Doodad
     public int? Lifetime;
 
     /// <summary>
-    /// <c>ai::map::FinePos::ToNearestPatternCursor</c> S 00675500, the fallback branch (map-format.md §4.13).
+    /// The fallback branch of <c>ai::map::FinePos::ToNearestPatternCursor</c> S 00675500 (map-format.md §4.13): the cell of the
+    /// truncating vertex-to-cell formula. The original's doodad cell is the nearest cell's sample vertex
+    /// (<c>Sadk.Engine.Simulation.HexGrid.NearestCell</c>), which this formula misses for a vertex left of or above its
+    /// sample vertex; the testbed viewer's overlays use it.
     /// </summary>
     public Cell NearestCell() { int cy = FinePos.Y / 4; return new((FinePos.X - 2 * (cy & 1)) / 4, cy); }
 }

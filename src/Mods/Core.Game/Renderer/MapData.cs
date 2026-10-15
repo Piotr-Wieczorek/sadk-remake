@@ -18,8 +18,8 @@ public sealed record TerrainBlock(int X, int Y, Aabb Bounds, int LowestHeight, i
 /// is open, the package's <c>assets/</c> folder is a layer of the game's file system (assets.md §5.1 layer 5); disposing
 /// the map takes the layer away.
 /// <para>
-/// Until a match runs, the map view reads the map itself; in a match the same object is made from the simulation's
-/// loaded map (renderer.md §23 step 2).
+/// The map view reads the map itself; a match makes it from the map its simulation loaded (the grids as the world holds
+/// them after its build) with the objects from the world's events (renderer.md §23 step 2).
 /// </para>
 /// </summary>
 public sealed class MapData : IDisposable
@@ -62,9 +62,16 @@ public sealed class MapData : IDisposable
     }
 
     /// <summary>
-    /// Opens a map package by logical path or name (<c>MP_2P_steinfjord</c> finds <c>maps/MP_2P_steinfjord.sadkmap</c>).
+    /// Where the map objects come from: null for the map's own lists (the map view), the simulation's entities in a match
+    /// (<see cref="Objects.SimulationObjects"/>).
     /// </summary>
-    public static MapData Load(RenderContext rc, string map)
+    public Objects.IMapObjectSource? Objects { get; init; }
+
+    /// <summary>
+    /// Opens a map package by logical path or name (<c>MP_2P_steinfjord</c> finds <c>maps/MP_2P_steinfjord.sadkmap</c>). A match
+    /// passes the map as its simulation holds it (<c>parsed</c>, read once) and the source of its objects.
+    /// </summary>
+    public static MapData Load(RenderContext rc, string map, S2mMap? parsed = null, Objects.IMapObjectSource? objects = null)
     {
         var entry = rc.Vfs.Resolve(map, AssetKinds.Map) ?? rc.Vfs.Resolve("maps/" + map, AssetKinds.Map)
                     ?? throw new FileNotFoundException($"no map package {map}");
@@ -76,7 +83,7 @@ public sealed class MapData : IDisposable
                                                                              && e.Path.EndsWith(".s2m", StringComparison.OrdinalIgnoreCase))
                       ?? throw new InvalidDataException($"{entry.Path}: no world/*.s2m");
             var registry = rc.Registry;
-            var parsed = S2mReader.Parse(package.Files.ReadAllBytes(s2m),
+            parsed ??= S2mReader.Parse(package.Files.ReadAllBytes(s2m),
                 id => registry.TryGetByOriginalId(BaseKinds.Doodad, id, out var d) && d.Definition is DoodadDef { LifeTime: >= 0 });
             var settings = rc.GameSettings();
             var scaling = settings.MapScaling ?? throw new InvalidDataException("graphics.xml gives no <Map scaling>: the map has no geometry");
@@ -103,7 +110,7 @@ public sealed class MapData : IDisposable
             var data = new MapData(rc.Vfs, layer)
             {
                 Package = package, Map = parsed, Geometry = new MapGeometry(parsed, scaling), Environment = env,
-                Water = water, Settings = settings, Registry = registry,
+                Water = water, Settings = settings, Registry = registry, Objects = objects,
             };
             data.Log.AddRange(log);
             return data;

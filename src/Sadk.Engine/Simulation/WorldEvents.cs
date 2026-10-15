@@ -1,0 +1,198 @@
+using Sadk.Engine.Registry;
+
+namespace Sadk.Engine.Simulation;
+
+/// <summary>
+/// A world's build began (docs/remake/sim-boundary.md §5.1, world group; the original's callback slot +0x00 with argument 0,
+/// raised by <c>Game_LoadWorldFromDescriptor</c> S 005ac770 after it opened the map-update batch). Everything up to
+/// <see cref="WorldBuildEnd"/> describes the world as built; the presentation builds its mirror from it.
+/// </summary>
+/// <param name="Map">the map's name (its <c>MapInfo</c> name), null for a world without a map</param>
+/// <param name="Width">cells across, 0 without a map</param>
+/// <param name="Height">cells down, 0 without a map</param>
+public sealed record WorldBuildBegin(string? Map, int Width, int Height) : SimEvent;
+
+/// <summary>
+/// The world's build ended (the original's callback slot +0x00 with argument 1, raised after
+/// <c>MapModifier_InitAfterMapLoad</c> and before the map-update batch closes, S 005ac770). The batch's close (doodads
+/// removed under the start buildings, the construction flags) and the map script's <c>onStarted</c> and <c>onLoaded</c>
+/// follow it, still before tick 0 and in the same published record.
+/// </summary>
+public sealed record WorldBuildEnd : SimEvent;
+
+/// <summary>
+/// The kind of an entity (sim-boundary.md §5.1): an open name, so a mod's entities have kinds of their own. The engine's
+/// kinds are the original's object classes that have add and remove events (logic-core.md §3.7).
+/// </summary>
+public readonly record struct EntityKind(string Name)
+{
+    public static EntityKind Building => new("building");
+    public static EntityKind Flag => new("flag");
+    public static EntityKind Settler => new("settler");
+    public static EntityKind Street => new("street");
+    public static EntityKind Deposit => new("deposit");
+    public static EntityKind Animal => new("animal");
+    public static EntityKind Package => new("package");
+    public static EntityKind Remains => new("remains");
+    public static EntityKind Doodad => new("doodad");
+    public static EntityKind Ship => new("ship");
+    public static EntityKind Harbour => new("harbour");
+    public static EntityKind ShipRoute => new("shipRoute");
+    public static EntityKind Projectile => new("projectile");
+    public static EntityKind Sacrifice => new("sacrifice");
+    public static EntityKind Chest => new("chest");
+    public static EntityKind SpawnPoint => new("spawnPoint");
+
+    public override string ToString() => Name;
+}
+
+/// <summary>
+/// Why an entity appeared.
+/// </summary>
+public enum AddReason : byte
+{
+    /// <summary>
+    /// Made in play (a placement, a command, a script).
+    /// </summary>
+    Placed = 0,
+
+    /// <summary>
+    /// It was in the loaded map or save: the "added" events the original fires again after a load (<c>PostLoad</c>).
+    /// </summary>
+    Loaded = 1,
+
+    /// <summary>
+    /// The same entity with a new type (an upgrade's completion).
+    /// </summary>
+    TypeChanged = 2,
+
+    /// <summary>
+    /// It changed owner.
+    /// </summary>
+    Transferred = 3,
+
+    /// <summary>
+    /// Made by a spawn point or another entity.
+    /// </summary>
+    Spawned = 4,
+}
+
+/// <summary>
+/// Why an entity went away.
+/// </summary>
+public enum RemoveReason : byte
+{
+    /// <summary>
+    /// Taken away (demolished, harvested, picked up).
+    /// </summary>
+    Removed = 0,
+
+    /// <summary>
+    /// Destroyed by force (a fight, a catapult, fire).
+    /// </summary>
+    Destroyed = 1,
+
+    /// <summary>
+    /// It gives way to the same entity with a new type.
+    /// </summary>
+    TypeChanged = 2,
+
+    /// <summary>
+    /// It changes owner.
+    /// </summary>
+    Transferred = 3,
+
+    /// <summary>
+    /// Something was built over it (a doodad under a building, street or flag, map-resources.md §3.11).
+    /// </summary>
+    Obstructed = 4,
+
+    /// <summary>
+    /// Its lifetime ran out.
+    /// </summary>
+    Expired = 5,
+}
+
+/// <summary>
+/// An entity appeared (sim-boundary.md §5.1): its identity, kind and type (the registry entry, null for a kind without
+/// types), owner (a player index, −1 for none), its cell and the vertex it is drawn at, and why. Open for a kind that
+/// needs more at emission (a sea route's path); consumers that know only this record still get the common part.
+/// </summary>
+public record EntityAdded(EntityId Id, EntityKind Kind, RegistryEntry? Type, int Owner, MapPos Cell, FinePos FinePos, AddReason Reason) : SimEvent;
+
+/// <summary>
+/// An entity went away (sim-boundary.md §5.1), with what its consumer needs at emission, since the entity is gone when
+/// the event is consumed: kind, type, owner, cell, vertex, the reason and whether it leaves remains.
+/// </summary>
+public record EntityRemoved(EntityId Id, EntityKind Kind, RegistryEntry? Type, int Owner, MapPos Cell, FinePos FinePos, RemoveReason Reason,
+    bool LeavesRemains = false) : SimEvent;
+
+/// <summary>
+/// A layer of the map that the presentation mirrors (sim-boundary.md §5.1): an open name, so a mod's layers have names of
+/// their own.
+/// </summary>
+public readonly record struct MapLayer(string Name)
+{
+    /// <summary>
+    /// Vertex heights (the original's <c>ElevationRectChanged</c>); the rectangle is in vertices.
+    /// </summary>
+    public static MapLayer Heights => new("heights");
+
+    /// <summary>
+    /// Cell patterns and the grid bits derived from them (<c>CellRectChanged</c>).
+    /// </summary>
+    public static MapLayer Patterns => new("patterns");
+
+    /// <summary>
+    /// Territory owners and border bits (<c>TerritoryChanged</c>, which in the original has no rectangle).
+    /// </summary>
+    public static MapLayer Territory => new("territory");
+
+    /// <summary>
+    /// A player's explored cells (<c>PlayerRectChanged</c>).
+    /// </summary>
+    public static MapLayer Exploration => new("exploration");
+
+    /// <summary>
+    /// A player's construction flags (the build overlay; the original recomputes the grid in batches and draws the
+    /// overlay from it every frame).
+    /// </summary>
+    public static MapLayer ConstructionFlags => new("constructionFlags");
+
+    /// <summary>
+    /// Ground resources (amount and type per cell).
+    /// </summary>
+    public static MapLayer GroundResources => new("groundResources");
+
+    /// <summary>
+    /// The whole map is new (the original's <c>MapInitialized</c>, raised by the map's <c>Init</c> and <c>Load</c>): every
+    /// layer is to be read again.
+    /// </summary>
+    public static MapLayer Reinitialised => new("reinitialised");
+
+    public override string ToString() => Name;
+}
+
+/// <summary>
+/// A map layer changed inside a rectangle (sim-boundary.md §5.1): cells, or vertices for <see cref="MapLayer.Heights"/>;
+/// <c>Player</c> is the player whose layer it is (exploration, construction flags), −1 for a layer of the map or for every
+/// player's (the simulation has no local player; the original announces the whole map's exploration for its local one).
+/// </summary>
+public sealed record MapChanged(MapLayer Layer, GridRect Rect, int Player = -1) : SimEvent;
+
+/// <summary>
+/// A player joined the world (<c>PlayerTable::CreatePlayer</c> S 005be100, which notifies its observers): slot index, name
+/// (a text key when <c>NameIsKey</c>: the original's localised computer names), kind as the setup gave it (the local and
+/// the remote human differ per machine), tribe, colour index and team (−1 none).
+/// </summary>
+public sealed record PlayerAdded(int Index, string Name, bool NameIsKey, SlotKind Kind, RegistryEntry? Tribe, int Colour, int Team) : SimEvent;
+
+/// <summary>
+/// A player's name changed (a computer gets its localised name after its creation; <c>NameIsKey</c>: a text key).
+/// </summary>
+public sealed record PlayerRenamed(int Index, string Name, bool NameIsKey) : SimEvent;
+
+/// <summary>
+/// A player left the world.
+/// </summary>
+public sealed record PlayerRemoved(int Index) : SimEvent;

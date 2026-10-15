@@ -91,7 +91,7 @@ public static class WaterMesher
             for (int t = 0; t < tw; t++)
             {
                 int x = Math.Clamp(((y & 1) != 0 ? t - 1 : t) / 2, 0, W - 1);
-                var (vx, vy) = S2mMap.CellVertex(x, y);
+                var (vx, vy) = Sadk.Engine.Simulation.HexGrid.SampleVertex(new Sadk.Engine.Simulation.MapPos(x, y));
                 float h = m.HeightAt(vx, vy);
                 blue[y * tw + t] = 1 - Math.Clamp((h - g.SeaLevel) / (float)(g.DeepWaterLevel - g.SeaLevel), 0, 1);
             }
