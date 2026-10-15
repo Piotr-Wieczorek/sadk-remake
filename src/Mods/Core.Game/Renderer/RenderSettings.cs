@@ -1,22 +1,27 @@
 namespace Core.Game.Rendering;
 
 /// <summary>
-/// The water's mirror (docs/remake/renderer.md §8.3, §11).
+/// How every reflective material reflects (docs/remake/renderer.md §8.3): the water, the mirroring terrain patterns,
+/// and any material a mod adds. Which shader a material draws with in each mode is data
+/// (<see cref="ReflectionVariants"/>).
 /// </summary>
-public enum WaterReflection
+public enum ReflectionMode
 {
     /// <summary>
-    /// The original's branch for hardware without a reflection target: no mirror.
+    /// No reflections: no mirror view; every reflective material takes its no-mirror path (the original's branch for
+    /// hardware without a reflection target).
     /// </summary>
     Off,
 
     /// <summary>
-    /// The remake's screen-space reflection: the view ray is marched through the picture and depth drawn so far.
+    /// The remake's screen-space reflection: no mirror view; reflective materials march the reflected ray through the
+    /// picture and depth drawn so far.
     /// </summary>
     ScreenSpace,
 
     /// <summary>
-    /// The original's planar mirror: a second camera mirrored about the water plane (the default).
+    /// The original's planar mirror: a second camera mirrored about the water plane, drawn while a material that reads it
+    /// is in view (the default).
     /// </summary>
     Planar,
 }
@@ -68,9 +73,9 @@ public enum SkyStyle
 public sealed class RenderSettings
 {
     /// <summary>
-    /// The water's mirror; planar by default.
+    /// How every reflective material reflects; planar by default.
     /// </summary>
-    public WaterReflection WaterReflection { get; set; } = WaterReflection.Planar;
+    public ReflectionMode Reflections { get; set; } = ReflectionMode.Planar;
 
     /// <summary>
     /// Scales the water's <c>reflectionFactor</c> (1 = the original's).

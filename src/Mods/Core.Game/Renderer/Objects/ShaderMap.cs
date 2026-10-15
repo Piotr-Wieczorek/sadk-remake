@@ -32,11 +32,12 @@ public enum ObjectPass
 /// <summary>
 /// One entry of the shader map: an original <c>.fx</c> name (with an element <c>type</c> when the entry is for that type
 /// only), the render kind it implies, whether the original's passes blend whatever the element's blend mode, whether its
-/// shaders read the mirror picture (then the layer asks the renderer for it over those objects), and the remake's shader
-/// per render state.
+/// shaders read the mirror picture (then the layer asks the renderer for it over those objects), the remake's shader
+/// per render state, and its shaders in other reflection modes (<c>&lt;Reflection&gt;</c> children, roles named like the
+/// states: <c>opaque</c>, <c>cutout</c>, <c>blend</c>, <c>add</c>).
 /// </summary>
 public sealed record FxEntry(string Id, string Fx, string? Type, string Kind, bool PassBlend, bool Mirror,
-    IReadOnlyDictionary<ObjectPass, string> Shaders)
+    IReadOnlyDictionary<ObjectPass, string> Shaders, ReflectionVariants? Reflections = null)
 {
     /// <summary>
     /// The shader for a render state, falling back to the nearest state the entry has: a cutout draws opaque when the
@@ -44,17 +45,37 @@ public sealed record FxEntry(string Id, string Fx, string? Type, string Kind, bo
     /// </summary>
     public string? ShaderFor(ObjectPass pass)
     {
-        ObjectPass[] order = pass switch
-        {
-            ObjectPass.Opaque => new[] { ObjectPass.Opaque, ObjectPass.Cutout },
-            ObjectPass.Cutout => new[] { ObjectPass.Cutout, ObjectPass.Opaque },
-            ObjectPass.Blend => new[] { ObjectPass.Blend, ObjectPass.Cutout, ObjectPass.Opaque },
-            _ => new[] { ObjectPass.Add, ObjectPass.Blend, ObjectPass.Cutout, ObjectPass.Opaque },
-        };
-        foreach (var p in order)
+        foreach (var p in Order(pass))
             if (Shaders.TryGetValue(p, out var s)) return s;
         return null;
     }
+
+    /// <summary>
+    /// The shader for a render state in a reflection mode: per state in the same order, the mode's variant or the own
+    /// shader (<see cref="ReflectionVariants.ShaderFor"/>); <c>fellBack</c> when the found state has no variant for the
+    /// mode and so draws without reflection.
+    /// </summary>
+    public string? ShaderFor(ObjectPass pass, ReflectionMode mode, out bool fellBack)
+    {
+        var variants = Reflections ?? ReflectionVariants.None;
+        foreach (var p in Order(pass))
+            if (variants.ShaderFor(Role(p), mode, Shaders.GetValueOrDefault(p), out fellBack) is { } s) return s;
+        fellBack = false;
+        return null;
+    }
+
+    /// <summary>
+    /// The attribute name of a render state in the shader map.
+    /// </summary>
+    public static string Role(ObjectPass pass) => pass.ToString().ToLowerInvariant();
+
+    static ObjectPass[] Order(ObjectPass pass) => pass switch
+    {
+        ObjectPass.Opaque => new[] { ObjectPass.Opaque, ObjectPass.Cutout },
+        ObjectPass.Cutout => new[] { ObjectPass.Cutout, ObjectPass.Opaque },
+        ObjectPass.Blend => new[] { ObjectPass.Blend, ObjectPass.Cutout, ObjectPass.Opaque },
+        _ => new[] { ObjectPass.Add, ObjectPass.Blend, ObjectPass.Cutout, ObjectPass.Opaque },
+    };
 }
 
 /// <summary>
@@ -71,7 +92,9 @@ public sealed record FxEntry(string Id, string Fx, string? Type, string Kind, bo
 /// </ShaderMap>
 /// ]]></code>
 /// <c>fx</c> defaults to the id; an entry with a <c>type</c> applies to elements of that type and wins over the entry
-/// without one; <c>mirror="true"</c> says the shaders read the mirror picture.
+/// without one; <c>mirror="true"</c> says the shaders read the mirror picture. The state attributes are the shaders of
+/// the planar reflection mode; a <c>&lt;Reflection mode="ScreenSpace" cutout="..."/&gt;</c> child names a reflecting
+/// entry's shaders in another mode (<see cref="ReflectionVariants"/>).
 /// </summary>
 public sealed class ShaderMap
 {
@@ -83,6 +106,11 @@ public sealed class ShaderMap
     readonly List<FxEntry> entries = new();
 
     public IReadOnlyList<FxEntry> Entries => entries;
+
+    /// <summary>
+    /// Entries or children that could not be read.
+    /// </summary>
+    public List<string> Problems { get; } = new();
 
     public static ShaderMap Parse(XDocument? doc)
     {
@@ -96,7 +124,7 @@ public sealed class ShaderMap
                 if ((string?)e.Attribute(pass.ToString().ToLowerInvariant()) is { Length: > 0 } path) shaders[pass] = path;
             map.entries.Add(new FxEntry(id, (string?)e.Attribute("fx") ?? id, (string?)e.Attribute("type"),
                 (string?)e.Attribute("kind") ?? PlainKind, (bool?)e.Attribute("passBlend") ?? false, (bool?)e.Attribute("mirror") ?? false,
-                shaders));
+                shaders, ReflectionVariants.Read(e, $"shaders/fx-map.xml: <Fx id=\"{id}\">", map.Problems)));
         }
         return map;
     }

@@ -5,9 +5,10 @@ namespace Core.Game.Rendering;
 /// <summary>
 /// The planar mirror (docs/remake/renderer.md §8.3; the original's RenderReflectionPass S 00680ab0): the scene seen from
 /// the main camera mirrored about the water plane, into a picture that any material may read (globals
-/// <c>sadk_mirror_tex</c>, <c>sadk_mirror_vp</c>, <c>sadk_mirror_enabled</c>; <c>shaders/sadk/mirror.gdshaderinc</c>). A second
-/// render of the scene, so it is drawn only while a box that some layer requested (<see cref="MapRenderer.Mirror"/>) is
-/// in the main camera's view, as the original draws its reflection scene only while water or ice is visible.
+/// <c>sadk_mirror_tex</c>, <c>sadk_mirror_vp</c>, <c>sadk_mirror_enabled</c>; <c>shaders/sadk/reflection_planar.gdshaderinc</c>). A
+/// second render of the scene, so it is drawn only in the planar reflection mode and only while a box that some layer
+/// requested (<see cref="MapRenderer.Mirror"/>) is in the main camera's view, as the original draws its reflection scene
+/// only while water or ice is visible.
 /// <para>
 /// Godot's camera cannot hold a mirror matrix (the original reflects the view by diag(1, −1, 1), S 006d7cc0); with the
 /// mirrored eye, view direction and up vector its frustum is the mirrored frustum and the picture comes out flipped
@@ -80,7 +81,8 @@ public sealed partial class MirrorView : SubViewport
     }
 
     /// <summary>
-    /// The frame's mirror: drawn only while a requested box is in the main camera's view, every
+    /// The frame's mirror: drawn only in the planar reflection mode (<see cref="RenderSettings.Reflections"/>) and while a
+    /// requested box is in the main camera's view, every
     /// <see cref="RenderSettings.ReflectionRate"/>-th frame; its range ends at <c>far</c> (the fog's end) or
     /// <see cref="RenderSettings.ReflectionRange"/>, whichever is nearer.
     /// </summary>
@@ -88,7 +90,8 @@ public sealed partial class MirrorView : SubViewport
     {
         var main = renderer.Camera;
         Frames++;
-        BoxesInView = renderer.Mirror.Any ? renderer.Mirror.CountInView(main.GetFrustum(), CountAll ? int.MaxValue : 1) : 0;
+        BoxesInView = s.Reflections == ReflectionMode.Planar && renderer.Mirror.Any
+            ? renderer.Mirror.CountInView(main.GetFrustum(), CountAll ? int.MaxValue : 1) : 0;
         if (BoxesInView == 0)
         {
             RenderTargetUpdateMode = UpdateMode.Disabled;

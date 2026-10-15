@@ -53,7 +53,7 @@ public sealed class EnvironmentLayer : IMapLayer
     public DirectionalLight3D? MirrorSun { get; private set; }
 
     /// <summary>
-    /// The planar mirror, drawn while a requested box is in view (<see cref="MapRenderer.Mirror"/>).
+    /// The planar mirror, drawn in the planar reflection mode while a requested box is in view (<see cref="MapRenderer.Mirror"/>).
     /// </summary>
     public MirrorView? Mirror { get; private set; }
 
@@ -74,6 +74,9 @@ public sealed class EnvironmentLayer : IMapLayer
 
     public EnvironmentLayer()
     {
+        // the map's own fog distances, unscaled (shaders/sadk/fog.gdshaderinc)
+        RenderGlobals.Declare("sadk_fog_start", RenderingServer.GlobalShaderParameterType.Float, 0f);
+        RenderGlobals.Declare("sadk_fog_end", RenderingServer.GlobalShaderParameterType.Float, 0f);
         Environment = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
@@ -205,8 +208,9 @@ public sealed class EnvironmentLayer : IMapLayer
     void MirrorChanged()
     {
         if (renderer is null || Mirror is null) return;
-        // the picture is kept for whoever asks for it; its texture is valid once the mirror is in the tree
-        RenderGlobals.Set("sadk_mirror_enabled", renderer.Mirror.Any);
+        // the picture is drawn in the planar mode for whoever asks for it; the planar shaders find nothing otherwise
+        // (shaders/sadk/reflection_planar.gdshaderinc); its texture is valid once the mirror is in the tree
+        RenderGlobals.Set("sadk_mirror_enabled", renderer.Settings.Reflections == ReflectionMode.Planar && renderer.Mirror.Any);
         if (Mirror.IsInsideTree()) RenderGlobals.Set("sadk_mirror_tex", Mirror.GetTexture());
     }
 
@@ -230,6 +234,8 @@ public sealed class EnvironmentLayer : IMapLayer
             RenderGlobals.Set("sadk_ambient", v.Ambient);
             RenderGlobals.Set("sadk_shadow", EnvironmentMath.ShadowFactor(env.Elevation, v.ShadowIntensity, s.ShadowDarkness));
             RenderGlobals.Set("sadk_sky_background", v.Background);
+            RenderGlobals.Set("sadk_fog_start", v.FogStart);
+            RenderGlobals.Set("sadk_fog_end", v.FogEnd);
             Fog = EnvironmentMath.Fog(v.FogStart, v.FogEnd, renderer.EyeDistance, s.Fog);
             if (Fog is { } f)
             {
@@ -244,6 +250,8 @@ public sealed class EnvironmentLayer : IMapLayer
             RenderGlobals.Set("sadk_ambient", Vector3.One);
             RenderGlobals.Set("sadk_shadow", 1f);
             RenderGlobals.Set("sadk_sky_background", Vector3.Zero);
+            RenderGlobals.Set("sadk_fog_start", 0f);
+            RenderGlobals.Set("sadk_fog_end", 0f);
             Fog = null;
         }
         Environment.FogEnabled = Fog is not null;
@@ -269,8 +277,8 @@ public sealed class EnvironmentLayer : IMapLayer
         lines.AddRange(report);
         if (renderer is null) return;
         var requests = renderer.Mirror.All.ToList();
-        if (requests.Count == 0) { lines.Add("mirror: not requested"); return; }
-        lines.Add("mirror: requested by " + string.Join(", ", requests.Select(q => $"{(q.Requester as IMapLayer)?.Name ?? q.Requester.GetType().Name} ({q.Bounds.Count} boxes)"))
+        if (requests.Count == 0) { lines.Add($"reflections: {renderer.Settings.Reflections}; mirror not requested"); return; }
+        lines.Add($"reflections: {renderer.Settings.Reflections}; mirror requested by " + string.Join(", ", requests.Select(q => $"{(q.Requester as IMapLayer)?.Name ?? q.Requester.GetType().Name} ({q.Bounds.Count} boxes)"))
                   + (Mirror is { Frames: > 0 } m ? $"; {(m.BoxesInView > 0 ? "drawn" : "not drawn")} in the last frame ({m.BoxesInView}{(m.CountAll ? "" : "+")} boxes in view)" : ""));
     }
 }

@@ -1,10 +1,10 @@
 // Port of Water_PS_2_0 (water_shader.fx; sadk-resurrected docs/sim/rendering.md §3.5), unexplored parts left out:
 // what every water shader shares. The water computes its own light from the light globals, as the original; only
-// the shadow comes from Godot's sun. Each water shader includes this file, sets its render states and writes its own
-// fragment(), which differs only in the mirror M it mixes in (docs/remake/renderer.md §11):
-//   water.gdshader         the original's planar mirror (sadk/mirror.gdshaderinc)
-//   water_plain.gdshader   the branch for hardware without a reflection target (M = 1)
-//   water_ssr.gdshader     the remake's screen-space reflection (the screen and depth textures)
+// the shadow comes from Godot's sun. The water shaders (docs/remake/renderer.md §11; which one draws in which
+// reflection mode is the table shaders/water/water.xml):
+//   water.gdshader         the planar mirror (sadk/reflection_planar, through water/reflective)
+//   water_ssr.gdshader     the screen-space reflection (sadk/reflection_ssr, through water/reflective)
+//   water_plain.gdshader   no reflection: the branch for hardware without a reflection target (M = 1)
 //   water_border.gdshader  the water over the border skirt: no mirror (M = 0), the opacity of deep water
 #include "../sadk/globals.gdshaderinc"
 #include "../sadk/gamma.gdshaderinc"

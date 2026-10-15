@@ -9,6 +9,10 @@
      pass. Attributes for further needs:
        mirror="true"           the material reads the planar mirror picture (sadk_mirror_tex); the terrain asks for
                                the mirror over the blocks that hold a pattern of this type
+     solid and blend are the type's own shaders, those of the planar reflection mode. A child
+       <Reflection mode="ScreenSpace|Off" solid="..." blend="..."/>
+     names the shaders of a reflecting type in another mode (RenderSettings.Reflections); a mode without one draws the
+     own shaders, whose planar lookup then finds nothing, so the pattern is drawn without reflection.
        environmentCube="true"  the material gets graphics.xml <Enviroment><Cubemap> as env_cube (has_env_cube false
                                when the file names none)
      A pattern whose type has no entry here is reported and not drawn.
@@ -21,5 +25,7 @@
   <Type id="3" name="specular" solid="shaders/terrain/specular.gdshader" blend="shaders/terrain/specular_blend.gdshader"/>
   <Type id="4" name="lava0" solid="shaders/terrain/lava0.gdshader" blend="shaders/terrain/lava0_blend.gdshader"/>
   <Type id="5" name="lava1" solid="shaders/terrain/lava1.gdshader" blend="shaders/terrain/lava1_blend.gdshader"/>
-  <Type id="6" name="ice" solid="shaders/terrain/ice.gdshader" blend="shaders/terrain/ice_blend.gdshader" mirror="true"/>
+  <Type id="6" name="ice" solid="shaders/terrain/ice.gdshader" blend="shaders/terrain/ice_blend.gdshader" mirror="true">
+    <Reflection mode="ScreenSpace" solid="shaders/terrain/ice_ssr.gdshader" blend="shaders/terrain/ice_ssr_blend.gdshader"/>
+  </Type>
 </TerrainTypes>

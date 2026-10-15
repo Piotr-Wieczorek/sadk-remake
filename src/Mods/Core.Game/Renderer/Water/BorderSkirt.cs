@@ -7,7 +7,9 @@ namespace Core.Game.Rendering;
 /// stretch of the terrain's edge a flat black ground reaching <see cref="WaterMesher.BorderReach"/> units beyond the
 /// edge at the stretch's lowest height, with a wall down to it from the terrain's edge; risers close the steps between
 /// stretches and corner squares close the corners. The water continues over it (<see cref="WaterLayer"/>). Drawn on
-/// <see cref="RenderLayers.Border"/>, which the mirror view leaves out, like the original's reflection view.
+/// <see cref="RenderLayers.Border"/>, which the mirror view leaves out, like the original's reflection view, with the
+/// material the water layer gives it (<c>shaders/water/skirt.gdshader</c>: black, or fading into the background colour
+/// beyond the map's edge).
 /// </summary>
 public sealed partial class BorderSkirt : MeshInstance3D
 {
@@ -17,9 +19,9 @@ public sealed partial class BorderSkirt : MeshInstance3D
     public BorderSkirt() { }
 
     /// <summary>
-    /// The skirt of a map.
+    /// The skirt of a map, drawn with a material.
     /// </summary>
-    public static BorderSkirt Build(MapData map)
+    public static BorderSkirt Build(MapData map, Material material)
     {
         var g = map.Geometry;
         var m = g.Map;
@@ -109,7 +111,7 @@ public sealed partial class BorderSkirt : MeshInstance3D
         arrays[(int)Mesh.ArrayType.Vertex] = pos.ToArray();
         arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        mesh.SurfaceSetMaterial(0, new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Black });
+        mesh.SurfaceSetMaterial(0, material);
         return new BorderSkirt
         {
             Name = "BorderSkirt", Mesh = mesh, Layers = RenderLayers.Border, CastShadow = ShadowCastingSetting.Off,
