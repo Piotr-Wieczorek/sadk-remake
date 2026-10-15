@@ -28,6 +28,10 @@ public static class UserData
 
     public static string Converted => Path.Combine(Root, "converted");
 
-    /// Where the game remembers the installation it converted from.
-    public static string InstallSetting => Path.Combine(Root, "installation.txt");
+    /// The folder the first start suggests for the converted files (about 1.3 GB): on Windows the local, not the
+    /// roaming application data; elsewhere the user folder. The player's choice is kept in the game folder's
+    /// `settings.xml` (GameFolderSettings).
+    public static string DefaultConversionFolder => OperatingSystem.IsWindows()
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), FolderName, "converted")
+        : Converted;
 }

@@ -6,3 +6,7 @@ obj/
 *.swp
 src/Sadk.Viewer/release/
 src/Sadk.Viewer/release-linux/
+
+# the game folder settings of development runs and the game release
+src/Sadk.Game/settings.xml
+src/Sadk.Game/release/

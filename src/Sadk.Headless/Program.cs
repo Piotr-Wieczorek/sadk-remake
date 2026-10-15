@@ -18,7 +18,8 @@ namespace Sadk.Headless;
 /// `convert` and `check` compare the installation with the original and list the differences; `--accept-differences`
 /// records that the player accepts them (the game asks instead).
 ///
-/// Without --out the conversion goes where the game keeps it: `<user data>/converted/<install id>`.
+/// Without --out the conversion goes to the game's default folder (`UserData.DefaultConversionFolder/<install id>`);
+/// a game that was told another folder at its first start keeps it in its `settings.xml`.
 static class Program
 {
     static int Main(string[] args)
@@ -57,7 +58,7 @@ static class Program
     {
         var install = Installation.Find(opts.GetValueOrDefault("install"))
                       ?? throw new DirectoryNotFoundException("no installation found: pass --install=<folder that holds data>");
-        var output = opts.GetValueOrDefault("out") is { Length: > 0 } o ? o : Path.Combine(UserData.Converted, install.InstallId);
+        var output = opts.GetValueOrDefault("out") is { Length: > 0 } o ? o : Path.Combine(UserData.DefaultConversionFolder, install.InstallId);
         Console.WriteLine($"installation {install.Root}: {install.Identity}{(install.Identity.IsKnown ? "" : " (not the known build)")}");
         Console.WriteLine($"conversion   {output}");
         return (install, output);

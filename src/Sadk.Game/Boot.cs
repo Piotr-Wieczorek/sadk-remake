@@ -8,18 +8,29 @@ namespace Sadk.Game;
 /// Start of the game (docs/remake/assets.md §8, mods.md §6.1 steps 0-2): settings, the installation found and
 /// checked, the first-start conversion when needed, the virtual file system mounted, then the menu.
 ///
-/// Arguments (after `--`): `--install=<game folder>` uses that installation; `--check-assets` loads every asset once
+/// The first start asks for the installation (when none is found) and for the folder the converted files go into, and
+/// keeps both in `settings.xml` in the game's own folder (GameFolderSettings, assets.md §3).
+///
+/// Arguments (after `--`): `--install=<game folder>` uses that installation; `--conversion=<folder>` keeps the
+/// converted files there; `--check-assets` loads every asset once
 /// the file system is mounted and writes `user://asset-check.txt`; `--quit` ends after that (exit code 1 on a
 /// failure), for unattended runs; `--browse=<kind>:<logical path>` opens the asset browser on that asset, and
-/// `--shot=<png file>` saves a picture of the window a moment later (then quits with `--quit`).
+/// `--shot=<png file>` saves a picture of the window a moment later (then quits with `--quit`); with
+/// `--shot-after=<seconds>` the picture is taken after that time whatever screen shows, and the game ends.
 public partial class Boot : Node
 {
     public static Dictionary<string, string> Args { get; } = new();
 
     public static string ConversionFolder { get; private set; } = "";
 
+    /// The game's own folder: next to the executable in an exported game, the project folder when run from the editor.
+    public static string GameFolder => OS.HasFeature("template")
+        ? Path.GetDirectoryName(OS.GetExecutablePath())!
+        : ProjectSettings.GlobalizePath("res://");
+
     Control? screen;
     CanvasLayer layer = null!;
+    GameFolderSettings settings = null!;
 
     public override async void _Ready()
     {
@@ -29,8 +40,17 @@ public partial class Boot : Node
             Args[kv[0]] = kv.Length > 1 ? kv[1] : "";
         }
         UserData.RootOverride = OS.GetUserDataDir();
+        settings = LoadSettings();
+        GD.Print($"settings: {settings.Path}");
         layer = new CanvasLayer();
         AddChild(layer);
+        if (Args.TryGetValue("shot-after", out var after) && Args.TryGetValue("shot", out var file) && double.TryParse(after, out var seconds))
+            GetTree().CreateTimer(seconds).Timeout += () =>
+            {
+                GetViewport().GetTexture().GetImage().SavePng(file);
+                GD.Print($"saved {file}");
+                GetTree().Quit(0);
+            };
         await Start(Args.GetValueOrDefault("install"));
     }
 
@@ -44,10 +64,31 @@ public partial class Boot : Node
         layer.AddChild(screen);
     }
 
+    /// The game folder's settings; the user folder's when the game folder has none but the user folder has (a game
+    /// folder that was not writable at the first start).
+    static GameFolderSettings LoadSettings()
+    {
+        var own = GameFolderSettings.Load(GameFolder);
+        if (!File.Exists(own.Path) && File.Exists(Path.Combine(UserData.Root, GameFolderSettings.FileName)))
+            return GameFolderSettings.Load(UserData.Root);
+        return own;
+    }
+
+    void SaveSettings()
+    {
+        if (settings.TrySave()) return;
+        GD.PrintErr($"{settings.Path} is not writable; the settings are kept in {UserData.Root}");
+        var fallback = GameFolderSettings.Load(UserData.Root);
+        fallback.InstallationPath = settings.InstallationPath;
+        fallback.ConversionFolder = settings.ConversionFolder;
+        fallback.TrySave();
+        settings = fallback;
+    }
+
     /// Finds the installation: the one given, the recorded one, the known places; else asks the player.
     async Task Start(string? given)
     {
-        string? recorded = File.Exists(UserData.InstallSetting) ? File.ReadAllText(UserData.InstallSetting).Trim() : null;
+        string? recorded = settings.InstallationPath;
         Installation? install = null;
         if (!string.IsNullOrEmpty(given)) install = Installation.LooksLikeInstall(given) ? Installation.Open(given) : null;
         else if (!string.IsNullOrEmpty(recorded)) install = Installation.LooksLikeInstall(recorded) ? Installation.Open(recorded) : null;
@@ -61,16 +102,32 @@ public partial class Boot : Node
             Show(new InstallScreen(expected, path => _ = Start(path)));
             return;
         }
-        Directory.CreateDirectory(UserData.Root);
-        File.WriteAllText(UserData.InstallSetting, install.Root);
-        await Continue(install);
+        settings.InstallationPath = install.Root;
+
+        // where the converted files go: given, recorded, or asked once (assets.md §3)
+        var folder = Args.GetValueOrDefault("conversion") is { Length: > 0 } a ? a : settings.ConversionFolder;
+        if (string.IsNullOrEmpty(folder))
+        {
+            if (Unattended) folder = UserData.DefaultConversionFolder;
+            else
+            {
+                var ask = new ConversionFolderScreen(UserData.DefaultConversionFolder);
+                Show(ask);
+                folder = await ask.Choice;
+                if (folder is null) { GetTree().Quit(); return; }
+            }
+        }
+        settings.ConversionFolder = folder;
+        SaveSettings();
+        await Continue(install, Path.Combine(folder, install.InstallId));
     }
 
-    async Task Continue(Installation install)
+    async Task Continue(Installation install, string conversionFolder)
     {
         var id = install.Identity;
         GD.Print($"installation {install.Root}: {id}{(id.IsKnown ? "" : " (not the known build)")}");
-        ConversionFolder = Path.Combine(UserData.Converted, install.InstallId);
+        ConversionFolder = conversionFolder;
+        GD.Print($"conversion: {ConversionFolder}");
         Show(new MessageScreen("Checking the installation …"));
         var check = await Task.Run(() => StartCheck.Run(install, ConversionFolder));
         GD.Print($"start check: {check.State}, {check.JobsToRun.Count} jobs");
