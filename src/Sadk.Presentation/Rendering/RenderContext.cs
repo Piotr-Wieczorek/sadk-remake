@@ -12,7 +12,7 @@ namespace Sadk.Presentation.Rendering;
 /// <code><![CDATA[
 /// var rc = new RenderContext(ctx);
 /// var map = MapData.Load(rc, "maps/MP_2P_steinfjord.sadkmap");
-/// var renderer = new MapRenderer(rc, new RenderSettings());
+/// var renderer = new MapRenderer(rc, rc.Settings);
 /// AddChild(renderer);
 /// renderer.Show(map);
 /// ]]></code>
@@ -30,6 +30,12 @@ public sealed class RenderContext
     public AssetCache Assets { get; }
     public Sadk.Engine.Registry.Registry Registry { get; }
     public PresentationDocuments? Documents { get; }
+
+    /// <summary>
+    /// The run's render settings (<see cref="RenderSettings.Current"/>): what the player chose in the options screen and
+    /// the game keeps in <c>settings.xml</c>.
+    /// </summary>
+    public RenderSettings Settings => RenderSettings.Current;
 
     /// <summary>
     /// Problems met while loading (a texture that is missing or does not load), each once.

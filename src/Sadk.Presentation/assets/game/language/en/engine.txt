@@ -1,15 +1,126 @@
 // the engine's own texts (key TAB text, as the original's tables)
-!engine.render.reflections	Reflections
-!engine.render.fog	Fog
-!engine.render.sky	Sky
-!engine.render.shadows	Shadows
-!engine.render.pixellight	Per-pixel light
-!engine.render.foliage	Blended foliage (original)
-!engine.render.ReflectionMode.Off	Off
-!engine.render.ReflectionMode.ScreenSpace	Screen space
-!engine.render.ReflectionMode.Planar	Planar (original)
-!engine.render.FogMode.Dynamic	Follows the zoom
-!engine.render.FogMode.Fixed	Fixed (original)
-!engine.render.FogMode.Off	Off
-!engine.render.SkyStyle.Clouds	Cloud layer
-!engine.render.SkyStyle.Original	Dome (original)
+!engine.language.name	English
+// the options screen (engine.options)
+!engine.options	Options
+!engine.options.tab.language	Language
+!engine.options.tab.graphics	Graphics
+!engine.options.tab.shadows	Shadows
+!engine.options.tab.quality	Quality
+!engine.options.tab.window	Window
+!engine.options.tab.mods	Mods
+!engine.options.back	Back
+!engine.options.defaults	Defaults
+!engine.options.note	Changes apply at once and are kept in settings.xml in the game folder.
+!engine.options.language	Language of the texts
+!engine.options.language.note	A language without a table of its own falls back to the installation's for every text it lacks.
+!engine.options.mods.none	None of the loaded mods has settings of its own.
+// the graphics settings (RenderSettings, <Graphics> in settings.xml)
+!engine.graphics.Reflections	Reflections
+!engine.graphics.Reflections.mode	Reflections
+!engine.graphics.Reflections.mode.tip	How water, ice and every other mirroring material reflect.
+!engine.graphics.Reflections.strength	Reflection strength
+!engine.graphics.Reflections.resolution	Mirror resolution
+!engine.graphics.Reflections.resolution.tip	The planar mirror picture's size relative to the window.
+!engine.graphics.Reflections.range	Mirror range
+!engine.graphics.Reflections.rate	Mirror updates
+!engine.graphics.Reflections.rate.1	Every frame
+!engine.graphics.Reflections.rate.2	Every 2nd frame
+!engine.graphics.Reflections.rate.3	Every 3rd frame
+!engine.graphics.Reflections.rate.4	Every 4th frame
+!engine.graphics.Reflections.objects	Reflect objects
+!engine.graphics.Reflections.shadows	Shadows in the mirror
+!engine.graphics.Reflections.minDepth	Mirror distortion limit
+!engine.graphics.Reflections.minDepth.tip	Depth below which the wave and bump offsets stop growing; 0 is the original, which smears the mirror's edge right in front of the camera.
+!engine.graphics.Fog.mode	Fog
+!engine.graphics.Sky.style	Sky
+!engine.graphics.Light.perPixel	Per-pixel light
+!engine.graphics.Light.perPixel.tip	The original lights objects per vertex.
+!engine.graphics.Foliage.blended	Blended foliage (original)
+!engine.graphics.Batching.regionBlocks	Batch region size
+!engine.graphics.Batching.regionBlocks.tip	The side of a drawing batch in terrain blocks; changing it builds the shown world again.
+!engine.graphics.Shadows	Shadows
+!engine.graphics.Shadows.enabled	Shadows
+!engine.graphics.Shadows.mapSize	Shadow map size
+!engine.graphics.Shadows.splits	Cascades
+!engine.graphics.Shadows.filter	Edge filter
+!engine.graphics.Shadows.range	Range (× zoom)
+!engine.graphics.Shadows.darkness	Darkness (× map)
+!engine.graphics.Shadows.darkness.tip	1 is the map's own shadow strength.
+!engine.graphics.Shadows.softness	Softness (degrees)
+!engine.graphics.Shadows.softness.tip	Widens the edges with the distance from the caster (Forward+ only).
+!engine.graphics.Shadows.blur	Blur
+!engine.graphics.AntiAliasing	Anti-aliasing
+!engine.graphics.AntiAliasing.msaa	MSAA
+!engine.graphics.AntiAliasing.msaa.tip	Also smooths the edges of cutout foliage.
+!engine.graphics.AntiAliasing.screenSpace	Screen-space AA
+!engine.graphics.AntiAliasing.temporal	Temporal AA (TAA)
+!engine.graphics.AntiAliasing.temporal.tip	Forward+ only.
+!engine.graphics.Scaling	Resolution scaling
+!engine.graphics.Scaling.upscaler	Upscaler
+!engine.graphics.Scaling.upscaler.tip	FSR 2.2 at render scale 1 works as anti-aliasing on its own (Forward+ only).
+!engine.graphics.Scaling.scale	Render scale
+!engine.graphics.Scaling.scale.tip	The 3D picture's resolution relative to the window's; above 1 it is supersampled.
+!engine.graphics.Scaling.sharpness	FSR sharpness
+!engine.graphics.Scaling.sharpness.tip	0 is the sharpest, 2 no sharpening.
+!engine.graphics.Textures	Textures
+!engine.graphics.Textures.anisotropy	Filtering
+!engine.graphics.Textures.anisotropy.0	Trilinear (original)
+!engine.graphics.Textures.anisotropy.2	Anisotropic 2×
+!engine.graphics.Textures.anisotropy.4	Anisotropic 4×
+!engine.graphics.Textures.anisotropy.8	Anisotropic 8×
+!engine.graphics.Textures.anisotropy.16	Anisotropic 16×
+!engine.graphics.Textures.mipmapBias	Mipmap bias
+!engine.graphics.Textures.mipmapBias.tip	Below 0 sharper (and more shimmer), above 0 softer.
+!engine.graphics.AmbientOcclusion	Ambient occlusion
+!engine.graphics.AmbientOcclusion.enabled	Ambient occlusion (SSAO)
+!engine.graphics.AmbientOcclusion.enabled.tip	Forward+ only.
+!engine.graphics.AmbientOcclusion.intensity	Intensity
+!engine.graphics.AmbientOcclusion.radius	Radius
+!engine.graphics.AmbientOcclusion.lightAffect	On lit surfaces
+!engine.graphics.DepthOfField	Depth of field
+!engine.graphics.DepthOfField.enabled	Depth of field
+!engine.graphics.DepthOfField.enabled.tip	Blurs what lies far before or behind the camera's focus, as the original's post processor, but gentler (Forward+ only).
+!engine.graphics.DepthOfField.strength	Blur
+!engine.graphics.ReflectionMode.Off	Off
+!engine.graphics.ReflectionMode.ScreenSpace	Screen space
+!engine.graphics.ReflectionMode.Planar	Planar (original)
+!engine.graphics.FogMode.Dynamic	Follows the zoom
+!engine.graphics.FogMode.Fixed	Fixed (original)
+!engine.graphics.FogMode.Off	Off
+!engine.graphics.SkyStyle.Clouds	Cloud layer
+!engine.graphics.SkyStyle.Original	Dome (original)
+!engine.graphics.ShadowSplits.None	One map (original)
+!engine.graphics.ShadowSplits.Two	2 cascades
+!engine.graphics.ShadowSplits.Four	4 cascades
+!engine.graphics.ShadowFilter.Hard	Hard
+!engine.graphics.ShadowFilter.SoftVeryLow	Soft, very low
+!engine.graphics.ShadowFilter.SoftLow	Soft, low
+!engine.graphics.ShadowFilter.SoftMedium	Soft, medium
+!engine.graphics.ShadowFilter.SoftHigh	Soft, high
+!engine.graphics.ShadowFilter.SoftUltra	Soft, ultra
+!engine.graphics.MsaaLevel.Off	Off
+!engine.graphics.MsaaLevel.X2	2×
+!engine.graphics.MsaaLevel.X4	4×
+!engine.graphics.MsaaLevel.X8	8×
+!engine.graphics.ScreenSpaceAA.Off	Off
+!engine.graphics.ScreenSpaceAA.Fxaa	FXAA
+!engine.graphics.ScreenSpaceAA.Smaa	SMAA
+!engine.graphics.Upscaler.Bilinear	Bilinear
+!engine.graphics.Upscaler.Fsr	FSR 1.0
+!engine.graphics.Upscaler.Fsr2	FSR 2.2
+// the window (WindowSettings, <Window> in settings.xml)
+!engine.window.mode	Display mode
+!engine.window.resolution	Window size
+!engine.window.resolution.tip	The window's size in windowed mode; full screen keeps the screen's resolution (Render scale lowers the 3D picture's).
+!engine.window.screen	Screen
+!engine.window.screen.auto	Where the system puts it
+!engine.window.vsync	V-Sync
+!engine.window.maxFps	Frame limit
+!engine.window.maxFps.0	None (original)
+!engine.window.WindowMode.Windowed	Windowed
+!engine.window.WindowMode.Borderless	Borderless full screen
+!engine.window.WindowMode.Fullscreen	Exclusive full screen
+!engine.window.VSync.Off	Off
+!engine.window.VSync.On	On (original)
+!engine.window.VSync.Adaptive	Adaptive
+!engine.window.VSync.Mailbox	Mailbox

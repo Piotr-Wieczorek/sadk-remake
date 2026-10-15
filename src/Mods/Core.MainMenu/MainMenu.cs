@@ -15,9 +15,9 @@ namespace Core.MainMenu;
 /// then the menu is a column of buttons in the original's Chapter Garamond on a plain colour.
 /// <para>
 /// Its texts are text keys (docs/remake/assets.md §8), which the buttons and labels translate themselves: the original's
-/// where it has one (<c>!SplashText</c>, <c>!EXIT</c>), the mod's own otherwise (<c>!core.mainmenu.mods</c>, in
-/// <c>assets/game/language/&lt;lang&gt;/core.mainmenu.txt</c>). Its own entries ("Mods", "Quit") are added like any other
-/// mod's, by listeners in its <c>intents.xml</c>.
+/// where it has one (<c>!SplashText</c>, <c>!SETTINGS</c>, <c>!EXIT</c>), the mod's own otherwise (<c>!core.mainmenu.mods</c>, in
+/// <c>assets/game/language/&lt;lang&gt;/core.mainmenu.txt</c>). Its own entries ("Settings", the engine's options screen;
+/// "Mods"; "Quit") are added like any other mod's, by listeners in its <c>intents.xml</c>.
 /// </para>
 /// </summary>
 public sealed class MainMenuMod : IClientMod
@@ -51,7 +51,8 @@ public sealed class MainMenuMod : IClientMod
 /// <summary>
 /// An entry of the main menu: its button shows <c>Text</c> (a text key such as <c>!SINGLE PLAYER</c> is translated, other
 /// text is shown as it is) and emits <c>Emit</c> (a mode, an overlay or a handler) with <c>Params</c>
-/// (<c>name=value&amp;name=value</c>); <c>Order</c> places it (the menu's own "Mods" and "Quit" are 900 and 1000).
+/// (<c>name=value&amp;name=value</c>); <c>Order</c> places it (the menu's own "Settings", "Mods" and "Quit" are 800, 900 and
+/// 1000).
 /// </summary>
 public sealed record MenuItem(string Id, string Text, string Emit, string? Params = null, int Order = 100);
 

@@ -144,6 +144,10 @@ public sealed class IntentTable
                                 Params = new[] { new ParamDeclaration("code", "string", true, null) } },
         new IntentDeclaration { Id = "engine.shell", Kind = IntentKind.Mode, Owner = Engine, Source = "engine",
                                 Params = new[] { new ParamDeclaration("reason", "string", false, null) } },
+        // the options screen over any mode: the language, the graphics, the window, the mods' own settings; tab picks the
+        // tab shown first (language, graphics, shadows, quality, window, mods)
+        new IntentDeclaration { Id = "engine.options", Kind = IntentKind.Overlay, Owner = Engine, Source = "engine", Modal = true,
+                                Params = new[] { new ParamDeclaration("tab", "string", false, null) } },
     };
 
     public static IntentTable Build(IReadOnlyList<IntentSource> mods, Action<XDocument>? patch = null)

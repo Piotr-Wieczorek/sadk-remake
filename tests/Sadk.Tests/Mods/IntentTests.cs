@@ -39,6 +39,13 @@ public sealed class IntentTests : IDisposable
         public override object? Enter(Intent intent) => "shell: " + intent.String("reason");
     }
 
+    sealed class Options : Overlay
+    {
+        public List<string> Reopened { get; } = new();
+        public override object? Open(Intent intent) => "options: " + intent.String("tab");
+        public override void Reopen(Intent intent) => Reopened.Add(intent.String("tab") ?? "");
+    }
+
     string IntentMod(string? xml = null)
     {
         var dir = kit.CodeMod("intentmod", "IntentMod");
@@ -321,5 +328,24 @@ public sealed class IntentTests : IDisposable
             Assert.Null(host.Mode);
             Assert.Null(bus.CurrentMode);
         }
+    }
+
+    [Fact]
+    public void TheGameHostsEngineOverlaysOverAnyModeAndTheyStayWhenTheModsGo()
+    {
+        IntentMod();
+        var (set, bus, host) = Load("intentmod");
+        var options = new Options();
+        bus.HostOverlay("engine.options", () => options);
+        Emit(bus, "engine.options", ("tab", "shadows"));
+        Assert.Equal(new object?[] { "options: shadows" }, host.Overlays);
+        Assert.Contains("overlay engine.options modal", host.Lines);
+        Emit(bus, "engine.options", ("tab", "window"));
+        Assert.Equal(new[] { "window" }, options.Reopened);
+        Assert.Single(host.Overlays);
+        // the mods go, the game's overlay stays
+        Unload(set, bus);
+        Assert.Equal(new object?[] { "options: shadows" }, host.Overlays);
+        Assert.Equal("engine", bus.Overlays.Single().Owner);
     }
 }

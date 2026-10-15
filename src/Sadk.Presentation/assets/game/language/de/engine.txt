@@ -1,15 +1,126 @@
 // the engine's own texts (key TAB text, as the original's tables)
-!engine.render.reflections	Spiegelungen
-!engine.render.fog	Nebel
-!engine.render.sky	Himmel
-!engine.render.shadows	Schatten
-!engine.render.pixellight	Licht pro Pixel
-!engine.render.foliage	Laub überblendet (Original)
-!engine.render.ReflectionMode.Off	Aus
-!engine.render.ReflectionMode.ScreenSpace	Bildschirmraum
-!engine.render.ReflectionMode.Planar	Planar (Original)
-!engine.render.FogMode.Dynamic	Folgt dem Zoom
-!engine.render.FogMode.Fixed	Fest (Original)
-!engine.render.FogMode.Off	Aus
-!engine.render.SkyStyle.Clouds	Wolkenschicht
-!engine.render.SkyStyle.Original	Kuppel (Original)
+!engine.language.name	Deutsch
+// the options screen (engine.options)
+!engine.options	Einstellungen
+!engine.options.tab.language	Sprache
+!engine.options.tab.graphics	Grafik
+!engine.options.tab.shadows	Schatten
+!engine.options.tab.quality	Qualität
+!engine.options.tab.window	Fenster
+!engine.options.tab.mods	Mods
+!engine.options.back	Zurück
+!engine.options.defaults	Standardwerte
+!engine.options.note	Änderungen gelten sofort und werden in settings.xml im Spielordner gespeichert.
+!engine.options.language	Sprache der Texte
+!engine.options.language.note	Eine Sprache ohne eigene Tabelle zeigt jeden fehlenden Text in der Sprache der Installation.
+!engine.options.mods.none	Keine der geladenen Mods hat eigene Einstellungen.
+// the graphics settings (RenderSettings, <Graphics> in settings.xml)
+!engine.graphics.Reflections	Spiegelungen
+!engine.graphics.Reflections.mode	Spiegelungen
+!engine.graphics.Reflections.mode.tip	Wie Wasser, Eis und jedes andere spiegelnde Material spiegeln.
+!engine.graphics.Reflections.strength	Stärke der Spiegelung
+!engine.graphics.Reflections.resolution	Auflösung des Spiegelbilds
+!engine.graphics.Reflections.resolution.tip	Größe des planaren Spiegelbilds im Verhältnis zum Fenster.
+!engine.graphics.Reflections.range	Reichweite des Spiegelbilds
+!engine.graphics.Reflections.rate	Spiegelbild erneuern
+!engine.graphics.Reflections.rate.1	Jedes Bild
+!engine.graphics.Reflections.rate.2	Jedes 2. Bild
+!engine.graphics.Reflections.rate.3	Jedes 3. Bild
+!engine.graphics.Reflections.rate.4	Jedes 4. Bild
+!engine.graphics.Reflections.objects	Objekte spiegeln
+!engine.graphics.Reflections.shadows	Schatten im Spiegelbild
+!engine.graphics.Reflections.minDepth	Grenze der Verzerrung
+!engine.graphics.Reflections.minDepth.tip	Tiefe, unter der die Wellen- und Bump-Versätze nicht mehr wachsen; 0 ist das Original, das den Rand des Spiegelbilds direkt vor der Kamera verschmiert.
+!engine.graphics.Fog.mode	Nebel
+!engine.graphics.Sky.style	Himmel
+!engine.graphics.Light.perPixel	Licht pro Pixel
+!engine.graphics.Light.perPixel.tip	Das Original beleuchtet Objekte pro Eckpunkt.
+!engine.graphics.Foliage.blended	Laub überblendet (Original)
+!engine.graphics.Batching.regionBlocks	Größe der Zeichenbereiche
+!engine.graphics.Batching.regionBlocks.tip	Seitenlänge eines Zeichenbereichs in Geländeblöcken; eine Änderung baut die gezeigte Welt neu auf.
+!engine.graphics.Shadows	Schatten
+!engine.graphics.Shadows.enabled	Schatten
+!engine.graphics.Shadows.mapSize	Größe der Schattenkarte
+!engine.graphics.Shadows.splits	Kaskaden
+!engine.graphics.Shadows.filter	Kantenfilter
+!engine.graphics.Shadows.range	Reichweite (× Zoom)
+!engine.graphics.Shadows.darkness	Dunkelheit (× Karte)
+!engine.graphics.Shadows.darkness.tip	1 ist die Schattenstärke der Karte.
+!engine.graphics.Shadows.softness	Weichheit (Grad)
+!engine.graphics.Shadows.softness.tip	Verbreitert die Kanten mit dem Abstand vom Werfer (nur Forward+).
+!engine.graphics.Shadows.blur	Unschärfe
+!engine.graphics.AntiAliasing	Kantenglättung
+!engine.graphics.AntiAliasing.msaa	MSAA
+!engine.graphics.AntiAliasing.msaa.tip	Glättet auch die Ränder ausgeschnittenen Laubs.
+!engine.graphics.AntiAliasing.screenSpace	Kantenglättung im Bildraum
+!engine.graphics.AntiAliasing.temporal	Temporale Kantenglättung (TAA)
+!engine.graphics.AntiAliasing.temporal.tip	Nur Forward+.
+!engine.graphics.Scaling	Auflösungsskalierung
+!engine.graphics.Scaling.upscaler	Hochskalierung
+!engine.graphics.Scaling.upscaler.tip	FSR 2.2 bei Renderskalierung 1 wirkt selbst als Kantenglättung (nur Forward+).
+!engine.graphics.Scaling.scale	Renderskalierung
+!engine.graphics.Scaling.scale.tip	Auflösung des 3D-Bilds im Verhältnis zum Fenster; über 1 wird überabgetastet.
+!engine.graphics.Scaling.sharpness	FSR-Schärfe
+!engine.graphics.Scaling.sharpness.tip	0 ist am schärfsten, 2 schärft nicht nach.
+!engine.graphics.Textures	Texturen
+!engine.graphics.Textures.anisotropy	Filterung
+!engine.graphics.Textures.anisotropy.0	Trilinear (Original)
+!engine.graphics.Textures.anisotropy.2	Anisotrop 2×
+!engine.graphics.Textures.anisotropy.4	Anisotrop 4×
+!engine.graphics.Textures.anisotropy.8	Anisotrop 8×
+!engine.graphics.Textures.anisotropy.16	Anisotrop 16×
+!engine.graphics.Textures.mipmapBias	Mipmap-Verschiebung
+!engine.graphics.Textures.mipmapBias.tip	Unter 0 schärfer (und flimmernder), über 0 weicher.
+!engine.graphics.AmbientOcclusion	Umgebungsverdeckung
+!engine.graphics.AmbientOcclusion.enabled	Umgebungsverdeckung (SSAO)
+!engine.graphics.AmbientOcclusion.enabled.tip	Nur Forward+.
+!engine.graphics.AmbientOcclusion.intensity	Stärke
+!engine.graphics.AmbientOcclusion.radius	Radius
+!engine.graphics.AmbientOcclusion.lightAffect	Auf beleuchteten Flächen
+!engine.graphics.DepthOfField	Tiefenschärfe
+!engine.graphics.DepthOfField.enabled	Tiefenschärfe
+!engine.graphics.DepthOfField.enabled.tip	Macht unscharf, was weit vor oder hinter dem Fokus der Kamera liegt, wie der Nachbearbeiter des Originals, aber sanfter (nur Forward+).
+!engine.graphics.DepthOfField.strength	Unschärfe
+!engine.graphics.ReflectionMode.Off	Aus
+!engine.graphics.ReflectionMode.ScreenSpace	Bildschirmraum
+!engine.graphics.ReflectionMode.Planar	Planar (Original)
+!engine.graphics.FogMode.Dynamic	Folgt dem Zoom
+!engine.graphics.FogMode.Fixed	Fest (Original)
+!engine.graphics.FogMode.Off	Aus
+!engine.graphics.SkyStyle.Clouds	Wolkenschicht
+!engine.graphics.SkyStyle.Original	Kuppel (Original)
+!engine.graphics.ShadowSplits.None	Eine Karte (Original)
+!engine.graphics.ShadowSplits.Two	2 Kaskaden
+!engine.graphics.ShadowSplits.Four	4 Kaskaden
+!engine.graphics.ShadowFilter.Hard	Hart
+!engine.graphics.ShadowFilter.SoftVeryLow	Weich, sehr niedrig
+!engine.graphics.ShadowFilter.SoftLow	Weich, niedrig
+!engine.graphics.ShadowFilter.SoftMedium	Weich, mittel
+!engine.graphics.ShadowFilter.SoftHigh	Weich, hoch
+!engine.graphics.ShadowFilter.SoftUltra	Weich, ultra
+!engine.graphics.MsaaLevel.Off	Aus
+!engine.graphics.MsaaLevel.X2	2×
+!engine.graphics.MsaaLevel.X4	4×
+!engine.graphics.MsaaLevel.X8	8×
+!engine.graphics.ScreenSpaceAA.Off	Aus
+!engine.graphics.ScreenSpaceAA.Fxaa	FXAA
+!engine.graphics.ScreenSpaceAA.Smaa	SMAA
+!engine.graphics.Upscaler.Bilinear	Bilinear
+!engine.graphics.Upscaler.Fsr	FSR 1.0
+!engine.graphics.Upscaler.Fsr2	FSR 2.2
+// the window (WindowSettings, <Window> in settings.xml)
+!engine.window.mode	Anzeigemodus
+!engine.window.resolution	Fenstergröße
+!engine.window.resolution.tip	Größe des Fensters im Fenstermodus; der Vollbildmodus behält die Auflösung des Bildschirms (Renderskalierung senkt die des 3D-Bilds).
+!engine.window.screen	Bildschirm
+!engine.window.screen.auto	Wo das System es hinlegt
+!engine.window.vsync	V-Sync
+!engine.window.maxFps	Bildratenbegrenzung
+!engine.window.maxFps.0	Keine (Original)
+!engine.window.WindowMode.Windowed	Fenster
+!engine.window.WindowMode.Borderless	Randloses Vollbild
+!engine.window.WindowMode.Fullscreen	Exklusives Vollbild
+!engine.window.VSync.Off	Aus
+!engine.window.VSync.On	An (Original)
+!engine.window.VSync.Adaptive	Adaptiv
+!engine.window.VSync.Mailbox	Mailbox

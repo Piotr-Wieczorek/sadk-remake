@@ -60,6 +60,7 @@ public sealed class IntentBus
     readonly IIntentHost host;
     readonly Queue<Intent> queue = new();
     readonly Dictionary<string, Func<Mode>> hostModes = new(StringComparer.Ordinal);
+    readonly Dictionary<string, Func<Overlay>> hostOverlays = new(StringComparer.Ordinal);
     readonly Dictionary<string, Action<Intent>> hostHandlers = new(StringComparer.Ordinal);
     readonly Dictionary<string, IntentEmitter> emitters = new(StringComparer.Ordinal);
     readonly List<(Overlay View, IntentDeclaration Decl)> overlays = new();
@@ -91,6 +92,11 @@ public sealed class IntentBus
     /// An engine mode the game implements (<c>engine.mods</c>, <c>engine.shell</c>).
     /// </summary>
     public void HostMode(string id, Func<Mode> create) => hostModes[id] = create;
+
+    /// <summary>
+    /// An engine overlay the game implements (<c>engine.options</c>).
+    /// </summary>
+    public void HostOverlay(string id, Func<Overlay> create) => hostOverlays[id] = create;
 
     /// <summary>
     /// An engine handler the game implements (<c>engine.quit</c>).
@@ -337,7 +343,8 @@ public sealed class IntentBus
         Overlay overlay;
         try
         {
-            overlay = (Overlay)objects!.Create(decl.Owner, decl.Class ?? throw new InvalidOperationException($"{decl.Id} has no code"));
+            overlay = hostOverlays.TryGetValue(decl.Id, out var make) ? make()
+                : (Overlay)objects!.Create(decl.Owner, decl.Class ?? throw new InvalidOperationException($"{decl.Id} has no code"));
             overlay.Attach(decl.Id, decl.Owner, Emitter(decl.Owner), this);
             overlay.View = overlay.Begin(args);
         }

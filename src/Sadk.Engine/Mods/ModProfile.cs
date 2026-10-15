@@ -4,10 +4,10 @@ namespace Sadk.Engine.Mods;
 
 /// <summary>
 /// A named set of enabled mods (docs/remake/mods.md §4), kept in <c>&lt;game folder&gt;/profiles/&lt;name&gt;.xml</c> next to the
-/// game's settings (the maintainer keeps the game's choices in the game folder). Mod settings are stored here too
-/// once the settings stage has them. Elements this version does not know are kept.
+/// game's settings (the maintainer keeps the game's choices in the game folder), with the values of the mods' settings
+/// (mods.md §6.2) the player changed. Elements this version does not know are kept.
 /// <code><![CDATA[
-/// <Profile><Mod id="english"/><Mod id="brewery-yeast"/><Disabled id="core.lobby"/></Profile>
+/// <Profile><Mod id="english"/><Mod id="brewery-yeast"/><Disabled id="core.lobby"/><Setting name="brewery-yeast.foam" value="true"/></Profile>
 /// ]]></code>
 /// <para>
 /// A mod that is on by default (<c>&lt;EnabledByDefault&gt;</c>, the core mods) is listed only when the player switched it off.
@@ -68,6 +68,26 @@ public sealed class ModProfile
         doc.Root.Elements("Disabled").Remove();
         foreach (var id in on.Where(id => !byDefault.Contains(id))) doc.Root.Add(new XElement("Mod", new XAttribute("id", id)));
         foreach (var id in byDefault.Where(id => !on.Contains(id)).Order(StringComparer.Ordinal)) doc.Root.Add(new XElement("Disabled", new XAttribute("id", id)));
+    }
+
+    /// <summary>
+    /// The stored values of mod settings (<c>&lt;mod id&gt;.&lt;name&gt;</c>, as text), for <c>ModHost.SettingValues</c>.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Value)> SettingValues =>
+        doc.Root!.Elements("Setting")
+           .Select(e => ((string?)e.Attribute("name"), (string?)e.Attribute("value")))
+           .Where(v => v.Item1 is not null && v.Item2 is not null)
+           .Select(v => (v.Item1!, v.Item2!)).ToList();
+
+    /// <summary>
+    /// Keeps a mod setting's value; null removes it (the default applies again).
+    /// </summary>
+    public void SetSettingValue(string name, string? value)
+    {
+        var e = doc.Root!.Elements("Setting").FirstOrDefault(x => (string?)x.Attribute("name") == name);
+        if (value is null) { e?.Remove(); return; }
+        if (e is null) doc.Root.Add(e = new XElement("Setting", new XAttribute("name", name)));
+        e.SetAttributeValue("value", value);
     }
 
     public bool TrySave()

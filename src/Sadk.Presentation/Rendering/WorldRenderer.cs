@@ -214,15 +214,55 @@ public partial class WorldRenderer : Node3D
     public override void _Ready()
     {
         Camera.MakeCurrent();
-        GetViewport().AnisotropicFilteringLevel = Settings.Anisotropy switch
-        {
-            >= 16 => Viewport.AnisotropicFiltering.Anisotropy16X,
-            >= 8 => Viewport.AnisotropicFiltering.Anisotropy8X,
-            >= 4 => Viewport.AnisotropicFiltering.Anisotropy4X,
-            >= 2 => Viewport.AnisotropicFiltering.Anisotropy2X,
-            _ => Viewport.AnisotropicFiltering.Disabled,
-        };
+        ApplyViewport();
         Environment.ApplySettings();
+    }
+
+    /// <summary>
+    /// The anisotropic filtering level of <see cref="RenderSettings.Anisotropy"/>.
+    /// </summary>
+    public static Viewport.AnisotropicFiltering Anisotropy(RenderSettings s) => s.Anisotropy switch
+    {
+        >= 16 => Viewport.AnisotropicFiltering.Anisotropy16X,
+        >= 8 => Viewport.AnisotropicFiltering.Anisotropy8X,
+        >= 4 => Viewport.AnisotropicFiltering.Anisotropy4X,
+        >= 2 => Viewport.AnisotropicFiltering.Anisotropy2X,
+        _ => Viewport.AnisotropicFiltering.Disabled,
+    };
+
+    /// <summary>
+    /// The quality settings of the viewport the renderer draws into (anti-aliasing, scaling, texture filtering): the
+    /// window's for a view that fills it, a sub-viewport's for a renderer drawn into one.
+    /// </summary>
+    void ApplyViewport()
+    {
+        if (!IsInsideTree()) return;
+        var s = Settings;
+        var vp = GetViewport();
+        vp.Msaa3D = s.Msaa switch
+        {
+            MsaaLevel.X2 => Viewport.Msaa.Msaa2X,
+            MsaaLevel.X4 => Viewport.Msaa.Msaa4X,
+            MsaaLevel.X8 => Viewport.Msaa.Msaa8X,
+            _ => Viewport.Msaa.Disabled,
+        };
+        vp.ScreenSpaceAA = s.ScreenSpaceAA switch
+        {
+            ScreenSpaceAA.Fxaa => Viewport.ScreenSpaceAAEnum.Fxaa,
+            ScreenSpaceAA.Smaa => Viewport.ScreenSpaceAAEnum.Smaa,
+            _ => Viewport.ScreenSpaceAAEnum.Disabled,
+        };
+        vp.UseTaa = s.Taa;
+        vp.Scaling3DMode = s.Upscaler switch
+        {
+            Upscaler.Fsr => Viewport.Scaling3DModeEnum.Fsr,
+            Upscaler.Fsr2 => Viewport.Scaling3DModeEnum.Fsr2,
+            _ => Viewport.Scaling3DModeEnum.Bilinear,
+        };
+        vp.Scaling3DScale = s.RenderScale;
+        vp.FsrSharpness = s.FsrSharpness;
+        vp.AnisotropicFilteringLevel = Anisotropy(s);
+        vp.TextureMipmapBias = s.MipmapBias;
     }
 
     public override void _ExitTree()
@@ -348,6 +388,7 @@ public partial class WorldRenderer : Node3D
     void ApplySettings()
     {
         RenderGlobals.Set("sadk_pixel_light", Settings.PixelLight);
+        ApplyViewport();
         Environment.ApplySettings();
         foreach (var l in layers) l.ApplySettings();
     }

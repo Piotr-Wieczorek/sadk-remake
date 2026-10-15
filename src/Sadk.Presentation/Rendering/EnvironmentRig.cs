@@ -36,6 +36,11 @@ public sealed partial class EnvironmentRig : Node3D
     readonly ShaderMaterial skyMaterial = new();
     SkyStyle? skyStyle;
     bool mirrorTextureSet;
+    // the depth of field's blur around the eased focal distance, made when it is switched on (the Compatibility renderer
+    // warns about a blur it cannot draw)
+    CameraAttributesPractical? depthOfField;
+    float focal = -1;
+    double lastTime;
 
     /// <summary>
     /// The main view's environment.
@@ -124,18 +129,13 @@ public sealed partial class EnvironmentRig : Node3D
         MirrorEnvironment = (Godot.Environment)Environment.Duplicate();
         MirrorEnvironment.FogEnabled = false;
         AddChild(new WorldEnvironment { Name = "WorldEnvironment", Environment = Environment });
-        // a light preset close to the original's single map of at most 2048 × 2048 (renderer.md §8.4): two cascades over
-        // the view's range, hard filtering (the remake's choice of preset)
-        Sun = new DirectionalLight3D
-        {
-            Name = "Sun", Layers = RenderLayers.Sun, ShadowOpacity = 1,
-            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
-        };
+        // the shadow map's size, cascades and filter are settings (RenderSettings; by default a light preset close to the
+        // original's single map of at most 2048 × 2048, renderer.md §8.4: two cascades over the view's range, hard
+        // filtering), applied in ApplySettings
+        Sun = new DirectionalLight3D { Name = "Sun", Layers = RenderLayers.Sun, ShadowOpacity = 1 };
         MirrorSun = new DirectionalLight3D { Name = "MirrorSun", Layers = RenderLayers.MirrorSun, ShadowEnabled = false };
         AddChild(Sun);
         AddChild(MirrorSun);
-        RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
-        RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.Hard);
         Mirror = new MirrorView(MirrorEnvironment);
         AddChild(Mirror);
         renderer.Mirror.Changed += MirrorChanged;
@@ -196,12 +196,50 @@ public sealed partial class EnvironmentRig : Node3D
     }
 
     /// <summary>
-    /// The settings the environment applies at once: the sky style, the sun's shadow, the mirror's.
+    /// The settings the environment applies at once: the sky style, the sun's shadow map (the atlas size and filter are
+    /// Godot's globals), ambient occlusion, depth of field, the mirror's.
     /// </summary>
     public void ApplySettings()
     {
         var s = renderer.Settings;
         Sun.ShadowEnabled = s.Shadows;
+        Sun.DirectionalShadowMode = s.ShadowSplits switch
+        {
+            ShadowSplits.None => DirectionalLight3D.ShadowMode.Orthogonal,
+            ShadowSplits.Four => DirectionalLight3D.ShadowMode.Parallel4Splits,
+            _ => DirectionalLight3D.ShadowMode.Parallel2Splits,
+        };
+        Sun.LightAngularDistance = s.ShadowSoftness;
+        Sun.ShadowBlur = s.ShadowBlur;
+        RenderingServer.DirectionalShadowAtlasSetSize(s.ShadowMapSize, true);
+        RenderingServer.DirectionalSoftShadowFilterSetQuality(s.ShadowFilter switch
+        {
+            ShadowFilter.SoftVeryLow => RenderingServer.ShadowQuality.SoftVeryLow,
+            ShadowFilter.SoftLow => RenderingServer.ShadowQuality.SoftLow,
+            ShadowFilter.SoftMedium => RenderingServer.ShadowQuality.SoftMedium,
+            ShadowFilter.SoftHigh => RenderingServer.ShadowQuality.SoftHigh,
+            ShadowFilter.SoftUltra => RenderingServer.ShadowQuality.SoftUltra,
+            _ => RenderingServer.ShadowQuality.Hard,
+        });
+        // the main view only; the mirror's environment has none (power, detail and the AO channel are the viewer's)
+        Environment.SsaoEnabled = s.Ssao;
+        Environment.SsaoIntensity = s.SsaoIntensity;
+        Environment.SsaoRadius = s.SsaoRadius;
+        Environment.SsaoLightAffect = s.SsaoLightAffect;
+        Environment.SsaoPower = 1.5f;
+        Environment.SsaoDetail = 0.5f;
+        Environment.SsaoAOChannelAffect = 1;
+        if (s.DepthOfField && depthOfField is null)
+        {
+            // the viewer's gentle transitions (the remake's own; much weaker than the original's post processor,
+            // rendering.md §3.13)
+            depthOfField = new CameraAttributesPractical
+            {
+                DofBlurNearEnabled = true, DofBlurFarEnabled = true, DofBlurNearTransition = 60, DofBlurFarTransition = 120,
+            };
+        }
+        if (depthOfField is not null) depthOfField.DofBlurAmount = s.DepthOfFieldStrength;
+        renderer.Camera.Attributes = s.DepthOfField ? depthOfField : null;
         if (skyStyle != s.Sky)
         {
             bool original = s.Sky == SkyStyle.Original;
@@ -219,7 +257,7 @@ public sealed partial class EnvironmentRig : Node3D
             Environment.Sky.RadianceSize = original ? Sky.RadianceSizeEnum.Size256 : Sky.RadianceSizeEnum.Size32;
         }
         RenderGlobals.Set("sadk_mirror_min_depth", s.MirrorMinDepth);
-        Mirror.Apply(s, renderer.IsInsideTree() ? renderer.GetViewport().AnisotropicFilteringLevel : Viewport.AnisotropicFiltering.Anisotropy16X);
+        Mirror.Apply(s);
         MirrorChanged();
         Frame();
     }
@@ -255,6 +293,15 @@ public sealed partial class EnvironmentRig : Node3D
         if (renderer.Camera.Far != FarPlane) renderer.Camera.Far = FarPlane;
         Sun.DirectionalShadowMaxDistance = EnvironmentMath.ShadowDistance(renderer.EyeDistance, s.ShadowRange, FarPlane);
         MirrorSun.Transform = Sun.Transform;
+        if (s.DepthOfField && depthOfField is not null)
+        {
+            // the focal distance eases toward the eye distance at focusSpeed 3 (PostProcessor::BeginScene S 00696d20)
+            float dt = (float)Math.Max(0, renderer.RealTime - lastTime);
+            focal = focal < 0 ? renderer.EyeDistance : focal + (renderer.EyeDistance - focal) * MathF.Min(1, 3f * dt);
+            depthOfField.DofBlurFarDistance = focal;
+            depthOfField.DofBlurNearDistance = MathF.Max(focal, 0.1f);
+        }
+        lastTime = renderer.RealTime;
         if (!renderer.IsInsideTree() || !renderer.IsShowing) return;
         if (!mirrorTextureSet && Mirror.IsInsideTree())
         {

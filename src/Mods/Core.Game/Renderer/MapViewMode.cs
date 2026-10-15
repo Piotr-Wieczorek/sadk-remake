@@ -38,14 +38,14 @@ public sealed record MapViewParams(string? Map = null, string? Back = null, floa
     float? Yaw = null, float? Pitch = null, float? Distance = null);
 
 /// <summary>
-/// The map view's node: the renderer, the engine's orbit camera, and a small HUD (back, the engine's render switches,
-/// the load report).
+/// The map view's node: the renderer, the engine's orbit camera, and a small HUD (back, the options screen, the engine's
+/// render switches, the load report). It draws with the run's render settings (<c>RenderContext.Settings</c>), so the
+/// switches and the options screen change the same values, and the game keeps them in <c>settings.xml</c>.
 /// </summary>
 public sealed partial class MapView : Node3D
 {
     readonly MapRenderer renderer = null!;
     readonly OrbitCamera camera = null!;
-    readonly RenderSettings settings = new();
     readonly Label report = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 0) };
     MapData? map;
 
@@ -57,7 +57,7 @@ public sealed partial class MapView : Node3D
     public MapView(RenderContext rc, IntentEmitter intents, string? mapPath, MapViewParams p)
     {
         Name = "MapView";
-        renderer = new MapRenderer(rc, settings);
+        renderer = new MapRenderer(rc, rc.Settings);
         AddChild(renderer);
         camera = new OrbitCamera(renderer);
         AddChild(camera);
@@ -68,10 +68,16 @@ public sealed partial class MapView : Node3D
         var box = new VBoxContainer();
         panel.AddChild(box);
         // texts are keys of core.game's tables (assets/game/language/<lang>/core.game.txt); controls translate them
-        var back = new Button { Text = "!core.game.mapview.back", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
+        var buttons = new HBoxContainer();
+        var back = new Button { Text = "!core.game.mapview.back" };
         back.Pressed += () => intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
-        box.AddChild(back);
-        box.AddChild(new RenderSettingsPanel(settings));
+        buttons.AddChild(back);
+        // the engine's options screen, over the map (its text is the engine's key)
+        var options = new Button { Text = "!engine.options" };
+        options.Pressed += () => intents.Emit(Intent.Parse("engine.options?tab=graphics"));
+        buttons.AddChild(options);
+        box.AddChild(buttons);
+        box.AddChild(new RenderSettingsPanel(rc.Settings));
         box.AddChild(report);
 
         if (mapPath is null) { report.Text = "!core.game.mapview.nomap"; return; }

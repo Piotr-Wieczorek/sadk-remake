@@ -63,21 +63,68 @@ public sealed class ModSettings
         foreach (var (name, text) in stored)
         {
             if (!declarations.TryGetValue(name, out var d)) continue;
-            object? v = d.Default switch
-            {
-                bool => bool.TryParse(text, out var b) ? b : null,
-                int => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) ? i : null,
-                float => float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : null,
-                _ => text,
-            };
-            if (v is not null) values[name] = v;
+            if (Parse(d, text) is { } v) values[name] = v;
         }
     }
+
+    /// <summary>
+    /// A value as the profile keeps it, parsed to the declaration's type; null when it is not one.
+    /// </summary>
+    public static object? Parse(SettingDeclaration d, string text) => d.Default switch
+    {
+        bool => bool.TryParse(text, out var b) ? b : null,
+        int => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) ? i : null,
+        float => float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : null,
+        _ => text,
+    };
+
+    /// <summary>
+    /// A value as the profile keeps it: invariant numbers, <c>true</c>/<c>false</c>.
+    /// </summary>
+    public static string Format(object value) => value switch
+    {
+        bool b => b ? "true" : "false",
+        float f => f.ToString("R", CultureInfo.InvariantCulture),
+        _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "",
+    };
 
     public T Get<T>(string name) where T : notnull =>
         values.TryGetValue(name, out var v) ? (T)v
         : declarations.TryGetValue(name, out var d) ? (T)d.Default
         : throw new KeyNotFoundException($"no setting {name}");
+
+    /// <summary>
+    /// A setting's current value (its default when none was stored).
+    /// </summary>
+    public object Value(string name) =>
+        values.TryGetValue(name, out var v) ? v
+        : declarations.TryGetValue(name, out var d) ? d.Default
+        : throw new KeyNotFoundException($"no setting {name}");
+
+    /// <summary>
+    /// The declarations of one scope, in name order.
+    /// </summary>
+    public IEnumerable<SettingDeclaration> OfScope(SettingScope scope) =>
+        declarations.Values.Where(d => d.Scope == scope).OrderBy(d => d.Name, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Changes a <see cref="SettingScope.User"/> setting while the mods run (the options screen); the game keeps it in the
+    /// profile. A startup or match setting cannot change here: the first needs the data stage again, the second belongs to
+    /// the match.
+    /// </summary>
+    public void Set(string name, object value)
+    {
+        if (!declarations.TryGetValue(name, out var d)) throw new KeyNotFoundException($"no setting {name}");
+        if (d.Scope != SettingScope.User) throw new InvalidOperationException($"{name} is a {d.Scope.ToString().ToLowerInvariant()} setting; only user settings change while the mods run");
+        if (value.GetType() != d.Default.GetType()) throw new ArgumentException($"{name} takes a {d.Default.GetType().Name}, not a {value.GetType().Name}");
+        values[name] = value;
+        Changed?.Invoke(name);
+    }
+
+    /// <summary>
+    /// Raised with a setting's name after <see cref="Set"/>. A mod that subscribes unsubscribes in <c>OnUnload</c>.
+    /// </summary>
+    public event Action<string>? Changed;
 
     /// <summary>
     /// The startup settings and their values, in name order: part of a mod set's identity in multiplayer (mods.md §9.1).

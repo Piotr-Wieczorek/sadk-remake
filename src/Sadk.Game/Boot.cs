@@ -3,6 +3,8 @@ using Sadk.Convert;
 using Sadk.Engine;
 using Sadk.Engine.Intents;
 using Sadk.Game.Screens;
+using Sadk.Presentation.Rendering;
+using Sadk.Presentation.Settings;
 
 namespace Sadk.Game;
 
@@ -14,7 +16,10 @@ namespace Sadk.Game;
 /// own <c>engine.shell</c> (when no mod enters a mode) and <c>engine.mods</c> (the mods screen).
 /// <para>
 /// The first start asks for the installation (when none is found) and for the folder the converted files go into, and
-/// keeps both in <c>settings.xml</c> in the game's own folder (GameFolderSettings, assets.md §3).
+/// keeps both in <c>settings.xml</c> in the game's own folder (GameFolderSettings, assets.md §3), with the player's
+/// settings: the language, the window (<c>WindowSettings</c>, applied before the first picture) and the graphics
+/// (<c>RenderSettings</c>, which every world renderer reads). A changed setting is written back half a second later and when
+/// the game ends; <c>engine.options</c> is the options screen over any mode.
 /// </para>
 /// <para>
 /// Arguments (after <c>--</c>): <c>--mod-dir=&lt;folder&gt;[;&lt;folder&gt;]</c> adds mod folders under development; <c>--enable=&lt;id&gt;[,&lt;id&gt;]</c>
@@ -46,6 +51,8 @@ public partial class Boot : Node
     Control? screen;
     CanvasLayer layer = null!;
     GameFolderSettings settings = null!;
+    // seconds until the changed settings are written (negative: nothing to write)
+    double saveIn = -1;
 
     public override async void _Ready()
     {
@@ -57,6 +64,17 @@ public partial class Boot : Node
         UserData.RootOverride = OS.GetUserDataDir();
         settings = LoadSettings();
         GD.Print($"settings: {settings.Path}");
+        // the player's settings: the window's apply now, before the first picture; the graphics' when a world is drawn
+        settings.Bind(WindowSettings.Current);
+        settings.Bind(RenderSettings.Current);
+        foreach (var p in settings.Problems) GD.PrintErr(p);
+        WindowSettings.Current.Apply();
+        WindowSettings.Current.Changed += () =>
+        {
+            WindowSettings.Current.Apply();
+            SettingsChanged();
+        };
+        RenderSettings.Current.Changed += SettingsChanged;
         // the world renderers' global shader parameters and the free camera's input actions live as long as the game
         // (renderer.md §7.3, §8.1): declared before any shader compiles, whichever mods come and go
         Sadk.Presentation.Rendering.RenderGlobals.DeclareAll();
@@ -70,6 +88,7 @@ public partial class Boot : Node
         var bus = new IntentBus(new ModeHost(this, overlays, world)) { Trace = Args.ContainsKey("trace-intents") };
         bus.HostMode("engine.shell", () => new ShellMode());
         bus.HostMode("engine.mods", () => new ModsMode());
+        bus.HostOverlay("engine.options", () => new OptionsOverlay());
         bus.HostHandler("engine.quit", i => GetTree().Quit(i.Int("code")));
         // the player's language: every translated control follows at once; the choice is kept in settings.xml
         bus.HostHandler("engine.language", i =>
@@ -91,7 +110,21 @@ public partial class Boot : Node
 
     bool Unattended => Args.ContainsKey("quit");
 
-    public override void _Process(double delta) => GameMods.Intents?.Pump();
+    public override void _Process(double delta)
+    {
+        GameMods.Intents?.Pump();
+        if (saveIn >= 0 && (saveIn -= delta) < 0) SaveSettings();
+    }
+
+    public override void _ExitTree()
+    {
+        if (saveIn >= 0) SaveSettings();
+    }
+
+    /// <summary>
+    /// A setting changed: written half a second after the last change (a slider being dragged writes once).
+    /// </summary>
+    void SettingsChanged() => saveIn = 0.5;
 
     /// <summary>
     /// Shows a screen of the start or a mode's view in place of the previous one.
@@ -126,13 +159,11 @@ public partial class Boot : Node
 
     void SaveSettings()
     {
+        saveIn = -1;
         if (settings.TrySave()) return;
         GD.PrintErr($"{settings.Path} is not writable; the settings are kept in {UserData.Root}");
-        var fallback = GameFolderSettings.Load(UserData.Root);
-        fallback.InstallationPath = settings.InstallationPath;
-        fallback.ConversionFolder = settings.ConversionFolder;
-        fallback.TrySave();
-        settings = fallback;
+        settings.Relocate(UserData.Root);
+        if (!settings.TrySave()) GD.PrintErr($"{settings.Path} is not writable either; the settings are not kept");
     }
 
     /// <summary>

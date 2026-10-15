@@ -71,12 +71,13 @@ public sealed partial class MirrorView : SubViewport
         | (s.ReflectionShadows ? RenderLayers.Sun : RenderLayers.MirrorSun) | RenderLayers.MirrorMarker;
 
     /// <summary>
-    /// Takes up the settings: what is reflected, and the filtering.
+    /// Takes up the settings: what is reflected, and the texture filtering.
     /// </summary>
-    public void Apply(RenderSettings s, Viewport.AnisotropicFiltering anisotropy)
+    public void Apply(RenderSettings s)
     {
         camera.CullMask = CullMask(s);
-        AnisotropicFilteringLevel = anisotropy;
+        AnisotropicFilteringLevel = WorldRenderer.Anisotropy(s);
+        TextureMipmapBias = s.MipmapBias;
         frame = 0;
     }
 

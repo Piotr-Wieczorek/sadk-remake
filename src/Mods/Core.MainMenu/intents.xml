@@ -1,7 +1,14 @@
 <!-- core.mainmenu's own entries, added at every start like any other mod's (docs/remake/mods.md §11a). Their texts are
-     text keys: the original's !EXIT, and the mod's own !core.mainmenu.mods (assets/game/language/<lang>/core.mainmenu.txt). -->
+     text keys: the original's !SETTINGS and !EXIT (its main menu's entries, menumain.xml), and the mod's own
+     !core.mainmenu.mods (assets/game/language/<lang>/core.mainmenu.txt). "Settings" opens the engine's options screen. -->
 <Intents>
   <Listeners>
+    <On id="core.mainmenu.menu.settings" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mainmenu.settings"/>
+      <Set name="text" value="!SETTINGS"/>
+      <Set name="emit" value="engine.options"/>
+      <Set name="order" value="800"/>
+    </On>
     <On id="core.mainmenu.menu.mods" event="engine.start" emit="core.mainmenu.addmenuitem">
       <Set name="id" value="core.mainmenu.mods"/>
       <Set name="text" value="!core.mainmenu.mods"/>

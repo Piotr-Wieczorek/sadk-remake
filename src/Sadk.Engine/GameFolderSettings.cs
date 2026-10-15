@@ -1,16 +1,25 @@
 using System.Xml.Linq;
+using Sadk.Engine.Settings;
 
 namespace Sadk.Engine;
 
 /// <summary>
-/// <c>settings.xml</c> in the game's own folder (next to the executable): the choices of the first start that belong to
-/// this copy of the remake, the installation of the original it reads and where the converted files are kept
-/// (docs/remake/assets.md §3). Elements this version does not know are kept when the file is saved.
+/// <c>settings.xml</c> in the game's own folder (next to the executable): the player's settings of this copy of the
+/// remake (docs/remake/assets.md §3): the installation of the original it reads, where the converted files are kept, the
+/// language, and the sections the game binds (<see cref="Bind"/>: the window, the graphics). Elements and attributes this
+/// version does not know are kept when the file is saved; a value it has wrong is reported (<see cref="Problems"/>) and
+/// replaced by the default.
 /// <code><![CDATA[
 /// <Settings>
 ///   <Installation path="E:\Program Files (x86)\Ubisoft\Die Siedler - Aufbruch der Kulturen"/>
 ///   <Conversion folder="D:\SAdK Remake\converted"/>
 ///   <Language code="de"/>
+///   <Window mode="Windowed" width="1600" height="900" screen="-1" vsync="On" maxFps="0"/>
+///   <Graphics>
+///     <Reflections mode="Planar" strength="1" resolution="0.5" range="1000" rate="1" objects="true" shadows="false" minDepth="20"/>
+///     <Shadows enabled="true" mapSize="4096" splits="Two" filter="Hard" range="2.5" darkness="1" softness="0" blur="1"/>
+///     ...
+///   </Graphics>
 /// </Settings>
 /// ]]></code>
 /// </summary>
@@ -19,8 +28,18 @@ public sealed class GameFolderSettings
     public const string FileName = "settings.xml";
 
     readonly XDocument doc;
+    readonly List<SettingsSection> sections = new();
 
-    public string Path { get; }
+    /// <summary>
+    /// The file; a game folder that is not writable moves it to the user folder (<see cref="Relocate"/>).
+    /// </summary>
+    public string Path { get; private set; }
+
+    /// <summary>
+    /// What the file has wrong (a value that does not parse or is out of range), one line each; those settings have their
+    /// defaults.
+    /// </summary>
+    public List<string> Problems { get; } = new();
 
     GameFolderSettings(string path, XDocument doc)
     {
@@ -77,6 +96,14 @@ public sealed class GameFolderSettings
     /// </summary>
     public bool TrySave()
     {
+        foreach (var section in sections)
+        {
+            var schema = SettingsSchema.Of(section.GetType());
+            var root = doc.Root!;
+            var e = root.Element(schema.Element);
+            if (e is null) root.Add(e = new XElement(schema.Element));
+            schema.Write(e, section);
+        }
         try
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
@@ -90,6 +117,24 @@ public sealed class GameFolderSettings
             return false;
         }
     }
+
+    /// <summary>
+    /// Keeps a section in this file: its values are read from the file now (what the file does not have keeps the
+    /// section's value, what it has wrong is reported in <see cref="Problems"/>), and written back on every save.
+    /// </summary>
+    public void Bind(SettingsSection section)
+    {
+        var schema = SettingsSchema.Of(section.GetType());
+        var problems = new List<string>();
+        schema.Read(doc.Root!.Element(schema.Element), section, problems);
+        Problems.AddRange(problems.Select(p => $"{FileName}: {p}"));
+        sections.Add(section);
+    }
+
+    /// <summary>
+    /// The file moves to another folder with everything it holds (a game folder that is not writable: the user folder).
+    /// </summary>
+    public void Relocate(string folder) => Path = System.IO.Path.Combine(folder, FileName);
 
     string? Attr(string element, string attribute) =>
         doc.Root?.Element(element)?.Attribute(attribute)?.Value is { Length: > 0 } v ? v : null;

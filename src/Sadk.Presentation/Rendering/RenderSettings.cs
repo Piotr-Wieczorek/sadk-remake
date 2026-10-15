@@ -1,3 +1,5 @@
+using Sadk.Engine.Settings;
+
 namespace Sadk.Presentation.Rendering;
 
 /// <summary>
@@ -65,47 +67,147 @@ public enum SkyStyle
 }
 
 /// <summary>
-/// The world renderers' switches and their defaults (renderer.md §19): the choices are the faithful look's where the
-/// original has one; the numbers (reflection size, range and rate, shadow range, region size, anisotropy) are the remake's own
-/// settings, not values of the original. Changing a value and calling <see cref="NotifyChanged"/> applies it at once where
-/// it is a global or a node property; values that shape meshes or batches (<see cref="RegionBlocks"/>) apply when the
-/// next world is shown. Saved as XML later.
+/// How the sun's shadow map is split along the view (Godot's directional shadow modes).
 /// </summary>
-public sealed class RenderSettings
+public enum ShadowSplits
 {
+    /// <summary>
+    /// One map over the whole range (the original's single map).
+    /// </summary>
+    None,
+
+    /// <summary>
+    /// Two cascades (the default).
+    /// </summary>
+    Two,
+
+    /// <summary>
+    /// Four cascades.
+    /// </summary>
+    Four,
+}
+
+/// <summary>
+/// The filtering of shadow edges (Godot's soft shadow filter quality; the softer ones cost more taps).
+/// </summary>
+public enum ShadowFilter
+{
+    /// <summary>
+    /// One tap, hard edges (the default; the original's 2 × 2 taps come closest to it).
+    /// </summary>
+    Hard,
+
+    SoftVeryLow,
+    SoftLow,
+    SoftMedium,
+    SoftHigh,
+    SoftUltra,
+}
+
+/// <summary>
+/// Multisample anti-aliasing of the 3D views.
+/// </summary>
+public enum MsaaLevel
+{
+    Off,
+    X2,
+    X4,
+    X8,
+}
+
+/// <summary>
+/// Screen-space anti-aliasing after the picture is drawn.
+/// </summary>
+public enum ScreenSpaceAA
+{
+    Off,
+    Fxaa,
+    Smaa,
+}
+
+/// <summary>
+/// How a 3D view drawn at another resolution than the window's is scaled to it (<see cref="RenderSettings.RenderScale"/>).
+/// </summary>
+public enum Upscaler
+{
+    Bilinear,
+
+    /// <summary>
+    /// AMD FidelityFX Super Resolution 1.0.
+    /// </summary>
+    Fsr,
+
+    /// <summary>
+    /// AMD FidelityFX Super Resolution 2.2 (temporal; at render scale 1 an anti-aliasing of its own).
+    /// </summary>
+    Fsr2,
+}
+
+/// <summary>
+/// The world renderers' switches and their defaults (renderer.md §19): the choices are the faithful look's where the
+/// original has one; the numbers (reflection size, range and rate, shadow map, range and filter, region size, anisotropy,
+/// ambient occlusion, depth of field) are the remake's own settings, not values of the original. The run has one object,
+/// <see cref="Current"/>, kept in the game folder's <c>settings.xml</c> as <c>&lt;Graphics&gt;</c> (the game binds it at the
+/// start); every world renderer reads it and every control that changes it writes into it. Changing a value and calling
+/// <see cref="SettingsSection.NotifyChanged"/> applies it at once: globals and node properties directly, what shapes
+/// meshes or batches (<see cref="RegionBlocks"/>, <see cref="BlendedFoliage"/>) by building the shown world's layers again.
+/// <para>
+/// Several of the quality settings exist only on the Forward+ renderer (screen-space reflections are the remake's own
+/// shader and run everywhere; SSAO, depth of field, TAA, SMAA, FSR, shadow softness are Godot's and do nothing on the
+/// Compatibility renderer).
+/// </para>
+/// </summary>
+[SettingsSection("Graphics", "!engine.graphics")]
+public sealed class RenderSettings : SettingsSection
+{
+    /// <summary>
+    /// The run's settings: the one object the game keeps in <c>settings.xml</c> and every view that draws a world uses
+    /// (<see cref="RenderContext.Settings"/>). A renderer may be given another object (a preview with settings of its own).
+    /// </summary>
+    public static RenderSettings Current { get; } = new();
+
+    // ── reflections ──
+
     /// <summary>
     /// How every reflective material reflects; planar by default.
     /// </summary>
+    [Setting("Reflections", "mode")]
     public ReflectionMode Reflections { get; set; } = ReflectionMode.Planar;
 
     /// <summary>
     /// Scales the water's <c>reflectionFactor</c> (1 = the original's).
     /// </summary>
+    [Setting("Reflections", "strength", Min = 0, Max = 2, Step = 0.05)]
     public float ReflectionStrength { get; set; } = 1;
 
     /// <summary>
     /// The mirror picture's size relative to the screen.
     /// </summary>
+    [Setting("Reflections", "resolution", Min = 0.25, Max = 1, Step = 0.05)]
     public float ReflectionScale { get; set; } = 0.5f;
 
     /// <summary>
     /// The mirror camera's far plane, in world units; it never reaches beyond the fog.
     /// </summary>
+    [Setting("Reflections", "range", Min = 100, Max = 3000, Step = 50)]
     public float ReflectionRange { get; set; } = 1000;
 
     /// <summary>
     /// The mirror picture is drawn every n-th frame.
     /// </summary>
+    [Setting("Reflections", "rate", Min = 1, Max = 4, Choices = new[] { 1, 2, 3, 4 })]
     public int ReflectionRate { get; set; } = 1;
 
     /// <summary>
     /// Whether map objects appear in the mirror.
     /// </summary>
+    [Setting("Reflections", "objects")]
     public bool ReflectObjects { get; set; } = true;
 
     /// <summary>
     /// Whether the mirror view draws shadows (a second shadow map).
     /// </summary>
+    [Setting("Reflections", "shadows")]
     public bool ReflectionShadows { get; set; }
 
     /// <summary>
@@ -113,60 +215,180 @@ public sealed class RenderSettings
     /// stop growing, in world units (global <c>sadk_mirror_min_depth</c>). The remake's own setting: 0 is the original,
     /// which adds the offsets before the projective divide and so smears the picture's edge right in front of the camera.
     /// </summary>
+    [Setting("Reflections", "minDepth", Min = 0, Max = 100, Step = 1)]
     public float MirrorMinDepth { get; set; } = 20;
+
+    // ── world ──
 
     /// <summary>
     /// The fog's relation to the zoom.
     /// </summary>
+    [Setting("Fog", "mode")]
     public FogMode Fog { get; set; } = FogMode.Dynamic;
 
     /// <summary>
     /// The sky.
     /// </summary>
+    [Setting("Sky", "style")]
     public SkyStyle Sky { get; set; } = SkyStyle.Clouds;
-
-    /// <summary>
-    /// The sun's shadow map.
-    /// </summary>
-    public bool Shadows { get; set; } = true;
-
-    /// <summary>
-    /// How far the shadow map reaches, relative to the camera's eye distance.
-    /// </summary>
-    public float ShadowRange { get; set; } = 2.5f;
-
-    /// <summary>
-    /// How much of the direct light a shadow takes away, relative to the world's own strength (1).
-    /// </summary>
-    public float ShadowDarkness { get; set; } = 1;
 
     /// <summary>
     /// The object light's N · L per pixel instead of per vertex (the remake's option; global <c>sadk_pixel_light</c>).
     /// </summary>
+    [Setting("Light", "perPixel")]
     public bool PixelLight { get; set; } = true;
 
     /// <summary>
     /// The foliage the original blends, drawn blended and sorted instead of as opaque cutouts (renderer.md §12).
     /// </summary>
+    [Setting("Foliage", "blended")]
     public bool BlendedFoliage { get; set; }
 
     /// <summary>
     /// The side of a batching region in the world's blocks (a map's terrain blocks of 4 × 4 cells; renderer.md §4.3).
     /// </summary>
+    [Setting("Batching", "regionBlocks", Min = 1, Max = 16, Step = 1)]
     public int RegionBlocks { get; set; } = 4;
 
+    // ── shadows ──
+
     /// <summary>
-    /// Anisotropic filtering of the views (2, 4, 8 or 16 samples; 0 off).
+    /// The sun's shadow map.
     /// </summary>
+    [Setting("Shadows", "enabled", Tab = "shadows")]
+    public bool Shadows { get; set; } = true;
+
+    /// <summary>
+    /// The side of the directional shadow atlas in pixels, shared by the cascades (a light preset close to the
+    /// original's single map of at most 2048 × 2048, renderer.md §8.4).
+    /// </summary>
+    [Setting("Shadows", "mapSize", Choices = new[] { 2048, 4096, 8192, 16384 }, Tab = "shadows")]
+    public int ShadowMapSize { get; set; } = 4096;
+
+    /// <summary>
+    /// The cascades of the shadow map over the view's range.
+    /// </summary>
+    [Setting("Shadows", "splits", Tab = "shadows")]
+    public ShadowSplits ShadowSplits { get; set; } = ShadowSplits.Two;
+
+    /// <summary>
+    /// The filtering of the shadows' edges.
+    /// </summary>
+    [Setting("Shadows", "filter", Tab = "shadows")]
+    public ShadowFilter ShadowFilter { get; set; } = ShadowFilter.Hard;
+
+    /// <summary>
+    /// How far the shadow map reaches, relative to the camera's eye distance.
+    /// </summary>
+    [Setting("Shadows", "range", Min = 1, Max = 10, Step = 0.5, Tab = "shadows")]
+    public float ShadowRange { get; set; } = 2.5f;
+
+    /// <summary>
+    /// How much of the direct light a shadow takes away, relative to the world's own strength (1).
+    /// </summary>
+    [Setting("Shadows", "darkness", Min = 0, Max = 2, Step = 0.05, Tab = "shadows")]
+    public float ShadowDarkness { get; set; } = 1;
+
+    /// <summary>
+    /// The sun's angular size in degrees: shadow edges widen with the distance from their caster (0 = sharp; Forward+).
+    /// </summary>
+    [Setting("Shadows", "softness", Min = 0, Max = 3, Step = 0.05, Tab = "shadows")]
+    public float ShadowSoftness { get; set; }
+
+    /// <summary>
+    /// Scales the blur of the shadows' edges (Godot's shadow blur; 1 = its own).
+    /// </summary>
+    [Setting("Shadows", "blur", Min = 0, Max = 4, Step = 0.1, Tab = "shadows")]
+    public float ShadowBlur { get; set; } = 1;
+
+    // ── quality ──
+
+    /// <summary>
+    /// Multisample anti-aliasing of the 3D view; it also smooths the edges of cutout foliage (alpha to coverage).
+    /// </summary>
+    [Setting("AntiAliasing", "msaa", Tab = "quality")]
+    public MsaaLevel Msaa { get; set; } = MsaaLevel.Off;
+
+    /// <summary>
+    /// Screen-space anti-aliasing.
+    /// </summary>
+    [Setting("AntiAliasing", "screenSpace", Tab = "quality")]
+    public ScreenSpaceAA ScreenSpaceAA { get; set; } = ScreenSpaceAA.Off;
+
+    /// <summary>
+    /// Temporal anti-aliasing (Forward+).
+    /// </summary>
+    [Setting("AntiAliasing", "temporal", Tab = "quality")]
+    public bool Taa { get; set; }
+
+    /// <summary>
+    /// How the 3D view is scaled to the window when <see cref="RenderScale"/> is not 1.
+    /// </summary>
+    [Setting("Scaling", "upscaler", Tab = "quality")]
+    public Upscaler Upscaler { get; set; } = Upscaler.Bilinear;
+
+    /// <summary>
+    /// The 3D view's resolution relative to the window's: below 1 cheaper, above 1 supersampled (downsampled bilinearly
+    /// whatever the upscaler, which only scales up).
+    /// </summary>
+    [Setting("Scaling", "scale", Min = 0.5, Max = 2, Step = 0.05, Tab = "quality")]
+    public float RenderScale { get; set; } = 1;
+
+    /// <summary>
+    /// The sharpening of the FSR upscalers (0 sharpest, 2 none; Godot's default 0.2).
+    /// </summary>
+    [Setting("Scaling", "sharpness", Min = 0, Max = 2, Step = 0.05, Tab = "quality")]
+    public float FsrSharpness { get; set; } = 0.2f;
+
+    /// <summary>
+    /// Anisotropic filtering of the views (2, 4, 8 or 16 samples; 0 off, the original's trilinear filtering); keeps ground
+    /// and water sharp at the map camera's flat angles.
+    /// </summary>
+    [Setting("Textures", "anisotropy", Choices = new[] { 0, 2, 4, 8, 16 }, Tab = "quality")]
     public int Anisotropy { get; set; } = 16;
 
     /// <summary>
-    /// Raised by <see cref="NotifyChanged"/>.
+    /// Shifts the mipmap level the textures are read at: below 0 sharper (and more shimmer), above 0 softer.
     /// </summary>
-    public event Action? Changed;
+    [Setting("Textures", "mipmapBias", Min = -2, Max = 1, Step = 0.1, Tab = "quality")]
+    public float MipmapBias { get; set; }
 
     /// <summary>
-    /// Applies changed values to the renderers that use these settings.
+    /// Godot's screen-space ambient occlusion in the main view (Forward+). The original's ambient light is part of the
+    /// light functions, which Godot's ambient occlusion does not reach; <see cref="SsaoLightAffect"/> applies it to that
+    /// light as well.
     /// </summary>
-    public void NotifyChanged() => Changed?.Invoke();
+    [Setting("AmbientOcclusion", "enabled", Tab = "quality")]
+    public bool Ssao { get; set; }
+
+    /// <summary>
+    /// The occlusion's strength (the viewer's tuned value 4; the remake's own).
+    /// </summary>
+    [Setting("AmbientOcclusion", "intensity", Min = 0, Max = 8, Step = 0.1, Tab = "quality")]
+    public float SsaoIntensity { get; set; } = 4;
+
+    /// <summary>
+    /// The occlusion's reach in world units (the viewer's 4).
+    /// </summary>
+    [Setting("AmbientOcclusion", "radius", Min = 0.5, Max = 16, Step = 0.5, Tab = "quality")]
+    public float SsaoRadius { get; set; } = 4;
+
+    /// <summary>
+    /// How much the occlusion darkens lit surfaces, not only ambient light (the viewer's 0.6).
+    /// </summary>
+    [Setting("AmbientOcclusion", "lightAffect", Min = 0, Max = 1, Step = 0.05, Tab = "quality")]
+    public float SsaoLightAffect { get; set; } = 0.6f;
+
+    /// <summary>
+    /// Depth of field around the camera's focus, after the original's post processor (rendering.md §3.13), much gentler
+    /// (the maintainer found the original's too strong); Godot's blur, Forward+ only.
+    /// </summary>
+    [Setting("DepthOfField", "enabled", Tab = "quality")]
+    public bool DepthOfField { get; set; }
+
+    /// <summary>
+    /// The depth of field's blur (Godot's blur amount; the viewer's 0.015).
+    /// </summary>
+    [Setting("DepthOfField", "strength", Min = 0, Max = 0.1, Step = 0.005, Tab = "quality")]
+    public float DepthOfFieldStrength { get; set; } = 0.015f;
 }
