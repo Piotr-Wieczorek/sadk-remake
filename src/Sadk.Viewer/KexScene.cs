@@ -277,7 +277,7 @@ public static class KexScene
     public static Animation BuildAnimation(KexAnimation a, KexSkeleton skeleton, string skeletonPath)
     {
         var anim = new Animation { Length = a.Length > 0 ? a.Length : 1f, LoopMode = Animation.LoopModeEnum.Linear };
-        float step = a.KeyCount > 0 ? anim.Length / a.KeyCount : 0;
+        float step = a.KeyCount > 0 ? (float)anim.Length / a.KeyCount : 0;     // Animation.Length is a double in Godot 4.7
         foreach (var t in a.Tracks)
         {
             if (skeleton.FindBone(t.Bone) < 0) continue;     // KAnimationControl ignores tracks without a bone

@@ -5,19 +5,19 @@
 #
 # Into <output folder>/windows/ or /linux/: the executable, its .pck, the data_ folder with the game's assemblies,
 # engine/ (the engine's own assets: shared shaders, skies, texts; the bottom layer of the file system),
-# mods/ (core.game, core.mainmenu, tools.assetbrowser, built with the export) and sdk/ (README.md, Mod.props, Redot's source
+# mods/ (core.game, core.mainmenu, tools.assetbrowser, built with the export) and sdk/ (README.md, Mod.props, Godot's source
 # generator, the example mod; docs/remake/mods.md §7.1), then checks the SDK as an editor sees it (tools/check-sdk.sh).
 # Nothing else in the output folder is touched, so a game folder's settings.xml and profiles/ stay.
 #
 # The export runs from a scratch copy of the sources (no .godot, obj, bin, release folders; in ~/.cache, or $SCRATCH):
-# the working tree is shared with Windows, which keeps its own build folders there. Needs the Redot 26.2 .NET editor ($REDOT) and its
+# the working tree is shared with Windows, which keeps its own build folders there. Needs the Godot 4.7.2 .NET editor ($GODOT) and its
 # export templates.
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
-redot=${REDOT:-$HOME/tools/redot-26.2/redot.linuxbsd.editor.x86_64.mono}
+godot=${GODOT:-$HOME/tools/godot-4.7.2/godot}
 packages=${NUGET_PACKAGES:-$HOME/.nuget/packages}
-generators=${GENERATORS:-$packages/redot.sourcegenerators/26.2.0/analyzers/dotnet/cs/Redot.SourceGenerators.dll}
+generators=${GENERATORS:-$packages/godot.sourcegenerators/4.7.2/analyzers/dotnet/cs/Godot.SourceGenerators.dll}
 out=${1:?usage: export-game.sh <output folder> windows|linux [windows|linux]}
 shift
 [ $# -gt 0 ] || { echo "name windows and/or linux" >&2; exit 2; }
@@ -36,7 +36,7 @@ cp "$repo/Directory.Build.props" "$scratch/"
   | tar -x -C "$scratch"
 game="$scratch/src/Sadk.Game"
 # the first editor run imports the project and builds the C# solution (the mods come with it)
-"$redot" --headless --editor --path "$game" --quit > "$scratch/editor.log" 2>&1
+"$godot" --headless --editor --path "$game" --quit > "$scratch/editor.log" 2>&1
 
 for platform in "$@"; do
   case "$platform" in
@@ -48,7 +48,7 @@ for platform in "$@"; do
   mkdir -p "$target"
   stage="$scratch/stage-$platform"
   mkdir -p "$stage"
-  "$redot" --headless --path "$game" --export-release "$preset" "$stage/$exe" > "$scratch/export-$platform.log" 2>&1 \
+  "$godot" --headless --path "$game" --export-release "$preset" "$stage/$exe" > "$scratch/export-$platform.log" 2>&1 \
     || { cat "$scratch/export-$platform.log" >&2; exit 1; }
   # the game's files and mods are replaced; settings.xml, profiles/ and mods the player added stay
   rm -rf "$target/$exe" "$target/${exe%.*}.pck" "$target"/data_Sadk.Game_* "$target/sdk" "$target/engine"
@@ -65,7 +65,7 @@ for platform in "$@"; do
   # the documentation of the packages the SDK references from data_ (Godot, Harmony), next to their dlls, so a mod
   # author's editor describes their API too; our own assemblies' files come with the export
   data=$(ls -d "$target"/data_Sadk.Game_*)
-  cp "$packages/redotsharp/26.2.0/lib/net8.0/RedotSharp.xml" "$data/"
+  cp "$packages/godotsharp/4.7.2/lib/net8.0/GodotSharp.xml" "$data/"
   for lib in "$packages"/harmonyx/2.16.1/lib/*/; do
     if cmp -s "$lib/0Harmony.dll" "$data/0Harmony.dll" && [ -f "$lib/0Harmony.xml" ]; then cp "$lib/0Harmony.xml" "$data/"; fi
   done

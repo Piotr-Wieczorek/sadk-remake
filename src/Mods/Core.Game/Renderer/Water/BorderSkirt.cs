@@ -14,7 +14,7 @@ namespace Core.Game.Rendering;
 public sealed partial class BorderSkirt : MeshInstance3D
 {
     /// <summary>
-    /// For Redot, which makes a node type's objects itself in some cases; the skirt is always built from a map.
+    /// For Godot, which makes a node type's objects itself in some cases; the skirt is always built from a map.
     /// </summary>
     public BorderSkirt() { }
 

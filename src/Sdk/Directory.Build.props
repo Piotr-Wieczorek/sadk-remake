@@ -5,9 +5,9 @@
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
   <PropertyGroup>
     <SadkSourceRepository>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</SadkSourceRepository>
-    <!-- the Redot .NET editor that runs the development game for `dotnet run`: RedotExecutable, else $REDOT, else the
+    <!-- the Godot .NET editor that runs the development game for `dotnet run`: GodotExecutable, else $GODOT, else the
          usual place on the Linux build machine -->
-    <RedotExecutable Condition="'$(RedotExecutable)' == ''">$(REDOT)</RedotExecutable>
-    <RedotExecutable Condition="'$(RedotExecutable)' == '' and Exists('$(HOME)/tools/redot-26.2/redot.linuxbsd.editor.x86_64.mono')">$(HOME)/tools/redot-26.2/redot.linuxbsd.editor.x86_64.mono</RedotExecutable>
+    <GodotExecutable Condition="'$(GodotExecutable)' == ''">$(GODOT)</GodotExecutable>
+    <GodotExecutable Condition="'$(GodotExecutable)' == '' and Exists('$(HOME)/tools/godot-4.7.2/godot')">$(HOME)/tools/godot-4.7.2/godot</GodotExecutable>
   </PropertyGroup>
 </Project>

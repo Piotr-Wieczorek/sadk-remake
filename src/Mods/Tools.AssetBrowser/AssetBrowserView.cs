@@ -38,7 +38,7 @@ public partial class AssetBrowserView : HSplitContainer
     List<VfsEntry> entries = new();
 
     /// <summary>
-    /// For Redot, which makes a node type's objects itself in some cases; the browser is always made with its cache.
+    /// For Godot, which makes a node type's objects itself in some cases; the browser is always made with its cache.
     /// </summary>
     public AssetBrowserView() => cache = null!;
 

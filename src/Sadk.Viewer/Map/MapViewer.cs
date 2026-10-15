@@ -363,7 +363,7 @@ public partial class MapViewer : Node3D
         q.AddChild(new Label
         {
             Text = "FSR 2.2 at render scale 1 works as anti-aliasing on its own. Render scale above 1 supersamples (bilinear "
-                 + "downsampling; 2 = four times the pixels). DLSS is not part of Redot.",
+                 + "downsampling; 2 = four times the pixels). DLSS is not part of Godot.",
             AutowrapMode = TextServer.AutowrapMode.WordSmart, Modulate = new Color(1, 1, 1, 0.6f),
         });
 

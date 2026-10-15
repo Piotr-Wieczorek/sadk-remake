@@ -97,7 +97,7 @@ public sealed partial class EnvironmentRig : Node3D
     float mirrorPlaneY;
 
     /// <summary>
-    /// For Redot, which makes a node type's objects itself in some cases.
+    /// For Godot, which makes a node type's objects itself in some cases.
     /// </summary>
     public EnvironmentRig() { }
 

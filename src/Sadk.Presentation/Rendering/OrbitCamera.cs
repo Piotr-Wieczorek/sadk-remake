@@ -43,7 +43,7 @@ public sealed partial class OrbitCamera : Node
     public float Clearance { get; set; } = 1.5f;
 
     /// <summary>
-    /// For Redot, which makes a node type's objects itself in some cases.
+    /// For Godot, which makes a node type's objects itself in some cases.
     /// </summary>
     public OrbitCamera() { }
 

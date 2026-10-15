@@ -10,7 +10,7 @@ namespace Sadk.Convert.Jobs;
 /// <c>game/gfx/</c> except the decals <c>decals.dds</c>, <c>buildingselect.dds</c> and <c>catapultTarget.dds</c>, plus
 /// <c>lobby/gfx/Village_Minimap.dds</c>, <c>lobby/objects/minigame/PokerCards.dds</c> and <c>game/language/*/ui_s2logo*.dds</c>.
 /// Every other texture is a 3D texture and gets its chain completed. Godot's DDS loader takes a single level or a
-/// full chain only (Redot 26.2: a partial chain fails its size check); every UI texture of the installation has
+/// full chain only (a partial chain fails its size check; seen with Redot 26.2, a Godot 4.5 build); every UI texture of the installation has
 /// one of the two.</description></item>
 /// <item><description><b>Colour-index maps</b> (<c>*_colorindices_*</c>, animation-models.md §3.15) are kept exact.</description></item>
 /// <item><description><c>game/animals/pig.dds</c> holds a BMP (formats-inventory.md §3.13): written as <c>game/animals/pig.png</c>.</description></item>

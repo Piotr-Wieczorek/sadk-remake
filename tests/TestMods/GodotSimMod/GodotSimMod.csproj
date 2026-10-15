@@ -5,6 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
-    <PackageReference Include="RedotSharp" Version="26.2.0" ExcludeAssets="runtime" />
+    <PackageReference Include="GodotSharp" Version="4.7.2" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>

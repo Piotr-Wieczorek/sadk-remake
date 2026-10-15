@@ -298,7 +298,7 @@ public sealed class ModSet : IModObjects
             foreach (var simPath in manifest.SimulationAssemblies)
             {
                 var asm = m.Assemblies.LoadFromMod(simPath) ?? throw new FileNotFoundException($"{simPath} not found in the mod");
-                var godot = asm.GetReferencedAssemblies().FirstOrDefault(r => r.Name is "GodotSharp" or "RedotSharp");
+                var godot = asm.GetReferencedAssemblies().FirstOrDefault(r => r.Name is "GodotSharp");
                 if (godot is not null)
                 {
                     errors.Add($"[{m.Id}] {simPath} references {godot.Name}: simulation assemblies must not reference Godot (mods.md §7.1)");

@@ -49,7 +49,7 @@ public sealed partial class MirrorView : SubViewport
     public int Frames { get; private set; }
 
     /// <summary>
-    /// For Redot, which makes a node type's objects itself in some cases.
+    /// For Godot, which makes a node type's objects itself in some cases.
     /// </summary>
     public MirrorView() { }
 

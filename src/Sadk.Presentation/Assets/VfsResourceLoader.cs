@@ -35,7 +35,7 @@ public partial class VfsResourceLoader : ResourceFormatLoader
     readonly AssetCache cache = null!;
 
     /// <summary>
-    /// For Redot, which makes a script type's objects itself in some cases; a loader is always made with its cache.
+    /// For Godot, which makes a script type's objects itself in some cases; a loader is always made with its cache.
     /// </summary>
     public VfsResourceLoader() { }
 

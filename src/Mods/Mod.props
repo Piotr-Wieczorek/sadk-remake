@@ -1,6 +1,6 @@
 <Project>
   <!-- A mod of the game (docs/remake/mods.md), imported by each mod's project after it sets ModId: built against the
-       game's assemblies, which it never ships (the game hands them to the mod, ModAssemblyContext), and with Redot's
+       game's assemblies, which it never ships (the game hands them to the mod, ModAssemblyContext), and with Godot's
        source generators, so the mod may define its own node types (decision 2026-10-15). As a "tools project" two of
        them stay off and the rest run: res:// script paths (a mod's files are not in the game's project, and the paths
        of two mods would collide; the mod's node types become scripts without a path when first made) and the game's
@@ -24,8 +24,8 @@
   <!-- client code: Godot, the presentation and the generators; a simulation-only mod sets ModUsesGodot to false -->
   <ItemGroup Condition="'$(ModUsesGodot)' != 'false'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)../Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
-    <PackageReference Include="RedotSharp" Version="26.2.0" ExcludeAssets="runtime" />
-    <PackageReference Include="Redot.SourceGenerators" Version="26.2.0" PrivateAssets="all" />
+    <PackageReference Include="GodotSharp" Version="4.7.2" ExcludeAssets="runtime" />
+    <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
   </ItemGroup>
 
   <!-- after the build: mod.xml, intents.xml, assets/ and patches/ and the mod's own assembly into mods/<id>/ -->
@@ -55,7 +55,7 @@
     <Copy SourceFiles="@(_ModAssets)" DestinationFiles="@(_ModAssets->'$(GameModsFolder)$(ModId)/assets/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModPatches)" DestinationFiles="@(_ModPatches->'$(GameModsFolder)$(ModId)/patches/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModCode)" DestinationFolder="$(GameModsFolder)$(ModId)/bin" SkipUnchangedFiles="true" />
-    <!-- Redot must not import the mods folder as part of the game's project -->
+    <!-- Godot must not import the mods folder as part of the game's project -->
     <WriteLinesToFile File="$(GameModsFolder).gdignore" Lines="" Overwrite="true" Condition="!Exists('$(GameModsFolder).gdignore')" />
   </Target>
 </Project>

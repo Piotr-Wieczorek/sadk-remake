@@ -8,8 +8,8 @@
   </PropertyGroup>
   <!-- The working tree is shared between Linux and Windows (Samba): each system builds the plain .NET projects into
        its own folders (obj/Unix, obj/Windows_NT, bin/...), so neither touches the other's restore and build files.
-       The Redot project gets the same split for its intermediate folder; its output stays in .godot/mono/temp/bin,
-       where Redot loads the assembly from (the same DLLs on both systems, each build overwrites them). -->
+       The Godot project gets the same split for its intermediate folder; its output stays in .godot/mono/temp/bin,
+       where Godot loads the assembly from (the same DLLs on both systems, each build overwrites them). -->
   <PropertyGroup Condition="'$(UsingGodotNETSdk)' != 'true'">
     <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)/obj/$(OS)/</BaseIntermediateOutputPath>
     <BaseOutputPath>$(MSBuildProjectDirectory)/bin/$(OS)/</BaseOutputPath>

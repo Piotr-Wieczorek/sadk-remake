@@ -74,7 +74,7 @@ public sealed partial class MapRenderer : WorldRenderer
     public event Action<MapData>? MapShown;
 
     /// <summary>
-    /// For Redot, which makes a node type's objects itself in some cases; a renderer is always made with its context.
+    /// For Godot, which makes a node type's objects itself in some cases; a renderer is always made with its context.
     /// </summary>
     public MapRenderer() { }
 

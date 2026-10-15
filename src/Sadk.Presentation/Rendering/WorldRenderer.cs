@@ -183,7 +183,7 @@ public partial class WorldRenderer : Node3D
     public event Action? Shown;
 
     /// <summary>
-    /// For Redot, which makes a node type's objects itself in some cases; a renderer is always made with its context.
+    /// For Godot, which makes a node type's objects itself in some cases; a renderer is always made with its context.
     /// </summary>
     public WorldRenderer() { }
 

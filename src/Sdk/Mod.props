@@ -14,7 +14,7 @@
        - the assemblies of every mod that mod.xml names under <Dependencies> as <Requires> or <Optional>, from the
          game's mods folder: the editor completes their types and the build checks them; in the game the references
          resolve to the copies those mods loaded (mods.md §7.1);
-       - Redot's source generators, so the mod may define its own node types;
+       - Godot's source generators, so the mod may define its own node types;
        - after a build, the mod copied into the game's mods/<id>/ folder (CopyModToGame=false switches that off);
        - `dotnet run`: the game started with the mod switched on (GameArguments: the game's own options).
        A mod whose code must run headless (simulation code, mods.md §7.1) sets ModUsesGodot to false. -->
@@ -24,7 +24,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- in the source repository (src/Sdk/Directory.Build.props sets SadkSourceRepository; it is not shipped) the SDK
          builds against the repository's projects, and the game folder is the development game (src/Sadk.Game, its
-         mods/ folder is build output), which `dotnet run` starts through the Redot editor -->
+         mods/ folder is build output), which `dotnet run` starts through the Godot editor -->
     <GameFolder Condition="'$(GameFolder)' == '' and '$(SadkSourceRepository)' != ''">$(SadkSourceRepository)/Sadk.Game</GameFolder>
     <GameFolder Condition="'$(GameFolder)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</GameFolder>
     <CopyModToGame Condition="'$(CopyModToGame)' == ''">true</CopyModToGame>
@@ -32,16 +32,16 @@
          projects under one mod.xml (a simulation and a client assembly, as core.game) -->
     <ModRoot Condition="'$(ModRoot)' == ''">$(MSBuildProjectDirectory)</ModRoot>
     <ModRoot>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(ModRoot)'))))</ModRoot>
-    <!-- a "tools project" for Redot's generators: no res:// script paths, no game entry point (mods.md §7.1) -->
+    <!-- a "tools project" for Godot's generators: no res:// script paths, no game entry point (mods.md §7.1) -->
     <IsGodotToolsProject Condition="'$(ModUsesGodot)' != 'false'">true</IsGodotToolsProject>
   </PropertyGroup>
 
   <!-- `dotnet run` (and an editor's Run) builds the mod and starts the game in GameFolder with the mod switched on for
        that run. GameArguments adds the game's own options (install and conversion when the game folder has no
-       settings.xml yet, trace-intents, ...; see sdk/README.md), GameEngineArguments Redot's (the renderer, ...). Set
+       settings.xml yet, trace-intents, ...; see sdk/README.md), GameEngineArguments Godot's (the renderer, ...). Set
        them before the import, or in <project>.csproj.user when the paths are your machine's only. -->
   <PropertyGroup Condition="'$(SadkSourceRepository)' != ''">
-    <GameExecutable Condition="'$(GameExecutable)' == ''">$(RedotExecutable)</GameExecutable>
+    <GameExecutable Condition="'$(GameExecutable)' == ''">$(GodotExecutable)</GameExecutable>
     <_SadkRunPrefix>--path "$(GameFolder)" </_SadkRunPrefix>
   </PropertyGroup>
   <PropertyGroup>
@@ -58,7 +58,7 @@
       <RunArguments>$(_SadkRunPrefix)$(GameEngineArguments) -- --enable=$(ModId) $(GameArguments)</RunArguments>
       <RunWorkingDirectory>$(GameFolder)</RunWorkingDirectory>
     </PropertyGroup>
-    <Error Condition="'$(GameExecutable)' == '' or !Exists('$(GameExecutable)')" Text="no game executable at &quot;$(GameExecutable)&quot;: set GameFolder or GameExecutable (in the source repository: RedotExecutable or the REDOT environment variable, the Redot .NET editor)" />
+    <Error Condition="'$(GameExecutable)' == '' or !Exists('$(GameExecutable)')" Text="no game executable at &quot;$(GameExecutable)&quot;: set GameFolder or GameExecutable (in the source repository: GodotExecutable or the GODOT environment variable, the Godot .NET editor)" />
   </Target>
 
   <!-- the game's own assemblies, from the exported game's data folder -->
@@ -70,8 +70,8 @@
   </ItemGroup>
   <ItemGroup Condition="'$(ModUsesGodot)' != 'false' and '$(SadkSourceRepository)' == ''">
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Presentation.dll" Private="false" />
-    <Reference Include="$(GameFolder)/data_Sadk.Game_*/RedotSharp.dll" Private="false" />
-    <Analyzer Include="$(MSBuildThisFileDirectory)analyzers/Redot.SourceGenerators.dll" />
+    <Reference Include="$(GameFolder)/data_Sadk.Game_*/GodotSharp.dll" Private="false" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)analyzers/Godot.SourceGenerators.dll" />
     <CompilerVisibleProperty Include="GodotDisabledSourceGenerators;GodotProjectDir;GodotProjectDirBase64;GodotSourceGenerators;IsGodotToolsProject" />
   </ItemGroup>
 
@@ -83,7 +83,7 @@
   </ItemGroup>
   <ItemGroup Condition="'$(ModUsesGodot)' != 'false' and '$(SadkSourceRepository)' != ''">
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
-    <PackageReference Include="Redot.SourceGenerators" Version="26.2.0" PrivateAssets="all" />
+    <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
   </ItemGroup>
 
   <!-- the mods mod.xml depends on: their assemblies as references (also in the editor's design-time builds, which run
