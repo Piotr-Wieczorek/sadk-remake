@@ -1,0 +1,35 @@
+// stone_shader.fx (sadk-resurrected docs/sim/rendering.md §3.11): no alpha test; the texture's alpha masks a
+// specular highlight. Per pixel:
+//     D = lightColor * saturate(N.L) * shadow + ambient; refl = normalize(2 D N + mainLight);
+//     colour = tex * D + pow(saturate(dot(refl, V)), 16) * tex.a * tex
+// (D is a colour used as a vector, as written). The kind has its own light() and fragment(); its wrapper includes no
+// pass.
+#include "shaders/objects/common.gdshaderinc"
+#include "shaders/sadk/shadow.gdshaderinc"
+uniform bool receive_shadow = true;
+varying float spec_mask;
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void light() {
+	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	float sh = receive_shadow ? sadk_shadow_factor(ATTENUATION) : sadk_no_shadow();
+	vec3 D = sadk_light_color * ndl * sh + sadk_ambient;
+	vec3 refl = normalize(2.0 * D * NORMAL - LIGHT);
+	float S = pow(clamp(dot(refl, VIEW), 0.0, 1.0), 16.0);
+	DIFFUSE_LIGHT = sadk_lin(D + S * spec_mask);
+}
+
+void fragment() {
+	if (object_clipped(CAMERA_VISIBLE_LAYERS)) discard;
+	vec4 t = object_texel(UV);
+	ALBEDO = sadk_lin(t.rgb);
+	spec_mask = t.a;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+	// Godot turns the normal of a back face toward the viewer; the original lights the back of a double-sided mesh
+	// with the mesh's own normal.
+	if (!FRONT_FACING) NORMAL = -NORMAL;
+}

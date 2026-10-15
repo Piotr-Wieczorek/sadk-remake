@@ -1,0 +1,17 @@
+// The cutout render state of a map object (docs/remake/renderer.md §7.1, §12): the original's alpha test in the
+// opaque pass through Godot's alpha scissor (depth, shadows, no sorting), with alpha to coverage, which smooths the
+// cut edge when MSAA is on. The original's blended foliage is drawn this way unless "Blended foliage" is on: its
+// blending only softens the filtered edge pixels of textures with one-bit alpha.
+void fragment() {
+	if (object_clipped(CAMERA_VISIBLE_LAYERS)) discard;
+	vec4 t = object_texel(UV);
+	vec4 haze = object_haze();
+	ALBEDO = sadk_lin(object_colour(t, COLOR)) * haze.a;
+	EMISSION = sadk_lin(haze.rgb) * (1.0 - haze.a);
+	ALPHA = t.a;
+	ALPHA_SCISSOR_THRESHOLD = SADK_ALPHA_REF;
+	ALPHA_ANTIALIASING_EDGE = 0.3;                 // the remake's own: the coverage ramp's width
+	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+}

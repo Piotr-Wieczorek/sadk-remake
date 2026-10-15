@@ -1,0 +1,34 @@
+// What every map object shader shares (docs/remake/renderer.md §7.1, §12): the diffuse texture, the world position,
+// and the cut at the water. A kind's include (objects/<kind>.gdshaderinc) includes this file and defines
+//     void vertex()                                        writes world_pos and the light varyings
+//     vec3 object_colour(vec4 texel, vec4 vertex_colour)   the colour before the light, in gamma space
+//     vec4 object_haze()                                   rgb the haze colour (gamma), a how much of the lit colour stays
+// and a thin wrapper per render state includes the kind and one pass (objects/pass_<state>.gdshaderinc), which
+// defines fragment().
+#include "shaders/sadk/globals.gdshaderinc"
+#include "shaders/sadk/gamma.gdshaderinc"
+#include "shaders/sadk/axes.gdshaderinc"
+#include "shaders/sadk/mirror.gdshaderinc"
+uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+// transparent="true" in map_objects.xml: only the part above the water is drawn (MapObjLayer::RenderClippedEntries
+// S 0068d610 with a clip plane at the water height)
+uniform bool clip_water = false;
+varying vec3 world_pos;
+
+// The alpha reference of the original's alpha test: 127 (the .fx pass states STATES_..._ATEST127 of tree_shader2.fx,
+// tree_shader_winter.fx, tree_shader_willow.fx, weed_shader.fx); the element blend modes' alpha test
+// (MapObjLayer::RenderEntries S 0068d360) is taken to use the same reference [inferred].
+const float SADK_ALPHA_REF = 127.0 / 255.0;
+
+vec4 object_texel(vec2 uv) { return texture(albedo_tex, uv); }
+
+// Whether this pixel is cut at the water: in the mirror pass everything below the water (the original's user clip
+// plane 0 of the mirrored view), and always for clip_water elements.
+bool object_clipped(uint camera_layers) {
+	return world_pos.y < sadk_water_level && (clip_water || sadk_is_mirror_pass(camera_layers));
+}
+
+// The instance's translation in the original's axes (mat._41, _42, _43) and its y scale (mat._22), which the
+// original's vertex animations read.
+vec3 object_origin_d3d(mat4 model) { return sadk_to_d3d(model[3].xyz); }
+float object_scale_y(mat4 model) { return model[1].y; }

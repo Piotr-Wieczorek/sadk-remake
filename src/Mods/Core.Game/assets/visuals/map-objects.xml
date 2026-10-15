@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Landscape elements the original's code names itself instead of taking them from a gfx name of the property
+     scripts (docs/remake/renderer.md §5.1, §22): the element (map_objects.xml) drawn for map objects that have no gfx
+     name. A presentation document: a mod replaces an entry by its id or patches it. -->
+<MapObjectVisuals>
+  <!-- every end of a sea route that gets a buoy (S 00683040) -->
+  <Fixed id="seaRouteEnd" element="RouteBuoy"/>
+  <!-- every harbour place -->
+  <Fixed id="harbor" element="z_harbor_00"/>
+</MapObjectVisuals>
