@@ -62,7 +62,8 @@ public sealed partial class MapView : Node3D
         AddChild(renderer);
         camera = new OrbitCamera(renderer);
         AddChild(camera);
-        var hud = new CanvasLayer { Name = "Hud" };
+        // interface: it answers while the game is paused (the world it sits in pauses)
+        var hud = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always };
         AddChild(hud);
         // a layer of its own: the UI theme reaches it through a root of its own (UiTheme.Root)
         var ui = UiTheme.Root("Ui");

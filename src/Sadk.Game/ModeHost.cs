@@ -7,8 +7,9 @@ namespace Sadk.Game;
 /// <summary>
 /// Shows the views of modes and overlays (docs/remake/mods.md §11a): a mode's <c>Control</c> fills the screen layer (any
 /// other node, such as a match's 3D world, goes under the world root); overlays stack on a layer above in the order
-/// they were opened, a modal one behind a shade that takes the input. Both layers start with a root that carries the UI
-/// theme (<see cref="UiTheme"/>), so modes and overlays are styled alike. Views are freed at once when their mode or
+/// they were opened, a modal one behind a shade that takes the input (<see cref="ModalShade"/>). Both layers start with a
+/// root that carries the UI theme (<see cref="UiTheme"/>), so modes and overlays are styled alike. Views are freed at once
+/// when their mode or
 /// overlay goes, so nothing of a mod is left when its code is unloaded.
 /// </summary>
 public sealed class ModeHost : IIntentHost
@@ -46,7 +47,7 @@ public sealed class ModeHost : IIntentHost
         if (overlay.View is not Node node) return;
         if (modal)
         {
-            var shade = new Panel { ThemeTypeVariation = ThemeVariations.ModalShade, MouseFilter = Control.MouseFilterEnum.Stop };
+            var shade = new ModalShade();
             shade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
             overlays.AddChild(shade);
             shades[overlay] = shade;
@@ -79,4 +80,22 @@ public sealed class ModeHost : IIntentHost
 
     public void Log(string line) => GD.Print(line);
     public void LogError(string line) => GD.PrintErr(line);
+}
+
+/// <summary>
+/// The shade behind a modal overlay: it dims what is below and takes every input the overlay leaves, keys as well as the
+/// mouse, so nothing below (a free camera, a mode's shortcuts) reacts while the overlay is open. Godot hands unhandled
+/// input to the nodes in reverse tree order, so the overlay above the shade sees it first (its Esc, its keys).
+/// </summary>
+public sealed partial class ModalShade : Panel
+{
+    public ModalShade()
+    {
+        Name = "Shade";
+        // its colour is the theme's (variation ModalShade)
+        ThemeTypeVariation = ThemeVariations.ModalShade;
+        MouseFilter = MouseFilterEnum.Stop;
+    }
+
+    public override void _UnhandledInput(InputEvent e) => GetViewport().SetInputAsHandled();
 }

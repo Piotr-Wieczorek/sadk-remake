@@ -9,10 +9,25 @@ namespace Sadk.Presentation.Rendering;
 /// input actions of <see cref="CameraActions"/> (by default: right mouse button turns and tilts, left button or W A S D
 /// pan, Q and E turn, the wheel zooms). Its speeds, limits and start pose are the remake's own. The match's camera with
 /// the original's zoom steps, tilt and border clamp is separate presentation code (renderer.md §8.1).
+/// <para>
+/// It only reacts to input nothing else took: a key or button counts as held once its press has reached
+/// <c>_UnhandledInput</c>, so typing into a field, a key a focused control uses, a click on the interface or anything
+/// under a modal overlay never moves it. It moves in real time (<see cref="PresentationClock.RealDelta"/>) and keeps
+/// working while the game is paused or sped up.
+/// </para>
 /// </summary>
 public sealed partial class OrbitCamera : Node
 {
     readonly WorldRenderer renderer = null!;
+
+    // the actions whose press reached the camera and that are still down
+    readonly HashSet<string> held = new();
+
+    static readonly string[] HoldActions =
+    {
+        CameraActions.Forward, CameraActions.Back, CameraActions.Left, CameraActions.Right,
+        CameraActions.TurnLeft, CameraActions.TurnRight, CameraActions.Drag, CameraActions.Orbit,
+    };
 
     /// <summary>
     /// The ground point the camera orbits.
@@ -51,6 +66,7 @@ public sealed partial class OrbitCamera : Node
     {
         this.renderer = renderer;
         Name = "OrbitCamera";
+        ProcessMode = ProcessModeEnum.Always;
         Distance = renderer.ReferenceEyeDistance;
         renderer.Shown += WorldShown;
     }
@@ -97,20 +113,31 @@ public sealed partial class OrbitCamera : Node
 
     public override void _Process(double delta)
     {
-        if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
-        var move = new Vector3(Input.GetAxis(CameraActions.Left, CameraActions.Right), 0, Input.GetAxis(CameraActions.Forward, CameraActions.Back));
-        float turn = Input.GetAxis(CameraActions.TurnRight, CameraActions.TurnLeft);
+        // a release the interface took (the focus moved on meanwhile) ends the hold as well
+        held.RemoveWhere(a => !Input.IsActionPressed(a));
+        var move = new Vector3(Axis(CameraActions.Left, CameraActions.Right), 0, Axis(CameraActions.Forward, CameraActions.Back));
+        float turn = Axis(CameraActions.TurnRight, CameraActions.TurnLeft);
         if (move == Vector3.Zero && turn == 0) return;
-        Yaw += turn * (float)delta * 1.5f;
-        Pan(move * (float)delta * Distance * 0.8f);
+        float dt = (float)PresentationClock.Current.RealDelta;
+        Yaw += turn * dt * 1.5f;
+        Pan(move * dt * Distance * 0.8f);
     }
+
+    float Strength(string action) => held.Contains(action) ? Input.GetActionStrength(action) : 0;
+
+    float Axis(string negative, string positive) => Strength(positive) - Strength(negative);
 
     public override void _UnhandledInput(InputEvent e)
     {
+        foreach (var a in HoldActions)
+        {
+            if (e.IsActionPressed(a)) held.Add(a);
+            else if (e.IsActionReleased(a)) held.Remove(a);
+        }
         if (e is InputEventMouseMotion mm)
         {
-            if (Input.IsActionPressed(CameraActions.Drag)) Pan(new Vector3(-mm.Relative.X, 0, -mm.Relative.Y) * Distance * 0.0015f);
-            else if (Input.IsActionPressed(CameraActions.Orbit))
+            if (held.Contains(CameraActions.Drag)) Pan(new Vector3(-mm.Relative.X, 0, -mm.Relative.Y) * Distance * 0.0015f);
+            else if (held.Contains(CameraActions.Orbit))
             {
                 Yaw -= mm.Relative.X * 0.006f;
                 Pitch = Math.Clamp(Pitch + mm.Relative.Y * 0.006f, Mathf.DegToRad(2), Mathf.DegToRad(89));

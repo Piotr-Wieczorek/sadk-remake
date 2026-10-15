@@ -115,11 +115,20 @@ public sealed class WindowSettings : SettingsSection
             if (DisplayServer.WindowGetMode() != mode) DisplayServer.WindowSetMode(mode);
             return;
         }
-        if (DisplayServer.WindowGetMode() is not (DisplayServer.WindowMode.Windowed or DisplayServer.WindowMode.Maximized))
-            DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
         var area = DisplayServer.ScreenGetUsableRect(screen);
         var size = new Vector2I(Width, Height);
-        if (area.Size.X > 0 && area.Size.Y > 0) size = size.Min(area.Size);
+        // a window that does not fit between the taskbar and the screen's edges (the screen's own size, say) is shown
+        // maximized: as large as the screen allows, with its title bar
+        bool fits = area.Size.X <= 0 || area.Size.Y <= 0 || (size.X <= area.Size.X && size.Y <= area.Size.Y);
+        if (!fits)
+        {
+            if (DisplayServer.WindowGetCurrentScreen() != screen) DisplayServer.WindowSetCurrentScreen(screen);
+            if (DisplayServer.WindowGetMode() != DisplayServer.WindowMode.Maximized)
+                DisplayServer.WindowSetMode(DisplayServer.WindowMode.Maximized);
+            return;
+        }
+        if (DisplayServer.WindowGetMode() != DisplayServer.WindowMode.Windowed)
+            DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
         bool moved = DisplayServer.WindowGetCurrentScreen() != screen;
         if (DisplayServer.WindowGetSize() == size && !moved) return;
         DisplayServer.WindowSetSize(size);
@@ -127,19 +136,27 @@ public sealed class WindowSettings : SettingsSection
     }
 
     /// <summary>
-    /// The window sizes the options screen offers on a screen: common sizes that fit its usable area, the size set
-    /// included, largest first.
+    /// The screen's own resolution (the size a full screen always has: Godot does not change the screen's mode).
+    /// </summary>
+    public static Vector2I ScreenSize(int screen = -1) =>
+        DisplayServer.GetName() == "headless" ? new Vector2I(3840, 2160)
+            : DisplayServer.ScreenGetSize(screen < 0 ? DisplayServer.WindowGetCurrentScreen() : screen);
+
+    /// <summary>
+    /// The window sizes the options screen offers on a screen, largest first: the screen's own resolution, the common
+    /// sizes below it, and the size set. Godot cannot list a screen's display modes, and a window may have any size,
+    /// so these are suggestions; one that does not fit beside the taskbar opens maximized (<see cref="Apply"/>).
     /// </summary>
     public IReadOnlyList<Vector2I> Sizes(int screen = -1)
     {
-        var area = DisplayServer.GetName() == "headless" ? new Vector2I(3840, 2160)
-            : DisplayServer.ScreenGetUsableRect(screen < 0 ? DisplayServer.WindowGetCurrentScreen() : screen).Size;
+        var native = ScreenSize(screen);
         var common = new Vector2I[]
         {
-            new(3840, 2160), new(2560, 1440), new(1920, 1200), new(1920, 1080), new(1680, 1050), new(1600, 900),
-            new(1440, 900), new(1366, 768), new(1280, 1024), new(1280, 800), new(1280, 720), new(1024, 768), new(800, 600),
+            new(3840, 2160), new(3440, 1440), new(2560, 1600), new(2560, 1440), new(2560, 1080), new(1920, 1200),
+            new(1920, 1080), new(1680, 1050), new(1600, 900), new(1440, 900), new(1366, 768), new(1280, 1024),
+            new(1280, 800), new(1280, 720), new(1024, 768), new(800, 600),
         };
-        return common.Where(s => s.X <= area.X && s.Y <= area.Y).Append(new Vector2I(Width, Height))
+        return common.Where(s => s.X <= native.X && s.Y <= native.Y).Prepend(native).Append(new Vector2I(Width, Height))
                      .Distinct().OrderByDescending(s => s.X).ThenByDescending(s => s.Y).ToList();
     }
 }

@@ -177,8 +177,18 @@ public sealed partial class OptionsScreen : Control
         void ShowSizes()
         {
             listed.Clear();
-            listed.AddRange(s.Sizes(s.Screen));
             sizes.Clear();
+            // a full screen always has the screen's resolution: shown, not chosen
+            bool windowed = s.Mode == WindowMode.Windowed;
+            sizes.Disabled = !windowed;
+            if (!windowed)
+            {
+                var native = WindowSettings.ScreenSize(s.Screen);
+                sizes.AddItem($"{native.X} × {native.Y}");
+                sizes.Select(0);
+                return;
+            }
+            listed.AddRange(s.Sizes(s.Screen));
             foreach (var v in listed) sizes.AddItem($"{v.X} × {v.Y}");
             sizes.Select(listed.IndexOf(new Vector2I(s.Width, s.Height)));
         }

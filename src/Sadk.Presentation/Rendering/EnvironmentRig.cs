@@ -40,7 +40,6 @@ public sealed partial class EnvironmentRig : Node3D
     // warns about a blur it cannot draw)
     CameraAttributesPractical? depthOfField;
     float focal = -1;
-    double lastTime;
 
     /// <summary>
     /// The main view's environment.
@@ -296,12 +295,12 @@ public sealed partial class EnvironmentRig : Node3D
         if (s.DepthOfField && depthOfField is not null)
         {
             // the focal distance eases toward the eye distance at focusSpeed 3 (PostProcessor::BeginScene S 00696d20)
-            float dt = (float)Math.Max(0, renderer.RealTime - lastTime);
+            // real time: the focus follows the camera, which the player moves also while the game is paused
+            float dt = (float)PresentationClock.Current.RealDelta;
             focal = focal < 0 ? renderer.EyeDistance : focal + (renderer.EyeDistance - focal) * MathF.Min(1, 3f * dt);
             depthOfField.DofBlurFarDistance = focal;
             depthOfField.DofBlurNearDistance = MathF.Max(focal, 0.1f);
         }
-        lastTime = renderer.RealTime;
         if (!renderer.IsInsideTree() || !renderer.IsShowing) return;
         if (!mirrorTextureSet && Mirror.IsInsideTree())
         {
