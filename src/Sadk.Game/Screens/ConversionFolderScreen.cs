@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Presentation.Ui;
 
 namespace Sadk.Game.Screens;
 
@@ -14,8 +15,7 @@ public partial class ConversionFolderScreen : PanelContainer
 
     public ConversionFolderScreen(string suggested)
     {
-        var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        box.AddThemeConstantOverride("separation", 14);
+        var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, ThemeTypeVariation = ThemeVariations.ScreenColumn };
         box.AddChild(new Label
         {
             Text = "The remake converts the original game's files once into open formats (about 1.3 GB).\nWhere should they be kept?",
@@ -29,8 +29,7 @@ public partial class ConversionFolderScreen : PanelContainer
         row.AddChild(browse);
         box.AddChild(row);
         box.AddChild(info);
-        var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        buttons.AddThemeConstantOverride("separation", 16);
+        var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, ThemeTypeVariation = ThemeVariations.ButtonRow };
         var ok = new Button { Text = "Continue" };
         var quit = new Button { Text = "Quit" };
         buttons.AddChild(ok);

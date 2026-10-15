@@ -2,6 +2,7 @@ using System.Globalization;
 using Godot;
 using Sadk.Engine.Settings;
 using Sadk.Engine.Text;
+using Sadk.Presentation.Ui;
 
 namespace Sadk.Presentation.Settings;
 
@@ -41,7 +42,7 @@ public partial class SettingsForm : VBoxContainer
         this.section = section;
         var schema = SettingsSchema.Of(section.GetType());
         Name = schema.Element;
-        AddThemeConstantOverride("separation", 6);
+        ThemeTypeVariation = ThemeVariations.FormColumn;
         IEnumerable<SettingInfo> shown = only is null
             ? schema.Settings.Where(s => tab is null || s.Tab == tab)
             : only.Select(n => schema.Find(n) ?? throw new ArgumentException($"{schema.Type.Name} has no setting {n}"));
@@ -65,8 +66,7 @@ public partial class SettingsForm : VBoxContainer
     /// </summary>
     public static Label Heading(string key)
     {
-        var l = new Label { Text = key, Modulate = new Color(1, 0.85f, 0.5f) };
-        return l;
+        return new Label { Text = key, ThemeTypeVariation = ThemeVariations.Heading };
     }
 
     /// <summary>

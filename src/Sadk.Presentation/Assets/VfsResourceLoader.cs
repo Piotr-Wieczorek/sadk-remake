@@ -142,6 +142,20 @@ public partial class VfsResourceLoader : ResourceFormatLoader
         ResourceLoader.RemoveResourceFormatLoader(this);
     }
 
+    /// <summary>
+    /// One layer's <c>.tres</c>, <c>.res</c>, <c>.tscn</c> or <c>.scn</c>, whatever the layers above it hold: for a resource
+    /// made from every layer's file of one path (<c>VirtualFileSystem.FindAll</c>; the UI theme). It is read as a
+    /// <c>vfs://</c> load reads it, but not cached under a path; the files it names load and cache as usual. Null when Godot
+    /// cannot read it (Godot reports why).
+    /// </summary>
+    public Resource? LoadLayerFile(VfsEntry entry)
+    {
+        var ext = LogicalPath.Extension(entry.Path);
+        if (!GodotResourceExtensions.Contains(ext)) throw new ArgumentException($"{entry}: not a Godot resource file", nameof(entry));
+        var loaded = LoadGodotResource(entry, ext, ResourceLoader.CacheMode.Ignore);
+        return loaded.VariantType == Variant.Type.Object ? loaded.AsGodotObject() as Resource : null;
+    }
+
     public override string[] _GetRecognizedExtensions() =>
         AssetKinds.All.SelectMany(k => k.Extensions).Concat(GodotResourceExtensions)
             .Select(e => e.TrimStart('.')).Distinct().ToArray();

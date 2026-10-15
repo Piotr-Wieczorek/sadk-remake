@@ -1,0 +1,68 @@
+namespace Sadk.Presentation.Ui;
+
+/// <summary>
+/// The engine theme's type variations (<c>ui/theme.tres</c> in the engine's assets, <see cref="UiTheme"/>): names for
+/// the styles that recur on the game's screens. A control takes one through <c>ThemeTypeVariation</c>:
+/// <code><![CDATA[
+/// var note = new Label { Text = "!mymod.hint", ThemeTypeVariation = ThemeVariations.Note };
+/// ]]></code>
+/// A mod restyles them for every screen with its own <c>assets/ui/theme.tres</c>, which needs to hold only what it
+/// changes, and may declare variations of its own there.
+/// </summary>
+public static class ThemeVariations
+{
+    /// <summary>
+    /// <c>Label</c>: a section heading (the settings' groups), gold.
+    /// </summary>
+    public const string Heading = "Heading";
+
+    /// <summary>
+    /// <c>Label</c>: a hint below or beside the controls, dimmed.
+    /// </summary>
+    public const string Note = "Note";
+
+    /// <summary>
+    /// <c>Label</c>: an error message.
+    /// </summary>
+    public const string ErrorText = "ErrorText";
+
+    /// <summary>
+    /// <c>PanelContainer</c>: a dialog over the screen (the options), opaque, with its margins.
+    /// </summary>
+    public const string Dialog = "Dialog";
+
+    /// <summary>
+    /// <c>PanelContainer</c>: the controls drawn over a world (the map view's switches), translucent.
+    /// </summary>
+    public const string Hud = "Hud";
+
+    /// <summary>
+    /// <c>Panel</c>: the shade behind a modal overlay.
+    /// </summary>
+    public const string ModalShade = "ModalShade";
+
+    /// <summary>
+    /// <c>VBoxContainer</c>: the column of a full screen (the start screens, the shell).
+    /// </summary>
+    public const string ScreenColumn = "ScreenColumn";
+
+    /// <summary>
+    /// <c>VBoxContainer</c>: a list of rows (the mods screen, a dialog's parts).
+    /// </summary>
+    public const string ListColumn = "ListColumn";
+
+    /// <summary>
+    /// <c>VBoxContainer</c>: the rows of a settings form.
+    /// </summary>
+    public const string FormColumn = "FormColumn";
+
+    /// <summary>
+    /// <c>HBoxContainer</c>: a row of buttons.
+    /// </summary>
+    public const string ButtonRow = "ButtonRow";
+
+    /// <summary>
+    /// <c>MarginContainer</c>: the margin around a full screen's content.
+    /// </summary>
+    public const string ScreenMargin = "ScreenMargin";
+}

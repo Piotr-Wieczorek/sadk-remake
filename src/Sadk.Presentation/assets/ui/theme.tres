@@ -1,0 +1,70 @@
+[gd_resource type="Theme" format=3]
+
+[ext_resource type="Texture2D" path="icons/checkbox_checked.png" id="1_checked"]
+[ext_resource type="Texture2D" path="icons/checkbox_checked_disabled.png" id="2_checked_disabled"]
+[ext_resource type="Texture2D" path="icons/checkbox_unchecked.png" id="3_unchecked"]
+[ext_resource type="Texture2D" path="icons/checkbox_unchecked_disabled.png" id="4_unchecked_disabled"]
+[ext_resource type="Texture2D" path="icons/radio_checked.png" id="5_radio_checked"]
+[ext_resource type="Texture2D" path="icons/radio_checked_disabled.png" id="6_radio_checked_disabled"]
+[ext_resource type="Texture2D" path="icons/radio_unchecked.png" id="7_radio_unchecked"]
+[ext_resource type="Texture2D" path="icons/radio_unchecked_disabled.png" id="8_radio_unchecked_disabled"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialog"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(0.13, 0.12, 0.11, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
+content_margin_left = 6.0
+content_margin_top = 6.0
+content_margin_right = 6.0
+content_margin_bottom = 6.0
+bg_color = Color(0.1, 0.1, 0.1, 0.6)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_shade"]
+bg_color = Color(0, 0, 0, 0.45)
+
+[resource]
+CheckBox/icons/checked = ExtResource("1_checked")
+CheckBox/icons/checked_disabled = ExtResource("2_checked_disabled")
+CheckBox/icons/unchecked = ExtResource("3_unchecked")
+CheckBox/icons/unchecked_disabled = ExtResource("4_unchecked_disabled")
+CheckBox/icons/radio_checked = ExtResource("5_radio_checked")
+CheckBox/icons/radio_checked_disabled = ExtResource("6_radio_checked_disabled")
+CheckBox/icons/radio_unchecked = ExtResource("7_radio_unchecked")
+CheckBox/icons/radio_unchecked_disabled = ExtResource("8_radio_unchecked_disabled")
+ButtonRow/base_type = &"HBoxContainer"
+ButtonRow/constants/separation = 16
+Dialog/base_type = &"PanelContainer"
+Dialog/styles/panel = SubResource("StyleBoxFlat_dialog")
+ErrorText/base_type = &"Label"
+ErrorText/colors/font_color = Color(1, 0.5, 0.5, 1)
+FormColumn/base_type = &"VBoxContainer"
+FormColumn/constants/separation = 6
+Heading/base_type = &"Label"
+Heading/colors/font_color = Color(1, 0.85, 0.5, 1)
+Hud/base_type = &"PanelContainer"
+Hud/styles/panel = SubResource("StyleBoxFlat_hud")
+ListColumn/base_type = &"VBoxContainer"
+ListColumn/constants/separation = 8
+ModalShade/base_type = &"Panel"
+ModalShade/styles/panel = SubResource("StyleBoxFlat_shade")
+Note/base_type = &"Label"
+Note/colors/font_color = Color(1, 1, 1, 0.6)
+ScreenColumn/base_type = &"VBoxContainer"
+ScreenColumn/constants/separation = 14
+ScreenMargin/base_type = &"MarginContainer"
+ScreenMargin/constants/margin_bottom = 16
+ScreenMargin/constants/margin_left = 16
+ScreenMargin/constants/margin_right = 16
+ScreenMargin/constants/margin_top = 16

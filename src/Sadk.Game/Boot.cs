@@ -5,6 +5,7 @@ using Sadk.Engine.Intents;
 using Sadk.Game.Screens;
 using Sadk.Presentation.Rendering;
 using Sadk.Presentation.Settings;
+using Sadk.Presentation.Ui;
 
 namespace Sadk.Game;
 
@@ -49,7 +50,8 @@ public partial class Boot : Node
         : ProjectSettings.GlobalizePath("res://");
 
     Control? screen;
-    CanvasLayer layer = null!;
+    // the modes' layer's root, which carries the UI theme to the screens (Sadk.Presentation.Ui.UiTheme)
+    Control screens = null!;
     GameFolderSettings settings = null!;
     // seconds until the changed settings are written (negative: nothing to write)
     double saveIn = -1;
@@ -81,11 +83,17 @@ public partial class Boot : Node
         Sadk.Presentation.Rendering.CameraActions.Declare();
         var world = new Node { Name = "World" };
         AddChild(world);
-        layer = new CanvasLayer { Name = "Modes" };
+        var layer = new CanvasLayer { Name = "Modes" };
         AddChild(layer);
+        screens = UiTheme.Root("Screens");
+        layer.AddChild(screens);
         var overlays = new CanvasLayer { Name = "Overlays", Layer = 10 };
         AddChild(overlays);
-        var bus = new IntentBus(new ModeHost(this, overlays, world)) { Trace = Args.ContainsKey("trace-intents") };
+        var overlayRoot = UiTheme.Root("OverlayRoot");
+        overlays.AddChild(overlayRoot);
+        // the engine's own assets from the start: the UI theme for the screens before the conversion
+        GameAssets.MountEngine();
+        var bus = new IntentBus(new ModeHost(this, overlayRoot, world)) { Trace = Args.ContainsKey("trace-intents") };
         bus.HostMode("engine.shell", () => new ShellMode());
         bus.HostMode("engine.mods", () => new ModsMode());
         bus.HostOverlay("engine.options", () => new OptionsOverlay());
@@ -134,7 +142,7 @@ public partial class Boot : Node
         if (screen is not null && IsInstanceValid(screen)) screen.QueueFree();
         screen = next;
         screen.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        layer.AddChild(screen);
+        screens.AddChild(screen);
     }
 
     /// <summary>

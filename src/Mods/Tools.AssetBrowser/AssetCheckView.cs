@@ -4,6 +4,7 @@ using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
+using Sadk.Presentation.Ui;
 
 namespace Tools.AssetBrowser;
 
@@ -61,18 +62,14 @@ public partial class AssetCheckView : CenterContainer
         // offsets both: the view is already in the tree here, where changing the anchors alone keeps the old offsets
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 8);
+        var box = new VBoxContainer { ThemeTypeVariation = ThemeVariations.ListColumn };
         box.AddChild(title);
         box.AddChild(bar);
         box.AddChild(log);
         close.Pressed += () => CloseRequested?.Invoke();
         box.AddChild(close);
-        var margin = new MarginContainer();
-        foreach (var side in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride($"margin_{side}", 16);
-        margin.AddChild(box);
-        var panel = new PanelContainer();
-        panel.AddChild(margin);
+        var panel = new PanelContainer { ThemeTypeVariation = ThemeVariations.Dialog };
+        panel.AddChild(box);
         AddChild(panel);
         var ok = await Run();
         if (!stopped) Finished?.Invoke(ok);

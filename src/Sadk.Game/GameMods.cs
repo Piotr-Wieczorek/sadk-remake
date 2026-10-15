@@ -67,8 +67,9 @@ public static class GameMods
             GD.Print($"mods: {string.Join(", ", Current.Mods.Select(m => m.Source.Manifest.ToString()))}");
             // doc:// in Godot's ResourceLoader: the set's merged and patched documents
             GameAssets.ResourceLoader.Documents = Current.Documents;
-            // the mods' layers bring text tables of their own
+            // the mods' layers bring text tables and UI themes of their own
             GameText.Reload();
+            GameAssets.RebuildTheme();
             Intents.Use(Current.Intents!, Current);
             if (Intents.Trace) foreach (var line in Current.Intents!.Describe()) GD.Print("  " + line);
             return Array.Empty<string>();
@@ -76,6 +77,7 @@ public static class GameMods
         catch (ModLoadException e)
         {
             GameText.Reload();
+            GameAssets.RebuildTheme();
             return e.Errors;
         }
     }
@@ -90,8 +92,9 @@ public static class GameMods
         GameAssets.ResourceLoader.Documents = null;
         var result = Current.Unload();
         Current = null;
-        // the unloaded mods' tables go with their layers
+        // the unloaded mods' tables and themes go with their layers
         GameText.Reload();
+        GameAssets.RebuildTheme();
         foreach (var id in result.StillLoaded)
             if (!Lingering.Contains(id)) Lingering.Add(id);
         if (!result.Clean) GD.PrintErr($"mods still loaded after unloading (restart to remove them): {string.Join(", ", result.StillLoaded)}");

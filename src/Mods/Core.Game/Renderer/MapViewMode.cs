@@ -2,6 +2,7 @@ using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
+using Sadk.Presentation.Ui;
 
 namespace Core.Game.Rendering;
 
@@ -63,8 +64,11 @@ public sealed partial class MapView : Node3D
         AddChild(camera);
         var hud = new CanvasLayer { Name = "Hud" };
         AddChild(hud);
-        var panel = new PanelContainer { Position = new Vector2(8, 8) };
-        hud.AddChild(panel);
+        // a layer of its own: the UI theme reaches it through a root of its own (UiTheme.Root)
+        var ui = UiTheme.Root("Ui");
+        hud.AddChild(ui);
+        var panel = new PanelContainer { Position = new Vector2(8, 8), ThemeTypeVariation = ThemeVariations.Hud };
+        ui.AddChild(panel);
         var box = new VBoxContainer();
         panel.AddChild(box);
         // texts are keys of core.game's tables (assets/game/language/<lang>/core.game.txt); controls translate them

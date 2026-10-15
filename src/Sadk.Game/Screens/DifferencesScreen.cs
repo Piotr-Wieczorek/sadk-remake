@@ -1,5 +1,6 @@
 using Godot;
 using Sadk.Convert;
+using Sadk.Presentation.Ui;
 
 namespace Sadk.Game.Screens;
 
@@ -13,8 +14,7 @@ public partial class DifferencesScreen : PanelContainer
 
     public DifferencesScreen(VerificationResult v)
     {
-        var box = new VBoxContainer { CustomMinimumSize = new Vector2(1100, 0) };
-        box.AddThemeConstantOverride("separation", 12);
+        var box = new VBoxContainer { CustomMinimumSize = new Vector2(1100, 0), ThemeTypeVariation = ThemeVariations.ScreenColumn };
         box.AddChild(new Label
         {
             Text = v.Edition is null
@@ -33,8 +33,7 @@ public partial class DifferencesScreen : PanelContainer
         var list = new ItemList { CustomMinimumSize = new Vector2(1100, 420) };
         foreach (var d in v.Differences) list.AddItem(d.ToString());
         if (v.Differences.Count > 0) box.AddChild(list);
-        var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        buttons.AddThemeConstantOverride("separation", 16);
+        var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, ThemeTypeVariation = ThemeVariations.ButtonRow };
         var ignore = new Button { Text = "Ignore and continue" };
         var quit = new Button { Text = "Quit" };
         ignore.Pressed += () => choice.TrySetResult(true);

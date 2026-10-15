@@ -1,5 +1,6 @@
 using Sadk.Engine.Assets;
 using Sadk.Presentation.Assets;
+using Sadk.Presentation.Ui;
 
 namespace Sadk.Game;
 
@@ -29,6 +30,25 @@ public static class GameAssets
     }
 
     /// <summary>
+    /// Mounts the engine's assets alone, at the start: the screens before the conversion (finding the installation,
+    /// converting) have the UI theme too. <see cref="MountConversion"/> mounts them again under the installation.
+    /// </summary>
+    public static void MountEngine()
+    {
+        if (Vfs.Layers.Count == 0 && EngineAssets.Open(Boot.GameFolder) is { } engine) Vfs.Mount(engine);
+        RebuildTheme();
+    }
+
+    /// <summary>
+    /// The UI theme made again from the layers (<see cref="UiTheme"/>), after they changed; files left out are reported.
+    /// </summary>
+    public static void RebuildTheme()
+    {
+        UiTheme.Rebuild(Vfs, ResourceLoader);
+        foreach (var p in UiTheme.Problems) Godot.GD.PrintErr($"ui theme: {p}");
+    }
+
+    /// <summary>
     /// Mounts the engine's assets as the bottom layer and the converted installation above it; the mod set mounts its
     /// layers on top. A missing engine folder is reported.
     /// </summary>
@@ -39,5 +59,6 @@ public static class GameAssets
         if (EngineAssets.Open(Boot.GameFolder) is { } engine) Vfs.Mount(engine);
         else Godot.GD.PrintErr($"engine assets missing: {Path.Combine(Boot.GameFolder, EngineAssets.FolderName)} (the world renderers' shaders will not load)");
         Vfs.Mount(new DirectoryLayer("install", Path.Combine(conversionFolder, "data")));
+        RebuildTheme();
     }
 }

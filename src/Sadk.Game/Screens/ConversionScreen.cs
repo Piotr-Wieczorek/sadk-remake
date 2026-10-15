@@ -1,5 +1,6 @@
 using Godot;
 using Sadk.Convert;
+using Sadk.Presentation.Ui;
 
 namespace Sadk.Game.Screens;
 
@@ -12,11 +13,10 @@ public partial class ConversionScreen : PanelContainer
     readonly ProgressBar bar = new() { CustomMinimumSize = new Vector2(700, 28), ShowPercentage = true };
     readonly Label status = new() { HorizontalAlignment = HorizontalAlignment.Center };
     readonly Label current = new() { HorizontalAlignment = HorizontalAlignment.Center, ClipText = true, CustomMinimumSize = new Vector2(700, 0) };
-    readonly VBoxContainer box = new() { Alignment = BoxContainer.AlignmentMode.Center };
+    readonly VBoxContainer box = new() { Alignment = BoxContainer.AlignmentMode.Center, ThemeTypeVariation = ThemeVariations.ScreenColumn };
 
     public ConversionScreen()
     {
-        box.AddThemeConstantOverride("separation", 12);
         box.AddChild(new Label { Text = "Converting the original game's files (only at the first start and after changes) …", HorizontalAlignment = HorizontalAlignment.Center });
         box.AddChild(bar);
         box.AddChild(status);

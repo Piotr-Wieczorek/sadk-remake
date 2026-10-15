@@ -1,22 +1,27 @@
 using Godot;
 using Sadk.Engine.Intents;
+using Sadk.Presentation.Ui;
 
 namespace Sadk.Game;
 
 /// <summary>
 /// Shows the views of modes and overlays (docs/remake/mods.md §11a): a mode's <c>Control</c> fills the screen layer (any
 /// other node, such as a match's 3D world, goes under the world root); overlays stack on a layer above in the order
-/// they were opened, a modal one behind a shade that takes the input. Views are freed at once when their mode or
+/// they were opened, a modal one behind a shade that takes the input. Both layers start with a root that carries the UI
+/// theme (<see cref="UiTheme"/>), so modes and overlays are styled alike. Views are freed at once when their mode or
 /// overlay goes, so nothing of a mod is left when its code is unloaded.
 /// </summary>
 public sealed class ModeHost : IIntentHost
 {
     readonly Boot boot;
-    readonly CanvasLayer overlays;
+    readonly Control overlays;
     readonly Node world;
     readonly Dictionary<IntentView, Control> shades = new();
 
-    public ModeHost(Boot boot, CanvasLayer overlays, Node world)
+    /// <param name="boot">shows the modes' views</param>
+    /// <param name="overlays">the overlays' layer's theme root (<see cref="UiTheme.Root"/>)</param>
+    /// <param name="world">where a mode's other nodes go</param>
+    public ModeHost(Boot boot, Control overlays, Node world)
     {
         this.boot = boot;
         this.overlays = overlays;
@@ -41,7 +46,7 @@ public sealed class ModeHost : IIntentHost
         if (overlay.View is not Node node) return;
         if (modal)
         {
-            var shade = new ColorRect { Color = new Color(0, 0, 0, 0.45f), MouseFilter = Control.MouseFilterEnum.Stop };
+            var shade = new Panel { ThemeTypeVariation = ThemeVariations.ModalShade, MouseFilter = Control.MouseFilterEnum.Stop };
             shade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
             overlays.AddChild(shade);
             shades[overlay] = shade;
