@@ -86,9 +86,15 @@ public sealed class ZipLayer : VfsLayer
     readonly object gate = new();
 
     /// `prefix` limits the layer to one folder of the archive (a map package's `assets/`).
-    public ZipLayer(string name, string zipPath, string prefix = "") : base(name)
+    public ZipLayer(string name, string zipPath, string prefix = "") : this(name, ZipFile.OpenRead(zipPath), prefix) { }
+
+    /// A zip held in memory: a packed asset read through another layer (assets.md §5.6).
+    public ZipLayer(string name, byte[] zipBytes, string prefix = "")
+        : this(name, new ZipArchive(new MemoryStream(zipBytes, writable: false), ZipArchiveMode.Read), prefix) { }
+
+    ZipLayer(string name, ZipArchive archive, string prefix) : base(name)
     {
-        zip = ZipFile.OpenRead(zipPath);
+        zip = archive;
         this.prefix = prefix.Length == 0 || prefix.EndsWith('/') ? prefix : prefix + "/";
         foreach (var e in zip.Entries.OrderBy(e => e.FullName, StringComparer.Ordinal))
         {
@@ -114,3 +120,29 @@ public sealed class ZipLayer : VfsLayer
 
     public override void Dispose() => zip.Dispose();
 }
+
+/// A folder of other files seen as a layer of its own: the entries below `prefix`, with the prefix taken off. Reads go
+/// to the files' own layers. This is how a folder named like a packed asset is laid over that asset's contents
+/// (`maps/X.sadkmap/locale/en/map.txt` → `locale/en/map.txt` in the package, assets.md §5.6), and how a package's
+/// `assets/` folder becomes a layer of the game's file system.
+public sealed class FolderLayer : VfsLayer
+{
+    readonly Dictionary<string, VfsEntry> sources = new(StringComparer.Ordinal);
+
+    public FolderLayer(string name, IEnumerable<VfsEntry> files, string prefix) : base(name)
+    {
+        var p = LogicalPath.Key(prefix).TrimEnd('/') + "/";
+        foreach (var e in files.OrderBy(e => e.Path, StringComparer.Ordinal))
+        {
+            if (!e.Key.StartsWith(p, StringComparison.Ordinal)) continue;
+            var inner = e.Path[p.Length..];
+            Add(inner, e.Size, e.ModifiedUtc);
+            sources.TryAdd(LogicalPath.Key(inner), e);
+        }
+    }
+
+    public override Stream Open(VfsEntry entry) => sources[entry.Key].Layer.Open(sources[entry.Key]);
+
+    public override byte[] ReadAllBytes(VfsEntry entry) => sources[entry.Key].Layer.ReadAllBytes(sources[entry.Key]);
+}
+

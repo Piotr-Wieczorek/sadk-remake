@@ -198,12 +198,19 @@ public static class Converter
                    + (v.ContentIsOriginal ? " (original)" : "") + $", simulation hash {v.SimulationHash[..16]}" + (v.SimulationIsOriginal ? " (original)" : ""));
     }
 
+    /// Deletes a job's outputs and the folders that became empty, up to the conversion folder.
     static void DeleteOutputs(string outputRoot, JobRecord job)
     {
+        var root = Path.GetFullPath(outputRoot);
         foreach (var o in job.Outputs)
         {
-            var p = Path.Combine(outputRoot, o.Path);
+            var p = Path.Combine(root, o.Path);
             if (File.Exists(p)) File.Delete(p);
+            for (var dir = Path.GetDirectoryName(p); dir is not null && dir.Length > root.Length && dir.StartsWith(root, StringComparison.Ordinal); dir = Path.GetDirectoryName(dir))
+            {
+                if (!Directory.Exists(dir) || Directory.EnumerateFileSystemEntries(dir).Any()) break;
+                Directory.Delete(dir);
+            }
         }
     }
 

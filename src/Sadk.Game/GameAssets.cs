@@ -25,11 +25,4 @@ public static class GameAssets
         foreach (var old in Vfs.Layers.ToList()) Vfs.Unmount(old);
         Vfs.Mount(new DirectoryLayer("install", Path.Combine(conversionFolder, "data")));
     }
-
-    /// The map packages of the conversion (`maps/*.sadkmap`).
-    public static IReadOnlyList<string> MapPackages(string conversionFolder)
-    {
-        var dir = Path.Combine(conversionFolder, "maps");
-        return Directory.Exists(dir) ? Directory.GetFiles(dir, "*.sadkmap").Order(StringComparer.Ordinal).ToList() : Array.Empty<string>();
-    }
 }

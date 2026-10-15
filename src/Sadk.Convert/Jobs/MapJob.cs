@@ -8,7 +8,8 @@ using Sadk.Formats.Text;
 
 namespace Sadk.Convert.Jobs;
 
-/// A map package (`<name>.sadkmap`, docs/remake/assets.md §7) from an `.s2m` and its companions: the `.bin`
+/// A map package (`maps/<name>.sadkmap` in the converted tree, docs/remake/assets.md §7) from an `.s2m` and its
+/// companions: the `.bin`
 /// sidecar, the `.bmp` preview, the map script and its cutscene camera paths (campaign maps), and the map's own keys
 /// of the language tables. The package is a zip with fixed entry order and times, so the same sources give the same
 /// bytes.
@@ -102,7 +103,7 @@ sealed class MapJob : ConversionJob
         files["map.xml"] = Xml(manifest);
         if (!info.GuidValid) ctx.Report.Add("map: without a UUID", map);
 
-        ctx.WriteMap(this, name + ".sadkmap", Zip(files));
+        ctx.Write(this, $"maps/{name}.sadkmap", Zip(files));
     }
 
     void ConvertScript(ConversionContext ctx, SortedDictionary<string, byte[]> files, string source, string entry)

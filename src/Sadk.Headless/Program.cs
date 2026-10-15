@@ -132,7 +132,6 @@ static class Program
             failed += bad;
             Console.WriteLine($"{kind.Name,-14} {ok,5} loaded, {bad} failed{(unsupported > 0 ? $", {unsupported} without a headless loader" : "")} ({clock.ElapsedMilliseconds} ms)");
         }
-        failed += HeadlessProbes.VerifyMaps(Path.Combine(output, "maps"));
         return failed == 0 ? 0 : 1;
     }
 

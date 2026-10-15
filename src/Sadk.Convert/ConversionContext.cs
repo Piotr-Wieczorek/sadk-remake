@@ -9,11 +9,10 @@ public sealed class ConversionContext
 {
     public Installation Install { get; }
 
-    /// `<converted>/<install id>/`: holds `data/` (the virtual file system's bottom layer), `maps/` (map
-    /// packages), the record and the report.
+    /// `<conversion folder>/<install id>/`: holds `data/` (the virtual file system's bottom layer, map packages
+    /// included as `maps/<name>.sadkmap`), the record and the report.
     public string OutputRoot { get; }
     public string DataRoot => Path.Combine(OutputRoot, "data");
-    public string MapsRoot => Path.Combine(OutputRoot, "maps");
 
     public ConversionReport Report { get; }
 
@@ -52,10 +51,6 @@ public sealed class ConversionContext
     /// file and renamed, so an interrupted run never leaves a half file under the real name.
     public void Write(ConversionJob job, string logicalPath, ReadOnlySpan<byte> data) =>
         WriteFile(job, "data/" + logicalPath, Path.Combine(DataRoot, logicalPath), data);
-
-    /// Writes a map package into `maps/`.
-    public void WriteMap(ConversionJob job, string fileName, ReadOnlySpan<byte> data) =>
-        WriteFile(job, "maps/" + fileName, Path.Combine(MapsRoot, fileName), data);
 
     readonly ConcurrentDictionary<ConversionJob, List<OutputRecord>> outputs = new();
 

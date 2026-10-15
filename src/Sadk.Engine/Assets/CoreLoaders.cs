@@ -33,6 +33,14 @@ public static class CoreLoaders
         loaders.Register(new AssetLoader<PfxFile>(AssetKinds.Effect, ".pfx.json",
             s => PfxJson.Read(System.Text.Encoding.UTF8.GetString(s.ReadAllBytes()))));
         loaders.Register(new AssetLoader<PfxFile>(AssetKinds.Effect, ".pfx", s => PfxFile.Parse(s.ReadAllBytes())));
+        // a map package with its overlays; the whole map must read: the manifest and the world's MapInfo
+        loaders.Register(new AssetLoader<MapPackage>(AssetKinds.Map, ".sadkmap", s =>
+        {
+            var map = MapPackage.Open(s.Vfs, s.Entry);
+            var world = map.Files.Find($"world/{map.Name}.s2m") ?? throw new InvalidDataException($"{s.Path}: no world/{map.Name}.s2m");
+            Sadk.Formats.Map.S2mReader.ReadInfo(map.Files.ReadAllBytes(world));
+            return map;
+        }));
         foreach (var (kind, ext) in new[] { (AssetKinds.Shader, ".gdshader"), (AssetKinds.ShaderInclude, ".gdshaderinc"), (AssetKinds.Glsl, ".glsl") })
             loaders.Register(new AssetLoader<string>(kind, ext, s => System.Text.Encoding.UTF8.GetString(s.ReadAllBytes())));
     }

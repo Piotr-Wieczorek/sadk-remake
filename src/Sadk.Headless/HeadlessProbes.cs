@@ -2,7 +2,6 @@ using System.Buffers.Binary;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Audio;
 using Sadk.Formats.Fonts;
-using Sadk.Formats.Map;
 
 namespace Sadk.Headless;
 
@@ -53,32 +52,5 @@ static class HeadlessProbes
     {
         if (b.Length < 33 || !b.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })) throw new InvalidDataException("not a PNG file");
         return new Probe($"png {BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(16))}x{BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(20))}");
-    }
-
-    /// Every map package opens as a layer, has its manifest and a map whose MapInfo reads.
-    public static int VerifyMaps(string mapsFolder)
-    {
-        if (!Directory.Exists(mapsFolder)) return 0;
-        int ok = 0, bad = 0;
-        foreach (var path in Directory.EnumerateFiles(mapsFolder, "*.sadkmap").Order(StringComparer.Ordinal))
-        {
-            try
-            {
-                using var layer = new ZipLayer("map", path);
-                if (!layer.TryGet("map.xml", out var manifest)) throw new InvalidDataException("no map.xml");
-                var doc = System.Xml.Linq.XDocument.Parse(System.Text.Encoding.UTF8.GetString(layer.ReadAllBytes(manifest)));
-                var name = (string?)doc.Root?.Attribute("name") ?? throw new InvalidDataException("map.xml without a name");
-                if (!layer.TryGet($"world/{name}.s2m".ToLowerInvariant(), out var s2m)) throw new InvalidDataException($"no world/{name}.s2m");
-                S2mReader.ReadInfo(layer.ReadAllBytes(s2m));
-                ok++;
-            }
-            catch (Exception e) when (e is InvalidDataException or System.Xml.XmlException or IOException)
-            {
-                bad++;
-                Console.WriteLine($"  BAD {Path.GetFileName(path)}: {e.Message}");
-            }
-        }
-        Console.WriteLine($"{"map package",-14} {ok,5} loaded, {bad} failed");
-        return bad;
     }
 }

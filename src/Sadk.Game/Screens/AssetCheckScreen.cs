@@ -39,7 +39,8 @@ public partial class AssetCheckScreen : PanelContainer
         var report = new StringBuilder();
         int failedTotal = 0, loadedTotal = 0;
         var clockAll = Stopwatch.StartNew();
-        var kinds = AssetKinds.All.Select(k => (Kind: k, Entries: vfs.Enumerate(k).ToList())).Where(k => k.Entries.Count > 0).ToList();
+        var kinds = AssetKinds.All.Where(k => k != AssetKinds.Map)
+            .Select(k => (Kind: k, Entries: vfs.Enumerate(k).ToList())).Where(k => k.Entries.Count > 0).ToList();
         bar.MaxValue = kinds.Sum(k => k.Entries.Count);
         foreach (var (kind, entries) in kinds)
         {
@@ -90,32 +91,32 @@ public partial class AssetCheckScreen : PanelContainer
         return failedTotal == 0;
     }
 
-    /// Each map package mounted on top of the file system as a match would mount it (assets.md §5.1 layer 5): its
-    /// manifest, environment, script, texts and preview load through the lookup; then it is unmounted and its cache
-    /// entries released.
+    /// Every map package opened as a match opens it (assets.md §5.6, §7): its contents with the overlay folders of
+    /// all layers, its `assets/` folder mounted on top of the game's file system; the manifest, environment, script,
+    /// texts and preview load through the game's loaders; then the layer goes and its cache entries with it.
     async Task<(int ok, List<string> errors)> CheckMaps(Node owner)
     {
         int ok = 0;
         var errors = new List<string>();
-        foreach (var path in GameAssets.MapPackages(Boot.ConversionFolder))
+        foreach (var entry in GameAssets.Vfs.Enumerate(AssetKinds.Map).ToList())
         {
-            var layer = new ZipLayer("map:" + Path.GetFileNameWithoutExtension(path), path);
-            GameAssets.Vfs.Mount(layer);
+            VfsLayer? assets = null;
             try
             {
-                var cache = GameAssets.Cache;
-                var manifest = cache.Load<System.Xml.Linq.XDocument>("map.xml", AssetKinds.Xml);
-                var name = (string)manifest.Root!.Attribute("name")!;
-                if (GameAssets.Vfs.Find($"world/{name}.s2m") is null) throw new InvalidDataException("no world map");
-                if (GameAssets.Vfs.Find("world/environment.xml") is not null) cache.Load<System.Xml.Linq.XDocument>("world/environment.xml", AssetKinds.Xml);
-                if (GameAssets.Vfs.Find($"script/{name}.lua") is not null) cache.Load<LuaSource>($"script/{name}.lua", AssetKinds.Lua);
-                if (GameAssets.Vfs.Find("preview.png") is not null) cache.Load<Texture2D>("preview.png", AssetKinds.Texture);
-                foreach (var e in layer.Entries.Where(e => e.Path.StartsWith("locale/", StringComparison.OrdinalIgnoreCase)))
-                    cache.Load<TextTableAsset>(e.Path, AssetKinds.TextTable);
+                using var map = MapPackage.Open(GameAssets.Vfs, entry);
+                var files = new AssetCache(map.Files, GameAssets.Loaders);
+                if (map.Files.Find($"world/{map.Name}.s2m") is null) throw new InvalidDataException("no world map");
+                if (map.Files.Find("world/environment.xml") is not null) files.Load<System.Xml.Linq.XDocument>("world/environment.xml", AssetKinds.Xml);
+                if (map.Files.Find($"script/{map.Name}.lua") is not null) files.Load<LuaSource>($"script/{map.Name}.lua", AssetKinds.Lua);
+                if (map.Files.Find("preview.png") is not null) files.Load<Texture2D>("preview.png", AssetKinds.Texture);
+                foreach (var e in map.Files.EnumerateFiles().Where(e => e.Path.StartsWith("locale/", StringComparison.OrdinalIgnoreCase)))
+                    files.Load<TextTableAsset>(e.Path, AssetKinds.TextTable);
+                assets = map.AssetsLayer();
+                GameAssets.Vfs.Mount(assets);
                 ok++;
             }
-            catch (Exception x) { errors.Add($"{Path.GetFileName(path)}: {x.Message}"); }
-            finally { GameAssets.Vfs.Unmount(layer); }
+            catch (Exception x) { errors.Add($"{entry.Path}: {x.Message}"); }
+            finally { if (assets is not null) GameAssets.Vfs.Unmount(assets); }
             await ToSignal(owner.GetTree(), SceneTree.SignalName.ProcessFrame);
         }
         return (ok, errors);

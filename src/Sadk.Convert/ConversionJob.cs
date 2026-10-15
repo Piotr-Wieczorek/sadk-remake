@@ -54,7 +54,7 @@ public static class JobKinds
         ["effect"] = 1,
         ["xml"] = 1,
         ["lua"] = 1,
-        ["map"] = 1,
+        ["map"] = 2,   // 2: packages inside the converted tree (maps/<name>.sadkmap), not beside it
         ["copy"] = 1,
         ["selfcheck"] = 1,
     };

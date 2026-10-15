@@ -33,10 +33,11 @@ public static class AssetKinds
     public static readonly AssetKind TextTable = new("text", ".txt");
     public static readonly AssetKind Xml = new("xml", ".xml");
     public static readonly AssetKind Lua = new("lua", ".lua");
+    public static readonly AssetKind Map = new("map", ".sadkmap");
 
     static readonly List<AssetKind> all = new()
     {
-        Model, Texture, Sound, Shader, ShaderInclude, Glsl, Effect, Font, TextTable, Xml, Lua,
+        Model, Texture, Sound, Shader, ShaderInclude, Glsl, Effect, Font, TextTable, Xml, Lua, Map,
     };
 
     public static IReadOnlyList<AssetKind> All => all;
