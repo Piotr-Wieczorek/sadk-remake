@@ -79,12 +79,14 @@ public enum TerrainDetail
     Faithful,
 
     /// <summary>
-    /// The original's density (k = 1) on the smooth surface, the levels blended into each other instead of switched.
+    /// The original's density (k = 1) on the smooth surface, its light from the baked normals, the levels blended into
+    /// each other instead of switched (the default: the maintainer's choice of 2026-10-16, since the finer levels change
+    /// the picture little at the game's distances).
     /// </summary>
     Low,
 
     /// <summary>
-    /// Four times the original's triangles near the camera (k = 2), on the smooth surface (the default).
+    /// Four times the original's triangles near the camera (k = 2), on the smooth surface.
     /// </summary>
     Moderate,
 
@@ -293,7 +295,7 @@ public sealed class RenderSettings : SettingsSection
     /// The terrain's shape and density near the camera; changing it builds the terrain again in the background.
     /// </summary>
     [Setting("Terrain", "detail")]
-    public TerrainDetail TerrainDetail { get; set; } = TerrainDetail.Moderate;
+    public TerrainDetail TerrainDetail { get; set; } = TerrainDetail.Low;
 
     /// <summary>
     /// The sky.
