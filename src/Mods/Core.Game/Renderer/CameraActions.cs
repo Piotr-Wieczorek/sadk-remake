@@ -5,7 +5,8 @@ namespace Core.Game.Rendering;
 /// <summary>
 /// The map camera's input actions (Godot's <c>InputMap</c>), so the controls can be rebound like any other action:
 /// core.game declares them with their default keys and buttons when it loads, unless an action of that name already
-/// exists (a player's own binding wins), and takes the ones it declared away when it unloads.
+/// exists (a player's own binding wins), and takes the ones it declared away when it unloads. The default bindings are
+/// the remake's own for its free map camera; the match camera's controls follow the original's (camera-input-cutscenes.md).
 /// </summary>
 public static class CameraActions
 {

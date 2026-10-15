@@ -5,8 +5,9 @@ namespace Core.Game.Rendering;
 /// <summary>
 /// A free map camera for views outside a match (the map view, a map editor): it orbits a ground focus point and moves
 /// the renderer's <see cref="MapRenderer.Camera"/>. Its controls are the input actions of <see cref="CameraActions"/>
-/// (by default: right mouse button turns and tilts, left button or W A S D pan, Q and E turn, the wheel zooms). The match's camera with the original's zoom steps, tilt and border clamp is separate
-/// presentation code (renderer.md §8.1).
+/// (by default: right mouse button turns and tilts, left button or W A S D pan, Q and E turn, the wheel zooms). Its
+/// speeds, limits and start pose are the remake's own. The match's camera with the original's zoom steps, tilt and
+/// border clamp is separate presentation code (renderer.md §8.1).
 /// </summary>
 public sealed partial class MapCamera : Node
 {

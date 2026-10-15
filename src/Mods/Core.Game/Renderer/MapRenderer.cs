@@ -54,7 +54,8 @@ public static class RenderLayers
 public sealed partial class MapRenderer : Node3D
 {
     /// <summary>
-    /// The original's farthest eye distance: five zoom steps of 21 units (renderer.md §11.1).
+    /// The original's farthest eye distance: zoom step <c>zoomMax</c> 4.0 (constructor S 007876e0) at 21 world units per step,
+    /// measured live (camera-input-cutscenes.md §3.2; renderer.md §11.1).
     /// </summary>
     public const float OriginalEyeDistance = 84;
 
