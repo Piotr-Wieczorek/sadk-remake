@@ -3,9 +3,11 @@ using Sadk.Engine.Registry;
 
 namespace Core.Game;
 
-/// The registry kinds core.game registers (mods.md §6.4): one per table of the original's `PropertiesDb`
-/// (properties-data.md §2.1), plus `config` for its three singleton blocks and the sign table. Professions and soldier
-/// ranks are goods (type `Settler`) in the original's one goods table, so there is no separate `job` kind.
+/// <summary>
+/// The registry kinds core.game registers (mods.md §6.4): one per table of the original's <c>PropertiesDb</c>
+/// (properties-data.md §2.1), plus <c>config</c> for its three singleton blocks and the sign table. Professions and soldier
+/// ranks are goods (type <c>Settler</c>) in the original's one goods table, so there is no separate <c>job</c> kind.
+/// </summary>
 public static class BaseKinds
 {
     public static string Tribe => "tribe";
@@ -22,16 +24,20 @@ public static class BaseKinds
     public static string Harbour => "harbour";
     public static string Sound => "sound";
 
-    /// The singleton blocks, one entry each: `game` (`GameConfig`), `military` (`MilitaryConfig`), `ship`
-    /// (`ShipConfig`), `signs` (the sign table).
+    /// <summary>
+    /// The singleton blocks, one entry each: <c>game</c> (<c>GameConfig</c>), <c>military</c> (<c>MilitaryConfig</c>), <c>ship</c>
+    /// (<c>ShipConfig</c>), <c>signs</c> (the sign table).
+    /// </summary>
     public static string Config => "config";
     public static string GameConfigKey => "game";
     public static string MilitaryConfigKey => "military";
     public static string ShipConfigKey => "ship";
     public static string SignTableKey => "signs";
 
-    /// Registers the kinds. Every record table of the original is a `std::map<int, T>` ordered by signed id
+    /// <summary>
+    /// Registers the kinds. Every record table of the original is a <c>std::map&lt;int, T&gt;</c> ordered by signed id
     /// (properties-data.md §2.1), so each keeps the signed-id order at the freeze.
+    /// </summary>
     public static void Register(Registry registry, string owner)
     {
         registry.DefineKind<TribeDef>(Tribe, owner, orderedByOriginalId: true);
@@ -50,6 +56,8 @@ public static class BaseKinds
         registry.DefineKind<Def>(Config, owner);
     }
 
-    /// The key of an entry no global names: `<kind>_<hex id>` (lua.md §3.3).
+    /// <summary>
+    /// The key of an entry no global names: <c>&lt;kind&gt;_&lt;hex id&gt;</c> (lua.md §3.3).
+    /// </summary>
     public static string UnnamedKey(string kind, int id) => $"{kind}_{(uint)id:x8}";
 }

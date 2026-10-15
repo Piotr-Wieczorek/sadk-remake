@@ -1,7 +1,9 @@
 namespace Sadk.Convert.Jobs;
 
-/// Files the converted tree carries as they are: the original's ini files (`engine.ini`, `network.ini`,
-/// `LobbySettings.ini`) and the lobby's `;`-separated tables (`lobby/config/*.txt`, formats-inventory.md §3.10).
+/// <summary>
+/// Files the converted tree carries as they are: the original's ini files (<c>engine.ini</c>, <c>network.ini</c>,
+/// <c>LobbySettings.ini</c>) and the lobby's <c>;</c>-separated tables (<c>lobby/config/*.txt</c>, formats-inventory.md §3.10).
+/// </summary>
 sealed class CopyJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new PerFileFactory(

@@ -2,12 +2,16 @@ using Sadk.Engine.Registry;
 
 namespace Core.Game.Defs;
 
-/// A favourite sacrifice of an AI profile with its weight (`ai_addFavoritSacrifice`, parallel vectors in the
+/// <summary>
+/// A favourite sacrifice of an AI profile with its weight (<c>ai_addFavoritSacrifice</c>, parallel vectors in the
 /// original; properties-data.md §2.8).
+/// </summary>
 public sealed record FavoriteSacrifice(Ref<SacrificeDef> Sacrifice, int Weight);
 
-/// `AiProperty` (0xd0, ctor S 00555e80; properties-data.md §2.8), `ai_*`: one computer-player profile. The rules that
+/// <summary>
+/// <c>AiProperty</c> (0xd0, ctor S 00555e80; properties-data.md §2.8), <c>ai_*</c>: one computer-player profile. The rules that
 /// read the fields are in ai-player.md.
+/// </summary>
 public class AiProfileDef : Def
 {
     string name = "unknown";
@@ -15,37 +19,59 @@ public class AiProfileDef : Def
     int maximumSmithies = 100, maximumMints = 100, startFrameProducerCount = 1, constructionTicker = 1;
     bool streetOptimizing = true, routeOptimizing = true, coinArrangement = true, waterStreets = true, allocation = true;
 
-    /// `ai_setName`.
+    /// <summary>
+    /// <c>ai_setName</c>.
+    /// </summary>
     public string Name { get => name; set => Set(ref name, value); }
 
-    /// `ai_setMilitaryMode`; default `Normal`.
+    /// <summary>
+    /// <c>ai_setMilitaryMode</c>; default <c>Normal</c>.
+    /// </summary>
     public AiMilitaryMode MilitaryMode { get => militaryMode; set => Set(ref militaryMode, value); }
 
-    /// `ai_setMaximumSmithies`; default 100.
+    /// <summary>
+    /// <c>ai_setMaximumSmithies</c>; default 100.
+    /// </summary>
     public int MaximumSmithies { get => maximumSmithies; set => Set(ref maximumSmithies, value); }
 
-    /// `ai_setMaximumMints`; default 100.
+    /// <summary>
+    /// <c>ai_setMaximumMints</c>; default 100.
+    /// </summary>
     public int MaximumMints { get => maximumMints; set => Set(ref maximumMints, value); }
 
-    /// `ai_enableStreetOptimizing`; default true.
+    /// <summary>
+    /// <c>ai_enableStreetOptimizing</c>; default true.
+    /// </summary>
     public bool StreetOptimizing { get => streetOptimizing; set => Set(ref streetOptimizing, value); }
 
-    /// `ai_enableRouteOptimizing`; default true.
+    /// <summary>
+    /// <c>ai_enableRouteOptimizing</c>; default true.
+    /// </summary>
     public bool RouteOptimizing { get => routeOptimizing; set => Set(ref routeOptimizing, value); }
 
-    /// `ai_enableCoinArrangement`; default true.
+    /// <summary>
+    /// <c>ai_enableCoinArrangement</c>; default true.
+    /// </summary>
     public bool CoinArrangement { get => coinArrangement; set => Set(ref coinArrangement, value); }
 
-    /// `ai_setStartFrameProducerCount`; default 1.
+    /// <summary>
+    /// <c>ai_setStartFrameProducerCount</c>; default 1.
+    /// </summary>
     public int StartFrameProducerCount { get => startFrameProducerCount; set => Set(ref startFrameProducerCount, value); }
 
-    /// `ai_enableWaterStreets`; default true.
+    /// <summary>
+    /// <c>ai_enableWaterStreets</c>; default true.
+    /// </summary>
     public bool WaterStreets { get => waterStreets; set => Set(ref waterStreets, value); }
 
-    /// `ai_enableAllocation`; default true.
+    /// <summary>
+    /// <c>ai_enableAllocation</c>; default true.
+    /// </summary>
     public bool Allocation { get => allocation; set => Set(ref allocation, value); }
 
-    /// `ai_setConstructionTicker`; default 1.
+    /// <summary>
+    /// <c>ai_setConstructionTicker</c>; default 1.
+    /// </summary>
     public int ConstructionTicker { get => constructionTicker; set => Set(ref constructionTicker, value); }
 
     public AiBattleSection Battle { get; } = new();
@@ -59,30 +85,44 @@ public class AiProfileDef : Def
     public AiSacrificeSection Sacrifices { get; } = new();
 }
 
+/// <summary>
 /// The battle evaluation of an AI profile (properties-data.md §2.8).
+/// </summary>
 public class AiBattleSection : DefSection
 {
     int retreatChance = 50, destroyLostBuildingChance = 50;
     float swordBowRatio = 0.5f;
 
-    /// `ai_setFactor(ai, battleMode, valueOf, v)` → `[battleMode * 2 + valueOf]` (`AI_BattleMode_Attack` 0 /
-    /// `Defense` 1; `AI_BattleValueOf_Own` 0 / `Enemy` 1; reader S 00555d10); default 0.
+    /// <summary>
+    /// <c>ai_setFactor(ai, battleMode, valueOf, v)</c> → <c>[battleMode * 2 + valueOf]</c> (<c>AI_BattleMode_Attack</c> 0 /
+    /// <c>Defense</c> 1; <c>AI_BattleValueOf_Own</c> 0 / <c>Enemy</c> 1; reader S 00555d10); default 0.
+    /// </summary>
     public DefList<float> Factors { get; } = new() { 0f, 0f, 0f, 0f };
 
-    /// `ai_setBattleCalcRatio(ai, a, b, c)`; default 0.5, 0.3, 0.2; never set in the data.
+    /// <summary>
+    /// <c>ai_setBattleCalcRatio(ai, a, b, c)</c>; default 0.5, 0.3, 0.2; never set in the data.
+    /// </summary>
     public DefList<float> BattleCalcRatio { get; } = new() { 0.5f, 0.3f, 0.2f };
 
-    /// `ai_setRetreatChance`: percent; default 50.
+    /// <summary>
+    /// <c>ai_setRetreatChance</c>: percent; default 50.
+    /// </summary>
     public int RetreatChance { get => retreatChance; set => Set(ref retreatChance, value); }
 
-    /// `ai_setDestroyLostBuildingChance`: percent; default 50.
+    /// <summary>
+    /// <c>ai_setDestroyLostBuildingChance</c>: percent; default 50.
+    /// </summary>
     public int DestroyLostBuildingChance { get => destroyLostBuildingChance; set => Set(ref destroyLostBuildingChance, value); }
 
-    /// `ai_setSwordBowRatio`; default 0.5; never set in the data.
+    /// <summary>
+    /// <c>ai_setSwordBowRatio</c>; default 0.5; never set in the data.
+    /// </summary>
     public float SwordBowRatio { get => swordBowRatio; set => Set(ref swordBowRatio, value); }
 }
 
+/// <summary>
 /// The catapult rules of an AI profile (properties-data.md §2.8).
+/// </summary>
 public class AiCatapultSection : DefSection
 {
     bool enabled = true;
@@ -90,81 +130,125 @@ public class AiCatapultSection : DefSection
         buildDecreaseFactor = 1.0f;
     int constructionTime = 3000;
 
-    /// `ai_enableCatapults`; default true.
+    /// <summary>
+    /// <c>ai_enableCatapults</c>; default true.
+    /// </summary>
     public bool Enabled { get => enabled; set => Set(ref enabled, value); }
 
-    /// `ai_setConstructCatapultRating`; default 600.
+    /// <summary>
+    /// <c>ai_setConstructCatapultRating</c>; default 600.
+    /// </summary>
     public float ConstructRating { get => constructRating; set => Set(ref constructRating, value); }
 
-    /// `ai_setCatapultEnemyThreatFactor`; default 2.
+    /// <summary>
+    /// <c>ai_setCatapultEnemyThreatFactor</c>; default 2.
+    /// </summary>
     public float EnemyThreatFactor { get => enemyThreatFactor; set => Set(ref enemyThreatFactor, value); }
 
-    /// `ai_setCatapultFriendThreatFactor`; default 2.
+    /// <summary>
+    /// <c>ai_setCatapultFriendThreatFactor</c>; default 2.
+    /// </summary>
     public float FriendThreatFactor { get => friendThreatFactor; set => Set(ref friendThreatFactor, value); }
 
-    /// `ai_setCatapultAttackFailedFactor`; default 10.
+    /// <summary>
+    /// <c>ai_setCatapultAttackFailedFactor</c>; default 10.
+    /// </summary>
     public float AttackFailedFactor { get => attackFailedFactor; set => Set(ref attackFailedFactor, value); }
 
-    /// `ai_setBuildCatapultDecreaseFactor`; default 1.
+    /// <summary>
+    /// <c>ai_setBuildCatapultDecreaseFactor</c>; default 1.
+    /// </summary>
     public float BuildDecreaseFactor { get => buildDecreaseFactor; set => Set(ref buildDecreaseFactor, value); }
 
-    /// `ai_setCatapultConstructionTime`: ticks; default 3000.
+    /// <summary>
+    /// <c>ai_setCatapultConstructionTime</c>: ticks; default 3000.
+    /// </summary>
     public int ConstructionTime { get => constructionTime; set => Set(ref constructionTime, value); }
 }
 
+/// <summary>
 /// The attack limiter of an AI profile (properties-data.md §2.8): all 0 by default.
+/// </summary>
 public class AiAttackLimiterSection : DefSection
 {
     int delay, delayRandom, attackCount, attackCountRandom;
 
-    /// `ai_setAttackLimiterDelay`: ticks.
+    /// <summary>
+    /// <c>ai_setAttackLimiterDelay</c>: ticks.
+    /// </summary>
     public int Delay { get => delay; set => Set(ref delay, value); }
 
-    /// `ai_setAttackLimiterDelayRandom`: ticks.
+    /// <summary>
+    /// <c>ai_setAttackLimiterDelayRandom</c>: ticks.
+    /// </summary>
     public int DelayRandom { get => delayRandom; set => Set(ref delayRandom, value); }
 
-    /// `ai_setAttackLimiterAttackCount`.
+    /// <summary>
+    /// <c>ai_setAttackLimiterAttackCount</c>.
+    /// </summary>
     public int AttackCount { get => attackCount; set => Set(ref attackCount, value); }
 
-    /// `ai_setAttackLimiterAttackCountRandom`.
+    /// <summary>
+    /// <c>ai_setAttackLimiterAttackCountRandom</c>.
+    /// </summary>
     public int AttackCountRandom { get => attackCountRandom; set => Set(ref attackCountRandom, value); }
 }
 
-/// The five `ai_setSpecial*` keys (properties-data.md §2.8): registered but never called by the shipped scripts.
+/// <summary>
+/// The five <c>ai_setSpecial*</c> keys (properties-data.md §2.8): registered but never called by the shipped scripts.
+/// </summary>
 public class AiSpecialSection : DefSection
 {
     float attackMinFactor = 0.1f, attackBestChance = 0.1f, defenseFactor = 0.1f;
     int attackRandomValue = 90, defenseRandomValue = 50;
 
-    /// `ai_setSpecialAttackMinFactor`; default 0.1.
+    /// <summary>
+    /// <c>ai_setSpecialAttackMinFactor</c>; default 0.1.
+    /// </summary>
     public float AttackMinFactor { get => attackMinFactor; set => Set(ref attackMinFactor, value); }
 
-    /// `ai_setSpecialAttackRandomValue`; default 90.
+    /// <summary>
+    /// <c>ai_setSpecialAttackRandomValue</c>; default 90.
+    /// </summary>
     public int AttackRandomValue { get => attackRandomValue; set => Set(ref attackRandomValue, value); }
 
-    /// `ai_setSpecialAttackBestChance`; default 0.1.
+    /// <summary>
+    /// <c>ai_setSpecialAttackBestChance</c>; default 0.1.
+    /// </summary>
     public float AttackBestChance { get => attackBestChance; set => Set(ref attackBestChance, value); }
 
-    /// `ai_setSpecialDefenseFactor`; default 0.1.
+    /// <summary>
+    /// <c>ai_setSpecialDefenseFactor</c>; default 0.1.
+    /// </summary>
     public float DefenseFactor { get => defenseFactor; set => Set(ref defenseFactor, value); }
 
-    /// `ai_setSpecialDefenseRandomValue`; default 50.
+    /// <summary>
+    /// <c>ai_setSpecialDefenseRandomValue</c>; default 50.
+    /// </summary>
     public int DefenseRandomValue { get => defenseRandomValue; set => Set(ref defenseRandomValue, value); }
 }
 
+/// <summary>
 /// The sacrifice planning of an AI profile (properties-data.md §2.8).
+/// </summary>
 public class AiSacrificeSection : DefSection
 {
     float startTime = float.MaxValue;
     int limit = 1;
 
-    /// `ai_setSacrificesStartTime`; default FLT_MAX (never).
+    /// <summary>
+    /// <c>ai_setSacrificesStartTime</c>; default FLT_MAX (never).
+    /// </summary>
     public float StartTime { get => startTime; set => Set(ref startTime, value); }
 
-    /// `ai_setSacrificesLimit`; default 1.
+    /// <summary>
+    /// <c>ai_setSacrificesLimit</c>; default 1.
+    /// </summary>
     public int Limit { get => limit; set => Set(ref limit, value); }
 
-    /// `ai_addFavoritSacrifice(ai, sacrifice, weight)`: plain append; `GetFavoriteSacrificeWeight` S 00555d60 returns
+    /// <summary>
+    /// <c>ai_addFavoritSacrifice(ai, sacrifice, weight)</c>: plain append; <c>GetFavoriteSacrificeWeight</c> S 00555d60 returns
     /// the weight of the first match or 0.
+    /// </summary>
     public DefList<FavoriteSacrifice> Favorites { get; } = new();
 }

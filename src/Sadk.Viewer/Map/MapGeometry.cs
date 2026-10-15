@@ -3,14 +3,18 @@ using Sadk.Formats.Map;
 
 namespace Sadk.Viewer.Map;
 
+/// <summary>
 /// Grid to world positions (rendering.md §2.1). The original's world is left-handed with Y up:
-/// `x = vx * stepX + originX (+ stepX / 2 on odd vy)`, `y = height * heightScale`, `z = vy * stepZ + originZ`,
+/// <c>x = vx * stepX + originX (+ stepX / 2 on odd vy)</c>, <c>y = height * heightScale</c>, <c>z = vy * stepZ + originZ</c>,
 /// centred on the origin. Godot gets the same point with z negated; "D3D z" below is the original's z.
+/// </summary>
 public sealed class MapGeometry
 {
     public readonly S2mMap Map;
     public readonly float StepX, HeightScale, StepZ, OriginX, OriginZ;
+    /// <summary>
     /// The renderer's water plane: the constant seaLevel -100 (S 00881448), not the map's minHeight (§2.1).
+    /// </summary>
     public readonly int SeaLevel = -100, DeepWaterLevel = -3000;
     public float WaterY => SeaLevel * HeightScale;
 
@@ -28,9 +32,11 @@ public sealed class MapGeometry
     public Vector3 Vertex(int vx, int vy) => new(D3DX(vx, vy), Map.HeightAt(vx, vy) * HeightScale, -D3DZ(vy));
     public Vector3 CellCenter(Cell c) { var (vx, vy) = S2mMap.CellVertex(c.X, c.Y); return Vertex(vx, vy); }
 
+    /// <summary>
     /// The terrain's triangles that overlap a Godot x, z rectangle, as Godot positions. The vertex grid with its odd
     /// rows shifted by half a step is a triangular lattice, so its triangulation is unique: between rows r and r + 1
     /// an "up" and a "down" triangle per column (the small triangles TerrainBuilder draws).
+    /// </summary>
     public IEnumerable<(Vector3 A, Vector3 B, Vector3 C)> TerrainTriangles(float x0, float z0, float x1, float z1)
     {
         // rows from the original's z (Godot z negated), columns from x with the half-step shift
@@ -57,7 +63,9 @@ public sealed class MapGeometry
             }
     }
 
+    /// <summary>
     /// Terrain height at a Godot (x, z), bilinear on the shifted vertex rows.
+    /// </summary>
     public float HeightAt(float x, float z)
     {
         float fy = (-z - OriginZ) / StepZ;
@@ -74,7 +82,9 @@ public sealed class MapGeometry
         return Lerp(Map.HeightAt(c0, vy), Map.HeightAt(c1, vy), t);
     }
 
+    /// <summary>
     /// The cell whose sample vertex is nearest to a Godot (x, z); null outside the map.
+    /// </summary>
     public Cell? CellAt(float x, float z)
     {
         float d3dz = -z;

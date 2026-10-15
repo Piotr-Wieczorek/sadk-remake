@@ -2,14 +2,17 @@ using System.Xml.Linq;
 
 namespace Sadk.Engine.Mods;
 
-/// A named set of enabled mods (docs/remake/mods.md §4), kept in `<game folder>/profiles/<name>.xml` next to the
+/// <summary>
+/// A named set of enabled mods (docs/remake/mods.md §4), kept in <c>&lt;game folder&gt;/profiles/&lt;name&gt;.xml</c> next to the
 /// game's settings (the maintainer keeps the game's choices in the game folder). Mod settings are stored here too
 /// once the settings stage has them. Elements this version does not know are kept.
-///
-/// ```xml
+/// <code><![CDATA[
 /// <Profile><Mod id="english"/><Mod id="brewery-yeast"/><Disabled id="core.lobby"/></Profile>
-/// ```
-/// A mod that is on by default (`<EnabledByDefault>`, the core mods) is listed only when the player switched it off.
+/// ]]></code>
+/// <para>
+/// A mod that is on by default (<c>&lt;EnabledByDefault&gt;</c>, the core mods) is listed only when the player switched it off.
+/// </para>
+/// </summary>
 public sealed class ModProfile
 {
     readonly XDocument doc;
@@ -35,13 +38,19 @@ public sealed class ModProfile
         return new ModProfile(name, path, doc);
     }
 
+    /// <summary>
     /// The enabled mods in the order they are listed (the load order is computed, not taken from here).
+    /// </summary>
     public IReadOnlyList<string> Enabled => doc.Root!.Elements("Mod").Select(e => (string?)e.Attribute("id")).OfType<string>().ToList();
 
+    /// <summary>
     /// Mods on by default that the player switched off.
+    /// </summary>
     public IReadOnlyList<string> Disabled => doc.Root!.Elements("Disabled").Select(e => (string?)e.Attribute("id")).OfType<string>().ToList();
 
+    /// <summary>
     /// The mods to load: the profile's own and the catalog's mods that are on by default, unless switched off.
+    /// </summary>
     public IReadOnlyList<string> EnabledIn(ModCatalog catalog)
     {
         var off = Disabled;

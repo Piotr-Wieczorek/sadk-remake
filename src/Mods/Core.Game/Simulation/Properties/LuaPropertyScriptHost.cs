@@ -3,11 +3,13 @@ using Sadk.Engine.Lua;
 
 namespace Core.Game.Properties;
 
+/// <summary>
 /// Base's Lua seam on the engine's data-stage state (lua.md §3.3): chunks run in an empty proxy of the globals whose
-/// `__newindex` sees every assignment, so the first global a create call's id is assigned to names the entry; the
-/// proxy becomes the state's chunk environment, so the later mods' `data*.lua` pass the same hook. `Default.CallScript`
-/// is a function of the state; a chunk's error ends that chunk only and is logged, as the original's `RunFile` does
+/// <c>__newindex</c> sees every assignment, so the first global a create call's id is assigned to names the entry; the
+/// proxy becomes the state's chunk environment, so the later mods' <c>data*.lua</c> pass the same hook. <c>Default.CallScript</c>
+/// is a function of the state; a chunk's error ends that chunk only and is logged, as the original's <c>RunFile</c> does
 /// (lua-runtime.md §3.2).
+/// </summary>
 public sealed class LuaPropertyScriptHost : IPropertyScriptHost
 {
     readonly LuaState state;

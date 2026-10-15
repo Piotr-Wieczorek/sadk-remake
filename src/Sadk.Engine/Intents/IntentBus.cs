@@ -2,41 +2,59 @@ using System.Reflection;
 
 namespace Sadk.Engine.Intents;
 
+/// <summary>
 /// What the game does for the bus: shows and removes the views of modes and overlays (Godot nodes in the game).
+/// </summary>
 public interface IIntentHost
 {
-    /// Shows the mode's `View` in place of the previous mode's.
+    /// <summary>
+    /// Shows the mode's <c>View</c> in place of the previous mode's.
+    /// </summary>
     void ShowMode(IntentView mode);
 
-    /// Shows an overlay's `View` above the mode and the overlays opened before it; a modal one blocks the input below.
+    /// <summary>
+    /// Shows an overlay's <c>View</c> above the mode and the overlays opened before it; a modal one blocks the input below.
+    /// </summary>
     void ShowOverlay(IntentView overlay, bool modal);
 
+    /// <summary>
     /// Brings an open overlay to the front.
+    /// </summary>
     void RaiseOverlay(IntentView overlay);
 
+    /// <summary>
     /// Removes a mode's or overlay's view at once (so nothing of a mod is left when its code is unloaded).
+    /// </summary>
     void Remove(IntentView view);
 
     void Log(string line);
     void LogError(string line);
 }
 
+/// <summary>
 /// The mods' objects as the bus needs them (the mod set provides them).
+/// </summary>
 public interface IModObjects
 {
+    /// <summary>
     /// A new object of a mod's class (a mode or overlay); its constructor may ask for the mod's context, emitter, entry
     /// point or other classes of the mod.
+    /// </summary>
     object Create(string mod, Type type);
 
+    /// <summary>
     /// The mod's one object of a class, for instance methods of handlers and listeners (the entry point when it is that
     /// class).
+    /// </summary>
     object Shared(string mod, Type type);
 }
 
+/// <summary>
 /// Carries intents (docs/remake/mods.md §11a): one for the game's whole run; the mod set's table changes under it.
-/// `Emit` only queues; `Pump`, called once a frame by the game, processes the queue in order, so a mode switch never
+/// <c>Emit</c> only queues; <c>Pump</c>, called once a frame by the game, processes the queue in order, so a mode switch never
 /// happens inside a button's own signal. A mode switch closes the overlays that belong to the mode; a mode or overlay
-/// whose code throws falls back to `engine.shell`; a handler or listener that throws is logged and the rest goes on.
+/// whose code throws falls back to <c>engine.shell</c>; a handler or listener that throws is logged and the rest goes on.
+/// </summary>
 public sealed class IntentBus
 {
     readonly IIntentHost host;
@@ -52,10 +70,14 @@ public sealed class IntentBus
 
     public IntentBus(IIntentHost host) => this.host = host;
 
+    /// <summary>
     /// Logs every intent with where it went.
+    /// </summary>
     public bool Trace { get; set; }
 
-    /// At most this many intents per `Pump`; the rest waits for the next frame.
+    /// <summary>
+    /// At most this many intents per <c>Pump</c>; the rest waits for the next frame.
+    /// </summary>
     public int MaxPerPump { get; set; } = 256;
 
     public IntentTable? Table => table;
@@ -65,10 +87,14 @@ public sealed class IntentBus
 
     public int Pending { get { lock (queue) return queue.Count; } }
 
-    /// An engine mode the game implements (`engine.mods`, `engine.shell`).
+    /// <summary>
+    /// An engine mode the game implements (<c>engine.mods</c>, <c>engine.shell</c>).
+    /// </summary>
     public void HostMode(string id, Func<Mode> create) => hostModes[id] = create;
 
-    /// An engine handler the game implements (`engine.quit`).
+    /// <summary>
+    /// An engine handler the game implements (<c>engine.quit</c>).
+    /// </summary>
     public void HostHandler(string id, Action<Intent> run) => hostHandlers[id] = run;
 
     public IntentEmitter Emitter(string owner)
@@ -77,15 +103,19 @@ public sealed class IntentBus
         return e;
     }
 
+    /// <summary>
     /// A loaded mod set's table and objects.
+    /// </summary>
     public void Use(IntentTable newTable, IModObjects modObjects)
     {
         table = newTable;
         objects = modObjects;
     }
 
+    /// <summary>
     /// Before the mod set unloads: the mods' overlays close, a mod's mode is left (a mode of the game stays), the queue
     /// is dropped, and nothing of the mods is kept.
+    /// </summary>
     public void Release()
     {
         lock (queue) queue.Clear();
@@ -105,7 +135,9 @@ public sealed class IntentBus
     public void Emit(string key, string emitter, params (string Name, object Value)[] parameters) =>
         Emit(Intent.Of(key, parameters).WithEmitter(emitter));
 
+    /// <summary>
     /// Processes the queue; returns how many intents were handled.
+    /// </summary>
     public int Pump()
     {
         int n = 0;
@@ -146,8 +178,10 @@ public sealed class IntentBus
 
     static string Show(string emitter) => emitter.Length == 0 ? "?" : emitter;
 
+    /// <summary>
     /// The intent's parameters as the target declares them: converted, defaults filled in; a missing required one or a
     /// value of the wrong type drops the intent; an undeclared one is a warning (passed on to an open target).
+    /// </summary>
     Intent? Check(Intent intent, IntentDeclaration target)
     {
         var values = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
@@ -178,8 +212,10 @@ public sealed class IntentBus
         return new Intent(target.Id, values, intent.Emitter);
     }
 
+    /// <summary>
     /// The listeners of an event, in order. Their intents are queued; of those that would switch the mode only one goes
     /// on: a conditional listener's beats an unconditional one's, a later listener's an earlier one's.
+    /// </summary>
     void Dispatch(IntentDeclaration ev, Intent args)
     {
         (IntentListener Listener, Intent Intent)? best = null;
@@ -314,7 +350,9 @@ public sealed class IntentBus
         host.ShowOverlay(overlay, decl.Modal);
     }
 
-    /// An overlay's own close: queued as `engine.close`, so the view is not freed inside its own button's signal.
+    /// <summary>
+    /// An overlay's own close: queued as <c>engine.close</c>, so the view is not freed inside its own button's signal.
+    /// </summary>
     internal void Close(Overlay overlay) => Emit(Intent.Of("engine.close", ("overlay", overlay.Id)).WithEmitter(overlay.Owner));
 
     void CloseAt(int i)

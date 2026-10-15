@@ -2,10 +2,12 @@ using Sadk.Formats.Settings;
 
 namespace Sadk.Convert.Jobs;
 
+/// <summary>
 /// Checks that belong to no single output (docs/remake/assets.md §4.2). The per-file checks are the readers
-/// themselves (container CRCs, every `.KEX` and `.pfx` and map to its last byte); this job runs the settler palette
-/// test vector: the first palette of a process for `bavarian_carrier` takes the variants of animation-models.md
+/// themselves (container CRCs, every <c>.KEX</c> and <c>.pfx</c> and map to its last byte); this job runs the settler palette
+/// test vector: the first palette of a process for <c>bavarian_carrier</c> takes the variants of animation-models.md
 /// §3.15 part 4. A failure fails the job, which the report lists.
+/// </summary>
 sealed class SelfCheckJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new SelfCheckFactory();

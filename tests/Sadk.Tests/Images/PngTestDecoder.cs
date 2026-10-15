@@ -4,8 +4,10 @@ using Sadk.Formats.Container;
 
 namespace Sadk.Tests.Images;
 
+/// <summary>
 /// A minimal PNG reader for the tests: 8-bit grey, RGB and RGBA, no interlace; checks every chunk CRC, inflates the
 /// joined IDAT data and undoes the five row filters.
+/// </summary>
 static class PngTestDecoder
 {
     public sealed record Png(int Width, int Height, int ColorType, byte[] Samples, List<string> Chunks);

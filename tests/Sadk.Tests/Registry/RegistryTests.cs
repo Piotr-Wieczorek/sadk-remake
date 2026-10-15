@@ -4,8 +4,10 @@ namespace Sadk.Tests.Registry;
 
 using Registry = Sadk.Engine.Registry.Registry;
 
+/// <summary>
 /// The registry on definitions of its own (mods.md §6.4, §6.5): keys, references, indices, validation, checksum,
 /// freezing.
+/// </summary>
 public sealed class RegistryTests
 {
     public class ThingDef : Def

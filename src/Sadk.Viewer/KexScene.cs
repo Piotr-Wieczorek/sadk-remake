@@ -5,32 +5,46 @@ using NQuat = System.Numerics.Quaternion;
 
 namespace Sadk.Viewer;
 
+/// <summary>
 /// Turns KEX data into Godot nodes. Everything below the returned root stays in the file's own space
 /// (right-handed, Z up, row-vector matrices read as column-vector transforms); only the root rotates it to
 /// Godot's Y up and applies 1 / unitScale.
+/// </summary>
 public static class KexScene
 {
     public static readonly string SkeletonNode = "Skeleton";
 
+    /// <summary>
     /// The client's import transform for every shipped file (animation-models.md §3.1 step 6): a file point
     /// (x, y, z) becomes the engine point (-y, z, x), left-handed with Y up; Godot is the same with z negated,
     /// so the file point lands at (-y, z, -x). Both handedness flips cancel: this is a plain rotation.
     /// Textures by file name, loaded once per run.
+    /// </summary>
     public static readonly Dictionary<string, Texture2D?> SharedTextures = new(StringComparer.OrdinalIgnoreCase);
 
     public static readonly Basis FileToGodot = new(new Vector3(0, 0, -1), new Vector3(-1, 0, 0), new Vector3(0, 1, 0));
 
+    /// <summary>
     /// The root transform for a file loaded with the given model scale: B * (modelScale / file.unitScale).
+    /// </summary>
     public static Transform3D Import(KexFile file, float modelScale = 1f)
     {
         float s = modelScale / (file.UnitScale > 0 ? file.UnitScale : 1f);
         return new Transform3D(FileToGodot.Scaled(new Vector3(s, s, s)), Vector3.Zero);
     }
 
+    /// <summary>
     /// Chooses the material of one subset instead of the default diffuse material (settlers, buildings); null keeps
     /// the default.
+    /// </summary>
     public delegate Material? MaterialHook(KexMesh mesh, KexMaterial material);
 
+    /// <param name="model">the parsed scene</param>
+    /// <param name="skeleton">the skeleton its bones bind to, or null for a rigid model</param>
+    /// <param name="install">where textures are looked up</param>
+    /// <param name="log">notes about the build, one line each</param>
+    /// <param name="modelScale">a scale on top of the file's unit scale</param>
+    /// <param name="materials">chooses a subset's material instead of the default one</param>
     /// <param name="rigid">every vertex follows its first bone with weight 1, as the original's buildings do
     /// (house_shader.fx reads BLENDINDICES.x only)</param>
     public static Node3D Build(KexFile model, KexSkeleton? skeleton, GameInstall install, List<string> log, float modelScale = 1f,
@@ -57,9 +71,11 @@ public static class KexScene
         return root;
     }
 
-    /// Builds the meshes of `model` into `root` (an existing Build result): skinned ones on `skel`, the others below
-    /// `root`. A settler's level-of-detail files go onto the skeleton of its first mesh file this way. Returns the
+    /// <summary>
+    /// Builds the meshes of <c>model</c> into <c>root</c> (an existing Build result): skinned ones on <c>skel</c>, the others below
+    /// <c>root</c>. A settler's level-of-detail files go onto the skeleton of its first mesh file this way. Returns the
     /// mesh instances added.
+    /// </summary>
     public static List<MeshInstance3D> AddMeshes(Node3D root, Skeleton3D? skel, KexSkeleton? skeleton, KexFile model, GameInstall install,
         List<string> log, float modelScale = 1f, MaterialHook? materials = null, bool rigid = false)
     {
@@ -97,8 +113,10 @@ public static class KexScene
         return added;
     }
 
-    /// All meshes of a file as one static mesh (map objects: no skeleton), its vertices taken through `bake`
+    /// <summary>
+    /// All meshes of a file as one static mesh (map objects: no skeleton), its vertices taken through <c>bake</c>
     /// (the import transform, so the shaders see the original's model space).
+    /// </summary>
     public static ArrayMesh? BuildStatic(KexFile file, GameInstall install, List<string> log, Transform3D bake)
     {
         var textures = SharedTextures;
@@ -215,8 +233,10 @@ public static class KexScene
         return mesh.GetSurfaceCount() > 0 ? mesh : null;
     }
 
+    /// <summary>
     /// The diffuse texture under the original's light (OriginalLight), alpha-tested when it has alpha.
     /// The meta "alpha" tells MapScene which shader a blend-mode copy needs.
+    /// </summary>
     static ShaderMaterial Material(KexMaterial mat, GameInstall install, Dictionary<string, Texture2D?> textures, List<string> log)
     {
         var file = mat.TextureFile("DiffuseColor");
@@ -234,7 +254,9 @@ public static class KexScene
         return sm;
     }
 
+    /// <summary>
     /// A texture of a material, by file name, loaded once per run.
+    /// </summary>
     public static Texture2D? Texture(string file, GameInstall install, List<string> log)
     {
         if (SharedTextures.TryGetValue(file, out var t)) return t;
@@ -248,8 +270,10 @@ public static class KexScene
         return TextureLoader.Load(path, log);
     }
 
+    /// <summary>
     /// The file's animations as Godot animations on the skeleton's bones, keyed at i * length / keyCount and
     /// looped back to key 0 (KAnimation::ComputeKeyInterp, animation-models.md §3.4).
+    /// </summary>
     public static Animation BuildAnimation(KexAnimation a, KexSkeleton skeleton, string skeletonPath)
     {
         var anim = new Animation { Length = a.Length > 0 ? a.Length : 1f, LoopMode = Animation.LoopModeEnum.Linear };

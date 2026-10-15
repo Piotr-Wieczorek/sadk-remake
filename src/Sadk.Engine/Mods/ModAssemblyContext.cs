@@ -4,12 +4,14 @@ using Sadk.Engine.Assets;
 
 namespace Sadk.Engine.Mods;
 
+/// <summary>
 /// One collectible load context per mod (docs/remake/mods.md §7.1, unloadable since the maintainer chose in-process
-/// unloading). The engine, `base`, Harmony, Godot and the .NET libraries resolve to the instances already loaded, in
+/// unloading). The engine, <c>base</c>, Harmony, Godot and the .NET libraries resolve to the instances already loaded, in
 /// the context that loaded the engine (in an exported Redot game that is not .NET's default context), so mods share
-/// their types. A mod's reference to an assembly of a mod it depends on (core.game's `Core.Game`, for a mod that adds
+/// their types. A mod's reference to an assembly of a mod it depends on (core.game's <c>Core.Game</c>, for a mod that adds
 /// a tribe in C#) resolves to the copy that mod loaded, so both use the same types; anything else comes from the mod's
-/// own `bin/`, so two mods may carry different versions of a library.
+/// own <c>bin/</c>, so two mods may carry different versions of a library.
+/// </summary>
 public sealed class ModAssemblyContext : AssemblyLoadContext
 {
     static readonly string[] SharedPrefixes =
@@ -29,7 +31,9 @@ public sealed class ModAssemblyContext : AssemblyLoadContext
 
     public string ModId { get; }
 
-    /// `fromDependencies`: the assembly of that name among the code of the mods this one depends on, if any.
+    /// <summary>
+    /// <c>fromDependencies</c>: the assembly of that name among the code of the mods this one depends on, if any.
+    /// </summary>
     public ModAssemblyContext(string modId, VfsLayer files, string binFolder = "bin", Func<AssemblyName, Assembly?>? fromDependencies = null)
         : base($"mod:{modId}", isCollectible: true)
     {
@@ -49,8 +53,10 @@ public sealed class ModAssemblyContext : AssemblyLoadContext
         return fromDependencies?.Invoke(name) ?? LoadFromMod($"{binFolder}/{name.Name}.dll");
     }
 
-    /// An assembly of the mod's files, by path inside the mod (`bin/Mod.dll`); read into memory, so a zip mod works
+    /// <summary>
+    /// An assembly of the mod's files, by path inside the mod (<c>bin/Mod.dll</c>); read into memory, so a zip mod works
     /// the same and no file stays locked.
+    /// </summary>
     public Assembly? LoadFromMod(string path)
     {
         if (!files.TryGet(LogicalPath.Key(path), out var entry)) return null;

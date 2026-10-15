@@ -2,7 +2,9 @@ using Sadk.Engine.Lua;
 
 namespace Sadk.Tests.LuaHost;
 
+/// <summary>
 /// The binder (lua.md §10) and the argument / result conventions of §5.1 as a binding sees them.
+/// </summary>
 public sealed class BinderTests
 {
     [LuaLibrary("t")]
@@ -26,8 +28,10 @@ public sealed class BinderTests
         [LuaFunction("sum")]
         public LuaResult Sum(LuaArgs a) => LuaResult.Of(a.Table(0)!.Pairs().Sum(p => (double)p.Value!));
 
-        /// `vi_forEachBuilding`-like: calls the global it is given for three cells; an error in one call ends that
+        /// <summary>
+        /// <c>vi_forEachBuilding</c>-like: calls the global it is given for three cells; an error in one call ends that
         /// call only (§2.7).
+        /// </summary>
         [LuaFunction("forEach")]
         public LuaResult ForEach(LuaArgs a)
         {

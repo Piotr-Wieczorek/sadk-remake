@@ -3,9 +3,11 @@ using System.Security.Cryptography;
 
 namespace Sadk.Engine.Registry;
 
+/// <summary>
 /// The one registry of the game's content (architecture §3, mods.md §6.3-§6.5): entries by kind and key, filled in
 /// the data stage, frozen afterwards and checksummed for multiplayer. It knows no content: kinds and entries come from
-/// the mods, `base` first. A new mod set builds a new registry (mods.md §9.3).
+/// the mods, <c>base</c> first. A new mod set builds a new registry (mods.md §9.3).
+/// </summary>
 public sealed partial class Registry
 {
     readonly List<RegistryKind> kinds = new();
@@ -15,14 +17,20 @@ public sealed partial class Registry
 
     public bool IsFrozen { get; private set; }
 
+    /// <summary>
     /// Hash over every simulation-relevant field of every entry (mods.md §6.5), lower-case hex SHA-256; valid after
-    /// `Freeze`.
+    /// <c>Freeze</c>.
+    /// </summary>
     public string Checksum { get; private set; } = "";
 
+    /// <summary>
     /// Validation warnings of the freeze, one line per problem.
+    /// </summary>
     public IReadOnlyList<string> Warnings => warnings;
 
+    /// <summary>
     /// The kinds in registration order.
+    /// </summary>
     public IReadOnlyList<RegistryKind> Kinds => kinds;
 
     void ThrowIfFrozen(string what)
@@ -32,8 +40,10 @@ public sealed partial class Registry
 
     // ---- kinds ----
 
-    /// Registers a kind; its name must be new. `orderedByOriginalId`: the original iterates the table in signed id
+    /// <summary>
+    /// Registers a kind; its name must be new. <c>orderedByOriginalId</c>: the original iterates the table in signed id
     /// order, so the freeze keeps that order (mods.md §6.5 step 2).
+    /// </summary>
     public RegistryKind DefineKind(string name, Type definitionType, string owner, bool orderedByOriginalId = false)
     {
         ThrowIfFrozen($"kind {name}");
@@ -55,14 +65,18 @@ public sealed partial class Registry
 
     public bool TryGetKind(string name, out RegistryKind kind) => kindByName.TryGetValue(name, out kind!);
 
-    /// The kinds whose definitions are `T`s, in registration order: where a typed reference made from a key looks.
+    /// <summary>
+    /// The kinds whose definitions are <c>T</c>s, in registration order: where a typed reference made from a key looks.
+    /// </summary>
     public IEnumerable<RegistryKind> KindsOf(Type definitionType) =>
         kinds.Where(k => definitionType.IsAssignableFrom(k.DefinitionType));
 
     // ---- entries ----
 
-    /// Defines an entry. The key must be new in its kind, and so must the original id; `definition` must not belong to
+    /// <summary>
+    /// Defines an entry. The key must be new in its kind, and so must the original id; <c>definition</c> must not belong to
     /// another entry. Entries keep the order they were defined in.
+    /// </summary>
     public RegistryEntry Define(string kind, string key, Def definition, string owner, int? originalId = null)
     {
         ThrowIfFrozen($"{kind} '{key}'");
@@ -104,12 +118,16 @@ public sealed partial class Registry
     public RegistryEntry GetByOriginalId(string kind, int originalId) =>
         TryGetByOriginalId(kind, originalId, out var e) ? e : throw new KeyNotFoundException($"no {kind} with id {(uint)originalId:x8}");
 
+    /// <summary>
     /// The entries of a kind in definition order.
+    /// </summary>
     public IReadOnlyList<RegistryEntry> Entries(string kind) => Kind(kind).entries;
 
-    /// The entries of a kind in ascending **signed** original id order, as the original's `std::map<int, T>` iterates
+    /// <summary>
+    /// The entries of a kind in ascending <b>signed</b> original id order, as the original's <c>std::map&lt;int, T&gt;</c> iterates
     /// (properties-data.md §2.2, §8); entries without an id follow in definition order. Fixed at the freeze; before
     /// it, computed from the current entries.
+    /// </summary>
     public IReadOnlyList<RegistryEntry> EntriesByOriginalId(string kind)
     {
         var k = Kind(kind);
@@ -120,8 +138,10 @@ public sealed partial class Registry
         k.entries.Where(e => e.OriginalId is not null).OrderBy(e => e.OriginalId!.Value)
             .Concat(k.entries.Where(e => e.OriginalId is null)).ToArray();
 
-    /// Gives an entry another key (the global naming of `base`'s entries, lua.md §3.3). References hold the entry, so
+    /// <summary>
+    /// Gives an entry another key (the global naming of <c>base</c>'s entries, lua.md §3.3). References hold the entry, so
     /// they follow.
+    /// </summary>
     public void Rename(RegistryEntry entry, string key)
     {
         ThrowIfFrozen($"{entry}");
@@ -135,8 +155,10 @@ public sealed partial class Registry
         k.byKey[key] = entry;
     }
 
-    /// Puts a new definition into an existing entry; the entry keeps its key, id and position (`pa_create` over an
+    /// <summary>
+    /// Puts a new definition into an existing entry; the entry keeps its key, id and position (<c>pa_create</c> over an
     /// existing id, properties-data.md §3.1 item 2). References to the entry now see the new definition.
+    /// </summary>
     public void Replace(RegistryEntry entry, Def definition)
     {
         ThrowIfFrozen($"{entry}");
@@ -151,9 +173,11 @@ public sealed partial class Registry
 
     // ---- freeze ----
 
+    /// <summary>
     /// Ends the data stage (mods.md §6.5): resolves every pending reference, assigns the dense indices and the
     /// signed-id order, validates every definition, makes everything read-only and computes the checksum. Errors of a
-    /// step are collected and thrown together as a `RegistryException`; the registry then stays unfrozen.
+    /// step are collected and thrown together as a <c>RegistryException</c>; the registry then stays unfrozen.
+    /// </summary>
     public void Freeze()
     {
         ThrowIfFrozen("the registry");
@@ -232,9 +256,11 @@ public sealed partial class Registry
         if (ctx.Errors.Count > 0) throw new RegistryException(ctx.Errors);
     }
 
+    /// <summary>
     /// Per entry: SHA-256 over kind, key, original id and the definition's canonical form. In total: SHA-256 over the
     /// simulation kinds in ordinal name order, each with its entry count and its entries' hashes in definition order
     /// (definition order is the runtime index order, which the simulation sees).
+    /// </summary>
     string ComputeChecksum()
     {
         using var total = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);

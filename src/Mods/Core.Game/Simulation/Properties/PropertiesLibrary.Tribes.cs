@@ -3,16 +3,22 @@ using Sadk.Engine.Lua;
 
 namespace Core.Game.Properties;
 
-/// `tp_*` (tribes, properties-data.md §2.3) and `hp_*` (harbours, §2.9).
+/// <summary>
+/// <c>tp_*</c> (tribes, properties-data.md §2.3) and <c>hp_*</c> (harbours, §2.9).
+/// </summary>
 public partial class PropertiesLibrary
 {
     TribeDef Tribe(LuaArgs a) => Rec<TribeDef>(BaseKinds.Tribe, a);
 
-    /// S 0054abb0; `Properties_CreateTribeProperty` S 00549cd0.
+    /// <summary>
+    /// S 0054abb0; <c>Properties_CreateTribeProperty</c> S 00549cd0.
+    /// </summary>
     [LuaFunction("tp_create", Class = BindingClass.Data)]
     public LuaResult TpCreate(LuaArgs a) => Create<TribeDef>("tp_create", BaseKinds.Tribe, a, replace: true);
 
+    /// <summary>
     /// S 0054ae30.
+    /// </summary>
     [LuaFunction("tp_setName", Class = BindingClass.Data)]
     public LuaResult TpSetName(LuaArgs a)
     {
@@ -20,7 +26,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054af00: plain append.
+    /// </summary>
     [LuaFunction("tp_addGood", Class = BindingClass.Data)]
     public LuaResult TpAddGood(LuaArgs a)
     {
@@ -28,7 +36,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054af60: plain append.
+    /// </summary>
     [LuaFunction("tp_addJob", Class = BindingClass.Data)]
     public LuaResult TpAddJob(LuaArgs a)
     {
@@ -36,7 +46,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054afc0: plain append.
+    /// </summary>
     [LuaFunction("tp_addBuilding", Class = BindingClass.Data)]
     public LuaResult TpAddBuilding(LuaArgs a)
     {
@@ -44,7 +56,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054b020.
+    /// </summary>
     [LuaFunction("tp_setMenuX", Class = BindingClass.Data)]
     public LuaResult TpSetMenuX(LuaArgs a)
     {
@@ -52,7 +66,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054aae0.
+    /// </summary>
     [LuaFunction("tp_setBuildingsTextureName", Class = BindingClass.Data)]
     public LuaResult TpSetBuildingsTextureName(LuaArgs a)
     {
@@ -60,7 +76,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
-    /// S 0054b070 → `TribeProperty::AddSacrifice` S 00556400, which looks the sacrifice up first: it must exist.
+    /// <summary>
+    /// S 0054b070 → <c>TribeProperty::AddSacrifice</c> S 00556400, which looks the sacrifice up first: it must exist.
+    /// </summary>
     [LuaFunction("tp_addSacrifice", Class = BindingClass.Data)]
     public LuaResult TpAddSacrifice(LuaArgs a)
     {
@@ -70,7 +88,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054b0c0: plain append.
+    /// </summary>
     [LuaFunction("tp_addAllowedSacrifice", Class = BindingClass.Data)]
     public LuaResult TpAddAllowedSacrifice(LuaArgs a)
     {
@@ -78,7 +98,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054ad40.
+    /// </summary>
     [LuaFunction("tp_setSecondCarrierId", Class = BindingClass.Data)]
     public LuaResult TpSetSecondCarrierId(LuaArgs a)
     {
@@ -86,7 +108,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054aca0.
+    /// </summary>
     [LuaFunction("tp_setConstructionGoodId", Class = BindingClass.Data)]
     public LuaResult TpSetConstructionGoodId(LuaArgs a)
     {
@@ -94,7 +118,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
-    /// S 0054aa30: `GoodAmountList_AddAmount` (merging append, §3.2).
+    /// <summary>
+    /// S 0054aa30: <c>GoodAmountList_AddAmount</c> (merging append, §3.2).
+    /// </summary>
     [LuaFunction("tp_addStartResources", Class = BindingClass.Data)]
     public LuaResult TpAddStartResources(LuaArgs a)
     {
@@ -102,7 +128,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
-    /// S 0054a980: `GoodAmountList_AddAmount` (merging append, §3.2).
+    /// <summary>
+    /// S 0054a980: <c>GoodAmountList_AddAmount</c> (merging append, §3.2).
+    /// </summary>
     [LuaFunction("tp_addBonusResources", Class = BindingClass.Data)]
     public LuaResult TpAddBonusResources(LuaArgs a)
     {
@@ -110,7 +138,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054ade0.
+    /// </summary>
     [LuaFunction("tp_setSoldierUpgradeGoodId", Class = BindingClass.Data)]
     public LuaResult TpSetSoldierUpgradeGoodId(LuaArgs a)
     {
@@ -118,7 +148,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054ad90.
+    /// </summary>
     [LuaFunction("tp_setWorkerToolGoodId", Class = BindingClass.Data)]
     public LuaResult TpSetWorkerToolGoodId(LuaArgs a)
     {
@@ -126,7 +158,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054acf0.
+    /// </summary>
     [LuaFunction("tp_setConstructor", Class = BindingClass.Data)]
     public LuaResult TpSetConstructor(LuaArgs a)
     {
@@ -138,8 +172,10 @@ public partial class PropertiesLibrary
 
     HarbourDef Harbour(LuaArgs a) => Rec<HarbourDef>(BaseKinds.Harbour, a);
 
-    /// S 0054b120: `(h, index, x, y)`; `x`, `y` read as integers and stored as floats. The original has no bounds
+    /// <summary>
+    /// S 0054b120: <c>(h, index, x, y)</c>; <c>x</c>, <c>y</c> read as integers and stored as floats. The original has no bounds
     /// check; an index outside 0..3 is a Lua error here.
+    /// </summary>
     [LuaFunction("hp_setWaterStreetPosition", Class = BindingClass.Data)]
     public LuaResult HpSetWaterStreetPosition(LuaArgs a)
     {
@@ -148,8 +184,10 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
-    /// S 0054b1a0: `(h, row, col, x, y)` → `[row * 2 + col]` of eight; integers stored as floats. Only the combined
+    /// <summary>
+    /// S 0054b1a0: <c>(h, row, col, x, y)</c> → <c>[row * 2 + col]</c> of eight; integers stored as floats. Only the combined
     /// index is checked (outside 0..7 the original writes past the array).
+    /// </summary>
     [LuaFunction("hp_setShipPosition", Class = BindingClass.Data)]
     public LuaResult HpSetShipPosition(LuaArgs a)
     {
@@ -160,11 +198,15 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
-    /// S 0054b240; `Properties_CreateHarbourProperty` S 00549c50.
+    /// <summary>
+    /// S 0054b240; <c>Properties_CreateHarbourProperty</c> S 00549c50.
+    /// </summary>
     [LuaFunction("hp_create", Class = BindingClass.Data)]
     public LuaResult HpCreate(LuaArgs a) => Create<HarbourDef>("hp_create", BaseKinds.Harbour, a, replace: true);
 
+    /// <summary>
     /// S 0054b330.
+    /// </summary>
     [LuaFunction("hp_setName", Class = BindingClass.Data)]
     public LuaResult HpSetName(LuaArgs a)
     {
@@ -172,7 +214,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054b400.
+    /// </summary>
     [LuaFunction("hp_setGfxName", Class = BindingClass.Data)]
     public LuaResult HpSetGfxName(LuaArgs a)
     {

@@ -2,8 +2,10 @@ using Godot;
 
 namespace Sadk.Game.Screens;
 
+/// <summary>
 /// First start: where the converted game files are kept (docs/remake/assets.md §3). The choice goes into the game
-/// folder's `settings.xml`; each installation gets a subfolder of its own.
+/// folder's <c>settings.xml</c>; each installation gets a subfolder of its own.
+/// </summary>
 public partial class ConversionFolderScreen : PanelContainer
 {
     readonly TaskCompletionSource<string?> choice = new();
@@ -46,7 +48,9 @@ public partial class ConversionFolderScreen : PanelContainer
         UpdateInfo();
     }
 
+    /// <summary>
     /// The chosen folder, or null when the player quits.
+    /// </summary>
     public Task<string?> Choice => choice.Task;
 
     void UpdateInfo()

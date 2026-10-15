@@ -3,11 +3,14 @@ using Sadk.Formats.Kex;
 
 namespace Sadk.Viewer;
 
+/// <summary>
 /// Model viewer for the original's .KEX scenes: pick a file, see its meshes on their skeleton, play the
 /// animations that fit that skeleton.
-///
-/// Arguments (after `--`, see App): for unattended checks `--model=<path below data>`,
-/// `--anim=<n>`, `--time=<seconds>`, `--shot=<png>` (save one frame, then quit).
+/// <para>
+/// Arguments (after <c>--</c>, see App): for unattended checks <c>--model=&lt;path below data&gt;</c>,
+/// <c>--anim=&lt;n&gt;</c>, <c>--time=&lt;seconds&gt;</c>, <c>--shot=&lt;png&gt;</c> (save one frame, then quit).
+/// </para>
+/// </summary>
 public partial class ModelViewer : Node3D
 {
     GameInstall? install;

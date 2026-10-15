@@ -2,7 +2,9 @@ using Sadk.Convert;
 
 namespace Sadk.Tests.Convert;
 
+/// <summary>
 /// The pipeline on a small fake installation: plan, run, record, start check, incremental run.
+/// </summary>
 public sealed class ConverterTests : IDisposable
 {
     readonly string root = Path.Combine(Path.GetTempPath(), "sadk-conv-" + Guid.NewGuid().ToString("N"));

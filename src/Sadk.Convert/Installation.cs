@@ -4,14 +4,20 @@ using Sadk.Formats.Container;
 
 namespace Sadk.Convert;
 
-/// A file of the installation: its path relative to `data`, as the installation spells it, with '/'.
+/// <summary>
+/// A file of the installation: its path relative to <c>data</c>, as the installation spells it, with '/'.
+/// </summary>
 public sealed record SourceFile(string Path, long Size, DateTime ModifiedUtc);
 
+/// <summary>
 /// The player's copy of the original (docs/remake/assets.md §2, §4.1): where it is, which build and language it
-/// is, and its files below `data`. Nothing here ever writes to it.
+/// is, and its files below <c>data</c>. Nothing here ever writes to it.
+/// </summary>
 public sealed class Installation
 {
+    /// <summary>
     /// The build and patch level the remake knows (the reference installation; compatibility mode needs them).
+    /// </summary>
     public const string KnownBuild = "34688";
     public const string KnownPatchLevel = "9212";
 
@@ -45,8 +51,10 @@ public sealed class Installation
         return new Installation(root);
     }
 
+    /// <summary>
     /// The places an installation is looked for when none is recorded or the recorded one is gone: the
-    /// environment variable `SADK_INSTALL`, the retail default folders, `~/sadk_game` (the development copy).
+    /// environment variable <c>SADK_INSTALL</c>, the retail default folders, <c>~/sadk_game</c> (the development copy).
+    /// </summary>
     public static IEnumerable<string> KnownLocations()
     {
         if (Environment.GetEnvironmentVariable("SADK_INSTALL") is { Length: > 0 } env) yield return env;
@@ -58,7 +66,9 @@ public sealed class Installation
         yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "sadk_game");
     }
 
+    /// <summary>
     /// The first candidate that holds an installation, in the order given, then the known locations.
+    /// </summary>
     public static Installation? Find(params string?[] candidates)
     {
         foreach (var c in candidates.Concat(KnownLocations()))
@@ -70,11 +80,15 @@ public sealed class Installation
 
     public string FullPath(string path) => Path.Combine(Data, path.Replace('/', Path.DirectorySeparatorChar));
 
+    /// <summary>
     /// The file's plain bytes: containers are decrypted and their CRCs checked, plain files are returned as stored.
+    /// </summary>
     public byte[] Read(string path) => Read(path, out _);
 
-    /// As `Read`; `plainCrc` is the container header's field +0x08 (the CRC-32 of the plain bytes, which the
+    /// <summary>
+    /// As <c>Read</c>; <c>plainCrc</c> is the container header's field +0x08 (the CRC-32 of the plain bytes, which the
     /// original's build checksum XORs) or null for a plain file.
+    /// </summary>
     public byte[] Read(string path, out uint? plainCrc)
     {
         var blob = File.ReadAllBytes(FullPath(path));
@@ -83,8 +97,10 @@ public sealed class Installation
         return SadkContainer.Decrypt(blob, Path.GetFileName(path));
     }
 
+    /// <summary>
     /// Where this installation's conversion lives: a hash of its path and its identity, so two installations
     /// (another language, another patch) convert side by side (assets.md §3).
+    /// </summary>
     public string InstallId
     {
         get
@@ -95,9 +111,11 @@ public sealed class Installation
     }
 }
 
+/// <summary>
 /// Patch level, language folder and executable of an installation. The executable is recognised by its hash among the
-/// reference editions' executables (`retail`, `drm-free`); its build number comes from there. Whether the data files
-/// are the original's is decided after the conversion has hashed them (`InstallVerification`).
+/// reference editions' executables (<c>retail</c>, <c>drm-free</c>); its build number comes from there. Whether the data files
+/// are the original's is decided after the conversion has hashed them (<c>InstallVerification</c>).
+/// </summary>
 public sealed record InstallIdentity(string PatchLevel, string Language, string Executable, string Build)
 {
     public bool IsKnown => Build == Installation.KnownBuild && PatchLevel == Installation.KnownPatchLevel;

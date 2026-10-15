@@ -5,7 +5,9 @@ namespace Sadk.Engine.Intents;
 
 public enum IntentKind { Mode, Overlay, Handler, Event }
 
+/// <summary>
 /// A declared intent: a mode, overlay or handler (each answers its own id) or an event (which listeners react to).
+/// </summary>
 public sealed class IntentDeclaration
 {
     public required string Id { get; init; }
@@ -13,29 +15,39 @@ public sealed class IntentDeclaration
     public required string Owner { get; init; }
     public IReadOnlyList<ParamDeclaration> Params { get; init; } = Array.Empty<ParamDeclaration>();
 
-    /// Takes parameters it does not declare without a warning (a handler method taking a plain `Intent`).
+    /// <summary>
+    /// Takes parameters it does not declare without a warning (a handler method taking a plain <c>Intent</c>).
+    /// </summary>
     public bool Open { get; init; }
     public bool Modal { get; init; }
     public bool Keep { get; init; }
 
-    /// Where it was declared: `intents.xml` or the attribute's class or method.
+    /// <summary>
+    /// Where it was declared: <c>intents.xml</c> or the attribute's class or method.
+    /// </summary>
     public string Source { get; init; } = "";
 
+    /// <summary>
     /// The code: a mode's or overlay's class, a handler's method.
+    /// </summary>
     public Type? Class { get; init; }
     public MethodInfo? Method { get; init; }
 
     public string? Param(string name) => Params.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Name;
 }
 
-/// A condition of a listener: `name=value` or `name!=value`; a missing parameter counts as empty text.
+/// <summary>
+/// A condition of a listener: <c>name=value</c> or <c>name!=value</c>; a missing parameter counts as empty text.
+/// </summary>
 public sealed record IntentCondition(string Name, bool Equal, string Value)
 {
     public bool Holds(Intent i) => (Intent.Text(i.Params.GetValueOrDefault(Name)) == Value) == Equal;
     public override string ToString() => $"{Name}{(Equal ? "=" : "!=")}{Value}";
 }
 
+/// <summary>
 /// A listener: reacts to an event by emitting an intent or running a method.
+/// </summary>
 public sealed class IntentListener
 {
     public string? Id { get; init; }
@@ -46,26 +58,32 @@ public sealed class IntentListener
     public MethodInfo? Method { get; init; }
     public required string Owner { get; init; }
 
+    /// <summary>
     /// Position over all mods: load order, then document order; a later listener wins a mode switch over an earlier one.
+    /// </summary>
     public int Order { get; init; }
     public string Source { get; init; } = "";
     public bool Conditional => When.Count > 0;
     public string Name => Id ?? $"{Owner}: On {Event} #{Order % 100_000}";
 }
 
+/// <summary>
 /// A route: an intent goes to another target than its own.
+/// </summary>
 public sealed record IntentRoute(string Key, string To, string Owner, string Source);
 
-/// What the table reads of a mod: its code (for attributes and bindings), its `intents.xml`, what it may emit.
+/// <summary>
+/// What the table reads of a mod: its code (for attributes and bindings), its <c>intents.xml</c>, what it may emit.
+/// </summary>
 public sealed record IntentSource(string ModId, IReadOnlyList<Assembly> Code, XDocument? File, IReadOnlyCollection<string> Dependencies, bool ClientCodeMissing = false);
 
-/// The intents of a mod set (docs/remake/mods.md §11a). Each mod's attributes and `intents.xml` become one document
+/// <summary>
+/// The intents of a mod set (docs/remake/mods.md §11a). Each mod's attributes and <c>intents.xml</c> become one document
 /// of that mod (the same id twice within a mod is an error); the mods' documents are merged in load order (a later
-/// mod's listener of the same id or route of the same key replaces the earlier one, `remove="true"` takes it away),
-/// the merged document is patched like any presentation document (`<Patch file="intents.xml">`), and the result is
+/// mod's listener of the same id or route of the same key replaces the earlier one, <c>remove="true"</c> takes it away),
+/// the merged document is patched like any presentation document (<c>&lt;Patch file="intents.xml"&gt;</c>), and the result is
 /// checked and bound to the code.
-///
-/// ```xml
+/// <code><![CDATA[
 /// <Intents>
 ///   <Modes><Mode id="mod.screen" class="Mod.ScreenMode"><Param name="map" type="string" required="true"/></Mode></Modes>
 ///   <Overlays><Overlay id="mod.panel" class="Mod.Panel" modal="false" keep="false"/></Overlays>
@@ -76,10 +94,12 @@ public sealed record IntentSource(string ModId, IReadOnlyList<Assembly> Code, XD
 ///   </Listeners>
 ///   <Routes><Route key="other.screen" to="mod.screen"/></Routes>
 /// </Intents>
-/// ```
-///
+/// ]]></code>
+/// <para>
 /// Problems in a mod's own declarations are errors (the mod set does not load); a listener or route that names
 /// something nobody declares is a warning and is left out.
+/// </para>
+/// </summary>
 public sealed class IntentTable
 {
     public const string FileName = "intents.xml";
@@ -104,10 +124,14 @@ public sealed class IntentTable
     public IReadOnlyList<string> Errors => errors;
     public IReadOnlyList<string> Warnings => warnings;
 
+    /// <summary>
     /// The merged and patched document, for reports.
+    /// </summary>
     public XDocument Document { get; private set; } = new(new XElement("Intents"));
 
+    /// <summary>
     /// The engine's own intents (mods.md §11a): the game implements them.
+    /// </summary>
     public static IReadOnlyList<IntentDeclaration> EngineIntents { get; } = new[]
     {
         new IntentDeclaration { Id = "engine.start", Kind = IntentKind.Event, Owner = Engine, Source = "engine" },
@@ -181,7 +205,9 @@ public sealed class IntentTable
         return doc;
     }
 
+    /// <summary>
     /// The key that makes an element replaceable: a declaration's or listener's id, a route's key.
+    /// </summary>
     static string? KeyOf(XElement e) => e.Name.LocalName == "Route" ? (string?)e.Attribute("key") : (string?)e.Attribute("id");
 
     void FromCode(string mod, Assembly asm, Action<string, XElement> add)
@@ -255,7 +281,9 @@ public sealed class IntentTable
         return e;
     }
 
-    /// `TParams` of a class deriving from `Mode<TParams>` or `Overlay<TParams>`; null when it takes no record.
+    /// <summary>
+    /// <c>TParams</c> of a class deriving from <c>Mode&lt;TParams&gt;</c> or <c>Overlay&lt;TParams&gt;</c>; null when it takes no record.
+    /// </summary>
     static Type? RecordOf(Type type, Type generic)
     {
         for (var t = type; t is not null; t = t.BaseType)
@@ -392,7 +420,9 @@ public sealed class IntentTable
         };
     }
 
+    /// <summary>
     /// The declared parameters must be the record's (the drift check of mods.md §11a): same names and types.
+    /// </summary>
     void CheckRecord(string mod, string id, List<ParamDeclaration> declared, Type? record)
     {
         if (record is null) return;
@@ -487,7 +517,9 @@ public sealed class IntentTable
         list.Add(listener);
     }
 
+    /// <summary>
     /// A mod that emits another mod's intent must name that mod among its dependencies (mods.md §11a).
+    /// </summary>
     void CheckDependency(string emitter, string target, string what, IReadOnlyDictionary<string, IntentSource> mods)
     {
         if (!declarations.TryGetValue(target, out var d) || d.Owner == Engine || d.Owner == emitter) return;
@@ -497,7 +529,9 @@ public sealed class IntentTable
 
     bool Missing(string id, out IntentDeclaration? d) => !declarations.TryGetValue(id, out d);
 
+    /// <summary>
     /// An id under a mod whose client code was not loaded (a headless run): nothing can be said about it.
+    /// </summary>
     bool Unchecked(string id) => headlessMods.Any(m => id.StartsWith(m + ".", StringComparison.Ordinal));
 
     static Type? FindType(IntentSource src, string name) =>
@@ -516,7 +550,9 @@ public sealed class IntentTable
 
     public IntentDeclaration? Find(string id) => declarations.GetValueOrDefault(id);
 
+    /// <summary>
     /// Where an intent goes: its routes followed (at most once round a circle), else its own declaration.
+    /// </summary>
     public IntentDeclaration? Resolve(string key)
     {
         if (!declarations.TryGetValue(key, out var d)) return null;
@@ -528,7 +564,9 @@ public sealed class IntentTable
     public IReadOnlyList<IntentListener> ListenersOf(string eventKey) =>
         listeners.TryGetValue(eventKey, out var l) ? l : Array.Empty<IntentListener>();
 
-    /// The table as lines, for `validate-mods` and the log.
+    /// <summary>
+    /// The table as lines, for <c>validate-mods</c> and the log.
+    /// </summary>
     public IEnumerable<string> Describe()
     {
         foreach (var d in declarations.Values.OrderBy(d => d.Id, StringComparer.Ordinal))

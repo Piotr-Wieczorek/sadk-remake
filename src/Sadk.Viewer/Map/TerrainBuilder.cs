@@ -5,12 +5,16 @@ using Sadk.Formats.Settings;
 
 namespace Sadk.Viewer.Map;
 
-/// Builds the terrain like `CLandscape` (rendering.md §3.3): per 4 x 4 cell block, solid patches and blend
+/// <summary>
+/// Builds the terrain like <c>CLandscape</c> (rendering.md §3.3): per 4 x 4 cell block, solid patches and blend
 /// patches per pattern; a patch is one triangle of a cell quad, subdivided four times on the vertex grid.
 /// Solid patches are opaque, blend patches are alpha-blended with the pattern's transition mask on top.
+/// </summary>
 public sealed class TerrainBuilder
 {
+    /// <summary>
     /// One terrain pattern record (TerrainPatternRecord): a map pattern id with its definition.
+    /// </summary>
     public sealed class Record
     {
         public int MapPatternId, Rank = -1, Order;
@@ -47,16 +51,22 @@ public sealed class TerrainBuilder
 
     int Rank(int patternId) => Records[patternId].Rank;
 
+    /// <summary>
     /// Whether the map uses an ice pattern (type 6), which mirrors the planar reflection picture.
+    /// </summary>
     public bool HasIce => Records.Values.Any(r => r.Def?.Type == 6);
+    /// <summary>
     /// How many of the last MirrorBlocks() hold ice (for the load report).
+    /// </summary>
     public int IceBlocks;
 
+    /// <summary>
     /// The world bounds of the terrain blocks that look at the reflection picture: those whose lowest vertex is at
     /// or below the water level (the water over them) and those holding an ice pattern (type 6). The original draws
     /// the reflection scene only while such a block is visible, and the sky alone otherwise (Scene::Render
     /// S 006836b0 with the counters +0x154 and +0x158 of the pattern manager, S 00688f40; it also counts swamp
     /// blocks, whose cube map does not use the mirror).
+    /// </summary>
     public List<Aabb> MirrorBlocks()
     {
         IceBlocks = 0;
@@ -168,12 +178,16 @@ public sealed class TerrainBuilder
         return root;
     }
 
+    /// <summary>
     /// The side of a batching region in terrain blocks (4 x 4 cells each).
+    /// </summary>
     public static int RegionBlocks { get; set; } = 4;
 
     static Surface Get(Dictionary<(int, int), Surface> d, (int, int) key) { if (!d.TryGetValue(key, out var s)) d[key] = s = new Surface(); return s; }
 
+    /// <summary>
     /// The three corner cells of triangle t of quad (x, y), by row parity (tables S 007fad68 / S 007fad80).
+    /// </summary>
     static Cell[] Triangle(int x, int y, int t)
     {
         Cell c0 = new(x, y), c1 = new(x + 1, y), c2 = new(x, y + 1), c3 = new(x + 1, y + 1);
@@ -184,7 +198,9 @@ public sealed class TerrainBuilder
     // A corner as (u, row) on the vertex grid, u = vx + 0.5 for odd rows (the true horizontal position).
     static (float u, int row) Corner(Cell c) => (4 * c.X + 2 * (c.Y & 1), 4 * c.Y);
 
+    /// <summary>
     /// The 15 vertex-grid points of a triangle subdivided four times, with the 16 small triangles.
+    /// </summary>
     static (int vx, int vy)[] Points(Cell[] c)
     {
         var a = Corner(c[0]); var b = Corner(c[1]); var d = Corner(c[2]);
@@ -304,7 +320,9 @@ public sealed class TerrainBuilder
             }
     }
 
+    /// <summary>
     /// Under-water ground tint of pattern type 1 (TerrainDrawBatch::ComputeUnderwaterTint S 006bd770).
+    /// </summary>
     void ComputeTint(WaterPreset preset)
     {
         var shallow = new Color(preset.ShallowColor[0], preset.ShallowColor[1], preset.ShallowColor[2]);
@@ -358,7 +376,9 @@ public sealed class TerrainBuilder
         return mm;
     }
 
-    /// The environment cube map of the swamp patterns (`<Enviroment><Cubemap>` in graphics.xml).
+    /// <summary>
+    /// The environment cube map of the swamp patterns (<c>&lt;Enviroment&gt;&lt;Cubemap&gt;</c> in graphics.xml).
+    /// </summary>
     static Cubemap? envCube;
 
     readonly Dictionary<string, Texture2D?> texCache = new(StringComparer.OrdinalIgnoreCase);

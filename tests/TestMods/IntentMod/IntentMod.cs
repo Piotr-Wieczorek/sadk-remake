@@ -6,8 +6,10 @@ using Sadk.Engine.Mods;
 
 namespace IntentMod;
 
+/// <summary>
 /// Every attribute of the intent system once, for the tests (docs/remake/mods.md §11a). Views are strings: the tests
 /// run without Godot.
+/// </summary>
 public sealed class Entry : IMod
 {
     public int Count { get; private set; }
@@ -21,11 +23,15 @@ public sealed class Entry : IMod
     [Handler("intentmod.note")]
     void Note(Intent i) => Seen.Add(i.ToString());
 
+    /// <summary>
     /// A listener with code: a won round leads to the screen "won".
+    /// </summary>
     [On("intentmod.done", Id = "intentmod.afterDone", When = "ok=true")]
     static Intent AfterDone(Done d) => Intent.Of("intentmod.screen", ("map", d.Score > 10 ? "won big" : "won"));
 
+    /// <summary>
     /// A listener that only runs code.
+    /// </summary>
     [On("intentmod.done")]
     void Log(Intent e) => Seen.Add("done " + e.Bool("ok"));
 }
@@ -58,7 +64,9 @@ public sealed class AltScreen : Mode<ScreenParams>
     protected override object? Enter(ScreenParams p) => $"alt:{p.Map}";
 }
 
+/// <summary>
 /// Declared in the tests' intents.xml with class= (the XML form binding C# code).
+/// </summary>
 public sealed class XmlMode : Mode
 {
     public override object? Enter(Intent intent) => $"xml:{intent.String("title")}";

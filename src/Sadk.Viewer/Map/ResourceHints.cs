@@ -6,18 +6,23 @@ using N = System.Numerics;
 
 namespace Sadk.Viewer.Map;
 
+/// <summary>
 /// The sparkles over ground resources (sadk-resurrected docs/sim/particles.md §3.14;
 /// CLandscape::CollectResourceParticleCandidates S 0068b220, SpawnRandomResourceParticle S 0068ac10, the table of
 /// CLandscape::ctor S 0068ad40). Now and then one random cell with a resource in a visible terrain block plays the
-/// one-shot effect `Resource_<good>`.
-///
+/// one-shot effect <c>Resource_&lt;good&gt;</c>.
+/// <para>
 /// The viewer has no fog of war, so every block counts as revealed and every cell as explored. The original takes
 /// the blocks in the order of its terrain culling (a quadtree walk, nearer child first, with a horizon occlusion
 /// test); here they are the blocks in the view frustum, nearest first [inferred order].
+/// </para>
+/// </summary>
 public sealed class ResourceHints
 {
+    /// <summary>
     /// The static generator S 0088d47c, seeded once at program start with SetSeed(0x400) and used by nothing
     /// else, so the hints depend on everything the process showed before.
+    /// </summary>
     static readonly ParticleRandom Random = new(0x400);
 
     readonly S2mMap m;
@@ -28,7 +33,9 @@ public sealed class ResourceHints
     readonly List<Block> blocks = new();
     readonly List<(int X, int Y, string Effect)> candidates = new();
     float nextCheck, particleTime;
+    /// <summary>
     /// For the status line: hints started so far and the last one.
+    /// </summary>
     public int Shown;
     public string Last = "";
 
@@ -66,8 +73,10 @@ public sealed class ResourceHints
             }
     }
 
+    /// <summary>
     /// How many cells could ever show a hint (for the load report).
     /// The first cell that could show one, as a world position (Godot's axes), for checks.
+    /// </summary>
     public Vector3? FirstCandidate()
     {
         for (int i = 0; i < m.GroundResources.Length; i++)
@@ -82,7 +91,9 @@ public sealed class ResourceHints
 
     public int CandidateCells => m.GroundResources.Count(r => r.Amount != 0 && r.Type != -1 && table.Any(t => t.GoodId == r.Type));
 
+    /// <summary>
     /// CMapRenderer::Update S 006888f0, every frame: the collection when it is due, then the spawn.
+    /// </summary>
     public void Frame(Camera3D camera, float now)
     {
         if (now >= nextCheck && candidates.Count < 1) Collect(camera, now);

@@ -4,10 +4,12 @@ using Sadk.Formats.Text;
 
 namespace Sadk.Convert.Jobs;
 
-/// A bitmap font (`game/language/<lang>/fonts/<name>.fnt`, formats-inventory.md §3.6) with its page. The original
-/// loads the page as `<name>_00.tga`, lower-cased, whatever the `page` line says; the converted font names its
-/// page (`<name>_00.png`) on a `page` line, has Unicode glyph ids, and has the original's padding arithmetic applied
+/// <summary>
+/// A bitmap font (<c>game/language/&lt;lang&gt;/fonts/&lt;name&gt;.fnt</c>, formats-inventory.md §3.6) with its page. The original
+/// loads the page as <c>&lt;name&gt;_00.tga</c>, lower-cased, whatever the <c>page</c> line says; the converted font names its
+/// page (<c>&lt;name&gt;_00.png</c>) on a <c>page</c> line, has Unicode glyph ids, and has the original's padding arithmetic applied
 /// (assets.md §6.1), so a standard BMFont reader draws it as the original does.
+/// </summary>
 sealed class FontJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new FontFactory();

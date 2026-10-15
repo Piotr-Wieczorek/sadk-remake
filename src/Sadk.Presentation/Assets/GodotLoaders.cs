@@ -5,9 +5,11 @@ using Sadk.Formats.Fonts;
 
 namespace Sadk.Presentation.Assets;
 
+/// <summary>
 /// The loaders that make engine resources (docs/remake/assets.md §5.2, §6.1): textures, models, sounds, fonts, shaders.
-/// Decoding (file → `Image`, stream objects) runs on any thread; textures reach the GPU in `Finish`, on the main
+/// Decoding (file → <c>Image</c>, stream objects) runs on any thread; textures reach the GPU in <c>Finish</c>, on the main
 /// thread (assets.md §5.5).
+/// </summary>
 public static class GodotLoaders
 {
     public static void Register(AssetLoaders loaders)
@@ -40,8 +42,10 @@ public static class GodotLoaders
             s => System.Text.Encoding.UTF8.GetString(s.ReadAllBytes()), code => new Shader { Code = code }));
     }
 
+    /// <summary>
     /// A DDS file: Godot's loader for 2D textures; cube maps (caps2 0xFE00) face by face, since Godot's loader reads
     /// only the first face [viewer].
+    /// </summary>
     static object DecodeDds(byte[] b)
     {
         if (b.Length < 128 || BinaryPrimitives.ReadUInt32LittleEndian(b) != 0x20534444) throw new InvalidDataException("not a DDS file");
@@ -108,9 +112,11 @@ public static class GodotLoaders
         return cube;
     }
 
+    /// <summary>
     /// A converted BMFont (assets.md §6.1: Unicode ids, padding already applied, one page) built through the
-    /// `FontFile` API the way Godot's own bitmap-font loader builds it, so the page comes from the virtual file system
-    /// (Godot's `LoadBitmapFont` reads only real files).
+    /// <c>FontFile</c> API the way Godot's own bitmap-font loader builds it, so the page comes from the virtual file system
+    /// (Godot's <c>LoadBitmapFont</c> reads only real files).
+    /// </summary>
     static FontFile DecodeBitmapFont(AssetSource s)
     {
         var bmf = BmFont.Parse(System.Text.Encoding.UTF8.GetString(s.ReadAllBytes()));

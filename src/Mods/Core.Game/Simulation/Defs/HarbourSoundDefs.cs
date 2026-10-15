@@ -2,28 +2,40 @@ using Sadk.Engine.Registry;
 
 namespace Core.Game.Defs;
 
-/// `HarbourProperty` (0x9c, ctor S 00554900; properties-data.md §2.9), `hp_*`: one record per facing; the id is the
+/// <summary>
+/// <c>HarbourProperty</c> (0x9c, ctor S 00554900; properties-data.md §2.9), <c>hp_*</c>: one record per facing; the id is the
 /// orientation stored in maps.
+/// </summary>
 public class HarbourDef : Def
 {
     string name = "unknown", gfxName = "unknown";
 
-    /// `hp_setName` (`"south west"`). The default is not given in the documents; `"unknown"` as in the siblings.
+    /// <summary>
+    /// <c>hp_setName</c> (<c>"south west"</c>). The default is not given in the documents; <c>"unknown"</c> as in the siblings.
+    /// </summary>
     public string Name { get => name; set => Set(ref name, value); }
 
-    /// `hp_setWaterStreetPosition(h, index, x, y)`: four cell offsets, default (0, 0).
+    /// <summary>
+    /// <c>hp_setWaterStreetPosition(h, index, x, y)</c>: four cell offsets, default (0, 0).
+    /// </summary>
     public DefList<Position> WaterStreetPositions { get; } = new(Enumerable.Repeat(new Position(0, 0), 4));
 
-    /// `hp_setShipPosition(h, row, col, x, y)` → `[row * 2 + col]`: eight cell offsets, default (0, 0).
+    /// <summary>
+    /// <c>hp_setShipPosition(h, row, col, x, y)</c> → <c>[row * 2 + col]</c>: eight cell offsets, default (0, 0).
+    /// </summary>
     public DefList<Position> ShipPositions { get; } = new(Enumerable.Repeat(new Position(0, 0), 8));
 
-    /// `hp_setGfxName` (`"dummy"`); default as `Name`.
+    /// <summary>
+    /// <c>hp_setGfxName</c> (<c>"dummy"</c>); default as <c>Name</c>.
+    /// </summary>
     [Presentation]
     public string GfxName { get => gfxName; set => Set(ref gfxName, value); }
 }
 
-/// `SoundProperty` (0x5c, inline, ctor S 00555a80; properties-data.md §2.9), `sn_*`. Presentation only: not part of
+/// <summary>
+/// <c>SoundProperty</c> (0x5c, inline, ctor S 00555a80; properties-data.md §2.9), <c>sn_*</c>. Presentation only: not part of
 /// the simulation, so not part of the checksum.
+/// </summary>
 [Presentation]
 public class SoundDef : Def
 {
@@ -34,43 +46,69 @@ public class SoundDef : Def
     float minDistance3D = 1.0f, maxDistance3D = 1e9f, distance2D = 10.0f, minDistance3DScaledSquared = 1.0f;
     Ref<TribeDef>? musicTribe;
 
-    /// `sn_setName` (`FindSoundIdByName` S 00545f70).
+    /// <summary>
+    /// <c>sn_setName</c> (<c>FindSoundIdByName</c> S 00545f70).
+    /// </summary>
     public string Name { get => name; set => Set(ref name, value); }
 
-    /// `sn_addFileName`: variants; plain append.
+    /// <summary>
+    /// <c>sn_addFileName</c>: variants; plain append.
+    /// </summary>
     public DefList<string> FileNames { get; } = new();
 
-    /// `sn_setLooping` (the byte the Ghidra struct calls `playAtHighSpeed`, S 00550bc0).
+    /// <summary>
+    /// <c>sn_setLooping</c> (the byte the Ghidra struct calls <c>playAtHighSpeed</c>, S 00550bc0).
+    /// </summary>
     public bool Looping { get => looping; set => Set(ref looping, value); }
 
-    /// `sn_setType`; default `Sound`. The setter S 00555a10 also clears `Is3D` for music and GUI.
+    /// <summary>
+    /// <c>sn_setType</c>; default <c>Sound</c>. The setter S 00555a10 also clears <c>Is3D</c> for music and GUI.
+    /// </summary>
     public SoundType Type { get => type; set => Set(ref type, value); }
 
-    /// `sn_setVolume`; default 255.
+    /// <summary>
+    /// <c>sn_setVolume</c>; default 255.
+    /// </summary>
     public int Volume { get => volume; set => Set(ref volume, value); }
 
-    /// `sn_setPriority`.
+    /// <summary>
+    /// <c>sn_setPriority</c>.
+    /// </summary>
     public int Priority { get => priority; set => Set(ref priority, value); }
 
-    /// `sn_set3DMinDistance`; default 1.0.
+    /// <summary>
+    /// <c>sn_set3DMinDistance</c>; default 1.0.
+    /// </summary>
     public float MinDistance3D { get => minDistance3D; set => Set(ref minDistance3D, value); }
 
-    /// `+0x58`: `(v * 30)²`, stored by `sn_set3DMinDistance` (S 00555a40); the ctor sets 1.0, not what the setter
+    /// <summary>
+    /// <c>+0x58</c>: <c>(v * 30)²</c>, stored by <c>sn_set3DMinDistance</c> (S 00555a40); the ctor sets 1.0, not what the setter
     /// would give for 1.0.
+    /// </summary>
     public float MinDistance3DScaledSquared { get => minDistance3DScaledSquared; set => Set(ref minDistance3DScaledSquared, value); }
 
-    /// `sn_set3DMaxDistance`; default 1e9; never set in the data.
+    /// <summary>
+    /// <c>sn_set3DMaxDistance</c>; default 1e9; never set in the data.
+    /// </summary>
     public float MaxDistance3D { get => maxDistance3D; set => Set(ref maxDistance3D, value); }
 
-    /// `sn_set3DSound`; default true.
+    /// <summary>
+    /// <c>sn_set3DSound</c>; default true.
+    /// </summary>
     public bool Is3D { get => is3D; set => Set(ref is3D, value); }
 
-    /// `sn_set2DDistance`; default 10.
+    /// <summary>
+    /// <c>sn_set2DDistance</c>; default 10.
+    /// </summary>
     public float Distance2D { get => distance2D; set => Set(ref distance2D, value); }
 
-    /// `sn_setMusicTribe`.
+    /// <summary>
+    /// <c>sn_setMusicTribe</c>.
+    /// </summary>
     public Ref<TribeDef>? MusicTribe { get => musicTribe; set => Set(ref musicTribe, value); }
 
-    /// `sn_setPercussion`.
+    /// <summary>
+    /// <c>sn_setPercussion</c>.
+    /// </summary>
     public bool Percussion { get => percussion; set => Set(ref percussion, value); }
 }

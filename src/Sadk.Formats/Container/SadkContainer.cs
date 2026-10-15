@@ -3,9 +3,11 @@ using System.Text;
 
 namespace Sadk.Formats.Container;
 
+/// <summary>
 /// The game's encrypted data files ("sadk" containers), decrypted byte-exact to the client's reader
 /// (NBase::gDecryptData S 006e6660 and its callees; sadk-resurrected/docs/asset-formats.md §1).
 /// The key depends on the file's own name, so a file only decrypts under its name.
+/// </summary>
 public static class SadkContainer
 {
     const uint Version = 0x06091812;
@@ -15,7 +17,9 @@ public static class SadkContainer
         head.Length >= 8 && BinaryPrimitives.ReadUInt32LittleEndian(head) == Version
         && head[4] == (byte)'s' && head[5] == (byte)'a' && head[6] == (byte)'d' && head[7] == (byte)'k';
 
+    /// <summary>
     /// Plain files are returned unchanged; containers are decrypted and verified like the client does.
+    /// </summary>
     public static byte[] ReadFile(string path)
     {
         var blob = File.ReadAllBytes(path);
@@ -117,7 +121,9 @@ public static class SadkContainer
     }
 }
 
+/// <summary>
 /// ai::math::RandomGenerator (SetSeed S 006ec2a0 with its seed bit-balancing, Rng_ParkMillerNext S 006ec350).
+/// </summary>
 public sealed class ParkMiller
 {
     static readonly int[] SeedBitOrder =
@@ -147,7 +153,9 @@ public sealed class ParkMiller
     }
 }
 
+/// <summary>
 /// zlib CRC-32 (crc32 S 007627c0).
+/// </summary>
 public static class Crc32
 {
     static readonly uint[] Table = Build();

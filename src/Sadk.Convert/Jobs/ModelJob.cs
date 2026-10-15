@@ -3,11 +3,13 @@ using Sadk.Formats.Kex;
 
 namespace Sadk.Convert.Jobs;
 
-/// `.kex` → `.glb` at the same logical path (assets.md §6.1, §6.3): the reader with the client's load-time bake
+/// <summary>
+/// <c>.kex</c> → <c>.glb</c> at the same logical path (assets.md §6.1, §6.3): the reader with the client's load-time bake
 /// (a file that does not parse to its last byte fails the job: the self-check), KexToModel, GlbWriter.
-/// Texture references are resolved as the original resolves them and stored with the material (the `SADK_kex`
-/// extension); the report lists the ones resolved only with the extension swapped to `.dds`, the ones resolved
+/// Texture references are resolved as the original resolves them and stored with the material (the <c>SADK_kex</c>
+/// extension); the report lists the ones resolved only with the extension swapped to <c>.dds</c>, the ones resolved
 /// through a duplicate file name, and the ones not found.
+/// </summary>
 sealed class ModelJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new PerFileFactory(
@@ -18,8 +20,10 @@ sealed class ModelJob : ConversionJob
 
     public override string Kind => "model";
 
+    /// <summary>
     /// Meshes whose texture names the installation does not hold, because the game draws them with other data:
     /// settler meshes (808 references) and lobby avatars (1,155). Counted per folder instead of listed.
+    /// </summary>
     static readonly string[] ReplacedAtRunTime = { "game/character/meshes", "lobby/avatars" };
 
     public const string TopicSwapped = "model textures: resolved with the extension swapped to .dds";
@@ -40,8 +44,10 @@ sealed class ModelJob : ConversionJob
         ctx.Write(this, path[..path.LastIndexOf('.')] + ".glb", GlbWriter.Write(model));
     }
 
+    /// <summary>
     /// The request the original makes for a material's texture is the mesh file's folder plus the bare file name
-    /// (`Mesh_AppendSubsetsFromKMesh` S 0076d010 keeps only the name), resolved by the bare-name rule (§5.4).
+    /// (<c>Mesh_AppendSubsetsFromKMesh</c> S 0076d010 keeps only the name), resolved by the bare-name rule (§5.4).
+    /// </summary>
     static string? Texture(ConversionContext ctx, string kexPath, string dir, string bare)
     {
         var folder = dir.Length > 0 ? dir.Replace('/', '\\') + "\\" : "";

@@ -4,17 +4,23 @@ using System.Text;
 
 namespace Sadk.Formats.Effects;
 
+/// <summary>
 /// The vertex builder of an effect (sadk-resurrected docs/sim/particles.md §2.4, §3.10).
+/// </summary>
 public enum PfxRenderer { Default, Decal, TexAnim, GroundDecal, GroundDecalAnimated }
 
+/// <summary>
 /// One curve of the curve set (§2.5): its type id and its properties in file order. The noise curves' first
 /// property (`offset`) is an integer and is kept in <see cref="Offset"/>; <see cref="Values"/> holds the floats.
+/// </summary>
 public sealed record PfxCurve(int Type, float[] Values, int Offset = 0);
 
-/// One particle effect, `[data]\scripts\effects\<name>.pfx`: one emitter definition (particles.md §3.1;
+/// <summary>
+/// One particle effect, <c>[data]\scripts\effects\&lt;name&gt;.pfx</c>: one emitter definition (particles.md §3.1;
 /// ParticleEmitter::Load S 004f1150, ParticleEmitterParams::Load S 004f3250, ParticleCurveSet::Load S 004f2430).
 /// The files are not encrypted. The reader accepts exactly the grammar of §3.1 and rejects what the original would
 /// crash on (an unknown params, renderer or particle type).
+/// </summary>
 public sealed class PfxFile
 {
     public string Version = "";
@@ -26,13 +32,17 @@ public sealed class PfxFile
     public Vector2 TexMin, TexMax;
     public int NumFrames = 1;
     public int ParticleCount;
+    /// <summary>
     /// Velocity, size, colour, opacity (§2.5).
+    /// </summary>
     public PfxCurve[] Curves = new PfxCurve[4];
     public int PassIndex;
 
     public static PfxFile Load(string path) => Parse(File.ReadAllBytes(path));
 
-    /// `applyLoadFixups`: the ttl correction the original applies after reading (S 004f3250); off for a lossless copy.
+    /// <summary>
+    /// <c>applyLoadFixups</c>: the ttl correction the original applies after reading (S 004f3250); off for a lossless copy.
+    /// </summary>
     public static PfxFile Parse(byte[] data, bool applyLoadFixups = true)
     {
         int at = 0;
@@ -91,8 +101,10 @@ public sealed class PfxFile
         return f;
     }
 
-    /// After the params block: `ttl - ttlVar <= 0` sets `ttlVar = max(ttl - 0.1, 0)` (S 004f3250; no shipped file
+    /// <summary>
+    /// After the params block: <c>ttl - ttlVar &lt;= 0</c> sets <c>ttlVar = max(ttl - 0.1, 0)</c> (S 004f3250; no shipped file
     /// triggers it).
+    /// </summary>
     public void ApplyLoadFixups()
     {
         if (Ttl - TtlVar <= 0) TtlVar = MathF.Max(Ttl - 0.1f, 0);

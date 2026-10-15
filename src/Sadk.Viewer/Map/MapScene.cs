@@ -7,7 +7,9 @@ using Sadk.Formats.Settings;
 
 namespace Sadk.Viewer.Map;
 
+/// <summary>
 /// Water, environment, landscape objects and animals of one map.
+/// </summary>
 public sealed class MapScene
 {
     readonly MapGeometry g;
@@ -24,7 +26,9 @@ public sealed class MapScene
     }
 
     // ── Water (rendering.md §3.5) ───────────────────────────────────────────────────────────────────────────
+    /// <summary>
     /// One flat quad per 4 x 4 block whose lowest vertex is at or below the water level, at the water height.
+    /// </summary>
     public MeshInstance3D BuildWater(WaterPreset preset, EnvData env, Func<string?, Texture2D?> texture)
     {
         var verts = new List<Vector3>();
@@ -76,9 +80,11 @@ public sealed class MapScene
         return new MeshInstance3D { Name = "Water", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
 
+    /// <summary>
     /// The map border skirt (rendering.md §3.5, S 006a7fa0 [inferred]): for every edge block a segment reaching 200
     /// units beyond the map edge at the block's lowest edge height, drawn as flat black ground, with a wall down to it
-    /// from the terrain's edge; the water continues over it. Returns the ground; `water` gets the outer water.
+    /// from the terrain's edge; the water continues over it. Returns the ground; <c>water</c> gets the outer water.
+    /// </summary>
     public MeshInstance3D BuildBorder(MeshInstance3D water)
     {
         const float reach = 200;
@@ -186,8 +192,10 @@ public sealed class MapScene
         return new MeshInstance3D { Name = "Border", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
 
+    /// <summary>
     /// The overlay "WorldElevationMap" (rendering.md §3.7): (2W + 1) x H texels, cell (x, y) owns texels 2x and
     /// 2x + 1 of row y, one texel further right on odd rows; blue = 1 - relative depth below the water level.
+    /// </summary>
     ImageTexture BuildOverlayTexture()
     {
         int W = m.Width, H = m.Height, tw = 2 * W + 1;
@@ -204,8 +212,10 @@ public sealed class MapScene
         return ImageTexture.CreateFromImage(img);
     }
 
+    /// <summary>
     /// Unit Z rotated by yaw = heading and pitch = elevation (MapEnvData::ApplyToDevice S 006ae3a0 with
     /// Matrix44::RotationYawPitchRoll; D3DX convention [inferred]): the direction the light travels.
+    /// </summary>
     public static Vector3 LightDirectionD3D(EnvData env)
     {
         float h = Mathf.DegToRad(env.Heading), e = MathF.Abs(Mathf.DegToRad(env.Elevation));
@@ -218,13 +228,15 @@ public sealed class MapScene
     readonly Dictionary<string, (ArrayMesh? Mesh, Transform3D Import)> meshes = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<(string, int), ArrayMesh> blended = new();
 
+    /// <summary>
     /// The element's blend mode on copies of the mesh's materials (rendering.md §3.11 "Blend modes",
     /// MapObjLayer::RenderEntries S 0068d360): 0 alpha test, 1 alpha test and blending, 2 additive without fog.
     /// The element's materials (rendering.md §3.11): blend mode, culling, the per-shader look and animation, the
-    /// water clip of `transparent` elements.
-    /// With `shadowCaster` the opaque, alpha-tested version for a shadow-only copy of a blended element: Godot
+    /// water clip of <c>transparent</c> elements.
+    /// With <c>shadowCaster</c> the opaque, alpha-tested version for a shadow-only copy of a blended element: Godot
     /// never lets transparent materials cast shadows; the original draws tree shadows in a pass of their own
-    /// (`forceShadowPass`).
+    /// (<c>forceShadowPass</c>).
+    /// </summary>
     ArrayMesh WithMaterial(ArrayMesh mesh, LandscapeElement e, bool shadowCaster = false)
     {
         var key = (e.Mesh + "|" + e.Shader + "|" + e.Transparent + "|" + e.Name + "|" + shadowCaster, e.BlendMode);
@@ -255,23 +267,33 @@ public sealed class MapScene
         return b;
     }
     readonly Dictionary<string, List<Transform3D>> instances = new(StringComparer.Ordinal);
-    /// The world bounds (Godot's axes) of every placed gate (`map_objects.xml` type "gate").
+    /// <summary>
+    /// The world bounds (Godot's axes) of every placed gate (<c>map_objects.xml</c> type "gate").
+    /// </summary>
     public readonly List<Aabb> GateBoxes = new();
+    /// <summary>
     /// The map objects' generator: the static Park-Miller generator S 0088d4ec, seeded 0x5432ace0 at program start
     /// (S 007cab10) and never reseeded; reseeded here per map, which matches the first map after a start.
+    /// </summary>
     ParkMiller placementRng = new(0x5432ACE0);
+    /// <summary>
     /// The animals' facing and idle phase: the viewer's own (the original's come from AnimalMgr, not traced).
+    /// </summary>
     readonly Random random = new(1);
 
+    /// <summary>
     /// Math_Random_NextUnitFloat S 006ec410: (next % 1000001) / 1000000, rounded to float.
+    /// </summary>
     float NextUnit() => (float)((placementRng.Next() % 1000001) / 1000000.0);
 
+    /// <summary>
     /// The model of a logic object is the landscape element whose name equals its gfx name exactly
     /// (MapObjLayer::SpawnLandscapeObject S 00690240: case-sensitive compare; no match draws nothing and consumes no
     /// random numbers). The instance as MapObjLayer::AddInstance S 0068dd40 builds it: flags and harbor markers
     /// (kinds 1, 9) shifted by +-1.3 street widths on z by a hash of the vertex, the element's offset, a yaw from
     /// one draw and a per-axis scale from three, world = scale * rotationY * translation (row vectors), the height
     /// sampled at the final position and, with alignOnWater, raised to the water level when below it.
+    /// </summary>
     void Place(string? gfxName, int vx, int vy, string what = "")
     {
         if (gfxName is null || !settings.Elements.TryGetValue(gfxName, out var e))
@@ -374,22 +396,30 @@ public sealed class MapScene
         return root;
     }
 
+    /// <summary>
     /// Draw the original's blended foliage blended, as the original does (alpha test and blending, sorted per batch),
     /// instead of as an opaque cutout with alpha to coverage (the default: no sorting, shadows of its own, cheaper).
+    /// </summary>
     public static bool BlendedFoliage = App.Args.ContainsKey("blendedfoliage");
 
+    /// <summary>
     /// Blend mode 1, or a shader whose passes blend (tree_shader2, _winter, _willow, weed_shader).
+    /// </summary>
     static bool IsBlended(LandscapeElement e) => e.BlendMode == 1 || ShaderFiles.KindOf(e.Shader) == ShaderFiles.ObjectKind.PassBlend;
 
+    /// <summary>
     /// The blended batches with their instances' world transforms, for SortBlended.
+    /// </summary>
     readonly List<(MultiMesh Mesh, Transform3D[] Instances)> blendedBatches = new();
     float sortedYaw = float.NaN;
 
+    /// <summary>
     /// Orders the instances of every blended batch back to front along the camera's horizontal view direction, so
     /// overlapping plants of one batch blend in the right order (a MultiMesh draws its instances in buffer order).
     /// The order depends only on the direction, not on the position (far objects first along the view direction is
     /// back to front for the map camera's views), so it is redone only when the camera has turned by more than
-    /// `step` radians: a few thousand instances sorted and uploaded, no work while the camera only moves or zooms.
+    /// <c>step</c> radians: a few thousand instances sorted and uploaded, no work while the camera only moves or zooms.
+    /// </summary>
     public void SortBlended(Vector3 cameraForward, float step = 0.17f)
     {
         var f = new Vector2(cameraForward.X, cameraForward.Z);
@@ -416,13 +446,17 @@ public sealed class MapScene
 
     string Describe(string kind, int id) => props.Get(kind, id) is { } r ? $"{kind} {r.Variable}" : $"{kind} {unchecked((uint)id):x8} unknown";
 
+    /// <summary>
     /// Where the first object of a landscape element stands, for pointing the camera at it.
     /// The position of the first object of a landscape element, or of the first animal of an animals.xml type.
+    /// </summary>
     public Vector3? FirstInstance(string element) => instances.TryGetValue(element, out var l) && l.Count > 0 ? l[0].Origin
         : firstAnimal.TryGetValue(element, out var p) ? p : null;
     readonly Dictionary<string, Vector3> firstAnimal = new(StringComparer.OrdinalIgnoreCase);
 
-    /// The object shaders whose passes set `Cullmode = None` (rendering.md §3.11).
+    /// <summary>
+    /// The object shaders whose passes set <c>Cullmode = None</c> (rendering.md §3.11).
+    /// </summary>
     static bool DoubleSided(string shader) => shader.Equals("weed_shader.fx", StringComparison.OrdinalIgnoreCase);
 
     (int, int) BlockOf(Transform3D t) =>

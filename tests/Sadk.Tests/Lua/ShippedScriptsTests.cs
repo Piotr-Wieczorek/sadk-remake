@@ -5,7 +5,9 @@ using Sadk.Formats.Lua;
 
 namespace Sadk.Tests.Lua;
 
-/// A fact that needs the reference installation at `~/sadk_game`; skipped where it is absent.
+/// <summary>
+/// A fact that needs the reference installation at <c>~/sadk_game</c>; skipped where it is absent.
+/// </summary>
 public sealed class InstallationFactAttribute : FactAttribute
 {
     public static string Root => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "sadk_game");
@@ -16,8 +18,10 @@ public sealed class InstallationFactAttribute : FactAttribute
     }
 }
 
+/// <summary>
 /// The converter over every script of the reference installation: the counts of lua.md §3.1/§3.2 [data], and every
 /// converted chunk compiles on MoonSharp.
+/// </summary>
 public sealed class ShippedScriptsTests
 {
     static List<(string Path, string Source)> Scripts()
@@ -119,8 +123,10 @@ public sealed class ShippedScriptsTests
         Assert.Equal(354, identical);
     }
 
+    /// <summary>
     /// The Lua job through the converter's plan: the map packager takes the 11 campaign scripts and their 186
     /// cutscene paths, the Lua job the 159 others.
+    /// </summary>
     [InstallationFact]
     public void TheLuaJobsWriteConvertedScriptsAndOriginals()
     {

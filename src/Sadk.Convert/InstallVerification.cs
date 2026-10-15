@@ -10,29 +10,41 @@ public sealed record FileDifference(string Path, DifferenceKind Kind, bool Affec
     public override string ToString() => $"{Kind.ToString().ToLowerInvariant()}: {Path}{(AffectsSimulation ? " (simulation)" : "")}";
 }
 
+/// <summary>
 /// The comparison of an installation with the original (docs/remake/assets.md §4.1): every converted file's hash
 /// against the reference edition of its language and patch level. A difference is a warning, not an error: the file
 /// was converted if it parses, the player may accept it, and it changes the hash of the base game, which network games
 /// compare (mods.md §9.1), so a modified installation cannot pass for an original one.
+/// </summary>
 public sealed class VerificationResult
 {
+    /// <summary>
     /// The reference compared against, or null when the remake has none for this installation.
+    /// </summary>
     public string? Edition { get; set; }
     public List<FileDifference> Differences { get; set; } = new();
 
+    /// <summary>
     /// SHA-256 over every converted source (path and hash): the base game's content as this installation gives it.
+    /// </summary>
     public string ContentHash { get; set; } = "";
 
-    /// The same over the files the original's build checksum covers (`scripts/**/*.lua`, `settings/**/*.xml`): the
+    /// <summary>
+    /// The same over the files the original's build checksum covers (<c>scripts/**/*.lua</c>, <c>settings/**/*.xml</c>): the
     /// part of the base game that decides simulation results.
+    /// </summary>
     public string SimulationHash { get; set; } = "";
 
+    /// <summary>
     /// Whether those equal the reference edition's (an unmodified installation).
+    /// </summary>
     public bool ContentIsOriginal { get; set; }
     public bool SimulationIsOriginal { get; set; }
 
+    /// <summary>
     /// A hash of the difference list and the content; the record keeps the one the player accepted, so an accepted
     /// state is not asked about again, and any other is.
+    /// </summary>
     public string DifferenceHash => Hashing.Sha256Hex(Encoding.UTF8.GetBytes(string.Join("\n", Differences.Select(d => d.ToString())) + "|" + Edition + "|" + ContentHash));
 
     public bool HasWarnings => Edition is null || Differences.Count > 0;
@@ -40,8 +52,10 @@ public sealed class VerificationResult
 
 public static class InstallVerification
 {
-    /// `hashes`: SHA-256 of every installation file by path (the conversion record's sources). Files on the ignore
+    /// <summary>
+    /// <c>hashes</c>: SHA-256 of every installation file by path (the conversion record's sources). Files on the ignore
     /// list are left out: they are not converted, so they do not change the base game.
+    /// </summary>
     public static VerificationResult Run(Installation install, IReadOnlyDictionary<string, string> hashes, IReadOnlyList<ReferenceEdition>? editions = null)
     {
         editions ??= ReferenceEdition.BuiltIn;

@@ -1,15 +1,21 @@
 namespace Sadk.Engine.Lua;
 
+/// <summary>
 /// The kinds of Lua state (lua.md §2.2): the data stage, a match, the short-lived recording states (cutscene paths,
-/// `menu.cfg`, info pages), and the UI.
+/// <c>menu.cfg</c>, info pages), and the UI.
+/// </summary>
 public enum LuaContext { DataStage, Match, Recording, Ui }
 
-/// A library installed into every new state of a context: usually a global table of functions (`properties`,
-/// `logic`, a mod's own). `Owner` is the mod id (or `engine`), so unloading a mod removes its libraries.
+/// <summary>
+/// A library installed into every new state of a context: usually a global table of functions (<c>properties</c>,
+/// <c>logic</c>, a mod's own). <c>Owner</c> is the mod id (or <c>engine</c>), so unloading a mod removes its libraries.
+/// </summary>
 public sealed record LuaLibraryEntry(string Name, string Owner, Action<LuaState> Install);
 
+/// <summary>
 /// The libraries per context, in registration order (= load order). A later library of the same name replaces an
 /// earlier one and the replacement is reported (mods.md §6.7).
+/// </summary>
 public sealed class LuaLibraries
 {
     readonly Dictionary<LuaContext, List<LuaLibraryEntry>> byContext = new();

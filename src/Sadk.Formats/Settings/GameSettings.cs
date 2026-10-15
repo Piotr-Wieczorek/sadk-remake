@@ -4,8 +4,10 @@ using Sadk.Formats.Container;
 
 namespace Sadk.Formats.Settings;
 
-/// The presentation settings a map view needs, read from the encrypted XML files of `data/game/settings`
-/// (sadk-resurrected/docs/sim/rendering.md §6). `[data]` in a path is `data/game`.
+/// <summary>
+/// The presentation settings a map view needs, read from the encrypted XML files of <c>data/game/settings</c>
+/// (sadk-resurrected/docs/sim/rendering.md §6). <c>[data]</c> in a path is <c>data/game</c>.
+/// </summary>
 public sealed class GameSettings
 {
     public string GameData { get; }                               // <install>/data/game
@@ -18,11 +20,15 @@ public sealed class GameSettings
     public Dictionary<string, AnimalGfx> Animals { get; } = new(StringComparer.Ordinal);
     public EnvData DefaultEnvironment = new();
     public float StreetWidth = 1;                                   // <Street width>
-    /// <Landscape><ResourceFX minTime maxTime>: the interval of the resource hints in whole seconds
+    /// <summary>
+    /// &lt;Landscape&gt;&lt;ResourceFX minTime maxTime&gt;: the interval of the resource hints in whole seconds
     /// (Landscape_LoadSettingsXml S 00689bf0, GetAttrInt; code defaults 10 and 30, S 00881554).
+    /// </summary>
     public int ResourceFxMinTime = 10, ResourceFxMaxTime = 30;
-    /// `settings\buildings.xml` (BuildingDesc::LoadFromXml S 006d3880, rendering.md §3.9): the types by name and the root's
+    /// <summary>
+    /// <c>settings\buildings.xml</c> (BuildingDesc::LoadFromXml S 006d3880, rendering.md §3.9): the types by name and the root's
     /// colour map, variation count (1 without the attribute, S 008819d0) and LOD defaults.
+    /// </summary>
     public Dictionary<string, BuildingGfx> Buildings { get; } = new(StringComparer.Ordinal);
     public string BuildingColorMap = "[data]\\buildings\\colors.tga";
     public int BuildingVariations = 1;
@@ -146,7 +152,9 @@ public sealed class GameSettings
         return s;
     }
 
-    /// `[data]\map\textures\x.dds` → the file under data/game.
+    /// <summary>
+    /// <c>[data]\map\textures\x.dds</c> → the file under data/game.
+    /// </summary>
     public string Resolve(string path)
     {
         var p = path.Replace("[data]", "", StringComparison.OrdinalIgnoreCase).TrimStart('\\', '/');
@@ -154,7 +162,9 @@ public sealed class GameSettings
         return File.Exists(full) ? full : FindIgnoringCase(GameData, p.Split('\\', '/')) ?? full;
     }
 
+    /// <summary>
     /// The data names files without regard to case (Windows); on other systems each part is matched.
+    /// </summary>
     static string? FindIgnoringCase(string dir, string[] parts)
     {
         foreach (var part in parts)
@@ -236,19 +246,27 @@ public sealed class AnimalGfx
     public List<(string Name, string File)> Animations = new();
 }
 
-/// One environment (`EnvData`): from a map's `.bin` sidecar (map-format.md §4.17) or `local_enviroment.xml`.
+/// <summary>
+/// One environment (<c>EnvData</c>): from a map's <c>.bin</c> sidecar (map-format.md §4.17) or <c>local_enviroment.xml</c>.
+/// </summary>
 public sealed class EnvData
 {
     public int Skydome, Heading = 55, Elevation = 50;
     public float[] Background = { .8f, .9f, 1 }, Ambient = { .6f, .5f, .6f }, LightColor = { .94f, .9f, .78f }, Fog = { 100, 200 };
     public float ShadowIntensity = .9f;
+    /// <summary>
     /// Local environments of the map (EnvSphere): the same values, weighted by the camera's distance to a centre.
+    /// </summary>
     public List<(float CentreX, float CentreZ, float Inner, float Outer, EnvData Env)> Spheres { get; } = new();
 
-    /// The map's `<name>.bin` (ai::render::MapEnvData::LoadBin S 006aea80); null when absent or too short.
+    /// <summary>
+    /// The map's <c>&lt;name&gt;.bin</c> (ai::render::MapEnvData::LoadBin S 006aea80); null when absent or too short.
+    /// </summary>
     public static EnvData? LoadBin(string path) => File.Exists(path) ? ParseBin(File.ReadAllBytes(path)) : null;
 
-    /// The `.bin` sidecar's bytes (map-format.md §4.17); null when too short.
+    /// <summary>
+    /// The <c>.bin</c> sidecar's bytes (map-format.md §4.17); null when too short.
+    /// </summary>
     public static EnvData? ParseBin(byte[] b)
     {
         if (b.Length < 64) return null;
@@ -271,8 +289,10 @@ public sealed class EnvData
         return env;
     }
 
-    /// The map package's `world/environment.xml` (docs/remake/assets.md §7): the `.bin` fields under the names
-    /// `local_enviroment.xml` gives them, floats in their shortest round-trip form, so nothing is lost.
+    /// <summary>
+    /// The map package's <c>world/environment.xml</c> (docs/remake/assets.md §7): the <c>.bin</c> fields under the names
+    /// <c>local_enviroment.xml</c> gives them, floats in their shortest round-trip form, so nothing is lost.
+    /// </summary>
     public System.Xml.Linq.XElement ToXml()
     {
         var root = new System.Xml.Linq.XElement("Environment",

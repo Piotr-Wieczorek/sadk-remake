@@ -4,9 +4,11 @@ using Sadk.Formats.Settings;
 
 namespace Sadk.Viewer;
 
+/// <summary>
 /// What the model viewer and the map viewer share for settlers and buildings: the colour tables, the process-wide
 /// palette generator (the original's is one static for the whole run, animation-models.md §3.15 part 4), the player
 /// colours and the materials of settlers and buildings.
+/// </summary>
 public static class Subjects
 {
     public static SettlerColours? Colours { get; private set; }
@@ -31,8 +33,10 @@ public static class Subjects
     public static Vector3 PlayerColour(int index) =>
         index < 0 || index > 7 ? Vector3.One : new Vector3(PlayerColours[index][0], PlayerColours[index][1], PlayerColours[index][2]);
 
+    /// <summary>
     /// A settler's material: its definition's index map and the next palette of the process (as the next settler
     /// created gets), with the given team colour.
+    /// </summary>
     public static ShaderMaterial SettlerMaterial(SettlerDef def, GameSettings settings, List<string> log, Vector3 team)
     {
         var m = new ShaderMaterial { Shader = ShaderFiles.Settler };
@@ -56,9 +60,11 @@ public static class Subjects
         m.SetShaderParameter("palette_tex", ImageTexture.CreateFromImage(Image.CreateFromData(16, 16, false, Image.Format.Rgba8, bytes)));
     }
 
+    /// <summary>
     /// The materials of a building's file (rendering.md §3.9): the house (the mesh named House, else the first mesh)
     /// with house_shader.fx's light map and colour map, the GROUND mesh as the ground decal, other meshes unchanged.
-    /// The house materials are added to `houses`.
+    /// The house materials are added to <c>houses</c>.
+    /// </summary>
     public static KexScene.MaterialHook BuildingMaterials(KexFile file, GameSettings settings, GameInstall install, List<string> log,
         List<ShaderMaterial> houses)
     {
@@ -88,7 +94,9 @@ public static class Subjects
         };
     }
 
+    /// <summary>
     /// house_decal.fx: lit like an object, blended by the texture's alpha, no depth write.
+    /// </summary>
     public static ShaderMaterial DecalMaterial(Texture2D? tex)
     {
         var d = new ShaderMaterial { Shader = ShaderFiles.Object(new ShaderFiles.ObjectStyle(0, false, Kind: ShaderFiles.ObjectKind.Decal)) };
@@ -99,7 +107,9 @@ public static class Subjects
     static Texture2D? colorMap;
     static Texture2D? ColorMap(GameSettings settings, List<string> log) => colorMap ??= TextureLoader.Load(settings.Resolve(settings.BuildingColorMap), log);
 
+    /// <summary>
     /// COLORMAP_OFFSET = (instanceId mod numVariations) / numVariations (rendering.md §3.9 "Colour variation").
+    /// </summary>
     public static float ColorMapOffset(GameSettings settings, int instanceId)
     {
         int n = Math.Max(settings.BuildingVariations, 1);

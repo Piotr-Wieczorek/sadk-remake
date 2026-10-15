@@ -3,12 +3,16 @@ using Sadk.Formats.Container;
 
 namespace Sadk.Viewer;
 
+/// <summary>
 /// Loads a .dds or .tga of the installation (decrypting it when it is a container) into a Godot texture.
 /// A texture with any alpha below 1 gets the meta "alpha".
+/// </summary>
 public static class TextureLoader
 {
+    /// <summary>
     /// A DDS cubemap (caps2 0xfe00: six faces +X, -X, +Y, -Y, +Z, -Z, each with its own mipmap chain), which Godot's
     /// DDS loader reads only the first face of. DXT1, DXT3, DXT5 and 32-bit BGRA.
+    /// </summary>
     public static Cubemap? LoadCubemap(string path, List<string> log)
     {
         try

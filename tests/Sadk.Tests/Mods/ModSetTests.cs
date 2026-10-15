@@ -4,8 +4,10 @@ using Sadk.TestTargets;
 
 namespace Sadk.Tests.Mods;
 
+/// <summary>
 /// Loading and unloading mod sets in the process (decision 2026-10-15): patches applied and taken back, code
 /// collected, leaks named. The test mods are real assemblies loaded into collectible contexts.
+/// </summary>
 [Collection("harmony")]   // patches are process-wide: these tests must not run in parallel with each other
 public sealed class ModSetTests : IDisposable
 {
@@ -42,8 +44,10 @@ public sealed class ModSetTests : IDisposable
         }
     }
 
+    /// <summary>
     /// Everything that touches the mod's objects happens here, so this frame is gone when the set is unloaded: a
     /// Debug build keeps a method's locals alive to its end, and a local holding the mod's loader would pin its code.
+    /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     ModSet LoadAndCheckPatcher(AssetLoaders loaders)
     {
@@ -99,7 +103,9 @@ public sealed class ModSetTests : IDisposable
 [CollectionDefinition("harmony", DisableParallelization = true)]
 public sealed class HarmonyCollection { }
 
+/// <summary>
 /// The data stage over mods: one shared Lua state, sub-stages over all mods in load order, errors with mod and line.
+/// </summary>
 public sealed class DataStageTests : IDisposable
 {
     readonly ModTestKit kit = new();

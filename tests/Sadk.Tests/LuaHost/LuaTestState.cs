@@ -3,7 +3,9 @@ using Sadk.Engine.Lua;
 
 namespace Sadk.Tests.LuaHost;
 
+/// <summary>
 /// A state with its log captured, for the host tests.
+/// </summary>
 sealed class LuaTestState : IDisposable
 {
     public readonly List<string> Log = new();
@@ -15,7 +17,9 @@ sealed class LuaTestState : IDisposable
         State = LuaState.Create(context, profile, libraries, Log.Add, seed, numbers);
     }
 
+    /// <summary>
     /// Runs a chunk that must succeed and returns its first result.
+    /// </summary>
     public object? Eval(string code, string chunk = "test.lua")
     {
         var r = State.RunChunk(code, chunk);

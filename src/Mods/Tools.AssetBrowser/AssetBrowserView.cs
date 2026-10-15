@@ -6,8 +6,10 @@ using Sadk.Formats.Effects;
 
 namespace Tools.AssetBrowser;
 
-/// `tools.assetbrowser.browse {kind?, path?}`: the asset browser as a mode of its own, opened on a kind and an asset
-/// when given; "← Main menu" goes back (`core.mainmenu.main`).
+/// <summary>
+/// <c>tools.assetbrowser.browse {kind?, path?}</c>: the asset browser as a mode of its own, opened on a kind and an asset
+/// when given; "← Main menu" goes back (<c>core.mainmenu.main</c>).
+/// </summary>
 [Mode("tools.assetbrowser.browse")]
 public sealed class BrowseMode : Mode<BrowseParams>
 {
@@ -20,8 +22,10 @@ public sealed class BrowseMode : Mode<BrowseParams>
 
 public sealed record BrowseParams(string? Kind = null, string? Path = null);
 
+/// <summary>
 /// Every asset of the virtual file system by kind, loaded through the asset cache and shown: textures, fonts,
 /// sounds, texts, documents and scripts; models as a node tree (meshes and bones as nodes one can inspect).
+/// </summary>
 public partial class AssetBrowserView : HSplitContainer
 {
     readonly OptionButton kinds = new();
@@ -32,7 +36,9 @@ public partial class AssetBrowserView : HSplitContainer
     readonly AssetCache cache;
     List<VfsEntry> entries = new();
 
+    /// <summary>
     /// For Redot, which makes a node type's objects itself in some cases; the browser is always made with its cache.
+    /// </summary>
     public AssetBrowserView() => cache = null!;
 
     public AssetBrowserView(AssetCache cache, IntentEmitter intents, string? kind = null, string? select = null)
@@ -102,8 +108,10 @@ public partial class AssetBrowserView : HSplitContainer
         });
     }
 
+    /// <summary>
     /// The model as nodes in a small 3D view of its own: meshes and bones are named nodes (renderer.md §4.6), which the
     /// remote scene tree shows while the game runs.
+    /// </summary>
     Control ModelView(Sadk.Presentation.Assets.ModelAsset model)
     {
         var container = new SubViewportContainer { Stretch = true, SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };

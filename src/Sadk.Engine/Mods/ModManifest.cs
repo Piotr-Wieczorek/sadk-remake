@@ -7,7 +7,9 @@ public enum DependencyKind { Requires, Optional, Incompatible }
 
 public sealed record ModDependency(DependencyKind Kind, string Id, VersionRange Range);
 
-/// `mod.xml` (docs/remake/mods.md §3): who a mod is, what it needs, what it brings.
+/// <summary>
+/// <c>mod.xml</c> (docs/remake/mods.md §3): who a mod is, what it needs, what it brings.
+/// </summary>
 public sealed partial class ModManifest
 {
     public required string Id { get; init; }
@@ -17,23 +19,33 @@ public sealed partial class ModManifest
     public IReadOnlyList<string> Authors { get; init; } = Array.Empty<string>();
     public VersionRange Engine { get; init; } = VersionRange.Any;
 
+    /// <summary>
     /// The [binding] flag "changes the simulation".
+    /// </summary>
     public bool Simulation { get; init; }
 
+    /// <summary>
     /// On unless the player switches it off (the core mods, mods.md §11a); other mods are off until switched on.
+    /// </summary>
     public bool EnabledByDefault { get; init; }
     public IReadOnlyList<ModDependency> Dependencies { get; init; } = Array.Empty<ModDependency>();
 
+    /// <summary>
     /// The mod's assemblies, relative to its folder, in load order: simulation ones (no Godot; the headless runner loads
     /// them too) and client ones (presentation; the game only). A mod may have several of each, core.game its
-    /// `Core.Game.Simulation` and `Core.Game.Renderer`; another mod uses them through a dependency (mods.md §7.1).
+    /// <c>Core.Game.Simulation</c> and <c>Core.Game.Renderer</c>; another mod uses them through a dependency (mods.md §7.1).
+    /// </summary>
     public IReadOnlyList<string> SimulationAssemblies { get; init; } = Array.Empty<string>();
     public IReadOnlyList<string> ClientAssemblies { get; init; } = Array.Empty<string>();
 
-    /// `allowed`, `forbidden` or `manual` (mods.md §3).
+    /// <summary>
+    /// <c>allowed</c>, <c>forbidden</c> or <c>manual</c> (mods.md §3).
+    /// </summary>
     public string Transfer { get; init; } = "allowed";
 
+    /// <summary>
     /// The oldest version whose saves this version loads.
+    /// </summary>
     public SemVer? SaveCompatibleFrom { get; init; }
 
     [GeneratedRegex("^[a-z0-9][a-z0-9._-]*$")]

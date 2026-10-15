@@ -4,11 +4,13 @@ using Sadk.Engine.Lua;
 
 namespace Sadk.Tests.Base;
 
+/// <summary>
 /// A test-only implementation of base's Lua seam on the MoonSharp 2.0.0 package (the runtime the converted scripts
-/// are checked against, lua.md §2.1), standing in for the `Sadk.Lua` host until that exists. It installs a binding
-/// library as the engine will (`LuaArgs` in, `LuaResult` out, `LuaBindingException` as a Lua error), runs every chunk
-/// with an empty proxy of the globals whose `__newindex` sees every assignment, and keeps errors instead of throwing
-/// them, as the original's `RunFile` does.
+/// are checked against, lua.md §2.1), standing in for the <c>Sadk.Lua</c> host until that exists. It installs a binding
+/// library as the engine will (<c>LuaArgs</c> in, <c>LuaResult</c> out, <c>LuaBindingException</c> as a Lua error), runs every chunk
+/// with an empty proxy of the globals whose <c>__newindex</c> sees every assignment, and keeps errors instead of throwing
+/// them, as the original's <c>RunFile</c> does.
+/// </summary>
 public sealed class MoonSharpPropertyHost : IPropertyScriptHost
 {
     readonly Script script = new(CoreModules.Preset_SoftSandbox);
@@ -32,10 +34,14 @@ public sealed class MoonSharpPropertyHost : IPropertyScriptHost
         env.MetaTable = meta;
     }
 
+    /// <summary>
     /// Errors of the chunks run, each "file: message".
+    /// </summary>
     public List<string> Errors { get; } = new();
 
+    /// <summary>
     /// The chunks run, in order.
+    /// </summary>
     public List<string> Chunks { get; } = new();
 
     public DynValue Global(string name) => script.Globals.Get(name);

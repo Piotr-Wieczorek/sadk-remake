@@ -2,12 +2,16 @@ using System.Text;
 
 namespace Sadk.Convert;
 
+/// <summary>
 /// Reads the patch level of an installation and recognises its executable, without running it.
+/// </summary>
 static class InstallProbe
 {
-    /// The executable by its SHA-256 among the reference editions' executables: (`retail` | `drm-free` | `unknown` |
-    /// `missing`, its build or ""). The build number is the constant `g_BuildVersion` S 008793c0 of the executable
+    /// <summary>
+    /// The executable by its SHA-256 among the reference editions' executables: (<c>retail</c> | <c>drm-free</c> | <c>unknown</c> |
+    /// <c>missing</c>, its build or ""). The build number is the constant <c>g_BuildVersion</c> S 008793c0 of the executable
     /// (app-shell.md §3); the editions record it, so it is not read from the file.
+    /// </summary>
     public static (string Kind, string Build) Executable(Installation install)
     {
         var exe = Path.Combine(install.Root, "bin", "SADK.exe");
@@ -16,8 +20,10 @@ static class InstallProbe
         return Reference.ReferenceEdition.FindExecutable(Hashing.Sha256Hex(s)) is { } known ? (known.Kind, known.Build) : ("unknown", "");
     }
 
-    /// `[Lobby] patchlevel` of `game/settings/network.ini` (formats-inventory.md §3.10). The file starts with a UTF-8
+    /// <summary>
+    /// <c>[Lobby] patchlevel</c> of <c>game/settings/network.ini</c> (formats-inventory.md §3.10). The file starts with a UTF-8
     /// byte order mark, which hides its first section from the original's ini reader; it is stripped here.
+    /// </summary>
     public static string? PatchLevel(Installation install)
     {
         var ini = install.FullPath("game/settings/network.ini");

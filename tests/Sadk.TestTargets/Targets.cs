@@ -8,7 +8,9 @@ public static class PatchTarget
     public static int Value() => 1;
 }
 
+/// <summary>
 /// A static event a badly written mod subscribes to and never leaves: the unload check must name that mod.
+/// </summary>
 public static class EngineEvents
 {
     public static event Action? Tick;

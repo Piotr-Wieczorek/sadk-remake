@@ -2,14 +2,17 @@ using Sadk.Formats.Images;
 
 namespace Sadk.Convert.Jobs;
 
-/// Converts `.tga` and `.bmp` pictures to `.png` (docs/remake/assets.md §6.1): top-left origin, the texels exact
+/// <summary>
+/// Converts <c>.tga</c> and <c>.bmp</c> pictures to <c>.png</c> (docs/remake/assets.md §6.1): top-left origin, the texels exact
 /// (colour ramps and the building colour map are point-sampled tables), RGB for 24-bit, RGBA for 32-bit TGA, grey
-/// for 8-bit greyscale TGA, RGB for BMP (BI_RGB's fourth byte is unused). The encrypted `.png`
-/// (`game/gfx/timedgoodbutton.png`) is written decrypted. The output keeps the folders and spelling; only the
-/// extension becomes `.png`.
-///
-/// Not claimed here: font pages (files under a `fonts/` folder; the font job takes them with their `.fnt`) and map
-/// previews (a `.bmp` beside an `.s2m` of the same name; the map job puts them into the map package).
+/// for 8-bit greyscale TGA, RGB for BMP (BI_RGB's fourth byte is unused). The encrypted <c>.png</c>
+/// (<c>game/gfx/timedgoodbutton.png</c>) is written decrypted. The output keeps the folders and spelling; only the
+/// extension becomes <c>.png</c>.
+/// <para>
+/// Not claimed here: font pages (files under a <c>fonts/</c> folder; the font job takes them with their <c>.fnt</c>) and map
+/// previews (a <c>.bmp</c> beside an <c>.s2m</c> of the same name; the map job puts them into the map package).
+/// </para>
+/// </summary>
 sealed class ImageJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new PerFileFactory(

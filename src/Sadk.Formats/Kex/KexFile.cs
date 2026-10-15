@@ -112,7 +112,9 @@ public sealed class KexTrack
     public Mat3[]? Scales;
 }
 
+/// <summary>
 /// 3x3 matrix in the file's row-vector convention (v' = v * M), row-major.
+/// </summary>
 public struct Mat3
 {
     public float M11, M12, M13, M21, M22, M23, M31, M32, M33;

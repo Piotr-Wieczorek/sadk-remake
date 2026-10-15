@@ -1,9 +1,11 @@
 namespace Sadk.Formats.Text;
 
+/// <summary>
 /// Windows-1252, the code page of the original's texts and font glyph ids (formats-inventory.md §3.6, §3.9).
 /// Written out so that no code-page provider is needed: 0x80-0x9F map through the table, every other byte is its
 /// Latin-1 code point. The five undefined bytes (0x81, 0x8D, 0x8F, 0x90, 0x9D) keep their own value, as Windows'
-/// `MultiByteToWideChar` does.
+/// <c>MultiByteToWideChar</c> does.
+/// </summary>
 public static class Cp1252
 {
     static readonly char[] High =

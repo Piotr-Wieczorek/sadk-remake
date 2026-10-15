@@ -1,22 +1,30 @@
 namespace Sadk.Engine.Registry;
 
+/// <summary>
 /// A field that only presentation reads (a gfx name, a texture, a minimap colour): walked for references, but not
 /// part of the registry checksum (mods.md §6.5). On a definition class, the whole definition is presentation (sounds).
+/// </summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Class, Inherited = true)]
 public sealed class PresentationAttribute : Attribute { }
 
+/// <summary>
 /// A property the registry does not walk at all: no references, no freezing, no checksum (back-pointers, caches).
+/// </summary>
 [AttributeUsage(AttributeTargets.Property, Inherited = true)]
 public sealed class RegistryIgnoreAttribute : Attribute { }
 
+/// <summary>
 /// Writing to a definition after the freeze (mods.md §6.5: read-only for the rest of the process).
+/// </summary>
 public sealed class RegistryFrozenException : InvalidOperationException
 {
     public RegistryFrozenException(string what) : base($"the registry is frozen: {what} cannot change") { }
 }
 
+/// <summary>
 /// Something of the registry that becomes read-only at the freeze: definitions, their sections and collections. The
-/// freeze walks every definition and marks what it reaches; setters go through `Set`, collections check on every write.
+/// freeze walks every definition and marks what it reaches; setters go through <c>Set</c>, collections check on every write.
+/// </summary>
 public abstract class Freezable
 {
     [RegistryIgnore]
@@ -29,7 +37,9 @@ public abstract class Freezable
         if (IsFrozen) throw new RegistryFrozenException(GetType().Name);
     }
 
+    /// <summary>
     /// The setter of every definition field: refuses writes after the freeze.
+    /// </summary>
     protected void Set<T>(ref T field, T value)
     {
         ThrowIfFrozen();
@@ -37,28 +47,40 @@ public abstract class Freezable
     }
 }
 
-/// A group of fields of a definition (architecture §5: `b.Production.WorkTicks`), or a component a mod adds.
+/// <summary>
+/// A group of fields of a definition (architecture §5: <c>b.Production.WorkTicks</c>), or a component a mod adds.
+/// </summary>
 public abstract class DefSection : Freezable
 {
-    /// Checks the section once at the freeze; `owner` is the definition it belongs to. Called for components; a
-    /// definition that wants its own sections checked calls this from its `Validate`.
+    /// <summary>
+    /// Checks the section once at the freeze; <c>owner</c> is the definition it belongs to. Called for components; a
+    /// definition that wants its own sections checked calls this from its <c>Validate</c>.
+    /// </summary>
     public virtual void Validate(ValidationContext ctx, Def owner) { }
 }
 
+/// <summary>
 /// A component definition a mod attaches to an existing type (architecture §3, level 2: "add components to existing
 /// types"): the parameters on the type; its per-instance state is created by the simulation.
+/// </summary>
 public abstract class ComponentDef : DefSection { }
 
+/// <summary>
 /// The definition object of a registry entry (architecture §5: type and instance are separate; this is the type).
-/// Fields are plain properties or sections; values are never `const`. The registry walks the public properties by
-/// reflection: references are resolved, everything is frozen and checksummed, `[Presentation]` fields excepted.
+/// Fields are plain properties or sections; values are never <c>const</c>. The registry walks the public properties by
+/// reflection: references are resolved, everything is frozen and checksummed, <c>[Presentation]</c> fields excepted.
+/// </summary>
 public abstract class Def : Freezable
 {
-    /// The entry this definition belongs to; set by `Registry.Define`.
+    /// <summary>
+    /// The entry this definition belongs to; set by <c>Registry.Define</c>.
+    /// </summary>
     [RegistryIgnore]
     public RegistryEntry? Entry { get; internal set; }
 
+    /// <summary>
     /// Components added by mods, in the order they were added.
+    /// </summary>
     public DefList<ComponentDef> Components { get; } = new();
 
     public void Add(ComponentDef component) => Components.Add(component);
@@ -78,8 +100,10 @@ public abstract class Def : Freezable
         return false;
     }
 
+    /// <summary>
     /// Checks the definition once at the freeze, after every reference is resolved (mods.md §6.5 step 3). The
     /// default validates the components.
+    /// </summary>
     public virtual void Validate(ValidationContext ctx)
     {
         foreach (var c in Components) c.Validate(ctx, this);
@@ -88,7 +112,9 @@ public abstract class Def : Freezable
     public override string ToString() => Entry?.ToString() ?? GetType().Name;
 }
 
-/// What `Validate` reports into. Errors stop the freeze; warnings are kept in `Registry.Warnings`.
+/// <summary>
+/// What <c>Validate</c> reports into. Errors stop the freeze; warnings are kept in <c>Registry.Warnings</c>.
+/// </summary>
 public sealed class ValidationContext
 {
     internal readonly List<string> Errors = new();
@@ -98,7 +124,9 @@ public sealed class ValidationContext
 
     public Registry Registry { get; }
 
+    /// <summary>
     /// The entry being validated.
+    /// </summary>
     public RegistryEntry Entry { get; internal set; } = null!;
 
     public void Error(string message) => Errors.Add($"{Entry.Owner}: {Entry}: {message}");

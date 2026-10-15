@@ -1,8 +1,10 @@
 namespace Sadk.Engine.Assets;
 
+/// <summary>
 /// What a reference asks for. A kind lists the extensions it accepts in order of preference; the lookup treats the
-/// extension a reference carries as a hint only (docs/remake/assets.md §5.2), so a mod replaces a `.kex` model by a
-/// `.glb` or a `.dds` texture by a `.png` at the same path.
+/// extension a reference carries as a hint only (docs/remake/assets.md §5.2), so a mod replaces a <c>.kex</c> model by a
+/// <c>.glb</c> or a <c>.dds</c> texture by a <c>.png</c> at the same path.
+/// </summary>
 public sealed class AssetKind
 {
     public string Name { get; }
@@ -19,7 +21,9 @@ public sealed class AssetKind
     public override string ToString() => Name;
 }
 
-/// The kinds of the engine. Mods add kinds of their own through `AssetKinds.Register`.
+/// <summary>
+/// The kinds of the engine. Mods add kinds of their own through <c>AssetKinds.Register</c>.
+/// </summary>
 public static class AssetKinds
 {
     public static readonly AssetKind Model = new("model", ".glb", ".gltf", ".kex");
@@ -44,7 +48,9 @@ public static class AssetKinds
 
     public static AssetKind? ByName(string name) => all.Find(k => k.Name == name);
 
+    /// <summary>
     /// The kinds that accept a file with this extension.
+    /// </summary>
     public static IEnumerable<AssetKind> ForExtension(string extension) => all.Where(k => k.Accepts(extension));
 
     public static void Register(AssetKind kind)

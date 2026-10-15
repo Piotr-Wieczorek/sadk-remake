@@ -8,17 +8,25 @@ public sealed record ConversionProgress(int Done, int Total, int Failed, string 
 
 public sealed record ConversionResult(int Ran, int Failed, int Removed, TimeSpan Elapsed, ConversionReport Report, VerificationResult? Verification = null);
 
+/// <summary>
 /// The first-start conversion (docs/remake/assets.md §4.2): plans one job per source file and kind, runs the jobs
 /// that the start check found stale in parallel, records sources and outputs, writes the report.
+/// </summary>
 public static class Converter
 {
+    /// <summary>
     /// The factories in claim order: groups first (maps take their companions), then one per format.
+    /// </summary>
     public static List<IJobFactory> Factories { get; } = BuiltInJobs.Factories();
 
+    /// <summary>
     /// Files nobody converts on purpose (docs/remake/assets.md §6.1, last row): returns the reason, or null.
+    /// </summary>
     public static List<Func<string, string?>> Ignored { get; } = BuiltInJobs.Ignored();
 
+    /// <summary>
     /// Every job of a full conversion, in a fixed order. Planning reads only the file list.
+    /// </summary>
     public static IReadOnlyList<ConversionJob> Plan(Installation install, ConversionReport? report = null)
     {
         var unclaimed = new SortedSet<string>(install.Files.Select(f => f.Path), StringComparer.Ordinal);
@@ -41,8 +49,10 @@ public static class Converter
         return jobs;
     }
 
-    /// Runs the conversion into `outputRoot`. `only` names the jobs to run (from the start check); null runs all.
+    /// <summary>
+    /// Runs the conversion into <c>outputRoot</c>. <c>only</c> names the jobs to run (from the start check); null runs all.
     /// Jobs that no longer exist lose their outputs.
+    /// </summary>
     public static async Task<ConversionResult> RunAsync(Installation install, string outputRoot, IReadOnlySet<string>? only = null,
         IProgress<ConversionProgress>? progress = null, CancellationToken cancel = default, int parallelism = 0)
     {
@@ -119,7 +129,9 @@ public static class Converter
         return new ConversionResult(toRun.Count, failed, removed, clock.Elapsed, report, verification);
     }
 
+    /// <summary>
     /// The source list with hashes; a file whose size and time match its old entry keeps the old hash.
+    /// </summary>
     static List<SourceRecord> HashSources(Installation install, List<SourceRecord> old)
     {
         var known = old.ToDictionary(s => s.Path, StringComparer.Ordinal);
@@ -134,8 +146,10 @@ public static class Converter
         return result.OrderBy(s => s.Path, StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>
     /// Compares the installation with the original again from the record's hashes (milliseconds, nothing is read), so
     /// a newer reference edition applies to an existing conversion; saves the record when the result changed.
+    /// </summary>
     public static ConversionRecord? Reverify(Installation install, string outputRoot)
     {
         var record = ConversionRecord.Load(outputRoot);
@@ -149,7 +163,9 @@ public static class Converter
         return record;
     }
 
+    /// <summary>
     /// The player accepts the installation's differences from the original (assets.md §4.1).
+    /// </summary>
     public static void AcceptDifferences(string outputRoot)
     {
         var record = ConversionRecord.Load(outputRoot);
@@ -158,9 +174,11 @@ public static class Converter
         record.Save(outputRoot);
     }
 
-    /// The original's build checksum over the kept CRCs (`GameData_ComputeBuildChecksum` S 005ab800, data-loading.md
-    /// §3): the XOR of the plain CRC of every `scripts/**/*.lua` and `settings/**/*.xml`. The reference installation's
+    /// <summary>
+    /// The original's build checksum over the kept CRCs (<c>GameData_ComputeBuildChecksum</c> S 005ab800, data-loading.md
+    /// §3): the XOR of the plain CRC of every <c>scripts/**/*.lua</c> and <c>settings/**/*.xml</c>. The reference installation's
     /// 171 files give 0x555bfa51; a known build with another value means a file differs from the retail data.
+    /// </summary>
     public const uint KnownBuildChecksum = 0x555bfa51;
 
     public static uint BuildChecksum(ConversionRecord record) => record.CompatCrcs.Values.Aggregate(0u, (a, c) => a ^ c);
@@ -174,8 +192,10 @@ public static class Converter
         else report.Add("compatibility: build checksum", line);
     }
 
+    /// <summary>
     /// Every difference from the original as a warning (assets.md §4.1): a changed or added file that parses was
     /// converted and goes into the base game; one that does not is a failed job as well.
+    /// </summary>
     static void ReportDifferences(ConversionRecord record, VerificationResult v, ConversionReport report)
     {
         if (v.Edition is null)
@@ -198,7 +218,9 @@ public static class Converter
                    + (v.ContentIsOriginal ? " (original)" : "") + $", simulation hash {v.SimulationHash[..16]}" + (v.SimulationIsOriginal ? " (original)" : ""));
     }
 
+    /// <summary>
     /// Deletes a job's outputs and the folders that became empty, up to the conversion folder.
+    /// </summary>
     static void DeleteOutputs(string outputRoot, JobRecord job)
     {
         var root = Path.GetFullPath(outputRoot);

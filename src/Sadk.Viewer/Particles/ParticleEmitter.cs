@@ -4,27 +4,39 @@ using Sadk.Formats.Effects;
 
 namespace Sadk.Viewer.Particles;
 
+/// <summary>
 /// The draws of ai::math::RandomGenerator that the particle system makes (sadk-resurrected
 /// docs/sim/particles.md §2.9): unit() S 006ec410 and NextInRange S 006ec3a0 on the Park-Miller generator.
+/// </summary>
 public sealed class ParticleRandom
 {
     ParkMiller g;
     public ParticleRandom(uint seed) => g = new ParkMiller(seed);
+    /// <summary>
     /// SetSeed S 006ec2a0 (with its bit balancing).
+    /// </summary>
     public void SetSeed(uint seed) => g = new ParkMiller(seed);
+    /// <summary>
     /// (state mod 1000001) / 1000000, 0 .. 1.000001.
+    /// </summary>
     public float Unit() => (float)((g.Next() % 1000001) / 1000000.0);
+    /// <summary>
     /// a + (state mod (b - a + 1)), unsigned modulo, a .. b inclusive.
+    /// </summary>
     public int Range(int a, int b) => unchecked(a + (int)(g.Next() % (uint)(b - a + 1)));
 }
 
+/// <summary>
 /// The four curves of an effect, each multiplying its channel by f(t) over the normalised life
 /// (particles.md §2.5, §3.6; the evaluators S 004f1db0 .. S 004f2830).
+/// </summary>
 static class ParticleCurves
 {
     static readonly float[] SinTable = Enumerable.Range(0, 256).Select(i => (float)Math.Sin(2 * Math.PI * i / 256)).ToArray();
 
-    /// Math_FastCosLut S 006e8a50: sinTable[(round(x * 256 / 2pi) + 64) & 255].
+    /// <summary>
+    /// Math_FastCosLut S 006e8a50: sinTable[(round(x * 256 / 2pi) + 64) &amp; 255].
+    /// </summary>
     static float CosLut(float x) => SinTable[((int)MathF.Round(x * 40.743664f) + 64) & 255];
 
     public static float Eval(PfxCurve c, float t)
@@ -63,7 +75,9 @@ static class ParticleCurves
         }
     }
 
+    /// <summary>
     /// The noise lattice of S 004f2620 / S 004f2830 (32-bit wrapping), values in (0.875, 1].
+    /// </summary>
     static float Lattice(int j)
     {
         unchecked
@@ -75,7 +89,9 @@ static class ParticleCurves
     }
 }
 
+/// <summary>
 /// ai::render::Particle (0x78 bytes, particles.md §2.6).
+/// </summary>
 public sealed class Particle
 {
     public float CamDistSq = -1;
@@ -91,12 +107,16 @@ public sealed class Particle
     public float StartSize;
 }
 
+/// <summary>
 /// ai::render::ParticleEmitter with its ParticleEmitterParams: one started effect (particles.md §2.2, §2.3, §3).
 /// Positions are in the original's world (left-handed; Godot's with z negated). Nothing is integrated over time:
 /// the state at a frame follows from the elapsed time and the stored cycle values.
+/// </summary>
 public sealed class ParticleEmitter
 {
+    /// <summary>
     /// ParticleEmitterParams +0x70: the low 16 bits of the params vtable pointer S 007e53a0.
+    /// </summary>
     public const uint RandomSeed = 0x53a0;
 
     public readonly PfxFile Def;
@@ -107,15 +127,21 @@ public sealed class ParticleEmitter
     public Quaternion Rotation = Quaternion.Identity;
     public float StartTime;
     public bool Active, Emitting;
+    /// <summary>
     /// -1: deleted only by its owner; 0: deleted once it has shown a particle and shows none; 1: has shown one.
+    /// </summary>
     public int AutoDelete = -1;
     public int VisibleCount;
+    /// <summary>
     /// The visible particles of the last update, far to near.
+    /// </summary>
     public readonly List<Particle> Sorted = new();
     public Vector3 BoundsMin = new(float.MaxValue), BoundsMax = new(float.MinValue);
 
+    /// <summary>
     /// ParticleManager::LoadEmitterFile S 004e0950: construct, Restart(managerTime), Load. The load advances the
     /// generator: Spawn of every particle (13 draws each), then Reset(params) of every particle (11 draws each).
+    /// </summary>
     public ParticleEmitter(PfxFile def, string name, float managerTime)
     {
         Def = def;
@@ -130,17 +156,23 @@ public sealed class ParticleEmitter
         foreach (var p in Particles) Reset(p, true);
     }
 
+    /// <summary>
     /// ParticleEmitterParams::Reseed S 004f2c90: SetSeed(randomSeed + offset).
+    /// </summary>
     public void Reseed(int offset) => random.SetSeed(unchecked(RandomSeed + (uint)offset));
 
+    /// <summary>
     /// SetPosition S 004f0730: also adds the point to the bounds.
+    /// </summary>
     public void SetPosition(Vector3 p)
     {
         Position = p;
         Grow(p);
     }
 
+    /// <summary>
     /// Restart S 004f04b0: particle n begins its first cycle (n + 1) * spawn plus one spawn delay after startTime.
+    /// </summary>
     public void Restart(float startTime)
     {
         StartTime = startTime;
@@ -168,7 +200,9 @@ public sealed class ParticleEmitter
     Vector4 DrawColor() => Draw(Def.Color, Def.ColorVar);
     float DrawSize() => Draw(Def.Size, Def.SizeVar);
 
+    /// <summary>
     /// Particle::Spawn S 004f1660: ttl, spawn time, position, velocity, colour, size (13 draws).
+    /// </summary>
     void Spawn(Particle p, float baseTime)
     {
         p.Ttl = DrawTtl();
@@ -180,7 +214,9 @@ public sealed class ParticleEmitter
         p.Spawned = true;
     }
 
+    /// <summary>
     /// Particle::Reset S 004f1820; with the params: position, velocity, colour, ttl (11 draws); without: zeros.
+    /// </summary>
     void Reset(Particle p, bool withParams)
     {
         if (withParams)
@@ -199,8 +235,10 @@ public sealed class ParticleEmitter
 
     void Grow(Vector3 p) { BoundsMin = Vector3.Min(BoundsMin, p); BoundsMax = Vector3.Max(BoundsMax, p); }
 
+    /// <summary>
     /// ParticleEmitter::Update S 004f0790: the bounds start at the emitter position; every visible particle is
     /// sorted far to near and grows the bounds by a cube of its size.
+    /// </summary>
     public void Update(float time, Vector3 cameraPos)
     {
         if (Particles.Length == 0) return;
@@ -223,7 +261,9 @@ public sealed class ParticleEmitter
         }
     }
 
+    /// <summary>
     /// Particle::Update S 004f16c0 (particles.md §3.5); true when the particle is visible.
+    /// </summary>
     bool UpdateParticle(Particle p, float elapsed)
     {
         float age = elapsed - p.SpawnTime;
@@ -262,8 +302,10 @@ public sealed class ParticleEmitter
         return true;
     }
 
+    /// <summary>
     /// Particle::ApplyCurves S 004f1960: the position is the start position plus the curved velocity of this
     /// instant times the age, not an integral of the velocity.
+    /// </summary>
     void ApplyCurves(Particle p, float t)
     {
         p.CurVelocity = p.Velocity * ParticleCurves.Eval(Def.Curves[0], t);
@@ -274,8 +316,10 @@ public sealed class ParticleEmitter
         p.CurPos = p.StartPos + p.CurVelocity * (t * p.Ttl);
     }
 
+    /// <summary>
     /// Particles::Stop S 00696400 for an emitter the caller lets go: it deletes itself once it shows nothing;
     /// immediate also stops emitting, so it fades out.
+    /// </summary>
     public void Stop(bool immediate)
     {
         AutoDelete = 0;

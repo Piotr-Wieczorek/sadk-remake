@@ -2,7 +2,9 @@ using Sadk.Formats.Lua;
 
 namespace Sadk.Tests.Lua;
 
+/// <summary>
 /// The Lua 5.0.2 lexer's edge cases (docs/remake/lua.md §3.2).
+/// </summary>
 public sealed class Lua50LexerTests
 {
     static List<LuaToken> Lex(string source)

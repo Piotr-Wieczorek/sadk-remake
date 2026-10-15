@@ -3,7 +3,9 @@ using Sadk.Convert.Reference;
 
 namespace Sadk.Tests.Convert;
 
+/// <summary>
 /// The comparison of an installation with a reference edition, on a small fake installation.
+/// </summary>
 public sealed class VerificationTests : IDisposable
 {
     readonly string root = Path.Combine(Path.GetTempPath(), "sadk-verify-" + Guid.NewGuid().ToString("N"));

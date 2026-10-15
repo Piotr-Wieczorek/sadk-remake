@@ -4,7 +4,9 @@ using Sadk.Formats.Properties;
 
 namespace Sadk.Viewer.Map;
 
+/// <summary>
 /// Everything a map stores about one cell, for the hover panel.
+/// </summary>
 public sealed class CellIndex
 {
     readonly S2mMap m;

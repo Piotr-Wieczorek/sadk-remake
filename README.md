@@ -17,14 +17,27 @@ extend.
 |---|---|
 | `Sadk.sln` | All projects except the viewer. |
 | `src/Sadk.Formats/` | Readers (and the converter's writers) for the original's files, no engine dependency: `.KEX` scenes (`Kex/`), glTF (`Gltf/`), the encrypted data files (`Container/`), maps (`Map/`), particle effects (`Effects/`, `.pfx` and `.pfx.json`), pictures (`Images/`: DDS, block compression, TGA, BMP, PNG), sounds (`Audio/`), bitmap fonts (`Fonts/`), texts (`Text/`: Windows-1252, text tables), Lua 5.0 sources (`Lua/`), the original's bare-name file lookup (`Install/`), the presentation settings XML (`Settings/`) and the property-script stopgap (`Properties/`). |
-| `src/Sadk.Engine/` | The engine without Godot: the virtual file system (`Assets/`: logical paths, layers, kinds, loaders, cache) and the user-data folder; registry, load stages and Lua host follow. |
+| `src/Sadk.Engine/` | The engine without Godot: the virtual file system (`Assets/`: logical paths, layers, kinds, loaders, cache), the user-data folder, the mod loader (`Mods/`), the registry (`Registry/`), the Lua host (`Lua/`) and the intents (`Intents/`: modes, overlays, handlers, events, listeners, routes). |
+| `src/Sadk.Lua/` | MoonSharp in a fork of our own (docs/remake/lua.md §2.1). |
 | `src/Sadk.Convert/` | The first-start conversion: the installation and its identity, the start check, the job runner with its record (`conversion.json`), one job per kind (`Jobs/`). |
 | `src/Sadk.Presentation/` | The Godot side: loaders that make engine resources (textures, models, sounds, fonts, shaders); renderer, audio and UI follow. |
-| `src/Sadk.Game/` | Redot project, the executable: finds and checks the installation, converts it, mounts the file system, development menu, asset check and asset browser. |
-| `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`. |
+| `src/Sadk.Game/` | Redot project, the executable and nothing more than a host: finds and checks the installation, converts it, mounts the file system, loads the mods, shows their modes and overlays; its own `engine.shell` and mods screen. |
+| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Core.Game` (`Simulation/`, `Renderer/`), `Core.MainMenu`, `Tools.AssetBrowser`; `Mod.props` are their build rules. |
+| `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
+| `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`. |
 | `src/Sadk.Viewer/` | Redot project: the testbed model and map viewer. |
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `tools/KexCheck/`, `tools/MapCheck/` | The viewer's whole-install checks (their checks now also run inside the conversion). |
+| `tools/export-game.sh` | Exports the game for Windows and/or Linux with its mods and SDK, then runs `tools/check-sdk.sh`. |
+| `tools/check-sdk.sh`, `tools/SdkCheck/` | Opens mod projects against a game's SDK the way an editor does (Roslyn's MSBuildWorkspace) and checks references, diagnostics and descriptions. |
+
+## Code
+
+Doc comments are XML, so editors show them (and through the SDK, mod authors' editors): `<summary>` around the
+text, `<para>` for further paragraphs, `<c>` for code in a sentence, `<code><![CDATA[ ... ]]></code>` for an example
+written as is, `<list type="bullet">` / `"number"` for lists, `<param>` where a parameter needs words. Every assembly
+writes its documentation file (`Directory.Build.props`); a missing comment is no warning, malformed XML is (CS1570),
+and the build stays free of it.
 
 ## Game
 

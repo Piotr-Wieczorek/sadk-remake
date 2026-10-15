@@ -17,11 +17,15 @@ namespace Sadk.Formats.Gltf;
 
 public sealed class SadkModel
 {
-    /// The KEX file's own name field (e.g. `Terrain.max`, often empty); for other glTF the scene's name.
+    /// <summary>
+    /// The KEX file's own name field (e.g. <c>Terrain.max</c>, often empty); for other glTF the scene's name.
+    /// </summary>
     public string Name = "";
 
+    /// <summary>
     /// The KEX header as the file stored it (already applied to every value of the model); null for glTF that does
     /// not come from a KEX file.
+    /// </summary>
     public SadkSource? Source;
 
     public List<SadkMesh> Meshes { get; } = new();
@@ -31,16 +35,20 @@ public sealed class SadkModel
     public SadkMesh? FindMesh(string name) => Meshes.Find(m => m.Name == name);
 }
 
-/// The coordinate system a KEX file was exported in (`KSceneCoordSystem`, animation-models.md §2.2). Every shipped
+/// <summary>
+/// The coordinate system a KEX file was exported in (<c>KSceneCoordSystem</c>, animation-models.md §2.2). Every shipped
 /// file stores axes (1,0,0), (0,0,1), (0,1,0), origin 0 and a unit scale of 1.0, 39.37008 or 100.0.
+/// </summary>
 public sealed class SadkSource
 {
     public Vector3 AxisX, AxisY, AxisZ, Origin;
     public float UnitScale = 1f;
 }
 
+/// <summary>
 /// One mesh with one vertex set; its primitives are index lists into it, one per material (the original's subsets,
 /// animation-models.md §3.2).
+/// </summary>
 public sealed class SadkMesh
 {
     public string Name = "", ExportName = "";
@@ -51,8 +59,10 @@ public sealed class SadkMesh
     public Vector4[]? Colors;                        // RGBA 0..1 as stored (KEX: the D3DCOLOR bytes / 255, no colour space conversion)
     public List<Vector2[]> TexCoords { get; } = new(); // UV sets 0, 1, ... (KEX streams 4..7; buildings use three)
 
+    /// <summary>
     /// The mesh's own bone list: the joints index it, not the skeleton. Bound to a skeleton by name at run time
-    /// (`KDeformableMesh`, animation-models.md §3.6); the skeleton may live in another file (settlers).
+    /// (<c>KDeformableMesh</c>, animation-models.md §3.6); the skeleton may live in another file (settlers).
+    /// </summary>
     public List<string> BoneNames { get; } = new();
     public ushort[]? Joints;                         // 4 per vertex, indices into BoneNames; 0 where the weight is 0
     public Vector4[]? Weights;                       // per vertex, non-negative, sum 1
@@ -65,11 +75,15 @@ public sealed class SadkMesh
 
 public sealed class SadkPrimitive
 {
-    /// Null for helper meshes without materials (`Bip01`, `Box01`), which the original never draws.
+    /// <summary>
+    /// Null for helper meshes without materials (<c>Bip01</c>, <c>Box01</c>), which the original never draws.
+    /// </summary>
     public SadkMaterial? Material;
 
+    /// <summary>
     /// Triangle list in Godot's order. Empty for a material of zero triangles, which the original skips
-    /// (`Mesh_AppendSubsetsFromKMesh`); kept for its texture references.
+    /// (<c>Mesh_AppendSubsetsFromKMesh</c>); kept for its texture references.
+    /// </summary>
     public uint[] Indices = Array.Empty<uint>();
 }
 
@@ -78,7 +92,9 @@ public sealed class SadkMaterial
     public string Name = "", ExportName = "";
     public List<SadkTexture> Textures { get; } = new();
 
-    /// The first texture of a usage, as `KMaterialDesc::GetTextureFile` is used.
+    /// <summary>
+    /// The first texture of a usage, as <c>KMaterialDesc::GetTextureFile</c> is used.
+    /// </summary>
     public SadkTexture? Texture(string usage) => Textures.Find(t => t.Usage == usage);
 }
 
@@ -90,7 +106,9 @@ public sealed class SadkMaterial
 /// null when the original finds nothing</param>
 public sealed record SadkTexture(string Usage, string File, string? Path);
 
+/// <summary>
 /// The usages seen in the shipped data (asset-formats.md §2), with their counts.
+/// </summary>
 public static class SadkTextureUsage
 {
     public const string DiffuseColor = "DiffuseColor";             // 7,006
@@ -107,13 +125,19 @@ public sealed class SadkSkeleton
 {
     public string Name = "", ExportName = "";
 
-    /// Parents come before their children (every shipped skeleton; `KModel::UpdateBoneMatrices` relies on it).
+    /// <summary>
+    /// Parents come before their children (every shipped skeleton; <c>KModel::UpdateBoneMatrices</c> relies on it).
+    /// </summary>
     public List<SadkBone> Bones { get; } = new();
 
+    /// <summary>
     /// The first bone of that name, as KexSkeleton.FindBone. Six shipped skeletons hold a name twice.
+    /// </summary>
     public int FindBone(string name) => Bones.FindIndex(b => b.Name == name);
 
+    /// <summary>
     /// Model-space rest matrices: world[b] = local[b] * world[parent].
+    /// </summary>
     public Matrix4x4[] RestWorld()
     {
         var w = new Matrix4x4[Bones.Count];
@@ -130,9 +154,11 @@ public sealed class SadkBone
     public Vector3 Translation;              // local rest pose (the bind key after the load-time bake)
     public Quaternion Rotation = Quaternion.Identity;
 
+    /// <summary>
     /// The file's per-bone matrix, used as it is: skin = InverseBind * world (§3.6). In 181 of 189 shipped skeletons
     /// it is the inverse of the rest world matrix; in six it is one other constant per file (the settler skeleton's
     /// is a quarter turn), in two lobby files it varies per bone (animation-models.md §2.6).
+    /// </summary>
     public Matrix4x4 InverseBind = Matrix4x4.Identity;
 
     public Matrix4x4 Local
@@ -141,11 +167,15 @@ public sealed class SadkBone
     }
 }
 
+/// <summary>
 /// An animation with evenly spaced keys: key i at i * Length / KeyCount; after the last key a looping animation
-/// blends back to key 0 (`KAnimation::ComputeKeyInterp`, animation-models.md §3.4). Nothing is resampled.
+/// blends back to key 0 (<c>KAnimation::ComputeKeyInterp</c>, animation-models.md §3.4). Nothing is resampled.
+/// </summary>
 public sealed class SadkAnimation
 {
+    /// <summary>
     /// Matched against the skeleton's name by the original (§3.7).
+    /// </summary>
     public string Name = "", ExportName = "";
     public float Length;                     // seconds
     public int KeyCount;                     // every track has this many keys
@@ -154,9 +184,11 @@ public sealed class SadkAnimation
     public float KeyTime(int i) => KeyCount > 0 ? (float)((double)i * Length / KeyCount) : 0f;
 }
 
+/// <summary>
 /// One bone's keys, local to its parent. A null channel keeps the bone's rest value (glTF's rule). Tracks converted
 /// from KEX always carry both: the original samples a missing channel as position 0 or rotation identity, not as
-/// the rest value (`KBoneKey_ToMat4` with the flag clear, §3.4, §3.5), so the converter writes those values out.
+/// the rest value (<c>KBoneKey_ToMat4</c> with the flag clear, §3.4, §3.5), so the converter writes those values out.
+/// </summary>
 public sealed class SadkTrack
 {
     public string Bone = "";

@@ -7,9 +7,11 @@ using Sadk.Engine.Mods;
 
 namespace Tools.AssetBrowser;
 
-/// `tools.assetbrowser.check {quit?}`: the check of every asset as an overlay over the current mode (modal: the menu
-/// below waits). Closing it stops the check. With `quit=true` the game ends when the check is done, with exit code 0
-/// when everything loaded and 1 otherwise (`--emit=tools.assetbrowser.check?quit=true --quit` for unattended runs).
+/// <summary>
+/// <c>tools.assetbrowser.check {quit?}</c>: the check of every asset as an overlay over the current mode (modal: the menu
+/// below waits). Closing it stops the check. With <c>quit=true</c> the game ends when the check is done, with exit code 0
+/// when everything loaded and 1 otherwise (<c>--emit=tools.assetbrowser.check?quit=true --quit</c> for unattended runs).
+/// </summary>
 [Overlay("tools.assetbrowser.check", Modal = true)]
 public sealed class CheckOverlay : Overlay<CheckParams>
 {
@@ -34,9 +36,11 @@ public sealed class CheckOverlay : Overlay<CheckParams>
 
 public sealed record CheckParams(bool Quit = false);
 
+/// <summary>
 /// Loads every asset the virtual file system holds with the game's own loaders, kind by kind, and every map
-/// package as a mounted layer; writes `user://asset-check.txt`. Decoding runs on worker threads, the main-thread
+/// package as a mounted layer; writes <c>user://asset-check.txt</c>. Decoding runs on worker threads, the main-thread
 /// step (GPU resources) on the main thread, in batches so the screen stays alive (docs/remake/assets.md §5.5).
+/// </summary>
 public partial class AssetCheckView : CenterContainer
 {
     readonly Label title = new() { Text = "Loading every asset …", HorizontalAlignment = HorizontalAlignment.Center };
@@ -80,7 +84,9 @@ public partial class AssetCheckView : CenterContainer
         log.AppendText(text + "\n");
     }
 
+    /// <summary>
     /// True when everything loaded; false as well when the check was stopped.
+    /// </summary>
     async Task<bool> Run()
     {
         var cache = Cache;
@@ -143,9 +149,11 @@ public partial class AssetCheckView : CenterContainer
         return failedTotal == 0;
     }
 
+    /// <summary>
     /// Every map package opened as a match opens it (assets.md §5.6, §7): its contents with the overlay folders of
-    /// all layers, its `assets/` folder mounted on top of the game's file system; the manifest, environment, script,
+    /// all layers, its <c>assets/</c> folder mounted on top of the game's file system; the manifest, environment, script,
     /// texts and preview load through the game's loaders; then the layer goes and its cache entries with it.
+    /// </summary>
     async Task<(int ok, List<string> errors)> CheckMaps()
     {
         int ok = 0;

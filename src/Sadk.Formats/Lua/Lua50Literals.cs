@@ -2,25 +2,33 @@ using System.Text;
 
 namespace Sadk.Formats.Lua;
 
+/// <summary>
 /// Re-emits string literals and comments of Lua 5.0 source so that MoonSharp's Lua 5.2 lexer reads the same value
 /// and the same number of line feeds (docs/remake/lua.md §2.1 point 3, §3.2). Each method returns the token's own
 /// text when nothing has to change, so most of a file stays byte-identical.
-///
-/// Rules for a short string (`"..."`, `'...'`), piece by piece:
-/// - printable ASCII and tab are kept; any other byte (control characters, bytes above 0x7E) becomes `\ddd` with
-///   three digits, so a converted string is plain ASCII whatever encoding a reader assumes;
-/// - escapes both dialects read alike are kept: `\a \b \f \n \r \t \v \\ \" \'`, `\ddd`, and a backslash before a
-///   line feed (that keeps the line break);
-/// - any other escape is 5.0's "drop the backslash": `\s` → `s`, `\x41` → `x41`, `\z` → `z`, `\` + carriage
-///   return → `\013` (MoonSharp rejects unknown escapes and gives `\x`, `\z`, `\u` meanings).
-///
-/// A long string `[[...]]` stays a long bracket when its content is printable ASCII, tab and line feeds, with as
-/// many `=` as needed so that no `]]` from 5.0's nesting closes it early (MoonSharp does not nest). Otherwise (a
+/// <para>
+/// Rules for a short string (<c>"..."</c>, <c>'...'</c>), piece by piece:
+/// </para>
+/// <list type="bullet">
+/// <item><description>printable ASCII and tab are kept; any other byte (control characters, bytes above 0x7E) becomes <c>\ddd</c> with
+/// three digits, so a converted string is plain ASCII whatever encoding a reader assumes;</description></item>
+/// <item><description>escapes both dialects read alike are kept: <c>\a \b \f \n \r \t \v \\ \" \'</c>, <c>\ddd</c>, and a backslash before a
+/// line feed (that keeps the line break);</description></item>
+/// <item><description>any other escape is 5.0's "drop the backslash": <c>\s</c> → <c>s</c>, <c>\x41</c> → <c>x41</c>, <c>\z</c> → <c>z</c>, <c>\</c> + carriage
+/// return → <c>\013</c> (MoonSharp rejects unknown escapes and gives <c>\x</c>, <c>\z</c>, <c>\u</c> meanings).</description></item>
+/// </list>
+/// <para>
+/// A long string <c>[[...]]</c> stays a long bracket when its content is printable ASCII, tab and line feeds, with as
+/// many <c>=</c> as needed so that no <c>]]</c> from 5.0's nesting closes it early (MoonSharp does not nest). Otherwise (a
 /// carriage return, which MoonSharp would fold into the line feed, or other bytes) it becomes a short string in
-/// which every line feed is written as `\` + line feed, so the token keeps its lines.
+/// which every line feed is written as <c>\</c> + line feed, so the token keeps its lines.
+/// </para>
+/// </summary>
 internal static class Lua50Literals
 {
+    /// <summary>
     /// A raw character both dialects keep as is inside a string.
+    /// </summary>
     static bool IsPlain(char c) => c is >= ' ' and <= '~' or '\t';
 
     static void AppendValue(StringBuilder sb, char c, char delimiter)
@@ -104,7 +112,9 @@ internal static class Lua50Literals
         return sb.ToString();
     }
 
-    /// A long comment keeps its text; only its brackets get `=` when 5.0's nesting put a `]]` inside.
+    /// <summary>
+    /// A long comment keeps its text; only its brackets get <c>=</c> when 5.0's nesting put a <c>]]</c> inside.
+    /// </summary>
     public static string LongComment(LuaToken t)
     {
         var content = t.Text[4..^2];
@@ -112,8 +122,10 @@ internal static class Lua50Literals
         return level == 0 ? t.Text : "--" + Bracket("[", content, level);
     }
 
-    /// `--[=[` and `--[==[`... are line comments in 5.0 but open a long comment in 5.2: a space after `--` keeps
+    /// <summary>
+    /// <c>--[=[</c> and <c>--[==[</c>... are line comments in 5.0 but open a long comment in 5.2: a space after <c>--</c> keeps
     /// them line comments.
+    /// </summary>
     public static string LineComment(LuaToken t)
     {
         var s = t.Text;
@@ -123,7 +135,9 @@ internal static class Lua50Literals
         return k > 3 && k < s.Length && s[k] == '[' ? "-- " + s[2..] : s;
     }
 
-    /// The fewest `=` for which `]` `=`×n `]` first occurs at the very end of `content` + that closer.
+    /// <summary>
+    /// The fewest <c>=</c> for which <c>]</c> <c>=</c>×n <c>]</c> first occurs at the very end of <c>content</c> + that closer.
+    /// </summary>
     internal static int BracketLevel(string content)
     {
         for (int n = 0; ; n++)

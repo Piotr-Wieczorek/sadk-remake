@@ -6,32 +6,38 @@ using Sadk.Game.Screens;
 
 namespace Sadk.Game;
 
+/// <summary>
 /// Start of the game (docs/remake/assets.md §8, mods.md §6.1): settings, the installation found and checked, the
-/// first-start conversion when needed, the virtual file system mounted, the mods loaded; then `engine.start`, and from
+/// first-start conversion when needed, the virtual file system mounted, the mods loaded; then <c>engine.start</c>, and from
 /// there the mods decide what shows (mods.md §11a: modes, overlays, handlers, events, listeners, routes). The game is
-/// only the host: it shows the views of modes and overlays (`ModeHost`), runs the intent bus once a frame and has its
-/// own `engine.shell` (when no mod enters a mode) and `engine.mods` (the mods screen).
-///
+/// only the host: it shows the views of modes and overlays (<c>ModeHost</c>), runs the intent bus once a frame and has its
+/// own <c>engine.shell</c> (when no mod enters a mode) and <c>engine.mods</c> (the mods screen).
+/// <para>
 /// The first start asks for the installation (when none is found) and for the folder the converted files go into, and
-/// keeps both in `settings.xml` in the game's own folder (GameFolderSettings, assets.md §3).
-///
-/// Arguments (after `--`): `--mod-dir=<folder>[;<folder>]` adds mod folders under development; `--enable=<id>[,<id>]`
+/// keeps both in <c>settings.xml</c> in the game's own folder (GameFolderSettings, assets.md §3).
+/// </para>
+/// <para>
+/// Arguments (after <c>--</c>): <c>--mod-dir=&lt;folder&gt;[;&lt;folder&gt;]</c> adds mod folders under development; <c>--enable=&lt;id&gt;[,&lt;id&gt;]</c>
 /// switches mods on for this run (the profile stays as it is);
-/// `--install=<game folder>` uses that installation; `--conversion=<folder>` keeps the converted files there;
-/// `--emit=<key>[?name=value&...][;...]` emits intents once the start has settled (`tools.assetbrowser.check?quit=true`
-/// checks every asset and ends the game with the result); `--press=<button text>[;...]` then presses those buttons one
+/// <c>--install=&lt;game folder&gt;</c> uses that installation; <c>--conversion=&lt;folder&gt;</c> keeps the converted files there;
+/// <c>--emit=&lt;key&gt;[?name=value&amp;...][;...]</c> emits intents once the start has settled (<c>tools.assetbrowser.check?quit=true</c>
+/// checks every asset and ends the game with the result); <c>--press=&lt;button text&gt;[;...]</c> then presses those buttons one
 /// after the other, as the player would (each must be visible; the text or its start; a check box is ticked or
-/// unticked); `--trace-intents` logs every intent and the mods' intent
-/// table; `--quit` ends right after the start unless `--emit` or a picture is asked for; `--shot=<png file>` saves a
-/// picture of the window once the intents have settled (then quits with `--quit`); with `--shot-after=<seconds>` the
+/// unticked); <c>--trace-intents</c> logs every intent and the mods' intent
+/// table; <c>--quit</c> ends right after the start unless <c>--emit</c> or a picture is asked for; <c>--shot=&lt;png file&gt;</c> saves a
+/// picture of the window once the intents have settled (then quits with <c>--quit</c>); with <c>--shot-after=&lt;seconds&gt;</c> the
 /// picture is taken after that time whatever shows, and the game ends.
+/// </para>
+/// </summary>
 public partial class Boot : Node
 {
     public static Dictionary<string, string> Args { get; } = new();
 
     public static string ConversionFolder { get; private set; } = "";
 
+    /// <summary>
     /// The game's own folder: next to the executable in an exported game, the project folder when run from the editor.
+    /// </summary>
     public static string GameFolder => OS.HasFeature("template")
         ? Path.GetDirectoryName(OS.GetExecutablePath())!
         : ProjectSettings.GlobalizePath("res://");
@@ -75,7 +81,9 @@ public partial class Boot : Node
 
     public override void _Process(double delta) => GameMods.Intents?.Pump();
 
+    /// <summary>
     /// Shows a screen of the start or a mode's view in place of the previous one.
+    /// </summary>
     public void Show(Control next)
     {
         if (screen is not null && IsInstanceValid(screen)) screen.QueueFree();
@@ -84,14 +92,18 @@ public partial class Boot : Node
         layer.AddChild(screen);
     }
 
+    /// <summary>
     /// A view the mode host frees itself.
+    /// </summary>
     public void Forget(Node node)
     {
         if (screen == node) screen = null;
     }
 
+    /// <summary>
     /// The game folder's settings; the user folder's when the game folder has none but the user folder has (a game
     /// folder that was not writable at the first start).
+    /// </summary>
     static GameFolderSettings LoadSettings()
     {
         var own = GameFolderSettings.Load(GameFolder);
@@ -111,7 +123,9 @@ public partial class Boot : Node
         settings = fallback;
     }
 
+    /// <summary>
     /// Finds the installation: the one given, the recorded one, the known places; else asks the player.
+    /// </summary>
     async Task Start(string? given)
     {
         string? recorded = settings.InstallationPath;
@@ -233,7 +247,9 @@ public partial class Boot : Node
         if (Unattended && !Args.ContainsKey("emit") && !Args.ContainsKey("shot-after")) GetTree().Quit(0);
     }
 
-    /// A visible button whose text is `text`, or (not exact) starts with it.
+    /// <summary>
+    /// A visible button whose text is <c>text</c>, or (not exact) starts with it.
+    /// </summary>
     static BaseButton? FindButton(Node node, string text, bool exact)
     {
         if (node is Button b && b.IsVisibleInTree() && (exact ? b.Text == text : b.Text.StartsWith(text, StringComparison.Ordinal))) return b;
@@ -242,7 +258,9 @@ public partial class Boot : Node
         return null;
     }
 
-    /// Waits until the bus has nothing left to do (it runs in `_Process`).
+    /// <summary>
+    /// Waits until the bus has nothing left to do (it runs in <c>_Process</c>).
+    /// </summary>
     async Task Settle(IntentBus bus)
     {
         do await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);

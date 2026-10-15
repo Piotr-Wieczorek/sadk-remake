@@ -4,10 +4,12 @@ using Sadk.Engine.Intents;
 
 namespace Sadk.Engine.Mods;
 
+/// <summary>
 /// A loaded mod's objects for its modes, overlays, handlers and listeners (docs/remake/mods.md §11a): one shared object
 /// per class (the entry point when it is that class) and new objects whose constructor parameters are filled from the
-/// mod: its `ModContext`, `IntentEmitter`, `VirtualFileSystem`, `AssetCache`, an entry point, or another class of the
+/// mod: its <c>ModContext</c>, <c>IntentEmitter</c>, <c>VirtualFileSystem</c>, <c>AssetCache</c>, an entry point, or another class of the
 /// mod (its shared object). Dropped when the mod set unloads.
+/// </summary>
 public sealed class ModObjects
 {
     readonly LoadedMod mod;

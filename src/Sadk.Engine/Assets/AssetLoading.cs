@@ -2,8 +2,10 @@ using System.Collections.Concurrent;
 
 namespace Sadk.Engine.Assets;
 
+/// <summary>
 /// The file a loader works on, with access to the rest of the file system for the files it names (a font's page,
 /// a model's textures).
+/// </summary>
 public sealed class AssetSource
 {
     public VirtualFileSystem Vfs { get; }
@@ -21,14 +23,18 @@ public sealed class AssetSource
     public byte[] ReadAllBytes() => Vfs.ReadAllBytes(Entry);
     public Stream Open() => Vfs.Open(Entry);
 
+    /// <summary>
     /// A file named relative to this one's folder (a font page), else as a logical path.
+    /// </summary>
     public VfsEntry? Sibling(string name) =>
         Vfs.Find(LogicalPath.Combine(LogicalPath.Directory(Entry.Path), name)) ?? Vfs.Find(name);
 }
 
+/// <summary>
 /// Loads one format of one kind (docs/remake/assets.md §5.2, "loaders by format"). Loading has two steps:
-/// `Decode` reads and decodes and may run on any thread; `Finish` makes what has to be made on the main thread
+/// <c>Decode</c> reads and decodes and may run on any thread; <c>Finish</c> makes what has to be made on the main thread
 /// (GPU resources) and returns the asset. Loaders without a main-thread part return the decoded value unchanged.
+/// </summary>
 public interface IAssetLoader
 {
     AssetKind Kind { get; }
@@ -37,7 +43,9 @@ public interface IAssetLoader
     object Finish(object decoded) => decoded;
 }
 
+/// <summary>
 /// A loader written as two functions.
+/// </summary>
 public sealed class AssetLoader<TDecoded> : IAssetLoader where TDecoded : notnull
 {
     readonly Func<AssetSource, TDecoded> decode;
@@ -57,9 +65,11 @@ public sealed class AssetLoader<TDecoded> : IAssetLoader where TDecoded : notnul
     public object Finish(object decoded) => finish is null ? decoded : finish((TDecoded)decoded);
 }
 
+/// <summary>
 /// The loaders by (kind, extension). A later registration for the same pair replaces the earlier one and says so
-/// (mods.md §6.7); registrations keep their owner (`engine` or a mod id), and removing an owner's loaders brings the
+/// (mods.md §6.7); registrations keep their owner (<c>engine</c> or a mod id), and removing an owner's loaders brings the
 /// replaced ones back, so a mod set can be unloaded (decision 2026-10-15).
+/// </summary>
 public sealed class AssetLoaders
 {
     readonly Dictionary<(string, string), List<(string Owner, IAssetLoader Loader)>> loaders = new();
@@ -78,7 +88,9 @@ public sealed class AssetLoaders
 
     public IEnumerable<IAssetLoader> All => loaders.Values.Where(s => s.Count > 0).Select(s => s[^1].Loader);
 
+    /// <summary>
     /// Takes back every loader an owner registered.
+    /// </summary>
     public void RemoveOwner(string owner)
     {
         foreach (var stack in loaders.Values) stack.RemoveAll(e => e.Owner == owner);
@@ -90,8 +102,10 @@ public sealed class AssetLoadException : Exception
     public AssetLoadException(string message, Exception? inner = null) : base(message, inner) { }
 }
 
+/// <summary>
 /// Loaded assets by kind and logical path (docs/remake/assets.md §5.5): loaded on first use and cached; an entry
 /// belongs to the layer that provided it and is dropped when that layer leaves the file system.
+/// </summary>
 public sealed class AssetCache
 {
     readonly VirtualFileSystem vfs;
@@ -111,8 +125,10 @@ public sealed class AssetCache
     public AssetLoaders Loaders => loaders;
     public int Count => cache.Count;
 
+    /// <summary>
     /// The asset a reference names, loaded on this thread (both steps). Throws when the reference resolves to
     /// nothing or no loader takes the file's format.
+    /// </summary>
     public T Load<T>(string reference, AssetKind kind) where T : class
     {
         var key = (kind.Name, LogicalPath.Key(LogicalPath.WithoutExtension(reference)));
@@ -132,12 +148,16 @@ public sealed class AssetCache
         return asset is not null;
     }
 
+    /// <summary>
     /// The loader that takes a resolved file.
+    /// </summary>
     public IAssetLoader LoaderFor(VfsEntry entry, AssetKind kind) =>
         loaders.Get(kind, LogicalPath.Extension(entry.Path))
         ?? throw new AssetLoadException($"{kind} {entry.Path}: no loader for {LogicalPath.Extension(entry.Path)}");
 
-    /// The first step only, for preloading on worker threads; `Put` stores the finished asset afterwards.
+    /// <summary>
+    /// The first step only, for preloading on worker threads; <c>Put</c> stores the finished asset afterwards.
+    /// </summary>
     public object Decode(IAssetLoader loader, VfsEntry entry, AssetKind kind)
     {
         try { return loader.Decode(new AssetSource(vfs, entry, kind)); }
@@ -145,7 +165,9 @@ public sealed class AssetCache
         catch (Exception e) { throw new AssetLoadException($"{kind} {entry}: {e.Message}", e); }
     }
 
+    /// <summary>
     /// Drops every cached asset: the loaders or layers changed (a mod set was loaded or unloaded).
+    /// </summary>
     public void Clear() => cache.Clear();
 
     public void Put(VfsEntry entry, AssetKind kind, object asset) =>

@@ -4,12 +4,14 @@ using Sadk.Engine.Mods;
 
 namespace Sadk.Game.Screens;
 
-/// The mods (`engine.mods`): every mod of the catalog with its version, origin and description, enabled ones ticked;
+/// <summary>
+/// The mods (<c>engine.mods</c>): every mod of the catalog with its version, origin and description, enabled ones ticked;
 /// every one can be switched off, the core mods too (they are the base game, maintainer 2026-10-15). Ticking a mod
 /// ticks the mods it requires, unticking one unticks the mods that require it. "Apply" unloads the loaded set in the
-/// process and loads the ticked one (decision 2026-10-15); "Back" starts again (`engine.start`, which ends in the
+/// process and loads the ticked one (decision 2026-10-15); "Back" starts again (<c>engine.start</c>, which ends in the
 /// game's own shell when no mod enters a mode). It holds no object of a mod, only manifests, so it never keeps a mod's
 /// code alive.
+/// </summary>
 public partial class ModsScreen : VBoxContainer
 {
     readonly Dictionary<string, CheckBox> boxes = new();
@@ -57,7 +59,9 @@ public partial class ModsScreen : VBoxContainer
         status.Text = string.Join("\n", lines);
     }
 
+    /// <summary>
     /// On: the mods it requires come on too; off: the mods that require it go off too.
+    /// </summary>
     void Cascade(string id, bool on)
     {
         var related = on

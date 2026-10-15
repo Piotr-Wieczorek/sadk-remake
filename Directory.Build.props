@@ -1,4 +1,11 @@
 <Project>
+  <!-- Doc comments are XML (<summary>, <para>, <c>, <code>, <list>): the editor shows them, and every assembly writes
+       its documentation file, which the game's export and the mods' bin/ carry next to the dll, so mod authors see the
+       same descriptions through the SDK. A missing comment is no warning. -->
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
   <!-- The working tree is shared between Linux and Windows (Samba): each system builds the plain .NET projects into
        its own folders (obj/Unix, obj/Windows_NT, bin/...), so neither touches the other's restore and build files.
        The Redot project gets the same split for its intermediate folder; its output stays in .godot/mono/temp/bin,

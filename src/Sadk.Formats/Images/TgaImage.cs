@@ -1,15 +1,19 @@
 namespace Sadk.Formats.Images;
 
+/// <summary>
 /// A Truevision TGA picture as 32-bit ARGB, row 0 = the top row as displayed (the image descriptor's origin bit is
 /// honoured, as D3DX does). Uncompressed (type 2) and run-length (type 10) true colour, 24 or 32 bits per pixel:
-/// what the game's ramp tables and `colors.tga` use; uncompressed (type 3) and run-length (type 11) greyscale,
-/// 8 bits per pixel, read as grey with alpha 255 (`lobby/heightmap/heightmap1.tga`; formats-inventory.md §3.13).
+/// what the game's ramp tables and <c>colors.tga</c> use; uncompressed (type 3) and run-length (type 11) greyscale,
+/// 8 bits per pixel, read as grey with alpha 255 (<c>lobby/heightmap/heightmap1.tga</c>; formats-inventory.md §3.13).
+/// </summary>
 public sealed class TgaImage
 {
     public int Width, Height;
     public uint[] Argb = Array.Empty<uint>();
 
+    /// <summary>
     /// Bits per pixel as stored: 24 or 32, or 8 for greyscale.
+    /// </summary>
     public int PixelDepth;
     public bool Greyscale;
 

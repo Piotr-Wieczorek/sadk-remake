@@ -3,10 +3,13 @@ using Sadk.Viewer.Map;
 
 namespace Sadk.Viewer;
 
+/// <summary>
 /// Shell of the viewer: holds the installation and the command line, and switches between the model viewer
 /// and the map viewer.
-///
-/// Arguments (after `--`): `--install=<game folder>`; `--map=<path below data>` starts in the map viewer.
+/// <para>
+/// Arguments (after <c>--</c>): <c>--install=&lt;game folder&gt;</c>; <c>--map=&lt;path below data&gt;</c> starts in the map viewer.
+/// </para>
+/// </summary>
 public partial class App : Node
 {
     public static Dictionary<string, string> Args { get; } = new();
@@ -42,7 +45,9 @@ public partial class App : Node
         AddChild(current);
     }
 
+    /// <summary>
     /// The selector at the top of either viewer's panel.
+    /// </summary>
     public static Control ModeSwitch(int selected)
     {
         var o = new OptionButton();

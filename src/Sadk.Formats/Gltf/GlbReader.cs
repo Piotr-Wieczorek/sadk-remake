@@ -4,19 +4,22 @@ using System.Text.Json;
 
 namespace Sadk.Formats.Gltf;
 
+/// <summary>
 /// Reads glTF 2.0 into a SadkModel: everything GlbWriter writes, exactly, and the ordinary glTF a modder exports
-/// (renderer.md §6; mods replace a `.kex` by a `.glb` or `.gltf` at the same logical path, assets.md §5.2).
-///
-/// Accepted: `.glb` with its binary chunk, `.gltf` JSON with `data:` buffers or external files through
-/// `resolveUri`; float and (normalised) integer accessors, sparse accessors; triangle lists with or without
-/// UNSIGNED_BYTE / SHORT / INT indices; TRS or matrix nodes; skins; LINEAR and STEP samplers. Without the `SADK_kex`
+/// (renderer.md §6; mods replace a <c>.kex</c> by a <c>.glb</c> or <c>.gltf</c> at the same logical path, assets.md §5.2).
+/// <para>
+/// Accepted: <c>.glb</c> with its binary chunk, <c>.gltf</c> JSON with <c>data:</c> buffers or external files through
+/// <c>resolveUri</c>; float and (normalised) integer accessors, sparse accessors; triangle lists with or without
+/// UNSIGNED_BYTE / SHORT / INT indices; TRS or matrix nodes; skins; LINEAR and STEP samplers. Without the <c>SADK_kex</c>
 /// extension: a mesh is named after its node; a static mesh gets its node's world transform baked in; the skeleton
-/// is the union of all skins' joints, parents first; bones below non-joint nodes (an `Armature` node) get those
+/// is the union of all skins' joints, parents first; bones below non-joint nodes (an <c>Armature</c> node) get those
 /// nodes' transforms folded into their rest pose and keys; key times that are not one evenly spaced series from 0 are
-/// resampled (the model's keys are evenly spaced); `baseColorTexture` becomes the `DiffuseColor` slot.
+/// resampled (the model's keys are evenly spaced); <c>baseColorTexture</c> becomes the <c>DiffuseColor</c> slot.
 /// Refused with NotSupportedException: morph targets, more than four influences (JOINTS_1), points and lines,
 /// CUBICSPLINE samplers, scaled bones, scale keys other than 1, required extensions it does not know.
-/// Ignored (noted in `warnings`): cameras, lights, embedded images, attributes it has no use for.
+/// Ignored (noted in <c>warnings</c>): cameras, lights, embedded images, attributes it has no use for.
+/// </para>
+/// </summary>
 public static class GlbReader
 {
     public static SadkModel Read(ReadOnlySpan<byte> data, Func<string, byte[]>? resolveUri = null, List<string>? warnings = null)
@@ -173,8 +176,10 @@ public static class GlbReader
             }
         }
 
+        /// <summary>
         /// The node's local matrix in row-vector form. glTF's column-major array of the column-vector matrix is
         /// the row-major array of the row-vector one.
+        /// </summary>
         static Matrix4x4 Local(JsonElement n, out Vector3 t, out Quaternion r, out Vector3 s)
         {
             if (n.TryGetProperty("matrix", out var me))
@@ -397,7 +402,9 @@ public static class GlbReader
             return mesh;
         }
 
+        /// <summary>
         /// Puts a world transform into a static mesh; true when it mirrors (the triangles then turn around).
+        /// </summary>
         static bool Bake(SadkMesh mesh, Matrix4x4 m)
         {
             for (int i = 0; i < mesh.Positions.Length; i++) mesh.Positions[i] = Vector3.Transform(mesh.Positions[i], m);
@@ -559,9 +566,11 @@ public static class GlbReader
             return anim;
         }
 
+        /// <summary>
         /// Without the extension: one evenly spaced series from 0 shared by every channel keeps its keys (key count n,
         /// length n steps: the original's loop blends the last key back to the first over one step); anything else
         /// is resampled at the smallest key interval (at most 120 keys per second).
+        /// </summary>
         static void Grid(SadkAnimation anim, List<Channel> all)
         {
             if (all.Count == 0) { anim.KeyCount = 1; anim.Length = 1f / 30; return; }
@@ -588,7 +597,9 @@ public static class GlbReader
             anim.Length = anim.KeyCount * dt;
         }
 
+        /// <summary>
         /// The channel's values at the grid times: taken as they are when its keys are the grid, else sampled.
+        /// </summary>
         static float[] OnGrid(Channel c, float[] grid, bool rotation = false)
         {
             int k = c.Components;
@@ -648,7 +659,9 @@ public static class GlbReader
                 _ => throw new InvalidDataException($"component type {componentType}"),
             };
 
+            /// <summary>
             /// Every component as a double, element after element, sparse values applied.
+            /// </summary>
             double[] Raw(int index, out int components, out int componentType, out bool normalized)
             {
                 var a = accessors[index];

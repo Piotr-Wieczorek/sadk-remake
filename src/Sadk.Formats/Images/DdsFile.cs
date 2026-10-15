@@ -3,8 +3,10 @@ using System.Numerics;
 
 namespace Sadk.Formats.Images;
 
+/// <summary>
 /// The surface formats the installation's DDS files use (formats-inventory.md §3.13: DXT1, DXT3, DXT5, A8R8G8B8,
 /// A4R4G4B4, R8G8B8, R5G6B5, A1R5G5B5, A8) and a few neighbours the same mask decoder reads.
+/// </summary>
 public enum DdsFormat
 {
     Unknown,
@@ -23,7 +25,9 @@ public enum DdsFormat
     L8,
 }
 
+/// <summary>
 /// The header's DDS_PIXELFORMAT (32 bytes; the size field is implied).
+/// </summary>
 public readonly record struct DdsPixelFormat(uint Flags, uint FourCC, int BitCount, uint RMask, uint GMask, uint BMask, uint AMask)
 {
     public const uint FlagAlphaPixels = 0x1, FlagAlpha = 0x2, FlagFourCC = 0x4, FlagRgb = 0x40, FlagLuminance = 0x20000;
@@ -36,7 +40,9 @@ public readonly record struct DdsPixelFormat(uint Flags, uint FourCC, int BitCou
         ? new string(new[] { (char)(FourCC & 0xff), (char)(FourCC >> 8 & 0xff), (char)(FourCC >> 16 & 0xff), (char)(FourCC >> 24) })
         : "";
 
+    /// <summary>
     /// The named format, or Unknown (an uncompressed one is still decodable by its masks).
+    /// </summary>
     public DdsFormat Format
     {
         get
@@ -61,10 +67,14 @@ public readonly record struct DdsPixelFormat(uint Flags, uint FourCC, int BitCou
         }
     }
 
+    /// <summary>
     /// Bytes per 4 x 4 block of a block-compressed format, 0 otherwise.
+    /// </summary>
     public int BlockBytes => Format switch { DdsFormat.Dxt1 => 8, DdsFormat.Dxt3 or DdsFormat.Dxt5 => 16, _ => 0 };
 
-    /// Whether `UncompressedPixels` can decode it: a mask format of 8, 16, 24 or 32 bits.
+    /// <summary>
+    /// Whether <c>UncompressedPixels</c> can decode it: a mask format of 8, 16, 24 or 32 bits.
+    /// </summary>
     public bool IsMaskFormat => !IsCompressed && BitCount is 8 or 16 or 24 or 32
                                 && (Flags & (FlagRgb | FlagLuminance | FlagAlpha)) != 0;
 
@@ -90,10 +100,12 @@ public readonly record struct DdsPixelFormat(uint Flags, uint FourCC, int BitCou
         : IsCompressed ? FourCCText : $"{BitCount}-bit {RMask:x}/{GMask:x}/{BMask:x}/{AMask:x} flags {Flags:x}";
 }
 
+/// <summary>
 /// A DirectDraw Surface as the installation stores them (formats-inventory.md §3.13): the 124-byte header with
-/// every field kept, so `ToArray` reproduces a parsed file byte for byte, and the surfaces per face and level.
+/// every field kept, so <c>ToArray</c> reproduces a parsed file byte for byte, and the surfaces per face and level.
 /// Cube maps (caps2 0xfe00) hold six faces, each with its own chain, in the order +X, −X, +Y, −Y, +Z, −Z. Volume
 /// textures and DX10 headers are not read (the installation has none).
+/// </summary>
 public sealed class DdsFile
 {
     public const uint Magic = 0x20534444; // "DDS "
@@ -106,14 +118,18 @@ public sealed class DdsFile
     public int Width, Height;
     public uint PitchOrLinearSize, Depth;
 
+    /// <summary>
     /// The header's count as stored; 0 in single-level files of the installation. The number of levels read is
-    /// `max(1, MipMapCount)`.
+    /// <c>max(1, MipMapCount)</c>.
+    /// </summary>
     public uint MipMapCount;
     public uint[] Reserved1 = new uint[11];
     public DdsPixelFormat PixelFormat;
     public uint Caps, Caps2, Caps3, Caps4, Reserved2;
 
+    /// <summary>
     /// Surfaces by face, then level; level 0 is the largest. One face unless a cube map.
+    /// </summary>
     public List<byte[]>[] Faces = { new() };
 
     public List<byte[]> Levels => Faces[0];
@@ -160,8 +176,10 @@ public sealed class DdsFile
         return f;
     }
 
+    /// <summary>
     /// A single-face texture with a fresh header: pitch or linear size of level 0, the mip count and its flags and
     /// caps when there is more than one level (the installation writes 0 and no flag for one level).
+    /// </summary>
     public static DdsFile Create(DdsFormat format, int width, int height, IEnumerable<byte[]> levels)
     {
         var pf = DdsPixelFormat.Of(format);
@@ -176,7 +194,9 @@ public sealed class DdsFile
         return f;
     }
 
+    /// <summary>
     /// Replaces the surfaces of a single-face texture and sets the mip count, its flag and the mip caps to match.
+    /// </summary>
     public void SetLevels(IReadOnlyList<byte[]> levels)
     {
         if (IsCubeMap) throw new InvalidOperationException("SetLevels on a cube map");
@@ -225,8 +245,10 @@ public sealed class DdsFile
     static uint U(ReadOnlySpan<byte> d, int at) => BinaryPrimitives.ReadUInt32LittleEndian(d[at..]);
     static void W(Span<byte> s, int at, uint v) => BinaryPrimitives.WriteUInt32LittleEndian(s[at..], v);
 
+    /// <summary>
     /// Bytes of one surface: 4 x 4 blocks for DXT (a level smaller than a block still takes one), rows packed
     /// without padding otherwise (the DDS layout).
+    /// </summary>
     public static int LevelByteCount(DdsPixelFormat pf, int w, int h)
     {
         int block = pf.BlockBytes;
@@ -237,8 +259,10 @@ public sealed class DdsFile
 
     public static int LevelByteCount(DdsFormat format, int w, int h) => LevelByteCount(DdsPixelFormat.Of(format), w, h);
 
+    /// <summary>
     /// One surface decoded to RGBA (D3D9's reading: DXT1's transparent texels are (0, 0, 0, 0), missing colour
     /// channels 0, missing alpha 255).
+    /// </summary>
     public RgbaImage DecodeLevel(int level, int face = 0)
     {
         var (w, h) = MipChain.LevelSize(Width, Height, level);
@@ -252,8 +276,10 @@ public sealed class DdsFile
         };
     }
 
+    /// <summary>
     /// One surface in one of the converter's output formats: DXT1 (opaque, four-colour blocks), DXT3, DXT5 or
     /// A8R8G8B8.
+    /// </summary>
     public static byte[] EncodeLevel(DdsFormat format, RgbaImage image) => format switch
     {
         DdsFormat.Dxt1 => BlockCompression.EncodeBc1(image),

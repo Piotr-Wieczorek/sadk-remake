@@ -2,7 +2,9 @@ using Sadk.Convert;
 
 namespace Sadk.Tests.Lua;
 
+/// <summary>
 /// The Lua job in the conversion pipeline, on a small fake installation with plain scripts.
+/// </summary>
 public sealed class LuaJobTests : IDisposable
 {
     readonly string root = Path.Combine(AppContext.BaseDirectory, "lua-job-" + Guid.NewGuid().ToString("N"));

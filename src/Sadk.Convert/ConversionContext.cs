@@ -3,21 +3,27 @@ using System.Security.Cryptography;
 
 namespace Sadk.Convert;
 
+/// <summary>
 /// What a job sees: the installation to read from, the output tree to write to, and the report. Shared by all
 /// jobs of a run; thread-safe.
+/// </summary>
 public sealed class ConversionContext
 {
     public Installation Install { get; }
 
-    /// `<conversion folder>/<install id>/`: holds `data/` (the virtual file system's bottom layer, map packages
-    /// included as `maps/<name>.sadkmap`), the record and the report.
+    /// <summary>
+    /// <c>&lt;conversion folder&gt;/&lt;install id&gt;/</c>: holds <c>data/</c> (the virtual file system's bottom layer, map packages
+    /// included as <c>maps/&lt;name&gt;.sadkmap</c>), the record and the report.
+    /// </summary>
     public string OutputRoot { get; }
     public string DataRoot => Path.Combine(OutputRoot, "data");
 
     public ConversionReport Report { get; }
 
+    /// <summary>
     /// The original's bare-name lookup over the installation (assets.md §5.4), for the references of the
     /// shipped data.
+    /// </summary>
     public Sadk.Formats.Install.BareNameIndex Names { get; }
 
     readonly ConcurrentDictionary<string, uint> compat = new(StringComparer.Ordinal);
@@ -30,8 +36,10 @@ public sealed class ConversionContext
         Names = new Sadk.Formats.Install.BareNameIndex(install.Files.Select(f => f.Path));
     }
 
+    /// <summary>
     /// The plain bytes of a source file. The container's plain CRC of every script and settings file is kept for
     /// the compatibility checksum (assets.md §4.2).
+    /// </summary>
     public byte[] Read(string path)
     {
         var bytes = Install.Read(path, out var crc);
@@ -43,12 +51,16 @@ public sealed class ConversionContext
 
     readonly ConcurrentDictionary<string, Lazy<object>> shared = new();
 
+    /// <summary>
     /// A value made once per run and shared by all jobs (the property scripts the map self-check needs).
+    /// </summary>
     public T Shared<T>(string key, Func<T> make) where T : class =>
         (T)shared.GetOrAdd(key, _ => new Lazy<object>(() => make(), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
 
-    /// Writes a file of the converted tree at a logical path (`game/buildings/x.glb`). Written to a temporary
+    /// <summary>
+    /// Writes a file of the converted tree at a logical path (<c>game/buildings/x.glb</c>). Written to a temporary
     /// file and renamed, so an interrupted run never leaves a half file under the real name.
+    /// </summary>
     public void Write(ConversionJob job, string logicalPath, ReadOnlySpan<byte> data) =>
         WriteFile(job, "data/" + logicalPath, Path.Combine(DataRoot, logicalPath), data);
 
@@ -57,7 +69,9 @@ public sealed class ConversionContext
     public IReadOnlyList<OutputRecord> OutputsOf(ConversionJob job) =>
         outputs.TryGetValue(job, out var l) ? l : Array.Empty<OutputRecord>();
 
+    /// <summary>
     /// Deletes what a job wrote before it failed.
+    /// </summary>
     public void DiscardOutputs(ConversionJob job)
     {
         if (!outputs.TryRemove(job, out var list)) return;
@@ -80,7 +94,9 @@ public sealed class ConversionContext
     }
 }
 
+/// <summary>
 /// Which files enter the original's build checksum, whose CRCs the remake must keep (assets.md §4.2).
+/// </summary>
 public static class CompatRecord
 {
     public static bool Applies(string path)
@@ -90,7 +106,9 @@ public static class CompatRecord
     }
 }
 
+/// <summary>
 /// Warnings and notes of a run, grouped by topic, for the report file and the log.
+/// </summary>
 public sealed class ConversionReport
 {
     readonly ConcurrentDictionary<string, ConcurrentBag<string>> lines = new();
@@ -99,8 +117,10 @@ public sealed class ConversionReport
 
     readonly ConcurrentDictionary<string, ConcurrentDictionary<string, int>> tallies = new();
 
-    /// Counts instead of a line each: the topic shows one line `key: count` per key (the model converter's missing
+    /// <summary>
+    /// Counts instead of a line each: the topic shows one line <c>key: count</c> per key (the model converter's missing
     /// textures of a whole folder).
+    /// </summary>
     public void Tally(string topic, string key, int n = 1) =>
         tallies.GetOrAdd(topic, _ => new()).AddOrUpdate(key, n, (_, c) => c + n);
 
@@ -114,7 +134,9 @@ public sealed class ConversionReport
         return l.Order(StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>
     /// Lines plus tallied counts.
+    /// </summary>
     public int Count(string topic) =>
         (lines.TryGetValue(topic, out var b) ? b.Count : 0) + (tallies.TryGetValue(topic, out var c) ? c.Values.Sum() : 0);
 

@@ -1,13 +1,17 @@
 namespace Sadk.Engine.Assets;
 
+/// <summary>
 /// Logical paths of the virtual file system (docs/remake/assets.md §5.2): forward slashes, rooted like the original's
-/// data tree (`game/buildings/pb_b_bowmaker01.kex`), no `[data]` prefix, compared case-insensitively.
+/// data tree (<c>game/buildings/pb_b_bowmaker01.kex</c>), no <c>[data]</c> prefix, compared case-insensitively.
+/// </summary>
 public static class LogicalPath
 {
-    /// The path in its canonical spelling: backslashes become slashes, a leading `[data]` and leading slashes go, `.`
-    /// segments go and doubled slashes collapse. `..` is refused: a reference never leaves the tree. A leading `data/`
-    /// stays: it is a real folder in a mod (`data/data.lua`); the original's few references written `data\...` are
+    /// <summary>
+    /// The path in its canonical spelling: backslashes become slashes, a leading <c>[data]</c> and leading slashes go, <c>.</c>
+    /// segments go and doubled slashes collapse. <c>..</c> is refused: a reference never leaves the tree. A leading <c>data/</c>
+    /// stays: it is a real folder in a mod (<c>data/data.lua</c>); the original's few references written <c>data\...</c> are
     /// resolved by its bare-name rule (assets.md §5.4), not here.
+    /// </summary>
     public static string Normalize(string path)
     {
         var p = path.Replace('\\', '/').Trim();
@@ -24,7 +28,9 @@ public static class LogicalPath
         return string.Join('/', parts);
     }
 
+    /// <summary>
     /// The key a path is compared by: canonical and lower case (the original's lookup ignores case, Linux does not).
+    /// </summary>
     public static string Key(string path) => Normalize(path).ToLowerInvariant();
 
     public static string FileName(string path)
@@ -41,7 +47,9 @@ public static class LogicalPath
 
     public static string Combine(string dir, string name) => dir.Length == 0 ? name : dir + "/" + name;
 
-    /// The extension with its dot, lower case; `.pfx.json` counts as one extension.
+    /// <summary>
+    /// The extension with its dot, lower case; <c>.pfx.json</c> counts as one extension.
+    /// </summary>
     public static string Extension(string path)
     {
         var name = FileName(path).ToLowerInvariant();

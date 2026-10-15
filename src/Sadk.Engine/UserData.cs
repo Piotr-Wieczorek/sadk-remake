@@ -1,13 +1,17 @@
 namespace Sadk.Engine;
 
-/// The remake's `<user data>` folder (docs/remake/assets.md §3): Godot's `user://` of the game project, whose
-/// `project.godot` sets a custom user folder named `sadk-remake`. The headless runner computes the same path, so
+/// <summary>
+/// The remake's <c>&lt;user data&gt;</c> folder (docs/remake/assets.md §3): Godot's <c>user://</c> of the game project, whose
+/// <c>project.godot</c> sets a custom user folder named <c>sadk-remake</c>. The headless runner computes the same path, so
 /// both share one conversion.
+/// </summary>
 public static class UserData
 {
     public const string FolderName = "sadk-remake";
 
-    /// Set by the game to Godot's `OS.GetUserDataDir()`, so the engine and Godot never disagree.
+    /// <summary>
+    /// Set by the game to Godot's <c>OS.GetUserDataDir()</c>, so the engine and Godot never disagree.
+    /// </summary>
     public static string? RootOverride { get; set; }
 
     public static string Root
@@ -28,9 +32,11 @@ public static class UserData
 
     public static string Converted => Path.Combine(Root, "converted");
 
+    /// <summary>
     /// The folder the first start suggests for the converted files (about 1.3 GB): on Windows the local, not the
     /// roaming application data; elsewhere the user folder. The player's choice is kept in the game folder's
-    /// `settings.xml` (GameFolderSettings).
+    /// <c>settings.xml</c> (GameFolderSettings).
+    /// </summary>
     public static string DefaultConversionFolder => OperatingSystem.IsWindows()
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), FolderName, "converted")
         : Converted;

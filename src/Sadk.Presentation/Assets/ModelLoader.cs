@@ -5,9 +5,11 @@ using Sadk.Formats.Kex;
 
 namespace Sadk.Presentation.Assets;
 
+/// <summary>
 /// A model as the presentation keeps it (docs/remake/assets.md §6.3, renderer.md §6): the engine-neutral data
-/// (skeletons, animations, material texture paths) and one `ArrayMesh` per drawn mesh, one surface per material.
+/// (skeletons, animations, material texture paths) and one <c>ArrayMesh</c> per drawn mesh, one surface per material.
 /// The renderer turns these into its own batch resources; every model goes through this step.
+/// </summary>
 public sealed class ModelAsset
 {
     public required SadkModel Data { get; init; }
@@ -35,8 +37,10 @@ public static class ModelLoader
         return new ModelAsset { Data = model, Meshes = meshes };
     }
 
+    /// <summary>
     /// One surface per primitive with triangles. Bones and weights are indices into the mesh's own bone list, bound
     /// to a skeleton by name at run time (animation-models.md §3.6).
+    /// </summary>
     static ArrayMesh? BuildMesh(SadkMesh m)
     {
         if (m.VertexCount == 0) return null;
@@ -70,8 +74,10 @@ public static class ModelLoader
         return mesh.GetSurfaceCount() > 0 ? mesh : null;
     }
 
-    /// A model as nodes one can inspect (renderer.md §4.6): a `MeshInstance3D` per mesh, named after it, with its
+    /// <summary>
+    /// A model as nodes one can inspect (renderer.md §4.6): a <c>MeshInstance3D</c> per mesh, named after it, with its
     /// diffuse textures, and a node per bone at its rest pose. For previews and tools; the renderer draws in batches.
+    /// </summary>
     public static Node3D Instantiate(ModelAsset model, Func<string, Texture2D?> texture)
     {
         var root = new Node3D { Name = string.IsNullOrEmpty(model.Data.Name) ? "Model" : model.Data.Name };

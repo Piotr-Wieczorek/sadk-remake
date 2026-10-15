@@ -3,22 +3,28 @@ using Sadk.Formats.Kex;
 
 namespace Sadk.Formats.Gltf;
 
-/// A KEX file (read with the client's load-time bake, `KexReader.Parse(bytes, bake: true)`) as a SadkModel: what
-/// the original's loader holds after `KScene_LoadFile` for model scale 1.0 (animation-models.md §3.1), in Godot's
-/// axes with every triangle in Godot's order (assets.md §6.3). The converter and the runtime's raw `.kex` loader both
+/// <summary>
+/// A KEX file (read with the client's load-time bake, <c>KexReader.Parse(bytes, bake: true)</c>) as a SadkModel: what
+/// the original's loader holds after <c>KScene_LoadFile</c> for model scale 1.0 (animation-models.md §3.1), in Godot's
+/// axes with every triangle in Godot's order (assets.md §6.3). The converter and the runtime's raw <c>.kex</c> loader both
 /// use it, so a mod's raw KEX gives the same model as a converted one.
-///
+/// <para>
 /// Besides the axes change, the conversion does what the original's loader does to the values (FillVertices
 /// normalises normals and divides weights by their sum, TransformKeys makes rotation keys sign-continuous) and a few
 /// repairs that change nothing the original draws, so that the output is valid glTF:
-/// - normals of zero length or not finite (101 + 13 vertices in seven buildings, one item, three lobby objects) take
-///   the normal of their faces;
-/// - weights below zero (down to -9.3e-8, 2,924 vertices) become 0; a joint of weight 0 becomes 0; a joint used
-///   twice in a vertex (bear.KEX: 5,5,5,5) is merged into its first slot; a bone name listed twice in a mesh (six
-///   ship meshes list `root` twice) is used by its first index. Linear blend skinning gives the same positions.
-/// - a track without channels after the bake (25 tracks) is dropped: it never contributes (§3.5).
+/// </para>
+/// <list type="bullet">
+/// <item><description>normals of zero length or not finite (101 + 13 vertices in seven buildings, one item, three lobby objects) take
+/// the normal of their faces;</description></item>
+/// <item><description>weights below zero (down to -9.3e-8, 2,924 vertices) become 0; a joint of weight 0 becomes 0; a joint used
+/// twice in a vertex (bear.KEX: 5,5,5,5) is merged into its first slot; a bone name listed twice in a mesh (six
+/// ship meshes list <c>root</c> twice) is used by its first index. Linear blend skinning gives the same positions.</description></item>
+/// <item><description>a track without channels after the bake (25 tracks) is dropped: it never contributes (§3.5).</description></item>
+/// </list>
+/// </summary>
 public static class KexToModel
 {
+    /// <param name="kex">the parsed scene</param>
     /// <param name="resolveTexture">bare texture file name → logical path, or null when not found</param>
     /// <param name="log">notes about repairs, one line each</param>
     public static SadkModel Convert(KexFile kex, Func<string, string?>? resolveTexture = null, List<string>? log = null)
@@ -136,9 +142,11 @@ public static class KexToModel
         return s;
     }
 
+    /// <summary>
     /// The material's triangles, each reversed when the axes change keeps handedness: in the file's order the front
     /// faces are counter-clockwise in a right-handed frame (the original swaps twice and culls clockwise, §3.1 step
     /// 6, §3.2; the stored normals agree for 1,483,561 of 1,489,485 triangles), Godot's front faces are clockwise.
+    /// </summary>
     static uint[] Triangles(uint[] src, int start, int count, ImportTransform tf)
     {
         var dst = new uint[count];
@@ -151,7 +159,9 @@ public static class KexToModel
         return dst;
     }
 
+    /// <summary>
     /// Area-weighted normals of the faces around each listed vertex; up where those faces have no area.
+    /// </summary>
     static void FaceNormals(SadkMesh mesh, uint[] fileIndices, ImportTransform tf, List<int> vertices)
     {
         var want = new Dictionary<int, Vector3>();
@@ -174,8 +184,10 @@ public static class KexToModel
         }
     }
 
-    /// Joints and weights as the original blends them: weights divided by their sum (`CMesh::FillVertices`), joints
+    /// <summary>
+    /// Joints and weights as the original blends them: weights divided by their sum (<c>CMesh::FillVertices</c>), joints
     /// indexing the mesh's bone list, which is bound to the skeleton by name (§3.6).
+    /// </summary>
     static void Skin(SadkMesh mesh, byte[] joints, Vector4[] weights, string name)
     {
         int n = mesh.VertexCount;
@@ -255,24 +267,36 @@ public static class KexToModel
     }
 }
 
-/// The original's import transform for model scale 1.0 (`KFile::ApplyImportTransform` S 0072a9a0, animation-models.md
+/// <summary>
+/// The original's import transform for model scale 1.0 (<c>KFile::ApplyImportTransform</c> S 0072a9a0, animation-models.md
 /// §3.1 step 5), followed by the change from the engine's left-handed axes to Godot's (z negated). With F and T the
 /// matrices whose columns are the file's and the engine's axes: B = F * T / file.unitScale, d = -file.origin. For
 /// every shipped file this maps (x, y, z) to (-y, z, -x) / unitScale: a rotation, the two handedness flips cancel.
+/// </summary>
 public readonly struct ImportTransform
 {
+    /// <summary>
     /// The engine's target system (S 0087c550): axisX (0,0,-1), axisY (0,1,0), axisZ (1,0,0), as columns.
+    /// </summary>
     static readonly Matrix4x4 EngineAxes = new(0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1);
     static readonly Matrix4x4 MirrorZ = Matrix4x4.CreateScale(1, 1, -1);
 
+    /// <summary>
     /// File axes to Godot's, orthonormal, row vectors.
+    /// </summary>
     public readonly Matrix4x4 Basis;
     public readonly Matrix4x4 Inverse;
+    /// <summary>
     /// 1 / file.unitScale.
+    /// </summary>
     public readonly float Scale;
+    /// <summary>
     /// target.origin - file.origin; zero in every shipped file.
+    /// </summary>
     public readonly Vector3 Offset;
+    /// <summary>
     /// True when the change keeps handedness, so file-order triangles must be reversed for Godot.
+    /// </summary>
     public readonly bool ReverseTriangles;
 
     public ImportTransform(Vector3 axisX, Vector3 axisY, Vector3 axisZ, Vector3 origin, float unitScale)
@@ -288,14 +312,20 @@ public readonly struct ImportTransform
         ReverseTriangles = Basis.GetDeterminant() > 0;
     }
 
+    /// <summary>
     /// A position (vertex, bone key, key frame): p * B + d (KMesh::TransformVertices, TransformBones, TransformKeys).
+    /// </summary>
     public Vector3 Point(Vector3 p) => Vector3.TransformNormal(p, Basis) * Scale + Offset;
 
+    /// <summary>
     /// A direction (normal, tangent), not normalised. For an orthonormal basis the inverse transpose the original
     /// applies to normals is the basis itself.
+    /// </summary>
     public Vector3 Direction(Vector3 v) => Vector3.TransformNormal(v, Basis);
 
-    /// A rotation: quat(N * mat(q) * B), normalised (`Quat_TransformBasisInPlace` S 0072f9c0).
+    /// <summary>
+    /// A rotation: quat(N * mat(q) * B), normalised (<c>Quat_TransformBasisInPlace</c> S 0072f9c0).
+    /// </summary>
     public Quaternion Rotation(Quaternion q)
     {
         var m = Inverse * Matrix4x4.CreateFromQuaternion(q) * Basis;
@@ -304,8 +334,10 @@ public readonly struct ImportTransform
         return l > 0 && float.IsFinite(l) ? r * (1f / l) : Quaternion.Identity;
     }
 
+    /// <summary>
     /// An affine matrix (the inverse bind matrices): rotation part N * R * B, translation t * B + d, last column
-    /// (0, 0, 0, 1) as `Mat4_MultiplyAffine` treats it (`Mat4_ApplyBasisChange` S 0072fa20).
+    /// (0, 0, 0, 1) as <c>Mat4_MultiplyAffine</c> treats it (<c>Mat4_ApplyBasisChange</c> S 0072fa20).
+    /// </summary>
     public Matrix4x4 Matrix(Matrix4x4 m)
     {
         var t = m.Translation;

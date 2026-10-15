@@ -5,23 +5,29 @@ using Sadk.Engine.Mods;
 
 namespace Sadk.Game;
 
-/// The game's mods (docs/remake/mods.md §4-§6): the catalog of `<game folder>/mods/`, the profile in
-/// `<game folder>/profiles/`, and the loaded set. Changing the enabled mods unloads the current set in the process
+/// <summary>
+/// The game's mods (docs/remake/mods.md §4-§6): the catalog of <c>&lt;game folder&gt;/mods/</c>, the profile in
+/// <c>&lt;game folder&gt;/profiles/</c>, and the loaded set. Changing the enabled mods unloads the current set in the process
 /// and loads the new one (maintainer's decision, 2026-10-15); a mod whose code cannot be released is reported, and
 /// only a restart removes it.
+/// </summary>
 public static class GameMods
 {
     public static ModCatalog Catalog { get; private set; } = new();
     public static ModProfile Profile { get; private set; } = null!;
     public static ModSet? Current { get; private set; }
 
+    /// <summary>
     /// The intent bus of the whole run (mods.md §11a); each loaded set's table is put under it, and taken away
     /// before the set unloads.
+    /// </summary>
     public static IntentBus Intents { get; private set; } = null!;
 
     public static void Attach(IntentBus bus) => Intents = bus;
 
+    /// <summary>
     /// Mods that survived an unload: their code stays in the process until the game restarts.
+    /// </summary>
     public static List<string> Lingering { get; } = new();
 
     public static string ModsFolder => Path.Combine(Boot.GameFolder, "mods");
@@ -45,7 +51,9 @@ public static class GameMods
         Intents = Intents,
     };
 
+    /// <summary>
     /// Loads the given mods; on failure nothing is loaded and the errors are returned.
+    /// </summary>
     public static IReadOnlyList<string> Load(IEnumerable<string> enabled)
     {
         var (order, errors) = LoadOrder.Resolve(Catalog, enabled);
@@ -61,7 +69,9 @@ public static class GameMods
         catch (ModLoadException e) { return e.Errors; }
     }
 
-    /// Unloads the current set; mods whose code stays alive are remembered in `Lingering`.
+    /// <summary>
+    /// Unloads the current set; mods whose code stays alive are remembered in <c>Lingering</c>.
+    /// </summary>
     public static UnloadResult Unload()
     {
         if (Current is null) return new UnloadResult(Array.Empty<string>());
@@ -74,7 +84,9 @@ public static class GameMods
         return result;
     }
 
+    /// <summary>
     /// Switches to another set of enabled mods and keeps it in the profile.
+    /// </summary>
     public static (UnloadResult Unload, IReadOnlyList<string> Errors) Apply(IReadOnlyList<string> enabled)
     {
         var unload = Unload();

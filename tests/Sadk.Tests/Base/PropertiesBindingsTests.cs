@@ -7,10 +7,14 @@ using static Sadk.Tests.Base.PropertiesHarness;
 
 namespace Sadk.Tests.Base;
 
-/// The `properties.*` bindings against the original's semantics (properties-data.md §2, §3; lua.md §3.3).
+/// <summary>
+/// The <c>properties.*</c> bindings against the original's semantics (properties-data.md §2, §3; lua.md §3.3).
+/// </summary>
 public sealed class PropertiesBindingsTests
 {
-    /// lua-surface.md §3.3: the 243 names of `Properties_RegisterLuaLibrary` S 00550e40.
+    /// <summary>
+    /// lua-surface.md §3.3: the 243 names of <c>Properties_RegisterLuaLibrary</c> S 00550e40.
+    /// </summary>
     static readonly string[] OriginalFunctions =
     {
         "tp_create", "tp_setName", "tp_addGood", "tp_addJob", "tp_addBuilding", "tp_setMenuX", "tp_setBuildingsTextureName",
@@ -65,7 +69,9 @@ public sealed class PropertiesBindingsTests
         "sf_setForCampaign", "si_addSignDoodadId",
     };
 
+    /// <summary>
     /// properties-data.md §6 / lua-surface.md §3.3: registered but never called by the shipped scripts.
+    /// </summary>
     static readonly string[] NeverCalled =
     {
         "ai_setBattleCalcRatio", "ai_setSwordBowRatio", "ai_setSpecialAttackMinFactor", "ai_setSpecialAttackRandomValue",

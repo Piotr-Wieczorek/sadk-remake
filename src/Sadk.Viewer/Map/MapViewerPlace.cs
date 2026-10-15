@@ -3,13 +3,16 @@ using Sadk.Formats.Map;
 
 namespace Sadk.Viewer.Map;
 
+/// <summary>
 /// The map viewer's *Place* tab: buildings and settlers put on the map by hand (Placement), to see how they sit in it.
 /// A headquarters at every start position with settlers around it, or one building or settler per click.
-///
-/// Arguments for unattended checks: `--hq=<settlers per headquarters>` (place them after the map loaded),
-/// `--focus=hq<k>` (centre on start position k), `--focus=settler` (on the first settler placed),
-/// `--place=<building type or character name>` with `--click=<px>,<py>` (a left click there before the shot),
-/// `--owner=<0..7>`, `--tribe=<Bavarian|Egyptian|Scots>` (the headquarters' tribe).
+/// <para>
+/// Arguments for unattended checks: <c>--hq=&lt;settlers per headquarters&gt;</c> (place them after the map loaded),
+/// <c>--focus=hq&lt;k&gt;</c> (centre on start position k), <c>--focus=settler</c> (on the first settler placed),
+/// <c>--place=&lt;building type or character name&gt;</c> with <c>--click=&lt;px&gt;,&lt;py&gt;</c> (a left click there before the shot),
+/// <c>--owner=&lt;0..7&gt;</c>, <c>--tribe=&lt;Bavarian|Egyptian|Scots&gt;</c> (the headquarters' tribe).
+/// </para>
+/// </summary>
 public partial class MapViewer
 {
     Placement? placement;
@@ -62,7 +65,9 @@ public partial class MapViewer
         return o;
     }
 
+    /// <summary>
     /// The building types and characters to choose from, once the settings are read.
+    /// </summary>
     void FillPlaceChoices()
     {
         if (settings is null) return;
@@ -73,7 +78,9 @@ public partial class MapViewer
             foreach (var d in c.Characters) settlerChoice.AddItem(d.Name);
     }
 
+    /// <summary>
     /// A new map: a new placement below its world.
+    /// </summary>
     void PlacementForMap()
     {
         placement = null;
@@ -94,7 +101,9 @@ public partial class MapViewer
 
     string? HqTribe() => hqTribe.Selected > 0 ? Tribes[hqTribe.Selected - 1] : null;
 
+    /// <summary>
     /// Chooses a building type or a character by name for the left click.
+    /// </summary>
     void SelectToPlace(string name)
     {
         for (int i = 0; i < buildingChoice.ItemCount; i++)
@@ -104,7 +113,9 @@ public partial class MapViewer
         placement?.Log.Add($"--place: no building type or character {name}");
     }
 
+    /// <summary>
     /// A left click at a screen position, through the viewport's input as a real one.
+    /// </summary>
     void ClickAt(Vector2 at)
     {
         foreach (bool down in new[] { true, false })
@@ -123,7 +134,9 @@ public partial class MapViewer
             + (placement.Log.Count > 0 ? "\n" + string.Join("\n", placement.Log.Distinct().TakeLast(12)) : "");
     }
 
-    /// `--focus=hq<k>`: the start position k; `--focus=settler`: the first settler placed.
+    /// <summary>
+    /// <c>--focus=hq&lt;k&gt;</c>: the start position k; <c>--focus=settler</c>: the first settler placed.
+    /// </summary>
     Vector3? FocusStart(string focus)
     {
         if (focus == "settler") return placement?.FirstSettler;
@@ -132,7 +145,9 @@ public partial class MapViewer
         return k >= 0 && k < starts.Count ? geo.CellCenter(starts[k]) : null;
     }
 
+    /// <summary>
     /// Left button: a press and release without dragging places what the tab names at the cell under the mouse.
+    /// </summary>
     bool PlaceClick(InputEventMouseButton mb)
     {
         if (mb.ButtonIndex != MouseButton.Left) return false;

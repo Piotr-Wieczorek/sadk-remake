@@ -2,7 +2,9 @@ using System.Globalization;
 
 namespace Sadk.Engine.Mods;
 
-/// A semantic version `major.minor.patch[-prerelease]` (mods.md §3); build metadata after `+` is ignored.
+/// <summary>
+/// A semantic version <c>major.minor.patch[-prerelease]</c> (mods.md §3); build metadata after <c>+</c> is ignored.
+/// </summary>
 public readonly record struct SemVer(int Major, int Minor, int Patch, string Prerelease = "") : IComparable<SemVer>
 {
     public static SemVer Parse(string text) =>
@@ -27,7 +29,9 @@ public readonly record struct SemVer(int Major, int Minor, int Patch, string Pre
         return true;
     }
 
-    /// Release > pre-release of the same numbers; pre-releases compare field by field (numeric fields as numbers).
+    /// <summary>
+    /// Release &gt; pre-release of the same numbers; pre-releases compare field by field (numeric fields as numbers).
+    /// </summary>
     public int CompareTo(SemVer o)
     {
         int c = Major.CompareTo(o.Major);
@@ -56,8 +60,10 @@ public readonly record struct SemVer(int Major, int Minor, int Patch, string Pre
     public override string ToString() => $"{Major}.{Minor}.{Patch}" + (Prerelease.Length > 0 ? "-" + Prerelease : "");
 }
 
-/// A version range in the npm/Cargo syntax (mods.md §3): `^1.2`, `~1.2.3`, `>=1.2 <2`, `1.x`, `1.*`, `*`, `=1.2.3`,
-/// a bare version (= `^version`, Cargo's rule), and alternatives with `||`.
+/// <summary>
+/// A version range in the npm/Cargo syntax (mods.md §3): <c>^1.2</c>, <c>~1.2.3</c>, <c>&gt;=1.2 &lt;2</c>, <c>1.x</c>, <c>1.*</c>, <c>*</c>, <c>=1.2.3</c>,
+/// a bare version (= <c>^version</c>, Cargo's rule), and alternatives with <c>||</c>.
+/// </summary>
 public sealed class VersionRange
 {
     readonly List<List<(string Op, SemVer V)>> alternatives = new();

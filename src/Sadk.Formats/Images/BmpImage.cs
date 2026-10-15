@@ -2,10 +2,12 @@ using System.Buffers.Binary;
 
 namespace Sadk.Formats.Images;
 
+/// <summary>
 /// A Windows bitmap as 32-bit ARGB, row 0 = the top row as displayed: uncompressed (BI_RGB) 24 or 32 bits per pixel,
 /// bottom-up (positive height) or top-down (negative height), rows padded to 4 bytes. That covers the installation's
-/// map previews (128 x 128, 32-bit), the lobby's `Tree01color.BMP` / `Tree01normal.BMP` (1024 x 1024, 24-bit) and
-/// the BMP inside `animals/pig.dds` (formats-inventory.md §3.13). BI_RGB's fourth byte is unused: alpha is 255.
+/// map previews (128 x 128, 32-bit), the lobby's <c>Tree01color.BMP</c> / <c>Tree01normal.BMP</c> (1024 x 1024, 24-bit) and
+/// the BMP inside <c>animals/pig.dds</c> (formats-inventory.md §3.13). BI_RGB's fourth byte is unused: alpha is 255.
+/// </summary>
 public sealed class BmpImage
 {
     public int Width, Height, BitsPerPixel;

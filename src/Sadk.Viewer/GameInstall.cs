@@ -2,7 +2,9 @@ using Sadk.Formats.Kex;
 
 namespace Sadk.Viewer;
 
+/// <summary>
 /// The player's installation: where it is, its .KEX files, its textures by name, and which files belong together.
+/// </summary>
 public sealed class GameInstall
 {
     public string Root { get; }
@@ -23,7 +25,9 @@ public sealed class GameInstall
             texturesByName.TryAdd(Path.GetFileName(p), p);
     }
 
-    /// `--install=<folder>` first, then the usual places; null when none holds a `data` folder.
+    /// <summary>
+    /// <c>--install=&lt;folder&gt;</c> first, then the usual places; null when none holds a <c>data</c> folder.
+    /// </summary>
     public static GameInstall? Find(string? given)
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -44,7 +48,9 @@ public sealed class GameInstall
     public string Full(string rel) => Path.Combine(Data, rel.Replace('/', Path.DirectorySeparatorChar));
     string Rel(string full) => Path.GetRelativePath(Data, full).Replace('\\', '/');
 
+    /// <summary>
     /// A texture by the file name a material names; a .tga entry falls back to the .dds of the same name and back.
+    /// </summary>
     public string? Texture(string fileName)
     {
         if (texturesByName.TryGetValue(fileName, out var p)) return p;

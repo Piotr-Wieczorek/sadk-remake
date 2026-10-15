@@ -2,9 +2,11 @@ using System.Buffers.Binary;
 
 namespace Sadk.Formats.Audio;
 
+/// <summary>
 /// A RIFF WAVE file as the install has them (audio.md §6): PCM16 (tag 1), Microsoft IMA ADPCM (tag 0x11, 4 bits,
-/// a `fact` chunk with the sample count) and IEEE float (tag 3, 32 bits). The converter turns the last two into
+/// a <c>fact</c> chunk with the sample count) and IEEE float (tag 3, 32 bits). The converter turns the last two into
 /// PCM16, which every loader reads (assets.md §6.1).
+/// </summary>
 public sealed class WavFile
 {
     public int FormatTag, Channels, SampleRate, BlockAlign, BitsPerSample, SamplesPerBlock;
@@ -44,7 +46,9 @@ public sealed class WavFile
         return w;
     }
 
+    /// <summary>
     /// The samples as interleaved 16-bit PCM.
+    /// </summary>
     public short[] ToPcm16() => FormatTag switch
     {
         Pcm when BitsPerSample == 16 => System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(Data).ToArray(),
@@ -72,8 +76,10 @@ public sealed class WavFile
 
     static readonly int[] IndexTable = { -1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8 };
 
+    /// <summary>
     /// Microsoft IMA ADPCM: per block and channel a 4-byte header (first sample, step index), then the channels'
     /// nibbles interleaved in groups of four bytes (eight samples), low nibble first.
+    /// </summary>
     short[] DecodeImaAdpcm()
     {
         int ch = Channels;
@@ -123,7 +129,9 @@ public sealed class WavFile
         return output.ToArray();
     }
 
+    /// <summary>
     /// A PCM16 WAVE file with only the fmt and data chunks.
+    /// </summary>
     public static byte[] WritePcm16(short[] samples, int channels, int sampleRate)
     {
         int dataBytes = samples.Length * 2;

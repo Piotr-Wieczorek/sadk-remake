@@ -3,12 +3,15 @@ using Sadk.Engine.Lua;
 
 namespace Core.Game.Properties;
 
+/// <summary>
 /// The vocabulary replay (lua.md §2.2): a match state reruns the data stage's scripts, so that the globals map scripts
-/// pass (`woodCutter`, `SizeLarge`, the helper functions) exist with the same values. Its `properties` table is in
-/// replay mode: every `*_create` returns the id recorded for that call in the data stage, every other function does
+/// pass (<c>woodCutter</c>, <c>SizeLarge</c>, the helper functions) exist with the same values. Its <c>properties</c> table is in
+/// replay mode: every <c>*_create</c> returns the id recorded for that call in the data stage, every other function does
 /// nothing. A create call that differs from the recording stops the match: the data stage was not deterministic.
-///
-/// [seam] The host installs a `properties` table whose every function (`FunctionNames`) calls `Call` with its name.
+/// <para>
+/// [seam] The host installs a <c>properties</c> table whose every function (<c>FunctionNames</c>) calls <c>Call</c> with its name.
+/// </para>
+/// </summary>
 public class VocabularyReplay
 {
     readonly IReadOnlyList<CreateCall> recording;
@@ -16,14 +19,18 @@ public class VocabularyReplay
 
     public VocabularyReplay(IReadOnlyList<CreateCall> recording) => this.recording = recording;
 
-    /// The names of the original's `properties` functions (lua-surface.md §3.3).
+    /// <summary>
+    /// The names of the original's <c>properties</c> functions (lua-surface.md §3.3).
+    /// </summary>
     public static IReadOnlyList<string> FunctionNames { get; } = typeof(PropertiesLibrary)
         .GetMethods(BindingFlags.Public | BindingFlags.Instance)
         .Select(m => m.GetCustomAttribute<LuaFunctionAttribute>()?.Name)
         .OfType<string>()
         .ToArray();
 
+    /// <summary>
     /// Every recorded create has been replayed.
+    /// </summary>
     public bool IsComplete => next == recording.Count;
 
     public LuaResult Call(string function, LuaArgs a)
@@ -40,7 +47,9 @@ public class VocabularyReplay
         return LuaResult.Of(expected.Id);
     }
 
+    /// <summary>
     /// Ends the replay; fewer creates than recorded also means the data stage was not deterministic.
+    /// </summary>
     public void Finish()
     {
         if (!IsComplete)

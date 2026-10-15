@@ -4,18 +4,26 @@ using System.Text.Json.Serialization;
 
 namespace Sadk.Convert.Reference;
 
-/// A file of an original installation: its path below `data`, its size and SHA-256.
+/// <summary>
+/// A file of an original installation: its path below <c>data</c>, its size and SHA-256.
+/// </summary>
 public sealed record ReferenceFile(string Path, long Size, string Sha256);
 
-/// An executable the remake knows: `retail` (with SecuROM) or `drm-free`, and the build it is.
+/// <summary>
+/// An executable the remake knows: <c>retail</c> (with SecuROM) or <c>drm-free</c>, and the build it is.
+/// </summary>
 public sealed record ReferenceExecutable(string Kind, string Sha256, string Build);
 
-/// The fingerprint of an unmodified original installation: every file below `data` by hash, and the executables of
+/// <summary>
+/// The fingerprint of an unmodified original installation: every file below <c>data</c> by hash, and the executables of
 /// that edition (docs/remake/assets.md §4.1). The remake ships these fingerprints, never the files; an installation
-/// is compared against them after each conversion (`InstallVerification`).
+/// is compared against them after each conversion (<c>InstallVerification</c>).
+/// </summary>
 public sealed class ReferenceEdition
 {
-    /// Short id, also the resource name: `de-retail-9212`.
+    /// <summary>
+    /// Short id, also the resource name: <c>de-retail-9212</c>.
+    /// </summary>
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
     public string PatchLevel { get; set; } = "";
@@ -30,7 +38,9 @@ public sealed class ReferenceEdition
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    /// The editions built into the converter (embedded `Reference/*.json.gz`).
+    /// <summary>
+    /// The editions built into the converter (embedded <c>Reference/*.json.gz</c>).
+    /// </summary>
     public static IReadOnlyList<ReferenceEdition> BuiltIn { get; } = LoadBuiltIn();
 
     static List<ReferenceEdition> LoadBuiltIn()
@@ -51,7 +61,9 @@ public sealed class ReferenceEdition
         return JsonSerializer.Deserialize<ReferenceEdition>(z, Options) ?? throw new InvalidDataException("empty reference edition");
     }
 
+    /// <summary>
     /// Gzipped JSON with a fixed time stamp, so the same edition gives the same bytes.
+    /// </summary>
     public byte[] Write()
     {
         Files.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
@@ -61,9 +73,11 @@ public sealed class ReferenceEdition
         return ms.ToArray();
     }
 
-    /// The fingerprint of an installation known to be unmodified: every file below `data` hashed. `executables`
-    /// names the executables of the edition with their kind (the installation's own `bin/SADK.exe` and, for example,
+    /// <summary>
+    /// The fingerprint of an installation known to be unmodified: every file below <c>data</c> hashed. <c>executables</c>
+    /// names the executables of the edition with their kind (the installation's own <c>bin/SADK.exe</c> and, for example,
     /// the DRM-free one).
+    /// </summary>
     public static ReferenceEdition Create(Installation install, string name, string description, IEnumerable<(string Kind, string Path)> executables)
     {
         var files = install.Files.AsParallel().Select(f =>
@@ -83,7 +97,9 @@ public sealed class ReferenceEdition
         };
     }
 
+    /// <summary>
     /// The executable a hash belongs to, in any built-in edition.
+    /// </summary>
     public static ReferenceExecutable? FindExecutable(string sha256) =>
         BuiltIn.SelectMany(e => e.Executables).FirstOrDefault(x => x.Sha256 == sha256);
 }

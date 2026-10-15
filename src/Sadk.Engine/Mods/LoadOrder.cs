@@ -1,20 +1,26 @@
 namespace Sadk.Engine.Mods;
 
-/// The engine's own version, the one `mod.xml`'s `<Engine min max>` range is checked against.
+/// <summary>
+/// The engine's own version, the one <c>mod.xml</c>'s <c>&lt;Engine min max&gt;</c> range is checked against.
+/// </summary>
 public static class EngineInfo
 {
     public static readonly SemVer Version = new(1, 0, 0);
 }
 
+/// <summary>
 /// The one order mods are used in everywhere (docs/remake/mods.md §5): data stages, Harmony patches, file system
 /// layers, presentation documents, registrations.
+/// </summary>
 public static class LoadOrder
 {
     public const string Refined = "refined";
 
+    /// <summary>
     /// The enabled mods in load order, or the reasons they cannot be loaded, each naming the mods involved. Nothing is
-    /// loaded when there is any error. No mod is forced in: the base game is the core mods (`core.game`,
-    /// `core.mainmenu`, `core.lobby`), which the player may switch off like any other (maintainer, 2026-10-15).
+    /// loaded when there is any error. No mod is forced in: the base game is the core mods (<c>core.game</c>,
+    /// <c>core.mainmenu</c>, <c>core.lobby</c>), which the player may switch off like any other (maintainer, 2026-10-15).
+    /// </summary>
     public static (List<ModSource> Order, List<string> Errors) Resolve(ModCatalog catalog, IEnumerable<string> enabled)
     {
         var errors = new List<string>();
@@ -80,7 +86,9 @@ public static class LoadOrder
         return (order, errors);
     }
 
-    /// Whether `id` needs `other`, directly or through its own dependencies.
+    /// <summary>
+    /// Whether <c>id</c> needs <c>other</c>, directly or through its own dependencies.
+    /// </summary>
     static bool DependsOn(IReadOnlyDictionary<string, ModSource> set, string id, string other)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);

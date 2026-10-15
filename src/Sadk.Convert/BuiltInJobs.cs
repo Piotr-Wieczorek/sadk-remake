@@ -2,7 +2,9 @@ using Sadk.Convert.Jobs;
 
 namespace Sadk.Convert;
 
+/// <summary>
 /// The converters of the base game's formats, in claim order (docs/remake/assets.md §6.1).
+/// </summary>
 static class BuiltInJobs
 {
     public static List<IJobFactory> Factories() => new()
@@ -27,7 +29,9 @@ static class BuiltInJobs
     };
 }
 
+/// <summary>
 /// A factory that claims single files by a predicate.
+/// </summary>
 sealed class PerFileFactory : IJobFactory
 {
     readonly Func<string, bool> match;

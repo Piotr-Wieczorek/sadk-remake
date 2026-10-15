@@ -2,8 +2,10 @@ using Sadk.Formats.Audio;
 
 namespace Sadk.Convert.Jobs;
 
-/// `.ogg` and PCM16 `.wav` unchanged; IMA ADPCM and float `.wav` (16 and 7 files, audio.md §6) as PCM16 `.wav`,
+/// <summary>
+/// <c>.ogg</c> and PCM16 <c>.wav</c> unchanged; IMA ADPCM and float <c>.wav</c> (16 and 7 files, audio.md §6) as PCM16 <c>.wav</c>,
 /// which every loader reads (assets.md §6.1).
+/// </summary>
 sealed class SoundJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new PerFileFactory(

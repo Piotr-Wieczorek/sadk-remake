@@ -11,9 +11,11 @@ using Sadk.Tests.Lua;
 
 namespace Sadk.Tests.Base;
 
-/// `base`'s data stage end to end on the reference installation (`~/sadk_game`): the 22 property scripts converted,
-/// mounted in a virtual file system and run through `CoreGameDataStage.Define` on the MoonSharp stand-in host; the
+/// <summary>
+/// <c>base</c>'s data stage end to end on the reference installation (<c>~/sadk_game</c>): the 22 property scripts converted,
+/// mounted in a virtual file system and run through <c>CoreGameDataStage.Define</c> on the MoonSharp stand-in host; the
 /// registry is then frozen. Expected values are those of properties-data.md (record counts §2.1, examples §2-§3).
+/// </summary>
 public sealed class ShippedPropertyScriptsTests
 {
     sealed record Run(Sadk.Engine.Registry.Registry Registry, PropertyDatabase Db, MoonSharpPropertyHost Host, List<string> Log);

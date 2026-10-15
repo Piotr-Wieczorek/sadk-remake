@@ -8,7 +8,9 @@ using Xunit.Abstractions;
 
 namespace Sadk.Tests.Gltf;
 
-/// A fact that runs only where the original installation is (`SADK_INSTALL`, else `~/sadk_game`).
+/// <summary>
+/// A fact that runs only where the original installation is (<c>SADK_INSTALL</c>, else <c>~/sadk_game</c>).
+/// </summary>
 public sealed class InstallFactAttribute : FactAttribute
 {
     public static string Root => Environment.GetEnvironmentVariable("SADK_INSTALL") is { Length: > 0 } e
@@ -25,8 +27,10 @@ public class KexIntegrationTests
     readonly ITestOutputHelper output;
     public KexIntegrationTests(ITestOutputHelper output) => this.output = output;
 
-    /// Every `.kex` of the installation through the model jobs into `SADK_TEST_OUT` (else the test's output folder),
+    /// <summary>
+    /// Every <c>.kex</c> of the installation through the model jobs into <c>SADK_TEST_OUT</c> (else the test's output folder),
     /// every output read back: equal to a fresh conversion, and written again to the same bytes.
+    /// </summary>
     [InstallFact]
     public void ConvertsEveryKex()
     {
@@ -114,9 +118,11 @@ public class KexIntegrationTests
         Assert.Equal(4, report.Count("model textures: not found"));
     }
 
+    /// <summary>
     /// Skeletons whose inverse bind matrices undo the rest pose (to two decimals, animation-models.md §2.6), and
     /// for the meshes of the same file skinned to them, the largest distance between a skinned rest vertex and the
     /// mesh vertex.
+    /// </summary>
     static (int Skeletons, float Worst, int Meshes) RestPose(SadkModel model)
     {
         int rest = 0, meshes = 0;

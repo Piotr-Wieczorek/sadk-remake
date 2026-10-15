@@ -3,16 +3,22 @@ using Sadk.Engine.Lua;
 
 namespace Core.Game.Properties;
 
-/// `ai_*`: computer-player profiles (properties-data.md §2.8).
+/// <summary>
+/// <c>ai_*</c>: computer-player profiles (properties-data.md §2.8).
+/// </summary>
 public partial class PropertiesLibrary
 {
     AiProfileDef Ai(LuaArgs a) => Rec<AiProfileDef>(BaseKinds.AiProfile, a);
 
-    /// S 0054b4d0; `Properties_CreateAiProperty` S 00549bd0. `ai_create("1")` = 1.
+    /// <summary>
+    /// S 0054b4d0; <c>Properties_CreateAiProperty</c> S 00549bd0. <c>ai_create("1")</c> = 1.
+    /// </summary>
     [LuaFunction("ai_create", Class = BindingClass.Data)]
     public LuaResult AiCreate(LuaArgs a) => Create<AiProfileDef>("ai_create", BaseKinds.AiProfile, a, replace: true);
 
+    /// <summary>
     /// S 0054b610.
+    /// </summary>
     [LuaFunction("ai_setName", Class = BindingClass.Data)]
     public LuaResult AiSetName(LuaArgs a)
     {
@@ -20,7 +26,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054b5c0.
+    /// </summary>
     [LuaFunction("ai_setStartFrameProducerCount", Class = BindingClass.Data)]
     public LuaResult AiSetStartFrameProducerCount(LuaArgs a)
     {
@@ -28,7 +36,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054b6e0.
+    /// </summary>
     [LuaFunction("ai_setMilitaryMode", Class = BindingClass.Data)]
     public LuaResult AiSetMilitaryMode(LuaArgs a)
     {
@@ -36,7 +46,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054b730.
+    /// </summary>
     [LuaFunction("ai_setMaximumSmithies", Class = BindingClass.Data)]
     public LuaResult AiSetMaximumSmithies(LuaArgs a)
     {
@@ -44,7 +56,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054b780.
+    /// </summary>
     [LuaFunction("ai_setMaximumMints", Class = BindingClass.Data)]
     public LuaResult AiSetMaximumMints(LuaArgs a)
     {
@@ -52,8 +66,10 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
-    /// S 0054b8a0: `(ai, battleMode, valueOf, v)` → `factors[battleMode * 2 + valueOf]`; only the combined index is
+    /// <summary>
+    /// S 0054b8a0: <c>(ai, battleMode, valueOf, v)</c> → <c>factors[battleMode * 2 + valueOf]</c>; only the combined index is
     /// checked (outside 0..3 the original writes past the array).
+    /// </summary>
     [LuaFunction("ai_setFactor", Class = BindingClass.Data)]
     public LuaResult AiSetFactor(LuaArgs a)
     {
@@ -64,7 +80,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054b910.
+    /// </summary>
     [LuaFunction("ai_enableStreetOptimizing", Class = BindingClass.Data)]
     public LuaResult AiEnableStreetOptimizing(LuaArgs a)
     {
@@ -72,7 +90,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054b960.
+    /// </summary>
     [LuaFunction("ai_enableRouteOptimizing", Class = BindingClass.Data)]
     public LuaResult AiEnableRouteOptimizing(LuaArgs a)
     {
@@ -80,7 +100,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054b9b0.
+    /// </summary>
     [LuaFunction("ai_enableCatapults", Class = BindingClass.Data)]
     public LuaResult AiEnableCatapults(LuaArgs a)
     {
@@ -88,7 +110,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054bf50.
+    /// </summary>
     [LuaFunction("ai_enableCoinArrangement", Class = BindingClass.Data)]
     public LuaResult AiEnableCoinArrangement(LuaArgs a)
     {
@@ -96,7 +120,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
-    /// S 0054b830: `(ai, a, b, c)`; never called by the shipped scripts.
+    /// <summary>
+    /// S 0054b830: <c>(ai, a, b, c)</c>; never called by the shipped scripts.
+    /// </summary>
     [LuaFunction("ai_setBattleCalcRatio", Class = BindingClass.Data)]
     public LuaResult AiSetBattleCalcRatio(LuaArgs a)
     {
@@ -107,7 +133,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054ba00.
+    /// </summary>
     [LuaFunction("ai_setRetreatChance", Class = BindingClass.Data)]
     public LuaResult AiSetRetreatChance(LuaArgs a)
     {
@@ -115,7 +143,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054ba50.
+    /// </summary>
     [LuaFunction("ai_setDestroyLostBuildingChance", Class = BindingClass.Data)]
     public LuaResult AiSetDestroyLostBuildingChance(LuaArgs a)
     {
@@ -123,7 +153,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054baa0; never called by the shipped scripts.
+    /// </summary>
     [LuaFunction("ai_setSwordBowRatio", Class = BindingClass.Data)]
     public LuaResult AiSetSwordBowRatio(LuaArgs a)
     {
@@ -131,7 +163,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054baf0.
+    /// </summary>
     [LuaFunction("ai_setSacrificesStartTime", Class = BindingClass.Data)]
     public LuaResult AiSetSacrificesStartTime(LuaArgs a)
     {
@@ -139,7 +173,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054bd20.
+    /// </summary>
     [LuaFunction("ai_setSacrificesLimit", Class = BindingClass.Data)]
     public LuaResult AiSetSacrificesLimit(LuaArgs a)
     {
@@ -147,7 +183,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
-    /// S 0054b7d0: `(ai, sacrifice, weight)`; plain append to the two parallel vectors.
+    /// <summary>
+    /// S 0054b7d0: <c>(ai, sacrifice, weight)</c>; plain append to the two parallel vectors.
+    /// </summary>
     [LuaFunction("ai_addFavoritSacrifice", Class = BindingClass.Data)]
     public LuaResult AiAddFavoritSacrifice(LuaArgs a)
     {
@@ -155,7 +193,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054bfa0.
+    /// </summary>
     [LuaFunction("ai_enableWaterStreets", Class = BindingClass.Data)]
     public LuaResult AiEnableWaterStreets(LuaArgs a)
     {
@@ -163,7 +203,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054bff0; never called by the shipped scripts.
+    /// </summary>
     [LuaFunction("ai_setSpecialAttackMinFactor", Class = BindingClass.Data)]
     public LuaResult AiSetSpecialAttackMinFactor(LuaArgs a)
     {
@@ -171,7 +213,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054c040; never called by the shipped scripts.
+    /// </summary>
     [LuaFunction("ai_setSpecialAttackRandomValue", Class = BindingClass.Data)]
     public LuaResult AiSetSpecialAttackRandomValue(LuaArgs a)
     {
@@ -179,7 +223,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054c090; never called by the shipped scripts.
+    /// </summary>
     [LuaFunction("ai_setSpecialAttackBestChance", Class = BindingClass.Data)]
     public LuaResult AiSetSpecialAttackBestChance(LuaArgs a)
     {
@@ -187,7 +233,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054c0e0; never called by the shipped scripts.
+    /// </summary>
     [LuaFunction("ai_setSpecialDefenseFactor", Class = BindingClass.Data)]
     public LuaResult AiSetSpecialDefenseFactor(LuaArgs a)
     {
@@ -195,7 +243,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054c130; never called by the shipped scripts.
+    /// </summary>
     [LuaFunction("ai_setSpecialDefenseRandomValue", Class = BindingClass.Data)]
     public LuaResult AiSetSpecialDefenseRandomValue(LuaArgs a)
     {
@@ -203,7 +253,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054bd70.
+    /// </summary>
     [LuaFunction("ai_setBuildCatapultDecreaseFactor", Class = BindingClass.Data)]
     public LuaResult AiSetBuildCatapultDecreaseFactor(LuaArgs a)
     {
@@ -211,7 +263,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054bdc0.
+    /// </summary>
     [LuaFunction("ai_setCatapultAttackFailedFactor", Class = BindingClass.Data)]
     public LuaResult AiSetCatapultAttackFailedFactor(LuaArgs a)
     {
@@ -219,7 +273,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054be60.
+    /// </summary>
     [LuaFunction("ai_setCatapultEnemyThreatFactor", Class = BindingClass.Data)]
     public LuaResult AiSetCatapultEnemyThreatFactor(LuaArgs a)
     {
@@ -227,7 +283,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054be10.
+    /// </summary>
     [LuaFunction("ai_setCatapultFriendThreatFactor", Class = BindingClass.Data)]
     public LuaResult AiSetCatapultFriendThreatFactor(LuaArgs a)
     {
@@ -235,7 +293,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054beb0.
+    /// </summary>
     [LuaFunction("ai_setConstructCatapultRating", Class = BindingClass.Data)]
     public LuaResult AiSetConstructCatapultRating(LuaArgs a)
     {
@@ -243,7 +303,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054bb40.
+    /// </summary>
     [LuaFunction("ai_setCatapultConstructionTime", Class = BindingClass.Data)]
     public LuaResult AiSetCatapultConstructionTime(LuaArgs a)
     {
@@ -251,7 +313,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054bf00.
+    /// </summary>
     [LuaFunction("ai_enableAllocation", Class = BindingClass.Data)]
     public LuaResult AiEnableAllocation(LuaArgs a)
     {
@@ -259,7 +323,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054bbe0.
+    /// </summary>
     [LuaFunction("ai_setAttackLimiterDelay", Class = BindingClass.Data)]
     public LuaResult AiSetAttackLimiterDelay(LuaArgs a)
     {
@@ -267,7 +333,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054bc30.
+    /// </summary>
     [LuaFunction("ai_setAttackLimiterDelayRandom", Class = BindingClass.Data)]
     public LuaResult AiSetAttackLimiterDelayRandom(LuaArgs a)
     {
@@ -275,7 +343,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054bc80.
+    /// </summary>
     [LuaFunction("ai_setAttackLimiterAttackCount", Class = BindingClass.Data)]
     public LuaResult AiSetAttackLimiterAttackCount(LuaArgs a)
     {
@@ -283,7 +353,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054bcd0.
+    /// </summary>
     [LuaFunction("ai_setAttackLimiterAttackCountRandom", Class = BindingClass.Data)]
     public LuaResult AiSetAttackLimiterAttackCountRandom(LuaArgs a)
     {
@@ -291,7 +363,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054bb90.
+    /// </summary>
     [LuaFunction("ai_setConstructionTicker", Class = BindingClass.Data)]
     public LuaResult AiSetConstructionTicker(LuaArgs a)
     {

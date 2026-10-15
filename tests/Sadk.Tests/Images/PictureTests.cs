@@ -2,12 +2,16 @@ using Sadk.Formats.Images;
 
 namespace Sadk.Tests.Images;
 
+/// <summary>
 /// TGA and BMP orientation, and the PNG writer.
+/// </summary>
 public class PictureTests
 {
     const uint TopLeft = 0xff102030, TopRight = 0xff405060, BottomLeft = 0x80708090, BottomRight = 0x00a0b0c0;
 
+    /// <summary>
     /// A 2 x 2 type-2 TGA; rows in file order follow the origin bit.
+    /// </summary>
     static byte[] Tga(int bpp, bool topLeftOrigin, bool rle = false)
     {
         var px = topLeftOrigin ? new[] { TopLeft, TopRight, BottomLeft, BottomRight } : new[] { BottomLeft, BottomRight, TopLeft, TopRight };
@@ -55,7 +59,9 @@ public class PictureTests
             Assert.Equal(new uint[] { 0xff010101, 0xff020202, 0xff030303, 0xff040404, 0xff050505, 0xff060606 }, tga.Argb);
     }
 
+    /// <summary>
     /// A 3 x 2 BMP (rows padded to 4 bytes); positive height = bottom-up.
+    /// </summary>
     static byte[] Bmp(int bpp, bool topDown)
     {
         int w = 3, h = 2, bytes = bpp / 8, stride = (w * bytes + 3) & ~3;

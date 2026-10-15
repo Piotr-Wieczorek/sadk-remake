@@ -5,11 +5,15 @@ namespace Sadk.Tests.Images;
 
 public class BlockCompressionTests
 {
+    /// <summary>
     /// A colour that R5G6B5 holds exactly (the expansion of a 5-6-5 value).
+    /// </summary>
     static (byte R, byte G, byte B) Exact565(int r5, int g6, int b5) =>
         ((byte)((r5 * 255 + 15) / 31), (byte)((g6 * 255 + 31) / 63), (byte)((b5 * 255 + 15) / 31));
 
+    /// <summary>
     /// An image whose blocks each hold two 565-exact colours, so every encoder must reproduce it exactly.
+    /// </summary>
     static RgbaImage TwoColourBlocks(int w, int h, int seed, bool alpha)
     {
         var rng = new Random(seed);
@@ -98,7 +102,9 @@ public class BlockCompressionTests
         Assert.InRange(Enumerable.Range(0, 32 * 32).Max(i => Math.Abs(img.Pixels[i * 4 + 3] - bc2.Pixels[i * 4 + 3])), 0, 8);
     }
 
+    /// <summary>
     /// A BC1 block from its parts.
+    /// </summary>
     static byte[] Bc1Block(ushort c0, ushort c1, uint indices)
     {
         var b = new byte[8];
@@ -125,8 +131,10 @@ public class BlockCompressionTests
         Assert.True(BlockCompression.Bc1HasTransparentTexels(Bc1Block(0x1234, 0xf800, 3u << 2), 2, 1));
     }
 
+    /// <summary>
     /// Random BC1 surfaces with four- and three-colour blocks: the BC3 transcode keeps alpha exactly, copies
     /// four-colour blocks, and reports the largest colour error it made.
+    /// </summary>
     [Theory]
     [InlineData(64, 64, 5)]
     [InlineData(8, 4, 6)]

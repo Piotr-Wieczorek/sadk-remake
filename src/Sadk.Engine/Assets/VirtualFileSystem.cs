@@ -1,19 +1,26 @@
 namespace Sadk.Engine.Assets;
 
+/// <summary>
 /// Every asset is read through one virtual file system of logical paths (docs/remake/assets.md §5). Layers stack
-/// bottom to top: the converted installation, `base`'s own files, `refined`, the mods in load order, the current
+/// bottom to top: the converted installation, <c>base</c>'s own files, <c>refined</c>, the mods in load order, the current
 /// map package. A file in a higher layer shadows the file with the same logical path below it.
-///
+/// <para>
 /// Mounting and unmounting happen on one thread (start-up, match load and end); lookups may run on any thread.
+/// </para>
+/// </summary>
 public sealed class VirtualFileSystem : IDisposable
 {
     readonly List<VfsLayer> layers = new();
     volatile VfsLayer[] snapshot = Array.Empty<VfsLayer>();
 
+    /// <summary>
     /// Bottom to top.
+    /// </summary>
     public IReadOnlyList<VfsLayer> Layers => snapshot;
 
+    /// <summary>
     /// Raised after a layer left the file system; caches drop what came from it.
+    /// </summary>
     public event Action<VfsLayer>? Unmounted;
 
     public void Mount(VfsLayer layer)
@@ -31,7 +38,9 @@ public sealed class VirtualFileSystem : IDisposable
         layer.Dispose();
     }
 
+    /// <summary>
     /// The file with exactly this logical path, top layer first.
+    /// </summary>
     public VfsEntry? Find(string path)
     {
         var key = LogicalPath.Key(path);
@@ -41,9 +50,11 @@ public sealed class VirtualFileSystem : IDisposable
         return null;
     }
 
+    /// <summary>
     /// The file a reference of a kind resolves to: each layer from the top is searched for the reference's stem with
     /// every extension the kind accepts; within a layer the kind's order decides, across layers the higher layer wins
     /// whatever its extension. An extension the kind does not know is tried as written after the kind's own.
+    /// </summary>
     public VfsEntry? Resolve(string reference, AssetKind kind)
     {
         var path = LogicalPath.Normalize(reference);
@@ -59,8 +70,10 @@ public sealed class VirtualFileSystem : IDisposable
         return null;
     }
 
+    /// <summary>
     /// Every layer's file with this logical path, bottom to top: the inputs of a merged presentation document
     /// (docs/remake/mods.md §6.6).
+    /// </summary>
     public IEnumerable<VfsEntry> FindAll(string path)
     {
         var key = LogicalPath.Key(path);
@@ -68,7 +81,9 @@ public sealed class VirtualFileSystem : IDisposable
             if (l.TryGet(key, out var e)) yield return e;
     }
 
-    /// Every asset of a kind as the lookup sees it: one entry per stem, the one `Resolve` picks.
+    /// <summary>
+    /// Every asset of a kind as the lookup sees it: one entry per stem, the one <c>Resolve</c> picks.
+    /// </summary>
     public IEnumerable<VfsEntry> Enumerate(AssetKind kind)
     {
         var stems = new SortedSet<string>(StringComparer.Ordinal);
@@ -80,7 +95,9 @@ public sealed class VirtualFileSystem : IDisposable
             if (Resolve(s, kind) is { } e) yield return e;
     }
 
+    /// <summary>
     /// Every visible file: one per logical path, the top layer's.
+    /// </summary>
     public IEnumerable<VfsEntry> EnumerateFiles()
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);

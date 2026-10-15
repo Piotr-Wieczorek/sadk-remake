@@ -2,8 +2,10 @@ using Godot;
 
 namespace Sadk.Viewer;
 
-/// The viewer's shaders, loaded from `res://shaders/` (the sources and what they port are described in each file).
-/// Variants of one shader are chosen by preprocessor defines in front of an include of its `.gdshaderinc`.
+/// <summary>
+/// The viewer's shaders, loaded from <c>res://shaders/</c> (the sources and what they port are described in each file).
+/// Variants of one shader are chosen by preprocessor defines in front of an include of its <c>.gdshaderinc</c>.
+/// </summary>
 public static class ShaderFiles
 {
     public static readonly Shader TerrainSolid = GD.Load<Shader>("res://shaders/terrain_solid.gdshader");
@@ -18,10 +20,14 @@ public static class ShaderFiles
     public static readonly Shader Overlay = GD.Load<Shader>("res://shaders/overlay.gdshader");
     public static readonly Shader OverlayOnTop = GD.Load<Shader>("res://shaders/overlay_on_top.gdshader");
 
-    /// The vertex animation of an object shader of the original (`object.gdshaderinc`).
+    /// <summary>
+    /// The vertex animation of an object shader of the original (<c>object.gdshaderinc</c>).
+    /// </summary>
     public enum ObjectAnim { None, Tree, Willow, Flag, WaterPlant, WaterLily, Duck, Ice, RouteBuoy }
 
+    /// <summary>
     /// The animation that goes with a landscape element's shader (map_objects.xml) or with the route buoy.
+    /// </summary>
     public static ObjectAnim AnimOf(string shader, string element) => element == "RouteBuoy" ? ObjectAnim.RouteBuoy : shader.ToLowerInvariant() switch
     {
         "tree_shader.fx" or "tree_shader2.fx" or "tree_shader_winter.fx" => ObjectAnim.Tree,
@@ -34,11 +40,15 @@ public static class ShaderFiles
         _ => ObjectAnim.None,
     };
 
-    /// What an object shader of the original does beyond the plain doodad path (`object.gdshaderinc`).
+    /// <summary>
+    /// What an object shader of the original does beyond the plain doodad path (<c>object.gdshaderinc</c>).
+    /// </summary>
     public enum ObjectKind { Plain, PassBlend, Stone, Rock, Rock2, WaterHaze, Decal }
 
+    /// <summary>
     /// The direct light of an object shader's vertex shader: saturate(N.L) * lightColor, times the vertex colour in
     /// tree_shader.fx, and lightColor - ambient without N.L in weed_shader.fx.
+    /// </summary>
     public enum ObjectLight { Direct, DirectVertexColour, Weed }
 
     public static ObjectLight LightOf(string shader) => shader.ToLowerInvariant() switch
@@ -48,12 +58,16 @@ public static class ShaderFiles
         _ => ObjectLight.Direct,
     };
 
+    /// <summary>
     /// How one material of a landscape element is drawn.
+    /// </summary>
     public readonly record struct ObjectStyle(int BlendMode, bool AlphaTest, bool DoubleSided = false,
         ObjectAnim Anim = ObjectAnim.None, ObjectKind Kind = ObjectKind.Plain, bool ClipWater = false,
         bool ShadowReceive = true, ObjectLight Light = ObjectLight.Direct);
 
+    /// <summary>
     /// The kind that goes with an object shader of map_objects.xml (the files in game/gfx/fx_20).
+    /// </summary>
     public static ObjectKind KindOf(string shader) => shader.ToLowerInvariant() switch
     {
         "tree_shader2.fx" or "tree_shader_winter.fx" or "tree_shader_willow.fx" or "weed_shader.fx" => ObjectKind.PassBlend,
@@ -64,7 +78,9 @@ public static class ShaderFiles
         _ => ObjectKind.Plain,
     };
 
+    /// <summary>
     /// The water haze constants of a kind (g_waterHazeColorTop, g_waterHazeColorBottom, g_waterHazeMax of its file).
+    /// </summary>
     public static (Vector3 Top, Vector3 Bottom, float Max)? HazeOf(ObjectKind k) => k switch
     {
         ObjectKind.Rock => (new Vector3(0.5f, 0.5f, 0.8f), new Vector3(0, 0, 0.05f), 5.5f),
@@ -102,8 +118,10 @@ public static class ShaderFiles
 
     static readonly Dictionary<ObjectStyle, Shader> objects = new();
 
-    /// A pass of particle_shader.fx (`particle.gdshaderinc`, sadk-resurrected docs/sim/particles.md §3.11); a
+    /// <summary>
+    /// A pass of particle_shader.fx (<c>particle.gdshaderinc</c>, sadk-resurrected docs/sim/particles.md §3.11); a
     /// pass index outside 0..5 (no shipped effect has one) falls back to pass 0 here.
+    /// </summary>
     public static Shader Particle(int pass)
     {
         if (pass is < 0 or > 5) pass = 0;

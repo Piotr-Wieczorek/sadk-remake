@@ -3,8 +3,10 @@ using Sadk.Formats.Lua;
 
 namespace Sadk.Tests.Lua;
 
+/// <summary>
 /// Each rewrite of docs/remake/lua.md §3.2, checked as text and, where it changes behaviour, by running the converted
 /// chunk on MoonSharp against what Lua 5.0 gives.
+/// </summary>
 public sealed class Lua50ConverterTests
 {
     static LuaConversionResult Convert(string source)
@@ -24,7 +26,9 @@ public sealed class Lua50ConverterTests
         return r.Errors[0];
     }
 
-    /// Runs converted code on MoonSharp with the global `__pow` that the `original` profile provides (lua.md §2.3).
+    /// <summary>
+    /// Runs converted code on MoonSharp with the global <c>__pow</c> that the <c>original</c> profile provides (lua.md §2.3).
+    /// </summary>
     static DynValue Run(string source)
     {
         var script = new Script(CoreModules.Preset_Complete);

@@ -4,11 +4,17 @@ namespace Sadk.Convert;
 
 public enum CheckState
 {
+    /// <summary>
     /// The conversion matches the installation: start.
+    /// </summary>
     UpToDate,
+    /// <summary>
     /// No conversion yet for this installation.
+    /// </summary>
     FirstStart,
+    /// <summary>
     /// Some jobs must run again (changed sources, new converter versions, missing outputs).
+    /// </summary>
     Stale,
 }
 
@@ -17,10 +23,12 @@ public sealed record CheckResult(CheckState State, IReadOnlySet<string> JobsToRu
     public bool NeedsConversion => State != CheckState.UpToDate;
 }
 
+/// <summary>
 /// The check at every start (docs/remake/assets.md §4.1 step 2): the recorded source list against the disk by
 /// size and modification time; a file that differs is hashed, and only a changed hash makes its jobs stale, so a
 /// copied or moved installation stays valid. Also stale: jobs that are new, whose kind version changed, or whose
 /// outputs are gone.
+/// </summary>
 public static class StartCheck
 {
     public static CheckResult Run(Installation install, string outputRoot)

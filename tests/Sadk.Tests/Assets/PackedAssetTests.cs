@@ -3,7 +3,9 @@ using Sadk.Engine.Assets;
 
 namespace Sadk.Tests.Assets;
 
+/// <summary>
 /// A folder named like a packed asset lays its files over the asset's contents (docs/remake/assets.md §5.6).
+/// </summary>
 public sealed class PackedAssetTests : IDisposable
 {
     readonly string root = Path.Combine(Path.GetTempPath(), "sadk-packed-" + Guid.NewGuid().ToString("N"));

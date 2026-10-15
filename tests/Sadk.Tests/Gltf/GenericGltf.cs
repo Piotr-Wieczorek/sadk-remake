@@ -5,10 +5,12 @@ using System.Text;
 
 namespace Sadk.Tests.Gltf;
 
-/// A small `.gltf` as a modelling tool exports it (no SADK_kex extension): an `Armature` node turned a quarter
+/// <summary>
+/// A small <c>.gltf</c> as a modelling tool exports it (no SADK_kex extension): an <c>Armature</c> node turned a quarter
 /// about X above two joints, a skinned mesh below the Armature, a static mesh with a transform and a texture file,
 /// byte indices, normalised byte weights, a non-indexed primitive, an extra COLOR_1 set, and an animation whose
 /// two channels have different, partly uneven key times, one of them STEP.
+/// </summary>
 static class GenericGltf
 {
     public static readonly Vector3[] Positions = { new(0, 0, 0), new(1, 0, 0), new(0, 1, 0) };

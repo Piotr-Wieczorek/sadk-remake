@@ -2,21 +2,27 @@ using MoonSharp.Interpreter;
 
 namespace Sadk.Engine.Lua;
 
-/// A Lua value without a plain C# form: a function, a coroutine or a userdata. Bindings receive it in `LuaArgs` and
-/// may hand it back (`LuaResult`, `LuaState.SetGlobal`); it is only valid in the state it came from.
+/// <summary>
+/// A Lua value without a plain C# form: a function, a coroutine or a userdata. Bindings receive it in <c>LuaArgs</c> and
+/// may hand it back (<c>LuaResult</c>, <c>LuaState.SetGlobal</c>); it is only valid in the state it came from.
+/// </summary>
 public sealed class LuaOpaque
 {
     internal LuaOpaque(DynValue value) => Value = value;
 
     internal DynValue Value { get; }
 
-    /// Lua's type name: `function`, `thread` or `userdata`.
+    /// <summary>
+    /// Lua's type name: <c>function</c>, <c>thread</c> or <c>userdata</c>.
+    /// </summary>
     public string TypeName => Value.Type.ToLuaTypeString();
 
     public override string ToString() => Value.ToPrintString();
 }
 
+/// <summary>
 /// A Lua table seen from C#: raw reads (no metamethods), iteration in the table's insertion order (lua.md §2.1).
+/// </summary>
 sealed class LuaTableView : ILuaTable
 {
     readonly LuaState state;
@@ -44,10 +50,12 @@ sealed class LuaTableView : ILuaTable
     public override int GetHashCode() => Table.GetHashCode();
 }
 
-/// The conversions between MoonSharp's values and the plain values of the binding surface (`LuaArgs`, `LuaResult`;
-/// lua.md §10): `double`, `string`, `bool`, `ILuaTable`, `LuaOpaque`, `null` for nil.
-/// Conversions between MoonSharp values and the plain values bindings see (`LuaArgs`, `LuaResult`); public for
+/// <summary>
+/// The conversions between MoonSharp's values and the plain values of the binding surface (<c>LuaArgs</c>, <c>LuaResult</c>;
+/// lua.md §10): <c>double</c>, <c>string</c>, <c>bool</c>, <c>ILuaTable</c>, <c>LuaOpaque</c>, <c>null</c> for nil.
+/// Conversions between MoonSharp values and the plain values bindings see (<c>LuaArgs</c>, <c>LuaResult</c>); public for
 /// adapters that build Lua tables by hand.
+/// </summary>
 public static class LuaValues
 {
     public static object? ToPlain(DynValue? v, LuaState state)
@@ -82,8 +90,10 @@ public static class LuaValues
         return values;
     }
 
+    /// <summary>
     /// Plain → Lua. Numbers of any C# numeric type become Lua numbers (doubles); a list becomes an array table
-    /// `{[1] = ..., [2] = ...}`.
+    /// <c>{[1] = ..., [2] = ...}</c>.
+    /// </summary>
     public static DynValue ToDyn(object? o, Script script)
     {
         switch (o)
@@ -125,8 +135,10 @@ public static class LuaValues
         }
     }
 
-    /// A binding's result: no value (`LuaResult.None`) is Lua's "nothing", which an expression reads as nil and a
+    /// <summary>
+    /// A binding's result: no value (<c>LuaResult.None</c>) is Lua's "nothing", which an expression reads as nil and a
     /// call's argument list does not count (lua.md §5.1).
+    /// </summary>
     public static DynValue FromResult(LuaResult result, Script script)
     {
         var values = result.Values ?? Array.Empty<object?>();

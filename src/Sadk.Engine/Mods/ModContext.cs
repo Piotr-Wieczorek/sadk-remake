@@ -6,9 +6,11 @@ using Sadk.Engine.Lua;
 
 namespace Sadk.Engine.Mods;
 
+/// <summary>
 /// What a mod's entry point gets (mods.md §7.2): its id, log, Harmony instance (id = mod id) and the registration
 /// APIs. Every registration is recorded with the mod as owner, so the engine can take it back when the mod set is
 /// unloaded (in-process, decision 2026-10-15).
+/// </summary>
 public sealed class ModContext
 {
     public required ModManifest Manifest { get; init; }
@@ -16,16 +18,24 @@ public sealed class ModContext
     public required Harmony Harmony { get; init; }
     public required VirtualFileSystem Vfs { get; init; }
 
+    /// <summary>
     /// The mod set's settings: the mod's own and every other mod's (mods.md §6.2).
+    /// </summary>
     public required ModSettings Settings { get; init; }
 
+    /// <summary>
     /// Emits intents under the mod's id (mods.md §11a); in a headless run they are only logged.
+    /// </summary>
     public required IntentEmitter Intents { get; init; }
 
+    /// <summary>
     /// The game's asset cache (client side); null in a headless run.
+    /// </summary>
     public AssetCache? Assets { get; init; }
 
-    /// The mod's own folder in the virtual file system (`mods/<id>/`, assets.md §5.2).
+    /// <summary>
+    /// The mod's own folder in the virtual file system (<c>mods/&lt;id&gt;/</c>, assets.md §5.2).
+    /// </summary>
     public string Folder => $"mods/{Manifest.Id}";
 
     public string Id => Manifest.Id;
@@ -35,21 +45,31 @@ public sealed class ModContext
     internal readonly List<(LuaContext Context, LuaLibraryEntry Library)> LuaLibraries = new();
     internal readonly List<IAssetLoader> AssetLoaders = new();
 
+    /// <summary>
     /// The mod's C# part of the data stage.
+    /// </summary>
     public void AddDataStage(IDataStage stage) => DataStages.Add(stage);
 
+    /// <summary>
     /// The mod's settings declarations (mods.md §6.2).
+    /// </summary>
     public void AddSettingsStage(ISettingsStage stage) => SettingsStages.Add(stage);
 
-    /// A Lua library for every new state of a context (`properties` for the data stage, `logic` for matches): a class
-    /// with `[LuaLibrary]` and `[LuaFunction]` attributes (lua.md §10), installed as a global table.
+    /// <summary>
+    /// A Lua library for every new state of a context (<c>properties</c> for the data stage, <c>logic</c> for matches): a class
+    /// with <c>[LuaLibrary]</c> and <c>[LuaFunction]</c> attributes (lua.md §10), installed as a global table.
+    /// </summary>
     public void AddLuaLibrary(LuaContext context, LuaLibrary library) =>
         LuaLibraries.Add((context, new LuaLibraryEntry(library.TableName, Id, state => state.Install(library))));
 
+    /// <summary>
     /// A library installed by code of its own (a table built by hand).
+    /// </summary>
     public void AddLuaLibrary(LuaContext context, string name, Action<LuaState> install) =>
         LuaLibraries.Add((context, new LuaLibraryEntry(name, Id, install)));
 
+    /// <summary>
     /// A loader for an asset format (assets.md §5.2).
+    /// </summary>
     public void AddAssetLoader(IAssetLoader loader) => AssetLoaders.Add(loader);
 }

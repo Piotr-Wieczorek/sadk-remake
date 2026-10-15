@@ -5,7 +5,9 @@ using Sadk.Tests.Lua;
 
 namespace Sadk.Tests.LuaHost;
 
+/// <summary>
 /// The reference installation's scripts on the fork, through the host (lua.md §11 "converter round trip").
+/// </summary>
 public sealed class ShippedScriptsOnForkTests
 {
     static IEnumerable<(string Path, byte[] Bytes)> Scripts()
@@ -17,7 +19,9 @@ public sealed class ShippedScriptsOnForkTests
             .OrderBy(s => s.Item1, StringComparer.Ordinal);
     }
 
-    /// Every one of the 356 chunks converts and compiles in an `original` state; nothing is run.
+    /// <summary>
+    /// Every one of the 356 chunks converts and compiles in an <c>original</c> state; nothing is run.
+    /// </summary>
     [InstallationFact]
     public void EveryShippedChunkCompilesOnTheFork()
     {
@@ -44,7 +48,9 @@ public sealed class ShippedScriptsOnForkTests
         Assert.Empty(log);
     }
 
-    /// `menu` as `menu.cfg` sees it in a recording state (lua.md §6.2): the calls are recorded.
+    /// <summary>
+    /// <c>menu</c> as <c>menu.cfg</c> sees it in a recording state (lua.md §6.2): the calls are recorded.
+    /// </summary>
     [LuaLibrary("menu")]
     sealed class MenuRecorder : LuaLibrary
     {

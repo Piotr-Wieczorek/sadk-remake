@@ -3,12 +3,16 @@ using System.Reflection;
 
 namespace Sadk.Engine.Intents;
 
-/// A declared parameter: `string`, `int`, `float` or `bool`.
+/// <summary>
+/// A declared parameter: <c>string</c>, <c>int</c>, <c>float</c> or <c>bool</c>.
+/// </summary>
 public sealed record ParamDeclaration(string Name, string Type, bool Required, object? Default);
 
+/// <summary>
 /// Parameter records (docs/remake/mods.md §11a): a record's constructor parameters are an intent's declared
 /// parameters (names in lower case, compared without regard to case); a value without a default that is not nullable
 /// is required.
+/// </summary>
 public static class IntentParams
 {
     public static readonly string[] Types = { "string", "int", "float", "bool" };
@@ -23,11 +27,15 @@ public static class IntentParams
         return null;
     }
 
+    /// <summary>
     /// The record's constructor: the public one with the most parameters.
+    /// </summary>
     public static ConstructorInfo? Constructor(Type record) =>
         record.GetConstructors().OrderByDescending(c => c.GetParameters().Length).FirstOrDefault();
 
+    /// <summary>
     /// The declarations of a record's parameters; a parameter of another type is an error.
+    /// </summary>
     public static List<ParamDeclaration> Declare(Type record)
     {
         var ctor = Constructor(record) ?? throw new InvalidDataException($"{record.FullName} has no public constructor");
@@ -45,7 +53,9 @@ public static class IntentParams
         return list;
     }
 
+    /// <summary>
     /// The record built from an intent whose parameters were already checked and converted.
+    /// </summary>
     public static object Create(Type record, Intent intent)
     {
         var ctor = Constructor(record)!;
@@ -61,7 +71,9 @@ public static class IntentParams
 
     public static T Create<T>(Intent intent) where T : class => (T)Create(typeof(T), intent);
 
+    /// <summary>
     /// An event record's values as parameters (its constructor's parameters, read from the properties of the same name).
+    /// </summary>
     public static Dictionary<string, object> From(object record)
     {
         var t = record.GetType();
@@ -72,7 +84,9 @@ public static class IntentParams
         return result;
     }
 
+    /// <summary>
     /// A value as a declared type; text is parsed (invariant culture), numbers widen from int to float.
+    /// </summary>
     public static bool Convert(string type, object? value, out object? result)
     {
         result = null;

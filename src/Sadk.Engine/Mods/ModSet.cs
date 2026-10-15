@@ -7,32 +7,46 @@ using Sadk.Engine.Lua;
 
 namespace Sadk.Engine.Mods;
 
+/// <summary>
 /// What the game or the headless runner gives the mod loader.
+/// </summary>
 public sealed class ModHost
 {
+    /// <summary>
     /// The game's file system with the converted installation mounted at the bottom; the mod set adds its layers on
     /// top and takes them away again.
+    /// </summary>
     public required VirtualFileSystem Vfs { get; init; }
     public required AssetLoaders AssetLoaders { get; init; }
     public AssetCache? AssetCache { get; init; }
     public required Action<string> Log { get; init; }
 
+    /// <summary>
     /// The game loads client assemblies (presentation); the headless runner does not.
+    /// </summary>
     public bool LoadClientCode { get; init; }
 
+    /// <summary>
     /// Overrides for tests: how the data stage's Lua state is made and a data file run. By default the state is an
-    /// `Original`-profile data-stage state and files are converted from Lua 5.0 before they run.
+    /// <c>Original</c>-profile data-stage state and files are converted from Lua 5.0 before they run.
+    /// </summary>
     public Func<LuaLibraries, Action<string>, LuaState>? CreateDataStageState { get; init; }
     public Action<LuaState, byte[], string>? RunDataFile { get; init; }
 
-    /// Stored setting values (`<mod id>.<name>`, text) from the profile.
+    /// <summary>
+    /// Stored setting values (<c>&lt;mod id&gt;.&lt;name&gt;</c>, text) from the profile.
+    /// </summary>
     public IEnumerable<(string Name, string Value)> SettingValues { get; init; } = Array.Empty<(string, string)>();
 
+    /// <summary>
     /// The game's intent bus (mods.md §11a); null in a headless run, where emitted intents are only logged.
+    /// </summary>
     public IntentBus? Intents { get; init; }
 
-    /// The layer a mod's `assets/` folder becomes, or null when it has none; a built-in mod's assets are its
-    /// `Location` folder.
+    /// <summary>
+    /// The layer a mod's <c>assets/</c> folder becomes, or null when it has none; a built-in mod's assets are its
+    /// <c>Location</c> folder.
+    /// </summary>
     internal VfsLayer? AssetsLayerOf(ModSource source, VfsLayer files)
     {
         if (source.Origin == ModOrigin.BuiltIn)
@@ -43,7 +57,9 @@ public sealed class ModHost
     }
 }
 
+/// <summary>
 /// A mod of a loaded set: its files, layer, code and what it registered.
+/// </summary>
 public sealed class LoadedMod
 {
     public required ModSource Source { get; init; }
@@ -54,11 +70,15 @@ public sealed class LoadedMod
     public List<IMod> Entries { get; } = new();
     public List<IClientMod> ClientEntries { get; } = new();
 
+    /// <summary>
     /// The mod's own assemblies (simulation and client, or a built-in mod's): where its intent attributes and bindings
     /// are looked up.
+    /// </summary>
     public List<Assembly> Code { get; } = new();
 
+    /// <summary>
     /// True when the mod has client code that this run did not load (headless).
+    /// </summary>
     public bool ClientCodeMissing { get; set; }
 
     public ModObjects Objects { get; }
@@ -73,17 +93,21 @@ public sealed class ModLoadException : Exception
     public ModLoadException(IReadOnlyList<string> errors) : base(string.Join("\n", errors)) => Errors = errors;
 }
 
+/// <summary>
 /// The outcome of unloading: mods whose code could not be collected keep running code in the process (something
 /// still references their assemblies); the game then has to restart to be rid of them.
+/// </summary>
 public sealed record UnloadResult(IReadOnlyList<string> StillLoaded)
 {
     public bool Clean => StillLoaded.Count == 0;
 }
 
+/// <summary>
 /// A loaded mod set (docs/remake/mods.md §6.1): steps 2-8 on load, all of it taken back on unload. The maintainer
 /// chose in-process unloading over restarting (2026-10-15): every mod's code lives in a collectible context, every
 /// registration has an owner, Harmony patches are removed by owner, and the unload checks that each context was
 /// collected.
+/// </summary>
 public sealed class ModSet : IModObjects
 {
     readonly ModHost host;
@@ -91,7 +115,9 @@ public sealed class ModSet : IModObjects
 
     public IReadOnlyList<LoadedMod> Mods => mods;
 
+    /// <summary>
     /// The mods' intents: declarations, listeners and routes, bound to the code (mods.md §11a).
+    /// </summary>
     public IntentTable? Intents { get; private set; }
     public Registry.Registry Registry { get; private set; } = new();
     public LuaLibraries LuaLibraries { get; private set; } = new();
@@ -102,8 +128,10 @@ public sealed class ModSet : IModObjects
 
     ModSet(ModHost host) => this.host = host;
 
-    /// Loads the mods in the given order (from `LoadOrder.Resolve`). On any error everything loaded so far is taken
-    /// back and a `ModLoadException` lists the errors, each with its mod.
+    /// <summary>
+    /// Loads the mods in the given order (from <c>LoadOrder.Resolve</c>). On any error everything loaded so far is taken
+    /// back and a <c>ModLoadException</c> lists the errors, each with its mod.
+    /// </summary>
     public static ModSet Load(ModHost host, IReadOnlyList<ModSource> order)
     {
         var set = new ModSet(host);
@@ -198,10 +226,14 @@ public sealed class ModSet : IModObjects
         }
     }
 
+    /// <summary>
     /// A mod's new object of a class (a mode or overlay), for the intent bus.
+    /// </summary>
     public object Create(string mod, Type type) => ModOf(mod).Objects.Create(type);
 
+    /// <summary>
     /// A mod's shared object of a class, for the intent bus.
+    /// </summary>
     public object Shared(string mod, Type type) => ModOf(mod).Objects.Shared(type);
 
     LoadedMod ModOf(string id) => mods.Find(m => m.Id == id) ?? throw new InvalidOperationException($"the mod {id} is not loaded");
@@ -257,7 +289,9 @@ public sealed class ModSet : IModObjects
         }
     }
 
+    /// <summary>
     /// The ids of the mods a mod depends on (required or optional, and their dependencies in turn) that are in the set.
+    /// </summary>
     List<string> DependencyIds(ModManifest manifest)
     {
         var ids = new List<string>();
@@ -272,8 +306,10 @@ public sealed class ModSet : IModObjects
         return ids;
     }
 
+    /// <summary>
     /// An assembly of those mods, by name: the copy that mod loaded. A mod uses another mod's types only through a
     /// declared dependency (mods.md §7.1). Nothing once the set is unloaded.
+    /// </summary>
     Assembly? DependencyAssembly(List<string> dependencies, AssemblyName name)
     {
         foreach (var id in dependencies)
@@ -343,8 +379,10 @@ public sealed class ModSet : IModObjects
         finally { lua.Dispose(); }
     }
 
+    /// <summary>
     /// A mod's data file: Lua 5.0 as the original's property mods are written, converted first (lua.md §3), then run;
     /// a Lua error stops the load with the mod, file and line.
+    /// </summary>
     static void RunConverted(LuaState lua, byte[] source, string chunkName)
     {
         var converted = Sadk.Formats.Lua.Lua50Converter.Convert(source, chunkName);
@@ -353,8 +391,10 @@ public sealed class ModSet : IModObjects
         if (!result.Ok) throw new InvalidDataException(result.Error);
     }
 
+    /// <summary>
     /// Every patched method with the mods that patch it and the kinds of patch (mods.md §7.3); two transpilers on one
     /// method are a warning.
+    /// </summary>
     static IReadOnlyList<string> MakePatchReport()
     {
         var lines = new List<string>();
@@ -372,13 +412,17 @@ public sealed class ModSet : IModObjects
         return lines;
     }
 
-    /// Takes the whole set back, in reverse order: entry points' `OnUnload`, registrations, Harmony patches, layers,
+    /// <summary>
+    /// Takes the whole set back, in reverse order: entry points' <c>OnUnload</c>, registrations, Harmony patches, layers,
     /// registry and caches; then unloads every mod's code and checks that it is gone (WeakReference after GC). Mods
     /// still loaded afterwards are named in the result.
+    /// </summary>
     public UnloadResult Unload() => new(WaitForCollection(Release()));
 
+    /// <summary>
     /// Everything but the waiting, in a frame of its own: no local of this method may still hold a mod when the
     /// collector runs (a Debug build keeps locals alive to the end of their method).
+    /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     List<(string Id, WeakReference Ref)> Release()
     {
@@ -418,7 +462,9 @@ public sealed class ModSet : IModObjects
         return contexts;
     }
 
+    /// <summary>
     /// Collects until every context is gone or the tries run out; the ones left are reported.
+    /// </summary>
     static IReadOnlyList<string> WaitForCollection(List<(string Id, WeakReference Ref)> contexts)
     {
         for (int i = 0; i < 20 && contexts.Any(c => c.Ref.IsAlive); i++)

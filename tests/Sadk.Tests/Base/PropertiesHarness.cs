@@ -6,8 +6,10 @@ using Sadk.Engine.Registry;
 
 namespace Sadk.Tests.Base;
 
-/// Calls the `properties` bindings the way a Lua host would, without Lua: by their Lua names, with Lua values
-/// (numbers as doubles), and with the global-assignment hook fed for `x = properties.X_create(...)`.
+/// <summary>
+/// Calls the <c>properties</c> bindings the way a Lua host would, without Lua: by their Lua names, with Lua values
+/// (numbers as doubles), and with the global-assignment hook fed for <c>x = properties.X_create(...)</c>.
+/// </summary>
 public sealed class PropertiesHarness
 {
     readonly Dictionary<string, Func<LuaArgs, LuaResult>> functions;
@@ -31,7 +33,9 @@ public sealed class PropertiesHarness
             .ToDictionary(m => m.GetCustomAttribute<LuaFunctionAttribute>()!.Name,
                 m => (Func<LuaArgs, LuaResult>)Delegate.CreateDelegate(typeof(Func<LuaArgs, LuaResult>), library, m));
 
-    /// A Lua value: ints and floats become doubles, `Global` names are looked up.
+    /// <summary>
+    /// A Lua value: ints and floats become doubles, <c>Global</c> names are looked up.
+    /// </summary>
     object? Lua(object? v) => v switch
     {
         int i => (double)i,
@@ -47,7 +51,9 @@ public sealed class PropertiesHarness
     public object?[] Call(string function, params object?[] args) =>
         functions[function](new LuaArgs(args.Select(Lua).ToArray())).Values;
 
-    /// `name = value` in the script.
+    /// <summary>
+    /// <c>name = value</c> in the script.
+    /// </summary>
     public void Assign(string name, object? value)
     {
         value = Lua(value);
@@ -55,7 +61,9 @@ public sealed class PropertiesHarness
         Db.OnGlobalAssigned(name, value);
     }
 
-    /// `name = properties.<function>("<hex>")`; returns the id.
+    /// <summary>
+    /// <c>name = properties.&lt;function&gt;("&lt;hex&gt;")</c>; returns the id.
+    /// </summary>
     public int Create(string name, string function, string hex)
     {
         var r = Call(function, hex);

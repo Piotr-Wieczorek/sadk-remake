@@ -2,17 +2,20 @@ using Sadk.Formats.Images;
 
 namespace Sadk.Convert.Jobs;
 
-/// Converts a `.dds` (docs/remake/assets.md §6.1, §6.2) by the rules of `DdsConversion`; the output keeps the
+/// <summary>
+/// Converts a <c>.dds</c> (docs/remake/assets.md §6.1, §6.2) by the rules of <c>DdsConversion</c>; the output keeps the
 /// logical path, extension included. This job decides what a file is by where it lives:
-///
-/// - **UI textures keep their chain** (their pixels are addressed by layouts and `iconconfig.xml`): every `.dds` under
-///   `game/gfx/` except the decals `decals.dds`, `buildingselect.dds` and `catapultTarget.dds`, plus
-///   `lobby/gfx/Village_Minimap.dds`, `lobby/objects/minigame/PokerCards.dds` and `game/language/*/ui_s2logo*.dds`.
-///   Every other texture is a 3D texture and gets its chain completed. Godot's DDS loader takes a single level or a
-///   full chain only (Redot 26.2: a partial chain fails its size check); every UI texture of the installation has
-///   one of the two.
-/// - **Colour-index maps** (`*_colorindices_*`, animation-models.md §3.15) are kept exact.
-/// - `game/animals/pig.dds` holds a BMP (formats-inventory.md §3.13): written as `game/animals/pig.png`.
+/// <list type="bullet">
+/// <item><description><b>UI textures keep their chain</b> (their pixels are addressed by layouts and <c>iconconfig.xml</c>): every <c>.dds</c> under
+/// <c>game/gfx/</c> except the decals <c>decals.dds</c>, <c>buildingselect.dds</c> and <c>catapultTarget.dds</c>, plus
+/// <c>lobby/gfx/Village_Minimap.dds</c>, <c>lobby/objects/minigame/PokerCards.dds</c> and <c>game/language/*/ui_s2logo*.dds</c>.
+/// Every other texture is a 3D texture and gets its chain completed. Godot's DDS loader takes a single level or a
+/// full chain only (Redot 26.2: a partial chain fails its size check); every UI texture of the installation has
+/// one of the two.</description></item>
+/// <item><description><b>Colour-index maps</b> (<c>*_colorindices_*</c>, animation-models.md §3.15) are kept exact.</description></item>
+/// <item><description><c>game/animals/pig.dds</c> holds a BMP (formats-inventory.md §3.13): written as <c>game/animals/pig.png</c>.</description></item>
+/// </list>
+/// </summary>
 sealed class TextureJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new PerFileFactory(
@@ -49,13 +52,17 @@ sealed class TextureJob : ConversionJob
     }
 }
 
+/// <summary>
 /// Which textures the job treats as UI textures and colour-index maps (public for the tests).
+/// </summary>
 public static class TextureJobRules
 {
     static readonly string[] Decals = { "game/gfx/decals.dds", "game/gfx/buildingselect.dds", "game/gfx/catapultTarget.dds" };
     static readonly string[] OtherUi = { "lobby/gfx/Village_Minimap.dds", "lobby/objects/minigame/PokerCards.dds" };
 
+    /// <summary>
     /// UI textures keep their chain. Logical paths compare case-insensitively (assets.md §5.2).
+    /// </summary>
     public static bool IsUiTexture(string path)
     {
         if (path.StartsWith("game/gfx/", StringComparison.OrdinalIgnoreCase))
@@ -67,7 +74,9 @@ public static class TextureJobRules
                && parts[3].StartsWith("ui_s2logo", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
     /// Settler and avatar colour-index maps (animation-models.md §3.15).
+    /// </summary>
     public static bool IsColourIndexMap(string path) =>
         Path.GetFileName(path).Contains("_colorindices_", StringComparison.OrdinalIgnoreCase);
 }

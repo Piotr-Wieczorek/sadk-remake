@@ -3,8 +3,10 @@ using Sadk.Engine.Lua;
 
 namespace Sadk.Tests.LuaHost;
 
+/// <summary>
 /// The number model of lua.md §2.5 / §11: every arithmetic result rounded once to a 24-bit significand, as the
-/// original's x87 at 24-bit precision does; `Double` for comparison.
+/// original's x87 at 24-bit precision does; <c>Double</c> for comparison.
+/// </summary>
 public sealed class NumberModelTests
 {
     static double Pow2(int e) => Math.ScaleB(1.0, e);
@@ -50,7 +52,9 @@ public sealed class NumberModelTests
         Assert.Equal((double)0.1f, Eval("return a * 1", NumberModel.Single24, ("a", 0.1)));
     }
 
+    /// <summary>
     /// Round24 on hand-made midpoints: the error sign decides, a true tie goes to even.
+    /// </summary>
     [Fact]
     public void Round24BreaksTiesWithTheErrorSign()
     {
@@ -72,8 +76,10 @@ public sealed class NumberModelTests
         Assert.True(double.IsNaN(LuaArithmetic.Round24(double.NaN, 0)));
     }
 
+    /// <summary>
     /// Operations whose double result lies exactly on a float midpoint while the exact result does not: rounding
-    /// the double to float (C#'s `(float)(a op b)`) is wrong there, the x87 at 24 bits is not.
+    /// the double to float (C#'s <c>(float)(a op b)</c>) is wrong there, the x87 at 24 bits is not.
+    /// </summary>
     [Fact]
     public void EachOperationRoundsTheExactResultOnce()
     {
@@ -123,8 +129,10 @@ public sealed class NumberModelTests
         Assert.Equal(-2.0, o.Eval("return math.mod(-5, 3)"));
     }
 
-    /// Lua's numeric `for` subtracts the step from the start and adds it again (5.0 and 5.2 FORPREP / FORLOOP), each
+    /// <summary>
+    /// Lua's numeric <c>for</c> subtracts the step from the start and adds it again (5.0 and 5.2 FORPREP / FORLOOP), each
     /// under the model, and evaluates start, limit, step in this order.
+    /// </summary>
     [Fact]
     public void NumericForFollowsLuaUnderTheModel()
     {

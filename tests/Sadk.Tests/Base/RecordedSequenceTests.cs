@@ -7,11 +7,15 @@ using static Sadk.Tests.Base.PropertiesHarness;
 
 namespace Sadk.Tests.Base;
 
+/// <summary>
 /// A recorded sequence of property-script statements (excerpts of the shipped scripts in their load order) fed to the
 /// bindings without Lua, then frozen; and the vocabulary replay checked against its recording.
+/// </summary>
 public sealed class RecordedSequenceTests
 {
-    /// `global = properties.fn(args)` when the first element is set, else `properties.fn(args)`.
+    /// <summary>
+    /// <c>global = properties.fn(args)</c> when the first element is set, else <c>properties.fn(args)</c>.
+    /// </summary>
     static readonly (string? Assign, string Function, object?[] Args)[] Script =
     {
         // defineTribes.lua

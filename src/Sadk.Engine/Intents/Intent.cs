@@ -2,15 +2,19 @@ using System.Globalization;
 
 namespace Sadk.Engine.Intents;
 
-/// A request as plain data (docs/remake/mods.md §11a): a key and named parameters with values of `string`, `int`,
-/// `float` or `bool`. Nothing of a mod travels in it, so an intent may cross a mod-set reload, arrive over the network
+/// <summary>
+/// A request as plain data (docs/remake/mods.md §11a): a key and named parameters with values of <c>string</c>, <c>int</c>,
+/// <c>float</c> or <c>bool</c>. Nothing of a mod travels in it, so an intent may cross a mod-set reload, arrive over the network
 /// or be logged. Parameter names are compared without regard to case.
+/// </summary>
 public sealed class Intent
 {
     public string Key { get; }
     public IReadOnlyDictionary<string, object> Params { get; }
 
-    /// The mod (or `engine`) that emitted it; the bus fills it in.
+    /// <summary>
+    /// The mod (or <c>engine</c>) that emitted it; the bus fills it in.
+    /// </summary>
     public string Emitter { get; }
 
     public Intent(string key, IReadOnlyDictionary<string, object>? parameters = null, string emitter = "")
@@ -24,7 +28,9 @@ public sealed class Intent
 
     static readonly Dictionary<string, object> Empty = new(StringComparer.OrdinalIgnoreCase);
 
-    /// `Intent.Of("core.lobby.world", ("frommatch", true))`.
+    /// <summary>
+    /// <c>Intent.Of("core.lobby.world", ("frommatch", true))</c>.
+    /// </summary>
     public static Intent Of(string key, params (string Name, object Value)[] parameters) =>
         new(key, parameters.ToDictionary(p => p.Name, p => p.Value, StringComparer.OrdinalIgnoreCase));
 
@@ -42,8 +48,10 @@ public sealed class Intent
         _ => Convert.ToString(v, CultureInfo.InvariantCulture) ?? "",
     };
 
-    /// `key` or `key?name=value&name=value` (the game's `--emit=` argument); values stay text until the declaration
+    /// <summary>
+    /// <c>key</c> or <c>key?name=value&amp;name=value</c> (the game's <c>--emit=</c> argument); values stay text until the declaration
     /// converts them.
+    /// </summary>
     public static Intent Parse(string text, string emitter = "")
     {
         var q = text.IndexOf('?');

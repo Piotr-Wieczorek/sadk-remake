@@ -5,9 +5,11 @@ using Sadk.Formats.Fonts;
 
 namespace Sadk.Headless;
 
+/// <summary>
 /// Godot-free checks for the kinds whose real loaders live in the presentation (textures, sounds, fonts, models):
-/// each reads the file through the virtual file system and checks its structure, so `verify` covers every asset
+/// each reads the file through the virtual file system and checks its structure, so <c>verify</c> covers every asset
 /// without the engine. The game's own asset check loads them with the real loaders.
+/// </summary>
 static class HeadlessProbes
 {
     public sealed record Probe(string What);

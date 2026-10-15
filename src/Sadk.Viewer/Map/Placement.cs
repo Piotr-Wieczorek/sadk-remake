@@ -6,13 +6,15 @@ using Sadk.Formats.Settings;
 
 namespace Sadk.Viewer.Map;
 
+/// <summary>
 /// Buildings and settlers placed on a map by hand, to see how they sit in it (the testbed's experiment; a match gets
 /// them from the simulation). Buildings as BuildingRenderer draws them (rendering.md §3.9): at the centre vertex of
 /// their cell at its height, turned about Y by the type's heading (-30 degrees for every shipped type), the house with
 /// house_shader.fx's light map and the colour-map variation of its instance number, the GROUND mesh laid onto the
 /// terrain triangles under it 0.01 above them. Settlers as the character manager draws them (animation-models.md
-/// §3.14, §3.15): `<Characters scale>` 1.2, the meshes of their levels of detail (up to four) switched by the camera
-/// distance against lod0Range .. lod2Range, a palette of their own, the owner's colour on the cloth, the `Stand` animation.
+/// §3.14, §3.15): <c>&lt;Characters scale&gt;</c> 1.2, the meshes of their levels of detail (up to four) switched by the camera
+/// distance against lod0Range .. lod2Range, a palette of their own, the owner's colour on the cloth, the <c>Stand</c> animation.
+/// </summary>
 public sealed class Placement
 {
     readonly MapGeometry g;
@@ -40,7 +42,9 @@ public sealed class Placement
         Root.TreeExiting += FreeTemplates;
     }
 
+    /// <summary>
     /// The templates are kept outside the tree for the next placement; freed with the map.
+    /// </summary>
     void FreeTemplates()
     {
         foreach (var t in buildingTemplates.Values) t.Model?.Free();
@@ -55,14 +59,18 @@ public sealed class Placement
         FirstSettler = null;
     }
 
+    /// <summary>
     /// The tribe of a map player slot by name (tribes.lua: Bavarian, Egyptian, Scots); Bavarian when unknown.
+    /// </summary>
     public string TribeOf(int slot) => TribeName(TribeId(slot)) ?? "Bavarian";
 
     int TribeId(int slot) => slot < g.Map.Info.Players.Length ? g.Map.Info.Players[slot].Tribe : 0;
     string? TribeName(int id) => props.Get("tp", id)?.Name is { } n && n.Length > 0 ? n : null;
 
-    /// A headquarters at every start position, in its slot's tribe (or `tribe` for all) and colour, with `settlers`
+    /// <summary>
+    /// A headquarters at every start position, in its slot's tribe (or <c>tribe</c> for all) and colour, with <c>settlers</c>
     /// settlers of that tribe standing in a ring around it.
+    /// </summary>
     public void HeadquartersAtStarts(int settlers, string? tribeForAll = null)
     {
         var info = g.Map.Info;
@@ -82,7 +90,9 @@ public sealed class Placement
         }
     }
 
+    /// <summary>
     /// Cells at a distance of r0 .. r1 cells around a centre, on land, in a shuffled order.
+    /// </summary>
     IEnumerable<Cell> Ring(Cell c, int r0, int r1)
     {
         var cells = new List<Cell>();
@@ -147,8 +157,10 @@ public sealed class Placement
         return buildingTemplates[b.Name] = (model, houses);
     }
 
+    /// <summary>
     /// GroundDecalMesh::Build S 006da2a0: the GROUND mesh in world space, clipped against every terrain triangle under
     /// it and laid on them, each vertex at the terrain height + 0.01; lit with the terrain triangle's normal.
+    /// </summary>
     MeshInstance3D GroundDecal(MeshInstance3D ground, Transform3D toWorld)
     {
         var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var normals = new List<Vector3>();
@@ -203,7 +215,9 @@ public sealed class Placement
         return new MeshInstance3D { Name = "Decal", Mesh = am, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
 
+    /// <summary>
     /// Sutherland-Hodgman: the polygon (x, z) clipped to the triangle's three half planes.
+    /// </summary>
     static List<Vector2> Clip(List<Vector2> poly, Vector3 a, Vector3 b, Vector3 c)
     {
         Vector2 A = new(a.X, a.Z), B = new(b.X, b.Z), C = new(c.X, c.Z);
@@ -325,7 +339,9 @@ public sealed class Placement
 
     static MeshInstance3D? FindMesh(Node n, string name) => AllMeshes(n).FirstOrDefault(m => m.Name == name);
 
+    /// <summary>
     /// The transform of a node relative to one of its ancestors.
+    /// </summary>
     static Transform3D Below(Node ancestor, Node3D n)
     {
         var t = Transform3D.Identity;

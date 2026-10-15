@@ -2,13 +2,17 @@ using System.Numerics;
 
 namespace Sadk.Formats.Images;
 
+/// <summary>
 /// The DDS mask formats (A8R8G8B8, A4R4G4B4, R8G8B8, R5G6B5, A1R5G5B5, A8, ...; formats-inventory.md §3.13) to RGBA
 /// and back to A8R8G8B8, the converter's one uncompressed output format (docs/remake/assets.md §6.2).
+/// </summary>
 public static class UncompressedPixels
 {
+    /// <summary>
     /// Each channel is taken by its mask and expanded exactly: an n-bit value v becomes round(v · 255 / (2ⁿ − 1)),
     /// so 8-bit values pass unchanged and 4-bit and 1-bit ones become v · 17 and 0 / 255. A channel without a mask
     /// reads as D3D9 samples it: colour 0, alpha 255. Luminance fills R, G and B.
+    /// </summary>
     public static RgbaImage Decode(DdsPixelFormat pf, ReadOnlySpan<byte> data, int width, int height)
     {
         if (!pf.IsMaskFormat) throw new NotSupportedException($"pixel format {pf}");
@@ -38,7 +42,9 @@ public static class UncompressedPixels
         return img;
     }
 
+    /// <summary>
     /// A8R8G8B8 as stored: the bytes B, G, R, A per texel.
+    /// </summary>
     public static byte[] EncodeA8R8G8B8(RgbaImage img)
     {
         var s = img.Pixels;

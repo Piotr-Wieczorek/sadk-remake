@@ -3,9 +3,11 @@ using System.Text;
 
 namespace Sadk.Formats.Kex;
 
+/// <summary>
 /// Reads a .KEX file field for field after the client's loader (KFile::Load S 0072b820 and the record loaders
 /// it calls; addresses in sadk-resurrected/docs/asset-formats.md §2), then applies the load-time bake the client
 /// always applies (docs/sim/animation-models.md §3.1 step 4), so the result has no bone or track scale left.
+/// </summary>
 public static class KexReader
 {
     public static KexFile Load(string path) => Parse(File.ReadAllBytes(path), bake: true);

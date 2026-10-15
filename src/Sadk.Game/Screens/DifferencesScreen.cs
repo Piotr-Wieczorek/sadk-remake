@@ -3,8 +3,10 @@ using Sadk.Convert;
 
 namespace Sadk.Game.Screens;
 
+/// <summary>
 /// The installation differs from the original (docs/remake/assets.md §4.1): the list of changed, missing and added
 /// files, and the choice to ignore it. Ignoring is remembered for exactly these differences.
+/// </summary>
 public partial class DifferencesScreen : PanelContainer
 {
     readonly TaskCompletionSource<bool> choice = new();
@@ -45,6 +47,8 @@ public partial class DifferencesScreen : PanelContainer
         AddChild(center);
     }
 
+    /// <summary>
     /// True when the player chose to ignore the differences.
+    /// </summary>
     public Task<bool> Choice => choice.Task;
 }

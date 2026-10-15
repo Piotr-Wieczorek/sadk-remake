@@ -2,7 +2,9 @@ using Core.Game.Defs;
 
 namespace Sadk.Tests.Base;
 
+/// <summary>
 /// The ctor defaults of properties-data.md §2 (every record relies on them for the keys its script does not set, §9).
+/// </summary>
 public sealed class DefaultsTests
 {
     [Fact]

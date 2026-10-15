@@ -2,18 +2,24 @@ using System.IO.Compression;
 
 namespace Sadk.Engine.Assets;
 
+/// <summary>
 /// One file of a layer.
+/// </summary>
 public sealed record VfsEntry(VfsLayer Layer, string Path, long Size, DateTime ModifiedUtc)
 {
     public string Key => LogicalPath.Key(Path);
     public override string ToString() => $"{Layer.Name}:{Path}";
 }
 
-/// A layer of the virtual file system: the converted installation, `base`'s own files, `refined`, a mod's
-/// `assets/` folder or a map package's (docs/remake/assets.md §5.1). A layer indexes its files when it is created.
+/// <summary>
+/// A layer of the virtual file system: the converted installation, <c>base</c>'s own files, <c>refined</c>, a mod's
+/// <c>assets/</c> folder or a map package's (docs/remake/assets.md §5.1). A layer indexes its files when it is created.
+/// </summary>
 public abstract class VfsLayer : IDisposable
 {
-    /// `install`, `base`, `mod:<id>`, `map:<id>`.
+    /// <summary>
+    /// <c>install</c>, <c>base</c>, <c>mod:&lt;id&gt;</c>, <c>map:&lt;id&gt;</c>.
+    /// </summary>
     public string Name { get; }
     protected readonly Dictionary<string, VfsEntry> entries = new(StringComparer.Ordinal);
     readonly List<string> caseCollisions = new();
@@ -23,8 +29,10 @@ public abstract class VfsLayer : IDisposable
     public IEnumerable<VfsEntry> Entries => entries.Values;
     public int Count => entries.Count;
 
+    /// <summary>
     /// Files whose paths differ only in case; the first in ordinal order is kept (the original's lookup could not
     /// tell them apart either).
+    /// </summary>
     public IReadOnlyList<string> CaseCollisions => caseCollisions;
 
     public bool TryGet(string key, out VfsEntry entry) => entries.TryGetValue(key, out entry!);
@@ -50,7 +58,9 @@ public abstract class VfsLayer : IDisposable
     public override string ToString() => Name;
 }
 
+/// <summary>
 /// A folder on disk.
+/// </summary>
 public sealed class DirectoryLayer : VfsLayer
 {
     public string Root { get; }
@@ -77,18 +87,24 @@ public sealed class DirectoryLayer : VfsLayer
     public override byte[] ReadAllBytes(VfsEntry entry) => File.ReadAllBytes(FullPath(entry));
 }
 
-/// A zip file: a mod or a map package (`.sadkmap`). Entries are read into memory, since zip streams are neither
+/// <summary>
+/// A zip file: a mod or a map package (<c>.sadkmap</c>). Entries are read into memory, since zip streams are neither
 /// seekable nor safe to share between threads.
+/// </summary>
 public sealed class ZipLayer : VfsLayer
 {
     readonly ZipArchive zip;
     readonly string prefix;
     readonly object gate = new();
 
-    /// `prefix` limits the layer to one folder of the archive (a map package's `assets/`).
+    /// <summary>
+    /// <c>prefix</c> limits the layer to one folder of the archive (a map package's <c>assets/</c>).
+    /// </summary>
     public ZipLayer(string name, string zipPath, string prefix = "") : this(name, ZipFile.OpenRead(zipPath), prefix) { }
 
+    /// <summary>
     /// A zip held in memory: a packed asset read through another layer (assets.md §5.6).
+    /// </summary>
     public ZipLayer(string name, byte[] zipBytes, string prefix = "")
         : this(name, new ZipArchive(new MemoryStream(zipBytes, writable: false), ZipArchiveMode.Read), prefix) { }
 
@@ -121,10 +137,12 @@ public sealed class ZipLayer : VfsLayer
     public override void Dispose() => zip.Dispose();
 }
 
-/// A folder of other files seen as a layer of its own: the entries below `prefix`, with the prefix taken off. Reads go
+/// <summary>
+/// A folder of other files seen as a layer of its own: the entries below <c>prefix</c>, with the prefix taken off. Reads go
 /// to the files' own layers. This is how a folder named like a packed asset is laid over that asset's contents
-/// (`maps/X.sadkmap/locale/en/map.txt` → `locale/en/map.txt` in the package, assets.md §5.6), and how a package's
-/// `assets/` folder becomes a layer of the game's file system.
+/// (<c>maps/X.sadkmap/locale/en/map.txt</c> → <c>locale/en/map.txt</c> in the package, assets.md §5.6), and how a package's
+/// <c>assets/</c> folder becomes a layer of the game's file system.
+/// </summary>
 public sealed class FolderLayer : VfsLayer
 {
     readonly Dictionary<string, VfsEntry> sources = new(StringComparer.Ordinal);

@@ -2,12 +2,15 @@ using System.Buffers.Binary;
 
 namespace Sadk.Formats.Images;
 
+/// <summary>
 /// BC1 (DXT1), BC2 (DXT3) and BC3 (DXT5) blocks: decoders, fast range-fit encoders and the BC1 → BC3 transcode of
 /// textures with one-bit alpha (docs/remake/assets.md §6.2).
-///
+/// <para>
 /// Decoding follows D3D9: a BC1 block with c0 ≤ c1 is in three-colour mode, its index 3 is transparent black
 /// (0, 0, 0, 0); the colour blocks of BC2 and BC3 are always four-colour. 5- and 6-bit end points expand exactly
 /// (round(v · 255 / 31), round(v · 255 / 63)); the interpolated colours are rounded thirds and halves.
+/// </para>
+/// </summary>
 public static class BlockCompression
 {
     enum Kind { Bc1, Bc2, Bc3 }
@@ -16,18 +19,26 @@ public static class BlockCompression
     public static RgbaImage DecodeBc2(ReadOnlySpan<byte> data, int width, int height) => Decode(data, width, height, Kind.Bc2);
     public static RgbaImage DecodeBc3(ReadOnlySpan<byte> data, int width, int height) => Decode(data, width, height, Kind.Bc3);
 
-    /// BC1 from RGB; alpha is ignored. Every block is in four-colour mode (c0 > c1, or c0 = c1 with all indices 0),
+    /// <summary>
+    /// BC1 from RGB; alpha is ignored. Every block is in four-colour mode (c0 &gt; c1, or c0 = c1 with all indices 0),
     /// so the result never has transparent texels.
+    /// </summary>
     public static byte[] EncodeBc1(RgbaImage img) => Encode(img, Kind.Bc1);
 
+    /// <summary>
     /// BC2: four-colour block plus 4-bit alpha (round(a · 15 / 255)).
+    /// </summary>
     public static byte[] EncodeBc2(RgbaImage img) => Encode(img, Kind.Bc2);
 
+    /// <summary>
     /// BC3: four-colour block plus the interpolated alpha block (the better of the eight- and six-value modes).
+    /// </summary>
     public static byte[] EncodeBc3(RgbaImage img) => Encode(img, Kind.Bc3);
 
+    /// <summary>
     /// Whether a BC1 surface has a transparent texel: a block in three-colour mode (c0 ≤ c1) whose index 3 is used by
     /// a texel inside the surface (the padding texels of levels smaller than a block do not count).
+    /// </summary>
     public static bool Bc1HasTransparentTexels(ReadOnlySpan<byte> data, int width, int height)
     {
         int bw = Math.Max(1, (width + 3) / 4), bh = Math.Max(1, (height + 3) / 4);
@@ -45,12 +56,14 @@ public static class BlockCompression
         return false;
     }
 
+    /// <summary>
     /// BC1 with one-bit alpha → BC3 of the same size (assets.md §6.2). The alpha block holds the one-bit alpha exactly
     /// (0 and 255). A four-colour BC1 colour block is copied, since BC3 decodes it identically. A three-colour block
     /// (c0, c1, their midpoint and transparent black) has no exact four-colour equivalent; it is re-encoded from its
-    /// decoded colours by `TranscodeColourBlock`, which favours the opaque texels. `maxOpaqueError` is the largest
-    /// per-channel difference of the decoded colours over the opaque texels, `maxTransparentError` the largest
+    /// decoded colours by <c>TranscodeColourBlock</c>, which favours the opaque texels. <c>maxOpaqueError</c> is the largest
+    /// per-channel difference of the decoded colours over the opaque texels, <c>maxTransparentError</c> the largest
     /// channel of a transparent texel, which D3D9 decodes black.
+    /// </summary>
     public static byte[] TranscodeBc1ToBc3(ReadOnlySpan<byte> bc1, int width, int height, out int maxOpaqueError, out int maxTransparentError)
     {
         int bw = Math.Max(1, (width + 3) / 4), bh = Math.Max(1, (height + 3) / 4);
@@ -80,6 +93,7 @@ public static class BlockCompression
         return o;
     }
 
+    /// <summary>
     /// A three-colour BC1 block as a four-colour block. A four-colour palette is a line, so the opaque colours and
     /// the transparent black cannot both stay exact unless black lies on their line; the opaque texels (the visible
     /// ones) come first. Candidate end points: the range fits of the opaque texels and of all texels (transparent ones
@@ -87,6 +101,7 @@ public static class BlockCompression
     /// out, whose palette holds c0, the midpoint and c1 (when that stays in range). The winner has the smallest largest
     /// error on opaque texels, errors up to 4 (R5G6B5 rounding) counting as equal, then the transparent texels
     /// nearest to black, then the smallest squared error, then the earlier candidate. Returns the winner's errors.
+    /// </summary>
     static (int Opaque, int Transparent, long Squared) TranscodeColourBlock(ReadOnlySpan<byte> src, ReadOnlySpan<byte> px, int mask, Span<byte> dst)
     {
         int opaque = 0;
@@ -168,7 +183,9 @@ public static class BlockCompression
     static byte Expand5(int v) => (byte)((v * 255 + 15) / 31);
     static byte Expand6(int v) => (byte)((v * 255 + 31) / 63);
 
+    /// <summary>
     /// The four palette entries (RGBA) of a colour block.
+    /// </summary>
     static void ColourPalette(ushort c0, ushort c1, bool bc1, Span<byte> pal)
     {
         pal[0] = Expand5(c0 >> 11); pal[1] = Expand6(c0 >> 5 & 63); pal[2] = Expand5(c0 & 31); pal[3] = 255;
@@ -215,8 +232,10 @@ public static class BlockCompression
         for (int i = 0; i < 16; i++) px[i * 4 + 3] = pal[(int)(bits >> 3 * i & 7)];
     }
 
-    /// a0 > a1: eight values, six interpolated in sevenths; otherwise six values, four interpolated in fifths, then 0
+    /// <summary>
+    /// a0 &gt; a1: eight values, six interpolated in sevenths; otherwise six values, four interpolated in fifths, then 0
     /// and 255.
+    /// </summary>
     static void AlphaPalette(int a0, int a1, Span<byte> pal)
     {
         pal[0] = (byte)a0; pal[1] = (byte)a1;
@@ -252,7 +271,9 @@ public static class BlockCompression
         return o;
     }
 
-    /// The block's texels into `px` (RGBA, 16 texels); returns the mask of the texels inside the surface.
+    /// <summary>
+    /// The block's texels into <c>px</c> (RGBA, 16 texels); returns the mask of the texels inside the surface.
+    /// </summary>
     static int Gather(RgbaImage img, int bx, int by, Span<byte> px)
     {
         px.Clear();
@@ -280,9 +301,11 @@ public static class BlockCompression
         return mask;
     }
 
-    /// Range fit in four-colour mode, the encoder of new mip levels: the end points of `RangeFit`, quantized to
+    /// <summary>
+    /// Range fit in four-colour mode, the encoder of new mip levels: the end points of <c>RangeFit</c>, quantized to
     /// R5G6B5, each texel the nearest of the four palette colours; of the two candidate pairs the one with the smaller
-    /// squared error wins (the first on a tie). Texels outside `mask` take index 0 and do not count.
+    /// squared error wins (the first on a tie). Texels outside <c>mask</c> take index 0 and do not count.
+    /// </summary>
     static void EncodeColourBlock(ReadOnlySpan<byte> px, int mask, Span<byte> dst)
     {
         Span<ushort> ends = stackalloc ushort[4];
@@ -293,11 +316,13 @@ public static class BlockCompression
         if (WriteColourBlock(px, mask, ends[2], ends[3], alt) < err) alt.CopyTo(dst);
     }
 
+    /// <summary>
     /// The principal axis of the texels' colours (power iteration on their covariance) and end points at the
     /// extremes along it, as R5G6B5 pairs: first the two texels farthest apart along the axis (exact when the colours
     /// lie on a line, as in every BC1 block), then the axis through the mean cut at the same two projections (better
     /// when the colours spread across the axis). Returns the number of pairs written (1 when the texels do not vary or
-    /// `mask` is empty, then black).
+    /// <c>mask</c> is empty, then black).
+    /// </summary>
     static int RangeFit(ReadOnlySpan<byte> px, int mask, Span<ushort> ends)
     {
         int n = 0;
@@ -357,8 +382,10 @@ public static class BlockCompression
         return Quantize565(c);
     }
 
-    /// End points in four-colour order (c0 > c1; equal end points take index 0 everywhere) and the nearest index per
+    /// <summary>
+    /// End points in four-colour order (c0 &gt; c1; equal end points take index 0 everywhere) and the nearest index per
     /// texel (squared RGB distance, the lower index on a tie). Returns the summed squared error.
+    /// </summary>
     static long WriteColourBlock(ReadOnlySpan<byte> px, int mask, ushort c0, ushort c1, Span<byte> dst)
     {
         if (c0 < c1) (c0, c1) = (c1, c0);
@@ -394,9 +421,11 @@ public static class BlockCompression
         BinaryPrimitives.WriteUInt64LittleEndian(dst, bits);
     }
 
+    /// <summary>
     /// The BC3 alpha block: the eight-value mode between the smallest and largest alpha, or the six-value mode
     /// between the smallest and largest alpha other than 0 and 255 (which it holds exactly), whichever has the smaller
     /// squared error (eight on a tie). A block of 0 and 255 only is exact in both.
+    /// </summary>
     static void EncodeAlphaBlock(ReadOnlySpan<byte> px, int mask, Span<byte> dst)
     {
         int min = 255, max = 0, min6 = 255, max6 = 0;

@@ -6,13 +6,16 @@ using System.Text;
 
 namespace Sadk.Engine.Registry;
 
+/// <summary>
 /// Walks a definition by reflection: its public instance properties in ordinal name order, into sections, lists,
 /// maps and records; references and scalars are leaves. One walker serves the freeze's three passes (resolve the
 /// references, mark everything read-only, write the canonical form for the checksum), so a field a mod adds in a
 /// subclass or component takes part in all three without any registration.
-///
+/// <para>
 /// The member cache belongs to one registry and goes with it: a static cache would keep a mod's types alive after its
 /// set is unloaded (mods.md §9.3).
+/// </para>
+/// </summary>
 internal sealed class DefWalker
 {
     internal sealed record Member(string Name, PropertyInfo Property, bool Presentation);
@@ -35,7 +38,9 @@ internal sealed class DefWalker
     static bool IsLeaf(object value) =>
         value is string or bool or char or Ref || value.GetType().IsPrimitive || value.GetType().IsEnum || value is decimal;
 
-    /// Every reference reachable from `root`, with its field path (`Production.Worker`, `Costs[2].Good`).
+    /// <summary>
+    /// Every reference reachable from <c>root</c>, with its field path (<c>Production.Worker</c>, <c>Costs[2].Good</c>).
+    /// </summary>
     public void ForEachRef(object? root, Action<Ref, string> onRef) => VisitRefs(root, "", onRef, 0);
 
     void VisitRefs(object? value, string path, Action<Ref, string> onRef, int depth)
@@ -58,7 +63,9 @@ internal sealed class DefWalker
             VisitRefs(m.Property.GetValue(value), path.Length == 0 ? m.Name : $"{path}.{m.Name}", onRef, depth + 1);
     }
 
-    /// Marks every definition, section and collection reachable from `root` read-only.
+    /// <summary>
+    /// Marks every definition, section and collection reachable from <c>root</c> read-only.
+    /// </summary>
     public void Freeze(object? root) => VisitFreeze(root, 0);
 
     void VisitFreeze(object? value, int depth)
@@ -74,9 +81,11 @@ internal sealed class DefWalker
         foreach (var m in MembersOf(value.GetType())) VisitFreeze(m.Property.GetValue(value), depth + 1);
     }
 
-    /// The canonical serialisation of `root` without its `[Presentation]` fields, fed into `hash`: tagged values,
+    /// <summary>
+    /// The canonical serialisation of <c>root</c> without its <c>[Presentation]</c> fields, fed into <c>hash</c>: tagged values,
     /// little-endian integers, floats as their bits, strings as UTF-8 with their length, members by name in ordinal
     /// order with their names, references as kind and key. The same definition gives the same bytes on every machine.
+    /// </summary>
     public void WriteCanonical(object? root, IncrementalHash hash) => Write(root, new Sink(hash), 0);
 
     void Write(object? value, Sink s, int depth)

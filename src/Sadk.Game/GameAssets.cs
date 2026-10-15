@@ -3,8 +3,10 @@ using Sadk.Presentation.Assets;
 
 namespace Sadk.Game;
 
+/// <summary>
 /// The game's virtual file system with its loaders and cache (docs/remake/assets.md §5). Layers today: the converted
-/// installation; `base`'s own files, `refined` and the mods follow with the mod loader (mods.md §6.1 step 2).
+/// installation; <c>base</c>'s own files, <c>refined</c> and the mods follow with the mod loader (mods.md §6.1 step 2).
+/// </summary>
 public static class GameAssets
 {
     public static VirtualFileSystem Vfs { get; } = new();
@@ -19,7 +21,9 @@ public static class GameAssets
         return l;
     }
 
+    /// <summary>
     /// Mounts the converted installation as the bottom layer; the mod set mounts its layers above it.
+    /// </summary>
     public static void MountConversion(string conversionFolder)
     {
         GameMods.Unload();

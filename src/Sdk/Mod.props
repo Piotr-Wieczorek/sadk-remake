@@ -116,6 +116,8 @@
       <_ModPatches Include="$(ModRoot)patches/**/*" />
       <_ModCode Include="$(TargetPath)" />
       <_ModCode Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
+      <!-- the documentation file: a mod that depends on this one gets its descriptions in the editor -->
+      <_ModCode Include="$(TargetDir)$(TargetName).xml" Condition="Exists('$(TargetDir)$(TargetName).xml')" />
     </ItemGroup>
     <Copy SourceFiles="@(_ModTop)" DestinationFolder="$(GameFolder)/mods/$(ModId)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModAssets)" DestinationFiles="@(_ModAssets->'$(GameFolder)/mods/$(ModId)/assets/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />

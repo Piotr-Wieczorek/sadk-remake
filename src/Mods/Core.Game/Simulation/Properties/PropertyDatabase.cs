@@ -4,10 +4,12 @@ using Sadk.Engine.Registry;
 
 namespace Core.Game.Properties;
 
-/// `Str_ParseHexUInt32` S 005455b0 (properties-data.md §2.2): the id parser of every `*_create`. At most 32
-/// characters; `0x2a..0x3f` give their low nibble (`0`..`9`, but also `*`..`/`, `:`..`?`), `a`..`f` and `A`..`F` give
-/// `(c & 0xf) + 9`; the first other character ends the number; digits combine most significant first, so only the last
+/// <summary>
+/// <c>Str_ParseHexUInt32</c> S 005455b0 (properties-data.md §2.2): the id parser of every <c>*_create</c>. At most 32
+/// characters; <c>0x2a..0x3f</c> give their low nibble (<c>0</c>..<c>9</c>, but also <c>*</c>..<c>/</c>, <c>:</c>..<c>?</c>), <c>a</c>..<c>f</c> and <c>A</c>..<c>F</c> give
+/// <c>(c &amp; 0xf) + 9</c>; the first other character ends the number; digits combine most significant first, so only the last
 /// eight count. The result is the signed interpretation.
+/// </summary>
 public static class HexId
 {
     public static int Parse(string text)
@@ -26,20 +28,26 @@ public static class HexId
     }
 }
 
-/// One `*_create` call of the data stage, in call order (lua.md §2.2, §3.3): the registry's definition order and the
+/// <summary>
+/// One <c>*_create</c> call of the data stage, in call order (lua.md §2.2, §3.3): the registry's definition order and the
 /// recording the vocabulary replay checks a match state's creates against.
+/// </summary>
 public sealed record CreateCall(string Function, string Argument, int Id, string Kind, bool Replaced);
 
-/// The state behind the `properties` bindings during a data stage: the registry being filled, the singleton blocks,
-/// the create recording and the naming of entries from globals. The original's `PropertiesDb` (properties-data.md
+/// <summary>
+/// The state behind the <c>properties</c> bindings during a data stage: the registry being filled, the singleton blocks,
+/// the create recording and the naming of entries from globals. The original's <c>PropertiesDb</c> (properties-data.md
 /// §2.1) with the registry as storage.
+/// </summary>
 public class PropertyDatabase
 {
     readonly List<CreateCall> creates = new();
     readonly List<RegistryEntry> unnamed = new();
 
-    /// Registers nothing: the kinds must exist (`BaseKinds.Register`). Defines the singleton blocks with the ctor
-    /// defaults, as the original's `PropertiesDb` ctor S 00549dd0 creates them.
+    /// <summary>
+    /// Registers nothing: the kinds must exist (<c>BaseKinds.Register</c>). Defines the singleton blocks with the ctor
+    /// defaults, as the original's <c>PropertiesDb</c> ctor S 00549dd0 creates them.
+    /// </summary>
     public PropertyDatabase(Registry registry, string owner)
     {
         Registry = registry;
@@ -60,9 +68,11 @@ public class PropertyDatabase
 
     public Registry Registry { get; }
 
+    /// <summary>
     /// The mod whose script is running: owner of the entries its creates define. The data-stage state names the mod
-    /// it runs (`LuaState.Owner`, set by the engine before each mod's step); outside a Lua call the database's own
+    /// it runs (<c>LuaState.Owner</c>, set by the engine before each mod's step); outside a Lua call the database's own
     /// owner (core.game) counts.
+    /// </summary>
     public string Owner
     {
         get => Sadk.Engine.Lua.LuaState.Current?.Owner is { Length: > 0 } running ? running : owner;
@@ -76,16 +86,22 @@ public class PropertyDatabase
     public ShipConfigDef Ship { get; }
     public SignTableDef Signs { get; }
 
-    /// Every `*_create` call in call order.
+    /// <summary>
+    /// Every <c>*_create</c> call in call order.
+    /// </summary>
     public IReadOnlyList<CreateCall> Creates => creates;
 
-    /// Entries created by a `*_create` that no global has named yet; they keep `<kind>_<hex id>`.
+    /// <summary>
+    /// Entries created by a <c>*_create</c> that no global has named yet; they keep <c>&lt;kind&gt;_&lt;hex id&gt;</c>.
+    /// </summary>
     public IReadOnlyList<RegistryEntry> Unnamed => unnamed;
 
-    /// `X_create(hex)` (properties-data.md §3.1 item 1-2): parses the id, creates the record with the ctor's defaults
-    /// under the key `<kind>_<hex id>` until a global names it, and returns the id. Over an existing id a pointer table
-    /// (`replace`) gets a new record and loses every earlier value; an inline table (doodads, remains, sounds) keeps
+    /// <summary>
+    /// <c>X_create(hex)</c> (properties-data.md §3.1 item 1-2): parses the id, creates the record with the ctor's defaults
+    /// under the key <c>&lt;kind&gt;_&lt;hex id&gt;</c> until a global names it, and returns the id. Over an existing id a pointer table
+    /// (<c>replace</c>) gets a new record and loses every earlier value; an inline table (doodads, remains, sounds) keeps
     /// its record (S 0054fe10, S 0054fa80, S 00550880).
+    /// </summary>
     public int Create<T>(string function, string kind, string argument, bool replace, Action<T, RegistryEntry>? init = null)
         where T : Def, new()
     {
@@ -119,25 +135,33 @@ public class PropertyDatabase
         return id;
     }
 
-    /// The record with this id: the original's unchecked `operator[]` (§3.1 item 3), which faults or silently creates a
+    /// <summary>
+    /// The record with this id: the original's unchecked <c>operator[]</c> (§3.1 item 3), which faults or silently creates a
     /// default record for an id never created; here a Lua error (lua.md §3.3).
+    /// </summary>
     public T Record<T>(string kind, int id) where T : Def
     {
         if (Registry.TryGetByOriginalId(kind, id, out var e) && e.Definition is T def) return def;
         throw new LuaBindingException($"properties: no {kind} with id {(uint)id:x8}");
     }
 
+    /// <summary>
     /// A reference to the record with this id: the entry itself when it exists, else pending until the freeze.
+    /// </summary>
     public Ref<T> RefTo<T>(string kind, int id) where T : Def =>
         Registry.TryGetByOriginalId(kind, id, out var e) ? Ref<T>.To(e) : Ref<T>.ById(kind, id);
 
-    /// As `RefTo`, with the original's "no record" -1 as null.
+    /// <summary>
+    /// As <c>RefTo</c>, with the original's "no record" -1 as null.
+    /// </summary>
     public Ref<T>? RefOrNone<T>(string kind, int id) where T : Def => id == -1 ? null : RefTo<T>(kind, id);
 
+    /// <summary>
     /// The key naming (lua.md §3.3, mods.md §6.4): the host calls this for every assignment to a global of the
-    /// data-stage state (a `__newindex` hook on a proxy of the globals). The first global assigned the id of a create
-    /// call not yet named gives that entry its key (`brauhaus = properties.bp_create("…")` → `brauhaus`); the latest
+    /// data-stage state (a <c>__newindex</c> hook on a proxy of the globals). The first global assigned the id of a create
+    /// call not yet named gives that entry its key (<c>brauhaus = properties.bp_create("…")</c> → <c>brauhaus</c>); the latest
     /// such create wins when several share the id. A key that exists in the kind is a Lua error at the assignment.
+    /// </summary>
     public void OnGlobalAssigned(string name, object? value)
     {
         if (unnamed.Count == 0 || string.IsNullOrEmpty(name)) return;

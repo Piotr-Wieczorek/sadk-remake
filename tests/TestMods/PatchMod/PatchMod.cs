@@ -5,7 +5,9 @@ using Sadk.TestTargets;
 
 namespace PatchMod;
 
+/// <summary>
 /// Patches PatchTarget.Value to return 42, declares a setting and registers an asset loader.
+/// </summary>
 public sealed class Entry : IMod
 {
     public void OnLoad(ModContext ctx)

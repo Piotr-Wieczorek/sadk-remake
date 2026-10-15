@@ -4,32 +4,37 @@ using System.Text;
 
 namespace Sadk.Formats.Gltf;
 
+/// <summary>
 /// A SadkModel as glTF 2.0 binary (assets.md §6.1, §6.3). The bytes depend on the model alone: fixed property order,
 /// no time stamps, invariant number text, every buffer view 4-byte aligned. Layout:
-/// - one node per mesh (scene roots, no transform, as glTF wants skinned meshes), then the skeletons' bone nodes
-///   (rest pose as translation and rotation), then nodes that animations target but no skeleton of the file has
-///   (animation-only files: one flat node per bone name, which only names the target; hierarchy and rest pose live
-///   in the skeleton's file);
-/// - one glTF mesh per mesh, one primitive per non-empty SadkPrimitive, all sharing the mesh's vertex accessors;
-///   triangles in glTF's counter-clockwise order (the model's order with the second and third index swapped);
-/// - per skeleton a skin over all its bones (the file's inverse bind matrices; it may be used by no mesh);
-///   a skinned mesh whose bones the file's skeleton holds gets a skin over its own bone list (JOINTS_0 / WEIGHTS_0
-///   then index that skin, as glTF requires);
-/// - a skinned mesh whose skeleton is in another file (settler, animal and ship meshes: 381 meshes) keeps its joints
-///   and weights in the application-specific attributes `_JOINTS_0` (indices into the mesh's bone name list) and
-///   `_WEIGHTS_0`: standard JOINTS_0 needs a skin, and a skin needs joint nodes this file does not have;
-/// - animations: LINEAR samplers, input = the key times i * length / keyCount, outputs as stored (nothing
-///   resampled). Standard players stop at the last key; the original blends it back to key 0 over one more step
-///   when looping (`length` in the extension).
-///
-/// The extension `SADK_kex` keeps what glTF has no place for. Root: `name` (the KEX name field), `source` (the
-/// file's axes, origin and unitScale, already applied), `skeletons` [{name, exportName, skin}], `emptyAnimations`
-/// [{index, name, exportName, length, keyCount}] (animations without channels). Mesh: `exportName`,
-/// `boneNames` (the mesh's own list, duplicates included), `emptyPrimitives` [{index, material}] (materials of zero
-/// triangles, which glTF primitives cannot hold). Material: `exportName`, `textures` [{usage, file, path}]
-/// (`path` absent when the original finds nothing). Animation: `exportName`, `length`, `keyCount`.
+/// <list type="bullet">
+/// <item><description>one node per mesh (scene roots, no transform, as glTF wants skinned meshes), then the skeletons' bone nodes
+/// (rest pose as translation and rotation), then nodes that animations target but no skeleton of the file has
+/// (animation-only files: one flat node per bone name, which only names the target; hierarchy and rest pose live
+/// in the skeleton's file);</description></item>
+/// <item><description>one glTF mesh per mesh, one primitive per non-empty SadkPrimitive, all sharing the mesh's vertex accessors;
+/// triangles in glTF's counter-clockwise order (the model's order with the second and third index swapped);</description></item>
+/// <item><description>per skeleton a skin over all its bones (the file's inverse bind matrices; it may be used by no mesh);
+/// a skinned mesh whose bones the file's skeleton holds gets a skin over its own bone list (JOINTS_0 / WEIGHTS_0
+/// then index that skin, as glTF requires);</description></item>
+/// <item><description>a skinned mesh whose skeleton is in another file (settler, animal and ship meshes: 381 meshes) keeps its joints
+/// and weights in the application-specific attributes <c>_JOINTS_0</c> (indices into the mesh's bone name list) and
+/// <c>_WEIGHTS_0</c>: standard JOINTS_0 needs a skin, and a skin needs joint nodes this file does not have;</description></item>
+/// <item><description>animations: LINEAR samplers, input = the key times i * length / keyCount, outputs as stored (nothing
+/// resampled). Standard players stop at the last key; the original blends it back to key 0 over one more step
+/// when looping (<c>length</c> in the extension).</description></item>
+/// </list>
+/// <para>
+/// The extension <c>SADK_kex</c> keeps what glTF has no place for. Root: <c>name</c> (the KEX name field), <c>source</c> (the
+/// file's axes, origin and unitScale, already applied), <c>skeletons</c> [{name, exportName, skin}], <c>emptyAnimations</c>
+/// [{index, name, exportName, length, keyCount}] (animations without channels). Mesh: <c>exportName</c>,
+/// <c>boneNames</c> (the mesh's own list, duplicates included), <c>emptyPrimitives</c> [{index, material}] (materials of zero
+/// triangles, which glTF primitives cannot hold). Material: <c>exportName</c>, <c>textures</c> [{usage, file, path}]
+/// (<c>path</c> absent when the original finds nothing). Animation: <c>exportName</c>, <c>length</c>, <c>keyCount</c>.
 /// UV sets go to TEXCOORD_0..3, vertex colours to COLOR_0 (unsigned bytes, normalised, the D3DCOLOR values
-/// unconverted), the KEX tangent (no handedness, so not glTF's TANGENT) to `_TANGENT`.
+/// unconverted), the KEX tangent (no handedness, so not glTF's TANGENT) to <c>_TANGENT</c>.
+/// </para>
+/// </summary>
 public static class GlbWriter
 {
     public const string ExtensionName = "SADK_kex";
@@ -287,8 +292,10 @@ public static class GlbWriter
             return Accessor(Bytes(j), ArrayBuffer, UnsignedShort, "VEC4", j.Length / 4);
         }
 
+        /// <summary>
         /// The skin of a mesh whose bones are all in one skeleton of this file, over its distinct bone names in list
-        /// order; `map` turns the mesh's joint values into that skin's. -1 and null when no skeleton holds them.
+        /// order; <c>map</c> turns the mesh's joint values into that skin's. -1 and null when no skeleton holds them.
+        /// </summary>
         int FindSkin(SadkMesh m, out int[]? map)
         {
             map = null;
@@ -569,8 +576,10 @@ public static class GlbWriter
     }
 }
 
+/// <summary>
 /// glTF's normalised unsigned byte: c / 255 (glTF 2.0 §3.11), the same expression wherever a model value comes
 /// from bytes, so a byte survives a write and a read exactly.
+/// </summary>
 static class Unorm
 {
     public static float U8(byte c) => c / 255f;

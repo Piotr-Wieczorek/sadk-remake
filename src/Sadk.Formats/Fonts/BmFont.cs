@@ -6,8 +6,10 @@ namespace Sadk.Formats.Fonts;
 
 public sealed record BmGlyph(int Id, int X, int Y, int Width, int Height, int XOffset, int YOffset, int XAdvance);
 
-/// An AngelCode BMFont in its text form, as the original's fonts are (formats-inventory.md §3.6): `info`,
-/// `common`, `page`, `char` and `kerning` lines of `key=value` tokens.
+/// <summary>
+/// An AngelCode BMFont in its text form, as the original's fonts are (formats-inventory.md §3.6): <c>info</c>,
+/// <c>common</c>, <c>page</c>, <c>char</c> and <c>kerning</c> lines of <c>key=value</c> tokens.
+/// </summary>
 public sealed class BmFont
 {
     public string Face = "";
@@ -56,14 +58,18 @@ public sealed class BmFont
         return f;
     }
 
-    /// The glyphs as the original computes them from the file (`ParseCharLine` S 004e28b0), padding and spacing
+    /// <summary>
+    /// The glyphs as the original computes them from the file (<c>ParseCharLine</c> S 004e28b0), padding and spacing
     /// applied the original's way, so that a font written with these glyphs and zero padding draws the same.
+    /// </summary>
     public IEnumerable<BmGlyph> EffectiveGlyphs() => Glyphs.Select(g => new BmGlyph(g.Id,
         g.X - Padding[3], g.Y - Padding[0], g.Width + Padding[2] + Padding[0], g.Height + Padding[3] + Padding[1],
         g.XOffset - Padding[3], g.YOffset - Padding[0], g.XAdvance + Spacing[0]));
 
+    /// <summary>
     /// The converted form (assets.md §6.1): glyph ids from Windows-1252 bytes to Unicode code points, the
-    /// original's glyph arithmetic applied (padding and spacing then 0), one `page` line naming the given file.
+    /// original's glyph arithmetic applied (padding and spacing then 0), one <c>page</c> line naming the given file.
+    /// </summary>
     public string WriteConverted(string pageFile)
     {
         var w = new StringBuilder();
@@ -93,7 +99,9 @@ public sealed class BmFont
         return r;
     }
 
-    /// `tag key=value key="quoted value" ...`; the tag has no value.
+    /// <summary>
+    /// <c>tag key=value key="quoted value" ...</c>; the tag has no value.
+    /// </summary>
     static List<(string Key, string Value)> Tokenize(string line)
     {
         var r = new List<(string, string)>();

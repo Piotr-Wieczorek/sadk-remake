@@ -4,18 +4,22 @@ using Sadk.Formats.Settings;
 
 namespace Sadk.Viewer;
 
+/// <summary>
 /// The model viewer's settlers and buildings: what the original draws with its own shaders instead of a mesh's
 /// diffuse texture.
-///
-/// Settlers (sadk-resurrected docs/sim/animation-models.md §3.15): a mesh named by a `<Character>` of
+/// <para>
+/// Settlers (sadk-resurrected docs/sim/animation-models.md §3.15): a mesh named by a <c>&lt;Character&gt;</c> of
 /// settler_config.xml gets that character's colour-index texture and a palette drawn as the original draws it for a
 /// new settler (*New palette* draws the next one, as the next settler created in the process would get).
-/// Buildings (rendering.md §3.9): the mesh of a `<Building>` of buildings.xml is drawn with house_shader.fx's light
-/// map and colour map, its `GROUND` mesh as the ground decal, and *Construction* shows the frame stages and the
+/// Buildings (rendering.md §3.9): the mesh of a <c>&lt;Building&gt;</c> of buildings.xml is drawn with house_shader.fx's light
+/// map and colour map, its <c>GROUND</c> mesh as the ground decal, and *Construction* shows the frame stages and the
 /// building rising inside the finished frame.
-///
-/// Arguments for unattended checks: `--palette=<n>` (the n-th palette of the process), `--team=<0..8>` (0 white,
-/// 1..8 the players' colours), `--construction=<0..2>`, `--variation=<n>`.
+/// </para>
+/// <para>
+/// Arguments for unattended checks: <c>--palette=&lt;n&gt;</c> (the n-th palette of the process), <c>--team=&lt;0..8&gt;</c> (0 white,
+/// 1..8 the players' colours), <c>--construction=&lt;0..2&gt;</c>, <c>--variation=&lt;n&gt;</c>.
+/// </para>
+/// </summary>
 public partial class ModelViewer
 {
     static GameSettings? settings;
@@ -43,7 +47,9 @@ public partial class ModelViewer
         catch (Exception e) { info.Text += $"\nsettings: {e.Message}"; }
     }
 
+    /// <summary>
     /// The original's light model with the default environment and the direction of this viewer's sun.
+    /// </summary>
     void SetLight()
     {
         var env = settings?.DefaultEnvironment ?? new EnvData();
@@ -57,7 +63,9 @@ public partial class ModelViewer
         dataPath is not null && settings is not null && install is not null
         && string.Equals(Path.GetFullPath(settings.Resolve(dataPath)), Path.GetFullPath(install.Full(rel)), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
     /// The materials and skinning of the file about to be built.
+    /// </summary>
     (KexScene.MaterialHook? Hook, bool Rigid) PrepareSubject(string rel, KexFile file, List<string> log)
     {
         foreach (var c in extras.GetChildren()) c.QueueFree();
@@ -82,14 +90,18 @@ public partial class ModelViewer
         return (Subjects.BuildingMaterials(file, settings, install, log, buildingMaterials), true);
     }
 
+    /// <summary>
     /// The LOD0 file of a building mesh: the path up to its first '.' + "LOD0" + the rest.
+    /// </summary>
     static string Lod0(string mesh)
     {
         int dot = mesh.IndexOf('.');
         return dot < 0 ? mesh + "LOD0" : mesh[..dot] + "LOD0" + mesh[dot..];
     }
 
+    /// <summary>
     /// After the model is built: the frame of a building and the controls of the subject.
+    /// </summary>
     void SubjectBuilt(List<string> lines, List<string> log)
     {
         if (settler is not null)
@@ -189,16 +201,20 @@ public partial class ModelViewer
         settlerMaterial?.SetShaderParameter("player_color", i <= 0 ? Vector3.One : Subjects.PlayerColour(Math.Min(i - 1, 7)));
     }
 
+    /// <summary>
     /// COLORMAP_OFFSET = (instanceId mod numVariations) / numVariations (rendering.md §3.9 "Colour variation").
+    /// </summary>
     void SetVariation(int v)
     {
         if (settings is null) return;
         foreach (var m in buildingMaterials) m.SetShaderParameter("color_map_offset", Subjects.ColorMapOffset(settings, v));
     }
 
+    /// <summary>
     /// 0..1: the frame phase (built = 1 - remainingB), stage = min(N, trunc(0.5 + (N + 1) * built)), no building yet;
     /// 1..2: the main phase, the whole frame and the building cut at planeY = (height - 0.1) * p / 0.9, p =
     /// constrProgress; 2: finished, no frame (rendering.md §3.9 "Construction and upgrade display").
+    /// </summary>
     void SetConstruction(float c)
     {
         int n = frameMeshes.Count;

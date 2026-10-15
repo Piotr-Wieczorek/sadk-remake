@@ -3,10 +3,12 @@ using Sadk.Engine.Intents;
 
 namespace Sadk.Game;
 
-/// Shows the views of modes and overlays (docs/remake/mods.md §11a): a mode's `Control` fills the screen layer (any
+/// <summary>
+/// Shows the views of modes and overlays (docs/remake/mods.md §11a): a mode's <c>Control</c> fills the screen layer (any
 /// other node, such as a match's 3D world, goes under the world root); overlays stack on a layer above in the order
 /// they were opened, a modal one behind a shade that takes the input. Views are freed at once when their mode or
 /// overlay goes, so nothing of a mod is left when its code is unloaded.
+/// </summary>
 public sealed class ModeHost : IIntentHost
 {
     readonly Boot boot;

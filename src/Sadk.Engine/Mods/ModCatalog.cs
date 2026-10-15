@@ -5,33 +5,49 @@ namespace Sadk.Engine.Mods;
 
 public enum ModOrigin
 {
-    /// Comes with the game (`base`, `refined`): its code is part of the game's own assemblies.
+    /// <summary>
+    /// Comes with the game (<c>base</c>, <c>refined</c>): its code is part of the game's own assemblies.
+    /// </summary>
     BuiltIn,
-    /// The player's: `<game folder>/mods/<id>/` or `<id>.zip`.
+    /// <summary>
+    /// The player's: <c>&lt;game folder&gt;/mods/&lt;id&gt;/</c> or <c>&lt;id&gt;.zip</c>.
+    /// </summary>
     Player,
-    /// Received from a peer for a match: `<game folder>/mods/received/<id>-<version>-<hash>/` (mods.md §4).
+    /// <summary>
+    /// Received from a peer for a match: <c>&lt;game folder&gt;/mods/received/&lt;id&gt;-&lt;version&gt;-&lt;hash&gt;/</c> (mods.md §4).
+    /// </summary>
     Received,
-    /// A folder given with `--mod-dir=` while working on a mod; wins over a player mod of the same id.
+    /// <summary>
+    /// A folder given with <c>--mod-dir=</c> while working on a mod; wins over a player mod of the same id.
+    /// </summary>
     Development,
 }
 
+/// <summary>
 /// A mod as found: its manifest and where its files are. The files are opened only when the mod is loaded.
+/// </summary>
 public sealed class ModSource
 {
     public required ModManifest Manifest { get; init; }
     public required ModOrigin Origin { get; init; }
 
+    /// <summary>
     /// The folder or zip; for a built-in mod its assets folder, which may not exist.
+    /// </summary>
     public required string Location { get; init; }
 
+    /// <summary>
     /// Entry point types of a built-in mod (its code is compiled with the game, mods.md §2).
+    /// </summary>
     public IReadOnlyList<Type> BuiltInEntryTypes { get; init; } = Array.Empty<Type>();
 
     public string Id => Manifest.Id;
     public bool IsZip => Location.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
 
-    /// The whole mod as a layer of its own (manifest, `bin/`, `data/`, `assets/`, `patches/`, `scripts/`, `maps/`);
-    /// not mounted into the game's file system, only its `assets/` folder is (assets.md §5.1).
+    /// <summary>
+    /// The whole mod as a layer of its own (manifest, <c>bin/</c>, <c>data/</c>, <c>assets/</c>, <c>patches/</c>, <c>scripts/</c>, <c>maps/</c>);
+    /// not mounted into the game's file system, only its <c>assets/</c> folder is (assets.md §5.1).
+    /// </summary>
     public VfsLayer OpenFiles()
     {
         if (IsZip) return new ZipLayer($"mod:{Id}", Location);
@@ -41,9 +57,11 @@ public sealed class ModSource
     public override string ToString() => $"{Manifest} ({Origin}: {Location})";
 }
 
+/// <summary>
 /// Every mod the game can see (docs/remake/mods.md §4, maintainer's choice 2026-10-15: the player's mods live in the
-/// game folder's `mods/`). Unreadable manifests and duplicate ids are problems, not exceptions: the mods screen
+/// game folder's <c>mods/</c>). Unreadable manifests and duplicate ids are problems, not exceptions: the mods screen
 /// lists them and the other mods stay usable.
+/// </summary>
 public sealed class ModCatalog
 {
     readonly List<ModSource> mods = new();
@@ -54,7 +72,9 @@ public sealed class ModCatalog
 
     public ModSource? Find(string id) => mods.Find(m => m.Id == id);
 
-    /// `builtIns`: the game's own mods; `modsFolder`: `<game folder>/mods`; `developmentFolders`: `--mod-dir=` values.
+    /// <summary>
+    /// <c>builtIns</c>: the game's own mods; <c>modsFolder</c>: <c>&lt;game folder&gt;/mods</c>; <c>developmentFolders</c>: <c>--mod-dir=</c> values.
+    /// </summary>
     public static ModCatalog Scan(IEnumerable<ModSource> builtIns, string? modsFolder, IEnumerable<string> developmentFolders)
     {
         var catalog = new ModCatalog();

@@ -3,13 +3,17 @@ using Sadk.Engine.Registry;
 
 namespace Core.Game.Defs;
 
-/// `{good, amount}` of the original's cost and resource lists and of a building's product slots
-/// (properties-data.md §2.3-§2.7). `Good` null is the original's -1, "no record".
+/// <summary>
+/// <c>{good, amount}</c> of the original's cost and resource lists and of a building's product slots
+/// (properties-data.md §2.3-§2.7). <c>Good</c> null is the original's -1, "no record".
+/// </summary>
 public sealed record GoodAmount(Ref<GoodDef>? Good, int Amount);
 
-/// A `{good, amount}` list with the original's merging append, `GoodAmountList_AddAmount` S 00552aa0
+/// <summary>
+/// A <c>{good, amount}</c> list with the original's merging append, <c>GoodAmountList_AddAmount</c> S 00552aa0
 /// (properties-data.md §3.2): an entry of the same good gets the amount added, otherwise the pair is appended; entries
 /// without a good (-1) never merge. So a good appears at most once and the list keeps first-appearance order.
+/// </summary>
 public class GoodAmountList : Freezable, IReadOnlyList<GoodAmount>
 {
     readonly List<GoodAmount> items = new();
@@ -18,7 +22,9 @@ public class GoodAmountList : Freezable, IReadOnlyList<GoodAmount>
 
     public GoodAmount this[int index] => items[index];
 
-    /// `GoodAmountList_AddAmount`: merge into an entry of the same good, else append.
+    /// <summary>
+    /// <c>GoodAmountList_AddAmount</c>: merge into an entry of the same good, else append.
+    /// </summary>
     public void AddAmount(Ref<GoodDef>? good, int amount)
     {
         ThrowIfFrozen();
@@ -32,7 +38,9 @@ public class GoodAmountList : Freezable, IReadOnlyList<GoodAmount>
         items.Add(new GoodAmount(good, amount));
     }
 
+    /// <summary>
     /// Sets the amount of a good, appending it when absent.
+    /// </summary>
     public void Set(Ref<GoodDef> good, int amount)
     {
         ThrowIfFrozen();
@@ -45,7 +53,9 @@ public class GoodAmountList : Freezable, IReadOnlyList<GoodAmount>
         items.Add(new GoodAmount(good, amount));
     }
 
+    /// <summary>
     /// The amount listed for a good (0 when absent).
+    /// </summary>
     public int AmountOf(Ref<GoodDef> good)
     {
         foreach (var e in items)
@@ -53,7 +63,9 @@ public class GoodAmountList : Freezable, IReadOnlyList<GoodAmount>
         return 0;
     }
 
+    /// <summary>
     /// The amount listed for a resolved good's definition (0 when absent).
+    /// </summary>
     public int AmountOf(GoodDef good)
     {
         foreach (var e in items)
@@ -78,28 +90,42 @@ public class GoodAmountList : Freezable, IReadOnlyList<GoodAmount>
     IEnumerator IEnumerable.GetEnumerator() => items.GetEnumerator();
 }
 
-/// A cell offset as the original stores it (`{float x, float y}`).
+/// <summary>
+/// A cell offset as the original stores it (<c>{float x, float y}</c>).
+/// </summary>
 public readonly record struct Position(float X, float Y);
 
-/// A colour of four bytes (`pa_setMiniMapColor`: r, g, b, 255).
+/// <summary>
+/// A colour of four bytes (<c>pa_setMiniMapColor</c>: r, g, b, 255).
+/// </summary>
 public readonly record struct Rgba(byte R, byte G, byte B, byte A);
 
-/// `GoodProperty.type` (`Goods.lua`; properties-data.md §2.4).
+/// <summary>
+/// <c>GoodProperty.type</c> (<c>Goods.lua</c>; properties-data.md §2.4).
+/// </summary>
 public enum GoodType { Invalid = -1, Ware = 0, Settler = 1, WareGroup = 2, EitherGroup = 3 }
 
-/// `GoodProperty.settlerType`, Ghidra `ESettlerType` (`Jobs.lua`; properties-data.md §2.4); -1 for goods that are not
+/// <summary>
+/// <c>GoodProperty.settlerType</c>, Ghidra <c>ESettlerType</c> (<c>Jobs.lua</c>; properties-data.md §2.4); -1 for goods that are not
 /// settlers.
+/// </summary>
 public enum SettlerType { None = -1, Worker = 0, Constructor = 1, Carrier = 2, Soldier = 3, Specialist = 4, Npc = 5 }
 
-/// `GoodProperty.soldierType`: `soldierType_Sword` 0, `soldierType_Bow` 1; also the kind index of the soldier tables
+/// <summary>
+/// <c>GoodProperty.soldierType</c>: <c>soldierType_Sword</c> 0, <c>soldierType_Bow</c> 1; also the kind index of the soldier tables
 /// (properties-data.md §2.4, §3.3).
+/// </summary>
 public enum SoldierType { Sword = 0, Bow = 1 }
 
-/// `GoodProperty.projectileType` (properties-data.md §2.4): 1 is not set by any script (the catapult stone, set in
+/// <summary>
+/// <c>GoodProperty.projectileType</c> (properties-data.md §2.4): 1 is not set by any script (the catapult stone, set in
 /// code, military.md §2.1).
+/// </summary>
 public enum ProjectileType { None = -1, Arrow = 0, CatapultStone = 1, Bolt = 2, SlingStone = 3 }
 
-/// `BuildingProperty.workingMode` (`buildings.lua` `BuildingWorkingMode_*`; properties-data.md §2.5).
+/// <summary>
+/// <c>BuildingProperty.workingMode</c> (<c>buildings.lua</c> <c>BuildingWorkingMode_*</c>; properties-data.md §2.5).
+/// </summary>
 public enum BuildingWorkingMode
 {
     Foresting = 0,
@@ -116,23 +142,35 @@ public enum BuildingWorkingMode
     Scholar = 11,
 }
 
-/// `DoodadProperty.type` (`doodad_Type_*`; properties-data.md §2.6).
+/// <summary>
+/// <c>DoodadProperty.type</c> (<c>doodad_Type_*</c>; properties-data.md §2.6).
+/// </summary>
 public enum DoodadType { Landscape = 0, Sign = 1 }
 
-/// `SpRecord.type` (`SpawnType_*`; properties-data.md §2.6): -1 creates nothing.
+/// <summary>
+/// <c>SpRecord.type</c> (<c>SpawnType_*</c>; properties-data.md §2.6): -1 creates nothing.
+/// </summary>
 public enum SpawnType { None = -1, Resource = 0, Animal = 1 }
 
-/// `SoundProperty.type` (`SoundType_*`; properties-data.md §2.9).
+/// <summary>
+/// <c>SoundProperty.type</c> (<c>SoundType_*</c>; properties-data.md §2.9).
+/// </summary>
 public enum SoundType { Ambient = 0, Music = 1, Gui = 2, Sound = 3 }
 
-/// `SacrificeProperty.target` (`Target_*`; properties-data.md §2.7).
+/// <summary>
+/// <c>SacrificeProperty.target</c> (<c>Target_*</c>; properties-data.md §2.7).
+/// </summary>
 public enum SacrificeTarget { Owner = 0, Enemies = 1 }
 
-/// `SacrificeProperty.category` (`SacrificeCategory_*`; properties-data.md §2.7): the AI's trigger class.
+/// <summary>
+/// <c>SacrificeProperty.category</c> (<c>SacrificeCategory_*</c>; properties-data.md §2.7): the AI's trigger class.
+/// </summary>
 public enum SacrificeCategory { Economic = 0, Military = 1, Navy = 2, Fight = 3, Exchange = 4 }
 
-/// The effect types of a sacrifice (`Effect_*`; properties-data.md §2.7, §3.9): below 15 modifiers while it runs,
+/// <summary>
+/// The effect types of a sacrifice (<c>Effect_*</c>; properties-data.md §2.7, §3.9): below 15 modifiers while it runs,
 /// above 15 one-shot actions.
+/// </summary>
 public enum SacrificeEffectType
 {
     NoEffect = 0,
@@ -160,5 +198,7 @@ public enum SacrificeEffectType
     FunctionDestroyShips = 1008,
 }
 
-/// `AiProperty.militaryMode` (`AI_MilitaryMode_*`; properties-data.md §2.8).
+/// <summary>
+/// <c>AiProperty.militaryMode</c> (<c>AI_MilitaryMode_*</c>; properties-data.md §2.8).
+/// </summary>
 public enum AiMilitaryMode { Safe = 0, Normal = 1, Aggressive = 2 }

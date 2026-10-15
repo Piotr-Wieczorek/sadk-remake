@@ -4,7 +4,9 @@ using Sadk.Formats.Properties;
 
 namespace Sadk.Viewer.Map;
 
+/// <summary>
 /// A toggleable view of map data drawn over the terrain.
+/// </summary>
 public sealed class OverlayLayer
 {
     public string Key = "", Title = "", Group = "";
@@ -12,8 +14,10 @@ public sealed class OverlayLayer
     public List<(Color Color, string Text)> Legend { get; } = new();
 }
 
+/// <summary>
 /// Builds the overlay layers of a map: grid bits (map-format.md §5.4), ground resources, deposits, animals,
 /// spawns, ship routes and harbors, start and chest positions, ambient sound emitters, continents, patterns.
+/// </summary>
 public sealed class Overlays
 {
     readonly MapGeometry g;
@@ -220,7 +224,9 @@ public sealed class Overlays
         return l;
     }
 
+    /// <summary>
     /// One flat hexagon per coloured cell, following the terrain (or the water surface) slightly above it.
+    /// </summary>
     MeshInstance3D HexMesh(Func<Cell, Color?> colorOf, float scale = 1f)
     {
         var pos = new List<Vector3>(); var col = new List<Color>(); var idx = new List<int>();
@@ -264,7 +270,9 @@ public sealed class Overlays
     }
 
 
+    /// <summary>
     /// Draw every overlay through the terrain (or hidden by it again).
+    /// </summary>
     public static void SetOnTop(bool onTop) { foreach (var mat in Materials) mat.Shader = onTop ? ShaderFiles.OverlayOnTop : ShaderFiles.Overlay; }
     static ShaderMaterial OverlayMaterial()
     {
@@ -273,7 +281,9 @@ public sealed class Overlays
         return mat;
     }
 
+    /// <summary>
     /// A label of constant screen size above a point.
+    /// </summary>
     Label3D Label(Vector3 at, string text, Color color, int size = 32) => new()
     {
         Text = text, Position = Lift(at, 1.5f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true,
@@ -281,7 +291,9 @@ public sealed class Overlays
         OutlineSize = 10, OutlineModulate = new Color(0, 0, 0), RenderPriority = 120,
     };
 
+    /// <summary>
     /// A colour from a name, stable between runs.
+    /// </summary>
     public static Color Hashed(string key)
     {
         uint h = Sadk.Formats.Container.Crc32.Compute(System.Text.Encoding.UTF8.GetBytes(key));

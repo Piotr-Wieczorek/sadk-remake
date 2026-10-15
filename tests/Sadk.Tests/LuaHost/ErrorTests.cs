@@ -2,8 +2,10 @@ using Sadk.Engine.Lua;
 
 namespace Sadk.Tests.LuaHost;
 
+/// <summary>
 /// The error model of lua.md §2.7: protected calls, abort at the failing statement, effects before it stay, the next
 /// call starts normally; errors logged with chunk name and line.
+/// </summary>
 public sealed class ErrorTests
 {
     [Fact]

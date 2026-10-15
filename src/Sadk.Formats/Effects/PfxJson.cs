@@ -4,9 +4,11 @@ using System.Text.Json.Nodes;
 
 namespace Sadk.Formats.Effects;
 
-/// The `.pfx.json` form of an effect (docs/remake/assets.md §6.1): every field of the binary file (particles.md
+/// <summary>
+/// The <c>.pfx.json</c> form of an effect (docs/remake/assets.md §6.1): every field of the binary file (particles.md
 /// §3.1) under its name, nothing applied, so the two forms convert into each other without loss. Floats are written
 /// in their shortest round-trip form.
+/// </summary>
 public static class PfxJson
 {
     static readonly string[] Channels = { "velocity", "size", "color", "opacity" };
@@ -46,7 +48,9 @@ public static class PfxJson
         return o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
     }
 
+    /// <summary>
     /// Reads the JSON form; the original's load fix-ups are applied unless asked not to.
+    /// </summary>
     public static PfxFile Read(string json, bool applyLoadFixups = true)
     {
         var o = JsonNode.Parse(json)!.AsObject();

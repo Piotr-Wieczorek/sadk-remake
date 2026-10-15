@@ -2,7 +2,9 @@ using Sadk.Engine.Lua;
 
 namespace Sadk.Tests.LuaHost;
 
+/// <summary>
 /// The profiles and the sandbox of lua.md §2.3 / §2.4.
+/// </summary>
 public sealed class SandboxTests
 {
     [Fact]

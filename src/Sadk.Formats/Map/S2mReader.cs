@@ -4,17 +4,22 @@ using Sadk.Formats.Container;
 
 namespace Sadk.Formats.Map;
 
+/// <summary>
 /// Reads the map part of a decrypted .s2m payload strictly in order, with the version branches of the client's
 /// loaders (GameFile_LoadMap S 005aa7b0 and the section loaders named in sadk-resurrected/docs/map-format.md;
 /// a port of that document's reference parser, §8.1). Any byte it cannot account for is an error.
+/// </summary>
 public static class S2mReader
 {
+    /// <param name="path">the .s2m file</param>
     /// <param name="doodadHasLifetime">whether a doodad property id stores a lifetime int (its `lifeTime` is
     /// at least 0, `dd_setLifeTime`); the record size depends on it (§4.13).</param>
     public static S2mMap Load(string path, Func<int, bool> doodadHasLifetime) =>
         Parse(SadkContainer.ReadFile(path), doodadHasLifetime);
 
+    /// <summary>
     /// Only the file header and MapInfo: name, size, players, the map's UUID; no property scripts needed.
+    /// </summary>
     public static MapInfo ReadInfo(byte[] data)
     {
         var r = new R(data);
@@ -228,7 +233,9 @@ public static class S2mReader
             if (n >= 0x800) throw Fail($"string of {n} bytes");
             return Encoding.Latin1.GetString(Raw((int)n));
         }
+        /// <summary>
         /// Section header {version, crc32(name), length(name)} (map-format.md §2.2).
+        /// </summary>
         public int Hdr(string name, params int[] versions)
         {
             int at = p;
@@ -241,7 +248,9 @@ public static class S2mReader
         public Cell Pc() { Hdr("PatternCursor", 0); return new Cell(I32(), I32()); }
         public Cell Ec() { Hdr("ElevationCursor", 0); return new Cell(I32(), I32()); }
         public List<Cell> PcVec() { var l = new List<Cell>(); for (uint n = Count(20); n > 0; n--) l.Add(Pc()); return l; }
+        /// <summary>
         /// NLogic::Unique: valid when the high dword is in [0, 0x7fffffff] (§2.3); null = none.
+        /// </summary>
         public long? Uniq() { Hdr("logic UniqueId", 0); long v = I64(); return v < 0 ? null : v; }
         public void ExpectZeroTail()
         {

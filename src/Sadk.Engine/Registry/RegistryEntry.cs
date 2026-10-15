@@ -2,8 +2,10 @@ using System.Reflection;
 
 namespace Sadk.Engine.Registry;
 
-/// A kind of registry entry (`building`, `good`, `tribe`, …; mods.md §6.4). The set is open: `base` registers its
+/// <summary>
+/// A kind of registry entry (<c>building</c>, <c>good</c>, <c>tribe</c>, …; mods.md §6.4). The set is open: <c>base</c> registers its
 /// kinds, mods may add their own. The engine itself knows none (architecture §3).
+/// </summary>
 public sealed class RegistryKind
 {
     internal readonly List<RegistryEntry> entries = new();
@@ -22,27 +24,39 @@ public sealed class RegistryKind
 
     public string Name { get; }
 
+    /// <summary>
     /// Every definition of the kind is an instance of this type (or a subclass a mod defines).
+    /// </summary>
     public Type DefinitionType { get; }
 
+    /// <summary>
     /// The mod that registered the kind.
+    /// </summary>
     public string Owner { get; }
 
-    /// The original iterates this table in signed id order (every `std::map<int, T>` of `PropertiesDb`,
+    /// <summary>
+    /// The original iterates this table in signed id order (every <c>std::map&lt;int, T&gt;</c> of <c>PropertiesDb</c>,
     /// properties-data.md §2.1, §8); the freeze then keeps that order as a second list (mods.md §6.5 step 2).
+    /// </summary>
     public bool OrderedByOriginalId { get; }
 
-    /// Only presentation reads the kind (the definition type is `[Presentation]`): left out of the checksum.
+    /// <summary>
+    /// Only presentation reads the kind (the definition type is <c>[Presentation]</c>): left out of the checksum.
+    /// </summary>
     public bool IsPresentation { get; }
 
-    /// The entries in definition order (for `base`, the original's create order).
+    /// <summary>
+    /// The entries in definition order (for <c>base</c>, the original's create order).
+    /// </summary>
     public IReadOnlyList<RegistryEntry> Entries => entries;
 
     public override string ToString() => Name;
 }
 
+/// <summary>
 /// One entry of the registry: a kind, a key unique within the kind, the original's id where there is one, the mod
 /// that defined it, and its definition (mods.md §6.4).
+/// </summary>
 public sealed class RegistryEntry
 {
     internal RegistryEntry(RegistryKind kind, string key, int? originalId, string owner, Def definition)
@@ -56,28 +70,40 @@ public sealed class RegistryEntry
 
     public RegistryKind Kind { get; }
 
-    /// `base`: the global the property scripts assign the id to (`brauhaus`), else `<kind>_<hex id>`; mods:
-    /// `<mod id>.<name>` by convention.
+    /// <summary>
+    /// <c>base</c>: the global the property scripts assign the id to (<c>brauhaus</c>), else <c>&lt;kind&gt;_&lt;hex id&gt;</c>; mods:
+    /// <c>&lt;mod id&gt;.&lt;name&gt;</c> by convention.
+    /// </summary>
     public string Key { get; internal set; }
 
+    /// <summary>
     /// The original's id (signed 32 bit): stored in maps and saves (properties-data.md §2.2). None for entries a mod
     /// defines without one.
+    /// </summary>
     public int? OriginalId { get; }
 
+    /// <summary>
     /// The mod that defined the entry.
+    /// </summary>
     public string Owner { get; }
 
     public Def Definition { get; internal set; }
 
+    /// <summary>
     /// Dense runtime index in definition order within the kind; -1 before the freeze.
+    /// </summary>
     public int Index { get; internal set; } = -1;
 
+    /// <summary>
     /// Position in the kind's signed-original-id order (entries without an id after all others, in definition
     /// order); -1 before the freeze or for kinds not ordered by id.
+    /// </summary>
     public int OriginalIdIndex { get; internal set; } = -1;
 
+    /// <summary>
     /// SHA-256 of the entry's canonical serialisation (hex); empty before the freeze and for presentation kinds.
     /// Peers compare these to name the first differing entry (mods.md §6.5 step 4).
+    /// </summary>
     public string Checksum { get; internal set; } = "";
 
     public T As<T>() where T : Def =>
@@ -86,7 +112,9 @@ public sealed class RegistryEntry
     public override string ToString() => $"{Kind.Name} '{Key}'";
 }
 
-/// Errors of the data stage or the freeze; `Errors` holds one line per problem, each naming the mod and the entry.
+/// <summary>
+/// Errors of the data stage or the freeze; <c>Errors</c> holds one line per problem, each naming the mod and the entry.
+/// </summary>
 public sealed class RegistryException : Exception
 {
     public RegistryException(string message) : this(new[] { message }) { }

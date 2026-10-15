@@ -8,15 +8,18 @@ using Sadk.Formats.Text;
 
 namespace Sadk.Convert.Jobs;
 
-/// A map package (`maps/<name>.sadkmap` in the converted tree, docs/remake/assets.md §7) from an `.s2m` and its
-/// companions: the `.bin`
-/// sidecar, the `.bmp` preview, the map script and its cutscene camera paths (campaign maps), and the map's own keys
+/// <summary>
+/// A map package (<c>maps/&lt;name&gt;.sadkmap</c> in the converted tree, docs/remake/assets.md §7) from an <c>.s2m</c> and its
+/// companions: the <c>.bin</c>
+/// sidecar, the <c>.bmp</c> preview, the map script and its cutscene camera paths (campaign maps), and the map's own keys
 /// of the language tables. The package is a zip with fixed entry order and times, so the same sources give the same
 /// bytes.
-///
-/// Companions are found by the map's internal name (MapInfo +0x24), which the original builds the `.lua` and `.bin`
+/// <para>
+/// Companions are found by the map's internal name (MapInfo +0x24), which the original builds the <c>.lua</c> and <c>.bin</c>
 /// paths from (map-format.md §1.3); in the shipped maps it equals the file name. Cutscenes are
-/// `<name>_<k><label>.lua` beside the map (camera-input-cutscenes.md §3.7).
+/// <c>&lt;name&gt;_&lt;k&gt;&lt;label&gt;.lua</c> beside the map (camera-input-cutscenes.md §3.7).
+/// </para>
+/// </summary>
 sealed class MapJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new MapFactory();
@@ -113,7 +116,9 @@ sealed class MapJob : ConversionJob
         files[entry + ".orig"] = plain;
     }
 
+    /// <summary>
     /// Keys and values of a text table in file order (formats-inventory.md §3.9).
+    /// </summary>
     static List<(string Key, string Value)> TextTable(ConversionContext ctx, string path) =>
         ctx.Shared("table " + path, () => Sadk.Formats.Text.TextTable.Entries(Cp1252.Decode(ctx.Install.Read(path))).ToList());
 
@@ -136,7 +141,9 @@ sealed class MapJob : ConversionJob
         return System.Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
     }
 
+    /// <summary>
     /// Entries in name order with a fixed time, so the archive's bytes depend only on its contents.
+    /// </summary>
     static byte[] Zip(SortedDictionary<string, byte[]> files)
     {
         using var ms = new MemoryStream();

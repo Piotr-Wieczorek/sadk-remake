@@ -8,10 +8,12 @@ using Sadk.Engine.Mods;
 
 namespace Core.MainMenu;
 
+/// <summary>
 /// core.mainmenu (docs/remake/mods.md §11a): the main menu as a mode, and the entries other mods add to it with
-/// `core.mainmenu.addmenuitem`. A first stub: the original's menu layout comes when the UI format exists, and its
-/// background, the lobby map rendered live (`menumain.xml`: `BG_3D`, `campaignName="Main"`), when maps render; until
+/// <c>core.mainmenu.addmenuitem</c>. A first stub: the original's menu layout comes when the UI format exists, and its
+/// background, the lobby map rendered live (<c>menumain.xml</c>: <c>BG_3D</c>, <c>campaignName="Main"</c>), when maps render; until
 /// then the menu is a column of buttons in the original's Chapter Garamond on a plain colour.
+/// </summary>
 public sealed class MainMenuMod : IClientMod
 {
     readonly List<MenuItem> items = new()
@@ -20,15 +22,21 @@ public sealed class MainMenuMod : IClientMod
         new MenuItem("core.mainmenu.quit", "Quit", "engine.quit", Order: 1000),
     };
 
+    /// <summary>
     /// The entries in their order (lower first, then as added).
+    /// </summary>
     public IReadOnlyList<MenuItem> Items => items.Select((item, i) => (item, i)).OrderBy(x => x.item.Order).ThenBy(x => x.i).Select(x => x.item).ToList();
 
+    /// <summary>
     /// The entries changed; an open menu shows them again.
+    /// </summary>
     public event Action? Changed;
 
     public void OnLoad(ModContext ctx) { }
 
+    /// <summary>
     /// Adds an entry, or replaces the entry of the same id (so a mod may add its entries at every start).
+    /// </summary>
     [Handler("core.mainmenu.addmenuitem")]
     void AddMenuItem(MenuItem item)
     {
@@ -38,8 +46,10 @@ public sealed class MainMenuMod : IClientMod
     }
 }
 
-/// An entry of the main menu: its button emits `Emit` (a mode, an overlay or a handler) with `Params`
-/// (`name=value&name=value`); `Order` places it (the menu's own "Mods" and "Quit" are 900 and 1000).
+/// <summary>
+/// An entry of the main menu: its button emits <c>Emit</c> (a mode, an overlay or a handler) with <c>Params</c>
+/// (<c>name=value&amp;name=value</c>); <c>Order</c> places it (the menu's own "Mods" and "Quit" are 900 and 1000).
+/// </summary>
 public sealed record MenuItem(string Id, string Text, string Emit, string? Params = null, int Order = 100);
 
 [Mode("core.mainmenu.main")]
@@ -86,8 +96,10 @@ public sealed class MainMenuMode : Mode
     }
 }
 
+/// <summary>
 /// The menu's view: a node type of the mod's own (mods may define node types, decision 2026-10-15). It builds its
 /// buttons when it enters the tree and again when the entries change.
+/// </summary>
 public partial class MainMenuView : Control
 {
     public MainMenuMod Menu { get; set; } = null!;

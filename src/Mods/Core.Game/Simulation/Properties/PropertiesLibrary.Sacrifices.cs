@@ -4,16 +4,22 @@ using Sadk.Engine.Registry;
 
 namespace Core.Game.Properties;
 
-/// `sf_*`: sacrifices (properties-data.md §2.7, §3.2, §3.9).
+/// <summary>
+/// <c>sf_*</c>: sacrifices (properties-data.md §2.7, §3.2, §3.9).
+/// </summary>
 public partial class PropertiesLibrary
 {
     SacrificeDef Sacrifice(LuaArgs a) => Rec<SacrificeDef>(BaseKinds.Sacrifice, a);
 
-    /// S 0054f170; `Properties_CreateSacrificeProperty` S 00549d50.
+    /// <summary>
+    /// S 0054f170; <c>Properties_CreateSacrificeProperty</c> S 00549d50.
+    /// </summary>
     [LuaFunction("sf_create", Class = BindingClass.Data)]
     public LuaResult SfCreate(LuaArgs a) => Create<SacrificeDef>("sf_create", BaseKinds.Sacrifice, a, replace: true);
 
+    /// <summary>
     /// S 0054f260.
+    /// </summary>
     [LuaFunction("sf_setName", Class = BindingClass.Data)]
     public LuaResult SfSetName(LuaArgs a)
     {
@@ -21,7 +27,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054f330.
+    /// </summary>
     [LuaFunction("sf_setGfxName", Class = BindingClass.Data)]
     public LuaResult SfSetGfxName(LuaArgs a)
     {
@@ -29,7 +37,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054f4d0.
+    /// </summary>
     [LuaFunction("sf_setDuration", Class = BindingClass.Data)]
     public LuaResult SfSetDuration(LuaArgs a)
     {
@@ -37,12 +47,16 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
-    /// S 0054f520 (§3.2): `(sacrifice, good, n)` does three things, in this order:
-    /// 1. `{good, n}` into the sacrifice's costs (merging, S 005564c0);
-    /// 2. `{good, 1}` into the costs of the good named by `GameConfig.sacrificeGoodId` (so that list counts the calls
-    ///    naming each good);
-    /// 3. when the cost good's arrangement group is not the good itself, `{group, 1}` into the same list.
-    /// The sacrifice good and the cost good are read through the unchecked getter: both must exist (a Lua error here).
+    /// <summary>
+    /// S 0054f520 (§3.2): <c>(sacrifice, good, n)</c> does three things, in this order:
+    /// <list type="number">
+    /// <item><description><c>{good, n}</c> into the sacrifice's costs (merging, S 005564c0);</description></item>
+    /// <item><description><c>{good, 1}</c> into the costs of the good named by <c>GameConfig.sacrificeGoodId</c> (so that list counts the calls
+    /// naming each good);</description></item>
+    /// <item><description>when the cost good's arrangement group is not the good itself, <c>{group, 1}</c> into the same list.
+    /// The sacrifice good and the cost good are read through the unchecked getter: both must exist (a Lua error here).</description></item>
+    /// </list>
+    /// </summary>
     [LuaFunction("sf_addCost", Class = BindingClass.Data)]
     public LuaResult SfAddCost(LuaArgs a)
     {
@@ -59,9 +73,11 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
-    /// S 0054f670 → `SacrificeProperty::AddEffect` S 005568d0: `(sacrifice, type, arg1, arg2, value)` appended as
-    /// `{type, arg1, arg2, threshold}`, the fifth argument read as a float and truncated. For a good exchange (1001)
-    /// `arg1` is a good, kept as a reference too.
+    /// <summary>
+    /// S 0054f670 → <c>SacrificeProperty::AddEffect</c> S 005568d0: <c>(sacrifice, type, arg1, arg2, value)</c> appended as
+    /// <c>{type, arg1, arg2, threshold}</c>, the fifth argument read as a float and truncated. For a good exchange (1001)
+    /// <c>arg1</c> is a good, kept as a reference too.
+    /// </summary>
     [LuaFunction("sf_addEffect", Class = BindingClass.Data)]
     public LuaResult SfAddEffect(LuaArgs a)
     {
@@ -75,7 +91,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054f6f0.
+    /// </summary>
     [LuaFunction("sf_setAbortable", Class = BindingClass.Data)]
     public LuaResult SfSetAbortable(LuaArgs a)
     {
@@ -83,7 +101,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054f120.
+    /// </summary>
     [LuaFunction("sf_setCategory", Class = BindingClass.Data)]
     public LuaResult SfSetCategory(LuaArgs a)
     {
@@ -91,7 +111,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054f400.
+    /// </summary>
     [LuaFunction("sf_setBuffGfxName", Class = BindingClass.Data)]
     public LuaResult SfSetBuffGfxName(LuaArgs a)
     {
@@ -99,7 +121,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054f740.
+    /// </summary>
     [LuaFunction("sf_setRegenerationDelay", Class = BindingClass.Data)]
     public LuaResult SfSetRegenerationDelay(LuaArgs a)
     {
@@ -107,7 +131,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054f790.
+    /// </summary>
     [LuaFunction("sf_setTarget", Class = BindingClass.Data)]
     public LuaResult SfSetTarget(LuaArgs a)
     {
@@ -115,8 +141,10 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054f7e0: reads its arguments and calls an empty function; building dependences are discarded in the
     /// original (§2.7, §9), so nothing is stored. Never called by the shipped scripts.
+    /// </summary>
     [LuaFunction("sf_addBuildingDependence", Class = BindingClass.Data)]
     public LuaResult SfAddBuildingDependence(LuaArgs a)
     {
@@ -124,7 +152,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054f830.
+    /// </summary>
     [LuaFunction("sf_setResearchDuration", Class = BindingClass.Data)]
     public LuaResult SfSetResearchDuration(LuaArgs a)
     {
@@ -132,7 +162,9 @@ public partial class PropertiesLibrary
         return Nothing;
     }
 
+    /// <summary>
     /// S 0054f880.
+    /// </summary>
     [LuaFunction("sf_setForCampaign", Class = BindingClass.Data)]
     public LuaResult SfSetForCampaign(LuaArgs a)
     {

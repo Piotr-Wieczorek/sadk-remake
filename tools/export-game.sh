@@ -15,7 +15,8 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 redot=${REDOT:-$HOME/tools/redot-26.2/redot.linuxbsd.editor.x86_64.mono}
-generators=${GENERATORS:-$HOME/.nuget/packages/redot.sourcegenerators/26.2.0/analyzers/dotnet/cs/Redot.SourceGenerators.dll}
+packages=${NUGET_PACKAGES:-$HOME/.nuget/packages}
+generators=${GENERATORS:-$packages/redot.sourcegenerators/26.2.0/analyzers/dotnet/cs/Redot.SourceGenerators.dll}
 out=${1:?usage: export-game.sh <output folder> windows|linux [windows|linux]}
 shift
 [ $# -gt 0 ] || { echo "name windows and/or linux" >&2; exit 2; }
@@ -58,8 +59,16 @@ for platform in "$@"; do
   cp -r "$repo/src/Sdk/example" "$target/sdk/"
   rm -rf "$target/sdk/example/bin" "$target/sdk/example/obj"
   cp "$generators" "$target/sdk/analyzers/"
+  # the documentation of the packages the SDK references from data_ (Godot, Harmony), next to their dlls, so a mod
+  # author's editor describes their API too; our own assemblies' files come with the export
+  data=$(ls -d "$target"/data_Sadk.Game_*)
+  cp "$packages/redotsharp/26.2.0/lib/net8.0/RedotSharp.xml" "$data/"
+  for lib in "$packages"/harmonyx/2.16.1/lib/*/; do
+    if cmp -s "$lib/0Harmony.dll" "$data/0Harmony.dll" && [ -f "$lib/0Harmony.xml" ]; then cp "$lib/0Harmony.xml" "$data/"; fi
+  done
   # the SDK as a mod author's editor sees it (tools/check-sdk.sh); SKIP_SDK_CHECK=1 leaves it out
+  checked="sdk not checked"
   if [ "${SKIP_SDK_CHECK:-0}" != 1 ]; then "$repo/tools/check-sdk.sh" "$target" > "$scratch/sdk-check-$platform.log" 2>&1 \
-    || { cat "$scratch/sdk-check-$platform.log" >&2; echo "$platform: the SDK check failed" >&2; exit 1; }; fi
-  echo "$platform: $target (sdk checked)"
+    || { cat "$scratch/sdk-check-$platform.log" >&2; echo "$platform: the SDK check failed" >&2; exit 1; }; checked="sdk checked"; fi
+  echo "$platform: $target ($checked)"
 done

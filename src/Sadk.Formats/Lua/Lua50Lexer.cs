@@ -2,35 +2,46 @@ using System.Text;
 
 namespace Sadk.Formats.Lua;
 
-/// Lua 5.0.2's lexer (`llex.c`, `luaX_lex`, `read_string`, `read_long_string`, `read_numeral`) rebuilt character
+/// <summary>
+/// Lua 5.0.2's lexer (<c>llex.c</c>, <c>luaX_lex</c>, <c>read_string</c>, <c>read_long_string</c>, <c>read_numeral</c>) rebuilt character
 /// for character, keeping comments as tokens and every token's exact span (docs/remake/lua.md §3.2: a real lexer,
-/// never regular expressions; 41 shipped string literals contain `--`).
-///
+/// never regular expressions; 41 shipped string literals contain <c>--</c>).
+/// <para>
 /// What 5.0 does and 5.2 (MoonSharp) does differently, which is why the converter needs this lexer:
-/// - only a line feed ends a line; a carriage return is white space, and a part of a line comment;
-/// - an unknown escape drops the backslash (`\s` is `s`, `\x41` is `x41`); `\ddd` is up to three decimal digits,
-///   above 255 an error; a backslash before a line feed is a line feed; before a carriage return it gives the
-///   carriage return, so `\` at the end of a CRLF line leaves the string unfinished;
-/// - `[[` opens a long string and `--[[` a long comment, both nesting: `[[` inside raises the level, `]]` closes one;
-///   a line feed right after the opening `[[` is skipped, a carriage return is not (so CRLF files keep it);
-///   `[=[` is not a bracket at all, `--[=[` is a line comment;
-/// - a numeral is digits, `.`, digits, exponent and nothing else: `0x10` is `0` and the name `x10`;
-/// - names are ASCII only (the C locale's `isalpha`); any other byte outside strings and comments is a one-character
-///   token the parser rejects; control characters other than white space are an error.
+/// </para>
+/// <list type="bullet">
+/// <item><description>only a line feed ends a line; a carriage return is white space, and a part of a line comment;</description></item>
+/// <item><description>an unknown escape drops the backslash (<c>\s</c> is <c>s</c>, <c>\x41</c> is <c>x41</c>); <c>\ddd</c> is up to three decimal digits,
+/// above 255 an error; a backslash before a line feed is a line feed; before a carriage return it gives the
+/// carriage return, so <c>\</c> at the end of a CRLF line leaves the string unfinished;</description></item>
+/// <item><description><c>[[</c> opens a long string and <c>--[[</c> a long comment, both nesting: <c>[[</c> inside raises the level, <c>]]</c> closes one;
+/// a line feed right after the opening <c>[[</c> is skipped, a carriage return is not (so CRLF files keep it);
+/// <c>[=[</c> is not a bracket at all, <c>--[=[</c> is a line comment;</description></item>
+/// <item><description>a numeral is digits, <c>.</c>, digits, exponent and nothing else: <c>0x10</c> is <c>0</c> and the name <c>x10</c>;</description></item>
+/// <item><description>names are ASCII only (the C locale's <c>isalpha</c>); any other byte outside strings and comments is a one-character
+/// token the parser rejects; control characters other than white space are an error.</description></item>
+/// </list>
+/// </summary>
 public static class Lua50Lexer
 {
-    /// The reserved words of Lua 5.0.2 (`token2string`).
+    /// <summary>
+    /// The reserved words of Lua 5.0.2 (<c>token2string</c>).
+    /// </summary>
     public static readonly IReadOnlySet<string> Keywords = new HashSet<string>(StringComparer.Ordinal)
     {
         "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local", "nil", "not",
         "or", "repeat", "return", "then", "true", "until", "while",
     };
 
+    /// <summary>
     /// A script file's bytes as the lexer reads them: one byte, one character.
+    /// </summary>
     public static string DecodeLatin1(ReadOnlySpan<byte> bytes) => Encoding.Latin1.GetString(bytes);
 
-    /// All tokens of a chunk, comments included, ending with an `Eof` token. On the first lexical error (5.0 stops
-    /// there too) `error` is set and the list ends with the last complete token.
+    /// <summary>
+    /// All tokens of a chunk, comments included, ending with an <c>Eof</c> token. On the first lexical error (5.0 stops
+    /// there too) <c>error</c> is set and the list ends with the last complete token.
+    /// </summary>
     public static List<LuaToken> Tokenize(string source, string chunkName, out LuaError? error)
     {
         var lx = new Lexer(source, chunkName);
@@ -153,8 +164,10 @@ public static class Lua50Lexer
             }
         }
 
-        /// `read_long_string`: `i` is on the second `[`. The token spans from `start` (the first `[`, or the `--` of
-        /// a comment) to after the closing `]]`.
+        /// <summary>
+        /// <c>read_long_string</c>: <c>i</c> is on the second <c>[</c>. The token spans from <c>start</c> (the first <c>[</c>, or the <c>--</c> of
+        /// a comment) to after the closing <c>]]</c>.
+        /// </summary>
         LuaToken ReadLong(int start, int startLine, bool comment)
         {
             i++;
@@ -205,7 +218,9 @@ public static class Lua50Lexer
             }
         }
 
-        /// `read_string`, with 5.0's escapes.
+        /// <summary>
+        /// <c>read_string</c>, with 5.0's escapes.
+        /// </summary>
         LuaToken ReadString(int start, int startLine, char del)
         {
             var value = new StringBuilder();
@@ -261,8 +276,10 @@ public static class Lua50Lexer
             return Make(LuaTokenKind.String, start, startLine, value.ToString());
         }
 
-        /// `read_numeral`; `i` is on the first digit, or after the leading `.` (then `start` is on it). The text
-        /// must then be a whole C `strtod` number, else "malformed number".
+        /// <summary>
+        /// <c>read_numeral</c>; <c>i</c> is on the first digit, or after the leading <c>.</c> (then <c>start</c> is on it). The text
+        /// must then be a whole C <c>strtod</c> number, else "malformed number".
+        /// </summary>
         LuaToken ReadNumeral(int start, int startLine)
         {
             while (IsDigit(Cur)) i++;

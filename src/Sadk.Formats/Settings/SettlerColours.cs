@@ -5,8 +5,10 @@ using Sadk.Formats.Images;
 
 namespace Sadk.Formats.Settings;
 
-/// One `<Character>` of `character\settler_config.xml` (CCharacterMgr::LoadFromXml S 00695130): the meshes of its
+/// <summary>
+/// One <c>&lt;Character&gt;</c> of <c>character\settler_config.xml</c> (CCharacterMgr::LoadFromXml S 00695130): the meshes of its
 /// levels of detail, the colour-index texture and the colour map that fills its palette.
+/// </summary>
 public sealed class SettlerDef
 {
     public string Name = "", Mesh = "", Color = "", SlotMap = "";
@@ -14,10 +16,12 @@ public sealed class SettlerDef
     public IEnumerable<string> Meshes => new[] { Mesh, Mesh1, Mesh2, Mesh3 }.Where(m => m is not null)!;
 }
 
+/// <summary>
 /// The settlers' colours (sadk-resurrected docs/sim/animation-models.md §3.15): the character definitions, the
-/// colour ramps of `character\color_slots.xml` grouped by slot name (ColorMapTable::LoadFromXml S 006c9d20,
+/// colour ramps of <c>character\color_slots.xml</c> grouped by slot name (ColorMapTable::LoadFromXml S 006c9d20,
 /// AddRampVariant S 006c9bc0) and the colour maps that assign a ramp group to each of the 16 palette slots.
 /// A ramp variant is 16 ARGB colours, index 0 the lit end.
+/// </summary>
 public sealed class SettlerColours
 {
     public List<SettlerDef> Characters { get; } = new();
@@ -57,8 +61,10 @@ public sealed class SettlerColours
         return c;
     }
 
-    /// `g_PlayerColors` S 0087ead8 as `scripts\menu.cfg` sets them (`menu.setPlayerColor(i, r, g, b)`, players-victory.md):
+    /// <summary>
+    /// <c>g_PlayerColors</c> S 0087ead8 as <c>scripts\menu.cfg</c> sets them (<c>menu.setPlayerColor(i, r, g, b)</c>, players-victory.md):
     /// eight RGB colours; entries the file does not set stay white.
+    /// </summary>
     public static float[][] PlayerColours(GameSettings settings)
     {
         var colours = Enumerable.Range(0, 8).Select(_ => new[] { 1f, 1f, 1f }).ToArray();
@@ -84,8 +90,10 @@ public sealed class SettlerColours
         RampGroups[g].Variants.Add(v);
     }
 
-    /// The variants one `<ColorRamp>` adds, by the first attribute present: `solid`, `lit`/`dark`, `texture` (one per
-    /// row), else the 16 `value` children.
+    /// <summary>
+    /// The variants one <c>&lt;ColorRamp&gt;</c> adds, by the first attribute present: <c>solid</c>, <c>lit</c>/<c>dark</c>, <c>texture</c> (one per
+    /// row), else the 16 <c>value</c> children.
+    /// </summary>
     IEnumerable<uint[]> Variants(XElement r, GameSettings settings)
     {
         if (r.Attribute("solid") is { } solid)
@@ -134,7 +142,9 @@ public sealed class SettlerColours
         catch (Exception e) { Log.Add($"ramp table {path}: {e.Message}"); return null; }
     }
 
+    /// <summary>
     /// Gfx_PackColorARGB S 004a8380: each component clamped to 0..1, times 255, rounded half to even; alpha 255.
+    /// </summary>
     static uint Pack(float[] c)
     {
         uint B(float x) => (uint)MathF.Round(Math.Clamp(x, 0, 1) * 255f);
@@ -145,17 +155,23 @@ public sealed class SettlerColours
         s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray();
 }
 
+/// <summary>
 /// The settlers' random palettes (ColorMapTable::BuildRandomPalette S 006c9770): one generator per process, the
 /// function-local static of CCharacterMgr::CreateCharacter seeded 0x5432ace0 and never reseeded, advanced by every
 /// settler created; one draw per slot in slot order, the chosen variant copied reversed into the slot's row.
+/// </summary>
 public sealed class PaletteGenerator
 {
     readonly ParkMiller rng = new(0x5432ace0);
 
+    /// <summary>
     /// The variant chosen for each slot by the last Build (for checks).
+    /// </summary>
     public int[] LastVariants { get; } = new int[16];
 
+    /// <summary>
     /// 256 ARGB colours, row = slot, column = shade (column 0 the darkest).
+    /// </summary>
     public uint[] Build(SettlerColours c, string slotMap)
     {
         var map = c.ColourMaps.FirstOrDefault(m => m.Name == slotMap);

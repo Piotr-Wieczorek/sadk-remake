@@ -3,8 +3,10 @@ using Sadk.Formats.Gltf;
 
 namespace Sadk.Tests.Gltf;
 
+/// <summary>
 /// Deep, exact comparison of two models (floats with ==, so -0 equals 0); throws with the path of the first
 /// difference.
+/// </summary>
 static class ModelAssert
 {
     public static void Equal(SadkModel a, SadkModel b, bool ignoreTexturePaths = false)
@@ -94,7 +96,9 @@ static class ModelAssert
                 throw new Xunit.Sdk.XunitException($"{what}[{i}]: {x[i]} != {y[i]}");
     }
 
+    /// <summary>
     /// Vector types' Equals treats -0 and 0 alike already; NaN never occurs in a model.
+    /// </summary>
     static bool FloatEqual<T>(T a, T b) => (a, b) switch
     {
         (float f, float g) => f == g,

@@ -4,7 +4,9 @@ using Sadk.Engine.Lua;
 
 namespace Sadk.Tests.LuaHost;
 
-/// Number ↔ string as the original's Lua on the MSVC runtime (lua.md §2.5): `%.14g`, Lua 5.0's `str2d`, no culture.
+/// <summary>
+/// Number ↔ string as the original's Lua on the MSVC runtime (lua.md §2.5): <c>%.14g</c>, Lua 5.0's <c>str2d</c>, no culture.
+/// </summary>
 public sealed class NumberFormatTests
 {
     [Theory]
@@ -68,8 +70,10 @@ public sealed class NumberFormatTests
     [InlineData("12abc")]
     public void RejectsWhatLua50Rejects(string text) => Assert.False(LuaNumberFormat.TryParse(text, out _));
 
-    /// tostring, `..` (MoonSharp's CastToString, culture-dependent upstream), coercions and string order under a
+    /// <summary>
+    /// tostring, <c>..</c> (MoonSharp's CastToString, culture-dependent upstream), coercions and string order under a
     /// German culture, which writes a decimal comma and sorts letters case-insensitively.
+    /// </summary>
     [Fact]
     public void NoConversionDependsOnTheCulture()
     {

@@ -1,8 +1,10 @@
 namespace Sadk.Formats.Images;
 
-/// What the conversion did to one DDS texture. `Bytes` is the source itself when nothing changed. For a BC1 → BC3
+/// <summary>
+/// What the conversion did to one DDS texture. <c>Bytes</c> is the source itself when nothing changed. For a BC1 → BC3
 /// transcode, the largest per-channel colour error on opaque texels and the largest channel of a transparent texel
-/// (which the source decodes black; `BlockCompression.TranscodeBc1ToBc3`).
+/// (which the source decodes black; <c>BlockCompression.TranscodeBc1ToBc3</c>).
+/// </summary>
 public sealed record DdsConversionResult(
     byte[] Bytes,
     bool Changed,
@@ -14,17 +16,20 @@ public sealed record DdsConversionResult(
     int? Bc3MaxTransparentError = null,
     bool CubeMap = false);
 
+/// <summary>
 /// The texture rules of the conversion (docs/remake/assets.md §6.2), independent of where a file lives; the job
 /// decides which textures are UI textures or colour-index maps.
-///
-/// - Cube maps stay as they are (the runtime reads their six faces itself).
-/// - Colour-index maps are never filtered, compressed or re-mipped (animation-models.md §3.15): A8R8G8B8 byte for
-///   byte, other formats only expanded to A8R8G8B8 with their levels as they are.
-/// - DXT1 with a transparent texel in any level becomes DXT5 (BC3), every level transcoded (Godot's Vulkan path
-///   uploads DXT1 without its one-bit alpha); DXT1 without one, DXT3, DXT5 and A8R8G8B8 keep their bytes. Every other uncompressed format is expanded to A8R8G8B8, the values exact,
-///   so Godot's loader always gets a format it reads.
-/// - `completeChain`: a chain that stops before 1 x 1 is completed from its last level (box filter, each new level
-///   encoded in the output format: BC1 four-colour, BC2, BC3 or A8R8G8B8). UI textures keep theirs.
+/// <list type="bullet">
+/// <item><description>Cube maps stay as they are (the runtime reads their six faces itself).</description></item>
+/// <item><description>Colour-index maps are never filtered, compressed or re-mipped (animation-models.md §3.15): A8R8G8B8 byte for
+/// byte, other formats only expanded to A8R8G8B8 with their levels as they are.</description></item>
+/// <item><description>DXT1 with a transparent texel in any level becomes DXT5 (BC3), every level transcoded (Godot's Vulkan path
+/// uploads DXT1 without its one-bit alpha); DXT1 without one, DXT3, DXT5 and A8R8G8B8 keep their bytes. Every other uncompressed format is expanded to A8R8G8B8, the values exact,
+/// so Godot's loader always gets a format it reads.</description></item>
+/// <item><description><c>completeChain</c>: a chain that stops before 1 x 1 is completed from its last level (box filter, each new level
+/// encoded in the output format: BC1 four-colour, BC2, BC3 or A8R8G8B8). UI textures keep theirs.</description></item>
+/// </list>
+/// </summary>
 public static class DdsConversion
 {
     public static DdsConversionResult Convert(byte[] source, bool completeChain, bool colourIndexMap)

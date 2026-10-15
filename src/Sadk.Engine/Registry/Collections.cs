@@ -2,8 +2,10 @@ using System.Collections;
 
 namespace Sadk.Engine.Registry;
 
+/// <summary>
 /// A list in a definition: the original's vectors, in script order (properties-data.md §8: list order is script
 /// order and breaks ties). Read-only after the freeze.
+/// </summary>
 public class DefList<T> : Freezable, IList<T>, IReadOnlyList<T>
 {
     readonly List<T> items = new();
@@ -69,9 +71,11 @@ public class DefList<T> : Freezable, IList<T>, IReadOnlyList<T>
     IEnumerator IEnumerable.GetEnumerator() => items.GetEnumerator();
 }
 
-/// A map keyed by a registry entry: the original's per-tribe maps (`transportPriority`, the position lists, ship
-/// speed). Keys compare with `Ref.SameTarget`, entries keep insertion order (the original only looks these maps up by
+/// <summary>
+/// A map keyed by a registry entry: the original's per-tribe maps (<c>transportPriority</c>, the position lists, ship
+/// speed). Keys compare with <c>Ref.SameTarget</c>, entries keep insertion order (the original only looks these maps up by
 /// key, properties-data.md §8; no hash order anywhere, architecture §7). Read-only after the freeze.
+/// </summary>
 public class RefMap<TKey, TValue> : Freezable, IEnumerable<KeyValuePair<Ref<TKey>, TValue>> where TKey : Def
 {
     readonly List<KeyValuePair<Ref<TKey>, TValue>> items = new();
@@ -96,7 +100,9 @@ public class RefMap<TKey, TValue> : Freezable, IEnumerable<KeyValuePair<Ref<TKey
         return -1;
     }
 
+    /// <summary>
     /// The value for a key; a missing key throws (the original's lookups require it, properties-data.md §2.4).
+    /// </summary>
     public TValue this[Ref<TKey> key]
     {
         get => IndexOf(key) is var i and >= 0 ? items[i].Value : throw new KeyNotFoundException($"no entry for {key}");
@@ -109,7 +115,9 @@ public class RefMap<TKey, TValue> : Freezable, IEnumerable<KeyValuePair<Ref<TKey
         }
     }
 
+    /// <summary>
     /// The value for a resolved key's definition (simulation code after the freeze).
+    /// </summary>
     public TValue this[TKey key] =>
         IndexOf(key) is var i and >= 0 ? items[i].Value : throw new KeyNotFoundException($"no entry for {key}");
 
@@ -129,7 +137,9 @@ public class RefMap<TKey, TValue> : Freezable, IEnumerable<KeyValuePair<Ref<TKey
         return i >= 0;
     }
 
-    /// The value for a key, created with `create` and stored when missing.
+    /// <summary>
+    /// The value for a key, created with <c>create</c> and stored when missing.
+    /// </summary>
     public TValue GetOrAdd(Ref<TKey> key, Func<TValue> create)
     {
         int i = IndexOf(key);

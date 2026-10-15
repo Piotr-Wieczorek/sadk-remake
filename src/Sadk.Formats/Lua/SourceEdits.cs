@@ -2,14 +2,17 @@ using System.Text;
 
 namespace Sadk.Formats.Lua;
 
+/// <summary>
 /// Token-level edits of a source text and the rewrites they belong to. Every edit keeps the number of line feeds
 /// (an insertion holds none, a replacement as many as the text it replaces), so every token stays on its line and
 /// error reports map 1:1 (docs/remake/lua.md §3.2).
-///
-/// Several insertions at one offset: those that close something (attached to the token before: `)`, the `arg`
+/// <para>
+/// Several insertions at one offset: those that close something (attached to the token before: <c>)</c>, the <c>arg</c>
 /// prologue, a separating space) come first in creation order; those that open something (attached to the token
-/// after: `__pow(`, `next, `) follow in reverse creation order, so the construct parsed last, which is the outer
+/// after: <c>__pow(</c>, <c>next, </c>) follow in reverse creation order, so the construct parsed last, which is the outer
 /// one, opens first; a replacement starting there comes last.
+/// </para>
+/// </summary>
 internal sealed class SourceEdits(string source)
 {
     internal enum EditKind { Closer, Opener, Replace }
@@ -39,7 +42,9 @@ internal sealed class SourceEdits(string source)
 
     public string Source => source;
 
+    /// <summary>
     /// Starts a rewrite of the source span [start, end); the edits added through it are its own.
+    /// </summary>
     public RewriteBuilder Begin(LuaRewriteKind kind, int line, int start, int end)
     {
         var p = new Pending(kind, line, start, end);
@@ -77,7 +82,9 @@ internal sealed class SourceEdits(string source)
         }
     }
 
+    /// <summary>
     /// The edited text, and every rewrite with its source text and its edited text.
+    /// </summary>
     public string Apply(out List<LuaRewrite> applied)
     {
         var order = edits.OrderBy(e => e.Start)

@@ -3,8 +3,10 @@ using Sadk.Convert;
 
 namespace Sadk.Game.Screens;
 
+/// <summary>
 /// The first-start conversion with its progress (docs/remake/assets.md §4.2); fed by the converter's progress events,
 /// which arrive on the main thread through Godot's synchronisation context.
+/// </summary>
 public partial class ConversionScreen : PanelContainer
 {
     readonly ProgressBar bar = new() { CustomMinimumSize = new Vector2(700, 28), ShowPercentage = true };

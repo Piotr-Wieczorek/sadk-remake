@@ -7,7 +7,9 @@ using Xunit.Abstractions;
 
 namespace Sadk.Tests.Images;
 
-/// A fact that needs the original installation (`SADK_INSTALL`, the retail folders or `~/sadk_game`).
+/// <summary>
+/// A fact that needs the original installation (<c>SADK_INSTALL</c>, the retail folders or <c>~/sadk_game</c>).
+/// </summary>
 public sealed class InstallFactAttribute : FactAttribute
 {
     public static string? Root => Installation.KnownLocations().FirstOrDefault(Installation.LooksLikeInstall);
@@ -18,10 +20,12 @@ public sealed class InstallFactAttribute : FactAttribute
     }
 }
 
+/// <summary>
 /// Runs every texture and image job over the installation and checks the outputs against their sources: unchanged
 /// textures byte for byte, expansions texel for texel, BC1 → BC3 alpha exactly, chains complete except for UI
-/// textures and colour-index maps, PNGs texel for texel. The converted tree goes to `SADK_TEST_OUTPUT` (kept) or to
+/// textures and colour-index maps, PNGs texel for texel. The converted tree goes to <c>SADK_TEST_OUTPUT</c> (kept) or to
 /// the test's own folder (deleted afterwards).
+/// </summary>
 public class TextureInstallTests
 {
     readonly ITestOutputHelper output;

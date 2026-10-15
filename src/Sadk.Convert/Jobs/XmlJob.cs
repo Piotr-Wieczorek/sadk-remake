@@ -1,8 +1,10 @@
 namespace Sadk.Convert.Jobs;
 
+/// <summary>
 /// Settings XML, layouts and lobby data: decrypted, otherwise unchanged (assets.md §6.1); the presentation merges
 /// and patches them at start (mods.md §6.6). A file that is not well-formed is reported and copied all the same:
 /// it is the original's data, and whether a reader copes is the reader's question.
+/// </summary>
 sealed class XmlJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new PerFileFactory(

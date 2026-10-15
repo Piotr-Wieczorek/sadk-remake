@@ -18,12 +18,15 @@ public sealed class JobRecord
     public string? Error { get; set; }
 }
 
-/// `conversion.json`: what the conversion was made from and what it made (docs/remake/assets.md §3, §4.1). The
+/// <summary>
+/// <c>conversion.json</c>: what the conversion was made from and what it made (docs/remake/assets.md §3, §4.1). The
 /// start check compares its source list with the disk; every job knows its sources and outputs, so a changed
 /// source converts exactly the jobs that read it.
-///
-/// Finished jobs are appended to `conversion.journal` while a run is going, one line each, so an interrupted run
+/// <para>
+/// Finished jobs are appended to <c>conversion.journal</c> while a run is going, one line each, so an interrupted run
 /// resumes where it stopped; the run's end folds the journal into the record.
+/// </para>
+/// </summary>
 public sealed class ConversionRecord
 {
     public const int CurrentFormat = 1;
@@ -33,13 +36,19 @@ public sealed class ConversionRecord
     public string Build { get; set; } = "";
     public string Executable { get; set; } = "";
 
-    /// The comparison with the original after this conversion (`InstallVerification`), with the base game's hashes.
+    /// <summary>
+    /// The comparison with the original after this conversion (<c>InstallVerification</c>), with the base game's hashes.
+    /// </summary>
     public VerificationResult? Verification { get; set; }
 
-    /// The `DifferenceHash` of differences the player has accepted; the same differences are not asked about again.
+    /// <summary>
+    /// The <c>DifferenceHash</c> of differences the player has accepted; the same differences are not asked about again.
+    /// </summary>
     public string? AcceptedDifferences { get; set; }
 
+    /// <summary>
     /// True when the installation matches the original, or its differences were accepted.
+    /// </summary>
     [JsonIgnore]
     public bool DifferencesSettled => Verification is null || !Verification.HasWarnings || AcceptedDifferences == Verification.DifferenceHash;
     public string PatchLevel { get; set; } = "";
@@ -48,7 +57,9 @@ public sealed class ConversionRecord
     public List<SourceRecord> Sources { get; set; } = new();
     public List<JobRecord> Jobs { get; set; } = new();
 
+    /// <summary>
     /// The container header's plain CRC of every script and settings file, by source path (assets.md §4.2).
+    /// </summary>
     public SortedDictionary<string, uint> CompatCrcs { get; set; } = new(StringComparer.Ordinal);
 
     public const string FileName = "conversion.json";
@@ -63,7 +74,9 @@ public sealed class ConversionRecord
 
     static readonly JsonSerializerOptions LineOptions = new(Options) { WriteIndented = false };
 
+    /// <summary>
     /// The record in a conversion folder with its journal folded in, or null when there is none.
+    /// </summary>
     public static ConversionRecord? Load(string outputRoot)
     {
         var path = Path.Combine(outputRoot, FileName);
@@ -107,7 +120,9 @@ public sealed class ConversionRecord
         File.Delete(Path.Combine(outputRoot, JournalName));
     }
 
+    /// <summary>
     /// Appends one finished job to the journal; safe to call from several threads through one writer.
+    /// </summary>
     public sealed class Journal : IDisposable
     {
         readonly StreamWriter writer;

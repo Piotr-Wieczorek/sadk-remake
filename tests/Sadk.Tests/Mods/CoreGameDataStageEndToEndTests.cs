@@ -5,9 +5,11 @@ using Sadk.Engine.Mods;
 
 namespace Sadk.Tests.Mods;
 
+/// <summary>
 /// core.game's data stage through the mod loader on the real Lua host, from the converted installation, with a property
-/// mod written the original's way as a later mod's `data-updates.lua` (lua.md §3.3); and core.game as the game loads it,
+/// mod written the original's way as a later mod's <c>data-updates.lua</c> (lua.md §3.3); and core.game as the game loads it,
 /// a compiled mod in a collectible context, unloaded again. Skipped without a conversion.
+/// </summary>
 [Collection("harmony")]
 public sealed class CoreGameDataStageEndToEndTests : IDisposable
 {
@@ -27,7 +29,9 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
         return vfs;
     }
 
+    /// <summary>
     /// A sadkmod-style property mod after core.game.
+    /// </summary>
     string PropertyMod()
     {
         var mod = kit.Mod("brewery-tweak", extra: "<Simulation>true</Simulation><Dependencies><Requires id=\"core.game\"/></Dependencies>");
@@ -113,7 +117,9 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
         return set;
     }
 
+    /// <summary>
     /// In a frame of its own: nothing of the mods may stay in a local when the set unloads.
+    /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     ModSet LoadAndCheck(string conversion)
     {

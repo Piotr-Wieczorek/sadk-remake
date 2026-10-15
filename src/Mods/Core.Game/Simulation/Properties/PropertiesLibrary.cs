@@ -4,27 +4,33 @@ using Sadk.Engine.Registry;
 
 namespace Core.Game.Properties;
 
-/// The original's `properties` table (`Properties_RegisterLuaLibrary` S 00550e40; lua-surface.md §3.3): all 243
+/// <summary>
+/// The original's <c>properties</c> table (<c>Properties_RegisterLuaLibrary</c> S 00550e40; lua-surface.md §3.3): all 243
 /// bindings, of which the shipped property scripts call 224. Semantics after properties-data.md §3 and lua.md §3.3:
-///
-/// - `X_create("hex")` parses the id (`HexId`), creates the record with the ctor's defaults and returns the id as a
-///   signed number; over an existing id a pointer table's record is replaced, an inline table's kept;
-/// - setters and adders return nothing; a record id never created is a Lua error (the original faults or creates a
-///   default record);
-/// - arguments convert as the original's `Lua_ToInt` / `Lua_ToFloat` / `Lua_ToBool` (`LuaArgs`), except the four
-///   setters that read an integer and store `!= 0` (`bp_setSpawn`, `bp_setDepot`, `gp_enableDeposits`,
-///   `gp_enableFields`), `bp_setWorkingRadius` and `sf_addEffect`'s threshold (float, then truncated) and the position
-///   setters (integers stored as floats) (§3.1 item 4);
-/// - references are ids; -1 is "no record" (null) in scalar fields; a reference to an id not created (yet) stays
-///   pending until the freeze, which fails on it.
-///
-/// One instance serves a data-stage state; core.game attaches its `PropertyDatabase` when its data stage starts.
+/// <list type="bullet">
+/// <item><description><c>X_create("hex")</c> parses the id (<c>HexId</c>), creates the record with the ctor's defaults and returns the id as a
+/// signed number; over an existing id a pointer table's record is replaced, an inline table's kept;</description></item>
+/// <item><description>setters and adders return nothing; a record id never created is a Lua error (the original faults or creates a
+/// default record);</description></item>
+/// <item><description>arguments convert as the original's <c>Lua_ToInt</c> / <c>Lua_ToFloat</c> / <c>Lua_ToBool</c> (<c>LuaArgs</c>), except the four
+/// setters that read an integer and store <c>!= 0</c> (<c>bp_setSpawn</c>, <c>bp_setDepot</c>, <c>gp_enableDeposits</c>,
+/// <c>gp_enableFields</c>), <c>bp_setWorkingRadius</c> and <c>sf_addEffect</c>'s threshold (float, then truncated) and the position
+/// setters (integers stored as floats) (§3.1 item 4);</description></item>
+/// <item><description>references are ids; -1 is "no record" (null) in scalar fields; a reference to an id not created (yet) stays
+/// pending until the freeze, which fails on it.</description></item>
+/// </list>
+/// <para>
+/// One instance serves a data-stage state; core.game attaches its <c>PropertyDatabase</c> when its data stage starts.
+/// </para>
+/// </summary>
 [LuaLibrary("properties")]
 public partial class PropertiesLibrary : LuaLibrary
 {
     PropertyDatabase? db;
 
+    /// <summary>
     /// The database the bindings write; null outside a data stage.
+    /// </summary>
     public PropertyDatabase? Database => db;
 
     public void Attach(PropertyDatabase database) => db = database;
@@ -45,11 +51,15 @@ public partial class PropertiesLibrary : LuaLibrary
         where T : Def, new() =>
         LuaResult.Of(Db.Create(function, kind, a.String(0), replace, init));
 
-    /// The truncating float-to-integer conversion (`__ftol2_sse`): out of range gives `int.MinValue`.
+    /// <summary>
+    /// The truncating float-to-integer conversion (<c>__ftol2_sse</c>): out of range gives <c>int.MinValue</c>.
+    /// </summary>
     static int Truncate(float f) =>
         float.IsNaN(f) || f >= 2147483648f || f < -2147483648f ? int.MinValue : (int)MathF.Truncate(f);
 
+    /// <summary>
     /// An index the original writes without a bounds check (memory past the array); a Lua error here.
+    /// </summary>
     static int Index(LuaArgs a, int argument, int count, string what)
     {
         int i = a.Int(argument);

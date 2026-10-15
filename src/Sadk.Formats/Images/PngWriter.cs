@@ -4,7 +4,9 @@ using Sadk.Formats.Container;
 
 namespace Sadk.Formats.Images;
 
+/// <summary>
 /// PNG colour types the converter writes: 8 bits per sample, no palette.
+/// </summary>
 public enum PngColorType : byte
 {
     Grey = 0,
@@ -12,11 +14,13 @@ public enum PngColorType : byte
     Rgba = 6,
 }
 
-/// A deterministic PNG encoder for the converted pictures (docs/remake/assets.md §6.1: `.tga`, `.bmp` → `.png`):
+/// <summary>
+/// A deterministic PNG encoder for the converted pictures (docs/remake/assets.md §6.1: <c>.tga</c>, <c>.bmp</c> → <c>.png</c>):
 /// IHDR, IDAT and IEND only (no gamma, time or text chunks), 8-bit samples, no interlace. Each row takes the filter
 /// whose output has the smallest sum of absolute values as signed bytes (None, Sub, Up, Average, Paeth; the lower
-/// type on a tie), the zlib stream is `ZLibStream` at `CompressionLevel.Optimal`, IDAT chunks hold 256 KiB each.
+/// type on a tie), the zlib stream is <c>ZLibStream</c> at <c>CompressionLevel.Optimal</c>, IDAT chunks hold 256 KiB each.
 /// The same pixels give the same bytes on the same runtime.
+/// </summary>
 public static class PngWriter
 {
     static readonly byte[] Signature = { 0x89, (byte)'P', (byte)'N', (byte)'G', 0x0d, 0x0a, 0x1a, 0x0a };
@@ -30,7 +34,9 @@ public static class PngWriter
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 
-    /// `samples` holds the rows top to bottom in the colour type's layout (`Channels(type)` bytes per pixel).
+    /// <summary>
+    /// <c>samples</c> holds the rows top to bottom in the colour type's layout (<c>Channels(type)</c> bytes per pixel).
+    /// </summary>
     public static byte[] Encode(int width, int height, PngColorType type, ReadOnlySpan<byte> samples)
     {
         if (width < 1 || height < 1) throw new ArgumentOutOfRangeException(nameof(width), $"{width} x {height}");
@@ -83,7 +89,9 @@ public static class PngWriter
         return o.ToArray();
     }
 
+    /// <summary>
     /// From RGBA texels: grey takes the red channel, RGB drops alpha.
+    /// </summary>
     public static byte[] Encode(RgbaImage img, PngColorType type)
     {
         int n = img.Width * img.Height, bpp = Channels(type);
@@ -95,7 +103,9 @@ public static class PngWriter
         return Encode(img.Width, img.Height, type, s);
     }
 
-    /// From 32-bit ARGB values (`TgaImage.Argb`, `BmpImage.Argb`), row 0 = top.
+    /// <summary>
+    /// From 32-bit ARGB values (<c>TgaImage.Argb</c>, <c>BmpImage.Argb</c>), row 0 = top.
+    /// </summary>
     public static byte[] EncodeArgb(int width, int height, ReadOnlySpan<uint> argb, PngColorType type) =>
         Encode(RgbaImage.FromArgb(width, height, argb), type);
 

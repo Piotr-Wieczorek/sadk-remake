@@ -39,7 +39,8 @@ check() {   # check <name> <project> <SdkCheck options...>
 # 1, 2: the example, as a mod author copies it out of the game folder
 cp -r "$game/sdk/example" "$work/tribe"
 sed -i "s|<Import Project=\"../Mod.props\" />|<Import Project=\"$game/sdk/Mod.props\" />|" "$work/tribe/Example.Tribe.csproj"
-check "example as shipped" "$work/tribe/Example.Tribe.csproj" --reference=Core.Game.Simulation,Sadk.Engine
+check "example as shipped" "$work/tribe/Example.Tribe.csproj" --reference=Core.Game.Simulation,Sadk.Engine \
+  --doc=Core.Game.Defs.TribeDef,Sadk.Engine.Mods.ModContext,HarmonyLib.Harmony
 cp -r "$work/tribe" "$work/tribe-typo"
 sed -i 's/new TribeDef { Name = /new TribeDef { Nmae = /' "$work/tribe-typo/TribeMod.cs"
 check "a misspelled member of core.game's type" "$work/tribe-typo/Example.Tribe.csproj" --expect=CS0117
@@ -84,12 +85,14 @@ public partial class PanelView : CenterContainer
     public override void _Ready() => AddChild(new Label { Text = Title });
 }
 EOF
-check "a client mod with a node type" "$work/client/Check.Client.csproj" --reference=Core.MainMenu,Sadk.Presentation,RedotSharp
+check "a client mod with a node type" "$work/client/Check.Client.csproj" --reference=Core.MainMenu,Sadk.Presentation,RedotSharp \
+  --doc=Sadk.Engine.Intents.Overlay,Core.MainMenu.MainMenuMod,Godot.Node
 cp -r "$work/client" "$work/client-nopartial"
 sed -i 's/public partial class PanelView/public class PanelView/' "$work/client-nopartial/Client.cs"
 check "a node type without partial" "$work/client-nopartial/Check.Client.csproj" --expect=GD0001
 
 # 5: the example in the source repository
-check "the example in the repository" "$repo/src/Sdk/example/Example.Tribe.csproj" --reference=Core.Game.Simulation,Sadk.Engine
+check "the example in the repository" "$repo/src/Sdk/example/Example.Tribe.csproj" --reference=Core.Game.Simulation,Sadk.Engine \
+  --doc=Core.Game.Defs.TribeDef,Sadk.Engine.Mods.ModContext
 
 [ $failed -eq 0 ] && echo "sdk check: ok" || { echo "sdk check: FAILED" >&2; exit 1; }

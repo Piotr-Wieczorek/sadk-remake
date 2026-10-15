@@ -2,8 +2,10 @@ using Sadk.Engine.Registry;
 
 namespace Core.Game.Defs;
 
-/// `DepositProperty` (0x84, ctor S 005553d0; properties-data.md §2.6), `dp_*`: trees, fields, stone piles. Use in
+/// <summary>
+/// <c>DepositProperty</c> (0x84, ctor S 005553d0; properties-data.md §2.6), <c>dp_*</c>: trees, fields, stone piles. Use in
 /// map-resources.md §2.5, §3.8-§3.11.
+/// </summary>
 public class DepositDef : Def
 {
     string name = "unknown", gfxName = "unknown";
@@ -14,51 +16,81 @@ public class DepositDef : Def
     int elevationSize = 1, lifeTime = -1;
     Ref<DoodadDef>? doodadAfterDestruction;
 
-    /// `dp_setName`.
+    /// <summary>
+    /// <c>dp_setName</c>.
+    /// </summary>
     public string Name { get => name; set => Set(ref name, value); }
 
-    /// `dp_setGfxName(d, name, 0)`; the binding does not read the third argument (S 0054df10).
+    /// <summary>
+    /// <c>dp_setGfxName(d, name, 0)</c>; the binding does not read the third argument (S 0054df10).
+    /// </summary>
     [Presentation]
     public string GfxName { get => gfxName; set => Set(ref gfxName, value); }
 
-    /// `dp_setGood`: yield of a harvest.
+    /// <summary>
+    /// <c>dp_setGood</c>: yield of a harvest.
+    /// </summary>
     public Ref<GoodDef>? Good { get => good; set => Set(ref good, value); }
 
-    /// `dp_nextDeposit`: what the deposit becomes after one harvest; null = it disappears.
+    /// <summary>
+    /// <c>dp_nextDeposit</c>: what the deposit becomes after one harvest; null = it disappears.
+    /// </summary>
     public Ref<DepositDef>? NextDeposit { get => nextDeposit; set => Set(ref nextDeposit, value); }
 
-    /// `dp_setGrowingStartSize`: growth value after planting; default 0.1.
+    /// <summary>
+    /// <c>dp_setGrowingStartSize</c>: growth value after planting; default 0.1.
+    /// </summary>
     public float GrowingStartSize { get => growingStartSize; set => Set(ref growingStartSize, value); }
 
-    /// `dp_setGrowingSpeed`: growth per tick; default 0.0009.
+    /// <summary>
+    /// <c>dp_setGrowingSpeed</c>: growth per tick; default 0.0009.
+    /// </summary>
     public float GrowingSpeed { get => growingSpeed; set => Set(ref growingSpeed, value); }
 
-    /// `dp_setRandomFinePosOffsetState`: random display offset within the cell; default true.
+    /// <summary>
+    /// <c>dp_setRandomFinePosOffsetState</c>: random display offset within the cell; default true.
+    /// </summary>
     public bool RandomFinePosOffsetState { get => randomFinePosOffsetState; set => Set(ref randomFinePosOffsetState, value); }
 
-    /// `dp_setElevationSize`; default 1; no reader in the program.
+    /// <summary>
+    /// <c>dp_setElevationSize</c>; default 1; no reader in the program.
+    /// </summary>
     public int ElevationSize { get => elevationSize; set => Set(ref elevationSize, value); }
 
-    /// `dp_setBlocking`: the cell is not walkable.
+    /// <summary>
+    /// <c>dp_setBlocking</c>: the cell is not walkable.
+    /// </summary>
     public bool Blocking { get => blocking; set => Set(ref blocking, value); }
 
-    /// `dp_addUndergroundPattern`: patterns painted under the deposit; plain append.
+    /// <summary>
+    /// <c>dp_addUndergroundPattern</c>: patterns painted under the deposit; plain append.
+    /// </summary>
     public DefList<Ref<PatternDef>> UndergroundPatterns { get; } = new();
 
-    /// `dp_setDoodadAfterDestruction`; never set by the shipped scripts.
+    /// <summary>
+    /// <c>dp_setDoodadAfterDestruction</c>; never set by the shipped scripts.
+    /// </summary>
     public Ref<DoodadDef>? DoodadAfterDestruction { get => doodadAfterDestruction; set => Set(ref doodadAfterDestruction, value); }
 
-    /// `dp_setLifeTime`: ticks; default -1.
+    /// <summary>
+    /// <c>dp_setLifeTime</c>: ticks; default -1.
+    /// </summary>
     public int LifeTime { get => lifeTime; set => Set(ref lifeTime, value); }
 
-    /// `dp_setNeedForPlantablePattern`: only on patterns with `ForPlanting`.
+    /// <summary>
+    /// <c>dp_setNeedForPlantablePattern</c>: only on patterns with <c>ForPlanting</c>.
+    /// </summary>
     public bool NeedForPlantablePattern { get => needForPlantablePattern; set => Set(ref needForPlantablePattern, value); }
 
-    /// `dp_addTreeType`: landscape and map tree tags (plain numbers, §2.6); plain append. §3.8 picks by them.
+    /// <summary>
+    /// <c>dp_addTreeType</c>: landscape and map tree tags (plain numbers, §2.6); plain append. §3.8 picks by them.
+    /// </summary>
     public DefList<int> TreeTypes { get; } = new();
 }
 
-/// `PatternProperty` (0x4c, ctor S 00555c00; properties-data.md §2.6), `pa_*`: terrain patterns.
+/// <summary>
+/// <c>PatternProperty</c> (0x4c, ctor S 00555c00; properties-data.md §2.6), <c>pa_*</c>: terrain patterns.
+/// </summary>
 public class PatternDef : Def
 {
     string name = "unknown", gfxName = "?";
@@ -66,37 +98,57 @@ public class PatternDef : Def
     Rgba miniMapColor = new(100, 255, 60, 255);
     int treeType = -1;
 
-    /// `pa_setName`.
+    /// <summary>
+    /// <c>pa_setName</c>.
+    /// </summary>
     public string Name { get => name; set => Set(ref name, value); }
 
-    /// `pa_setGfxName`; default `"?"`.
+    /// <summary>
+    /// <c>pa_setGfxName</c>; default <c>"?"</c>.
+    /// </summary>
     [Presentation]
     public string GfxName { get => gfxName; set => Set(ref gfxName, value); }
 
-    /// `pa_setBlocked`.
+    /// <summary>
+    /// <c>pa_setBlocked</c>.
+    /// </summary>
     public bool Blocked { get => blocked; set => Set(ref blocked, value); }
 
-    /// `pa_setForMining`.
+    /// <summary>
+    /// <c>pa_setForMining</c>.
+    /// </summary>
     public bool ForMining { get => forMining; set => Set(ref forMining, value); }
 
-    /// `pa_setForBuilding`.
+    /// <summary>
+    /// <c>pa_setForBuilding</c>.
+    /// </summary>
     public bool ForBuilding { get => forBuilding; set => Set(ref forBuilding, value); }
 
-    /// `pa_setForShip`.
+    /// <summary>
+    /// <c>pa_setForShip</c>.
+    /// </summary>
     public bool ForShip { get => forShip; set => Set(ref forShip, value); }
 
-    /// `pa_setMiniMapColor(p, r, g, b)`: r, g, b, 255; default 100, 255, 60, 255.
+    /// <summary>
+    /// <c>pa_setMiniMapColor(p, r, g, b)</c>: r, g, b, 255; default 100, 255, 60, 255.
+    /// </summary>
     [Presentation]
     public Rgba MiniMapColor { get => miniMapColor; set => Set(ref miniMapColor, value); }
 
-    /// `pa_setTreeType`: one landscape tag; default -1 (`None`).
+    /// <summary>
+    /// <c>pa_setTreeType</c>: one landscape tag; default -1 (<c>None</c>).
+    /// </summary>
     public int TreeType { get => treeType; set => Set(ref treeType, value); }
 
-    /// `pa_setForPlanting`.
+    /// <summary>
+    /// <c>pa_setForPlanting</c>.
+    /// </summary>
     public bool ForPlanting { get => forPlanting; set => Set(ref forPlanting, value); }
 }
 
-/// `DoodadProperty` (0x4c, stored inline, ctor S 00555970; properties-data.md §2.6), `dd_*`.
+/// <summary>
+/// <c>DoodadProperty</c> (0x4c, stored inline, ctor S 00555970; properties-data.md §2.6), <c>dd_*</c>.
+/// </summary>
 public class DoodadDef : Def
 {
     string name = "unknown", gfxName = "unknown";
@@ -104,55 +156,83 @@ public class DoodadDef : Def
     bool onWater, deleteByStreet = true, blocking, indestructible;
     DoodadType type = DoodadType.Landscape;
 
-    /// `dd_setName`.
+    /// <summary>
+    /// <c>dd_setName</c>.
+    /// </summary>
     public string Name { get => name; set => Set(ref name, value); }
 
-    /// `dd_setGfxName`.
+    /// <summary>
+    /// <c>dd_setGfxName</c>.
+    /// </summary>
     [Presentation]
     public string GfxName { get => gfxName; set => Set(ref gfxName, value); }
 
-    /// `dd_setLifeTime`: ticks; -1 = permanent.
+    /// <summary>
+    /// <c>dd_setLifeTime</c>: ticks; -1 = permanent.
+    /// </summary>
     public int LifeTime { get => lifeTime; set => Set(ref lifeTime, value); }
 
-    /// `dd_setOnWater`; never set by the shipped scripts.
+    /// <summary>
+    /// <c>dd_setOnWater</c>; never set by the shipped scripts.
+    /// </summary>
     public bool OnWater { get => onWater; set => Set(ref onWater, value); }
 
-    /// `dd_setDeleteByStreet`; default true, false on signs.
+    /// <summary>
+    /// <c>dd_setDeleteByStreet</c>; default true, false on signs.
+    /// </summary>
     public bool DeleteByStreet { get => deleteByStreet; set => Set(ref deleteByStreet, value); }
 
-    /// `dd_setType`.
+    /// <summary>
+    /// <c>dd_setType</c>.
+    /// </summary>
     public DoodadType Type { get => type; set => Set(ref type, value); }
 
-    /// `dd_setBlocking`.
+    /// <summary>
+    /// <c>dd_setBlocking</c>.
+    /// </summary>
     public bool Blocking { get => blocking; set => Set(ref blocking, value); }
 
-    /// `dd_setIndestructable(d)`: the binding always writes 1 (S 005501f0).
+    /// <summary>
+    /// <c>dd_setIndestructable(d)</c>: the binding always writes 1 (S 005501f0).
+    /// </summary>
     public bool Indestructible { get => indestructible; set => Set(ref indestructible, value); }
 }
 
-/// `RemainsProperty` (0x44, inline, ctor S 005558a0; properties-data.md §2.6), `rm_*`: ruins. Readers
-/// `NVillage::Remains::ctor` / `ctor_ForLoad`.
+/// <summary>
+/// <c>RemainsProperty</c> (0x44, inline, ctor S 005558a0; properties-data.md §2.6), <c>rm_*</c>: ruins. Readers
+/// <c>NVillage::Remains::ctor</c> / <c>ctor_ForLoad</c>.
+/// </summary>
 public class RemainsDef : Def
 {
     string name = "unknown", gfxName = "unknown";
     int burningTime = 500;
     Ref<DoodadDef>? doodadAfterFinished;
 
-    /// `rm_setName`. The default is not given in the documents; `"unknown"` as in the sibling records.
+    /// <summary>
+    /// <c>rm_setName</c>. The default is not given in the documents; <c>"unknown"</c> as in the sibling records.
+    /// </summary>
     public string Name { get => name; set => Set(ref name, value); }
 
-    /// `rm_setGfxName` (`RuinSmall01`, …); default as `Name`.
+    /// <summary>
+    /// <c>rm_setGfxName</c> (<c>RuinSmall01</c>, …); default as <c>Name</c>.
+    /// </summary>
     [Presentation]
     public string GfxName { get => gfxName; set => Set(ref gfxName, value); }
 
-    /// `rm_setBurningTime`: ticks; default 500.
+    /// <summary>
+    /// <c>rm_setBurningTime</c>: ticks; default 500.
+    /// </summary>
     public int BurningTime { get => burningTime; set => Set(ref burningTime, value); }
 
-    /// `rm_setDoodadAfterFinished`; the calls are commented out in the data.
+    /// <summary>
+    /// <c>rm_setDoodadAfterFinished</c>; the calls are commented out in the data.
+    /// </summary>
     public Ref<DoodadDef>? DoodadAfterFinished { get => doodadAfterFinished; set => Set(ref doodadAfterFinished, value); }
 }
 
-/// `AnimalProperty` (0x68, ctor S 00555190; properties-data.md §2.6), `an_*`.
+/// <summary>
+/// <c>AnimalProperty</c> (0x68, ctor S 00555190; properties-data.md §2.6), <c>an_*</c>.
+/// </summary>
 public class AnimalDef : Def
 {
     string name = "unknown", gfxName = "unknown";
@@ -160,72 +240,110 @@ public class AnimalDef : Def
     float movementSpeed = 0.1f, idleTimeFactor = 3.0f;
     bool avoidBuildings = true, respawn = true;
 
-    /// `an_setName`.
+    /// <summary>
+    /// <c>an_setName</c>.
+    /// </summary>
     public string Name { get => name; set => Set(ref name, value); }
 
-    /// `an_setGfxName`.
+    /// <summary>
+    /// <c>an_setGfxName</c>.
+    /// </summary>
     [Presentation]
     public string GfxName { get => gfxName; set => Set(ref gfxName, value); }
 
-    /// `an_setRange`: cells; default -1.
+    /// <summary>
+    /// <c>an_setRange</c>: cells; default -1.
+    /// </summary>
     public int Range { get => range; set => Set(ref range, value); }
 
-    /// `an_setMoveDistance`: cells; default 3.
+    /// <summary>
+    /// <c>an_setMoveDistance</c>: cells; default 3.
+    /// </summary>
     public int MoveDistance { get => moveDistance; set => Set(ref moveDistance, value); }
 
-    /// `an_setMovementSpeed`: cells per tick; default 0.1.
+    /// <summary>
+    /// <c>an_setMovementSpeed</c>: cells per tick; default 0.1.
+    /// </summary>
     public float MovementSpeed { get => movementSpeed; set => Set(ref movementSpeed, value); }
 
-    /// `an_setAvoidBuildings`; default true.
+    /// <summary>
+    /// <c>an_setAvoidBuildings</c>; default true.
+    /// </summary>
     public bool AvoidBuildings { get => avoidBuildings; set => Set(ref avoidBuildings, value); }
 
-    /// `an_setIdleTimeFactor`: the binding stores `max(value, 2.0)` (S 00554f20); default 3.0; never set in the data.
+    /// <summary>
+    /// <c>an_setIdleTimeFactor</c>: the binding stores <c>max(value, 2.0)</c> (S 00554f20); default 3.0; never set in the data.
+    /// </summary>
     public float IdleTimeFactor { get => idleTimeFactor; set => Set(ref idleTimeFactor, value); }
 
-    /// `an_addStackGood(a, tribe, good)`: what a hunter of that tribe gets (readers S 00554f50, S 00554fe0,
+    /// <summary>
+    /// <c>an_addStackGood(a, tribe, good)</c>: what a hunter of that tribe gets (readers S 00554f50, S 00554fe0,
     /// S 00555070); appended per tribe.
+    /// </summary>
     public RefMap<TribeDef, DefList<Ref<GoodDef>>> StackGoods { get; } = new();
 
-    /// `an_setRespawn`; default true.
+    /// <summary>
+    /// <c>an_setRespawn</c>; default true.
+    /// </summary>
     public bool Respawn { get => respawn; set => Set(ref respawn, value); }
 
-    /// `an_setDyingTime`: ticks; default 55.
+    /// <summary>
+    /// <c>an_setDyingTime</c>: ticks; default 55.
+    /// </summary>
     public int DyingTime { get => dyingTime; set => Set(ref dyingTime, value); }
 
-    /// `an_setDisappearingTime`: ticks; default 20.
+    /// <summary>
+    /// <c>an_setDisappearingTime</c>: ticks; default 20.
+    /// </summary>
     public int DisappearingTime { get => disappearingTime; set => Set(ref disappearingTime, value); }
 }
 
-/// `SpRecord`, a spawn point type (0x74, ctor S 00557530; properties-data.md §2.6), `sp_*`.
+/// <summary>
+/// <c>SpRecord</c>, a spawn point type (0x74, ctor S 00557530; properties-data.md §2.6), <c>sp_*</c>.
+/// </summary>
 public class SpawnPointTypeDef : Def
 {
     string name = "unknown", gfxName = "unknown", particleName = "";
     int range = 3, rate = 1;
     SpawnType type = SpawnType.None;
 
-    /// `sp_setName`.
+    /// <summary>
+    /// <c>sp_setName</c>.
+    /// </summary>
     public string Name { get => name; set => Set(ref name, value); }
 
-    /// `sp_setGfxName`.
+    /// <summary>
+    /// <c>sp_setGfxName</c>.
+    /// </summary>
     [Presentation]
     public string GfxName { get => gfxName; set => Set(ref gfxName, value); }
 
-    /// `sp_setParticleName`; default empty.
+    /// <summary>
+    /// <c>sp_setParticleName</c>; default empty.
+    /// </summary>
     [Presentation]
     public string ParticleName { get => particleName; set => Set(ref particleName, value); }
 
-    /// `sp_addUniqueId`: for type `Animal` the animal types the point may spawn; for type `Resource` only the first
-    /// entry is used, as the map resource type it adds (`SpawnResource::Spawn` S 005390e0). Raw references: they
-    /// resolve to animals where they can, and `Validate` requires that for animal points.
+    /// <summary>
+    /// <c>sp_addUniqueId</c>: for type <c>Animal</c> the animal types the point may spawn; for type <c>Resource</c> only the first
+    /// entry is used, as the map resource type it adds (<c>SpawnResource::Spawn</c> S 005390e0). Raw references: they
+    /// resolve to animals where they can, and <c>Validate</c> requires that for animal points.
+    /// </summary>
     public DefList<Ref> UniqueIds { get; } = new();
 
-    /// `sp_setRange`: hex rings of a resource spawn; default 3; never set in the data.
+    /// <summary>
+    /// <c>sp_setRange</c>: hex rings of a resource spawn; default 3; never set in the data.
+    /// </summary>
     public int Range { get => range; set => Set(ref range, value); }
 
-    /// `sp_setType`; default -1 (nothing is created).
+    /// <summary>
+    /// <c>sp_setType</c>; default -1 (nothing is created).
+    /// </summary>
     public SpawnType Type { get => type; set => Set(ref type, value); }
 
-    /// `sp_setRate`; default 1; never set in the data.
+    /// <summary>
+    /// <c>sp_setRate</c>; default 1; never set in the data.
+    /// </summary>
     public int Rate { get => rate; set => Set(ref rate, value); }
 
     public override void Validate(ValidationContext ctx)

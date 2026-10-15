@@ -5,9 +5,11 @@ using Sadk.Engine.Mods;
 
 namespace Sadk.Tests.Mods;
 
+/// <summary>
 /// The intents of a mod set (docs/remake/mods.md §11a): attributes and intents.xml as one document per mod, merged,
 /// patched, checked, bound; the bus with modes, overlays, handlers, events, listeners and routes. The test mod
-/// `IntentMod` is a real assembly in a collectible context; its views are strings.
+/// <c>IntentMod</c> is a real assembly in a collectible context; its views are strings.
+/// </summary>
 [Collection("harmony")]
 public sealed class IntentTests : IDisposable
 {
@@ -44,7 +46,9 @@ public sealed class IntentTests : IDisposable
         return dir;
     }
 
+    /// <summary>
     /// A mod of data only that names intentmod as a dependency.
+    /// </summary>
     string DataMod(string id, string? intents = null, string? patch = null)
     {
         var dir = kit.Mod(id, extra: "<Dependencies><Requires id=\"intentmod\"/></Dependencies>");
@@ -73,7 +77,9 @@ public sealed class IntentTests : IDisposable
         bus.Pump();
     }
 
+    /// <summary>
     /// What the mod's entry point saw, copied out, in a frame of its own (no local may keep the mod alive).
+    /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     static (int Count, List<string> Seen) EntryState(ModSet set)
     {

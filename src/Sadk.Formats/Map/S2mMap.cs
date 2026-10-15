@@ -96,7 +96,9 @@ public sealed class Doodad
     public Cell FinePos;               // vertex coordinates
     public int? Lifetime;
 
-    /// `ai::map::FinePos::ToNearestPatternCursor` S 00675500, the fallback branch (map-format.md §4.13).
+    /// <summary>
+    /// <c>ai::map::FinePos::ToNearestPatternCursor</c> S 00675500, the fallback branch (map-format.md §4.13).
+    /// </summary>
     public Cell NearestCell() { int cy = FinePos.Y / 4; return new((FinePos.X - 2 * (cy & 1)) / 4, cy); }
 }
 

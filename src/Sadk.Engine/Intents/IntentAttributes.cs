@@ -4,8 +4,10 @@ namespace Sadk.Engine.Intents;
 // document, next to what its `intents.xml` writes, before the documents of all mods are merged and patched. Both
 // forms are equal; the same id twice within one mod is a load error.
 
-/// A mode: replaces the current mode (exactly one at a time). On a class deriving from `Mode` or `Mode<TParams>`;
-/// the parameters are `TParams`'s constructor parameters. `Replaces` routes another mod's intent here.
+/// <summary>
+/// A mode: replaces the current mode (exactly one at a time). On a class deriving from <c>Mode</c> or <c>Mode&lt;TParams&gt;</c>;
+/// the parameters are <c>TParams</c>'s constructor parameters. <c>Replaces</c> routes another mod's intent here.
+/// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class ModeAttribute : Attribute
 {
@@ -14,8 +16,10 @@ public sealed class ModeAttribute : Attribute
     public string? Replaces { get; set; }
 }
 
-/// An overlay: opens over the current mode and closes with it unless `Keep`; `Modal` blocks the input to everything
-/// below. On a class deriving from `Overlay` or `Overlay<TParams>`.
+/// <summary>
+/// An overlay: opens over the current mode and closes with it unless <c>Keep</c>; <c>Modal</c> blocks the input to everything
+/// below. On a class deriving from <c>Overlay</c> or <c>Overlay&lt;TParams&gt;</c>.
+/// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class OverlayAttribute : Attribute
 {
@@ -26,9 +30,11 @@ public sealed class OverlayAttribute : Attribute
     public bool Keep { get; set; }
 }
 
-/// A handler: a command with one doer and no view. On a method taking nothing, an `Intent` (any parameters) or a
+/// <summary>
+/// A handler: a command with one doer and no view. On a method taking nothing, an <c>Intent</c> (any parameters) or a
 /// parameter record; an instance method runs on the mod's one object of its class (the entry point when it is that
 /// class).
+/// </summary>
 [AttributeUsage(AttributeTargets.Method, Inherited = false)]
 public sealed class HandlerAttribute : Attribute
 {
@@ -37,8 +43,10 @@ public sealed class HandlerAttribute : Attribute
     public string? Replaces { get; set; }
 }
 
+/// <summary>
 /// An event: something that happened, with no target of its own; listeners react to it. On the record that carries
-/// its parameters (`Intents.Emit(new MatchEnded(...))`).
+/// its parameters (<c>Intents.Emit(new MatchEnded(...))</c>).
+/// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class EventAttribute : Attribute
 {
@@ -46,10 +54,12 @@ public sealed class EventAttribute : Attribute
     public string Id { get; }
 }
 
-/// A listener: when `Event` is emitted and `When` holds (`name=value;name!=value`), it emits `Emit` with the event's
-/// parameters the target declares plus `Set` (`"name=value"`). On a method it runs the method instead, which takes
-/// nothing, the event's `Intent` or its record, and returns nothing or the `Intent` to emit. On the assembly it is
-/// pure wiring. `Id` is optional: only for other mods and reports to name it.
+/// <summary>
+/// A listener: when <c>Event</c> is emitted and <c>When</c> holds (<c>name=value;name!=value</c>), it emits <c>Emit</c> with the event's
+/// parameters the target declares plus <c>Set</c> (<c>"name=value"</c>). On a method it runs the method instead, which takes
+/// nothing, the event's <c>Intent</c> or its record, and returns nothing or the <c>Intent</c> to emit. On the assembly it is
+/// pure wiring. <c>Id</c> is optional: only for other mods and reports to name it.
+/// </summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Assembly, AllowMultiple = true, Inherited = false)]
 public sealed class OnAttribute : Attribute
 {
@@ -61,8 +71,10 @@ public sealed class OnAttribute : Attribute
     public string[]? Set { get; set; }
 }
 
-/// A route: `Key` goes to `To` instead of its own target (a mode, overlay or handler). A later mod's route of the
+/// <summary>
+/// A route: <c>Key</c> goes to <c>To</c> instead of its own target (a mode, overlay or handler). A later mod's route of the
 /// same key replaces an earlier one.
+/// </summary>
 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true, Inherited = false)]
 public sealed class RouteAttribute : Attribute
 {

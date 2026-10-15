@@ -5,15 +5,21 @@ using Sadk.Formats.Lua;
 
 namespace Sadk.Engine.Lua;
 
+/// <summary>
 /// The standard libraries of a state per profile, and the sandbox (lua.md §2.3, §2.4, §2.6).
+/// </summary>
 static class LuaStandardLibraries
 {
-    /// The KB figures `gcinfo` and `collectgarbage("count")` report: constants, since memory use differs per machine
+    /// <summary>
+    /// The KB figures <c>gcinfo</c> and <c>collectgarbage("count")</c> report: constants, since memory use differs per machine
     /// and a script could branch on it (§2.4).
+    /// </summary>
     const double GcCountKb = 100, GcThresholdKb = 200;
 
-    /// MoonSharp's modules per profile. Never `io`, `os`, `debug`, `bit32`, `dynamic`, `json`, nor MoonSharp's load
+    /// <summary>
+    /// MoonSharp's modules per profile. Never <c>io</c>, <c>os</c>, <c>debug</c>, <c>bit32</c>, <c>dynamic</c>, <c>json</c>, nor MoonSharp's load
     /// methods (replaced below).
+    /// </summary>
     public static CoreModules ModulesFor(LuaProfile profile)
     {
         var modules = CoreModules.Basic | CoreModules.GlobalConsts | CoreModules.TableIterators | CoreModules.Metatables
@@ -22,8 +28,10 @@ static class LuaStandardLibraries
         return modules;
     }
 
-    /// Compiles a chunk of source text. MoonSharp would also take its own bytecode dumps (`string.dump` output); the
+    /// <summary>
+    /// Compiles a chunk of source text. MoonSharp would also take its own bytecode dumps (<c>string.dump</c> output); the
     /// remake loads source only.
+    /// </summary>
     public static DynValue Load(Script script, string text, Table? env, string chunkName)
     {
         if (text.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
@@ -55,7 +63,9 @@ static class LuaStandardLibraries
             InstallRemake1(state, g);
     }
 
+    /// <summary>
     /// Lua 5.0.2 as the original opens it (LR §2.1, lua.md §2.3): base and math, with the 5.0 names MoonSharp lacks.
+    /// </summary>
     static void InstallOriginal(LuaState state, Table g, Table math)
     {
         var script = state.Script;
@@ -114,8 +124,10 @@ static class LuaStandardLibraries
         g["setfenv"] = Callback("setfenv", (ctx, args) => SetFenv(args));
     }
 
-    /// MoonSharp's 5.2 dialect without its own extensions and without bytecode; `table.getn` and `string.gfind`
+    /// <summary>
+    /// MoonSharp's 5.2 dialect without its own extensions and without bytecode; <c>table.getn</c> and <c>string.gfind</c>
     /// stay available under their 5.0 names.
+    /// </summary>
     static void InstallRemake1(LuaState state, Table g)
     {
         var script = state.Script;
@@ -142,8 +154,10 @@ static class LuaStandardLibraries
         });
     }
 
-    /// `print`: each argument through the global `tostring`, as 5.0's `luaB_print` does, tab-separated, into the
+    /// <summary>
+    /// <c>print</c>: each argument through the global <c>tostring</c>, as 5.0's <c>luaB_print</c> does, tab-separated, into the
     /// log with the calling chunk and line (§2.4).
+    /// </summary>
     static DynValue Print(LuaState state, ScriptExecutionContext ctx, CallbackArguments args)
     {
         var script = state.Script;
@@ -160,9 +174,11 @@ static class LuaStandardLibraries
         return DynValue.Void;
     }
 
-    /// `math.random` of Lua 5.0.2 on the script stream (§2.6): `r = (rand() % RAND_MAX) / RAND_MAX`; no argument → r,
-    /// `(u)` → `floor(r*u) + 1`, `(l, u)` → `floor(r*(u-l+1)) + l`; the divisions and products under the state's
+    /// <summary>
+    /// <c>math.random</c> of Lua 5.0.2 on the script stream (§2.6): <c>r = (rand() % RAND_MAX) / RAND_MAX</c>; no argument → r,
+    /// <c>(u)</c> → <c>floor(r*u) + 1</c>, <c>(l, u)</c> → <c>floor(r*(u-l+1)) + l</c>; the divisions and products under the state's
     /// number model, as the original computed them at 24-bit precision.
+    /// </summary>
     static DynValue Random(LuaState state, CallbackArguments args)
     {
         var model = state.Script.Options.NumberModel;
@@ -189,7 +205,9 @@ static class LuaStandardLibraries
         }
     }
 
-    /// Converts and loads 5.0 source (`loadstring`, `load`): nil and the message on a conversion or compile error.
+    /// <summary>
+    /// Converts and loads 5.0 source (<c>loadstring</c>, <c>load</c>): nil and the message on a conversion or compile error.
+    /// </summary>
     static DynValue LoadLua50(LuaState state, string text, string chunkName)
     {
         LuaConversionResult converted;
@@ -213,7 +231,9 @@ static class LuaStandardLibraries
         }
     }
 
-    /// The chunk text of `load(ld, ...)`: a string, or the pieces a reader function returns until nil or "".
+    /// <summary>
+    /// The chunk text of <c>load(ld, ...)</c>: a string, or the pieces a reader function returns until nil or "".
+    /// </summary>
     static string ReadChunk(LuaState state, CallbackArguments args, string fn)
     {
         var ld = args[0];
@@ -238,8 +258,10 @@ static class LuaStandardLibraries
         return fn == "require" ? $"could not load package `{what}'" : $"cannot read {what}";
     }
 
-    /// `getfenv(f)`: the environment of a Lua function (its `_ENV`); for a level or a CLR function the globals (5.0
-    /// gives the running function's environment for a level, which is the globals unless `setfenv` changed it).
+    /// <summary>
+    /// <c>getfenv(f)</c>: the environment of a Lua function (its <c>_ENV</c>); for a level or a CLR function the globals (5.0
+    /// gives the running function's environment for a level, which is the globals unless <c>setfenv</c> changed it).
+    /// </summary>
     static DynValue GetFenv(Script script, DynValue f)
     {
         if (f.Type == DataType.Function)
@@ -252,9 +274,11 @@ static class LuaStandardLibraries
         return DynValue.NewTable(script.Globals);
     }
 
-    /// `setfenv(f, t)` on a Lua function: gives it (and the functions it creates afterwards) `t` as its globals, as
-    /// 5.0 does, through its own `_ENV` cell. A stack level (5.0's `setfenv(1, t)`) is not supported: the CLR side
+    /// <summary>
+    /// <c>setfenv(f, t)</c> on a Lua function: gives it (and the functions it creates afterwards) <c>t</c> as its globals, as
+    /// 5.0 does, through its own <c>_ENV</c> cell. A stack level (5.0's <c>setfenv(1, t)</c>) is not supported: the CLR side
     /// cannot reach the calling function in MoonSharp.
+    /// </summary>
     static DynValue SetFenv(CallbackArguments args)
     {
         var f = args[0];
@@ -272,7 +296,9 @@ static class LuaStandardLibraries
         return f;
     }
 
-    /// 5.0's `luaL_getn`: the field `n` when it is a number, else the count of non-nil values from index 1 on.
+    /// <summary>
+    /// 5.0's <c>luaL_getn</c>: the field <c>n</c> when it is a number, else the count of non-nil values from index 1 on.
+    /// </summary>
     static int GetN(Table t)
     {
         var n = t.Get("n").CastToNumber();
@@ -292,7 +318,9 @@ static class LuaStandardLibraries
     static DynValue Callback(string name, Func<ScriptExecutionContext, CallbackArguments, DynValue> fn) =>
         DynValue.NewCallback(fn, name);
 
-    /// `luaL_checknumber`: a number or a numeric string.
+    /// <summary>
+    /// <c>luaL_checknumber</c>: a number or a numeric string.
+    /// </summary>
     static double CheckNumber(CallbackArguments args, int i, string fn) =>
         args[i].CastToNumber() ?? throw new ScriptRuntimeException($"bad argument #{i + 1} to `{fn}' (number expected, got {TypeName(args[i])})");
 
@@ -305,7 +333,9 @@ static class LuaStandardLibraries
 
     static string TypeName(DynValue v) => v.Type == DataType.Void ? "no value" : v.Type.ToLuaTypeString();
 
-    /// C's `(int)` of a double: truncation; out of range the x86 "integer indefinite" (LR §2.2).
+    /// <summary>
+    /// C's <c>(int)</c> of a double: truncation; out of range the x86 "integer indefinite" (LR §2.2).
+    /// </summary>
     static int ToInt(double d) =>
         double.IsNaN(d) || d >= 2147483648.0 || d < -2147483648.0 ? int.MinValue : (int)Math.Truncate(d);
 }

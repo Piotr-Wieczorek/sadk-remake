@@ -3,10 +3,12 @@ using System.Text;
 
 namespace Sadk.Formats.Gltf;
 
+/// <summary>
 /// A minimal JSON writer with deterministic output: no whitespace, properties in the order written, strings as UTF-8
 /// with only the escapes JSON requires, numbers culture-invariant. A float is written as the shortest text of its
 /// exact double value ("0.10000000149011612"), which reads back as the same float and equals the binary data's value
 /// when a reader compares in double precision (the Khronos validator checks accessor min/max that way).
+/// </summary>
 sealed class JsonOut
 {
     readonly StringBuilder sb = new();

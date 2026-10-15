@@ -8,13 +8,16 @@ using Sadk.Viewer.Particles;
 
 namespace Sadk.Viewer.Map;
 
+/// <summary>
 /// Map viewer: terrain with its pattern blending, animated water, landscape objects and animals of a .s2m map,
 /// plus overlay layers for what the map stores (grid bits, resources, spawns, ship routes, ...).
-///
-/// Arguments (after `--`): `--map=<path below data>`, and for unattended checks `--layers=<key,key>`,
-/// `--cam=<x>,<z>,<distance>,<yaw°>,<pitch°>`, `--focus=<landscape element>` (centre on its first object),
-/// `--hover=<px>,<py>`, `--hq=<n>`, `--focus=hq<k>`, `--place=`, `--click=` (Place tab), `--tab=<title>`, `--noobjects`, `--noreflection`, `--reflectobjects`, `--wait=<frames>`, `--shot=<png>` (save one frame,
+/// <para>
+/// Arguments (after <c>--</c>): <c>--map=&lt;path below data&gt;</c>, and for unattended checks <c>--layers=&lt;key,key&gt;</c>,
+/// <c>--cam=&lt;x&gt;,&lt;z&gt;,&lt;distance&gt;,&lt;yaw°&gt;,&lt;pitch°&gt;</c>, <c>--focus=&lt;landscape element&gt;</c> (centre on its first object),
+/// <c>--hover=&lt;px&gt;,&lt;py&gt;</c>, <c>--hq=&lt;n&gt;</c>, <c>--focus=hq&lt;k&gt;</c>, <c>--place=</c>, <c>--click=</c> (Place tab), <c>--tab=&lt;title&gt;</c>, <c>--noobjects</c>, <c>--noreflection</c>, <c>--reflectobjects</c>, <c>--wait=&lt;frames&gt;</c>, <c>--shot=&lt;png&gt;</c> (save one frame,
 /// then quit).
+/// </para>
+/// </summary>
 public partial class MapViewer : Node3D
 {
     static GameSettings? settings;
@@ -517,8 +520,10 @@ public partial class MapViewer : Node3D
         ShotIfAsked();
     }
 
+    /// <summary>
     /// The effect of "Effect at target", started as Particles::StartByIndex starts one (active, emitting, now, the
     /// orbit target; reseeded by that position) and kept until another is chosen.
+    /// </summary>
     void StartTestEffect()
     {
         if (particles is null) return;
@@ -529,9 +534,11 @@ public partial class MapViewer : Node3D
                                      new System.Numerics.Vector3(target.X, target.Y, -target.Z), fxTime);
     }
 
+    /// <summary>
     /// One frame of the particle effects (particles.md §4): CMapRenderer::Update starts the resource hints and the
-    /// gates' fires, then the manager deletes, culls, updates and draws. --fxstep=<seconds> advances the clock by a
+    /// gates' fires, then the manager deletes, culls, updates and draws. --fxstep=&lt;seconds&gt; advances the clock by a
     /// fixed step per frame (unattended checks).
+    /// </summary>
     void UpdateParticles(double delta)
     {
         if (particles is null || hints is null) return;
@@ -575,11 +582,13 @@ public partial class MapViewer : Node3D
         UpdateLight();
     }
 
+    /// <summary>
     /// The environment at the camera's ground focus, with the map's local environment spheres
     /// (MapEnvData::Update S 006ae700 [inferred]: weight 1 inside the inner radius, falling linearly to 0 at the outer
     /// one, by 2D distance; the weights divided by the number of spheres that have any; the map default fills the
     /// rest up to 1). The sphere centres are taken as world x, z of the original [inferred], then the light, ambient,
     /// shadow and fog of the result are applied (MapEnvData::ApplyToDevice S 006ae3a0).
+    /// </summary>
     void UpdateLight()
     {
         if (mapEnv is not { } e) return;
@@ -614,9 +623,11 @@ public partial class MapViewer : Node3D
         ApplyFogRange();
     }
 
+    /// <summary>
     /// With the fog on, nothing beyond its end is seen: it is fog colour, as the sky is below the horizon. The camera's
     /// far plane, the shadow map's range and the reflection then end there, which leaves out everything the fog
     /// hides (and gives the shadow map its resolution for what is seen).
+    /// </summary>
     void ApplyFogRange()
     {
         float far = env.FogEnabled && env.FogDepthEnd > 1 ? env.FogDepthEnd * 1.02f : 3000f;
@@ -654,8 +665,10 @@ public partial class MapViewer : Node3D
         foreach (var c in n.GetChildren()) SetLayers(c, mask);
     }
 
+    /// <summary>
     /// Water: 0 off, 1 screen-space, 2 planar (the second camera, only rendered in this mode). The terrain's ice
     /// mirrors the planar picture, as in the original, so it reflects only in Planar mode.
+    /// </summary>
     void SetReflection()
     {
         int mode = waterReflection.Selected;
@@ -679,12 +692,14 @@ public partial class MapViewer : Node3D
         RenderingServer.GlobalShaderParameterSet("sadk_use_mirror", ice);
     }
 
+    /// <summary>
     /// The reflection camera: the main camera mirrored about the water plane (S 006d7cc0 reflects the view by
     /// diag(1, -1, 1), so its picture has the main view's axes). Godot's camera cannot hold a mirror matrix; with the
     /// mirrored eye, view direction and up vector its frustum is the mirrored frustum and the picture comes out
     /// flipped left to right only. The water and the ice look it up by projecting each point through this camera; the
     /// ice also shifts its lookup along the picture's vertical axis (terrain_shader.fx type 6), which therefore has to
     /// point the way the original's does.
+    /// </summary>
     void UpdateReflection()
     {
         if (geo is null || waterReflection.Selected != 2) return;
@@ -806,7 +821,9 @@ public partial class MapViewer : Node3D
         info.Text = cell is { } c ? index.Describe(c, geo) : "";
     }
 
+    /// <summary>
     /// The cell of the first terrain or water point along the mouse ray.
+    /// </summary>
     Cell? CellUnder(Vector2 screen)
     {
         if (geo is null) return null;
@@ -826,9 +843,11 @@ public partial class MapViewer : Node3D
     bool mirrorInView;
     int mirrorBlocksInView;
 
+    /// <summary>
     /// The remake's sky reads only globals, so Godot renders its radiance cubemap once and never again (nothing uses
     /// it: ambient and reflected light are off); the original's sky needs the eye of the camera being drawn, which
     /// makes Godot re-render it as the camera moves, so it gets the real-time mode.
+    /// </summary>
     void SetOriginalSky(bool original)
     {
         skyMat.Shader = original ? ShaderFiles.SkyOriginal : ShaderFiles.Sky;
@@ -839,8 +858,10 @@ public partial class MapViewer : Node3D
     uint ReflectionMask() => LayerTerrain | (reflectObjects.ButtonPressed ? LayerObjects | LayerParticles : 0)
                              | (reflShadows ? LayerSun : LayerReflSun);
 
+    /// <summary>
     /// Frame rate, the CPU time of the frame, and per view the GPU and CPU time Godot measured and the draw calls of
     /// the visible pass and of the shadow pass.
+    /// </summary>
     string StatsText()
     {
         static long Info(Rid v, RenderingServer.ViewportRenderInfoType t, RenderingServer.ViewportRenderInfo i) =>

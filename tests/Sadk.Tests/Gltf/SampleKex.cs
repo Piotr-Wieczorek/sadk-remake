@@ -4,10 +4,12 @@ using Sadk.Formats.Kex;
 
 namespace Sadk.Tests.Gltf;
 
+/// <summary>
 /// A KEX file built in memory in the state KexReader leaves it after the bake (no bone or track scale), in the
 /// shipped files' axes: a three-bone skeleton whose inverse bind matrices are the inverse rest pose, a skinned
 /// house mesh with every stream, a helper mesh without materials, a mesh skinned to bones of another file, and an
 /// animation with every channel combination.
+/// </summary>
 static class SampleKex
 {
     public static readonly Vector3[] HousePositions =
@@ -115,7 +117,9 @@ static class SampleKex
         return f;
     }
 
+    /// <summary>
     /// An animation-only file, as most of the shipped ones (no skeleton of its own).
+    /// </summary>
     public static KexFile AnimationOnly()
     {
         var f = new KexFile { AxisX = new(1, 0, 0), AxisY = new(0, 0, 1), AxisZ = new(0, 1, 0), UnitScale = 1 };

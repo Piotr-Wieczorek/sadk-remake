@@ -3,8 +3,10 @@ using Sadk.Formats.Effects;
 
 namespace Sadk.Convert.Jobs;
 
-/// Particle effects (`scripts/effects/*.pfx`) as `.pfx.json`: every field of the binary file under its name
+/// <summary>
+/// Particle effects (<c>scripts/effects/*.pfx</c>) as <c>.pfx.json</c>: every field of the binary file under its name
 /// (assets.md §6.1). The reader is the self-check: every file must parse to its last byte (particles.md §3.1).
+/// </summary>
 sealed class EffectJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new PerFileFactory(

@@ -1,7 +1,9 @@
 namespace Sadk.Convert.Jobs;
 
+/// <summary>
 /// Files that are not converted on purpose, with the reason (docs/remake/assets.md §6.1; formats-inventory.md §3.14).
 /// They are taken out before the factories run, so no job sees them.
+/// </summary>
 static class IgnoreList
 {
     static readonly (string Pattern, string Reason)[] Rules =
@@ -37,8 +39,10 @@ static class IgnoreList
         return null;
     }
 
-    /// `*` matches within one folder, except as the last segment of a folder pattern (`uninstall/*`), which takes
-    /// everything below. A pattern without `/` matches the file name.
+    /// <summary>
+    /// <c>*</c> matches within one folder, except as the last segment of a folder pattern (<c>uninstall/*</c>), which takes
+    /// everything below. A pattern without <c>/</c> matches the file name.
+    /// </summary>
     static bool Matches(string pattern, string path)
     {
         if (!pattern.Contains('/')) return Glob(pattern, path[(path.LastIndexOf('/') + 1)..]);

@@ -3,8 +3,10 @@ using Sadk.Engine.Intents;
 
 namespace Sadk.Game.Screens;
 
-/// `engine.shell` (docs/remake/mods.md §11a): the game's own screen when no mod enters a mode at the start or a mod's
+/// <summary>
+/// <c>engine.shell</c> (docs/remake/mods.md §11a): the game's own screen when no mod enters a mode at the start or a mod's
 /// mode fails: the reason, the mods screen, quit.
+/// </summary>
 public sealed class ShellMode : Mode
 {
     public override object? Enter(Intent intent)
@@ -34,8 +36,10 @@ public sealed class ShellMode : Mode
     }
 }
 
-/// `engine.mods`: the mods screen. It belongs to the game, not to a mod, so it stays while the mods it lists are
+/// <summary>
+/// <c>engine.mods</c>: the mods screen. It belongs to the game, not to a mod, so it stays while the mods it lists are
 /// unloaded and loaded again.
+/// </summary>
 public sealed class ModsMode : Mode
 {
     public override object? Enter(Intent intent) => new ModsScreen(Intents);

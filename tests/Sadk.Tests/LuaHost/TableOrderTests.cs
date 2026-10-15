@@ -1,7 +1,9 @@
 namespace Sadk.Tests.LuaHost;
 
-/// `pairs` and `next` walk a table in insertion order (lua.md §2.1: one linked list behind all keys in `Table.cs`),
+/// <summary>
+/// <c>pairs</c> and <c>next</c> walk a table in insertion order (lua.md §2.1: one linked list behind all keys in <c>Table.cs</c>),
 /// whatever the key types and the process's string hashing.
+/// </summary>
 public sealed class TableOrderTests
 {
     const string Keys = "local s = '' for k, v in pairs(t) do s = s .. tostring(k) .. '=' .. tostring(v) .. ' ' end return s";

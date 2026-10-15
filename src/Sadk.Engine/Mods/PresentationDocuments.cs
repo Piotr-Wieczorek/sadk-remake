@@ -5,31 +5,39 @@ using Sadk.Engine.Assets;
 
 namespace Sadk.Engine.Mods;
 
-/// One patch operation of a mod's `patches/*.xml` (docs/remake/mods.md §6.6, the RimWorld model).
+/// <summary>
+/// One patch operation of a mod's <c>patches/*.xml</c> (docs/remake/mods.md §6.6, the RimWorld model).
+/// </summary>
 public sealed record PatchOperation(string ModId, string Source, string File, string Op, string XPath, XElement Element, bool Optional);
 
+/// <summary>
 /// Presentation data is XML that mods extend and patch (mods.md §6.6): visual descriptors, layouts, UI parts, the
 /// original's settings XML the presentation reads.
-///
-/// 1. **Merge**: every layer's file with the logical path, bottom to top. The root elements' children are
-///    concatenated; a child with the same element name and key attribute (`id`, `name` or `key`, the first one the
-///    element has) as an earlier one replaces it in place.
-/// 2. **Patch**: every mod's `patches/*.xml` in load order, file name order within a mod:
-///    ```xml
-///    <Patches>
-///      <Patch file="game/settings/buildings.xml">
-///        <Add xpath="/Buildings"> new children </Add>
-///        <Insert xpath="//Building[@name='x']" position="after"> siblings </Insert>
-///        <Replace xpath="..."> replacement </Replace>
-///        <Remove xpath="..."/>
-///        <SetAttribute xpath="..." name="a" value="v"/>
-///        <RemoveAttribute xpath="..." name="a"/>
-///      </Patch>
-///    </Patches>
-///    ```
-///    An operation that matches nothing is a warning unless it says `optional="true"`.
-///
+/// <list type="number">
+/// <item><description><b>Merge</b>: every layer's file with the logical path, bottom to top. The root elements' children are
+/// concatenated; a child with the same element name and key attribute (<c>id</c>, <c>name</c> or <c>key</c>, the first one the
+/// element has) as an earlier one replaces it in place.</description></item>
+/// <item><description><b>Patch</b>: every mod's <c>patches/*.xml</c> in load order, file name order within a mod:</description></item>
+/// </list>
+/// <code><![CDATA[
+/// <Patches>
+///   <Patch file="game/settings/buildings.xml">
+///     <Add xpath="/Buildings"> new children </Add>
+///     <Insert xpath="//Building[@name='x']" position="after"> siblings </Insert>
+///     <Replace xpath="..."> replacement </Replace>
+///     <Remove xpath="..."/>
+///     <SetAttribute xpath="..." name="a" value="v"/>
+///     <RemoveAttribute xpath="..." name="a"/>
+///   </Patch>
+/// </Patches>
+/// ]]></code>
+/// <code><![CDATA[
+/// An operation that matches nothing is a warning unless it says `optional="true"`.
+/// ]]></code>
+/// <para>
 /// Documents are merged and patched on first use and cached; the cache goes with the mod set.
+/// </para>
+/// </summary>
 public sealed class PresentationDocuments
 {
     static readonly string[] KeyAttributes = { "id", "name", "key" };
@@ -43,7 +51,9 @@ public sealed class PresentationDocuments
     public IReadOnlyList<string> Problems => problems;
     readonly List<string> problems = new();
 
-    /// `mods`: the loaded mods in load order with their files (for `patches/`).
+    /// <summary>
+    /// <c>mods</c>: the loaded mods in load order with their files (for <c>patches/</c>).
+    /// </summary>
     public PresentationDocuments(VirtualFileSystem vfs, IEnumerable<(string ModId, VfsLayer Files)> mods, Action<string> log)
     {
         this.vfs = vfs;
@@ -79,15 +89,21 @@ public sealed class PresentationDocuments
         }
     }
 
+    /// <summary>
     /// The merged and patched document at a logical path, or null when no layer has it.
+    /// </summary>
     public XDocument? Get(string logicalPath) =>
         cache.GetOrAdd(LogicalPath.Key(logicalPath), key => new Lazy<XDocument?>(() => Build(key))).Value;
 
+    /// <summary>
     /// Every logical path a patch names, for reports.
+    /// </summary>
     public IEnumerable<string> PatchedFiles => patchesByFile.Keys.Where(k => k != LogicalPath.Key(Intents.IntentTable.FileName));
 
-    /// Applies the patches of a file that is merged elsewhere (the mods' `intents.xml`, mods.md §11a) to its merged
+    /// <summary>
+    /// Applies the patches of a file that is merged elsewhere (the mods' <c>intents.xml</c>, mods.md §11a) to its merged
     /// document.
+    /// </summary>
     public void Patch(string logicalPath, XDocument doc)
     {
         if (patchesByFile.TryGetValue(LogicalPath.Key(logicalPath), out var ops))

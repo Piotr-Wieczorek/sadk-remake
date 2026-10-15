@@ -5,25 +5,30 @@ using Sadk.Engine.Assets;
 
 namespace Sadk.Headless;
 
+/// <summary>
 /// Command-line runner without Godot (docs/remake/sim-boundary.md §3).
-///
-///   convert [--install=<game folder>] [--out=<folder>] [--full] [--jobs=<n>]
-///       start check, then the conversion of what is stale (everything with --full)
-///   check   [--install=...] [--out=...]      the start check alone
-///   verify  [--install=...] [--out=...]      loads every converted asset through the virtual file system
-///   compare <folder a> <folder b>            compares two conversions output by output (determinism)
-///   validate-mods [--install=...] [--out=...] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]
-///       loads a mod set like the game (without client code): load order, patch report, settings, data stage,
-///       registry checksum, the intent table (declarations, listeners, routes; ids of mods whose client code is not
-///       loaded are not checked); then unloads it and checks that every mod's code was released (mods.md §11)
-///   reference --install=<original> --name=<id> [--drm-free=<exe>] --out=<file.json.gz>
-///       the fingerprint of an unmodified installation (every file's hash), for Sadk.Convert/Reference
-///
-/// `convert` and `check` compare the installation with the original and list the differences; `--accept-differences`
+/// <code><![CDATA[
+/// convert [--install=<game folder>] [--out=<folder>] [--full] [--jobs=<n>]
+///     start check, then the conversion of what is stale (everything with --full)
+/// check   [--install=...] [--out=...]      the start check alone
+/// verify  [--install=...] [--out=...]      loads every converted asset through the virtual file system
+/// compare <folder a> <folder b>            compares two conversions output by output (determinism)
+/// validate-mods [--install=...] [--out=...] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]
+///     loads a mod set like the game (without client code): load order, patch report, settings, data stage,
+///     registry checksum, the intent table (declarations, listeners, routes; ids of mods whose client code is not
+///     loaded are not checked); then unloads it and checks that every mod's code was released (mods.md §11)
+/// reference --install=<original> --name=<id> [--drm-free=<exe>] --out=<file.json.gz>
+///     the fingerprint of an unmodified installation (every file's hash), for Sadk.Convert/Reference
+/// ]]></code>
+/// <para>
+/// <c>convert</c> and <c>check</c> compare the installation with the original and list the differences; <c>--accept-differences</c>
 /// records that the player accepts them (the game asks instead).
-///
-/// Without --out the conversion goes to the game's default folder (`UserData.DefaultConversionFolder/<install id>`);
-/// a game that was told another folder at its first start keeps it in its `settings.xml`.
+/// </para>
+/// <para>
+/// Without --out the conversion goes to the game's default folder (<c>UserData.DefaultConversionFolder/&lt;install id&gt;</c>);
+/// a game that was told another folder at its first start keeps it in its <c>settings.xml</c>.
+/// </para>
+/// </summary>
 static class Program
 {
     static int Main(string[] args)
@@ -188,9 +193,11 @@ static class Program
         return result.Clean && !patchesFailed ? 0 : 1;
     }
 
+    /// <summary>
     /// What the loaded set holds; true when a patch failed. In a frame of its own: a Debug build keeps a method's hidden
     /// locals (a loop over the registry's kinds, which are the mods' types) alive to its end, which would keep the mods'
     /// code alive through the unload that follows.
+    /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static bool Report(Sadk.Engine.Mods.ModSet set, VirtualFileSystem vfs)
     {
@@ -245,7 +252,9 @@ static class Program
     }
 }
 
-/// Reports on the reporting thread, one at a time (`Progress<T>` posts to the thread pool, out of order).
+/// <summary>
+/// Reports on the reporting thread, one at a time (<c>Progress&lt;T&gt;</c> posts to the thread pool, out of order).
+/// </summary>
 sealed class SyncProgress : IProgress<ConversionProgress>
 {
     readonly Action<ConversionProgress> report;

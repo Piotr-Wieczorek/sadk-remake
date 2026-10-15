@@ -4,24 +4,32 @@ using N = System.Numerics;
 
 namespace Sadk.Viewer.Particles;
 
+/// <summary>
 /// ai::render::ParticleManager for the viewer (sadk-resurrected docs/sim/particles.md §2.7, §3.8 - §3.10, §4): the
 /// live emitters, their deletion, the frustum test, the update and one mesh per emitter rebuilt every frame from
 /// the six-vertex quads of the original's builders. Emitter positions are in the original's world; the meshes are
 /// in Godot's (z negated).
+/// </summary>
 public partial class ParticleView : Node3D
 {
+    /// <summary>
     /// The effect name table (EffectScriptMgr::ScanEffectNames S 00686af0): every *.pfx of the effect folder, by
     /// lower-case base name; mods add effects by adding files.
+    /// </summary>
     readonly Dictionary<string, string> effectFiles = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, PfxFile> loaded = new(StringComparer.OrdinalIgnoreCase);
     readonly List<Entry> entries = new();
     readonly ShaderMaterial?[] passMaterials = new ShaderMaterial?[6];
     readonly Texture2D? atlas, sphereNormal;
+    /// <summary>
     /// The half texel of the atlas (ParticleQuad +0x1c, 0.5 / width and 0.5 / height).
+    /// </summary>
     readonly Vector2 halfTexel = new(0.5f / 512, 0.5f / 512);
     public readonly List<string> Log = new();
     public uint Layers = 1;
+    /// <summary>
     /// The device fog range of the distance fade (§3.10): the environment's fog start and end.
+    /// </summary>
     public float FogStart, FogEnd;
 
     sealed class Entry
@@ -47,8 +55,10 @@ public partial class ParticleView : Node3D
 
     public ParticleView() : this("", "", "") { }
 
+    /// <summary>
     /// LoadEffectByName S 00685bb0 + LoadEmitterFile S 004e0950: a fresh emitter from the file (every start loads
     /// the file again in the original; the parsed definition is shared here, which changes nothing).
+    /// </summary>
     public ParticleEmitter? Load(string name, float managerTime)
     {
         if (!loaded.TryGetValue(name, out var def))
@@ -66,8 +76,10 @@ public partial class ParticleView : Node3D
         return em;
     }
 
+    /// <summary>
     /// Particles::StartByIndex S 006964c0: load, switches, position and rotation, Restart(startTime), then the
     /// reseed with the start position.
+    /// </summary>
     public ParticleEmitter? Start(string name, bool active, bool emitting, float startTime, N.Vector3 pos, float managerTime)
     {
         var em = Load(name, managerTime);
@@ -81,7 +93,9 @@ public partial class ParticleView : Node3D
         return em;
     }
 
+    /// <summary>
     /// ParticleManager::RemoveEmitter S 004dfd40 (an owner lets go of its emitter for good).
+    /// </summary>
     public void Remove(ParticleEmitter em)
     {
         int i = entries.FindIndex(e => e.Emitter == em);
@@ -112,9 +126,11 @@ public partial class ParticleView : Node3D
         return m;
     }
 
+    /// <summary>
     /// One frame (§4 steps 3 and 4): ParticleManager::CullAndSortEmitters S 004e0660 deletes the emitters that have
     /// shown a particle and show none (or are switched off), then every active emitter whose bounds are in the view
-    /// is updated at `now` (RenderAll S 004dfdc0) and its quads are built. The scene's fog does not apply.
+    /// is updated at <c>now</c> (RenderAll S 004dfdc0) and its quads are built. The scene's fog does not apply.
+    /// </summary>
     public void Frame(Camera3D camera, float now)
     {
         for (int i = entries.Count - 1; i >= 0; i--)
@@ -150,7 +166,9 @@ public partial class ParticleView : Node3D
         return new Aabb(new Vector3(lo.X, lo.Y, -hi.Z), new Vector3(hi.X - lo.X, hi.Y - lo.Y, hi.Z - lo.Z));
     }
 
+    /// <summary>
     /// The box is outside when all its corners lie in front of one plane (Godot's frustum planes face outward).
+    /// </summary>
     public static bool InFrustum(Godot.Collections.Array<Plane> planes, Aabb b)
     {
         foreach (var p in planes)
@@ -162,8 +180,10 @@ public partial class ParticleView : Node3D
         return true;
     }
 
+    /// <summary>
     /// FillVertices S 004f0530 with the builders of §3.10: per visible particle, far to near, six vertices; colour
     /// = (curColor.rgb, curColor.a * fade) clamped and packed to 8 bits.
+    /// </summary>
     void Build(Entry en)
     {
         var e = en.Emitter;
@@ -242,6 +262,8 @@ public partial class ParticleView : Node3D
         en.Instance.CustomAabb = b.Grow(0.01f);
     }
 
+    /// <summary>
     /// D3DCOLOR packing: clamp to 0..1, times 255, rounded.
+    /// </summary>
     static float Pack(float x) => MathF.Round(Math.Clamp(x, 0, 1) * 255) / 255;
 }
