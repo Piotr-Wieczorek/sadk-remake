@@ -17,6 +17,7 @@
     <ProjectReference Include="../../src/Sadk.Formats/Sadk.Formats.csproj" />
     <ProjectReference Include="../../src/Sadk.Engine/Sadk.Engine.csproj" />
     <ProjectReference Include="../../src/Sadk.Convert/Sadk.Convert.csproj" />
+    <ProjectReference Include="../../src/Sadk.Base/Sadk.Base.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
