@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An example mod: a tribe defined in C# with core.game's own types. Copy this folder anywhere, point the import at
+       the game's sdk/Mod.props, and build: the mod lands in the game's mods/example.tribe/. -->
+  <PropertyGroup>
+    <ModId>example.tribe</ModId>
+    <RootNamespace>Example.Tribe</RootNamespace>
+    <!-- simulation code: runs headless too, so no Godot -->
+    <ModUsesGodot>false</ModUsesGodot>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+</Project>

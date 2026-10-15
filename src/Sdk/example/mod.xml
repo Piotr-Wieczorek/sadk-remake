@@ -1,0 +1,12 @@
+<Mod id="example.tribe" version="0.1.0">
+  <Title>Example: a tribe</Title>
+  <Description>Adds a tribe in C# with core.game's own definition type.</Description>
+  <Simulation>true</Simulation>
+  <Dependencies>
+    <!-- core.game's types (TribeDef, BaseKinds) come from here: the SDK references its assembly -->
+    <Requires id="core.game" version="^0.1"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/Example.Tribe.dll</Simulation>
+  </Assemblies>
+</Mod>

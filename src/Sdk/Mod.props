@@ -1,0 +1,77 @@
+<Project>
+  <!-- The SAdK Remake mod SDK (docs/remake/mods.md §11), in the game's sdk/ folder. A mod's project imports it:
+
+         <Project Sdk="Microsoft.NET.Sdk">
+           <PropertyGroup>
+             <ModId>vikings</ModId>
+           </PropertyGroup>
+           <Import Project="C:\Games\SAdK Remake\sdk\Mod.props" />
+         </Project>
+
+       next to the mod's mod.xml (and intents.xml, assets/, patches/ when it has them). It gives the project:
+       - the game's assemblies (engine, presentation, Godot, Harmony) as references, never copied: the game provides
+         them when it loads the mod;
+       - the assemblies of every mod that mod.xml names under <Dependencies> as <Requires> or <Optional>, from the
+         game's mods folder: the editor completes their types and the build checks them; in the game the references
+         resolve to the copies those mods loaded (mods.md §7.1);
+       - Redot's source generators, so the mod may define its own node types;
+       - after a build, the mod copied into the game's mods/<id>/ folder (CopyModToGame=false switches that off).
+       A mod whose code must run headless (simulation code, mods.md §7.1) sets ModUsesGodot to false. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GameFolder Condition="'$(GameFolder)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</GameFolder>
+    <CopyModToGame Condition="'$(CopyModToGame)' == ''">true</CopyModToGame>
+    <!-- a "tools project" for Redot's generators: no res:// script paths, no game entry point (mods.md §7.1) -->
+    <IsGodotToolsProject Condition="'$(ModUsesGodot)' != 'false'">true</IsGodotToolsProject>
+  </PropertyGroup>
+
+  <!-- the game's own assemblies, from the exported game's data folder -->
+  <ItemGroup>
+    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Engine.dll" Private="false" />
+    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Formats.dll" Private="false" />
+    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Lua.dll" Private="false" />
+    <Reference Include="$(GameFolder)/data_Sadk.Game_*/0Harmony.dll" Private="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ModUsesGodot)' != 'false'">
+    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Presentation.dll" Private="false" />
+    <Reference Include="$(GameFolder)/data_Sadk.Game_*/RedotSharp.dll" Private="false" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)analyzers/Redot.SourceGenerators.dll" />
+    <CompilerVisibleProperty Include="GodotDisabledSourceGenerators;GodotProjectDir;GodotProjectDirBase64;GodotSourceGenerators;IsGodotToolsProject" />
+  </ItemGroup>
+
+  <!-- the mods mod.xml depends on: their assemblies as references (also in the editor's design-time builds, which run
+       ResolveAssemblyReferences), never copied -->
+  <Target Name="ReferenceModDependencies" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <_GameEngine Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Engine.dll" />
+    </ItemGroup>
+    <Error Condition="'@(_GameEngine)' == ''" Text="no game in $(GameFolder) (no data_Sadk.Game_*/Sadk.Engine.dll): set GameFolder to the exported game's folder" />
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)/mod.xml')" Text="the mod's project needs its mod.xml next to it" />
+    <XmlPeek XmlInputPath="$(MSBuildProjectDirectory)/mod.xml" Query="/Mod/Dependencies/*[self::Requires or self::Optional]/@id">
+      <Output TaskParameter="Result" ItemName="_ModDependency" />
+    </XmlPeek>
+    <ItemGroup>
+      <_ModDependencyAssembly Include="$(GameFolder)/mods/%(_ModDependency.Identity)/bin/*.dll" />
+      <Reference Include="@(_ModDependencyAssembly)" Private="false" />
+    </ItemGroup>
+    <Warning Condition="!Exists('$(GameFolder)/mods/%(_ModDependency.Identity)')"
+             Text="mod.xml names %(_ModDependency.Identity), which is not in $(GameFolder)/mods: its types are not available" />
+  </Target>
+
+  <!-- after a build: mod.xml, intents.xml, assets/ and patches/ and the mod's own assembly into mods/<id>/ -->
+  <Target Name="CopyModToGame" AfterTargets="Build" Condition="'$(CopyModToGame)' == 'true'">
+    <Error Condition="'$(ModId)' == ''" Text="set ModId in the mod's project (its id from mod.xml)" />
+    <ItemGroup>
+      <_ModTop Include="mod.xml" />
+      <_ModTop Include="intents.xml" Condition="Exists('intents.xml')" />
+      <_ModFiles Include="assets/**/*;patches/**/*" />
+      <_ModCode Include="$(TargetPath)" />
+      <_ModCode Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ModTop)" DestinationFolder="$(GameFolder)/mods/$(ModId)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModFiles)" DestinationFiles="@(_ModFiles->'$(GameFolder)/mods/$(ModId)/%(Identity)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModCode)" DestinationFolder="$(GameFolder)/mods/$(ModId)/bin" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
