@@ -10,4 +10,9 @@
   <ItemGroup>
     <ProjectReference Include="../Sadk.Formats/Sadk.Formats.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- the one Harmony of the game, shared with every mod; HarmonyX because Lib.Harmony 2 keeps unloaded mods
+         alive (tested 2026-10-15) -->
+    <PackageReference Include="HarmonyX" Version="2.16.1" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,37 @@
+namespace Sadk.Engine.Lua;
+
+/// The kinds of Lua state (lua.md §2.2): the data stage, a match, the short-lived recording states (cutscene paths,
+/// `menu.cfg`, info pages), and the UI.
+public enum LuaContext { DataStage, Match, Recording, Ui }
+
+/// A library installed into every new state of a context: usually a global table of functions (`properties`,
+/// `logic`, a mod's own). `Owner` is the mod id (or `engine`), so unloading a mod removes its libraries.
+public sealed record LuaLibrary(string Name, string Owner, Action<LuaState> Install);
+
+/// The libraries per context, in registration order (= load order). A later library of the same name replaces an
+/// earlier one and the replacement is reported (mods.md §6.7).
+public sealed class LuaLibraries
+{
+    readonly Dictionary<LuaContext, List<LuaLibrary>> byContext = new();
+    public event Action<string>? Log;
+
+    public void Add(LuaContext context, LuaLibrary library)
+    {
+        if (!byContext.TryGetValue(context, out var list)) byContext[context] = list = new List<LuaLibrary>();
+        int i = list.FindIndex(l => l.Name == library.Name);
+        if (i >= 0)
+        {
+            Log?.Invoke($"Lua library {library.Name} ({context}) of {list[i].Owner} replaced by {library.Owner}");
+            list[i] = library;
+        }
+        else list.Add(library);
+    }
+
+    public IReadOnlyList<LuaLibrary> For(LuaContext context) =>
+        byContext.TryGetValue(context, out var list) ? list : Array.Empty<LuaLibrary>();
+
+    public void RemoveOwner(string owner)
+    {
+        foreach (var list in byContext.Values) list.RemoveAll(l => l.Owner == owner);
+    }
+}

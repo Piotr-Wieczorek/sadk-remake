@@ -1,0 +1,40 @@
+using HarmonyLib;
+using Sadk.Engine.Assets;
+using Sadk.Engine.Data;
+using Sadk.Engine.Lua;
+
+namespace Sadk.Engine.Mods;
+
+/// What a mod's entry point gets (mods.md §7.2): its id, log, Harmony instance (id = mod id) and the registration
+/// APIs. Every registration is recorded with the mod as owner, so the engine can take it back when the mod set is
+/// unloaded (in-process, decision 2026-10-15).
+public sealed class ModContext
+{
+    public required ModManifest Manifest { get; init; }
+    public required ModLog Log { get; init; }
+    public required Harmony Harmony { get; init; }
+    public required VirtualFileSystem Vfs { get; init; }
+
+    /// The mod's own folder in the virtual file system (`mods/<id>/`, assets.md §5.2).
+    public string Folder => $"mods/{Manifest.Id}";
+
+    public string Id => Manifest.Id;
+
+    internal readonly List<IDataStage> DataStages = new();
+    internal readonly List<ISettingsStage> SettingsStages = new();
+    internal readonly List<(LuaContext Context, LuaLibrary Library)> LuaLibraries = new();
+    internal readonly List<IAssetLoader> AssetLoaders = new();
+
+    /// The mod's C# part of the data stage.
+    public void AddDataStage(IDataStage stage) => DataStages.Add(stage);
+
+    /// The mod's settings declarations (mods.md §6.2).
+    public void AddSettingsStage(ISettingsStage stage) => SettingsStages.Add(stage);
+
+    /// A Lua library for every new state of a context (`properties` for the data stage, `logic` for matches).
+    public void AddLuaLibrary(LuaContext context, string name, Action<LuaState> install) =>
+        LuaLibraries.Add((context, new LuaLibrary(name, Id, install)));
+
+    /// A loader for an asset format (assets.md §5.2).
+    public void AddAssetLoader(IAssetLoader loader) => AssetLoaders.Add(loader);
+}
