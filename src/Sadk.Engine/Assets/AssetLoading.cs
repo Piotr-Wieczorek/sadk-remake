@@ -58,23 +58,31 @@ public sealed class AssetLoader<TDecoded> : IAssetLoader where TDecoded : notnul
 }
 
 /// The loaders by (kind, extension). A later registration for the same pair replaces the earlier one and says so
-/// (docs/remake/mods.md §6.7).
+/// (mods.md §6.7); registrations keep their owner (`engine` or a mod id), and removing an owner's loaders brings the
+/// replaced ones back, so a mod set can be unloaded (decision 2026-10-15).
 public sealed class AssetLoaders
 {
-    readonly Dictionary<(string, string), IAssetLoader> loaders = new();
+    readonly Dictionary<(string, string), List<(string Owner, IAssetLoader Loader)>> loaders = new();
     public event Action<string>? Log;
 
-    public void Register(IAssetLoader loader)
+    public void Register(IAssetLoader loader, string owner = "engine")
     {
         var key = (loader.Kind.Name, loader.Extension.ToLowerInvariant());
-        if (loaders.ContainsKey(key)) Log?.Invoke($"loader for {key.Item1} {key.Item2} replaced");
-        loaders[key] = loader;
+        if (!loaders.TryGetValue(key, out var stack)) loaders[key] = stack = new List<(string, IAssetLoader)>();
+        if (stack.Count > 0) Log?.Invoke($"loader for {key.Item1} {key.Item2} of {stack[^1].Owner} replaced by {owner}");
+        stack.Add((owner, loader));
     }
 
     public IAssetLoader? Get(AssetKind kind, string extension) =>
-        loaders.GetValueOrDefault((kind.Name, extension.ToLowerInvariant()));
+        loaders.TryGetValue((kind.Name, extension.ToLowerInvariant()), out var stack) && stack.Count > 0 ? stack[^1].Loader : null;
 
-    public IEnumerable<IAssetLoader> All => loaders.Values;
+    public IEnumerable<IAssetLoader> All => loaders.Values.Where(s => s.Count > 0).Select(s => s[^1].Loader);
+
+    /// Takes back every loader an owner registered.
+    public void RemoveOwner(string owner)
+    {
+        foreach (var stack in loaders.Values) stack.RemoveAll(e => e.Owner == owner);
+    }
 }
 
 public sealed class AssetLoadException : Exception
@@ -135,6 +143,9 @@ public sealed class AssetCache
         catch (AssetLoadException) { throw; }
         catch (Exception e) { throw new AssetLoadException($"{kind} {entry}: {e.Message}", e); }
     }
+
+    /// Drops every cached asset: the loaders or layers changed (a mod set was loaded or unloaded).
+    public void Clear() => cache.Clear();
 
     public void Put(VfsEntry entry, AssetKind kind, object asset) =>
         cache[(kind.Name, LogicalPath.Key(LogicalPath.WithoutExtension(entry.Path)))] = new Cached(entry, asset);

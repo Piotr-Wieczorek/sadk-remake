@@ -1,0 +1,91 @@
+using Sadk.Engine.Mods;
+
+namespace Sadk.Tests.Mods;
+
+public sealed class LoadOrderTests : IDisposable
+{
+    readonly ModTestKit kit = new();
+    public void Dispose() => kit.Dispose();
+
+    static string Deps(params string[] xml) => $"<Dependencies>{string.Concat(xml)}</Dependencies>";
+
+    [Theory]
+    [InlineData("^1.2", "1.2.0", true)] [InlineData("^1.2", "1.9.9", true)] [InlineData("^1.2", "2.0.0", false)] [InlineData("^1.2", "1.1.9", false)]
+    [InlineData("^0.3", "0.3.5", true)] [InlineData("^0.3", "0.4.0", false)] [InlineData("~1.2.3", "1.2.9", true)] [InlineData("~1.2.3", "1.3.0", false)]
+    [InlineData(">=1.2 <2", "1.5.0", true)] [InlineData(">=1.2 <2", "2.0.0", false)] [InlineData("1.x", "1.7.0", true)] [InlineData("1.x", "2.0.0", false)]
+    [InlineData("*", "9.9.9", true)] [InlineData("=1.2.3", "1.2.3", true)] [InlineData("=1.2.3", "1.2.4", false)] [InlineData("1.0 || ^3", "3.1.0", true)]
+    [InlineData("^1.0", "1.0.0-beta", false)]
+    public void VersionRanges(string range, string version, bool contains) =>
+        Assert.Equal(contains, VersionRange.Parse(range).Contains(SemVer.Parse(version)));
+
+    [Fact]
+    public void DependenciesFirstThenIdsOrdinal()
+    {
+        kit.Mod("zeta");
+        kit.Mod("alpha", extra: Deps("<Requires id=\"zeta\" version=\"^1\"/>"));
+        kit.Mod("middle", extra: Deps("<Optional id=\"alpha\"/>"));
+        kit.Mod("beta");
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "middle", "alpha", "zeta", "beta" });
+        Assert.Empty(errors);
+        Assert.Equal(new[] { "base", "beta", "zeta", "alpha", "middle" }, order.Select(m => m.Id));
+    }
+
+    [Fact]
+    public void ErrorsNameBothMods()
+    {
+        kit.Mod("a", extra: Deps("<Requires id=\"b\" version=\"^2\"/>"));
+        kit.Mod("b", "1.4.0");
+        kit.Mod("c", extra: Deps("<Incompatible id=\"a\"/>"));
+        kit.Mod("d", extra: Deps("<Requires id=\"nowhere\"/>"));
+        kit.Mod("e", extra: "<Engine min=\"2.0\"/>");
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "a", "b", "c", "d", "e" });
+        Assert.Empty(order);
+        Assert.Contains(errors, e => e.Contains("a 1.0.0 requires b ^2, but b 1.4.0 is enabled"));
+        Assert.Contains(errors, e => e.Contains("c 1.0.0 is incompatible with a 1.0.0"));
+        Assert.Contains(errors, e => e.Contains("requires nowhere") && e.Contains("not installed"));
+        Assert.Contains(errors, e => e.Contains("e 1.0.0: needs engine"));
+    }
+
+    [Fact]
+    public void ACycleIsRefused()
+    {
+        kit.Mod("a", extra: Deps("<Requires id=\"b\"/>"));
+        kit.Mod("b", extra: Deps("<Requires id=\"a\"/>"));
+        var (_, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "a", "b" });
+        Assert.Contains(errors, e => e.Contains("cycle: a, b"));
+    }
+
+    [Fact]
+    public void CatalogProblemsDoNotStopOtherMods()
+    {
+        kit.Mod("good");
+        var bad = Path.Combine(kit.ModsFolder, "broken");
+        Directory.CreateDirectory(bad);
+        File.WriteAllText(Path.Combine(bad, "mod.xml"), "<Mod id=\"Bad Id\" version=\"1\"/>");
+        kit.Mod("good", folder: "good-copy");
+        var catalog = kit.Catalog();
+        Assert.NotNull(catalog.Find("good"));
+        Assert.Contains(catalog.Problems, p => p.Contains("may only use"));
+        Assert.Contains(catalog.Problems, p => p.Contains("second mod with the id \"good\""));
+    }
+
+    [Fact]
+    public void ZipModsAreFound()
+    {
+        var zip = Path.Combine(kit.ModsFolder, "zipped.zip");
+        using (var z = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+        using (var w = new StreamWriter(z.CreateEntry("mod.xml").Open()))
+            w.Write("<Mod id=\"zipped\" version=\"2.1.0\"/>");
+        Assert.Equal("2.1.0", kit.Catalog().Find("zipped")!.Manifest.Version.ToString());
+    }
+
+    [Fact]
+    public void ProfilesKeepTheEnabledMods()
+    {
+        var folder = Path.Combine(kit.Root, "profiles");
+        var p = ModProfile.Load(folder);
+        p.SetEnabled(new[] { "b", "a", "b" });
+        Assert.True(p.TrySave());
+        Assert.Equal(new[] { "b", "a" }, ModProfile.Load(folder).Enabled);
+    }
+}

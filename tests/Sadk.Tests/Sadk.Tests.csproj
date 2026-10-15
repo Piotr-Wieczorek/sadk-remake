@@ -17,7 +17,18 @@
     <ProjectReference Include="../../src/Sadk.Formats/Sadk.Formats.csproj" />
     <ProjectReference Include="../../src/Sadk.Engine/Sadk.Engine.csproj" />
     <ProjectReference Include="../../src/Sadk.Convert/Sadk.Convert.csproj" />
+    <ProjectReference Include="../Sadk.TestTargets/Sadk.TestTargets.csproj" />
+    <!-- test mods: built, then copied into testmods/<name>/bin, where the tests load them like player mods -->
+    <ProjectReference Include="../TestMods/PatchMod/PatchMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/LeakyMod/LeakyMod.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/GodotSimMod/GodotSimMod.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <Target Name="CopyTestMods" AfterTargets="Build">
+    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="TestModAssembly" />
+    </MSBuild>
+    <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />
+  </Target>
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>

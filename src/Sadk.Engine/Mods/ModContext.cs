@@ -15,6 +15,9 @@ public sealed class ModContext
     public required Harmony Harmony { get; init; }
     public required VirtualFileSystem Vfs { get; init; }
 
+    /// The mod set's settings: the mod's own and every other mod's (mods.md §6.2).
+    public required ModSettings Settings { get; init; }
+
     /// The mod's own folder in the virtual file system (`mods/<id>/`, assets.md §5.2).
     public string Folder => $"mods/{Manifest.Id}";
 

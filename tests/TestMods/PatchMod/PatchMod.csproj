@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- the engine, Harmony and the test targets come from the game; a mod never ships its own copies -->
+    <ProjectReference Include="../../../src/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="../../Sadk.TestTargets/Sadk.TestTargets.csproj" Private="false" />
+    <PackageReference Include="HarmonyX" Version="2.16.1" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

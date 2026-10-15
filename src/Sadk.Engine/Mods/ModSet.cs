@@ -1,0 +1,334 @@
+using System.Reflection;
+using HarmonyLib;
+using Sadk.Engine.Assets;
+using Sadk.Engine.Data;
+using Sadk.Engine.Lua;
+
+namespace Sadk.Engine.Mods;
+
+/// What the game or the headless runner gives the mod loader.
+public sealed class ModHost
+{
+    /// The game's file system with the converted installation mounted at the bottom; the mod set adds its layers on
+    /// top and takes them away again.
+    public required VirtualFileSystem Vfs { get; init; }
+    public required AssetLoaders AssetLoaders { get; init; }
+    public AssetCache? AssetCache { get; init; }
+    public required Action<string> Log { get; init; }
+
+    /// The game loads client assemblies (presentation); the headless runner does not.
+    public bool LoadClientCode { get; init; }
+
+    /// Creates the data stage's Lua state with the libraries registered for it, and runs a chunk in it; null where
+    /// no Lua host exists (a mod with `data/*.lua` then fails to load).
+    public Func<LuaLibraries, Action<string>, LuaState>? CreateDataStageState { get; init; }
+    public Action<LuaState, byte[], string>? RunDataFile { get; init; }
+
+    /// Stored setting values (`<mod id>.<name>`, text) from the profile.
+    public IEnumerable<(string Name, string Value)> SettingValues { get; init; } = Array.Empty<(string, string)>();
+
+    /// The layer a mod's `assets/` folder becomes, or null when it has none; a built-in mod's assets are its
+    /// `Location` folder.
+    internal VfsLayer? AssetsLayerOf(ModSource source, VfsLayer files)
+    {
+        if (source.Origin == ModOrigin.BuiltIn)
+            return Directory.Exists(source.Location) ? new DirectoryLayer($"mod:{source.Id}", source.Location) : null;
+        if (!files.Entries.Any(e => e.Key.StartsWith("assets/", StringComparison.Ordinal))) return null;
+        return source.IsZip ? new ZipLayer($"mod:{source.Id}", source.Location, "assets/")
+                            : new DirectoryLayer($"mod:{source.Id}", Path.Combine(source.Location, "assets"));
+    }
+}
+
+/// A mod of a loaded set: its files, layer, code and what it registered.
+public sealed class LoadedMod
+{
+    public required ModSource Source { get; init; }
+    public required VfsLayer Files { get; init; }
+    public required ModContext Context { get; init; }
+    public VfsLayer? AssetsLayer { get; init; }
+    public ModAssemblyContext? Assemblies { get; set; }
+    public List<IMod> Entries { get; } = new();
+    public List<IClientMod> ClientEntries { get; } = new();
+    public string Id => Source.Id;
+}
+
+public sealed class ModLoadException : Exception
+{
+    public IReadOnlyList<string> Errors { get; }
+    public ModLoadException(IReadOnlyList<string> errors) : base(string.Join("\n", errors)) => Errors = errors;
+}
+
+/// The outcome of unloading: mods whose code could not be collected keep running code in the process (something
+/// still references their assemblies); the game then has to restart to be rid of them.
+public sealed record UnloadResult(IReadOnlyList<string> StillLoaded)
+{
+    public bool Clean => StillLoaded.Count == 0;
+}
+
+/// A loaded mod set (docs/remake/mods.md §6.1): steps 2-8 on load, all of it taken back on unload. The maintainer
+/// chose in-process unloading over restarting (2026-10-15): every mod's code lives in a collectible context, every
+/// registration has an owner, Harmony patches are removed by owner, and the unload checks that each context was
+/// collected.
+public sealed class ModSet
+{
+    readonly ModHost host;
+    List<LoadedMod> mods = new();
+
+    public IReadOnlyList<LoadedMod> Mods => mods;
+    public Registry.Registry Registry { get; private set; } = new();
+    public LuaLibraries LuaLibraries { get; private set; } = new();
+    public ModSettings Settings { get; private set; } = new();
+    public PresentationDocuments? Documents { get; private set; }
+    public IReadOnlyList<string> PatchReport { get; private set; } = Array.Empty<string>();
+    public bool IsLoaded { get; private set; }
+
+    ModSet(ModHost host) => this.host = host;
+
+    /// Loads the mods in the given order (from `LoadOrder.Resolve`). On any error everything loaded so far is taken
+    /// back and a `ModLoadException` lists the errors, each with its mod.
+    public static ModSet Load(ModHost host, IReadOnlyList<ModSource> order)
+    {
+        var set = new ModSet(host);
+        var errors = new List<string>();
+        try { set.LoadAll(order, errors); }
+        catch (Exception e) { errors.Add(e.ToString()); }
+        if (errors.Count == 0)
+        {
+            set.IsLoaded = true;
+            return set;
+        }
+        set.Unload();
+        throw new ModLoadException(errors);
+    }
+
+    void LoadAll(IReadOnlyList<ModSource> order, List<string> errors)
+    {
+        // step 2: files, layers, contexts
+        foreach (var source in order)
+        {
+            var files = source.Origin == ModOrigin.BuiltIn ? new DirectoryLayer($"mod:{source.Id}", source.Location) : source.OpenFiles();
+            var ctx = new ModContext
+            {
+                Manifest = source.Manifest,
+                Log = new ModLog(source.Id, host.Log),
+                Harmony = new Harmony(source.Id),
+                Vfs = host.Vfs,
+                Settings = Settings,
+            };
+            var loaded = new LoadedMod { Source = source, Files = files, Context = ctx, AssetsLayer = host.AssetsLayerOf(source, files) };
+            mods.Add(loaded);
+            if (loaded.AssetsLayer is not null) host.Vfs.Mount(loaded.AssetsLayer);
+        }
+        // step 3: assemblies and entry points, simulation side first, client side after (mods.md §7.2)
+        foreach (var m in mods) LoadCode(m, errors);
+        if (errors.Count > 0) return;
+        foreach (var m in mods) Call(m, errors, () => { foreach (var e in m.Entries) e.OnLoad(m.Context); }, "OnLoad");
+        if (errors.Count > 0) return;
+        foreach (var m in mods) Call(m, errors, () => { foreach (var e in m.ClientEntries) e.OnLoad(m.Context); }, "client OnLoad");
+        if (errors.Count > 0) return;
+        PatchReport = MakePatchReport();
+        foreach (var line in PatchReport) host.Log(line);
+        foreach (var m in mods)
+        {
+            foreach (var (context, library) in m.Context.LuaLibraries) LuaLibraries.Add(context, library);
+            foreach (var loader in m.Context.AssetLoaders) host.AssetLoaders.Register(loader, m.Id);
+        }
+        host.AssetCache?.Clear();
+        // step 4: settings stage
+        foreach (var m in mods)
+        {
+            Settings.CurrentMod = m.Id;
+            Call(m, errors, () => { foreach (var s in m.Context.SettingsStages) s.Declare(Settings); }, "settings stage");
+        }
+        Settings.SetValues(host.SettingValues);
+        if (errors.Count > 0) return;
+        // step 5: data stage, sub-stage by sub-stage over all mods; C# first, then the mod's Lua file (mods.md §6.3)
+        RunDataStage(errors);
+        if (errors.Count > 0) return;
+        // step 6: freeze
+        try { Registry.Freeze(); }
+        catch (Exception e) when (e is InvalidDataException or InvalidOperationException or KeyNotFoundException) { errors.Add($"registry: {e.Message}"); return; }
+        // step 7: presentation documents (merged and patched on first use)
+        Documents = new PresentationDocuments(host.Vfs, mods.Select(m => (m.Id, m.Files)), host.Log);
+        foreach (var p in Documents.Problems) errors.Add(p);
+    }
+
+    void LoadCode(LoadedMod m, List<string> errors)
+    {
+        var manifest = m.Source.Manifest;
+        try
+        {
+            if (m.Source.Origin == ModOrigin.BuiltIn)
+            {
+                foreach (var t in m.Source.BuiltInEntryTypes)
+                {
+                    var entry = Activator.CreateInstance(t);
+                    if (entry is IMod mod) m.Entries.Add(mod);
+                    if (entry is IClientMod client && host.LoadClientCode) m.ClientEntries.Add(client);
+                }
+                return;
+            }
+            if (manifest.SimulationAssembly is null && manifest.ClientAssembly is null) return;
+            m.Assemblies = new ModAssemblyContext(m.Id, m.Files);
+            if (manifest.SimulationAssembly is { } simPath)
+            {
+                var asm = m.Assemblies.LoadFromMod(simPath) ?? throw new FileNotFoundException($"{simPath} not found in the mod");
+                var godot = asm.GetReferencedAssemblies().FirstOrDefault(r => r.Name is "GodotSharp" or "RedotSharp");
+                if (godot is not null)
+                {
+                    errors.Add($"[{m.Id}] {simPath} references {godot.Name}: simulation assemblies must not reference Godot (mods.md §7.1)");
+                    return;
+                }
+                if (!manifest.Simulation)
+                    errors.Add($"[{m.Id}] has a simulation assembly but mod.xml says <Simulation>false</Simulation> (mods.md §2)");
+                m.Entries.AddRange(EntryPoints<IMod>(asm));
+            }
+            if (manifest.ClientAssembly is { } clientPath && host.LoadClientCode)
+            {
+                var asm = m.Assemblies.LoadFromMod(clientPath) ?? throw new FileNotFoundException($"{clientPath} not found in the mod");
+                m.ClientEntries.AddRange(EntryPoints<IClientMod>(asm));
+            }
+        }
+        catch (Exception e) when (e is FileNotFoundException or BadImageFormatException or FileLoadException or ReflectionTypeLoadException or MissingMethodException or TargetInvocationException)
+        {
+            errors.Add($"[{m.Id}] cannot load its code: {e.Message}");
+        }
+    }
+
+    static IEnumerable<T> EntryPoints<T>(Assembly asm) where T : class =>
+        asm.GetTypes().Where(t => typeof(T).IsAssignableFrom(t) && t is { IsAbstract: false, IsInterface: false })
+            .OrderBy(t => t.FullName, StringComparer.Ordinal)
+            .Select(t => (T)Activator.CreateInstance(t)!);
+
+    void Call(LoadedMod m, List<string> errors, Action action, string what)
+    {
+        try { action(); }
+        catch (Exception e)
+        {
+            var inner = e is TargetInvocationException { InnerException: { } ie } ? ie : e;
+            errors.Add($"[{m.Id}] {what} failed: {inner.GetType().Name}: {inner.Message}");
+            host.Log(inner.ToString());
+        }
+    }
+
+    static readonly (DataSubStage Stage, string File)[] DataFiles =
+    {
+        (DataSubStage.Definitions, "data/data.lua"), (DataSubStage.Updates, "data/data-updates.lua"), (DataSubStage.FinalFixes, "data/data-final-fixes.lua"),
+    };
+
+    void RunDataStage(List<string> errors)
+    {
+        bool anyLua = mods.Any(m => DataFiles.Any(f => m.Files.TryGet(f.File, out _)));
+        bool anyCode = mods.Any(m => m.Context.DataStages.Count > 0);
+        if (!anyLua && !anyCode) return;
+        LuaState? lua = null;
+        if (host.CreateDataStageState is { } create) lua = create(LuaLibraries, host.Log);
+        else if (anyLua || anyCode)
+        {
+            var needing = mods.Where(m => DataFiles.Any(f => m.Files.TryGet(f.File, out _))).Select(m => m.Id).ToList();
+            if (needing.Count > 0) { errors.Add($"no Lua host for the data stage; these mods have data files: {string.Join(", ", needing)}"); return; }
+        }
+        try
+        {
+            foreach (var (stage, file) in DataFiles)
+                foreach (var m in mods)
+                {
+                    var ctx = new DataStageContext
+                    {
+                        ModId = m.Id, Stage = stage, Registry = Registry, Lua = lua!, Vfs = host.Vfs, Log = m.Context.Log,
+                    };
+                    Call(m, errors, () =>
+                    {
+                        foreach (var s in m.Context.DataStages)
+                            switch (stage)
+                            {
+                                case DataSubStage.Definitions: s.Definitions(ctx); break;
+                                case DataSubStage.Updates: s.Updates(ctx); break;
+                                case DataSubStage.FinalFixes: s.FinalFixes(ctx); break;
+                            }
+                    }, $"data stage ({stage})");
+                    if (lua is not null && host.RunDataFile is { } run && m.Files.TryGet(file, out var entry))
+                        Call(m, errors, () => run(lua, m.Files.ReadAllBytes(entry), $"{m.Id}/{file}"), $"{file}");
+                    if (errors.Count > 0) return;
+                }
+        }
+        finally { lua?.Dispose(); }
+    }
+
+    /// Every patched method with the mods that patch it and the kinds of patch (mods.md §7.3); two transpilers on one
+    /// method are a warning.
+    static IReadOnlyList<string> MakePatchReport()
+    {
+        var lines = new List<string>();
+        foreach (var method in Harmony.GetAllPatchedMethods().OrderBy(m => $"{m.DeclaringType?.FullName}.{m.Name}", StringComparer.Ordinal))
+        {
+            var info = Harmony.GetPatchInfo(method);
+            if (info is null) continue;
+            string Kinds(IEnumerable<Patch> ps, string kind) => string.Join(", ", ps.Select(p => $"{p.owner} {kind}"));
+            var parts = new[] { Kinds(info.Prefixes, "prefix"), Kinds(info.Postfixes, "postfix"), Kinds(info.Transpilers, "transpiler"), Kinds(info.Finalizers, "finalizer") }
+                .Where(s => s.Length > 0);
+            lines.Add($"patched {method.DeclaringType?.FullName}.{method.Name}: {string.Join("; ", parts)}");
+            if (info.Transpilers.Count > 1)
+                lines.Add($"warning: {info.Transpilers.Count} transpilers on {method.DeclaringType?.FullName}.{method.Name} ({string.Join(", ", info.Transpilers.Select(t => t.owner))})");
+        }
+        return lines;
+    }
+
+    /// Takes the whole set back, in reverse order: entry points' `OnUnload`, registrations, Harmony patches, layers,
+    /// registry and caches; then unloads every mod's code and checks that it is gone (WeakReference after GC). Mods
+    /// still loaded afterwards are named in the result.
+    public UnloadResult Unload() => new(WaitForCollection(Release()));
+
+    /// Everything but the waiting, in a frame of its own: no local of this method may still hold a mod when the
+    /// collector runs (a Debug build keeps locals alive to the end of their method).
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    List<(string Id, WeakReference Ref)> Release()
+    {
+        for (int i = mods.Count - 1; i >= 0; i--)
+        {
+            var m = mods[i];
+            if (IsLoaded)
+            {
+                foreach (var e in m.ClientEntries) TryLog(m, () => e.OnUnload(m.Context), "client OnUnload");
+                foreach (var e in m.Entries) TryLog(m, () => e.OnUnload(m.Context), "OnUnload");
+            }
+            host.AssetLoaders.RemoveOwner(m.Id);
+            TryLog(m, () => m.Context.Harmony.UnpatchSelf(), "unpatch");
+            if (m.AssetsLayer is not null) host.Vfs.Unmount(m.AssetsLayer);
+            m.Files.Dispose();
+        }
+        host.AssetCache?.Clear();
+        var contexts = new List<(string Id, WeakReference Ref)>();
+        foreach (var m in mods)
+            if (m.Assemblies is { } alc)
+            {
+                contexts.Add((m.Id, new WeakReference(alc)));
+                alc.Unload();
+            }
+        mods = new List<LoadedMod>();
+        Registry = new Registry.Registry();
+        LuaLibraries = new LuaLibraries();
+        Settings = new ModSettings();
+        Documents = null;
+        PatchReport = Array.Empty<string>();
+        IsLoaded = false;
+        return contexts;
+    }
+
+    /// Collects until every context is gone or the tries run out; the ones left are reported.
+    static IReadOnlyList<string> WaitForCollection(List<(string Id, WeakReference Ref)> contexts)
+    {
+        for (int i = 0; i < 20 && contexts.Any(c => c.Ref.IsAlive); i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        return contexts.Where(c => c.Ref.IsAlive).Select(c => c.Id).ToList();
+    }
+
+    void TryLog(LoadedMod m, Action action, string what)
+    {
+        try { action(); }
+        catch (Exception e) { host.Log($"[{m.Id}] {what} failed: {e.Message}"); }
+    }
+}
