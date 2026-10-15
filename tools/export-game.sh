@@ -5,8 +5,8 @@
 #
 # Into <output folder>/windows/ or /linux/: the executable, its .pck, the data_ folder with the game's assemblies,
 # mods/ (core.game, core.mainmenu, tools.assetbrowser, built with the export) and sdk/ (README.md, Mod.props, Redot's source
-# generator, the example mod; docs/remake/mods.md §7.1). Nothing else in the output folder is touched, so a game
-# folder's settings.xml and profiles/ stay.
+# generator, the example mod; docs/remake/mods.md §7.1), then checks the SDK as an editor sees it (tools/check-sdk.sh).
+# Nothing else in the output folder is touched, so a game folder's settings.xml and profiles/ stay.
 #
 # The export runs from a scratch copy of the sources (no .godot, obj, bin, release folders; in ~/.cache, or $SCRATCH):
 # the working tree is shared with Windows, which keeps its own build folders there. Needs the Redot 26.2 .NET editor ($REDOT) and its
@@ -58,5 +58,8 @@ for platform in "$@"; do
   cp -r "$repo/src/Sdk/example" "$target/sdk/"
   rm -rf "$target/sdk/example/bin" "$target/sdk/example/obj"
   cp "$generators" "$target/sdk/analyzers/"
-  echo "$platform: $target"
+  # the SDK as a mod author's editor sees it (tools/check-sdk.sh); SKIP_SDK_CHECK=1 leaves it out
+  if [ "${SKIP_SDK_CHECK:-0}" != 1 ]; then "$repo/tools/check-sdk.sh" "$target" > "$scratch/sdk-check-$platform.log" 2>&1 \
+    || { cat "$scratch/sdk-check-$platform.log" >&2; echo "$platform: the SDK check failed" >&2; exit 1; }; fi
+  echo "$platform: $target (sdk checked)"
 done
