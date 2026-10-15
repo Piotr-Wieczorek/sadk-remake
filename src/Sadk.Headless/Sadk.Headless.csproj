@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Command-line runner without Godot: conversion, start check, asset verification. -->
+  <!-- Command-line runner without Godot: conversion, start check, asset verification, mod validation, replays. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
@@ -11,5 +11,6 @@
   <ItemGroup>
     <ProjectReference Include="../Sadk.Convert/Sadk.Convert.csproj" />
     <ProjectReference Include="../Sadk.Engine/Sadk.Engine.csproj" />
+    <ProjectReference Include="../Sadk.Session/Sadk.Session.csproj" />
   </ItemGroup>
 </Project>

@@ -17,14 +17,15 @@ extend.
 |---|---|
 | `Sadk.sln` | All projects except the viewer. |
 | `src/Sadk.Formats/` | Readers (and the converter's writers) for the original's files, no engine dependency: `.KEX` scenes (`Kex/`), glTF (`Gltf/`), the encrypted data files (`Container/`), maps (`Map/`), particle effects (`Effects/`, `.pfx` and `.pfx.json`), pictures (`Images/`: DDS, block compression, TGA, BMP, PNG), sounds (`Audio/`), bitmap fonts (`Fonts/`), texts (`Text/`: Windows-1252, text tables), Lua 5.0 sources (`Lua/`), the original's bare-name file lookup (`Install/`), the presentation settings XML (`Settings/`) and the property-script stopgap (`Properties/`). |
-| `src/Sadk.Engine/` | The engine without Godot: the virtual file system (`Assets/`: logical paths, layers, kinds, loaders, cache), the user-data folder, the mod loader (`Mods/`), the registry (`Registry/`), the game's content model (`Content/`: the record types, the registry's kinds and, in `Content/Properties/`, the `properties` data-stage API every mod writes records with), the Lua host (`Lua/`) and the intents (`Intents/`: modes, overlays, handlers, events, listeners, routes). |
+| `src/Sadk.Engine/` | The engine without Godot: the virtual file system (`Assets/`: logical paths, layers, kinds, loaders, cache), the user-data folder, the mod loader (`Mods/`), the registry (`Registry/`), the simulation's core (`Simulation/`: the world with its systems in tick order, game commands and their binary forms, the simulation random generator, events, checksums), the game's content model (`Content/`: the record types, the registry's kinds and, in `Content/Properties/`, the `properties` data-stage API every mod writes records with), the Lua host (`Lua/`) and the intents (`Intents/`: modes, overlays, handlers, events, listeners, routes). |
 | `src/Sadk.Lua/` | MoonSharp in a fork of our own (docs/remake/lua.md §2.1). |
+| `src/Sadk.Session/` | The game server in the process, without Godot (sim-boundary.md §3, §4): the tick driver `SimHost` with the original's clock and net ticks, the command transports (`ICommandTransport`; offline now, the lockstep network later), the command log and replays. |
 | `src/Sadk.Convert/` | The first-start conversion: the installation and its identity, the start check, the job runner with its record (`conversion.json`), one job per kind (`Jobs/`). |
 | `src/Sadk.Presentation/` | The Godot side: loaders that make engine resources (textures, models, sounds, fonts, shaders); renderer, audio and UI follow. |
 | `src/Sadk.Game/` | Godot project, the executable and nothing more than a host: finds and checks the installation, converts it, mounts the file system, loads the mods, shows their modes and overlays; its own `engine.shell` and mods screen. |
 | `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Core.Game` (`Simulation/`: the original's content through the engine's `properties` API, later the match logic; `Renderer/`), `Core.MainMenu`, `Tools.AssetBrowser`; `Mod.props` are their build rules. |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
-| `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`. |
+| `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`. |
 | `src/Sadk.Viewer/` | Godot project: the testbed model and map viewer. |
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `tools/KexCheck/`, `tools/MapCheck/` | The viewer's whole-install checks (their checks now also run inside the conversion). |
@@ -63,12 +64,24 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
     -- --install=$HOME/sadk_game --check-assets --quit
 ```
 
-The exit code is 0 when every asset loaded. Without Godot:
+The exit code is 0 when every asset loaded. No match exists yet; the tick driver runs a world without a map in the
+overlay `core.game.simdebug` (its speed button goes the way every action will: intent, handler, command; P pauses as the
+original's pause key, with its panel), which can stop after some ticks and write the session's command log for a replay,
+or pause and take pictures of the pause panel (`pauseat=20&shots=<folder>`):
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
+    -- --install=$HOME/sadk_game --quit "--emit=core.game.simdebug?ticks=60&quit=true&log=/path/run.sadkreplay" \
+    "--press=!core.game.simdebug.speed"
+```
+
+Without Godot:
 
 ```
 dotnet run --project src/Sadk.Headless -- convert --install=$HOME/sadk_game     # start check + conversion
 dotnet run --project src/Sadk.Headless -- verify --install=$HOME/sadk_game      # loads every converted asset
 dotnet run --project src/Sadk.Headless -- convert --full --out=<a>; ... --out=<b>; ... compare <a> <b>   # determinism
+dotnet run --project src/Sadk.Headless -- replay --log=<file.sadkreplay> --game-folder=src/Sadk.Game   # a session again
 dotnet test tests/Sadk.Tests
 ```
 

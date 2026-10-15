@@ -14,8 +14,11 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Sadk.Formats/Sadk.Formats.csproj" />
     <ProjectReference Include="../../src/Sadk.Engine/Sadk.Engine.csproj" />
+    <ProjectReference Include="../../src/Sadk.Session/Sadk.Session.csproj" />
     <ProjectReference Include="../../src/Sadk.Convert/Sadk.Convert.csproj" />
     <ProjectReference Include="../Sadk.TestTargets/Sadk.TestTargets.csproj" />
+    <!-- the test commands and systems: apart, so a built-in test mod's catalog does not take them in -->
+    <ProjectReference Include="../SimTestTypes/SimTestTypes.csproj" />
     <!-- test mods: built, then copied into testmods/<name>/bin, where the tests load them like player mods -->
     <ProjectReference Include="../TestMods/PatchMod/PatchMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/LeakyMod/LeakyMod.csproj" ReferenceOutputAssembly="false" />
@@ -23,6 +26,7 @@
     <ProjectReference Include="../TestMods/IntentMod/IntentMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/TribeMod/TribeMod.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../TestMods/SplitMod.Client/SplitMod.Client.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../TestMods/SimMod/SimMod.csproj" ReferenceOutputAssembly="false" />
     <!-- the runtime the converted scripts must compile on: MoonSharp in our fork (docs/remake/lua.md §2.1) -->
     <ProjectReference Include="../../src/Sadk.Lua/Sadk.Lua.csproj" />
     <ProjectReference Include="../../src/Mods/Core.Game/Simulation/Core.Game.Simulation.csproj" />
@@ -30,7 +34,7 @@
     <ProjectReference Include="../../src/Mods/Core.Game/Renderer/Core.Game.Renderer.csproj" />
   </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">
-    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../../src/Mods/Core.Game/Simulation/Core.Game.Simulation.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+    <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../TestMods/SimMod/SimMod.csproj;../../src/Mods/Core.Game/Simulation/Core.Game.Simulation.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="TestModAssembly" />
     </MSBuild>
     <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />

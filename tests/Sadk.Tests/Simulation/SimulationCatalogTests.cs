@@ -1,0 +1,79 @@
+using Core.Game;
+using Sadk.Engine.Simulation;
+using SimTestTypes;
+
+namespace Sadk.Tests.Simulation;
+
+/// <summary>
+/// Commands and systems collected by their attributes (docs/remake/sim-boundary.md §7; the binding architecture §7: systems
+/// registered by position, ambiguous orders refused).
+/// </summary>
+public sealed class SimulationCatalogTests
+{
+    [Fact]
+    public void CoreGameHasTheOriginalsTickStepsInOrder()
+    {
+        var c = SimKit.Catalog(SimKit.CoreGame);
+        Assert.Equal(new[]
+        {
+            "core.game.streetplanners", "core.game.players", "core.game.mapbatch.begin", "core.game.village", "core.game.streetnet",
+            "core.game.mapbatch.end", "core.game.settlers", "core.game.transport", "core.game.resources", "core.game.doodads",
+            "core.game.military", "core.game.navy", "core.game.statistics", "core.game.ai", "core.game.sacrifices", "core.game.spawns",
+            "core.game.chests", "core.game.victory", "core.game.mapscript",
+        }, c.Systems.Select(s => s.Id));
+        Assert.Equal(new[] { "core.game.defensefactor", "core.game.farfactor", "core.game.mediumfactor", "core.game.militaryreset", "core.game.nearfactor", "core.game.speed", "engine.netticklength" },
+                     c.Commands.Types.Select(t => t.Id));
+    }
+
+
+    static SimulationSource A => SimulationSource.Of("a", typeof(First), typeof(Second), typeof(Third));
+
+    [Fact]
+    public void AModInsertsASystemBetweenTwoNamedOnes()
+    {
+        var c = SimulationCatalog.Build(new[] { A, SimulationSource.Of("b", typeof(Between)) });
+        Assert.Empty(c.Errors);
+        Assert.Equal(new[] { "a.first", "b.between", "a.second", "a.third" }, c.Systems.Select(s => s.Id));
+    }
+
+    [Fact]
+    public void AnOpenOrderIsRefused()
+    {
+        var c = SimulationCatalog.Build(new[] { A, SimulationSource.Of("b", typeof(Open)) });
+        Assert.Contains(c.Errors, e => e.Contains("is open") && e.Contains("b.open") && e.Contains("a.second"));
+        Assert.Empty(c.Systems);
+    }
+
+    [Fact]
+    public void ACircleAMissingAnchorAndAForeignNamespaceAreRefused()
+    {
+        Assert.Contains(SimulationCatalog.Build(new[] { A, SimulationSource.Of("b", typeof(Circle)) }).Errors, e => e.Contains("before and after each other"));
+        Assert.Contains(SimulationCatalog.Build(new[] { A, SimulationSource.Of("b", typeof(Nowhere)) }).Errors, e => e.Contains("a.missing"));
+        Assert.Contains(SimulationCatalog.Build(new[] { SimulationSource.Of("b", typeof(Foreign)) }).Errors, e => e.Contains("outside its own namespace"));
+    }
+
+
+    [Fact]
+    public void CommandIdsAndOriginalIdsAreUniqueAndFieldsMustBeWritable()
+    {
+        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimulationSource.Of("b", typeof(Once), typeof(Twice), typeof(MySpeed), typeof(Loose), typeof(NoCommand)) });
+        Assert.Contains(c.Errors, e => e.Contains("b.twice a second time"));
+        Assert.Contains(c.Errors, e => e.Contains("0x20023") && e.Contains("core.game.speed"));
+        Assert.Contains(c.Errors, e => e.Contains("b.object") && e.Contains("Anything"));
+        Assert.Contains(c.Errors, e => e.Contains("must implement IGameCommand"));
+    }
+
+    [Fact]
+    public void AWorldMakesOneSystemOfEachInOrderAndOffersViews()
+    {
+        var world = new World(SimKit.Catalog(SimKit.CoreGame), new MatchSetup { Players = new[] { 0, 3 } });
+        Assert.Equal(19, world.Systems.Count);
+        Assert.Equal("core.game.players", world.Systems[1].Id);
+        var players = world.View<IPlayersView>()!;
+        Assert.True(players.IsActive(3));
+        Assert.False(players.IsActive(1));
+        Assert.Equal(0.5f, players.MilitaryOf(0).DefenseFactor);
+        Assert.Null(world.View<IDisposable>());
+        Assert.Throws<InvalidDataException>(() => new World(SimKit.Catalog(SimKit.CoreGame), new MatchSetup { Players = new[] { 8 } }));
+    }
+}

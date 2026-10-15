@@ -117,6 +117,8 @@ Ids use `a-z 0-9 . - _`. Name the mod's folder (or `.zip`) like its id; the mods
 |---|---|
 | add or change content: tribes, goods, buildings, AI profiles, sounds | the **data stage**: C# (`IDataStage`) or Lua (`data\data.lua`, `data\data-updates.lua`, `data\data-final-fixes.lua`). Content is defined while the mods load, in load order, then frozen; a match compares it between players |
 | change how something works | **Harmony** (`ctx.Harmony`) on the engine's or another mod's methods |
+| let a player act in a match | a **game command**: a record with `[GameCommand]` (below) |
+| run simulation code every tick | a **system**: a class with `[SimSystem]`, placed between two named systems (below) |
 | show a screen, a window, a menu entry; react to what happens | **intents**: modes, overlays, handlers, events, listeners (below) |
 | replace or add files: textures, sounds, layouts | `assets\` with the same logical path as the file you replace |
 | change how the UI looks (colours, panels, check boxes, spacing) | `assets\ui\theme.tres`, a Godot theme merged over the engine's (below) |
@@ -189,6 +191,41 @@ A main-menu entry, written as data in `intents.xml`:
 ```
 
 Emitting another mod's intents needs that mod in your `<Dependencies>`.
+
+### Game commands and systems
+
+A player changes a match only through game commands: records with `[GameCommand]` in a simulation assembly (no Godot).
+The session carries a command to the tick where it runs on every machine, checks it there again (`Validate`; a refusal
+changes nothing) and records it, so a replay runs it again. Its fields are the record's constructor parameters; add new
+fields only at the end and with a default, and logs written before stay readable. The id starts with your mod's id.
+
+```csharp
+[GameCommand("vikings.raid")]
+public sealed record Raid(int TargetPlayer) : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx) =>
+        ctx.Sender != TargetPlayer ? CommandResult.Ok : CommandResult.Refused("own-player");
+
+    public void Execute(CommandContext ctx) => ctx.World.System<RaidSystem>().Start(ctx.Sender, TargetPlayer);
+}
+```
+
+The interface never calls the simulation: a button emits an intent, and a handler submits the command to the running
+match (`host.Submit(new Raid(2))`); the result comes back as a `CommandResolved` event.
+
+A system runs once per logic tick in a fixed order. Place yours between two neighbours by naming both, so the order is
+never left open (the game refuses a set whose order is open):
+
+```csharp
+[SimSystem("vikings.raids", After = "core.game.military", Before = "core.game.navy")]
+public sealed class RaidSystem : SimSystem
+{
+    public override void Update() { /* World.Tick, World.Random — the simulation's own generator */ }
+    public override void WriteChecksum(ChecksumWriter w) { /* your state, for the desync check */ }
+}
+```
+
+`Sadk.Headless validate-mods` lists every command and the order of the systems.
 
 ### Your own node types
 
@@ -269,6 +306,7 @@ are not fogged in the original: give them `render_mode fog_disabled;`. The share
 |---|---|
 | `no game in … (no data_Sadk.Game_*/Sadk.Engine.dll)` | the import does not point at a game folder's `sdk\Mod.props`, or `GameFolder` is wrong |
 | `mod.xml names X, which is not in …\mods` | install the mod you depend on; without it its types are missing |
-| `X declares Y, which is outside its own namespace` | intent ids must start with your mod's id |
+| `X declares Y, which is outside its own namespace` | intent, command and system ids must start with your mod's id |
+| `the order of the systems X and Y is open` | give your system both `After` and `Before`, naming two neighbours |
 | `references GodotSharp: simulation assemblies must not reference Godot` | set `ModUsesGodot` to `false`, or move the Godot code into a client assembly |
 | `could not be unloaded, restart to remove: <your mod>` | something holds an object of your mod after unloading (a static field, an event subscription) |

@@ -14,5 +14,7 @@
     <PackageReference Include="GodotSharp" Version="4.7.2" />
     <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
     <ProjectReference Include="../Sadk.Engine/Sadk.Engine.csproj" />
+    <!-- the tick driver the presentation advances every frame (Simulation/SimDriver) -->
+    <ProjectReference Include="../Sadk.Session/Sadk.Session.csproj" />
   </ItemGroup>
 </Project>

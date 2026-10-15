@@ -6,6 +6,7 @@ using Sadk.Engine.Content.Properties;
 using Sadk.Engine.Data;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Lua;
+using Sadk.Engine.Simulation;
 
 namespace Sadk.Engine.Mods;
 
@@ -85,6 +86,12 @@ public sealed class LoadedMod
     public List<Assembly> Code { get; } = new();
 
     /// <summary>
+    /// The part of <see cref="Code"/> that is simulation code (its simulation assemblies, or a built-in mod's simulation
+    /// entry points' assemblies): where its game commands and systems are looked up.
+    /// </summary>
+    public List<Assembly> SimulationCode { get; } = new();
+
+    /// <summary>
     /// True when the mod has client code that this run did not load (headless).
     /// </summary>
     public bool ClientCodeMissing { get; set; }
@@ -128,6 +135,21 @@ public sealed class ModSet : IModObjects
     /// </summary>
     public IntentTable? Intents { get; private set; }
     public Registry.Registry Registry { get; private set; } = new();
+
+    /// <summary>
+    /// The simulation's code of the set (docs/remake/sim-boundary.md §7): the engine's and the mods' game commands and
+    /// the systems of the tick in their order. Null after unloading.
+    /// </summary>
+    public SimulationCatalog? Simulation { get; private set; }
+
+    /// <summary>
+    /// The match set (docs/remake/mods.md §9.1): the mods whose content reaches the simulation (simulation code or a data
+    /// stage) in load order, as id and version; what a command log records and a replay loads again. The content hashes
+    /// of §9.1 come with the transfer of mods.
+    /// </summary>
+    public IReadOnlyList<(string Id, string Version)> MatchSet =>
+        mods.Where(m => m.SimulationCode.Count > 0 || m.Context.DataStages.Count > 0 || DataFiles.Any(f => m.Files.TryGet(f.File, out _)))
+            .Select(m => (m.Id, m.Source.Manifest.Version.ToString())).ToList();
 
     /// <summary>
     /// The owner of what the engine itself defines in the registry: the record kinds and the singleton blocks.
@@ -229,6 +251,10 @@ public sealed class ModSet : IModObjects
         // step 6: freeze
         try { Registry.Freeze(); }
         catch (Exception e) when (e is InvalidDataException or InvalidOperationException or KeyNotFoundException) { errors.Add($"registry: {e.Message}"); return; }
+        // step 6b: the simulation's code — game commands and the systems of the tick from the engine and every mod's
+        // simulation assemblies; client code declares none (sim-boundary.md §7)
+        BuildSimulation(errors);
+        if (errors.Count > 0) return;
         // step 7: presentation documents (merged and patched on first use)
         Documents = new PresentationDocuments(host.Vfs, mods.Select(m => (m.Id, m.Files)), host.Log);
         foreach (var m in mods) m.Context.Documents = Documents;
@@ -243,6 +269,29 @@ public sealed class ModSet : IModObjects
         Intents = IntentTable.Build(sources, doc => documents.Patch(IntentTable.FileName, doc));
         errors.AddRange(Intents.Errors);
         foreach (var w in Intents.Warnings) host.Log($"intents: warning: {w}");
+    }
+
+    void BuildSimulation(List<string> errors)
+    {
+        foreach (var m in mods)
+            foreach (var asm in m.Code.Except(m.SimulationCode))
+            {
+                Type[] types;
+                try { types = asm.GetTypes(); }
+                catch (ReflectionTypeLoadException e) { types = e.Types.OfType<Type>().ToArray(); }
+                foreach (var t in types)
+                    if (t.IsDefined(typeof(GameCommandAttribute), false) || t.IsDefined(typeof(SimSystemAttribute), false))
+                        errors.Add($"[{m.Id}] {t.FullName} is client code ({asm.GetName().Name}); game commands and systems belong in a simulation assembly");
+            }
+        var catalog = SimulationCatalog.Build(mods.Select(m => new SimulationSource(m.Id, m.SimulationCode)));
+        errors.AddRange(catalog.Errors);
+        Simulation = catalog;
+        var matchSet = MatchSet;
+        foreach (var m in mods)
+        {
+            m.Context.Simulation = catalog;
+            m.Context.MatchSet = matchSet;
+        }
     }
 
     static System.Xml.Linq.XDocument? ReadIntents(LoadedMod m, List<string> errors)
@@ -282,7 +331,11 @@ public sealed class ModSet : IModObjects
                 foreach (var t in m.Source.BuiltInEntryTypes)
                 {
                     var entry = Activator.CreateInstance(t);
-                    if (entry is IMod mod) m.Entries.Add(mod);
+                    if (entry is IMod mod)
+                    {
+                        m.Entries.Add(mod);
+                        if (!m.SimulationCode.Contains(t.Assembly)) m.SimulationCode.Add(t.Assembly);
+                    }
                     if (entry is IClientMod client && host.LoadClientCode) m.ClientEntries.Add(client);
                     if (!m.Code.Contains(t.Assembly)) m.Code.Add(t.Assembly);
                 }
@@ -305,6 +358,7 @@ public sealed class ModSet : IModObjects
                     return;
                 }
                 m.Code.Add(asm);
+                m.SimulationCode.Add(asm);
                 m.Entries.AddRange(EntryPoints<IMod>(asm));
             }
             if (host.LoadClientCode)
@@ -480,6 +534,8 @@ public sealed class ModSet : IModObjects
             }
             m.Objects.Clear();
             m.Code.Clear();
+            m.SimulationCode.Clear();
+            m.Context.Simulation = null;
             m.Entries.Clear();
             m.ClientEntries.Clear();
             host.AssetLoaders.RemoveOwner(m.Id);
@@ -500,6 +556,7 @@ public sealed class ModSet : IModObjects
         propertiesLibrary = null;
         Properties = null;
         Registry = new Registry.Registry();
+        Simulation = null;
         LuaLibraries = new LuaLibraries();
         Settings = new ModSettings();
         Documents = null;

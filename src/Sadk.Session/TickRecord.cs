@@ -1,0 +1,60 @@
+using Sadk.Engine.Simulation;
+
+namespace Sadk.Session;
+
+/// <summary>
+/// What one tick published (docs/remake/sim-boundary.md §4.1, §5.2): its events in emission order and, on a net tick
+/// boundary, the state checksum. Immutable once published; the presentation applies the records of a frame in order
+/// (sim-boundary.md §4.2 step 3). The commands executed between two ticks (offline, as the original executes them inside
+/// the interface call) publish a record of their own with <see cref="BetweenTicks"/> set, so their feedback shows even when
+/// no tick runs in that frame.
+/// </summary>
+public sealed class TickRecord
+{
+    public TickRecord(int tick, bool betweenTicks, ReadOnlyMemory<SimEvent> events, uint? checksum, int netTick)
+    {
+        Tick = tick;
+        BetweenTicks = betweenTicks;
+        Events = events;
+        Checksum = checksum;
+        NetTick = netTick;
+    }
+
+    /// <summary>
+    /// The tick that ran; for <see cref="BetweenTicks"/>, the tick after which the commands ran.
+    /// </summary>
+    public int Tick { get; }
+
+    /// <summary>
+    /// The record holds the events of commands executed between <c>Tick</c> and the next tick, not a tick.
+    /// </summary>
+    public bool BetweenTicks { get; }
+
+    /// <summary>
+    /// The events in emission order: the commands of the tick first, then the systems in their order. An event's
+    /// <c>(tick, seq)</c> is the record's tick and its index here.
+    /// </summary>
+    public ReadOnlyMemory<SimEvent> Events { get; }
+
+    /// <summary>
+    /// The state checksum taken at this tick's net tick boundary (after its commands, before its systems), else null.
+    /// </summary>
+    public uint? Checksum { get; }
+
+    /// <summary>
+    /// The net tick that was running when the record was made (the new one, when this tick began it).
+    /// </summary>
+    public int NetTick { get; }
+
+    public override string ToString() =>
+        $"{(BetweenTicks ? "after tick" : "tick")} {Tick}: {Events.Length} events{(Checksum is { } c ? $", net tick {NetTick} checksum {c:x8}" : "")}";
+}
+
+/// <summary>
+/// The outcome of one advance: the records published, in order, how many logic ticks ran, and whether the transport
+/// refused a due tick.
+/// </summary>
+public readonly record struct FrameTicks(IReadOnlyList<TickRecord> Records, int Ticks, bool Stalled)
+{
+    public static FrameTicks Empty => new(Array.Empty<TickRecord>(), 0, false);
+}

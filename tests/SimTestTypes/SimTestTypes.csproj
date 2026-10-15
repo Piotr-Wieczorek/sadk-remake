@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Commands and systems the simulation tests hand to catalogs by type. They live apart from Sadk.Tests, because a
+       built-in test mod's simulation code is the assembly of its entry type, and every [GameCommand] and [SimSystem] of
+       that assembly would join its catalog. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Sadk.Engine/Sadk.Engine.csproj" />
+  </ItemGroup>
+</Project>
