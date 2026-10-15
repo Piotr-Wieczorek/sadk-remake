@@ -1,8 +1,8 @@
 // tree_shader_willow.fx (sadk-resurrected docs/sim/rendering.md §3.11): a gentler tree wind, the hanging branches
 // rippling; the direct light without the vertex colour; its passes blend (the shader map's passBlend).
-#include "shaders/objects/common.gdshaderinc"
-#include "shaders/sadk/light_original.gdshaderinc"
-#include "shaders/sadk/wind.gdshaderinc"
+#include "vfs://shaders/objects/common.gdshaderinc"
+#include "vfs://shaders/sadk/light_original.gdshaderinc"
+#include "vfs://shaders/sadk/wind.gdshaderinc"
 
 void vertex() {
 	vec3 nw = sadk_object_normal(MODEL_MATRIX, NORMAL);

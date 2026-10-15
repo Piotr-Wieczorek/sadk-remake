@@ -1,8 +1,8 @@
 // tree_shader.fx (sadk-resurrected docs/sim/rendering.md §3.11): the tree wind, and the direct light times the
 // vertex colour (tree_shader2.fx and its variants leave the vertex colour out).
-#include "shaders/objects/common.gdshaderinc"
-#include "shaders/sadk/light_original.gdshaderinc"
-#include "shaders/sadk/wind.gdshaderinc"
+#include "vfs://shaders/objects/common.gdshaderinc"
+#include "vfs://shaders/sadk/light_original.gdshaderinc"
+#include "vfs://shaders/sadk/wind.gdshaderinc"
 
 void vertex() {
 	// the light per vertex, from the mesh normal before the wind moves the vertex (as the original)

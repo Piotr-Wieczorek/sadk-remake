@@ -1,8 +1,8 @@
 // The sea route buoy (sadk-resurrected docs/sim/rendering.md §3.11): drawn with doodads_shader.fx, moved by
 // RouteBuoy::UpdateAnimation S 006dba70 on the CPU in the original and here in the vertex shader (renderer.md §1.5):
 // in world space the buoy floats at the water level + 0.15 sin(t * 0.45 pi + x + z * 143.5).
-#include "shaders/objects/common.gdshaderinc"
-#include "shaders/sadk/light_original.gdshaderinc"
+#include "vfs://shaders/objects/common.gdshaderinc"
+#include "vfs://shaders/sadk/light_original.gdshaderinc"
 
 void vertex() {
 	vec3 nw = sadk_object_normal(MODEL_MATRIX, NORMAL);

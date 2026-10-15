@@ -1,8 +1,8 @@
 // weed_shader.fx (sadk-resurrected docs/sim/rendering.md §3.11), the wheat field: the direct light is
 // lightColor - ambient without N . L, and the colour is tinted by saturate(lerp((0.5, 8, 0.2), 1, scaleY)); its passes
 // set Cullmode = None and blend (the wrappers draw both sides; the shader map's passBlend).
-#include "shaders/objects/common.gdshaderinc"
-#include "shaders/sadk/light_original.gdshaderinc"
+#include "vfs://shaders/objects/common.gdshaderinc"
+#include "vfs://shaders/sadk/light_original.gdshaderinc"
 varying vec3 weed_tint;
 
 void vertex() {

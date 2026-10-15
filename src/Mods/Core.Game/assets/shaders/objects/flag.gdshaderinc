@@ -1,7 +1,7 @@
 // flag_shader.fx (sadk-resurrected docs/sim/rendering.md §3.11): the flag waves.
-#include "shaders/objects/common.gdshaderinc"
-#include "shaders/sadk/light_original.gdshaderinc"
-#include "shaders/sadk/flagwave.gdshaderinc"
+#include "vfs://shaders/objects/common.gdshaderinc"
+#include "vfs://shaders/sadk/light_original.gdshaderinc"
+#include "vfs://shaders/sadk/flagwave.gdshaderinc"
 
 void vertex() {
 	vec3 nw = sadk_object_normal(MODEL_MATRIX, NORMAL);

@@ -5,10 +5,10 @@
 //     vec4 object_haze()                                   rgb the haze colour (gamma), a how much of the lit colour stays
 // and a thin wrapper per render state includes the kind and one pass (objects/pass_<state>.gdshaderinc), which
 // defines fragment().
-#include "shaders/sadk/globals.gdshaderinc"
-#include "shaders/sadk/gamma.gdshaderinc"
-#include "shaders/sadk/axes.gdshaderinc"
-#include "shaders/sadk/mirror.gdshaderinc"
+#include "vfs://shaders/sadk/globals.gdshaderinc"
+#include "vfs://shaders/sadk/gamma.gdshaderinc"
+#include "vfs://shaders/sadk/axes.gdshaderinc"
+#include "vfs://shaders/sadk/mirror.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 // transparent="true" in map_objects.xml: only the part above the water is drawn (MapObjLayer::RenderClippedEntries
 // S 0068d610 with a clip plane at the water height)

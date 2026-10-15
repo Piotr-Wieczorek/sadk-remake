@@ -1,8 +1,8 @@
 // duck_shader.fx (sadk-resurrected docs/sim/rendering.md §3.11): the duck bobs and swims in circles; with the file's
 // water haze.
-#include "shaders/objects/common.gdshaderinc"
-#include "shaders/sadk/light_original.gdshaderinc"
-#include "shaders/sadk/haze.gdshaderinc"
+#include "vfs://shaders/objects/common.gdshaderinc"
+#include "vfs://shaders/sadk/light_original.gdshaderinc"
+#include "vfs://shaders/sadk/haze.gdshaderinc"
 // g_waterHazeColorTop, g_waterHazeColorBottom, g_waterHazeMax of duck_shader.fx
 const vec3 HAZE_TOP = vec3(0.0, 0.8, 0.3);
 const vec3 HAZE_BOTTOM = vec3(0.0, 0.0, 0.05);

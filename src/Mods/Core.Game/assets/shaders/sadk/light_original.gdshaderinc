@@ -12,10 +12,10 @@
 // A kind's vertex() writes the four varyings (varyings cannot be written in a function):
 //     vec3 nw = sadk_object_normal(MODEL_MATRIX, NORMAL);
 //     v_factor = vec3(1.0); v_normal = nw; v_normal_len = length(nw); v_direct = original_direct(nw, v_factor);
-#include "shaders/sadk/globals.gdshaderinc"
-#include "shaders/sadk/gamma.gdshaderinc"
-#include "shaders/sadk/axes.gdshaderinc"
-#include "shaders/sadk/shadow.gdshaderinc"
+#include "vfs://shaders/sadk/globals.gdshaderinc"
+#include "vfs://shaders/sadk/gamma.gdshaderinc"
+#include "vfs://shaders/sadk/axes.gdshaderinc"
+#include "vfs://shaders/sadk/shadow.gdshaderinc"
 uniform float normal_scale = 1.0;
 uniform bool receive_shadow = true;
 varying vec3 v_direct;

@@ -1,8 +1,8 @@
 // doodads_shader.fx (sadk-resurrected docs/sim/rendering.md §3.11): texture times the original's object light. The
 // shader map also points signs_shader.fx and harborflag_shader.fx here: both draw the same (harborflag_shader.fx
 // computes a wave strength and never applies it).
-#include "shaders/objects/common.gdshaderinc"
-#include "shaders/sadk/light_original.gdshaderinc"
+#include "vfs://shaders/objects/common.gdshaderinc"
+#include "vfs://shaders/sadk/light_original.gdshaderinc"
 
 void vertex() {
 	vec3 nw = sadk_object_normal(MODEL_MATRIX, NORMAL);

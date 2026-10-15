@@ -16,8 +16,7 @@ public sealed class RendererMod : IClientMod
     {
         RenderGlobals.DeclareAll();
         CameraActions.Declare();
-        registrations.Add(MapLayers.Register("core.game.objects", 400, () => new Objects.ObjectLayer()));
-    }
+        registrations.Add(MapLayers.Register("core.game.objects", 400, () => new Objects.ObjectLayer()));    }
 
     public void OnUnload(ModContext ctx)
     {

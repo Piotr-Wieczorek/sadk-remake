@@ -1,0 +1,218 @@
+using System.Runtime.CompilerServices;
+using System.Xml.Linq;
+using Core.Game.Rendering.Objects;
+using Sadk.Formats.Container;
+using Sadk.Formats.Map;
+using Sadk.Formats.Properties;
+using Sadk.Formats.Settings;
+using Sadk.Tests.Lua;
+
+namespace Sadk.Tests.Renderer;
+
+/// <summary>
+/// The parts of core.game's map objects without Godot types (docs/remake/renderer.md §4.2, §7.5, §12): dense slots,
+/// the shader map and the visuals document, and the placement against the testbed viewer's results.
+/// </summary>
+public sealed class MapObjectsTests
+{
+    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    static string CoreGameAssets => Path.Combine(Repo(), "src", "Mods", "Core.Game", "assets");
+
+    // ── Dense slots (renderer.md §4.2) ──────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void RemovingMovesTheLastKeyIntoTheFreedSlot()
+    {
+        var s = new DenseSlots<string>();
+        Assert.Equal(0, s.Add("a"));
+        Assert.Equal(1, s.Add("b"));
+        Assert.Equal(2, s.Add("c"));
+        var r = s.Remove("a");
+        Assert.Equal(new SlotRemoval(0, 2), r);
+        Assert.Equal(2, s.Count);
+        Assert.Equal("c", s[0]);
+        Assert.True(s.TryGetSlot("c", out int slot) && slot == 0);
+        Assert.Equal("b", s[1]);
+    }
+
+    [Fact]
+    public void RemovingTheLastKeyMovesNothing()
+    {
+        var s = new DenseSlots<int>();
+        s.Add(1);
+        s.Add(2);
+        Assert.Equal(new SlotRemoval(1, -1), s.Remove(2));
+        Assert.Equal(1, s.Count);
+        Assert.Throws<KeyNotFoundException>(() => s.Remove(2));
+        Assert.Throws<ArgumentException>(() => s.Add(1));
+    }
+
+    [Fact]
+    public void SlotsStayDenseUnderManyChanges()
+    {
+        var s = new DenseSlots<int>();
+        var live = new HashSet<int>();
+        var rng = new Random(5);
+        for (int i = 0; i < 2000; i++)
+        {
+            if (live.Count > 0 && rng.Next(3) == 0)
+            {
+                int k = live.ElementAt(rng.Next(live.Count));
+                s.Remove(k);
+                live.Remove(k);
+            }
+            else if (live.Add(i)) s.Add(i);
+            Assert.Equal(live.Count, s.Count);
+        }
+        for (int slot = 0; slot < s.Count; slot++)
+            Assert.True(s.TryGetSlot(s[slot], out int back) && back == slot);
+        Assert.Equal(live.OrderBy(x => x), Enumerable.Range(0, s.Count).Select(i => s[i]).OrderBy(x => x));
+    }
+
+    // ── Shader map and visuals (renderer.md §5, §7.5) ───────────────────────────────────────────────────────
+
+    static ShaderMap ShippedShaderMap() => ShaderMap.Parse(XDocument.Load(Path.Combine(CoreGameAssets, "shaders", "fx-map.xml")));
+
+    [Fact]
+    public void EveryShaderTheMapNamesExists()
+    {
+        foreach (var e in ShippedShaderMap().Entries)
+            foreach (var path in e.Shaders.Values)
+                Assert.True(File.Exists(Path.Combine(CoreGameAssets, path)), $"{e.Id}: {path}");
+    }
+
+    [Fact]
+    public void ATypedEntryWinsAndStatesFallBack()
+    {
+        var map = ShippedShaderMap();
+        Assert.Equal("doodads_shader.fx:routeBuoy", map.Find("DOODADS_SHADER.FX", "routeBuoy")!.Id);
+        Assert.Equal("doodads_shader.fx", map.Find("doodads_shader.fx", "tree")!.Id);
+        Assert.Null(map.Find("no_such_shader.fx", null));
+        var stone = map.Find("stone_shader.fx", "stone")!;
+        Assert.Equal("shaders/objects/stone.gdshader", stone.ShaderFor(ObjectPass.Cutout));       // cutout → opaque
+        var tree2 = map.Find("tree_shader2.fx", "tree")!;
+        Assert.True(tree2.PassBlend);
+        Assert.Equal("shaders/objects/tree2_cutout.gdshader", tree2.ShaderFor(ObjectPass.Opaque));  // opaque → cutout
+        Assert.Equal("shaders/objects/tree2_blend.gdshader", tree2.ShaderFor(ObjectPass.Add));      // add → blend
+        Assert.Equal("shaders/objects/stone.gdshader", stone.ShaderFor(ObjectPass.Add));            // add → … → opaque
+    }
+
+    [Fact]
+    public void TheVisualsDocumentOverridesTheOriginalsConstants()
+    {
+        var shipped = MapObjectVisuals.Parse(XDocument.Load(Path.Combine(CoreGameAssets, "visuals", "map-objects.xml")));
+        Assert.Equal("RouteBuoy", shipped.Fixed("seaRouteEnd")!.Element);
+        Assert.True(shipped.Fixed("harbor")!.StreetShift);
+        Assert.Equal("mapobject.tree", shipped.KindOfType("tree"));
+        Assert.Null(shipped.KindOfType("extended"));
+        var patched = MapObjectVisuals.Parse(XDocument.Parse("<MapObjectVisuals><Fixed id=\"harbor\" element=\"my_harbor\"/></MapObjectVisuals>"));
+        Assert.Equal(new FixedElement("harbor", "my_harbor", false), patched.Fixed("harbor"));
+        Assert.Equal("RouteBuoy", patched.Fixed("seaRouteEnd")!.Element);
+    }
+
+    // ── Placement (renderer.md §12) ─────────────────────────────────────────────────────────────────────────
+
+    static LandscapeElement Element(string name, bool meshNone = false) => new()
+    {
+        Name = name, Mesh = name + ".kex", Shader = "doodads_shader.fx", MeshNone = meshNone,
+        Rot = new float[] { 0, 360 }, ScaleX = new float[] { 1, 2 }, ScaleY = new float[] { 1, 2 }, ScaleZ = new float[] { 1, 2 },
+        Offset = new float[] { 0, 0 },
+    };
+
+    static PlacementGrid FlatGrid(S2mMap m) => new(m.VertexWidth, m.VertexHeight, 1.5f, 1.2990375f, 0, 0, -0.1f, (_, _) => 1f);
+
+    static S2mMap SmallMap()
+    {
+        var m = new S2mMap { Width = 8, Height = 8, VertexWidth = 32, VertexHeight = 32 };
+        m.Heights = new int[32 * 32];
+        var route = new ShipRoute { Id = 50, HarborA = 1, HarborB = 2 };
+        route.Path.Add(new Cell(1, 1));
+        route.Path.Add(new Cell(2, 2));
+        m.Routes.Add(route);
+        m.Harbors.Add(new Harbor { Id = 60, Cell = new Cell(3, 3) });
+        m.Deposits.Add(new Deposit { PropertyId = 7, Id = 70, Growth = 0, FinePos = new Cell(4, 4) });   // not grown: not placed
+        m.Deposits.Add(new Deposit { PropertyId = 7, Id = 71, Growth = 1, FinePos = new Cell(5, 5) });
+        m.Doodads[0].Add(new Doodad { PropertyId = 8, Id = 81, FinePos = new Cell(6, 6) });
+        m.Doodads[0].Add(new Doodad { PropertyId = 8, Id = 80, FinePos = new Cell(7, 7) });
+        m.Doodads[2].Add(new Doodad { PropertyId = 9, Id = 10, FinePos = new Cell(8, 8) });                // unknown: no draws
+        m.Spawns.Add(new Spawn(11, 90, new Cell(4, 4)));
+        return m;
+    }
+
+    [Fact]
+    public void ObjectsArePlacedInTheOriginalsOrderAndOnlyFoundElementsTakeDraws()
+    {
+        var elements = new[] { Element("buoy"), Element("harbor_place"), Element("pile"), Element("bush"), Element("spawn", meshNone: true) }
+            .ToDictionary(e => e.Name);
+        var names = new PlacementNames(id => id == 7 ? "pile" : null, id => id == 8 ? "bush" : id == 9 ? "nothing" : null,
+            id => id == 11 ? "spawn" : null, new FixedElement("seaRouteEnd", "buoy", false), new FixedElement("harbor", "harbor_place", true));
+        var m = SmallMap();
+        var r = MapObjectPlacement.Place(m, elements, names, FlatGrid(m), 1f);
+
+        Assert.Equal(new[] { "buoy", "buoy", "harbor_place", "pile", "bush", "bush", "spawn" }, r.Objects.Select(o => o.Element));
+        Assert.Equal(new[] { new ObjectId(50), new ObjectId(50, 1), new ObjectId(60), new ObjectId(71), new ObjectId(80), new ObjectId(81), new ObjectId(90) },
+            r.Objects.Select(o => o.Id));
+        Assert.True(r.Objects[^1].MeshNone);
+        Assert.Equal(1, r.Missing["nothing"]);
+
+        // four draws per placed object, from one Park-Miller stream seeded 0x5432ACE0 (S 007cab10)
+        var rng = new ParkMiller(MapObjectPlacement.Seed);
+        float Unit() => (float)((rng.Next() % 1000001) / 1000000.0);
+        foreach (var o in r.Objects)
+        {
+            float yaw = Unit() * (360 * 0.017453292f), sx = Unit() + 1, sy = Unit() + 1, sz = Unit() + 1;
+            Assert.Equal(yaw, o.Yaw, 5);
+            Assert.Equal((sx, sy, sz), (o.ScaleX, o.ScaleY, o.ScaleZ));
+        }
+    }
+
+    [Fact]
+    public void TheHarbourIsShiftedOffTheStreetAndNotWithoutAStreetWidth()
+    {
+        var elements = new[] { Element("harbor_place") }.ToDictionary(e => e.Name);
+        var names = new PlacementNames(_ => null, _ => null, _ => null, null, new FixedElement("harbor", "harbor_place", true));
+        var m = new S2mMap { Width = 8, Height = 8, VertexWidth = 32, VertexHeight = 32, Heights = new int[32 * 32] };
+        m.Harbors.Add(new Harbor { Id = 1, Cell = new Cell(3, 3) });
+        var grid = FlatGrid(m);
+        var (vx, vy) = S2mMap.CellVertex(3, 3);
+        float plainZ = -grid.D3DZ(vy);
+        var shifted = MapObjectPlacement.Place(m, elements, names, grid, 2f).Objects.Single();
+        Assert.Equal(2f * 1.3f, MathF.Abs(shifted.Z - plainZ), 4);
+        var none = MapObjectPlacement.Place(m, elements, names, grid, null);
+        Assert.Equal(plainZ, none.Objects.Single().Z, 4);
+        Assert.Contains(none.Missing.Keys, k => k.Contains("Street width"));
+    }
+
+    /// <summary>
+    /// The shipped map MP_2P_steinfjord: the testbed viewer's report for it is "4838 objects drawn" with no missing
+    /// element, with the gfx names of the original's property scripts.
+    /// </summary>
+    [InstallationFact]
+    public void SteinfjordPlacesWhatTheViewerDraws()
+    {
+        var data = Path.Combine(InstallationFactAttribute.Root, "data");
+        var props = PropertyScripts.Load(Path.Combine(data, "game", "scripts", "properties"));
+        var settings = GameSettings.Load(data);
+        var map = S2mReader.Load(Path.Combine(data, "game", "maps", "Freegamemaps", "MP_2P_steinfjord.s2m"),
+            id => (props.Get("dd", id)?.Int("setLifeTime") ?? -1) >= 0);
+        var visuals = MapObjectVisuals.Parse(XDocument.Load(Path.Combine(CoreGameAssets, "visuals", "map-objects.xml")));
+        var names = new PlacementNames(id => props.Get("dp", id)?.GfxName, id => props.Get("dd", id)?.GfxName, id => props.Get("sp", id)?.GfxName,
+            visuals.Fixed("seaRouteEnd"), visuals.Fixed("harbor"));
+        var r = MapObjectPlacement.Place(map, settings.Elements, names, FlatGrid(map), settings.StreetWidth);
+        Assert.Equal(4838, r.Objects.Count(o => !o.MeshNone));
+        Assert.Empty(r.Missing);
+        Assert.Equal(r.Objects.Count, r.Objects.Select(o => o.Id).Distinct().Count());
+    }
+
+    /// <summary>
+    /// Every object shader the shipped <c>map_objects.xml</c> names has an entry in core.game's shader map.
+    /// </summary>
+    [InstallationFact]
+    public void EveryShippedObjectShaderIsMapped()
+    {
+        var settings = GameSettings.Load(Path.Combine(InstallationFactAttribute.Root, "data"));
+        var map = ShippedShaderMap();
+        foreach (var e in settings.Elements.Values)
+            Assert.True(map.Find(e.Shader, e.Type) is not null, $"{e.Name}: {e.Shader}");
+    }
+}

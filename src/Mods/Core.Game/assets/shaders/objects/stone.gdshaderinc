@@ -4,8 +4,8 @@
 //     colour = tex * D + pow(saturate(dot(refl, V)), 16) * tex.a * tex
 // (D is a colour used as a vector, as written). The kind has its own light() and fragment(); its wrapper includes no
 // pass.
-#include "shaders/objects/common.gdshaderinc"
-#include "shaders/sadk/shadow.gdshaderinc"
+#include "vfs://shaders/objects/common.gdshaderinc"
+#include "vfs://shaders/sadk/shadow.gdshaderinc"
 uniform bool receive_shadow = true;
 varying float spec_mask;
 

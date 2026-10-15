@@ -33,6 +33,14 @@
     </MSBuild>
     <Copy SourceFiles="@(TestModAssembly)" DestinationFolder="$(OutDir)testmods/%(Filename)/bin" />
   </Target>
+  <!-- core.game renderer files without Godot types, compiled into the tests (the renderer's assembly needs the engine) -->
+  <ItemGroup>
+    <Compile Include="../../src/Mods/Core.Game/Renderer/Objects/ObjectId.cs" Link="Linked/Objects/ObjectId.cs" />
+    <Compile Include="../../src/Mods/Core.Game/Renderer/Objects/DenseSlots.cs" Link="Linked/Objects/DenseSlots.cs" />
+    <Compile Include="../../src/Mods/Core.Game/Renderer/Objects/MapObjectPlacement.cs" Link="Linked/Objects/MapObjectPlacement.cs" />
+    <Compile Include="../../src/Mods/Core.Game/Renderer/Objects/MapObjectVisuals.cs" Link="Linked/Objects/MapObjectVisuals.cs" />
+    <Compile Include="../../src/Mods/Core.Game/Renderer/Objects/ShaderMap.cs" Link="Linked/Objects/ShaderMap.cs" />
+  </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
