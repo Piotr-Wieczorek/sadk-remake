@@ -1,0 +1,179 @@
+using Godot;
+
+namespace Core.Game.Rendering.Objects;
+
+/// <summary>
+/// One batch (docs/remake/renderer.md §4.2): a rendering-server MultiMesh of one visual's mesh in one region, drawn
+/// by one instance in the renderer's scenario. Slots are dense (<see cref="DenseSlots{TKey}"/>): adding takes the next
+/// slot, removing moves the last instance into the freed slot. Changes only mark the batch dirty; <see cref="Flush"/>
+/// uploads the whole buffer once per frame (region batches are small), draws exactly the used slots and sets the
+/// batch's box, so Godot never recomputes it from the instances.
+/// <para>
+/// Instance layout (renderer.md §7.4): the 3 × 4 transform, <c>COLOR</c> (rgb owner colour, a level fade; white by
+/// default, which leaves the vertex colour as it is) and <c>INSTANCE_CUSTOM</c> (x growth, y fall angle or sway phase,
+/// z flags, w free).
+/// </para>
+/// </summary>
+public sealed class ObjectBatch
+{
+    const int Stride = 12 + 4 + 4;
+
+    readonly DenseSlots<ObjectId> slots = new();
+    readonly Rid multimesh;
+    readonly Rid mesh;
+    readonly Aabb meshBounds;
+    Rid instance;
+    float[] buffer = Array.Empty<float>();
+    int capacity;
+    bool dirty, reallocate;
+    Aabb box;
+    bool hasBox;
+
+    public ObjectVisual Visual { get; }
+    public (int X, int Y) Region { get; }
+
+    /// <summary>
+    /// A shadow-only copy of a blended element (renderer.md §12, "Blended foliage").
+    /// </summary>
+    public bool ShadowOnly { get; }
+
+    public int Count => slots.Count;
+
+    /// <summary>
+    /// The world bounds of the batch's instances (it only grows while the batch lives).
+    /// </summary>
+    public Aabb Box => box;
+
+    /// <summary>
+    /// The object in a slot, in drawing order.
+    /// </summary>
+    public ObjectId this[int slot] => slots[slot];
+
+    public ObjectBatch(ObjectVisual visual, (int X, int Y) region, bool shadowOnly)
+    {
+        Visual = visual;
+        Region = region;
+        ShadowOnly = shadowOnly;
+        mesh = shadowOnly ? visual.ShadowMesh : visual.Mesh;
+        meshBounds = visual.Bounds;
+        multimesh = RenderingServer.MultimeshCreate();
+        RenderingServer.MultimeshSetMesh(multimesh, mesh);
+    }
+
+    /// <summary>
+    /// Adds an object at the end; returns its slot.
+    /// </summary>
+    public int Add(ObjectId id, Transform3D transform, Color colour, Color custom)
+    {
+        int slot = slots.Add(id);
+        if (slots.Count > capacity)
+        {
+            capacity = Math.Max(16, capacity * 2);
+            Array.Resize(ref buffer, capacity * Stride);
+            reallocate = true;
+        }
+        Write(slot, transform, colour, custom);
+        Grow(transform);
+        dirty = true;
+        return slot;
+    }
+
+    /// <summary>
+    /// Removes an object; the last instance moves into its slot. Returns the moved object, if any.
+    /// </summary>
+    public ObjectId? Remove(ObjectId id)
+    {
+        var r = slots.Remove(id);
+        dirty = true;
+        if (r.MovedFrom < 0) return null;
+        Array.Copy(buffer, r.MovedFrom * Stride, buffer, r.Slot * Stride, Stride);
+        return slots[r.Slot];
+    }
+
+    /// <summary>
+    /// Changes an object's transform and instance data in place.
+    /// </summary>
+    public void Update(ObjectId id, Transform3D transform, Color colour, Color custom)
+    {
+        if (!slots.TryGetSlot(id, out int slot)) throw new KeyNotFoundException($"{id} is not in this batch");
+        Write(slot, transform, colour, custom);
+        Grow(transform);
+        dirty = true;
+    }
+
+    public bool Contains(ObjectId id) => slots.Contains(id);
+
+    /// <summary>
+    /// Orders the instances back to front along a horizontal view direction (Godot x, z), so overlapping blended
+    /// instances of one batch blend in the right order (a MultiMesh draws its instances in buffer order). The order
+    /// depends only on the direction, not on the position: far objects first along the view direction is back to front
+    /// for the map camera's views.
+    /// </summary>
+    public void SortBackToFront(Vector2 direction)
+    {
+        if (slots.Count < 2) return;
+        var order = Enumerable.Range(0, slots.Count)
+            .OrderByDescending(s => buffer[s * Stride + 3] * direction.X + buffer[s * Stride + 11] * direction.Y).ToArray();
+        var ids = order.Select(s => slots[s]).ToArray();
+        var copy = new float[slots.Count * Stride];
+        for (int i = 0; i < order.Length; i++) Array.Copy(buffer, order[i] * Stride, copy, i * Stride, Stride);
+        Array.Copy(copy, buffer, copy.Length);
+        slots.Clear();
+        foreach (var id in ids) slots.Add(id);
+        dirty = true;
+    }
+
+    /// <summary>
+    /// Uploads a changed batch; makes its drawing instance in the scenario on first use.
+    /// </summary>
+    public void Flush(Rid scenario)
+    {
+        if (!instance.IsValid)
+        {
+            instance = RenderingServer.InstanceCreate2(multimesh, scenario);
+            RenderingServer.InstanceSetLayerMask(instance, RenderLayers.Objects);
+            RenderingServer.InstanceGeometrySetCastShadowsSetting(instance,
+                ShadowOnly ? RenderingServer.ShadowCastingSetting.ShadowsOnly
+                : Visual.CastsShadow ? RenderingServer.ShadowCastingSetting.On : RenderingServer.ShadowCastingSetting.Off);
+        }
+        if (!dirty) return;
+        dirty = false;
+        if (reallocate)
+        {
+            RenderingServer.MultimeshAllocateData(multimesh, capacity, RenderingServer.MultimeshTransformFormat.Transform3D, true, true);
+            reallocate = false;
+        }
+        RenderingServer.MultimeshSetBuffer(multimesh, buffer);
+        RenderingServer.MultimeshSetVisibleInstances(multimesh, slots.Count);
+        if (hasBox) RenderingServer.MultimeshSetCustomAabb(multimesh, box);
+    }
+
+    /// <summary>
+    /// Frees the batch's rendering-server resources.
+    /// </summary>
+    public void Free()
+    {
+        if (instance.IsValid) RenderingServer.FreeRid(instance);
+        RenderingServer.FreeRid(multimesh);
+        instance = default;
+    }
+
+    void Write(int slot, Transform3D t, Color colour, Color custom)
+    {
+        int o = slot * Stride;
+        var b = t.Basis;
+        buffer[o] = b.X.X; buffer[o + 1] = b.Y.X; buffer[o + 2] = b.Z.X; buffer[o + 3] = t.Origin.X;
+        buffer[o + 4] = b.X.Y; buffer[o + 5] = b.Y.Y; buffer[o + 6] = b.Z.Y; buffer[o + 7] = t.Origin.Y;
+        buffer[o + 8] = b.X.Z; buffer[o + 9] = b.Y.Z; buffer[o + 10] = b.Z.Z; buffer[o + 11] = t.Origin.Z;
+        buffer[o + 12] = colour.R; buffer[o + 13] = colour.G; buffer[o + 14] = colour.B; buffer[o + 15] = colour.A;
+        buffer[o + 16] = custom.R; buffer[o + 17] = custom.G; buffer[o + 18] = custom.B; buffer[o + 19] = custom.A;
+    }
+
+    // The batch's box only grows: an object that moves or goes keeps it (never too small, rebuilt with the batch).
+    void Grow(Transform3D t)
+    {
+        var b = t * meshBounds;
+        box = hasBox ? box.Merge(b) : b;
+        hasBox = true;
+    }
+}

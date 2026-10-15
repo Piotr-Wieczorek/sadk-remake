@@ -19,6 +19,7 @@ public sealed class RendererMod : IClientMod
         registrations.Add(MapLayers.Register("core.game.environment", 100, () => new EnvironmentLayer()));
         registrations.Add(MapLayers.Register("core.game.terrain", 200, () => new Terrain.TerrainLayer()));
         registrations.Add(MapLayers.Register("core.game.water", 300, () => new WaterLayer()));
+        registrations.Add(MapLayers.Register("core.game.objects", 400, () => new Objects.ObjectLayer()));
     }
 
     public void OnUnload(ModContext ctx)

@@ -1,0 +1,59 @@
+using System.Xml.Linq;
+
+namespace Core.Game.Rendering.Objects;
+
+/// <summary>
+/// A map object the original's code links to a landscape element by a name of its own rather than through a gfx name
+/// of the property scripts: the element, and whether the placement shifts it off the street by the vertex hash
+/// (MapObjLayer::AddInstance S 0068dd40 does so for its object kinds 1 and 9, flags and harbour places).
+/// </summary>
+public sealed record FixedElement(string Id, string Element, bool StreetShift);
+
+/// <summary>
+/// core.game's <c>visuals/map-objects.xml</c> (docs/remake/renderer.md §5, §22), a presentation document, read over the
+/// original's code constants:
+/// <list type="bullet">
+/// <item><description><c>&lt;Fixed id element streetShift&gt;</c>: the elements the original's code names itself
+/// (<see cref="Original"/>); an entry replaces the constant of its id.</description></item>
+/// <item><description><c>&lt;Type id kind&gt;</c>: the render kind an element's <c>type</c> attribute implies; an element whose
+/// type is not listed takes the kind of its shader map entry.</description></item>
+/// </list>
+/// </summary>
+public sealed class MapObjectVisuals
+{
+    /// <summary>
+    /// The original's code constants: the buoy every sea route end gets (S 00683040) and the harbour place
+    /// (S 00682ec0), which the placement shifts like a flag (object kind 9, S 0068dd40).
+    /// </summary>
+    public static IReadOnlyList<FixedElement> Original { get; } = new[]
+    {
+        new FixedElement("seaRouteEnd", "RouteBuoy", false),
+        new FixedElement("harbor", "z_harbor_00", true),
+    };
+
+    readonly Dictionary<string, FixedElement> fixedElements = new(StringComparer.Ordinal);
+    readonly Dictionary<string, string> kindOfType = new(StringComparer.Ordinal);
+
+    public static MapObjectVisuals Parse(XDocument? doc)
+    {
+        var v = new MapObjectVisuals();
+        foreach (var f in Original) v.fixedElements[f.Id] = f;
+        foreach (var e in doc?.Root?.Elements("Fixed") ?? Enumerable.Empty<XElement>())
+            if ((string?)e.Attribute("id") is { } id && (string?)e.Attribute("element") is { } element)
+                v.fixedElements[id] = new FixedElement(id, element, (bool?)e.Attribute("streetShift") ?? false);
+        foreach (var e in doc?.Root?.Elements("Type") ?? Enumerable.Empty<XElement>())
+            if ((string?)e.Attribute("id") is { } type && (string?)e.Attribute("kind") is { } kind)
+                v.kindOfType[type] = kind;
+        return v;
+    }
+
+    /// <summary>
+    /// The fixed element of an id, or null.
+    /// </summary>
+    public FixedElement? Fixed(string id) => fixedElements.GetValueOrDefault(id);
+
+    /// <summary>
+    /// The render kind an element type implies, or null when the document lists none for it.
+    /// </summary>
+    public string? KindOfType(string? type) => type is null ? null : kindOfType.GetValueOrDefault(type);
+}

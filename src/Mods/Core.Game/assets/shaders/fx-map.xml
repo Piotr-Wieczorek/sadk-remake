@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shader map (docs/remake/renderer.md §7.5): every object shader of the original's map_objects.xml
+     (game/gfx/fx_20/*.fx) mapped to core.game's shader per render state: opaque, cutout (the original's alpha test in
+     the opaque pass, and its blended foliage by default), blend, add. A missing state falls back to the nearest one
+     (ShaderMap.cs). passBlend: the .fx file's own passes blend whatever the element's blend mode
+     (STATES_ZENABLE_ZWRITE_ABLEND_ATEST127). kind: the render kind when the element's type names none. An entry with a
+     type applies to elements of that type only. Each entry's id is what a mod's file of this path replaces, or a
+     patch addresses. -->
+<ShaderMap>
+  <Fx id="doodads_shader.fx" kind="mapobject.plain"
+      opaque="shaders/objects/doodad.gdshader" cutout="shaders/objects/doodad_cutout.gdshader"
+      blend="shaders/objects/doodad_blend.gdshader" add="shaders/objects/doodad_add.gdshader"/>
+  <!-- the route buoy: doodads_shader.fx, moved by RouteBuoy::UpdateAnimation S 006dba70 -->
+  <Fx id="doodads_shader.fx:routeBuoy" fx="doodads_shader.fx" type="routeBuoy" kind="mapobject.routebuoy"
+      opaque="shaders/objects/routebuoy.gdshader" cutout="shaders/objects/routebuoy_cutout.gdshader"/>
+  <!-- signs_shader.fx draws as doodads_shader.fx -->
+  <Fx id="signs_shader.fx" kind="mapobject.plain"
+      opaque="shaders/objects/doodad.gdshader" cutout="shaders/objects/doodad_cutout.gdshader"
+      blend="shaders/objects/doodad_blend.gdshader" add="shaders/objects/doodad_add.gdshader"/>
+  <Fx id="tree_shader.fx" kind="mapobject.tree"
+      opaque="shaders/objects/tree.gdshader" cutout="shaders/objects/tree_cutout.gdshader"/>
+  <Fx id="tree_shader2.fx" kind="mapobject.tree" passBlend="true"
+      cutout="shaders/objects/tree2_cutout.gdshader" blend="shaders/objects/tree2_blend.gdshader"/>
+  <!-- tree_shader_winter.fx draws as tree_shader2.fx -->
+  <Fx id="tree_shader_winter.fx" kind="mapobject.tree" passBlend="true"
+      cutout="shaders/objects/tree2_cutout.gdshader" blend="shaders/objects/tree2_blend.gdshader"/>
+  <Fx id="tree_shader_willow.fx" kind="mapobject.tree" passBlend="true"
+      cutout="shaders/objects/willow_cutout.gdshader" blend="shaders/objects/willow_blend.gdshader"/>
+  <Fx id="weed_shader.fx" kind="mapobject.wheat" passBlend="true"
+      cutout="shaders/objects/wheat_cutout.gdshader" blend="shaders/objects/wheat_blend.gdshader"/>
+  <Fx id="stone_shader.fx" kind="mapobject.stone" opaque="shaders/objects/stone.gdshader"/>
+  <Fx id="rock_shader.fx" kind="mapobject.plain"
+      opaque="shaders/objects/rock.gdshader" cutout="shaders/objects/rock_cutout.gdshader"/>
+  <Fx id="rock_shader2.fx" kind="mapobject.plain"
+      opaque="shaders/objects/rock2.gdshader" cutout="shaders/objects/rock2_cutout.gdshader"/>
+  <Fx id="waterplants_shader.fx" kind="mapobject.plain"
+      cutout="shaders/objects/waterplant_cutout.gdshader" blend="shaders/objects/waterplant_blend.gdshader"/>
+  <Fx id="waterlily_shader.fx" kind="mapobject.plain"
+      cutout="shaders/objects/waterlily_cutout.gdshader" blend="shaders/objects/waterlily_blend.gdshader"/>
+  <Fx id="duck_shader.fx" kind="mapobject.plain"
+      cutout="shaders/objects/duck_cutout.gdshader" blend="shaders/objects/duck_blend.gdshader"/>
+  <Fx id="ice_shader.fx" kind="mapobject.plain"
+      cutout="shaders/objects/icefloe_cutout.gdshader" blend="shaders/objects/icefloe_blend.gdshader"/>
+  <Fx id="flag_shader.fx" kind="mapobject.flag"
+      opaque="shaders/objects/flag.gdshader" cutout="shaders/objects/flag_cutout.gdshader"/>
+  <!-- harborflag_shader.fx computes a wave strength and never applies it: it draws as doodads_shader.fx -->
+  <Fx id="harborflag_shader.fx" kind="mapobject.flag"
+      opaque="shaders/objects/doodad.gdshader" cutout="shaders/objects/doodad_cutout.gdshader"/>
+</ShaderMap>

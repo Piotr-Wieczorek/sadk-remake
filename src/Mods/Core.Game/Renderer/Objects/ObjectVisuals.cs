@@ -1,0 +1,233 @@
+using Godot;
+using Sadk.Engine.Assets;
+using Sadk.Formats.Gltf;
+using Sadk.Formats.Settings;
+using Sadk.Presentation.Assets;
+
+namespace Core.Game.Rendering.Objects;
+
+/// <summary>
+/// A landscape element resolved for drawing (a visual descriptor, docs/remake/renderer.md §5): the element of
+/// <c>map_objects.xml</c>, its render kind, the shader map entry of its <c>.fx</c>, and a mesh of the rendering server with
+/// one surface per drawn material, each with the element's material (shader per render state, texture, light and clip
+/// switches). Elements that the original blends and that cast shadows get a second, cutout mesh for a shadow-only
+/// batch while "Blended foliage" is on.
+/// </summary>
+public sealed class ObjectVisual
+{
+    internal readonly List<Material> Materials = new();
+
+    public required LandscapeElement Element { get; init; }
+    public required string Kind { get; init; }
+    public required FxEntry Fx { get; init; }
+
+    /// <summary>
+    /// The render state of the visible batches.
+    /// </summary>
+    public required ObjectPass Pass { get; init; }
+
+    /// <summary>
+    /// The mesh the batches draw (a rendering server resource owned by this visual).
+    /// </summary>
+    public required Rid Mesh { get; init; }
+
+    /// <summary>
+    /// The cutout mesh of the shadow-only batches, or an empty Rid.
+    /// </summary>
+    public Rid ShadowMesh { get; init; }
+
+    /// <summary>
+    /// The mesh's bounds in model space.
+    /// </summary>
+    public required Aabb Bounds { get; init; }
+
+    /// <summary>
+    /// Whether the visible batches cast shadows: the element's <c>shadowCast</c>, never for additive elements, and not for
+    /// blended ones (their shadow-only copy casts).
+    /// </summary>
+    public required bool CastsShadow { get; init; }
+
+    /// <summary>
+    /// Drawn blended, so its batches are ordered back to front.
+    /// </summary>
+    public bool Blended => Pass == ObjectPass.Blend;
+
+    internal void Free()
+    {
+        RenderingServer.FreeRid(Mesh);
+        if (ShadowMesh.IsValid) RenderingServer.FreeRid(ShadowMesh);
+        Materials.Clear();
+    }
+}
+
+/// <summary>
+/// Resolves landscape elements to <see cref="ObjectVisual"/>s (renderer.md §5.3), once per element: the model through
+/// the asset cache, its diffuse textures, the element's shader through the shader map. A miss (no element, no model,
+/// no shader map entry, a material without a texture) is reported once and the element is not drawn; nothing is
+/// invented in its place.
+/// </summary>
+public sealed class ObjectVisuals
+{
+    readonly RenderContext rc;
+    readonly GameSettings settings;
+    readonly ShaderMap shaders;
+    readonly MapObjectVisuals objectVisuals;
+    readonly bool blendedFoliage;
+    readonly Dictionary<string, ObjectVisual?> byElement = new(StringComparer.Ordinal);
+    readonly HashSet<string> reported = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Problems, each once.
+    /// </summary>
+    public List<string> Log { get; } = new();
+
+    public IEnumerable<ObjectVisual> Resolved => byElement.Values.OfType<ObjectVisual>();
+
+    /// <param name="rc">the render context</param>
+    /// <param name="settings">the original's settings (map_objects.xml)</param>
+    /// <param name="shaders">the shader map</param>
+    /// <param name="objectVisuals">core.game's <c>visuals/map-objects.xml</c> (render kinds by element type)</param>
+    /// <param name="blendedFoliage">draw what the original blends blended (renderer.md §12) instead of as cutouts</param>
+    public ObjectVisuals(RenderContext rc, GameSettings settings, ShaderMap shaders, MapObjectVisuals objectVisuals, bool blendedFoliage)
+    {
+        this.rc = rc;
+        this.settings = settings;
+        this.shaders = shaders;
+        this.objectVisuals = objectVisuals;
+        this.blendedFoliage = blendedFoliage;
+    }
+
+    /// <summary>
+    /// The visual of a landscape element, or null when it cannot be drawn (reported).
+    /// </summary>
+    public ObjectVisual? Get(string element)
+    {
+        if (byElement.TryGetValue(element, out var v)) return v;
+        v = Build(element);
+        byElement[element] = v;
+        return v;
+    }
+
+    ObjectVisual? Build(string name)
+    {
+        if (!settings.Elements.TryGetValue(name, out var e)) { Report($"{name}: no <LandscapeElement>"); return null; }
+        // a remake shader path in the element's shader attribute (renderer.md §5.2), else the .fx through the shader map
+        FxEntry? fx = e.Shader.EndsWith(".gdshader", StringComparison.OrdinalIgnoreCase)
+            ? new FxEntry(e.Shader, e.Shader, null, ShaderMap.PlainKind, false, false,
+                Enum.GetValues<ObjectPass>().ToDictionary(p => p, _ => e.Shader))
+            : shaders.Find(e.Shader, e.Type);
+        if (fx is null) { Report($"{name}: shader {e.Shader} is not in shaders/fx-map.xml"); return null; }
+        var kind = objectVisuals.KindOfType(e.Type) ?? fx.Kind;
+
+        if (rc.Find(e.Mesh, AssetKinds.Model) is not { } entry) { Report($"{name}: model {e.Mesh} not found"); return null; }
+        ModelAsset model;
+        try
+        {
+            if (rc.Assets.Load<object>(entry.Path, AssetKinds.Model) is not ModelAsset m) { Report($"{name}: {entry.Path} is not a model"); return null; }
+            model = m;
+        }
+        catch (AssetLoadException x) { Report($"{name}: {entry.Path}: {x.Message}"); return null; }
+
+        // blend mode 1 and the shaders whose own passes blend: drawn as cutouts unless the original's blending is asked for
+        bool originalBlends = e.BlendMode == 1 || fx.PassBlend;
+        bool casts = e.BlendMode != 2 && e.ShadowCast;
+        ObjectPass PassFor(bool alpha) =>
+            e.BlendMode == 2 ? ObjectPass.Add
+            : originalBlends ? (blendedFoliage ? ObjectPass.Blend : ObjectPass.Cutout)
+            : alpha ? ObjectPass.Cutout : ObjectPass.Opaque;
+
+        // The original bakes the model's scale into its vertices and transforms the normals with the inverse
+        // transpose, so they are 1 / s long; a converted KEX model keeps its unit scale (light_original.gdshaderinc).
+        float normalScale = model.Data.Source?.UnitScale ?? 1f;
+
+        var visual = BuildMesh(name, e, fx, model, normalScale, alpha => PassFor(alpha), out var materials, out var bounds, out var mainPass);
+        if (visual is not { } mesh) return null;
+        Rid shadowMesh = default;
+        var shadowMaterials = new List<Material>();
+        if (casts && mainPass == ObjectPass.Blend)
+            shadowMesh = BuildMesh(name, e, fx, model, normalScale, _ => ObjectPass.Cutout, out shadowMaterials, out _, out _) ?? default;
+        var v = new ObjectVisual
+        {
+            Element = e, Kind = kind, Fx = fx, Pass = mainPass, Mesh = mesh, ShadowMesh = shadowMesh, Bounds = bounds,
+            CastsShadow = casts && mainPass != ObjectPass.Blend,
+        };
+        v.Materials.AddRange(materials);
+        v.Materials.AddRange(shadowMaterials);
+        return v;
+    }
+
+    /// <summary>
+    /// One rendering-server mesh with the model's drawn surfaces (every mesh of the file, as the original draws a map
+    /// object's model whole), each with its material for the element. Null when no surface can be drawn.
+    /// </summary>
+    Rid? BuildMesh(string name, LandscapeElement e, FxEntry fx, ModelAsset model, float normalScale, Func<bool, ObjectPass> passFor,
+        out List<Material> materials, out Aabb bounds, out ObjectPass mainPass)
+    {
+        materials = new List<Material>();
+        bounds = new Aabb();
+        mainPass = ObjectPass.Opaque;
+        Rid mesh = default;
+        int surfaces = 0;
+        bool first = true;
+        foreach (var m in model.Data.Meshes)
+        {
+            if (!model.Meshes.TryGetValue(m.Name, out var arrayMesh)) continue;
+            int surface = 0;
+            foreach (var p in m.Primitives.Where(p => p.Indices.Length > 0))
+            {
+                int s = surface++;
+                if (p.Material is null) continue;                          // helper meshes, which the original never draws
+                var path = p.Material.Texture(SadkTextureUsage.DiffuseColor)?.Path;
+                if (path is null) { Report($"{name}: {m.Name}: material {p.Material.Name} has no diffuse texture: not drawn"); continue; }
+                if (rc.Texture(path) is not { } tex) { Report($"{name}: {m.Name}: texture {path} missing: not drawn"); continue; }
+                var pass = passFor(HasAlpha(tex));
+                var shaderPath = fx.ShaderFor(pass);
+                if (shaderPath is null) { Report($"{name}: shader map entry {fx.Id} has no shader"); continue; }
+                Shader shader;
+                try { shader = rc.Assets.Load<Shader>(shaderPath, AssetKinds.Shader); }
+                catch (AssetLoadException x) { Report($"{name}: {shaderPath}: {x.Message}"); continue; }
+                var mat = new ShaderMaterial { Shader = shader };
+                mat.SetShaderParameter("albedo_tex", tex);
+                mat.SetShaderParameter("normal_scale", normalScale);
+                mat.SetShaderParameter("receive_shadow", e.ShadowReceive);
+                mat.SetShaderParameter("clip_water", e.Transparent);
+                materials.Add(mat);
+                if (!mesh.IsValid) mesh = RenderingServer.MeshCreate();
+                RenderingServer.MeshAddSurface(mesh, RenderingServer.MeshGetSurface(arrayMesh.GetRid(), s));
+                RenderingServer.MeshSurfaceSetMaterial(mesh, surfaces++, mat.GetRid());
+                // the stronger state wins for the batch's flags: a blended surface makes the batch blended
+                if (pass > mainPass) mainPass = pass;
+                var box = arrayMesh.GetAabb();
+                bounds = first ? box : bounds.Merge(box);
+                first = false;
+            }
+        }
+        if (!mesh.IsValid) { Report($"{name}: nothing of {e.Mesh} can be drawn"); return null; }
+        return mesh;
+    }
+
+    /// <summary>
+    /// Whether a texture's format has an alpha channel. One-bit DXT1 alpha is converted to BC3 (DXT5) by the converter
+    /// (decision 7, 2026-10-15), so a DXT1 texture here has none.
+    /// </summary>
+    static bool HasAlpha(Texture2D tex) => tex is ImageTexture it && it.GetFormat() switch
+    {
+        Image.Format.Dxt3 or Image.Format.Dxt5 or Image.Format.Rgba8 or Image.Format.Rgba4444 or Image.Format.La8
+            or Image.Format.BptcRgba or Image.Format.Etc2Rgba8 or Image.Format.Rgbaf or Image.Format.Rgbah => true,
+        _ => false,
+    };
+
+    void Report(string line)
+    {
+        if (reported.Add(line)) Log.Add(line);
+    }
+
+    /// <summary>
+    /// Frees every visual's rendering-server resources.
+    /// </summary>
+    public void Free()
+    {
+        foreach (var v in Resolved) v.Free();
+        byElement.Clear();
+    }
+}
