@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The terrain pattern types (terrain_static_data.xml <Pattern type>) and how each is drawn: the shader of its solid
+     pass and of its blend pass, and what its material needs beyond the pattern's own values. A presentation document,
+     so a mod patches it like any other (mods.md §6.6): a new type, another shader for a type, a type that reads the
+     mirror.
+
+     Every material gets the pattern's values as uniforms, and a shader declares those it uses: diffuse_tex,
+     normal_tex, has_normal, tex_scale, nrm_scale, spec (specularIntensity, specularPower), and mask_tex on the blend
+     pass. Attributes for further needs:
+       mirror="true"           the material reads the planar mirror picture (sadk_mirror_tex); the terrain asks for
+                               the mirror over the blocks that hold a pattern of this type
+       environmentCube="true"  the material gets graphics.xml <Enviroment><Cubemap> as env_cube (has_env_cube false
+                               when the file names none)
+     A pattern whose type has no entry here is reported and not drawn.
+
+     The seven types are those of the original's terrain_shader.fx (sadk-resurrected docs/sim/rendering.md §3.3). -->
+<TerrainTypes>
+  <Type id="0" name="plain" solid="shaders/terrain/plain.gdshader" blend="shaders/terrain/plain_blend.gdshader"/>
+  <Type id="1" name="underwater" solid="shaders/terrain/underwater.gdshader" blend="shaders/terrain/underwater_blend.gdshader"/>
+  <Type id="2" name="swamp" solid="shaders/terrain/swamp.gdshader" blend="shaders/terrain/swamp_blend.gdshader" environmentCube="true"/>
+  <Type id="3" name="specular" solid="shaders/terrain/specular.gdshader" blend="shaders/terrain/specular_blend.gdshader"/>
+  <Type id="4" name="lava0" solid="shaders/terrain/lava0.gdshader" blend="shaders/terrain/lava0_blend.gdshader"/>
+  <Type id="5" name="lava1" solid="shaders/terrain/lava1.gdshader" blend="shaders/terrain/lava1_blend.gdshader"/>
+  <Type id="6" name="ice" solid="shaders/terrain/ice.gdshader" blend="shaders/terrain/ice_blend.gdshader" mirror="true"/>
+</TerrainTypes>

@@ -26,6 +26,7 @@
     <!-- the runtime the converted scripts must compile on: MoonSharp in our fork (docs/remake/lua.md §2.1) -->
     <ProjectReference Include="../../src/Sadk.Lua/Sadk.Lua.csproj" />
     <ProjectReference Include="../../src/Mods/Core.Game/Simulation/Core.Game.Simulation.csproj" />
+    <!-- core.game's renderer: the tests use only its parts that are plain C# (meshers, environment arithmetic) -->
     <ProjectReference Include="../../src/Mods/Core.Game/Renderer/Core.Game.Renderer.csproj" />
   </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">

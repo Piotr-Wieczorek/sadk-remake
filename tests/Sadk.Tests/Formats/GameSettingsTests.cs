@@ -74,14 +74,17 @@ public class GameSettingsTests
     }
 
     [Fact]
-    public void APatternWithoutTypeOrTransitionHasNone()
+    public void APatternWithoutTypeOrTransitionKeepsTheConstructorsValues()
     {
         var s = Load(("graphics.xml", "<Graphics/>"), ("terrain_static_data.xml", """<T><Pattern name="bare" texture="x.dds"/></T>"""));
         var p = s.Patterns.Single();
-        Assert.Equal(-1, p.Type);
-        Assert.Equal(-1, p.Transition);
+        // TerrainPatternDef::ctor S 006ba3f0: transition 0, type 0, specularIntensity 0, specularPower 1
+        Assert.Equal(0, p.Type);
+        Assert.Equal(0, p.Transition);
+        Assert.Equal(0f, p.SpecularIntensity);
+        Assert.Equal(1f, p.SpecularPower);
         Assert.Equal(new[] { 1f, 1f }, p.TexScale);           // the parser's default (S 006bade0)
-        Assert.Contains("terrain_static_data.xml: Pattern bare: type", s.Problems);
+        Assert.DoesNotContain(s.Problems, x => x.Contains("Pattern bare"));
     }
 
     [Fact]

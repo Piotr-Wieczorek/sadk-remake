@@ -17,6 +17,7 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.DeclareAll();
         CameraActions.Declare();
         registrations.Add(MapLayers.Register("core.game.environment", 100, () => new EnvironmentLayer()));
+        registrations.Add(MapLayers.Register("core.game.terrain", 200, () => new Terrain.TerrainLayer()));
         registrations.Add(MapLayers.Register("core.game.water", 300, () => new WaterLayer()));
     }
 
