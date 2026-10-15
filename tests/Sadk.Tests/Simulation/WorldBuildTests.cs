@@ -452,6 +452,32 @@ public sealed class WorldBuildTests
         Assert.All(calls.Where(c => c.StartsWith("start ")), c => Assert.Contains(" castle ", c));
     }
 
+    /// <summary>
+    /// The map objects of a match come from the world's events (<see cref="Core.Game.Rendering.Objects.SimulationObjects"/>):
+    /// for every shipped map they are the objects, the order and the vertices of the map view, which reads the lists itself,
+    /// so the presentation's draws are the same.
+    /// </summary>
+    [Fact]
+    public void TheWorldsEventsGiveTheMapViewsObjectsInItsOrder()
+    {
+        if (!MatchKit.Available) return;
+        foreach (var name in MatchKit.FreeGameMaps)
+        {
+            var loaded = MatchKit.Map(name);
+            var world = MatchKit.Build(loaded);
+            var objects = new Core.Game.Rendering.Objects.SimulationObjects();
+            foreach (var e in world.TakeEvents()) objects.Apply(e);
+            // the element of a route end or a harbour is fixed by the code, not by a type
+            static (Core.Game.Rendering.Objects.ObjectId, Core.Game.Rendering.Objects.MapObjectList, int, int, int) Key(Core.Game.Rendering.Objects.PlacementRequest r) =>
+                (r.Id, r.List, r.List is Core.Game.Rendering.Objects.MapObjectList.Route or Core.Game.Rendering.Objects.MapObjectList.Harbor ? 0 : r.TypeId, r.Vx, r.Vy);
+            var fromMap = Core.Game.Rendering.Objects.MapObjectPlacement.Requests(loaded.Map).Select(Key).ToList();
+            var fromWorld = objects.Current.Select(Key).ToList();
+            int first = Enumerable.Range(0, Math.Min(fromMap.Count, fromWorld.Count)).FirstOrDefault(i => fromMap[i] != fromWorld[i], -1);
+            Assert.True(first < 0 && fromMap.Count == fromWorld.Count,
+                $"{name}: {fromMap.Count} from the map, {fromWorld.Count} from the world; first difference at {first}: {(first >= 0 ? $"{fromMap[first]} / {fromWorld[first]}" : "")}");
+        }
+    }
+
     [Fact]
     public void TwoBuildsAreEqualAndTheSetupMatters()
     {

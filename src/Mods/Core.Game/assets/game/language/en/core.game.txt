@@ -10,3 +10,6 @@
 !core.game.simdebug.saved	Log written: {0}
 !core.game.simdebug.close	Close
 !core.game.simdebug.hang	The session hangs: {0}
+!core.game.match.back	← Back
+!core.game.match.nomap	The file system holds no map package.
+!core.game.match.title	Simulation (match)

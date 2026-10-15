@@ -1,0 +1,221 @@
+using Godot;
+using Sadk.Engine.Assets;
+using Sadk.Engine.Intents;
+using Sadk.Engine.Mods;
+using Sadk.Engine.Simulation;
+using Sadk.Presentation.Ui;
+using Sadk.Session;
+using Core.Game.Rendering.Objects;
+
+namespace Core.Game.Rendering;
+
+/// <summary>
+/// <c>core.game.match {map?, slots?, resources?, reveal?, win?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
+/// stats?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
+/// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
+/// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
+/// The tick driver, the pause and the debug panel are the debug world's (<see cref="SimDebugView"/>).
+/// <para>
+/// <c>map</c> is a package's logical path or name (the first map package when absent); <c>slots</c> changes the map's own
+/// slots (<see cref="MatchSetups.ParseSlots"/>: <c>human:bavarians,computer:egyptians::2</c>); <c>resources</c> is the start
+/// resources 0..3 (2), <c>reveal</c> turns the fog of war off, <c>win</c> is the win condition 0..3. The camera starts over the
+/// local player's start position, or at <c>x</c>, <c>z</c>, turned by <c>yaw</c> and tilted by <c>pitch</c> degrees,
+/// <c>distance</c> units away. <c>ticks</c>, <c>quit</c> and <c>log</c> run the match unattended as the debug world does:
+/// </para>
+/// <code><![CDATA[
+/// --emit=core.game.match?map=MP_2P_steinfjord --shot-after=15 --shot=out.png
+/// --emit=core.game.match?map=MP_4P_icicles&slots=human:egyptians,computer&ticks=100&quit=true&log=/tmp/m.sadkreplay
+/// ]]></code>
+/// </summary>
+[Mode("core.game.match")]
+public sealed class MatchMode : Mode<MatchParams>
+{
+    readonly CurrentMatch match;
+    readonly ModContext ctx;
+    MatchView? view;
+
+    public MatchMode(CurrentMatch match, ModContext ctx)
+    {
+        this.match = match;
+        this.ctx = ctx;
+    }
+
+    protected override object? Enter(MatchParams p)
+    {
+        var rc = new RenderContext(ctx);
+        var map = p.Map ?? rc.Vfs.Enumerate(AssetKinds.Map).FirstOrDefault()?.Path;
+        view = new MatchView(rc, ctx, match, Intents, map, p);
+        view.Finished += ok =>
+        {
+            if (p.Quit) Intents.Emit("engine.quit", ("code", ok ? 0 : 1));
+        };
+        return view;
+    }
+
+    public override void Exit() => view?.Close();
+}
+
+public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
+    string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
+    int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false);
+
+/// <summary>
+/// The match's node: the renderer, the engine's orbit camera, a small HUD (back, the build's report) and the debug panel
+/// whose tick driver runs the world. Each published tick record goes to the map objects in order.
+/// </summary>
+public sealed partial class MatchView : Node3D
+{
+    readonly MapRenderer renderer = null!;
+    readonly OrbitCamera camera = null!;
+    readonly Label report = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 0) };
+    readonly CurrentMatch match = null!;
+    readonly SimulationObjects objects = new();
+    readonly List<string> summary = new();
+    readonly MapViewStats? stats;
+    SimDebugView? debug;
+    SimHost? host;
+    MapData? map;
+    double sinceReport;
+
+    /// <summary>
+    /// For Godot, which makes a node type's objects itself in some cases.
+    /// </summary>
+    public MatchView() { }
+
+    public MatchView(RenderContext rc, ModContext ctx, CurrentMatch match, IntentEmitter intents, string? mapPath, MatchParams p)
+    {
+        Name = "MatchView";
+        this.match = match;
+        renderer = new MapRenderer(rc, rc.Settings);
+        AddChild(renderer);
+        camera = new OrbitCamera(renderer);
+        AddChild(camera);
+        var hud = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always };
+        AddChild(hud);
+        var ui = UiTheme.Root("Ui");
+        hud.AddChild(ui);
+        var panel = new PanelContainer { Position = new Vector2(8, 8), ThemeTypeVariation = ThemeVariations.Hud };
+        ui.AddChild(panel);
+        var box = new VBoxContainer();
+        panel.AddChild(box);
+        var back = new Button { Text = "!core.game.match.back" };
+        back.Pressed += () => intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
+        box.AddChild(back);
+        box.AddChild(report);
+        if (mapPath is null) { report.Text = "!core.game.match.nomap"; return; }
+        report.AutoTranslateMode = AutoTranslateModeEnum.Disabled;      // the report is data, not text keys
+
+        var catalog = ctx.Simulation ?? throw new InvalidOperationException("the mod set has no simulation code");
+        var registry = rc.Registry;
+        World world;
+        LoadedMap loaded;
+        try
+        {
+            loaded = MatchMaps.Load(rc.Vfs, registry, mapPath);
+            var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win };
+            world = new World(catalog, setup, new WorldInputs(registry, loaded.Map));
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or FormatException or KeyNotFoundException or ArgumentException)
+        {
+            report.Text = $"{mapPath}: {e.Message}";
+            GD.PrintErr(report.Text);
+            return;
+        }
+        int local = Enumerable.Range(0, world.Setup.Slots.Count).FirstOrDefault(i => world.Setup.Slots[i].Kind == SlotKind.LocalHuman);
+        host = new SimHost(world, new OfflineTransport(catalog.Commands), SimHostOptions.For(ctx, local));
+        match.Begin(host);
+        Summarise(loaded, world, local);
+
+        // the renderer reads the grids as the world holds them after its build (the start buildings levelled the ground)
+        var view = world.Map!;
+        loaded.Map.Heights = view.Heights.ToArray();
+        loaded.Map.Patterns = view.Patterns.ToArray();
+        loaded.Map.GridStates = view.GridStates.ToArray();
+        loaded.Map.Territory = view.Territory.ToArray();
+        try { map = MapData.Load(rc, loaded.Ref.Path, loaded.Map, objects); }
+        catch (Exception e) when (e is IOException or InvalidDataException or KeyNotFoundException)
+        {
+            report.Text = $"{mapPath}: {e.Message}";
+            return;
+        }
+        renderer.Show(map);
+        var start = world.TryGetSystem<MapSystem>(out var ms) && local < ms.Info.StartPositions.Count ? ms.Info.StartPositions[local] : MapPos.None;
+        if (p.X is not null || p.Z is not null) camera.Focus = new Vector3(p.X ?? 0, 0, p.Z ?? 0);
+        else if (!start.IsNone) camera.Focus = map.Geometry.CellCenter(start);
+        if (p.Yaw is { } yaw) camera.Yaw = Mathf.DegToRad(yaw);
+        if (p.Pitch is { } pitch) camera.Pitch = Mathf.DegToRad(pitch);
+        if (p.Distance is { } d) camera.Distance = d;
+        camera.Apply();
+
+        // the tick driver lives in the debug panel; its records feed the map objects (the build's record comes first)
+        debug = new SimDebugView(host, match, intents, new SimDebugParams(p.Ticks, p.Quit, p.Log), "!core.game.match.title");
+        debug.Driver.Published += Apply;
+        debug.Finished += ok => Finished?.Invoke(ok);
+        // its close button hides it; the match runs on
+        debug.CloseRequested += () => debug.Visible = false;
+        ui.AddChild(debug);
+        if (p.Stats) stats = new MapViewStats(renderer);
+        ShowReport();
+        GD.Print(string.Join("\n", summary));
+    }
+
+    /// <summary>
+    /// After an unattended run (<c>ticks</c>): whether it went well.
+    /// </summary>
+    public event Action<bool>? Finished;
+
+    void Apply(TickRecord record)
+    {
+        foreach (var e in record.Events.Span) objects.Apply(e);
+    }
+
+    // the world as built: the map, the counter, the players, the entities by kind, the build's warnings
+    void Summarise(LoadedMap loaded, World world, int local)
+    {
+        summary.Add($"match on {loaded.Ref.Path} ({loaded.Map.Width} × {loaded.Map.Height}), unique id counter {world.Ids.Next}, " +
+                    $"checksum {world.ComputeChecksum():x8}, local player {local}");
+        if (loaded.HasScript) summary.Add("the map has a script; the script host is not built yet, it does not run");
+        if (world.TryGetSystem<PlayerTable>(out var players))
+            foreach (var pl in players.ActivePlayers)
+                summary.Add($"  player {pl.Index}: {pl.Kind} {pl.Name}{(pl.NameIsKey ? " (text key)" : "")}, {pl.Tribe?.Key ?? "no tribe"}, colour {pl.ColorIndex}, team {pl.Team}");
+        foreach (var w in world.BuildWarnings.Take(10)) summary.Add($"  warning: {w}");
+    }
+
+    void ShowReport()
+    {
+        var lines = new List<string>(summary);
+        lines.AddRange(renderer.Report());
+        lines.Add($"map objects from the simulation: {objects.Count}");
+        report.Text = string.Join("\n", lines.Take(22));
+    }
+
+    public override void _Ready()
+    {
+        if (stats is not null) AddChild(stats);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (map is null) return;
+        sinceReport += PresentationClock.Current.RealDelta;
+        if (sinceReport < 1) return;
+        sinceReport = 0;
+        ShowReport();
+    }
+
+    /// <summary>
+    /// Stops the world and takes the map away (the mode was left).
+    /// </summary>
+    public void Close()
+    {
+        if (debug is not null)
+        {
+            debug.Driver.Published -= Apply;
+            debug.Stop();
+        }
+        if (host is not null) match.End(host);
+        renderer.Clear();
+        map?.Dispose();
+        map = null;
+    }
+}

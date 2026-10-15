@@ -48,7 +48,8 @@ public sealed class MapObjectRecord
 
 /// <summary>
 /// core.game's map objects layer (docs/remake/renderer.md §4, §12): the map's deposits, doodads, spawns, harbour places
-/// and sea route buoys, placed as the original's MapObjLayer places them, in a render object table keyed by
+/// and sea route buoys, placed as the original's MapObjLayer places them, from the map's lists (the map view) or from the
+/// simulation's entity events (a match, <see cref="MapData.Objects"/>), in a render object table keyed by
 /// <see cref="ObjectId"/>, drawn in region batches with stable slots, with a proxy node per region (§4.6). Objects are
 /// added, removed and changed one by one without rebuilding any batch, so the simulation's events (and a map editor)
 /// drive it the same way the map's initial objects do:
@@ -75,6 +76,8 @@ public sealed class ObjectLayer : IMapLayer
     readonly List<MapObjectRecord> unplaced = new(), unsettled = new();
     MapRenderer? renderer;
     MapData? map;
+    MapObjectPlacer? placer;
+    IMapObjectSource? source;
     ObjectVisuals? visuals;
     MapObjectVisuals? objectVisuals;
     int regionBlocks = 1;
@@ -139,19 +142,43 @@ public sealed class ObjectLayer : IMapLayer
             objectVisuals.Fixed("seaRouteEnd"), objectVisuals.Fixed("harbor"));
         var g = map.Geometry;
         var grid = new PlacementGrid(map.Map.VertexWidth, map.Map.VertexHeight, g.StepX, g.StepZ, g.OriginX, g.OriginZ, g.WaterY, g.HeightAt);
-        var result = MapObjectPlacement.Place(map.Map, map.Settings.Elements, names, grid, map.Settings.StreetWidth);
-        foreach (var (name, count) in result.Missing) Missing[name] = Missing.GetValueOrDefault(name) + count;
-        placed = result.Objects.Count;
-        foreach (var o in result.Objects)
+        // the objects: the simulation's (a match) or the map's own lists (the map view), placed in their order with one
+        // stream of draws; a source's later changes come one by one
+        placer = new MapObjectPlacer(map.Settings.Elements, names, grid, map.Settings.StreetWidth, Missing);
+        source = map.Objects;
+        foreach (var r in source?.Current ?? MapObjectPlacement.Requests(map.Map)) Put(r);
+        if (source is not null)
         {
-            // D3DX RotationY(yaw) in the left-handed world is a turn by -yaw about Godot's y; the scale is in the model's axes
-            var basis = new Basis(Vector3.Up, -o.Yaw) * Basis.FromScale(new Vector3(o.ScaleX, o.ScaleY, o.ScaleZ));
-            AddObject(o.Id, o.Element, new Transform3D(basis, new Vector3(o.X, o.Y, o.Z)), $"{o.List} {o.Index}");
+            source.Added += Put;
+            source.Removed += Take;
         }
+    }
+
+    // a request placed and added
+    void Put(PlacementRequest request)
+    {
+        if (placer?.Place(request) is not { } o) return;
+        placed++;
+        // D3DX RotationY(yaw) in the left-handed world is a turn by -yaw about Godot's y; the scale is in the model's axes
+        var basis = new Basis(Vector3.Up, -o.Yaw) * Basis.FromScale(new Vector3(o.ScaleX, o.ScaleY, o.ScaleZ));
+        AddObject(o.Id, o.Element, new Transform3D(basis, new Vector3(o.X, o.Y, o.Z)), $"{o.List} {o.Index}");
+    }
+
+    void Take(ObjectId id)
+    {
+        if (RemoveObject(id)) placed--;
     }
 
     public void Clear()
     {
+        if (source is not null)
+        {
+            source.Added -= Put;
+            source.Removed -= Take;
+            source = null;
+        }
+        placer = null;
+        placed = 0;
         foreach (var r in records.Values) FreeNotifier(r);
         unplaced.Clear();
         unsettled.Clear();

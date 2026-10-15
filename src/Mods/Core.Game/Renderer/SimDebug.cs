@@ -82,16 +82,30 @@ public sealed partial class SimDebugView : PanelContainer
 
     public SimDebugView() { }
 
-    public SimDebugView(SimHost host, CurrentMatch match, IntentEmitter intents, SimDebugParams p)
+    /// <param name="host">the tick driver it shows and advances</param>
+    /// <param name="match">the game's current match (pause, keys)</param>
+    /// <param name="intents">where its buttons emit</param>
+    /// <param name="p">ticks to run, quit, log file, pause pictures</param>
+    /// <param name="title">its heading, a text key (the debug world's by default; a match names its own)</param>
+    public SimDebugView(SimHost host, CurrentMatch match, IntentEmitter intents, SimDebugParams p, string title = "!core.game.simdebug.title")
     {
         Host = host;
         this.match = match;
         this.intents = intents;
         this.p = p;
+        this.title = title;
         driver.Host = host;
     }
 
+    readonly string title = "!core.game.simdebug.title";
+
     public SimHost Host { get; } = null!;
+
+    /// <summary>
+    /// The tick driver's node: its <see cref="SimDriver.Published"/> records reach the match's other consumers (the map
+    /// objects of a match) in order.
+    /// </summary>
+    public SimDriver Driver => driver;
 
     public event Action? CloseRequested;
 
@@ -107,7 +121,7 @@ public sealed partial class SimDebugView : PanelContainer
     {
         ThemeTypeVariation = ThemeVariations.Hud;
         var box = new VBoxContainer { ThemeTypeVariation = ThemeVariations.ListColumn };
-        box.AddChild(new Label { Text = "!core.game.simdebug.title", ThemeTypeVariation = ThemeVariations.Heading });
+        box.AddChild(new Label { Text = title, ThemeTypeVariation = ThemeVariations.Heading });
         box.AddChild(status);
         box.AddChild(last);
         box.AddChild(hang);

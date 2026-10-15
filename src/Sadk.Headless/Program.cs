@@ -20,9 +20,17 @@ namespace Sadk.Headless;
 /// reference --install=<original> --name=<id> [--drm-free=<exe>] --out=<file.json.gz>
 ///     the fingerprint of an unmodified installation (every file's hash), for Sadk.Convert/Reference
 /// replay --log=<file.sadkreplay> [--ticks=<n>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...]
-///     builds the log's world with the mod set it names (or --enable's), runs its commands at their ticks for n ticks (by
-///     default as many as the logged session ran), compares every net tick's checksum with the log's and prints the
-///     checksum at the end (sim-boundary.md §2, §4); exit code 1 when a checksum differs
+///     builds the log's world with the mod set it names (or --enable's) and, for a world from a map, the map its setup names
+///     (refused when the map's bytes differ), runs its commands at their ticks for n ticks (by default as many as the logged
+///     session ran), compares every net tick's checksum with the log's and prints the checksum at the end (sim-boundary.md
+///     §2, §4); exit code 1 when a checksum differs
+/// world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--ticks=<n>] [--log=<file.sadkreplay>]
+///       [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...]
+///     builds the world of a free game on a map package with the mod set (core.game unless --enable names others): the
+///     map's own slots, changed by --slots (human:bavarians,computer:egyptians::2,closed); prints the map, the unique id
+///     counter, the entities by kind, the players, the build's warnings, the checksum that opens net tick 0 and the hash of
+///     the whole state; with --ticks runs that many ticks offline and prints the checksum then; --log writes the session,
+///     which replay runs again
 /// ]]></code>
 /// <para>
 /// <c>convert</c> and <c>check</c> compare the installation with the original and list the differences; <c>--accept-differences</c>
@@ -52,6 +60,7 @@ static class Program
                 "reference" => ReferenceCommand(opts),
                 "validate-mods" => ValidateModsCommand(opts),
                 "replay" => ReplayCommand(opts),
+                "world" => WorldCommand(opts),
                 _ => Usage(),
             };
         }
@@ -68,6 +77,7 @@ static class Program
         Console.Error.WriteLine("       Sadk.Headless compare <conversion a> <conversion b>");
         Console.Error.WriteLine("       Sadk.Headless validate-mods [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]");
         Console.Error.WriteLine("       Sadk.Headless replay --log=<file.sadkreplay> [--ticks=<n>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]");
+        Console.Error.WriteLine("       Sadk.Headless world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--ticks=<n>] [--log=<file>]");
         return 2;
     }
 
@@ -226,37 +236,48 @@ static class Program
         return patchesFailed;
     }
 
+    /// <summary>
+    /// The mod set of the given mods with the conversion's file system, as the game loads it without client code; null
+    /// (after the errors are printed) when it does not load.
+    /// </summary>
+    static (Sadk.Engine.Mods.ModSet Set, VirtualFileSystem Vfs)? LoadModSet(Dictionary<string, string> opts, string output, IReadOnlyList<string> enabled)
+    {
+        var gameFolder = opts.GetValueOrDefault("game-folder") ?? Environment.CurrentDirectory;
+        var dev = opts.GetValueOrDefault("mod-dir")?.Split(';', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+        var catalog = Sadk.Engine.Mods.ModCatalog.Scan(Array.Empty<Sadk.Engine.Mods.ModSource>(), Path.Combine(gameFolder, "mods"), dev);
+        foreach (var p in catalog.Problems) Console.WriteLine($"catalog: {p}");
+        var (order, errors) = Sadk.Engine.Mods.LoadOrder.Resolve(catalog, enabled);
+        foreach (var e in errors) Console.WriteLine($"error: {e}");
+        if (errors.Count > 0) return null;
+        var vfs = new VirtualFileSystem();
+        vfs.Mount(new DirectoryLayer("install", Path.Combine(output, "data")));
+        var loaders = new AssetLoaders();
+        CoreLoaders.Register(loaders);
+        var host = new Sadk.Engine.Mods.ModHost { Vfs = vfs, AssetLoaders = loaders, Log = _ => { } };
+        try { return (Sadk.Engine.Mods.ModSet.Load(host, order), vfs); }
+        catch (Sadk.Engine.Mods.ModLoadException e)
+        {
+            foreach (var x in e.Errors) Console.WriteLine($"error: {x}");
+            vfs.Dispose();
+            return null;
+        }
+    }
+
     static int ReplayCommand(Dictionary<string, string> opts)
     {
         var path = opts.GetValueOrDefault("log") is { Length: > 0 } l ? l : throw new InvalidOperationException("--log=<file.sadkreplay> needed");
         var data = File.ReadAllBytes(path);
         var header = Sadk.Session.CommandLog.ReadHeader(data);
-        Console.WriteLine($"log {path}: mods {string.Join(", ", header.Mods.Select(m => $"{m.Id} {m.Version}"))}, players {string.Join(",", header.Setup.Players)}");
+        Console.WriteLine($"log {path}: mods {string.Join(", ", header.Mods.Select(m => $"{m.Id} {m.Version}"))}, players {string.Join(",", header.Setup.Players)}" +
+                          (header.Setup.Map is { } m ? $", map {m.Path}" : ""));
         var (_, output) = Locate(opts);
-        var gameFolder = opts.GetValueOrDefault("game-folder") ?? Environment.CurrentDirectory;
-        var dev = opts.GetValueOrDefault("mod-dir")?.Split(';', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
-        var catalog = Sadk.Engine.Mods.ModCatalog.Scan(Array.Empty<Sadk.Engine.Mods.ModSource>(), Path.Combine(gameFolder, "mods"), dev);
-        foreach (var p in catalog.Problems) Console.WriteLine($"catalog: {p}");
         // the log's simulation mods, unless --enable names others
         var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : header.Mods.Select(m => m.Id).ToArray();
-        var (order, errors) = Sadk.Engine.Mods.LoadOrder.Resolve(catalog, enabled);
-        foreach (var e in errors) Console.WriteLine($"error: {e}");
-        if (errors.Count > 0) return 1;
-        using var vfs = new VirtualFileSystem();
-        vfs.Mount(new DirectoryLayer("install", Path.Combine(output, "data")));
-        var loaders = new AssetLoaders();
-        CoreLoaders.Register(loaders);
-        var host = new Sadk.Engine.Mods.ModHost { Vfs = vfs, AssetLoaders = loaders, Log = _ => { } };
-        Sadk.Engine.Mods.ModSet set;
-        try { set = Sadk.Engine.Mods.ModSet.Load(host, order); }
-        catch (Sadk.Engine.Mods.ModLoadException e)
-        {
-            foreach (var x in e.Errors) Console.WriteLine($"error: {x}");
-            return 1;
-        }
+        if (LoadModSet(opts, output, enabled) is not { } loaded) return 1;
         int ticks = opts.TryGetValue("ticks", out var t) && int.TryParse(t, out var n) ? n : -1;
-        int code = RunReplay(set, data, ticks);
-        set.Unload();
+        int code = RunReplay(loaded.Set, loaded.Vfs, data, ticks);
+        loaded.Set.Unload();
+        loaded.Vfs.Dispose();
         return code;
     }
 
@@ -264,16 +285,26 @@ static class Program
     /// The replay itself, in a frame of its own, so nothing of the mods' code outlives it into the unload.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    static int RunReplay(Sadk.Engine.Mods.ModSet set, byte[] data, int ticks)
+    static int RunReplay(Sadk.Engine.Mods.ModSet set, VirtualFileSystem vfs, byte[] data, int ticks)
     {
         Sadk.Session.CommandLog log;
         try { log = Sadk.Session.CommandLog.Read(data, set.Simulation!.Commands); }
         catch (InvalidDataException e) { Console.WriteLine($"error: {e.Message}"); return 1; }
         if (log.RegistryChecksum.Length > 0 && log.RegistryChecksum != set.Registry.Checksum)
             Console.WriteLine($"warning: the log's registry checksum {log.RegistryChecksum[..Math.Min(16, log.RegistryChecksum.Length)]}… differs from this mod set's {set.Registry.Checksum[..Math.Min(16, set.Registry.Checksum.Length)]}…");
+        Sadk.Engine.Simulation.WorldInputs? inputs = null;
+        if (log.Setup.Map is { } mapRef)
+        {
+            try { inputs = new(set.Registry, Sadk.Engine.Simulation.MatchMaps.Load(vfs, set.Registry, mapRef).Map); }
+            catch (Exception e) when (e is IOException or InvalidDataException)
+            {
+                Console.WriteLine($"error: {e.Message}");
+                return 1;
+            }
+        }
         var options = Sadk.Session.SimHostOptions.For(set) with { Fences = true };
         var clock = Stopwatch.StartNew();
-        var result = Sadk.Session.Replay.Run(set.Simulation!, log, options, ticks >= 0 ? ticks : null);
+        var result = Sadk.Session.Replay.Run(set.Simulation!, log, options, ticks >= 0 ? ticks : null, inputs);
         Console.WriteLine($"replay: {result.EndTick + 1} ticks, {log.Commands.Count} commands in the log, {result.Compared} net tick checksums compared, " +
                           $"{result.Mismatches.Count} differ ({clock.ElapsedMilliseconds} ms)");
         foreach (var m in result.Mismatches.Take(10))
@@ -282,6 +313,83 @@ static class Program
         Console.WriteLine($"checksum at tick {result.EndTick}: {result.EndChecksum:x8}" +
                           (result.LoggedEndChecksum is { } end ? (end == result.EndChecksum ? " (as logged)" : $" (the log has {end:x8})") : ""));
         return result.Matches ? 0 : 1;
+    }
+
+    static int WorldCommand(Dictionary<string, string> opts)
+    {
+        var mapName = opts.GetValueOrDefault("map") is { Length: > 0 } m ? m : throw new InvalidOperationException("--map=<name> needed");
+        var (_, output) = Locate(opts);
+        var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : new[] { "core.game" };
+        if (LoadModSet(opts, output, enabled) is not { } loaded) return 1;
+        int code = RunWorld(loaded.Set, loaded.Vfs, mapName, opts);
+        loaded.Set.Unload();
+        loaded.Vfs.Dispose();
+        return code;
+    }
+
+    /// <summary>
+    /// The world's build and its report, in a frame of its own (the mods' code must not outlive it).
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static int RunWorld(Sadk.Engine.Mods.ModSet set, VirtualFileSystem vfs, string mapName, Dictionary<string, string> opts)
+    {
+        int Int(string key, int fallback) => opts.TryGetValue(key, out var v) && int.TryParse(v, out var n) ? n : fallback;
+        Sadk.Engine.Simulation.LoadedMap map;
+        Sadk.Engine.Simulation.MatchSetup setup;
+        try
+        {
+            map = Sadk.Engine.Simulation.MatchMaps.Load(vfs, set.Registry, mapName);
+            setup = Sadk.Engine.Simulation.MatchSetups.ForMap(map, set.Registry, opts.GetValueOrDefault("slots")) with
+            {
+                StartResources = Int("resources", 2), RevealMap = opts.ContainsKey("reveal"), WinCondition = Int("win", 0),
+            };
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or FormatException)
+        {
+            Console.WriteLine($"error: {e.Message}");
+            return 1;
+        }
+        var clock = Stopwatch.StartNew();
+        var world = new Sadk.Engine.Simulation.World(set.Simulation!, setup, new Sadk.Engine.Simulation.WorldInputs(set.Registry, map.Map));
+        long buildMs = clock.ElapsedMilliseconds;
+        var options = Sadk.Session.SimHostOptions.For(set) with { Fences = true };
+        var host = new Sadk.Session.SimHost(world, new Sadk.Session.OfflineTransport(set.Simulation!.Commands), options);
+        // the build's events are published with the first advance: run none and read them
+        var built = host.Flush().Records.SelectMany(r => r.Events.ToArray()).ToList();
+        Console.WriteLine($"map {map.Ref.Path}: {map.Map.Info.Name}, {map.Map.Width} × {map.Map.Height} cells, world part {map.Ref.ContentHash[..16]}…" +
+                          (map.HasScript ? ", has a map script (not run: the script host is not built yet)" : ""));
+        Console.WriteLine($"built in {buildMs} ms: tick {world.Tick}, unique id counter {world.Ids.Next} (the map stores {map.Map.UidCounter})");
+        foreach (var g in built.OfType<Sadk.Engine.Simulation.EntityAdded>().GroupBy(e => e.Kind.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
+            Console.WriteLine($"  {g.Key,-12} {g.Count(),6} added{(g.Any(e => e.Reason != Sadk.Engine.Simulation.AddReason.Loaded) ? $" ({g.Count(e => e.Reason != Sadk.Engine.Simulation.AddReason.Loaded)} new)" : "")}");
+        var names = new Dictionary<int, string>();
+        foreach (var e in built)
+            switch (e)
+            {
+                case Sadk.Engine.Simulation.PlayerAdded p:
+                    names[p.Index] = $"player {p.Index}: kind {p.Kind}, {p.Tribe?.Key ?? "no tribe"}, colour {p.Colour}, team {p.Team}, \"{p.Name}\"";
+                    break;
+                case Sadk.Engine.Simulation.PlayerRenamed r when names.ContainsKey(r.Index):
+                    names[r.Index] += $" → \"{r.Name}\"{(r.NameIsKey ? " (text key)" : "")}";
+                    break;
+            }
+        foreach (var (_, line) in names.OrderBy(k => k.Key)) Console.WriteLine("  " + line);
+        foreach (var w in world.BuildWarnings) Console.WriteLine($"  warning: {w}");
+        Console.WriteLine($"net tick 0 checksum: {host.Log.Checksums[0].Value:x8}");
+        Console.WriteLine($"state hash: {world.ComputeStateHash():x8}");
+        int ticks = Int("ticks", 0);
+        if (ticks > 0)
+        {
+            clock.Restart();
+            host.Step(ticks);
+            var log = host.FinishLog();
+            Console.WriteLine($"{ticks} ticks in {clock.ElapsedMilliseconds} ms: tick {world.Tick}, net tick {host.Net.NetTick}, checksum {log.EndChecksum:x8}, state hash {world.ComputeStateHash():x8}");
+        }
+        if (opts.GetValueOrDefault("log") is { Length: > 0 } path)
+        {
+            host.FinishLog().Write(path, set.Simulation!.Commands);
+            Console.WriteLine($"log written to {path}");
+        }
+        return 0;
     }
 
     static int ReferenceCommand(Dictionary<string, string> opts)

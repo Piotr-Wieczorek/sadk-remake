@@ -10,3 +10,6 @@
 !core.game.simdebug.saved	Protokoll geschrieben: {0}
 !core.game.simdebug.close	Schließen
 !core.game.simdebug.hang	Die Sitzung hängt: {0}
+!core.game.match.back	← Zurück
+!core.game.match.nomap	Das Dateisystem enthält kein Kartenpaket.
+!core.game.match.title	Simulation (Partie)

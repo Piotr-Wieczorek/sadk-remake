@@ -130,7 +130,7 @@ public sealed class MapObjectsTests
         route.Path.Add(new Cell(2, 2));
         m.Routes.Add(route);
         m.Harbors.Add(new Harbor { Id = 60, Cell = new Cell(3, 3) });
-        m.Deposits.Add(new Deposit { PropertyId = 7, Id = 70, Growth = 0, FinePos = new Cell(4, 4) });   // not grown: not placed
+        m.Deposits.Add(new Deposit { PropertyId = 7, Id = 70, Growth = -1, FinePos = new Cell(4, 4) });  // not sown (growth < 0): not placed
         m.Deposits.Add(new Deposit { PropertyId = 7, Id = 71, Growth = 1, FinePos = new Cell(5, 5) });
         m.Doodads[0].Add(new Doodad { PropertyId = 8, Id = 81, FinePos = new Cell(6, 6) });
         m.Doodads[0].Add(new Doodad { PropertyId = 8, Id = 80, FinePos = new Cell(7, 7) });

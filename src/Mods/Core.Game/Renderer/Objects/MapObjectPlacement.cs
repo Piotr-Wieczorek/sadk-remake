@@ -1,3 +1,4 @@
+using Sadk.Engine.Simulation;
 using Sadk.Formats.Container;
 using Sadk.Formats.Map;
 using Sadk.Formats.Settings;
@@ -50,6 +51,94 @@ public sealed record PlacementNames(Func<int, string?> Deposit, Func<int, string
 public sealed record PlacementResult(List<PlacedObject> Objects, Dictionary<string, int> Missing);
 
 /// <summary>
+/// A map object to place: its identity, the list it belongs to (which decides how its element is found), its type's
+/// original id (deposits, doodads, spawn points), the vertex it stands on and a label for the reports.
+/// </summary>
+public readonly record struct PlacementRequest(ObjectId Id, MapObjectList List, int Index, int TypeId, int Vx, int Vy, string What);
+
+/// <summary>
+/// Places map objects one by one, as the original's <c>MapObjLayer</c> receives them, with the draws of one stream
+/// (<see cref="MapObjectPlacement"/>): the same requests in the same order give the same objects.
+/// </summary>
+public sealed class MapObjectPlacer
+{
+    readonly ParkMiller rng = new(MapObjectPlacement.Seed);
+    readonly IReadOnlyDictionary<string, LandscapeElement> elements;
+    readonly PlacementNames names;
+    readonly PlacementGrid grid;
+    readonly float? streetWidth;
+
+    /// <param name="elements">the landscape elements by name (<c>map_objects.xml</c>)</param>
+    /// <param name="names">the links from the objects to elements</param>
+    /// <param name="grid">the vertex grid</param>
+    /// <param name="streetWidth"><c>graphics.xml &lt;Street width&gt;</c>, null when the files give none</param>
+    /// <param name="missing">where the misses are counted (a new table when null)</param>
+    public MapObjectPlacer(IReadOnlyDictionary<string, LandscapeElement> elements, PlacementNames names, PlacementGrid grid, float? streetWidth,
+        Dictionary<string, int>? missing = null)
+    {
+        this.elements = elements;
+        this.names = names;
+        this.grid = grid;
+        this.streetWidth = streetWidth;
+        Missing = missing ?? new Dictionary<string, int>(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Gfx names (or reasons) without an element, with their counts.
+    /// </summary>
+    public Dictionary<string, int> Missing { get; }
+
+    // Math_Random_NextUnitFloat S 006ec410: (next % 1000001) / 1000000, rounded to float
+    float NextUnit() => (float)((rng.Next() % 1000001) / 1000000.0);
+
+    /// <summary>
+    /// The object of a request, or null when its element is not found (no draws are taken then).
+    /// </summary>
+    public PlacedObject? Place(PlacementRequest r)
+    {
+        var (gfx, shift) = r.List switch
+        {
+            MapObjectList.Route => (names.SeaRouteEnd?.Element, names.SeaRouteEnd?.StreetShift ?? false),
+            MapObjectList.Harbor => (names.Harbor?.Element, names.Harbor?.StreetShift ?? false),
+            MapObjectList.Deposit => (names.Deposit(r.TypeId), false),
+            MapObjectList.Doodad => (names.Doodad(r.TypeId), false),
+            MapObjectList.Spawn => (names.Spawn(r.TypeId), false),
+            _ => ((string?)null, false),
+        };
+        if (gfx is null || !elements.TryGetValue(gfx, out var e))
+        {
+            var k = gfx ?? $"(no gfx name: {r.What})";
+            Missing[k] = Missing.GetValueOrDefault(k) + 1;
+            return null;
+        }
+        int vx = Math.Clamp(r.Vx, 0, grid.VertexWidth - 1), vy = Math.Clamp(r.Vy, 0, grid.VertexHeight - 1);
+        float x = grid.D3DX(vx, vy), z = grid.D3DZ(vy);                  // the original's axes
+        if (shift && streetWidth is { } street)
+        {
+            uint i = (uint)(vy * grid.VertexWidth + vx);
+            uint u = unchecked(i * 0x3a ^ i * 0x74000);
+            float f = unchecked((0x3434b6 - (u * u * 0x4bd9 + 0x2e48d) * u) & 0x4b746f) / 3354521.0f;
+            z += f <= 0.5f ? -street * 1.3f : street * 1.3f;
+        }
+        else if (shift)
+        {
+            const string k = "(not shifted off the street: graphics.xml gives no <Street width>)";
+            Missing[k] = Missing.GetValueOrDefault(k) + 1;
+        }
+        x += e.Offset[0];
+        z += e.Offset[1];
+        float rot0 = (int)e.Rot[0] * 0.017453292f, rot1 = (int)e.Rot[1] * 0.017453292f;   // read as integer degrees
+        float yaw = NextUnit() * (rot1 - rot0) + rot0;
+        float sx = NextUnit() * (e.ScaleX[1] - e.ScaleX[0]) + e.ScaleX[0];
+        float sy = NextUnit() * (e.ScaleY[1] - e.ScaleY[0]) + e.ScaleY[0];
+        float sz = NextUnit() * (e.ScaleZ[1] - e.ScaleZ[0]) + e.ScaleZ[0];
+        float y = grid.HeightAt(x, -z);
+        if (e.AlignOnWater && y <= grid.WaterY) y = grid.WaterY;
+        return new PlacedObject(r.Id, e.Name, r.List, r.Index, x, y, -z, yaw, sx, sy, sz, e.MeshNone);
+    }
+}
+
+/// <summary>
 /// Where the original puts a map's landscape objects (sadk-resurrected docs/sim/rendering.md §3.11; renderer.md §12).
 /// <list type="bullet">
 /// <item><description>The model of a logic object is the landscape element whose name equals its gfx name exactly
@@ -64,8 +153,9 @@ public sealed record PlacementResult(List<PlacedObject> Objects, Dictionary<stri
 /// (S 007cab10) and never reseeded; seeded here per map, which matches the original's first map after a start.</description></item>
 /// <item><description>The order the objects reach the renderer fixes the draws (NLogic::System::PostLoad S 005273d0): the sea
 /// routes (a buoy on the first cell, and on the last when both harbour ends are set, S 00683040), the harbours, the
-/// deposits in file order when grown, the doodads (the static, temporary and blocking lists, each by ascending id), the
-/// spawns.</description></item>
+/// deposits in file order with growth ≥ 0 (<c>Deposit::PostLoad</c> S 00542f00), the doodads (the static, temporary and
+/// blocking lists, each by ascending id), the spawns. In a match the simulation's <c>EntityAdded</c> events come in that
+/// order (<see cref="SimulationObjects"/>); the map view reads the lists itself (<see cref="Requests"/>).</description></item>
 /// <item><description>Constants of the original's code, with their evidence: the seed, the order, the flag shift's hash
 /// (0x3a, 0x74000, 0x3434b6, 0x4bd9, 0x2e48d, 0x4b746f, 3354521, the threshold 0.5 and 1.3 street widths, S 0068dd40),
 /// the rotation range read as integer degrees (S 0068dd40), the unit draw (S 006ec410).</description></item>
@@ -85,94 +175,66 @@ public static class MapObjectPlacement
     /// <param name="streetWidth"><c>graphics.xml &lt;Street width&gt;</c>; null when the files give none: the objects that
     /// would be shifted by it are not shifted, and <c>Missing</c> says so</param>
     public static PlacementResult Place(S2mMap map, IReadOnlyDictionary<string, LandscapeElement> elements, PlacementNames names,
-        PlacementGrid grid, float? streetWidth)
+        PlacementGrid grid, float? streetWidth) => Place(Requests(map), elements, names, grid, streetWidth);
+
+    /// <summary>
+    /// Places requests in their order with one stream of draws.
+    /// </summary>
+    public static PlacementResult Place(IEnumerable<PlacementRequest> requests, IReadOnlyDictionary<string, LandscapeElement> elements,
+        PlacementNames names, PlacementGrid grid, float? streetWidth)
     {
-        var rng = new ParkMiller(Seed);
+        var placer = new MapObjectPlacer(elements, names, grid, streetWidth);
         var objects = new List<PlacedObject>();
-        var missing = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var r in requests)
+            if (placer.Place(r) is { } o) objects.Add(o);
+        return new PlacementResult(objects, placer.Missing);
+    }
 
-        // Math_Random_NextUnitFloat S 006ec410: (next % 1000001) / 1000000, rounded to float
-        float NextUnit() => (float)((rng.Next() % 1000001) / 1000000.0);
-
-        void Put(string? gfx, int vx, int vy, ObjectId id, MapObjectList list, int index, string what, bool shift = false)
-        {
-            if (gfx is null || !elements.TryGetValue(gfx, out var e))
-            {
-                var k = gfx ?? $"(no gfx name: {what})";
-                missing[k] = missing.GetValueOrDefault(k) + 1;
-                return;
-            }
-            vx = Math.Clamp(vx, 0, grid.VertexWidth - 1);
-            vy = Math.Clamp(vy, 0, grid.VertexHeight - 1);
-            float x = grid.D3DX(vx, vy), z = grid.D3DZ(vy);                  // the original's axes
-            if (shift && streetWidth is { } street)
-            {
-                uint i = (uint)(vy * grid.VertexWidth + vx);
-                uint u = unchecked(i * 0x3a ^ i * 0x74000);
-                float f = unchecked((0x3434b6 - (u * u * 0x4bd9 + 0x2e48d) * u) & 0x4b746f) / 3354521.0f;
-                z += f <= 0.5f ? -street * 1.3f : street * 1.3f;
-            }
-            else if (shift)
-            {
-                const string k = "(not shifted off the street: graphics.xml gives no <Street width>)";
-                missing[k] = missing.GetValueOrDefault(k) + 1;
-            }
-            x += e.Offset[0];
-            z += e.Offset[1];
-            float rot0 = (int)e.Rot[0] * 0.017453292f, rot1 = (int)e.Rot[1] * 0.017453292f;   // read as integer degrees
-            float yaw = NextUnit() * (rot1 - rot0) + rot0;
-            float sx = NextUnit() * (e.ScaleX[1] - e.ScaleX[0]) + e.ScaleX[0];
-            float sy = NextUnit() * (e.ScaleY[1] - e.ScaleY[0]) + e.ScaleY[0];
-            float sz = NextUnit() * (e.ScaleZ[1] - e.ScaleZ[0]) + e.ScaleZ[0];
-            float y = grid.HeightAt(x, -z);
-            if (e.AlignOnWater && y <= grid.WaterY) y = grid.WaterY;
-            objects.Add(new PlacedObject(id, e.Name, list, index, x, y, -z, yaw, sx, sy, sz, e.MeshNone));
-        }
-
+    /// <summary>
+    /// A map's objects in the order the original's post-load hands them to the renderer.
+    /// </summary>
+    public static IEnumerable<PlacementRequest> Requests(S2mMap map)
+    {
         for (int k = 0; k < map.Routes.Count; k++)
         {
             var r = map.Routes[k];
             if (r.Path.Count == 0) continue;
-            var (vx, vy) = S2mMap.CellVertex(r.Path[0].X, r.Path[0].Y);
-            Put(names.SeaRouteEnd?.Element, vx, vy, ObjectId.FromMap(r.Id, MapObjectList.Route, k), MapObjectList.Route, k, "sea route end",
-                names.SeaRouteEnd?.StreetShift ?? false);
+            var v = HexGrid.SampleVertex(new MapPos(r.Path[0].X, r.Path[0].Y));
+            yield return new PlacementRequest(ObjectId.FromMap(r.Id, MapObjectList.Route, k), MapObjectList.Route, k, 0, v.X, v.Y, "sea route end");
             if (r.HarborA is not null && r.HarborB is not null)
             {
-                (vx, vy) = S2mMap.CellVertex(r.Path[^1].X, r.Path[^1].Y);
-                Put(names.SeaRouteEnd?.Element, vx, vy, ObjectId.FromMap(r.Id, MapObjectList.Route, k, 1), MapObjectList.Route, k,
-                    "sea route end", names.SeaRouteEnd?.StreetShift ?? false);
+                v = HexGrid.SampleVertex(new MapPos(r.Path[^1].X, r.Path[^1].Y));
+                yield return new PlacementRequest(ObjectId.FromMap(r.Id, MapObjectList.Route, k, 1), MapObjectList.Route, k, 0, v.X, v.Y, "sea route end");
             }
         }
         for (int k = 0; k < map.Harbors.Count; k++)
         {
             var h = map.Harbors[k];
-            var (vx, vy) = S2mMap.CellVertex(h.Cell.X, h.Cell.Y);
-            Put(names.Harbor?.Element, vx, vy, ObjectId.FromMap(h.Id, MapObjectList.Harbor, k), MapObjectList.Harbor, k, "harbor",
-                names.Harbor?.StreetShift ?? false);
+            var v = HexGrid.SampleVertex(new MapPos(h.Cell.X, h.Cell.Y));
+            yield return new PlacementRequest(ObjectId.FromMap(h.Id, MapObjectList.Harbor, k), MapObjectList.Harbor, k, 0, v.X, v.Y, "harbor");
         }
         for (int k = 0; k < map.Deposits.Count; k++)
         {
             var d = map.Deposits[k];
-            if (d.Growth <= 0) continue;
-            Put(names.Deposit(d.PropertyId), d.FinePos.X, d.FinePos.Y, ObjectId.FromMap(d.Id, MapObjectList.Deposit, k),
-                MapObjectList.Deposit, k, $"deposit {(uint)d.PropertyId:x8}");
+            if (!(d.Growth >= 0)) continue;
+            yield return new PlacementRequest(ObjectId.FromMap(d.Id, MapObjectList.Deposit, k), MapObjectList.Deposit, k, d.PropertyId,
+                d.FinePos.X, d.FinePos.Y, $"deposit {(uint)d.PropertyId:x8}");
         }
         // the three doodad lists in turn, each by ascending id (a stable order: equal ids keep the file order)
         int offset = 0;
         foreach (var list in map.Doodads)
         {
             foreach (var (d, k) in list.Select((d, k) => (d, k)).OrderBy(p => p.d.Id ?? long.MaxValue))
-                Put(names.Doodad(d.PropertyId), d.FinePos.X, d.FinePos.Y, ObjectId.FromMap(d.Id, MapObjectList.Doodad, offset + k),
-                    MapObjectList.Doodad, offset + k, $"doodad {(uint)d.PropertyId:x8}");
+                yield return new PlacementRequest(ObjectId.FromMap(d.Id, MapObjectList.Doodad, offset + k), MapObjectList.Doodad, offset + k,
+                    d.PropertyId, d.FinePos.X, d.FinePos.Y, $"doodad {(uint)d.PropertyId:x8}");
             offset += list.Count;
         }
         for (int k = 0; k < map.Spawns.Count; k++)
         {
             var s = map.Spawns[k];
-            var (vx, vy) = S2mMap.CellVertex(s.Cell.X, s.Cell.Y);
-            Put(names.Spawn(s.PropertyId), vx, vy, ObjectId.FromMap(s.Id, MapObjectList.Spawn, k), MapObjectList.Spawn, k,
+            var v = HexGrid.SampleVertex(new MapPos(s.Cell.X, s.Cell.Y));
+            yield return new PlacementRequest(ObjectId.FromMap(s.Id, MapObjectList.Spawn, k), MapObjectList.Spawn, k, s.PropertyId, v.X, v.Y,
                 $"spawn {(uint)s.PropertyId:x8}");
         }
-        return new PlacementResult(objects, missing);
     }
 }
