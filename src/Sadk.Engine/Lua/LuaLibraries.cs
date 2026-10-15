@@ -6,18 +6,18 @@ public enum LuaContext { DataStage, Match, Recording, Ui }
 
 /// A library installed into every new state of a context: usually a global table of functions (`properties`,
 /// `logic`, a mod's own). `Owner` is the mod id (or `engine`), so unloading a mod removes its libraries.
-public sealed record LuaLibrary(string Name, string Owner, Action<LuaState> Install);
+public sealed record LuaLibraryEntry(string Name, string Owner, Action<LuaState> Install);
 
 /// The libraries per context, in registration order (= load order). A later library of the same name replaces an
 /// earlier one and the replacement is reported (mods.md §6.7).
 public sealed class LuaLibraries
 {
-    readonly Dictionary<LuaContext, List<LuaLibrary>> byContext = new();
+    readonly Dictionary<LuaContext, List<LuaLibraryEntry>> byContext = new();
     public event Action<string>? Log;
 
-    public void Add(LuaContext context, LuaLibrary library)
+    public void Add(LuaContext context, LuaLibraryEntry library)
     {
-        if (!byContext.TryGetValue(context, out var list)) byContext[context] = list = new List<LuaLibrary>();
+        if (!byContext.TryGetValue(context, out var list)) byContext[context] = list = new List<LuaLibraryEntry>();
         int i = list.FindIndex(l => l.Name == library.Name);
         if (i >= 0)
         {
@@ -27,8 +27,8 @@ public sealed class LuaLibraries
         else list.Add(library);
     }
 
-    public IReadOnlyList<LuaLibrary> For(LuaContext context) =>
-        byContext.TryGetValue(context, out var list) ? list : Array.Empty<LuaLibrary>();
+    public IReadOnlyList<LuaLibraryEntry> For(LuaContext context) =>
+        byContext.TryGetValue(context, out var list) ? list : Array.Empty<LuaLibraryEntry>();
 
     public void RemoveOwner(string owner)
     {

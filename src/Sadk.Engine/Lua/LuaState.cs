@@ -4,5 +4,8 @@ namespace Sadk.Engine.Lua;
 /// fork (`Sadk.Lua`).
 public sealed partial class LuaState : IDisposable
 {
+    /// Installs a binding class as the global table it names.
+    public void Install(LuaLibrary library) => throw new NotImplementedException("Lua host: Sadk.Lua work");
+
     public void Dispose() { }
 }

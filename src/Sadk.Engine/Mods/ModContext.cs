@@ -22,7 +22,7 @@ public sealed class ModContext
 
     internal readonly List<IDataStage> DataStages = new();
     internal readonly List<ISettingsStage> SettingsStages = new();
-    internal readonly List<(LuaContext Context, LuaLibrary Library)> LuaLibraries = new();
+    internal readonly List<(LuaContext Context, LuaLibraryEntry Library)> LuaLibraries = new();
     internal readonly List<IAssetLoader> AssetLoaders = new();
 
     /// The mod's C# part of the data stage.
@@ -31,9 +31,14 @@ public sealed class ModContext
     /// The mod's settings declarations (mods.md §6.2).
     public void AddSettingsStage(ISettingsStage stage) => SettingsStages.Add(stage);
 
-    /// A Lua library for every new state of a context (`properties` for the data stage, `logic` for matches).
+    /// A Lua library for every new state of a context (`properties` for the data stage, `logic` for matches): a class
+    /// with `[LuaLibrary]` and `[LuaFunction]` attributes (lua.md §10), installed as a global table.
+    public void AddLuaLibrary(LuaContext context, LuaLibrary library) =>
+        LuaLibraries.Add((context, new LuaLibraryEntry(library.TableName, Id, state => state.Install(library))));
+
+    /// A library installed by code of its own (a table built by hand).
     public void AddLuaLibrary(LuaContext context, string name, Action<LuaState> install) =>
-        LuaLibraries.Add((context, new LuaLibrary(name, Id, install)));
+        LuaLibraries.Add((context, new LuaLibraryEntry(name, Id, install)));
 
     /// A loader for an asset format (assets.md §5.2).
     public void AddAssetLoader(IAssetLoader loader) => AssetLoaders.Add(loader);
