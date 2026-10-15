@@ -29,6 +29,8 @@
 !engine.graphics.Reflections.rate.4	Jedes 4. Bild
 !engine.graphics.Reflections.objects	Objekte spiegeln
 !engine.graphics.Reflections.shadows	Schatten im Spiegelbild
+!engine.graphics.Reflections.fog	Nebel im Spiegelbild
+!engine.graphics.Reflections.fog.tip	Das Original vernebelt das Spiegelbild über den gespiegelten Weg und das Wasser davor noch einmal.
 !engine.graphics.Reflections.minDepth	Grenze der Verzerrung
 !engine.graphics.Reflections.minDepth.tip	Tiefe, unter der die Wellen- und Bump-Versätze nicht mehr wachsen; 0 ist das Original, das den Rand des Spiegelbilds direkt vor der Kamera verschmiert.
 !engine.graphics.Fog.mode	Nebel

@@ -26,14 +26,23 @@ public readonly record struct WorldLight(Vector3 LightColor, Vector3 Ambient, fl
 /// <para>
 /// The original's light model brings its own ambient and computes every colour itself (<c>shaders/sadk/</c>), so Godot's
 /// ambient and reflected light are off and the tone mapper is linear; Godot's sun is used for its direction and its
-/// shadow map. The fog is Godot's depth fog, linear and at full strength at its end, as the original's table fog; the sky
-/// is not fogged, it fades into the fog colour at the horizon by itself.
+/// shadow map.
+/// </para>
+/// <para>
+/// The fog is the original's, linear on view depth in the background colour (sadk-resurrected docs/sim/rendering.md
+/// §3.13), written by every world pass through Godot's <c>FOG</c> output (<c>shaders/sadk/fog.gdshaderinc</c>) from
+/// the globals this rig sets each frame; the original's sky dome fogs itself the same way, the remake's cloud sky fades
+/// into the fog colour at the horizon by itself. Godot's own depth fog (a smoothstep on the radial distance) stays on
+/// with the same distances only for materials that write no fog, such as a mod's standard material.
 /// </para>
 /// </summary>
 public sealed partial class EnvironmentRig : Node3D
 {
     readonly WorldRenderer renderer = null!;
     readonly ShaderMaterial skyMaterial = new();
+    // the mirror view's sky: the same shader, told that its camera is the mirrored one (the dome's fog needs the
+    // camera's forward direction, which a sky shader is not given)
+    readonly ShaderMaterial mirrorSkyMaterial = new();
     SkyStyle? skyStyle;
     bool mirrorTextureSet;
     // the depth of field's blur around the eased focal distance, made when it is switched on (the Compatibility renderer
@@ -47,8 +56,9 @@ public sealed partial class EnvironmentRig : Node3D
     public Godot.Environment Environment { get; } = null!;
 
     /// <summary>
-    /// The mirror view's environment: the main one without fog (the original fogs the reflection view over the mirrored
-    /// path's length and the water again on top; drawn here without).
+    /// The mirror view's environment: the main one with a sky of its own (<c>mirror_view</c>). The original fogs the
+    /// reflection view over the mirrored path's length and the water again on top; the passes fog themselves, so this
+    /// environment's Godot fog only follows the main one's for materials that write no fog.
     /// </summary>
     public Godot.Environment MirrorEnvironment { get; } = null!;
 
@@ -126,7 +136,8 @@ public sealed partial class EnvironmentRig : Node3D
             FogLightEnergy = 1,
         };
         MirrorEnvironment = (Godot.Environment)Environment.Duplicate();
-        MirrorEnvironment.FogEnabled = false;
+        MirrorEnvironment.Sky = new Sky { SkyMaterial = mirrorSkyMaterial };
+        mirrorSkyMaterial.SetShaderParameter("mirror_view", true);
         AddChild(new WorldEnvironment { Name = "WorldEnvironment", Environment = Environment });
         // the shadow map's size, cascades and filter are settings (RenderSettings; by default a light preset close to the
         // original's single map of at most 2048 × 2048, renderer.md §8.4: two cascades over the view's range, hard
@@ -246,16 +257,21 @@ public sealed partial class EnvironmentRig : Node3D
             {
                 skyMaterial.Shader = renderer.Context.Assets.Load<Shader>(original ? "shaders/sky/sky_original.gdshader" : "shaders/sky/sky.gdshader",
                     AssetKinds.Shader);
+                mirrorSkyMaterial.Shader = skyMaterial.Shader;
                 skyStyle = s.Sky;
             }
             catch (AssetLoadException e) { renderer.Context.Log.Add($"sky: {e.Message}"); }
             // the cloud sky reads only globals, so Godot renders its radiance once and never again (nothing uses it:
             // ambient and reflected light are off); the dome needs the eye of the camera being drawn, which makes Godot
             // re-render it as the camera moves, so it gets the real-time mode
-            Environment.Sky.ProcessMode = original ? Sky.ProcessModeEnum.Realtime : Sky.ProcessModeEnum.Quality;
-            Environment.Sky.RadianceSize = original ? Sky.RadianceSizeEnum.Size256 : Sky.RadianceSizeEnum.Size32;
+            foreach (var sky in new[] { Environment.Sky, MirrorEnvironment.Sky })
+            {
+                sky.ProcessMode = original ? Sky.ProcessModeEnum.Realtime : Sky.ProcessModeEnum.Quality;
+                sky.RadianceSize = original ? Sky.RadianceSizeEnum.Size256 : Sky.RadianceSizeEnum.Size32;
+            }
         }
         RenderGlobals.Set("sadk_mirror_min_depth", s.MirrorMinDepth);
+        RenderGlobals.Set("sadk_mirror_fog", s.ReflectionFog);
         Mirror.Apply(s);
         MirrorChanged();
         Frame();
@@ -270,8 +286,9 @@ public sealed partial class EnvironmentRig : Node3D
     }
 
     /// <summary>
-    /// After the layers' frame: the sky's apex, the fog scaled with the zoom, what ends with the fog (the far plane, the
-    /// shadow range, the mirror's range), and the mirror.
+    /// After the layers' frame: the sky's apex, the fog scaled with the zoom (globals <c>sadk_fog_range</c>,
+    /// <c>sadk_view_forward</c>), what ends with the fog (the far plane, the shadow range, the mirror's range), and the
+    /// mirror.
     /// </summary>
     public void Frame()
     {
@@ -281,13 +298,19 @@ public sealed partial class EnvironmentRig : Node3D
         // once per frame, so the mirror sees the main camera's dome as well)
         RenderGlobals.Set("sadk_sky_apex", eye + new Vector3(0, 15, 0));
         Fog = renderer.IsShowing ? EnvironmentMath.Fog(Light.FogStart, Light.FogEnd, renderer.EyeDistance, s.Fog, renderer.ReferenceEyeDistance) : null;
-        if (Fog is { } f)
+        RenderGlobals.Set("sadk_fog_range", Fog is { } range ? new Vector2(range.Start, range.End) : Vector2.Zero);
+        RenderGlobals.Set("sadk_view_forward", renderer.Camera.IsInsideTree() ? -renderer.Camera.GlobalBasis.Z : -renderer.Camera.Basis.Z);
+        // Godot's fog, for materials that write none (the world's passes write the original's)
+        foreach (var env in new[] { Environment, MirrorEnvironment })
         {
-            Environment.FogLightColor = new Color(Light.Background.X, Light.Background.Y, Light.Background.Z);
-            Environment.FogDepthBegin = f.Start;
-            Environment.FogDepthEnd = f.End;
+            if (Fog is { } f)
+            {
+                env.FogLightColor = new Color(Light.Background.X, Light.Background.Y, Light.Background.Z);
+                env.FogDepthBegin = f.Start;
+                env.FogDepthEnd = f.End;
+            }
+            env.FogEnabled = Fog is not null && (env == Environment || s.ReflectionFog);
         }
-        Environment.FogEnabled = Fog is not null;
         FarPlane = EnvironmentMath.FarPlane(Fog);
         if (renderer.Camera.Far != FarPlane) renderer.Camera.Far = FarPlane;
         Sun.DirectionalShadowMaxDistance = EnvironmentMath.ShadowDistance(renderer.EyeDistance, s.ShadowRange, FarPlane);

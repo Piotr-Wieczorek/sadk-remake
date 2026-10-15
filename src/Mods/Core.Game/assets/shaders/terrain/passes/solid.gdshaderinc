@@ -16,4 +16,5 @@ void fragment() {
 	vec3 emission;
 	ALBEDO = terrain_surface(view, d.rgb, d.a, p, cam, uv, nm, COLOR, emission);
 	EMISSION = emission;
+	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
 }

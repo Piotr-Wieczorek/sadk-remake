@@ -2,7 +2,7 @@
 // water keep the original's fog distances at any zoom (sadk/fog.gdshaderinc), so from a zoom the original never allowed
 // the area around the map reads as the original intends it, haze in the background colour, instead of a black frame.
 // At the original's zoom the scaled fog equals the map's, and the skirt looks as in the original. Off (with the map's
-// fixed fog, which already is the original's), the skirt is only Godot's fog.
+// fixed fog, which already is the original's), the skirt has only the fog in effect.
 #include "../sadk/fog.gdshaderinc"
 uniform bool edge_fade;
 

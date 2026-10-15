@@ -29,6 +29,7 @@ void fragment() {
 	spec_mask = t.a;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
 	// Godot turns the normal of a back face toward the viewer; the original lights the back of a double-sided mesh
 	// with the mesh's own normal.
 	if (!FRONT_FACING) NORMAL = -NORMAL;

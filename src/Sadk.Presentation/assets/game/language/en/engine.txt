@@ -29,6 +29,8 @@
 !engine.graphics.Reflections.rate.4	Every 4th frame
 !engine.graphics.Reflections.objects	Reflect objects
 !engine.graphics.Reflections.shadows	Shadows in the mirror
+!engine.graphics.Reflections.fog	Fog in the mirror
+!engine.graphics.Reflections.fog.tip	The original fogs the reflected scene over the mirrored path, and the water in front of it again.
 !engine.graphics.Reflections.minDepth	Mirror distortion limit
 !engine.graphics.Reflections.minDepth.tip	Depth below which the wave and bump offsets stop growing; 0 is the original, which smears the mirror's edge right in front of the camera.
 !engine.graphics.Fog.mode	Fog

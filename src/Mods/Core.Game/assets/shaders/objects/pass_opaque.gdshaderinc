@@ -8,4 +8,5 @@ void fragment() {
 	EMISSION = sadk_lin(haze.rgb) * (1.0 - haze.a);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
 }
