@@ -26,6 +26,12 @@
 // The animations work on the mesh's own coordinates p (the original's left-handed model space: Godot's with z
 // negated) before the instance matrix, except the two marked "world". tx, ty, tz are the instance's world
 // translation in the original's axes (mat._41, _42, _43), sy is mat._22.
+// An alpha-tested material that does not blend: an opaque cutout (Godot's alpha scissor: depth, shadows and the
+// opaque pass, no sorting), with alpha to coverage, which smooths the cut edge when MSAA is on. Blended foliage of
+// the original is drawn this way unless MapScene.BlendedFoliage asks for the original's blending.
+#if defined(ALPHA_TEST) && !defined(BLEND_MIX) && !defined(BLEND_ADD) && !defined(PASS_BLEND) && !defined(DECAL)
+#define CUTOUT
+#endif
 #if defined(DECAL)
 render_mode cull_back, blend_mix, depth_draw_never;
 #elif defined(DOUBLE_SIDED) && defined(PASS_BLEND)
@@ -36,12 +42,16 @@ render_mode cull_back, blend_mix, depth_draw_always;
 render_mode cull_disabled, blend_mix, depth_prepass_alpha;
 #elif defined(DOUBLE_SIDED) && defined(BLEND_ADD)
 render_mode cull_disabled, blend_add, depth_draw_never, fog_disabled;
+#elif defined(DOUBLE_SIDED) && defined(CUTOUT)
+render_mode cull_disabled, alpha_to_coverage;
 #elif defined(DOUBLE_SIDED)
 render_mode cull_disabled;
 #elif defined(BLEND_MIX)
 render_mode cull_back, blend_mix, depth_prepass_alpha;
 #elif defined(BLEND_ADD)
 render_mode cull_back, blend_add, depth_draw_never, fog_disabled;
+#elif defined(CUTOUT)
+render_mode cull_back, alpha_to_coverage;
 #else
 render_mode cull_back;
 #endif
@@ -178,7 +188,12 @@ void fragment() {
 #ifdef STONE
 	spec_mask = t.a;
 #else
-#if defined(ALPHA_TEST) || defined(BLEND_MIX) || defined(PASS_BLEND)
+#if defined(CUTOUT)
+	ALPHA = t.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	ALPHA_ANTIALIASING_EDGE = 0.3;
+	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));
+#elif defined(ALPHA_TEST) || defined(BLEND_MIX) || defined(PASS_BLEND)
 	if (t.a < 0.5) discard;
 #endif
 #if defined(BLEND_MIX) || defined(BLEND_ADD) || defined(PASS_BLEND) || defined(DECAL)

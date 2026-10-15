@@ -122,7 +122,7 @@ environment.
   here because the original's ambient is part of the light functions, so this slider is what makes it visible.
 - Shadows tab: on/off, shadow map size (2048-16384), filter (hard to soft ultra), cascade splits, range as a
   multiple of the zoom distance, darkness relative to the map's own strength, softness (light angle, Forward+),
-  blur, bias and normal bias.
+  blur, bias and normal bias. Defaults: 4096, hard, no splits (the heavier settings change the picture very little).
 - Overlays (left panel): every grid bit (blocked, water, shore, mining, cliff, buildable, logic object, dock, harbor,
   exit, ship route, ship ground, ...), ground resources, deposits by type, blocking doodads, animals, their roam
   ranges, spawn points, ship routes, harbors with exits and docks, start and chest positions, ambient sound emitters,
@@ -154,14 +154,18 @@ environment.
   picture reaches a quarter beyond the screen above and below; without both, ice near the camera reads past the
   picture's edge and smears it into streaks (the original's clamped sampler does the same).
 - *SSAO* (Forward+, the remake's own): Godot's ambient occlusion, scaled for 6-unit cells.
-- Shadows: elements with `shadowCast` cast them; blended ones (most trees, ferns, calmus) through a shadow-only
-  alpha-tested copy, as the original draws tree shadows in a pass of their own, since Godot's transparent materials
-  cast none.
+- Shadows: elements with `shadowCast` cast them. Foliage the original blends (most trees, ferns, calmus, the wheat)
+  is drawn as an opaque cutout by default and casts its own shadow; with *Blended foliage (original)* it blends as in
+  the original and casts through a shadow-only alpha-tested copy (the original draws tree shadows in a pass of their
+  own; Godot's transparent materials cast none).
 - *Depth of field* (Forward+, off by default): after the original's post effect, sharp at the orbit target's
   distance; much gentler than the original, which blurs fully 25 units in front of and behind it. The original's bloom never reaches its screen, so there is none.
 - Light, colours, shadow strength, fog range, skydome and the local environment spheres come from the map's `.bin`
-  (named after the map's internal name, as the original looks it up), else `local_enviroment.xml`; *Fog* is on by
-  default, as in the original.
+  (named after the map's internal name, as the original looks it up), else `local_enviroment.xml`. *Fog* (the
+  original's linear fog, full at its end) is off by default (`--fog` turns it on): the shipped maps end their fog
+  at about 200 to 300 units, far closer than the viewer's overview distances (the original's camera stays within
+  about 85 units). With the fog on, the far plane, the shadow range and the reflection end where the fog does, so
+  nothing the fog hides is drawn; the sky is not fogged (below the horizon it already is the fog colour).
 - Around the map the original's border: black ground reaching 200 units out, with water over it. The water there
   mirrors nothing and has the opacity of deep water in every reflection mode (the remake's choice: beyond the map the
   height overlay clamps to its edge column, which alternates per row and stripes the water); the reflection view
@@ -190,8 +194,15 @@ shadow cascades and the reflection leave out what they do not see; the original'
 not reproduced.
 
 Back faces are culled as in the original; only objects drawn with `weed_shader.fx` show both sides.
-Blended foliage (blend mode 1) writes depth for its opaque pixels first and is batched per 4 x 4 cell block, so plants
-sort correctly; the original blends it without depth writes.
+Foliage the original blends (blend mode 1 and the shaders whose passes blend: `tree_shader2`, `_winter`, `_willow`,
+`weed_shader`) is an opaque cutout by default: alpha tested at 0.5 (the original's 127) in the opaque pass, so it
+needs no sorting, writes depth and casts its own shadow, and with MSAA alpha to coverage smooths its edges (the
+leaf textures have one-bit alpha, so the original's blending only softens the filtered edge pixels). *Blended
+foliage (original)* in the Display tab (`--blendedfoliage`) draws it as the original does: alpha test and blending,
+batched per region with the instances sorted back to front along the camera's view direction, again whenever the
+camera has turned by 10 degrees (the original blends without depth writes), and shadow-only copies per region; the
+map is built again when the box changes. Animals out of view keep their pose and cost no animation work.
+`--msaa=<0..3>` sets the MSAA of the Quality tab at start (unattended checks).
 
 Known limits: other models use only their `DiffuseColor` texture; military flags, building fires and the upgrade
 display (old and new type cut by one plane) are not shown yet. Placed buildings stand finished, without door or work
@@ -211,7 +222,7 @@ Unattended checks (used during development, with a virtual display on Linux):
 redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_baker_mesh.KEX --anim=60 --time=0.3 --shot=out.png
 redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --layers=routes,harbors \
       --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --focus=<landscape element> --hover=<px>,<py> \
-      --water=<0|1|2> --dof --noui --noreflectobjects --noparticles --aniso=<0..4> \
+      --water=<0|1|2> --dof --fog --noui --noreflectobjects --noparticles --aniso=<0..4> \
       --effect=<particle effect> --fxstep=<seconds per frame> --stats --reflscale=<0.25..1> --reflrate=<1..4> \
       --reflshadows --vertexlight --noobjects --tab=<title> --shot=out.png
 redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --hq=<settlers per headquarters> \
