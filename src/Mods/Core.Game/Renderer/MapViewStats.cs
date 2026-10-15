@@ -104,7 +104,7 @@ public sealed partial class MapViewStats : Node
         string levels = string.Join("/", st.BlocksPerLevel);
         return string.Create(c, $" | terrain {chain.Detail} levels {string.Join("/", chain.Resolutions)} blocks {levels}")
                + string.Create(c, $" vertices={st.Vertices} triangles={st.Triangles} buffers={st.GpuBytes / 1048576.0:0.0}MB normals={terrain.NormalTextureBytes / 1048576.0:0.0}MB")
-               + string.Create(c, $" cached={st.Cached} ({st.CpuVertices / 1000}k vertices) rebuilds/frame={terrainRebuilds / n:0.00}")
+               + string.Create(c, $" cached={st.Cached} ({st.CpuVertices / 1000}k vertices, {st.CpuBytes / 1048576.0:0.0}MB) rebuilds/frame={terrainRebuilds / n:0.00}")
                + string.Create(c, $" ms/frame={terrainMs / n:0.000} built/frame={terrainBuilt / n:0.00}");
     }
 }

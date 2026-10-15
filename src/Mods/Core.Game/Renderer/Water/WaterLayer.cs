@@ -34,6 +34,9 @@ public sealed class WaterLayer : IMapLayer
     MapRenderer? renderer;
     Node3D? root;
     ShaderMaterial? material, borderMaterial, skirtMaterial;
+    // the skirt and the terrain surface its wall follows (the terrain detail decides it)
+    BorderSkirt? skirt;
+    Terrain.SurfaceMode skirtSurface;
     string? ownShader, currentShader;
     ReflectionVariants variants = ReflectionVariants.None;
     bool readsMirror;
@@ -79,7 +82,9 @@ public sealed class WaterLayer : IMapLayer
         if (Shader(rc, (string?)table.Attribute("skirt"), "skirt") is { } skirtShader)
         {
             skirtMaterial = new ShaderMaterial { Shader = skirtShader };
-            root.AddChild(BorderSkirt.Build(map, skirtMaterial));
+            skirt = BorderSkirt.Build(map, skirtMaterial);
+            skirtSurface = map.Geometry.HeightMode;
+            root.AddChild(skirt);
         }
         if (map.Water is not { IsComplete: true } preset)
         {
@@ -147,6 +152,7 @@ public sealed class WaterLayer : IMapLayer
         root?.QueueFree();
         root = null;
         material = borderMaterial = skirtMaterial = null;
+        skirt = null;
         mirrorBoxes = new List<Aabb>();
         renderer = null;
     }
@@ -158,6 +164,15 @@ public sealed class WaterLayer : IMapLayer
     {
         if (renderer is null) return;
         var s = renderer.Settings;
+        // a new terrain surface: the skirt's wall follows it
+        if (skirt is not null && skirtMaterial is not null && renderer.Map is { } shown && shown.Geometry.HeightMode != skirtSurface)
+        {
+            var next = BorderSkirt.Build(shown, skirtMaterial);
+            skirt.AddSibling(next);
+            skirt.QueueFree();
+            skirt = next;
+            skirtSurface = shown.Geometry.HeightMode;
+        }
         // beyond the map's edge: the original's fog at any zoom; with the map's fixed fog that is Godot's fog already
         bool fade = s.Fog != FogMode.Fixed;
         skirtMaterial?.SetShaderParameter("edge_fade", fade);

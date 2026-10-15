@@ -234,6 +234,8 @@ public sealed class TerrainLayer : IMapLayer
             Update(sync: true);
             firstUpdate = false;
             Timing = (Timing.Mesh, sw.ElapsedMilliseconds);
+            var st = State();
+            GD.Print($"terrain: first picture built in {Timing.Nodes} ms ({detail}: {st.Vertices / 1000}k vertices, {st.Triangles / 1000}k triangles)");
             return;
         }
         Update(sync: false);
@@ -278,7 +280,7 @@ public sealed class TerrainLayer : IMapLayer
             {
                 int w = want[b];
                 if (w > 0 && chain.Resolutions[w - 1] > 4
-                    && grid.NearestDistance(b, eye) < chain.BandEnds[w - 1] + 2 * TerrainLodChain.Hysteresis)
+                    && grid.NearestDistance(b, eye) < chain.BandEnds[w - 1] + TerrainLodChain.Hysteresis)
                     Request(b, w - 1);
             }
         Evict(want);
@@ -427,20 +429,29 @@ public sealed class TerrainLayer : IMapLayer
     {
         try
         {
-            foreach (var job in b.Jobs)
+            // the CPU part of every job in parallel: the missing block levels and the merged surfaces
+            var surfaces = new IReadOnlyList<TerrainMeshSurface>[b.Jobs.Count];
+            var built = new ConcurrentBag<TerrainBlockMesh>();
+            Parallel.For(0, b.Jobs.Count, j =>
             {
                 var meshes = new List<TerrainBlockMesh>();
-                foreach (var (block, level, mesh) in job.Members)
+                foreach (var (block, level, mesh) in b.Jobs[j].Members)
                 {
                     var m = mesh ?? mesher!.BuildBlock(block, chain!, level);
-                    if (mesh is null) b.Built.Add(m);
+                    if (mesh is null) built.Add(m);
                     meshes.Add(m);
                 }
-                var surfaces = mesher!.Merge(job.Region, meshes, x => b.Stitch[x], x => b.Levels[x], chain!);
-                (job.Solid, long sb) = MakeMesh(surfaces, blend: false);
-                (job.Blend, long bb) = MakeMesh(surfaces, blend: true);
-                job.Vertices = surfaces.Sum(s => s.Positions.Length);
-                job.Triangles = surfaces.Sum(s => s.Indices.Length / 3);
+                surfaces[j] = mesher!.Merge(b.Jobs[j].Region, meshes, x => b.Stitch[x], x => b.Levels[x], chain!);
+            });
+            b.Built.AddRange(built);
+            // the Godot meshes one after another
+            for (int j = 0; j < b.Jobs.Count; j++)
+            {
+                var job = b.Jobs[j];
+                (job.Solid, long sb) = MakeMesh(surfaces[j], blend: false);
+                (job.Blend, long bb) = MakeMesh(surfaces[j], blend: true);
+                job.Vertices = surfaces[j].Sum(s => s.Positions.Length);
+                job.Triangles = surfaces[j].Sum(s => s.Indices.Length / 3);
                 job.Bytes = sb + bb;
             }
         }
@@ -459,7 +470,8 @@ public sealed class TerrainLayer : IMapLayer
             return;
         }
         if (root is null) return;
-        foreach (var m in b.Built) cache[(m.Block, m.Level)] = m;
+        // only the dense levels are kept: the original's levels are cheap to build again with the next batch
+        foreach (var m in b.Built) if (chain!.Resolutions[m.Level] > 4) cache[(m.Block, m.Level)] = m;
         foreach (var job in b.Jobs)
         {
             var p = job.Target;
@@ -483,8 +495,8 @@ public sealed class TerrainLayer : IMapLayer
     }
 
     /// <summary>
-    /// Drops the built levels a block is far from: finer than the level before the wanted one, and the dense ones more
-    /// than one level coarser than wanted. The coarse levels (the original's 2 and 1) are small and stay.
+    /// Keeps the built dense levels (finer than the fine grid) a block may show soon: the wanted one and one level to
+    /// either side; the rest are dropped. The original's levels are not kept: they are built again with each batch.
     /// </summary>
     void Evict(IReadOnlyList<int> want)
     {
@@ -492,10 +504,7 @@ public sealed class TerrainLayer : IMapLayer
         foreach (var (block, level) in cache.Keys)
         {
             int w = want[block];
-            if (level == shown[block]) continue;
-            bool tooFine = level < w - 1;
-            bool tooCoarse = level > w + 1 && chain!.Resolutions[level] >= 4;
-            if (tooFine || tooCoarse) (drop ??= new()).Add((block, level));
+            if (chain!.Resolutions[level] <= 4 || level < w - 1 || level > w + 1) (drop ??= new()).Add((block, level));
         }
         if (drop is null) return;
         foreach (var k in drop) cache.Remove(k);
@@ -641,13 +650,20 @@ public sealed class TerrainLayer : IMapLayer
     /// The terrain's state for a report: blocks per level, what is drawn, the vertex buffers' size and the built levels
     /// kept on the CPU.
     /// </summary>
-    public (int[] BlocksPerLevel, int Vertices, int Triangles, long GpuBytes, int Cached, long CpuVertices, int Building) State()
+    public (int[] BlocksPerLevel, int Vertices, int Triangles, long GpuBytes, int Cached, long CpuVertices, long CpuBytes, int Building) State()
     {
         var per = new int[chain?.Count ?? 0];
         foreach (int l in shown) if (l >= 0) per[l]++;
         var all = regions.Concat(near).ToList();
-        long cpu = cache.Values.Sum(m => (long)m.VertexCount);
-        return (per, all.Sum(p => p.Vertices), all.Sum(p => p.Triangles), all.Sum(p => p.Bytes), cache.Count, cpu, building.Count);
+        long cpu = 0, cpuBytes = 0;
+        foreach (var m in cache.Values)
+            foreach (var p in m.Parts)
+            {
+                cpu += p.Pos.Count;
+                // position, normal, tint; the coarser position and normal; the mask coordinates; the indices
+                cpuBytes += p.Pos.Count * (12L + 12 + 16 + (p.Morph.Count > 0 ? 32 : 0) + (p.Uv2.Count > 0 ? 8 : 0)) + p.Idx.Count * 4L;
+            }
+        return (per, all.Sum(p => p.Vertices), all.Sum(p => p.Triangles), all.Sum(p => p.Bytes), cache.Count, cpu, cpuBytes, building.Count);
     }
 
     public void Report(List<string> lines)

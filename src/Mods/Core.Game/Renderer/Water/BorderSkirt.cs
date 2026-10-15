@@ -14,6 +14,11 @@ namespace Core.Game.Rendering;
 public sealed partial class BorderSkirt : MeshInstance3D
 {
     /// <summary>
+    /// The pieces the wall's top is drawn in per fine-grid step, as many as the finest terrain detail splits an edge.
+    /// </summary>
+    const int WallSteps = 4;
+
+    /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases; the skirt is always built from a map.
     /// </summary>
     public BorderSkirt() { }
@@ -58,7 +63,16 @@ public sealed partial class BorderSkirt : MeshInstance3D
                     var b = g.Vertex(edge[i + 1].vx, edge[i + 1].vy);
                     var ah = new Vector3(a.X, h, a.Z);
                     var bh = new Vector3(b.X, h, b.Z);
-                    Quad(a, b, bh, ah);
+                    // the wall's top follows the drawn terrain's edge (straight in the original's flat surface, curved in
+                    // the smooth one: renderer.md §10.2)
+                    for (int k = 0; k < WallSteps; k++)
+                    {
+                        var p = a.Lerp(b, (float)k / WallSteps);
+                        var q = a.Lerp(b, (float)(k + 1) / WallSteps);
+                        p.Y = g.HeightAt(p.X, p.Z);
+                        q.Y = g.HeightAt(q.X, q.Z);
+                        Quad(p, q, new Vector3(q.X, h, q.Z), new Vector3(p.X, h, p.Z));
+                    }
                     Quad(ah, bh, bh + outward * reach, ah + outward * reach);
                 }
                 if (i0 == 0) first = h; else Riser(g.Vertex(edge[i0].vx, edge[i0].vy), outward, prev, h);
