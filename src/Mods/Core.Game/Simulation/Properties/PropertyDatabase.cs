@@ -136,6 +136,48 @@ public class PropertyDatabase
     }
 
     /// <summary>
+    /// <c>X_createNamed(name)</c>, the remake's addition (lua.md §3.3): a record whose id comes from its name
+    /// (<see cref="NamedIds"/>), so a mod needs no hex id of its own and two mods do not collide by accident. The key is
+    /// the name when it holds a dot (<c>"marble.marble_00"</c>), else the running mod's id, a dot and the name. A name that
+    /// exists in the kind gives its record's id again; over it a pointer table (<c>replace</c>) gets a new record, as
+    /// <c>X_create</c> over an existing id does. Returns the id.
+    /// </summary>
+    public int CreateNamed<T>(string function, string kind, string name, bool replace, Action<T, RegistryEntry>? init = null)
+        where T : Def, new()
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new LuaBindingException($"{function}: a name is needed");
+        var key = name.Contains('.') ? name : $"{Owner}.{name}";
+        if (Registry.TryGet(kind, key, out var existing))
+        {
+            if (existing.OriginalId is not int known) throw new LuaBindingException($"{function}: {kind} '{key}' has no id");
+            if (replace)
+            {
+                var fresh = new T();
+                Registry.Replace(existing, fresh);
+                init?.Invoke(fresh, existing);
+            }
+            creates.Add(new CreateCall(function, name, known, kind, replace));
+            return known;
+        }
+        long taken = Registry.Entries(kind).Count(e => e.OriginalId is not null);
+        int id = NamedIds.Find(kind, key, i => Registry.TryGetByOriginalId(kind, i, out _), taken)
+                 ?? throw new LuaBindingException($"{function}: every {kind} id is taken");
+        var def = new T();
+        RegistryEntry entry;
+        try
+        {
+            entry = Registry.Define(kind, key, def, Owner, id);
+        }
+        catch (RegistryException e)
+        {
+            throw new LuaBindingException($"{function}: {e.Message}");
+        }
+        init?.Invoke(def, entry);
+        creates.Add(new CreateCall(function, name, id, kind, false));
+        return id;
+    }
+
+    /// <summary>
     /// The record with this id: the original's unchecked <c>operator[]</c> (§3.1 item 3), which faults or silently creates a
     /// default record for an id never created; here a Lua error (lua.md §3.3).
     /// </summary>

@@ -18,6 +18,12 @@ public partial class PropertiesLibrary
     public LuaResult SfCreate(LuaArgs a) => Create<SacrificeDef>("sf_create", BaseKinds.Sacrifice, a, replace: true);
 
     /// <summary>
+    /// <c>sf_createNamed(name)</c>: <c>sf_create</c> with the id derived from the name (lua.md §3.3).
+    /// </summary>
+    [LuaFunction("sf_createNamed", Class = BindingClass.Data)]
+    public LuaResult SfCreateNamed(LuaArgs a) => CreateNamed<SacrificeDef>("sf_createNamed", BaseKinds.Sacrifice, a, replace: true);
+
+    /// <summary>
     /// S 0054f260.
     /// </summary>
     [LuaFunction("sf_setName", Class = BindingClass.Data)]

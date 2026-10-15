@@ -17,6 +17,12 @@ public partial class PropertiesLibrary
     public LuaResult AiCreate(LuaArgs a) => Create<AiProfileDef>("ai_create", BaseKinds.AiProfile, a, replace: true);
 
     /// <summary>
+    /// <c>ai_createNamed(name)</c>: <c>ai_create</c> with the id derived from the name (lua.md §3.3).
+    /// </summary>
+    [LuaFunction("ai_createNamed", Class = BindingClass.Data)]
+    public LuaResult AiCreateNamed(LuaArgs a) => CreateNamed<AiProfileDef>("ai_createNamed", BaseKinds.AiProfile, a, replace: true);
+
+    /// <summary>
     /// S 0054b610.
     /// </summary>
     [LuaFunction("ai_setName", Class = BindingClass.Data)]

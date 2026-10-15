@@ -81,12 +81,18 @@ public sealed class PropertiesBindingsTests
         "dp_setDoodadAfterDestruction", "sf_addBuildingDependence",
     };
 
+    /// <summary>
+    /// The remake's additions to the table (lua.md §3.3): <c>X_createNamed</c> beside every <c>X_create</c>.
+    /// </summary>
+    static readonly string[] RemakeFunctions = OriginalFunctions.Where(f => f.EndsWith("_create")).Select(f => f + "Named").ToArray();
+
     [Fact]
     public void EveryFunctionOfTheOriginalTableIsBound()
     {
         Assert.Equal(243, OriginalFunctions.Length);
         Assert.Equal(243, OriginalFunctions.Distinct().Count());
-        Assert.Equal(OriginalFunctions.Order(StringComparer.Ordinal), VocabularyReplay.FunctionNames.Order(StringComparer.Ordinal));
+        Assert.Equal(13, RemakeFunctions.Length);
+        Assert.Equal(OriginalFunctions.Concat(RemakeFunctions).Order(StringComparer.Ordinal), VocabularyReplay.FunctionNames.Order(StringComparer.Ordinal));
         Assert.Equal("properties", new PropertiesLibrary().TableName);
         Assert.Equal(224, OriginalFunctions.Except(NeverCalled).Count());
         Assert.All(typeof(PropertiesLibrary).GetMethods(), m =>

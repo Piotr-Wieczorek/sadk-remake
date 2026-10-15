@@ -18,6 +18,12 @@ public partial class PropertiesLibrary
     public LuaResult BpCreate(LuaArgs a) => Create<BuildingDef>("bp_create", BaseKinds.Building, a, replace: true);
 
     /// <summary>
+    /// <c>bp_createNamed(name)</c>: <c>bp_create</c> with the id derived from the name (lua.md §3.3).
+    /// </summary>
+    [LuaFunction("bp_createNamed", Class = BindingClass.Data)]
+    public LuaResult BpCreateNamed(LuaArgs a) => CreateNamed<BuildingDef>("bp_createNamed", BaseKinds.Building, a, replace: true);
+
+    /// <summary>
     /// S 0054cf00: single precision.
     /// </summary>
     [LuaFunction("bp_setProductionTime", Class = BindingClass.Data)]

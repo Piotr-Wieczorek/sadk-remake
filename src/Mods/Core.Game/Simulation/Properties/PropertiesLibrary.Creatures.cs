@@ -18,6 +18,12 @@ public partial class PropertiesLibrary
     public LuaResult AnCreate(LuaArgs a) => Create<AnimalDef>("an_create", BaseKinds.Animal, a, replace: true);
 
     /// <summary>
+    /// <c>an_createNamed(name)</c>: <c>an_create</c> with the id derived from the name (lua.md §3.3).
+    /// </summary>
+    [LuaFunction("an_createNamed", Class = BindingClass.Data)]
+    public LuaResult AnCreateNamed(LuaArgs a) => CreateNamed<AnimalDef>("an_createNamed", BaseKinds.Animal, a, replace: true);
+
+    /// <summary>
     /// S 0054c570.
     /// </summary>
     [LuaFunction("an_setAvoidBuildings", Class = BindingClass.Data)]
@@ -140,6 +146,12 @@ public partial class PropertiesLibrary
     public LuaResult SpCreate(LuaArgs a) => Create<SpawnPointTypeDef>("sp_create", BaseKinds.SpawnPointType, a, replace: true);
 
     /// <summary>
+    /// <c>sp_createNamed(name)</c>: <c>sp_create</c> with the id derived from the name (lua.md §3.3).
+    /// </summary>
+    [LuaFunction("sp_createNamed", Class = BindingClass.Data)]
+    public LuaResult SpCreateNamed(LuaArgs a) => CreateNamed<SpawnPointTypeDef>("sp_createNamed", BaseKinds.SpawnPointType, a, replace: true);
+
+    /// <summary>
     /// S 0054a5c0.
     /// </summary>
     [LuaFunction("sp_setName", Class = BindingClass.Data)]
@@ -221,6 +233,12 @@ public partial class PropertiesLibrary
     /// </summary>
     [LuaFunction("sn_create", Class = BindingClass.Data)]
     public LuaResult SnCreate(LuaArgs a) => Create<SoundDef>("sn_create", BaseKinds.Sound, a, replace: false);
+
+    /// <summary>
+    /// <c>sn_createNamed(name)</c>: <c>sn_create</c> with the id derived from the name (lua.md §3.3).
+    /// </summary>
+    [LuaFunction("sn_createNamed", Class = BindingClass.Data)]
+    public LuaResult SnCreateNamed(LuaArgs a) => CreateNamed<SoundDef>("sn_createNamed", BaseKinds.Sound, a, replace: false);
 
     /// <summary>
     /// S 00550980.

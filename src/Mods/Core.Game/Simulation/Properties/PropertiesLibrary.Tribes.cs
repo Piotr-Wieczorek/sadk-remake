@@ -17,6 +17,12 @@ public partial class PropertiesLibrary
     public LuaResult TpCreate(LuaArgs a) => Create<TribeDef>("tp_create", BaseKinds.Tribe, a, replace: true);
 
     /// <summary>
+    /// <c>tp_createNamed(name)</c>: <c>tp_create</c> with the id derived from the name (lua.md §3.3).
+    /// </summary>
+    [LuaFunction("tp_createNamed", Class = BindingClass.Data)]
+    public LuaResult TpCreateNamed(LuaArgs a) => CreateNamed<TribeDef>("tp_createNamed", BaseKinds.Tribe, a, replace: true);
+
+    /// <summary>
     /// S 0054ae30.
     /// </summary>
     [LuaFunction("tp_setName", Class = BindingClass.Data)]
@@ -203,6 +209,12 @@ public partial class PropertiesLibrary
     /// </summary>
     [LuaFunction("hp_create", Class = BindingClass.Data)]
     public LuaResult HpCreate(LuaArgs a) => Create<HarbourDef>("hp_create", BaseKinds.Harbour, a, replace: true);
+
+    /// <summary>
+    /// <c>hp_createNamed(name)</c>: <c>hp_create</c> with the id derived from the name (lua.md §3.3).
+    /// </summary>
+    [LuaFunction("hp_createNamed", Class = BindingClass.Data)]
+    public LuaResult HpCreateNamed(LuaArgs a) => CreateNamed<HarbourDef>("hp_createNamed", BaseKinds.Harbour, a, replace: true);
 
     /// <summary>
     /// S 0054b330.

@@ -17,6 +17,12 @@ public partial class PropertiesLibrary
     public LuaResult RmCreate(LuaArgs a) => Create<RemainsDef>("rm_create", BaseKinds.Remains, a, replace: false);
 
     /// <summary>
+    /// <c>rm_createNamed(name)</c>: <c>rm_create</c> with the id derived from the name (lua.md §3.3).
+    /// </summary>
+    [LuaFunction("rm_createNamed", Class = BindingClass.Data)]
+    public LuaResult RmCreateNamed(LuaArgs a) => CreateNamed<RemainsDef>("rm_createNamed", BaseKinds.Remains, a, replace: false);
+
+    /// <summary>
     /// S 0054fb80.
     /// </summary>
     [LuaFunction("rm_setName", Class = BindingClass.Data)]
@@ -65,6 +71,12 @@ public partial class PropertiesLibrary
     /// </summary>
     [LuaFunction("dd_create", Class = BindingClass.Data)]
     public LuaResult DdCreate(LuaArgs a) => Create<DoodadDef>("dd_create", BaseKinds.Doodad, a, replace: false);
+
+    /// <summary>
+    /// <c>dd_createNamed(name)</c>: <c>dd_create</c> with the id derived from the name (lua.md §3.3).
+    /// </summary>
+    [LuaFunction("dd_createNamed", Class = BindingClass.Data)]
+    public LuaResult DdCreateNamed(LuaArgs a) => CreateNamed<DoodadDef>("dd_createNamed", BaseKinds.Doodad, a, replace: false);
 
     /// <summary>
     /// S 0054fdc0.
@@ -155,6 +167,12 @@ public partial class PropertiesLibrary
     /// </summary>
     [LuaFunction("dp_create", Class = BindingClass.Data)]
     public LuaResult DpCreate(LuaArgs a) => Create<DepositDef>("dp_create", BaseKinds.Deposit, a, replace: true);
+
+    /// <summary>
+    /// <c>dp_createNamed(name)</c>: <c>dp_create</c> with the id derived from the name (lua.md §3.3).
+    /// </summary>
+    [LuaFunction("dp_createNamed", Class = BindingClass.Data)]
+    public LuaResult DpCreateNamed(LuaArgs a) => CreateNamed<DepositDef>("dp_createNamed", BaseKinds.Deposit, a, replace: true);
 
     /// <summary>
     /// S 0054dc60.
@@ -336,6 +354,12 @@ public partial class PropertiesLibrary
     /// </summary>
     [LuaFunction("pa_create", Class = BindingClass.Data)]
     public LuaResult PaCreate(LuaArgs a) => Create<PatternDef>("pa_create", BaseKinds.Pattern, a, replace: true);
+
+    /// <summary>
+    /// <c>pa_createNamed(name)</c>: <c>pa_create</c> with the id derived from the name (lua.md §3.3).
+    /// </summary>
+    [LuaFunction("pa_createNamed", Class = BindingClass.Data)]
+    public LuaResult PaCreateNamed(LuaArgs a) => CreateNamed<PatternDef>("pa_createNamed", BaseKinds.Pattern, a, replace: true);
 
     /// <summary>
     /// S 0054edb0.

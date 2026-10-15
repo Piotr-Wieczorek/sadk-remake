@@ -20,6 +20,13 @@ public partial class PropertiesLibrary
         Create<GoodDef>("gp_create", BaseKinds.Good, a, replace: true, (good, entry) => good.ArrangementGood = Ref<GoodDef>.To(entry));
 
     /// <summary>
+    /// <c>gp_createNamed(name)</c>: <c>gp_create</c> with the id derived from the name (lua.md §3.3).
+    /// </summary>
+    [LuaFunction("gp_createNamed", Class = BindingClass.Data)]
+    public LuaResult GpCreateNamed(LuaArgs a) =>
+        CreateNamed<GoodDef>("gp_createNamed", BaseKinds.Good, a, replace: true, (good, entry) => good.ArrangementGood = Ref<GoodDef>.To(entry));
+
+    /// <summary>
     /// S 0054e6d0.
     /// </summary>
     [LuaFunction("gp_setName", Class = BindingClass.Data)]

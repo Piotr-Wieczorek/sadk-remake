@@ -52,6 +52,14 @@ public partial class PropertiesLibrary : LuaLibrary
         LuaResult.Of(Db.Create(function, kind, a.String(0), replace, init));
 
     /// <summary>
+    /// <c>X_createNamed(name)</c> beside every <c>X_create</c>: the same record, its id derived from the name
+    /// (<see cref="PropertyDatabase.CreateNamed{T}"/>).
+    /// </summary>
+    LuaResult CreateNamed<T>(string function, string kind, LuaArgs a, bool replace, Action<T, RegistryEntry>? init = null)
+        where T : Def, new() =>
+        LuaResult.Of(Db.CreateNamed(function, kind, a.String(0), replace, init));
+
+    /// <summary>
     /// The truncating float-to-integer conversion (<c>__ftol2_sse</c>): out of range gives <c>int.MinValue</c>.
     /// </summary>
     static int Truncate(float f) =>

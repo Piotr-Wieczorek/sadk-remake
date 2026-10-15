@@ -6,8 +6,8 @@ namespace Core.Game.Properties;
 /// <summary>
 /// The vocabulary replay (lua.md §2.2): a match state reruns the data stage's scripts, so that the globals map scripts
 /// pass (<c>woodCutter</c>, <c>SizeLarge</c>, the helper functions) exist with the same values. Its <c>properties</c> table is in
-/// replay mode: every <c>*_create</c> returns the id recorded for that call in the data stage, every other function does
-/// nothing. A create call that differs from the recording stops the match: the data stage was not deterministic.
+/// replay mode: every <c>*_create</c> and <c>*_createNamed</c> returns the id recorded for that call in the data stage, every
+/// other function does nothing. A create call that differs from the recording stops the match: the data stage was not deterministic.
 /// <para>
 /// [seam] The host installs a <c>properties</c> table whose every function (<c>FunctionNames</c>) calls <c>Call</c> with its name.
 /// </para>
@@ -35,7 +35,8 @@ public class VocabularyReplay
 
     public LuaResult Call(string function, LuaArgs a)
     {
-        if (!function.EndsWith("_create", StringComparison.Ordinal)) return LuaResult.None;
+        if (!function.EndsWith("_create", StringComparison.Ordinal) && !function.EndsWith("_createNamed", StringComparison.Ordinal))
+            return LuaResult.None;
         var argument = a.String(0);
         if (next >= recording.Count)
             throw new LuaBindingException($"vocabulary replay: {function}(\"{argument}\") was not called in the data stage");
