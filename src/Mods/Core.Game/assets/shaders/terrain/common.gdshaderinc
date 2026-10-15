@@ -11,11 +11,11 @@
 //       the lit part (returned, as Godot albedo) and the part that replaces the lit colour after lighting (emission);
 //       rgb, alpha = the diffuse sample, cam = the eye in the original's axes, nm = the normal map's sample (its alpha
 //       masks the specular light and the ice's bump), color = the vertex colour (the under-water tint)
-#include "shaders/sadk/globals.gdshaderinc"
-#include "shaders/sadk/gamma.gdshaderinc"
-#include "shaders/sadk/axes.gdshaderinc"
-#include "shaders/sadk/shadow.gdshaderinc"
-#include "shaders/sadk/mirror.gdshaderinc"
+#include "../sadk/globals.gdshaderinc"
+#include "../sadk/gamma.gdshaderinc"
+#include "../sadk/axes.gdshaderinc"
+#include "../sadk/shadow.gdshaderinc"
+#include "../sadk/mirror.gdshaderinc"
 uniform sampler2D diffuse_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_normal;

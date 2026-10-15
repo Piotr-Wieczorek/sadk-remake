@@ -16,6 +16,7 @@ public sealed class RendererMod : IClientMod
     {
         RenderGlobals.DeclareAll();
         CameraActions.Declare();
+        registrations.Add(MapLayers.Register("core.game.terrain", 200, () => new Terrain.TerrainLayer()));
     }
 
     public void OnUnload(ModContext ctx)

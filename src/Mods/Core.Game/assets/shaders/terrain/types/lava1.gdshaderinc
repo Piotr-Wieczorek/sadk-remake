@@ -1,5 +1,5 @@
 // Pattern type 5, flowing lava (terrain_shader.fx): as type 4, with the glow's coordinate scrolling instead of swaying.
-#include "shaders/terrain/common.gdshaderinc"
+#include "../common.gdshaderinc"
 
 vec2 terrain_uv(vec2 uv, vec3 p) { return uv; }
 

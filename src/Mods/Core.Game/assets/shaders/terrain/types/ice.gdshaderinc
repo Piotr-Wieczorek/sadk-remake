@@ -3,7 +3,7 @@
 // along the picture's vertical axis by the normal map's alpha. The shift grows as one over depth (added before the
 // projective divide); below sadk_mirror_min_depth (the remake's cap) it stops growing.
 // Without the mirror (the water's planar reflection off) the ice is drawn plain.
-#include "shaders/terrain/common.gdshaderinc"
+#include "../common.gdshaderinc"
 
 vec2 terrain_uv(vec2 uv, vec3 p) { return uv; }
 

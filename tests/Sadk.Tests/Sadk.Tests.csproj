@@ -27,6 +27,12 @@
     <ProjectReference Include="../../src/Sadk.Lua/Sadk.Lua.csproj" />
     <ProjectReference Include="../../src/Mods/Core.Game/Simulation/Core.Game.Simulation.csproj" />
   </ItemGroup>
+  <!-- core.game's renderer runs on Godot; the parts of it that are plain C# are compiled into the tests from their
+       sources -->
+  <ItemGroup>
+    <Compile Include="../../src/Mods/Core.Game/Renderer/Terrain/TerrainMesher.cs" Link="Rendering/TerrainMesher.cs" />
+    <Compile Include="../../src/Mods/Core.Game/Renderer/Terrain/TerrainTypes.cs" Link="Rendering/TerrainTypes.cs" />
+  </ItemGroup>
   <Target Name="CopyTestMods" AfterTargets="Build">
     <MSBuild Projects="../TestMods/PatchMod/PatchMod.csproj;../TestMods/LeakyMod/LeakyMod.csproj;../TestMods/GodotSimMod/GodotSimMod.csproj;../TestMods/IntentMod/IntentMod.csproj;../TestMods/TribeMod/TribeMod.csproj;../TestMods/SplitMod.Simulation/SplitMod.Simulation.csproj;../TestMods/SplitMod.Client/SplitMod.Client.csproj;../../src/Mods/Core.Game/Simulation/Core.Game.Simulation.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="TestModAssembly" />

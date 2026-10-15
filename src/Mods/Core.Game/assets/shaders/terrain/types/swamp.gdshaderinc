@@ -1,7 +1,7 @@
 // Pattern type 2, swamp (terrain_shader.fx): the texture sways, and where its alpha is set the environment cube map
 // (graphics.xml <Enviroment><Cubemap>) replaces the lit colour, looked up along a wobbling view direction. Without a
 // cube map (has_env_cube false) the lit texture is drawn.
-#include "shaders/terrain/common.gdshaderinc"
+#include "../common.gdshaderinc"
 uniform samplerCube env_cube : filter_linear_mipmap;
 uniform bool has_env_cube;
 

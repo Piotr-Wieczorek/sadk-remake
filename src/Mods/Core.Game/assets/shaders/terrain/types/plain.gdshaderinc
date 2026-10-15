@@ -1,5 +1,5 @@
 // Pattern types 0 (plain) and 3 (specular): the lit texture.
-#include "shaders/terrain/common.gdshaderinc"
+#include "../common.gdshaderinc"
 
 vec2 terrain_uv(vec2 uv, vec3 p) { return uv; }
 

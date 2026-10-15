@@ -92,6 +92,7 @@ public sealed class TerrainLayer : IMapLayer
             root.QueueFree();
         }
         root = null;
+        MirrorBlocks = 0;
         materials.Clear();
         Records = new Dictionary<int, TerrainRecord>();
         log.Clear();
@@ -107,7 +108,8 @@ public sealed class TerrainLayer : IMapLayer
             .Select(t => $"{types.Get(t.Key)?.Name ?? $"type {t.Key}"} ×{t.Count()}");
         lines.Add($"terrain: {drawn} of {Records.Count} patterns drawn ({string.Join(", ", byType)}), "
                   + $"{s.RegionsX} × {s.RegionsY} regions, {s.Surfaces} surfaces, {s.Vertices / 1000}k vertices, "
-                  + $"{s.Triangles / 1000}k triangles; mesh {Timing.Mesh} ms, nodes {Timing.Nodes} ms");
+                  + $"{s.Triangles / 1000}k triangles; mesh {Timing.Mesh} ms, nodes {Timing.Nodes} ms"
+                  + (MirrorBlocks > 0 ? $"; mirror asked for over {MirrorBlocks} blocks" : ""));
         lines.AddRange(log);
     }
 
@@ -121,7 +123,13 @@ public sealed class TerrainLayer : IMapLayer
         if (mirroring.Count == 0) return;
         var boxes = map!.Blocks.Where(b => b.PatternIds.Overlaps(mirroring)).Select(b => b.Bounds).ToList();
         renderer!.Mirror.Set(this, boxes);
+        MirrorBlocks = boxes.Count;
     }
+
+    /// <summary>
+    /// How many terrain blocks hold a pattern whose material reads the mirror picture.
+    /// </summary>
+    public int MirrorBlocks { get; private set; }
 
     void MakeNodes(TerrainMeshData data)
     {

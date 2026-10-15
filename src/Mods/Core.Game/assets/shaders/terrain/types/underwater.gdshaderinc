@@ -1,8 +1,7 @@
 // Pattern type 1, the ground under water (terrain_shader.fx; the wobble's constants are BaseLayerCaustics'): the
-// texture wobbles below -0.15, and the lit colour
-// fades into the under-water tint of the vertex colour: lerp(tint, lit, tint alpha). Only this type uses the vertex
-// colour.
-#include "shaders/terrain/common.gdshaderinc"
+// texture wobbles below -0.15, and the lit colour fades into the under-water tint, which the terrain computes for every
+// vertex as its colour: lerp(tint, lit, tint alpha).
+#include "../common.gdshaderinc"
 
 vec2 terrain_uv(vec2 uv, vec3 p) {
 	if (p.y < -0.15) {

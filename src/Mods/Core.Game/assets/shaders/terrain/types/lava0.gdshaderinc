@@ -1,6 +1,6 @@
 // Pattern type 4, lava (terrain_shader.fx, colours and sway as written there): where the diffuse alpha is set the lava
 // glows, its colour between orange and pale orange by the normal map's alpha, looked up at a coordinate that sways.
-#include "shaders/terrain/common.gdshaderinc"
+#include "../common.gdshaderinc"
 
 vec2 terrain_uv(vec2 uv, vec3 p) { return uv; }
 
