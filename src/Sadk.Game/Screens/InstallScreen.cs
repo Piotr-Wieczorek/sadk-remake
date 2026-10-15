@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine.Text;
 using Sadk.Presentation.Ui;
 
 namespace Sadk.Game.Screens;
@@ -14,14 +15,12 @@ public partial class InstallScreen : PanelContainer
         var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, ThemeTypeVariation = ThemeVariations.ScreenColumn };
         box.AddChild(new Label
         {
-            Text = expected is null
-                ? "The original game (Die Siedler – Aufbruch der Kulturen) was not found."
-                : $"The original game is no longer in\n{expected}",
+            Text = expected is null ? "!engine.install.notfound" : Locale.Format("!engine.install.moved", expected),
             HorizontalAlignment = HorizontalAlignment.Center,
         });
-        box.AddChild(new Label { Text = "The remake reads the installed original. Choose its folder (the one that holds \"data\").", HorizontalAlignment = HorizontalAlignment.Center });
-        var choose = new Button { Text = "Choose folder …", SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-        var quit = new Button { Text = "Quit", SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        box.AddChild(new Label { Text = "!engine.install.prompt", HorizontalAlignment = HorizontalAlignment.Center });
+        var choose = new Button { Text = "!engine.install.choose", SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        var quit = new Button { Text = "!engine.quit", SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         var error = new Label { HorizontalAlignment = HorizontalAlignment.Center, ThemeTypeVariation = ThemeVariations.ErrorText };
         box.AddChild(choose);
         box.AddChild(quit);
@@ -30,7 +29,7 @@ public partial class InstallScreen : PanelContainer
         dialog.DirSelected += dir =>
         {
             if (Sadk.Convert.Installation.LooksLikeInstall(dir)) chosen(dir);
-            else error.Text = $"{dir} holds no data/game folder.";
+            else error.Text = Locale.Format("!engine.install.nodata", dir);
         };
         AddChild(dialog);
         choose.Pressed += () => dialog.PopupCentered(new Vector2I(900, 600));

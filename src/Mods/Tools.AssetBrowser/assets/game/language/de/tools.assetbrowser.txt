@@ -3,3 +3,11 @@
 !tools.assetbrowser.check	ALLE ASSETS PRÜFEN
 !tools.assetbrowser.back	← Hauptmenü
 !tools.assetbrowser.viewmap	Karte ansehen
+!tools.assetbrowser.filter	Filter
+!tools.assetbrowser.count	{0} Assets der Art {1}
+!tools.assetbrowser.info	{0}  ({1:N0} Bytes) → {2}
+!tools.assetbrowser.cubemap	Würfeltextur (sechs Seiten)
+!tools.assetbrowser.play	Abspielen ({0:F1} s)
+!tools.assetbrowser.loading	Alle Assets werden geladen …
+!tools.assetbrowser.close	Schließen
+!tools.assetbrowser.summary	{0} Assets geladen, {1} fehlgeschlagen, {2:F1} s

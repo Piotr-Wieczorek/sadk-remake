@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine.Text;
 using Sadk.Presentation.Ui;
 
 namespace Sadk.Game.Screens;
@@ -18,20 +19,20 @@ public partial class ConversionFolderScreen : PanelContainer
         var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, ThemeTypeVariation = ThemeVariations.ScreenColumn };
         box.AddChild(new Label
         {
-            Text = "The remake converts the original game's files once into open formats (about 1.3 GB).\nWhere should they be kept?",
+            Text = "!engine.conversion.where",
             HorizontalAlignment = HorizontalAlignment.Center,
         });
         var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         path.Text = suggested;
         path.TextChanged += _ => UpdateInfo();
-        var browse = new Button { Text = "Choose …" };
+        var browse = new Button { Text = "!engine.conversion.choose" };
         row.AddChild(path);
         row.AddChild(browse);
         box.AddChild(row);
         box.AddChild(info);
         var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, ThemeTypeVariation = ThemeVariations.ButtonRow };
-        var ok = new Button { Text = "Continue" };
-        var quit = new Button { Text = "Quit" };
+        var ok = new Button { Text = "!engine.continue" };
+        var quit = new Button { Text = "!engine.quit" };
         buttons.AddChild(ok);
         buttons.AddChild(quit);
         box.AddChild(buttons);
@@ -58,7 +59,7 @@ public partial class ConversionFolderScreen : PanelContainer
         {
             var root = Path.GetPathRoot(Path.GetFullPath(path.Text));
             var drive = string.IsNullOrEmpty(root) ? null : new DriveInfo(root);
-            info.Text = drive is { IsReady: true } ? $"Free space there: {drive.AvailableFreeSpace / (1024.0 * 1024 * 1024):F1} GB" : "";
+            info.Text = drive is { IsReady: true } ? Locale.Format("!engine.conversion.free", drive.AvailableFreeSpace / (1024.0 * 1024 * 1024)) : "";
         }
         catch (Exception) { info.Text = ""; }
     }
@@ -76,7 +77,7 @@ public partial class ConversionFolderScreen : PanelContainer
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            info.Text = $"Not usable: {e.Message}";
+            info.Text = Locale.Format("!engine.conversion.unusable", e.Message);
         }
     }
 }

@@ -17,6 +17,24 @@ public static class GameText
     public static TextService? Service { get; private set; }
 
     /// <summary>
+    /// Starts the engine's own texts before the installation is known, for the screens that find and convert it: the
+    /// engine layer's tables alone, in the player's language when the engine has a table for it, else the system's,
+    /// else English. <see cref="Start"/> replaces them once the conversion is mounted.
+    /// </summary>
+    /// <param name="language">the player's choice (<c>--language</c> or <c>settings.xml</c>); may be empty</param>
+    public static void StartEngine(string? language)
+    {
+        var code = new[] { language, OS.GetLocaleLanguage(), "en" }
+            .FirstOrDefault(c => !string.IsNullOrWhiteSpace(c) && GameAssets.Vfs.Find($"game/language/{c.Trim().ToLowerInvariant()}/engine.txt") is not null)
+            ?.Trim().ToLowerInvariant() ?? "en";
+        translations?.Dispose();
+        Service = new TextService(GameAssets.Vfs, code, code);
+        Locale.Current = Service;
+        translations = new GodotTranslations(Service);
+        GD.Print($"texts: the engine's own in {code} until the installation is mounted");
+    }
+
+    /// <summary>
     /// Starts the texts once the converted installation is mounted.
     /// </summary>
     /// <param name="baseLanguage">the installation's language folder</param>

@@ -17,27 +17,34 @@
 // the graphics settings (RenderSettings, <Graphics> in settings.xml)
 !engine.graphics.Reflections	Spiegelungen
 !engine.graphics.Reflections.mode	Spiegelungen
-!engine.graphics.Reflections.mode.tip	Wie Wasser, Eis und jedes andere spiegelnde Material spiegeln.
+!engine.graphics.Reflections.mode.tip	Planar (Original): ein zweites Bild der Szene, an der Wasserfläche gespiegelt. Bildschirmraum: aus dem Bild auf dem Bildschirm gewonnen, günstiger; was außerhalb des Bildschirms liegt, spiegelt sich nicht, dort zeigt sich der Himmel. Aus: das Original ohne Spiegelbild.
 !engine.graphics.Reflections.strength	Stärke der Spiegelung
+!engine.graphics.Reflections.strength.tip	Skaliert die Spiegelung des Wassers; 1 ist die des Originals.
 !engine.graphics.Reflections.resolution	Auflösung des Spiegelbilds
 !engine.graphics.Reflections.resolution.tip	Größe des planaren Spiegelbilds im Verhältnis zum Fenster.
 !engine.graphics.Reflections.range	Reichweite des Spiegelbilds
+!engine.graphics.Reflections.range.tip	Wie weit das Spiegelbild reicht; nie weiter als der Nebel.
 !engine.graphics.Reflections.rate	Spiegelbild erneuern
 !engine.graphics.Reflections.rate.1	Jedes Bild
 !engine.graphics.Reflections.rate.2	Jedes 2. Bild
 !engine.graphics.Reflections.rate.3	Jedes 3. Bild
 !engine.graphics.Reflections.rate.4	Jedes 4. Bild
 !engine.graphics.Reflections.objects	Objekte spiegeln
+!engine.graphics.Reflections.objects.tip	Ob Bäume, Steine und andere Kartenobjekte im Spiegelbild erscheinen.
 !engine.graphics.Reflections.shadows	Schatten im Spiegelbild
+!engine.graphics.Reflections.shadows.tip	Zeichnet auch im Spiegelbild Schatten (eine zweite Schattenkarte).
 !engine.graphics.Reflections.fog	Nebel im Spiegelbild
 !engine.graphics.Reflections.fog.tip	Das Original vernebelt das Spiegelbild über den gespiegelten Weg und das Wasser davor noch einmal.
 !engine.graphics.Reflections.minDepth	Grenze der Verzerrung
 !engine.graphics.Reflections.minDepth.tip	Tiefe, unter der die Wellen- und Bump-Versätze nicht mehr wachsen; 0 ist das Original, das den Rand des Spiegelbilds direkt vor der Kamera verschmiert.
 !engine.graphics.Fog.mode	Nebel
+!engine.graphics.Fog.mode.tip	Folgt dem Zoom: der Nebel der Karte bis zum weitesten Zoom des Originals, darüber hinaus weiter hinausgeschoben. Fest: der Nebel der Karte bei jedem Zoom, wie im Original. Aus: kein Nebel.
 !engine.graphics.Sky.style	Himmel
+!engine.graphics.Sky.style.tip	Kuppel: die Himmelskuppel des Originals über der Kamera. Wolkenschicht: der Himmel des Remakes, bis zum Horizont.
 !engine.graphics.Light.perPixel	Licht pro Pixel
 !engine.graphics.Light.perPixel.tip	Das Original beleuchtet Objekte pro Eckpunkt.
 !engine.graphics.Foliage.blended	Laub überblendet (Original)
+!engine.graphics.Foliage.blended.tip	Das Original blendet Blätter und Gras mit dem Dahinterliegenden über; aus zeichnet sie als deckende Ausschnitte, die MSAA glättet.
 !engine.graphics.Batching.regionBlocks	Größe der Zeichenbereiche
 !engine.graphics.Batching.regionBlocks.tip	Seitenlänge eines Zeichenbereichs in Geländeblöcken; eine Änderung baut die gezeigte Welt neu auf.
 !engine.graphics.Shadows	Schatten
@@ -112,12 +119,14 @@
 !engine.graphics.Upscaler.Fsr2	FSR 2.2
 // the window (WindowSettings, <Window> in settings.xml)
 !engine.window.mode	Anzeigemodus
+!engine.window.mode.tip	Randloses und exklusives Vollbild haben immer die Auflösung des Bildschirms; die Renderskalierung senkt die des 3D-Bilds.
 !engine.window.resolution	Fenstergröße
 !engine.window.resolution.tip	Größe des Fensters im Fenstermodus; die erste ist die Auflösung des Bildschirms, und ein Fenster so groß wie der Bildschirm öffnet maximiert. Der Vollbildmodus hat immer die Auflösung des Bildschirms (Renderskalierung senkt die des 3D-Bilds).
 !engine.window.screen	Bildschirm
 !engine.window.screen.auto	Wo das System es hinlegt
 !engine.window.vsync	V-Sync
 !engine.window.maxFps	Bildratenbegrenzung
+!engine.window.maxFps.tip	Höchstens so viele Bilder pro Sekunde; das Original begrenzt nicht.
 !engine.window.maxFps.0	Keine (Original)
 !engine.window.WindowMode.Windowed	Fenster
 !engine.window.WindowMode.Borderless	Randloses Vollbild
@@ -126,3 +135,45 @@
 !engine.window.VSync.On	An (Original)
 !engine.window.VSync.Adaptive	Adaptiv
 !engine.window.VSync.Mailbox	Mailbox
+// the game's own screens: finding and converting the installation, the shell without mods, the mods screen
+!engine.quit	Beenden
+!engine.continue	Weiter
+!engine.install.notfound	Das Originalspiel (Die Siedler – Aufbruch der Kulturen) wurde nicht gefunden.
+!engine.install.moved	Das Originalspiel liegt nicht mehr in\n{0}
+!engine.install.prompt	Das Remake liest das installierte Original. Bitte seinen Ordner wählen (den, der „data“ enthält).
+!engine.install.choose	Ordner wählen …
+!engine.install.nodata	{0} enthält keinen Ordner data/game.
+!engine.conversion.where	Das Remake wandelt die Dateien des Originals einmal in offene Formate um (etwa 1,3 GB).\nWo sollen sie liegen?
+!engine.conversion.choose	Wählen …
+!engine.conversion.free	Freier Platz dort: {0:F1} GB
+!engine.conversion.unusable	Nicht verwendbar: {0}
+!engine.conversion.running	Die Dateien des Originals werden umgewandelt (nur beim ersten Start und nach Änderungen) …
+!engine.conversion.progress	{0} / {1}
+!engine.conversion.progress.failed	{0} / {1}   ({2} fehlgeschlagen)
+!engine.conversion.done	Fertig in {0:F0} s: {1} Dateien
+!engine.conversion.done.failed	Fertig in {0:F0} s: {1} Dateien, {2} fehlgeschlagen (siehe Bericht)
+!engine.conversion.report	Bericht anzeigen
+!engine.check	Die Installation wird geprüft …
+!engine.differences.unknown	Das Remake kennt keine Originalinstallation dieser Sprache und dieses Patchstands; ihre Dateien konnten nicht geprüft werden.
+!engine.differences.count	Diese Installation weicht vom Originalspiel ab ({0} Dateien).
+!engine.differences.used	Dateien, die sich noch richtig lesen lassen, wurden umgewandelt und werden verwendet.
+!engine.differences.presentation	Die Spielregeln sind die des Originals; nur Dateien der Darstellung weichen ab.
+!engine.differences.rules	Dateien, die die Spielregeln bestimmen, weichen ab: Netzwerkspiele erkennen, dass dieses Grundspiel nicht das Original ist, und Partien mit Spielern ohne Änderungen starten nicht.
+!engine.differences.ignore	Ignorieren und fortfahren
+!engine.modsfailed	Die eingeschalteten Mods konnten nicht geladen werden:\n\n{0}\n\nDas Spiel startet ohne Mods; unter „Mods“ lassen sie sich ändern.
+!engine.shell.nomode	Kein Mod hat einen Modus geöffnet.
+!engine.shell.mods	Mods
+!engine.mods.back	← Zurück
+!engine.mods.apply	Übernehmen
+!engine.mods.folder	Mod-Ordner: {0}
+!engine.mods.ModOrigin.BuiltIn	eingebaut
+!engine.mods.ModOrigin.Player	installiert
+!engine.mods.ModOrigin.Received	für eine Partie empfangen
+!engine.mods.ModOrigin.Development	Entwicklungsordner
+!engine.mods.simulation	verändert die Simulation
+!engine.mods.ondefault	standardmäßig eingeschaltet
+!engine.mods.lingering	bis zum Neustart noch im Speicher: {0}
+!engine.mods.notunloaded	ließen sich nicht entladen, ein Neustart entfernt sie: {0}
+!engine.mods.notloaded	die Mods wurden nicht geladen:
+!engine.mods.without	läuft ohne Mods
+!engine.mods.loaded	geladen: {0}

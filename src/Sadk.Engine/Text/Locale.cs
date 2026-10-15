@@ -34,6 +34,29 @@ public static class Locale
     public static string Fetch(string key) => Current?.Fetch(key) ?? key;
 
     /// <summary>
+    /// A game-scope text with values put in for its <c>{0}</c>, <c>{1}</c>, … (.NET composite formatting, numbers in the
+    /// player's language: <c>{0:F1}</c> is 1.3 in English and 1,3 in German), for texts that carry numbers or names:
+    /// <code><![CDATA[
+    /// // mymod.txt:  !mymod.found	{0} maps found
+    /// status.Text = Locale.Format("!mymod.found", maps.Count);
+    /// ]]></code>
+    /// A table text whose braces do not fit the values is shown unformatted rather than failing.
+    /// </summary>
+    public static string Format(string key, params object?[] values)
+    {
+        var text = Fetch(key);
+        try { return string.Format(Culture(), text, values); }
+        catch (FormatException) { return text; }
+    }
+
+    // the language's number format; the invariant one for a language .NET does not know
+    static System.Globalization.CultureInfo Culture()
+    {
+        try { return Language.Length == 0 ? System.Globalization.CultureInfo.InvariantCulture : System.Globalization.CultureInfo.GetCultureInfo(Language); }
+        catch (System.Globalization.CultureNotFoundException) { return System.Globalization.CultureInfo.InvariantCulture; }
+    }
+
+    /// <summary>
     /// A text for a map's script or briefing (<see cref="TextService.FetchMap"/>).
     /// </summary>
     public static string FetchMap(string key) => Current?.FetchMap(key) ?? key;

@@ -1,6 +1,7 @@
 using Godot;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
+using Sadk.Engine.Text;
 using Sadk.Presentation.Ui;
 
 namespace Sadk.Game.Screens;
@@ -22,13 +23,13 @@ public partial class ModsScreen : VBoxContainer
     {
         ThemeTypeVariation = ThemeVariations.ListColumn;
         var top = new HBoxContainer();
-        var back = new Button { Text = "← Back" };
+        var back = new Button { Text = "!engine.mods.back" };
         back.Pressed += () => intents.Emit("engine.start");
-        var apply = new Button { Text = "Apply" };
+        var apply = new Button { Text = "!engine.mods.apply" };
         apply.Pressed += Apply;
         top.AddChild(back);
         top.AddChild(apply);
-        top.AddChild(new Label { Text = $"   mods folder: {GameMods.ModsFolder}" });
+        top.AddChild(new Label { Text = "   " + Locale.Format("!engine.mods.folder", GameMods.ModsFolder), AutoTranslateMode = AutoTranslateModeEnum.Disabled });
         AddChild(top);
         var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         var list = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -41,9 +42,11 @@ public partial class ModsScreen : VBoxContainer
         {
             var box = new CheckBox
             {
-                Text = $"{m.Manifest.Title}  ({m.Id} {m.Manifest.Version}, {m.Origin}{(m.ChangesSimulation ? ", changes the simulation" : "")})",
+                Text = $"{m.Manifest.Title}  ({m.Id} {m.Manifest.Version}, {Locale.Fetch($"!engine.mods.ModOrigin.{m.Origin}")}"
+                       + (m.ChangesSimulation ? ", " + Locale.Fetch("!engine.mods.simulation") : "") + ")",
+                AutoTranslateMode = AutoTranslateModeEnum.Disabled,
                 ButtonPressed = loaded.Contains(m.Id),
-                TooltipText = $"{m.Manifest.Description}\n{m.Location}{(m.Manifest.EnabledByDefault ? "\non by default" : "")}",
+                TooltipText = $"{m.Manifest.Description}\n{m.Location}" + (m.Manifest.EnabledByDefault ? "\n" + Locale.Fetch("!engine.mods.ondefault") : ""),
             };
             boxes[m.Id] = box;
             list.AddChild(box);
@@ -56,7 +59,7 @@ public partial class ModsScreen : VBoxContainer
         AddChild(status);
         var lines = new List<string>();
         foreach (var p in GameMods.Catalog.Problems) lines.Add($"[color=orange]{p}[/color]");
-        if (GameMods.Lingering.Count > 0) lines.Add($"[color=orange]still in memory until a restart: {string.Join(", ", GameMods.Lingering)}[/color]");
+        if (GameMods.Lingering.Count > 0) lines.Add($"[color=orange]{Locale.Format("!engine.mods.lingering", string.Join(", ", GameMods.Lingering))}[/color]");
         status.Text = string.Join("\n", lines);
     }
 
@@ -77,17 +80,17 @@ public partial class ModsScreen : VBoxContainer
         var enabled = boxes.Where(kv => kv.Value.ButtonPressed).Select(kv => kv.Key).ToList();
         var (unload, errors) = GameMods.Apply(enabled);
         var lines = new List<string>();
-        if (!unload.Clean) lines.Add($"[color=orange]could not be unloaded, restart to remove: {string.Join(", ", unload.StillLoaded)}[/color]");
+        if (!unload.Clean) lines.Add($"[color=orange]{Locale.Format("!engine.mods.notunloaded", string.Join(", ", unload.StillLoaded))}[/color]");
         if (errors.Count > 0)
         {
-            lines.Add("[color=red]the mods were not loaded:[/color]");
+            lines.Add($"[color=red]{Locale.Fetch("!engine.mods.notloaded")}[/color]");
             lines.AddRange(errors.Select(e => "  " + e));
             GameMods.Load(Array.Empty<string>());
-            lines.Add("running without mods");
+            lines.Add(Locale.Fetch("!engine.mods.without"));
         }
         else
         {
-            lines.Add($"loaded: {string.Join(", ", GameMods.Current!.Mods.Select(m => m.Source.Manifest.ToString()))}");
+            lines.Add(Locale.Format("!engine.mods.loaded", string.Join(", ", GameMods.Current!.Mods.Select(m => m.Source.Manifest.ToString()))));
             lines.AddRange(GameMods.Current.PatchReport);
         }
         status.Text = string.Join("\n", lines);
