@@ -1,0 +1,42 @@
+using Sadk.Engine.Settings;
+
+namespace Sadk.Presentation.Settings;
+
+/// <summary>
+/// The font the screens' Garamond roles are drawn in (<see cref="Ui.UiFonts"/>).
+/// </summary>
+public enum InterfaceFont
+{
+    /// <summary>
+    /// Instrument Serif (SIL Open Font License; the engine's <c>fonts/instrument-serif/</c>), a condensed vector serif
+    /// close to the original's Garamond LightCondensed, drawn with multichannel signed distance fields so it stays sharp at
+    /// every size, and given the original glyphs' look (emboss, outline, shadow) by <c>ui/text/garamond.gdshader</c>. The
+    /// refined look and the default.
+    /// </summary>
+    Vector,
+
+    /// <summary>
+    /// The original's bitmap fonts from the language folder (<c>fonts/Head_Garamond.fnt</c>, <c>Chapter_Garamond.fnt</c>,
+    /// <c>Subline_Garamond.fnt</c>), at the sizes they were drawn for, with their look baked into the glyphs.
+    /// </summary>
+    Original,
+}
+
+/// <summary>
+/// The interface's settings (<c>&lt;Interface&gt;</c> of the game folder's <c>settings.xml</c>). A change rebuilds the UI theme,
+/// so every screen follows at once.
+/// </summary>
+[SettingsSection("Interface", "!engine.interface")]
+public sealed class InterfaceSettings : SettingsSection
+{
+    /// <summary>
+    /// The game's interface settings (bound to the game folder's <c>settings.xml</c> at the start).
+    /// </summary>
+    public static InterfaceSettings Current { get; } = new();
+
+    /// <summary>
+    /// The font of headings, menu entries and sublines.
+    /// </summary>
+    [Setting("font")]
+    public InterfaceFont Font { get; set; } = InterfaceFont.Vector;
+}

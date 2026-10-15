@@ -65,4 +65,26 @@ public static class ThemeVariations
     /// <c>MarginContainer</c>: the margin around a full screen's content.
     /// </summary>
     public const string ScreenMargin = "ScreenMargin";
+
+    /// <summary>
+    /// <c>Label</c>: the original's <c>Head_Garamond</c> role (headings); its font and look follow the interface font
+    /// (<see cref="UiFonts"/>; take it with <see cref="UiFonts.Style"/>, which adds the role's material).
+    /// </summary>
+    public const string GaramondHead = "GaramondHead";
+
+    /// <summary>
+    /// <c>Label</c>: the original's <c>Chapter_Garamond</c> role (chapters, menu entries).
+    /// </summary>
+    public const string GaramondChapter = "GaramondChapter";
+
+    /// <summary>
+    /// <c>Label</c>: the original's <c>Subline_Garamond</c> role (sublines, section headings).
+    /// </summary>
+    public const string GaramondSubline = "GaramondSubline";
+
+    /// <summary>
+    /// <c>Button</c>: a menu entry in the <c>Chapter_Garamond</c> role, drawn without a box (only glyphs, so the role's
+    /// material touches nothing else).
+    /// </summary>
+    public const string GaramondButton = "GaramondButton";
 }

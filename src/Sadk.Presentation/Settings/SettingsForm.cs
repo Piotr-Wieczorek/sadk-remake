@@ -62,11 +62,12 @@ public partial class SettingsForm : VBoxContainer
     }
 
     /// <summary>
-    /// A heading in the forms' style, for rows a screen adds of its own.
+    /// A heading in the forms' style (the original's Chapter Garamond role, <see cref="UiFonts"/>), for rows a screen adds
+    /// of its own.
     /// </summary>
     public static Label Heading(string key)
     {
-        return new Label { Text = key, ThemeTypeVariation = ThemeVariations.Heading };
+        return UiFonts.Style(new Label { Text = key }, GaramondRole.Chapter);
     }
 
     /// <summary>

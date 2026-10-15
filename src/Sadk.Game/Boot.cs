@@ -75,6 +75,7 @@ public partial class Boot : Node
         settings.Bind(WindowSettings.Current);
         settings.Bind(RenderSettings.Current);
         settings.Bind(InputSettings.Current);
+        settings.Bind(InterfaceSettings.Current);
         foreach (var p in settings.Problems) GD.PrintErr(p);
         WindowSettings.Current.Apply();
         WindowSettings.Current.Changed += () =>
@@ -84,6 +85,12 @@ public partial class Boot : Node
         };
         RenderSettings.Current.Changed += SettingsChanged;
         InputSettings.Current.Changed += SettingsChanged;
+        // a new interface font: the UI theme made again, every screen follows
+        InterfaceSettings.Current.Changed += () =>
+        {
+            GameAssets.RebuildTheme();
+            SettingsChanged();
+        };
         // the world renderers' global shader parameters and the free camera's input actions live as long as the game
         // (renderer.md §7.3, §8.1): declared before any shader compiles, whichever mods come and go; the actions with
         // the player's bindings (settings.xml <Input>)
@@ -114,6 +121,8 @@ public partial class Boot : Node
             GameText.SetLanguage(i.String("code") ?? "");
             settings.Language = GameText.Service?.Language;
             SaveSettings();
+            // the original's bitmap fonts are the language folder's
+            if (InterfaceSettings.Current.Font == InterfaceFont.Original) GameAssets.RebuildTheme();
         });
         GameMods.Attach(bus);
         if (Args.TryGetValue("shot-after", out var after) && Args.TryGetValue("shot", out var file) && double.TryParse(after, out var seconds))

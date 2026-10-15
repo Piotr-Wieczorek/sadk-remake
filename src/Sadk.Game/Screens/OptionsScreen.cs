@@ -62,7 +62,7 @@ public sealed partial class OptionsScreen : Control
         center.AddChild(panel);
         var box = new VBoxContainer { ThemeTypeVariation = ThemeVariations.ListColumn };
         panel.AddChild(box);
-        box.AddChild(new Label { Text = "!engine.options", HorizontalAlignment = HorizontalAlignment.Center });
+        box.AddChild(UiFonts.Style(new Label { Text = "!engine.options", HorizontalAlignment = HorizontalAlignment.Center }, GaramondRole.Head));
         box.AddChild(tabs);
 
         AddTab("language", BuildLanguages());
@@ -135,6 +135,8 @@ public sealed partial class OptionsScreen : Control
             Text = "!engine.options.language.note", ThemeTypeVariation = ThemeVariations.Note,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
+        // the interface font: text, like the language
+        box.AddChild(new SettingsForm(InterfaceSettings.Current));
         RefreshLanguages();
         return box;
     }
@@ -320,6 +322,8 @@ public sealed partial class OptionsScreen : Control
             case "language":
                 if (Locale.Current is { BaseLanguage.Length: > 0 } text && text.Language != text.BaseLanguage)
                     intents.Emit("engine.language", ("code", text.BaseLanguage));
+                SettingsSchema.Of<InterfaceSettings>().Reset(InterfaceSettings.Current);
+                InterfaceSettings.Current.NotifyChanged();
                 break;
             case "window":
                 SettingsSchema.Of<WindowSettings>().Reset(WindowSettings.Current);
