@@ -71,6 +71,7 @@ public sealed class ObjectVisuals
     readonly RenderContext rc;
     readonly GameSettings settings;
     readonly ShaderMap shaders;
+    readonly MapObjectVisuals objectVisuals;
     readonly bool blendedFoliage;
     readonly Dictionary<string, ObjectVisual?> byElement = new(StringComparer.Ordinal);
     readonly HashSet<string> reported = new(StringComparer.Ordinal);
@@ -85,12 +86,14 @@ public sealed class ObjectVisuals
     /// <param name="rc">the render context</param>
     /// <param name="settings">the original's settings (map_objects.xml)</param>
     /// <param name="shaders">the shader map</param>
+    /// <param name="objectVisuals">core.game's <c>visuals/map-objects.xml</c> (render kinds by element type)</param>
     /// <param name="blendedFoliage">draw what the original blends blended (renderer.md §12) instead of as cutouts</param>
-    public ObjectVisuals(RenderContext rc, GameSettings settings, ShaderMap shaders, bool blendedFoliage)
+    public ObjectVisuals(RenderContext rc, GameSettings settings, ShaderMap shaders, MapObjectVisuals objectVisuals, bool blendedFoliage)
     {
         this.rc = rc;
         this.settings = settings;
         this.shaders = shaders;
+        this.objectVisuals = objectVisuals;
         this.blendedFoliage = blendedFoliage;
     }
 
@@ -110,11 +113,11 @@ public sealed class ObjectVisuals
         if (!settings.Elements.TryGetValue(name, out var e)) { Report($"{name}: no <LandscapeElement>"); return null; }
         // a remake shader path in the element's shader attribute (renderer.md §5.2), else the .fx through the shader map
         FxEntry? fx = e.Shader.EndsWith(".gdshader", StringComparison.OrdinalIgnoreCase)
-            ? new FxEntry(e.Shader, e.Shader, null, "mapobject.plain", false,
+            ? new FxEntry(e.Shader, e.Shader, null, ShaderMap.PlainKind, false, false,
                 Enum.GetValues<ObjectPass>().ToDictionary(p => p, _ => e.Shader))
             : shaders.Find(e.Shader, e.Type);
         if (fx is null) { Report($"{name}: shader {e.Shader} is not in shaders/fx-map.xml"); return null; }
-        var kind = ShaderMap.KindOfType(e.Type) ?? fx.Kind;
+        var kind = objectVisuals.KindOfType(e.Type) ?? fx.Kind;
 
         if (rc.Find(e.Mesh, AssetKinds.Model) is not { } entry) { Report($"{name}: model {e.Mesh} not found"); return null; }
         ModelAsset model;

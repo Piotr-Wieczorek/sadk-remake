@@ -31,10 +31,12 @@ public enum ObjectPass
 
 /// <summary>
 /// One entry of the shader map: an original <c>.fx</c> name (with an element <c>type</c> when the entry is for that type
-/// only), the render kind it implies, whether the original's passes blend whatever the element's blend mode, and the
-/// remake's shader per render state.
+/// only), the render kind it implies, whether the original's passes blend whatever the element's blend mode, whether its
+/// shaders read the mirror picture (then the layer asks the renderer for it over those objects), and the remake's shader
+/// per render state.
 /// </summary>
-public sealed record FxEntry(string Id, string Fx, string? Type, string Kind, bool PassBlend, IReadOnlyDictionary<ObjectPass, string> Shaders)
+public sealed record FxEntry(string Id, string Fx, string? Type, string Kind, bool PassBlend, bool Mirror,
+    IReadOnlyDictionary<ObjectPass, string> Shaders)
 {
     /// <summary>
     /// The shader for a render state, falling back to the nearest state the entry has: a cutout draws opaque when the
@@ -69,10 +71,15 @@ public sealed record FxEntry(string Id, string Fx, string? Type, string Kind, bo
 /// </ShaderMap>
 /// ]]></code>
 /// <c>fx</c> defaults to the id; an entry with a <c>type</c> applies to elements of that type and wins over the entry
-/// without one.
+/// without one; <c>mirror="true"</c> says the shaders read the mirror picture.
 /// </summary>
 public sealed class ShaderMap
 {
+    /// <summary>
+    /// The render kind of an entry that names none (the remake's design name, renderer.md §5.2).
+    /// </summary>
+    public const string PlainKind = "mapobject.plain";
+
     readonly List<FxEntry> entries = new();
 
     public IReadOnlyList<FxEntry> Entries => entries;
@@ -88,7 +95,8 @@ public sealed class ShaderMap
             foreach (var pass in Enum.GetValues<ObjectPass>())
                 if ((string?)e.Attribute(pass.ToString().ToLowerInvariant()) is { Length: > 0 } path) shaders[pass] = path;
             map.entries.Add(new FxEntry(id, (string?)e.Attribute("fx") ?? id, (string?)e.Attribute("type"),
-                (string?)e.Attribute("kind") ?? "mapobject.plain", (bool?)e.Attribute("passBlend") ?? false, shaders));
+                (string?)e.Attribute("kind") ?? PlainKind, (bool?)e.Attribute("passBlend") ?? false, (bool?)e.Attribute("mirror") ?? false,
+                shaders));
         }
         return map;
     }
@@ -108,19 +116,4 @@ public sealed class ShaderMap
         }
         return general;
     }
-
-    /// <summary>
-    /// The render kind an element's <c>type</c> implies (renderer.md §5.2, §12), or null when the type names none.
-    /// </summary>
-    public static string? KindOfType(string? type) => type switch
-    {
-        "tree" => "mapobject.tree",
-        "stone" => "mapobject.stone",
-        "wheatField" => "mapobject.wheat",
-        "gate" => "mapobject.gate",
-        "routeBuoy" => "mapobject.routebuoy",
-        "flag" => "mapobject.flag",
-        "harbor" => "mapobject.harbor",
-        _ => null,
-    };
 }

@@ -37,11 +37,11 @@ public sealed record PlacementGrid(int VertexWidth, int VertexHeight, float Step
 /// <summary>
 /// The names that link the map's objects to landscape elements: the gfx names of its logic objects (the registry's
 /// <c>GfxName</c> of a deposit, doodad and spawn point type by its original id; null where the registry has no entry),
-/// and the elements the original's code names itself for sea route ends and harbours (core.game's
-/// <c>visuals/map-objects.xml</c>; null when that document names none).
+/// and the elements the original's code names itself for sea route ends and harbours (<see cref="MapObjectVisuals"/>; null
+/// when none is named).
 /// </summary>
 public sealed record PlacementNames(Func<int, string?> Deposit, Func<int, string?> Doodad, Func<int, string?> Spawn,
-    string? SeaRouteEnd, string? Harbor);
+    FixedElement? SeaRouteEnd, FixedElement? Harbor);
 
 /// <summary>
 /// The result of placing a map's objects: every object with an element (in placement order), and the gfx names
@@ -55,8 +55,9 @@ public sealed record PlacementResult(List<PlacedObject> Objects, Dictionary<stri
 /// <item><description>The model of a logic object is the landscape element whose name equals its gfx name exactly
 /// (MapObjLayer::SpawnLandscapeObject S 00690240: case-sensitive compare; no match draws nothing and takes no random
 /// numbers).</description></item>
-/// <item><description>The instance as MapObjLayer::AddInstance S 0068dd40 builds it: flags and harbour places (types
-/// <c>flag</c>, <c>harbor</c>) shifted by ±1.3 street widths on z by a hash of the vertex, the element's offset, a yaw from
+/// <item><description>The instance as MapObjLayer::AddInstance S 0068dd40 builds it: flags and harbour places (its object
+/// kinds 1 and 9; here the fixed elements marked <c>StreetShift</c>) shifted by ±1.3 street widths on z by a hash of the
+/// vertex, the element's offset, a yaw from
 /// one draw and a per-axis scale from three, world = scale · rotationY · translation (row vectors), the height taken at
 /// the final position and, with <c>alignOnWater</c>, raised to the water level when below it.</description></item>
 /// <item><description>The draws come from the static Park-Miller generator S 0088d4ec, seeded 0x5432ACE0 at program start
@@ -77,8 +78,14 @@ public static class MapObjectPlacement
     /// </summary>
     public const uint Seed = 0x5432ACE0;
 
+    /// <param name="map">the map</param>
+    /// <param name="elements">the landscape elements by name (<c>map_objects.xml</c>)</param>
+    /// <param name="names">the links from the map's objects to elements</param>
+    /// <param name="grid">the vertex grid</param>
+    /// <param name="streetWidth"><c>graphics.xml &lt;Street width&gt;</c>; null when the files give none: the objects that
+    /// would be shifted by it are not shifted, and <c>Missing</c> says so</param>
     public static PlacementResult Place(S2mMap map, IReadOnlyDictionary<string, LandscapeElement> elements, PlacementNames names,
-        PlacementGrid grid, float streetWidth)
+        PlacementGrid grid, float? streetWidth)
     {
         var rng = new ParkMiller(Seed);
         var objects = new List<PlacedObject>();
@@ -87,7 +94,7 @@ public static class MapObjectPlacement
         // Math_Random_NextUnitFloat S 006ec410: (next % 1000001) / 1000000, rounded to float
         float NextUnit() => (float)((rng.Next() % 1000001) / 1000000.0);
 
-        void Put(string? gfx, int vx, int vy, ObjectId id, MapObjectList list, int index, string what)
+        void Put(string? gfx, int vx, int vy, ObjectId id, MapObjectList list, int index, string what, bool shift = false)
         {
             if (gfx is null || !elements.TryGetValue(gfx, out var e))
             {
@@ -98,12 +105,17 @@ public static class MapObjectPlacement
             vx = Math.Clamp(vx, 0, grid.VertexWidth - 1);
             vy = Math.Clamp(vy, 0, grid.VertexHeight - 1);
             float x = grid.D3DX(vx, vy), z = grid.D3DZ(vy);                  // the original's axes
-            if (e.Type is "flag" or "harbor")
+            if (shift && streetWidth is { } street)
             {
                 uint i = (uint)(vy * grid.VertexWidth + vx);
                 uint u = unchecked(i * 0x3a ^ i * 0x74000);
                 float f = unchecked((0x3434b6 - (u * u * 0x4bd9 + 0x2e48d) * u) & 0x4b746f) / 3354521.0f;
-                z += f <= 0.5f ? -streetWidth * 1.3f : streetWidth * 1.3f;
+                z += f <= 0.5f ? -street * 1.3f : street * 1.3f;
+            }
+            else if (shift)
+            {
+                const string k = "(not shifted off the street: graphics.xml gives no <Street width>)";
+                missing[k] = missing.GetValueOrDefault(k) + 1;
             }
             x += e.Offset[0];
             z += e.Offset[1];
@@ -122,18 +134,21 @@ public static class MapObjectPlacement
             var r = map.Routes[k];
             if (r.Path.Count == 0) continue;
             var (vx, vy) = S2mMap.CellVertex(r.Path[0].X, r.Path[0].Y);
-            Put(names.SeaRouteEnd, vx, vy, ObjectId.FromMap(r.Id, MapObjectList.Route, k), MapObjectList.Route, k, "sea route end");
+            Put(names.SeaRouteEnd?.Element, vx, vy, ObjectId.FromMap(r.Id, MapObjectList.Route, k), MapObjectList.Route, k, "sea route end",
+                names.SeaRouteEnd?.StreetShift ?? false);
             if (r.HarborA is not null && r.HarborB is not null)
             {
                 (vx, vy) = S2mMap.CellVertex(r.Path[^1].X, r.Path[^1].Y);
-                Put(names.SeaRouteEnd, vx, vy, ObjectId.FromMap(r.Id, MapObjectList.Route, k, 1), MapObjectList.Route, k, "sea route end");
+                Put(names.SeaRouteEnd?.Element, vx, vy, ObjectId.FromMap(r.Id, MapObjectList.Route, k, 1), MapObjectList.Route, k,
+                    "sea route end", names.SeaRouteEnd?.StreetShift ?? false);
             }
         }
         for (int k = 0; k < map.Harbors.Count; k++)
         {
             var h = map.Harbors[k];
             var (vx, vy) = S2mMap.CellVertex(h.Cell.X, h.Cell.Y);
-            Put(names.Harbor, vx, vy, ObjectId.FromMap(h.Id, MapObjectList.Harbor, k), MapObjectList.Harbor, k, "harbor");
+            Put(names.Harbor?.Element, vx, vy, ObjectId.FromMap(h.Id, MapObjectList.Harbor, k), MapObjectList.Harbor, k, "harbor",
+                names.Harbor?.StreetShift ?? false);
         }
         for (int k = 0; k < map.Deposits.Count; k++)
         {

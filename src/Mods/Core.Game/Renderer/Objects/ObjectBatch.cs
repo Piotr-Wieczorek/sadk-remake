@@ -40,6 +40,11 @@ public sealed class ObjectBatch
     public int Count => slots.Count;
 
     /// <summary>
+    /// The world bounds of the batch's instances (it only grows while the batch lives).
+    /// </summary>
+    public Aabb Box => box;
+
+    /// <summary>
     /// The object in a slot, in drawing order.
     /// </summary>
     public ObjectId this[int slot] => slots[slot];

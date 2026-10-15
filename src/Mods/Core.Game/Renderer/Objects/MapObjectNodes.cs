@@ -5,7 +5,7 @@ namespace Core.Game.Rendering.Objects;
 /// <summary>
 /// The proxy node of one region's map objects (docs/remake/renderer.md §4.6): it draws nothing — the objects are in
 /// the region's batches — and shows in the remote inspector what the region holds. A single object's node is made on
-/// demand under it (<see cref="MapObjectLayer.Inspect"/>) and freed again.
+/// demand under it (<see cref="ObjectLayer.Inspect"/>) and freed again.
 /// </summary>
 public sealed partial class MapObjectRegion : Node3D
 {
