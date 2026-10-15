@@ -3,33 +3,6 @@ using Godot;
 namespace Core.Game.Rendering.Buildings;
 
 /// <summary>
-/// How the building layer switches the LOD parts (renderer.md §13, §19).
-/// </summary>
-public enum BuildingLodMode
-{
-    /// <summary>
-    /// Part 0 at every distance: the original at its top quality preset (<c>objectDetails</c> 1). The default.
-    /// </summary>
-    Part0,
-
-    /// <summary>
-    /// The original's switch by distance at the quality preset of <see cref="BuildingLayer.ObjectDetails"/> (0 for the
-    /// lowest preset), hard as the original's.
-    /// </summary>
-    ByDistance,
-
-    /// <summary>
-    /// The same with the hysteresis of <c>visuals/buildings.xml &lt;Lod margin&gt;</c> (the refined look).
-    /// </summary>
-    ByDistanceSmooth,
-
-    /// <summary>
-    /// The last LOD part at every distance, for comparing it with part 0 (a debug view).
-    /// </summary>
-    LastPart,
-}
-
-/// <summary>
 /// The drawn parts of one building type on one building's node: the type's skeleton (bones at their rest pose, the
 /// clips' targets) with the LOD part mesh instances bound to it. A building has one set, and a second for its upgrade's
 /// target while one runs; both take the building's colour slot and cut through instance uniforms

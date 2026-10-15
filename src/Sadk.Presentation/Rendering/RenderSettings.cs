@@ -102,6 +102,33 @@ public enum TerrainDetail
 }
 
 /// <summary>
+/// How the building layer switches the LOD parts (renderer.md §13, §19): <c>&lt;Buildings lod&gt;</c> in settings.xml.
+/// </summary>
+public enum BuildingLodMode
+{
+    /// <summary>
+    /// Part 0 at every distance: the original at its top quality preset (<c>objectDetails</c> 1). The default.
+    /// </summary>
+    Part0,
+
+    /// <summary>
+    /// The original's switch by distance at the quality preset of <c>BuildingLayer.ObjectDetails</c> (0 for the
+    /// lowest preset), hard as the original's.
+    /// </summary>
+    ByDistance,
+
+    /// <summary>
+    /// The same with the hysteresis of <c>visuals/buildings.xml &lt;Lod margin&gt;</c> (the refined look).
+    /// </summary>
+    ByDistanceSmooth,
+
+    /// <summary>
+    /// The last LOD part at every distance, for comparing it with part 0 (a debug view).
+    /// </summary>
+    LastPart,
+}
+
+/// <summary>
 /// Which sky is drawn (renderer.md §11).
 /// </summary>
 public enum SkyStyle
@@ -302,6 +329,12 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Sky", "style")]
     public SkyStyle Sky { get; set; } = SkyStyle.Clouds;
+
+    /// <summary>
+    /// How buildings switch their LOD parts; part 0 at every distance (the original at its top preset) by default.
+    /// </summary>
+    [Setting("Buildings", "lod")]
+    public BuildingLodMode BuildingLod { get; set; } = BuildingLodMode.Part0;
 
     /// <summary>
     /// The object light's N · L per pixel instead of per vertex (the remake's option; global <c>sadk_pixel_light</c>).

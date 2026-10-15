@@ -198,3 +198,10 @@
 !engine.mods.without	running without mods
 !engine.mods.loaded	loaded: {0}
 !engine.mods.title	Mods
+!engine.graphics.Buildings	Buildings
+!engine.graphics.Buildings.lod	Building detail
+!engine.graphics.Buildings.lod.tip	Original: the full model at every distance, as the original at its highest setting. By distance: the original's switch to the simpler part farther away, hard as in the original; with hysteresis it does not flicker at the edge. Simpler part only: for comparing.
+!engine.graphics.BuildingLodMode.Part0	Original (full model)
+!engine.graphics.BuildingLodMode.ByDistance	By distance (original)
+!engine.graphics.BuildingLodMode.ByDistanceSmooth	By distance, with hysteresis
+!engine.graphics.BuildingLodMode.LastPart	Simpler part only

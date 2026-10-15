@@ -198,3 +198,10 @@
 !engine.mods.without	läuft ohne Mods
 !engine.mods.loaded	geladen: {0}
 !engine.mods.title	Mods
+!engine.graphics.Buildings	Gebäude
+!engine.graphics.Buildings.lod	Gebäudedetail
+!engine.graphics.Buildings.lod.tip	Original: das volle Modell in jeder Entfernung, wie das Original bei seiner höchsten Einstellung. Nach Entfernung: der Wechsel des Originals zum einfacheren Teil in der Ferne, hart wie im Original; mit Hysterese flackert er an der Grenze nicht. Nur der einfachere Teil: zum Vergleichen.
+!engine.graphics.BuildingLodMode.Part0	Original (volles Modell)
+!engine.graphics.BuildingLodMode.ByDistance	Nach Entfernung (Original)
+!engine.graphics.BuildingLodMode.ByDistanceSmooth	Nach Entfernung, mit Hysterese
+!engine.graphics.BuildingLodMode.LastPart	Nur der einfachere Teil
