@@ -16,7 +16,8 @@ public sealed class ShellMode : Mode
         {
             Alignment = BoxContainer.AlignmentMode.Center, CustomMinimumSize = new Vector2(480, 0), ThemeTypeVariation = ThemeVariations.ScreenColumn,
         };
-        box.AddChild(new Label { Text = "SAdK Remake", HorizontalAlignment = HorizontalAlignment.Center });
+        box.AddChild(UiFonts.Style(new Label { Text = "SAdK Remake", HorizontalAlignment = HorizontalAlignment.Center, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled },
+            GaramondRole.Head));
         box.AddChild(new Label
         {
             Text = intent.String("reason") ?? "!engine.shell.nomode",
@@ -25,7 +26,7 @@ public sealed class ShellMode : Mode
         });
         void Add(string text, string key)
         {
-            var b = new Button { Text = text };
+            var b = UiFonts.Button(text);
             b.Pressed += () => Intents.Emit(key);
             box.AddChild(b);
         }

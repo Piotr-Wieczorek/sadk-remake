@@ -1,5 +1,6 @@
 using Sadk.Engine.Assets;
 using Sadk.Presentation.Assets;
+using Sadk.Presentation.Settings;
 using Sadk.Presentation.Ui;
 
 namespace Sadk.Game;
@@ -40,12 +41,28 @@ public static class GameAssets
     }
 
     /// <summary>
-    /// The UI theme made again from the layers (<see cref="UiTheme"/>), after they changed; files left out are reported.
+    /// The UI theme made again from the layers (<see cref="UiTheme"/>), after they changed, in the player's interface font
+    /// (<see cref="UiFonts"/>); files left out are reported.
     /// </summary>
     public static void RebuildTheme()
     {
         UiTheme.Rebuild(Vfs, ResourceLoader);
         foreach (var p in UiTheme.Problems) Godot.GD.PrintErr($"ui theme: {p}");
+        UiFonts.Apply(InterfaceSettings.Current.Font, BitmapFont);
+    }
+
+    // a font of the language folder, or null while there is none (no installation mounted, no text service yet)
+    static Godot.FontFile? BitmapFont(string relative)
+    {
+        if (Sadk.Engine.Text.Locale.Current is null) return null;
+        var path = Sadk.Engine.Text.Locale.LanguageFile(relative);
+        if (Vfs.Find(path) is null) return null;
+        try { return Cache.Load<Godot.FontFile>(path, AssetKinds.Font); }
+        catch (AssetLoadException e)
+        {
+            Godot.GD.PrintErr($"ui fonts: {e.Message}");
+            return null;
+        }
     }
 
     /// <summary>

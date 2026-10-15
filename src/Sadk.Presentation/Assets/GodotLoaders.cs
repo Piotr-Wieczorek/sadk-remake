@@ -156,6 +156,13 @@ public static class GodotLoaders
     }
 
     /// <summary>
+    /// The distance range of the vector fonts' multichannel signed distance fields, in texels of the field (Godot's default
+    /// is 8). The remake's own choice: the UI's text shader (<c>ui/text/garamond.gdshader</c>) draws outlines, a heavier
+    /// stroke and soft shadows from the field, which reach only half the range beyond a glyph's edge.
+    /// </summary>
+    public const int VectorMsdfPixelRange = 16;
+
+    /// <summary>
     /// The project's settings for drawing its default font, applied to the vector fonts the game loads.
     /// </summary>
     readonly record struct ProjectFontLook(bool Msdf, bool Mipmaps, TextServer.FontAntialiasing Antialiasing,
@@ -171,6 +178,7 @@ public static class GodotLoaders
         public FontFile Apply(FontFile font)
         {
             font.MultichannelSignedDistanceField = Msdf;
+            font.MsdfPixelRange = VectorMsdfPixelRange;
             font.GenerateMipmaps = Mipmaps;
             font.Antialiasing = Antialiasing;
             font.Hinting = Hinting;

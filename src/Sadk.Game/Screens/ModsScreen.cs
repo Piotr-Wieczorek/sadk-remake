@@ -22,6 +22,7 @@ public partial class ModsScreen : VBoxContainer
     public ModsScreen(IntentEmitter intents)
     {
         ThemeTypeVariation = ThemeVariations.ListColumn;
+        AddChild(UiFonts.Style(new Label { Text = "!engine.mods.title" }, GaramondRole.Head));
         var top = new HBoxContainer();
         var back = new Button { Text = "!engine.mods.back" };
         back.Pressed += () => intents.Emit("engine.start");

@@ -195,7 +195,7 @@ public sealed class SettingsTests : IDisposable
     [Fact]
     public void SettingsHaveDistinctPlacesInTheFile()
     {
-        foreach (var t in new[] { typeof(RenderSettings), typeof(WindowSettings) })
+        foreach (var t in new[] { typeof(RenderSettings), typeof(WindowSettings), typeof(InterfaceSettings) })
         {
             var schema = SettingsSchema.Of(t);
             Assert.Equal(schema.Settings.Count, schema.Settings.Select(s => (s.Element, s.Attribute)).Distinct().Count());
@@ -221,7 +221,7 @@ public sealed class SettingsTests : IDisposable
             var keys = System.IO.File.ReadAllLines(Path.Combine(root, "src/Sadk.Presentation/assets/game/language", lang, "engine.txt"))
                 .Where(l => l.StartsWith('!')).Select(l => l.Split('\t')[0]).ToHashSet();
             var missing = new List<string>();
-            foreach (var t in new[] { typeof(RenderSettings), typeof(WindowSettings) })
+            foreach (var t in new[] { typeof(RenderSettings), typeof(WindowSettings), typeof(InterfaceSettings) })
             {
                 var schema = SettingsSchema.Of(t);
                 foreach (var s in schema.Settings)
