@@ -20,7 +20,7 @@ namespace Sadk.Presentation.Assets;
 public partial class VfsAsset : Resource
 {
     /// <summary>
-    /// For Redot, which makes a script type's objects itself in some cases; an asset is always made with its value.
+    /// For Godot, which makes a script type's objects itself in some cases; an asset is always made with its value.
     /// </summary>
     public VfsAsset() { }
 
@@ -74,7 +74,7 @@ public partial class VfsAsset : Resource
 public partial class VfsTextTable : Translation
 {
     /// <summary>
-    /// For Redot, which makes a script type's objects itself in some cases; a table is always made with its contents.
+    /// For Godot, which makes a script type's objects itself in some cases; a table is always made with its contents.
     /// </summary>
     public VfsTextTable() { }
 
