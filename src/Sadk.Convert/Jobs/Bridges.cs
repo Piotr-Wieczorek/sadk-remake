@@ -8,5 +8,5 @@ static class Bridges
 
     public static byte[] TgaToPng(byte[] tga) => throw new NotImplementedException("TGA → PNG: textures branch");
 
-    public static byte[] ConvertLua(ConversionContext ctx, byte[] plain, string source) => throw new NotImplementedException("Lua converter: lua branch");
+    public static byte[] ConvertLua(ConversionContext ctx, byte[] plain, string source) => LuaJob.ConvertScript(ctx, plain, source);
 }
