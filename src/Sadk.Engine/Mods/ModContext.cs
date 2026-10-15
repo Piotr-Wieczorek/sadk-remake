@@ -34,6 +34,12 @@ public sealed class ModContext
     public AssetCache? Assets { get; init; }
 
     /// <summary>
+    /// The game's texts by key (docs/remake/assets.md §8; also reachable as <c>Sadk.Engine.Text.Locale</c>); null when the
+    /// runner has none.
+    /// </summary>
+    public Text.TextService? Text { get; init; }
+
+    /// <summary>
     /// The mod's own folder in the virtual file system (<c>mods/&lt;id&gt;/</c>, assets.md §5.2).
     /// </summary>
     public string Folder => $"mods/{Manifest.Id}";

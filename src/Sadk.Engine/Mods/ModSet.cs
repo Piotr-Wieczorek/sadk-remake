@@ -44,6 +44,12 @@ public sealed class ModHost
     public IntentBus? Intents { get; init; }
 
     /// <summary>
+    /// The game's texts (docs/remake/assets.md §8), handed to every mod's context; the host reads the tables again after
+    /// the set is loaded or unloaded, since the mods' layers hold tables of their own.
+    /// </summary>
+    public Text.TextService? Text { get; init; }
+
+    /// <summary>
     /// The layer a mod's <c>assets/</c> folder becomes, or null when it has none; a built-in mod's assets are its
     /// <c>Location</c> folder.
     /// </summary>
@@ -162,6 +168,7 @@ public sealed class ModSet : IModObjects
                 Settings = Settings,
                 Intents = host.Intents?.Emitter(source.Id) ?? new IntentEmitter(null, source.Id, host.Log),
                 Assets = host.AssetCache,
+                Text = host.Text,
                 Registry = Registry,
             };
             var loaded = new LoadedMod { Source = source, Files = files, Context = ctx, AssetsLayer = host.AssetsLayerOf(source, files) };

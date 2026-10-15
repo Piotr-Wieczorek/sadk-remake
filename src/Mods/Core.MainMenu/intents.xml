@@ -1,0 +1,18 @@
+<!-- core.mainmenu's own entries, added at every start like any other mod's (docs/remake/mods.md §11a). Their texts are
+     text keys: the original's !EXIT, and the mod's own !core.mainmenu.mods (assets/game/language/<lang>/core.mainmenu.txt). -->
+<Intents>
+  <Listeners>
+    <On id="core.mainmenu.menu.mods" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mainmenu.mods"/>
+      <Set name="text" value="!core.mainmenu.mods"/>
+      <Set name="emit" value="engine.mods"/>
+      <Set name="order" value="900"/>
+    </On>
+    <On id="core.mainmenu.menu.quit" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.mainmenu.quit"/>
+      <Set name="text" value="!EXIT"/>
+      <Set name="emit" value="engine.quit"/>
+      <Set name="order" value="1000"/>
+    </On>
+  </Listeners>
+</Intents>
