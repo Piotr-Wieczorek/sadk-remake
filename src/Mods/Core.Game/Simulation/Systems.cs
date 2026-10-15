@@ -7,14 +7,8 @@ namespace Core.Game;
 // driver's (Sadk.Session.SimHost); steps 21 and 22 (nextTickTime, the render scene's SyncLogicTick) are the driver's and the
 // presentation's. Each system names the one before it, so a mod places its own between two of them
 // (After = ..., Before = ...). They are empty until their subsystems are built; the player table holds the settings the
-// first commands change.
-
-/// <summary>
-/// Step 3: the eight street planners cancel a street under construction whose path became invalid
-/// (<c>StreetPlanner::CancelConstruction</c> S 00663740; streets-transport.md).
-/// </summary>
-[SimSystem("core.game.streetplanners")]
-public sealed class StreetPlannerSystem : SimSystem { }
+// first commands change. The village, street net, street planners, settlers and transport are partial classes in their
+// own folders (Village/, Net/, Settlers/, Transport/), one file per concern.
 
 /// <summary>
 /// Step 5: opens the bracket that collects the map's dirty areas (<c>MapUpdateBatch_Begin</c> S 00532180; the world's
@@ -27,18 +21,6 @@ public sealed class MapBatchBeginSystem : SimSystem
 }
 
 /// <summary>
-/// Step 6: buildings (<c>NVillage::System::Update</c>; village-buildings.md).
-/// </summary>
-[SimSystem("core.game.village", After = "core.game.mapbatch.begin")]
-public sealed class VillageSystem : SimSystem { }
-
-/// <summary>
-/// Step 7: the street net (<c>NNet::System::Update</c>; streets-transport.md).
-/// </summary>
-[SimSystem("core.game.streetnet", After = "core.game.village")]
-public sealed class StreetNetSystem : SimSystem { }
-
-/// <summary>
 /// Step 8: closes the bracket of step 5 and flushes it: obstructed doodads removed, the construction map recomputed for
 /// the dirty rectangle (<c>MapUpdateBatch_End</c> S 005321c0).
 /// </summary>
@@ -47,18 +29,6 @@ public sealed class MapBatchEndSystem : SimSystem
 {
     public override void Update() => World.MapBatch.End();
 }
-
-/// <summary>
-/// Step 9: settlers (<c>NSettlers::System::Update</c>; settlers-jobs.md).
-/// </summary>
-[SimSystem("core.game.settlers", After = "core.game.mapbatch.end")]
-public sealed class SettlerSystem : SimSystem { }
-
-/// <summary>
-/// Step 10: transport (<c>NTransport::System::Update</c> S 0064cbe0; streets-transport.md).
-/// </summary>
-[SimSystem("core.game.transport", After = "core.game.settlers")]
-public sealed class TransportSystem : SimSystem { }
 
 /// <summary>
 /// Step 13: fights (<c>NMilitary::System::Update</c>; military.md).

@@ -1,0 +1,9 @@
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+/// <summary>
+/// Step 6: buildings (<c>NVillage::System::Update</c>; village-buildings.md).
+/// </summary>
+[SimSystem("core.game.village", After = "core.game.mapbatch.begin")]
+public sealed partial class VillageSystem : SimSystem { }
