@@ -54,6 +54,33 @@ Properties you may set before the import:
 | `GameFolder` | the folder above `sdk` | the game this project builds against |
 | `ModUsesGodot` | `true` | `false` for simulation-only code: no Godot references (the game refuses a simulation assembly that uses Godot) |
 | `CopyModToGame` | `true` | `false` to build without copying |
+| `GameArguments`, `GameEngineArguments` | | options for the game `dotnet run` starts (below) |
+
+## Starting the game from your project
+
+`dotnet run` (or Run in the editor) builds the mod and starts the game of `GameFolder` with your mod switched on for
+that run; the profile stays as it is. The game takes its installation and conversion folder from `settings.xml`
+next to its executable (written at its first start); give them as arguments when it has none yet:
+
+| Property | |
+|---|---|
+| `GameArguments` | the game's own options: `--install=<the original's folder>`, `--conversion=<folder>` (the converted files; the game picks its subfolder), `--trace-intents`, `--emit=<intent>`, `--press=<button>` |
+| `GameEngineArguments` | Redot's options, e.g. `--rendering-driver opengl3 --rendering-method gl_compatibility` when the window stays black |
+
+Paths of your machine belong in `<project>.csproj.user` next to the project file (keep it out of version control):
+
+```xml
+<Project>
+  <PropertyGroup>
+    <GameArguments>"--install=D:\Games\Die Siedler - Aufbruch der Kulturen" "--conversion=D:\SAdK\converted" --trace-intents</GameArguments>
+  </PropertyGroup>
+</Project>
+```
+
+Put an option whose path has spaces in double quotes, as above.
+
+The game runs where the build runs: a project built in a remote session (VS Code over SSH) starts the game on that
+machine, without a window there unless it has a desktop.
 
 ## mod.xml
 
@@ -159,7 +186,8 @@ for 3D) from `Enter`/`Open`; the game shows it and frees it when the mode or ove
 ## Testing
 
 - `"SAdK Remake.exe" -- --trace-intents` logs every intent: who emitted it and where it went.
-- `-- --emit=vikings.overview` emits an intent once the start has settled; `--press=Vikings` presses a button.
+- `-- --emit=vikings.overview` emits an intent once the start has settled; `--press=Vikings` presses a button;
+  `--enable=vikings` switches a mod on for one run (what `dotnet run` does).
 - The log is in `%APPDATA%\sadk-remake\logs`. A mod that fails to load is named there and on the mods screen; the
   game then starts without mods, so "Mods" can switch it off.
 

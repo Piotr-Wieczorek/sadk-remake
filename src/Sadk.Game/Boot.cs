@@ -15,7 +15,8 @@ namespace Sadk.Game;
 /// The first start asks for the installation (when none is found) and for the folder the converted files go into, and
 /// keeps both in `settings.xml` in the game's own folder (GameFolderSettings, assets.md §3).
 ///
-/// Arguments (after `--`): `--mod-dir=<folder>[;<folder>]` adds mod folders under development;
+/// Arguments (after `--`): `--mod-dir=<folder>[;<folder>]` adds mod folders under development; `--enable=<id>[,<id>]`
+/// switches mods on for this run (the profile stays as it is);
 /// `--install=<game folder>` uses that installation; `--conversion=<folder>` keeps the converted files there;
 /// `--emit=<key>[?name=value&...][;...]` emits intents once the start has settled (`tools.assetbrowser.check?quit=true`
 /// checks every asset and ends the game with the result); `--press=<button text>[;...]` then presses those buttons one
@@ -185,7 +186,10 @@ public partial class Boot : Node
 
         // the mods (mods.md §6.1 steps 1-8): the profile's set; on errors the player may go on with the base game
         GameMods.Scan(Args.TryGetValue("mod-dir", out var dev) ? dev.Split(';', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>());
-        var modErrors = GameMods.Load(GameMods.Profile.EnabledIn(GameMods.Catalog));
+        // the profile's mods, plus the ones --enable switches on for this run only (a mod under development, started
+        // from its project with `dotnet run`)
+        var enable = Args.TryGetValue("enable", out var extra) ? extra.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : Array.Empty<string>();
+        var modErrors = GameMods.Load(GameMods.Profile.EnabledIn(GameMods.Catalog).Concat(enable).Distinct().ToList());
         if (modErrors.Count > 0)
         {
             foreach (var e in modErrors) GD.PrintErr($"mods: {e}");
