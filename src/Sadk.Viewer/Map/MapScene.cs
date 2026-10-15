@@ -31,6 +31,11 @@ public sealed class MapScene
     /// </summary>
     public MeshInstance3D BuildWater(WaterPreset preset, EnvData env, Func<string?, Texture2D?> texture)
     {
+        if (!preset.IsComplete)
+        {
+            Log.Add($"water preset {preset.Name} is incomplete: no water");
+            return new MeshInstance3D { Name = "Water" };
+        }
         var verts = new List<Vector3>();
         var idx = new List<int>();
         int W = m.Width, H = m.Height;
@@ -67,11 +72,11 @@ public sealed class MapScene
         mat.SetShaderParameter("normal0", texture(preset.NormalMap0));
         mat.SetShaderParameter("normal1", texture(preset.NormalMap1));
         mat.SetShaderParameter("overlay", BuildOverlayTexture());
-        mat.SetShaderParameter("water_color", V3(preset.WaterColor));
-        mat.SetShaderParameter("wave_color", V3(preset.WaveColor));
-        mat.SetShaderParameter("opacity", new Vector2(preset.Opacity[0], preset.Opacity[1]));
-        mat.SetShaderParameter("reflection_factor", preset.ReflectionFactor);
-        mat.SetShaderParameter("reflection_noise", new Vector2(preset.ReflectionNoise[0], preset.ReflectionNoise[1]));
+        mat.SetShaderParameter("water_color", V3(preset.WaterColor!));
+        mat.SetShaderParameter("wave_color", V3(preset.WaveColor!));
+        mat.SetShaderParameter("opacity", new Vector2(preset.Opacity![0], preset.Opacity[1]));
+        mat.SetShaderParameter("reflection_factor", preset.ReflectionFactor!.Value);
+        mat.SetShaderParameter("reflection_noise", new Vector2(preset.ReflectionNoise![0], preset.ReflectionNoise[1]));
         float r0 = Mathf.DegToRad(settings.Water.Tex0Rot), r1 = Mathf.DegToRad(settings.Water.Tex1Rot);
         mat.SetShaderParameter("tex_rot", new Vector4(MathF.Cos(r0), MathF.Sin(r0), MathF.Cos(r1), MathF.Sin(r1)));
         mat.SetShaderParameter("phase", new Vector4(settings.Water.PhaseSpeed0[0], settings.Water.PhaseSpeed0[1], settings.Water.PhaseSpeed1[0], settings.Water.PhaseSpeed1[1]));
@@ -309,7 +314,8 @@ public sealed class MapScene
             uint i = (uint)(vy * m.VertexWidth + vx);
             uint u = unchecked(i * 0x3a ^ i * 0x74000);
             float f = (float)(unchecked((0x3434b6 - (u * u * 0x4bd9 + 0x2e48d) * u) & 0x4b746f)) / 3354521.0f;
-            z += f <= 0.5f ? -settings.StreetWidth * 1.3f : settings.StreetWidth * 1.3f;
+            float street = settings.StreetWidth ?? 0;     // absent: no shift (graphics.xml gives no <Street width>)
+            z += f <= 0.5f ? -street * 1.3f : street * 1.3f;
         }
         x += e.Offset[0]; z += e.Offset[1];
         float rot0 = (int)e.Rot[0] * 0.017453292f, rot1 = (int)e.Rot[1] * 0.017453292f;   // read as integer degrees
@@ -508,7 +514,8 @@ public sealed class MapScene
             var modelFile = KexReader.Load(settings.Resolve(def.Model));
             if (modelFile.Skeletons.Count != 1) return null;               // CAnimatedObject::Load S 0076b4a0
             var skel = modelFile.Skeletons[0];
-            var model = KexScene.Build(meshFile, skel, install, Log, def.Scale);
+            if (def.Scale is not { } scale) { Log.Add($"animals.xml: {def.Name} has no scale"); return null; }
+            var model = KexScene.Build(meshFile, skel, install, Log, scale);
             var holder = new Node3D { Name = def.Name };
             holder.AddChild(model);
             var idle = def.Animations.FirstOrDefault(x => x.Name.StartsWith("Stand"));

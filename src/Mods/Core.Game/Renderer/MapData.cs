@@ -7,6 +7,12 @@ using Sadk.Formats.Settings;
 namespace Core.Game.Rendering;
 
 /// <summary>
+/// One terrain block of 4 × 4 cells: block coordinates, world bounds of its terrain, its lowest and highest height
+/// samples (map units) and the map pattern ids of its cells.
+/// </summary>
+public sealed record TerrainBlock(int X, int Y, Aabb Bounds, int LowestHeight, int HighestHeight, IReadOnlySet<int> PatternIds);
+
+/// <summary>
 /// One map as the renderer draws it: the package (docs/remake/assets.md §7), the parsed <c>.s2m</c>, its environment
 /// (<c>world/environment.xml</c>), the water preset it names, its geometry and the terrain patterns it uses. While it
 /// is open, the package's <c>assets/</c> folder is a layer of the game's file system (assets.md §5.1 layer 5); disposing
@@ -25,8 +31,17 @@ public sealed class MapData : IDisposable
     public required MapPackage Package { get; init; }
     public required S2mMap Map { get; init; }
     public required MapGeometry Geometry { get; init; }
-    public required EnvData Environment { get; init; }
-    public required WaterPreset Water { get; init; }
+    /// <summary>
+    /// The map's environment (<c>world/environment.xml</c>, else <c>local_enviroment.xml</c>); null when neither gives one.
+    /// </summary>
+    public required EnvData? Environment { get; init; }
+
+    /// <summary>
+    /// The water preset the map names (<c>graphics.xml &lt;WaterProperty&gt;</c>); null when there is none. A preset may
+    /// be incomplete (<see cref="WaterPreset.IsComplete"/>): the files give no value for some field, and the original has
+    /// no default for it.
+    /// </summary>
+    public required WaterPreset? Water { get; init; }
     public required GameSettings Settings { get; init; }
     public required Sadk.Engine.Registry.Registry Registry { get; init; }
 
@@ -64,29 +79,30 @@ public sealed class MapData : IDisposable
             var parsed = S2mReader.Parse(package.Files.ReadAllBytes(s2m),
                 id => registry.TryGetByOriginalId(BaseKinds.Doodad, id, out var d) && d.Definition is DoodadDef { LifeTime: >= 0 });
             var settings = rc.Settings;
-            var log = new List<string>();
-            EnvData env;
+            var scaling = settings.MapScaling ?? throw new InvalidDataException("graphics.xml gives no <Map scaling>: the map has no geometry");
+            var log = new List<string>(settings.Problems);
+            EnvData? env = null;
             if (package.Files.Find("world/environment.xml") is { } envEntry)
             {
                 using var s = package.Files.Open(envEntry);
                 env = EnvData.FromXml(System.Xml.Linq.XDocument.Load(s).Root!);
             }
-            else
+            else if (settings.DefaultEnvironment is { } defaults)
             {
-                env = settings.DefaultEnvironment;
-                log.Add("no world/environment.xml: the default environment (local_enviroment.xml)");
+                env = defaults;
+                log.Add("no world/environment.xml: the default environment of local_enviroment.xml");
             }
-            var water = settings.WaterPresets.Count == 0 ? new WaterPreset
-                {
-                    WaterColor = new[] { .3f, .55f, .7f }, WaveColor = new[] { .92f, .97f, 1f }, Opacity = new[] { .75f, .94f },
-                    ReflectionNoise = new[] { 1.2f, 1.2f }, ShallowColor = new[] { 0f, .8f, .5f }, DeepColor = new[] { 0f, 0f, .1f },
-                }
+            else log.Add("no world/environment.xml and no complete default environment: no environment");
+            // the map's preset index; out of range is preset 0 (SetWaterPreset S 006a66e0); none at all: no water
+            WaterPreset? water = settings.WaterPresets.Count == 0 ? null
                 : settings.WaterPresets[parsed.Info.WaterPreset >= 0 && parsed.Info.WaterPreset < settings.WaterPresets.Count ? parsed.Info.WaterPreset : 0];
+            if (water is null) log.Add("graphics.xml has no <WaterProperty>: no water");
+            else if (!water.IsComplete) log.Add($"water preset {water.Name} is incomplete (see the problems above): no water");
             var layer = package.Files.EnumerateFiles().Any(e => e.Path.StartsWith("assets/", StringComparison.OrdinalIgnoreCase)) ? package.AssetsLayer() : null;
             if (layer is not null) rc.Vfs.Mount(layer);
             var data = new MapData(rc.Vfs, layer)
             {
-                Package = package, Map = parsed, Geometry = new MapGeometry(parsed, settings.MapScaling), Environment = env,
+                Package = package, Map = parsed, Geometry = new MapGeometry(parsed, scaling), Environment = env,
                 Water = water, Settings = settings, Registry = registry,
             };
             data.Log.AddRange(log);
@@ -126,22 +142,19 @@ public sealed class MapData : IDisposable
         p.Alias is not null && Settings.Patterns.Find(x => x.Name == p.Alias) is { } a ? a : p;
 
     /// <summary>
-    /// Whether the map uses an ice pattern (type 6), which mirrors the planar reflection picture.
+    /// The terrain blocks of 4 × 4 cells (the original's culling, LOD and reveal unit, rendering.md §2.1), row by row:
+    /// their world bounds, lowest and highest height samples and the map pattern ids of their cells. Layers decide from
+    /// these what a block needs — the water whether it lies at or below the water level, the terrain which of its
+    /// patterns' materials read the mirror picture — so nothing here knows a particular material.
     /// </summary>
-    public bool HasIce => Map.Patterns.Distinct().Any(id => PatternOf(id)?.Type == 6);
+    public IReadOnlyList<TerrainBlock> Blocks => blocks ??= ComputeBlocks();
+    IReadOnlyList<TerrainBlock>? blocks;
 
-    /// <summary>
-    /// The world bounds of the terrain blocks that look at the reflection picture: those whose lowest vertex is at or
-    /// below the water level and those holding an ice pattern. The original draws the reflection scene only while such
-    /// a block is visible (Scene::Render S 006836b0 with the counters +0x154 and +0x158 of the pattern manager,
-    /// S 00688f40). <c>Ice</c> counts the ice blocks.
-    /// </summary>
-    public (List<Aabb> Blocks, int Ice) MirrorBlocks()
+    List<TerrainBlock> ComputeBlocks()
     {
         var m = Map;
         var g = Geometry;
-        int ice = 0;
-        var list = new List<Aabb>();
+        var list = new List<TerrainBlock>();
         for (int by = 0; by * 4 < m.Height; by++)
             for (int bx = 0; bx * 4 < m.Width; bx++)
             {
@@ -151,19 +164,16 @@ public sealed class MapData : IDisposable
                 int lo = int.MaxValue, hi = int.MinValue;
                 for (int vy = vy0; vy <= vy1; vy++)
                     for (int vx = vx0; vx <= vx1; vx++) { int h = m.HeightAt(vx, vy); lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
-                bool isIce = false;
-                for (int y = y0; y <= y1 && !isIce; y++)
-                    for (int x = x0; x <= x1 && !isIce; x++)
-                        isIce = PatternOf(m.Patterns[m.CellIndex(x, y)])?.Type == 6;
-                if (lo > g.SeaLevel && !isIce) continue;
-                if (isIce) ice++;
+                var ids = new HashSet<int>();
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++) ids.Add(m.Patterns[m.CellIndex(x, y)]);
                 var a = g.Vertex(vx0, vy0);
                 var b = g.Vertex(vx1, vy1);
                 var min = new Vector3(Math.Min(a.X, b.X) - g.StepX, lo * g.HeightScale, Math.Min(a.Z, b.Z));
-                var max = new Vector3(Math.Max(a.X, b.X) + g.StepX, Math.Max(hi * g.HeightScale, g.WaterY), Math.Max(a.Z, b.Z));
-                list.Add(new Aabb(min, max - min));
+                var max = new Vector3(Math.Max(a.X, b.X) + g.StepX, hi * g.HeightScale, Math.Max(a.Z, b.Z));
+                list.Add(new TerrainBlock(bx, by, new Aabb(min, max - min), lo, hi, ids));
             }
-        return (list, ice);
+        return list;
     }
 
     /// <summary>

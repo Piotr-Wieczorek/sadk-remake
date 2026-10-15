@@ -33,7 +33,7 @@ public sealed class S2mMap
     public int ResourcesVersion;
     public List<Deposit> Deposits { get; } = new();
     public List<Animal> Animals { get; } = new();
-    public int MapTreeType = 100;
+    public int MapTreeType = 100;                // the constructor's value; maps before resources v6 keep it (map-format.md §4.12)
     public List<Doodad>[] Doodads = { new(), new(), new() };   // 0 static, 1 temporary, 2 blocking (§4.13)
     public List<Ambient> Ambients { get; } = new();
     public List<ShipRoute> Routes { get; } = new();

@@ -49,6 +49,7 @@ public static class GameMods
         LoadClientCode = true,
         Log = line => GD.Print(line),
         Intents = Intents,
+        Text = GameText.Service,
     };
 
     /// <summary>
@@ -62,11 +63,17 @@ public static class GameMods
         {
             Current = ModSet.Load(Host(), order);
             GD.Print($"mods: {string.Join(", ", Current.Mods.Select(m => m.Source.Manifest.ToString()))}");
+            // the mods' layers bring text tables of their own
+            GameText.Reload();
             Intents.Use(Current.Intents!, Current);
             if (Intents.Trace) foreach (var line in Current.Intents!.Describe()) GD.Print("  " + line);
             return Array.Empty<string>();
         }
-        catch (ModLoadException e) { return e.Errors; }
+        catch (ModLoadException e)
+        {
+            GameText.Reload();
+            return e.Errors;
+        }
     }
 
     /// <summary>
@@ -78,6 +85,8 @@ public static class GameMods
         Intents.Release();
         var result = Current.Unload();
         Current = null;
+        // the unloaded mods' tables go with their layers
+        GameText.Reload();
         foreach (var id in result.StillLoaded)
             if (!Lingering.Contains(id)) Lingering.Add(id);
         if (!result.Clean) GD.PrintErr($"mods still loaded after unloading (restart to remove them): {string.Join(", ", result.StillLoaded)}");

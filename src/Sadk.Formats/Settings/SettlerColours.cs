@@ -62,24 +62,38 @@ public sealed class SettlerColours
     }
 
     /// <summary>
-    /// <c>g_PlayerColors</c> S 0087ead8 as <c>scripts\menu.cfg</c> sets them (<c>menu.setPlayerColor(i, r, g, b)</c>, players-victory.md):
-    /// eight RGB colours; entries the file does not set stay white.
+    /// <c>g_PlayerColors</c> S 0087ead8 before <c>scripts\menu.cfg</c> runs: the program image's eight entries, red, green, blue
+    /// (players-victory.md §2: blue, red, green, yellow, white, black, magenta, grey; the component order answered live
+    /// 2026-10-12). Executable data, not game data: an entry <c>menu.cfg</c> does not set keeps its value.
     /// </summary>
-    public static float[][] PlayerColours(GameSettings settings)
+    static readonly float[][] ImagePlayerColours =
     {
-        var colours = Enumerable.Range(0, 8).Select(_ => new[] { 1f, 1f, 1f }).ToArray();
-        try
+        new[] { 0f, 0f, 1f }, new[] { 1f, 0f, 0f }, new[] { 0f, 1f, 0f }, new[] { 1f, 1f, 0f },
+        new[] { 1f, 1f, 1f }, new[] { 0f, 0f, 0f }, new[] { 1f, 0f, 1f }, new[] { 0.5f, 0.5f, 0.5f },
+    };
+
+    /// <summary>
+    /// <c>g_PlayerColors</c> S 0087ead8 as <c>scripts\menu.cfg</c> sets them (<c>menu.setPlayerColor(i, r, g, b)</c> S 005d9e00,
+    /// players-victory.md): eight RGB colours; an entry the file does not set keeps the program image's value. A missing or
+    /// unreadable <c>menu.cfg</c> is reported in <c>log</c>.
+    /// </summary>
+    public static float[][] PlayerColours(GameSettings settings, List<string>? log = null)
+    {
+        var colours = ImagePlayerColours.Select(c => (float[])c.Clone()).ToArray();
+        string text;
+        try { text = System.Text.Encoding.Latin1.GetString(SadkContainer.ReadFile(settings.Resolve("[data]\\scripts\\menu.cfg"))); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            var text = System.Text.Encoding.Latin1.GetString(SadkContainer.ReadFile(settings.Resolve("[data]\\scripts\\menu.cfg")));
-            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text,
-                         @"setPlayerColor\s*\(\s*(\d+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)"))
-            {
-                int i = int.Parse(m.Groups[1].Value);
-                if (i is < 0 or > 7) continue;
-                colours[i] = new[] { F(m.Groups[2].Value), F(m.Groups[3].Value), F(m.Groups[4].Value) };
-            }
+            log?.Add($"menu.cfg: {e.Message}; the player colours keep the program image's values");
+            return colours;
         }
-        catch (Exception) { }
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text,
+                     @"setPlayerColor\s*\(\s*(\d+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)"))
+        {
+            int i = int.Parse(m.Groups[1].Value);
+            if (i is < 0 or > 7) continue;
+            colours[i] = new[] { F(m.Groups[2].Value), F(m.Groups[3].Value), F(m.Groups[4].Value) };
+        }
         return colours;
         static float F(string v) => float.Parse(v, CultureInfo.InvariantCulture);
     }
@@ -126,8 +140,12 @@ public sealed class SettlerColours
         }
         else
         {
-            var values = r.Elements().Take(16).Select(e => Pack(Floats(e.Attribute("value")?.Value ?? "0 0 0"))).ToArray();
-            if (values.Length == 16) yield return values;
+            // the first 16 children's value="r g b" (animation-models.md §3.15 part 2); what the original makes of fewer
+            // children or of a child without a value is not known, so such a ramp adds no variant and is reported
+            var children = r.Elements().Take(16).ToList();
+            if (children.Count == 16 && children.All(e => e.Attribute("value") is not null))
+                yield return children.Select(e => Pack(Floats(e.Attribute("value")!.Value))).ToArray();
+            else Log.Add($"ColorRamp slot=\"{r.Attribute("slot")?.Value}\": no solid, lit and dark, texture or 16 values; no variant");
         }
     }
 

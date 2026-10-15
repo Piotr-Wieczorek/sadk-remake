@@ -76,7 +76,8 @@ public static class ModelLoader
 
     /// <summary>
     /// A model as nodes one can inspect (renderer.md §4.6): a <c>MeshInstance3D</c> per mesh, named after it, with its
-    /// diffuse textures, and a node per bone at its rest pose. For previews and tools; the renderer draws in batches.
+    /// diffuse textures, and a node per bone at its rest pose. For previews and tools; the renderer draws in batches. The
+    /// preview material (Godot's standard material, alpha cut at one half) is the remake's own, not the original's look.
     /// </summary>
     public static Node3D Instantiate(ModelAsset model, Func<string, Texture2D?> texture)
     {

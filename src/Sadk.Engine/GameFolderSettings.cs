@@ -10,6 +10,7 @@ namespace Sadk.Engine;
 /// <Settings>
 ///   <Installation path="E:\Program Files (x86)\Ubisoft\Die Siedler - Aufbruch der Kulturen"/>
 ///   <Conversion folder="D:\SAdK Remake\converted"/>
+///   <Language code="de"/>
 /// </Settings>
 /// ]]></code>
 /// </summary>
@@ -58,6 +59,16 @@ public sealed class GameFolderSettings
     {
         get => Attr("Conversion", "folder");
         set => SetAttr("Conversion", "folder", value);
+    }
+
+    /// <summary>
+    /// The player's language (a folder name under <c>game/language/</c>); null: the installation's language
+    /// (docs/remake/assets.md §8).
+    /// </summary>
+    public string? Language
+    {
+        get => Attr("Language", "code");
+        set => SetAttr("Language", "code", value);
     }
 
     /// <summary>

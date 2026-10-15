@@ -47,7 +47,8 @@ public partial class AssetBrowserView : HSplitContainer
         this.cache = cache;
         this.intents = intents;
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(480, 0) };
-        var back = new Button { Text = "← Main menu" };
+        // a text key of the mod's own tables (assets/game/language/<lang>/tools.assetbrowser.txt); the button translates it
+        var back = new Button { Text = "!tools.assetbrowser.back" };
         back.Pressed += () => intents.Emit("core.mainmenu.main");
         left.AddChild(back);
         foreach (var k in AssetKinds.All) kinds.AddItem(k.Name);
@@ -101,7 +102,9 @@ public partial class AssetBrowserView : HSplitContainer
             Sadk.Presentation.Assets.ModelAsset m => ModelView(m),
             FontFile f => new Label
             {
-                Text = "Die Siedler – Aufbruch der Kulturen\nÄÖÜ äöü ß € „Grüße“ 0123456789",
+                // the browser's own sample: the alphabet, the Windows-1252 letters the fonts hold, digits
+                Text = "ABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz\nÄÖÜ äöü ß € „“ 0123456789",
+                AutoTranslateMode = AutoTranslateModeEnum.Disabled,
                 LabelSettings = new LabelSettings { Font = f, FontSize = f.FixedSize > 0 ? f.FixedSize : 16 },
             },
             AudioStream s => Player(s),
@@ -153,7 +156,7 @@ public partial class AssetBrowserView : HSplitContainer
     Control MapEntry(VfsEntry e, object asset)
     {
         var box = new VBoxContainer();
-        var show = new Button { Text = "View map", SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+        var show = new Button { Text = "!tools.assetbrowser.viewmap", SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
         show.Pressed += () => intents.Emit("core.game.mapview", ("map", e.Path),
             ("back", $"tools.assetbrowser.browse?kind=map&path={Uri.EscapeDataString(e.Path)}"));
         box.AddChild(show);
