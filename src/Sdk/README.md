@@ -1,0 +1,174 @@
+# Writing mods for SAdK Remake
+
+Everything the game shows and simulates is a mod, the base game included: `core.game` (the game's content and rules),
+`core.mainmenu` (the main menu) and, later, `core.lobby`. Your mod sits next to them in the game's `mods` folder and
+can use, extend or replace what they do. The full design is in
+[docs/remake/mods.md](https://github.com/J4n1X/SAdK-Resurrected/blob/master/docs/remake/mods.md).
+
+This folder is the SDK: `Mod.props` (the build rules your project imports), `analyzers/` (Redot's source generator)
+and `example/` (a mod that adds a tribe).
+
+## What you need
+
+- the .NET 8 SDK or newer (`dotnet --version`);
+- this game folder, started once, so the converted files exist;
+- an editor with C# support (VS Code with C# Dev Kit, Visual Studio, Rider).
+
+## Quick start
+
+1. Copy `example` anywhere, for instance to `C:\Mods\vikings`.
+2. In `Example.Tribe.csproj`, point the import at this folder's `Mod.props`:
+   `<Import Project="C:\Games\SAdK Remake\sdk\Mod.props" />`. Rename the project and set `ModId` to your mod's id.
+3. Change `mod.xml`: the same `id`, your title, the `Assemblies` entry naming your project's dll.
+4. `dotnet build` (or build in the editor). The mod is copied into the game's `mods\<id>\`.
+5. Start the game, open "Mods", tick your mod, "Apply". The mods screen loads and unloads mods while the game runs,
+   so after the next build "Apply" again picks up the new version.
+
+## The project file
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ModId>vikings</ModId>
+    <!-- for a mod whose code is simulation only (it must run without Godot): -->
+    <!-- <ModUsesGodot>false</ModUsesGodot> -->
+  </PropertyGroup>
+  <Import Project="C:\Games\SAdK Remake\sdk\Mod.props" />
+</Project>
+```
+
+`Mod.props` gives the project:
+
+- the game's assemblies (`Sadk.Engine`, `Sadk.Presentation`, Godot as `RedotSharp`, Harmony) as references. They are
+  never copied into your mod: the game provides them;
+- the assemblies of every mod your `mod.xml` lists under `<Dependencies>` as `<Requires>` or `<Optional>`. Their
+  types complete in the editor and are checked by the build; in the game your code uses the copies those mods loaded;
+- Redot's source generator, so you can write your own node types;
+- after each build, `mod.xml`, `intents.xml`, `assets\`, `patches\` and your dll copied into `mods\<id>\`.
+
+Properties you may set before the import:
+
+| Property | Default | |
+|---|---|---|
+| `ModId` | (required) | your mod's id, as in `mod.xml` |
+| `GameFolder` | the folder above `sdk` | the game this project builds against |
+| `ModUsesGodot` | `true` | `false` for simulation-only code: no Godot references (the game refuses a simulation assembly that uses Godot) |
+| `CopyModToGame` | `true` | `false` to build without copying |
+
+## mod.xml
+
+```xml
+<Mod id="vikings" version="1.0.0">
+  <Title>Vikings</Title>
+  <Description>A fourth tribe.</Description>
+  <Simulation>true</Simulation>              <!-- the mod changes the simulation: every player of a match needs it -->
+  <Dependencies>
+    <Requires id="core.game" version="^0.1"/>   <!-- its types and its data come first -->
+    <Optional id="other.mod"/>                   <!-- loaded before yours when present -->
+    <Incompatible id="old.vikings"/>
+  </Dependencies>
+  <Assemblies>
+    <Simulation>bin/Vikings.dll</Simulation>    <!-- simulation code, no Godot -->
+    <!-- <Client>bin/Vikings.Client.dll</Client>   presentation code, may use Godot -->
+  </Assemblies>
+</Mod>
+```
+
+Ids use `a-z 0-9 . - _`. Name the mod's folder (or `.zip`) like its id; the mods screen warns otherwise.
+
+## What goes where
+
+| You want to | Use |
+|---|---|
+| add or change content: tribes, goods, buildings, AI profiles, sounds | the **data stage**: C# (`IDataStage`) or Lua (`data\data.lua`, `data\data-updates.lua`, `data\data-final-fixes.lua`). Content is defined while the mods load, in load order, then frozen; a match compares it between players |
+| change how something works | **Harmony** (`ctx.Harmony`) on the engine's or another mod's methods |
+| show a screen, a window, a menu entry; react to what happens | **intents**: modes, overlays, handlers, events, listeners (below) |
+| replace or add files: textures, sounds, layouts | `assets\` with the same logical path as the file you replace |
+| change an XML document of the game or of another mod | `patches\*.xml` (XPath: `Add`, `Insert`, `Replace`, `Remove`, `SetAttribute`) |
+
+### Content in C#
+
+```csharp
+public sealed class VikingsMod : IMod, IDataStage
+{
+    public void OnLoad(ModContext ctx) => ctx.AddDataStage(this);
+
+    public void Definitions(DataStageContext ctx) =>
+        ctx.Registry.Define(BaseKinds.Tribe, "vikings", new TribeDef { Name = "Wikinger" }, ctx.ModId);
+
+    public void Updates(DataStageContext ctx) { /* change other mods' entries here */ }
+}
+```
+
+### Content in Lua
+
+The original game's property mods run unchanged as `data\data-updates.lua` of a mod that requires `core.game`:
+
+```lua
+properties.bp_setProductionTime(brauhaus, 300)
+```
+
+### Intents
+
+An intent is a name with plain parameters (`string`, `int`, `float`, `bool`). Declare yours with attributes or in
+`intents.xml`; both work the same, and your ids must start with your mod's id.
+
+- **Mode**: replaces the current screen (`[Mode("vikings.overview")]` on a class deriving from `Mode`).
+- **Overlay**: opens over the current screen and closes with it (`[Overlay("vikings.panel", Modal = true)]`, a class
+  deriving from `Overlay`). Emitting it while it is open calls `Reopen`.
+- **Handler**: a command without a view (`[Handler("vikings.reset")]` on a method).
+- **Event**: something happened (`[Event("vikings.raided")]` on a record); other mods listen to it.
+- **Listener**: reacts to an event by emitting an intent (`[On("engine.start", Emit = "…")]`, or `<On>` in
+  `intents.xml`).
+- **Route**: sends another mod's intent to yours instead (`Replaces = "core.mainmenu.main"` on your mode).
+
+Parameters come from a record: `class Panel : Overlay<PanelParams>` with `record PanelParams(string Title, int Page = 1)`
+declares `title` (required) and `page`. Emit with `Intents.Emit("vikings.panel", ("title", "Raids"))`.
+
+A main-menu entry, written as data in `intents.xml`:
+
+```xml
+<Intents>
+  <Listeners>
+    <On id="vikings.menu" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="vikings.overview"/>
+      <Set name="text" value="Vikings"/>
+      <Set name="emit" value="vikings.overview"/>
+    </On>
+  </Listeners>
+</Intents>
+```
+
+Emitting another mod's intents needs that mod in your `<Dependencies>`.
+
+### Your own node types
+
+Mods may define Godot node types: `public partial class RaidPanel : PanelContainer` with `_Ready`, `_Process`,
+signals and exported properties, as in a Godot project. A mode or overlay returns its view (a `Control`, or any node
+for 3D) from `Enter`/`Open`; the game shows it and frees it when the mode or overlay goes.
+
+## Rules that keep the game stable
+
+- Never ship the game's or another mod's dlls in your `bin\`; reference them (the SDK does).
+- Simulation code must not use Godot and must be deterministic: no `Random`, no clocks, no unordered iteration over
+  hash sets or dictionaries.
+- Mods are unloaded while the game runs ("Apply" in the mods screen). Keep nothing of yours in static fields of other
+  code, unsubscribe from other mods' and the engine's events in `OnUnload`, and leave node lifetimes to the game.
+  If something keeps your code alive, the mods screen says so and the game needs a restart.
+
+## Testing
+
+- `"SAdK Remake.exe" -- --trace-intents` logs every intent: who emitted it and where it went.
+- `-- --emit=vikings.overview` emits an intent once the start has settled; `--press=Vikings` presses a button.
+- The log is in `%APPDATA%\sadk-remake\logs`. A mod that fails to load is named there and on the mods screen; the
+  game then starts without mods, so "Mods" can switch it off.
+
+## Troubleshooting
+
+| Message | Cause |
+|---|---|
+| `no game in … (no data_Sadk.Game_*/Sadk.Engine.dll)` | the import does not point at a game folder's `sdk\Mod.props`, or `GameFolder` is wrong |
+| `mod.xml names X, which is not in …\mods` | install the mod you depend on; without it its types are missing |
+| `X declares Y, which is outside its own namespace` | intent ids must start with your mod's id |
+| `references RedotSharp: simulation assemblies must not reference Godot` | set `ModUsesGodot` to `false`, or move the Godot code into a client assembly |
+| `could not be unloaded, restart to remove: <your mod>` | something holds an object of your mod after unloading (a static field, an event subscription) |

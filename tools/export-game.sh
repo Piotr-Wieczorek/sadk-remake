@@ -4,7 +4,7 @@
 #   tools/export-game.sh <output folder> windows|linux [windows|linux]
 #
 # Into <output folder>/windows/ or /linux/: the executable, its .pck, the data_ folder with the game's assemblies,
-# mods/ (core.game, core.mainmenu, tools.assetbrowser, built with the export) and sdk/ (Mod.props, Redot's source
+# mods/ (core.game, core.mainmenu, tools.assetbrowser, built with the export) and sdk/ (README.md, Mod.props, Redot's source
 # generator, the example mod; docs/remake/mods.md §7.1). Nothing else in the output folder is touched, so a game
 # folder's settings.xml and profiles/ stay.
 #
@@ -54,7 +54,7 @@ for platform in "$@"; do
   cp -r "$stage"/* "$target/"
   mkdir -p "$target/mods" "$target/sdk/analyzers"
   for mod in "$game"/mods/*/; do cp -r "$mod" "$target/mods/"; done
-  cp "$repo/src/Sdk/Mod.props" "$target/sdk/"
+  cp "$repo/src/Sdk/Mod.props" "$repo/src/Sdk/README.md" "$target/sdk/"
   cp -r "$repo/src/Sdk/example" "$target/sdk/"
   rm -rf "$target/sdk/example/bin" "$target/sdk/example/obj"
   cp "$generators" "$target/sdk/analyzers/"
