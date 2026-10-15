@@ -245,9 +245,8 @@ public sealed class WorldBuildTests
             "start 0 (1, 1) castle goods 1 bonus 0", "ai 2 (3, 6) 2", "start 2 (3, 6) castle goods 1 bonus 0",
             "construction all",
         }, world.System<StartRecorder>().Calls);
-        var events = world.TakeEvents().Select(Describe).ToList();
-        int added = events.IndexOf("player 0");
-        Assert.Equal(new[] { "player 0", "player 2", "rename 2 Bavarian_AI_1_2" }, events.Skip(added).Take(3));
+        var events = world.TakeEvents().Select(Describe).Where(e => e.StartsWith("player") || e.StartsWith("rename")).ToList();
+        Assert.Equal(new[] { "player 0", "player 2", "rename 2 Bavarian_AI_1_2" }, events);
         // the map info took the setup's slots (a free game)
         Assert.Equal(SlotKind.Computer, world.System<MapSystem>().Info.Slots[3].Kind);
     }
@@ -391,19 +390,25 @@ public sealed class WorldBuildTests
             var m = loaded.Map;
             var world = MatchKit.Build(loaded);
             Assert.True(world.BuildWarnings.Count == 0, $"{name}: {string.Join("; ", world.BuildWarnings)}");
-            Assert.Equal((ulong)m.UidCounter, world.Ids.Next);
+            // the start castles take four ids each: building, flag, the flag's two net continents (no computer player draws one)
+            int starts = world.System<PlayerTable>().ActivePlayers.Count();
+            Assert.Equal((ulong)m.UidCounter + 4ul * (ulong)starts, world.Ids.Next);
             Assert.Equal(-1, world.Tick);
             Assert.False(loaded.HasScript, name);
             var map = world.System<MapSystem>();
-            Assert.True(m.Heights.AsSpan().SequenceEqual(map.Heights), name);
+            // the castles level their ground and flatten their flags' cells: every changed vertex lies near a castle
+            var castles = world.System<VillageSystem>().Buildings.Select(b => b.Cell.SampleVertex).ToList();
+            Assert.Equal(starts, castles.Count);
+            for (int i = 0; i < m.Heights.Length; i++)
+                if (m.Heights[i] != map.Heights[i])
+                {
+                    var v = new FinePos(i % map.VertexWidth, i / map.VertexWidth);
+                    Assert.True(castles.Any(c => HexGrid.Distance(c, v) <= 8), $"{name}: vertex {v} changed");
+                }
             Assert.True(m.Patterns.AsSpan().SequenceEqual(map.Patterns), name);
-            Assert.True(m.GridStates.AsSpan().SequenceEqual(map.GridStates), name);
-            Assert.True(m.Territory.AsSpan().SequenceEqual(map.Territory), name);
             Assert.Equal(m.MinHeight, map.WaterLevel);
             Assert.Equal(m.Deposits.Count, world.System<ResourceSystem>().Deposits.Count);
-            Assert.Equal(m.Animals.Count, world.System<ResourceSystem>().Animals.Count);
             var doodads = world.System<DoodadSystem>();
-            for (int c = 0; c < 3; c++) Assert.Equal(m.Doodads[c].Count, doodads.Of((DoodadClass)c).Count);
             Assert.Equal(m.Spawns.Count, world.System<SpawnPointSystem>().Spawns.Count);
             Assert.Equal(m.Routes.Count, world.System<NavySystem>().Routes.Count);
             Assert.Equal(m.Harbors.Count, world.System<NavySystem>().Harbours.Count);
@@ -417,11 +422,16 @@ public sealed class WorldBuildTests
                 .Concat(m.Doodads.SelectMany(list => list.Select(d => d.Id!.Value).Order()))
                 .Concat(m.Spawns.Select(s => s.Id!.Value));
             var events = world.TakeEvents();
-            Assert.Equal(expected, events.OfType<EntityAdded>().Select(e => e.Id.Value));
+            Assert.Equal(expected, events.OfType<EntityAdded>().Where(e => e.Reason == AddReason.Loaded).Select(e => e.Id.Value));
             Assert.IsType<WorldBuildBegin>(events[0]);
             Assert.Contains(events, e => e is WorldBuildEnd);
-            // every stored object kept its id and no new id was taken
+            // every stored object kept its id; the new ones are the castles and their flags, with ids from the counter on
             Assert.All(events.OfType<EntityAdded>(), e => Assert.True(e.Id.IsValid && (ulong)e.Id.Value < world.Ids.Next, $"{name}: {e}"));
+            Assert.All(events.OfType<EntityAdded>().Where(e => e.Reason == AddReason.Placed),
+                e => Assert.True((ulong)e.Id.Value >= (ulong)m.UidCounter && (e.Kind == EntityKind.Building || e.Kind == EntityKind.Flag), $"{name}: {e}"));
+            // the doodads the castles obstruct are gone, the rest stay
+            int obstructed = events.OfType<EntityRemoved>().Count(r => r.Kind == EntityKind.Doodad && r.Reason == RemoveReason.Obstructed);
+            Assert.Equal(m.Doodads.Sum(l => l.Count) - obstructed, Enumerable.Range(0, 3).Sum(c => doodads.Of((DoodadClass)c).Count));
         }
     }
 
@@ -505,11 +515,14 @@ public sealed class WorldBuildTests
             var loaded = MatchKit.Map(name);
             var world = MatchKit.Build(loaded);
             var objects = new Core.Game.Rendering.Objects.SimulationObjects();
-            foreach (var e in world.TakeEvents()) objects.Apply(e);
+            var events = world.TakeEvents();
+            foreach (var e in events) objects.Apply(e);
+            var obstructed = events.OfType<EntityRemoved>().Where(r => r.Reason == RemoveReason.Obstructed).Select(r => r.Id.Value).ToHashSet();
             // the element of a route end or a harbour is fixed by the code, not by a type
             static (Core.Game.Rendering.Objects.ObjectId, Core.Game.Rendering.Objects.MapObjectList, int, int, int) Key(Core.Game.Rendering.Objects.PlacementRequest r) =>
                 (r.Id, r.List, r.List is Core.Game.Rendering.Objects.MapObjectList.Route or Core.Game.Rendering.Objects.MapObjectList.Harbor ? 0 : r.TypeId, r.Vx, r.Vy);
-            var fromMap = Core.Game.Rendering.Objects.MapObjectPlacement.Requests(loaded.Map).Select(Key).ToList();
+            // less the doodads the start castles obstruct (removed when the build's batch closes)
+            var fromMap = Core.Game.Rendering.Objects.MapObjectPlacement.Requests(loaded.Map).Select(Key).Where(k => !obstructed.Contains(k.Item1.Entity)).ToList();
             var fromWorld = objects.Current.Select(Key).ToList();
             int first = Enumerable.Range(0, Math.Min(fromMap.Count, fromWorld.Count)).FirstOrDefault(i => fromMap[i] != fromWorld[i], -1);
             Assert.True(first < 0 && fromMap.Count == fromWorld.Count,
@@ -530,7 +543,9 @@ public sealed class WorldBuildTests
         var richer = MatchKit.Build(loaded, MatchKit.Setup(loaded) with { StartResources = 0 });
         Assert.NotEqual(a.ComputeChecksum(), richer.ComputeChecksum());
         var revealed = MatchKit.Build(loaded, MatchKit.Setup(loaded) with { RevealMap = true });
-        Assert.Equal(a.ComputeChecksum(), revealed.ComputeChecksum());       // exploration is the map's: not in the checksum
+        // exploration is not in the checksum, but the reveal lets each player spot the castles on cells it explored
+        // (ExploreArea's second step, S 00674800), and the spotted flags are
+        Assert.NotEqual(a.ComputeChecksum(), revealed.ComputeChecksum());
         Assert.NotEqual(a.ComputeStateHash(), revealed.ComputeStateHash());
     }
 

@@ -1,0 +1,245 @@
+using Core.Game.Logic;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+/// <summary>
+/// The systems that remove the animals standing on a new building's footprint (<c>NResources::System::RemoveAllAnimalsAt</c>
+/// S 0053f840, the last step of <c>NVillage::System::PlaceBuilding</c>): the village calls every system that implements it, in
+/// tick order, per footprint cell.
+/// </summary>
+public interface IAnimalRemover
+{
+    /// <summary>
+    /// Every animal registered on the cell is removed.
+    /// </summary>
+    void RemoveAllAnimalsAt(MapPos cell);
+}
+
+// Placing a building (NVillage::System::PlaceBuilding S 0055a090 with Building::ctor_Place S 0055d980, Bulldozing S 00568040,
+// Construction::StartWithType S 0055efa0 and the territory updater; village-buildings.md §3.2..§3.4, §3.14), each re-read in
+// Ghidra 2026-10-16. The original's batch-editing branch (NLogic::Edit, the editor and script placement) is not built: every
+// placement takes the normal branch, as the start buildings and the command do.
+public sealed partial class VillageSystem
+{
+    /// <summary>
+    /// <c>NVillage::System::PlaceBuilding(owner, type, cell)</c> S 0055a090, without a placement test (callers make it):
+    /// <list type="number">
+    /// <item><description>a map-update bracket opened;</description></item>
+    /// <item><description>the building made (<see cref="CreatePlaced"/>);</description></item>
+    /// <item><description>into the id map and appended to the vector;</description></item>
+    /// <item><description>the entrance flag attached (<see cref="AttachEntranceFlag"/>);</description></item>
+    /// <item><description>the doodads of every footprint cell queued for the close; the construction flags within radius 4 of
+    /// the anchor invalidated once;</description></item>
+    /// <item><description>the bracket closed;</description></item>
+    /// <item><description>the productivity statistic reset to 0.5 for a type with <c>productivity</c> and a planting deposit or
+    /// a product (<c>Statistics::ResetBuildingProductivity</c> S 00538440);</description></item>
+    /// <item><description>the category lists;</description></item>
+    /// <item><description>the animals on every footprint cell removed (<see cref="IAnimalRemover"/>).</description></item>
+    /// </list>
+    /// </summary>
+    public Building PlaceBuilding(Player owner, RegistryEntry type, MapPos cell)
+    {
+        var map = World.System<MapSystem>();
+        var batch = World.MapBatch;
+        batch.Begin();
+        var b = CreatePlaced(owner, type, cell, map);
+        byId[b.Id] = b;
+        buildings.Add(b);
+        AttachEntranceFlag(b, map);
+        foreach (var c in b.FootprintCells) batch.MarkDoodads(new GridRect(c.X, c.Y, c.X, c.Y));
+        batch.InvalidateConstructionAround(cell, map.Width, map.Height);
+        batch.End();
+        var d = b.Definition;
+        if (d.Production.Productivity && (d.Production.PlantingDeposit is not null || d.Production.Product.Good is not null)) b.Productivity = 0.5f;
+        IndexBuilding(b);
+        foreach (var c in b.FootprintCells)
+            foreach (var s in World.Systems)
+                if (s is IAnimalRemover r) r.RemoveAllAnimalsAt(c);
+        return b;
+    }
+
+    /// <summary>
+    /// <c>NVillage::Building::ctor_Place</c> S 0055d980: the components made first (ticker 100, <c>variantKey</c> = the owner's
+    /// tribe, construction 1.0/1.0, entrance (−1, −1)), then the new id, the depot's <c>flag08</c>, the entrance cell, the
+    /// footprint blocked (<c>Blocking::ApplyToMap</c> S 00566e10: bit 0x1 on the anchor, 0x100 on every in-map footprint cell),
+    /// the ground prepared and the construction started (<see cref="BeginBulldozing"/>), the territory updater activated if the
+    /// building is occupied, the anchor marked in object layer 1, the "building added" event. The headquarters' soldier
+    /// training slots switched off and the computer players' building hook (an AI cell id when the owner is an active
+    /// computer without a cell there) come with those subsystems.
+    /// </summary>
+    Building CreatePlaced(Player owner, RegistryEntry type, MapPos cell, MapSystem map)
+    {
+        var b = new Building
+        {
+            Type = type, TypeId = type.OriginalId ?? -1, Owner = owner.Index, Cell = cell, FinePos = cell.SampleVertex,
+            VariantKey = owner.TribeId, Tribe = owner.Tribe,
+        };
+        b.Id = World.Ids.NewId();
+        b.DepotFlag08 = true;
+        b.Entrance = EntrancePosition(b);
+        var d = b.Definition;
+        if (map.InMap(cell)) map.SetBits(cell, GridBits.Blocked);
+        foreach (var c in Footprint.Cells(cell, d.Size))
+            if (map.InMap(c)) map.SetBits(c, GridBits.Building);
+        BeginBulldozing(b, type, map);
+        ActivateIfOccupied(b, map);
+        if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);
+        World.Emit(b.Added(AddReason.Placed));
+        return b;
+    }
+
+    /// <summary>
+    /// <c>Building::GetEntrancePosition</c> S 0055d1f0: the anchor stepped once in the type's door direction for the variant's
+    /// tribe (the stored number as is, <c>MapPos::StepDirection</c>), or the anchor when the type has no entry for the tribe
+    /// (97 of the 104 shipped types have none; village-buildings.md §3.2).
+    /// </summary>
+    static MapPos EntrancePosition(Building b)
+    {
+        if (b.Tribe?.Definition is TribeDef tribe && b.Definition.Construction.DoorOffsetDirection.TryGetValue(tribe, out int dir) && dir is >= 0 and <= 7)
+            return HexGrid.Step(b.Cell, dir);
+        return b.Cell;
+    }
+
+    /// <summary>
+    /// <c>Bulldozing::Begin(type)</c> S 00568040 with <c>LevelNeighboursAndStartConstruction</c> S 00567f70 (read 2026-10-16):
+    /// when the ground is not level (<see cref="IsGroundLevel"/>) the anchor is levelled to the average height of radius 2
+    /// (<see cref="MapSystem.LevelCellToAverageHeight"/>); then, inside a map-update bracket of its own, a type of size exactly 4
+    /// (not 0x44) whose ground is still not level has its six neighbour cells levelled to the anchor's height, starting with
+    /// the neighbour in direction 4 and stepping in the directions 0..5 (the neighbours in directions 4, 5, 0, 1, 2, 3; the
+    /// test is made once, before the first); then the construction starts with the type (<see cref="StartConstruction"/>).
+    /// </summary>
+    void BeginBulldozing(Building b, RegistryEntry type, MapSystem map)
+    {
+        if (!IsGroundLevel(b.Cell, map)) map.LevelCellToAverageHeight(b.Cell, 2);
+        World.MapBatch.Begin();
+        if (((BuildingDef)type.Definition).Size == 4 && !IsGroundLevel(b.Cell, map))
+        {
+            var n = HexGrid.Step(b.Cell, 4);
+            for (int dir = 0; dir < 6; dir++)
+            {
+                map.LevelCellToCellHeight(n, b.Cell);
+                n = HexGrid.Step(n, dir);
+            }
+        }
+        World.MapBatch.End();
+        StartConstruction(b, type);
+    }
+
+    /// <summary>
+    /// <c>Bulldozing::IsGroundLevel</c> S 00567e90: the height of the anchor's sample vertex equals the heights of the sample
+    /// vertices of the six neighbour cells, visited from the neighbour in direction 4 stepping in the directions 0..5. The
+    /// original reads a neighbour outside the vertex grid unchecked; here such a neighbour counts as not level.
+    /// </summary>
+    static bool IsGroundLevel(MapPos anchor, MapSystem map)
+    {
+        int centre = map.HeightAt(HexGrid.SampleVertex(anchor));
+        var n = HexGrid.Step(anchor, 4);
+        for (int dir = 0; dir < 6; dir++)
+        {
+            var v = HexGrid.SampleVertex(n);
+            if (!map.InVertexGrid(v) || map.HeightAt(v) != centre) return false;
+            n = HexGrid.Step(n, dir);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// <c>Construction::StartWithType(type)</c> S 0055efa0 on the effective construction (the building's own: no upgrade runs at
+    /// placement): the type stored; with a construction time above 0 the materials are requested
+    /// (<see cref="RequestMaterials"/>), otherwise the construction completes at once (<see cref="CompleteConstruction"/>; the
+    /// castle's −1).
+    /// </summary>
+    void StartConstruction(Building b, RegistryEntry type)
+    {
+        b.ConstructionType = type;
+        var d = (BuildingDef)type.Definition;
+        if (d.Construction.ConstructionTime > 0) RequestMaterials(b, d);
+        else CompleteConstruction(b);
+    }
+
+    /// <summary>
+    /// <c>Construction::RequestMaterials</c> S 0055eb50: one request per unit not yet built in and not in the site stock, frame
+    /// cost first (the kernel's <see cref="Village.Kernels.ConstructionSite.RequestMaterials(IReadOnlyList{GoodAmount}, IReadOnlyList{GoodAmount}, Action{RegistryEntry})"/>).
+    /// The requests draw no ids (village-buildings.md §3.2); they stay with the building until transport serves them.
+    /// </summary>
+    static void RequestMaterials(Building b, BuildingDef type) =>
+        b.Construction.RequestMaterials(type.Construction.FrameCost, type.Construction.Cost, g => b.NeedGoods.Add(g));
+
+    /// <summary>
+    /// <c>Construction::Complete</c> S 0055ef00: the depot's ware requests cleared, both fractions 0; when work was left, the
+    /// "building completed" event and, for a territory building whose territory is not active yet, the initial soldier kind
+    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0, else 0;
+    /// soldiers are not built, so 1).
+    /// </summary>
+    void CompleteConstruction(Building b)
+    {
+        b.NeedGoods.Clear();
+        bool wasUnderConstruction = b.Construction.IsUnderConstruction;
+        b.Construction.RemainingA = 0f;
+        b.Construction.RemainingB = 0f;
+        if (!wasUnderConstruction) return;
+        World.Emit(new BuildingCompleted(b.Id));
+        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = 1;
+    }
+
+    /// <summary>
+    /// <c>TerritoryUpdater::ActivateIfOccupied</c> S 005653d0 (read 2026-10-16): nothing once active or while the building is
+    /// not occupied (<see cref="IsOccupied"/>; the original asks no construction state, so a site of a type without soldiers
+    /// and workers activates at placement); otherwise <see cref="ActivateTerritory"/>. The player messages
+    /// <c>!Military building occupied!</c> and <c>!Watchtower occupied!</c> for types that are not headquarters come with the
+    /// messages.
+    /// </summary>
+    void ActivateIfOccupied(Building b, MapSystem map)
+    {
+        if (b.TerritoryActive || !IsOccupied(b)) return;
+        ActivateTerritory(b, map);
+    }
+
+    /// <summary>
+    /// <c>Building::IsOccupied</c> S 0055c400: a type with a soldier limit needs a present soldier or an active territory
+    /// updater; then a type without workers is occupied, one with workers needs an arrived worker (soldiers and workers are
+    /// not built: none is present).
+    /// </summary>
+    static bool IsOccupied(Building b)
+    {
+        var d = b.Definition;
+        if (d.Military.SoldierLimit != 0 && !b.TerritoryActive) return false;
+        return d.Production.WorkerLimit == 0;
+    }
+
+    /// <summary>
+    /// <c>TerritoryUpdater::Activate</c> S 00565350 (read 2026-10-16): a type with a territory range above 0 adds a territory
+    /// source of <see cref="Building.TerritoryRange"/> at the anchor (<see cref="MapSystem.AddTerritorySource"/>, notifying)
+    /// and detects border contacts (players-victory.md §3.5; not built yet); then the sight (<c>RevealSightArea(0)</c>
+    /// S 00565100: for a type with an explore radius above 0, <c>ExploreArea(anchor, territory range)</c> when the range is
+    /// larger, else <c>ExploreArea(anchor, explore radius)</c>); the updater is active.
+    /// </summary>
+    void ActivateTerritory(Building b, MapSystem map)
+    {
+        var d = b.Definition;
+        if (d.Military.TerritoryRange > 0) map.AddTerritorySource(b.Cell, b.TerritoryRange, b.Owner, true);
+        if (d.Military.ExploreRadius > 0)
+        {
+            int range = b.TerritoryRange;
+            map.ExploreArea(b.Cell, d.Military.ExploreRadius < range ? range : d.Military.ExploreRadius, b.Owner);
+        }
+        b.TerritoryActive = true;
+    }
+
+    /// <summary>
+    /// <c>Building_AttachEntranceFlag</c> S 00557660 (read 2026-10-16): the owner's flag on the anchor stepped once in direction 1,
+    /// or a new one placed there (<see cref="StreetNetSystem.LogicPlaceFlag"/>), linked to the building
+    /// (<c>VillageLink_LinkEntranceFlag</c>). The original has no bounds test; a flag cell outside the map gets no flag here.
+    /// </summary>
+    void AttachEntranceFlag(Building b, MapSystem map)
+    {
+        var cell = HexGrid.Step(b.Cell, 1);
+        if (!map.InMap(cell) || !World.TryGetSystem<StreetNetSystem>(out var net)) return;
+        var flag = net.FindFlagAt(b.Owner, cell) ?? net.LogicPlaceFlag(b.Owner, cell);
+        b.EntranceFlag = flag.Id;
+        flag.Building = b.Id;
+    }
+}

@@ -19,7 +19,7 @@ namespace Core.Game;
 /// </summary>
 [SimSystem("core.game.map", Before = "core.game.streetplanners")]
 [BuildOrder(WorldBuildPhase.PostLoad, After = "core.game.military")]
-public sealed class MapSystem : SimSystem, IMapView, IMapBatchHandler
+public sealed partial class MapSystem : SimSystem, IMapView, IMapBatchHandler
 {
     int[] heights = Array.Empty<int>(), patterns = Array.Empty<int>(), territory = Array.Empty<int>(), continents = Array.Empty<int>();
     uint[] gridStates = Array.Empty<uint>();

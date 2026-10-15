@@ -1,0 +1,333 @@
+using Sadk.Engine.Content;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+/// <summary>
+/// The original's placement predicates (<c>ai::game::GameQuery</c>, village-buildings.md §3.1, streets-transport.md §3.1,
+/// map-resources.md §3.5) over the map's grids, the buildings' anchors (object layer 1) and the flags (object layer 0), each
+/// re-read in Ghidra 2026-10-16. The construction flags are computed from them; the commands that place buildings and flags
+/// ask them. <c>player</c> is a player index; <c>altPlayer</c> −1 stands for the original's null second player.
+/// </summary>
+public sealed class GameQuery
+{
+    readonly MapSystem map;
+    VillageSystem? village;
+    StreetNetSystem? net;
+    bool resolved;
+
+    internal GameQuery(MapSystem map) => this.map = map;
+
+    VillageSystem? Village { get { Resolve(); return village; } }
+    StreetNetSystem? Net { get { Resolve(); return net; } }
+
+    void Resolve()
+    {
+        if (resolved) return;
+        village = map.World.TryGetSystem<VillageSystem>(out var v) ? v : null;
+        net = map.World.TryGetSystem<StreetNetSystem>(out var n) ? n : null;
+        resolved = true;
+    }
+
+    /// <summary>
+    /// <c>IsPlayerTerritoryCell(cell, player, allowWater, allowBorder)</c> S 0052f270: inside the map, none of cliff 0x40 and
+    /// logic object 0x400, not water 0x4 unless <c>allowWater</c>, not border 0x20 unless <c>allowBorder</c>, and owned by the player.
+    /// </summary>
+    public bool IsPlayerTerritoryCell(MapPos cell, int player, bool allowWater, bool allowBorder)
+    {
+        if (!map.InMap(cell)) return false;
+        uint s = map.GridStateAt(cell);
+        if (!allowBorder && (s & GridBits.Border) != 0) return false;
+        if (!allowWater && (s & GridBits.Water) != 0) return false;
+        if ((s & (GridBits.Cliff | GridBits.LogicObject)) != 0) return false;
+        return map.TerritoryAt(cell) == player;
+    }
+
+    /// <summary>
+    /// <c>IsOwnedCellFree(cell, player, allowBorder)</c> S 0052f3d0: a territory cell of the player without water and none of
+    /// blocked 0x1, deposit 0x80, building footprint 0x100. The original indexes the grid before its bounds test; a cell
+    /// outside the map is not free here.
+    /// </summary>
+    public bool IsOwnedCellFree(MapPos cell, int player, bool allowBorder)
+    {
+        if (!IsPlayerTerritoryCell(cell, player, false, allowBorder)) return false;
+        return (map.GridStateAt(cell) & (GridBits.Blocked | GridBits.Deposit | GridBits.Building)) == 0;
+    }
+
+    /// <summary>
+    /// <c>CanPlaceFlagAt(cell, player, allowBorder)</c> S 0052f8a0: a free owned cell, no flag on the cell or a neighbour
+    /// (<c>AnyObjectInHexRange(layer 0, radius 1)</c>), no neighbour with the harbour bit 0x2000.
+    /// </summary>
+    public bool CanPlaceFlagAt(MapPos cell, int player, bool allowBorder = false)
+    {
+        if (!IsOwnedCellFree(cell, player, allowBorder)) return false;
+        if (map.ObjectAt(cell, CellLayer.Flag).IsValid) return false;
+        for (int dir = 0; dir < 6; dir++)
+        {
+            var n = HexGrid.Step(cell, dir);
+            if (map.InMap(n) && map.ObjectAt(n, CellLayer.Flag).IsValid) return false;
+        }
+        for (int dir = 0; dir < 6; dir++)
+        {
+            var n = HexGrid.Step(cell, dir);
+            if (map.InMap(n) && map.HasBits(n, GridBits.Harbour)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// <c>CanUseEntranceFlagCell</c> S 0052fa00: the cell is in the map; size 8 needs the mining bit 0x10, any other size the
+    /// buildable bit 0x200 (size 0x10 also passes without the mining bit); a flag already there must be the player's,
+    /// else a flag must fit (<see cref="CanPlaceFlagAt"/>).
+    /// </summary>
+    public bool CanUseEntranceFlagCell(MapPos cell, int player, int size, bool allowBorder)
+    {
+        if (!map.InMap(cell)) return false;
+        uint s = map.GridStateAt(cell);
+        bool ground = size == 8 ? (s & GridBits.Mining) != 0 : (s & GridBits.Buildable) != 0 || (size == 0x10 && (s & GridBits.Mining) == 0);
+        if (!ground) return false;
+        if (map.ObjectAt(cell, CellLayer.Flag).IsValid) return Net?.FindFlagAt(player, cell) is not null;
+        return CanPlaceFlagAt(cell, player, allowBorder);
+    }
+
+    /// <summary>
+    /// <c>HasNoTerritoryBuildingWithinRadius4</c> S 0052dc30: no in-map cell of the spiral of radius 4 is the anchor of a
+    /// building (a site too) whose type has a territory range above 0 (the type's own value, +0x94).
+    /// </summary>
+    public bool HasNoTerritoryBuildingWithinRadius4(MapPos cell)
+    {
+        foreach (var c in HexGrid.Spiral(cell, 4))
+            if (map.InMap(c) && BuildingTypeAt(c) is { Military.TerritoryRange: > 0 }) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// The type of the building anchored on a cell (<c>NVillage::System::FindBuildingAtOrNearest(cell, 0)</c> S 00558890: the id
+    /// in object layer 1, looked up in the village).
+    /// </summary>
+    BuildingDef? BuildingTypeAt(MapPos c)
+    {
+        var id = map.ObjectAt(c, CellLayer.Building);
+        return id.IsValid ? Village?.ById(id)?.Definition : null;
+    }
+
+    /// <summary>
+    /// <c>BuildingSize_IsLarge</c> S 0052d900: bit 4 without bits 1 and 2 (<c>SizeLarge</c> 4 and the large military 0x44).
+    /// </summary>
+    public static bool IsLarge(int size) => (size & 4) != 0 && (size & 3) == 0;
+
+    /// <summary>
+    /// <c>IsOwnedCellFree_NoStreet_GridBit10</c> S 0052f820: a free owned cell without street 0x2 and with the mining bit 0x10.
+    /// </summary>
+    public bool IsFreeMiningCell(MapPos cell, int player, bool allowBorder) =>
+        IsOwnedCellFree(cell, player, allowBorder) && (map.GridStateAt(cell) & (GridBits.Street | GridBits.Mining)) == GridBits.Mining;
+
+    /// <summary>
+    /// <c>IsBuildingFootprintFree</c> S 0052f460: every footprint cell (<see cref="Footprint"/>; with <c>ignoreCentre</c> without
+    /// the anchor) is in the map, holds no flag, is free owned ground of the player (or of <c>altPlayer</c>), has no street and
+    /// carries the buildable bit 0x200 (the ship-ground bit 0x20000 for size 0x10).
+    /// </summary>
+    public bool IsBuildingFootprintFree(int size, MapPos anchor, int player, bool ignoreCentre, int altPlayer, bool allowBorder)
+    {
+        bool first = true;
+        foreach (var c in Footprint.Cells(anchor, size))
+        {
+            if (first && ignoreCentre) { first = false; continue; }
+            first = false;
+            if (!map.InMap(c) || map.ObjectAt(c, CellLayer.Flag).IsValid) return false;
+            if (!IsOwnedCellFree(c, player, allowBorder) && (altPlayer < 0 || !IsOwnedCellFree(c, altPlayer, allowBorder))) return false;
+            uint s = map.GridStateAt(c);
+            if ((s & GridBits.Street) != 0) return false;
+            if ((s & (size == 0x10 ? GridBits.ShipGround : GridBits.Buildable)) == 0) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// <c>Map_HasShoreAndFreeWaterNeighbour</c> S 0052e610: among the in-map neighbours one is shore 0x8 and one is water 0x4
+    /// without a ship tile 0x10000.
+    /// </summary>
+    public bool HasShoreAndFreeWaterNeighbour(MapPos cell)
+    {
+        bool shore = false, water = false;
+        for (int dir = 0; dir < 6; dir++)
+        {
+            var n = HexGrid.Step(cell, dir);
+            if (!map.InMap(n)) continue;
+            uint s = map.GridStateAt(n);
+            if ((s & GridBits.Shore) != 0) shore = true;
+            if ((s & GridBits.Water) != 0 && (s & GridBits.ShipTile) == 0) water = true;
+        }
+        return shore && water;
+    }
+
+    /// <summary>
+    /// <c>GameQuery::CanPlaceBuildingTypeAt</c> S 005301c0: <see cref="CanPlaceBuildingAt"/> with the type's raw size mask.
+    /// </summary>
+    public bool CanPlaceBuildingTypeAt(BuildingDef type, MapPos cell, int player, bool ignoreCentre = false, int altPlayer = -1, bool allowBorder = false) =>
+        CanPlaceBuildingAt(type.Size, cell, player, ignoreCentre, altPlayer, allowBorder);
+
+    /// <summary>
+    /// <c>GameQuery::CanPlaceBuildingAt(size, cell, player, ignoreCentre, altPlayer, allowBorder)</c> S 0052fbe0 (read in the
+    /// disassembly 2026-10-16), the rules in the original's order (village-buildings.md §3.1):
+    /// <list type="number">
+    /// <item><description>the anchor's territory owner is the player or <c>altPlayer</c>;</description></item>
+    /// <item><description><c>size &amp; 0x40</c> without <c>ignoreCentre</c>: <see cref="HasNoTerritoryBuildingWithinRadius4"/>;</description></item>
+    /// <item><description>the entrance flag cell (anchor + direction 1): <see cref="CanUseEntranceFlagCell"/>;</description></item>
+    /// <item><description>the in-map cells of the spiral of radius 1 (without the anchor with <c>ignoreCentre</c>) carry neither
+    /// blocked 0x1 nor logic object 0x400;</description></item>
+    /// <item><description><c>size &amp; 1</c> or <c>size &amp; 8</c>: the in-map land neighbours have a slope class −3..+3 against
+    /// the average height of radius 2 (radius 1 when bit 1 is clear);</description></item>
+    /// <item><description><c>size &amp; 8</c>: the anchor is a free mining cell (<see cref="IsFreeMiningCell"/>; the player is asked
+    /// without border allowance, <c>altPlayer</c> with it) and nothing more is checked;</description></item>
+    /// <item><description><see cref="IsBuildingFootprintFree"/>;</description></item>
+    /// <item><description>large types (<see cref="IsLarge"/>): the cells of the spiral of radius 2 are in the map and none is
+    /// the anchor of a large building; then the cells of hex ring 3 have a slope class −3..+3 against the average of radius 2,
+    /// a cell outside the map failing, water not skipped. <c>HexRing3Iterator</c> (S 0052db50 / S 0052db80) is advanced once
+    /// before the loop and the step that ends the walk is not tested, so the 17 cells after the start corner are tested and
+    /// the corner three steps in direction 4 is not;</description></item>
+    /// <item><description><c>(size &amp; 6) != 0</c> and <c>(size &amp; 1) == 0</c>: the cells of the spiral of radius 2 without the
+    /// anchor are in the map and have a slope class −3..+3 against the average of radius 2, water not skipped; this
+    /// returns;</description></item>
+    /// <item><description>otherwise <c>size &amp; 0x10</c>: <see cref="HasShoreAndFreeWaterNeighbour"/>.</description></item>
+    /// </list>
+    /// The original reads the anchor's owner without a bounds test; an anchor outside the map fails here.
+    /// </summary>
+    public bool CanPlaceBuildingAt(int size, MapPos cell, int player, bool ignoreCentre = false, int altPlayer = -1, bool allowBorder = false)
+    {
+        if (!map.InMap(cell)) return false;
+        // 1
+        int owner = map.TerritoryAt(cell);
+        if (owner != player && (altPlayer < 0 || owner != altPlayer)) return false;
+        // 2
+        if ((size & 0x40) != 0 && !ignoreCentre && !HasNoTerritoryBuildingWithinRadius4(cell)) return false;
+        // 3
+        var flagCell = HexGrid.Step(cell, 1);
+        if (!CanUseEntranceFlagCell(flagCell, player, size, allowBorder) && (altPlayer < 0 || !CanUseEntranceFlagCell(flagCell, altPlayer, size, allowBorder)))
+            return false;
+        // 4
+        bool skip = ignoreCentre;
+        foreach (var c in HexGrid.Spiral(cell, 1))
+        {
+            if (skip) { skip = false; continue; }
+            if (map.InMap(c) && map.HasBits(c, GridBits.Blocked | GridBits.LogicObject)) return false;
+        }
+        // 5
+        if ((size & 1) != 0 || (size & 8) != 0)
+        {
+            int average = map.AverageHeightInRadius(cell, (size & 1) != 0 ? 2 : 1);
+            for (int dir = 0; dir < 6; dir++)
+            {
+                var n = HexGrid.Step(cell, dir);
+                if (!map.InMap(n) || map.HasBits(n, GridBits.Water)) continue;
+                int slope = map.SlopeClassFrom(average, n);
+                if (slope > 3 || slope < -3) return false;
+            }
+        }
+        // 6
+        if ((size & 8) != 0)
+            return IsFreeMiningCell(cell, player, false) || (altPlayer >= 0 && IsFreeMiningCell(cell, altPlayer, allowBorder));
+        // 7
+        if (!IsBuildingFootprintFree(size, cell, player, ignoreCentre, altPlayer, allowBorder)) return false;
+        // 8
+        if (IsLarge(size))
+        {
+            skip = ignoreCentre;
+            foreach (var c in HexGrid.Spiral(cell, 2))
+            {
+                if (skip) { skip = false; continue; }
+                if (!map.InMap(c)) return false;
+                if (BuildingTypeAt(c) is { } other && IsLarge(other.Size)) return false;
+            }
+            int average = map.AverageHeightInRadius(cell, 2);
+            if (!RingSlopeWithin(cell, average)) return false;
+        }
+        // 9
+        if ((size & 6) != 0 && (size & 1) == 0)
+        {
+            int average = map.AverageHeightInRadius(cell, 2);
+            bool centre = true;
+            foreach (var c in HexGrid.Spiral(cell, 2))
+            {
+                if (centre) { centre = false; continue; }
+                if (!map.InMap(c)) return false;
+                int slope = map.SlopeClassFrom(average, c);
+                if (slope > 3 || slope < -3) return false;
+            }
+            return true;
+        }
+        // 10
+        if ((size & 0x10) != 0) return HasShoreAndFreeWaterNeighbour(cell);
+        return true;
+    }
+
+    /// <summary>
+    /// The ring-3 slope test of rule 8: the walker starts on the corner three steps in direction 4 and steps three times in
+    /// each direction 0..5; the first step happens before the loop and the eighteenth (back onto the corner) ends it untested.
+    /// </summary>
+    bool RingSlopeWithin(MapPos cell, int average)
+    {
+        var p = HexGrid.Step(cell, 4, 3);
+        for (int step = 0; step < 17; step++)
+        {
+            p = HexGrid.Step(p, step / 3);
+            if (!map.InMap(p)) return false;
+            int slope = map.SlopeClassFrom(average, p);
+            if (slope > 3 || slope < -3) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// <c>ConstructionMap_ComputeCellFlags(cell, player)</c> S 00675610 (read 2026-10-16): the sizes 4, 2, 1, 8 and 0x10 probed
+    /// in that order with <see cref="CanPlaceBuildingAt"/> (no <c>ignoreCentre</c>, no second player, no border allowance); the
+    /// first that fits stores 7, 3, 1, 8 or 0x10; +0x20 when a flag fits (<see cref="CanPlaceFlagAt"/>); +0x40 when bit 1 is set
+    /// and <see cref="HasNoTerritoryBuildingWithinRadius4"/> holds.
+    /// </summary>
+    public uint ComputeCellFlags(MapPos cell, int player)
+    {
+        uint flags = 0;
+        if (map.TerritoryAt(cell) == player)
+        {
+            if (CanPlaceBuildingAt(4, cell, player)) flags = 7;
+            else if (CanPlaceBuildingAt(2, cell, player)) flags = 3;
+            else if (CanPlaceBuildingAt(1, cell, player)) flags = 1;
+            else if (CanPlaceBuildingAt(8, cell, player)) flags = 8;
+            else if (CanPlaceBuildingAt(0x10, cell, player)) flags = 0x10;
+            if (CanPlaceFlagAt(cell, player)) flags += 0x20;
+        }
+        if ((flags & 1) != 0 && HasNoTerritoryBuildingWithinRadius4(cell)) flags += 0x40;
+        return flags;
+    }
+}
+
+/// <summary>
+/// The cells a building stands on (<c>ai::village::FootprintIter</c>, <c>Next</c> S 0055ac80, <c>StepMultiCell</c> S 0055ac20):
+/// the anchor; when the size mask has none of the bits 0x1b, three more, each one step from the cell before in the
+/// directions 3, 5 and 0 (anchor, its direction-3 neighbour, that one's direction-5 neighbour, that one's direction-0
+/// neighbour). So small, medium, mine and ship sites cover one cell, large ones (4 and 0x44) four.
+/// </summary>
+public static class Footprint
+{
+    public static IEnumerable<MapPos> Cells(MapPos anchor, int size)
+    {
+        yield return anchor;
+        if ((size & 0x1b) != 0) yield break;
+        var p = HexGrid.Step(anchor, 3);
+        yield return p;
+        p = HexGrid.Step(p, 5);
+        yield return p;
+        p = HexGrid.Step(p, 0);
+        yield return p;
+    }
+
+    /// <summary>
+    /// The bounding rectangle of the footprint.
+    /// </summary>
+    public static GridRect Bounds(MapPos anchor, int size)
+    {
+        var r = GridRect.Empty;
+        foreach (var c in Cells(anchor, size)) r = r.Include(c);
+        return r;
+    }
+}
