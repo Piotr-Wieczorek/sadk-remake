@@ -1,0 +1,13 @@
+<Project>
+  <!-- In the source repository only (tools/export-game.sh does not ship this file): the SDK's example builds against the
+       repository's own projects instead of an exported game, so it compiles here and the editor completes its types.
+       The repository's own build rules (Directory.Build.props at the top) still apply. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <PropertyGroup>
+    <SadkSourceRepository>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</SadkSourceRepository>
+    <!-- the Redot .NET editor that runs the development game for `dotnet run`: RedotExecutable, else $REDOT, else the
+         usual place on the Linux build machine -->
+    <RedotExecutable Condition="'$(RedotExecutable)' == ''">$(REDOT)</RedotExecutable>
+    <RedotExecutable Condition="'$(RedotExecutable)' == '' and Exists('$(HOME)/tools/redot-26.2/redot.linuxbsd.editor.x86_64.mono')">$(HOME)/tools/redot-26.2/redot.linuxbsd.editor.x86_64.mono</RedotExecutable>
+  </PropertyGroup>
+</Project>

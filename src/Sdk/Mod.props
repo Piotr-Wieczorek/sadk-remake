@@ -22,6 +22,10 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- in the source repository (src/Sdk/Directory.Build.props sets SadkSourceRepository; it is not shipped) the SDK
+         builds against the repository's projects, and the game folder is the development game (src/Sadk.Game, its
+         mods/ folder is build output), which `dotnet run` starts through the Redot editor -->
+    <GameFolder Condition="'$(GameFolder)' == '' and '$(SadkSourceRepository)' != ''">$(SadkSourceRepository)/Sadk.Game</GameFolder>
     <GameFolder Condition="'$(GameFolder)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</GameFolder>
     <CopyModToGame Condition="'$(CopyModToGame)' == ''">true</CopyModToGame>
     <!-- a "tools project" for Redot's generators: no res:// script paths, no game entry point (mods.md §7.1) -->
@@ -32,40 +36,56 @@
        that run. GameArguments adds the game's own options (install and conversion when the game folder has no
        settings.xml yet, trace-intents, ...; see sdk/README.md), GameEngineArguments Redot's (the renderer, ...). Set
        them before the import, or in <project>.csproj.user when the paths are your machine's only. -->
+  <PropertyGroup Condition="'$(SadkSourceRepository)' != ''">
+    <GameExecutable Condition="'$(GameExecutable)' == ''">$(RedotExecutable)</GameExecutable>
+    <_SadkRunPrefix>--path "$(GameFolder)" </_SadkRunPrefix>
+  </PropertyGroup>
   <PropertyGroup>
     <GameExecutable Condition="'$(GameExecutable)' == '' and '$(OS)' == 'Windows_NT'">$(GameFolder)/SAdK Remake.exe</GameExecutable>
     <GameExecutable Condition="'$(GameExecutable)' == '' and '$(OS)' != 'Windows_NT'">$(GameFolder)/SAdK_Remake.x86_64</GameExecutable>
     <RunCommand>$(GameExecutable)</RunCommand>
-    <RunArguments>$(GameEngineArguments) -- --enable=$(ModId) $(GameArguments)</RunArguments>
+    <RunArguments>$(_SadkRunPrefix)$(GameEngineArguments) -- --enable=$(ModId) $(GameArguments)</RunArguments>
     <RunWorkingDirectory>$(GameFolder)</RunWorkingDirectory>
   </PropertyGroup>
   <!-- again just before `dotnet run` reads them: a .csproj.user file is imported after this file -->
   <Target Name="SadkRunArguments" BeforeTargets="ComputeRunArguments">
     <PropertyGroup>
       <RunCommand>$(GameExecutable)</RunCommand>
-      <RunArguments>$(GameEngineArguments) -- --enable=$(ModId) $(GameArguments)</RunArguments>
+      <RunArguments>$(_SadkRunPrefix)$(GameEngineArguments) -- --enable=$(ModId) $(GameArguments)</RunArguments>
       <RunWorkingDirectory>$(GameFolder)</RunWorkingDirectory>
     </PropertyGroup>
-    <Error Condition="!Exists('$(GameExecutable)')" Text="no game executable at $(GameExecutable): set GameFolder or GameExecutable" />
+    <Error Condition="'$(GameExecutable)' == '' or !Exists('$(GameExecutable)')" Text="no game executable at &quot;$(GameExecutable)&quot;: set GameFolder or GameExecutable (in the source repository: RedotExecutable or the REDOT environment variable, the Redot .NET editor)" />
   </Target>
 
   <!-- the game's own assemblies, from the exported game's data folder -->
-  <ItemGroup>
+  <ItemGroup Condition="'$(SadkSourceRepository)' == ''">
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Engine.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Formats.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Lua.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/0Harmony.dll" Private="false" />
   </ItemGroup>
-  <ItemGroup Condition="'$(ModUsesGodot)' != 'false'">
+  <ItemGroup Condition="'$(ModUsesGodot)' != 'false' and '$(SadkSourceRepository)' == ''">
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Presentation.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/RedotSharp.dll" Private="false" />
     <Analyzer Include="$(MSBuildThisFileDirectory)analyzers/Redot.SourceGenerators.dll" />
     <CompilerVisibleProperty Include="GodotDisabledSourceGenerators;GodotProjectDir;GodotProjectDirBase64;GodotSourceGenerators;IsGodotToolsProject" />
   </ItemGroup>
 
+  <!-- in the source repository: the engine's projects instead (Harmony and Godot come with them), and the development
+       game, built with the mod (its core mods with it) so that `dotnet run` has a game to start -->
+  <ItemGroup Condition="'$(SadkSourceRepository)' != ''">
+    <ProjectReference Include="$(SadkSourceRepository)/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="$(SadkSourceRepository)/Sadk.Game/Sadk.Game.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ModUsesGodot)' != 'false' and '$(SadkSourceRepository)' != ''">
+    <ProjectReference Include="$(SadkSourceRepository)/Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
+    <PackageReference Include="Redot.SourceGenerators" Version="26.2.0" PrivateAssets="all" />
+  </ItemGroup>
+
   <!-- the mods mod.xml depends on: their assemblies as references (also in the editor's design-time builds, which run
-       ResolveAssemblyReferences), never copied -->
-  <Target Name="ReferenceModDependencies" BeforeTargets="ResolveAssemblyReferences">
+       ResolveAssemblyReferences), never copied. In the source repository the projects of those mods are referenced
+       instead (src/Sdk/Directory.Build.targets). -->
+  <Target Name="ReferenceModDependencies" BeforeTargets="ResolveAssemblyReferences" Condition="'$(SadkSourceRepository)' == ''">
     <ItemGroup>
       <_GameEngine Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Engine.dll" />
     </ItemGroup>
