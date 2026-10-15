@@ -40,6 +40,18 @@ public sealed class ModContext
 
     public string Id => Manifest.Id;
 
+    /// <summary>
+    /// The mod set's registry (mods.md §6.4): filled by the data stage, frozen before any mode or overlay is made, so client
+    /// code reads it from then on.
+    /// </summary>
+    public Registry.Registry Registry { get; internal set; } = null!;
+
+    /// <summary>
+    /// The mod set's presentation documents (mods.md §6.6): the original's settings XML and every other presentation file,
+    /// merged over the layers and patched; null until the data stage is done.
+    /// </summary>
+    public PresentationDocuments? Documents { get; internal set; }
+
     internal readonly List<IDataStage> DataStages = new();
     internal readonly List<ISettingsStage> SettingsStages = new();
     internal readonly List<(LuaContext Context, LuaLibraryEntry Library)> LuaLibraries = new();

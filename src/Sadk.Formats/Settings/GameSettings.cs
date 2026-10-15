@@ -35,14 +35,44 @@ public sealed class GameSettings
     public float BuildingLodBias, BuildingLodScale = 1;
     public List<(string Name, string Texture, float Rotation)> Skydomes { get; } = new();   // by the .bin's skydome index
 
+    /// <summary>
+    /// <c>&lt;Enviroment&gt;&lt;Cubemap texture&gt;</c>: the environment cube map the swamp patterns mirror (terrain_shader.fx type 2).
+    /// </summary>
+    public string EnvironmentCube = "[data]\\enviroment\\cube_0.dds";
+
+    /// <summary>
+    /// The settings files that were not there (their defaults apply).
+    /// </summary>
+    public List<string> Missing { get; } = new();
+
     GameSettings(string gameData) => GameData = gameData;
 
+    /// <summary>
+    /// The settings files of an installation's <c>data</c> folder (encrypted or plain).
+    /// </summary>
     public static GameSettings Load(string dataFolder)
     {
-        var s = new GameSettings(Path.Combine(dataFolder, "game"));
-        var dir = Path.Combine(s.GameData, "settings");
+        var gameData = Path.Combine(dataFolder, "game");
+        return Load(name => Xml(Path.Combine(gameData, "settings", name)), gameData);
+    }
 
-        var g = Xml(Path.Combine(dir, "graphics.xml"));
+    /// <summary>
+    /// The settings from documents the caller provides by file name (<c>graphics.xml</c>, <c>terrain_static_data.xml</c>,
+    /// <c>map_objects.xml</c>, <c>animals.xml</c>, <c>buildings.xml</c>, <c>local_enviroment.xml</c>): the game passes its mod set's
+    /// merged and patched presentation documents (<c>game/settings/&lt;name&gt;</c>). A file the function does not have (null)
+    /// reads as empty, so its defaults apply; <c>Missing</c> names it. <c>gameData</c> is only for <c>Resolve</c>.
+    /// </summary>
+    public static GameSettings Load(Func<string, XDocument?> documents, string gameData = "")
+    {
+        var s = new GameSettings(gameData);
+        XDocument Doc(string name)
+        {
+            if (documents(name) is { Root: not null } d) return d;
+            s.Missing.Add(name);
+            return new XDocument(new XElement("Missing"));
+        }
+
+        var g = Doc("graphics.xml");
         if (g.Descendants("Map").FirstOrDefault()?.Attribute("scaling") is { } sc)
         {
             var v = Floats(sc.Value);
@@ -55,6 +85,7 @@ public sealed class GameSettings
             if (int.TryParse(fx.Attribute("maxTime")?.Value.Trim(), out var b)) s.ResourceFxMaxTime = b;
         }
         foreach (var t in g.Descendants("Transitions").Elements("Transition")) s.Transitions.Add(t.Attribute("texture")!.Value);
+        if (g.Descendants("Enviroment").Elements("Cubemap").FirstOrDefault()?.Attribute("texture")?.Value is { } cube) s.EnvironmentCube = cube;
         foreach (var d in g.Descendants("Enviroment").Elements("Skydome"))
             s.Skydomes.Add((d.Attribute("name")?.Value ?? "", d.Attribute("texture")?.Value ?? "", Num(d, "rotation", 0)));
         if (g.Descendants("Water").FirstOrDefault() is { } w)
@@ -77,7 +108,7 @@ public sealed class GameSettings
         }
 
         // TerrainPatterns_RegisterFromXml S 006bade0: a second <Pattern> of a known name is ignored.
-        var t2 = Xml(Path.Combine(dir, "terrain_static_data.xml"));
+        var t2 = Doc("terrain_static_data.xml");
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var p in t2.Descendants("Pattern"))
         {
@@ -94,7 +125,7 @@ public sealed class GameSettings
         }
 
         // MapObjDefs_ParseLandscapeElement S 0068f200: an element without mesh or shader is not stored.
-        var mo = Xml(Path.Combine(dir, "map_objects.xml"));
+        var mo = Doc("map_objects.xml");
         foreach (var e in mo.Descendants("LandscapeElement"))
         {
             var mesh = e.Attribute("mesh")?.Value; var shader = e.Attribute("shader")?.Value;
@@ -112,7 +143,7 @@ public sealed class GameSettings
             });
         }
 
-        var an = Xml(Path.Combine(dir, "animals.xml"));
+        var an = Doc("animals.xml");
         foreach (var e in an.Root!.Elements())
             s.Animals[e.Name.LocalName] = new AnimalGfx
             {
@@ -121,7 +152,7 @@ public sealed class GameSettings
                 Animations = e.Descendants("Animation").Select(a => (a.Attribute("name")?.Value ?? "", a.Attribute("filename")?.Value ?? "")).ToList(),
             };
 
-        var bx = Xml(Path.Combine(dir, "buildings.xml"));
+        var bx = Doc("buildings.xml");
         if (bx.Descendants("Buildings").FirstOrDefault() is { } broot)
         {
             s.BuildingColorMap = broot.Attribute("colorMap")?.Value ?? s.BuildingColorMap;
@@ -141,7 +172,7 @@ public sealed class GameSettings
             }
         }
 
-        if (Xml(Path.Combine(dir, "local_enviroment.xml")).Descendants("Enviroment").FirstOrDefault() is { } env)
+        if (Doc("local_enviroment.xml").Descendants("Enviroment").FirstOrDefault() is { } env)
             s.DefaultEnvironment = new EnvData
             {
                 Skydome = (int)Num(env, "skydomeindex", 0), Heading = (int)Num(env, "lightheading", 55), Elevation = (int)Num(env, "lightelevation", 50),

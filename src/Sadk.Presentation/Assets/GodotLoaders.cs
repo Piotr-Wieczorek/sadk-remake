@@ -36,10 +36,10 @@ public static class GodotLoaders
         foreach (var ext in new[] { ".ttf", ".otf" })
             loaders.Register(new AssetLoader<FontFile>(AssetKinds.Font, ext, s => new FontFile { Data = s.ReadAllBytes() }));
 
-        // Shader text only: `#include` paths resolve through Godot's resource loader, which does not see the virtual
-        // file system; the renderer's shader library resolves them itself (renderer.md §7.5).
+        // Shaders: their includes expanded through the virtual file system (a mod may replace an include), compiled on the
+        // main thread (renderer.md §7.2)
         loaders.Register(new AssetLoader<string>(AssetKinds.Shader, ".gdshader",
-            s => System.Text.Encoding.UTF8.GetString(s.ReadAllBytes()), code => new Shader { Code = code }));
+            s => ShaderIncludes.Expand(s.Vfs, s.Entry), code => new Shader { Code = code }));
     }
 
     /// <summary>

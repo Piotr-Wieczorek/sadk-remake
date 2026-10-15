@@ -34,6 +34,7 @@ public partial class AssetBrowserView : HSplitContainer
     readonly Label info = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
     readonly MarginContainer view = new() { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
     readonly AssetCache cache;
+    readonly IntentEmitter intents = null!;
     List<VfsEntry> entries = new();
 
     /// <summary>
@@ -44,6 +45,7 @@ public partial class AssetBrowserView : HSplitContainer
     public AssetBrowserView(AssetCache cache, IntentEmitter intents, string? kind = null, string? select = null)
     {
         this.cache = cache;
+        this.intents = intents;
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(480, 0) };
         var back = new Button { Text = "← Main menu" };
         back.Pressed += () => intents.Emit("core.mainmenu.main");
@@ -87,6 +89,11 @@ public partial class AssetBrowserView : HSplitContainer
         try { asset = cache.Load<object>(e.Path, Kind); }
         catch (Exception x) { info.Text = $"{e}: {x.Message}"; return; }
         info.Text = $"{e}  ({e.Size:N0} bytes) → {asset.GetType().Name}";
+        if (Kind == AssetKinds.Map)
+        {
+            view.AddChild(MapEntry(e, asset));
+            return;
+        }
         view.AddChild(asset switch
         {
             Texture2D t => new TextureRect { Texture = t, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize },
@@ -137,6 +144,24 @@ public partial class AssetBrowserView : HSplitContainer
         viewport.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-50, 40, 0) });
         viewport.AddChild(new WorldEnvironment { Environment = new Godot.Environment { AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.6f, 0.6f, 0.6f), BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.25f, 0.28f, 0.32f) } });
         return container;
+    }
+
+    /// <summary>
+    /// A map package: its manifest, and a button that shows the map through core.game's map view
+    /// (<c>core.game.mapview</c>); its back button returns here.
+    /// </summary>
+    Control MapEntry(VfsEntry e, object asset)
+    {
+        var box = new VBoxContainer();
+        var show = new Button { Text = "View map", SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+        show.Pressed += () => intents.Emit("core.game.mapview", ("map", e.Path),
+            ("back", $"tools.assetbrowser.browse?kind=map&path={Uri.EscapeDataString(e.Path)}"));
+        box.AddChild(show);
+        var manifest = asset is MapPackage p ? p.Manifest.ToString() : asset.ToString() ?? "";
+        var text = Text(manifest);
+        text.SizeFlagsVertical = SizeFlags.ExpandFill;
+        box.AddChild(text);
+        return box;
     }
 
     static Control Text(string text) => new TextEdit { Text = text.Length > 200_000 ? text[..200_000] : text, Editable = false };

@@ -1,0 +1,184 @@
+using Core.Game.Defs;
+using Godot;
+using Sadk.Engine.Assets;
+using Sadk.Formats.Map;
+using Sadk.Formats.Settings;
+
+namespace Core.Game.Rendering;
+
+/// <summary>
+/// One map as the renderer draws it: the package (docs/remake/assets.md §7), the parsed <c>.s2m</c>, its environment
+/// (<c>world/environment.xml</c>), the water preset it names, its geometry and the terrain patterns it uses. While it
+/// is open, the package's <c>assets/</c> folder is a layer of the game's file system (assets.md §5.1 layer 5); disposing
+/// the map takes the layer away.
+/// <para>
+/// Until a match runs, the map view reads the map itself; in a match the same object is made from the simulation's
+/// loaded map (renderer.md §23 step 2).
+/// </para>
+/// </summary>
+public sealed class MapData : IDisposable
+{
+    readonly VirtualFileSystem vfs;
+    readonly VfsLayer? assetsLayer;
+    readonly Dictionary<int, TerrainPattern?> patterns = new();
+
+    public required MapPackage Package { get; init; }
+    public required S2mMap Map { get; init; }
+    public required MapGeometry Geometry { get; init; }
+    public required EnvData Environment { get; init; }
+    public required WaterPreset Water { get; init; }
+    public required GameSettings Settings { get; init; }
+    public required Sadk.Engine.Registry.Registry Registry { get; init; }
+
+    /// <summary>
+    /// The package's logical path (<c>maps/MP_2P_steinfjord.sadkmap</c>).
+    /// </summary>
+    public string Path => Package.Entry.Path;
+
+    /// <summary>
+    /// Problems met while loading (a pattern without a <c>&lt;Pattern&gt;</c>, a missing environment), each once.
+    /// </summary>
+    public List<string> Log { get; } = new();
+
+    MapData(VirtualFileSystem vfs, VfsLayer? assetsLayer)
+    {
+        this.vfs = vfs;
+        this.assetsLayer = assetsLayer;
+    }
+
+    /// <summary>
+    /// Opens a map package by logical path or name (<c>MP_2P_steinfjord</c> finds <c>maps/MP_2P_steinfjord.sadkmap</c>).
+    /// </summary>
+    public static MapData Load(RenderContext rc, string map)
+    {
+        var entry = rc.Vfs.Resolve(map, AssetKinds.Map) ?? rc.Vfs.Resolve("maps/" + map, AssetKinds.Map)
+                    ?? throw new FileNotFoundException($"no map package {map}");
+        var package = MapPackage.Open(rc.Vfs, entry);
+        try
+        {
+            var s2m = package.Files.Find($"world/{package.Name}.s2m")
+                      ?? package.Files.EnumerateFiles().FirstOrDefault(e => e.Path.StartsWith("world/", StringComparison.OrdinalIgnoreCase)
+                                                                             && e.Path.EndsWith(".s2m", StringComparison.OrdinalIgnoreCase))
+                      ?? throw new InvalidDataException($"{entry.Path}: no world/*.s2m");
+            var registry = rc.Registry;
+            var parsed = S2mReader.Parse(package.Files.ReadAllBytes(s2m),
+                id => registry.TryGetByOriginalId(BaseKinds.Doodad, id, out var d) && d.Definition is DoodadDef { LifeTime: >= 0 });
+            var settings = rc.Settings;
+            var log = new List<string>();
+            EnvData env;
+            if (package.Files.Find("world/environment.xml") is { } envEntry)
+            {
+                using var s = package.Files.Open(envEntry);
+                env = EnvData.FromXml(System.Xml.Linq.XDocument.Load(s).Root!);
+            }
+            else
+            {
+                env = settings.DefaultEnvironment;
+                log.Add("no world/environment.xml: the default environment (local_enviroment.xml)");
+            }
+            var water = settings.WaterPresets.Count == 0 ? new WaterPreset
+                {
+                    WaterColor = new[] { .3f, .55f, .7f }, WaveColor = new[] { .92f, .97f, 1f }, Opacity = new[] { .75f, .94f },
+                    ReflectionNoise = new[] { 1.2f, 1.2f }, ShallowColor = new[] { 0f, .8f, .5f }, DeepColor = new[] { 0f, 0f, .1f },
+                }
+                : settings.WaterPresets[parsed.Info.WaterPreset >= 0 && parsed.Info.WaterPreset < settings.WaterPresets.Count ? parsed.Info.WaterPreset : 0];
+            var layer = package.Files.EnumerateFiles().Any(e => e.Path.StartsWith("assets/", StringComparison.OrdinalIgnoreCase)) ? package.AssetsLayer() : null;
+            if (layer is not null) rc.Vfs.Mount(layer);
+            var data = new MapData(rc.Vfs, layer)
+            {
+                Package = package, Map = parsed, Geometry = new MapGeometry(parsed, settings.MapScaling), Environment = env,
+                Water = water, Settings = settings, Registry = registry,
+            };
+            data.Log.AddRange(log);
+            return data;
+        }
+        catch
+        {
+            package.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The registry's pattern for a map pattern id (<c>pa_*</c>, <c>PatternDef</c>), or null.
+    /// </summary>
+    public PatternDef? PatternDefOf(int mapPatternId) =>
+        Registry.TryGetByOriginalId(BaseKinds.Pattern, mapPatternId, out var e) ? e.Definition as PatternDef : null;
+
+    /// <summary>
+    /// The terrain pattern (<c>terrain_static_data.xml &lt;Pattern&gt;</c>) a map pattern id draws with, by its gfx name;
+    /// null (reported once) when it has none, and the cells are not drawn, as in the original.
+    /// </summary>
+    public TerrainPattern? PatternOf(int mapPatternId)
+    {
+        if (patterns.TryGetValue(mapPatternId, out var p)) return p;
+        var gfx = PatternDefOf(mapPatternId)?.GfxName;
+        p = gfx is null ? null : Settings.Patterns.Find(x => x.Name == gfx);
+        if (p is null) Log.Add($"pattern {(uint)mapPatternId:x8} ({gfx ?? "not in the registry"}) has no <Pattern>: not drawn");
+        patterns[mapPatternId] = p;
+        return p;
+    }
+
+    /// <summary>
+    /// The pattern whose textures an aliased pattern uses (<c>alias</c>), or the pattern itself.
+    /// </summary>
+    public TerrainPattern TextureSource(TerrainPattern p) =>
+        p.Alias is not null && Settings.Patterns.Find(x => x.Name == p.Alias) is { } a ? a : p;
+
+    /// <summary>
+    /// Whether the map uses an ice pattern (type 6), which mirrors the planar reflection picture.
+    /// </summary>
+    public bool HasIce => Map.Patterns.Distinct().Any(id => PatternOf(id)?.Type == 6);
+
+    /// <summary>
+    /// The world bounds of the terrain blocks that look at the reflection picture: those whose lowest vertex is at or
+    /// below the water level and those holding an ice pattern. The original draws the reflection scene only while such
+    /// a block is visible (Scene::Render S 006836b0 with the counters +0x154 and +0x158 of the pattern manager,
+    /// S 00688f40). <c>Ice</c> counts the ice blocks.
+    /// </summary>
+    public (List<Aabb> Blocks, int Ice) MirrorBlocks()
+    {
+        var m = Map;
+        var g = Geometry;
+        int ice = 0;
+        var list = new List<Aabb>();
+        for (int by = 0; by * 4 < m.Height; by++)
+            for (int bx = 0; bx * 4 < m.Width; bx++)
+            {
+                int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, m.Width - 1), y1 = Math.Min(y0 + 4, m.Height - 1);
+                int vx0 = 4 * x0 + 2 * (y0 & 1), vx1 = Math.Min(4 * x1 + 2 * (y1 & 1), m.VertexWidth - 1);
+                int vy0 = 4 * y0, vy1 = Math.Min(4 * y1, m.VertexHeight - 1);
+                int lo = int.MaxValue, hi = int.MinValue;
+                for (int vy = vy0; vy <= vy1; vy++)
+                    for (int vx = vx0; vx <= vx1; vx++) { int h = m.HeightAt(vx, vy); lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
+                bool isIce = false;
+                for (int y = y0; y <= y1 && !isIce; y++)
+                    for (int x = x0; x <= x1 && !isIce; x++)
+                        isIce = PatternOf(m.Patterns[m.CellIndex(x, y)])?.Type == 6;
+                if (lo > g.SeaLevel && !isIce) continue;
+                if (isIce) ice++;
+                var a = g.Vertex(vx0, vy0);
+                var b = g.Vertex(vx1, vy1);
+                var min = new Vector3(Math.Min(a.X, b.X) - g.StepX, lo * g.HeightScale, Math.Min(a.Z, b.Z));
+                var max = new Vector3(Math.Max(a.X, b.X) + g.StepX, Math.Max(hi * g.HeightScale, g.WaterY), Math.Max(a.Z, b.Z));
+                list.Add(new Aabb(min, max - min));
+            }
+        return (list, ice);
+    }
+
+    /// <summary>
+    /// Unit Z rotated by yaw = heading and pitch = elevation (MapEnvData::ApplyToDevice S 006ae3a0 with
+    /// Matrix44::RotationYawPitchRoll; D3DX convention [inferred]): the direction the light travels, in the original's axes.
+    /// </summary>
+    public static Vector3 LightDirectionD3D(EnvData env)
+    {
+        float h = Mathf.DegToRad(env.Heading), e = MathF.Abs(Mathf.DegToRad(env.Elevation));
+        return new Vector3(MathF.Cos(e) * MathF.Sin(h), -MathF.Sin(e), MathF.Cos(e) * MathF.Cos(h));
+    }
+
+    public void Dispose()
+    {
+        if (assetsLayer is not null) vfs.Unmount(assetsLayer);
+        Package.Dispose();
+    }
+}

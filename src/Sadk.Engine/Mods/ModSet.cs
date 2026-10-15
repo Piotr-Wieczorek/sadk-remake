@@ -162,6 +162,7 @@ public sealed class ModSet : IModObjects
                 Settings = Settings,
                 Intents = host.Intents?.Emitter(source.Id) ?? new IntentEmitter(null, source.Id, host.Log),
                 Assets = host.AssetCache,
+                Registry = Registry,
             };
             var loaded = new LoadedMod { Source = source, Files = files, Context = ctx, AssetsLayer = host.AssetsLayerOf(source, files) };
             mods.Add(loaded);
@@ -198,6 +199,7 @@ public sealed class ModSet : IModObjects
         catch (Exception e) when (e is InvalidDataException or InvalidOperationException or KeyNotFoundException) { errors.Add($"registry: {e.Message}"); return; }
         // step 7: presentation documents (merged and patched on first use)
         Documents = new PresentationDocuments(host.Vfs, mods.Select(m => (m.Id, m.Files)), host.Log);
+        foreach (var m in mods) m.Context.Documents = Documents;
         foreach (var p in Documents.Problems) errors.Add(p);
         if (errors.Count > 0) return;
         // step 8: intents — every mod's attributes and intents.xml, merged in load order, patched, checked, bound to

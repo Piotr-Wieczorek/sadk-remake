@@ -1,0 +1,192 @@
+using Godot;
+using Sadk.Formats.Map;
+
+namespace Core.Game.Rendering;
+
+/// <summary>
+/// Grid to world positions (sadk-resurrected docs/sim/rendering.md §2.1). The original's world is left-handed with Y up:
+/// <c>x = vx * stepX + originX (+ stepX / 2 on odd vy)</c>, <c>y = height * heightScale</c>, <c>z = vy * stepZ + originZ</c>,
+/// centred on the origin. Godot gets the same point with z negated; "D3D z" below is the original's z.
+/// <para>
+/// The vertex grid with its odd rows shifted by half a step is a triangular lattice, so its triangulation is unique; the
+/// terrain is drawn as those flat triangles (docs/remake/renderer.md §10.1), and <see cref="HeightAt"/> is the plane of the
+/// triangle under a point: the one height function of the renderer, the picking and object placement.
+/// </para>
+/// </summary>
+public sealed class MapGeometry
+{
+    public S2mMap Map { get; }
+    public float StepX { get; }
+    public float HeightScale { get; }
+    public float StepZ { get; }
+    public float OriginX { get; }
+    public float OriginZ { get; }
+
+    /// <summary>
+    /// The renderer's water plane: the constant seaLevel -100 (S 00881448), not the map's minHeight (rendering.md §2.1).
+    /// </summary>
+    public int SeaLevel { get; } = -100;
+
+    /// <summary>
+    /// The height at which the water's shore fade reaches full depth (the overlay's blue channel, rendering.md §3.7).
+    /// </summary>
+    public int DeepWaterLevel { get; } = -3000;
+
+    /// <summary>
+    /// The water plane's world height.
+    /// </summary>
+    public float WaterY => SeaLevel * HeightScale;
+
+    /// <param name="map">the map</param>
+    /// <param name="scaling"><c>graphics.xml &lt;Map scaling&gt;</c>: step x, height scale, step z</param>
+    public MapGeometry(S2mMap map, (float X, float Height, float Z) scaling)
+    {
+        Map = map;
+        (StepX, HeightScale, StepZ) = scaling;
+        OriginX = -(map.VertexWidth - 1) * StepX / 2;
+        OriginZ = -(map.VertexHeight - 1) * StepZ / 2;
+    }
+
+    /// <summary>
+    /// The original's x of a vertex.
+    /// </summary>
+    public float D3DX(int vx, int vy) => vx * StepX + OriginX + ((vy & 1) != 0 ? StepX / 2 : 0);
+
+    /// <summary>
+    /// The original's z of a vertex row (Godot's z is its negation).
+    /// </summary>
+    public float D3DZ(int vy) => vy * StepZ + OriginZ;
+
+    /// <summary>
+    /// A vertex's Godot position.
+    /// </summary>
+    public Vector3 Vertex(int vx, int vy) => new(D3DX(vx, vy), Map.HeightAt(vx, vy) * HeightScale, -D3DZ(vy));
+
+    /// <summary>
+    /// A cell's sample vertex (its centre) as a Godot position.
+    /// </summary>
+    public Vector3 CellCenter(Cell c)
+    {
+        var (vx, vy) = S2mMap.CellVertex(c.X, c.Y);
+        return Vertex(vx, vy);
+    }
+
+    /// <summary>
+    /// The map's extent in Godot's x and z: (x0, x1, z0, z1) with x0 &lt; x1 and z0 &lt; z1.
+    /// </summary>
+    public (float X0, float X1, float Z0, float Z1) Extent =>
+        (OriginX, D3DX(Map.VertexWidth - 1, 1), -D3DZ(Map.VertexHeight - 1), -D3DZ(0));
+
+    /// <summary>
+    /// The terrain's triangles that overlap a Godot x, z rectangle, as Godot positions: between rows r and r + 1 an "up"
+    /// and a "down" triangle per column (the small triangles the terrain draws).
+    /// </summary>
+    public IEnumerable<(Vector3 A, Vector3 B, Vector3 C)> TerrainTriangles(float x0, float z0, float x1, float z1)
+    {
+        // rows from the original's z (Godot z negated), columns from x with the half-step shift
+        float d0 = -Math.Max(z0, z1), d1 = -Math.Min(z0, z1);
+        int r0 = Math.Clamp((int)MathF.Floor((d0 - OriginZ) / StepZ) - 1, 0, Map.VertexHeight - 2);
+        int r1 = Math.Clamp((int)MathF.Floor((d1 - OriginZ) / StepZ) + 1, 0, Map.VertexHeight - 2);
+        int c0 = Math.Clamp((int)MathF.Floor((Math.Min(x0, x1) - OriginX) / StepX) - 2, 0, Map.VertexWidth - 2);
+        int c1 = Math.Clamp((int)MathF.Floor((Math.Max(x0, x1) - OriginX) / StepX) + 2, 0, Map.VertexWidth - 2);
+        for (int r = r0; r <= r1; r++)
+            for (int i = c0; i <= c1; i++)
+            {
+                if ((r & 1) == 0)
+                {
+                    // row r + 1 is shifted right: its vertex i lies between i and i + 1 of row r
+                    yield return (Vertex(i, r), Vertex(i + 1, r), Vertex(i, r + 1));
+                    yield return (Vertex(i + 1, r), Vertex(i + 1, r + 1), Vertex(i, r + 1));
+                }
+                else
+                {
+                    // row r is shifted right: vertex i + 1 of row r + 1 lies between i and i + 1 of row r
+                    yield return (Vertex(i, r), Vertex(i + 1, r), Vertex(i + 1, r + 1));
+                    yield return (Vertex(i, r), Vertex(i + 1, r + 1), Vertex(i, r + 1));
+                }
+            }
+    }
+
+    /// <summary>
+    /// The terrain's height at a Godot (x, z): the plane of the drawn triangle under the point, clamped to the map.
+    /// <para>
+    /// In skewed coordinates <c>s</c> (columns, shifted with the row) and <c>t</c> (between rows r and r + 1) the lattice
+    /// is a square grid: on even rows each square splits along the diagonal from (1, 0) to (0, 1), on odd rows from
+    /// (0, 0) to (1, 1).
+    /// </para>
+    /// </summary>
+    public float HeightAt(float x, float z)
+    {
+        float fy = Math.Clamp((-z - OriginZ) / StepZ, 0, Map.VertexHeight - 1);
+        int r = Math.Min((int)fy, Map.VertexHeight - 2);
+        float t = Math.Clamp(fy - r, 0, 1);
+        float u = (x - OriginX) / StepX;
+        bool even = (r & 1) == 0;
+        float s = even ? u - 0.5f * t : u - 0.5f * (1 - t);
+        s = Math.Clamp(s, 0, Map.VertexWidth - 1);
+        int i = Math.Min((int)s, Map.VertexWidth - 2);
+        float sf = Math.Clamp(s - i, 0, 1);
+        float hA = Map.HeightAt(i, r), hB = Map.HeightAt(i + 1, r), hC = Map.HeightAt(i, r + 1), hD = Map.HeightAt(i + 1, r + 1);
+        float h;
+        if (even)
+            h = sf + t <= 1 ? hA + (hB - hA) * sf + (hC - hA) * t
+                            : hD + (hC - hD) * (1 - sf) + (hB - hD) * (1 - t);
+        else
+            h = sf >= t ? hA + (hB - hA) * (sf - t) + (hD - hA) * t
+                        : hA + (hD - hA) * sf + (hC - hA) * (t - sf);
+        return h * HeightScale;
+    }
+
+    /// <summary>
+    /// The cell whose sample vertex is nearest to a Godot (x, z); null outside the map.
+    /// </summary>
+    public Cell? CellAt(float x, float z)
+    {
+        float d3dz = -z;
+        int cy = (int)MathF.Round((d3dz - OriginZ) / (4 * StepZ));
+        Cell? best = null;
+        float bestD = float.MaxValue;
+        for (int y = cy - 1; y <= cy + 1; y++)
+        {
+            if (y < 0 || y >= Map.Height) continue;
+            int cx = (int)MathF.Round((x - OriginX - 2 * StepX * (y & 1)) / (4 * StepX));
+            for (int xx = cx - 1; xx <= cx + 1; xx++)
+            {
+                if (xx < 0 || xx >= Map.Width) continue;
+                var p = CellCenter(new Cell(xx, y));
+                float d = (p.X - x) * (p.X - x) + (p.Z - z) * (p.Z - z);
+                if (d < bestD) { bestD = d; best = new Cell(xx, y); }
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// The first point of the terrain or the water surface along a ray, or null when the ray leaves the map's height
+    /// range first (a march in growing steps, refined by halving).
+    /// </summary>
+    public Vector3? Raycast(Vector3 origin, Vector3 direction, float maxDistance)
+    {
+        var d = direction.Normalized();
+        float Surface(Vector3 p) => MathF.Max(HeightAt(p.X, p.Z), WaterY);
+        float t = 0, prev = 0;
+        while (t < maxDistance)
+        {
+            var p = origin + d * t;
+            if (p.Y <= Surface(p))
+            {
+                float lo = prev, hi = t;
+                for (int k = 0; k < 20; k++)
+                {
+                    float mid = (lo + hi) / 2;
+                    var q = origin + d * mid;
+                    if (q.Y <= Surface(q)) hi = mid; else lo = mid;
+                }
+                return origin + d * hi;
+            }
+            prev = t;
+            t += 0.5f * MathF.Max(1, t / 100);
+        }
+        return null;
+    }
+}
