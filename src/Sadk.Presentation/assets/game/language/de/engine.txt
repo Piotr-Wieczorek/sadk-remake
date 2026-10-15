@@ -38,8 +38,11 @@
 !engine.graphics.Light.perPixel	Licht pro Pixel
 !engine.graphics.Light.perPixel.tip	Das Original beleuchtet Objekte pro Eckpunkt.
 !engine.graphics.Foliage.blended	Laub überblendet (Original)
+!engine.graphics.Batching	Zeichenstapel
 !engine.graphics.Batching.regionBlocks	Größe der Zeichenbereiche
 !engine.graphics.Batching.regionBlocks.tip	Seitenlänge eines Zeichenbereichs in Geländeblöcken; eine Änderung baut die gezeigte Welt neu auf.
+!engine.graphics.Batching.visibility	Nur sichtbare Objekte zeichnen
+!engine.graphics.Batching.visibility.tip	Ein Sichtbarkeitsmelder pro Objekt nimmt es aus seinem Zeichenstapel, solange keine Kamera es sieht; aus, wird jedes Objekt eines sichtbaren Bereichs gezeichnet. Eine Änderung baut die gezeigte Welt neu auf.
 !engine.graphics.Shadows	Schatten
 !engine.graphics.Shadows.enabled	Schatten
 !engine.graphics.Shadows.mapSize	Größe der Schattenkarte

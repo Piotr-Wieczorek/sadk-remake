@@ -7,13 +7,16 @@ using Sadk.Presentation.Ui;
 namespace Core.Game.Rendering;
 
 /// <summary>
-/// <c>core.game.mapview {map?, back?, x?, z?, yaw?, pitch?, distance?}</c>: a map drawn by core.game's renderer with a
-/// free camera, outside a match (nothing moves; renderer.md §23 step 2). <c>map</c> is a package's logical path or name
-/// (the first map package when absent); <c>back</c> is the intent the back button emits (the main menu when absent);
-/// the camera starts at <c>x</c>, <c>z</c> (Godot axes, the map's centre by default), turned by <c>yaw</c> and tilted by
-/// <c>pitch</c> degrees, <c>distance</c> units away. For an unattended picture:
+/// <c>core.game.mapview {map?, back?, x?, z?, yaw?, pitch?, distance?, orbit?, stats?}</c>: a map drawn by core.game's
+/// renderer with a free camera, outside a match (nothing moves; renderer.md §23 step 2). <c>map</c> is a package's
+/// logical path or name (the first map package when absent); <c>back</c> is the intent the back button emits (the main
+/// menu when absent); the camera starts at <c>x</c>, <c>z</c> (Godot axes, the map's centre by default), turned by
+/// <c>yaw</c> and tilted by <c>pitch</c> degrees, <c>distance</c> units away. <c>orbit</c> turns it by that many degrees
+/// per second of real time, for measuring a moving view unattended; <c>stats</c> prints the frame's cost every two
+/// seconds (renderer.md §20). For an unattended picture or measurement:
 /// <code><![CDATA[
 /// --emit=core.game.mapview?map=MP_2P_steinfjord&distance=150 --shot-after=5 --shot=out.png
+/// --quit --emit=core.game.mapview?map=MP_2P_steinfjord&distance=150&orbit=30&stats=true --shot-after=20 --shot=out.png
 /// ]]></code>
 /// </summary>
 [Mode("core.game.mapview")]
@@ -36,7 +39,7 @@ public sealed class MapViewMode : Mode<MapViewParams>
 }
 
 public sealed record MapViewParams(string? Map = null, string? Back = null, float? X = null, float? Z = null,
-    float? Yaw = null, float? Pitch = null, float? Distance = null);
+    float? Yaw = null, float? Pitch = null, float? Distance = null, float? Orbit = null, bool Stats = false);
 
 /// <summary>
 /// The map view's node: the renderer, the engine's orbit camera, and a small HUD (back, the options screen, the engine's
@@ -48,7 +51,11 @@ public sealed partial class MapView : Node3D
     readonly MapRenderer renderer = null!;
     readonly OrbitCamera camera = null!;
     readonly Label report = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 0) };
+    readonly float orbit;
+    readonly MapViewStats? stats;
     MapData? map;
+    long shownMs;
+    double sinceReport;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -58,6 +65,7 @@ public sealed partial class MapView : Node3D
     public MapView(RenderContext rc, IntentEmitter intents, string? mapPath, MapViewParams p)
     {
         Name = "MapView";
+        orbit = Mathf.DegToRad(p.Orbit ?? 0);
         renderer = new MapRenderer(rc, rc.Settings);
         AddChild(renderer);
         camera = new OrbitCamera(renderer);
@@ -100,10 +108,38 @@ public sealed partial class MapView : Node3D
         if (p.Pitch is { } pitch) camera.Pitch = Mathf.DegToRad(pitch);
         if (p.Distance is { } d) camera.Distance = d;
         camera.Apply();
+        shownMs = sw.ElapsedMilliseconds;
+        GD.Print(string.Join("\n", ShowReport()));
+        if (p.Stats) stats = new MapViewStats(renderer);
+    }
+
+    // the report as the renderer gives it now (visibility and the reflection mode change while the map is shown)
+    List<string> ShowReport()
+    {
         var lines = renderer.Report();
-        lines.Add($"shown in {sw.ElapsedMilliseconds} ms");
-        report.Text = string.Join("\n", lines.Take(16));
-        GD.Print(string.Join("\n", lines));
+        lines.Add($"shown in {shownMs} ms");
+        report.Text = string.Join("\n", lines.Take(18));
+        return lines;
+    }
+
+    public override void _Ready()
+    {
+        if (stats is not null) AddChild(stats);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (map is null) return;
+        double real = PresentationClock.Current.RealDelta;
+        if (orbit != 0)
+        {
+            camera.Yaw += orbit * (float)real;
+            camera.Apply();
+        }
+        sinceReport += real;
+        if (sinceReport < 1) return;
+        sinceReport = 0;
+        ShowReport();
     }
 
     /// <summary>

@@ -9,6 +9,10 @@ namespace Core.Game.Rendering.Objects;
 /// uploads the whole buffer once per frame (region batches are small), draws exactly the used slots and sets the
 /// batch's box, so Godot never recomputes it from the instances.
 /// <para>
+/// Its <see cref="Members"/> are the objects of its visual and region; only those in view hold a slot (renderer.md §4.7),
+/// so <see cref="Count"/> can be smaller, and the batch lives as long as it has members.
+/// </para>
+/// <para>
 /// Instance layout (renderer.md §7.4): the 3 × 4 transform, <c>COLOR</c> (rgb owner colour, a level fade; white by
 /// default, which leaves the vertex colour as it is) and <c>INSTANCE_CUSTOM</c> (x growth, y fall angle or sway phase,
 /// z flags, w free).
@@ -37,7 +41,20 @@ public sealed class ObjectBatch
     /// </summary>
     public bool ShadowOnly { get; }
 
+    /// <summary>
+    /// The objects in a slot: those drawn now.
+    /// </summary>
     public int Count => slots.Count;
+
+    /// <summary>
+    /// The objects of the batch's visual and region, drawn or not (renderer.md §4.7).
+    /// </summary>
+    public int Members { get; private set; }
+
+    /// <summary>
+    /// A blended batch got an instance since its last sort, which went to the end of its order.
+    /// </summary>
+    public bool AddedSinceSort { get; private set; }
 
     /// <summary>
     /// The world bounds of the batch's instances (it only grows while the batch lives).
@@ -61,11 +78,26 @@ public sealed class ObjectBatch
     }
 
     /// <summary>
-    /// Adds an object at the end; returns its slot.
+    /// Counts an object among the batch's members; its box grows to hold it, drawn or not.
+    /// </summary>
+    public void Join(Transform3D transform)
+    {
+        Members++;
+        Grow(transform);
+    }
+
+    /// <summary>
+    /// Takes an object out of the members (its slot, if it holds one, is removed separately).
+    /// </summary>
+    public void Leave() => Members--;
+
+    /// <summary>
+    /// Gives an object a slot at the end; returns the slot.
     /// </summary>
     public int Add(ObjectId id, Transform3D transform, Color colour, Color custom)
     {
         int slot = slots.Add(id);
+        if (Visual.Blended && !ShadowOnly) AddedSinceSort = true;
         if (slots.Count > capacity)
         {
             capacity = Math.Max(16, capacity * 2);
@@ -111,7 +143,11 @@ public sealed class ObjectBatch
     /// </summary>
     public void SortBackToFront(Vector2 direction)
     {
-        if (slots.Count < 2) return;
+        if (slots.Count < 2)
+        {
+            AddedSinceSort = false;
+            return;
+        }
         var order = Enumerable.Range(0, slots.Count)
             .OrderByDescending(s => buffer[s * Stride + 3] * direction.X + buffer[s * Stride + 11] * direction.Y).ToArray();
         var ids = order.Select(s => slots[s]).ToArray();
@@ -121,12 +157,13 @@ public sealed class ObjectBatch
         slots.Clear();
         foreach (var id in ids) slots.Add(id);
         dirty = true;
+        AddedSinceSort = false;
     }
 
     /// <summary>
-    /// Uploads a changed batch; makes its drawing instance in the scenario on first use.
+    /// Uploads a changed batch; makes its drawing instance in the scenario on first use. True when it uploaded.
     /// </summary>
-    public void Flush(Rid scenario)
+    public bool Flush(Rid scenario)
     {
         if (!instance.IsValid)
         {
@@ -136,7 +173,7 @@ public sealed class ObjectBatch
                 ShadowOnly ? RenderingServer.ShadowCastingSetting.ShadowsOnly
                 : Visual.CastsShadow ? RenderingServer.ShadowCastingSetting.On : RenderingServer.ShadowCastingSetting.Off);
         }
-        if (!dirty) return;
+        if (!dirty) return false;
         dirty = false;
         if (reallocate)
         {
@@ -146,6 +183,7 @@ public sealed class ObjectBatch
         RenderingServer.MultimeshSetBuffer(multimesh, buffer);
         RenderingServer.MultimeshSetVisibleInstances(multimesh, slots.Count);
         if (hasBox) RenderingServer.MultimeshSetCustomAabb(multimesh, box);
+        return true;
     }
 
     /// <summary>

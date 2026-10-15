@@ -38,8 +38,11 @@
 !engine.graphics.Light.perPixel	Per-pixel light
 !engine.graphics.Light.perPixel.tip	The original lights objects per vertex.
 !engine.graphics.Foliage.blended	Blended foliage (original)
+!engine.graphics.Batching	Drawing batches
 !engine.graphics.Batching.regionBlocks	Batch region size
 !engine.graphics.Batching.regionBlocks.tip	The side of a drawing batch in terrain blocks; changing it builds the shown world again.
+!engine.graphics.Batching.visibility	Draw only objects in view
+!engine.graphics.Batching.visibility.tip	A visibility notifier per object takes it out of its drawing batch while no camera sees it; off, every object of a visible region is drawn. Changing it builds the shown world again.
 !engine.graphics.Shadows	Shadows
 !engine.graphics.Shadows.enabled	Shadows
 !engine.graphics.Shadows.mapSize	Shadow map size

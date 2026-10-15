@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Sadk.Engine.Content;
 using Godot;
 
@@ -6,7 +7,7 @@ namespace Core.Game.Rendering.Objects;
 /// <summary>
 /// A map object's render object (docs/remake/renderer.md §4.1): identity, landscape element and render kind, its
 /// visual (null for an element with <c>meshType="none"</c>, which is placed but never drawn), its transform and instance
-/// data, its region, and the batches holding its slots.
+/// data, its region, the batches it belongs to, and its visibility (§4.7).
 /// </summary>
 public sealed class MapObjectRecord
 {
@@ -33,7 +34,16 @@ public sealed class MapObjectRecord
     /// </summary>
     public Color Custom { get; internal set; } = new(1, 0, 0, 0);
 
+    /// <summary>
+    /// Its visibility as its notifier reports it (renderer.md §4.7); null for an object without a visual, and for every
+    /// object while the switch <c>RenderSettings.ObjectVisibility</c> is off (then drawn whenever it has a visual).
+    /// </summary>
+    public ObjectView? View { get; internal set; }
+
     internal ObjectBatch? Batch, ShadowBatch;
+
+    // its visibility notifier and the notifier's instance in the world's scenario (renderer.md §4.7)
+    internal Rid Notifier, NotifierInstance;
 }
 
 /// <summary>
@@ -48,7 +58,9 @@ public sealed class MapObjectRecord
 /// objects.UpdateObject(id, newTransform);
 /// objects.RemoveObject(id);
 /// ]]></code>
-/// Changes reach the GPU once per frame, batch by batch. Everything about how an element is drawn comes from data:
+/// Changes reach the GPU once per frame, batch by batch. Every drawn object has a Godot visibility notifier (the
+/// rendering server's, as objects have no node each): out of view of every camera its slots leave its batches, so it is
+/// not drawn at all, and they return when it comes back (§4.7). Everything about how an element is drawn comes from data:
 /// <c>map_objects.xml</c>, <c>shaders/fx-map.xml</c> and <c>visuals/map-objects.xml</c>. Animals are characters and come
 /// with the GPU skinning (renderer.md §9); they are not drawn here.
 /// </summary>
@@ -58,15 +70,24 @@ public sealed class ObjectLayer : IMapLayer
     readonly Dictionary<(ObjectVisual Visual, (int, int) Region, bool Shadow), ObjectBatch> batches = new();
     readonly Dictionary<(int, int), MapObjectRegion> regions = new();
     readonly Dictionary<ObjectId, MapObjectNode> inspected = new();
+    // notifiers not yet in the world's scenario (it is known once the renderer is in the tree), and objects whose
+    // notifier has not answered yet
+    readonly List<MapObjectRecord> unplaced = new(), unsettled = new();
     MapRenderer? renderer;
     MapData? map;
     ObjectVisuals? visuals;
     MapObjectVisuals? objectVisuals;
     int regionBlocks = 1;
-    bool blendedFoliage;
+    bool blendedFoliage, useVisibility;
     int placed;
     float sortedYaw = float.NaN;
+    Vector2 sortedDirection;
     bool regionsDirty, mirrorDirty;
+    // the direction the sunlight travels that the notifier boxes were made for
+    Vector3 lightTravel;
+    // this frame's visibility changes, batch uploads and bookkeeping time (Stopwatch ticks), for the statistics
+    int changes, uploads;
+    long bookkeeping;
 
     public string Name => "core.game.objects";
 
@@ -97,11 +118,13 @@ public sealed class ObjectLayer : IMapLayer
         var rc = renderer.Context;
         blendedFoliage = renderer.Settings.BlendedFoliage;
         regionBlocks = Math.Max(1, renderer.Settings.RegionBlocks);
+        useVisibility = renderer.Settings.ObjectVisibility;
         objectVisuals = MapObjectVisuals.Parse(rc.Document("visuals/map-objects.xml"));
         visuals = new ObjectVisuals(rc, map.Settings, ShaderMap.Parse(rc.Document("shaders/fx-map.xml")), objectVisuals, blendedFoliage,
             renderer.Settings.Reflections);
         Root = new Node3D { Name = "Objects" };
         renderer.AddChild(Root);
+        lightTravel = LightTravel();
 
         var registry = map.Registry;
         string? Gfx<T>(string kind, int id, Func<T, string> gfx) where T : class =>
@@ -126,6 +149,9 @@ public sealed class ObjectLayer : IMapLayer
 
     public void Clear()
     {
+        foreach (var r in records.Values) FreeNotifier(r);
+        unplaced.Clear();
+        unsettled.Clear();
         foreach (var b in batches.Values) b.Free();
         batches.Clear();
         visuals?.Free();
@@ -148,11 +174,17 @@ public sealed class ObjectLayer : IMapLayer
     public void Frame(double delta)
     {
         if (renderer is null || map is null) return;
-        SortBlended(-renderer.Camera.GlobalTransform.Basis.Z);
+        long start = Stopwatch.GetTimestamp();
         var scenario = renderer.GetWorld3D().Scenario;
-        foreach (var b in batches.Values) b.Flush(scenario);
+        FollowLight();
+        PlaceNotifiers(scenario);
+        SettleViews();
+        SortBlended(-renderer.Camera.GlobalTransform.Basis.Z);
+        foreach (var b in batches.Values)
+            if (b.Flush(scenario)) uploads++;
         if (regionsDirty) RefreshRegions();
         if (mirrorDirty) RequestMirror();
+        bookkeeping += Stopwatch.GetTimestamp() - start;
     }
 
     public void ApplySettings()
@@ -161,7 +193,8 @@ public sealed class ObjectLayer : IMapLayer
         if (renderer is null || map is null) return;
         // a new reflection mode swaps the reflecting materials' shaders
         visuals?.ApplyReflections(renderer.Settings.Reflections);
-        if (renderer.Settings.BlendedFoliage == blendedFoliage && Math.Max(1, renderer.Settings.RegionBlocks) == regionBlocks) return;
+        if (renderer.Settings.BlendedFoliage == blendedFoliage && Math.Max(1, renderer.Settings.RegionBlocks) == regionBlocks
+            && renderer.Settings.ObjectVisibility == useVisibility) return;
         var (r, m) = (renderer, map);
         Clear();
         Show(r, m);
@@ -173,6 +206,11 @@ public sealed class ObjectLayer : IMapLayer
         int drawn = records.Values.Count(r => r.Visual is not null);
         lines.Add($"map objects: {placed} placed, {drawn} drawn in {batches.Count} batches over {regions.Count} regions"
                   + $", {records.Count - drawn} without a mesh (meshType none)");
+        var (withVisual, inView, inBatches) = Visibility();
+        lines.Add(useVisibility
+            ? $"  visibility (a notifier each, renderer.md §4.7): {inView} of {withVisual} in view, {inBatches} in batches"
+              + (unsettled.Count + unplaced.Count > 0 ? $", {unsettled.Count + unplaced.Count} not answered yet" : "")
+            : $"  visibility: off, all {inBatches} in batches");
         lines.Add("  by kind: " + string.Join(", ", records.Values.GroupBy(r => r.Kind).OrderBy(k => k.Key, StringComparer.Ordinal)
             .Select(k => $"{k.Key} {k.Count()}")));
         if (Missing.Count > 0)
@@ -181,12 +219,42 @@ public sealed class ObjectLayer : IMapLayer
         foreach (var l in Log) lines.Add("  " + l);
     }
 
+    /// <summary>
+    /// The objects with a visual, those their notifier reports in view (none while the switch is off), and those in their
+    /// batches (drawn) now.
+    /// </summary>
+    public (int WithVisual, int InView, int InBatches) Visibility()
+    {
+        int withVisual = 0, inView = 0, drawn = 0;
+        foreach (var r in records.Values)
+        {
+            if (r.Visual is null) continue;
+            withVisual++;
+            if (r.View?.InView == true) inView++;
+            if (Drawn(r)) drawn++;
+        }
+        return (withVisual, inView, drawn);
+    }
+
+    /// <summary>
+    /// What the layer did for the visibility since the last call: objects that entered or left their batches, batch
+    /// uploads, and the time spent on the notifiers, slots and uploads in milliseconds (the map view's statistics).
+    /// </summary>
+    public (int Changes, int Uploads, double Milliseconds) TakeCounters()
+    {
+        var result = (changes, uploads, bookkeeping * 1000.0 / Stopwatch.Frequency);
+        changes = uploads = 0;
+        bookkeeping = 0;
+        return result;
+    }
+
     public MapObjectRecord? Get(ObjectId id) => records.GetValueOrDefault(id);
 
     /// <summary>
     /// Adds an object drawn by a landscape element. False when no map is shown, the id is taken or the element cannot
     /// be drawn (the reason is in <see cref="Log"/>, the element counted in <see cref="Missing"/>). An element with
-    /// <c>meshType="none"</c> gets a render object without batch slots.
+    /// <c>meshType="none"</c> gets a render object without batch slots. A new object is drawn until its notifier has
+    /// answered (renderer.md §4.7).
     /// </summary>
     public bool AddObject(ObjectId id, string element, Transform3D transform, string source = "")
     {
@@ -202,6 +270,7 @@ public sealed class ObjectLayer : IMapLayer
         {
             Id = id, Element = element, Visual = visual, Source = source,
             Kind = visual?.Kind ?? objectVisuals?.KindOfType(e?.Type) ?? ShaderMap.PlainKind,
+            View = visual is null || !useVisibility ? null : new ObjectView(),
         };
         records[id] = r;
         Place(r, transform);
@@ -214,7 +283,8 @@ public sealed class ObjectLayer : IMapLayer
     public bool RemoveObject(ObjectId id)
     {
         if (!records.Remove(id, out var r)) return false;
-        Unslot(r);
+        Leave(r);
+        FreeNotifier(r);
         Release(id);
         regionsDirty = true;
         return true;
@@ -228,14 +298,18 @@ public sealed class ObjectLayer : IMapLayer
         if (!records.TryGetValue(id, out var r)) return false;
         if (RegionOf(transform.Origin) != r.Region)
         {
-            Unslot(r);
+            Leave(r);
             Place(r, transform);
         }
         else
         {
             r.Transform = transform;
-            r.Batch?.Update(id, transform, r.Colour, r.Custom);
-            r.ShadowBatch?.Update(id, transform, r.Colour, r.Custom);
+            if (Drawn(r))
+            {
+                r.Batch?.Update(id, transform, r.Colour, r.Custom);
+                r.ShadowBatch?.Update(id, transform, r.Colour, r.Custom);
+            }
+            if (r.Notifier.IsValid) RenderingServer.VisibilityNotifierSetAabb(r.Notifier, NotifierBox(r));
             if (r.Visual?.Fx.Mirror == true) mirrorDirty = true;
         }
         if (inspected.TryGetValue(id, out var node)) PutNode(node, r);
@@ -250,6 +324,7 @@ public sealed class ObjectLayer : IMapLayer
         if (!records.TryGetValue(id, out var r)) return false;
         r.Colour = colour;
         r.Custom = custom;
+        if (!Drawn(r)) return true;
         r.Batch?.Update(id, r.Transform, colour, custom);
         r.ShadowBatch?.Update(id, r.Transform, colour, custom);
         return true;
@@ -257,7 +332,7 @@ public sealed class ObjectLayer : IMapLayer
 
     /// <summary>
     /// The node of one object, made under its region's proxy on first call (renderer.md §4.6); null when there is no
-    /// such object.
+    /// such object. Objects out of view have one as well: the record keeps everything.
     /// </summary>
     public MapObjectNode? Inspect(ObjectId id)
     {
@@ -294,6 +369,7 @@ public sealed class ObjectLayer : IMapLayer
         n.Transform = new Transform3D(r.Transform.Basis, r.Transform.Origin - region.Position);
     }
 
+    // the object joins its region's batches, holds slots there while it is drawn, and its notifier follows it
     void Place(MapObjectRecord r, Transform3D transform)
     {
         r.Transform = transform;
@@ -301,33 +377,54 @@ public sealed class ObjectLayer : IMapLayer
         if (r.Visual is { } v)
         {
             r.Batch = BatchOf(v, r.Region, false);
-            r.Batch.Add(r.Id, transform, r.Colour, r.Custom);
+            r.Batch.Join(transform);
             if (v.ShadowMesh.IsValid)
             {
                 r.ShadowBatch = BatchOf(v, r.Region, true);
-                r.ShadowBatch.Add(r.Id, transform, r.Colour, r.Custom);
+                r.ShadowBatch.Join(transform);
             }
+            if (Drawn(r)) Slot(r);
+            if (r.View is not null) PlaceNotifier(r);
             if (v.Fx.Mirror) mirrorDirty = true;
         }
         RegionNode(r.Region);
         regionsDirty = true;
     }
 
-    void Unslot(MapObjectRecord r)
+    // the object leaves its batches (a batch without members goes)
+    void Leave(MapObjectRecord r)
     {
-        Take(r.Batch);
-        Take(r.ShadowBatch);
+        if (Drawn(r)) Unslot(r);
+        Drop(r.Batch);
+        Drop(r.ShadowBatch);
         r.Batch = r.ShadowBatch = null;
         if (r.Visual?.Fx.Mirror == true) mirrorDirty = true;
 
-        void Take(ObjectBatch? b)
+        void Drop(ObjectBatch? b)
         {
             if (b is null) return;
-            b.Remove(r.Id);
-            if (b.Count > 0) return;
+            b.Leave();
+            if (b.Members > 0) return;
             b.Free();
             batches.Remove((b.Visual, b.Region, b.ShadowOnly));
         }
+    }
+
+    // whether the object holds its slots: it has a visual and is in view, or has no notifier
+    static bool Drawn(MapObjectRecord r) => r.Visual is not null && (r.View?.Drawn ?? true);
+
+    // the object's slots in its batches: drawn
+    void Slot(MapObjectRecord r)
+    {
+        r.Batch?.Add(r.Id, r.Transform, r.Colour, r.Custom);
+        r.ShadowBatch?.Add(r.Id, r.Transform, r.Colour, r.Custom);
+    }
+
+    // its slots go: not drawn
+    void Unslot(MapObjectRecord r)
+    {
+        r.Batch?.Remove(r.Id);
+        r.ShadowBatch?.Remove(r.Id);
     }
 
     ObjectBatch BatchOf(ObjectVisual v, (int, int) region, bool shadow)
@@ -335,6 +432,95 @@ public sealed class ObjectLayer : IMapLayer
         if (!batches.TryGetValue((v, region, shadow), out var b))
             batches[(v, region, shadow)] = b = new ObjectBatch(v, region, shadow);
         return b;
+    }
+
+    // ── Visibility (renderer.md §4.7) ───────────────────────────────────────────────────────────────────────────────
+
+    // an object's notifier: made once, its box set wherever the object goes; it reaches the world's scenario in Frame
+    void PlaceNotifier(MapObjectRecord r)
+    {
+        if (!r.Notifier.IsValid)
+        {
+            r.Notifier = RenderingServer.VisibilityNotifierCreate();
+            RenderingServer.VisibilityNotifierSetCallbacks(r.Notifier,
+                Callable.From(() => Changed(r, r.View!.Enter())), Callable.From(() => Changed(r, r.View!.Exit())));
+            unplaced.Add(r);
+        }
+        RenderingServer.VisibilityNotifierSetAabb(r.Notifier, NotifierBox(r));
+    }
+
+    void FreeNotifier(MapObjectRecord r)
+    {
+        if (r.NotifierInstance.IsValid) RenderingServer.FreeRid(r.NotifierInstance);
+        if (r.Notifier.IsValid) RenderingServer.FreeRid(r.Notifier);
+        r.NotifierInstance = r.Notifier = default;
+    }
+
+    // notifiers made since the last frame join the world (on the objects' layer, which the main and the mirror camera
+    // both see); each is settled once a frame has been drawn with it
+    void PlaceNotifiers(Rid scenario)
+    {
+        if (unplaced.Count == 0) return;
+        ulong settleAfter = (ulong)Godot.Engine.GetFramesDrawn() + 2;
+        foreach (var r in unplaced)
+        {
+            if (!r.Notifier.IsValid || r.NotifierInstance.IsValid) continue;
+            r.NotifierInstance = RenderingServer.InstanceCreate2(r.Notifier, scenario);
+            RenderingServer.InstanceSetLayerMask(r.NotifierInstance, RenderLayers.Objects);
+            r.View!.SettleAfter = settleAfter;
+            unsettled.Add(r);
+        }
+        unplaced.Clear();
+    }
+
+    // an object whose notifier was tested in a drawn frame without reporting it in view leaves its batches
+    void SettleViews()
+    {
+        if (unsettled.Count == 0) return;
+        ulong drawn = (ulong)Godot.Engine.GetFramesDrawn();
+        unsettled.RemoveAll(r =>
+        {
+            if (r.View is not { } v || !r.Notifier.IsValid) return true;
+            Apply(r, v.Settle(drawn));
+            return v.Settled;
+        });
+    }
+
+    // a notifier's report, after the frame was drawn
+    void Changed(MapObjectRecord r, ViewChange change)
+    {
+        if (!records.TryGetValue(r.Id, out var current) || current != r) return;
+        long start = Stopwatch.GetTimestamp();
+        Apply(r, change);
+        bookkeeping += Stopwatch.GetTimestamp() - start;
+    }
+
+    void Apply(MapObjectRecord r, ViewChange change)
+    {
+        if (change == ViewChange.None) return;
+        changes++;
+        if (change == ViewChange.Show) Slot(r);
+        else Unslot(r);
+    }
+
+    Aabb NotifierBox(MapObjectRecord r) =>
+        NotifierBoxes.For(r.Transform * r.Visual!.Bounds, r.Transform.Origin.Y, lightTravel);
+
+    Vector3 LightTravel()
+    {
+        var sun = renderer!.Environment.Sun;
+        var basis = sun.IsInsideTree() ? sun.GlobalTransform.Basis : sun.Transform.Basis;
+        return -basis.Z;
+    }
+
+    // the boxes reach along the shadows: a turned sun rebuilds them
+    void FollowLight()
+    {
+        var travel = LightTravel();
+        if (travel.DistanceSquaredTo(lightTravel) < 1e-4f) return;
+        lightTravel = travel;
+        foreach (var r in records.Values)
+            if (r.Notifier.IsValid) RenderingServer.VisibilityNotifierSetAabb(r.Notifier, NotifierBox(r));
     }
 
     /// <summary>
@@ -378,29 +564,36 @@ public sealed class ObjectLayer : IMapLayer
     }
 
     /// <summary>
-    /// Asks the renderer for the mirror picture over the batches whose shaders read it (shader map <c>mirror="true"</c>).
+    /// Asks the renderer for the mirror picture over the batches whose shaders read it (shader map <c>mirror="true"</c>),
+    /// by their members, drawn or not: the mirror's request does not change as objects come and go from view.
     /// </summary>
     void RequestMirror()
     {
         mirrorDirty = false;
-        var boxes = batches.Values.Where(b => b.Visual.Fx.Mirror && !b.ShadowOnly && b.Count > 0).Select(b => b.Box).ToList();
+        var boxes = batches.Values.Where(b => b.Visual.Fx.Mirror && !b.ShadowOnly && b.Members > 0).Select(b => b.Box).ToList();
         renderer!.Mirror.Set(this, boxes);
     }
 
     /// <summary>
     /// Reorders every blended batch when the view direction has turned by more than about 10° since the last sort: a
     /// few thousand instances sorted and uploaded, no work while the camera only moves or zooms (the remake's own
-    /// threshold).
+    /// threshold). A blended batch that got instances back since (they go to the end) is sorted again along the last
+    /// direction.
     /// </summary>
     void SortBlended(Vector3 forward)
     {
         var f = new Vector2(forward.X, forward.Z);
         if (f.LengthSquared() < 1e-6f) return;
         float yaw = MathF.Atan2(f.Y, f.X);
-        if (!float.IsNaN(sortedYaw) && MathF.Abs(Mathf.AngleDifference(sortedYaw, yaw)) < 0.17f) return;
+        if (!float.IsNaN(sortedYaw) && MathF.Abs(Mathf.AngleDifference(sortedYaw, yaw)) < 0.17f)
+        {
+            foreach (var b in batches.Values)
+                if (b.AddedSinceSort) b.SortBackToFront(sortedDirection);
+            return;
+        }
         sortedYaw = yaw;
-        f = f.Normalized();
+        sortedDirection = f.Normalized();
         foreach (var b in batches.Values)
-            if (b.Visual.Blended && !b.ShadowOnly) b.SortBackToFront(f);
+            if (b.Visual.Blended && !b.ShadowOnly) b.SortBackToFront(sortedDirection);
     }
 }

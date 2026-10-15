@@ -258,6 +258,13 @@ public sealed class RenderSettings : SettingsSection
     [Setting("Batching", "regionBlocks", Min = 1, Max = 16, Step = 1)]
     public int RegionBlocks { get; set; } = 4;
 
+    /// <summary>
+    /// A Godot visibility notifier per placed object takes it out of its batch while no camera sees it (renderer.md
+    /// §4.7); off, every object of a region in view is drawn. A switch for measuring what it saves (the remake's own).
+    /// </summary>
+    [Setting("Batching", "visibility")]
+    public bool ObjectVisibility { get; set; } = true;
+
     // ── shadows ──
 
     /// <summary>
