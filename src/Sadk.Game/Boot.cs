@@ -10,7 +10,8 @@ namespace Sadk.Game;
 ///
 /// Arguments (after `--`): `--install=<game folder>` uses that installation; `--check-assets` loads every asset once
 /// the file system is mounted and writes `user://asset-check.txt`; `--quit` ends after that (exit code 1 on a
-/// failure), for unattended runs.
+/// failure), for unattended runs; `--browse=<kind>:<logical path>` opens the asset browser on that asset, and
+/// `--shot=<png file>` saves a picture of the window a moment later (then quits with `--quit`).
 public partial class Boot : Node
 {
     public static Dictionary<string, string> Args { get; } = new();
@@ -90,7 +91,21 @@ public partial class Boot : Node
             bool ok = await check2.Run(this);
             if (Unattended) { GetTree().Quit(ok ? 0 : 1); return; }
         }
-        else if (Unattended) { GetTree().Quit(0); return; }
+        if (Args.TryGetValue("browse", out var browse))
+        {
+            var parts = browse.Split(':', 2);
+            Show(new AssetBrowserScreen(this, parts[0], parts.Length > 1 ? parts[1] : null));
+            if (Args.TryGetValue("shot", out var shot))
+            {
+                for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                GetViewport().GetTexture().GetImage().SavePng(shot);
+                GD.Print($"saved {shot}");
+            }
+            if (Unattended) GetTree().Quit(0);
+            return;
+        }
+        if (Unattended) { GetTree().Quit(0); return; }
         Show(new MenuScreen(this));
     }
 }

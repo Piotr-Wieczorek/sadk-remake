@@ -16,7 +16,7 @@ public partial class AssetBrowserScreen : HSplitContainer
     readonly MarginContainer view = new() { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
     List<VfsEntry> entries = new();
 
-    public AssetBrowserScreen(Boot boot)
+    public AssetBrowserScreen(Boot boot, string? kind = null, string? select = null)
     {
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(480, 0) };
         var back = new Button { Text = "← Menu" };
@@ -34,7 +34,14 @@ public partial class AssetBrowserScreen : HSplitContainer
         kinds.ItemSelected += _ => Fill();
         filter.TextChanged += _ => Fill();
         list.ItemSelected += i => ShowEntry(entries[(int)i]);
+        if (kind is not null && AssetKinds.ByName(kind) is { } wanted) kinds.Selected = AssetKinds.All.ToList().IndexOf(wanted);
         Fill();
+        if (select is not null && GameAssets.Vfs.Resolve(select, Kind) is { } entry)
+        {
+            int at = entries.FindIndex(e => e.Key == entry.Key);
+            if (at >= 0) { list.Select(at); list.EnsureCurrentIsVisible(); }
+            ShowEntry(entry);
+        }
     }
 
     AssetKind Kind => AssetKinds.All[kinds.Selected];
