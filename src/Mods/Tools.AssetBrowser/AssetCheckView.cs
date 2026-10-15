@@ -4,6 +4,7 @@ using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
+using Sadk.Engine.Text;
 using Sadk.Presentation.Ui;
 
 namespace Tools.AssetBrowser;
@@ -44,10 +45,10 @@ public sealed record CheckParams(bool Quit = false);
 /// </summary>
 public partial class AssetCheckView : CenterContainer
 {
-    readonly Label title = new() { Text = "Loading every asset …", HorizontalAlignment = HorizontalAlignment.Center };
+    readonly Label title = new() { Text = "!tools.assetbrowser.loading", HorizontalAlignment = HorizontalAlignment.Center };
     readonly ProgressBar bar = new() { CustomMinimumSize = new Vector2(700, 24) };
     readonly RichTextLabel log = new() { CustomMinimumSize = new Vector2(1000, 560), ScrollFollowing = true, SelectionEnabled = true };
-    readonly Button close = new() { Text = "Close", SizeFlagsHorizontal = SizeFlags.ShrinkEnd };
+    readonly Button close = new() { Text = "!tools.assetbrowser.close", SizeFlagsHorizontal = SizeFlags.ShrinkEnd };
     bool stopped;
 
     public AssetCache Cache { get; set; } = null!;
@@ -138,8 +139,9 @@ public partial class AssetCheckView : CenterContainer
         report.AppendLine(mapLine);
         foreach (var x in mapErrors) { report.AppendLine("  " + x); Line("  " + x); }
 
+        // the report stays in English, like its other lines; the title is the player's language
         var summary = $"{loadedTotal + mapsOk} assets loaded, {failedTotal} failed, {clockAll.Elapsed.TotalSeconds:F1} s";
-        title.Text = summary;
+        title.Text = Locale.Format("!tools.assetbrowser.summary", loadedTotal + mapsOk, failedTotal, clockAll.Elapsed.TotalSeconds);
         Line(summary);
         report.AppendLine(summary);
         File.WriteAllText(Path.Combine(OS.GetUserDataDir(), "asset-check.txt"), report.ToString());

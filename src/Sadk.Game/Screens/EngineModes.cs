@@ -19,7 +19,7 @@ public sealed class ShellMode : Mode
         box.AddChild(new Label { Text = "SAdK Remake", HorizontalAlignment = HorizontalAlignment.Center });
         box.AddChild(new Label
         {
-            Text = intent.String("reason") ?? "No mod entered a mode.",
+            Text = intent.String("reason") ?? "!engine.shell.nomode",
             HorizontalAlignment = HorizontalAlignment.Center,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
@@ -29,8 +29,8 @@ public sealed class ShellMode : Mode
             b.Pressed += () => Intents.Emit(key);
             box.AddChild(b);
         }
-        Add("Mods", "engine.mods");
-        Add("Quit", "engine.quit");
+        Add("!engine.shell.mods", "engine.mods");
+        Add("!engine.quit", "engine.quit");
         var center = new CenterContainer();
         center.AddChild(box);
         var panel = new PanelContainer();

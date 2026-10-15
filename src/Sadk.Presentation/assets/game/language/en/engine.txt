@@ -1,7 +1,7 @@
 // the engine's own texts (key TAB text, as the original's tables)
 !engine.language.name	English
 // the options screen (engine.options)
-!engine.options	Options
+!engine.options	Settings
 !engine.options.tab.language	Language
 !engine.options.tab.graphics	Graphics
 !engine.options.tab.shadows	Shadows
@@ -17,27 +17,37 @@
 // the graphics settings (RenderSettings, <Graphics> in settings.xml)
 !engine.graphics.Reflections	Reflections
 !engine.graphics.Reflections.mode	Reflections
-!engine.graphics.Reflections.mode.tip	How water, ice and every other mirroring material reflect.
+!engine.graphics.Reflections.mode.tip	Planar (original): a second picture of the scene, mirrored about the water. Screen space: traced through the picture on the screen, cheaper; what lies outside the screen is not mirrored, the sky shows there instead. Off: the original without a mirror.
 !engine.graphics.Reflections.strength	Reflection strength
+!engine.graphics.Reflections.strength.tip	Scales the water's reflection; 1 is the original's.
 !engine.graphics.Reflections.resolution	Mirror resolution
 !engine.graphics.Reflections.resolution.tip	The planar mirror picture's size relative to the window.
 !engine.graphics.Reflections.range	Mirror range
+!engine.graphics.Reflections.range.tip	How far the mirror picture reaches; it never reaches beyond the fog.
 !engine.graphics.Reflections.rate	Mirror updates
 !engine.graphics.Reflections.rate.1	Every frame
 !engine.graphics.Reflections.rate.2	Every 2nd frame
 !engine.graphics.Reflections.rate.3	Every 3rd frame
 !engine.graphics.Reflections.rate.4	Every 4th frame
 !engine.graphics.Reflections.objects	Reflect objects
+!engine.graphics.Reflections.objects.tip	Whether trees, stones and other map objects appear in the mirror picture.
 !engine.graphics.Reflections.shadows	Shadows in the mirror
+!engine.graphics.Reflections.shadows.tip	Draws shadows in the mirror picture too (a second shadow map).
 !engine.graphics.Reflections.fog	Fog in the mirror
 !engine.graphics.Reflections.fog.tip	The original fogs the reflected scene over the mirrored path, and the water in front of it again.
 !engine.graphics.Reflections.minDepth	Mirror distortion limit
 !engine.graphics.Reflections.minDepth.tip	Depth below which the wave and bump offsets stop growing; 0 is the original, which smears the mirror's edge right in front of the camera.
+!engine.graphics.Fog	Fog
 !engine.graphics.Fog.mode	Fog
+!engine.graphics.Fog.mode.tip	Follows the zoom: the map's own fog up to the original's farthest zoom, moved outward beyond it. Fixed: the map's fog at every zoom, as in the original. Off: no fog.
+!engine.graphics.Fog.curve	Fog curve
+!engine.graphics.Fog.curve.tip	Smooth: the fog sets in and closes softly (Godot's fog curve). Linear: it grows evenly with the depth, as in the original.
 !engine.graphics.Sky.style	Sky
+!engine.graphics.Sky.style.tip	Dome: the original's sky dome over the camera. Cloud layer: the remake's sky, reaching the horizon.
 !engine.graphics.Light.perPixel	Per-pixel light
 !engine.graphics.Light.perPixel.tip	The original lights objects per vertex.
 !engine.graphics.Foliage.blended	Blended foliage (original)
+!engine.graphics.Foliage.blended.tip	The original blends leaves and grass with what lies behind them; off draws them as opaque cut-outs, which MSAA smooths.
 !engine.graphics.Batching	Drawing batches
 !engine.graphics.Batching.regionBlocks	Batch region size
 !engine.graphics.Batching.regionBlocks.tip	The side of a drawing batch in terrain blocks; changing it builds the shown world again.
@@ -92,6 +102,8 @@
 !engine.graphics.FogMode.Dynamic	Follows the zoom
 !engine.graphics.FogMode.Fixed	Fixed (original)
 !engine.graphics.FogMode.Off	Off
+!engine.graphics.FogCurve.Smooth	Smooth
+!engine.graphics.FogCurve.Linear	Linear (original)
 !engine.graphics.SkyStyle.Clouds	Cloud layer
 !engine.graphics.SkyStyle.Original	Dome (original)
 !engine.graphics.ShadowSplits.None	One map (original)
@@ -115,12 +127,14 @@
 !engine.graphics.Upscaler.Fsr2	FSR 2.2
 // the window (WindowSettings, <Window> in settings.xml)
 !engine.window.mode	Display mode
+!engine.window.mode.tip	Borderless and exclusive full screen always have the screen's resolution; Render scale lowers the 3D picture's.
 !engine.window.resolution	Window size
 !engine.window.resolution.tip	The window's size in windowed mode; the first is the screen's own resolution, and a window as large as the screen opens maximized. Full screen always has the screen's resolution (Render scale lowers the 3D picture's).
 !engine.window.screen	Screen
 !engine.window.screen.auto	Where the system puts it
 !engine.window.vsync	V-Sync
 !engine.window.maxFps	Frame limit
+!engine.window.maxFps.tip	The most pictures per second; the original has no limit.
 !engine.window.maxFps.0	None (original)
 !engine.window.WindowMode.Windowed	Windowed
 !engine.window.WindowMode.Borderless	Borderless full screen
@@ -129,3 +143,45 @@
 !engine.window.VSync.On	On (original)
 !engine.window.VSync.Adaptive	Adaptive
 !engine.window.VSync.Mailbox	Mailbox
+// the game's own screens: finding and converting the installation, the shell without mods, the mods screen
+!engine.quit	Quit
+!engine.continue	Continue
+!engine.install.notfound	The original game (Die Siedler – Aufbruch der Kulturen) was not found.
+!engine.install.moved	The original game is no longer in\n{0}
+!engine.install.prompt	The remake reads the installed original. Choose its folder (the one that holds "data").
+!engine.install.choose	Choose folder …
+!engine.install.nodata	{0} holds no data/game folder.
+!engine.conversion.where	The remake converts the original game's files once into open formats (about 1.3 GB).\nWhere should they be kept?
+!engine.conversion.choose	Choose …
+!engine.conversion.free	Free space there: {0:F1} GB
+!engine.conversion.unusable	Not usable: {0}
+!engine.conversion.running	Converting the original game's files (only at the first start and after changes) …
+!engine.conversion.progress	{0} / {1}
+!engine.conversion.progress.failed	{0} / {1}   ({2} failed)
+!engine.conversion.done	Done in {0:F0} s: {1} files
+!engine.conversion.done.failed	Done in {0:F0} s: {1} files, {2} failed (see the report)
+!engine.conversion.report	Show report
+!engine.check	Checking the installation …
+!engine.differences.unknown	The remake does not know an original installation of this language and patch level, so its files could not be checked.
+!engine.differences.count	This installation differs from the original game ({0} files).
+!engine.differences.used	Files that still read correctly were converted and will be used.
+!engine.differences.presentation	The game rules are the original's; only presentation files differ.
+!engine.differences.rules	Files that decide the game rules differ: network games will see that this base game is not the original one, and matches with unmodified players will not start.
+!engine.differences.ignore	Ignore and continue
+!engine.modsfailed	The enabled mods could not be loaded:\n\n{0}\n\nThe game starts without mods; open "Mods" to change them.
+!engine.shell.nomode	No mod entered a mode.
+!engine.shell.mods	Mods
+!engine.mods.back	← Back
+!engine.mods.apply	Apply
+!engine.mods.folder	Mods folder: {0}
+!engine.mods.ModOrigin.BuiltIn	built in
+!engine.mods.ModOrigin.Player	installed
+!engine.mods.ModOrigin.Received	received for a match
+!engine.mods.ModOrigin.Development	development folder
+!engine.mods.simulation	changes the simulation
+!engine.mods.ondefault	on by default
+!engine.mods.lingering	still in memory until a restart: {0}
+!engine.mods.notunloaded	could not be unloaded, a restart removes them: {0}
+!engine.mods.notloaded	the mods were not loaded:
+!engine.mods.without	running without mods
+!engine.mods.loaded	loaded: {0}

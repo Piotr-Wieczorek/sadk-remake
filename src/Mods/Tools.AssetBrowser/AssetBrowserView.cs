@@ -2,6 +2,7 @@ using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
+using Sadk.Engine.Text;
 using Sadk.Formats.Effects;
 
 namespace Tools.AssetBrowser;
@@ -29,7 +30,7 @@ public sealed record BrowseParams(string? Kind = null, string? Path = null);
 public partial class AssetBrowserView : HSplitContainer
 {
     readonly OptionButton kinds = new();
-    readonly LineEdit filter = new() { PlaceholderText = "filter" };
+    readonly LineEdit filter = new() { PlaceholderText = "!tools.assetbrowser.filter" };
     readonly ItemList list = new() { SizeFlagsVertical = SizeFlags.ExpandFill };
     readonly Label info = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
     readonly MarginContainer view = new() { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -80,7 +81,7 @@ public partial class AssetBrowserView : HSplitContainer
         entries = cache.Vfs.Enumerate(Kind).Where(e => filter.Text.Length == 0 || e.Path.Contains(filter.Text, StringComparison.OrdinalIgnoreCase)).ToList();
         list.Clear();
         foreach (var e in entries.Take(5000)) list.AddItem(e.Path);
-        info.Text = $"{entries.Count} {Kind.Name} assets";
+        info.Text = Locale.Format("!tools.assetbrowser.count", entries.Count, Kind.Name);
     }
 
     void ShowEntry(VfsEntry e)
@@ -89,7 +90,7 @@ public partial class AssetBrowserView : HSplitContainer
         object asset;
         try { asset = cache.Load<object>(e.Path, Kind); }
         catch (Exception x) { info.Text = $"{e}: {x.Message}"; return; }
-        info.Text = $"{e}  ({e.Size:N0} bytes) → {asset.GetType().Name}";
+        info.Text = Locale.Format("!tools.assetbrowser.info", e, e.Size, asset.GetType().Name);
         if (Kind == AssetKinds.Map)
         {
             view.AddChild(MapEntry(e, asset));
@@ -98,7 +99,7 @@ public partial class AssetBrowserView : HSplitContainer
         view.AddChild(asset switch
         {
             Texture2D t => new TextureRect { Texture = t, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize },
-            Cubemap => new Label { Text = "cube map (six faces)" },
+            Cubemap => new Label { Text = "!tools.assetbrowser.cubemap" },
             Sadk.Presentation.Assets.ModelAsset m => ModelView(m),
             FontFile f => new Label
             {
@@ -173,7 +174,7 @@ public partial class AssetBrowserView : HSplitContainer
     {
         var box = new VBoxContainer();
         var player = new AudioStreamPlayer { Stream = stream };
-        var play = new Button { Text = $"Play ({stream.GetLength():F1} s)" };
+        var play = new Button { Text = Locale.Format("!tools.assetbrowser.play", stream.GetLength()) };
         play.Pressed += () => player.Play();
         box.AddChild(player);
         box.AddChild(play);

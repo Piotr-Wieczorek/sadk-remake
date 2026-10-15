@@ -1,5 +1,6 @@
 using Godot;
 using Sadk.Convert;
+using Sadk.Engine.Text;
 using Sadk.Presentation.Ui;
 
 namespace Sadk.Game.Screens;
@@ -17,7 +18,7 @@ public partial class ConversionScreen : PanelContainer
 
     public ConversionScreen()
     {
-        box.AddChild(new Label { Text = "Converting the original game's files (only at the first start and after changes) …", HorizontalAlignment = HorizontalAlignment.Center });
+        box.AddChild(new Label { Text = "!engine.conversion.running", HorizontalAlignment = HorizontalAlignment.Center });
         box.AddChild(bar);
         box.AddChild(status);
         box.AddChild(current);
@@ -33,20 +34,22 @@ public partial class ConversionScreen : PanelContainer
             if (p.Done < bar.Value) return;
             bar.MaxValue = p.Total;
             bar.Value = p.Done;
-            status.Text = $"{p.Done} / {p.Total}" + (p.Failed > 0 ? $"   ({p.Failed} failed)" : "");
+            status.Text = p.Failed > 0 ? Locale.Format("!engine.conversion.progress.failed", p.Done, p.Total, p.Failed)
+                : Locale.Format("!engine.conversion.progress", p.Done, p.Total);
             current.Text = p.Current;
         });
         var only = check.State == CheckState.Stale ? check.JobsToRun : null;
         var result = await Task.Run(() => Converter.RunAsync(install, output, only, progress));
         bar.Value = bar.MaxValue;
         current.Text = "";
-        status.Text = $"Done in {result.Elapsed.TotalSeconds:F0} s: {result.Ran} files" + (result.Failed > 0 ? $", {result.Failed} failed (see the report)" : "");
+        status.Text = result.Failed > 0 ? Locale.Format("!engine.conversion.done.failed", result.Elapsed.TotalSeconds, result.Ran, result.Failed)
+            : Locale.Format("!engine.conversion.done", result.Elapsed.TotalSeconds, result.Ran);
         if (autoContinue) return result;
         var report = Path.Combine(output, "report.md");
         var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        var open = new Button { Text = "Show report" };
+        var open = new Button { Text = "!engine.conversion.report" };
         open.Pressed += () => OS.ShellOpen(report);
-        var next = new Button { Text = "Continue" };
+        var next = new Button { Text = "!engine.continue" };
         buttons.AddChild(open);
         buttons.AddChild(next);
         box.AddChild(buttons);

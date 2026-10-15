@@ -2,6 +2,7 @@ using Godot;
 using Sadk.Convert;
 using Sadk.Engine;
 using Sadk.Engine.Intents;
+using Sadk.Engine.Text;
 using Sadk.Game.Screens;
 using Sadk.Presentation.Rendering;
 using Sadk.Presentation.Settings;
@@ -100,6 +101,8 @@ public partial class Boot : Node
         overlays.AddChild(overlayRoot);
         // the engine's own assets from the start: the UI theme for the screens before the conversion
         GameAssets.MountEngine();
+        // the engine's own texts for the screens before the installation is mounted (GameText.Start replaces them)
+        GameText.StartEngine(Args.GetValueOrDefault("language") is { Length: > 0 } early ? early : settings.Language);
         var bus = new IntentBus(new ModeHost(this, overlayRoot, world)) { Trace = Args.ContainsKey("trace-intents") };
         bus.HostMode("engine.shell", () => new ShellMode());
         bus.HostMode("engine.mods", () => new ModsMode());
@@ -230,7 +233,7 @@ public partial class Boot : Node
         GD.Print($"installation {install.Root}: {id}{(id.IsKnown ? "" : " (not the known build)")}");
         ConversionFolder = conversionFolder;
         GD.Print($"conversion: {ConversionFolder}");
-        Show(new MessageScreen("Checking the installation …"));
+        Show(new MessageScreen("!engine.check"));
         var check = await Task.Run(() => StartCheck.Run(install, ConversionFolder));
         GD.Print($"start check: {check.State}, {check.JobsToRun.Count} jobs");
         if (check.NeedsConversion)
@@ -273,7 +276,7 @@ public partial class Boot : Node
             foreach (var e in modErrors) GD.PrintErr($"mods: {e}");
             if (Unattended) { GetTree().Quit(3); return; }
             // without mods the start ends in the game's own shell, whose mods screen shows the errors again
-            Show(new MessageScreen("The enabled mods could not be loaded:\n\n" + string.Join("\n", modErrors) + "\n\nThe game starts without mods; open \"Mods\" to change them."));
+            Show(new MessageScreen(Locale.Format("!engine.modsfailed", string.Join("\n", modErrors))));
             await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
             GameMods.Load(Array.Empty<string>());
         }

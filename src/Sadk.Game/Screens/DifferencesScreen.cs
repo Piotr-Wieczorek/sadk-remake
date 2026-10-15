@@ -1,5 +1,6 @@
 using Godot;
 using Sadk.Convert;
+using Sadk.Engine.Text;
 using Sadk.Presentation.Ui;
 
 namespace Sadk.Game.Screens;
@@ -17,25 +18,21 @@ public partial class DifferencesScreen : PanelContainer
         var box = new VBoxContainer { CustomMinimumSize = new Vector2(1100, 0), ThemeTypeVariation = ThemeVariations.ScreenColumn };
         box.AddChild(new Label
         {
-            Text = v.Edition is null
-                ? "The remake does not know an original installation of this language and patch level, so its files could not be checked."
-                : $"This installation differs from the original game ({v.Differences.Count} files).",
+            Text = v.Edition is null ? "!engine.differences.unknown" : Locale.Format("!engine.differences.count", v.Differences.Count),
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
         box.AddChild(new Label
         {
-            Text = "Files that still read correctly were converted and will be used. "
-                   + (v.SimulationIsOriginal
-                       ? "The game rules are the original's; only presentation files differ."
-                       : "Files that decide the game rules differ: network games will see that this base game is not the original one, and matches with unmodified players will not start."),
+            Text = Locale.Fetch("!engine.differences.used") + " "
+                   + Locale.Fetch(v.SimulationIsOriginal ? "!engine.differences.presentation" : "!engine.differences.rules"),
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
         var list = new ItemList { CustomMinimumSize = new Vector2(1100, 420) };
         foreach (var d in v.Differences) list.AddItem(d.ToString());
         if (v.Differences.Count > 0) box.AddChild(list);
         var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, ThemeTypeVariation = ThemeVariations.ButtonRow };
-        var ignore = new Button { Text = "Ignore and continue" };
-        var quit = new Button { Text = "Quit" };
+        var ignore = new Button { Text = "!engine.differences.ignore" };
+        var quit = new Button { Text = "!engine.quit" };
         ignore.Pressed += () => choice.TrySetResult(true);
         quit.Pressed += () => choice.TrySetResult(false);
         buttons.AddChild(ignore);

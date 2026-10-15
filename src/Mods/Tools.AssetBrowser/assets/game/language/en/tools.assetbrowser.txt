@@ -3,3 +3,11 @@
 !tools.assetbrowser.check	CHECK ALL ASSETS
 !tools.assetbrowser.back	← Main menu
 !tools.assetbrowser.viewmap	View map
+!tools.assetbrowser.filter	filter
+!tools.assetbrowser.count	{0} {1} assets
+!tools.assetbrowser.info	{0}  ({1:N0} bytes) → {2}
+!tools.assetbrowser.cubemap	cube map (six faces)
+!tools.assetbrowser.play	Play ({0:F1} s)
+!tools.assetbrowser.loading	Loading every asset …
+!tools.assetbrowser.close	Close
+!tools.assetbrowser.summary	{0} assets loaded, {1} failed, {2:F1} s

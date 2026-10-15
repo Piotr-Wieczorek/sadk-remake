@@ -173,6 +173,25 @@ public sealed class TextServiceTests
     }
 
     [Fact]
+    public void FormatPutsInValuesWithTheLanguagesNumbersAndSurvivesBadBraces()
+    {
+        var before = Locale.Current;
+        try
+        {
+            var tables = Layer("engine",
+                ("game/language/de/engine.txt", "!t.size\t{0:F1} GB frei in {1}\n!t.bad\t{0 GB\n"),
+                ("game/language/en/engine.txt", "!t.size\t{0:F1} GB free in {1}\n"));
+            Locale.Current = new TextService(Vfs(tables), "de");
+            Assert.Equal("1,3 GB frei in C:", Locale.Format("!t.size", 1.34, "C:"));
+            Assert.Equal("{0 GB", Locale.Format("!t.bad", 1));
+            Locale.Current = new TextService(Vfs(tables), "en");
+            Assert.Equal("1.3 GB free in C:", Locale.Format("!t.size", 1.34, "C:"));
+            Assert.Equal("!t.none", Locale.Format("!t.none", 1));
+        }
+        finally { Locale.Current = before; }
+    }
+
+    [Fact]
     public void TxtIsValidAnswersFromTheBaseLanguage()
     {
         var text = new TextService(Vfs(Install, Layer("mod:translation", ("game/language/yy/ui.txt", "!ONLY_YY\tyy\n"))), "xx", "yy");
