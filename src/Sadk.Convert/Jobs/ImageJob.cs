@@ -1,15 +1,43 @@
+using Sadk.Formats.Images;
+
 namespace Sadk.Convert.Jobs;
 
-/// [stub] Converts .tga, .bmp files.
+/// Converts `.tga` and `.bmp` pictures to `.png` (docs/remake/assets.md §6.1): top-left origin, the texels exact
+/// (colour ramps and the building colour map are point-sampled tables), RGB for 24-bit, RGBA for 32-bit TGA, grey
+/// for 8-bit greyscale TGA, RGB for BMP (BI_RGB's fourth byte is unused). The encrypted `.png`
+/// (`game/gfx/timedgoodbutton.png`) is written decrypted. The output keeps the folders and spelling; only the
+/// extension becomes `.png`.
+///
+/// Not claimed here: font pages (files under a `fonts/` folder; the font job takes them with their `.fnt`) and map
+/// previews (a `.bmp` beside an `.s2m` of the same name; the map job puts them into the map package).
 sealed class ImageJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new PerFileFactory(
-        p => PerFileFactory.HasExtension(p, ".tga", ".bmp"),
-        (install, p) => new ImageJob(p) { Weight = install.Get(p)!.Size });
+        p => PerFileFactory.HasExtension(p, ".tga", ".bmp", ".png") && !IsFontPage(p),
+        (install, p) => IsMapPreview(install, p) ? null : new ImageJob(p) { Weight = install.Get(p)!.Size });
 
     ImageJob(string path) : base("image:" + path, new[] { path }) { }
 
     public override string Kind => "image";
 
-    public override void Run(ConversionContext ctx) => throw new NotImplementedException();
+    public override void Run(ConversionContext ctx)
+    {
+        var path = Sources[0];
+        var bytes = ctx.Read(path);
+        if (PerFileFactory.HasExtension(path, ".png"))
+        {
+            if (bytes.Length < 8 || bytes[0] != 0x89 || bytes[1] != (byte)'P' || bytes[2] != (byte)'N' || bytes[3] != (byte)'G')
+                throw new InvalidDataException($"{path}: no PNG inside");
+            ctx.Write(this, path, bytes);
+            return;
+        }
+        var png = PerFileFactory.HasExtension(path, ".tga") ? PictureToPng.FromTga(bytes) : PictureToPng.FromBmp(bytes);
+        ctx.Write(this, Path.ChangeExtension(path, ".png"), png);
+    }
+
+    static bool IsFontPage(string path) =>
+        path.Split('/')[..^1].Any(f => f.Equals("fonts", StringComparison.OrdinalIgnoreCase));
+
+    static bool IsMapPreview(Installation install, string path) =>
+        PerFileFactory.HasExtension(path, ".bmp") && install.Get(Path.ChangeExtension(path, ".s2m")) is not null;
 }
