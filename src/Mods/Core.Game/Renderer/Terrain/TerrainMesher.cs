@@ -364,8 +364,9 @@ public sealed class TerrainMesher
     }
 
     /// <summary>
-    /// The under-water ground tint of pattern type 1 (TerrainDrawBatch::ComputeUnderwaterTint S 006bd770): white above
-    /// the water; below it the preset's shallow colour turning into its deep one, the alpha falling as the depth grows.
+    /// The under-water ground tint (TerrainDrawBatch::ComputeUnderwaterTint S 006bd770), computed for every vertex as the
+    /// original does; the shaders of the types that use it read it as the vertex colour. White above the water; below
+    /// it the preset's shallow colour turning into its deep one, the alpha falling as the depth grows.
     /// The constants (the 0.05 offset, the 7-unit depth range, 0.97 above -10, the 0.07 floor below -0.1) are that
     /// function's. Without a preset, or one lacking the colours, every vertex is white (no tint).
     /// </summary>
