@@ -37,13 +37,30 @@ public static partial class ShaderIncludes
             if (!m.Success) { sb.Append(lines[i]).Append('\n'); continue; }
             var name = m.Groups[1].Value;
             var target = name.StartsWith("./", StringComparison.Ordinal) || name.StartsWith("../", StringComparison.Ordinal)
-                ? LogicalPath.Combine(LogicalPath.Directory(path), name)
+                ? Relative(LogicalPath.Directory(path), name)
                 : name.StartsWith("res://", StringComparison.Ordinal) ? name[6..] : name;
-            var included = vfs.Find(target) ?? throw new InvalidDataException($"{path}:{i + 1}: include \"{name}\" not found");
+            var included = (target is null ? null : vfs.Find(target))
+                           ?? throw new InvalidDataException($"{path}:{i + 1}: include \"{name}\" not found");
             if (!done.Add(included.Key)) { sb.Append("// (already included) ").Append(name).Append('\n'); continue; }
             sb.Append("// ---- ").Append(included.Path).Append('\n');
             Append(vfs, included.Path, Encoding.UTF8.GetString(vfs.ReadAllBytes(included)), done, sb, depth + 1);
             sb.Append("// ---- end of ").Append(included.Path).Append('\n');
         }
+    }
+
+    /// <summary>
+    /// A path relative to a folder, its <c>.</c> and <c>..</c> segments resolved; null when it leaves the tree.
+    /// </summary>
+    static string? Relative(string dir, string name)
+    {
+        var parts = new List<string>(dir.Split('/', StringSplitOptions.RemoveEmptyEntries));
+        foreach (var s in name.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (s == ".") continue;
+            if (s != "..") { parts.Add(s); continue; }
+            if (parts.Count == 0) return null;
+            parts.RemoveAt(parts.Count - 1);
+        }
+        return string.Join('/', parts);
     }
 }
