@@ -272,6 +272,7 @@ public sealed partial class EnvironmentRig : Node3D
         }
         RenderGlobals.Set("sadk_mirror_min_depth", s.MirrorMinDepth);
         RenderGlobals.Set("sadk_mirror_fog", s.ReflectionFog);
+        RenderGlobals.Set("sadk_fog_smooth", s.FogCurve == FogCurve.Smooth);
         Mirror.Apply(s);
         MirrorChanged();
         Frame();

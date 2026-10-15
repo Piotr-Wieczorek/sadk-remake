@@ -51,6 +51,23 @@ public enum FogMode
 }
 
 /// <summary>
+/// How the fog grows between its start and its end (renderer.md §11.1).
+/// </summary>
+public enum FogCurve
+{
+    /// <summary>
+    /// Softly at both ends, on the distance from the eye: Godot's own depth fog (<c>smoothstep</c>); the refined look and
+    /// the default.
+    /// </summary>
+    Smooth,
+
+    /// <summary>
+    /// In a straight line on the view depth: the original's Direct3D table fog (<c>D3DFOG_LINEAR</c>).
+    /// </summary>
+    Linear,
+}
+
+/// <summary>
 /// Which sky is drawn (renderer.md §11).
 /// </summary>
 public enum SkyStyle
@@ -233,6 +250,12 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Fog", "mode")]
     public FogMode Fog { get; set; } = FogMode.Dynamic;
+
+    /// <summary>
+    /// The fog's curve (global <c>sadk_fog_smooth</c>).
+    /// </summary>
+    [Setting("Fog", "curve")]
+    public FogCurve FogCurve { get; set; } = FogCurve.Smooth;
 
     /// <summary>
     /// The sky.

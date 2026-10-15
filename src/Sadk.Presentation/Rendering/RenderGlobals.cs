@@ -65,6 +65,9 @@ public static class RenderGlobals
         // the start), whether the mirror view is fogged, and the main camera's forward direction, which the sky's fog
         // needs (EnvironmentRig.Frame)
         new("sadk_fog_range", GlobalType.Vec2, Vector2.Zero),
+        // the fog's curve (RenderSettings.FogCurve): the original's linear one on the view depth, or Godot's smoothstep on
+        // the distance
+        new("sadk_fog_smooth", GlobalType.Bool, true),
         new("sadk_mirror_fog", GlobalType.Bool, true),
         new("sadk_view_forward", GlobalType.Vec3, new Vector3(0, 0, -1)),
         // animation: graphics.xml <Animations globalSpeed>, set by whoever animates

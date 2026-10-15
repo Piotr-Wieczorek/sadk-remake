@@ -37,8 +37,11 @@
 !engine.graphics.Reflections.fog.tip	The original fogs the reflected scene over the mirrored path, and the water in front of it again.
 !engine.graphics.Reflections.minDepth	Mirror distortion limit
 !engine.graphics.Reflections.minDepth.tip	Depth below which the wave and bump offsets stop growing; 0 is the original, which smears the mirror's edge right in front of the camera.
+!engine.graphics.Fog	Fog
 !engine.graphics.Fog.mode	Fog
 !engine.graphics.Fog.mode.tip	Follows the zoom: the map's own fog up to the original's farthest zoom, moved outward beyond it. Fixed: the map's fog at every zoom, as in the original. Off: no fog.
+!engine.graphics.Fog.curve	Fog curve
+!engine.graphics.Fog.curve.tip	Smooth: the fog sets in and closes softly (Godot's fog curve). Linear: it grows evenly with the depth, as in the original.
 !engine.graphics.Sky.style	Sky
 !engine.graphics.Sky.style.tip	Dome: the original's sky dome over the camera. Cloud layer: the remake's sky, reaching the horizon.
 !engine.graphics.Light.perPixel	Per-pixel light
@@ -96,6 +99,8 @@
 !engine.graphics.FogMode.Dynamic	Follows the zoom
 !engine.graphics.FogMode.Fixed	Fixed (original)
 !engine.graphics.FogMode.Off	Off
+!engine.graphics.FogCurve.Smooth	Smooth
+!engine.graphics.FogCurve.Linear	Linear (original)
 !engine.graphics.SkyStyle.Clouds	Cloud layer
 !engine.graphics.SkyStyle.Original	Dome (original)
 !engine.graphics.ShadowSplits.None	One map (original)

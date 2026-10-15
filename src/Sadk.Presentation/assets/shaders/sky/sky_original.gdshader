@@ -36,7 +36,7 @@ vec3 dome_sky(vec3 pos, vec3 d, float time) {
 			col = mix(background, tx.rgb, tx.a);
 		}
 		vec3 forward = mirror_view ? sadk_view_forward * vec3(1.0, -1.0, 1.0) : sadk_view_forward;
-		float fog = mirror_view && !sadk_mirror_fog ? 0.0 : sadk_fog_amount(t * dot(d, forward));
+		float fog = mirror_view && !sadk_mirror_fog ? 0.0 : sadk_fog_amount(t * dot(d, forward), t);
 		col = mix(col, sadk_fog_color(), fog);
 	}
 	return col;

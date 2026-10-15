@@ -219,6 +219,9 @@ public partial class WorldRenderer : Node3D
         Camera.MakeCurrent();
         ApplyViewport();
         Environment.ApplySettings();
+        // a world shown before the renderer entered the tree: the layers' first uploads (an object layer's batches reach
+        // the rendering server only in its Frame) go into the first picture drawn, not the one after it
+        Step(0);
     }
 
     /// <summary>
@@ -308,6 +311,8 @@ public partial class WorldRenderer : Node3D
         IsShowing = true;
         foreach (var l in layers) l.Show(this);
         Environment.ApplySettings();
+        // inside the tree already: the new world's first uploads go into the next picture (else _Ready does it)
+        if (IsInsideTree()) Step(0);
         Shown?.Invoke();
     }
 
@@ -376,11 +381,16 @@ public partial class WorldRenderer : Node3D
     /// </summary>
     protected virtual void ReportWorldProblems(List<string> lines) { }
 
-    public override void _Process(double delta)
+    public override void _Process(double delta) => Step(PresentationClock.Current.GameDelta);
+
+    /// <summary>
+    /// The layers' per-frame work, then the environment's: every frame with the clock's game step, and once with 0 when
+    /// a world appears (in the tree, or shown while in it), so the first picture of a world holds all of it.
+    /// </summary>
+    void Step(double gameDelta)
     {
         if (!IsShowing) return;
-        double step = PresentationClock.Current.GameDelta;
-        foreach (var l in layers) l.Frame(step);
+        foreach (var l in layers) l.Frame(gameDelta);
         Environment.Frame();
     }
 

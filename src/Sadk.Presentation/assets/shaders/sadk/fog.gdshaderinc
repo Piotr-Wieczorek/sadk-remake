@@ -19,6 +19,9 @@ global uniform float sadk_fog_end;
 global uniform vec2 sadk_fog_range;
 // Whether the mirror view is fogged (the original's: it is; RenderSettings.ReflectionFog).
 global uniform bool sadk_mirror_fog;
+// The fog's curve (RenderSettings.FogCurve): false the original's, linear on the view depth; true the refined one,
+// Godot's own depth fog (smoothstep on the distance from the eye), softer at both ends.
+global uniform bool sadk_fog_smooth;
 // The main camera's forward direction in Godot's world, for passes without a view space of their own (the sky).
 global uniform vec3 sadk_view_forward;
 
@@ -30,8 +33,12 @@ float sadk_linear_fog(float depth, float start, float end) {
 // The world's own fog at a view depth, unscaled.
 float sadk_original_fog(float depth) { return sadk_linear_fog(depth, sadk_fog_start, sadk_fog_end); }
 
-// The fog in effect at a view depth.
-float sadk_fog_amount(float depth) { return sadk_linear_fog(depth, sadk_fog_range.x, sadk_fog_range.y); }
+// The fog in effect at a point: `depth` its view depth, `distance` its distance from the eye.
+float sadk_fog_amount(float depth, float distance) {
+	if (sadk_fog_range.y <= sadk_fog_range.x) return 0.0;
+	return sadk_fog_smooth ? smoothstep(sadk_fog_range.x, sadk_fog_range.y, distance)
+	                       : sadk_linear_fog(depth, sadk_fog_range.x, sadk_fog_range.y);
+}
 
 // The fog colour: the background colour, linear like every colour handed to Godot.
 vec3 sadk_fog_color() { return sadk_lin(sadk_sky_background); }
@@ -39,5 +46,5 @@ vec3 sadk_fog_color() { return sadk_lin(sadk_sky_background); }
 // The FOG output of a world pass: `view_pos` is VERTEX in fragment() (view space), `layers` CAMERA_VISIBLE_LAYERS.
 vec4 sadk_fog(vec3 view_pos, uint layers) {
 	if (sadk_is_mirror_pass(layers) && !sadk_mirror_fog) return vec4(0.0);
-	return vec4(sadk_fog_color(), sadk_fog_amount(-view_pos.z));
+	return vec4(sadk_fog_color(), sadk_fog_amount(-view_pos.z, length(view_pos)));
 }
