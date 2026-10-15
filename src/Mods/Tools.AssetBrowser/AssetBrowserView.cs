@@ -1,26 +1,46 @@
 using Godot;
 using Sadk.Engine.Assets;
+using Sadk.Engine.Intents;
+using Sadk.Engine.Mods;
 using Sadk.Formats.Effects;
 
-namespace Sadk.Game.Screens;
+namespace Tools.AssetBrowser;
+
+/// `tools.assetbrowser.browse {kind?, path?}`: the asset browser as a mode of its own, opened on a kind and an asset
+/// when given; "← Main menu" goes back (`core.mainmenu.main`).
+[Mode("tools.assetbrowser.browse")]
+public sealed class BrowseMode : Mode<BrowseParams>
+{
+    readonly AssetCache cache;
+
+    public BrowseMode(ModContext ctx) => cache = ctx.Assets ?? throw new InvalidOperationException("the asset browser needs the game's asset cache");
+
+    protected override object? Enter(BrowseParams p) => new AssetBrowserView(cache, Intents, p.Kind, p.Path);
+}
+
+public sealed record BrowseParams(string? Kind = null, string? Path = null);
 
 /// Every asset of the virtual file system by kind, loaded through the asset cache and shown: textures, fonts,
 /// sounds, texts, documents and scripts; models as a node tree (meshes and bones as nodes one can inspect).
-/// Development screen.
-public partial class AssetBrowserScreen : HSplitContainer
+public partial class AssetBrowserView : HSplitContainer
 {
     readonly OptionButton kinds = new();
     readonly LineEdit filter = new() { PlaceholderText = "filter" };
     readonly ItemList list = new() { SizeFlagsVertical = SizeFlags.ExpandFill };
     readonly Label info = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
     readonly MarginContainer view = new() { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+    readonly AssetCache cache;
     List<VfsEntry> entries = new();
 
-    public AssetBrowserScreen(Boot boot, string? kind = null, string? select = null)
+    /// For Redot, which makes a node type's objects itself in some cases; the browser is always made with its cache.
+    public AssetBrowserView() => cache = null!;
+
+    public AssetBrowserView(AssetCache cache, IntentEmitter intents, string? kind = null, string? select = null)
     {
+        this.cache = cache;
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(480, 0) };
-        var back = new Button { Text = "← Menu" };
-        back.Pressed += () => boot.Show(new MenuScreen(boot));
+        var back = new Button { Text = "← Main menu" };
+        back.Pressed += () => intents.Emit("core.mainmenu.main");
         left.AddChild(back);
         foreach (var k in AssetKinds.All) kinds.AddItem(k.Name);
         left.AddChild(kinds);
@@ -36,7 +56,7 @@ public partial class AssetBrowserScreen : HSplitContainer
         list.ItemSelected += i => ShowEntry(entries[(int)i]);
         if (kind is not null && AssetKinds.ByName(kind) is { } wanted) kinds.Selected = AssetKinds.All.ToList().IndexOf(wanted);
         Fill();
-        if (select is not null && GameAssets.Vfs.Resolve(select, Kind) is { } entry)
+        if (select is not null && cache.Vfs.Resolve(select, Kind) is { } entry)
         {
             int at = entries.FindIndex(e => e.Key == entry.Key);
             if (at >= 0) { list.Select(at); list.EnsureCurrentIsVisible(); }
@@ -48,7 +68,7 @@ public partial class AssetBrowserScreen : HSplitContainer
 
     void Fill()
     {
-        entries = GameAssets.Vfs.Enumerate(Kind).Where(e => filter.Text.Length == 0 || e.Path.Contains(filter.Text, StringComparison.OrdinalIgnoreCase)).ToList();
+        entries = cache.Vfs.Enumerate(Kind).Where(e => filter.Text.Length == 0 || e.Path.Contains(filter.Text, StringComparison.OrdinalIgnoreCase)).ToList();
         list.Clear();
         foreach (var e in entries.Take(5000)) list.AddItem(e.Path);
         info.Text = $"{entries.Count} {Kind.Name} assets";
@@ -58,7 +78,7 @@ public partial class AssetBrowserScreen : HSplitContainer
     {
         foreach (var c in view.GetChildren()) c.QueueFree();
         object asset;
-        try { asset = GameAssets.Cache.Load<object>(e.Path, Kind); }
+        try { asset = cache.Load<object>(e.Path, Kind); }
         catch (Exception x) { info.Text = $"{e}: {x.Message}"; return; }
         info.Text = $"{e}  ({e.Size:N0} bytes) → {asset.GetType().Name}";
         view.AddChild(asset switch
@@ -84,14 +104,14 @@ public partial class AssetBrowserScreen : HSplitContainer
 
     /// The model as nodes in a small 3D view of its own: meshes and bones are named nodes (renderer.md §4.6), which the
     /// remote scene tree shows while the game runs.
-    static Control ModelView(Sadk.Presentation.Assets.ModelAsset model)
+    Control ModelView(Sadk.Presentation.Assets.ModelAsset model)
     {
         var container = new SubViewportContainer { Stretch = true, SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         var viewport = new SubViewport { OwnWorld3D = true };
         container.AddChild(viewport);
         var node = Sadk.Presentation.Assets.ModelLoader.Instantiate(model, path =>
         {
-            try { return GameAssets.Cache.Load<Texture2D>(path, AssetKinds.Texture); }
+            try { return cache.Load<Texture2D>(path, AssetKinds.Texture); }
             catch (AssetLoadException) { return null; }
         });
         viewport.AddChild(node);

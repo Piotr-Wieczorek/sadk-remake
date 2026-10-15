@@ -1,5 +1,6 @@
 using Godot;
 using Sadk.Engine;
+using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
 
 namespace Sadk.Game;
@@ -13,6 +14,12 @@ public static class GameMods
     public static ModCatalog Catalog { get; private set; } = new();
     public static ModProfile Profile { get; private set; } = null!;
     public static ModSet? Current { get; private set; }
+
+    /// The intent bus of the whole run (mods.md §11a); each loaded set's table is put under it, and taken away
+    /// before the set unloads.
+    public static IntentBus Intents { get; private set; } = null!;
+
+    public static void Attach(IntentBus bus) => Intents = bus;
 
     /// Mods that survived an unload: their code stays in the process until the game restarts.
     public static List<string> Lingering { get; } = new();
@@ -53,6 +60,7 @@ public static class GameMods
         AssetCache = GameAssets.Cache,
         LoadClientCode = true,
         Log = line => GD.Print(line),
+        Intents = Intents,
     };
 
     /// Loads the given mods (with `base`); on failure nothing is loaded and the errors are returned.
@@ -64,6 +72,8 @@ public static class GameMods
         {
             Current = ModSet.Load(Host(), order);
             GD.Print($"mods: {string.Join(", ", Current.Mods.Select(m => m.Source.Manifest.ToString()))}");
+            Intents.Use(Current.Intents!, Current);
+            if (Intents.Trace) foreach (var line in Current.Intents!.Describe()) GD.Print("  " + line);
             return Array.Empty<string>();
         }
         catch (ModLoadException e) { return e.Errors; }
@@ -73,6 +83,7 @@ public static class GameMods
     public static UnloadResult Unload()
     {
         if (Current is null) return new UnloadResult(Array.Empty<string>());
+        Intents.Release();
         var result = Current.Unload();
         Current = null;
         foreach (var id in result.StillLoaded)
@@ -88,7 +99,7 @@ public static class GameMods
         var errors = Load(enabled);
         if (errors.Count == 0)
         {
-            Profile.SetEnabled(enabled);
+            Profile.SetEnabled(enabled, Catalog);
             if (!Profile.TrySave()) GD.PrintErr($"cannot write {Profile.Path}");
         }
         return (unload, errors);

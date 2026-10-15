@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- tools.assetbrowser (docs/remake/mods.md §11a): every asset of the virtual file system shown, and the check that
+       loads them all; a development tool, reached from the main menu. -->
+  <PropertyGroup>
+    <ModId>tools.assetbrowser</ModId>
+    <RootNamespace>Tools.AssetBrowser</RootNamespace>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+</Project>

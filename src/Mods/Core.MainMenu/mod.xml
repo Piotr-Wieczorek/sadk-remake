@@ -1,0 +1,8 @@
+<Mod id="core.mainmenu" version="0.1.0">
+  <Title>Main menu</Title>
+  <Description>The main menu: the entries other mods add with core.mainmenu.addmenuitem, the mods screen and quit. A first stub until the original's menu layout can be read.</Description>
+  <EnabledByDefault>true</EnabledByDefault>
+  <Assemblies>
+    <Client>bin/Core.MainMenu.dll</Client>
+  </Assemblies>
+</Mod>

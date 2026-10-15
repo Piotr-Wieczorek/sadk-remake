@@ -108,6 +108,7 @@ public sealed class AssetCache
     }
 
     public VirtualFileSystem Vfs => vfs;
+    public AssetLoaders Loaders => loaders;
     public int Count => cache.Count;
 
     /// The asset a reference names, loaded on this thread (both steps). Throws when the reference resolves to

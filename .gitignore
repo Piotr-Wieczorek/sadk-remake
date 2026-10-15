@@ -10,3 +10,6 @@ src/Sadk.Viewer/release-linux/
 # the game folder settings of development runs and the game release
 src/Sadk.Game/settings.xml
 src/Sadk.Game/release/
+# the mods that come with the game, built from src/Mods into the game's mods folder
+src/Sadk.Game/mods/
+src/Sadk.Game/profiles/

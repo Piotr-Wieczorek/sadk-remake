@@ -1,0 +1,39 @@
+<Project>
+  <!-- A mod of the game (docs/remake/mods.md), imported by each mod's project after it sets ModId: built against the
+       game's assemblies, which it never ships (the game hands them to the mod, ModAssemblyContext), and with Redot's
+       source generators, so the mod may define its own node types (decision 2026-10-15). As a "tools project" two of
+       them stay off and the rest run: res:// script paths (a mod's files are not in the game's project, and the paths
+       of two mods would collide; the mod's node types become scripts without a path when first made) and the game's
+       own entry point. (GodotDisabledSourceGenerators cannot name both: the generators read it from an editorconfig
+       file, where ";" starts a comment.) -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsGodotToolsProject>true</IsGodotToolsProject>
+    <!-- the game's mods folder: next to the executable in a release, the project folder when run from the editor -->
+    <GameModsFolder>$(MSBuildThisFileDirectory)../Sadk.Game/mods/</GameModsFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
+    <PackageReference Include="RedotSharp" Version="26.2.0" ExcludeAssets="runtime" />
+    <PackageReference Include="Redot.SourceGenerators" Version="26.2.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- after the build: mod.xml, intents.xml, assets/ and patches/ and the mod's own assembly into mods/<id>/ -->
+  <Target Name="CopyModToGame" AfterTargets="Build">
+    <ItemGroup>
+      <_ModTop Include="mod.xml" />
+      <_ModTop Include="intents.xml" Condition="Exists('intents.xml')" />
+      <_ModFiles Include="assets/**/*;patches/**/*" />
+      <_ModCode Include="$(TargetPath)" />
+      <_ModCode Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_ModTop)" DestinationFolder="$(GameModsFolder)$(ModId)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModFiles)" DestinationFiles="@(_ModFiles->'$(GameModsFolder)$(ModId)/%(Identity)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModCode)" DestinationFolder="$(GameModsFolder)$(ModId)/bin" SkipUnchangedFiles="true" />
+    <!-- Redot must not import the mods folder as part of the game's project -->
+    <WriteLinesToFile File="$(GameModsFolder).gdignore" Lines="" Overwrite="true" Condition="!Exists('$(GameModsFolder).gdignore')" />
+  </Target>
+</Project>

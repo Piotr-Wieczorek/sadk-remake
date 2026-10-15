@@ -89,7 +89,9 @@ public sealed class ModCatalog
             return;
         }
         var name = Path.GetFileName(location.TrimEnd('/', '\\'));
-        if (origin == ModOrigin.Player && !Path.GetFileNameWithoutExtension(name).Equals(manifest.Id, StringComparison.Ordinal))
+        // only a zip's extension goes: ids have dots ("core.mainmenu")
+        var stem = name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+        if (origin == ModOrigin.Player && !stem.Equals(manifest.Id, StringComparison.Ordinal))
             problems.Add($"{location}: the folder is named \"{name}\" but the mod's id is \"{manifest.Id}\"; the id counts");
         Add(new ModSource { Manifest = manifest, Origin = origin, Location = Path.GetFullPath(location) });
     }

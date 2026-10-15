@@ -1,23 +1,28 @@
 using Godot;
 using Sadk.Convert;
 using Sadk.Engine;
+using Sadk.Engine.Intents;
 using Sadk.Game.Screens;
 
 namespace Sadk.Game;
 
-/// Start of the game (docs/remake/assets.md §8, mods.md §6.1 steps 0-2): settings, the installation found and
-/// checked, the first-start conversion when needed, the virtual file system mounted, then the menu.
+/// Start of the game (docs/remake/assets.md §8, mods.md §6.1): settings, the installation found and checked, the
+/// first-start conversion when needed, the virtual file system mounted, the mods loaded; then `engine.start`, and from
+/// there the mods decide what shows (mods.md §11a: modes, overlays, handlers, events, listeners, routes). The game is
+/// only the host: it shows the views of modes and overlays (`ModeHost`), runs the intent bus once a frame and has its
+/// own `engine.shell` (when no mod enters a mode) and `engine.mods` (the mods screen).
 ///
 /// The first start asks for the installation (when none is found) and for the folder the converted files go into, and
 /// keeps both in `settings.xml` in the game's own folder (GameFolderSettings, assets.md §3).
 ///
 /// Arguments (after `--`): `--mod-dir=<folder>[;<folder>]` adds mod folders under development;
-/// `--install=<game folder>` uses that installation; `--conversion=<folder>` keeps the
-/// converted files there; `--check-assets` loads every asset once
-/// the file system is mounted and writes `user://asset-check.txt`; `--quit` ends after that (exit code 1 on a
-/// failure), for unattended runs; `--browse=<kind>:<logical path>` opens the asset browser on that asset, and
-/// `--shot=<png file>` saves a picture of the window a moment later (then quits with `--quit`); with
-/// `--shot-after=<seconds>` the picture is taken after that time whatever screen shows, and the game ends.
+/// `--install=<game folder>` uses that installation; `--conversion=<folder>` keeps the converted files there;
+/// `--emit=<key>[?name=value&...][;...]` emits intents once the start has settled (`tools.assetbrowser.check?quit=true`
+/// checks every asset and ends the game with the result); `--press=<button text>[;...]` then presses those buttons one
+/// after the other, as the player would (each must be visible); `--trace-intents` logs every intent and the mods' intent
+/// table; `--quit` ends right after the start unless `--emit` or a picture is asked for; `--shot=<png file>` saves a
+/// picture of the window once the intents have settled (then quits with `--quit`); with `--shot-after=<seconds>` the
+/// picture is taken after that time whatever shows, and the game ends.
 public partial class Boot : Node
 {
     public static Dictionary<string, string> Args { get; } = new();
@@ -43,8 +48,17 @@ public partial class Boot : Node
         UserData.RootOverride = OS.GetUserDataDir();
         settings = LoadSettings();
         GD.Print($"settings: {settings.Path}");
-        layer = new CanvasLayer();
+        var world = new Node { Name = "World" };
+        AddChild(world);
+        layer = new CanvasLayer { Name = "Modes" };
         AddChild(layer);
+        var overlays = new CanvasLayer { Name = "Overlays", Layer = 10 };
+        AddChild(overlays);
+        var bus = new IntentBus(new ModeHost(this, overlays, world)) { Trace = Args.ContainsKey("trace-intents") };
+        bus.HostMode("engine.shell", () => new ShellMode());
+        bus.HostMode("engine.mods", () => new ModsMode());
+        bus.HostHandler("engine.quit", i => GetTree().Quit(i.Int("code")));
+        GameMods.Attach(bus);
         if (Args.TryGetValue("shot-after", out var after) && Args.TryGetValue("shot", out var file) && double.TryParse(after, out var seconds))
             GetTree().CreateTimer(seconds).Timeout += () =>
             {
@@ -57,12 +71,21 @@ public partial class Boot : Node
 
     bool Unattended => Args.ContainsKey("quit");
 
+    public override void _Process(double delta) => GameMods.Intents?.Pump();
+
+    /// Shows a screen of the start or a mode's view in place of the previous one.
     public void Show(Control next)
     {
-        screen?.QueueFree();
+        if (screen is not null && IsInstanceValid(screen)) screen.QueueFree();
         screen = next;
         screen.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         layer.AddChild(screen);
+    }
+
+    /// A view the mode host frees itself.
+    public void Forget(Node node)
+    {
+        if (screen == node) screen = null;
     }
 
     /// The game folder's settings; the user folder's when the game folder has none but the user folder has (a game
@@ -161,7 +184,7 @@ public partial class Boot : Node
 
         // the mods (mods.md §6.1 steps 1-8): the profile's set; on errors the player may go on with the base game
         GameMods.Scan(Args.TryGetValue("mod-dir", out var dev) ? dev.Split(';', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>());
-        var modErrors = GameMods.Load(GameMods.Profile.Enabled);
+        var modErrors = GameMods.Load(GameMods.Profile.EnabledIn(GameMods.Catalog));
         if (modErrors.Count > 0)
         {
             foreach (var e in modErrors) GD.PrintErr($"mods: {e}");
@@ -174,28 +197,50 @@ public partial class Boot : Node
         }
         GD.Print($"file system: {string.Join(", ", GameAssets.Vfs.Layers.Select(l => $"{l.Name} ({l.Count} files)"))}");
 
-        if (Args.ContainsKey("check-assets"))
+        // the mods take over: engine.start, then the intents of the command line once the start has settled
+        var bus = GameMods.Intents;
+        bus.Emit(new Intent("engine.start", null, IntentTable.Engine));
+        await Settle(bus);
+        if (Args.TryGetValue("emit", out var emits))
         {
-            var check2 = new AssetCheckScreen();
-            Show(check2);
-            bool ok = await check2.Run(this);
-            if (Unattended) { GetTree().Quit(ok ? 0 : 1); return; }
+            foreach (var e in emits.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                bus.Emit(Intent.Parse(e, "args"));
+            await Settle(bus);
         }
-        if (Args.TryGetValue("browse", out var browse))
-        {
-            var parts = browse.Split(':', 2);
-            Show(new AssetBrowserScreen(this, parts[0], parts.Length > 1 ? parts[1] : null));
-            if (Args.TryGetValue("shot", out var shot))
+        if (Args.TryGetValue("press", out var presses))
+            foreach (var text in presses.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                GetViewport().GetTexture().GetImage().SavePng(shot);
-                GD.Print($"saved {shot}");
+                var button = FindButton(GetTree().Root, text);
+                if (button is null) { GD.PrintErr($"--press: no visible button \"{text}\""); if (Unattended) { GetTree().Quit(4); return; } break; }
+                GD.Print($"--press: {text}");
+                button.EmitSignal(BaseButton.SignalName.Pressed);
+                await Settle(bus);
             }
+        if (Args.TryGetValue("shot", out var shot) && !Args.ContainsKey("shot-after"))
+        {
+            for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            GetViewport().GetTexture().GetImage().SavePng(shot);
+            GD.Print($"saved {shot}");
             if (Unattended) GetTree().Quit(0);
             return;
         }
-        if (Unattended) { GetTree().Quit(0); return; }
-        Show(new MenuScreen(this));
+        if (Unattended && !Args.ContainsKey("emit") && !Args.ContainsKey("shot-after")) GetTree().Quit(0);
+    }
+
+    static BaseButton? FindButton(Node node, string text)
+    {
+        if (node is BaseButton b and (Button or LinkButton) && b.IsVisibleInTree() && (b as Button)?.Text == text) return b;
+        foreach (var child in node.GetChildren())
+            if (FindButton(child, text) is { } found) return found;
+        return null;
+    }
+
+    /// Waits until the bus has nothing left to do (it runs in `_Process`).
+    async Task Settle(IntentBus bus)
+    {
+        do await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        while (bus.Pending > 0);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 }

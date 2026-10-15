@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- core.mainmenu (docs/remake/mods.md §11a): the main menu, a first stub until the original's menu layout can be
+       read; other mods add entries with core.mainmenu.addmenuitem. -->
+  <PropertyGroup>
+    <ModId>core.mainmenu</ModId>
+    <RootNamespace>Core.MainMenu</RootNamespace>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+</Project>

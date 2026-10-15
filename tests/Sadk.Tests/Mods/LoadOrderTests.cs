@@ -80,6 +80,34 @@ public sealed class LoadOrderTests : IDisposable
     }
 
     [Fact]
+    public void AFolderNamedLikeADottedIdIsNoProblem()
+    {
+        kit.Mod("core.mainmenu");
+        kit.Mod("tools.thing", folder: "tools");
+        var catalog = kit.Catalog();
+        Assert.DoesNotContain(catalog.Problems, p => p.Contains("core.mainmenu"));
+        Assert.Contains(catalog.Problems, p => p.Contains("the folder is named \"tools\" but the mod's id is \"tools.thing\""));
+    }
+
+    [Fact]
+    public void ModsOnByDefaultAreListedOnlyWhenSwitchedOff()
+    {
+        kit.Mod("core.menu", extra: "<EnabledByDefault>true</EnabledByDefault>");
+        kit.Mod("core.lobby", extra: "<EnabledByDefault>true</EnabledByDefault>");
+        kit.Mod("extra");
+        var catalog = kit.Catalog();
+        var folder = Path.Combine(kit.Root, "profiles");
+        var p = ModProfile.Load(folder);
+        Assert.Equal(new[] { "core.lobby", "core.menu" }, p.EnabledIn(catalog).Order());
+        p.SetEnabled(new[] { "core.menu", "extra" }, catalog);
+        Assert.True(p.TrySave());
+        var again = ModProfile.Load(folder);
+        Assert.Equal(new[] { "extra" }, again.Enabled);
+        Assert.Equal(new[] { "core.lobby" }, again.Disabled);
+        Assert.Equal(new[] { "core.menu", "extra" }, again.EnabledIn(catalog).Order());
+    }
+
+    [Fact]
     public void ProfilesKeepTheEnabledMods()
     {
         var folder = Path.Combine(kit.Root, "profiles");

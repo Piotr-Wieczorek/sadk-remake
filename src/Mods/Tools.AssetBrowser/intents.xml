@@ -1,0 +1,18 @@
+<!-- The asset browser's entries in the main menu: pure wiring, so it is written here rather than in code; the mode and
+     the overlay they lead to are declared by attributes in the code (docs/remake/mods.md §11a). -->
+<Intents>
+  <Listeners>
+    <On id="tools.assetbrowser.menu.browse" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="tools.assetbrowser.browse"/>
+      <Set name="text" value="Asset browser"/>
+      <Set name="emit" value="tools.assetbrowser.browse"/>
+      <Set name="order" value="100"/>
+    </On>
+    <On id="tools.assetbrowser.menu.check" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="tools.assetbrowser.check"/>
+      <Set name="text" value="Check all assets"/>
+      <Set name="emit" value="tools.assetbrowser.check"/>
+      <Set name="order" value="110"/>
+    </On>
+  </Listeners>
+</Intents>

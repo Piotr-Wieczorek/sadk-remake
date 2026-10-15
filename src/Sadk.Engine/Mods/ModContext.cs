@@ -1,6 +1,7 @@
 using HarmonyLib;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Data;
+using Sadk.Engine.Intents;
 using Sadk.Engine.Lua;
 
 namespace Sadk.Engine.Mods;
@@ -17,6 +18,12 @@ public sealed class ModContext
 
     /// The mod set's settings: the mod's own and every other mod's (mods.md §6.2).
     public required ModSettings Settings { get; init; }
+
+    /// Emits intents under the mod's id (mods.md §11a); in a headless run they are only logged.
+    public required IntentEmitter Intents { get; init; }
+
+    /// The game's asset cache (client side); null in a headless run.
+    public AssetCache? Assets { get; init; }
 
     /// The mod's own folder in the virtual file system (`mods/<id>/`, assets.md §5.2).
     public string Folder => $"mods/{Manifest.Id}";

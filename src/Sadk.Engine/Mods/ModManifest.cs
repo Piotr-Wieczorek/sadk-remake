@@ -19,6 +19,9 @@ public sealed partial class ModManifest
 
     /// The [binding] flag "changes the simulation".
     public bool Simulation { get; init; }
+
+    /// On unless the player switches it off (the core mods, mods.md §11a); other mods are off until switched on.
+    public bool EnabledByDefault { get; init; }
     public IReadOnlyList<ModDependency> Dependencies { get; init; } = Array.Empty<ModDependency>();
 
     /// Entry assemblies, relative to the mod's folder.
@@ -74,6 +77,7 @@ public sealed partial class ModManifest
                                                              (string?)engine.Attribute("max") is { } max ? (max.Contains('*') || max.Contains('x') ? max : "<=" + max) : null }
                                                     .OfType<string>().DefaultIfEmpty("*"))),
             Simulation = bool.TryParse((string?)root.Element("Simulation"), out var sim) && sim,
+            EnabledByDefault = bool.TryParse((string?)root.Element("EnabledByDefault"), out var on) && on,
             Dependencies = deps,
             SimulationAssembly = (string?)root.Element("Assemblies")?.Element("Simulation"),
             ClientAssembly = (string?)root.Element("Assemblies")?.Element("Client"),

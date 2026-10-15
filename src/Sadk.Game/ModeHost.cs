@@ -1,0 +1,75 @@
+using Godot;
+using Sadk.Engine.Intents;
+
+namespace Sadk.Game;
+
+/// Shows the views of modes and overlays (docs/remake/mods.md §11a): a mode's `Control` fills the screen layer (any
+/// other node, such as a match's 3D world, goes under the world root); overlays stack on a layer above in the order
+/// they were opened, a modal one behind a shade that takes the input. Views are freed at once when their mode or
+/// overlay goes, so nothing of a mod is left when its code is unloaded.
+public sealed class ModeHost : IIntentHost
+{
+    readonly Boot boot;
+    readonly CanvasLayer overlays;
+    readonly Node world;
+    readonly Dictionary<IntentView, Control> shades = new();
+
+    public ModeHost(Boot boot, CanvasLayer overlays, Node world)
+    {
+        this.boot = boot;
+        this.overlays = overlays;
+        this.world = world;
+    }
+
+    public void ShowMode(IntentView mode)
+    {
+        switch (mode.View)
+        {
+            case Control c: boot.Show(c); break;
+            case Node n:
+                boot.Show(new Control { MouseFilter = Control.MouseFilterEnum.Ignore });
+                world.AddChild(n);
+                break;
+            default: boot.Show(new Control { MouseFilter = Control.MouseFilterEnum.Ignore }); break;
+        }
+    }
+
+    public void ShowOverlay(IntentView overlay, bool modal)
+    {
+        if (overlay.View is not Node node) return;
+        if (modal)
+        {
+            var shade = new ColorRect { Color = new Color(0, 0, 0, 0.45f), MouseFilter = Control.MouseFilterEnum.Stop };
+            shade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            overlays.AddChild(shade);
+            shades[overlay] = shade;
+        }
+        overlays.AddChild(node);
+    }
+
+    public void RaiseOverlay(IntentView overlay)
+    {
+        if (shades.TryGetValue(overlay, out var shade)) overlays.MoveChild(shade, -1);
+        if (overlay.View is Node node && node.GetParent() == overlays) overlays.MoveChild(node, -1);
+    }
+
+    public void Remove(IntentView view)
+    {
+        if (shades.Remove(view, out var shade)) Free(shade);
+        if (view.View is Node node)
+        {
+            boot.Forget(node);
+            Free(node);
+        }
+    }
+
+    static void Free(Node node)
+    {
+        if (!GodotObject.IsInstanceValid(node)) return;
+        node.GetParent()?.RemoveChild(node);
+        node.Free();
+    }
+
+    public void Log(string line) => GD.Print(line);
+    public void LogError(string line) => GD.PrintErr(line);
+}

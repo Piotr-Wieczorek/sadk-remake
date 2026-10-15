@@ -14,7 +14,8 @@ namespace Sadk.Headless;
 ///   compare <folder a> <folder b>            compares two conversions output by output (determinism)
 ///   validate-mods [--install=...] [--out=...] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]
 ///       loads a mod set like the game (without client code): load order, patch report, settings, data stage,
-///       registry checksum; then unloads it and checks that every mod's code was released (mods.md §11)
+///       registry checksum, the intent table (declarations, listeners, routes; ids of mods whose client code is not
+///       loaded are not checked); then unloads it and checks that every mod's code was released (mods.md §11)
 ///   reference --install=<original> --name=<id> [--drm-free=<exe>] --out=<file.json.gz>
 ///       the fingerprint of an unmodified installation (every file's hash), for Sadk.Convert/Reference
 ///
@@ -173,7 +174,7 @@ static class Program
         foreach (var p in catalog.Problems) Console.WriteLine($"catalog: {p}");
         var enabled = opts.TryGetValue("enable", out var list)
             ? list.Split(',', StringSplitOptions.RemoveEmptyEntries)
-            : Sadk.Engine.Mods.ModProfile.Load(Path.Combine(gameFolder, "profiles"), opts.GetValueOrDefault("profile") ?? "default").Enabled.ToArray();
+            : Sadk.Engine.Mods.ModProfile.Load(Path.Combine(gameFolder, "profiles"), opts.GetValueOrDefault("profile") ?? "default").EnabledIn(catalog).ToArray();
         var (order, errors) = Sadk.Engine.Mods.LoadOrder.Resolve(catalog, enabled);
         foreach (var e in errors) Console.WriteLine($"error: {e}");
         if (errors.Count > 0) return 1;
@@ -200,9 +201,20 @@ static class Program
         foreach (var kind in set.Registry.Kinds) Console.WriteLine($"registry {kind.Name,-15} {kind.Entries.Count,4} entries");
         foreach (var w in set.Registry.Warnings.Take(10)) Console.WriteLine($"registry warning: {w}");
         Console.WriteLine($"registry checksum: {(set.Registry.Checksum.Length > 0 ? set.Registry.Checksum : "(none)")}");
+        ReportIntents(set);
         var result = set.Unload();
         Console.WriteLine(result.Clean ? "unloaded: every mod's code released" : $"unloaded, but still in memory: {string.Join(", ", result.StillLoaded)}");
         return result.Clean && !patchesFailed ? 0 : 1;
+    }
+
+    /// The intent table, in a frame of its own: a Debug build keeps a method's hidden locals (a loop over the mods)
+    /// alive to its end, which would keep the mods' code alive through the unload that follows.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void ReportIntents(Sadk.Engine.Mods.ModSet set)
+    {
+        foreach (var line in set.Intents!.Describe()) Console.WriteLine($"intents: {line}");
+        var headless = set.Mods.Where(m => m.ClientCodeMissing).Select(m => m.Id).ToList();
+        if (headless.Count > 0) Console.WriteLine($"intents: client code not loaded, not checked: {string.Join(", ", headless)}");
     }
 
     static int ReferenceCommand(Dictionary<string, string> opts)

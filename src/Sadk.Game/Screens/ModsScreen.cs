@@ -1,22 +1,23 @@
 using Godot;
+using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
 
 namespace Sadk.Game.Screens;
 
-/// The mods: every mod of the catalog with its version, origin and description, enabled ones ticked. "Apply"
-/// unloads the loaded set in the process and loads the ticked one (decision 2026-10-15). Development screen; it holds
-/// no object of a mod, only manifests, so it never keeps a mod's code alive.
+/// The mods (`engine.mods`): every mod of the catalog with its version, origin and description, enabled ones ticked.
+/// "Apply" unloads the loaded set in the process and loads the ticked one (decision 2026-10-15); "Back" starts again
+/// (`engine.start`). It holds no object of a mod, only manifests, so it never keeps a mod's code alive.
 public partial class ModsScreen : VBoxContainer
 {
     readonly Dictionary<string, CheckBox> boxes = new();
     readonly RichTextLabel status = new() { CustomMinimumSize = new Vector2(0, 160), FitContent = true, SelectionEnabled = true };
 
-    public ModsScreen(Boot boot)
+    public ModsScreen(IntentEmitter intents)
     {
         AddThemeConstantOverride("separation", 8);
         var top = new HBoxContainer();
-        var back = new Button { Text = "← Menu" };
-        back.Pressed += () => boot.Show(new MenuScreen(boot));
+        var back = new Button { Text = "← Back" };
+        back.Pressed += () => intents.Emit("engine.start");
         var apply = new Button { Text = "Apply" };
         apply.Pressed += Apply;
         top.AddChild(back);
@@ -34,8 +35,8 @@ public partial class ModsScreen : VBoxContainer
             {
                 Text = $"{m.Manifest.Title}  ({m.Id} {m.Manifest.Version}, {m.Origin}{(m.Manifest.Simulation ? ", changes the simulation" : "")})",
                 ButtonPressed = m.Origin == ModOrigin.BuiltIn || loaded.Contains(m.Id),
+                TooltipText = $"{m.Manifest.Description}\n{m.Location}{(m.Manifest.EnabledByDefault ? "\non by default" : "")}",
                 Disabled = m.Origin == ModOrigin.BuiltIn,
-                TooltipText = $"{m.Manifest.Description}\n{m.Location}",
             };
             boxes[m.Id] = box;
             list.AddChild(box);

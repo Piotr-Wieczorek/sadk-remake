@@ -1,0 +1,42 @@
+using Godot;
+using Sadk.Engine.Intents;
+
+namespace Sadk.Game.Screens;
+
+/// `engine.shell` (docs/remake/mods.md §11a): the game's own screen when no mod enters a mode at the start or a mod's
+/// mode fails: the reason, the mods screen, quit.
+public sealed class ShellMode : Mode
+{
+    public override object? Enter(Intent intent)
+    {
+        var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, CustomMinimumSize = new Vector2(480, 0) };
+        box.AddThemeConstantOverride("separation", 10);
+        box.AddChild(new Label { Text = "SAdK Remake", HorizontalAlignment = HorizontalAlignment.Center });
+        box.AddChild(new Label
+        {
+            Text = intent.String("reason") ?? "No mod entered a mode.",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        });
+        void Add(string text, string key)
+        {
+            var b = new Button { Text = text };
+            b.Pressed += () => Intents.Emit(key);
+            box.AddChild(b);
+        }
+        Add("Mods", "engine.mods");
+        Add("Quit", "engine.quit");
+        var center = new CenterContainer();
+        center.AddChild(box);
+        var panel = new PanelContainer();
+        panel.AddChild(center);
+        return panel;
+    }
+}
+
+/// `engine.mods`: the mods screen. It belongs to the game, not to a mod, so it stays while the mods it lists are
+/// unloaded and loaded again.
+public sealed class ModsMode : Mode
+{
+    public override object? Enter(Intent intent) => new ModsScreen(Intents);
+}

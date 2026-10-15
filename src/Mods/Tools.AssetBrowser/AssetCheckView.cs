@@ -2,27 +2,76 @@ using System.Diagnostics;
 using System.Text;
 using Godot;
 using Sadk.Engine.Assets;
+using Sadk.Engine.Intents;
+using Sadk.Engine.Mods;
 
-namespace Sadk.Game.Screens;
+namespace Tools.AssetBrowser;
+
+/// `tools.assetbrowser.check {quit?}`: the check of every asset as an overlay over the current mode (modal: the menu
+/// below waits). Closing it stops the check. With `quit=true` the game ends when the check is done, with exit code 0
+/// when everything loaded and 1 otherwise (`--emit=tools.assetbrowser.check?quit=true --quit` for unattended runs).
+[Overlay("tools.assetbrowser.check", Modal = true)]
+public sealed class CheckOverlay : Overlay<CheckParams>
+{
+    readonly AssetCache cache;
+    AssetCheckView? view;
+
+    public CheckOverlay(ModContext ctx) => cache = ctx.Assets ?? throw new InvalidOperationException("the asset check needs the game's asset cache");
+
+    protected override object? Open(CheckParams p)
+    {
+        view = new AssetCheckView { Cache = cache };
+        view.CloseRequested += Close;
+        view.Finished += ok =>
+        {
+            if (p.Quit) Intents.Emit("engine.quit", ("code", ok ? 0 : 1));
+        };
+        return view;
+    }
+
+    public override void Closed() => view?.Stop();
+}
+
+public sealed record CheckParams(bool Quit = false);
 
 /// Loads every asset the virtual file system holds with the game's own loaders, kind by kind, and every map
 /// package as a mounted layer; writes `user://asset-check.txt`. Decoding runs on worker threads, the main-thread
 /// step (GPU resources) on the main thread, in batches so the screen stays alive (docs/remake/assets.md §5.5).
-public partial class AssetCheckScreen : PanelContainer
+public partial class AssetCheckView : CenterContainer
 {
     readonly Label title = new() { Text = "Loading every asset …", HorizontalAlignment = HorizontalAlignment.Center };
     readonly ProgressBar bar = new() { CustomMinimumSize = new Vector2(700, 24) };
-    readonly RichTextLabel log = new() { CustomMinimumSize = new Vector2(1000, 600), ScrollFollowing = true, SelectionEnabled = true };
+    readonly RichTextLabel log = new() { CustomMinimumSize = new Vector2(1000, 560), ScrollFollowing = true, SelectionEnabled = true };
+    readonly Button close = new() { Text = "Close", SizeFlagsHorizontal = SizeFlags.ShrinkEnd };
+    bool stopped;
 
-    public AssetCheckScreen()
+    public AssetCache Cache { get; set; } = null!;
+    public event Action? CloseRequested;
+    public event Action<bool>? Finished;
+
+    public void Stop() => stopped = true;
+
+    public override async void _Ready()
     {
-        var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        // the whole screen, the panel in its middle; clicks beside the panel go to the shade below (modal). Anchors and
+        // offsets both: the view is already in the tree here, where changing the anchors alone keeps the old offsets
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Ignore;
+        var box = new VBoxContainer();
+        box.AddThemeConstantOverride("separation", 8);
         box.AddChild(title);
         box.AddChild(bar);
         box.AddChild(log);
-        var center = new CenterContainer();
-        center.AddChild(box);
-        AddChild(center);
+        close.Pressed += () => CloseRequested?.Invoke();
+        box.AddChild(close);
+        var margin = new MarginContainer();
+        foreach (var side in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride($"margin_{side}", 16);
+        margin.AddChild(box);
+        var panel = new PanelContainer();
+        panel.AddChild(margin);
+        AddChild(panel);
+        var ok = await Run();
+        if (!stopped) Finished?.Invoke(ok);
     }
 
     void Line(string text)
@@ -31,11 +80,11 @@ public partial class AssetCheckScreen : PanelContainer
         log.AppendText(text + "\n");
     }
 
-    /// True when everything loaded.
-    public async Task<bool> Run(Node owner)
+    /// True when everything loaded; false as well when the check was stopped.
+    async Task<bool> Run()
     {
-        var cache = GameAssets.Cache;
-        var vfs = GameAssets.Vfs;
+        var cache = Cache;
+        var vfs = cache.Vfs;
         var report = new StringBuilder();
         int failedTotal = 0, loadedTotal = 0;
         var clockAll = Stopwatch.StartNew();
@@ -59,6 +108,7 @@ public partial class AssetCheckScreen : PanelContainer
                     try { return (t.e, t.loader, value: cache.Decode(t.loader, t.e, kind), error: (string?)null); }
                     catch (AssetLoadException x) { return (t.e, t.loader, value: null, error: x.Message); }
                 }).ToList());
+                if (stopped) return false;
                 foreach (var (e, loader, value, error) in decoded)
                 {
                     if (loader is null) { noLoader++; continue; }
@@ -67,7 +117,8 @@ public partial class AssetCheckScreen : PanelContainer
                     catch (Exception x) { errors.Add($"{kind} {e}: {x.Message}"); }
                 }
                 bar.Value += chunk.Length;
-                await ToSignal(owner.GetTree(), SceneTree.SignalName.ProcessFrame);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                if (stopped) return false;
             }
             loadedTotal += loaded;
             failedTotal += errors.Count;
@@ -76,7 +127,8 @@ public partial class AssetCheckScreen : PanelContainer
             report.AppendLine(line);
             foreach (var x in errors) { report.AppendLine("  " + x); if (errors.IndexOf(x) < 5) Line("  " + x); }
         }
-        var (mapsOk, mapErrors) = await CheckMaps(owner);
+        var (mapsOk, mapErrors) = await CheckMaps();
+        if (stopped) return false;
         failedTotal += mapErrors.Count;
         var mapLine = $"{"map package",-14} {mapsOk,5} loaded, {mapErrors.Count} failed";
         Line(mapLine);
@@ -94,17 +146,18 @@ public partial class AssetCheckScreen : PanelContainer
     /// Every map package opened as a match opens it (assets.md §5.6, §7): its contents with the overlay folders of
     /// all layers, its `assets/` folder mounted on top of the game's file system; the manifest, environment, script,
     /// texts and preview load through the game's loaders; then the layer goes and its cache entries with it.
-    async Task<(int ok, List<string> errors)> CheckMaps(Node owner)
+    async Task<(int ok, List<string> errors)> CheckMaps()
     {
         int ok = 0;
         var errors = new List<string>();
-        foreach (var entry in GameAssets.Vfs.Enumerate(AssetKinds.Map).ToList())
+        var vfs = Cache.Vfs;
+        foreach (var entry in vfs.Enumerate(AssetKinds.Map).ToList())
         {
             VfsLayer? assets = null;
             try
             {
-                using var map = MapPackage.Open(GameAssets.Vfs, entry);
-                var files = new AssetCache(map.Files, GameAssets.Loaders);
+                using var map = MapPackage.Open(vfs, entry);
+                var files = new AssetCache(map.Files, Cache.Loaders);
                 if (map.Files.Find($"world/{map.Name}.s2m") is null) throw new InvalidDataException("no world map");
                 if (map.Files.Find("world/environment.xml") is not null) files.Load<System.Xml.Linq.XDocument>("world/environment.xml", AssetKinds.Xml);
                 if (map.Files.Find($"script/{map.Name}.lua") is not null) files.Load<LuaSource>($"script/{map.Name}.lua", AssetKinds.Lua);
@@ -112,12 +165,13 @@ public partial class AssetCheckScreen : PanelContainer
                 foreach (var e in map.Files.EnumerateFiles().Where(e => e.Path.StartsWith("locale/", StringComparison.OrdinalIgnoreCase)))
                     files.Load<TextTableAsset>(e.Path, AssetKinds.TextTable);
                 assets = map.AssetsLayer();
-                GameAssets.Vfs.Mount(assets);
+                vfs.Mount(assets);
                 ok++;
             }
             catch (Exception x) { errors.Add($"{entry.Path}: {x.Message}"); }
-            finally { if (assets is not null) GameAssets.Vfs.Unmount(assets); }
-            await ToSignal(owner.GetTree(), SceneTree.SignalName.ProcessFrame);
+            finally { if (assets is not null) vfs.Unmount(assets); }
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (stopped) break;
         }
         return (ok, errors);
     }

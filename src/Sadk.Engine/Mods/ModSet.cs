@@ -2,6 +2,7 @@ using System.Reflection;
 using HarmonyLib;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Data;
+using Sadk.Engine.Intents;
 using Sadk.Engine.Lua;
 
 namespace Sadk.Engine.Mods;
@@ -27,6 +28,9 @@ public sealed class ModHost
     /// Stored setting values (`<mod id>.<name>`, text) from the profile.
     public IEnumerable<(string Name, string Value)> SettingValues { get; init; } = Array.Empty<(string, string)>();
 
+    /// The game's intent bus (mods.md §11a); null in a headless run, where emitted intents are only logged.
+    public IntentBus? Intents { get; init; }
+
     /// The layer a mod's `assets/` folder becomes, or null when it has none; a built-in mod's assets are its
     /// `Location` folder.
     internal VfsLayer? AssetsLayerOf(ModSource source, VfsLayer files)
@@ -49,7 +53,18 @@ public sealed class LoadedMod
     public ModAssemblyContext? Assemblies { get; set; }
     public List<IMod> Entries { get; } = new();
     public List<IClientMod> ClientEntries { get; } = new();
+
+    /// The mod's own assemblies (simulation and client, or a built-in mod's): where its intent attributes and bindings
+    /// are looked up.
+    public List<Assembly> Code { get; } = new();
+
+    /// True when the mod has client code that this run did not load (headless).
+    public bool ClientCodeMissing { get; set; }
+
+    public ModObjects Objects { get; }
     public string Id => Source.Id;
+
+    public LoadedMod() => Objects = new ModObjects(this);
 }
 
 public sealed class ModLoadException : Exception
@@ -69,12 +84,15 @@ public sealed record UnloadResult(IReadOnlyList<string> StillLoaded)
 /// chose in-process unloading over restarting (2026-10-15): every mod's code lives in a collectible context, every
 /// registration has an owner, Harmony patches are removed by owner, and the unload checks that each context was
 /// collected.
-public sealed class ModSet
+public sealed class ModSet : IModObjects
 {
     readonly ModHost host;
     List<LoadedMod> mods = new();
 
     public IReadOnlyList<LoadedMod> Mods => mods;
+
+    /// The mods' intents: declarations, listeners and routes, bound to the code (mods.md §11a).
+    public IntentTable? Intents { get; private set; }
     public Registry.Registry Registry { get; private set; } = new();
     public LuaLibraries LuaLibraries { get; private set; } = new();
     public ModSettings Settings { get; private set; } = new();
@@ -114,6 +132,8 @@ public sealed class ModSet
                 Harmony = new Harmony(source.Id),
                 Vfs = host.Vfs,
                 Settings = Settings,
+                Intents = host.Intents?.Emitter(source.Id) ?? new IntentEmitter(null, source.Id, host.Log),
+                Assets = host.AssetCache,
             };
             var loaded = new LoadedMod { Source = source, Files = files, Context = ctx, AssetsLayer = host.AssetsLayerOf(source, files) };
             mods.Add(loaded);
@@ -151,7 +171,40 @@ public sealed class ModSet
         // step 7: presentation documents (merged and patched on first use)
         Documents = new PresentationDocuments(host.Vfs, mods.Select(m => (m.Id, m.Files)), host.Log);
         foreach (var p in Documents.Problems) errors.Add(p);
+        if (errors.Count > 0) return;
+        // step 8: intents — every mod's attributes and intents.xml, merged in load order, patched, checked, bound to
+        // the code (mods.md §11a)
+        var sources = mods.Select(m => new IntentSource(m.Id, m.Code, ReadIntents(m, errors),
+            m.Source.Manifest.Dependencies.Where(d => d.Kind != DependencyKind.Incompatible).Select(d => d.Id).ToList(), m.ClientCodeMissing)).ToList();
+        if (errors.Count > 0) return;
+        var documents = Documents;
+        Intents = IntentTable.Build(sources, doc => documents.Patch(IntentTable.FileName, doc));
+        errors.AddRange(Intents.Errors);
+        foreach (var w in Intents.Warnings) host.Log($"intents: warning: {w}");
     }
+
+    static System.Xml.Linq.XDocument? ReadIntents(LoadedMod m, List<string> errors)
+    {
+        if (!m.Files.TryGet(IntentTable.FileName, out var entry)) return null;
+        try
+        {
+            using var s = m.Files.Open(entry);
+            return System.Xml.Linq.XDocument.Load(s);
+        }
+        catch (System.Xml.XmlException e)
+        {
+            errors.Add($"[{m.Id}] {IntentTable.FileName}: {e.Message}");
+            return null;
+        }
+    }
+
+    /// A mod's new object of a class (a mode or overlay), for the intent bus.
+    public object Create(string mod, Type type) => ModOf(mod).Objects.Create(type);
+
+    /// A mod's shared object of a class, for the intent bus.
+    public object Shared(string mod, Type type) => ModOf(mod).Objects.Shared(type);
+
+    LoadedMod ModOf(string id) => mods.Find(m => m.Id == id) ?? throw new InvalidOperationException($"the mod {id} is not loaded");
 
     void LoadCode(LoadedMod m, List<string> errors)
     {
@@ -165,10 +218,12 @@ public sealed class ModSet
                     var entry = Activator.CreateInstance(t);
                     if (entry is IMod mod) m.Entries.Add(mod);
                     if (entry is IClientMod client && host.LoadClientCode) m.ClientEntries.Add(client);
+                    if (!m.Code.Contains(t.Assembly)) m.Code.Add(t.Assembly);
                 }
                 return;
             }
             if (manifest.SimulationAssembly is null && manifest.ClientAssembly is null) return;
+            m.ClientCodeMissing = manifest.ClientAssembly is not null && !host.LoadClientCode;
             m.Assemblies = new ModAssemblyContext(m.Id, m.Files);
             if (manifest.SimulationAssembly is { } simPath)
             {
@@ -181,11 +236,13 @@ public sealed class ModSet
                 }
                 if (!manifest.Simulation)
                     errors.Add($"[{m.Id}] has a simulation assembly but mod.xml says <Simulation>false</Simulation> (mods.md §2)");
+                m.Code.Add(asm);
                 m.Entries.AddRange(EntryPoints<IMod>(asm));
             }
             if (manifest.ClientAssembly is { } clientPath && host.LoadClientCode)
             {
                 var asm = m.Assemblies.LoadFromMod(clientPath) ?? throw new FileNotFoundException($"{clientPath} not found in the mod");
+                m.Code.Add(asm);
                 m.ClientEntries.AddRange(EntryPoints<IClientMod>(asm));
             }
         }
@@ -301,6 +358,8 @@ public sealed class ModSet
                 foreach (var e in m.ClientEntries) TryLog(m, () => e.OnUnload(m.Context), "client OnUnload");
                 foreach (var e in m.Entries) TryLog(m, () => e.OnUnload(m.Context), "OnUnload");
             }
+            m.Objects.Clear();
+            m.Code.Clear();
             host.AssetLoaders.RemoveOwner(m.Id);
             TryLog(m, () => m.Context.Harmony.UnpatchSelf(), "unpatch");
             if (m.AssetsLayer is not null) host.Vfs.Unmount(m.AssetsLayer);
@@ -319,6 +378,7 @@ public sealed class ModSet
         LuaLibraries = new LuaLibraries();
         Settings = new ModSettings();
         Documents = null;
+        Intents = null;
         PatchReport = Array.Empty<string>();
         IsLoaded = false;
         return contexts;

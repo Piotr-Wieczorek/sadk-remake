@@ -84,7 +84,15 @@ public sealed class PresentationDocuments
         cache.GetOrAdd(LogicalPath.Key(logicalPath), key => new Lazy<XDocument?>(() => Build(key))).Value;
 
     /// Every logical path a patch names, for reports.
-    public IEnumerable<string> PatchedFiles => patchesByFile.Keys;
+    public IEnumerable<string> PatchedFiles => patchesByFile.Keys.Where(k => k != LogicalPath.Key(Intents.IntentTable.FileName));
+
+    /// Applies the patches of a file that is merged elsewhere (the mods' `intents.xml`, mods.md §11a) to its merged
+    /// document.
+    public void Patch(string logicalPath, XDocument doc)
+    {
+        if (patchesByFile.TryGetValue(LogicalPath.Key(logicalPath), out var ops))
+            foreach (var op in ops) Apply(doc, op);
+    }
 
     XDocument? Build(string key)
     {
