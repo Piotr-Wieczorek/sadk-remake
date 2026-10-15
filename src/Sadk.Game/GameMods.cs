@@ -63,6 +63,8 @@ public static class GameMods
         {
             Current = ModSet.Load(Host(), order);
             GD.Print($"mods: {string.Join(", ", Current.Mods.Select(m => m.Source.Manifest.ToString()))}");
+            // doc:// in Godot's ResourceLoader: the set's merged and patched documents
+            GameAssets.ResourceLoader.Documents = Current.Documents;
             // the mods' layers bring text tables of their own
             GameText.Reload();
             Intents.Use(Current.Intents!, Current);
@@ -83,6 +85,7 @@ public static class GameMods
     {
         if (Current is null) return new UnloadResult(Array.Empty<string>());
         Intents.Release();
+        GameAssets.ResourceLoader.Documents = null;
         var result = Current.Unload();
         Current = null;
         // the unloaded mods' tables go with their layers

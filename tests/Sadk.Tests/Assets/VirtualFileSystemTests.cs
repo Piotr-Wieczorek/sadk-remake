@@ -102,6 +102,35 @@ public sealed class VirtualFileSystemTests : IDisposable
     }
 
     [Fact]
+    public void CacheReleasesWhatAMountedLayerShadows()
+    {
+        using var vfs = new VirtualFileSystem();
+        vfs.Mount(new DirectoryLayer("install", Layer("install", "game/x.txt", "game/y.txt")));
+        var loaders = new AssetLoaders();
+        CoreLoaders.Register(loaders);
+        var cache = new AssetCache(vfs, loaders);
+        var before = cache.Load<TextTableAsset>("game/x.txt", AssetKinds.TextTable);
+        cache.Load<TextTableAsset>("game/y.txt", AssetKinds.TextTable);
+        var mounted = new List<string>();
+        vfs.Mounted += l => mounted.Add(l.Name);
+        vfs.Mount(new DirectoryLayer("mod:a", Layer("mod", "game/X.txt")));
+        Assert.Equal(new[] { "mod:a" }, mounted);
+        Assert.Equal(1, cache.Count);
+        Assert.NotSame(before, cache.Load<TextTableAsset>("game/x.txt", AssetKinds.TextTable));
+    }
+
+    [Fact]
+    public void ClearIsAnnounced()
+    {
+        using var vfs = new VirtualFileSystem();
+        var cache = new AssetCache(vfs, new AssetLoaders());
+        int cleared = 0;
+        cache.Cleared += () => cleared++;
+        cache.Clear();
+        Assert.Equal(1, cleared);
+    }
+
+    [Fact]
     public void ZipLayerReadsAFolderOfTheArchive()
     {
         var zipPath = Path.Combine(root, "m.sadkmap");

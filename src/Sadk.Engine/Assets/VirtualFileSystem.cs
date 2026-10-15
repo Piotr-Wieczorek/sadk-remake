@@ -23,11 +23,17 @@ public sealed class VirtualFileSystem : IDisposable
     /// </summary>
     public event Action<VfsLayer>? Unmounted;
 
+    /// <summary>
+    /// Raised after a layer joined the file system on top; caches drop what its files now shadow.
+    /// </summary>
+    public event Action<VfsLayer>? Mounted;
+
     public void Mount(VfsLayer layer)
     {
         if (layers.Any(l => l.Name == layer.Name)) throw new InvalidOperationException($"layer {layer.Name} is mounted");
         layers.Add(layer);
         snapshot = layers.ToArray();
+        Mounted?.Invoke(layer);
     }
 
     public void Unmount(VfsLayer layer)
