@@ -78,7 +78,7 @@ public sealed class MapData : IDisposable
             var registry = rc.Registry;
             var parsed = S2mReader.Parse(package.Files.ReadAllBytes(s2m),
                 id => registry.TryGetByOriginalId(BaseKinds.Doodad, id, out var d) && d.Definition is DoodadDef { LifeTime: >= 0 });
-            var settings = rc.Settings;
+            var settings = rc.GameSettings();
             var scaling = settings.MapScaling ?? throw new InvalidDataException("graphics.xml gives no <Map scaling>: the map has no geometry");
             var log = new List<string>(settings.Problems);
             EnvData? env = null;

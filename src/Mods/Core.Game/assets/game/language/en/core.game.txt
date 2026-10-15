@@ -1,17 +1,3 @@
 // core.game's own texts (key TAB text, as the original's tables)
 !core.game.mapview.back	← Back
 !core.game.mapview.nomap	The file system holds no map package.
-!core.game.mapview.reflection	Reflections
-!core.game.mapview.fog	Fog
-!core.game.mapview.sky	Sky
-!core.game.mapview.shadows	Shadows
-!core.game.mapview.pixellight	Per-pixel light
-!core.game.mapview.foliage	Blended foliage (original)
-!core.game.ReflectionMode.Off	Off
-!core.game.ReflectionMode.ScreenSpace	Screen space
-!core.game.ReflectionMode.Planar	Planar (original)
-!core.game.FogMode.Dynamic	Follows the zoom
-!core.game.FogMode.Fixed	Fixed (original)
-!core.game.FogMode.Off	Off
-!core.game.SkyStyle.Clouds	Cloud layer
-!core.game.SkyStyle.Original	Dome (original)

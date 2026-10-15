@@ -18,4 +18,17 @@
     <ProjectReference Include="../Mods/Core.MainMenu/Core.MainMenu.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Tools.AssetBrowser/Tools.AssetBrowser.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <!-- the engine's own assets (shared shader includes, skies, the engine's text tables; Sadk.Presentation/assets) into the
+       game folder's engine/, mounted as the bottom layer of the file system (Sadk.Presentation.Assets.EngineAssets); the
+       .gdignore keeps the editor from importing them into the game's project. The export copies the folder next to the
+       executable (tools/export-game.sh). -->
+  <Target Name="CopyEngineAssets" AfterTargets="Build">
+    <ItemGroup>
+      <_EngineAsset Include="$(MSBuildThisFileDirectory)../Sadk.Presentation/assets/**/*" />
+    </ItemGroup>
+    <RemoveDir Directories="$(MSBuildThisFileDirectory)engine" />
+    <Copy SourceFiles="@(_EngineAsset)" DestinationFiles="@(_EngineAsset->'$(MSBuildThisFileDirectory)engine/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <WriteLinesToFile File="$(MSBuildThisFileDirectory)engine/.gdignore" Lines="" Overwrite="true" />
+  </Target>
 </Project>

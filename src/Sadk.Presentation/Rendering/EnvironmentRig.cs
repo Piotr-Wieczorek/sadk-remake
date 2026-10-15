@@ -1,0 +1,278 @@
+using Godot;
+using Sadk.Engine.Assets;
+
+namespace Sadk.Presentation.Rendering;
+
+/// <summary>
+/// The light and fog of one frame, as the world's environment layer computes them (a map blends its environment and its
+/// spheres at the focus; the lobby takes its zone's settings). Colours are the original's, in gamma space;
+/// <c>Shadow</c> is the factor of the direct light in shadow (1 = no shadow); a fog end of 0 means no fog.
+/// </summary>
+public readonly record struct WorldLight(Vector3 LightColor, Vector3 Ambient, float Shadow, Vector3 Background, float FogStart, float FogEnd)
+{
+    /// <summary>
+    /// A world without an environment, drawn unlit: white ambient, no sun light, no shadow, no fog, a black sky — the
+    /// remake's neutral choice, never values of the original's data.
+    /// </summary>
+    public static WorldLight Unlit => new(Vector3.Zero, Vector3.One, 1, Vector3.Zero, 0, 0);
+}
+
+/// <summary>
+/// What every world renderer's environment has (docs/remake/renderer.md §8.3, §8.4, §11, §11.1): the
+/// <c>WorldEnvironment</c>, the sun and its shadowless copy for the mirror, the sky, the planar <see cref="MirrorView"/>, and
+/// the fog that follows the zoom. The world's environment layer feeds it (<see cref="SetLightDirection"/>,
+/// <see cref="SetSky"/>, every frame <see cref="SetLight"/>, the mirror plane); after the layers' frame it applies the fog,
+/// the far plane, the shadow range and the mirror.
+/// <para>
+/// The original's light model brings its own ambient and computes every colour itself (<c>shaders/sadk/</c>), so Godot's
+/// ambient and reflected light are off and the tone mapper is linear; Godot's sun is used for its direction and its
+/// shadow map. The fog is Godot's depth fog, linear and at full strength at its end, as the original's table fog; the sky
+/// is not fogged, it fades into the fog colour at the horizon by itself.
+/// </para>
+/// </summary>
+public sealed partial class EnvironmentRig : Node3D
+{
+    readonly WorldRenderer renderer = null!;
+    readonly ShaderMaterial skyMaterial = new();
+    SkyStyle? skyStyle;
+    bool mirrorTextureSet;
+
+    /// <summary>
+    /// The main view's environment.
+    /// </summary>
+    public Godot.Environment Environment { get; } = null!;
+
+    /// <summary>
+    /// The mirror view's environment: the main one without fog (the original fogs the reflection view over the mirrored
+    /// path's length and the water again on top; drawn here without).
+    /// </summary>
+    public Godot.Environment MirrorEnvironment { get; } = null!;
+
+    /// <summary>
+    /// The sun: its direction lights the world (N · L) and its shadow map shades everything (<see cref="RenderLayers.Sun"/>).
+    /// </summary>
+    public DirectionalLight3D Sun { get; } = null!;
+
+    /// <summary>
+    /// The sun's shadowless copy that lights the mirror view (<see cref="RenderLayers.MirrorSun"/>), so the mirror needs no
+    /// second shadow map.
+    /// </summary>
+    public DirectionalLight3D MirrorSun { get; } = null!;
+
+    /// <summary>
+    /// The planar mirror, drawn in the planar reflection mode while a requested box is in view
+    /// (<see cref="WorldRenderer.Mirror"/>).
+    /// </summary>
+    public MirrorView Mirror { get; } = null!;
+
+    /// <summary>
+    /// The light and fog set for this frame.
+    /// </summary>
+    public WorldLight Light { get; private set; } = WorldLight.Unlit;
+
+    /// <summary>
+    /// The fog's distances in the last frame (scaled with the zoom), or null without fog.
+    /// </summary>
+    public (float Start, float End)? Fog { get; private set; }
+
+    /// <summary>
+    /// The far plane in the last frame: just beyond the fog's end.
+    /// </summary>
+    public float FarPlane { get; private set; } = EnvironmentMath.FarPlane(null);
+
+    /// <summary>
+    /// The height of the plane the mirror reflects about (a map's water level; global <c>sadk_water_level</c>, which the
+    /// mirror pass clips below).
+    /// </summary>
+    public float MirrorPlaneY
+    {
+        get => mirrorPlaneY;
+        set
+        {
+            mirrorPlaneY = value;
+            RenderGlobals.Set("sadk_water_level", value);
+        }
+    }
+
+    float mirrorPlaneY;
+
+    /// <summary>
+    /// For Redot, which makes a node type's objects itself in some cases.
+    /// </summary>
+    public EnvironmentRig() { }
+
+    public EnvironmentRig(WorldRenderer renderer)
+    {
+        this.renderer = renderer;
+        Name = "Environment";
+        Environment = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Sky,
+            Sky = new Sky { SkyMaterial = skyMaterial },
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = new Color(0, 0, 0),
+            AmbientLightEnergy = 0,
+            ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled,
+            TonemapMode = Godot.Environment.ToneMapper.Linear,
+            FogMode = Godot.Environment.FogModeEnum.Depth,
+            FogDensity = 1,
+            FogDepthCurve = 1,
+            FogSkyAffect = 0,
+            FogSunScatter = 0,
+            FogLightEnergy = 1,
+        };
+        MirrorEnvironment = (Godot.Environment)Environment.Duplicate();
+        MirrorEnvironment.FogEnabled = false;
+        AddChild(new WorldEnvironment { Name = "WorldEnvironment", Environment = Environment });
+        // a light preset close to the original's single map of at most 2048 × 2048 (renderer.md §8.4): two cascades over
+        // the view's range, hard filtering (the remake's choice of preset)
+        Sun = new DirectionalLight3D
+        {
+            Name = "Sun", Layers = RenderLayers.Sun, ShadowOpacity = 1,
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
+        };
+        MirrorSun = new DirectionalLight3D { Name = "MirrorSun", Layers = RenderLayers.MirrorSun, ShadowEnabled = false };
+        AddChild(Sun);
+        AddChild(MirrorSun);
+        RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
+        RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.Hard);
+        Mirror = new MirrorView(MirrorEnvironment);
+        AddChild(Mirror);
+        renderer.Mirror.Changed += MirrorChanged;
+        Reset();
+    }
+
+    public override void _ExitTree() => renderer.Mirror.Changed -= MirrorChanged;
+
+    /// <summary>
+    /// The direction the light travels, in the original's axes (Godot's with z negated): the sun's direction and the
+    /// global <c>sadk_light_dir</c>.
+    /// </summary>
+    public void SetLightDirection(Vector3 travelD3D)
+    {
+        var dir = new Vector3(travelD3D.X, travelD3D.Y, -travelD3D.Z);
+        // the renderer is not moved: the suns' own transform is their world transform
+        Sun.Transform = Transform3D.Identity.LookingAt(dir, MathF.Abs(dir.Y) > 0.99f ? Vector3.Forward : Vector3.Up);
+        MirrorSun.Transform = Sun.Transform;
+        RenderGlobals.Set("sadk_light_dir", travelD3D);
+    }
+
+    /// <summary>
+    /// The sky's cloud texture and its rotation in degrees (globals <c>sadk_sky_tex</c>, <c>sadk_sky_has_tex</c>,
+    /// <c>sadk_sky_rot</c>); null: a sky without clouds.
+    /// </summary>
+    public void SetSky(Texture2D? texture, float rotationDegrees)
+    {
+        if (texture is not null) RenderGlobals.Set("sadk_sky_tex", texture);
+        RenderGlobals.Set("sadk_sky_has_tex", texture is not null);
+        float rad = Mathf.DegToRad(rotationDegrees);
+        RenderGlobals.Set("sadk_sky_rot", new Vector2(MathF.Cos(rad), MathF.Sin(rad)));
+    }
+
+    /// <summary>
+    /// The frame's light and fog (globals <c>sadk_light_color</c>, <c>sadk_ambient</c>, <c>sadk_shadow</c>,
+    /// <c>sadk_sky_background</c>, and the world's own unscaled fog <c>sadk_fog_start</c>, <c>sadk_fog_end</c>).
+    /// </summary>
+    public void SetLight(WorldLight light)
+    {
+        Light = light;
+        RenderGlobals.Set("sadk_light_color", light.LightColor);
+        RenderGlobals.Set("sadk_ambient", light.Ambient);
+        RenderGlobals.Set("sadk_shadow", light.Shadow);
+        RenderGlobals.Set("sadk_sky_background", light.Background);
+        RenderGlobals.Set("sadk_fog_start", light.FogStart);
+        RenderGlobals.Set("sadk_fog_end", light.FogEnd);
+    }
+
+    /// <summary>
+    /// Back to neutral (no world shown): unlit, no sky texture, the sun straight down, no mirror.
+    /// </summary>
+    public void Reset()
+    {
+        SetLight(WorldLight.Unlit);
+        SetSky(null, 0);
+        SetLightDirection(new Vector3(0, -1, 0));
+        RenderGlobals.Set("sadk_mirror_enabled", false);
+    }
+
+    /// <summary>
+    /// The settings the environment applies at once: the sky style, the sun's shadow, the mirror's.
+    /// </summary>
+    public void ApplySettings()
+    {
+        var s = renderer.Settings;
+        Sun.ShadowEnabled = s.Shadows;
+        if (skyStyle != s.Sky)
+        {
+            bool original = s.Sky == SkyStyle.Original;
+            try
+            {
+                skyMaterial.Shader = renderer.Context.Assets.Load<Shader>(original ? "shaders/sky/sky_original.gdshader" : "shaders/sky/sky.gdshader",
+                    AssetKinds.Shader);
+                skyStyle = s.Sky;
+            }
+            catch (AssetLoadException e) { renderer.Context.Log.Add($"sky: {e.Message}"); }
+            // the cloud sky reads only globals, so Godot renders its radiance once and never again (nothing uses it:
+            // ambient and reflected light are off); the dome needs the eye of the camera being drawn, which makes Godot
+            // re-render it as the camera moves, so it gets the real-time mode
+            Environment.Sky.ProcessMode = original ? Sky.ProcessModeEnum.Realtime : Sky.ProcessModeEnum.Quality;
+            Environment.Sky.RadianceSize = original ? Sky.RadianceSizeEnum.Size256 : Sky.RadianceSizeEnum.Size32;
+        }
+        RenderGlobals.Set("sadk_mirror_min_depth", s.MirrorMinDepth);
+        Mirror.Apply(s, renderer.IsInsideTree() ? renderer.GetViewport().AnisotropicFilteringLevel : Viewport.AnisotropicFiltering.Anisotropy16X);
+        MirrorChanged();
+        Frame();
+    }
+
+    void MirrorChanged()
+    {
+        // the picture is drawn in the planar mode for whoever asks for it; the planar shaders find nothing otherwise
+        // (shaders/sadk/reflection_planar.gdshaderinc); its texture is valid once the mirror is in the tree
+        RenderGlobals.Set("sadk_mirror_enabled", renderer.IsShowing && renderer.Settings.Reflections == ReflectionMode.Planar && renderer.Mirror.Any);
+        if (Mirror.IsInsideTree()) RenderGlobals.Set("sadk_mirror_tex", Mirror.GetTexture());
+    }
+
+    /// <summary>
+    /// After the layers' frame: the sky's apex, the fog scaled with the zoom, what ends with the fog (the far plane, the
+    /// shadow range, the mirror's range), and the mirror.
+    /// </summary>
+    public void Frame()
+    {
+        var s = renderer.Settings;
+        var eye = renderer.Camera.IsInsideTree() ? renderer.Camera.GlobalPosition : renderer.Camera.Position;
+        // the sky dome follows the main camera's eye, 15 units above it (SkyRenderer::Update S 006af210 takes the eye
+        // once per frame, so the mirror sees the main camera's dome as well)
+        RenderGlobals.Set("sadk_sky_apex", eye + new Vector3(0, 15, 0));
+        Fog = renderer.IsShowing ? EnvironmentMath.Fog(Light.FogStart, Light.FogEnd, renderer.EyeDistance, s.Fog, renderer.ReferenceEyeDistance) : null;
+        if (Fog is { } f)
+        {
+            Environment.FogLightColor = new Color(Light.Background.X, Light.Background.Y, Light.Background.Z);
+            Environment.FogDepthBegin = f.Start;
+            Environment.FogDepthEnd = f.End;
+        }
+        Environment.FogEnabled = Fog is not null;
+        FarPlane = EnvironmentMath.FarPlane(Fog);
+        if (renderer.Camera.Far != FarPlane) renderer.Camera.Far = FarPlane;
+        Sun.DirectionalShadowMaxDistance = EnvironmentMath.ShadowDistance(renderer.EyeDistance, s.ShadowRange, FarPlane);
+        MirrorSun.Transform = Sun.Transform;
+        if (!renderer.IsInsideTree() || !renderer.IsShowing) return;
+        if (!mirrorTextureSet && Mirror.IsInsideTree())
+        {
+            RenderGlobals.Set("sadk_mirror_tex", Mirror.GetTexture());
+            mirrorTextureSet = true;
+        }
+        Mirror.Frame(renderer, MirrorPlaneY, FarPlane, s);
+    }
+
+    /// <summary>
+    /// The report's lines: the reflection mode, who asks for the mirror, and whether it was drawn.
+    /// </summary>
+    public void Report(List<string> lines)
+    {
+        var requests = renderer.Mirror.All.ToList();
+        if (requests.Count == 0) { lines.Add($"reflections: {renderer.Settings.Reflections}; mirror not requested"); return; }
+        lines.Add($"reflections: {renderer.Settings.Reflections}; mirror requested by "
+                  + string.Join(", ", requests.Select(q => $"{(q.Requester as IWorldLayer)?.Name ?? q.Requester.GetType().Name} ({q.Bounds.Count} boxes)"))
+                  + (Mirror.Frames > 0 ? $"; {(Mirror.BoxesInView > 0 ? "drawn" : "not drawn")} in the last frame ({Mirror.BoxesInView}{(Mirror.CountAll ? "" : "+")} boxes in view)" : ""));
+    }
+}

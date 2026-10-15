@@ -11,4 +11,8 @@
   <ItemGroup>
     <ProjectReference Include="../Simulation/Core.Game.Simulation.csproj" Private="false" />
   </ItemGroup>
+  <!-- the engine's world renderer (Sadk.Presentation.Rendering): MapRenderer and the map layers build on it -->
+  <ItemGroup>
+    <Using Include="Sadk.Presentation.Rendering" />
+  </ItemGroup>
 </Project>

@@ -1,16 +1,17 @@
 using Godot;
 using GlobalType = Godot.RenderingServer.GlobalShaderParameterType;
 
-namespace Core.Game.Rendering;
+namespace Sadk.Presentation.Rendering;
 
 /// <summary>
-/// The renderer's global shader parameters (docs/remake/renderer.md §7.3). core.game declares them when it loads and
-/// takes them away when it unloads, so the game's project declares none; the shaders read them through
-/// <c>shaders/sadk/globals.gdshaderinc</c>, which declares each one once. Switches are globals so that they apply at once
-/// without recompiling a shader.
+/// The world renderers' global shader parameters (docs/remake/renderer.md §7.3). The engine declares them once when the
+/// game starts (<see cref="DeclareAll"/>), so they exist before any shader compiles and for as long as the game runs,
+/// whichever mods come and go; the game's project declares none. The shaders read them through the engine's
+/// <c>shaders/sadk/globals.gdshaderinc</c> (and <c>fog.gdshaderinc</c>), which declare each one once. Switches are globals
+/// so that they apply at once without recompiling a shader.
 /// <para>
-/// A mod that needs globals of its own declares them the same way (<see cref="Declare"/> in its <c>OnLoad</c>,
-/// <see cref="Remove"/> in its <c>OnUnload</c>); the names of the renderer's globals start with <c>sadk_</c>.
+/// A mod that needs globals of its own declares them with <see cref="Declare"/> in its <c>OnLoad</c> and takes them away
+/// with <see cref="Remove"/> in its <c>OnUnload</c>; the names of the engine's globals start with <c>sadk_</c>.
 /// </para>
 /// </summary>
 public static class RenderGlobals
@@ -48,10 +49,15 @@ public static class RenderGlobals
         new("sadk_mirror_vp", GlobalType.Mat4, Projection.Identity),
         new("sadk_mirror_min_depth", GlobalType.Float, 0f),
         new("sadk_mirror_enabled", GlobalType.Bool, false),
-        // map: set from the map's geometry when it is shown
+        // the world: the mirror plane (EnvironmentRig.MirrorPlaneY; a map's water level), the world's rectangle beyond
+        // which lies its border, and the height scale, set by the world-specific renderer when it shows its world
         new("sadk_water_level", GlobalType.Float, 0f),
         new("sadk_map_rect", GlobalType.Vec4, new Vector4(-1e9f, 1e9f, -1e9f, 1e9f)),
         new("sadk_height_scale", GlobalType.Float, 1f),
+        // the world's own fog distances without the scaling with the zoom (shaders/sadk/fog.gdshaderinc), set every
+        // frame by the environment (EnvironmentRig.SetLight)
+        new("sadk_fog_start", GlobalType.Float, 0f),
+        new("sadk_fog_end", GlobalType.Float, 0f),
         // animation: graphics.xml <Animations globalSpeed>, set by whoever animates
         new("sadk_anim_speed", GlobalType.Float, 1f),
     };
@@ -60,7 +66,7 @@ public static class RenderGlobals
     static readonly HashSet<string> declared = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Declares the renderer's globals (core.game's <c>OnLoad</c>).
+    /// Declares the engine's globals (once, when the game starts).
     /// </summary>
     public static void DeclareAll()
     {
@@ -68,7 +74,7 @@ public static class RenderGlobals
     }
 
     /// <summary>
-    /// Takes away every global declared through this class (core.game's <c>OnUnload</c>).
+    /// Takes away every global declared through this class (when the game ends, or a test's cleanup).
     /// </summary>
     public static void RemoveAll()
     {

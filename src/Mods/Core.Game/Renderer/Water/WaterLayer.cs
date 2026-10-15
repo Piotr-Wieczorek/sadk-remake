@@ -13,7 +13,7 @@ namespace Core.Game.Rendering;
 /// 10; the original draws the objects, then the water, CMapRenderer::RenderObjectsAndWater).
 /// <para>
 /// When the table says the water reads the mirror, the layer asks for the planar picture
-/// (<see cref="MapRenderer.Mirror"/>) over the blocks whose lowest height sample is at or below the water level, their
+/// (<see cref="WorldRenderer.Mirror"/>) over the blocks whose lowest height sample is at or below the water level, their
 /// bounds reaching up to the water; the picture is drawn only in the planar mode.
 /// </para>
 /// <para>

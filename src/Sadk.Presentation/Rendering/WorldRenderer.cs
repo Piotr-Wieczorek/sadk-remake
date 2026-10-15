@@ -1,0 +1,354 @@
+using Godot;
+
+namespace Sadk.Presentation.Rendering;
+
+/// <summary>
+/// One part of a world's picture (a map's terrain, water, environment, objects; the lobby's zones and avatars; anything a
+/// mod adds): made when the renderer shows its world, updated every frame, taken away before the next world. A layer
+/// adds its nodes under the renderer (or its instances to <c>renderer.GetWorld3D().Scenario</c>), feeds the renderer's
+/// <see cref="WorldRenderer.Environment"/> where it is the world's environment, and asks for the mirror picture through
+/// <see cref="WorldRenderer.Mirror"/> where its materials read it.
+/// </summary>
+public interface IWorldLayer
+{
+    /// <summary>
+    /// The layer's name in reports.
+    /// </summary>
+    string Name { get; }
+
+    /// <summary>
+    /// Builds the layer's picture of the world the renderer shows (a world-specific renderer hands its world out, as
+    /// <c>MapRenderer.Map</c> does).
+    /// </summary>
+    void Show(WorldRenderer renderer);
+
+    /// <summary>
+    /// Takes the layer's picture away (before the next world, or when the renderer goes).
+    /// </summary>
+    void Clear();
+
+    /// <summary>
+    /// Every frame while the world is shown, before the environment applies the frame's light and fog.
+    /// </summary>
+    void Frame(double delta) { }
+
+    /// <summary>
+    /// The renderer's settings changed.
+    /// </summary>
+    void ApplySettings() { }
+
+    /// <summary>
+    /// Lines for the load report: what was drawn, and what was missing and left out.
+    /// </summary>
+    void Report(List<string> lines) { }
+}
+
+/// <summary>
+/// The layers every world renderer of a kind is made with, in order: a map renderer gets the layers registered for maps,
+/// a lobby renderer those for the lobby village. A mod registers its layers when it loads and disposes the registrations
+/// in its <c>OnUnload</c>, so nothing keeps its code alive:
+/// <code><![CDATA[
+/// registration = WorldLayers.Register("core.game.map", "mymod.grid", 500, () => new GridLayer());
+/// // OnUnload:
+/// registration.Dispose();
+/// ]]></code>
+/// A renderer made before a registration does not get the layer; <see cref="WorldRenderer.AddLayer"/> adds one to a
+/// single renderer.
+/// </summary>
+public static class WorldLayers
+{
+    sealed record Entry(string World, string Name, int Order, Func<IWorldLayer> Create) : IDisposable
+    {
+        public void Dispose()
+        {
+            lock (entries) entries.Remove(this);
+        }
+    }
+
+    static readonly List<Entry> entries = new();
+
+    /// <summary>
+    /// Registers a layer factory for renderers of one world kind (<see cref="WorldRenderer.WorldKind"/>); a lower
+    /// <c>order</c> is shown, updated and reported first. Dispose the result to take the layer away again.
+    /// </summary>
+    public static IDisposable Register(string world, string name, int order, Func<IWorldLayer> create)
+    {
+        var e = new Entry(world, name, order, create);
+        lock (entries) entries.Add(e);
+        return e;
+    }
+
+    /// <summary>
+    /// A new layer of every kind registered for a world kind, in order.
+    /// </summary>
+    public static IReadOnlyList<IWorldLayer> CreateAll(string world)
+    {
+        List<Entry> matching;
+        lock (entries) matching = entries.Where(e => e.World == world).ToList();
+        return matching.OrderBy(e => e.Order).ThenBy(e => e.Name, StringComparer.Ordinal).Select(e => e.Create()).ToList();
+    }
+
+    /// <summary>
+    /// What is registered: world kind, layer name and order.
+    /// </summary>
+    public static IReadOnlyList<(string World, string Name, int Order)> Registered
+    {
+        get
+        {
+            lock (entries) return entries.Select(e => (e.World, e.Name, e.Order)).ToList();
+        }
+    }
+}
+
+/// <summary>
+/// The engine's world renderer (docs/remake/renderer.md §2, §3): a node that draws one 3D world through a camera of its
+/// own, out of layers (<see cref="IWorldLayer"/>), with what every world shares — the environment (sun, sky, fog, the
+/// mirror view; <see cref="EnvironmentRig"/>), the mirror requests, the presentation clock and the render settings. A
+/// world-specific renderer derives from it (core.game's <c>MapRenderer</c> for match maps, later the lobby's village),
+/// shows its world and calls <see cref="ShowLayers"/> and <see cref="ClearLayers"/>; any mod may draw with it.
+/// </summary>
+public partial class WorldRenderer : Node3D
+{
+    readonly List<IWorldLayer> layers = new();
+
+    /// <summary>
+    /// The kind of world drawn (<c>core.game.map</c>): the key of the layers registered for it in <see cref="WorldLayers"/>.
+    /// </summary>
+    public string WorldKind { get; } = "";
+
+    public RenderContext Context { get; } = null!;
+    public RenderSettings Settings { get; } = null!;
+
+    /// <summary>
+    /// The main camera, made current when the renderer enters the tree: by default the original's projection, a horizontal
+    /// field of view of 50° at every aspect and near plane 1 (renderer.md §8.1); a world-specific renderer may change it.
+    /// Its far plane follows the fog (renderer.md §11.1); its pose belongs to whoever moves it.
+    /// </summary>
+    public Camera3D Camera { get; } = null!;
+
+    /// <summary>
+    /// The world's light, fog, sky, sun and mirror view.
+    /// </summary>
+    public EnvironmentRig Environment { get; } = null!;
+
+    /// <summary>
+    /// Who needs the mirror picture where.
+    /// </summary>
+    public MirrorRequests Mirror { get; } = new();
+
+    /// <summary>
+    /// The renderer's layers, in the order they are shown.
+    /// </summary>
+    public IReadOnlyList<IWorldLayer> Layers => layers;
+
+    /// <summary>
+    /// Whether a world is shown.
+    /// </summary>
+    public bool IsShowing { get; private set; }
+
+    /// <summary>
+    /// The eye distance up to which the world's fog keeps its own distances; beyond it the fog follows the zoom
+    /// (<see cref="FogMode.Dynamic"/>, renderer.md §11.1). For a match map the original's farthest eye distance.
+    /// </summary>
+    public float ReferenceEyeDistance { get; }
+
+    /// <summary>
+    /// The ground point the camera looks at (the environment and the fog are measured from it).
+    /// </summary>
+    public Vector3 Focus { get; private set; }
+
+    /// <summary>
+    /// The camera's distance from <see cref="Focus"/>.
+    /// </summary>
+    public float EyeDistance { get; private set; }
+
+    /// <summary>
+    /// The presentation clock in seconds (global <c>sadk_time</c>): runs while <see cref="Paused"/> is false.
+    /// </summary>
+    public double Time { get; private set; }
+
+    /// <summary>
+    /// Real time since the renderer was made (global <c>sadk_real_time</c>).
+    /// </summary>
+    public double RealTime { get; private set; }
+
+    /// <summary>
+    /// Stops the presentation clock, and with it every animation in the shaders.
+    /// </summary>
+    public bool Paused { get; set; }
+
+    /// <summary>
+    /// Raised after a world is shown.
+    /// </summary>
+    public event Action? Shown;
+
+    /// <summary>
+    /// For Redot, which makes a node type's objects itself in some cases; a renderer is always made with its context.
+    /// </summary>
+    public WorldRenderer() { }
+
+    /// <param name="worldKind">the kind of world, the key of its registered layers</param>
+    /// <param name="context">what the renderer reads from the mod set</param>
+    /// <param name="settings">the switches</param>
+    /// <param name="referenceEyeDistance">see <see cref="ReferenceEyeDistance"/></param>
+    public WorldRenderer(string worldKind, RenderContext context, RenderSettings settings, float referenceEyeDistance)
+    {
+        WorldKind = worldKind;
+        Context = context;
+        Settings = settings;
+        ReferenceEyeDistance = referenceEyeDistance;
+        EyeDistance = referenceEyeDistance;
+        Name = "WorldRenderer";
+        Camera = new Camera3D
+        {
+            Name = "Camera", Fov = 50, KeepAspect = Camera3D.KeepAspectEnum.Width, Near = 1, Far = 3000,
+            CullMask = RenderLayers.MainView,
+        };
+        AddChild(Camera);
+        Environment = new EnvironmentRig(this);
+        AddChild(Environment);
+        layers.AddRange(WorldLayers.CreateAll(worldKind));
+        settings.Changed += ApplySettings;
+    }
+
+    public override void _Ready()
+    {
+        Camera.MakeCurrent();
+        GetViewport().AnisotropicFilteringLevel = Settings.Anisotropy switch
+        {
+            >= 16 => Viewport.AnisotropicFiltering.Anisotropy16X,
+            >= 8 => Viewport.AnisotropicFiltering.Anisotropy8X,
+            >= 4 => Viewport.AnisotropicFiltering.Anisotropy4X,
+            >= 2 => Viewport.AnisotropicFiltering.Anisotropy2X,
+            _ => Viewport.AnisotropicFiltering.Disabled,
+        };
+        Environment.ApplySettings();
+    }
+
+    public override void _ExitTree()
+    {
+        Settings.Changed -= ApplySettings;
+        ClearLayers();
+    }
+
+    /// <summary>
+    /// Adds a layer to this renderer only; it is shown at once when a world is shown already.
+    /// </summary>
+    public void AddLayer(IWorldLayer layer)
+    {
+        layers.Add(layer);
+        if (IsShowing) layer.Show(this);
+    }
+
+    /// <summary>
+    /// Takes a layer away from this renderer.
+    /// </summary>
+    public void RemoveLayer(IWorldLayer layer)
+    {
+        if (!layers.Remove(layer)) return;
+        if (IsShowing) layer.Clear();
+        Mirror.Remove(layer);
+    }
+
+    /// <summary>
+    /// The first layer of a type, or null.
+    /// </summary>
+    public T? Layer<T>() where T : class, IWorldLayer => layers.OfType<T>().FirstOrDefault();
+
+    /// <summary>
+    /// Shows the world: every layer in order, then the settings applied. A world-specific renderer calls this once its
+    /// world is set.
+    /// </summary>
+    protected void ShowLayers()
+    {
+        ClearLayers();
+        IsShowing = true;
+        foreach (var l in layers) l.Show(this);
+        Environment.ApplySettings();
+        Shown?.Invoke();
+    }
+
+    /// <summary>
+    /// Takes the world's picture away: every layer in reverse order, the mirror requests, the environment back to neutral.
+    /// </summary>
+    protected void ClearLayers()
+    {
+        if (!IsShowing) return;
+        for (int i = layers.Count - 1; i >= 0; i--) layers[i].Clear();
+        Mirror.Clear();
+        Environment.Reset();
+        IsShowing = false;
+    }
+
+    /// <summary>
+    /// Where the camera looks: the ground focus point and the eye's distance from it. A camera controller calls this
+    /// whenever it moves the camera.
+    /// </summary>
+    public void SetView(Vector3 focus, float eyeDistance)
+    {
+        Focus = focus;
+        EyeDistance = eyeDistance;
+    }
+
+    /// <summary>
+    /// The height of the ground (or a surface above it, such as water) at a Godot (x, z): where a camera keeps above and
+    /// what it focuses on. 0 by default.
+    /// </summary>
+    public virtual float GroundHeight(float x, float z) => 0;
+
+    /// <summary>
+    /// The world's extent in Godot's x and z (x0, x1, z0, z1), which a camera keeps its focus in; null when unbounded.
+    /// </summary>
+    public virtual (float X0, float X1, float Z0, float Z1)? Bounds => null;
+
+    /// <summary>
+    /// The world point under a screen position, or null.
+    /// </summary>
+    public virtual Vector3? Pick(Vector2 screen) => null;
+
+    /// <summary>
+    /// The load report: what was drawn and what could not be.
+    /// </summary>
+    public List<string> Report()
+    {
+        var lines = new List<string>();
+        if (IsShowing)
+        {
+            ReportWorld(lines);
+            foreach (var l in layers) l.Report(lines);
+            Environment.Report(lines);
+            ReportWorldProblems(lines);
+        }
+        lines.AddRange(Context.Log);
+        return lines;
+    }
+
+    /// <summary>
+    /// The report's first lines: what world is shown.
+    /// </summary>
+    protected virtual void ReportWorld(List<string> lines) { }
+
+    /// <summary>
+    /// The world's own problems, after the layers' lines.
+    /// </summary>
+    protected virtual void ReportWorldProblems(List<string> lines) { }
+
+    public override void _Process(double delta)
+    {
+        RealTime += delta;
+        if (!Paused) Time += delta;
+        // the shaders' clocks, kept short so float precision holds
+        RenderGlobals.Set("sadk_time", (float)(Time % 3600));
+        RenderGlobals.Set("sadk_real_time", (float)(RealTime % 3600));
+        if (!IsShowing) return;
+        foreach (var l in layers) l.Frame(delta);
+        Environment.Frame();
+    }
+
+    void ApplySettings()
+    {
+        RenderGlobals.Set("sadk_pixel_light", Settings.PixelLight);
+        Environment.ApplySettings();
+        foreach (var l in layers) l.ApplySettings();
+    }
+}

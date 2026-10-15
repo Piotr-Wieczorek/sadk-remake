@@ -11,9 +11,10 @@ public readonly record struct EnvValues(Vector3 Background, Vector3 Ambient, Vec
     float FogStart, float FogEnd);
 
 /// <summary>
-/// The arithmetic of the environment (docs/remake/renderer.md §11, §11.1), apart from Godot's nodes so it can be tested.
+/// A match map's environment arithmetic (docs/remake/renderer.md §11): the blend of the map's environment and its spheres
+/// at a ground point. The engine applies the result (<see cref="EnvironmentRig"/>, <see cref="EnvironmentMath"/>).
 /// </summary>
-public static class EnvironmentMath
+public static class MapEnvironment
 {
     /// <summary>
     /// The environment at a ground point in the original's axes (x, z = Godot's x, −z): a sphere weighs 1 inside its
@@ -57,42 +58,6 @@ public static class EnvironmentMath
         if (sum < 1) Add(env, 1 - sum);
         return new EnvValues(bg, amb, light, shadow, fog0, fog1);
     }
-
-    /// <summary>
-    /// The factor of the direct light in shadow: 1 − clamp(clamp((|elevation| − 20°) / 20°, 0, 1) × shadowIntensity, 0, 1)
-    /// (MapEnvData::ApplyToDevice S 006ae3a0, SetInverseClampedFloat_15c S 004f5120). <c>darkness</c> scales how much
-    /// light the shadow takes away (1 = the map's own strength; <see cref="RenderSettings.ShadowDarkness"/>).
-    /// </summary>
-    public static float ShadowFactor(int elevationDeg, float shadowIntensity, float darkness = 1)
-    {
-        float e = Math.Clamp((MathF.Abs(elevationDeg) - 20f) / 20f, 0, 1);
-        float taken = Math.Clamp(e * shadowIntensity, 0, 1);
-        return 1 - Math.Clamp(taken * darkness, 0, 1);
-    }
-
-    /// <summary>
-    /// The fog's distances for a camera <c>eyeDistance</c> units from its focus (renderer.md §11.1): the map's own up to
-    /// the original's farthest eye distance <c>e0</c>; beyond it, with <see cref="FogMode.Dynamic"/>, both scaled by
-    /// <c>eyeDistance / e0</c>. <see cref="FogMode.Off"/> gives no fog (null).
-    /// </summary>
-    public static (float Start, float End)? Fog(float start, float end, float eyeDistance, FogMode mode, float e0 = MapRenderer.OriginalEyeDistance)
-    {
-        if (mode == FogMode.Off || end <= 1) return null;
-        float scale = mode == FogMode.Dynamic && eyeDistance > e0 ? eyeDistance / e0 : 1;
-        return (start * scale, end * scale);
-    }
-
-    /// <summary>
-    /// The camera's far plane: just beyond the fog's end, where nothing more is seen; 3000 without fog.
-    /// </summary>
-    public static float FarPlane((float Start, float End)? fog) => fog is { } f ? f.End * 1.02f : 3000f;
-
-    /// <summary>
-    /// How far the sun's shadow map reaches: <c>range</c> times the eye distance, at least 30 and at most 1500 units, and
-    /// never beyond the far plane.
-    /// </summary>
-    public static float ShadowDistance(float eyeDistance, float range, float far) =>
-        MathF.Min(Math.Clamp(eyeDistance * range, 30f, 1500f), far);
 
     static Vector3 V(float[]? c) => c is { Length: >= 3 } ? new Vector3(c[0], c[1], c[2]) : Vector3.Zero;
 }

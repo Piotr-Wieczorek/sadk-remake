@@ -41,6 +41,17 @@
       <_ModCode Include="$(TargetDir)$(TargetName).xml" Condition="Exists('$(TargetDir)$(TargetName).xml')" />
     </ItemGroup>
     <Copy SourceFiles="@(_ModTop)" DestinationFolder="$(GameModsFolder)$(ModId)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <_ModAssetsCopied Include="$(GameModsFolder)$(ModId)/assets/**/*" />
+      <_ModAssetsKept Include="@(_ModAssets->'$(GameModsFolder)$(ModId)/assets/%(RecursiveDir)%(Filename)%(Extension)')" />
+      <_ModAssetsStale Include="@(_ModAssetsCopied)" Exclude="@(_ModAssetsKept)" />
+      <_ModPatchesCopied Include="$(GameModsFolder)$(ModId)/patches/**/*" />
+      <_ModPatchesKept Include="@(_ModPatches->'$(GameModsFolder)$(ModId)/patches/%(RecursiveDir)%(Filename)%(Extension)')" />
+      <_ModPatchesStale Include="@(_ModPatchesCopied)" Exclude="@(_ModPatchesKept)" />
+    </ItemGroup>
+    <!-- files the mod no longer has (deleted or moved elsewhere): removed from the game's copy, so they do not linger in
+         the mod's layer and shadow another layer's file -->
+    <Delete Files="@(_ModAssetsStale);@(_ModPatchesStale)" />
     <Copy SourceFiles="@(_ModAssets)" DestinationFiles="@(_ModAssets->'$(GameModsFolder)$(ModId)/assets/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModPatches)" DestinationFiles="@(_ModPatches->'$(GameModsFolder)$(ModId)/patches/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModCode)" DestinationFolder="$(GameModsFolder)$(ModId)/bin" SkipUnchangedFiles="true" />

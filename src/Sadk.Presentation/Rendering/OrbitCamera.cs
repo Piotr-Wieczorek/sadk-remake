@@ -1,17 +1,18 @@
 using Godot;
 
-namespace Core.Game.Rendering;
+namespace Sadk.Presentation.Rendering;
 
 /// <summary>
-/// A free map camera for views outside a match (the map view, a map editor): it orbits a ground focus point and moves
-/// the renderer's <see cref="MapRenderer.Camera"/>. Its controls are the input actions of <see cref="CameraActions"/>
-/// (by default: right mouse button turns and tilts, left button or W A S D pan, Q and E turn, the wheel zooms). Its
-/// speeds, limits and start pose are the remake's own. The match's camera with the original's zoom steps, tilt and
-/// border clamp is separate presentation code (renderer.md §8.1).
+/// A free camera for views outside a match (a map view, a map editor, a look at the lobby village): it orbits a ground
+/// focus point and moves a world renderer's <see cref="WorldRenderer.Camera"/>, keeping the focus inside the world's
+/// <see cref="WorldRenderer.Bounds"/> and the eye above its <see cref="WorldRenderer.GroundHeight"/>. Its controls are the
+/// input actions of <see cref="CameraActions"/> (by default: right mouse button turns and tilts, left button or W A S D
+/// pan, Q and E turn, the wheel zooms). Its speeds, limits and start pose are the remake's own. The match's camera with
+/// the original's zoom steps, tilt and border clamp is separate presentation code (renderer.md §8.1).
 /// </summary>
-public sealed partial class MapCamera : Node
+public sealed partial class OrbitCamera : Node
 {
-    readonly MapRenderer renderer = null!;
+    readonly WorldRenderer renderer = null!;
 
     /// <summary>
     /// The ground point the camera orbits.
@@ -29,50 +30,58 @@ public sealed partial class MapCamera : Node
     public float Pitch { get; set; } = Mathf.DegToRad(50);
 
     /// <summary>
-    /// The eye's distance from the focus.
+    /// The eye's distance from the focus; starts at the renderer's <see cref="WorldRenderer.ReferenceEyeDistance"/>.
     /// </summary>
-    public float Distance { get; set; } = MapRenderer.OriginalEyeDistance;
+    public float Distance { get; set; }
 
     public float MinDistance { get; set; } = 5;
     public float MaxDistance { get; set; } = 3000;
 
     /// <summary>
+    /// How far the eye keeps above the ground.
+    /// </summary>
+    public float Clearance { get; set; } = 1.5f;
+
+    /// <summary>
     /// For Redot, which makes a node type's objects itself in some cases.
     /// </summary>
-    public MapCamera() { }
+    public OrbitCamera() { }
 
-    public MapCamera(MapRenderer renderer)
+    public OrbitCamera(WorldRenderer renderer)
     {
         this.renderer = renderer;
-        Name = "MapCamera";
-        renderer.MapShown += _ =>
-        {
-            Focus = Vector3.Zero;
-            Apply();
-        };
+        Name = "OrbitCamera";
+        Distance = renderer.ReferenceEyeDistance;
+        renderer.Shown += WorldShown;
+    }
+
+    void WorldShown()
+    {
+        Focus = Vector3.Zero;
+        Apply();
     }
 
     public override void _Ready() => Apply();
 
+    public override void _ExitTree() => renderer.Shown -= WorldShown;
+
     /// <summary>
-    /// Moves the camera to the current focus, yaw, pitch and distance, keeping the eye above the ground and the water,
-    /// and tells the renderer.
+    /// Moves the camera to the current focus, yaw, pitch and distance, keeping the focus in the world and the eye above the
+    /// ground, and tells the renderer.
     /// </summary>
     public void Apply()
     {
-        if (renderer.Map is { } map)
+        var f = Focus;
+        if (renderer.Bounds is { } b)
         {
-            var g = map.Geometry;
-            var (x0, x1, z0, z1) = g.Extent;
-            var f = Focus;
-            f.X = Math.Clamp(f.X, x0, x1);
-            f.Z = Math.Clamp(f.Z, z0, z1);
-            f.Y = MathF.Max(g.HeightAt(f.X, f.Z), g.WaterY);
-            Focus = f;
+            f.X = Math.Clamp(f.X, b.X0, b.X1);
+            f.Z = Math.Clamp(f.Z, b.Z0, b.Z1);
         }
+        f.Y = renderer.GroundHeight(f.X, f.Z);
+        Focus = f;
         var offset = new Vector3(MathF.Sin(Yaw) * MathF.Cos(Pitch), MathF.Sin(Pitch), MathF.Cos(Yaw) * MathF.Cos(Pitch)) * Distance;
         var eye = Focus + offset;
-        if (renderer.Map is { } m) eye.Y = MathF.Max(eye.Y, MathF.Max(m.Geometry.HeightAt(eye.X, eye.Z), m.Geometry.WaterY) + 1.5f);
+        eye.Y = MathF.Max(eye.Y, renderer.GroundHeight(eye.X, eye.Z) + Clearance);
         renderer.Camera.LookAtFromPosition(eye, Focus, Vector3.Up);
         renderer.SetView(Focus, eye.DistanceTo(Focus));
     }
