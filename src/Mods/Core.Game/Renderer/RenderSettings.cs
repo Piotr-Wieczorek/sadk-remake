@@ -103,6 +103,13 @@ public sealed class RenderSettings
     public bool ReflectionShadows { get; set; }
 
     /// <summary>
+    /// The depth below which the mirror lookups' 1 / depth offsets (the water's wave noise, the bump of mirroring terrain)
+    /// stop growing, in world units (global <c>sadk_mirror_min_depth</c>). The remake's own setting: 0 is the original,
+    /// which adds the offsets before the projective divide and so smears the picture's edge right in front of the camera.
+    /// </summary>
+    public float MirrorMinDepth { get; set; } = 20;
+
+    /// <summary>
     /// The fog's relation to the zoom.
     /// </summary>
     public FogMode Fog { get; set; } = FogMode.Dynamic;

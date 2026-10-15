@@ -1,0 +1,120 @@
+using Godot;
+
+namespace Core.Game.Rendering;
+
+/// <summary>
+/// The planar mirror (docs/remake/renderer.md §8.3; the original's RenderReflectionPass S 00680ab0): the scene seen from
+/// the main camera mirrored about the water plane, into a picture that any material may read (globals
+/// <c>sadk_mirror_tex</c>, <c>sadk_mirror_vp</c>, <c>sadk_mirror_enabled</c>; <c>shaders/sadk/mirror.gdshaderinc</c>). A second
+/// render of the scene, so it is drawn only while a box that some layer requested (<see cref="MapRenderer.Mirror"/>) is
+/// in the main camera's view, as the original draws its reflection scene only while water or ice is visible.
+/// <para>
+/// Godot's camera cannot hold a mirror matrix (the original reflects the view by diag(1, −1, 1), S 006d7cc0); with the
+/// mirrored eye, view direction and up vector its frustum is the mirrored frustum and the picture comes out flipped
+/// left to right only. Materials look it up by projecting each point through this camera; a lookup that shifts along the
+/// picture's vertical axis (the ice's bump) therefore moves the way the original's does.
+/// </para>
+/// <para>
+/// A guard band of a quarter of the picture above and below the screen at the same pixel density keeps the lookups'
+/// offsets inside the picture (the remake's own; the original's covers the screen exactly and clamps). The camera's cull
+/// mask holds <see cref="RenderLayers.MirrorMarker"/>, which shaders test to tell the mirror pass
+/// (<c>sadk_is_mirror_pass</c>) and draw only what is above the water there.
+/// </para>
+/// </summary>
+public sealed partial class MirrorView : SubViewport
+{
+    /// <summary>
+    /// The guard band above and below the screen, as a fraction of the screen's height (the remake's own).
+    /// </summary>
+    public const float GuardBand = 0.25f;
+
+    readonly Camera3D camera = null!;
+    int frame;
+
+    /// <summary>
+    /// How many requested boxes were in view in the last frame (counted only up to the first while the counting is not
+    /// asked for; see <see cref="CountAll"/>).
+    /// </summary>
+    public int BoxesInView { get; private set; }
+
+    /// <summary>
+    /// Counts every requested box in view each frame, for a performance readout; otherwise the count stops at the first.
+    /// </summary>
+    public bool CountAll { get; set; }
+
+    /// <summary>
+    /// For Redot, which makes a node type's objects itself in some cases.
+    /// </summary>
+    public MirrorView() { }
+
+    public MirrorView(Godot.Environment environment)
+    {
+        Name = "Mirror";
+        Size = new Vector2I(16, 16);
+        RenderTargetUpdateMode = UpdateMode.Disabled;
+        camera = new Camera3D { Name = "MirrorCamera", Environment = environment, Current = true };
+        AddChild(camera);
+    }
+
+    /// <summary>
+    /// The cull mask for the settings: terrain, objects and particles when they are reflected, the shadowless sun copy (or
+    /// the sun with its shadow map when shadows are reflected), and the marker.
+    /// </summary>
+    public static uint CullMask(RenderSettings s) =>
+        RenderLayers.Terrain | (s.ReflectObjects ? RenderLayers.Objects | RenderLayers.Particles : 0)
+        | (s.ReflectionShadows ? RenderLayers.Sun : RenderLayers.MirrorSun) | RenderLayers.MirrorMarker;
+
+    /// <summary>
+    /// Takes up the settings: what is reflected, and the filtering.
+    /// </summary>
+    public void Apply(RenderSettings s, Viewport.AnisotropicFiltering anisotropy)
+    {
+        camera.CullMask = CullMask(s);
+        AnisotropicFilteringLevel = anisotropy;
+        frame = 0;
+    }
+
+    /// <summary>
+    /// The frame's mirror: drawn only while a requested box is in the main camera's view, every
+    /// <see cref="RenderSettings.ReflectionRate"/>-th frame; its range ends at <c>far</c> (the fog's end) or
+    /// <see cref="RenderSettings.ReflectionRange"/>, whichever is nearer.
+    /// </summary>
+    public void Frame(MapRenderer renderer, float waterY, float far, RenderSettings s)
+    {
+        var main = renderer.Camera;
+        BoxesInView = renderer.Mirror.Any ? renderer.Mirror.CountInView(main.GetFrustum(), CountAll ? int.MaxValue : 1) : 0;
+        if (BoxesInView == 0)
+        {
+            RenderTargetUpdateMode = UpdateMode.Disabled;
+            return;
+        }
+        // every n-th frame: the picture and the camera it was taken with stay until the next one
+        if (s.ReflectionRate > 1)
+        {
+            if (frame++ % s.ReflectionRate != 0) return;
+            RenderTargetUpdateMode = UpdateMode.Once;
+        }
+        else RenderTargetUpdateMode = UpdateMode.Always;
+        var screen = main.GetViewport().GetVisibleRect().Size;
+        var size = (Vector2I)(screen * Math.Clamp(s.ReflectionScale, 0.1f, 1) * new Vector2(1, 1 + 2 * GuardBand));
+        if (Size != size && size.X > 0 && size.Y > 0) Size = size;
+        var t = main.GlobalTransform;
+        var pos = new Vector3(t.Origin.X, 2 * waterY - t.Origin.Y, t.Origin.Z);
+        var fwd = -t.Basis.Z;
+        fwd.Y = -fwd.Y;
+        // the main camera's up, mirrored: never parallel to the mirrored view direction, and it keeps the frustum's roll
+        var up = t.Basis.Y;
+        up.Y = -up.Y;
+        // the guard band widens the vertical field at the same pixel density: with a horizontal field of view (the
+        // original's, KeepAspect Width) the taller picture does that by itself; with a vertical one the angle grows
+        camera.KeepAspect = main.KeepAspect;
+        camera.Fov = main.KeepAspect == Camera3D.KeepAspectEnum.Width
+            ? main.Fov
+            : Mathf.RadToDeg(2 * MathF.Atan(MathF.Tan(Mathf.DegToRad(main.Fov) / 2) * (1 + 2 * GuardBand)));
+        camera.Near = main.Near;
+        camera.Far = MathF.Min(far, s.ReflectionRange);
+        camera.LookAtFromPosition(pos, pos + fwd, up);
+        var vp = camera.GetCameraProjection() * new Projection(camera.GlobalTransform.AffineInverse());
+        RenderGlobals.Set("sadk_mirror_vp", vp);
+    }
+}

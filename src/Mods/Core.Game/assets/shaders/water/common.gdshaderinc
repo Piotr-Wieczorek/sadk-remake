@@ -1,0 +1,82 @@
+// Port of Water_PS_2_0 (water_shader.fx; sadk-resurrected docs/sim/rendering.md §3.5), unexplored parts left out:
+// what every water shader shares. The water computes its own light from the light globals, as the original; only
+// the shadow comes from Godot's sun. Each water shader includes this file, sets its render states and writes its own
+// fragment(), which differs only in the mirror M it mixes in (docs/remake/renderer.md §11):
+//   water.gdshader         the original's planar mirror (sadk/mirror.gdshaderinc)
+//   water_plain.gdshader   the branch for hardware without a reflection target (M = 1)
+//   water_ssr.gdshader     the remake's screen-space reflection (the screen and depth textures)
+//   water_border.gdshader  the water over the border skirt: no mirror (M = 0), the opacity of deep water
+#include "shaders/sadk/globals.gdshaderinc"
+#include "shaders/sadk/gamma.gdshaderinc"
+#include "shaders/sadk/axes.gdshaderinc"
+#include "shaders/sadk/shadow.gdshaderinc"
+
+uniform sampler2D normal0 : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal1 : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D overlay : filter_linear, repeat_disable;     // "WorldElevationMap": blue = 1 - relative depth
+uniform vec3 water_color;
+uniform vec3 wave_color;
+uniform vec2 opacity;
+uniform vec2 reflection_noise;
+uniform float reflection_factor;
+uniform float reflection_strength = 1.0;  // scales reflectionFactor (RenderSettings.ReflectionStrength)
+uniform vec4 tex_rot;                     // cos, sin of tex0Rot, tex1Rot
+uniform vec4 phase;                       // phaseSpeed0, phaseSpeed1
+uniform vec4 overlay_map;                 // overlay u = x * .x + .y, v = z * .z + .w (original axes)
+varying vec3 wpos;
+
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+
+// The shadowed techniques multiply the colour by saturate(shadow + 0.8); everything else the fragment computes itself.
+void light() {
+	float sh = clamp(sadk_shadow_factor(ATTENUATION) + 0.8, 0.0, 1.0);
+	DIFFUSE_LIGHT = vec3(pow(sh, 2.2));
+}
+
+vec2 water_rot(vec2 v, float c, float s) { return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
+
+// What a water pixel needs before the mirror: its point and view direction in the original's axes, the wave normal,
+// the light D and the water colour C.
+struct WaterSample {
+	vec3 p;
+	vec3 V;
+	vec3 N;
+	vec3 L;
+	vec3 D;
+	vec3 C;
+};
+
+WaterSample water_sample(vec3 world, vec3 camera_world) {
+	WaterSample s;
+	s.p = sadk_to_d3d(world);
+	vec3 cam = sadk_to_d3d(camera_world);
+	vec2 t0 = water_rot(s.p.xz * vec2(0.19, 0.17) * 0.3, tex_rot.x, tex_rot.y) + sadk_time * phase.xy;
+	vec2 t1 = water_rot(s.p.zx * vec2(0.23, 0.19) * 0.3, tex_rot.z, tex_rot.w) + sadk_time * phase.zw;
+	s.V = normalize(cam - s.p);
+	vec3 N0 = 2.0 * texture(normal0, t0 * 1.7).rgb - 1.0;
+	vec3 N1 = 2.0 * texture(normal1, t1 * 1.6).rgb - 1.0;
+	s.N = normalize(N0.xzy * N1.xzy * 2.0);
+	s.L = -sadk_light_dir;
+	s.D = mix(1.0, 0.4, clamp(dot(s.L, s.N), 0.0, 1.0)) * sadk_light_color + sadk_ambient;
+	s.C = mix(wave_color, water_color, s.N.y);
+	return s;
+}
+
+// The shore fade: the overlay's blue channel, 1 - relative depth below the water level.
+float water_shore(vec3 p) {
+	vec4 hm = texture(overlay, vec2(p.x * overlay_map.x + overlay_map.y, p.z * overlay_map.z + overlay_map.w));
+	return clamp(1.2 - hm.b, 0.0, 1.0);
+}
+
+// The water's colour (linear) and alpha from a sample, the mirror M (gamma space), whether a mirror was mixed in at
+// all (the original's branches differ), and the shore factor.
+vec4 water_finish(WaterSample s, vec3 M, bool mirrored, float shore) {
+	vec3 rgb = mirrored ? clamp(s.D, 0.0, 1.0) * mix(s.C, M, clamp(reflection_factor * reflection_strength * s.D.r, 0.0, 1.0))
+	                    : s.D * s.C;
+	vec3 h = normalize(normalize(s.L) + s.V);
+	float S = clamp(pow(max(dot(h, s.N), 0.0), 8.0), 0.0, 1.0) * 0.4;
+	float a = (M.r + 0.15) * clamp(opacity.y - abs(s.V.y) * opacity.x, 0.0, 1.0);
+	a += S * 0.6;
+	a *= shore;
+	return vec4(sadk_lin(rgb), clamp(a, 0.0, 1.0));
+}
