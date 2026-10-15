@@ -9,8 +9,8 @@
          </Project>
 
        next to the mod's mod.xml (and intents.xml, assets/, patches/ when it has them). It gives the project:
-       - the game's assemblies (engine, presentation, Godot, Harmony) as references, never copied: the game provides
-         them when it loads the mod;
+       - the game's assemblies (engine, session, presentation, Godot, Harmony) as references, never copied: the game
+         provides them when it loads the mod;
        - the assemblies of every mod that mod.xml names under <Dependencies> as <Requires> or <Optional>, from the
          game's mods folder: the editor completes their types and the build checks them; in the game the references
          resolve to the copies those mods loaded (mods.md §7.1);
@@ -64,6 +64,7 @@
   <!-- the game's own assemblies, from the exported game's data folder -->
   <ItemGroup Condition="'$(SadkSourceRepository)' == ''">
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Engine.dll" Private="false" />
+    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Session.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Formats.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Lua.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/0Harmony.dll" Private="false" />
@@ -79,6 +80,7 @@
        game, built with the mod (its core mods with it) so that `dotnet run` has a game to start -->
   <ItemGroup Condition="'$(SadkSourceRepository)' != ''">
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <ProjectReference Include="$(SadkSourceRepository)/Sadk.Session/Sadk.Session.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Game/Sadk.Game.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
   <ItemGroup Condition="'$(ModUsesGodot)' != 'false' and '$(SadkSourceRepository)' != ''">

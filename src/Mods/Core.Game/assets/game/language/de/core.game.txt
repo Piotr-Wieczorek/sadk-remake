@@ -1,3 +1,11 @@
 // core.game's own texts (key TAB text, as the original's tables)
 !core.game.mapview.back	← Zurück
 !core.game.mapview.nomap	Das Dateisystem enthält kein Kartenpaket.
+!core.game.simdebug.title	Simulation (Testwelt, ohne Karte)
+!core.game.simdebug.status	Tick {0}  ·  Netztick {1}  ·  Tempo {2}  ·  Prüfsumme {3}
+!core.game.simdebug.last	Letzter Befehl: {0}
+!core.game.simdebug.speed	Tempo
+!core.game.simdebug.pause	Pause
+!core.game.simdebug.save	Protokoll speichern
+!core.game.simdebug.saved	Protokoll geschrieben: {0}
+!core.game.simdebug.close	Schließen

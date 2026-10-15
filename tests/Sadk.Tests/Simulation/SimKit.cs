@@ -1,0 +1,70 @@
+using Core.Game;
+using Sadk.Engine.Simulation;
+using Sadk.Session;
+using SimTestTypes;
+
+namespace Sadk.Tests.Simulation;
+
+/// <summary>
+/// What the simulation tests share: catalogs of core.game and the test commands and systems (the <c>SimTestTypes</c>
+/// assembly, owner <c>test</c>, handed over by type with <see cref="SimulationSource.Of"/>), and offline hosts.
+/// </summary>
+static class SimKit
+{
+    /// <summary>
+    /// A tick interval that is exact in binary, so tick counts follow from the arithmetic without rounding.
+    /// </summary>
+    public static double Interval => 0.125;
+
+    public static SimulationSource CoreGame => new("core.game", new[] { typeof(PlayerTable).Assembly });
+
+    public static SimulationSource Test => SimulationSource.Of("test", typeof(Note), typeof(Recorder), typeof(Wide), typeof(Later));
+
+    public static SimulationCatalog Catalog(params SimulationSource[] sources)
+    {
+        var c = SimulationCatalog.Build(sources);
+        Assert.Empty(c.Errors);
+        return c;
+    }
+
+    public static SimHostOptions Options(double interval = 0.125) => new() { TickInterval = interval, Fences = true };
+
+    /// <summary>
+    /// core.game and the test types, players 0 and 1, offline.
+    /// </summary>
+    public static (World World, SimHost Host, OfflineTransport Transport) Offline(MatchSetup? setup = null, double interval = 0.125)
+    {
+        var catalog = Catalog(CoreGame, Test);
+        var world = new World(catalog, setup ?? new MatchSetup { Players = new[] { 0, 1 } });
+        var transport = new OfflineTransport(catalog.Commands);
+        return (world, new SimHost(world, transport, Options(interval)), transport);
+    }
+
+    public static IEnumerable<SimEvent> Events(IEnumerable<TickRecord> records) => records.SelectMany(r => r.Events.ToArray());
+}
+
+/// <summary>
+/// A transport for the tests: boundary commands by net tick, a gate that can be closed, what it was told.
+/// </summary>
+sealed class ScriptedTransport : ICommandTransport
+{
+    public Dictionary<int, List<ScheduledCommand>> AtNetTick { get; } = new();
+    public Func<NetTickState, bool> Gate { get; set; } = _ => true;
+    public List<(int NetTick, int Tick, uint Checksum)> Ended { get; } = new();
+    public uint? Started { get; private set; }
+
+    public void Start(NetTickState state, uint checksum) => Started = checksum;
+    public void Pump(NetTickState state) { }
+    public SubmitResult Submit(int sender, IGameCommand command) => SubmitResult.Dropped("scripted");
+    public void TakeGapCommands(NetTickState state, ICollection<ScheduledCommand> into) { }
+    public bool CanAdvance(NetTickState state) => Gate(state);
+
+    public void TakeBoundaryCommands(NetTickState state, ICollection<ScheduledCommand> into)
+    {
+        if (AtNetTick.TryGetValue(state.NetTick, out var list)) foreach (var c in list) into.Add(c);
+    }
+
+    public void EndNetTick(NetTickState state, uint checksum) => Ended.Add((state.NetTick, state.Tick, checksum));
+    public string? Waiting => "the script";
+    public string? Hang => null;
+}

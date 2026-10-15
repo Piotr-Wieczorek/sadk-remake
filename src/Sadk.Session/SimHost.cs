@@ -1,0 +1,336 @@
+using Sadk.Engine.Content;
+using Sadk.Engine.Mods;
+using Sadk.Engine.Simulation;
+
+namespace Sadk.Session;
+
+/// <summary>
+/// What the presentation sees of the tick driver (docs/remake/sim-boundary.md §4.1): the clock, the world's read-only
+/// views (valid between two advances), the way in for the local player's commands, and the advance per frame.
+/// </summary>
+public interface ISimHost
+{
+    SimClock Clock { get; }
+
+    /// <summary>
+    /// The world's views; valid between two calls of <see cref="Advance"/> only.
+    /// </summary>
+    IWorldView World { get; }
+
+    NetTickState Net { get; }
+
+    /// <summary>
+    /// A command of the local player. While the session hangs it is dropped (game-commands.md §3.1) unless <c>force</c> is
+    /// set (the session's own commands).
+    /// </summary>
+    SubmitResult Submit(IGameCommand command, bool force = false);
+
+    /// <summary>
+    /// One frame: <c>simSeconds</c> is the presentation's scaled step (Godot's process delta, which the game speed scales),
+    /// <c>realSeconds</c> the unscaled one. Runs 0..n ticks.
+    /// </summary>
+    FrameTicks Advance(double simSeconds, double realSeconds);
+}
+
+/// <summary>
+/// How a tick driver runs. Only <see cref="TickInterval"/> has no default: it is data (the registry's <c>GameConfig</c>,
+/// <see cref="For(ModSet, int)"/>).
+/// </summary>
+public sealed record SimHostOptions
+{
+    /// <summary>
+    /// Simulation seconds per logic tick: <c>GameConfig.GameSpeed</c> (<c>cfg_setGameSpeed</c>, default 0.1, S 00555780).
+    /// </summary>
+    public required double TickInterval { get; init; }
+
+    /// <summary>
+    /// A frame whose scaled time exceeds this counts as one tick interval (<c>NLogic::System::Update</c> S 00527070:
+    /// 5.0 s, compared after the speed is applied, logic-core.md §3.1).
+    /// </summary>
+    public double MaxFrameSeconds { get; init; } = 5.0;
+
+    /// <summary>
+    /// Real seconds without a tick after which the session hangs (<c>IsGameHanging</c> S 00408860, constant S 007d435c).
+    /// </summary>
+    public double HangSeconds { get; init; } = 2.0;
+
+    /// <summary>
+    /// The player index of this machine's player: the sender of <see cref="SimHost.Submit"/>.
+    /// </summary>
+    public int LocalPlayer { get; init; }
+
+    /// <summary>
+    /// The checksum taken at every net tick boundary (sim-boundary.md §4.1); null: <see cref="World.ComputeChecksum"/>.
+    /// A compatibility checksum in the original's order and field rules (logic-core.md §3.6) plugs in here.
+    /// </summary>
+    public Func<World, uint>? Checksum { get; init; }
+
+    /// <summary>
+    /// The random and id fences (sim-boundary.md §10): between two ticks, nothing but a command may draw from the
+    /// simulation generator or take an id. On in debug builds and tests.
+    /// </summary>
+#if DEBUG
+    public bool Fences { get; init; } = true;
+#else
+    public bool Fences { get; init; }
+#endif
+
+    /// <summary>
+    /// For the command log: the mod set's registry checksum and its simulation mods.
+    /// </summary>
+    public string RegistryChecksum { get; init; } = "";
+
+    public IReadOnlyList<(string Id, string Version)> Mods { get; init; } = Array.Empty<(string, string)>();
+
+    /// <summary>
+    /// The options of a loaded mod set: the tick interval from its registry, its registry checksum and match set.
+    /// </summary>
+    public static SimHostOptions For(ModSet set, int localPlayer = 0) => For(set.Registry, set.MatchSet, localPlayer);
+
+    /// <summary>
+    /// The same from a mod's context (a mode or overlay that runs a world).
+    /// </summary>
+    public static SimHostOptions For(ModContext ctx, int localPlayer = 0) => For(ctx.Registry, ctx.MatchSet, localPlayer);
+
+    static SimHostOptions For(Sadk.Engine.Registry.Registry registry, IReadOnlyList<(string Id, string Version)> matchSet, int localPlayer) => new()
+    {
+        TickInterval = registry.Get<GameConfigDef>(BaseKinds.Config, BaseKinds.GameConfigKey).GameSpeed,
+        LocalPlayer = localPlayer,
+        RegistryChecksum = registry.Checksum,
+        Mods = matchSet,
+    };
+}
+
+/// <summary>
+/// The tick driver: the game server in the process (docs/remake/sim-boundary.md §3, §4). It runs a <see cref="World"/> with
+/// the original's clock (logic-core.md §3.1): fed the presentation's scaled frame time, it accumulates it and runs one
+/// logic tick per tick interval that is due, all of them in the same frame (catch-up without a cap); a frame over
+/// <see cref="SimHostOptions.MaxFrameSeconds"/> counts as one interval; when the transport's gate refuses a due tick the
+/// accumulator goes back to one interval before it, so no backlog builds up. Frame timing decides only when a tick runs;
+/// what it computes depends on the world and its commands alone.
+/// <para>
+/// Every tick: the counter; on the tick that closes a net tick (<c>S = netTickLength × gameSpeed</c> logic ticks, the
+/// original's model also offline, where the length is 1) the transport's commands for that boundary, then the checksum and
+/// the transport's exchange; then the systems in their order. Commands the transport hands over between ticks (offline)
+/// run before the next tick with the previous tick's counter. Every command that runs goes into <see cref="Log"/> with
+/// its tick and phase, every checksum with its net tick, so a replay (<see cref="ReplayTransport"/>) runs the same session
+/// again.
+/// </para>
+/// </summary>
+public sealed class SimHost : ISimHost
+{
+    readonly World world;
+    readonly ICommandTransport transport;
+    readonly SimHostOptions options;
+    readonly Func<World, uint> checksum;
+    readonly List<TickRecord> published = new();
+    readonly List<ScheduledCommand> due = new();
+    TickRecord? built;
+    double now, nextTickTime, simDelta, realDelta, realNow;
+    double? lastTickReal;
+    int netTick, subTick;
+    bool stalled;
+    long fenceDraws;
+    ulong fenceIds;
+
+    public SimHost(World world, ICommandTransport transport, SimHostOptions options)
+    {
+        if (!(options.TickInterval > 0)) throw new ArgumentOutOfRangeException(nameof(options), options.TickInterval, "the tick interval must be above 0");
+        if (world.Tick != -1) throw new ArgumentException("the world has run ticks already; a loaded world comes with the save format", nameof(world));
+        this.world = world;
+        this.transport = transport;
+        this.options = options;
+        checksum = options.Checksum ?? (w => w.ComputeChecksum());
+        Log = new CommandLog(world.Setup) { RegistryChecksum = options.RegistryChecksum, Mods = options.Mods };
+        // what the world's build emitted is published with the first frame
+        var events = world.TakeEvents();
+        if (events.Length > 0) built = new TickRecord(-1, true, events, null, 0);
+        // the match start: the checksum of the world as built opens net tick 0 (StartGame 0x30005,
+        // SendEventUserChecksum(0), logic-core.md §3.2)
+        uint start = checksum(world);
+        Log.Checksums.Add(new LoggedChecksum(0, world.Tick, start));
+        transport.Start(State, start);
+        Fence();
+    }
+
+    public World World => world;
+    IWorldView ISimHost.World => world;
+    public ICommandTransport Transport => transport;
+    public SimHostOptions Options => options;
+
+    /// <summary>
+    /// The session so far: the commands that ran and the checksums (<see cref="FinishLog"/> adds the end).
+    /// </summary>
+    public CommandLog Log { get; }
+
+    public NetTickState Net => State;
+
+    NetTickState State => new(world.Tick, netTick, subTick, world.Session.TicksPerNetTick);
+
+    public SimClock Clock => new(world.Tick, options.TickInterval, nextTickTime, now, simDelta, realDelta, world.Session.GameSpeed, stalled, Hang);
+
+    /// <summary>
+    /// The original's hang test (<c>IsGameHanging</c> S 00408860): a reason of the transport's, no tick yet, or no tick for
+    /// longer than the threshold in real time.
+    /// </summary>
+    public HangState Hang
+    {
+        get
+        {
+            if (transport.Hang is { } reason) return new HangState(HangReason.Transport, reason);
+            if (lastTickReal is not { } last) return new HangState(HangReason.NotStarted);
+            if (realNow - last > options.HangSeconds) return new HangState(HangReason.NoTick, transport.Waiting);
+            return HangState.None;
+        }
+    }
+
+    public SubmitResult Submit(IGameCommand command, bool force = false)
+    {
+        world.Catalog.Commands.Of(command);
+        if (!force && Hang is { IsHanging: true } hang) return SubmitResult.Dropped(hang.ToString());
+        return transport.Submit(options.LocalPlayer, command);
+    }
+
+    public FrameTicks Advance(double simSeconds, double realSeconds)
+    {
+        if (!(simSeconds > 0)) simSeconds = 0;
+        realDelta = realSeconds > 0 ? realSeconds : 0;
+        realNow += realDelta;
+        Begin();
+        RunGap();
+        // the original's frame (logic-core.md §3.1): the scaled frame time, one interval for a frame over the clamp
+        double frameDelta = simSeconds > options.MaxFrameSeconds ? options.TickInterval : simSeconds;
+        double previous = now;
+        now += frameDelta;
+        int ticks = 0;
+        while (nextTickTime <= now)
+        {
+            if (ticks > 0) RunGap();
+            if (!transport.CanAdvance(State))
+            {
+                // the lockstep gate: back to one interval before the due time; the frame's delta may become 0 or negative
+                now = nextTickTime - options.TickInterval;
+                frameDelta = now - previous;
+                stalled = true;
+                break;
+            }
+            RunTick();
+            nextTickTime += options.TickInterval;
+            ticks++;
+        }
+        simDelta = frameDelta;
+        return Publish(ticks);
+    }
+
+    /// <summary>
+    /// Runs <c>count</c> ticks now, whatever the clock says (headless runs, replays, tests); stops early when the
+    /// transport's gate refuses one. Commands due between ticks run before each.
+    /// </summary>
+    public FrameTicks Step(int count = 1)
+    {
+        simDelta = realDelta = 0;
+        Begin();
+        int ticks = 0;
+        for (; ticks < count; ticks++)
+        {
+            RunGap();
+            if (!transport.CanAdvance(State)) { stalled = true; break; }
+            now = Math.Max(now, nextTickTime);
+            RunTick();
+            nextTickTime += options.TickInterval;
+        }
+        return Publish(ticks);
+    }
+
+    /// <summary>
+    /// Runs the commands due before the next tick without running it.
+    /// </summary>
+    public FrameTicks Flush()
+    {
+        Begin();
+        RunGap();
+        return Publish(0);
+    }
+
+    /// <summary>
+    /// The log with its end: the last tick and the world's checksum now.
+    /// </summary>
+    public CommandLog FinishLog()
+    {
+        Log.EndTick = world.Tick;
+        Log.EndChecksum = checksum(world);
+        return Log;
+    }
+
+    void Begin()
+    {
+        published.Clear();
+        stalled = false;
+        if (built is not null)
+        {
+            published.Add(built);
+            built = null;
+        }
+        transport.Pump(State);
+    }
+
+    FrameTicks Publish(int ticks) => new(published.Count == 0 ? Array.Empty<TickRecord>() : published.ToArray(), ticks, stalled);
+
+    void RunGap()
+    {
+        due.Clear();
+        transport.TakeGapCommands(State, due);
+        if (due.Count == 0) return;
+        CheckFences();
+        foreach (var c in due) Execute(c, CommandPhase.BetweenTicks);
+        Fence();
+        published.Add(new TickRecord(world.Tick, true, world.TakeEvents(), null, netTick));
+    }
+
+    void RunTick()
+    {
+        CheckFences();
+        world.BeginTick();
+        lastTickReal = realNow;
+        uint? sum = null;
+        // the original's AdvanceNetTick, right after the counter and before the systems (logic-core.md §3.2, §4.2)
+        int s = world.Session.TicksPerNetTick;
+        if (++subTick >= s)
+        {
+            subTick = 0;
+            due.Clear();
+            transport.TakeBoundaryCommands(State, due);
+            foreach (var c in due) Execute(c, CommandPhase.NetTickBoundary);
+            netTick++;
+            // after the boundary's commands, before the tick's systems (logic-core.md §3.6)
+            sum = checksum(world);
+            Log.Checksums.Add(new LoggedChecksum(netTick, world.Tick, sum.Value));
+            transport.EndNetTick(State, sum.Value);
+        }
+        world.UpdateSystems();
+        Log.EndTick = world.Tick;
+        Fence();
+        published.Add(new TickRecord(world.Tick, false, world.TakeEvents(), sum, netTick));
+    }
+
+    void Execute(ScheduledCommand c, CommandPhase phase)
+    {
+        Log.Commands.Add(new LoggedCommand(world.Tick, phase, c.Sender, c.Command));
+        world.Execute(c.Command, c.Sender);
+    }
+
+    void Fence()
+    {
+        fenceDraws = world.Random.Draws;
+        fenceIds = world.Ids.Next;
+    }
+
+    void CheckFences()
+    {
+        if (!options.Fences) return;
+        if (world.Random.Draws != fenceDraws)
+            throw new InvalidOperationException($"random fence: {world.Random.Draws - fenceDraws} draws from the simulation generator after tick {world.Tick} outside a tick or command (sim-boundary.md §10)");
+        if (world.Ids.Next != fenceIds)
+            throw new InvalidOperationException($"id fence: {world.Ids.Next - fenceIds} unique ids taken after tick {world.Tick} outside a tick or command (sim-boundary.md §10)");
+    }
+}

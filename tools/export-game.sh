@@ -32,7 +32,7 @@ trap 'rm -rf "$scratch"' EXIT
 cp "$repo/Directory.Build.props" "$scratch/"
 (cd "$repo" && tar -c --exclude=.godot --exclude=obj --exclude=bin --exclude=release --exclude=release-linux \
     --exclude=src/Sadk.Game/mods --exclude=src/Sadk.Game/engine --exclude=src/Sadk.Game/profiles --exclude=settings.xml \
-    src/Sadk.Formats src/Sadk.Lua src/Sadk.Engine src/Sadk.Convert src/Sadk.Presentation src/Sadk.Game src/Mods src/Sdk) \
+    src/Sadk.Formats src/Sadk.Lua src/Sadk.Engine src/Sadk.Session src/Sadk.Convert src/Sadk.Presentation src/Sadk.Game src/Mods src/Sdk) \
   | tar -x -C "$scratch"
 game="$scratch/src/Sadk.Game"
 # the first editor run imports the project and builds the C# solution (the mods come with it)

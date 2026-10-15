@@ -58,6 +58,19 @@ public sealed class ModContext
     /// </summary>
     public PresentationDocuments? Documents { get; internal set; }
 
+    /// <summary>
+    /// The mod set's simulation code (docs/remake/sim-boundary.md §7): every mod's game commands and the systems of the
+    /// tick in their order, from which a match's world is made (<c>new World(ctx.Simulation, setup)</c>); null until the
+    /// set's code is loaded.
+    /// </summary>
+    public Sadk.Engine.Simulation.SimulationCatalog? Simulation { get; internal set; }
+
+    /// <summary>
+    /// The mod set's match set (docs/remake/mods.md §9.1, <c>ModSet.MatchSet</c>): its simulation mods in load order, as id
+    /// and version, which a command log records.
+    /// </summary>
+    public IReadOnlyList<(string Id, string Version)> MatchSet { get; internal set; } = Array.Empty<(string, string)>();
+
     internal readonly List<IDataStage> DataStages = new();
     internal readonly List<ISettingsStage> SettingsStages = new();
     internal readonly List<(LuaContext Context, LuaLibraryEntry Library)> LuaLibraries = new();

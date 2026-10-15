@@ -20,6 +20,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(MSBuildThisFileDirectory)../Sadk.Engine/Sadk.Engine.csproj" Private="false" />
+    <!-- the tick driver and its transports (sim-boundary.md §3): a mod runs a world or brings a transport -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../Sadk.Session/Sadk.Session.csproj" Private="false" />
   </ItemGroup>
   <!-- client code: Godot, the presentation and the generators; a simulation-only mod sets ModUsesGodot to false -->
   <ItemGroup Condition="'$(ModUsesGodot)' != 'false'">

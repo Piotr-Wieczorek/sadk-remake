@@ -19,6 +19,10 @@ namespace Sadk.Headless;
 ///     loaded are not checked); then unloads it and checks that every mod's code was released (mods.md §11)
 /// reference --install=<original> --name=<id> [--drm-free=<exe>] --out=<file.json.gz>
 ///     the fingerprint of an unmodified installation (every file's hash), for Sadk.Convert/Reference
+/// replay --log=<file.sadkreplay> [--ticks=<n>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...]
+///     builds the log's world with the mod set it names (or --enable's), runs its commands at their ticks for n ticks (by
+///     default as many as the logged session ran), compares every net tick's checksum with the log's and prints the
+///     checksum at the end (sim-boundary.md §2, §4); exit code 1 when a checksum differs
 /// ]]></code>
 /// <para>
 /// <c>convert</c> and <c>check</c> compare the installation with the original and list the differences; <c>--accept-differences</c>
@@ -47,6 +51,7 @@ static class Program
                 "compare" when positional.Count == 2 => CompareCommand(positional[0], positional[1]),
                 "reference" => ReferenceCommand(opts),
                 "validate-mods" => ValidateModsCommand(opts),
+                "replay" => ReplayCommand(opts),
                 _ => Usage(),
             };
         }
@@ -61,6 +66,8 @@ static class Program
     {
         Console.Error.WriteLine("usage: Sadk.Headless convert|check|verify [--install=<game folder>] [--out=<folder>] [--full] [--jobs=<n>]");
         Console.Error.WriteLine("       Sadk.Headless compare <conversion a> <conversion b>");
+        Console.Error.WriteLine("       Sadk.Headless validate-mods [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]");
+        Console.Error.WriteLine("       Sadk.Headless replay --log=<file.sadkreplay> [--ticks=<n>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]");
         return 2;
     }
 
@@ -212,9 +219,69 @@ static class Program
         foreach (var w in set.Registry.Warnings.Take(10)) Console.WriteLine($"registry warning: {w}");
         Console.WriteLine($"registry checksum: {(set.Registry.Checksum.Length > 0 ? set.Registry.Checksum : "(none)")}");
         foreach (var line in set.Intents!.Describe()) Console.WriteLine($"intents: {line}");
+        foreach (var c in set.Simulation!.Commands.Types) Console.WriteLine($"command {c} [{c.Owner}]");
+        Console.WriteLine($"systems: {string.Join(", ", set.Simulation.Systems.Select(s => s.Id))}");
         var headless = set.Mods.Where(m => m.ClientCodeMissing).Select(m => m.Id).ToList();
         if (headless.Count > 0) Console.WriteLine($"intents: client code not loaded, not checked: {string.Join(", ", headless)}");
         return patchesFailed;
+    }
+
+    static int ReplayCommand(Dictionary<string, string> opts)
+    {
+        var path = opts.GetValueOrDefault("log") is { Length: > 0 } l ? l : throw new InvalidOperationException("--log=<file.sadkreplay> needed");
+        var data = File.ReadAllBytes(path);
+        var header = Sadk.Session.CommandLog.ReadHeader(data);
+        Console.WriteLine($"log {path}: mods {string.Join(", ", header.Mods.Select(m => $"{m.Id} {m.Version}"))}, players {string.Join(",", header.Setup.Players)}");
+        var (_, output) = Locate(opts);
+        var gameFolder = opts.GetValueOrDefault("game-folder") ?? Environment.CurrentDirectory;
+        var dev = opts.GetValueOrDefault("mod-dir")?.Split(';', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+        var catalog = Sadk.Engine.Mods.ModCatalog.Scan(Array.Empty<Sadk.Engine.Mods.ModSource>(), Path.Combine(gameFolder, "mods"), dev);
+        foreach (var p in catalog.Problems) Console.WriteLine($"catalog: {p}");
+        // the log's simulation mods, unless --enable names others
+        var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : header.Mods.Select(m => m.Id).ToArray();
+        var (order, errors) = Sadk.Engine.Mods.LoadOrder.Resolve(catalog, enabled);
+        foreach (var e in errors) Console.WriteLine($"error: {e}");
+        if (errors.Count > 0) return 1;
+        using var vfs = new VirtualFileSystem();
+        vfs.Mount(new DirectoryLayer("install", Path.Combine(output, "data")));
+        var loaders = new AssetLoaders();
+        CoreLoaders.Register(loaders);
+        var host = new Sadk.Engine.Mods.ModHost { Vfs = vfs, AssetLoaders = loaders, Log = _ => { } };
+        Sadk.Engine.Mods.ModSet set;
+        try { set = Sadk.Engine.Mods.ModSet.Load(host, order); }
+        catch (Sadk.Engine.Mods.ModLoadException e)
+        {
+            foreach (var x in e.Errors) Console.WriteLine($"error: {x}");
+            return 1;
+        }
+        int ticks = opts.TryGetValue("ticks", out var t) && int.TryParse(t, out var n) ? n : -1;
+        int code = RunReplay(set, data, ticks);
+        set.Unload();
+        return code;
+    }
+
+    /// <summary>
+    /// The replay itself, in a frame of its own, so nothing of the mods' code outlives it into the unload.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static int RunReplay(Sadk.Engine.Mods.ModSet set, byte[] data, int ticks)
+    {
+        Sadk.Session.CommandLog log;
+        try { log = Sadk.Session.CommandLog.Read(data, set.Simulation!.Commands); }
+        catch (InvalidDataException e) { Console.WriteLine($"error: {e.Message}"); return 1; }
+        if (log.RegistryChecksum.Length > 0 && log.RegistryChecksum != set.Registry.Checksum)
+            Console.WriteLine($"warning: the log's registry checksum {log.RegistryChecksum[..Math.Min(16, log.RegistryChecksum.Length)]}… differs from this mod set's {set.Registry.Checksum[..Math.Min(16, set.Registry.Checksum.Length)]}…");
+        var options = Sadk.Session.SimHostOptions.For(set) with { Fences = true };
+        var clock = Stopwatch.StartNew();
+        var result = Sadk.Session.Replay.Run(set.Simulation!, log, options, ticks >= 0 ? ticks : null);
+        Console.WriteLine($"replay: {result.EndTick + 1} ticks, {log.Commands.Count} commands in the log, {result.Compared} net tick checksums compared, " +
+                          $"{result.Mismatches.Count} differ ({clock.ElapsedMilliseconds} ms)");
+        foreach (var m in result.Mismatches.Take(10))
+            Console.WriteLine($"  net tick {m.NetTick} (tick {m.Tick}): log {m.Logged:x8}, replay {m.Replayed:x8}");
+        if (result.CommandsLeft > 0) Console.WriteLine($"  {result.CommandsLeft} commands of the log did not run");
+        Console.WriteLine($"checksum at tick {result.EndTick}: {result.EndChecksum:x8}" +
+                          (result.LoggedEndChecksum is { } end ? (end == result.EndChecksum ? " (as logged)" : $" (the log has {end:x8})") : ""));
+        return result.Matches ? 0 : 1;
     }
 
     static int ReferenceCommand(Dictionary<string, string> opts)
