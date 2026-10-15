@@ -91,7 +91,6 @@ machine, without a window there unless it has a desktop.
 <Mod id="vikings" version="1.0.0">
   <Title>Vikings</Title>
   <Description>A fourth tribe.</Description>
-  <Simulation>true</Simulation>              <!-- the mod changes the simulation: every player of a match needs it -->
   <Dependencies>
     <Requires id="core.game" version="^0.1"/>   <!-- only to read or change the base game's entries -->
     <Optional id="other.mod"/>                   <!-- loaded before yours when present -->

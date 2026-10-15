@@ -34,7 +34,7 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
     /// </summary>
     string PropertyMod()
     {
-        var mod = kit.Mod("brewery-tweak", extra: "<Simulation>true</Simulation><Dependencies><Requires id=\"core.game\"/></Dependencies>");
+        var mod = kit.Mod("brewery-tweak", extra: "<Dependencies><Requires id=\"core.game\"/></Dependencies>");
         // Lua 5.0, as a sadkmod property mod is written: core.game's globals are visible, a new good is named by its global
         kit.File(mod, "data/data-updates.lua", """
             properties.bp_setProductionTime(brauhaus, 300)
@@ -54,7 +54,7 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
         {
             new ModSource
             {
-                Manifest = new ModManifest { Id = "core.game", Version = new SemVer(0, 1, 0), Simulation = true },
+                Manifest = new ModManifest { Id = "core.game", Version = new SemVer(0, 1, 0) },
                 Origin = ModOrigin.BuiltIn, Location = Path.Combine(kit.Root, "core.game"), BuiltInEntryTypes = new[] { typeof(Core.Game.CoreGameMod) },
             },
         }, kit.ModsFolder, Array.Empty<string>());

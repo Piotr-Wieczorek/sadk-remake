@@ -12,9 +12,9 @@ config_version=5
 
 config/name="SAdK Remake"
 run/main_scene="res://Main.tscn"
-config/features=PackedStringArray("4.7", "C#")
 config/use_custom_user_dir=true
 config/custom_user_dir_name="sadk-remake"
+config/features=PackedStringArray("4.7", "C#")
 
 [display]
 
@@ -24,3 +24,8 @@ window/size/viewport_height=900
 [dotnet]
 
 project/assembly_name="Sadk.Game"
+
+[gui]
+
+theme/default_font_multichannel_signed_distance_field=true
+theme/default_font_generate_mipmaps=true

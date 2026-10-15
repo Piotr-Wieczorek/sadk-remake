@@ -20,11 +20,6 @@ public sealed partial class ModManifest
     public VersionRange Engine { get; init; } = VersionRange.Any;
 
     /// <summary>
-    /// The [binding] flag "changes the simulation".
-    /// </summary>
-    public bool Simulation { get; init; }
-
-    /// <summary>
     /// On unless the player switches it off (the core mods, mods.md §11a); other mods are off until switched on.
     /// </summary>
     public bool EnabledByDefault { get; init; }
@@ -90,7 +85,6 @@ public sealed partial class ModManifest
                 : VersionRange.Parse(string.Join(' ', new[] { (string?)engine.Attribute("min") is { } min ? ">=" + min : null,
                                                              (string?)engine.Attribute("max") is { } max ? (max.Contains('*') || max.Contains('x') ? max : "<=" + max) : null }
                                                     .OfType<string>().DefaultIfEmpty("*"))),
-            Simulation = bool.TryParse((string?)root.Element("Simulation"), out var sim) && sim,
             EnabledByDefault = bool.TryParse((string?)root.Element("EnabledByDefault"), out var on) && on,
             Dependencies = deps,
             SimulationAssemblies = root.Element("Assemblies")?.Elements("Simulation").Select(e => e.Value.Trim()).ToList() ?? new List<string>(),

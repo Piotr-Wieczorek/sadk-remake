@@ -23,6 +23,11 @@ window/size/viewport_height=900
 
 project/assembly_name="Sadk.Viewer"
 
+[gui]
+
+theme/default_font_multichannel_signed_distance_field=true
+theme/default_font_generate_mipmaps=true
+
 [rendering]
 
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=0

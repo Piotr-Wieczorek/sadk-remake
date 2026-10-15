@@ -44,6 +44,32 @@ public sealed class ModSource
     public string Id => Manifest.Id;
     public bool IsZip => Location.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
 
+    bool? changesSimulation;
+
+    /// <summary>
+    /// Whether the mod changes the simulation, read from its contents (mods.md §2): a simulation assembly, a data-stage
+    /// script (<c>data/data.lua</c>, <c>data/data-updates.lua</c>, <c>data/data-final-fixes.lua</c>; <c>data/settings.lua</c>
+    /// only declares settings) or a Lua library under <c>scripts/</c>. Every player of a match needs such a mod; the
+    /// registry checksum (mods.md §6.5) catches what this misses. The files are looked at once, on the first question.
+    /// </summary>
+    public bool ChangesSimulation => changesSimulation ??= ReadChangesSimulation();
+
+    bool ReadChangesSimulation()
+    {
+        if (Origin == ModOrigin.BuiltIn) return BuiltInEntryTypes.Any(t => typeof(IMod).IsAssignableFrom(t));
+        if (Manifest.SimulationAssemblies.Count > 0) return true;
+        try
+        {
+            using var files = OpenFiles();
+            return ModSet.DataFiles.Any(f => files.TryGet(LogicalPath.Key(f.File), out _))
+                   || files.Entries.Any(e => e.Key.StartsWith("scripts/", StringComparison.Ordinal));
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return false;   // unreadable: the load reports it
+        }
+    }
+
     /// <summary>
     /// The whole mod as a layer of its own (manifest, <c>bin/</c>, <c>data/</c>, <c>assets/</c>, <c>patches/</c>, <c>scripts/</c>, <c>maps/</c>);
     /// not mounted into the game's file system, only its <c>assets/</c> folder is (assets.md §5.1).

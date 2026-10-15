@@ -19,6 +19,24 @@ public sealed class LoadOrderTests : IDisposable
         Assert.Equal(contains, VersionRange.Parse(range).Contains(SemVer.Parse(version)));
 
     [Fact]
+    public void ChangesTheSimulationIsReadFromTheContents()
+    {
+        kit.File(kit.Mod("looks"), "assets/textures/a.dds", "x");
+        kit.File(kit.Mod("options"), "data/settings.lua", "-- settings only");
+        kit.File(kit.Mod("rules"), "data/data-updates.lua", "-- a registry change");
+        kit.File(kit.Mod("library"), "scripts/helpers.lua", "return {}");
+        kit.Mod("code", extra: "<Assemblies><Simulation>bin/Code.dll</Simulation></Assemblies>");
+        var zipped = kit.Mod("zipped");
+        kit.File(zipped, "data/data.lua", "-- a registry change");
+        System.IO.Compression.ZipFile.CreateFromDirectory(zipped, zipped + ".zip");
+        Directory.Delete(zipped, true);
+        var catalog = kit.Catalog();
+        Assert.Empty(catalog.Problems);
+        Assert.Equal(new[] { "code", "library", "rules", "zipped" },
+            catalog.Mods.Where(m => m.ChangesSimulation).Select(m => m.Id).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void DependenciesFirstThenIdsOrdinal()
     {
         kit.Mod("zeta");
