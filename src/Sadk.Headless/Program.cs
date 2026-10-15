@@ -81,13 +81,13 @@ static class Program
             if (!check.NeedsConversion) return 0;
             if (check.State == CheckState.Stale) only = check.JobsToRun;
         }
-        int lastPercent = -1;
-        var progress = new Progress<ConversionProgress>(p =>
+        int lastTenth = -1;
+        var progress = new SyncProgress(p =>
         {
-            int percent = p.Done * 100 / Math.Max(1, p.Total);
-            if (percent / 10 == lastPercent / 10) return;
-            lastPercent = percent;
-            Console.WriteLine($"  {percent,3} %  {p.Done}/{p.Total}  failed {p.Failed}");
+            int tenth = p.Done * 10 / Math.Max(1, p.Total);
+            if (tenth <= lastTenth) return;
+            lastTenth = tenth;
+            Console.WriteLine($"  {tenth * 10,3} %  {p.Done}/{p.Total}  failed {p.Failed}");
         });
         int jobs = opts.TryGetValue("jobs", out var j) && int.TryParse(j, out var n) ? n : 0;
         var result = Converter.RunAsync(install, output, only, progress, default, jobs).GetAwaiter().GetResult();
@@ -145,4 +145,13 @@ static class Program
         Console.WriteLine($"{oa.Count} outputs in a, {ob.Count} in b, {differ} differ");
         return differ == 0 ? 0 : 1;
     }
+}
+
+/// Reports on the reporting thread, one at a time (`Progress<T>` posts to the thread pool, out of order).
+sealed class SyncProgress : IProgress<ConversionProgress>
+{
+    readonly Action<ConversionProgress> report;
+    readonly object gate = new();
+    public SyncProgress(Action<ConversionProgress> report) => this.report = report;
+    public void Report(ConversionProgress value) { lock (gate) report(value); }
 }

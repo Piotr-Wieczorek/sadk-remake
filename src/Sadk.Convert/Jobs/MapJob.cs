@@ -58,7 +58,7 @@ sealed class MapJob : ConversionJob
             var env = EnvData.ParseBin(ctx.Read(bin)) ?? throw new InvalidDataException($"{bin}: too short");
             files["world/environment.xml"] = Xml(env.ToXml());
         }
-        if (preview is not null) files["preview.png"] = MapBridges.PreviewToPng(ctx.Read(preview));
+        if (preview is not null) files["preview.png"] = Bridges.PreviewToPng(ctx.Read(preview));
         if (script is not null) ConvertScript(ctx, files, script, $"script/{name}.lua");
         foreach (var c in cutscenes) ConvertScript(ctx, files, c, "script/" + Path.GetFileName(c));
 
@@ -108,7 +108,7 @@ sealed class MapJob : ConversionJob
     void ConvertScript(ConversionContext ctx, SortedDictionary<string, byte[]> files, string source, string entry)
     {
         var plain = ctx.Read(source);
-        files[entry] = MapBridges.ConvertLua(ctx, plain, source);
+        files[entry] = Bridges.ConvertLua(ctx, plain, source);
         files[entry + ".orig"] = plain;
     }
 
@@ -176,12 +176,4 @@ sealed class MapJob : ConversionJob
             }
         }
     }
-}
-
-/// The two places the map packager uses other converters.
-static class MapBridges
-{
-    public static byte[] PreviewToPng(byte[] bmp) => throw new NotImplementedException("BMP → PNG: textures branch");
-
-    public static byte[] ConvertLua(ConversionContext ctx, byte[] plain, string source) => throw new NotImplementedException("Lua converter: lua branch");
 }
