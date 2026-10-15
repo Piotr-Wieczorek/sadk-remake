@@ -69,7 +69,7 @@ public partial class Boot : Node
     async Task Continue(Installation install)
     {
         var id = install.Identity;
-        GD.Print($"installation {install.Root}: build {id.Build}, patch level {id.PatchLevel}, language {id.Language}{(id.IsKnown ? "" : " (not the known build)")}");
+        GD.Print($"installation {install.Root}: {id}{(id.IsKnown ? "" : " (not the known build)")}");
         ConversionFolder = Path.Combine(UserData.Converted, install.InstallId);
         Show(new MessageScreen("Checking the installation …"));
         var check = await Task.Run(() => StartCheck.Run(install, ConversionFolder));
@@ -80,6 +80,24 @@ public partial class Boot : Node
             Show(conversion);
             var result = await conversion.Run(install, ConversionFolder, check, autoContinue: Unattended);
             GD.Print($"conversion: {result.Ran} jobs in {result.Elapsed.TotalSeconds:F1} s, {result.Failed} failed");
+        }
+        // the comparison with the original (assets.md §4.1); differences the player has not accepted are shown once
+        var record = await Task.Run(() => Converter.Reverify(install, ConversionFolder));
+        if (record?.Verification is { } v)
+        {
+            GD.Print(v.Edition is null ? "original: no reference edition for this installation"
+                     : $"original: compared with {v.Edition}: {v.Differences.Count} differences (content {(v.ContentIsOriginal ? "original" : "modified")}, simulation {(v.SimulationIsOriginal ? "original" : "modified")})");
+            if (!record.DifferencesSettled)
+            {
+                foreach (var d in v.Differences.Take(20)) GD.Print("  " + d);
+                if (!Unattended)
+                {
+                    var differences = new DifferencesScreen(v);
+                    Show(differences);
+                    if (!await differences.Choice) { GetTree().Quit(); return; }
+                    Converter.AcceptDifferences(ConversionFolder);
+                }
+            }
         }
         GameAssets.MountConversion(ConversionFolder);
         GD.Print($"file system: {string.Join(", ", GameAssets.Vfs.Layers.Select(l => $"{l.Name} ({l.Count} files)"))}");

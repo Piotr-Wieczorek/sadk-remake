@@ -12,6 +12,11 @@ namespace Sadk.Headless;
 ///   check   [--install=...] [--out=...]      the start check alone
 ///   verify  [--install=...] [--out=...]      loads every converted asset through the virtual file system
 ///   compare <folder a> <folder b>            compares two conversions output by output (determinism)
+///   reference --install=<original> --name=<id> [--drm-free=<exe>] --out=<file.json.gz>
+///       the fingerprint of an unmodified installation (every file's hash), for Sadk.Convert/Reference
+///
+/// `convert` and `check` compare the installation with the original and list the differences; `--accept-differences`
+/// records that the player accepts them (the game asks instead).
 ///
 /// Without --out the conversion goes where the game keeps it: `<user data>/converted/<install id>`.
 static class Program
@@ -30,6 +35,7 @@ static class Program
                 "check" => CheckCommand(opts),
                 "verify" => VerifyCommand(opts),
                 "compare" when positional.Count == 2 => CompareCommand(positional[0], positional[1]),
+                "reference" => ReferenceCommand(opts),
                 _ => Usage(),
             };
         }
@@ -52,8 +58,7 @@ static class Program
         var install = Installation.Find(opts.GetValueOrDefault("install"))
                       ?? throw new DirectoryNotFoundException("no installation found: pass --install=<folder that holds data>");
         var output = opts.GetValueOrDefault("out") is { Length: > 0 } o ? o : Path.Combine(UserData.Converted, install.InstallId);
-        Console.WriteLine($"installation {install.Root}: build {Show(install.Identity.Build)}, patch level {Show(install.Identity.PatchLevel)}, "
-                          + $"language {Show(install.Identity.Language)}{(install.Identity.IsKnown ? "" : " (not the known build)")}");
+        Console.WriteLine($"installation {install.Root}: {install.Identity}{(install.Identity.IsKnown ? "" : " (not the known build)")}");
         Console.WriteLine($"conversion   {output}");
         return (install, output);
     }
@@ -67,6 +72,7 @@ static class Program
         var check = StartCheck.Run(install, output);
         Console.WriteLine($"{check.State}: {check.JobsToRun.Count} jobs to run ({clock.ElapsedMilliseconds} ms)");
         foreach (var r in check.Reasons) Console.WriteLine("  " + r);
+        if (Converter.Reverify(install, output) is { } record) ShowVerification(record, opts, output);
         return check.NeedsConversion ? 1 : 0;
     }
 
@@ -95,6 +101,7 @@ static class Program
         foreach (var (topic, lines) in result.Report.Topics)
             Console.WriteLine($"  {topic}: {lines.Count}");
         Console.WriteLine($"report: {Path.Combine(output, "report.md")}");
+        if (ConversionRecord.Load(output) is { } record) ShowVerification(record, opts, output);
         return result.Failed == 0 ? 0 : 1;
     }
 
@@ -126,6 +133,36 @@ static class Program
         }
         failed += HeadlessProbes.VerifyMaps(Path.Combine(output, "maps"));
         return failed == 0 ? 0 : 1;
+    }
+
+    static void ShowVerification(ConversionRecord record, Dictionary<string, string> opts, string output)
+    {
+        var v = record.Verification;
+        if (v is null) return;
+        if (v.Edition is null) Console.WriteLine("original: no reference edition for this installation; its files were not compared");
+        else Console.WriteLine($"original: compared with {v.Edition}: {v.Differences.Count} differences"
+                               + $" (content {(v.ContentIsOriginal ? "original" : "modified")}, simulation {(v.SimulationIsOriginal ? "original" : "modified")})");
+        foreach (var d in v.Differences.Take(30)) Console.WriteLine("  " + d);
+        if (v.Differences.Count > 30) Console.WriteLine($"  ... {v.Differences.Count - 30} more (report.md)");
+        if (!v.HasWarnings) return;
+        if (opts.ContainsKey("accept-differences")) { Converter.AcceptDifferences(output); Console.WriteLine("differences accepted"); }
+        else if (!record.DifferencesSettled) Console.WriteLine("not accepted yet: --accept-differences accepts them (the game asks)");
+    }
+
+    static int ReferenceCommand(Dictionary<string, string> opts)
+    {
+        var install = Installation.Open(opts.GetValueOrDefault("install") ?? throw new InvalidOperationException("--install=<original installation> needed"));
+        var name = opts.GetValueOrDefault("name") ?? throw new InvalidOperationException("--name=<id> needed (e.g. de-retail-9212)");
+        var output = opts.GetValueOrDefault("out") ?? throw new InvalidOperationException("--out=<file.json.gz> needed");
+        var exes = new List<(string, string)>();
+        var own = Path.Combine(install.Root, "bin", "SADK.exe");
+        if (File.Exists(own)) exes.Add((opts.GetValueOrDefault("exe-kind") ?? "retail", own));
+        if (opts.GetValueOrDefault("drm-free") is { Length: > 0 } drmFree) exes.Add(("drm-free", drmFree));
+        var edition = Sadk.Convert.Reference.ReferenceEdition.Create(install, name,
+            opts.GetValueOrDefault("description") ?? $"original installation, patch level {install.Identity.PatchLevel}, language {install.Identity.Language}", exes);
+        File.WriteAllBytes(output, edition.Write());
+        Console.WriteLine($"{name}: {edition.Files.Count} files, {edition.Executables.Count} executables, patch level {edition.PatchLevel}, language {edition.Language} → {output}");
+        return 0;
     }
 
     static int CompareCommand(string a, string b)

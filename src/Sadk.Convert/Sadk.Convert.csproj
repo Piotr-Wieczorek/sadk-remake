@@ -9,4 +9,8 @@
   <ItemGroup>
     <ProjectReference Include="../Sadk.Formats/Sadk.Formats.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- fingerprints of original installations (hashes only, no game data): Reference/ReferenceEdition.cs -->
+    <EmbeddedResource Include="Reference/*.json.gz" LogicalName="reference/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

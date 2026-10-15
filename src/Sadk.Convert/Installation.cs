@@ -89,16 +89,23 @@ public sealed class Installation
     {
         get
         {
-            var text = $"{Root.Replace('\\', '/').ToLowerInvariant()}|{Identity.Build}|{Identity.PatchLevel}|{Identity.Language}";
+            var text = $"{Root.Replace('\\', '/').ToLowerInvariant()}|{Identity.PatchLevel}|{Identity.Language}";
             return Hashing.Sha256Hex(Encoding.UTF8.GetBytes(text))[..16];
         }
     }
 }
 
-/// Build number, patch level and language folder of an installation.
-public sealed record InstallIdentity(string Build, string PatchLevel, string Language)
+/// Patch level, language folder and executable of an installation. The executable is recognised by its hash among the
+/// reference editions' executables (`retail`, `drm-free`); its build number comes from there. Whether the data files
+/// are the original's is decided after the conversion has hashed them (`InstallVerification`).
+public sealed record InstallIdentity(string PatchLevel, string Language, string Executable, string Build)
 {
     public bool IsKnown => Build == Installation.KnownBuild && PatchLevel == Installation.KnownPatchLevel;
+
+    public override string ToString() =>
+        $"patch level {Show(PatchLevel)}, language {Show(Language)}, executable {Executable}" + (Build.Length > 0 ? $" (build {Build})" : "");
+
+    static string Show(string s) => s.Length == 0 ? "?" : s;
 
     internal static InstallIdentity Read(Installation install)
     {
@@ -106,6 +113,7 @@ public sealed record InstallIdentity(string Build, string PatchLevel, string Lan
             .Where(p => p.Length > 3 && p[0].Equals("game", StringComparison.OrdinalIgnoreCase)
                         && p[1].Equals("language", StringComparison.OrdinalIgnoreCase))
             .Select(p => p[2].ToLowerInvariant()).Distinct().Order().FirstOrDefault() ?? "";
-        return new InstallIdentity(InstallProbe.Build(install) ?? "", InstallProbe.PatchLevel(install) ?? "", language);
+        var (exe, build) = InstallProbe.Executable(install);
+        return new InstallIdentity(InstallProbe.PatchLevel(install) ?? "", language, exe, build);
     }
 }

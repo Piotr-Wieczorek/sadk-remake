@@ -6,7 +6,7 @@ namespace Sadk.Convert;
 
 public sealed record ConversionProgress(int Done, int Total, int Failed, string Current);
 
-public sealed record ConversionResult(int Ran, int Failed, int Removed, TimeSpan Elapsed, ConversionReport Report);
+public sealed record ConversionResult(int Ran, int Failed, int Removed, TimeSpan Elapsed, ConversionReport Report, VerificationResult? Verification = null);
 
 /// The first-start conversion (docs/remake/assets.md §4.2): plans one job per source file and kind, runs the jobs
 /// that the start check found stale in parallel, records sources and outputs, writes the report.
@@ -103,6 +103,7 @@ public static class Converter
 
         record.InstallRoot = install.Root;
         record.Build = install.Identity.Build;
+        record.Executable = install.Identity.Executable;
         record.PatchLevel = install.Identity.PatchLevel;
         record.Language = install.Identity.Language;
         record.KindVersions = new Dictionary<string, int>(JobKinds.Versions);
@@ -110,9 +111,12 @@ public static class Converter
         foreach (var path in record.CompatCrcs.Keys.Where(p => install.Get(p) is null).ToList()) record.CompatCrcs.Remove(path);
         CheckBuildChecksum(install, record, report);
         record.Sources = HashSources(install, record.Sources);
+        var verification = InstallVerification.Run(install, record.Sources.ToDictionary(s => s.Path, s => s.Sha256, StringComparer.Ordinal));
+        record.Verification = verification;
+        ReportDifferences(record, verification, report);
         record.Save(outputRoot);
         File.WriteAllText(Path.Combine(outputRoot, "report.md"), FormatReport(install, toRun.Count, failed, clock.Elapsed, report));
-        return new ConversionResult(toRun.Count, failed, removed, clock.Elapsed, report);
+        return new ConversionResult(toRun.Count, failed, removed, clock.Elapsed, report, verification);
     }
 
     /// The source list with hashes; a file whose size and time match its old entry keeps the old hash.
@@ -128,6 +132,30 @@ public static class Converter
             result.Add(new SourceRecord(f.Path, f.Size, ticks, Hashing.Sha256Hex(s)));
         });
         return result.OrderBy(s => s.Path, StringComparer.Ordinal).ToList();
+    }
+
+    /// Compares the installation with the original again from the record's hashes (milliseconds, nothing is read), so
+    /// a newer reference edition applies to an existing conversion; saves the record when the result changed.
+    public static ConversionRecord? Reverify(Installation install, string outputRoot)
+    {
+        var record = ConversionRecord.Load(outputRoot);
+        if (record is null || record.Sources.Count == 0) return record;
+        var v = InstallVerification.Run(install, record.Sources.ToDictionary(s => s.Path, s => s.Sha256, StringComparer.Ordinal));
+        if (record.Verification is null || record.Verification.DifferenceHash != v.DifferenceHash || record.Verification.ContentHash != v.ContentHash)
+        {
+            record.Verification = v;
+            record.Save(outputRoot);
+        }
+        return record;
+    }
+
+    /// The player accepts the installation's differences from the original (assets.md §4.1).
+    public static void AcceptDifferences(string outputRoot)
+    {
+        var record = ConversionRecord.Load(outputRoot);
+        if (record?.Verification is null) return;
+        record.AcceptedDifferences = record.Verification.DifferenceHash;
+        record.Save(outputRoot);
     }
 
     /// The original's build checksum over the kept CRCs (`GameData_ComputeBuildChecksum` S 005ab800, data-loading.md
@@ -146,6 +174,30 @@ public static class Converter
         else report.Add("compatibility: build checksum", line);
     }
 
+    /// Every difference from the original as a warning (assets.md §4.1): a changed or added file that parses was
+    /// converted and goes into the base game; one that does not is a failed job as well.
+    static void ReportDifferences(ConversionRecord record, VerificationResult v, ConversionReport report)
+    {
+        if (v.Edition is null)
+        {
+            report.Add("installation: no reference edition", "the converter knows no original installation of this language and patch level; its files could not be compared");
+            return;
+        }
+        var failedSources = record.Jobs.Where(j => j.Error is not null).SelectMany(j => j.Sources).ToHashSet(StringComparer.Ordinal);
+        foreach (var d in v.Differences)
+        {
+            var topic = d.Kind switch
+            {
+                DifferenceKind.Missing => "installation: missing from the original",
+                _ when failedSources.Contains(d.Path) => "installation: differs from the original and does not convert",
+                _ => "installation: differs from the original, converted",
+            };
+            report.Add(topic, d.ToString());
+        }
+        report.Add("installation: base game", $"compared with {v.Edition}: {v.Differences.Count} differences; content hash {v.ContentHash[..16]}"
+                   + (v.ContentIsOriginal ? " (original)" : "") + $", simulation hash {v.SimulationHash[..16]}" + (v.SimulationIsOriginal ? " (original)" : ""));
+    }
+
     static void DeleteOutputs(string outputRoot, JobRecord job)
     {
         foreach (var o in job.Outputs)
@@ -156,7 +208,6 @@ public static class Converter
     }
 
     static string FormatReport(Installation install, int ran, int failed, TimeSpan elapsed, ConversionReport report) =>
-        $"# Conversion report\n\nInstallation: {install.Root}\nBuild {install.Identity.Build}, patch level {install.Identity.PatchLevel}, " +
-        $"language {install.Identity.Language}{(install.Identity.IsKnown ? "" : " (unknown build: no compatibility mode)")}\n" +
+        $"# Conversion report\n\nInstallation: {install.Root}\n{install.Identity}{(install.Identity.IsKnown ? "" : " (not the known build: no compatibility mode)")}\n" +
         $"Jobs run: {ran}, failed: {failed}, time: {elapsed.TotalSeconds:F1} s\n\n" + report.Format();
 }

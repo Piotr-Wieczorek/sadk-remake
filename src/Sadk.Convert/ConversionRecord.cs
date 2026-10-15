@@ -31,6 +31,17 @@ public sealed class ConversionRecord
     public int Format { get; set; } = CurrentFormat;
     public string InstallRoot { get; set; } = "";
     public string Build { get; set; } = "";
+    public string Executable { get; set; } = "";
+
+    /// The comparison with the original after this conversion (`InstallVerification`), with the base game's hashes.
+    public VerificationResult? Verification { get; set; }
+
+    /// The `DifferenceHash` of differences the player has accepted; the same differences are not asked about again.
+    public string? AcceptedDifferences { get; set; }
+
+    /// True when the installation matches the original, or its differences were accepted.
+    [JsonIgnore]
+    public bool DifferencesSettled => Verification is null || !Verification.HasWarnings || AcceptedDifferences == Verification.DifferenceHash;
     public string PatchLevel { get; set; } = "";
     public string Language { get; set; } = "";
     public Dictionary<string, int> KindVersions { get; set; } = new();
