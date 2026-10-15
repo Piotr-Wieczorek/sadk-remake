@@ -28,7 +28,8 @@ public sealed class MapGeometry
     public int SeaLevel { get; } = -100;
 
     /// <summary>
-    /// The height at which the water's shore fade reaches full depth (the overlay's blue channel, rendering.md §3.7).
+    /// The height at which the water's shore fade reaches full depth: the program constant S 0088144c (rendering.md §2.1),
+    /// read by the overlay's blue channel (§3.7).
     /// </summary>
     public int DeepWaterLevel { get; } = -3000;
 

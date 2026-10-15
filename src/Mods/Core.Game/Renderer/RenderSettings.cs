@@ -59,9 +59,11 @@ public enum SkyStyle
 }
 
 /// <summary>
-/// The renderer's switches and their faithful defaults (renderer.md §19). Changing a value and calling
-/// <see cref="NotifyChanged"/> applies it at once where it is a global or a node property; values that shape meshes or
-/// batches (<see cref="RegionBlocks"/>) apply when the next map is shown. Saved as XML later.
+/// The renderer's switches and their defaults (renderer.md §19): the choices are the faithful look's where the original
+/// has one; the numbers (reflection size, range and rate, shadow range, region size, anisotropy) are the remake's own
+/// settings, not values of the original. Changing a value and calling <see cref="NotifyChanged"/> applies it at once where
+/// it is a global or a node property; values that shape meshes or batches (<see cref="RegionBlocks"/>) apply when the
+/// next map is shown. Saved as XML later.
 /// </summary>
 public sealed class RenderSettings
 {
