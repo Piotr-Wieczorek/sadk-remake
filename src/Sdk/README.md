@@ -248,6 +248,20 @@ var title = new Label { Text = "!mymod.title", ThemeTypeVariation = ThemeVariati
 A theme stops at a `CanvasLayer`: a layer of your own (a HUD over your 3D view) starts with
 `UiTheme.Root("Ui")` and gets its controls under that root.
 
+Headings and menu entries take the original's three Garamond roles (Head, Chapter, Subline) through
+`Sadk.Presentation.Ui.UiFonts`; the player chooses whether they are drawn in the vector font (Instrument Serif, in the
+original's embossed look) or in the original's bitmap fonts:
+
+```csharp
+var title = UiFonts.Style(new Label { Text = "!mymod.title" }, GaramondRole.Head);
+var entry = UiFonts.Button("!mymod.start");             // a menu entry: Chapter role, no box behind the text
+```
+
+The roles' fonts, sizes, colours and stroke widths are the theme variations `GaramondHead`, `GaramondChapter` and
+`GaramondSubline` in the engine's `ui/theme.tres` (with `garamond_*` items for the emboss, outline and shadow), so your
+`ui/theme.tres` can change them; a variation of your own based on one of them restyles only your labels
+(`UiFonts.Style(label, GaramondRole.Head, "MyTitle")`).
+
 ### Shaders for the world
 
 The world's fog has the map's background colour and the player's choice of curve (Options, Graphics: smooth, Godot's

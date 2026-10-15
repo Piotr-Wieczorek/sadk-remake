@@ -8,6 +8,7 @@
 [ext_resource type="Texture2D" path="icons/radio_checked_disabled.png" id="6_radio_checked_disabled"]
 [ext_resource type="Texture2D" path="icons/radio_unchecked.png" id="7_radio_unchecked"]
 [ext_resource type="Texture2D" path="icons/radio_unchecked_disabled.png" id="8_radio_unchecked_disabled"]
+[ext_resource type="FontFile" path="vfs://fonts/instrument-serif/InstrumentSerif-Regular.ttf" id="9_serif"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialog"]
 content_margin_left = 12.0
@@ -33,6 +34,13 @@ corner_radius_bottom_left = 4
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_shade"]
 bg_color = Color(0, 0, 0, 0.45)
+
+[sub_resource type="FontVariation" id="FontVariation_garamond"]
+base_font = ExtResource("9_serif")
+spacing_glyph = 1
+variation_transform = Transform2D(1.1, 0, 0, 1, 0, 0)
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_text"]
 
 [resource]
 CheckBox/icons/checked = ExtResource("1_checked")
@@ -68,3 +76,67 @@ ScreenMargin/constants/margin_bottom = 16
 ScreenMargin/constants/margin_left = 16
 ScreenMargin/constants/margin_right = 16
 ScreenMargin/constants/margin_top = 16
+GaramondButton/base_type = &"Button"
+GaramondButton/styles/disabled = SubResource("StyleBoxEmpty_text")
+GaramondButton/styles/focus = SubResource("StyleBoxEmpty_text")
+GaramondButton/styles/hover = SubResource("StyleBoxEmpty_text")
+GaramondButton/styles/hover_pressed = SubResource("StyleBoxEmpty_text")
+GaramondButton/styles/normal = SubResource("StyleBoxEmpty_text")
+GaramondButton/styles/pressed = SubResource("StyleBoxEmpty_text")
+GaramondChapter/base_type = &"Label"
+GaramondChapter/colors/font_color = Color(1, 1, 1, 1)
+GaramondChapter/colors/font_shadow_color = Color(0, 0, 0, 0.15)
+GaramondChapter/colors/garamond_body = Color(0.882, 0.776, 0.498, 1)
+GaramondChapter/colors/garamond_edge = Color(0.55, 0.29, 0, 1)
+GaramondChapter/colors/garamond_highlight = Color(1, 1, 0.745, 1)
+GaramondChapter/colors/garamond_outline = Color(0.216, 0.11, 0, 0.85)
+GaramondChapter/colors/garamond_rim = Color(0.643, 0.333, 0, 1)
+GaramondChapter/colors/garamond_shade = Color(0.69, 0.38, 0.05, 1)
+GaramondChapter/constants/garamond_bevel = 220
+GaramondChapter/constants/garamond_outline_width = 5
+GaramondChapter/constants/garamond_rim_width = 80
+GaramondChapter/constants/garamond_shadow_soft = 30
+GaramondChapter/constants/garamond_weight = 100
+GaramondChapter/constants/outline_size = 0
+GaramondChapter/constants/shadow_offset_x = 1
+GaramondChapter/constants/shadow_offset_y = 1
+GaramondChapter/font_sizes/font_size = 19
+GaramondChapter/fonts/font = SubResource("FontVariation_garamond")
+GaramondHead/base_type = &"Label"
+GaramondHead/colors/font_color = Color(1, 1, 1, 1)
+GaramondHead/colors/font_shadow_color = Color(0, 0, 0, 0.25)
+GaramondHead/colors/garamond_body = Color(0.922, 0.902, 0.878, 1)
+GaramondHead/colors/garamond_edge = Color(0.573, 0.298, 0, 1)
+GaramondHead/colors/garamond_highlight = Color(1, 1, 1, 1)
+GaramondHead/colors/garamond_outline = Color(0.357, 0.184, 0, 0.9)
+GaramondHead/colors/garamond_rim = Color(0.7, 0.47, 0.2, 1)
+GaramondHead/colors/garamond_shade = Color(0.69, 0.45, 0.17, 1)
+GaramondHead/constants/garamond_bevel = 30
+GaramondHead/constants/garamond_outline_width = 40
+GaramondHead/constants/garamond_rim_width = 90
+GaramondHead/constants/garamond_shadow_soft = 40
+GaramondHead/constants/garamond_weight = 70
+GaramondHead/constants/outline_size = 0
+GaramondHead/constants/shadow_offset_x = 1
+GaramondHead/constants/shadow_offset_y = 1
+GaramondHead/font_sizes/font_size = 31
+GaramondHead/fonts/font = SubResource("FontVariation_garamond")
+GaramondSubline/base_type = &"Label"
+GaramondSubline/colors/font_color = Color(1, 1, 1, 1)
+GaramondSubline/colors/font_shadow_color = Color(0, 0, 0, 0.15)
+GaramondSubline/colors/garamond_body = Color(0.882, 0.776, 0.498, 1)
+GaramondSubline/colors/garamond_edge = Color(0.55, 0.29, 0, 1)
+GaramondSubline/colors/garamond_highlight = Color(1, 1, 0.745, 1)
+GaramondSubline/colors/garamond_outline = Color(0.216, 0.11, 0, 0.85)
+GaramondSubline/colors/garamond_rim = Color(0.643, 0.333, 0, 1)
+GaramondSubline/colors/garamond_shade = Color(0.69, 0.38, 0.05, 1)
+GaramondSubline/constants/garamond_bevel = 180
+GaramondSubline/constants/garamond_outline_width = 5
+GaramondSubline/constants/garamond_rim_width = 70
+GaramondSubline/constants/garamond_shadow_soft = 30
+GaramondSubline/constants/garamond_weight = 85
+GaramondSubline/constants/outline_size = 0
+GaramondSubline/constants/shadow_offset_x = 1
+GaramondSubline/constants/shadow_offset_y = 1
+GaramondSubline/font_sizes/font_size = 15
+GaramondSubline/fonts/font = SubResource("FontVariation_garamond")

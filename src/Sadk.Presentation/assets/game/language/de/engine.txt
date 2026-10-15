@@ -143,6 +143,11 @@
 !engine.window.VSync.On	An (Original)
 !engine.window.VSync.Adaptive	Adaptiv
 !engine.window.VSync.Mailbox	Mailbox
+!engine.interface	Oberfläche
+!engine.interface.font	Schrift
+!engine.interface.font.tip	Die Schrift der Überschriften und Menüeinträge. Instrument Serif ist eine Vektorschrift, scharf in jeder Größe und Fenstergröße, im Stil des Originals gezeichnet; die des Originals sind seine Bitmap-Schriften in den Größen, für die sie gemacht wurden.
+!engine.interface.InterfaceFont.Vector	Instrument Serif (Vektor)
+!engine.interface.InterfaceFont.Original	Die des Originals (Bitmap)
 // the game's own screens: finding and converting the installation, the shell without mods, the mods screen
 !engine.quit	Beenden
 !engine.continue	Weiter
@@ -185,3 +190,4 @@
 !engine.mods.notloaded	die Mods wurden nicht geladen:
 !engine.mods.without	läuft ohne Mods
 !engine.mods.loaded	geladen: {0}
+!engine.mods.title	Mods
