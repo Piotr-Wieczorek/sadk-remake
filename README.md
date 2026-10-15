@@ -21,11 +21,11 @@ extend.
 | `src/Sadk.Lua/` | MoonSharp in a fork of our own (docs/remake/lua.md §2.1). |
 | `src/Sadk.Convert/` | The first-start conversion: the installation and its identity, the start check, the job runner with its record (`conversion.json`), one job per kind (`Jobs/`). |
 | `src/Sadk.Presentation/` | The Godot side: loaders that make engine resources (textures, models, sounds, fonts, shaders); renderer, audio and UI follow. |
-| `src/Sadk.Game/` | Redot project, the executable and nothing more than a host: finds and checks the installation, converts it, mounts the file system, loads the mods, shows their modes and overlays; its own `engine.shell` and mods screen. |
+| `src/Sadk.Game/` | Godot project, the executable and nothing more than a host: finds and checks the installation, converts it, mounts the file system, loads the mods, shows their modes and overlays; its own `engine.shell` and mods screen. |
 | `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Core.Game` (`Simulation/`: the original's content through the engine's `properties` API, later the match logic; `Renderer/`), `Core.MainMenu`, `Tools.AssetBrowser`; `Mod.props` are their build rules. |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
 | `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`. |
-| `src/Sadk.Viewer/` | Redot project: the testbed model and map viewer. |
+| `src/Sadk.Viewer/` | Godot project: the testbed model and map viewer. |
 | `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
 | `tools/KexCheck/`, `tools/MapCheck/` | The viewer's whole-install checks (their checks now also run inside the conversion). |
 | `tools/export-game.sh` | Exports the game for Windows and/or Linux with its mods and SDK, then runs `tools/check-sdk.sh`. |
@@ -41,7 +41,7 @@ and the build stays free of it.
 
 ## Game
 
-Needs **Redot 26.2 (.NET build)** and a **.NET SDK 8 or newer**. On Windows: open Redot, *Import*, choose
+Needs **Godot 4.7.2 (.NET build)** and a **.NET SDK 8 or newer**. On Windows: open Godot, *Import*, choose
 `src\Sadk.Game\project.godot` of this folder (over the share as for the viewer), then run it (F5).
 
 At its first start the game looks for the original game: the folder given with `-- --install=<folder>`, the one it
@@ -59,7 +59,7 @@ writes `asset-check.txt` into the user folder.
 Unattended (Linux, compatibility renderer, no window manager needed):
 
 ```
-xvfb-run -a redot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
     -- --install=$HOME/sadk_game --check-assets --quit
 ```
 
@@ -76,9 +76,9 @@ dotnet test tests/Sadk.Tests
 
 The selector at the top of the left panel switches between the model viewer and the map viewer.
 
-Needs **Redot 26.2 (.NET build)** and a **.NET SDK 8 or newer**.
+Needs **Godot 4.7.2 (.NET build)** and a **.NET SDK 8 or newer**.
 
-On Windows: open Redot, *Import*, choose `\\janick-minisrv\janick\projects\sadk-remake\src\Sadk.Viewer\project.godot`,
+On Windows: open Godot, *Import*, choose `\\janick-minisrv\janick\projects\sadk-remake\src\Sadk.Viewer\project.godot`,
 then run it (F5). The first run builds the C# code.
 
 The viewer looks for the game in `E:\Program Files (x86)\Ubisoft\Die Siedler - Aufbruch der Kulturen`, then the same
@@ -126,7 +126,7 @@ environment.
   or Tab hides both panels for an unobstructed view; Tab or *Show UI* brings them back.
 - Quality tab (the remake's own, mostly Forward+): MSAA 2x/4x/8x, FXAA or SMAA, TAA; upscaling bilinear, FSR 1.0 or
   FSR 2.2 with render scale 0.5-2 and sharpness (FSR 2.2 at scale 1 is anti-aliasing by itself; above 1 the 3D
-  picture is supersampled and downsampled bilinearly, FSR only upscales; Redot has no DLSS); texture filtering
+  picture is supersampled and downsampled bilinearly, FSR only upscales; Godot has no DLSS); texture filtering
   (anisotropic 16x by default, 2x-8x, or trilinear as the original's effect files ask for) and mipmap bias; SSAO
   (intensity 4 by default) with radius and *On lit surfaces*; frame pacing: *VSync* and *Frame limit* (the original
   waits for the vertical sync and has no limiter); *Show performance*: frames per second, the frame's CPU time and,
@@ -232,30 +232,31 @@ preprocessor defines.
 Unattended checks (used during development, with a virtual display on Linux):
 
 ```
-redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_baker_mesh.KEX --anim=60 --time=0.3 --shot=out.png
-redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --layers=routes,harbors \
+godot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_baker_mesh.KEX --anim=60 --time=0.3 --shot=out.png
+godot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --layers=routes,harbors \
       --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --focus=<landscape element> --hover=<px>,<py> \
       --water=<0|1|2> --dof --fog --noui --noreflectobjects --noparticles --aniso=<0..4> \
       --effect=<particle effect> --fxstep=<seconds per frame> --stats --reflscale=<0.25..1> --reflrate=<1..4> \
       --reflshadows --vertexlight --noobjects --tab=<title> --shot=out.png
-redot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --hq=<settlers per headquarters> \
+godot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --hq=<settlers per headquarters> \
       --tribe=<Bavarian|Egyptian|Scots> --focus=<hq<k>|settler> --place=<building type or character> --owner=<0..7> \
       --click=<px>,<py> --shot=out.png
-redot --path src/Sadk.Viewer -- --model=game/buildings/PB_B_BowMaker01.kex --construction=<0..2> --variation=<n> --shot=out.png
-redot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_carrier_mesh.KEX --palette=<n> --team=<0..8> --shot=out.png
+godot --path src/Sadk.Viewer -- --model=game/buildings/PB_B_BowMaker01.kex --construction=<0..2> --variation=<n> --shot=out.png
+godot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_carrier_mesh.KEX --palette=<n> --team=<0..8> --shot=out.png
 ```
 
 ### Building on Linux
 
-The Redot SDK packages come with the editor download; register them once:
+The Godot SDK packages (`Godot.NET.Sdk`, `GodotSharp`, `Godot.SourceGenerators` 4.7.2) come from nuget.org; the
+editor download carries the same packages for offline builds:
 
 ```
-dotnet nuget add source ~/tools/redot-26.2/GodotSharp/Tools/nupkgs -n redot-26.2
+dotnet nuget add source ~/tools/godot-4.7.2/editor/Godot_v4.7.2-stable_mono_linux_x86_64/GodotSharp/Tools/nupkgs -n godot-4.7.2
 dotnet build src/Sadk.Viewer/Sadk.Viewer.sln
 dotnet run --project tools/KexCheck -c Release -- ~/sadk_game/data ~/sadk_game_decrypted
 dotnet run --project tools/MapCheck -c Release -- ~/sadk_game/data
 ```
 
-On Windows the Redot editor registers its own copy of those packages when it starts. If a build reports that
-`Redot.NET.Sdk` cannot be found, run the same `dotnet nuget add source` with the editor's
+On Windows the Godot editor registers its own copy of those packages when it starts. If a build reports that
+`Godot.NET.Sdk` cannot be found offline, run the same `dotnet nuget add source` with the editor's
 `GodotSharp\Tools\nupkgs` folder.

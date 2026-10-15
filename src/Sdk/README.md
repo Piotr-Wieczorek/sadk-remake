@@ -5,7 +5,7 @@ Everything the game shows and simulates is a mod, the base game included: `core.
 can use, extend or replace what they do. The full design is in
 [docs/remake/mods.md](https://github.com/J4n1X/SAdK-Resurrected/blob/master/docs/remake/mods.md).
 
-This folder is the SDK: `Mod.props` (the build rules your project imports), `analyzers/` (Redot's source generator)
+This folder is the SDK: `Mod.props` (the build rules your project imports), `analyzers/` (Godot's source generator)
 and `example/` (a mod that adds a tribe).
 
 ## What you need
@@ -41,11 +41,11 @@ and `example/` (a mod that adds a tribe).
 
 `Mod.props` gives the project:
 
-- the game's assemblies (`Sadk.Engine`, `Sadk.Presentation`, Godot as `RedotSharp`, Harmony) as references. They are
+- the game's assemblies (`Sadk.Engine`, `Sadk.Presentation`, Godot as `GodotSharp`, Harmony) as references. They are
   never copied into your mod: the game provides them;
 - the assemblies of every mod your `mod.xml` lists under `<Dependencies>` as `<Requires>` or `<Optional>`. Their
   types complete in the editor and are checked by the build; in the game your code uses the copies those mods loaded;
-- Redot's source generator, so you can write your own node types;
+- Godot's source generator, so you can write your own node types;
 - after each build, `mod.xml`, `intents.xml`, `assets\`, `patches\` and your dll copied into `mods\<id>\`.
 
 Properties you may set before the import:
@@ -68,7 +68,7 @@ next to its executable (written at its first start); give them as arguments when
 | Property | |
 |---|---|
 | `GameArguments` | the game's own options: `--install=<the original's folder>`, `--conversion=<folder>` (the converted files; the game picks its subfolder), `--trace-intents`, `--emit=<intent>`, `--press=<button>` |
-| `GameEngineArguments` | Redot's options, e.g. `--rendering-driver opengl3 --rendering-method gl_compatibility` when the window stays black |
+| `GameEngineArguments` | Godot's options, e.g. `--rendering-driver opengl3 --rendering-method gl_compatibility` when the window stays black |
 
 Paths of your machine belong in `<project>.csproj.user` next to the project file (keep it out of version control):
 
@@ -220,5 +220,5 @@ for 3D) from `Enter`/`Open`; the game shows it and frees it when the mode or ove
 | `no game in … (no data_Sadk.Game_*/Sadk.Engine.dll)` | the import does not point at a game folder's `sdk\Mod.props`, or `GameFolder` is wrong |
 | `mod.xml names X, which is not in …\mods` | install the mod you depend on; without it its types are missing |
 | `X declares Y, which is outside its own namespace` | intent ids must start with your mod's id |
-| `references RedotSharp: simulation assemblies must not reference Godot` | set `ModUsesGodot` to `false`, or move the Godot code into a client assembly |
+| `references GodotSharp: simulation assemblies must not reference Godot` | set `ModUsesGodot` to `false`, or move the Godot code into a client assembly |
 | `could not be unloaded, restart to remove: <your mod>` | something holds an object of your mod after unloading (a static field, an event subscription) |
