@@ -154,7 +154,7 @@ static class Program
     }
 
     /// The game's own mods for the headless runner; `base`'s entry points come with Sadk.Base.
-    public static IReadOnlyList<Type> BaseEntryTypes { get; set; } = Array.Empty<Type>();
+    public static IReadOnlyList<Type> BaseEntryTypes { get; set; } = new[] { typeof(Sadk.Base.BaseMod) };
 
     static int ValidateModsCommand(Dictionary<string, string> opts)
     {
@@ -197,6 +197,8 @@ static class Program
         foreach (var file in set.Documents.PatchedFiles.Order(StringComparer.Ordinal))
             Console.WriteLine(set.Documents.Get(file) is null ? $"error: a patch names {file}, which no layer has" : $"patched document: {file}");
         bool patchesFailed = set.Documents.Problems.Count > patchProblems;
+        foreach (var kind in set.Registry.Kinds) Console.WriteLine($"registry {kind.Name,-15} {kind.Entries.Count,4} entries");
+        foreach (var w in set.Registry.Warnings.Take(10)) Console.WriteLine($"registry warning: {w}");
         Console.WriteLine($"registry checksum: {(set.Registry.Checksum.Length > 0 ? set.Registry.Checksum : "(none)")}");
         var result = set.Unload();
         Console.WriteLine(result.Clean ? "unloaded: every mod's code released" : $"unloaded, but still in memory: {string.Join(", ", result.StillLoaded)}");

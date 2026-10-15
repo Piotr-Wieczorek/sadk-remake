@@ -28,9 +28,8 @@ public interface IPropertyScriptHost
 /// virtual file system, which loads the 21 others through `Default.CallScript` in its fixed order.
 public static class PropertyScripts
 {
-    /// [seam] Makes the host for a data-stage state; set by whoever owns the Lua runtime. Holds engine code only (no
-    /// mod objects), so it survives a mod set's unloading (mods.md §9.3).
-    public static Func<LuaState, IPropertyScriptHost>? HostFactory { get; set; }
+    /// Makes the host for a data-stage state: the engine's Lua host by default; tests may run the scripts on another.
+    public static Func<LuaState, IPropertyScriptHost>? HostFactory { get; set; } = state => new LuaPropertyScriptHost(state);
 
     /// The request `PropertiesDb::RunPropertyScript("data")` S 0054f8d0 makes.
     public static string DataScript => @"[data]\scripts\properties\data.lua";

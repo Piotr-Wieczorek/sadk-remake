@@ -235,6 +235,7 @@ public sealed class ModSet
                     {
                         ModId = m.Id, Stage = stage, Registry = Registry, Lua = lua, Vfs = host.Vfs, Log = m.Context.Log,
                     };
+                    lua.Owner = m.Id;
                     Call(m, errors, () =>
                     {
                         foreach (var s in m.Context.DataStages)

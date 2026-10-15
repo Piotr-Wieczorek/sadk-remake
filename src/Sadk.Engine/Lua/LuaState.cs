@@ -107,13 +107,21 @@ public sealed partial class LuaState : IDisposable
 
     /// Compiles and runs a chunk; its return values are the results. A compile error runs nothing (§2.7: every
     /// function the chunk would have defined stays undefined).
+    /// The environment chunks run in, when not the globals: the data stage's empty proxy of the globals whose
+    /// `__newindex` sees every assignment (base's key naming, lua.md §3.3). Every chunk run through the state uses it.
+    public Table? ChunkEnvironment { get; set; }
+
+    /// The mod whose code runs now (the data stage sets it before each mod's step), for bindings that record who
+    /// defined what.
+    public string? Owner { get; set; }
+
     public LuaCallResult RunChunk(string text, string chunkName)
     {
         ThrowIfDisposed();
         DynValue function;
         try
         {
-            function = LuaStandardLibraries.Load(Script, text, null, chunkName);
+            function = LuaStandardLibraries.Load(Script, text, ChunkEnvironment, chunkName);
         }
         catch (InterpreterException e)
         {

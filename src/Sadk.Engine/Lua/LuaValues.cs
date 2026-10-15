@@ -46,7 +46,9 @@ sealed class LuaTableView : ILuaTable
 
 /// The conversions between MoonSharp's values and the plain values of the binding surface (`LuaArgs`, `LuaResult`;
 /// lua.md §10): `double`, `string`, `bool`, `ILuaTable`, `LuaOpaque`, `null` for nil.
-static class LuaValues
+/// Conversions between MoonSharp values and the plain values bindings see (`LuaArgs`, `LuaResult`); public for
+/// adapters that build Lua tables by hand.
+public static class LuaValues
 {
     public static object? ToPlain(DynValue? v, LuaState state)
     {

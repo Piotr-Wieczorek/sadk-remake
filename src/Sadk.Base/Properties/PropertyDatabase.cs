@@ -60,9 +60,16 @@ public class PropertyDatabase
 
     public Registry Registry { get; }
 
-    /// [seam] The mod whose script is running: owner of the entries its creates define. `base` while the property
-    /// scripts run; the engine's data-stage runner sets it before a mod's `data*.lua` (mods.md §6.3).
-    public string Owner { get; set; }
+    /// The mod whose script is running: owner of the entries its creates define. The data-stage state names the mod
+    /// it runs (`LuaState.Owner`, set by the engine before each mod's step); outside a Lua call the database's own
+    /// owner (`base`) counts.
+    public string Owner
+    {
+        get => Sadk.Engine.Lua.LuaState.Current?.Owner is { Length: > 0 } running ? running : owner;
+        set => owner = value;
+    }
+
+    string owner = "";
 
     public GameConfigDef GameConfig { get; }
     public MilitaryConfigDef Military { get; }
