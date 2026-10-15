@@ -28,7 +28,9 @@ public interface IWorldLayer
     void Clear();
 
     /// <summary>
-    /// Every frame while the world is shown, before the environment applies the frame's light and fog.
+    /// Every frame while the world is shown, before the environment applies the frame's light and fog; also while the
+    /// game is paused. <c>delta</c> is the presentation clock's step (<see cref="PresentationClock.GameDelta"/>): scaled
+    /// by the game speed, 0 while paused; what the player drives reads <see cref="PresentationClock.RealDelta"/>.
     /// </summary>
     void Frame(double delta) { }
 
@@ -103,9 +105,15 @@ public static class WorldLayers
 /// <summary>
 /// The engine's world renderer (docs/remake/renderer.md §2, §3): a node that draws one 3D world through a camera of its
 /// own, out of layers (<see cref="IWorldLayer"/>), with what every world shares — the environment (sun, sky, fog, the
-/// mirror view; <see cref="EnvironmentRig"/>), the mirror requests, the presentation clock and the render settings. A
-/// world-specific renderer derives from it (core.game's <c>MapRenderer</c> for match maps, later the lobby's village),
-/// shows its world and calls <see cref="ShowLayers"/> and <see cref="ClearLayers"/>; any mod may draw with it.
+/// mirror view; <see cref="EnvironmentRig"/>), the mirror requests and the render settings. A world-specific renderer
+/// derives from it (core.game's <c>MapRenderer</c> for match maps, later the lobby's village), shows its world and calls
+/// <see cref="ShowLayers"/> and <see cref="ClearLayers"/>; any mod may draw with it.
+/// <para>
+/// Time is the game's <see cref="PresentationClock"/>. The renderer keeps working while the game is paused
+/// (<c>ProcessMode.Always</c>), so the player can look around: the environment, the fog and the mirror follow the
+/// camera. Nodes a layer adds inherit that; what Godot animates for a layer (an <c>AnimationPlayer</c>, particles, a
+/// tween) goes under <see cref="Animated"/>, which pauses with the game.
+/// </para>
 /// </summary>
 public partial class WorldRenderer : Node3D
 {
@@ -163,19 +171,10 @@ public partial class WorldRenderer : Node3D
     public float EyeDistance { get; private set; }
 
     /// <summary>
-    /// The presentation clock in seconds (global <c>sadk_time</c>): runs while <see cref="Paused"/> is false.
+    /// The parent of what Godot animates for the layers (animation players, particles, tweens): it pauses with the game
+    /// (<c>ProcessMode.Pausable</c>), while the renderer itself keeps running.
     /// </summary>
-    public double Time { get; private set; }
-
-    /// <summary>
-    /// Real time since the renderer was made (global <c>sadk_real_time</c>).
-    /// </summary>
-    public double RealTime { get; private set; }
-
-    /// <summary>
-    /// Stops the presentation clock, and with it every animation in the shaders.
-    /// </summary>
-    public bool Paused { get; set; }
+    public Node3D Animated { get; } = null!;
 
     /// <summary>
     /// Raised after a world is shown.
@@ -205,6 +204,9 @@ public partial class WorldRenderer : Node3D
             CullMask = RenderLayers.MainView,
         };
         AddChild(Camera);
+        ProcessMode = ProcessModeEnum.Always;
+        Animated = new Node3D { Name = "Animated", ProcessMode = ProcessModeEnum.Pausable };
+        AddChild(Animated);
         Environment = new EnvironmentRig(this);
         AddChild(Environment);
         layers.AddRange(WorldLayers.CreateAll(worldKind));
@@ -213,6 +215,7 @@ public partial class WorldRenderer : Node3D
 
     public override void _Ready()
     {
+        ClockDriver.Ensure(this);
         Camera.MakeCurrent();
         ApplyViewport();
         Environment.ApplySettings();
@@ -375,13 +378,9 @@ public partial class WorldRenderer : Node3D
 
     public override void _Process(double delta)
     {
-        RealTime += delta;
-        if (!Paused) Time += delta;
-        // the shaders' clocks, kept short so float precision holds
-        RenderGlobals.Set("sadk_time", (float)(Time % 3600));
-        RenderGlobals.Set("sadk_real_time", (float)(RealTime % 3600));
         if (!IsShowing) return;
-        foreach (var l in layers) l.Frame(delta);
+        double step = PresentationClock.Current.GameDelta;
+        foreach (var l in layers) l.Frame(step);
         Environment.Frame();
     }
 

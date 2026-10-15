@@ -113,7 +113,7 @@
 // the window (WindowSettings, <Window> in settings.xml)
 !engine.window.mode	Display mode
 !engine.window.resolution	Window size
-!engine.window.resolution.tip	The window's size in windowed mode; full screen keeps the screen's resolution (Render scale lowers the 3D picture's).
+!engine.window.resolution.tip	The window's size in windowed mode; the first is the screen's own resolution, and a window as large as the screen opens maximized. Full screen always has the screen's resolution (Render scale lowers the 3D picture's).
 !engine.window.screen	Screen
 !engine.window.screen.auto	Where the system puts it
 !engine.window.vsync	V-Sync

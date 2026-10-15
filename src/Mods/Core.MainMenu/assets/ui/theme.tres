@@ -1,0 +1,16 @@
+[gd_resource type="Theme" format=3]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_background"]
+bg_color = Color(0.16, 0.12, 0.08, 1)
+
+[resource]
+MainMenuBackground/base_type = &"Panel"
+MainMenuBackground/styles/panel = SubResource("StyleBoxFlat_background")
+MainMenuBuild/base_type = &"Label"
+MainMenuBuild/colors/font_color = Color(1, 1, 1, 0.7)
+MainMenuButton/base_type = &"Button"
+MainMenuColumn/base_type = &"VBoxContainer"
+MainMenuColumn/constants/separation = 14
+MainMenuEntries/base_type = &"VBoxContainer"
+MainMenuEntries/constants/separation = 10
+MainMenuTitle/base_type = &"Label"

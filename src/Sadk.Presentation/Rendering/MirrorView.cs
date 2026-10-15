@@ -126,5 +126,6 @@ public sealed partial class MirrorView : SubViewport
         camera.LookAtFromPosition(pos, pos + fwd, up);
         var vp = camera.GetCameraProjection() * new Projection(camera.GlobalTransform.AffineInverse());
         RenderGlobals.Set("sadk_mirror_vp", vp);
+        RenderGlobals.Set("sadk_mirror_offset_scale", new Vector2(1, 1 / (1 + 2 * GuardBand)));
     }
 }

@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Presentation.Ui;
 
 namespace Sadk.Game.Screens;
 
@@ -10,8 +11,7 @@ public partial class InstallScreen : PanelContainer
 {
     public InstallScreen(string? expected, Action<string> chosen)
     {
-        var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        box.AddThemeConstantOverride("separation", 16);
+        var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, ThemeTypeVariation = ThemeVariations.ScreenColumn };
         box.AddChild(new Label
         {
             Text = expected is null
@@ -22,7 +22,7 @@ public partial class InstallScreen : PanelContainer
         box.AddChild(new Label { Text = "The remake reads the installed original. Choose its folder (the one that holds \"data\").", HorizontalAlignment = HorizontalAlignment.Center });
         var choose = new Button { Text = "Choose folder …", SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         var quit = new Button { Text = "Quit", SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-        var error = new Label { HorizontalAlignment = HorizontalAlignment.Center, Modulate = new Color(1, 0.5f, 0.5f) };
+        var error = new Label { HorizontalAlignment = HorizontalAlignment.Center, ThemeTypeVariation = ThemeVariations.ErrorText };
         box.AddChild(choose);
         box.AddChild(quit);
         box.AddChild(error);

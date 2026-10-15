@@ -33,8 +33,12 @@ public static class GodotLoaders
         ModelLoader.Register(loaders);
 
         loaders.Register(new AssetLoader<FontFile>(AssetKinds.Font, ".fnt", DecodeBitmapFont));
+        // vector fonts are drawn as the project draws its default font (gui/theme/default_font_*: multichannel signed
+        // distance fields, mipmaps, antialiasing, hinting, subpixel positioning; Godot applies those to its built-in
+        // font only, ThemeDB::initialize_theme). The settings are read here, on the main thread; fonts decode on any thread
+        ProjectFontLook look = ProjectFontLook.Read();
         foreach (var ext in new[] { ".ttf", ".otf" })
-            loaders.Register(new AssetLoader<FontFile>(AssetKinds.Font, ext, s => new FontFile { Data = s.ReadAllBytes() }));
+            loaders.Register(new AssetLoader<FontFile>(AssetKinds.Font, ext, s => look.Apply(new FontFile { Data = s.ReadAllBytes() })));
 
         // Shaders: made by the vfs:// loader on the main thread, so Godot's preprocessor resolves their includes through the
         // virtual file system (a mod's file replaces an include for every shader) and a shader recompiles when an include
@@ -149,5 +153,29 @@ public static class GodotLoaders
             font.SetGlyphAdvance(0, baseSize, g.Id, new Vector2(g.XAdvance, 0));
         }
         return font;
+    }
+
+    /// <summary>
+    /// The project's settings for drawing its default font, applied to the vector fonts the game loads.
+    /// </summary>
+    readonly record struct ProjectFontLook(bool Msdf, bool Mipmaps, TextServer.FontAntialiasing Antialiasing,
+        TextServer.Hinting Hinting, TextServer.SubpixelPositioning Subpixel)
+    {
+        public static ProjectFontLook Read() => new(
+            (bool)ProjectSettings.GetSetting("gui/theme/default_font_multichannel_signed_distance_field", false),
+            (bool)ProjectSettings.GetSetting("gui/theme/default_font_generate_mipmaps", false),
+            (TextServer.FontAntialiasing)(int)ProjectSettings.GetSetting("gui/theme/default_font_antialiasing", (int)TextServer.FontAntialiasing.Gray),
+            (TextServer.Hinting)(int)ProjectSettings.GetSetting("gui/theme/default_font_hinting", (int)TextServer.Hinting.Light),
+            (TextServer.SubpixelPositioning)(int)ProjectSettings.GetSetting("gui/theme/default_font_subpixel_positioning", (int)TextServer.SubpixelPositioning.Auto));
+
+        public FontFile Apply(FontFile font)
+        {
+            font.MultichannelSignedDistanceField = Msdf;
+            font.GenerateMipmaps = Mipmaps;
+            font.Antialiasing = Antialiasing;
+            font.Hinting = Hinting;
+            font.SubpixelPositioning = Subpixel;
+            return font;
+        }
     }
 }

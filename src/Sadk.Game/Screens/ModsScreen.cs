@@ -1,6 +1,7 @@
 using Godot;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
+using Sadk.Presentation.Ui;
 
 namespace Sadk.Game.Screens;
 
@@ -19,7 +20,7 @@ public partial class ModsScreen : VBoxContainer
 
     public ModsScreen(IntentEmitter intents)
     {
-        AddThemeConstantOverride("separation", 8);
+        ThemeTypeVariation = ThemeVariations.ListColumn;
         var top = new HBoxContainer();
         var back = new Button { Text = "← Back" };
         back.Pressed += () => intents.Emit("engine.start");

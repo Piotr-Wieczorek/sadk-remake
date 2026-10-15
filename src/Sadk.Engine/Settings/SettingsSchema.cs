@@ -228,7 +228,11 @@ public sealed class SettingsSchema
     /// </summary>
     public void Read(XElement? section, SettingsSection target, ICollection<string> problems)
     {
-        if (section is null) return;
+        if (section is null)
+        {
+            target.ReadElement(null, problems);
+            return;
+        }
         foreach (var s in Settings)
         {
             var at = s.Element.Length == 0 ? section : section.Element(s.Element);
@@ -240,6 +244,7 @@ public sealed class SettingsSchema
             problems.Add($"{s.Where(Element)}: {why}; the default {SettingInfo.Format(s.Default)} is used");
             s.Set(target, s.Default);
         }
+        target.ReadElement(section, problems);
     }
 
     /// <summary>
@@ -257,6 +262,7 @@ public sealed class SettingsSchema
             }
             at.SetAttributeValue(s.Attribute, SettingInfo.Format(s.Get(target)));
         }
+        target.WriteElement(section);
     }
 
     /// <summary>

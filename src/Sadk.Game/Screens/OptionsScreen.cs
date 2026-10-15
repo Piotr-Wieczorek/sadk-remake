@@ -6,6 +6,7 @@ using Sadk.Engine.Settings;
 using Sadk.Engine.Text;
 using Sadk.Presentation.Rendering;
 using Sadk.Presentation.Settings;
+using Sadk.Presentation.Ui;
 
 namespace Sadk.Game.Screens;
 
@@ -56,20 +57,11 @@ public sealed partial class OptionsScreen : Control
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         center.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(center);
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(760, 620) };
-        // opaque, so the mode below does not show through the settings
-        panel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
-        {
-            BgColor = new Color(0.13f, 0.12f, 0.11f), CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6,
-            CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6,
-        });
+        // the theme's dialog: opaque, so the mode below does not show through the settings
+        var panel = new PanelContainer { CustomMinimumSize = new Vector2(760, 620), ThemeTypeVariation = ThemeVariations.Dialog };
         center.AddChild(panel);
-        var margin = new MarginContainer();
-        foreach (var side in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride($"margin_{side}", 12);
-        panel.AddChild(margin);
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 8);
-        margin.AddChild(box);
+        var box = new VBoxContainer { ThemeTypeVariation = ThemeVariations.ListColumn };
+        panel.AddChild(box);
         box.AddChild(new Label { Text = "!engine.options", HorizontalAlignment = HorizontalAlignment.Center });
         box.AddChild(tabs);
 
@@ -83,7 +75,7 @@ public sealed partial class OptionsScreen : Control
         var bottom = new HBoxContainer();
         bottom.AddChild(new Label
         {
-            Text = "!engine.options.note", Modulate = new Color(1, 1, 1, 0.6f), SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            Text = "!engine.options.note", ThemeTypeVariation = ThemeVariations.Note, SizeFlagsHorizontal = SizeFlags.ExpandFill,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
         var defaults = new Button { Text = "!engine.options.defaults" };
@@ -140,7 +132,7 @@ public sealed partial class OptionsScreen : Control
         box.AddChild(languages);
         box.AddChild(new Label
         {
-            Text = "!engine.options.language.note", Modulate = new Color(1, 1, 1, 0.6f),
+            Text = "!engine.options.language.note", ThemeTypeVariation = ThemeVariations.Note,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
         RefreshLanguages();
@@ -177,8 +169,7 @@ public sealed partial class OptionsScreen : Control
     Control BuildWindow()
     {
         var s = WindowSettings.Current;
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 6);
+        var box = new VBoxContainer { ThemeTypeVariation = ThemeVariations.FormColumn };
         box.AddChild(new SettingsForm(s, only: new[] { nameof(WindowSettings.Mode) }));
 
         var sizes = new OptionButton { AutoTranslateMode = AutoTranslateModeEnum.Disabled, Name = "Resolution" };
@@ -186,8 +177,18 @@ public sealed partial class OptionsScreen : Control
         void ShowSizes()
         {
             listed.Clear();
-            listed.AddRange(s.Sizes(s.Screen));
             sizes.Clear();
+            // a full screen always has the screen's resolution: shown, not chosen
+            bool windowed = s.Mode == WindowMode.Windowed;
+            sizes.Disabled = !windowed;
+            if (!windowed)
+            {
+                var native = WindowSettings.ScreenSize(s.Screen);
+                sizes.AddItem($"{native.X} × {native.Y}");
+                sizes.Select(0);
+                return;
+            }
+            listed.AddRange(s.Sizes(s.Screen));
             foreach (var v in listed) sizes.AddItem($"{v.X} × {v.Y}");
             sizes.Select(listed.IndexOf(new Vector2I(s.Width, s.Height)));
         }
@@ -245,8 +246,7 @@ public sealed partial class OptionsScreen : Control
     /// </summary>
     Control BuildMods()
     {
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 6);
+        var box = new VBoxContainer { ThemeTypeVariation = ThemeVariations.FormColumn };
         var settings = GameMods.Current?.Settings;
         var user = settings?.OfScope(SettingScope.User).ToList() ?? new List<SettingDeclaration>();
         if (settings is null || user.Count == 0)

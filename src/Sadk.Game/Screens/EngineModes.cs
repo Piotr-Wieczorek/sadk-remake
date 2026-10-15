@@ -1,5 +1,6 @@
 using Godot;
 using Sadk.Engine.Intents;
+using Sadk.Presentation.Ui;
 
 namespace Sadk.Game.Screens;
 
@@ -11,8 +12,10 @@ public sealed class ShellMode : Mode
 {
     public override object? Enter(Intent intent)
     {
-        var box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, CustomMinimumSize = new Vector2(480, 0) };
-        box.AddThemeConstantOverride("separation", 10);
+        var box = new VBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center, CustomMinimumSize = new Vector2(480, 0), ThemeTypeVariation = ThemeVariations.ScreenColumn,
+        };
         box.AddChild(new Label { Text = "SAdK Remake", HorizontalAlignment = HorizontalAlignment.Center });
         box.AddChild(new Label
         {

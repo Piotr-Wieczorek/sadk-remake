@@ -21,6 +21,7 @@ global uniform sampler2D sadk_mirror_tex : filter_linear, repeat_disable;
 global uniform mat4 sadk_mirror_vp;
 global uniform float sadk_mirror_min_depth; // below this depth the 1 / depth offsets stop growing (0 = the original)
 global uniform bool sadk_mirror_enabled;
+global uniform vec2 sadk_mirror_offset_scale; // the mirror picture's coordinates per screen fraction (its guard band)
 // Map
 global uniform float sadk_water_level;     // the water plane's world height
 global uniform vec4 sadk_map_rect;         // the map's x0, x1, z0, z1 in Godot's axes; beyond lies the border skirt

@@ -113,7 +113,7 @@
 // the window (WindowSettings, <Window> in settings.xml)
 !engine.window.mode	Anzeigemodus
 !engine.window.resolution	Fenstergröße
-!engine.window.resolution.tip	Größe des Fensters im Fenstermodus; der Vollbildmodus behält die Auflösung des Bildschirms (Renderskalierung senkt die des 3D-Bilds).
+!engine.window.resolution.tip	Größe des Fensters im Fenstermodus; die erste ist die Auflösung des Bildschirms, und ein Fenster so groß wie der Bildschirm öffnet maximiert. Der Vollbildmodus hat immer die Auflösung des Bildschirms (Renderskalierung senkt die des 3D-Bilds).
 !engine.window.screen	Bildschirm
 !engine.window.screen.auto	Wo das System es hinlegt
 !engine.window.vsync	V-Sync

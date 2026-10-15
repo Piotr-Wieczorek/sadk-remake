@@ -49,6 +49,9 @@ public static class RenderGlobals
         new("sadk_mirror_vp", GlobalType.Mat4, Projection.Identity),
         new("sadk_mirror_min_depth", GlobalType.Float, 0f),
         new("sadk_mirror_enabled", GlobalType.Bool, false),
+        // the mirror picture is taller than the screen (MirrorView.GuardBand): the original's offsets, in screen fractions,
+        // shrink by that much vertically in its coordinates
+        new("sadk_mirror_offset_scale", GlobalType.Vec2, Vector2.One),
         // the world: the mirror plane (EnvironmentRig.MirrorPlaneY; a map's water level), the world's rectangle beyond
         // which lies its border, and the height scale, set by the world-specific renderer when it shows its world
         new("sadk_water_level", GlobalType.Float, 0f),

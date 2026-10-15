@@ -119,6 +119,7 @@ Ids use `a-z 0-9 . - _`. Name the mod's folder (or `.zip`) like its id; the mods
 | change how something works | **Harmony** (`ctx.Harmony`) on the engine's or another mod's methods |
 | show a screen, a window, a menu entry; react to what happens | **intents**: modes, overlays, handlers, events, listeners (below) |
 | replace or add files: textures, sounds, layouts | `assets\` with the same logical path as the file you replace |
+| change how the UI looks (colours, panels, check boxes, spacing) | `assets\ui\theme.tres`, a Godot theme merged over the engine's (below) |
 | change an XML document of the game or of another mod | `patches\*.xml` (XPath: `Add`, `Insert`, `Replace`, `Remove`, `SetAttribute`) |
 
 ### Content in C#
@@ -194,6 +195,21 @@ Emitting another mod's intents needs that mod in your `<Dependencies>`.
 Mods may define Godot node types: `public partial class RaidPanel : PanelContainer` with `_Ready`, `_Process`,
 signals and exported properties, as in a Godot project. A mode or overlay returns its view (a `Control`, or any node
 for 3D) from `Enter`/`Open`; the game shows it and frees it when the mode or overlay goes.
+
+### The UI's look
+
+Every screen takes its look from one Godot theme, merged from each layer's `ui/theme.tres`: the engine's first, then
+the mods' in load order, each over the ones below. Make yours in Godot's theme editor and keep only what you change
+(a colour of `Heading`, `Button`'s styleboxes) or add (a type variation of your own); a relative path in it names a
+file next to it in your `assets\ui\`. Your controls take the engine's styles by name, through
+`Sadk.Presentation.Ui.ThemeVariations` (`Heading`, `Note`, `Dialog`, `Hud`, `ListColumn`, ...):
+
+```csharp
+var title = new Label { Text = "!mymod.title", ThemeTypeVariation = ThemeVariations.Heading };
+```
+
+A theme stops at a `CanvasLayer`: a layer of your own (a HUD over your 3D view) starts with
+`UiTheme.Root("Ui")` and gets its controls under that root.
 
 ## Rules that keep the game stable
 
