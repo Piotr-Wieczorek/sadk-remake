@@ -1,0 +1,150 @@
+using System.Collections.Concurrent;
+
+namespace Sadk.Engine.Assets;
+
+/// The file a loader works on, with access to the rest of the file system for the files it names (a font's page,
+/// a model's textures).
+public sealed class AssetSource
+{
+    public VirtualFileSystem Vfs { get; }
+    public VfsEntry Entry { get; }
+    public AssetKind Kind { get; }
+
+    public AssetSource(VirtualFileSystem vfs, VfsEntry entry, AssetKind kind)
+    {
+        Vfs = vfs;
+        Entry = entry;
+        Kind = kind;
+    }
+
+    public string Path => Entry.Path;
+    public byte[] ReadAllBytes() => Vfs.ReadAllBytes(Entry);
+    public Stream Open() => Vfs.Open(Entry);
+
+    /// A file named relative to this one's folder (a font page), else as a logical path.
+    public VfsEntry? Sibling(string name) =>
+        Vfs.Find(LogicalPath.Combine(LogicalPath.Directory(Entry.Path), name)) ?? Vfs.Find(name);
+}
+
+/// Loads one format of one kind (docs/remake/assets.md §5.2, "loaders by format"). Loading has two steps:
+/// `Decode` reads and decodes and may run on any thread; `Finish` makes what has to be made on the main thread
+/// (GPU resources) and returns the asset. Loaders without a main-thread part return the decoded value unchanged.
+public interface IAssetLoader
+{
+    AssetKind Kind { get; }
+    string Extension { get; }
+    object Decode(AssetSource source);
+    object Finish(object decoded) => decoded;
+}
+
+/// A loader written as two functions.
+public sealed class AssetLoader<TDecoded> : IAssetLoader where TDecoded : notnull
+{
+    readonly Func<AssetSource, TDecoded> decode;
+    readonly Func<TDecoded, object>? finish;
+
+    public AssetLoader(AssetKind kind, string extension, Func<AssetSource, TDecoded> decode, Func<TDecoded, object>? finish = null)
+    {
+        Kind = kind;
+        Extension = extension;
+        this.decode = decode;
+        this.finish = finish;
+    }
+
+    public AssetKind Kind { get; }
+    public string Extension { get; }
+    public object Decode(AssetSource source) => decode(source);
+    public object Finish(object decoded) => finish is null ? decoded : finish((TDecoded)decoded);
+}
+
+/// The loaders by (kind, extension). A later registration for the same pair replaces the earlier one and says so
+/// (docs/remake/mods.md §6.7).
+public sealed class AssetLoaders
+{
+    readonly Dictionary<(string, string), IAssetLoader> loaders = new();
+    public event Action<string>? Log;
+
+    public void Register(IAssetLoader loader)
+    {
+        var key = (loader.Kind.Name, loader.Extension.ToLowerInvariant());
+        if (loaders.ContainsKey(key)) Log?.Invoke($"loader for {key.Item1} {key.Item2} replaced");
+        loaders[key] = loader;
+    }
+
+    public IAssetLoader? Get(AssetKind kind, string extension) =>
+        loaders.GetValueOrDefault((kind.Name, extension.ToLowerInvariant()));
+
+    public IEnumerable<IAssetLoader> All => loaders.Values;
+}
+
+public sealed class AssetLoadException : Exception
+{
+    public AssetLoadException(string message, Exception? inner = null) : base(message, inner) { }
+}
+
+/// Loaded assets by kind and logical path (docs/remake/assets.md §5.5): loaded on first use and cached; an entry
+/// belongs to the layer that provided it and is dropped when that layer leaves the file system.
+public sealed class AssetCache
+{
+    readonly VirtualFileSystem vfs;
+    readonly AssetLoaders loaders;
+    readonly ConcurrentDictionary<(string Kind, string Key), Cached> cache = new();
+
+    sealed record Cached(VfsEntry Entry, object Asset);
+
+    public AssetCache(VirtualFileSystem vfs, AssetLoaders loaders)
+    {
+        this.vfs = vfs;
+        this.loaders = loaders;
+        vfs.Unmounted += Release;
+    }
+
+    public VirtualFileSystem Vfs => vfs;
+    public int Count => cache.Count;
+
+    /// The asset a reference names, loaded on this thread (both steps). Throws when the reference resolves to
+    /// nothing or no loader takes the file's format.
+    public T Load<T>(string reference, AssetKind kind) where T : class
+    {
+        var key = (kind.Name, LogicalPath.Key(LogicalPath.WithoutExtension(reference)));
+        if (cache.TryGetValue(key, out var c)) return Cast<T>(c.Asset, c.Entry);
+        var entry = vfs.Resolve(reference, kind) ?? throw new AssetLoadException($"{kind} {reference}: not found");
+        var loader = LoaderFor(entry, kind);
+        var asset = loader.Finish(Decode(loader, entry, kind));
+        cache[key] = new Cached(entry, asset);
+        return Cast<T>(asset, entry);
+    }
+
+    public bool TryGet<T>(string reference, AssetKind kind, out T? asset) where T : class
+    {
+        asset = null;
+        if (!cache.TryGetValue((kind.Name, LogicalPath.Key(LogicalPath.WithoutExtension(reference))), out var c)) return false;
+        asset = c.Asset as T;
+        return asset is not null;
+    }
+
+    /// The loader that takes a resolved file.
+    public IAssetLoader LoaderFor(VfsEntry entry, AssetKind kind) =>
+        loaders.Get(kind, LogicalPath.Extension(entry.Path))
+        ?? throw new AssetLoadException($"{kind} {entry.Path}: no loader for {LogicalPath.Extension(entry.Path)}");
+
+    /// The first step only, for preloading on worker threads; `Put` stores the finished asset afterwards.
+    public object Decode(IAssetLoader loader, VfsEntry entry, AssetKind kind)
+    {
+        try { return loader.Decode(new AssetSource(vfs, entry, kind)); }
+        catch (AssetLoadException) { throw; }
+        catch (Exception e) { throw new AssetLoadException($"{kind} {entry}: {e.Message}", e); }
+    }
+
+    public void Put(VfsEntry entry, AssetKind kind, object asset) =>
+        cache[(kind.Name, LogicalPath.Key(LogicalPath.WithoutExtension(entry.Path)))] = new Cached(entry, asset);
+
+    void Release(VfsLayer layer)
+    {
+        foreach (var (k, v) in cache)
+            if (v.Entry.Layer == layer) cache.TryRemove(k, out _);
+    }
+
+    static T Cast<T>(object asset, VfsEntry entry) where T : class =>
+        asset as T ?? throw new AssetLoadException($"{entry}: loaded as {asset.GetType().Name}, not {typeof(T).Name}");
+}

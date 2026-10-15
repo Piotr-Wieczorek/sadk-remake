@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The engine without Godot: virtual file system and asset lookup now; registry, load stages, Lua host and the
+       simulation framework later (sadk-resurrected docs/remake/sim-boundary.md §3). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Sadk.Engine</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sadk.Formats/Sadk.Formats.csproj" />
+  </ItemGroup>
+</Project>
