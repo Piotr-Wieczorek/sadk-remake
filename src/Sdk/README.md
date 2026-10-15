@@ -211,6 +211,26 @@ var title = new Label { Text = "!mymod.title", ThemeTypeVariation = ThemeVariati
 A theme stops at a `CanvasLayer`: a layer of your own (a HUD over your 3D view) starts with
 `UiTheme.Root("Ui")` and gets its controls under that root.
 
+### Shaders for the world
+
+The world is fogged as the original fogs it: linear on view depth, in the map's background colour. Every shader of the
+engine and the base game writes that fog itself through Godot's `FOG` output; do the same in a world shader of yours:
+
+```glsl
+#include "vfs://shaders/sadk/fog.gdshaderinc"
+
+void fragment() {
+	// ... your ALBEDO, ALPHA ...
+	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
+}
+```
+
+A material that writes no `FOG` (a `StandardMaterial3D`, or a shader of yours without the line above) still gets fog:
+Godot's own, in the same colour and over the same distances, but with Godot's curve (an S-curve on the distance from
+the camera), so it reads slightly differently from the original's at mid distance. Additive effects (glows, sparks)
+are not fogged in the original: give them `render_mode fog_disabled;`. The shared includes under `shaders/sadk/`
+(light, shadow, gamma, reflection) are the engine's and may be replaced by a mod like any other file.
+
 ## Rules that keep the game stable
 
 - Never ship the game's or another mod's dlls in your `bin\`; reference them (the SDK does).
