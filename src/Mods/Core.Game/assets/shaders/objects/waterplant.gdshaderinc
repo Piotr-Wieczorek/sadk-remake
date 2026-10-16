@@ -19,6 +19,7 @@ void vertex() {
 	p.y += 0.12 * sin(sadk_time) * p0.x;
 	p.x += 0.12 * sin(sadk_time) * p0.y;
 	VERTEX = sadk_from_d3d(p);
+	VERTEX = fow_vertex(fow_block_shown(MODEL_MATRIX[3].xyz), VERTEX);   // fog of war: not drawn in a block not revealed
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	haze_a = sadk_haze_amount(world_pos.y, HAZE_MAX);
 	haze_col = sadk_haze_colour(HAZE_TOP, HAZE_BOTTOM, haze_a);

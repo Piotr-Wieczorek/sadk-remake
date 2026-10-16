@@ -1,13 +1,15 @@
 // What every character shader shares (docs/remake/renderer.md §7.1, §9): the GPU skinning, the player colour table, the
 // world position and the cut at the water in the mirror pass. A kind's include (characters/<kind>.gdshaderinc) includes
-// this file; its vertex() skins with character_skin() and writes world_pos. Fog of war (the original's CalcFOW) is not
-// applied yet: the remake has no exploration textures so far (renderer.md §4.5).
+// this file; its vertex() skins with character_skin() and writes world_pos. The fog of war (renderer.md §4.5): a character,
+// animal or ship on a cell the viewing player has not explored is not drawn (fow_cell_shown of its origin), and the settlers'
+// and animals' passes darken by CalcFOW (ships.fx does not).
 #include "vfs://shaders/sadk/globals.gdshaderinc"
 #include "vfs://shaders/sadk/gamma.gdshaderinc"
 #include "vfs://shaders/sadk/axes.gdshaderinc"
 #include "vfs://shaders/sadk/mirror.gdshaderinc"
 #include "vfs://shaders/sadk/fog.gdshaderinc"
 #include "vfs://shaders/sadk/skin.gdshaderinc"
+#include "vfs://shaders/fow/fow.gdshaderinc"
 // the player colour table (g_PlayerColors as scripts/menu.cfg sets it; 8 × 1, set by core.game's character layer)
 global uniform sampler2D sadk_player_colors : filter_nearest, repeat_disable;
 varying vec3 world_pos;

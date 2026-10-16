@@ -13,6 +13,7 @@ void vertex() {
 	v_normal = nw;
 	v_normal_len = length(nw);
 	v_direct = original_direct(nw, v_factor);
+	VERTEX = fow_vertex(fow_block_shown(MODEL_MATRIX[3].xyz), VERTEX);   // fog of war: not drawn in a block not revealed
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	haze_a = sadk_haze_amount(world_pos.y, HAZE_MAX);
 	haze_col = sadk_haze_colour(HAZE_TOP, HAZE_BOTTOM, haze_a);

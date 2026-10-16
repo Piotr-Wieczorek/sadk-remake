@@ -10,6 +10,7 @@ uniform bool receive_shadow = true;
 varying float spec_mask;
 
 void vertex() {
+	VERTEX = fow_vertex(fow_block_shown(MODEL_MATRIX[3].xyz), VERTEX);   // fog of war: not drawn in a block not revealed
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -29,7 +30,7 @@ void fragment() {
 	spec_mask = t.a;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
+	FOG = sadk_fog_fow(VERTEX, CAMERA_VISIBLE_LAYERS, world_pos);
 	// Godot turns the normal of a back face toward the viewer; the original lights the back of a double-sided mesh
 	// with the mesh's own normal.
 	if (!FRONT_FACING) NORMAL = -NORMAL;

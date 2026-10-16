@@ -24,6 +24,8 @@ namespace Core.Game.Rendering.Buildings;
 /// while no camera sees it and set to the clock's point on <c>screen_entered</c>.</description></item>
 /// <item><description>Military flag at the <c>MILFLAG</c> bone; demolition sink; fire points counted for the particle
 /// layer.</description></item>
+/// <item><description>Fog of war (renderer.md §4.5): the node is shown while its anchor cell's block is revealed and its
+/// fog flag is set (<see cref="FogOfWar.FogOfWarLayer"/>); the shaders darken it.</description></item>
 /// </list>
 /// </summary>
 public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
@@ -52,6 +54,9 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         public float WorkSpeed = 1, WorkOffset;
         public float Demolition = -1;
         public bool Gone;
+        // the fog flag (Building +0xc4): set when the building is made, then the anchor's explored state at every exploration
+        // change of the viewing player over it (renderer.md §4.5)
+        public bool FogVisible = true;
         // the ground decal being laid on a worker thread, and the type whose decal it is
         public Task<DecalGeometry>? DecalJob;
         public BuildingVisual? DecalVisual;
@@ -218,6 +223,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     {
         if (renderer is null || map is null) return;
         if (renderer.Settings.BuildingLod != settingLod) LodMode = settingLod = renderer.Settings.BuildingLod;
+        foreach (var r in records.Values) ApplyFog(r);
         // the terrain detail changes the drawn surface: the decals are laid again (the buildings stand on sample
         // vertices, which every surface passes through)
         if (renderer.Settings.TerrainDetail == decalDetail) return;
@@ -379,6 +385,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         ApplyLod(r);
         LayDecal(r, v);
         MakeNotifier(r);
+        ApplyFog(r);
         return r;
     }
 
@@ -682,6 +689,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     public void MapChanged(IReadOnlyList<MapChange> changes)
     {
         if (map is null) return;
+        ExplorationChanged(changes);
         var g = map.Geometry;
         var boxes = changes.Where(c => c.Layer == Sadk.Engine.Simulation.MapLayer.Heights).Select(c => g.VertexBox(c.Rect)).ToList();
         if (boxes.Count == 0) return;
@@ -699,6 +707,37 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             if (r.Demolition < 0 && (r.DecalVisual ?? (r.Decal is not null ? r.Visual : null)) is { } v) LayDecal(r, v, keepOld: true);
             Relaid++;
         }
+    }
+
+    // ── fog of war ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    // The viewing player's exploration changed (renderer.md §4.5): a building whose anchor lies in a changed rectangle takes
+    // the anchor's explored state as its fog flag (BuildingRenderer::ApplyVisibilityMaskToTiles S 0069fe80,
+    // Building::SetFogVisible S 006aa150), and every building is tested again, since blocks may have been revealed.
+    void ExplorationChanged(IReadOnlyList<MapChange> changes)
+    {
+        if (renderer?.Layer<FogOfWar.FogOfWarLayer>()?.Grid is not { } grid) return;
+        bool any = false;
+        foreach (var c in changes)
+        {
+            if (c.Layer != Sadk.Engine.Simulation.MapLayer.Exploration) continue;
+            any = true;
+            foreach (var r in records.Values)
+                if (c.Rect.Contains(r.Node.Cell.X, r.Node.Cell.Y)) r.FogVisible = grid.IsExplored(r.Node.Cell.X, r.Node.Cell.Y);
+        }
+        if (!any) return;
+        foreach (var r in records.Values) ApplyFog(r);
+    }
+
+    // A building is drawn while its anchor's block is revealed (it is one of the block's objects: TerrainCell::AddObject
+    // S 006b6400, hidden by TerrainCell::SetVisible S 006b4f80) and its fog flag is set; the flag is set when the building is
+    // made (BuildingRenderer::AddBuilding S 006a2bf0 calls SetFogVisible(true) for a building that is not hidden), so a new
+    // building on an unexplored cell of a revealed block is drawn, dark, until an exploration change over its anchor.
+    void ApplyFog(Record r)
+    {
+        if (renderer?.Layer<FogOfWar.FogOfWarLayer>() is not { } fog) return;
+        var c = r.Node.Cell;
+        r.Node.Visible = fog.ShowsBlockOf(c.X, c.Y) && (r.FogVisible || !fog.Active);
     }
 
     /// <summary>

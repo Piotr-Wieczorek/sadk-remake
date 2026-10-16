@@ -30,5 +30,6 @@ void fragment() {
 	EMISSION = emission;
 	ALBEDO = terrain_debug(ALBEDO, UV);
 	ALPHA = mask.a;
-	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
+	// the fog of war (CalcFOW, the last step of every pass of terrain_shader.fx) with the distance fog
+	FOG = sadk_fog_fow(VERTEX, CAMERA_VISIBLE_LAYERS, wpos);
 }
