@@ -226,6 +226,12 @@ public sealed class Constructor : Settler
     /// </summary>
     public EntityId ConstructionShip { get; set; } = EntityId.None;
 
+    /// <summary>
+    /// <c>+0x140</c> <c>GoToConstructionPlace</c> and <c>+0x15c</c> <c>ConstructBuilding</c> (S 0065e470), made by the
+    /// constructor jobs (<see cref="IConstructorJobs"/>) at the first update that needs them.
+    /// </summary>
+    public BuilderMovies? Movies { get; internal set; }
+
     public override EntityId Workplace => Site;
 
     public override MapPos WorkingPlaceCell => System.ConstructorJobs?.SiteFlagCell(this) ?? MapPos.None;

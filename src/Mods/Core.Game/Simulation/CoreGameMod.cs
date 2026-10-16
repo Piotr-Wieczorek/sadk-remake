@@ -24,13 +24,18 @@ public class CoreGameMod : IMod
 }
 
 /// <summary>
-/// core.game's data stage (mods.md §6.3): in the definitions sub-stage, the original's property scripts. Nothing the
+/// core.game's data stage (mods.md §6.3): in the definitions sub-stage, the original's property scripts, then the rules the
+/// executable ties to single good ids as good flags (<see cref="Logic.GoodRulesDef.ApplyOriginalRules"/>). Nothing the
 /// original keeps outside the property scripts is added (mods.md §8.3: no simulation value is known to come from the
 /// settings XML; mods.md §13 item 7 is open).
 /// </summary>
 public class CoreGameDataStage : IDataStage
 {
-    public void Definitions(DataStageContext ctx) => Define(ctx.Properties, ctx.Vfs, ctx.Log, ctx.ScriptHost);
+    public void Definitions(DataStageContext ctx)
+    {
+        Define(ctx.Properties, ctx.Vfs, ctx.Log, ctx.ScriptHost);
+        Logic.GoodRulesDef.ApplyOriginalRules(ctx.Properties.Registry, ctx.Log.Warning);
+    }
 
     /// <summary>
     /// Runs the original's property scripts into a property database through a script host (the tests run it on

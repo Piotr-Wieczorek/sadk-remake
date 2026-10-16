@@ -17,9 +17,9 @@ namespace Core.Game.Logic;
 /// <c>SpawnCarrierWithPackage</c> S 0064d020.</item>
 /// </list>
 /// <para>
-/// TODO (core.game's data stage): attach this component to <c>corn</c>, <c>wood</c>, <c>stone</c> and <c>good_helper</c>
-/// with the flags above when the original's property scripts have run, so a converted installation behaves as the
-/// original. Until then no good carries a rule.
+/// core.game's data stage attaches the component to those goods after the original's property scripts ran
+/// (<see cref="ApplyOriginalRules"/>), so a converted installation behaves as the original; a mod may move a rule to another
+/// good in its own stage.
 /// </para>
 /// </summary>
 public sealed class GoodRulesDef : ComponentDef
@@ -49,6 +49,38 @@ public sealed class GoodRulesDef : ComponentDef
     /// S 00668be0, S 0064d020; streets-transport.md §3.7, §3.11).
     /// </summary>
     public bool StreetCarrier { get => streetCarrier; set => Set(ref streetCarrier, value); }
+
+    /// <summary>
+    /// The good ids the executable compares, with the rule each one stands for (the literals at the addresses of the class
+    /// remarks): corn 0x17626a03 (S 00663450), wood 0xcd6ec133 (S 0077eda0, S 00542a30), stone 0x55e952d3 (S 00542a30),
+    /// <c>good_helper</c> 0x7bff15ce (S 00668e10, S 00668be0, S 0064d020).
+    /// </summary>
+    static readonly (uint Id, Action<GoodRulesDef> Set)[] OriginalRules =
+    {
+        (0x17626a03, r => r.DoubledByCornSacrifice = true),
+        (0xcd6ec133, r => r.TimedWhileWorked = true),
+        (0xcd6ec133, r => r.FreeDepositNeedsNoTimer = true),
+        (0x55e952d3, r => r.FreeDepositNeedsNoTimer = true),
+        (0x7bff15ce, r => r.StreetCarrier = true),
+    };
+
+    /// <summary>
+    /// The original's rules attached to the goods with the ids the executable names (<see cref="OriginalRules"/>): the
+    /// good's component is made when missing. A good the registry lacks is reported and its rule left out.
+    /// </summary>
+    public static void ApplyOriginalRules(Sadk.Engine.Registry.Registry registry, Action<string> warn)
+    {
+        foreach (var (id, set) in OriginalRules)
+        {
+            if (!registry.TryGetByOriginalId(BaseKinds.Good, unchecked((int)id), out var entry) || entry.Definition is not GoodDef good)
+            {
+                warn($"good rules: no good {id:x8} for the executable's rule");
+                continue;
+            }
+            if (!good.TryGet<GoodRulesDef>(out var rules)) good.Add(rules = new GoodRulesDef());
+            set(rules);
+        }
+    }
 
     /// <summary>
     /// The rules of a good; null when the data stage attached none.
