@@ -141,6 +141,8 @@ public sealed partial class Requester : Control
         foreach (var b in new[] { yes, no })
             if (b is not null) b.Disabled = true;
         if (text is not null) text.Text = "!Finalizing...";
+        // [TODO] S 006009b0 / S 006008b0: the network branches (the session's EventUserLeave and the wait for its completion,
+        // the referee's GiveUpGame in a lobby match, the referee and lobby logouts) do not apply offline and are not built
         Confirmed?.Invoke(Type);
     }
 
@@ -149,6 +151,8 @@ public sealed partial class Requester : Control
     /// </summary>
     public void Close()
     {
+        // [TODO] S 006009b0: on a close in the game screen the original warps the cursor to the camera's cell
+        // (nGame::Cursor::WarpMouseToCell); not built
         Visible = false;
         Type = 0;
     }

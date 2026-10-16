@@ -75,6 +75,7 @@ public sealed partial class LoadSavePanel : Control
         if (frame.FindChild("headline", false, false) is UiNode { Label: { } headline }) headline.Text = root.Attr("textLoad") ?? "";
         if (frame.FindChild("closeButton", false, false) is BaseButton close) close.Pressed += Close;
         if (frame.FindChild("btLoad", false, false) is BaseButton load) load.Pressed += Load;
+        // [TODO] S 0060e0e0: btDelete (the message box "!Remove this file?", DeleteFileA, the list rebuilt) is not built
         if (frame.FindChild("btDelete", false, false) is UiButton delete)
         {
             delete.Disabled = true;
@@ -136,6 +137,7 @@ public sealed partial class LoadSavePanel : Control
         files.AddRange(List(folder()));
         if (list is null) return;
         list.Clear();
+        // [TODO] S 0060da50: the hotkeys 0..9 of the first ten rows are not set
         foreach (var name in files) list.Add(name, Colors.White);
         if (edit is not null) edit.Text = "";
     }

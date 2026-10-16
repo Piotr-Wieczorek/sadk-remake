@@ -316,6 +316,8 @@ public sealed partial class HudFrame : Control
         {
             case 0:
                 LoadPanel?.Close();
+                // [TODO] S 005eb310 case 0: the save panel (LoadSavePanel mode 1: the edit line with the default name, the
+                // overwrite question) is not built; the match is saved at once under the default name
                 intents.Emit(CurrentMatch.SaveAction);
                 break;
             case 1:
@@ -323,6 +325,8 @@ public sealed partial class HudFrame : Control
                 break;
             case 2:
                 LoadPanel?.Close();
+                // [TODO] S 005eac90: the original's in-game OptionsPanel (menuoptions.xml, 27 option controls, written to the user
+                // settings on close) is not built; the remake's options screen stands in
                 intents.Emit("engine.options");
                 break;
             case 3:
@@ -350,7 +354,7 @@ public sealed partial class HudFrame : Control
         AddChild(panel);
         SacrificeTargets = panel;
         panel.Chosen += selection.StartSacrificeAgainst;
-        selection.SacrificeTargetRequested += (site, _) =>
+        openTargets = site =>
         {
             var w = world();
             if (w.View<IPlayersView>() is not { } players) return;
@@ -358,7 +362,15 @@ public sealed partial class HudFrame : Control
             var cursor = GetLocalMousePosition();
             panel.Show(site, targets, i => SacrificeTargetPanel.DisplayName(players.PlayerOf(i)), colours.Of, cursor);
         };
+        selection.SacrificeTargetRequested += (site, _) => openTargets(site);
     }
+
+    Action<EntityId>? openTargets;
+
+    /// <summary>
+    /// Opens the sacrifice target chooser for a site at the cursor, as action 22 does.
+    /// </summary>
+    public void OpenSacrificeTargets(EntityId site) => openTargets?.Invoke(site);
 
     HudDropDown DropDown(UiBuilder ui, UiElement e, bool checks)
     {
@@ -586,6 +598,12 @@ public sealed class HudHandlers
     /// <summary>
     /// <c>core.game.sacrificetarget {player}</c>: an entry of the open target chooser clicked (−1: closed).
     /// </summary>
+    /// <summary>
+    /// <c>core.game.sacrificetarget.open {building}</c> (debug): the target chooser opened for a building as action 22 opens it.
+    /// </summary>
+    [Handler("core.game.sacrificetarget.open")]
+    void OpenSacrificeTarget(BuildingParams p) => match.Hud?.OpenSacrificeTargets(new EntityId(p.Building));
+
     [Handler("core.game.sacrificetarget")]
     void SacrificeTarget(PlayerParams p)
     {
@@ -636,3 +654,8 @@ public sealed record LoadPanelParams(int Row = -1, bool Load = false);
 /// A player index (−1 none).
 /// </summary>
 public sealed record PlayerParams(int Player = -1);
+
+/// <summary>
+/// A building's entity id.
+/// </summary>
+public sealed record BuildingParams(int Building = 0);

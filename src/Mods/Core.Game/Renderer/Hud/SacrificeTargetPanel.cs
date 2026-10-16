@@ -19,7 +19,8 @@ namespace Core.Game.Rendering.Hud;
 /// <item><c>LayoutButtons</c> S 00626ea0: the entries one under the other from the top, each at its own x; the panel as high as
 /// they are and centred on the cursor.</item>
 /// <item><c>OnChildClicked</c> S 00626c20: <c>0x20026 GE_Sacrifice_StartOrdered</c> for the building and the entry's player,
-/// and the panel faded out over 0.2 s. Esc closes it.</item>
+/// and the panel faded out over 0.2 s.</item>
+/// <item><c>OnKeyDown</c> S 00626d60: Esc fades the panel out over 0.2 s and is consumed.</item>
 /// </list>
 /// An empty choice still opens (a frame of height 0) as the original's does.
 /// </summary>

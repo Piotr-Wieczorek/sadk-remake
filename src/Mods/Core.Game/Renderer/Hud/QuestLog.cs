@@ -124,6 +124,7 @@ public sealed partial class QuestLogPanel : Control
         panel.MouseFilter = MouseFilterEnum.Stop;
         if (panel.FindChild("closeButton", true, false) is BaseButton close) close.Pressed += Close;
         if (panel.FindChild($"Difficulty{difficulty}", true, false) is Control picture) picture.Visible = true;
+        // [TODO] S 005ea3e0: questsXOffset (30) is read into QuestLog +0x2ec0; its reader was not found, so it is not used
         var list = e.Child("questlist");
         var r = list.Rect(panel.Size, ui.Screen);
         var area = new Control { Name = "questlist", Position = r.Position, Size = r.Size, MouseFilter = MouseFilterEnum.Ignore };
@@ -220,6 +221,8 @@ public sealed partial class QuestLogPanel : Control
             row.Marked = slot == selected;
             row.Pressed += () => Select(slot, id);
         }
+        // [TODO] S 005ea100: the end of RebuildList enables the list's slider by the list's state (vtbl call != 0x7fffffff);
+        // the bar here is always enabled
     }
 
     // a header item: the list's member item (a button, style 12) with its text left-aligned at its caption point

@@ -144,6 +144,10 @@ public sealed partial class HudDropDown : Control
         layer.AddChild(catcher);
         list = catcher;
         var item = element.Child("item");
+        // [TODO] S 004b29c0: a list that would reach below the screen's bottom is moved up by the overflow (opens upwards);
+        // not built (the top bar's lists never reach it)
+        // [TODO] S 004b38b0: the header click notifies the drop-down's "opened" observers (+0x288) first; their listeners
+        // were not traced
         var at = GetGlobalRect().Position - layer.GetGlobalRect().Position + new Vector2(0, dropOffset);
         for (int i = 0; i < entries.Count; i++)
         {
