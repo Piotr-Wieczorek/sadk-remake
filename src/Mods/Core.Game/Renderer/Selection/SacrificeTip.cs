@@ -100,7 +100,8 @@ public sealed partial class SacrificeTip : Control
                 slot.Visible = false;
                 continue;
             }
-            if (slot.ShapeNode is TextureRect picture) picture.Texture = icon(good);
+            // ApplyGoodSlots S 006465e0: the good's icon of IconConfig; without one the slot keeps the template's picture
+            if (slot.ShapeNode is TextureRect picture && icon(good) is { } texture) picture.Texture = texture;
             if (Find(slot, "goodnum") is UiNode { Label: { } amount }) amount.Text = def.Costs[i].Amount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
         if (Find(root, "runningtime") is UiNode { Label: { } running }) running.Text = SacrificeTipRules.Duration(def.Duration, Locale.Fetch);

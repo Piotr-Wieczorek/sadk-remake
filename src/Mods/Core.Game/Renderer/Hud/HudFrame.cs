@@ -200,13 +200,10 @@ public sealed partial class HudFrame : Control
         Preview = render;
         AddChild(render);
         if (preview is null) return;
+        preview.Texture = render.GetTexture();
         render.Changed += showing =>
         {
-            if (showing)
-            {
-                preview.Texture = render.Picture;
-                preview.Visible = true;
-            }
+            if (showing) preview.Visible = true;
             else if (noSelection is not null) preview.Visible = false;
         };
     }

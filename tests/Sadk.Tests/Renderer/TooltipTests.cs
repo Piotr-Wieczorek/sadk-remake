@@ -85,6 +85,15 @@ public sealed class TooltipTests
         Assert.Equal(new[] { ("!Abort", Key.Escape), ("!Retry", Key.Enter), ("!Ignore", Key.I) },
             UiMessageBoxRules.Buttons(UiMessageBoxMode.AbortRetryIgnore));
         Assert.Single(UiMessageBoxRules.Buttons(UiMessageBoxMode.Ok));
+        // the answers by mode (GetClickedResult S 0062c150)
+        Assert.Equal(UiMessageBoxResult.YesOrOk, UiMessageBoxRules.Result(UiMessageBoxMode.YesNo, 0));
+        Assert.Equal(UiMessageBoxResult.No, UiMessageBoxRules.Result(UiMessageBoxMode.YesNo, 1));
+        Assert.Equal(UiMessageBoxResult.Cancel, UiMessageBoxRules.Result(UiMessageBoxMode.OkCancel, 1));
+        Assert.Equal(UiMessageBoxResult.Abort, UiMessageBoxRules.Result(UiMessageBoxMode.Abort, 0));
+        Assert.Equal(UiMessageBoxResult.Retry, UiMessageBoxRules.Result(UiMessageBoxMode.RetryAbort, 0));
+        Assert.Equal(UiMessageBoxResult.Abort, UiMessageBoxRules.Result(UiMessageBoxMode.RetryAbort, 1));
+        Assert.Equal(UiMessageBoxResult.Ignore, UiMessageBoxRules.Result(UiMessageBoxMode.AbortRetryIgnore, 2));
+        Assert.Equal(UiMessageBoxResult.None, UiMessageBoxRules.Result(UiMessageBoxMode.Ok, 1));
         // the shipped box: two buttons of 110 with 24 between them, centred on the container
         Assert.Equal(new[] { -122f, 12f }, UiMessageBoxRules.ButtonX(2, 110, 24));
         Assert.Equal(new[] { -55f }, UiMessageBoxRules.ButtonX(1, 110, 24));

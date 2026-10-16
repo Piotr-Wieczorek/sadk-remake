@@ -19,6 +19,21 @@ public enum UiMessageBoxMode
 }
 
 /// <summary>
+/// A message box's answer (<c>EMessageBoxResult</c>, <c>MessageBox2 +0x2ac</c>): <see cref="None"/> from <c>Show</c> until a
+/// button is clicked.
+/// </summary>
+public enum UiMessageBoxResult
+{
+    None = -1,
+    YesOrOk = 0,
+    No = 1,
+    Cancel = 2,
+    Abort = 3,
+    Retry = 4,
+    Ignore = 5,
+}
+
+/// <summary>
 /// The message box's rules (<c>nMenu::MessageBox2</c>, read in the binary).
 /// </summary>
 public static class UiMessageBoxRules
@@ -52,6 +67,21 @@ public static class UiMessageBoxRules
     };
 
     /// <summary>
+    /// The answer of a mode's button (<c>MessageBox2::GetClickedResult</c> S 0062c150): YesNoCancel yes / no / cancel, YesNo
+    /// yes / no, AbortRetryIgnore abort / retry / ignore, Abort abort, OK ok, OKCancel ok / cancel, RetryAbort retry / abort.
+    /// </summary>
+    public static UiMessageBoxResult Result(UiMessageBoxMode mode, int button) => (mode, button) switch
+    {
+        (UiMessageBoxMode.YesNoCancel or UiMessageBoxMode.YesNo or UiMessageBoxMode.Ok or UiMessageBoxMode.OkCancel, 0) => UiMessageBoxResult.YesOrOk,
+        (UiMessageBoxMode.YesNoCancel or UiMessageBoxMode.YesNo, 1) => UiMessageBoxResult.No,
+        (UiMessageBoxMode.YesNoCancel, 2) or (UiMessageBoxMode.OkCancel, 1) => UiMessageBoxResult.Cancel,
+        (UiMessageBoxMode.AbortRetryIgnore or UiMessageBoxMode.Abort, 0) or (UiMessageBoxMode.RetryAbort, 1) => UiMessageBoxResult.Abort,
+        (UiMessageBoxMode.AbortRetryIgnore, 1) or (UiMessageBoxMode.RetryAbort, 0) => UiMessageBoxResult.Retry,
+        (UiMessageBoxMode.AbortRetryIgnore, 2) => UiMessageBoxResult.Ignore,
+        _ => UiMessageBoxResult.None,
+    };
+
+    /// <summary>
     /// The left edges of <paramref name="count"/> buttons of width <paramref name="width"/>, centred on the button container
     /// with <paramref name="spread"/> pixels between them (S 0062c610: the first at <c>(−w·n − (n − 1)·spread) / 2</c>, each next
     /// <c>w + spread</c> further).
@@ -80,9 +110,9 @@ public static class UiMessageBoxRules
 /// container (<see cref="UiMessageBoxRules"/>).
 /// <para>
 /// <see cref="Open"/> (<c>Show</c> S 0062c0d0) clears the result, fades the box in and, with the smart cursor on, puts the mouse
-/// on the first button (<c>Cursor::WarpToWidgetCenterIfEnabled</c>). A button or its hotkey answers: <see cref="Answered"/>
-/// with the button's index (0 the leftmost) and the box fades out [inferred: the box's own click handler was not read; the
-/// action panel reads the answer through <c>IsConfirmationAccepted</c> S 005f05a0]. The game creates the action panel's box under
+/// on the first button (<c>Cursor::WarpToWidgetCenterIfEnabled</c>). A button or its hotkey answers (<c>OnButtonClicked</c>
+/// S 0062c290): the box fades out over <c>fadeOutTime</c>, <see cref="Result"/> is the button's answer by mode
+/// (<see cref="UiMessageBoxRules.Result"/>) and the listeners hear it (<see cref="Answered"/>). The game creates the action panel's box under
 /// the panel's parent, the HUD root (<c>ActionButtonPanel::Create</c> S 005f06ca), so it stands centred on the screen.
 /// </para>
 /// </summary>
@@ -128,9 +158,9 @@ public sealed partial class UiMessageBox : Control
     public UiMessageBoxMode Mode { get; private set; }
 
     /// <summary>
-    /// The answer: the index of the button pressed, −1 while none (<c>result</c>, −1 from <see cref="Open"/>).
+    /// The answer (<c>result</c>, <see cref="UiMessageBoxResult.None"/> from <see cref="Open"/> until a button is clicked).
     /// </summary>
-    public int Result { get; private set; } = -1;
+    public UiMessageBoxResult Result { get; private set; } = UiMessageBoxResult.None;
 
     /// <summary>
     /// The buttons shown, left to right.
@@ -138,9 +168,9 @@ public sealed partial class UiMessageBox : Control
     public IReadOnlyList<UiButton> Buttons => buttons;
 
     /// <summary>
-    /// A button was pressed: its index.
+    /// A button was pressed: the answer (the listeners' <c>OnResult</c>).
     /// </summary>
-    public event Action<int>? Answered;
+    public event Action<UiMessageBoxResult>? Answered;
 
     /// <summary>
     /// The title (<c>SetTitle</c>; a text key is translated).
@@ -194,7 +224,7 @@ public sealed partial class UiMessageBox : Control
     /// </summary>
     public void Open()
     {
-        Result = -1;
+        Result = UiMessageBoxResult.None;
         if (GetParent() is { } parent)
         {
             parent.MoveChild(this, -1);
@@ -225,14 +255,14 @@ public sealed partial class UiMessageBox : Control
     }
 
     /// <summary>
-    /// Presses a button by its index (the hotkeys and unattended runs).
+    /// Presses a button by its index, 0 the leftmost (a click, a hotkey, unattended runs): <c>OnButtonClicked</c> S 0062c290.
     /// </summary>
     public void Answer(int index)
     {
         if (index < 0 || index >= buttons.Count) return;
-        Result = index;
         Close();
-        Answered?.Invoke(index);
+        Result = UiMessageBoxRules.Result(Mode, index);
+        Answered?.Invoke(Result);
     }
 
     public override void _UnhandledKeyInput(InputEvent e)

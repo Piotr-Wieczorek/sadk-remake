@@ -109,7 +109,8 @@ public sealed partial class ActionPanelView : Control
             box.Title = "!Execute Action";
             box.Text = "!Are you sure you want to execute this action?";
             box.SetMode(UiMessageBoxMode.YesNo);
-            box.Answered += i => selection.Confirm(i == 0);
+            // ActionButton::Update S 00624430 runs the pending action when IsConfirmationAccepted S 005f05a0 (the answer YesOrOk)
+            box.Answered += r => selection.Confirm(r == UiMessageBoxResult.YesOrOk);
             Callable.From(() => GetParent()?.AddChild(box)).CallDeferred();
         }
         else GD.PrintErr("core.game.select: the action panel has no <messagebox>; actions that need a confirmation cannot be confirmed");
