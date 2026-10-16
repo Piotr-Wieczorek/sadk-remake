@@ -238,6 +238,85 @@ public class MapChangeTests
     /// touches and what rebuilding them costs on the CPU at Low and at Very High (every touched block at the finest level, the
     /// worst case), with their regions merged, and the normal patch. Prints the numbers; checks the patch.
     /// </summary>
+    /// <summary>
+    /// Sowing on MP_2P_steinfjord (<c>Working::Update</c> S 0077ebf0 → <c>MapModifier::SetCellPattern</c> S 00674360, not
+    /// deferred): the field's cell takes one of the type's underground patterns and the change is announced at once
+    /// (<c>MapChanged(Patterns)</c> over that cell); the terrain gives the blocks holding the cell new pattern patches, a pattern
+    /// new to the map its record, and those blocks then build as a mesher of the new patterns builds them, all others as before.
+    /// </summary>
+    [Fact]
+    public void ASownFieldChangesItsCellsPatternAndTheTerrainRebuildsTheirBlocks()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        world.TakeEvents();
+        var resources = world.System<ResourceSystem>();
+        var map = world.System<MapSystem>();
+        var fieldType = world.Registry!.EntriesByOriginalId(BaseKinds.Deposit)
+            .First(e => e.Definition is DepositDef { UndergroundPatterns.Count: > 0 });
+        var shown = CopyWithPatterns(world.Map!);
+        TerrainPattern? PatternOf(int id) => new TerrainPattern { Name = $"p{id:x}", Rank = id & 0xff };
+        var mesher = new TerrainMesher(shown, Scaling, PatternOf, p => p);
+        var chain = TerrainLodChain.For(TerrainDetail.Low, 50, Scaling.X, Scaling.Z);
+        var before = Enumerable.Range(0, mesher.Grid.Count).Select(b => mesher.BuildBlock(b, chain, 0)).ToList();
+        int recordsBefore = mesher.Records.Count;
+
+        // sow fields next to the start castle until one changes its cell's pattern (the pick is a random draw)
+        MapChanged? change = null;
+        foreach (var cell in HexGrid.Spiral(new MapPos(46, 60), 6))
+        {
+            if (!map.InMap(cell) || map.ObjectAt(cell, CellLayer.Deposit).IsValid) continue;
+            var field = resources.CreateDeposit(fieldType, cell, full: false);
+            int old = map.PatternAt(cell);
+            world.TakeEvents();
+            resources.Sow(field);
+            var events = world.TakeEvents();
+            var patterns = events.OfType<MapChanged>().Where(e => e.Layer == MapLayer.Patterns).ToList();
+            if (map.PatternAt(cell) == old)
+            {
+                Assert.Empty(patterns);
+                continue;
+            }
+            change = Assert.Single(patterns);
+            Assert.Equal(new GridRect(cell.X, cell.Y, cell.X, cell.Y), change.Rect);
+            Assert.Contains(((DepositDef)fieldType.Definition!).UndergroundPatterns, r => r.Entry?.OriginalId == map.PatternAt(cell));
+            output.WriteLine($"sown at {cell}: pattern {old:x} → {map.PatternAt(cell):x}");
+            break;
+        }
+        Assert.NotNull(change);
+
+        // the relay copies the patterns over the rectangle, the terrain rebuilds the blocks it names
+        var r0 = change!.Rect;
+        for (int y = r0.Y0; y <= r0.Y1; y++)
+            for (int x = r0.X0; x <= r0.X1; x++) shown.Patterns[y * shown.Width + x] = world.Map!.Patterns[y * shown.Width + x];
+        var dirty = mesher.PatternsChanged(r0.X0, r0.Y0, r0.X1, r0.Y1);
+        Assert.InRange(dirty.Count, 1, 4);
+        var fresh = new TerrainMesher(CopyWithPatterns(world.Map!), Scaling, PatternOf, p => p);
+        var changedBlocks = new SortedSet<int>();
+        for (int b = 0; b < mesher.Grid.Count; b++)
+        {
+            var now = fresh.BuildBlock(b, chain, 0);
+            if (!SameParts(before[b], now)) changedBlocks.Add(b);
+            Assert.True(SameParts(mesher.BuildBlock(b, chain, 0), now), $"block {b} as a mesher of the new patterns builds it");
+        }
+        Assert.NotEmpty(changedBlocks);
+        Assert.Subset(new SortedSet<int>(dirty), changedBlocks);
+        Assert.True(mesher.Records.Count >= recordsBefore);
+        Assert.True(mesher.Records.ContainsKey(map.PatternAt(new MapPos(r0.X0, r0.Y0))));
+    }
+
+    static S2mMap CopyWithPatterns(IMapView v)
+    {
+        var m = Copy(v);
+        m.Patterns = v.Patterns.ToArray();
+        return m;
+    }
+
+    static bool SameParts(TerrainBlockMesh a, TerrainBlockMesh b) =>
+        a.Parts.Count == b.Parts.Count
+        && a.Parts.Zip(b.Parts).All(p => p.First.Pattern == p.Second.Pattern && p.First.Blend == p.Second.Blend
+                                         && p.First.Pos.SequenceEqual(p.Second.Pos) && p.First.Idx.SequenceEqual(p.Second.Idx));
+
     [Fact]
     public void TheStartCastlesLevellingOnSteinfjordRebuildsItsBlocks()
     {

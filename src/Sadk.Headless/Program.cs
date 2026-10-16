@@ -494,6 +494,16 @@ static partial class Program
                         case Sadk.Engine.Simulation.MessagePosted m:
                             Console.WriteLine($"  tick {r.Tick}: message {m.MessageKey} for player {m.Player} at {m.Cell}");
                             break;
+                        // the navy: ships made and gone, harbours linked to their flags
+                        case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "ship" } sa:
+                            Console.WriteLine($"  tick {r.Tick}: ship {sa.Id} of player {sa.Owner} at {sa.Cell}");
+                            break;
+                        case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "ship" } sr:
+                            Console.WriteLine($"  tick {r.Tick}: ship {sr.Id} gone ({sr.Reason}) at {sr.Cell}");
+                            break;
+                        case Sadk.Engine.Simulation.HarbourLinked hl:
+                            Console.WriteLine($"  tick {r.Tick}: harbour {hl.Harbour} {(hl.Flag.IsValid ? $"linked to flag {hl.Flag}, player {hl.Owner}" : "lost its flag")}");
+                            break;
                         // the goods: packages made and taken off the map, deposits harvested
                         case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "package" } p:
                             Console.WriteLine($"  tick {r.Tick}: package {p.Id} ({p.Type?.Key}) of player {p.Owner} at {p.Cell}");

@@ -324,7 +324,7 @@ public sealed partial class StreetNetSystem
     /// <c>NNet::Street::dtor</c> S 00669210, in order: "removed" when attached and not a sea street; the first carrier, then
     /// the second unlinked with their packages discarded (batch editing: the settlers are removed, not built); both flags
     /// unlinked when the start flag reference is valid; off the map (not a sea street); every pending order removed; the
-    /// ship route unlinked (the navy's, not built).
+    /// ship route unlinked (<see cref="IStreetNetHooks.SeaStreetRemoved"/>).
     /// </summary>
     void DestroyStreet(Street street)
     {
@@ -339,5 +339,7 @@ public sealed partial class StreetNetSystem
             street.Orders.RemoveAt(0);
             foreach (var h in hooks) h.RemoveOrder(order);
         }
+        if (street.ShipRoute.IsValid)
+            foreach (var h in hooks) h.SeaStreetRemoved(street);
     }
 }

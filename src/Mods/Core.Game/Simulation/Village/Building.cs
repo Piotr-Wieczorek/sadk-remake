@@ -109,6 +109,9 @@ public sealed partial class Building : MapEntity, IBuildingView
     RegistryEntry? IBuildingView.UpgradeTarget => Upgrade.Active ? Upgrade.Target : null;
     float IBuildingView.UpgradeRemainingA => Upgrade.Active ? Upgrade.Site.RemainingA : 0f;
     float IBuildingView.UpgradeRemainingB => Upgrade.Active ? Upgrade.Site.RemainingB : 0f;
+    IReadOnlyList<BuildingRequest> IBuildingView.Requests => Requests.All.Select(r => new BuildingRequest(r.Good, r.Package)).ToArray();
+    IReadOnlyList<EntityId> IBuildingView.Workers => WorkerSlots;
+    IReadOnlyList<EntityId> IBuildingView.DepotSettlers => DepotSettlers;
 
     public override EntityAdded Added(AddReason reason) =>
         new BuildingAdded(Id, Type, Owner, Cell, FinePos, reason, Tribe, Entrance, Construction.RemainingA, Construction.RemainingB);

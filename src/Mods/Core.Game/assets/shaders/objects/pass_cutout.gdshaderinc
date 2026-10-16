@@ -14,5 +14,5 @@ void fragment() {
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
+	FOG = sadk_fog_fow(VERTEX, CAMERA_VISIBLE_LAYERS, world_pos);
 }

@@ -1,7 +1,7 @@
 // animals.fx and donkey.fx (the same formula; donkey.fx declares PLAYER_COLOR and leaves it unused, animation-models.md
 // §3.15): the skinned normal's N . L times the light colour per vertex (COLOR0, clamped), ambient + that × shadow per pixel,
 // times the texture; alpha tested at 127 (STATES_ZENABLE_ZWRITE_NOABLEND_ATEST127). The texture coordinates move by half a
-// texel (TextureParameter[0].zw), as the original's. Not applied: CalcFOW (no exploration textures yet).
+// texel (TextureParameter[0].zw), as the original's; then CalcFOW (animal.gdshader; ships.fx has none).
 #include "vfs://shaders/characters/common.gdshaderinc"
 #include "vfs://shaders/sadk/light_original.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -24,6 +24,9 @@ void vertex() {
 	v_normal = nw;
 	v_normal_len = length(nw);
 	v_direct = original_direct(nw, v_factor);
+	// fog of war: not drawn on a cell not explored (Animal::UpdateVisibility S 006cdfe3, Ship::UpdateEnabledFlag S 006a4e60)
+	v = fow_vertex(fow_cell_shown(MODEL_MATRIX[3].xyz), v);
+	VERTEX = v;
 	world_pos = (MODEL_MATRIX * vec4(v, 1.0)).xyz;
 	v_owner = character_owner_colour(COLOR.r);
 	UV += 0.5 / vec2(textureSize(albedo_tex, 0));

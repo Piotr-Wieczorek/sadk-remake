@@ -21,6 +21,7 @@
 #include "../sadk/mirror.gdshaderinc"
 #include "../sadk/fog.gdshaderinc"
 #include "../sadk/reflection.gdshaderinc"
+#include "../fow/fow.gdshaderinc"
 uniform sampler2D diffuse_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_normal;

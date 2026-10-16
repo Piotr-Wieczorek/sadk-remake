@@ -32,9 +32,11 @@ namespace Core.Game.Rendering;
 /// tick through the game command <see cref="PlaceBuilding"/> (0x20002): <c>place=&lt;building key&gt;</c> at the placeable cell
 /// nearest to the start position, or <c>place=&lt;key&gt;@x,y</c>; its levelled ground, flag and territory reach the renderer
 /// as the world's map changes (<see cref="MapChangeRelay"/>).
-/// <c>hud=false</c> hides the panels for pictures of the world. <c>load</c> builds the world from a save (a <c>.aav</c> path, or a
-/// name in the save folder, <see cref="CurrentMatch.SaveFolder"/>) instead of the map; the key F5 saves the running match there
-/// (<see cref="CurrentMatch.SaveAction"/>).
+/// <c>hud=false</c> hides the panels for pictures of the world. The game screen's frame of the original (<see cref="Hud.HudFrame"/>:
+/// the selection picture's buttons, the minimap, the message list) is the HUD; <c>debug=true</c> shows the debug panel (the
+/// tick driver's status, speed, pause, log) and the build's report as well. <c>load</c> builds the world from a save (a
+/// <c>.aav</c> path, or a name in the save folder, <see cref="CurrentMatch.SaveFolder"/>) instead of the map; the key F5 saves the
+/// running match there (<see cref="CurrentMatch.SaveAction"/>).
 /// <c>replay</c> (a <c>.sadkreplay</c>, the headless <c>world --commands=... --log=...</c>
 /// writes one) feeds the logged commands in at their ticks instead of taking the player's:
 /// </para>
@@ -75,11 +77,13 @@ public sealed class MatchMode : Mode<MatchParams>
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
     int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null,
-    bool Hud = true, string? Load = null);
+    bool Hud = true, bool Debug = false, string? Load = null);
 
 /// <summary>
-/// The match's node: the renderer, the engine's orbit camera, a small HUD (back, the build's report) and the debug panel
-/// whose tick driver runs the world. Each published tick record goes to the map objects in order.
+/// The match's node: the renderer, the engine's orbit camera, the game screen's frame (<see cref="Hud.HudFrame"/> with the
+/// minimap and the message list), a back button and, with <c>debug</c>, the build's report and the debug panel whose tick
+/// driver runs the world (hidden otherwise, it runs all the same). Each published tick record goes to the map objects in
+/// order.
 /// </summary>
 public sealed partial class MatchView : Node3D
 {
@@ -107,6 +111,13 @@ public sealed partial class MatchView : Node3D
     SimHost? host;
     MapData? map;
     double sinceReport;
+    // the game screen's frame, the local player's messages and the minimap (hud-panels.md §3.5, §3.7)
+    readonly Messages.MessageStore messages = new();
+    Hud.HudFrame? frame;
+    Minimap.MinimapView? minimap;
+    PanelContainer? debugBox;
+    bool showDebug;
+    float tickSeconds = 0.1f;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -127,15 +138,25 @@ public sealed partial class MatchView : Node3D
         AddChild(hud);
         var ui = UiTheme.Root("Ui");
         hud.AddChild(ui);
-        var panel = new PanelContainer { Position = new Vector2(8, 8), ThemeTypeVariation = ThemeVariations.Hud };
+        var panel = debugBox = new PanelContainer { Position = new Vector2(8, 8), ThemeTypeVariation = ThemeVariations.Hud };
         ui.AddChild(panel);
         var box = new VBoxContainer();
         panel.AddChild(box);
-        var back = new Button { Text = "!core.game.match.back" };
+        showDebug = p.Debug;
+        // the way back: at the place of the original's game menu cbMenu (top right, 124 × 32, offset −428 0; its "Main Menu"
+        // entry, ingame-ui.md §3.8.8), which the remake does not build yet
+        var back = new Button { Name = "Back", Text = "!core.game.match.back" };
+        back.SetAnchorsPreset(Control.LayoutPreset.TopRight);
+        back.OffsetLeft = -428 - 124;
+        back.OffsetRight = -428;
+        back.OffsetTop = 0;
+        back.OffsetBottom = 32;
         back.Pressed += () => intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
-        box.AddChild(back);
+        ui.AddChild(back);
         box.AddChild(outcome);
         box.AddChild(report);
+        report.Visible = showDebug;
+        panel.Visible = showDebug;
         if (mapPath is null) { report.Text = "!core.game.match.nomap"; return; }
         report.AutoTranslateMode = AutoTranslateModeEnum.Disabled;      // the report is data, not text keys
 
@@ -170,6 +191,7 @@ public sealed partial class MatchView : Node3D
                 summary.Add($"replay {replay}: {e.Message}");
             }
         host = new SimHost(world, transport, SimHostOptions.For(ctx, local));
+        tickSeconds = (float)host.Clock.TickInterval;
         match.Begin(host);
         Summarise(loaded, world, local);
         // the players' colours for flags and borders, known before their events reach the renderer
@@ -185,12 +207,19 @@ public sealed partial class MatchView : Node3D
         loaded.Map.Patterns = view.Patterns.ToArray();
         loaded.Map.GridStates = view.GridStates.ToArray();
         loaded.Map.Territory = view.Territory.ToArray();
+        // the fog of war shows the local player's exploration (renderer.md §4.5)
+        var explored = new byte[view.Width * view.Height];
+        for (int y = 0; y < view.Height; y++)
+            for (int x = 0; x < view.Width; x++)
+                explored[y * view.Width + x] = view.IsExplored(new MapPos(x, y), local) ? (byte)1 : (byte)0;
+        loaded.Map.Exploration[local] = explored;
         try { map = MapData.Load(rc, loaded.Ref.Path, loaded.Map, objects, colours); }
         catch (Exception e) when (e is IOException or InvalidDataException or KeyNotFoundException)
         {
             report.Text = $"{mapPath}: {e.Message}";
             return;
         }
+        map.ViewingPlayer = local;
         renderer.Show(map);
         // the world's map changes reach the shown map and its layers (renderer.md §10.1, §15.2)
         mapChanges = new MapChangeRelay(renderer, view);
@@ -226,8 +255,9 @@ public sealed partial class MatchView : Node3D
         debug.Driver.Advanced += FlushMapChanges;
         debug.Driver.Advanced += Sample;
         debug.Finished += ok => Finished?.Invoke(ok);
-        // its close button hides it; the match runs on
+        // its close button hides it; the match runs on. Hidden unless asked for (debug=true): the tick driver runs all the same
         debug.CloseRequested += () => debug.Visible = false;
+        debug.Visible = showDebug;
         ui.AddChild(debug);
         // the build menu, the placement clicks and the info-map overlay
         build = BuildMode.BuildController.ForMatch(renderer, ui, match, intents, host, local);
@@ -240,7 +270,22 @@ public sealed partial class MatchView : Node3D
             c => settingsHost.Submit(c).Queued, Selection.GoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)),
             BuildMode.BuildingIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), match, intents);
         ui.AddChild(match.Settings);
-        Panels.IngameSettingsPanel.HudButton(panelUi, rc.Document(BuildMode.BuildMenuLayout.LayoutFile), ui, intents);
+        // the game screen's frame behind every panel: the selection picture's buttons, the minimap, the message list
+        frame = new Hud.HudFrame(panelUi, rc.Document(BuildMode.BuildMenuLayout.LayoutFile), rc, intents, host);
+        ui.AddChild(frame);
+        ui.MoveChild(frame, 0);
+        match.Hud = frame;
+        if (frame.Root is { } gameRoot)
+        {
+            minimap = new Minimap.MinimapView(panelUi, gameRoot.Child("miniMap"), rc, map, world, local, colours, camera, renderer.Camera,
+                Minimap.MinimapSymbols.Read(rc.Document(Minimap.MinimapSymbols.File)));
+            frame.AttachMinimap(panelUi, minimap, intents);
+            var list = new Messages.MessageListView(panelUi, gameRoot.Child("messages"), messages, rc.Texture);
+            list.GoTo += FocusCell;
+            list.Symbol += (type, cell) => minimap.Symbols.Add(type, cell.X, cell.Y);
+            frame.AttachMessages(list);
+            frame.AttachStatistics(new Hud.StatisticsPanel(panelUi, rc.Document(Hud.StatisticsPanel.LayoutFile), host, local, colours));
+        }
         if (p.Stats) stats = new MapViewStats(renderer);
         ShowReport();
         GD.Print(string.Join("\n", summary));
@@ -258,6 +303,14 @@ public sealed partial class MatchView : Node3D
         if (record.Tick >= 0 && mapChanges is { } relay)
             foreach (var e in record.Events.Span)
                 if (e is MapChanged mc) relay.Note(mc);
+        // the local player's messages (their time falls per tick) and the minimap's changes
+        if (record.Tick >= 0) messages.Tick(tickSeconds);
+        foreach (var e in record.Events.Span)
+        {
+            if (e is MessagePosted m && m.Player == localPlayer) messages.Post(m);
+            if (e is StatisticsSampled ss && frame?.Statistics is { } statistics) statistics.Note(ss);
+            if (record.Tick >= 0) minimap?.Note(e);
+        }
         var characters = renderer.Layer<CharacterLayer>();
         foreach (var e in record.Events.Span)
         {
@@ -274,7 +327,21 @@ public sealed partial class MatchView : Node3D
         if (debugPlace is not null && record.Tick >= 0 && host is { } h2 && simWorld is { } w2) PlaceDebugBuilding(h2, w2);
     }
 
-    void FlushMapChanges(FrameTicks frame) => mapChanges?.Flush();
+    void FlushMapChanges(FrameTicks frame)
+    {
+        mapChanges?.Flush();
+        minimap?.Flush();
+    }
+
+    /// <summary>
+    /// The camera to a cell (a message row's left click: <c>FocusOnCell</c> S 00785fe0).
+    /// </summary>
+    public void FocusCell(MapPos cell)
+    {
+        if (map is null || !map.Geometry.Map.InMap(cell.X, cell.Y)) return;
+        camera.Focus = map.Geometry.CellCenter(cell);
+        camera.Apply();
+    }
 
     // the debug command of the place parameter (place=<building key>[@x,y]), once, after the first tick: a construction
     // site of that type for the local player at the cell, or at the placeable cell nearest to its start position
@@ -369,6 +436,7 @@ public sealed partial class MatchView : Node3D
 
     public override void _Process(double delta)
     {
+        if (debugBox is not null) debugBox.Visible = showDebug || outcome.Visible;
         if (map is null) return;
         sinceReport += PresentationClock.Current.RealDelta;
         if (sinceReport < 1) return;
@@ -393,6 +461,7 @@ public sealed partial class MatchView : Node3D
         }
         build?.Close();
         match.Settings = null;
+        match.Hud = null;
         if (host is not null) match.End(host);
         animals.Clear();
         renderer.Clear();

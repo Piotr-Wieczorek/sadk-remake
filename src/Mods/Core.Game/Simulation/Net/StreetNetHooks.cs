@@ -73,6 +73,11 @@ public interface IStreetNetHooks
     void FlagDestroyed(Flag flag) { }
 
     /// <summary>
+    /// The last step of a sea street's destructor (<c>NNet::Street::dtor</c> S 00669210): the ship route unlinked (the navy's).
+    /// </summary>
+    void SeaStreetRemoved(Street street) { }
+
+    /// <summary>
     /// The batch-editing mode (<c>NLogic::Edit</c> query, vtable +4): a new street gets its carrier at once and a removed
     /// one removes its carriers. False in a game.
     /// </summary>

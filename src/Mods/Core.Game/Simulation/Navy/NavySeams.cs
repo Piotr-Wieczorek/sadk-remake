@@ -1,0 +1,45 @@
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+/// <summary>
+/// The navy's side of the village (<c>NVillage::Construction::dtor</c> S 0055e8c0): removing a ship-building site erases the ship it
+/// still references. The village asks the first system in tick order that implements it.
+/// </summary>
+public interface IVillageNavy
+{
+    /// <summary>
+    /// A ship-building site's construction is destroyed (<see cref="VillageSystem.RemoveBuilding"/>, its components).
+    /// </summary>
+    void ShipSiteRemoved(Building site);
+}
+
+// The seams the other systems ask of the navy (navy.md §5.4, §5.5): the street net's flag and sea street destructors, the
+// sacrifices' harbours and ships.
+public sealed partial class NavySystem : IStreetNetHooks, ISacrificeNavy
+{
+    /// <summary>
+    /// The harbour part of <c>NNet::Flag::dtor</c> S 0066a8d0 (<c>NavyLink_UnlinkHarborBuilding</c> S 0053c1f0): the flag's harbour
+    /// loses it (<see cref="DetachFlag"/>).
+    /// </summary>
+    void IStreetNetHooks.FlagDestroyed(Flag flag)
+    {
+        if (HarbourById(flag.Harbour) is { } h && h.Flag == flag.Id) DetachFlag(h);
+        flag.Harbour = EntityId.None;
+    }
+
+    /// <summary>
+    /// The last step of <c>NNet::Street::dtor</c> S 00669210 for a sea street: the ship route's street reference cleared.
+    /// </summary>
+    void IStreetNetHooks.SeaStreetRemoved(Street street) => SeaStreetRemoved(street);
+
+    IReadOnlyList<(EntityId Id, MapPos Cell)> ISacrificeNavy.Harbours() => harbours.Select(h => (h.Id, h.Cell)).ToArray();
+
+    IReadOnlyList<(EntityId Id, MapPos Cell)> ISacrificeNavy.CompletedShipsOf(int player) =>
+        ships.Where(s => s.Owner == player && s.Finished).Select(s => (s.Id, s.Cell)).ToArray();
+
+    void ISacrificeNavy.ScheduleSinking(EntityId ship)
+    {
+        if (ShipById(ship) is { } s) ScheduleSinking(s);
+    }
+}

@@ -7,7 +7,7 @@
 //     rgb  = saturate(rgb + pow(saturate(dot(normalize(2 D normalize(N) + L), V)), 16) * idx.b)
 // with lum = 0.299 r + 0.587 g + 0.114 b, L the direction the light travels (MAIN_LIGHT) and W × H the atlas (1024²). The
 // light enters the palette lookup, so the colour is made in light(), where the shadow is known; ALBEDO is white. No alpha
-// test, no blending (STATES_ZENABLE_ZWRITE_NOABLEND_NOATEST). Not applied: CalcFOW (no exploration textures yet).
+// test, no blending (STATES_ZENABLE_ZWRITE_NOABLEND_NOATEST); then CalcFOW.
 #include "vfs://shaders/characters/common.gdshaderinc"
 #include "vfs://shaders/sadk/shadow.gdshaderinc"
 // the colour-index map: point sampled; the level is picked in fragment() and read whole, so no two levels mix (their R
@@ -36,6 +36,9 @@ void vertex() {
 	NORMAL = n;
 	float s = character_scale(MODEL_MATRIX);
 	v_normal = (MODEL_MATRIX * vec4(n, 0.0)).xyz / max(s, 1e-6);
+	// fog of war: not drawn on a cell not explored (CharacterMovement::Update S 006c57b0)
+	v = fow_vertex(fow_cell_shown(MODEL_MATRIX[3].xyz), v);
+	VERTEX = v;
 	world_pos = (MODEL_MATRIX * vec4(v, 1.0)).xyz;
 	v_owner = character_owner_colour(COLOR.r);
 	v_palette = vec2(max(COLOR.g, 0.0), max(COLOR.b, 0.0)) * SETTLER_PALETTE_SIDE;
@@ -55,7 +58,7 @@ void fragment() {
 	ALBEDO = vec3(1.0);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
+	FOG = sadk_fog_fow(VERTEX, CAMERA_VISIBLE_LAYERS, world_pos);
 }
 
 void light() {

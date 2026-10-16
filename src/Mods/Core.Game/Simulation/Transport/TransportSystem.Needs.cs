@@ -342,7 +342,7 @@ public sealed partial class TransportSystem
         Village.LinkSettlerToDepot(b, c.Id);
         c.SendingBuilding = b.Id;
         Village.TakeFromStock(b, n.Good);
-        var p = CreatePackage(b.Owner, n.Good);
+        var p = CreatePackage(b.Owner, n.Good, c.Cell, c.FinePos);
         LinkCarried(p, c);
         p.RefreshCell();
         AssignToNeed(p, n);

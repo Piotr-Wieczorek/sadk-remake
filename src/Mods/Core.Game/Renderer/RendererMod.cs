@@ -5,7 +5,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// core.game's client entry point: registers core.game's map layers with the engine's world renderers
-/// (<see cref="MapLayers"/>: environment, terrain, water, map objects, territory borders, buildings, characters, goods, the build overlay), the
+/// (<see cref="MapLayers"/>: the fog of war, environment, terrain, water, map objects, territory borders, buildings, characters, goods, the build overlay), the
 /// original's character families (<see cref="Characters.CharacterFamilies"/>) and the game screen's input actions
 /// (<see cref="CurrentMatch.Actions"/>, <see cref="BuildMode.BuildController.Actions"/>), and disposes the registrations when
 /// the mod set is unloaded. The renderer's globals, camera actions and shared shaders are the engine's; the map view mode
@@ -26,6 +26,10 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         // the player colour table of the characters' shaders (renderer.md §7.3, §9)
         RenderGlobals.Declare(Characters.CharacterLayer.PlayerColoursGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
+        // the fog of war's textures and switch (renderer.md §4.5), read by every world shader through fow/fow.gdshaderinc
+        foreach (var (name, type, value) in FogOfWar.FogOfWarLayer.Globals) RenderGlobals.Declare(name, type, value);
+        // the fog of war first: the layers after it read the exploration it took from the frame's changes
+        registrations.Add(MapLayers.Register("core.game.fogofwar", 50, () => new FogOfWar.FogOfWarLayer()));
         registrations.Add(MapLayers.Register("core.game.environment", 100, () => new MapEnvironmentLayer()));
         registrations.Add(MapLayers.Register("core.game.terrain", 200, () => new Terrain.TerrainLayer()));
         registrations.Add(MapLayers.Register("core.game.water", 300, () => new WaterLayer()));
@@ -42,6 +46,7 @@ public sealed class RendererMod : IClientMod
         registrations.Add(CurrentMatch.DeclareActions());
         registrations.Add(CurrentMatch.DeclareActions(BuildMode.BuildController.Actions));
         registrations.Add(CurrentMatch.DeclareActions(Panels.IngameSettingsPanel.Actions));
+        registrations.Add(CurrentMatch.DeclareActions(Hud.HudFrame.Actions));
         registrations.Add(CurrentMatch.DeclareActions(CurrentMatch.SaveActions));
     }
 
@@ -56,5 +61,6 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalRectGlobal);
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalOnGlobal);
         RenderGlobals.Remove(Characters.CharacterLayer.PlayerColoursGlobal);
+        foreach (var (name, _, _) in FogOfWar.FogOfWarLayer.Globals) RenderGlobals.Remove(name);
     }
 }

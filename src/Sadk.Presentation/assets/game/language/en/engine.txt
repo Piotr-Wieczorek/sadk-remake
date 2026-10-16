@@ -60,6 +60,9 @@
 !engine.graphics.Characters.lod.tip	The original's meshes at a distance, or Godot's levels of the full mesh at the same triangle counts (they keep faces whole).
 !engine.graphics.Characters.ownPhase	Own walk cycles
 !engine.graphics.Characters.ownPhase.tip	Each figure's looping animation starts when it does; the original moves every figure playing the same loop in step.
+!engine.graphics.FogOfWar	Fog of war
+!engine.graphics.FogOfWar.enabled	Fog of war
+!engine.graphics.FogOfWar.enabled.tip	Ground you have not explored is dark and what stands on it is hidden; off shows the whole map (for testing).
 !engine.graphics.Shadows	Shadows
 !engine.graphics.Shadows.enabled	Shadows
 !engine.graphics.Shadows.mapSize	Shadow map size

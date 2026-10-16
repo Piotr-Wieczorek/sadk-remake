@@ -44,7 +44,7 @@ public sealed partial class StreetNetSystem : IEntityProvider
     /// <summary>
     /// <c>Logic_PlaceFlag(player, cell)</c> S 00538cd0 (read 2026-10-16), the common entry of the flag command, the computer
     /// players and the entrance flags: <see cref="PlaceFlag"/>, then, when a harbour stands on the cell, the harbour linked to
-    /// the flag (<c>NavyLink_LinkHarborBuilding</c>). No placement test: callers make it.
+    /// the flag (<c>NavyLink_LinkHarborBuilding</c>, <see cref="NavySystem.AttachFlag"/>). No placement test: callers make it.
     /// </summary>
     public Flag LogicPlaceFlag(int player, MapPos cell)
     {
@@ -53,8 +53,7 @@ public sealed partial class StreetNetSystem : IEntityProvider
             foreach (var h in navy.Harbours)
                 if (h.Cell == cell)
                 {
-                    h.Flag = flag.Id;
-                    flag.Harbour = h.Id;
+                    navy.AttachFlag(h, flag);
                     break;
                 }
         return flag;

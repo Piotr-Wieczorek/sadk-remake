@@ -14,6 +14,7 @@ render_mode cull_back;
 #include "vfs://shaders/sadk/axes.gdshaderinc"
 #include "vfs://shaders/sadk/mirror.gdshaderinc"
 #include "vfs://shaders/sadk/fog.gdshaderinc"
+#include "vfs://shaders/fow/fow.gdshaderinc"
 #include "vfs://shaders/sadk/light_original.gdshaderinc"
 uniform sampler2D flag_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 instance uniform vec3 flag_color = vec3(1.0);
@@ -44,5 +45,5 @@ void fragment() {
 	ALBEDO = sadk_lin(mix(base.rgb, over.rgb, over.a));
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
+	FOG = sadk_fog_fow(VERTEX, CAMERA_VISIBLE_LAYERS, v_world);
 }

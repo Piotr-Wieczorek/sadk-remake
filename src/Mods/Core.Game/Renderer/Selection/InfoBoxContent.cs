@@ -133,9 +133,9 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     {
         if (content.Building is not { } def) return content;
         var p = def.Production;
-        float productivity = world.View<StatisticsSystem>() is { } stats && stats.Productivity.TryGet(unchecked((ulong)b.Id.Value), out var v) ? v : -1f;
+        float productivity = world.View<IStatisticsView>() is { } stats && stats.TryGetProductivity(b.Id, out var v) ? v : -1f;
         bool minesWithoutFood = def.Size == 8 && (int)p.WorkingMode == 6
-            && world.View<IPlayersView>()?.PlayerOf(b.Owner) is Player { MinesNeedFood: false };
+            && world.View<IPlayersView>()?.PlayerOf(b.Owner) is { MinesNeedFood: false };
         var costs = InputList(p.Product.Good?.Entry?.Definition as GoodDef);
         var filter = costs.Count > 0 ? new HashSet<RegistryEntry>(costs.Select(c => c.Good)) : null;
         var list = new List<GoodSlot>();
@@ -197,15 +197,15 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
         if (TribeOf(world, b) is not { } tribe) return content;
         var list = new List<GoodSlot>();
         var stock = b.OutputStock.ToDictionary(kv => kv.Key, kv => kv.Value);
-        var concrete = b as Building;
+        var requests = b.Requests;
         var second = tribe.SecondCarrier?.Entry;
         var special = second?.Definition is GoodDef carrier ? carrier.Costs.FirstOrDefault()?.Good?.Entry : null;
         foreach (var r in tribe.Goods)
         {
             if (r.Entry is not { Definition: GoodDef { Type: GoodType.Ware } } good) continue;
-            int extra = concrete?.Requests.All.Count(q => q.Good == good && q.Assigned) ?? 0;
-            if (good == special && concrete is not null)
-                extra = concrete.DepotSettlers.Count(id => world.TryGet<ISettlerView>(id, out var s) && s.Type == second);
+            int extra = requests.Count(q => q.Good == good && q.OnTheWay);
+            if (good == special)
+                extra = b.DepotSettlers.Count(id => world.TryGet<ISettlerView>(id, out var s) && s.Type == second);
             list.Add(new GoodSlot(good, Amount: stock.GetValueOrDefault(good), Extra: extra));
         }
         return content with { List = list, Flags = b.GoodFlags.ToDictionary(kv => kv.Key, kv => kv.Value) };
@@ -214,12 +214,10 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     // the building's open requests (the depot's NeedGoods +0x44), in filing order, kept to the filter's goods
     static void AddRequests(IBuildingView b, List<GoodSlot> list, HashSet<RegistryEntry>? filter)
     {
-        // the requests are not in the engine's building view: the simulation's own building gives them
-        if (b is not Building concrete) return;
-        foreach (var r in concrete.Requests.All)
+        foreach (var r in b.Requests)
         {
             if (filter is not null && !filter.Contains(r.Good)) continue;
-            list.Add(r.Assigned ? new GoodSlot(r.Good, Amount: 1, Arrow: true, Unit: r.Package) : new GoodSlot(r.Good, NotAvailable: true));
+            list.Add(r.OnTheWay ? new GoodSlot(r.Good, Amount: 1, Arrow: true, Unit: r.Package) : new GoodSlot(r.Good, NotAvailable: true));
         }
     }
 
@@ -231,7 +229,7 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     {
         if ((b.Type?.Definition as BuildingDef)?.Production.Worker?.Entry is not { } worker) return null;
         bool has = b.WorkerCount > 0;
-        var unit = has && b is Building concrete && concrete.WorkerSlots.Count > 0 ? concrete.WorkerSlots[0] : EntityId.None;
+        var unit = has && b.Workers.Count > 0 ? b.Workers[0] : EntityId.None;
         return new GoodSlot(worker, Amount: has ? 1 : 0, NotAvailable: !has, Unit: unit);
     }
 

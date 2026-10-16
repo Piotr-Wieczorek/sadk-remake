@@ -39,10 +39,16 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     /// <summary>
     /// <c>PackageSystem::CreatePackage</c> S 0064fb10: the package (S 00651670: owner, good, empty movement and target, ticket
     /// and blocked count 0), then one id drawn, then "package created" (slot 0x60); appended to the packages and the owner's.
+    /// <para>
+    /// The original raises "package created" in the constructor, before its caller links the package to a hand or a flag; its
+    /// observer reads the position later from the movement. The event here carries a cell, so <paramref name="cell"/> and
+    /// <paramref name="fine"/> name where the package will be (the hands of the settler it goes to, the flag it is put on)
+    /// and are set before the event; the event keeps its place in the original's order.
+    /// </para>
     /// </summary>
-    public Package CreatePackage(int owner, RegistryEntry good)
+    public Package CreatePackage(int owner, RegistryEntry good, MapPos cell, FinePos fine)
     {
-        var p = new Package(this, owner, good);
+        var p = new Package(this, owner, good) { Cell = cell, FinePos = fine };
         p.Id = World.Ids.NewId();
         World.Emit(p.Added(AddReason.Spawned));
         packages.Add(p);

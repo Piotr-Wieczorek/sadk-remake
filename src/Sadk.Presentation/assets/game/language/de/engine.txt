@@ -60,6 +60,9 @@
 !engine.graphics.Characters.lod.tip	Die Modelle des Originals in der Entfernung, oder Godots Stufen des vollen Modells bei gleicher Dreieckszahl (sie lassen Gesichter ganz).
 !engine.graphics.Characters.ownPhase	Eigene Laufzyklen
 !engine.graphics.Characters.ownPhase.tip	Die wiederholte Animation jeder Figur beginnt, wenn sie beginnt; das Original bewegt alle Figuren mit derselben Schleife im Gleichschritt.
+!engine.graphics.FogOfWar	Nebel des Krieges
+!engine.graphics.FogOfWar.enabled	Nebel des Krieges
+!engine.graphics.FogOfWar.enabled.tip	Unerkundetes Land ist dunkel und was darauf steht verborgen; aus zeigt die ganze Karte (zum Testen).
 !engine.graphics.Shadows	Schatten
 !engine.graphics.Shadows.enabled	Schatten
 !engine.graphics.Shadows.mapSize	Größe der Schattenkarte

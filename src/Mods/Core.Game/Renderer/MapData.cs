@@ -73,6 +73,13 @@ public sealed class MapData : IDisposable
     public PlayerColours? Players { get; init; }
 
     /// <summary>
+    /// The player whose exploration the fog of war shows (a match's local player, slot 0..7; renderer.md §4.5); −1 for none
+    /// (the map view), where the whole map is shown. <see cref="S2mMap.Exploration"/> holds that player's explored cells as
+    /// the world has them when the map is shown, and the map changes keep it current (<see cref="MapChangeRelay"/>).
+    /// </summary>
+    public int ViewingPlayer { get; set; } = -1;
+
+    /// <summary>
     /// Opens a map package by logical path or name (<c>MP_2P_steinfjord</c> finds <c>maps/MP_2P_steinfjord.sadkmap</c>). A match
     /// passes the map as its simulation holds it (<c>parsed</c>, read once) and the source of its objects.
     /// </summary>
