@@ -24,26 +24,25 @@ public sealed class ConstructionOrder
     public void Invalidate() => BuildingType = -1;
 
     /// <summary>
-    /// A request by cell (mode 0).
+    /// <c>ConstructionOrder::InitAtCell</c> S 005a17e0: a request by cell (mode 0); the map position and radius are left as they
+    /// were.
     /// </summary>
     public void SetCell(int type, GridPos cell, int priority, float now)
     {
         Mode = 0;
         CellPos = cell;
-        Pos = MapPos.None;
-        Radius = 0;
         BuildingType = type;
         Priority = priority;
         Timestamp = now;
     }
 
     /// <summary>
-    /// A request by map position and radius (mode 1).
+    /// <c>ConstructionOrder::InitAtPos</c> S 005a1650: a request by map position and radius (mode 1); the cell position is left
+    /// as it was.
     /// </summary>
     public void SetRing(int type, MapPos pos, int radius, int priority, float now)
     {
         Mode = 1;
-        CellPos = GridPos.None;
         Pos = pos;
         Radius = radius;
         BuildingType = type;

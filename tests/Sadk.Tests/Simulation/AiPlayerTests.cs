@@ -128,6 +128,51 @@ public sealed class AiPlayerTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The settlement of the computer player on MP_2P_steinfjord in its first 3000 ticks (all groups together): the build order
+    /// of §3.3 shows in the placements: first the producer of the construction good's first input (need creation's stage 1),
+    /// then the producer of its second input (a resource-bound need, placed on a claimed resource cell), a military building
+    /// (the expansion), the tribe's woodcutter (cell clearing); the streets connect the sites, so some of them complete; the
+    /// territory grows past the castle's.
+    /// </summary>
+    [Fact]
+    public void TheComputerBuildsItsFirstSettlementOnSteinfjord()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var p = world.System<ComputerPlayerSystem>().AiPlayers[1];
+        var village = world.System<VillageSystem>();
+        var net = world.System<StreetNetSystem>();
+        var map = world.System<MapSystem>();
+        var c = AiData.ConstructionInputs(p.Tribe!);
+        int Producer(int good) => p.NeedsConstruction.ProducerType(good, false) is var t && t != -1 ? t : p.NeedsConstruction.ProducerType(good, true);
+        int territoryBefore = Enumerable.Range(0, map.Width * map.Height).Count(i => map.TerritoryAt(new MapPos(i % map.Width, i / map.Width)) == 1);
+        world.TakeEvents();
+        var placed = new List<(int Tick, Building B)>();
+        var completed = new HashSet<EntityId>();
+        for (int i = 0; i < 3000; i++)
+        {
+            world.BeginTick();
+            world.UpdateSystems();
+            foreach (var e in world.TakeEvents())
+                if (e is BuildingAdded { Reason: AddReason.Placed } a && a.Owner == 1 && village.ById(a.Id) is { } b) placed.Add((world.Tick, b));
+                else if (e is BuildingCompleted done) completed.Add(done.Id);
+        }
+        foreach (var (tick, b) in placed) output.WriteLine($"tick {tick}: {b.Type!.Key} at {b.Cell}");
+        Assert.NotEmpty(placed);
+        Assert.Equal(Producer(c[0]), placed[0].B.TypeId);
+        Assert.Contains(placed, x => x.B.TypeId == Producer(c[1]));
+        Assert.Contains(placed, x => x.B.Definition.Military.TerritoryBuilding && x.B.Definition.Military.SoldierLimit > 0);
+        Assert.Contains(placed, x => x.B.Definition.Production.WorkingMode == BuildingWorkingMode.Mining
+                                     && AiData.IdOf(world.Registry!.GetByOriginalId(BaseKinds.Good, AiData.Product(x.B.Definition, 0).Good).As<GoodDef>().MiningGood) is var m
+                                     && m != -1 && m != AiData.IdOf(world.Registry!.GetByOriginalId(BaseKinds.Good, c[1]).As<GoodDef>().MiningGood));
+        Assert.Contains(placed, x => completed.Contains(x.B.Id));
+        Assert.True(net.Streets(1).Count(s => s.Attached) >= 2);
+        int territoryAfter = Enumerable.Range(0, map.Width * map.Height).Count(i => map.TerritoryAt(new MapPos(i % map.Width, i / map.Width)) == 1);
+        output.WriteLine($"territory {territoryBefore} -> {territoryAfter}, {p.Cells.All.Count} cells, {net.Streets(1).Count(s => s.Attached)} streets");
+        Assert.True(territoryAfter > territoryBefore);
+    }
+
+    /// <summary>
     /// Two worlds of the same setup run the same: the computer player's state is part of the state hash.
     /// </summary>
     [Fact]
