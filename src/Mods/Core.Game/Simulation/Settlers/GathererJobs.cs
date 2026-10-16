@@ -52,7 +52,7 @@ public sealed partial class VillageSystem
     /// The mining good of the type's product (<c>GoodProperty +0xbc</c>, S 00553070): the ground resource or deposit good its
     /// gatherer or mine takes.
     /// </summary>
-    internal static RegistryEntry? ProductMiningGood(BuildingDef d) => MiningGoodOf(d);
+    public static RegistryEntry? ProductMiningGood(BuildingDef d) => MiningGoodOf(d);
 
     GathererMovies? GatherersOf(Worker w) => MoviesOf(w).Gatherers;
 
