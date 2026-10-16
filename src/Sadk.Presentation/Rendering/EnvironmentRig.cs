@@ -258,6 +258,8 @@ public sealed partial class EnvironmentRig : Node3D
                 skyMaterial.Shader = renderer.Context.Assets.Load<Shader>(original ? "shaders/sky/sky_original.gdshader" : "shaders/sky/sky.gdshader",
                     AssetKinds.Shader);
                 mirrorSkyMaterial.Shader = skyMaterial.Shader;
+                // both styles' mirror copy meets the main camera's sky from the mirrored eye (sky/layer.gdshaderinc)
+                mirrorSkyMaterial.SetShaderParameter("mirror_view", true);
                 skyStyle = s.Sky;
             }
             catch (AssetLoadException e) { renderer.Context.Log.Add($"sky: {e.Message}"); }
