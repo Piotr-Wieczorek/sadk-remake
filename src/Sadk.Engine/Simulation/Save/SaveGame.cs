@@ -195,7 +195,7 @@ public sealed class SaveGame
         {
             b.Int32(MatchSetup.FormatVersion);
             var setup = new SimBinaryWriter();
-            world.Setup.Write(setup);
+            world.StartSetup.Write(setup);
             b.Bytes(setup.Written);
         });
         w.Int32(world.Session.GameSpeed);

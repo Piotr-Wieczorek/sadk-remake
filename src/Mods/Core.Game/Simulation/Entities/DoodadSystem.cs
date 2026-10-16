@@ -14,7 +14,7 @@ namespace Core.Game;
 /// </para>
 /// </summary>
 [SimSystem("core.game.doodads", After = "core.game.resources")]
-public sealed class DoodadSystem : SimSystem, IEntityProvider, IMapBatchHandler
+public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatchHandler
 {
     readonly SortedDictionary<EntityId, Doodad>[] classes = { new(), new(), new() };
     // the vertex indices (+0x10 static, +0x34 blocking): key fineY * (4W + 1) + fineX, one doodad per vertex, the last wins

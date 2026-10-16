@@ -10,7 +10,7 @@ namespace Core.Game;
 /// S 0052ccc0) a point fires when <c>(tick + id) % (rate · spawnPointUpdateTime) == 0</c>.
 /// </summary>
 [SimSystem("core.game.spawns", After = "core.game.sacrifices")]
-public sealed class SpawnPointSystem : SimSystem, IEntityProvider
+public sealed partial class SpawnPointSystem : SimSystem, IEntityProvider
 {
     readonly List<SpawnPoint> spawns = new();
     readonly SortedDictionary<EntityId, SpawnPoint> byId = new();
@@ -249,7 +249,7 @@ public readonly record struct Ambient(int Sound, MapPos Cell);
 /// </summary>
 [SimSystem("core.game.ambients", After = "core.game.doodads", Before = "core.game.military")]
 [BuildOrder(WorldBuildPhase.PostLoad, After = "core.game.map")]
-public sealed class AmbientSystem : SimSystem
+public sealed partial class AmbientSystem : SimSystem
 {
     readonly List<Ambient> ambients = new();
 
