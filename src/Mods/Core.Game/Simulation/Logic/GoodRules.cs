@@ -16,6 +16,8 @@ namespace Core.Game.Logic;
 /// <item><see cref="StreetCarrier"/>: <c>good_helper</c> 0x7bff15ce in <c>Street::Update</c> S 00668e10, S 00668be0 and
 /// <c>SpawnCarrierWithPackage</c> S 0064d020.</item>
 /// <item><see cref="GroundResourceOnWater"/>: <c>fish</c> 0x4012e5a3 in <c>CanHoldResourceAtCell</c> S 00674210.</item>
+/// <item><see cref="FoundOnBuildableGround"/>: <c>water</c> 0xa9676263 in <c>GoDigging::PlaceResourceSignAndNotify</c>
+/// S 0077b2f0.</item>
 /// </list>
 /// <para>
 /// core.game's data stage attaches the component to those goods right after the original's property scripts have run
@@ -25,7 +27,7 @@ namespace Core.Game.Logic;
 /// </summary>
 public sealed class GoodRulesDef : ComponentDef
 {
-    bool doubledByCornSacrifice, timedWhileWorked, freeDepositNeedsNoTimer, streetCarrier, groundResourceOnWater;
+    bool doubledByCornSacrifice, timedWhileWorked, freeDepositNeedsNoTimer, streetCarrier, groundResourceOnWater, foundOnBuildableGround;
 
     /// <summary>
     /// A product slot holding this good yields twice its amount while the owner's sacrifice modifier flag 12
@@ -58,6 +60,13 @@ public sealed class GoodRulesDef : ComponentDef
     public bool GroundResourceOnWater { get => groundResourceOnWater; set => Set(ref groundResourceOnWater, value); }
 
     /// <summary>
+    /// A scholar digging on a cell with the buildable bit (0x200) finds this good, amount 1, whatever the cell holds
+    /// (<c>GoDigging::PlaceResourceSignAndNotify</c> S 0077b2f0; map-resources.md §3.8 "Geologist"); the first such good in
+    /// ascending id counts.
+    /// </summary>
+    public bool FoundOnBuildableGround { get => foundOnBuildableGround; set => Set(ref foundOnBuildableGround, value); }
+
+    /// <summary>
     /// The rules of a good; null when the data stage attached none.
     /// </summary>
     public static GoodRulesDef? Of(GoodDef good) => good.TryGet<GoodRulesDef>(out var rules) ? rules : null;
@@ -78,6 +87,7 @@ public sealed class GoodRulesDef : ComponentDef
         (0x55e952d3, r => r.FreeDepositNeedsNoTimer = true), // stone, S 00542a30
         (0x7bff15ce, r => r.StreetCarrier = true),           // good_helper, S 00668e10, S 00668be0, S 0064d020
         (0x4012e5a3, r => r.GroundResourceOnWater = true),   // fish, S 00674210
+        (unchecked((int)0xa9676263), r => r.FoundOnBuildableGround = true), // water, S 0077b2f0
     };
 
     /// <summary>

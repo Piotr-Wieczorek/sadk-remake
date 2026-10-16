@@ -300,6 +300,57 @@ public sealed partial class ResourceSystem
     }
 
     /// <summary>
+    /// <c>NResources::System::RemoveResourceAt(cell)</c> S 0053f790: the deposit of the cell's object layer 3 removed at once
+    /// (<c>RemoveResource</c> S 0053f2a0; a forester whose walk to his new sapling cannot start, S 0077bc50); nothing without one.
+    /// </summary>
+    public void RemoveDepositAt(MapPos cell)
+    {
+        if (DepositAt(cell) is { } d) RemoveDeposit(d, RemoveReason.Removed);
+    }
+
+    /// <summary>
+    /// The flood fill of <c>NMovie::LookForEmptyPlace::Start</c> S 00779330 (<see cref="EmptyPlaceSearch"/>, map-resources.md
+    /// §3.9 "Planting"): breadth-first from the building's anchor through walkable cells the player explored, collecting the
+    /// cells within <paramref name="radius"/> where <see cref="CanPlaceDepositWithClearance"/> holds for <paramref name="type"/>,
+    /// into <paramref name="candidates"/> in visiting order. True only when the search was stopped (11 candidates, or a
+    /// visited cell farther than <c>radius + 4</c>); an exhausted area gives false whatever it collected.
+    /// </summary>
+    public bool FindEmptyPlaces(MapPos anchor, int radius, DepositDef type, int player, List<MapPos> candidates)
+    {
+        var search = new EmptyPlaceSearch(Map, this, anchor, radius, type, player, candidates);
+        return Flood.Run(MapGrid.Of(anchor), search);
+    }
+
+    /// <summary>
+    /// <c>GameQuery::IsCellDiggableByScholar</c> S 0052dfa0 (map-resources.md §3.8 "Geologist"): the mining bit (0x10) set; none
+    /// of blocked (0x1), deposit (0x80) and logic object (0x400); no flag (layer 0) and no dig reservation (layer 4) on the cell;
+    /// no temporary sign doodad on its sample vertex (<see cref="DoodadSystem.FindAtCell"/> with type 1).
+    /// </summary>
+    public bool IsDiggable(MapPos cell)
+    {
+        var map = Map;
+        if (!map.InMap(cell)) return false;
+        bool sign = World.System<DoodadSystem>().FindAtCell(cell, DoodadType.Sign) is not null;
+        uint bits = map.GridStateAt(cell);
+        return !sign && (bits & GridBits.Blocked) == 0 && (bits & GridBits.Deposit) == 0 && (bits & GridBits.LogicObject) == 0
+               && (bits & GridBits.Mining) != 0 && !map.ObjectAt(cell, CellLayer.Flag).IsValid
+               && !map.ObjectAt(cell, CellLayer.DigReservation).IsValid;
+    }
+
+    /// <summary>
+    /// The flood fill of <c>SearchScholarDiggingPosition::Start</c> S 007794b0 (<see cref="ScholarDiggingSearch"/>): breadth-first
+    /// from <paramref name="start"/> through walkable cells the player explored; the first diggable cell visited is collected
+    /// into <paramref name="candidates"/>. True when the search was stopped (a candidate, or a visited cell farther than
+    /// <paramref name="radius"/>).
+    /// </summary>
+    public bool FindDigPlace(MapPos start, int radius, int player, List<MapPos> candidates)
+    {
+        if (!Map.InMap(start)) return false;
+        var search = new ScholarDiggingSearch(Map, this, start, radius, player, candidates);
+        return Flood.Run(MapGrid.Of(start), search);
+    }
+
+    /// <summary>
     /// <c>Afforest_PickRandomDepositForCell</c> S 0077bb30 with <c>PropertiesDb::PickRandomDepositForPattern</c> S 005477e0:
     /// <b>one draw</b>; among all deposit types in ascending signed id order whose tree types contain both the cell pattern's
     /// <c>treeType</c> and the map's tree set, the <c>rnd % count</c>-th; null when none.

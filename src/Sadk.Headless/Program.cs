@@ -479,6 +479,16 @@ static class Program
                         case Sadk.Engine.Simulation.MessagePosted m:
                             Console.WriteLine($"  tick {r.Tick}: message {m.MessageKey} for player {m.Player} at {m.Cell}");
                             break;
+                        // the goods: packages made and taken off the map, deposits harvested
+                        case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "package" } p:
+                            Console.WriteLine($"  tick {r.Tick}: package {p.Id} ({p.Type?.Key}) of player {p.Owner} at {p.Cell}");
+                            break;
+                        case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "package" } p:
+                            Console.WriteLine($"  tick {r.Tick}: package {p.Id} gone ({p.Reason}) at {p.Cell}");
+                            break;
+                        case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "deposit" } d:
+                            Console.WriteLine($"  tick {r.Tick}: deposit {d.Id} ({d.Type?.Key}) gone ({d.Reason}) at {d.Cell}");
+                            break;
                         // the military's milestones: garrisons, fights, strikes, deaths, ownership changes
                         case Sadk.Engine.Simulation.GarrisonChanged g:
                             Console.WriteLine($"  tick {r.Tick}: building {g.Building} garrison: {g.FlagSoldiers} present, zone {g.Zone}");
@@ -507,6 +517,13 @@ static class Program
                             break;
                     }
         }
+        // the stores' stocks at the end
+        var ids = new List<Sadk.Engine.Simulation.EntityId>();
+        world.Query(Sadk.Engine.Simulation.EntityKind.Building, new Sadk.Engine.Simulation.GridRect(0, 0, 4096, 4096), ids);
+        foreach (var id in ids)
+            if (world.TryGet<Sadk.Engine.Simulation.IBuildingView>(id, out var b) && b.Type?.Definition is Sadk.Engine.Content.BuildingDef { Depot: true })
+                Console.WriteLine($"  building {id} ({b.Type.Key}) of player {b.Owner}: " +
+                                  string.Join(", ", b.OutputStock.Where(kv => kv.Value > 0).Select(kv => $"{kv.Key.Key} {kv.Value}")));
         if (world.View<Sadk.Engine.Simulation.IStreetNetView>() is { } net)
             for (int p = 0; p < 8; p++)
                 if (net.FlagsOf(p).Count > 0 || net.StreetsOf(p).Count > 0)

@@ -287,6 +287,12 @@ public sealed class Specialist : Settler
     public override SettlerType SettlerType => SettlerType.Specialist;
 
     /// <summary>
+    /// <c>ReturnToWorkingPosition</c> and <c>GoDigging</c> (DiggingJobs.cs), made by the specialist jobs at the first update
+    /// that needs them.
+    /// </summary>
+    public SpecialistMovies? Movies { get; internal set; }
+
+    /// <summary>
     /// <c>+0x138</c>: the flag it was sent to.
     /// </summary>
     public EntityId TargetFlag { get; set; } = EntityId.None;
