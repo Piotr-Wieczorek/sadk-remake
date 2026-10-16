@@ -87,4 +87,24 @@ public static class ThemeVariations
     /// material touches nothing else).
     /// </summary>
     public const string GaramondButton = "GaramondButton";
+
+    /// <summary>
+    /// <c>Label</c>: the original's <c>Body_Arial</c>, the font of every widget's text that names none
+    /// (<c>Object::InitAndAttachToParent</c> S 004a56d0): the theme's plain font at the size and line pitch of the language
+    /// folder's <c>Body_Arial.fnt</c> (<see cref="UiFonts"/>), or that bitmap font itself with the <c>Original</c> interface
+    /// font.
+    /// </summary>
+    public const string BodyArial = "BodyArial";
+
+    /// <summary>
+    /// <c>Label</c>: the original's <c>Mini_Silk</c> (small captions: the sliders' ends, the statistics' axes), as
+    /// <see cref="BodyArial"/> after <c>Mini_Silk.fnt</c>.
+    /// </summary>
+    public const string MiniSilk = "MiniSilk";
+
+    /// <summary>
+    /// <c>Label</c>: the original's <c>small_no_alias_white</c> (player names, diplomacy states), as <see cref="BodyArial"/>
+    /// after <c>small_no_alias_white.fnt</c>.
+    /// </summary>
+    public const string SmallNoAliasWhite = "SmallNoAliasWhite";
 }

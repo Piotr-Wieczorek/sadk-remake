@@ -3,7 +3,7 @@ using Sadk.Engine.Settings;
 namespace Sadk.Presentation.Settings;
 
 /// <summary>
-/// The font the screens' Garamond roles are drawn in (<see cref="Ui.UiFonts"/>).
+/// The fonts the screens' text is drawn in (<see cref="Ui.UiFonts"/>): the Garamond roles and the plain roles.
 /// </summary>
 public enum InterfaceFont
 {
@@ -17,7 +17,8 @@ public enum InterfaceFont
 
     /// <summary>
     /// The original's bitmap fonts from the language folder (<c>fonts/Head_Garamond.fnt</c>, <c>Chapter_Garamond.fnt</c>,
-    /// <c>Subline_Garamond.fnt</c>), at the sizes they were drawn for, with their look baked into the glyphs.
+    /// <c>Subline_Garamond.fnt</c>, and for the plain roles <c>Body_Arial.fnt</c>, <c>Mini_Silk.fnt</c>,
+    /// <c>small_no_alias_white.fnt</c>), at the sizes they were drawn for, with their look baked into the glyphs.
     /// </summary>
     Original,
 }
