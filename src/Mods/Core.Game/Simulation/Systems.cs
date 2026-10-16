@@ -31,12 +31,6 @@ public sealed class MapBatchEndSystem : SimSystem
 }
 
 /// <summary>
-/// Step 13: fights (<c>NMilitary::System::Update</c>; military.md).
-/// </summary>
-[SimSystem("core.game.military", After = "core.game.doodads")]
-public sealed class MilitarySystem : SimSystem { }
-
-/// <summary>
 /// Step 15: statistics, when initialised (<c>NLogic::Statistics::Update</c> S 00537ba0).
 /// </summary>
 [SimSystem("core.game.statistics", After = "core.game.navy")]
@@ -74,12 +68,6 @@ public sealed class ChestSystem : SimSystem
             build.Warn($"the setup has the game seed {build.Setup.GameSeed:x8}: the chests of a network match are not distributed yet");
     }
 }
-
-/// <summary>
-/// Step 20: eliminations, progress, the winner (<c>VictoryCond_Update</c> S 00535d70; players-victory.md).
-/// </summary>
-[SimSystem("core.game.victory", After = "core.game.chests")]
-public sealed class VictorySystem : SimSystem { }
 
 /// <summary>
 /// Step 23: the map script's <c>onLogicTick(tick)</c> (<c>GameScript_CallOnLogicTick</c> S 005b20d0), part of the
