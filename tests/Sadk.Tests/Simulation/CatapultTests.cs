@@ -1,0 +1,179 @@
+using Core.Game;
+using Sadk.Engine.Content;
+using Sadk.Engine.Simulation;
+using Xunit.Abstractions;
+
+namespace Sadk.Tests.Simulation;
+
+/// <summary>
+/// The catapult (military.md §3.10): the rotation and flight numbers, then a match on MP_2P_steinfjord where player 0's catapult
+/// near the border selects player 1's buildings in the original's candidate order, fires, rests and damages them; with its
+/// production off it never fires.
+/// </summary>
+public sealed class CatapultTests(ITestOutputHelper output)
+{
+    [Theory]
+    [InlineData(1, 1, 0)]
+    [InlineData(1, 2, 1)]
+    [InlineData(0, 3, 3)]
+    [InlineData(0, 4, 2)]
+    [InlineData(5, 0, 1)]
+    [InlineData(1, 5, 2)]
+    [InlineData(2, 5, 3)]
+    public void TheCatapultTurnsTheShorterWayRound(int current, int target, int turns) =>
+        Assert.Equal(turns, MilitarySystem.CatapultTurns(current, target));
+
+    [Fact]
+    public void AStoneOverTwelveCellsFliesSixtyTicks() => Assert.Equal(60, MilitarySystem.BowFlightTicks(12, 5f));
+
+    sealed class Match(World world)
+    {
+        public World World { get; } = world;
+        public VillageSystem Village => World.System<VillageSystem>();
+        public MilitarySystem Military => World.System<MilitarySystem>();
+        public readonly List<(int Tick, SimEvent Event)> Events = new();
+
+        public void Run(int ticks, Func<bool>? until = null)
+        {
+            for (int i = 0; i < ticks; i++)
+            {
+                World.BeginTick();
+                World.UpdateSystems();
+                foreach (var e in World.TakeEvents()) Events.Add((World.Tick, e));
+                if (until?.Invoke() == true) return;
+            }
+        }
+
+        public Building? Place(int player, string type, IEnumerable<MapPos> cells, Func<MapPos, bool>? accept = null)
+        {
+            var entry = World.Registry!.Get(BaseKinds.Building, type);
+            var q = World.System<MapSystem>().Query;
+            foreach (var cell in cells)
+            {
+                if (accept is not null && !accept(cell)) continue;
+                if (!q.CanPlaceBuildingTypeAt((BuildingDef)entry.Definition!, cell, player)) continue;
+                if (!World.Execute(new PlaceBuilding(entry.OriginalId!.Value, cell.X, cell.Y), player).Accepted) continue;
+                return Village.BuildingAt(cell);
+            }
+            return null;
+        }
+
+        public bool Connect(int player, Building b, MapPos to)
+        {
+            var flag = World.System<StreetNetSystem>().FlagById(b.EntranceFlag)!;
+            return World.Execute(new StartStreet(flag.Cell.X, flag.Cell.Y, false), player).Accepted
+                && World.Execute(new ExtendStreet(to.X, to.Y), player).Accepted;
+        }
+    }
+
+    static IEnumerable<MapPos> Around(MapPos centre, int max) => Enumerable.Range(0, max + 1).SelectMany(d => d == 0 ? new[] { centre } : HexGrid.Ring(centre, d));
+
+    /// <summary>
+    /// Player 0 builds a guard house and a catapult near the border, player 1 a guard house and a catapult across it; player 1's
+    /// catapult is switched off when it is finished. Player 0's catapult attacks player 1's guard house (player 1's catapult lies
+    /// outside player 0's explored land) until it falls: the rotation of <c>(turns + 1) × 5</c> ticks, the shot at its start
+    /// with the stone in the air <c>trunc(11 × 5) = 55</c> ticks, the 25-tick shot, the rotation back, the rest of 55 ticks in
+    /// state 0x1e; every hit 10 hit points; the last one removes the house as destroyed. Player 1's catapult, switched off once it
+    /// has its worker and stones, never fires; its candidate list holds player 0's catapult twice.
+    /// </summary>
+    [Fact]
+    public void ACatapultNearTheBorderAttacksTheEnemysBuildings()
+    {
+        if (!MatchKit.Available) return;
+        var m = new Match(MatchKit.Build(MatchKit.Map("MP_2P_steinfjord")));
+        m.World.TakeEvents();
+        var net = m.World.System<StreetNetSystem>();
+        var castle0 = m.Village.Buildings.First(b => b.Owner == 0);
+        var castle1 = m.Village.Buildings.First(b => b.Owner == 1);
+        var guard0 = m.Place(0, "guardHouse", new[] { new MapPos(52, 56) })!;
+        Assert.True(m.Connect(0, guard0, net.FlagById(castle0.EntranceFlag)!.Cell));
+        var guard1 = m.Place(1, "guardHouse", Around(new MapPos(62, 56), 2))!;
+        Assert.True(m.Connect(1, guard1, net.FlagById(castle1.EntranceFlag)!.Cell));
+        m.Run(2000, () => guard0.TerritoryActive && guard1.TerritoryActive);
+        Assert.True(guard0.TerritoryActive && guard1.TerritoryActive);
+        var cat1 = m.Place(1, "catapult", Around(new MapPos(61, 56), 6), c => HexGrid.Distance(c, guard0.Cell) <= 14)!;
+        Assert.True(m.Connect(1, cat1, net.FlagById(guard1.EntranceFlag)!.Cell));
+        var cat0 = m.Place(0, "catapult", Around(new MapPos(57, 56), 8),
+            c => HexGrid.Distance(c, cat1.Cell) <= 12 && HexGrid.Distance(c, guard1.Cell) <= 12)!;
+        Assert.True(m.Connect(0, cat0, net.FlagById(guard0.EntranceFlag)!.Cell));
+        m.Run(4000, () => cat1.Finished && cat1.WorkerCount >= 1 && MilitarySystem.HasCatapultAmmo(cat1) || cat0.Finished);
+        output.WriteLine($"player 1's catapult switched off at {m.World.Tick}: finished {cat1.Finished}, workers {cat1.WorkerCount}, ammunition {MilitarySystem.HasCatapultAmmo(cat1)}; player 0's finished {cat0.Finished}");
+        Assert.True(cat1.Finished && cat1.WorkerCount >= 1 && MilitarySystem.HasCatapultAmmo(cat1));
+        Assert.DoesNotContain(m.Events, e => e.Event is ProjectileAdded);
+        Assert.True(m.World.Execute(new ToggleProduction(cat1.Id.Value), 1).Accepted);
+        var hitpoints = new Dictionary<int, int>();
+        m.Run(8000, () =>
+        {
+            hitpoints[m.World.Tick] = guard1.Hitpoints;
+            return m.Village.ById(guard1.Id) is null;
+        });
+        Assert.Null(m.Village.ById(guard1.Id));
+        output.WriteLine($"catapults {cat0}, {cat1}; guard houses {guard0}, {guard1}; guard house 1 removed by {m.World.Tick}");
+
+        // player 1's catapult, switched off with its worker and stones, never selected a target (ChooseNextWork step 2) and never
+        // aimed, though player 0's catapult was a valid target from its completion on
+        Assert.True(cat1.WorkerCount >= 1);
+        Assert.Equal(MapPos.None, cat1.Military.Catapult.Target);
+        Assert.Equal(0, cat1.Military.Catapult.TargetSeed);
+        Assert.DoesNotContain(m.Events, e => e.Event is CatapultChanged c && c.Building == cat1.Id);
+
+        // the candidates: player 0 sees only the guard house; player 1 sees player 0's catapult twice
+        var map = m.World.System<MapSystem>();
+        Assert.False(map.IsExplored(cat1.Cell, 0));
+        var p1 = m.Military.CatapultTargetCandidates(1, cat1.Cell, cat1.Definition.Production.WorkingRadius);
+        output.WriteLine($"player 1's candidates: {string.Join(", ", p1)}");
+        var expected = new List<Building> { cat0 };
+        if (HexGrid.Distance(guard0.Cell, cat1.Cell) <= 12 && map.IsExplored(guard0.Cell, 1)) expected.Add(guard0);
+        expected.Add(cat0);
+        Assert.Equal(expected, p1);
+        for (int seed = 0; seed < 4; seed++)
+        {
+            cat1.Military.Catapult.TargetSeed = seed;
+            Assert.Same(expected[seed % expected.Count], m.Military.SelectCatapultTarget(cat1));
+            Assert.Equal(expected[seed % expected.Count].Cell, cat1.Military.Catapult.Target);
+        }
+
+        // the attacks
+        var launches = m.Events.Where(e => e.Event is ProjectileAdded).Select(e => (e.Tick, P: (ProjectileAdded)e.Event)).ToList();
+        Assert.All(launches, l => Assert.Equal(cat0.Id, l.P.Source));
+        Assert.All(launches, l => Assert.Equal(guard1.Id, l.P.Target));
+        int distance = HexGrid.Distance(cat0.Cell, guard1.Cell);
+        int flight = MilitarySystem.BowFlightTicks(distance, 5f);
+        int direction = HexGrid.DirectionTo(cat0.Cell, guard1.Cell);
+        int there = (MilitarySystem.CatapultTurns(1, direction) + 1) * 5, back = (MilitarySystem.CatapultTurns(direction, 1) + 1) * 5;
+        output.WriteLine($"distance {distance}, flight {flight}, direction {direction}, rotation {there} there and {back} back; launches at {string.Join(", ", launches.Select(l => l.Tick))}");
+        var changes = m.Events.Where(e => e.Event is CatapultChanged c && c.Building == cat0.Id).Select(e => (e.Tick, C: (CatapultChanged)e.Event)).ToList();
+        var worker = cat0.WorkerSlots.First(w => w.IsValid);
+        var states = m.Events.Where(e => e.Event is EntityStateChanged s && s.Entity == worker).Select(e => (e.Tick, ((EntityStateChanged)e.Event).State)).ToList();
+        var ends = m.Events.Where(e => e.Event is ProjectileEnded).Select(e => (e.Tick, P: (ProjectileEnded)e.Event)).ToList();
+        int hits = 0;
+        foreach (var (launch, p) in launches)
+        {
+            int aim = changes.Last(c => c.Tick <= launch && c.C.Aim != MapPos.None && c.C.Direction == 1 && c.C.PendingDirection != direction).Tick;
+            Assert.Equal(aim + there, launch);
+            Assert.Equal(flight, p.ImpactTick - p.LaunchTick);
+            var end = ends.Single(e => e.P.Id == p.Id);
+            Assert.Equal(launch + flight - 1, end.Tick);      // elapsed counts from the military step of the launch tick
+            Assert.True(end.P.Hit);
+            int cleared = changes.First(c => c.Tick > launch && c.C.Aim == MapPos.None).Tick;
+            Assert.Equal(launch + 25, cleared);
+            int home = changes.First(c => c.Tick > cleared && c.C.Direction == 1 && c.C.PendingDirection == 1).Tick;
+            Assert.Equal(cleared + back, home);
+            // the rest: state 0x1e from the end of the attack for 55 ticks
+            Assert.Contains((home, VillageSystem.SecondWorkState), states);
+            if (states.FirstOrDefault(s => s.Tick > home) is { Tick: > 0 } next) Assert.Equal(home + 55, next.Tick);
+            int before = hitpoints[end.Tick - 1], after = hitpoints[end.Tick];
+            if (hits == 0) Assert.Equal(guard1.Definition.Health, before);
+            if (hits == 0) Assert.Equal(before - 10, after);
+            else Assert.InRange(before - after, 9, 10);           // a regeneration step (+1) may fall in the same tick
+            hits++;
+        }
+        Assert.Contains(m.Events, e => e.Event is MessagePosted { MessageKey: "!Building destroyed by Catapult", Player: 1 });
+        Assert.Contains(m.Events, e => e.Event is MessagePosted { MessageKey: "!Enemy Building destroyed by Catapult", Player: 0 });
+        var removed = m.Events.Select(e => e.Event).OfType<BuildingRemoved>().Single(r => r.Id == guard1.Id);
+        Assert.Equal(RemoveReason.Destroyed, removed.Reason);
+        Assert.Equal(launches.Count, hits);
+        Assert.Equal(EntityId.None, cat1.Military.Catapult.Projectile);
+        output.WriteLine($"{launches.Count} shots, guard house hit points after each hit {string.Join(" ", launches.Select(l => hitpoints[l.P.ImpactTick - 1]))}");
+    }
+}

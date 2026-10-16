@@ -397,8 +397,9 @@ public sealed partial class MilitarySystem : IAttackQueries
 
     /// <summary>
     /// The village removes a building (<c>Military::dtor</c>): the fight's target released (<see cref="ReleaseTargetBuilding"/>),
-    /// the exchange slots cleared, the garrison released (<c>Soldiers::ReleaseAll</c>), the attacker and defender links ended.
-    /// Returns the soldiers that attacked it, for a transfer.
+    /// the exchange slots cleared, the garrison released (<c>Soldiers::ReleaseAll</c>), the attacker and defender links ended;
+    /// the projectiles flying at it and the catapult's own lose it (<see cref="UnlinkBuildingProjectiles"/>). Returns the soldiers
+    /// that attacked it, for a transfer.
     /// </summary>
     internal List<EntityId> BuildingRemoved(Building b)
     {
@@ -415,6 +416,7 @@ public sealed partial class MilitarySystem : IAttackQueries
         b.Military.Attackers.Clear();
         b.Military.Defenders.Clear();
         b.Fight = EntityId.None;
+        UnlinkBuildingProjectiles(b);
         return attackers;
     }
 
