@@ -186,6 +186,20 @@ public static class SelectionRules
     }
 
     /// <summary>
+    /// <c>Building::GetDestroyBlockReason</c> S 0055cd40 (game-commands.md §3.4 0x20003) as far as the views hold it: 1 a
+    /// headquarters type (its type is a store, a barracks and a territory building at once), 3 a type that is not
+    /// player-buildable (construction time below 1); 2 (in a fight with the destroy countdown running) needs the military
+    /// views and is not tested yet. 0 destroyable.
+    /// </summary>
+    public static int DestroyBlockReason(IBuildingView b)
+    {
+        if (b.Type?.Definition is not BuildingDef def) return 0;
+        bool headquarters = def.Depot && def.Military.Casern && def.Military.TerritoryBuilding;
+        if (headquarters) return 1;
+        return def.Construction.ConstructionTime < 1 ? 3 : 0;
+    }
+
+    /// <summary>
     /// The actions <c>SetSelectionKind</c> S 00616f40 puts on buttons 1..4 for a kind (ingame-ui.md §3.6), 0 = hidden.
     /// <paramref name="cellInMap"/> is whether the menu selection's cell lies inside the map (kind 0xc);
     /// <paramref name="productionEnabled"/> picks 24 or 25 (kinds 0xa, 0xb, 0xf, 0x11).

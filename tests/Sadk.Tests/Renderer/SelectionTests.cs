@@ -203,7 +203,28 @@ public sealed class SelectionTests
         s.Selection.SelectAt(Castle);
         // 0x20003 is sent by the original's id through the registry; without such a command the button is unavailable
         bool known = s.World.Catalog.Commands.TryGetByOriginal(0x20003, out _);
-        Assert.Equal(known, s.Selection.Availability(GameActions.BuildingDestroy).Available);
+        if (!known) Assert.Equal((false, -1), s.Selection.Availability(GameActions.BuildingDestroy));
+        foreach (uint original in new uint[] { 0x20003, 0x2000A, 0x20029, 0x2002A })
+            if (OriginalCommands.ForEntity(s.World.Catalog.Commands, original, 5) is { } made)
+                Assert.Equal(original, s.World.Catalog.Commands.Of(made).Original);
+        if (!known) return;
+        // the castle is a headquarters type: block reason 1, nothing sent
+        Assert.Equal((false, 1), s.Selection.Availability(GameActions.BuildingDestroy));
+        Assert.Equal(0, s.Selection.Press(0));
+        Assert.Empty(s.Sent);
+        // a site of its own: destroy asks, then sends 0x20003 with its id; pause sends 0x20029
+        Assert.True(MatchKit.Registry.TryGet(BaseKinds.Building, "woodCutter", out var wood));
+        Assert.True(s.World.Execute(new PlaceBuilding(wood.OriginalId!.Value, 51, 60), 0).Accepted);
+        s.Selection.SelectAt(new MapPos(51, 60));
+        var site = s.Selection.Target.Id;
+        Assert.Equal(GameActions.ConstructionPause, s.Selection.Press(1));
+        Assert.Equal(0x20029u, s.World.Catalog.Commands.Of(Assert.Single(s.Sent)).Original);
+        // paused: the second button shows resume (S 00622f10)
+        Assert.Equal(GameActions.ConstructionResume, s.Selection.ShownAction(1));
+        Assert.Equal(GameActions.BuildingDestroy, s.Selection.Press(0));
+        s.Selection.Confirm(true);
+        Assert.Equal(0x20003u, s.World.Catalog.Commands.Of(s.Sent[^1]).Original);
+        Assert.Equal(OriginalCommands.ForEntity(s.World.Catalog.Commands, 0x20003, site.Value), s.Sent[^1]);
         Assert.Null(OriginalCommands.ForEntity(s.World.Catalog.Commands, 0x7fff_fff0, 1));
         // a command of that shape is made with the id: the street net's 0x20009 takes one 64-bit id too
         Assert.Equal(new CoreRemoveStreet(77), OriginalCommands.ForEntity(s.World.Catalog.Commands, 0x20009, 77));

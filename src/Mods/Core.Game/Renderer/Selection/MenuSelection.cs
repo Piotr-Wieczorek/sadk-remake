@@ -138,7 +138,8 @@ public sealed class MenuSelection
     public void SetKind(int kind, bool refreshPanel)
     {
         Kind = kind;
-        var a = SelectionRules.Actions(kind, CellInMap(Cell), ProductionEnabled());
+        var a = SelectionRules.Actions(kind, CellInMap(Cell),
+            Target.Kind != GameSelection.Building || !world().TryGet<IBuildingView>(Target.Id, out var target) || target.ProductionEnabled);
         a.CopyTo(actions, 0);
         Changed?.Invoke();
         if (refreshPanel && kind != SelectionKind.None) PanelRequested?.Invoke();
@@ -283,6 +284,9 @@ public sealed class MenuSelection
             case GameActions.FlagCreate:
                 return (CellInMap(Cell) && (flags(Cell) & ConstructionBits.Flag) != 0, 0);
             case GameActions.BuildingDestroy:
+                if (Original(action) is not { } destroy || commands is null || !commands.TryGetByOriginal(destroy, out _)) return (false, -1);
+                int block = w.TryGet<IBuildingView>(Target.Id, out var site) ? SelectionRules.DestroyBlockReason(site) : -1;
+                return (block == 0, block);
             case GameActions.ConstructionPause:
             case GameActions.ConstructionResume:
             case GameActions.ProductionPause:
@@ -345,7 +349,8 @@ public sealed class MenuSelection
         {
             case GameActions.BuildingDestroy:
                 // only the local player's own building (the owner test of the original)
-                if (w.TryGet<IBuildingView>(Target.Id, out var b) && b.Owner == Local) SendOriginal(0x20003, Target.Id);
+                if (w.TryGet<IBuildingView>(Target.Id, out var b) && b.Owner == Local && SelectionRules.DestroyBlockReason(b) == 0)
+                    SendOriginal(0x20003, Target.Id);
                 break;
             case GameActions.ConstructionPause:
                 SendOriginal(0x20029, Target.Id);
@@ -422,8 +427,6 @@ public sealed class MenuSelection
 
     bool CellInMap(MapPos c) => world().Map is { } m && m.InMap(c);
 
-    // the production toggle's state is not in the views yet: the production counts as enabled (24 shown)
-    static bool ProductionEnabled() => true;
 }
 
 /// <summary>
