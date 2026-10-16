@@ -697,16 +697,38 @@ public sealed partial class UiGoodList : Control
 }
 
 /// <summary>
-/// A slider (<c>nUi::Slider2</c>, template <c>slider</c>): its track (the shape), the <c>throttle</c> moved along it for the value
-/// 0..1, the <c>leftUp</c> and <c>rightDown</c> buttons. A click or a drag on the track sets the value; the buttons step it by
-/// <see cref="Step"/> [the remake's own: the original's step and snapping (<c>snapCount</c>) are not read, ingame-ui.md §3.1.9
-/// TODO]. <see cref="ValueChanged"/> fires for the player's changes only.
+/// A slider (<c>nUi::Slider2</c>, template <c>slider</c>; ui-toolkit.md §3.8), horizontal (the class's orientation 1, which
+/// every shipped slider has [inferred: the factory's call of <c>Init</c> S 004d0040 was not read]): its track (the shape), the
+/// <c>throttle</c> moved along the track for the value 0..1, the <c>leftUp</c> and <c>rightDown</c> buttons, and with
+/// <c>useText</c> the value label <c>text</c>.
+/// <list type="bullet">
+/// <item><description>The track (<c>GetTrackStart</c> S 004cf720, <c>GetTrackEnd</c> S 004cf820) runs from the right edge of
+/// <c>leftUp</c> (0 when it is hidden) to the left edge of <c>rightDown</c> (the slider's width when it is hidden) less the
+/// throttle's width, so the throttle stays between the two arrows; it stands at <c>start + v · (end − start)</c>, its y kept
+/// (<c>UpdateThumbPosition</c> S 004cff30).</description></item>
+/// <item><description><c>SetValue</c> S 004d0200: snapped to <c>snapCount</c> steps when that is above 1, clamped to 0..1; a
+/// changed value moves the throttle and, when notifying, raises <see cref="ValueChanged"/>.</description></item>
+/// <item><description>A left press on the slider starts a drag that lasts until the press ends, also off the slider; while
+/// it lasts <c>v = (cursor − throttle width ÷ 2 − start) ÷ (end − start)</c> (not divided when the range is 0), only while
+/// the slider is visible and enabled (<c>Update</c> S 004d02f0).</description></item>
+/// <item><description>The arrows step by <c>1 ÷ snapCount</c>, 1 ÷ 10 when it is 0 (<c>OnChildClicked</c> S 004d0790); the
+/// wheel over the slider by ±0.1 (<c>OnMouseWheel</c> S 004d0830); a double click sets 0.5 (S 004d0770).</description></item>
+/// <item><description>Hovered, the track shows <c>mapping_cursorover</c> and the throttle its own <c>mapping_cursorover</c>
+/// (<c>OnMouseEnter</c> S 004cf4a0, <c>OnMouseLeave</c> S 004cf5e0; each only when that mapping is not zero).</description></item>
+/// <item><description><c>UpdateValueText</c> S 004cfdf0: with <c>useText</c> the label shows <c>textFormat</c> (a C format,
+/// default <c>%.0f%%</c>) of <c>textValMin + (textValMax − textValMin) · v</c>.</description></item>
+/// </list>
 /// </summary>
 public sealed partial class UiSlider : Control
 {
-    TextureRect? throttle;
-    bool dragging;
-    float value;
+    TextureRect? track, throttle;
+    UiButton? leftUp, rightDown;
+    Label? valueText;
+    Texture2D? trackNormal, trackOver, throttleNormal, throttleOver;
+    bool dragging, useText;
+    float value, textMin, textMax;
+    int snapCount;
+    string textFormat = "%.0f%%";
 
     /// <summary>
     /// The player holds the throttle.
@@ -714,18 +736,22 @@ public sealed partial class UiSlider : Control
     public bool Dragging => dragging;
 
     /// <summary>
-    /// The step of the arrow buttons [the remake's own].
+    /// The number of snap positions (<c>snapCount</c>; 0 or 1: none).
     /// </summary>
-    public static float Step => 0.05f;
+    public int SnapCount => snapCount;
 
+    /// <summary>
+    /// The arrows' step: <c>1 ÷ snapCount</c>, 1 ÷ 10 when <c>snapCount</c> is 0 (S 004d0790).
+    /// </summary>
+    public float Step => 1f / (snapCount == 0 ? 10 : snapCount);
+
+    /// <summary>
+    /// The value 0..1; setting it is <see cref="SetValue"/> without notifying.
+    /// </summary>
     public float Value
     {
         get => value;
-        set
-        {
-            this.value = Math.Clamp(value, 0f, 1f);
-            PlaceThrottle();
-        }
+        set => SetValue(value, notify: false);
     }
 
     /// <summary>
@@ -736,62 +762,187 @@ public sealed partial class UiSlider : Control
     internal void Setup(UiBuilder ui, UiElement e)
     {
         MouseFilter = MouseFilterEnum.Stop;
-        ui.Shape(this, e.Child("shape"), e);
+        track = ui.Shape(this, e.Child("shape"), e) as TextureRect;
+        trackNormal = track?.Texture;
+        if (NonZero(e.Attr("mapping_cursorover") ?? e.Attr("mapping")) is { } trackHover) trackOver = ui.Picture(e.Child("shape").Attr("texture"), trackHover);
         var t = e.Child("throttle");
         if (t.Exists)
         {
             var r = t.Rect(Size, ui.Screen);
+            var throttleTexture = t.Child("shape").Attr("texture");
+            throttleNormal = ui.Picture(throttleTexture, t.Attr("mapping") ?? t.Child("shape").Attr("mapping"));
+            if (NonZero(t.Attr("mapping_cursorover")) is { } throttleHover) throttleOver = ui.Picture(throttleTexture, throttleHover);
             throttle = new TextureRect
             {
-                Name = "throttle", Texture = ui.Picture(t.Child("shape").Attr("texture"), t.Attr("mapping") ?? t.Child("shape").Attr("mapping")),
+                Name = "throttle", Texture = throttleNormal,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
                 Position = r.Position, Size = r.Size, MouseFilter = MouseFilterEnum.Ignore,
             };
             AddChild(throttle);
         }
-        foreach (var (name, sign) in new[] { ("leftUp", -1f), ("rightDown", 1f) })
-        {
-            var m = e.Child(name);
-            if (!m.Exists) continue;
-            var b = (UiButton)ui.Build(m, this, Size, "button");
-            b.Pressed += () => Change(value + sign * Step);
-        }
-        Value = e.Float("value", 0f);
+        if (e.Child("leftUp") is { Exists: true } l) leftUp = (UiButton)ui.Build(l, this, Size, "button");
+        if (e.Child("rightDown") is { Exists: true } rd) rightDown = (UiButton)ui.Build(rd, this, Size, "button");
+        if (leftUp is not null) leftUp.Pressed += () => SetValue(value - Step, notify: true);
+        if (rightDown is not null) rightDown.Pressed += () => SetValue(Step + value, notify: true);
+        useText = e.Bool("useText", false);
+        textMin = e.Float("textValMin", 0f);
+        textMax = e.Float("textValMax", 0f);
+        textFormat = e.Attr("textFormat") ?? textFormat;
+        if (e.Child("text") is { Exists: true } text) valueText = (ui.Build(text, this, Size, "label") as UiNode)?.Label;
+        snapCount = e.Int("snapCount", 0);
+        // LoadFromXml S 004d04b0: SetValue(value) and then the throttle placed, also when the value did not change
+        SetValue(e.Float("value", 0f), notify: false);
+        PlaceThrottle();
+        MouseEntered += () => Hover(true);
+        MouseExited += () => Hover(false);
     }
+
+    static string? NonZero(string? mapping) =>
+        mapping is not null && mapping.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(v => v != "0") ? mapping : null;
+
+    void Hover(bool over)
+    {
+        if (track is not null && trackOver is not null) track.Texture = over ? trackOver : trackNormal;
+        if (throttle is not null && throttleOver is not null) throttle.Texture = over ? throttleOver : throttleNormal;
+    }
+
+    /// <summary>
+    /// <c>Slider2::SetValue</c> S 004d0200: the value snapped and clamped; false when it did not change. A change moves the
+    /// throttle and, with <paramref name="notify"/>, raises <see cref="ValueChanged"/>.
+    /// </summary>
+    public bool SetValue(float v, bool notify)
+    {
+        float old = value;
+        value = Snap(v, snapCount);
+        if (old == value) return false;
+        PlaceThrottle();
+        if (notify) ValueChanged?.Invoke(value);
+        return true;
+    }
+
+    /// <summary>
+    /// The value <c>SetValue</c> S 004d0200 keeps of <paramref name="v"/>: with more than one snap position
+    /// <c>floor(v · (snapCount − 1) + 0.5) ÷ (snapCount − 1)</c>, then clamped to 0..1.
+    /// </summary>
+    public static float Snap(float v, int snapCount)
+    {
+        if (snapCount > 1)
+        {
+            float steps = snapCount - 1;
+            v = (float)Math.Floor(v * steps + 0.5f) / steps;
+        }
+        if (v < 0f) v = 0f;
+        if (v > 1f) v = 1f;
+        return v;
+    }
+
+    /// <summary>
+    /// The throttle's track on a horizontal slider of width <paramref name="width"/>: from the right edge of <c>leftUp</c>
+    /// (0 without a visible one; <c>GetTrackStart</c> S 004cf720) to the left edge of <c>rightDown</c> (the width without a
+    /// visible one) less the throttle's width (<c>GetTrackEnd</c> S 004cf820).
+    /// </summary>
+    public static (float Start, float End) Track(Rect2? leftUp, Rect2? rightDown, float width, float throttleWidth) =>
+        (leftUp is { } l ? l.Position.X + l.Size.X : 0f, (rightDown is { } r ? r.Position.X : width) - throttleWidth);
+
+    (float Start, float End) TrackNow => Track(leftUp is { Visible: true } l ? new Rect2(l.Position, l.Size) : null,
+        rightDown is { Visible: true } r ? new Rect2(r.Position, r.Size) : null, Size.X, throttle?.Size.X ?? 0f);
+
+    /// <summary>
+    /// <c>GetTrackStart</c> S 004cf720.
+    /// </summary>
+    public float TrackStart => TrackNow.Start;
+
+    /// <summary>
+    /// <c>GetTrackEnd</c> S 004cf820.
+    /// </summary>
+    public float TrackEnd => TrackNow.End;
+
+    /// <summary>
+    /// The throttle's left edge.
+    /// </summary>
+    public float ThrottleX => throttle?.Position.X ?? 0f;
 
     void PlaceThrottle()
     {
-        if (throttle is null) return;
-        float room = Math.Max(0, Size.X - throttle.Size.X);
-        throttle.Position = new Vector2(value * room, throttle.Position.Y);
+        if (throttle is not null)
+        {
+            var (start, end) = TrackNow;
+            throttle.Position = new Vector2(start + value * (end - start), throttle.Position.Y);
+        }
+        if (useText && valueText is not null) valueText.Text = Printf(textFormat, (textMax - textMin) * value + textMin);
     }
 
-    void Change(float v)
+    /// <summary>
+    /// The value text's C format of one number (<c>UpdateValueText</c> S 004cfdf0 hands it to <c>snprintf</c>): <c>%%</c>
+    /// and <c>%f</c> with an optional precision (the shipped <c>%.0f%%</c>); any other conversion stays as written
+    /// [inferred: no shipped layout uses one].
+    /// </summary>
+    public static string Printf(string format, double v)
     {
-        float before = value;
-        Value = v;
-        if (value != before) ValueChanged?.Invoke(value);
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < format.Length; i++)
+        {
+            if (format[i] != '%' || i + 1 >= format.Length)
+            {
+                sb.Append(format[i]);
+                continue;
+            }
+            if (format[i + 1] == '%')
+            {
+                sb.Append('%');
+                i++;
+                continue;
+            }
+            int j = i + 1, precision = 6;
+            if (format[j] == '.')
+            {
+                int k = j + 1;
+                while (k < format.Length && char.IsDigit(format[k])) k++;
+                precision = k > j + 1 ? int.Parse(format[(j + 1)..k], System.Globalization.CultureInfo.InvariantCulture) : 0;
+                j = k;
+            }
+            if (j < format.Length && format[j] == 'f')
+            {
+                sb.Append(v.ToString("F" + precision, System.Globalization.CultureInfo.InvariantCulture));
+                i = j;
+            }
+            else sb.Append(format[i]);
+        }
+        return sb.ToString();
     }
 
     float At(Vector2 local)
     {
-        float w = throttle?.Size.X ?? 0;
-        float room = Math.Max(1, Size.X - w);
-        return (local.X - w / 2) / room;
+        var (start, end) = TrackNow;
+        float v = local.X - (throttle?.Size.X ?? 0f) * 0.5f - start;
+        return end - start != 0f ? v / (end - start) : v;
     }
+
+    // Update S 004d02f0 drags only while the slider is enabled with enabled ancestors and visible
+    bool Live => IsVisibleInTree();
 
     public override void _GuiInput(InputEvent e)
     {
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb)
         {
-            dragging = mb.Pressed;
-            if (mb.Pressed) Change(At(mb.Position));
             AcceptEvent();
+            if (mb.Pressed && mb.DoubleClick)
+            {
+                SetValue(0.5f, notify: true);
+                return;
+            }
+            dragging = mb.Pressed && Live;
+            if (dragging) SetValue(At(mb.Position), notify: true);
+        }
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
+        {
+            AcceptEvent();
+            SetValue(value + (wheel.ButtonIndex == MouseButton.WheelUp ? 0.1f : -0.1f), notify: true);
         }
         else if (e is InputEventMouseMotion mm && dragging)
         {
-            Change(At(mm.Position));
             AcceptEvent();
+            if (Live) SetValue(At(mm.Position), notify: true);
         }
     }
 }
