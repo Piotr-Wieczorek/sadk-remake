@@ -46,7 +46,10 @@ vec4 sadk_reflect(SadkView view, vec3 world, vec3 normal, vec2 offset) {
 	float facing = dot(ray, nv);
 	vec3 start = abs(facing) > 1e-4 ? ray * (dot(view.view_pos, nv) / facing) : view.view_pos;
 	vec3 dir = reflect(normalize(start), nv);
-	vec3 sky = sadk_gamma(layered_sky(normalize((view.inv_view * vec4(dir, 0.0)).xyz), sadk_time));
+	// the sky where the ray leaves the screen: the main camera's cloud layer met from the mirror plane's point, the place
+	// the planar mirror's ray through that point meets it as well (sky/layer.gdshaderinc)
+	vec3 sky = sadk_gamma(layered_sky_from((view.inv_view * vec4(start, 1.0)).xyz, normalize((view.inv_view * vec4(dir, 0.0)).xyz),
+		sadk_time));
 	vec3 p = start;
 	float step = 0.4;
 	for (int i = 0; i < 48; i++) {

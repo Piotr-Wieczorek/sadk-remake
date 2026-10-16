@@ -264,7 +264,9 @@ public sealed partial class MatchView : Node3D
             var simHost = host;
             characters.Clock = () => new Characters.CharacterClock(simHost.Clock.Tick, simHost.Clock.Alpha(true), simHost.Clock.TickInterval);
             settlers = new Characters.SettlerFeed(characters, map.Geometry);
-            ships = new Characters.ShipFeed(characters, map.Geometry);
+            // the frames of the ships on the slipway stand beside the hulls (ShipMgr::RenderVisibleShips S 00697e70)
+            ships = new Characters.ShipFeed(characters, map.Geometry,
+                characters.Root is { } shipRoot && characters.Library is { } shipLibrary ? new Characters.ShipFrames(shipLibrary, shipRoot) : null);
         }
         // the goods at flags, in hands and on sites (renderer.md §14); a held good picks the settler's clips
         if (renderer.Layer<Goods.ItemLayer>() is { } items)
@@ -520,6 +522,8 @@ public sealed partial class MatchView : Node3D
     {
         if (debugBox is not null) debugBox.Visible = showDebug;
         if (map is null) return;
+        // the hulls on the slipway rise within the tick, as the poses move (Ship::UpdateVisuals S 006a5cc0)
+        if (ships is not null && renderer.Layer<CharacterLayer>()?.Clock?.Invoke() is { } shipClock) ships.Frame(shipClock.Tick, shipClock.Alpha);
         sinceReport += PresentationClock.Current.RealDelta;
         if (sinceReport < 1) return;
         sinceReport = 0;
