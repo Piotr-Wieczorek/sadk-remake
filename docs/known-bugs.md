@@ -7,3 +7,4 @@
 | Building-place icons are drawn as 3D quads in the world | They are hidden by water, rocks and plants (depth-tested), overlap each other and grow huge up close (maintainer's screenshot "broken rendering for building hints"). Check how the original draws its info-map icons (`rendering.md` §3.14; the cursor's icon is a UI sprite). |
 | Workers and builders are sometimes wrongly rotated | Reported second-hand, not confirmed yet. |
 | A click on a sacrifice in the top-right bar does nothing | It should select the sacrifice site. |
+| Attacking does not work | No attack slider and the "begin attack" button can't be clicked. The UI coverage inventory lists `actionbuttonpanel/attackslider`, `selection/infoboxFight` and `btTactic` as missing. |
