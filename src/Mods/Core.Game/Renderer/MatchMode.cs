@@ -444,6 +444,7 @@ public sealed partial class MatchView : Node3D
         if (renderer.Layer<ObjectLayer>() is { } layer) growth?.Update(host.World, layer, map);
         if (renderer.Layer<CharacterLayer>() is { } characters) animals.Sample(host.World, characters, map.Geometry);
         goods?.Sample(host.World);
+        buildings.Sample(host.World);
     }
 
     // the player colours of menu.cfg by colour index (g_PlayerColors S 0087ead8; the military flags' cloth)

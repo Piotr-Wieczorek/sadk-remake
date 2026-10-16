@@ -23,6 +23,7 @@ public sealed partial class InfoBoxView : Control
     readonly float fadeIn;
     readonly UiBuilder? ui;
     Control? body;
+    Label? headlineLabel;
     HFlowContainer? goodsList;
     bool builtNoEntry;
     string shown = "";
@@ -47,8 +48,15 @@ public sealed partial class InfoBoxView : Control
         this.fadeIn = fadeIn;
         Name = "InfoBox";
         Visible = false;
+        ui?.Kinds.TryAdd(UiSacrificeButton.Kind, () => new UiSacrificeButton());
         MouseFilter = MouseFilterEnum.Stop;
     }
+
+    /// <summary>
+    /// The selection whose box this is: the boxes' own controls send their commands through it (the store's and the barracks'
+    /// good buttons, the sacrifice buttons).
+    /// </summary>
+    public MenuSelection? Selection { get; set; }
 
     /// <summary>
     /// The close button or Esc (<c>closeButton</c>, hotkey 27).
@@ -128,6 +136,7 @@ public sealed partial class InfoBoxView : Control
         headline.SelfModulate = box.HeadlineColour;
         headline.Text = content.Headline;
         Headline = content.Headline;
+        headlineLabel = headline;
         // the original centres a text vertically on its position (ui-toolkit.md §9)
         headline.Position = box.HeadlinePos;
         headline.Resized += () => headline.Position = new Vector2(box.HeadlinePos.X, box.HeadlinePos.Y - headline.Size.Y / 2);
@@ -228,12 +237,14 @@ public sealed partial class InfoBoxView : Control
 public sealed class GoodIcons
 {
     readonly Dictionary<string, UiPicture> icons = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, UiPicture> sacrifices = new(StringComparer.OrdinalIgnoreCase);
+    System.Xml.Linq.XElement? root;
 
     public int Count => icons.Count;
 
     public static GoodIcons Read(System.Xml.Linq.XDocument? doc)
     {
-        var g = new GoodIcons();
+        var g = new GoodIcons { root = doc?.Root };
         foreach (var e in doc?.Root?.Element("Goods")?.Elements() ?? Enumerable.Empty<System.Xml.Linq.XElement>())
         {
             var texture = (string?)e.Attribute("texture");
@@ -241,6 +252,15 @@ public sealed class GoodIcons
             var size = BuildMenuLayout.Pair(e, "size");
             if (texture is null || pos is null || size is null) continue;
             g.icons.TryAdd(e.Name.LocalName, new UiPicture($"game/gfx/{texture}.dds", new Rect2(pos.Value, size.Value)));
+        }
+        // the sacrifices' icons (S 00611320: the group <Sacrifices>, a child per sacrifice named like its name)
+        foreach (var e in doc?.Root?.Element("Sacrifices")?.Elements() ?? Enumerable.Empty<System.Xml.Linq.XElement>())
+        {
+            var texture = (string?)e.Attribute("texture");
+            var pos = BuildMenuLayout.Pair(e, "pos");
+            var size = BuildMenuLayout.Pair(e, "size");
+            if (texture is null || pos is null || size is null) continue;
+            g.sacrifices.TryAdd(e.Name.LocalName, new UiPicture($"game/gfx/{texture}.dds", new Rect2(pos.Value, size.Value)));
         }
         return g;
     }
@@ -250,4 +270,23 @@ public sealed class GoodIcons
     /// S 0061236d: <c>"Food Salt Scots"</c> is <c>&lt;Food_Salt_Scots&gt;</c>); null when the file has none.
     /// </summary>
     public UiPicture? Of(string goodName) => icons.GetValueOrDefault(goodName.Replace(' ', '_'));
+
+    /// <summary>
+    /// A sacrifice's icon by its name (<c>sf_setName</c>, every space made <c>_</c>; <c>IconConfig::LoadFromXml</c> S 00611320 reads
+    /// the group <c>&lt;Sacrifices&gt;</c> into the map of the large good icons, keyed by the sacrifice's id); null when the file
+    /// has none.
+    /// </summary>
+    public UiPicture? OfSacrifice(string name) => sacrifices.GetValueOrDefault(name.Replace(' ', '_'));
+
+    /// <summary>
+    /// Another icon of the file: the child <paramref name="name"/> of the section <paramref name="section"/> (e.g.
+    /// <c>&lt;BorderDist&gt;&lt;dist0&gt;</c>, <c>IconConfig::borderDistIcon0</c>), with its <c>texture</c>, <c>pos</c> and
+    /// <c>size</c>; null when the file has none.
+    /// </summary>
+    public UiPicture? Icon(string section, string name)
+    {
+        if (root?.Element(section)?.Element(name) is not { } e || (string?)e.Attribute("texture") is not { } texture) return null;
+        return BuildMenuLayout.Pair(e, "pos") is { } pos && BuildMenuLayout.Pair(e, "size") is { } size
+            ? new UiPicture($"game/gfx/{texture}.dds", new Rect2(pos, size)) : null;
+    }
 }

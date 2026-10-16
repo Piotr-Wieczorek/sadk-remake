@@ -144,6 +144,13 @@ public interface ISacrificesView
     (RegistryEntry Definition, EntityId Building, float Progress)? ResearchOf(int player);
 
     /// <summary>
+    /// The definitions a player is offered at a sacrifice building (<c>nMenu::InfoBoxSacrificeSelect::Update</c> S 00637340;
+    /// quests-sacrifices-stats.md §3.2.1): the map's list for the tribe id of the player (<c>MapInfo +0x204</c>), then every key of
+    /// the player's lock map 2 in ascending id; an id in both appears twice. Ids the registry does not hold are left out.
+    /// </summary>
+    IReadOnlyList<RegistryEntry> Offers(int player);
+
+    /// <summary>
     /// Whether a player has researched a definition (<c>SacrificeResearch +0x00</c>).
     /// </summary>
     bool IsResearched(int player, RegistryEntry definition);

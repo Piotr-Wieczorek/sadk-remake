@@ -127,6 +127,36 @@ public static class BuildingRules
     }
 
     /// <summary>
+    /// <c>NVillage::Military::HasMilitaryFlag</c> S 0055fd00: a type with a territory range above 0 and a soldier limit, or the
+    /// headquarters type (<c>depot</c>, <c>casern</c> and <c>territoryBuilding</c> set). Only such buildings get a flag
+    /// (<c>CMilitaryFlagRenderer::DrawFlags</c> S 006d2820).
+    /// </summary>
+    public static bool HasMilitaryFlag(Sadk.Engine.Content.BuildingDef type) =>
+        IsMilitaryBuilding(type) || type.Depot && type.Military.Casern && type.Military.TerritoryBuilding;
+
+    /// <summary>
+    /// <c>NVillage::Military::IsMilitaryBuilding</c> S 0055fb80: a soldier limit and a territory range above 0. The flag's
+    /// texture follows the zone only for such a building.
+    /// </summary>
+    public static bool IsMilitaryBuilding(Sadk.Engine.Content.BuildingDef type) => type.Military.SoldierLimit != 0 && type.Military.TerritoryRange > 0;
+
+    /// <summary>
+    /// The military flag's state of a building from the world's views as <c>DrawFlags</c> S 006d2820 reads it each frame, or
+    /// null for a building without one: the full flag (<see cref="MilitaryFlagState.Active"/>) once the building is occupied
+    /// (<c>Building::IsOccupied</c> S 0055c400) and its territory updater active, else the bare pole
+    /// (<c>MilitaryFlagInactive</c>); its soldier count (S 0055fd40), the wanted kind (<c>Military+0x68</c>) and the zone
+    /// (S 0055fbb0). Whether the building's own construction is done is the layer's test.
+    /// </summary>
+    public static MilitaryFlagState? FlagOf(Sadk.Engine.Simulation.IWorldView world, Sadk.Engine.Simulation.EntityId id)
+    {
+        if (!world.TryGet<Sadk.Engine.Simulation.IBuildingView>(id, out var b) || b.Type?.Definition is not Sadk.Engine.Content.BuildingDef type
+            || !HasMilitaryFlag(type) || !world.TryGet<Sadk.Engine.Simulation.IMilitaryBuildingView>(id, out var m))
+            return null;
+        bool active = world.View<Sadk.Engine.Simulation.IMilitaryQueries>()?.IsOccupied(id) == true && m.TerritoryActive;
+        return new MilitaryFlagState(active, m.FlagSoldierCount, m.SoldierKind != 0, IsMilitaryBuilding(type), m.Zone);
+    }
+
+    /// <summary>
     /// The military flag's mesh index (S 006d2a13 .. S 006d2a2b): 0 for the inactive flag, else <c>1 + n</c> for sword
     /// soldiers and <c>12 + n</c> for bowmen, <c>n</c> the soldiers present capped at 10 (S 0055fd40).
     /// </summary>
