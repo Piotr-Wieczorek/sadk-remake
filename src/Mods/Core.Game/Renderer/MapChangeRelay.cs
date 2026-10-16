@@ -6,9 +6,10 @@ namespace Core.Game.Rendering;
 /// Brings the simulation's map changes to the renderer during a match (docs/remake/sim-boundary.md §5, renderer.md §10.1):
 /// each <see cref="MapChanged"/> of a published tick record (<see cref="Note"/>) copies the changed part of the world's grids
 /// into the shown map at once (heights with the surface, <see cref="MapData.HeightsChanged"/>; territory, patterns and the
-/// grid bits of those cells), so the entity events of the same records already see the new ground; the layers hear of the
-/// frame's changes once, after every record (<see cref="Flush"/>), with overlapping rectangles of a layer merged. The world's
-/// build is not relayed: the shown map was copied after it.
+/// grid bits of those cells; the viewing player's explored cells, <see cref="MapData.ViewingPlayer"/>, whose changes alone are
+/// relayed), so the entity events of the same records already see the new ground; the layers hear of the frame's changes
+/// once, after every record (<see cref="Flush"/>), with overlapping rectangles of a layer merged. The world's build is not
+/// relayed: the shown map was copied after it.
 /// <para>
 /// The original announces every change to its scene at once (<c>NMap::CallbackReceiver</c>, rendering.md §3.2: slot 0 the
 /// height rectangle S 0067ef80 / S 006882e0, slot 1 patterns, 2 re-initialised, 3 territory without a rectangle, 4
@@ -56,10 +57,23 @@ public sealed class MapChangeRelay
             Add(new MapChange(layer, new GridRect(x0, y0, x1, y1), e.Player));
             return;
         }
+        if (layer == MapLayer.Exploration)
+        {
+            // only the viewing player's (or every player's, -1): the fog of war shows that one (renderer.md §4.5; the
+            // original's CMapRenderer::OnVisibilityRegionChanged S 00688d40 compares the player with the local one)
+            int viewer = shown.ViewingPlayer;
+            if (viewer < 0 || (e.Player != viewer && e.Player != -1)) return;
+            var r = e.Rect.Clamp(m.Width, m.Height);
+            if (r.IsEmpty) return;
+            CopyExploration(r, viewer);
+            Add(new MapChange(layer, r, viewer));
+            return;
+        }
         if (layer == MapLayer.Reinitialised)
         {
             world.Heights.CopyTo(m.Heights);
             CopyCells(GridRect.All(m.Width, m.Height), states: true, patterns: true, territory: true);
+            if (shown.ViewingPlayer >= 0) CopyExploration(GridRect.All(m.Width, m.Height), shown.ViewingPlayer);
             var (x0, y0, x1, y1) = shown.HeightsChanged(0, 0, m.VertexWidth - 1, m.VertexHeight - 1);
             Add(new MapChange(MapLayer.Heights, new GridRect(x0, y0, x1, y1)));
             Add(new MapChange(layer, GridRect.All(m.Width, m.Height), e.Player));
@@ -96,6 +110,19 @@ public sealed class MapChangeRelay
     }
 
     static bool Touches(GridRect a, GridRect b) => a.X0 <= b.X1 + 1 && b.X0 <= a.X1 + 1 && a.Y0 <= b.Y1 + 1 && b.Y0 <= a.Y1 + 1;
+
+    // the viewing player's explored cells of a rectangle (clamped) into the shown map
+    void CopyExploration(GridRect r, int player)
+    {
+        var m = renderer.Map!.Map;
+        if (player >= m.Exploration.Length) return;
+        int cells = m.Width * m.Height;
+        if (m.Exploration[player].Length != cells) m.Exploration[player] = new byte[cells];
+        var grid = m.Exploration[player];
+        for (int y = r.Y0; y <= r.Y1; y++)
+            for (int x = r.X0; x <= r.X1; x++)
+                grid[y * m.Width + x] = world.IsExplored(new MapPos(x, y), player) ? (byte)1 : (byte)0;
+    }
 
     void CopyCells(GridRect rect, bool states = false, bool patterns = false, bool territory = false)
     {

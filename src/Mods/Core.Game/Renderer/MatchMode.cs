@@ -178,12 +178,19 @@ public sealed partial class MatchView : Node3D
         loaded.Map.Patterns = view.Patterns.ToArray();
         loaded.Map.GridStates = view.GridStates.ToArray();
         loaded.Map.Territory = view.Territory.ToArray();
+        // the fog of war shows the local player's exploration (renderer.md §4.5)
+        var explored = new byte[view.Width * view.Height];
+        for (int y = 0; y < view.Height; y++)
+            for (int x = 0; x < view.Width; x++)
+                explored[y * view.Width + x] = view.IsExplored(new MapPos(x, y), local) ? (byte)1 : (byte)0;
+        loaded.Map.Exploration[local] = explored;
         try { map = MapData.Load(rc, loaded.Ref.Path, loaded.Map, objects, colours); }
         catch (Exception e) when (e is IOException or InvalidDataException or KeyNotFoundException)
         {
             report.Text = $"{mapPath}: {e.Message}";
             return;
         }
+        map.ViewingPlayer = local;
         renderer.Show(map);
         // the world's map changes reach the shown map and its layers (renderer.md §10.1, §15.2)
         mapChanges = new MapChangeRelay(renderer, view);

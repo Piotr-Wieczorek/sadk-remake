@@ -1,4 +1,4 @@
-// Port of Water_PS_2_0 (water_shader.fx; sadk-resurrected docs/sim/rendering.md §3.5), unexplored parts left out:
+// Port of Water_PS_2_0 (water_shader.fx; sadk-resurrected docs/sim/rendering.md §3.5), with the fog of war's overlay alpha:
 // what every water shader shares. The water computes its own light from the light globals, as the original; only
 // the shadow comes from Godot's sun. The water shaders (docs/remake/renderer.md §11; which one draws in which
 // reflection mode is the table shaders/water/water.xml):
@@ -11,6 +11,7 @@
 #include "../sadk/axes.gdshaderinc"
 #include "../sadk/shadow.gdshaderinc"
 #include "../sadk/fog.gdshaderinc"
+#include "../fow/fow.gdshaderinc"
 
 uniform sampler2D normal0 : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal1 : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -79,5 +80,9 @@ vec4 water_finish(WaterSample s, vec3 M, bool mirrored, float shore) {
 	float a = (M.r + 0.15) * clamp(opacity.y - abs(s.V.y) * opacity.x, 0.0, 1.0);
 	a += S * 0.6;
 	a *= shore;
+	// fog of war (bUseWorldMap): rgb *= overlay.a; a += 1 - overlay.a, so unexplored water is opaque black
+	float fa = fow_alpha(s.p);
+	rgb *= fa;
+	a += 1.0 - fa;
 	return vec4(sadk_lin(rgb), clamp(a, 0.0, 1.0));
 }

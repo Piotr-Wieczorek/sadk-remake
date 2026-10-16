@@ -10,6 +10,7 @@
 #include "vfs://shaders/sadk/axes.gdshaderinc"
 #include "vfs://shaders/sadk/mirror.gdshaderinc"
 #include "vfs://shaders/sadk/fog.gdshaderinc"
+#include "vfs://shaders/fow/fow.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 // transparent="true" in map_objects.xml: only the part above the water is drawn (MapObjLayer::RenderClippedEntries
 // S 0068d610 with a clip plane at the water height)

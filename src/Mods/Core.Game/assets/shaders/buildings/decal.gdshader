@@ -8,6 +8,7 @@ render_mode blend_mix, depth_draw_never, cull_back;
 #include "vfs://shaders/sadk/gamma.gdshaderinc"
 #include "vfs://shaders/sadk/mirror.gdshaderinc"
 #include "vfs://shaders/sadk/fog.gdshaderinc"
+#include "vfs://shaders/fow/fow.gdshaderinc"
 #include "vfs://shaders/sadk/light_original.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 v_world;
@@ -29,5 +30,5 @@ void fragment() {
 	ALPHA = t.a;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
+	FOG = sadk_fog_fow(VERTEX, CAMERA_VISIBLE_LAYERS, v_world);
 }

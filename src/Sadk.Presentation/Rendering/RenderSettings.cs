@@ -392,6 +392,15 @@ public sealed class RenderSettings : SettingsSection
     [Setting("Characters", "ownPhase")]
     public bool CharacterOwnPhase { get; set; }
 
+    /// <summary>
+    /// The fog of war of a match (renderer.md §4.5): ground the viewing player has not explored is dark and what stands on it
+    /// is hidden. Off, as the original's debug switch <c>SceneInfo/FogOfWar</c> (<c>CLandscape::SetFogOfWarOverlay</c>
+    /// S 0068a120), everything is shown; for testing. A match with <c>reveal</c> explores the map instead (its edge stays dark,
+    /// as in the original).
+    /// </summary>
+    [Setting("FogOfWar", "enabled")]
+    public bool FogOfWar { get; set; } = true;
+
     // ── shadows ──
 
     /// <summary>
