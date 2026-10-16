@@ -59,7 +59,8 @@ public sealed class InfoMapTests
         Assert.True(s.Hammers);
         Assert.Equal(OverlayBar.Green, s.Bar);
         Assert.Equal(0.65f, s.BarValue, 5);
-        Assert.Equal("65%", s.Text);
+        // the float 0.65f is 0.6499999762; times the double 100 and truncated it is 64 (S 006403c0, InfoMapRules.Percent)
+        Assert.Equal("64%", s.Text);
         Assert.Equal(LabelTint.Keep, s.Label);
         Assert.False(s.Soldiers);
         Assert.Equal(OverlayGoodsLayout.Construction, s.GoodsLayout);
