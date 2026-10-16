@@ -1,4 +1,5 @@
 using Core.Game;
+using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 using Sadk.Tests.Base;
@@ -377,6 +378,40 @@ public sealed class LivingMapTests
         Assert.NotNull(resources.AnimalById(a.Id));
         Tick(world);
         Assert.Null(resources.AnimalById(a.Id));
+    }
+
+    // ── Doodads ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// A temporary doodad (a sign) counts its lifetime down each update and expires at 0 (<c>NDoodads::System::Update</c>
+    /// S 005446c0); a settler's skeleton is made only where no doodad stands (S 00656ec0, S 00544080).
+    /// </summary>
+    [Fact]
+    public void SignsExpireAndASkeletonNeedsAFreeVertex()
+    {
+        var types = Types();
+        types.Create("sign", "dd_create", "00000033");
+        types.Call("dd_setLifeTime", G("sign"), 30);
+        types.Call("dd_setType", G("sign"), 1);
+        types.Create("skeleton", "dd_create", "00000034");
+        types.Call("cfg_setSettlerSkeletonDoodad", G("skeleton"));
+        var world = Flat(types);
+        var doodads = world.System<DoodadSystem>();
+        var sign = doodads.AddAtCell(Entry(types, "doodad", 0x33), new MapPos(3, 3));
+        Assert.Equal(DoodadClass.Temporary, sign.Class);
+        Assert.Same(sign, doodads.FindAtCell(new MapPos(3, 3), DoodadType.Sign));
+        Assert.Null(doodads.FindAtCell(new MapPos(3, 3), DoodadType.Landscape));
+        world.TakeEvents();
+        Tick(world, 29);
+        Assert.Equal(1, sign.Lifetime);
+        Tick(world);
+        Assert.Null(doodads.ById(sign.Id));
+        Assert.Contains(world.TakeEvents(), e => e is EntityRemoved { Reason: RemoveReason.Expired } r && r.Id == sign.Id);
+        var v = new MapPos(6, 6).SampleVertex;
+        var skeleton = doodads.AddSkeletonAt(v);
+        Assert.NotNull(skeleton);
+        Assert.Equal(DoodadClass.Static, skeleton!.Class);
+        Assert.Null(doodads.AddSkeletonAt(v));
     }
 
     // ── Ground resources ────────────────────────────────────────────────────────────────────────────────────────────
