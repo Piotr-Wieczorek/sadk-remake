@@ -16,7 +16,8 @@ public sealed record FixedElement(string Id, string Element, bool StreetShift);
 /// <item><description><c>&lt;Fixed id element streetShift&gt;</c>: the elements the original's code names itself
 /// (<see cref="Original"/>); an entry replaces the constant of its id.</description></item>
 /// <item><description><c>&lt;Type id kind&gt;</c>: the render kind an element's <c>type</c> attribute implies; an element whose
-/// type is not listed takes the kind of its shader map entry.</description></item>
+/// type is not listed takes the kind of its shader map entry; <c>growthWidth</c> and <c>growthHeight</c> say how a deposit of the
+/// type grows (<see cref="GrowthOf"/>).</description></item>
 /// </list>
 /// </summary>
 public sealed class MapObjectVisuals
@@ -35,6 +36,7 @@ public sealed class MapObjectVisuals
 
     readonly Dictionary<string, FixedElement> fixedElements = new(StringComparer.Ordinal);
     readonly Dictionary<string, string> kindOfType = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (float Width, float Height)> growthOfType = new(StringComparer.Ordinal);
 
     public static MapObjectVisuals Parse(XDocument? doc)
     {
@@ -45,7 +47,11 @@ public sealed class MapObjectVisuals
                 v.fixedElements[id] = new FixedElement(id, element, (bool?)e.Attribute("streetShift") ?? false);
         foreach (var e in doc?.Root?.Elements("Type") ?? Enumerable.Empty<XElement>())
             if ((string?)e.Attribute("id") is { } type && (string?)e.Attribute("kind") is { } kind)
+            {
                 v.kindOfType[type] = kind;
+                float w = (float?)e.Attribute("growthWidth") ?? 0, h = (float?)e.Attribute("growthHeight") ?? 0;
+                if (w > 0 || h > 0) v.growthOfType[type] = (w, h);
+            }
         return v;
     }
 
@@ -58,4 +64,12 @@ public sealed class MapObjectVisuals
     /// The render kind an element type implies, or null when the document lists none for it.
     /// </summary>
     public string? KindOfType(string? type) => type is null ? null : kindOfType.GetValueOrDefault(type);
+
+    /// <summary>
+    /// How a deposit drawn by an element of this type grows: the factors <c>w</c>, <c>h</c> of its model-axis scale
+    /// <c>(min(1, w·g), min(1, h·g), min(1, w·g))</c> at growth <c>g</c> (a factor of 0 keeps the axis at 1); null when it
+    /// stands full whatever its growth.
+    /// </summary>
+    public (float Width, float Height)? GrowthOf(string? type) =>
+        type is not null && growthOfType.TryGetValue(type, out var g) ? g : null;
 }

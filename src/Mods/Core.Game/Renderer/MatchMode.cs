@@ -6,6 +6,8 @@ using Sadk.Engine.Simulation;
 using Sadk.Presentation.Ui;
 using Sadk.Session;
 using Core.Game.Rendering.Buildings;
+using Core.Game.Rendering.Characters;
+using Core.Game.Rendering.LivingMap;
 using Core.Game.Rendering.Objects;
 using Sadk.Formats.Settings;
 
@@ -80,6 +82,9 @@ public sealed partial class MatchView : Node3D
     readonly SimulationObjects objects = new();
     readonly SimulationBuildings buildings = null!;
     readonly Streets.SimulationStreets streets = new();
+    // the living map's presentation: growing and disappearing deposits, the animals
+    readonly AnimalFeed animals = new();
+    DepositGrowth? growth;
     readonly List<string> summary = new();
     readonly MapViewStats? stats;
     int debugSettlers;
@@ -163,6 +168,7 @@ public sealed partial class MatchView : Node3D
         renderer.Show(map);
         if (renderer.Layer<BuildingLayer>() is { } layer) layer.Source = buildings;
         if (renderer.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = streets;
+        growth = new DepositGrowth(MapObjectVisuals.Parse(rc.Document("visuals/map-objects.xml")));
         if (renderer.Layer<Characters.CharacterLayer>() is { } characters)
         {
             var simHost = host;
@@ -182,6 +188,7 @@ public sealed partial class MatchView : Node3D
         // the tick driver lives in the debug panel; its records feed the map objects (the build's record comes first)
         debug = new SimDebugView(host, match, intents, new SimDebugParams(p.Ticks, p.Quit, p.Log), "!core.game.match.title");
         debug.Driver.Published += Apply;
+        debug.Driver.Advanced += Sample;
         debug.Finished += ok => Finished?.Invoke(ok);
         // its close button hides it; the match runs on
         debug.CloseRequested += () => debug.Visible = false;
@@ -202,14 +209,25 @@ public sealed partial class MatchView : Node3D
 
     void Apply(TickRecord record)
     {
+        var characters = renderer.Layer<CharacterLayer>();
         foreach (var e in record.Events.Span)
         {
             objects.Apply(e);
             buildings.Apply(e);
             streets.Apply(e);
+            growth?.Apply(e);
+            if (characters is not null && map is not null) animals.Apply(e, record.Tick, characters, map.Geometry);
         }
         settlers?.Apply(record);
         if (debugSettlers > 0 && record.Tick >= 0 && host is { } h && simWorld is { } w) SpawnDebugSettlers(h, w);
+    }
+
+    // after a frame's ticks: the state the scene samples per tick (sim-boundary.md §6.2)
+    void Sample(FrameTicks frame)
+    {
+        if (host is null || map is null || frame.Records.Count == 0) return;
+        if (renderer.Layer<ObjectLayer>() is { } layer) growth?.Update(host.World, layer, map);
+        if (renderer.Layer<CharacterLayer>() is { } characters) animals.Sample(host.World, characters, map.Geometry);
     }
 
     // the player colours of menu.cfg by colour index (g_PlayerColors S 0087ead8; the military flags' cloth)
@@ -259,7 +277,8 @@ public sealed partial class MatchView : Node3D
     {
         var lines = new List<string>(summary);
         lines.AddRange(renderer.Report());
-        lines.Add($"map objects from the simulation: {objects.Count}, buildings: {buildings.Count}");
+        lines.Add($"map objects from the simulation: {objects.Count}, buildings: {buildings.Count}, animals: {animals.Count}, " +
+                  $"growing deposits: {growth?.Count ?? 0}");
         report.Text = string.Join("\n", lines.Take(22));
     }
 
@@ -288,10 +307,12 @@ public sealed partial class MatchView : Node3D
         {
             debug.Driver.Published -= Apply;
             if (build is not null) debug.Driver.Published -= build.Apply;
+            debug.Driver.Advanced -= Sample;
             debug.Stop();
         }
         build?.Close();
         if (host is not null) match.End(host);
+        animals.Clear();
         renderer.Clear();
         map?.Dispose();
         map = null;

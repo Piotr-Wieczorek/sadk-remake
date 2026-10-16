@@ -15,16 +15,17 @@ namespace Core.Game.Logic;
 /// <c>FreeResourceSearch::IsTarget</c> S 00542a30.</item>
 /// <item><see cref="StreetCarrier"/>: <c>good_helper</c> 0x7bff15ce in <c>Street::Update</c> S 00668e10, S 00668be0 and
 /// <c>SpawnCarrierWithPackage</c> S 0064d020.</item>
+/// <item><see cref="GroundResourceOnWater"/>: <c>fish</c> 0x4012e5a3 in <c>CanHoldResourceAtCell</c> S 00674210.</item>
 /// </list>
 /// <para>
-/// TODO (core.game's data stage): attach this component to <c>corn</c>, <c>wood</c>, <c>stone</c> and <c>good_helper</c>
+/// TODO (core.game's data stage): attach this component to <c>corn</c>, <c>wood</c>, <c>stone</c>, <c>good_helper</c> and <c>fish</c>
 /// with the flags above when the original's property scripts have run, so a converted installation behaves as the
 /// original. Until then no good carries a rule.
 /// </para>
 /// </summary>
 public sealed class GoodRulesDef : ComponentDef
 {
-    bool doubledByCornSacrifice, timedWhileWorked, freeDepositNeedsNoTimer, streetCarrier;
+    bool doubledByCornSacrifice, timedWhileWorked, freeDepositNeedsNoTimer, streetCarrier, groundResourceOnWater;
 
     /// <summary>
     /// A product slot holding this good yields twice its amount while the owner's sacrifice modifier flag 12
@@ -49,6 +50,12 @@ public sealed class GoodRulesDef : ComponentDef
     /// S 00668be0, S 0064d020; streets-transport.md §3.7, §3.11).
     /// </summary>
     public bool StreetCarrier { get => streetCarrier; set => Set(ref streetCarrier, value); }
+
+    /// <summary>
+    /// As a ground resource this good lies on water cells next to the shore and never on land (<c>CanHoldResourceAtCell</c>
+    /// S 00674210; map-resources.md §3.8); every other ground resource lies on mining ground only.
+    /// </summary>
+    public bool GroundResourceOnWater { get => groundResourceOnWater; set => Set(ref groundResourceOnWater, value); }
 
     /// <summary>
     /// The rules of a good; null when the data stage attached none.
