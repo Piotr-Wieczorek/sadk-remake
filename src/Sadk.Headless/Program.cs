@@ -467,6 +467,13 @@ static class Program
                         case Sadk.Engine.Simulation.MessagePosted m:
                             Console.WriteLine($"  tick {r.Tick}: message {m.MessageKey} for player {m.Player} at {m.Cell}");
                             break;
+                        // the outcome: eliminations of players (not of the unused slots) and the declared winner
+                        case Sadk.Engine.Simulation.PlayerDefeated { WasActive: true } d:
+                            Console.WriteLine($"  tick {r.Tick}: player {d.Index} eliminated");
+                            break;
+                        case Sadk.Engine.Simulation.MatchDecided d:
+                            Console.WriteLine($"  tick {r.Tick}: won by player {d.Declared} (side {string.Join(", ", d.Winners)}; lost {string.Join(", ", d.Losers)})");
+                            break;
                     }
         }
         if (world.View<Sadk.Engine.Simulation.IStreetNetView>() is { } net)
