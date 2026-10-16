@@ -21,7 +21,7 @@ public sealed class SimulationCatalogTests
             "core.game.doodads", "core.game.ambients", "core.game.military", "core.game.navy", "core.game.statistics", "core.game.ai", "core.game.sacrifices", "core.game.spawns",
             "core.game.chests", "core.game.victory", "core.game.mapscript",
         }, c.Systems.Select(s => s.Id));
-        Assert.Equal(new[] { "core.game.defensefactor", "core.game.farfactor", "core.game.mediumfactor", "core.game.militaryreset", "core.game.nearfactor", "core.game.placebuilding", "core.game.speed", "engine.netticklength" },
+        Assert.Equal(new[] { "core.game.debug.spawnsettlers", "core.game.defensefactor", "core.game.farfactor", "core.game.mediumfactor", "core.game.militaryreset", "core.game.nearfactor", "core.game.placebuilding", "core.game.speed", "engine.netticklength" },
                      c.Commands.Types.Select(t => t.Id));
     }
 

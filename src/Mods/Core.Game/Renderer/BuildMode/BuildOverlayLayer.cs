@@ -1,0 +1,305 @@
+using System.Globalization;
+using Godot;
+using Sadk.Engine.Assets;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.Rendering.BuildMode;
+
+/// <summary>
+/// The build overlay (docs/remake/renderer.md §15.3; sadk-resurrected docs/sim/rendering.md §3.14): the construction-place
+/// icon of every cell where the local player can build something, drawn as the original's
+/// <c>ConstructionMapRenderer</c> draws it (camera-facing quads of <c>&lt;Landscape iconSize&gt;</c> at <c>iconOffset</c>, the
+/// icon chosen by <see cref="ConstructionIcons.IconIndex"/>, <c>infomap_shader.fx</c>), but built once and kept: the original
+/// asks every visible cell's flags every frame (S 006b36d0); the layer asks a cell again only when its region was marked
+/// (<see cref="Refresh"/>, from the simulation's <c>MapChanged(ConstructionFlags)</c>). Each region of 16 × 16 cells is one
+/// rendering-server MultiMesh (renderer.md §4.3) with one instance per cell that has an icon: its origin the cell's point
+/// on the drawn terrain surface (<see cref="MapGeometry.HeightAt"/>), <c>INSTANCE_CUSTOM.x</c> the icon's table entry.
+/// <para>
+/// The cell under the cursor gets no icon (the original passes its cursor to the overlay and skips that cell,
+/// <see cref="Excluded"/>). The layer draws nothing while <see cref="Alpha"/> is 0 (the original draws the overlay only while
+/// its colour's alpha is above 0, S 00688c40); the match's build mode sets it from the info-map fade.
+/// </para>
+/// </summary>
+public sealed class BuildOverlayLayer : IMapLayer
+{
+    /// <summary>
+    /// Cells per region side (renderer.md §4.3).
+    /// </summary>
+    public const int RegionCells = 16;
+
+    /// <summary>
+    /// The layer's shader, an asset of core.game.
+    /// </summary>
+    public const string ShaderPath = "shaders/overlay/buildicons.gdshader";
+
+    const int Stride = 12 + 4;
+
+    sealed class Region
+    {
+        public Rid Multimesh, Instance;
+        public float[] Buffer = Array.Empty<float>();
+        public int Count, Capacity;
+        public bool Dirty = true;
+    }
+
+    readonly List<string> log = new();
+    Region[] regions = Array.Empty<Region>();
+    int regionsX, regionsY;
+    MapRenderer? renderer;
+    MapData? map;
+    Rid mesh;
+    ShaderMaterial? material;
+    Func<MapPos, uint>? flags;
+    MapPos excluded = MapPos.None;
+    float alpha;
+    float iconSize;
+    Vector3 iconOffset;
+    int icons, rebuilt;
+
+    public string Name => "core.game.buildoverlay";
+
+    /// <summary>
+    /// The construction flags of a cell for the player whose overlay this is (the local player), or null: no icons.
+    /// </summary>
+    public Func<MapPos, uint>? Flags
+    {
+        get => flags;
+        set
+        {
+            flags = value;
+            MarkAll();
+        }
+    }
+
+    /// <summary>
+    /// The overlay colour's alpha (the original's <c>CMapRenderer</c> tint, faded by the info-map toggle); 0 draws nothing.
+    /// </summary>
+    public float Alpha
+    {
+        get => alpha;
+        set
+        {
+            if (alpha == value) return;
+            alpha = value;
+            material?.SetShaderParameter("overlay_color", new Color(1, 1, 1, alpha));
+            foreach (var r in regions)
+                if (r.Instance.IsValid) RenderingServer.InstanceSetVisible(r.Instance, alpha > 0);
+        }
+    }
+
+    /// <summary>
+    /// The cell drawn without an icon (the cursor's cell), or <see cref="MapPos.None"/>.
+    /// </summary>
+    public MapPos Excluded
+    {
+        get => excluded;
+        set
+        {
+            if (excluded == value) return;
+            Mark(excluded);
+            excluded = value;
+            Mark(excluded);
+        }
+    }
+
+    /// <summary>
+    /// The icons drawn now (all regions).
+    /// </summary>
+    public int Icons => icons;
+
+    public void Show(MapRenderer renderer, MapData map)
+    {
+        this.renderer = renderer;
+        this.map = map;
+        regionsX = (map.Map.Width + RegionCells - 1) / RegionCells;
+        regionsY = (map.Map.Height + RegionCells - 1) / RegionCells;
+        regions = new Region[regionsX * regionsY];
+        for (int i = 0; i < regions.Length; i++) regions[i] = new Region();
+        ReadSettings(renderer.Context);
+        mesh = Quad();
+        if (Shader(renderer.Context) is { } shader)
+        {
+            material = new ShaderMaterial { Shader = shader };
+            if (renderer.Context.Texture(ConstructionIcons.Atlas) is { } atlas) material.SetShaderParameter("atlas", atlas);
+            else log.Add($"{ConstructionIcons.Atlas}: not found; the icons have no picture");
+            material.SetShaderParameter("overlay_color", new Color(1, 1, 1, alpha));
+            material.SetShaderParameter("icon_size", iconSize);
+            material.SetShaderParameter("icon_offset", iconOffset);
+            var o = ConstructionIcons.Origin / ConstructionIcons.AtlasSize;
+            float d = ConstructionIcons.IconPixels / ConstructionIcons.AtlasSize;
+            material.SetShaderParameter("icon_rect", new Vector4(o.X, o.Y, d, d));
+            RenderingServer.MeshSurfaceSetMaterial(mesh, 0, material.GetRid());
+        }
+    }
+
+    public void Clear()
+    {
+        foreach (var r in regions)
+        {
+            if (r.Instance.IsValid) RenderingServer.FreeRid(r.Instance);
+            if (r.Multimesh.IsValid) RenderingServer.FreeRid(r.Multimesh);
+        }
+        regions = Array.Empty<Region>();
+        if (mesh.IsValid) RenderingServer.FreeRid(mesh);
+        mesh = default;
+        material = null;
+        renderer = null;
+        map = null;
+        icons = 0;
+    }
+
+    /// <summary>
+    /// The flags of a rectangle of cells changed: its regions are built again in the next frame.
+    /// </summary>
+    public void Refresh(GridRect rect)
+    {
+        if (rect.IsEmpty || regions.Length == 0) return;
+        int x0 = Math.Max(rect.X0, 0) / RegionCells, x1 = Math.Min(rect.X1, regionsX * RegionCells - 1) / RegionCells;
+        int y0 = Math.Max(rect.Y0, 0) / RegionCells, y1 = Math.Min(rect.Y1, regionsY * RegionCells - 1) / RegionCells;
+        for (int ry = y0; ry <= y1; ry++)
+            for (int rx = x0; rx <= x1; rx++)
+                regions[ry * regionsX + rx].Dirty = true;
+    }
+
+    /// <summary>
+    /// Every region is built again in the next frame.
+    /// </summary>
+    public void MarkAll()
+    {
+        foreach (var r in regions) r.Dirty = true;
+    }
+
+    void Mark(MapPos c)
+    {
+        if (c.IsNone || regions.Length == 0 || c.X < 0 || c.Y < 0) return;
+        int rx = c.X / RegionCells, ry = c.Y / RegionCells;
+        if (rx < regionsX && ry < regionsY) regions[ry * regionsX + rx].Dirty = true;
+    }
+
+    // the terrain detail moves the surface the icons stand on
+    public void ApplySettings() => MarkAll();
+
+    public void Frame(double delta)
+    {
+        if (map is null || renderer is null) return;
+        for (int ry = 0; ry < regionsY; ry++)
+            for (int rx = 0; rx < regionsX; rx++)
+                if (regions[ry * regionsX + rx].Dirty) Build(rx, ry);
+    }
+
+    public void Report(List<string> lines)
+    {
+        lines.Add($"build overlay: {icons} icons in {regions.Length} regions, {rebuilt} region builds, alpha {alpha:0.##}");
+        lines.AddRange(log);
+    }
+
+    void Build(int rx, int ry)
+    {
+        var r = regions[ry * regionsX + rx];
+        r.Dirty = false;
+        rebuilt++;
+        icons -= r.Count;
+        r.Count = 0;
+        var g = map!.Geometry;
+        int w = map.Map.Width, h = map.Map.Height;
+        float y0 = float.MaxValue, y1 = float.MinValue, xa = float.MaxValue, xb = float.MinValue, za = float.MaxValue, zb = float.MinValue;
+        if (flags is { } source)
+            for (int y = ry * RegionCells; y < Math.Min(h, (ry + 1) * RegionCells); y++)
+                for (int x = rx * RegionCells; x < Math.Min(w, (rx + 1) * RegionCells); x++)
+                {
+                    var c = new MapPos(x, y);
+                    if (c == excluded) continue;
+                    int index = ConstructionIcons.IconIndex(source(c));
+                    if (index < 0) continue;
+                    var p = g.CellCenter(c);
+                    p.Y = g.HeightAt(p.X, p.Z);
+                    if (r.Count == r.Capacity)
+                    {
+                        r.Capacity = Math.Max(16, r.Capacity * 2);
+                        Array.Resize(ref r.Buffer, r.Capacity * Stride);
+                    }
+                    int o = r.Count++ * Stride;
+                    // a 3 × 4 transform, rows: basis x, basis y, basis z, each with its origin component
+                    r.Buffer[o + 0] = 1; r.Buffer[o + 1] = 0; r.Buffer[o + 2] = 0; r.Buffer[o + 3] = p.X;
+                    r.Buffer[o + 4] = 0; r.Buffer[o + 5] = 1; r.Buffer[o + 6] = 0; r.Buffer[o + 7] = p.Y;
+                    r.Buffer[o + 8] = 0; r.Buffer[o + 9] = 0; r.Buffer[o + 10] = 1; r.Buffer[o + 11] = p.Z;
+                    r.Buffer[o + 12] = ConstructionIcons.TableEntry(index);
+                    r.Buffer[o + 13] = 0; r.Buffer[o + 14] = 0; r.Buffer[o + 15] = 0;
+                    xa = MathF.Min(xa, p.X); xb = MathF.Max(xb, p.X);
+                    y0 = MathF.Min(y0, p.Y); y1 = MathF.Max(y1, p.Y);
+                    za = MathF.Min(za, p.Z); zb = MathF.Max(zb, p.Z);
+                }
+        icons += r.Count;
+        if (r.Count == 0)
+        {
+            if (r.Instance.IsValid) RenderingServer.InstanceSetVisible(r.Instance, false);
+            return;
+        }
+        if (!r.Multimesh.IsValid)
+        {
+            r.Multimesh = RenderingServer.MultimeshCreate();
+            RenderingServer.MultimeshSetMesh(r.Multimesh, mesh);
+        }
+        if (RenderingServer.MultimeshGetInstanceCount(r.Multimesh) < r.Capacity)
+            RenderingServer.MultimeshAllocateData(r.Multimesh, r.Capacity, RenderingServer.MultimeshTransformFormat.Transform3D, false, true);
+        // the buffer holds Capacity instances, as allocated; those past Count are not drawn
+        RenderingServer.MultimeshSetBuffer(r.Multimesh, r.Buffer);
+        RenderingServer.MultimeshSetVisibleInstances(r.Multimesh, r.Count);
+        // the quads grow from the points by the icon size towards the camera, in any direction
+        float m = iconSize + iconOffset.Length();
+        RenderingServer.MultimeshSetCustomAabb(r.Multimesh, new Aabb(new Vector3(xa - m, y0 - m, za - m), new Vector3(xb - xa + 2 * m, y1 - y0 + 2 * m, zb - za + 2 * m)));
+        if (!r.Instance.IsValid)
+        {
+            r.Instance = RenderingServer.InstanceCreate2(r.Multimesh, renderer!.GetWorld3D().Scenario);
+            RenderingServer.InstanceSetLayerMask(r.Instance, RenderLayers.Overlays);
+            RenderingServer.InstanceGeometrySetCastShadowsSetting(r.Instance, RenderingServer.ShadowCastingSetting.Off);
+        }
+        RenderingServer.InstanceSetVisible(r.Instance, alpha > 0);
+    }
+
+    // one quad in corner units: x −0.5 .. 0.5, y 0 .. 1 (scaled by the icon size in the shader), v from the icon's bottom
+    // (the original's first corner (−s/2, 0) samples (u0, v0 + dv)); UV.x/UV.y are 0..1 within the icon
+    static Rid Quad()
+    {
+        var verts = new[] { new Vector3(-0.5f, 0, 0), new Vector3(0.5f, 0, 0), new Vector3(-0.5f, 1, 0), new Vector3(0.5f, 1, 0) };
+        var uvs = new[] { new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 0), new Vector2(1, 0) };
+        var normals = Enumerable.Repeat(new Vector3(0, 0, 1), 4).ToArray();
+        // the original's index order per quad: 0 1 2, 3 2 1
+        var indices = new[] { 0, 1, 2, 3, 2, 1 };
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = verts;
+        arrays[(int)Mesh.ArrayType.Normal] = normals;
+        arrays[(int)Mesh.ArrayType.TexUV] = uvs;
+        arrays[(int)Mesh.ArrayType.Index] = indices;
+        var rid = RenderingServer.MeshCreate();
+        RenderingServer.MeshAddSurfaceFromArrays(rid, RenderingServer.PrimitiveType.Triangles, arrays);
+        return rid;
+    }
+
+    // <Landscape iconSize iconOffset> (MapRender_LoadSettingsXml S 00688170 into S 008814ec and S 0088cf68, read by the
+    // ConstructionMapRenderer's constructor); missing values keep the executable's (1.5, zero)
+    void ReadSettings(RenderContext rc)
+    {
+        iconSize = 1.5f;
+        iconOffset = Vector3.Zero;
+        var land = rc.Document("game/settings/graphics.xml")?.Descendants("Landscape").FirstOrDefault();
+        if (land is null) { log.Add("graphics.xml: no <Landscape>; the icons keep the program's size 1.5 and no offset"); return; }
+        if (float.TryParse((string?)land.Attribute("iconSize"), NumberStyles.Float, CultureInfo.InvariantCulture, out var s)) iconSize = s;
+        else log.Add("graphics.xml: <Landscape iconSize> missing; the program's 1.5");
+        var o = ((string?)land.Attribute("iconOffset") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : float.NaN).ToArray();
+        if (o.Length == 3 && o.All(v => !float.IsNaN(v))) iconOffset = new Vector3(o[0], o[1], o[2]);
+        else log.Add("graphics.xml: <Landscape iconOffset> missing; no offset");
+    }
+
+    Shader? Shader(RenderContext rc)
+    {
+        try { return rc.Assets.Load<Shader>(ShaderPath, AssetKinds.Shader); }
+        catch (AssetLoadException e)
+        {
+            log.Add($"{ShaderPath}: {e.Message}; no build overlay");
+            return null;
+        }
+    }
+}

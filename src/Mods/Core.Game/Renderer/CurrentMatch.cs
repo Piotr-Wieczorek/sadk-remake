@@ -47,6 +47,12 @@ public sealed class CurrentMatch
     public ISimHost? Host { get; private set; }
 
     /// <summary>
+    /// The match's build mode (the build menu, the placement clicks, the info-map overlay), set by the match's view; null
+    /// outside a match.
+    /// </summary>
+    public BuildMode.BuildController? Build { get; internal set; }
+
+    /// <summary>
     /// The cinematic screen is open (the pause key does nothing then); set by the cinematic screen once it exists.
     /// </summary>
     public bool CinematicOpen { get; set; }
@@ -141,9 +147,14 @@ public sealed class CurrentMatch
     /// <summary>
     /// Declares the game screen's input actions (<see cref="Actions"/>) and returns what takes them back.
     /// </summary>
-    internal static IDisposable DeclareActions()
+    internal static IDisposable DeclareActions() => DeclareActions(Actions);
+
+    /// <summary>
+    /// Declares input actions with their default events and returns what takes them back.
+    /// </summary>
+    internal static IDisposable DeclareActions(IEnumerable<(string Action, InputEvent[] Events)> actions)
     {
-        var declared = Actions.Where(a => InputActions.Declare(a.Action, a.Events)).Select(a => a.Action).ToList();
+        var declared = actions.Where(a => InputActions.Declare(a.Action, a.Events)).Select(a => a.Action).ToList();
         return new Undo(() => { foreach (var a in declared) InputActions.Remove(a); });
     }
 

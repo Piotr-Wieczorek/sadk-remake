@@ -1,0 +1,61 @@
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+
+namespace Sadk.Engine.Simulation;
+
+/// <summary>
+/// A walker started a walk or a new step on a changed path (docs/remake/sim-boundary.md §5.1, state group; the original's
+/// callback slot <c>+0x5c</c>, <c>NotifySettler_Slot5C</c>, raised by <c>SettlerMovement::StartRoughMove</c> S 00657480,
+/// <c>MoveToFinePos</c> S 006574d0 and <c>SettlerMovement::Update</c> S 00658140). The presentation rebuilds the street
+/// spline or the straight step from the next motion sample.
+/// </summary>
+public sealed record SettlerPathChanged(EntityId Id) : SimEvent;
+
+/// <summary>
+/// An entity's action timer started (sim-boundary.md §5.1; <c>NSettlers::Animation::Start</c> S 0065f080, which the original's
+/// scene polls every tick): the kind (settlers-jobs.md §2.5: 2 and 3 the halves of a pick-up or put-down, 4 work, 5 the
+/// alternative work, 6 dying) and the duration in ticks as started (float32: 3.3 lasts four ticks). The animation choice
+/// is the presentation's (animation-models.md §3.9).
+/// </summary>
+public sealed record ActionTimerStarted(EntityId Entity, int Kind, float TotalTicks) : SimEvent;
+
+/// <summary>
+/// An entity's state number changed (sim-boundary.md §5.1; the original's scene polls <c>Settler +0x54</c>): the new value
+/// in the numbering of its kind (settlers: settlers-jobs.md §2.4, one numbering for all classes).
+/// </summary>
+public sealed record EntityStateChanged(EntityId Entity, int State) : SimEvent;
+
+/// <summary>
+/// What a settler carries changed (sim-boundary.md §5.1): the good of the package in its hands (null: empty hands) and the
+/// package's id (none: no package entity, as the carried tool of a profession).
+/// </summary>
+public sealed record CarriedPackageChanged(EntityId Settler, RegistryEntry? Good, EntityId Package) : SimEvent;
+
+/// <summary>
+/// An entity's action timer (sim-boundary.md §6.1, <c>IActionTimerView</c>; settlers-jobs.md §2.5): the running kind (0 none),
+/// the ticks left and the duration it was started with (float32, as the simulation keeps them).
+/// </summary>
+public interface IActionTimerView
+{
+    int ActionKind { get; }
+    float ActionRemaining { get; }
+    float ActionTotal { get; }
+}
+
+/// <summary>
+/// A settler as the presentation reads it (sim-boundary.md §6.1; settlers-jobs.md §2.3): its profession (the good of type
+/// settler, the <see cref="IEntityView.Type"/> as well), its settler type (the list it is in), its state number, the
+/// building, street or flag it works for (the workplace of a worker, the site of a builder, the street of a carrier, the
+/// target flag of a specialist; none otherwise), the look-at cell (a presentation hint the original saves and hashes;
+/// <see cref="MapPos.None"/> when unset), the good in its hands and its last motion sample.
+/// </summary>
+public interface ISettlerView : IEntityView, IActionTimerView
+{
+    RegistryEntry? Profession { get; }
+    SettlerType SettlerType { get; }
+    int State { get; }
+    EntityId Workplace { get; }
+    MapPos LookAt { get; }
+    RegistryEntry? CarriedGood { get; }
+    MotionSample Motion { get; }
+}

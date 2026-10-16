@@ -36,6 +36,20 @@ public sealed class DoodadSystem : SimSystem, IEntityProvider, IMapBatchHandler
         return null;
     }
 
+    /// <summary>
+    /// <c>NDoodads::System::FindDoodadAtFinePos</c> S 00544080 (read 2026-10-16): the static doodad on the vertex, else the first
+    /// temporary one there by ascending id, else the blocking one; null when none.
+    /// </summary>
+    public Doodad? At(FinePos v)
+    {
+        var map = World.System<MapSystem>();
+        int key = v.Y * map.VertexWidth + v.X;
+        if (staticAt.TryGetValue(key, out var s)) return s;
+        foreach (var d in classes[(int)DoodadClass.Temporary].Values)
+            if (d.FinePos == v) return d;
+        return blockingAt.GetValueOrDefault(key);
+    }
+
     public bool TryGetEntity(EntityId id, out object entity)
     {
         var d = ById(id);
