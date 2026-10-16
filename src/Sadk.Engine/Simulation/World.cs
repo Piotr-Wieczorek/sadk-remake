@@ -197,6 +197,16 @@ public sealed class World : IWorldView
     }
 
     /// <summary>
+    /// The motion samples of the entities that moved or changed since the last call (sim-boundary.md §6.2): every
+    /// <see cref="IMotionSource"/> system in tick order. The tick driver calls it after each tick.
+    /// </summary>
+    public void CollectMotion(List<MotionSample> into)
+    {
+        foreach (var s in systems)
+            if (s is IMotionSource m) m.CollectMotion(into);
+    }
+
+    /// <summary>
     /// Appends an event to the running tick's (or, between ticks, the running gap's, or the build's) list.
     /// </summary>
     public void Emit(SimEvent e) => events.Add(e ?? throw new ArgumentNullException(nameof(e)));

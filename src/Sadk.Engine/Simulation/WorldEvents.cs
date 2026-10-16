@@ -111,6 +111,17 @@ public enum RemoveReason : byte
     /// Its lifetime ran out.
     /// </summary>
     Expired = 5,
+
+    /// <summary>
+    /// It went into a building and is kept there as a value (a settler in state 2, settlers-jobs.md §3.3): the building is
+    /// <see cref="EntityRemoved.Into"/>, none when no building took it.
+    /// </summary>
+    Entered = 6,
+
+    /// <summary>
+    /// It died (a settler whose death animation ended, state 6, settlers-jobs.md §3.2).
+    /// </summary>
+    Died = 7,
 }
 
 /// <summary>
@@ -125,7 +136,13 @@ public record EntityAdded(EntityId Id, EntityKind Kind, RegistryEntry? Type, int
 /// the event is consumed: kind, type, owner, cell, vertex, the reason and whether it leaves remains.
 /// </summary>
 public record EntityRemoved(EntityId Id, EntityKind Kind, RegistryEntry? Type, int Owner, MapPos Cell, FinePos FinePos, RemoveReason Reason,
-    bool LeavesRemains = false) : SimEvent;
+    bool LeavesRemains = false) : SimEvent
+{
+    /// <summary>
+    /// The entity it went into (<see cref="RemoveReason.Entered"/>: the building a settler entered); none otherwise.
+    /// </summary>
+    public EntityId Into { get; init; } = EntityId.None;
+}
 
 /// <summary>
 /// A layer of the map that the presentation mirrors (sim-boundary.md §5.1): an open name, so a mod's layers have names of

@@ -1,0 +1,152 @@
+using Core.Game.Map.Kernels;
+using Core.Game.Settlers.Kernels;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+public sealed partial class SettlerSystem
+{
+    WalkWorld? walk;
+    GameConfigDef? config;
+    Adapter? adapter;
+
+    // the first system in tick order that implements a side serves it, as the world finds its INewPlayerHandlers
+    void ResolveServices()
+    {
+        var systems = World.Systems;
+        Homes = systems.OfType<ISettlerHomes>().FirstOrDefault();
+        BuildingsOfVillage = systems.OfType<ISettlerBuildings>().FirstOrDefault();
+        Streets = systems.OfType<ISettlerStreets>().FirstOrDefault();
+        Transport = systems.OfType<ISettlerTransport>().FirstOrDefault();
+        WorkerJobs = systems.OfType<IWorkerJobs>().FirstOrDefault();
+        CarrierJobs = systems.OfType<ICarrierJobs>().FirstOrDefault();
+        ConstructorJobs = systems.OfType<IConstructorJobs>().FirstOrDefault();
+        SpecialistJobs = systems.OfType<ISpecialistJobs>().FirstOrDefault();
+        SoldierJobs = systems.OfType<ISoldierJobs>().FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Going home: the village's home lists (<see cref="ISettlerHomes"/>); null = no homes.
+    /// </summary>
+    public ISettlerHomes? Homes { get; private set; }
+
+    /// <summary>
+    /// The village's building flags and doors (<see cref="ISettlerBuildings"/>).
+    /// </summary>
+    public ISettlerBuildings? BuildingsOfVillage { get; private set; }
+
+    /// <summary>
+    /// The street net (<see cref="ISettlerStreets"/>).
+    /// </summary>
+    public ISettlerStreets? Streets { get; private set; }
+
+    /// <summary>
+    /// The transport (<see cref="ISettlerTransport"/>).
+    /// </summary>
+    public ISettlerTransport? Transport { get; private set; }
+
+    public IWorkerJobs? WorkerJobs { get; private set; }
+    public ICarrierJobs? CarrierJobs { get; private set; }
+    public IConstructorJobs? ConstructorJobs { get; private set; }
+    public ISpecialistJobs? SpecialistJobs { get; private set; }
+    public ISoldierJobs? SoldierJobs { get; private set; }
+
+    /// <summary>
+    /// The flag queue of the street net, null without one.
+    /// </summary>
+    public IFlagQueue? FlagQueue => Streets?.FlagQueue;
+
+    /// <summary>
+    /// The game configuration of the registry (<c>GameConfig</c>); its constructor defaults (S 00555780) without one.
+    /// </summary>
+    public GameConfigDef Config => config ??= World.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.GameConfigKey, out var e)
+        && e.Definition is GameConfigDef c ? c : new GameConfigDef();
+
+    /// <summary>
+    /// <c>cfg_setSettlerSkeletonDoodad</c>; null when the data names none (the original's −1).
+    /// </summary>
+    public RegistryEntry? SkeletonDoodad => Config.SettlerSkeletonDoodad?.Entry;
+
+    /// <summary>
+    /// The walking services of the world's map: the grid and terrain (<see cref="MapSystem.Grid"/>) and the free path search
+    /// over the world's generator; made at the first walk, when the map is there.
+    /// </summary>
+    public WalkWorld Walk
+    {
+        get
+        {
+            if (walk is not null) return walk;
+            var grid = World.System<MapSystem>().Grid;
+            return walk = new WalkWorld(grid, grid, new FreePathFinder(grid, grid, Kernels, World.Random));
+        }
+    }
+
+    Adapter Kernels => adapter ??= new Adapter(this);
+
+    /// <summary>
+    /// The owner's flags as the leave movie asks for them.
+    /// </summary>
+    internal IFlagWorld Flags => Kernels;
+
+    /// <summary>
+    /// Buildings at cells as the enter movie asks for them.
+    /// </summary>
+    internal IBuildingWorld Buildings => Kernels;
+
+    /// <summary>
+    /// The street-route provider of a player's settlers: the street net's, or one without streets.
+    /// </summary>
+    internal IStreetNetwork StreetsOf(int player) => Streets?.StreetsOf(player) ?? new NoStreets(World.System<MapSystem>());
+
+    /// <summary>
+    /// The base speed of a settler, asked at every step start: <c>cfg SettlerSpeed</c> times the owner's sacrifice factor of
+    /// its kind (<c>SacrificeModifierQuery::GetScaledValueForUnitKind</c> S 00663310: <c>effective[1]</c> carriers,
+    /// <c>effective[8]</c> soldiers, 1.0 the others). The sacrifices are not built: the factor is 1.0, which leaves the
+    /// float32 speed unchanged.
+    /// </summary>
+    internal Func<float> SpeedOf(RegistryEntry profession, int player) => () =>
+    {
+        float speed = Config.SettlerSpeed;
+        return speed * 1.0f;
+    };
+
+    internal void Emit(SimEvent e) => World.Emit(e);
+
+    // what the kernels ask: the map's object layers 0 (flags) and 1 (buildings on their anchors), and the services
+    sealed class Adapter(SettlerSystem system) : IBuildingFlagLookup, IFlagWorld, IBuildingWorld
+    {
+        long At(GridCell c, CellLayer layer)
+        {
+            var map = system.World.System<MapSystem>();
+            var p = MapGrid.Of(c);
+            return map.InMap(p) ? map.ObjectAt(p, layer).Value : -1;
+        }
+
+        public long BuildingAt(GridCell c) => At(c, CellLayer.Building);
+
+        public long FlagAt(GridCell c) => At(c, CellLayer.Flag);
+
+        public long FlagOfBuilding(long building) => system.BuildingsOfVillage?.FlagOfBuilding(new EntityId(building)).Value ?? -1;
+
+        public long OwnFlagAt(SettlerCore settler, GridCell cell) =>
+            system.Streets?.OwnFlagAt(settler.Player, MapGrid.Of(cell)).Value ?? -1;
+
+        public int EntranceDirection(long building) => system.BuildingsOfVillage?.EntranceDirection(new EntityId(building)) ?? -1;
+
+        public void OnEnteredBuilding(SettlerCore settler, long building) => ((Settler)settler).OnEnteredBuilding(new EntityId(building));
+    }
+
+    // a player without a street net: no route plans, the map's street bit, no flags
+    sealed class NoStreets(MapSystem map) : IStreetNetwork
+    {
+        public StreetRoutePlan Plan(GridCell from, GridCell to, long currentStreet) => StreetRoutePlan.None;
+
+        public bool ComputeLeg(GridCell from, GridCell waypoint, long currentStreet, List<GridCell> cells) => false;
+
+        public bool HasStreetBit(GridCell c) => map.InMap(MapGrid.Of(c)) && map.HasBits(MapGrid.Of(c), GridBits.Street);
+
+        public bool HasOwnFlag(GridCell c) => false;
+    }
+}
