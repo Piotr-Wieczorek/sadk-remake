@@ -36,6 +36,29 @@ public sealed partial class StreetNetSystem
         finder.GetNextHopFlag(start, target, netKind, carrierPenalty)?.Cell ?? MapPos.None;
 
     /// <summary>
+    /// <c>NNet::System::FindNearestFlagWithLink(player, pos, netContinent, kind)</c> S 00663f50 (a settler's way home): of the
+    /// player's flags in list order whose net continent of the kind is <paramref name="netContinent"/>, the first with the
+    /// smallest hex distance to <paramref name="pos"/>; when the map continent of <paramref name="pos"/> is not −1, only flags
+    /// on that continent. Null when none.
+    /// </summary>
+    public Flag? FindNearestFlagWithLink(int player, MapPos pos, EntityId netContinent, int netKind)
+    {
+        int area = Map.InMap(pos) ? Map.ContinentAt(pos) : -1;
+        Flag? best = null;
+        int bestDistance = 0;
+        foreach (var f in flagsByPlayer[player])
+        {
+            if (f.NetContinent(netKind) != netContinent) continue;
+            int d = HexGrid.Distance(f.Cell, pos);
+            if (best is not null && d >= bestDistance) continue;
+            if (area != -1 && Map.ContinentAt(f.Cell) != area) continue;
+            best = f;
+            bestDistance = d;
+        }
+        return best;
+    }
+
+    /// <summary>
     /// The street net as one player's street walkers see it (<see cref="IStreetNetwork"/>, the settlers' street walk).
     /// </summary>
     public IStreetNetwork NetworkOf(int player) => new PlayerNetwork(this, player);
