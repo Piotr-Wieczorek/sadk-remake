@@ -44,11 +44,13 @@
       cutout="shaders/objects/duck_cutout.gdshader" blend="shaders/objects/duck_blend.gdshader"/>
   <Fx id="ice_shader.fx" kind="mapobject.plain"
       cutout="shaders/objects/icefloe_cutout.gdshader" blend="shaders/objects/icefloe_blend.gdshader"/>
+  <!-- the flags: their passes have no alpha test (STATES_ZENABLE_ZWRITE_NOABLEND_NOATEST); the texture's alpha marks the
+       cloth that takes the owner's colour, so a texture with alpha is drawn opaque as well -->
   <Fx id="flag_shader.fx" kind="mapobject.flag"
-      opaque="shaders/objects/flag.gdshader" cutout="shaders/objects/flag_cutout.gdshader"/>
-  <!-- harborflag_shader.fx computes a wave strength and never applies it: it draws as doodads_shader.fx -->
+      opaque="shaders/objects/flag.gdshader" cutout="shaders/objects/flag.gdshader"/>
+  <!-- harborflag_shader.fx computes a wave strength and never applies it; the owner's colour as flag_shader.fx -->
   <Fx id="harborflag_shader.fx" kind="mapobject.flag"
-      opaque="shaders/objects/doodad.gdshader" cutout="shaders/objects/doodad_cutout.gdshader"/>
+      opaque="shaders/objects/harborflag.gdshader" cutout="shaders/objects/harborflag.gdshader"/>
   <!-- characters (renderer.md §9), GPU-skinned: the settlers' effect of the character manager (CCharacterMgr::ctor
        S 006947d0), no alpha test; the ox, animals and ships alpha tested at 127. donkey.fx is animals.fx with an unused
        player colour. -->

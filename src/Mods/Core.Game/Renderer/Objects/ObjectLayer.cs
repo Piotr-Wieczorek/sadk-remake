@@ -65,7 +65,7 @@ public sealed class MapObjectRecord
 /// <c>map_objects.xml</c>, <c>shaders/fx-map.xml</c> and <c>visuals/map-objects.xml</c>. Animals are characters and come
 /// with the GPU skinning (renderer.md §9); they are not drawn here.
 /// </summary>
-public sealed class ObjectLayer : IMapLayer
+public sealed class ObjectLayer : IMapLayer, IMapChangeListener
 {
     readonly Dictionary<ObjectId, MapObjectRecord> records = new();
     readonly Dictionary<(ObjectVisual Visual, (int, int) Region, bool Shadow), ObjectBatch> batches = new();
@@ -139,7 +139,7 @@ public sealed class ObjectLayer : IMapLayer
             id => Gfx<DepositDef>(BaseKinds.Deposit, id, d => d.GfxName),
             id => Gfx<DoodadDef>(BaseKinds.Doodad, id, d => d.GfxName),
             id => Gfx<SpawnPointTypeDef>(BaseKinds.SpawnPointType, id, d => d.GfxName),
-            objectVisuals.Fixed("seaRouteEnd"), objectVisuals.Fixed("harbor"), objectVisuals.Fixed("flag"));
+            objectVisuals.Fixed("seaRouteEnd"), objectVisuals.Fixed("harbor"), objectVisuals.Fixed("flag"), objectVisuals.Fixed("harborFlag"));
         var g = map.Geometry;
         var grid = new PlacementGrid(map.Map.VertexWidth, map.Map.VertexHeight, g.StepX, g.StepZ, g.OriginX, g.OriginZ, g.WaterY, g.HeightAt);
         // the objects: the simulation's (a match) or the map's own lists (the map view), placed in their order with one
@@ -161,7 +161,9 @@ public sealed class ObjectLayer : IMapLayer
         placed++;
         // D3DX RotationY(yaw) in the left-handed world is a turn by -yaw about Godot's y; the scale is in the model's axes
         var basis = new Basis(Vector3.Up, -o.Yaw) * Basis.FromScale(new Vector3(o.ScaleX, o.ScaleY, o.ScaleZ));
-        AddObject(o.Id, o.Element, new Transform3D(basis, new Vector3(o.X, o.Y, o.Z)), $"{o.List} {o.Index}");
+        // an owned object (a flag) carries its owner's colour in COLOR (S 00682ca0: Player::GetColorEntry)
+        Color? colour = request.Owner >= 0 && source is not null ? source.ColourOf(request.Owner) : null;
+        AddObject(o.Id, o.Element, new Transform3D(basis, new Vector3(o.X, o.Y, o.Z)), $"{o.List} {o.Index}", colour);
     }
 
     void Take(ObjectId id)
@@ -294,12 +296,43 @@ public sealed class ObjectLayer : IMapLayer
     public MapObjectRecord? Get(ObjectId id) => records.GetValueOrDefault(id);
 
     /// <summary>
+    /// Heights changed (renderer.md §10.1): every object standing in a changed rectangle takes the ground's height at its
+    /// position again, raised to the water for <c>alignOnWater</c> as when it was placed (the original updates its objects'
+    /// ground height on the height callback, slot 0, S 006882e0). Objects move only up or down; their draws stay.
+    /// </summary>
+    public void MapChanged(IReadOnlyList<MapChange> changes)
+    {
+        if (map is null) return;
+        var g = map.Geometry;
+        var boxes = changes.Where(c => c.Layer == Sadk.Engine.Simulation.MapLayer.Heights).Select(c => g.VertexBox(c.Rect)).ToList();
+        if (boxes.Count == 0) return;
+        List<(ObjectId, Transform3D)>? moved = null;
+        foreach (var r in records.Values)
+        {
+            var o = r.Transform.Origin;
+            if (!boxes.Any(b => o.X >= b.X0 && o.X <= b.X1 && o.Z >= b.Z0 && o.Z <= b.Z1)) continue;
+            float y = g.HeightAt(o.X, o.Z);
+            if (map.Settings.Elements.TryGetValue(r.Element, out var e) && e.AlignOnWater && y <= g.WaterY) y = g.WaterY;
+            if (MathF.Abs(y - o.Y) < 1e-6f) continue;
+            (moved ??= new()).Add((r.Id, new Transform3D(r.Transform.Basis, new Vector3(o.X, y, o.Z))));
+        }
+        if (moved is null) return;
+        foreach (var (id, t) in moved) UpdateObject(id, t);
+        Regrounded += moved.Count;
+    }
+
+    /// <summary>
+    /// How many objects took a new ground height since the map was shown.
+    /// </summary>
+    public int Regrounded { get; private set; }
+
+    /// <summary>
     /// Adds an object drawn by a landscape element. False when no map is shown, the id is taken or the element cannot
     /// be drawn (the reason is in <see cref="Log"/>, the element counted in <see cref="Missing"/>). An element with
     /// <c>meshType="none"</c> gets a render object without batch slots. A new object is drawn until its notifier has
     /// answered (renderer.md §4.7).
     /// </summary>
-    public bool AddObject(ObjectId id, string element, Transform3D transform, string source = "")
+    public bool AddObject(ObjectId id, string element, Transform3D transform, string source = "", Color? colour = null)
     {
         if (map is null || visuals is null || records.ContainsKey(id)) return false;
         bool none = map.Settings.Elements.TryGetValue(element, out var e) && e.MeshNone;
@@ -315,6 +348,7 @@ public sealed class ObjectLayer : IMapLayer
             Kind = visual?.Kind ?? objectVisuals?.KindOfType(e?.Type) ?? ShaderMap.PlainKind,
             View = visual is null || !useVisibility ? null : new ObjectView(),
         };
+        if (colour is { } c) r.Colour = c;
         records[id] = r;
         Place(r, transform);
         return true;

@@ -498,7 +498,16 @@ public sealed class CharacterLibrary
 
     CharacterVisual? ResolveSettler(string type)
     {
-        if (Settings.Settler(type) is not { } def) { Report($"settler {type}: no <Character> of that name in settler_config.xml: not drawn"); return null; }
+        // a name without a <Character> draws with definition 0, the first one stored (CCharacterMgr::CreateCharacter
+        // S 00695490: FindCharacterDefIndex S 00692c60 gives -1, read as 0; animation-models.md §6.1): the Scots' and the
+        // Egyptians' NPC professions, which settler_config.xml lists only for the Bavarians
+        var def = Settings.Settler(type);
+        if (def is null && Settings.Settlers.Count > 0)
+        {
+            def = Settings.Settlers[0];
+            Report($"settler {type}: no <Character> of that name in settler_config.xml: drawn as definition 0 ({def.Name}), as the original");
+        }
+        if (def is null) { Report($"settler {type}: no <Character> in settler_config.xml: not drawn"); return null; }
         if (def.Model < 0 || def.Model >= Settings.Models.Count) { Report($"settler {type}: model {def.Model} is not in <Models>: not drawn"); return null; }
         if (Settings.Scale is not { } scale) { Report($"settler {type}: no <Characters scale>: not drawn"); return null; }
         var skeletonRef = Settings.Models[def.Model];

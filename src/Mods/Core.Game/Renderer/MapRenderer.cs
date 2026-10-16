@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 
 namespace Core.Game.Rendering;
@@ -21,6 +22,27 @@ public interface IMapLayer : IWorldLayer
         var r = renderer as MapRenderer ?? throw new InvalidOperationException($"the layer {Name} draws maps; a {renderer.WorldKind} renderer has none");
         Show(r, r.Map ?? throw new InvalidOperationException($"the layer {Name} was shown without a map"));
     }
+}
+
+/// <summary>
+/// One change of the shown map, as the simulation announced it (<c>MapChanged(layer, rect, player)</c>, docs/remake/sim-boundary.md
+/// §5): for <see cref="MapLayer.Heights"/> the rectangle of grid vertices around which the drawn surface changed (the
+/// simulation's rectangle grown by the surface's reach, <see cref="MapData.HeightsChanged"/>), for every other layer the
+/// cells, as announced. The map's grids already hold the new values when a layer hears of it.
+/// </summary>
+public readonly record struct MapChange(MapLayer Layer, GridRect Rect, int Player = -1);
+
+/// <summary>
+/// A map layer that follows the map's changes during a match (renderer.md §10.1, §15.2): the renderer hands it the frame's
+/// changes once, after the map's grids and surface took them (<see cref="MapRenderer.ApplyMapChanges"/>). A layer updates
+/// only what the rectangles touch.
+/// </summary>
+public interface IMapChangeListener
+{
+    /// <summary>
+    /// The frame's changes of the shown map, in the order announced; a layer ignores the layers it does not draw.
+    /// </summary>
+    void MapChanged(IReadOnlyList<MapChange> changes);
 }
 
 /// <summary>
@@ -109,6 +131,17 @@ public sealed partial class MapRenderer : WorldRenderer
     {
         ClearLayers();
         Map = null;
+    }
+
+    /// <summary>
+    /// Hands the frame's map changes to the layers that follow them (<see cref="IMapChangeListener"/>), in layer order. The
+    /// caller has written the new values into the shown map (<see cref="MapData.HeightsChanged"/> for heights) first.
+    /// </summary>
+    public void ApplyMapChanges(IReadOnlyList<MapChange> changes)
+    {
+        if (Map is null || changes.Count == 0) return;
+        foreach (var layer in Layers)
+            if (layer is IMapChangeListener l) l.MapChanged(changes);
     }
 
     /// <summary>

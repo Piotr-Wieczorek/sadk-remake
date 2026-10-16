@@ -5,7 +5,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// core.game's client entry point: registers core.game's map layers with the engine's world renderers
-/// (<see cref="MapLayers"/>: environment, terrain, water, map objects, buildings, characters, the build overlay), the
+/// (<see cref="MapLayers"/>: environment, terrain, water, map objects, territory borders, buildings, characters, the build overlay), the
 /// original's character families (<see cref="Characters.CharacterFamilies"/>) and the game screen's input actions
 /// (<see cref="CurrentMatch.Actions"/>, <see cref="BuildMode.BuildController.Actions"/>), and disposes the registrations when
 /// the mod set is unloaded. The renderer's globals, camera actions and shared shaders are the engine's; the map view mode
@@ -31,6 +31,7 @@ public sealed class RendererMod : IClientMod
         registrations.Add(MapLayers.Register("core.game.water", 300, () => new WaterLayer()));
         registrations.Add(MapLayers.Register("core.game.objects", 400, () => new Objects.ObjectLayer()));
         registrations.Add(MapLayers.Register("core.game.streets", 450, () => new Streets.StreetLayer()));
+        registrations.Add(MapLayers.Register("core.game.borders", 460, () => new Borders.BorderLayer()));
         registrations.Add(MapLayers.Register("core.game.buildings", 500, () => new Buildings.BuildingLayer()));
         registrations.Add(MapLayers.Register("core.game.characters", 600, () => new Characters.CharacterLayer()));
         registrations.AddRange(Characters.CharacterLibrary.RegisterOriginalFamilies());
