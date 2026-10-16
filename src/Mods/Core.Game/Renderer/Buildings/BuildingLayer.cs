@@ -76,7 +76,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink
     double tick = 0.1;
     TerrainDetail decalDetail;
     Vector3 lightTravel;
-    BuildingLodMode lodMode = BuildingLodMode.Part0;
+    BuildingLodMode lodMode = BuildingLodMode.Part0, settingLod = BuildingLodMode.Part0;
     float objectDetails;
     int added, refused, decals;
     long decalTicks;
@@ -105,7 +105,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink
     }
 
     /// <summary>
-    /// How the LOD parts switch; <see cref="BuildingLodMode.Part0"/> (the original at its top preset) by default.
+    /// How the LOD parts switch: the setting <c>&lt;Buildings lod&gt;</c> when a map is shown and whenever the setting
+    /// changes; set directly, it holds until then (the building gallery's switch).
     /// </summary>
     public BuildingLodMode LodMode
     {
@@ -162,6 +163,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink
         tick = TickSeconds(map.Registry);
         slots = new VariationSlots();
         decalDetail = renderer.Settings.TerrainDetail;
+        lodMode = settingLod = renderer.Settings.BuildingLod;
         Root = new Node3D { Name = "Buildings" };
         renderer.Animated.AddChild(Root);
         lightTravel = LightTravel();
@@ -214,9 +216,11 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink
 
     public void ApplySettings()
     {
+        if (renderer is null || map is null) return;
+        if (renderer.Settings.BuildingLod != settingLod) LodMode = settingLod = renderer.Settings.BuildingLod;
         // the terrain detail changes the drawn surface: the decals are laid again (the buildings stand on sample
         // vertices, which every surface passes through)
-        if (renderer is null || map is null || renderer.Settings.TerrainDetail == decalDetail) return;
+        if (renderer.Settings.TerrainDetail == decalDetail) return;
         decalDetail = renderer.Settings.TerrainDetail;
         foreach (var r in records.Values)
             if (r.DecalVisual is not null) LayDecal(r, r.DecalVisual);

@@ -15,7 +15,7 @@ namespace Core.Game.Rendering.Buildings;
 /// map has (or around <c>x</c>, <c>z</c>), drawn by the building layer without a simulation (renderer.md §13). The gallery
 /// is the layer's source (<see cref="IBuildingSource"/>): <c>progress</c> (0 to 1, default 1) builds every type that far,
 /// split into the frame and the main phase by its material counts; <c>upgrade</c> shows the types that have an upgrade
-/// that far into it; <c>health</c> sets the hit points (the fire count); <c>lod</c> is a <see cref="BuildingLodMode"/>;
+/// that far into it; <c>health</c> sets the hit points (the fire count); <c>lod</c> is a <see cref="BuildingLodMode"/> (without it, the setting <c>&lt;Buildings lod&gt;</c>);
 /// <c>flags</c> gives military buildings their flag; <c>ruins</c> adds the tribe's ruins; <c>door</c> and <c>work</c> start the
 /// clips; <c>demolish</c> demolishes everything that many seconds (game time) after the start; <c>pauseafter</c> pauses the
 /// game that many seconds after the start (the clips and the demolition stop where they are, for pictures); <c>focus</c> frames one type (registry key, gfx name or index). The HUD has a progress slider, the LOD switch
@@ -251,7 +251,7 @@ public sealed partial class BuildingGallery : Node3D
             return;
         }
         tribeKey = tribe.Value.Key;
-        layer.LodMode = Enum.TryParse<BuildingLodMode>(p.Lod, true, out var lod) ? lod : BuildingLodMode.Part0;
+        if (Enum.TryParse<BuildingLodMode>(p.Lod, true, out var lod)) layer.LodMode = lod;
         source = new GalleryBuildings(tribe.Value.Key, OwnerColour(rc))
         {
             Progress = Math.Clamp(p.Progress ?? 1, 0, 1), Upgrade = p.Upgrade, Health = Math.Clamp(p.Health ?? 1, 0, 1), Flags = p.Flags,

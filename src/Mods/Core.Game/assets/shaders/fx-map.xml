@@ -49,4 +49,11 @@
   <!-- harborflag_shader.fx computes a wave strength and never applies it: it draws as doodads_shader.fx -->
   <Fx id="harborflag_shader.fx" kind="mapobject.flag"
       opaque="shaders/objects/doodad.gdshader" cutout="shaders/objects/doodad_cutout.gdshader"/>
+  <!-- characters (renderer.md §9), GPU-skinned: the settlers' effect of the character manager (CCharacterMgr::ctor
+       S 006947d0), no alpha test; the ox, animals and ships alpha tested at 127. donkey.fx is animals.fx with an unused
+       player colour. -->
+  <Fx id="skin_color_mesh.fx" kind="character.settler" opaque="shaders/characters/settler.gdshader"/>
+  <Fx id="donkey.fx" kind="character.ox" cutout="shaders/characters/animal.gdshader"/>
+  <Fx id="animals.fx" kind="character.animal" cutout="shaders/characters/animal.gdshader"/>
+  <Fx id="ships.fx" kind="character.ship" cutout="shaders/characters/ship.gdshader"/>
 </ShaderMap>

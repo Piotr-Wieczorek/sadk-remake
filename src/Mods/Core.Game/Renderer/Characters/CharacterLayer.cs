@@ -1,0 +1,643 @@
+using System.Diagnostics;
+using Core.Game.Rendering.Objects;
+using Godot;
+using Sadk.Formats.Settings;
+
+namespace Core.Game.Rendering.Characters;
+
+/// <summary>
+/// A character's render object (docs/remake/renderer.md §4.1): identity, what it is, its visual, its last two motion samples,
+/// the clip it plays, its palette, the level and region it is batched in, its visibility, and its proxy node.
+/// </summary>
+public sealed class CharacterRecord
+{
+    public required long Id { get; init; }
+    public required CharacterSpec Spec { get; init; }
+
+    /// <summary>
+    /// Null when its type cannot be drawn (reported); the record still follows its samples.
+    /// </summary>
+    public CharacterVisual? Visual { get; init; }
+
+    /// <summary>
+    /// The samples of the tick before <see cref="SampleTick"/> and of <see cref="SampleTick"/>.
+    /// </summary>
+    public CharacterPose Previous { get; internal set; }
+
+    public CharacterPose Current { get; internal set; }
+    public int SampleTick { get; internal set; }
+
+    /// <summary>
+    /// The clip's name (empty: the rest pose), its index in the skeleton's clip table (-1: the rest pose), whether it plays
+    /// once, its speed, its start in ticks and on the presentation clock.
+    /// </summary>
+    public string Clip { get; internal set; } = "";
+
+    public int ClipIndex { get; internal set; } = -1;
+    public bool Once { get; internal set; }
+    public float Speed { get; internal set; } = 1;
+    public double ClipStartTick { get; internal set; }
+    public double ClipStart { get; internal set; }
+
+    public (int X, int Y)? Palette { get; internal set; }
+    public int Level { get; internal set; }
+    public (int X, int Y) Region { get; internal set; }
+
+    /// <summary>
+    /// The transform written for the last frame it was drawn.
+    /// </summary>
+    public Transform3D Transform { get; internal set; } = Transform3D.Identity;
+
+    /// <summary>
+    /// Its visibility as its notifier reports it (renderer.md §4.7); null while the switch is off (then always drawn) and for
+    /// a record without a visual.
+    /// </summary>
+    public ObjectView? View { get; internal set; }
+
+    /// <summary>
+    /// Whether it holds a slot in its batch.
+    /// </summary>
+    public bool Drawn => DrawnIndex >= 0;
+
+    internal CharacterBatch? Batch;
+    internal Rid Notifier, NotifierInstance;
+    internal CharacterNode? Node;
+    internal int DrawnIndex = -1;
+    internal bool Still;
+    internal Color Colour = new(-1, -1, -1, 1), Custom;
+}
+
+/// <summary>
+/// The character layer's work since the counters were last taken (<see cref="CharacterLayer.TakeCounters"/>).
+/// </summary>
+public readonly record struct CharacterCounters(double InterpolationMs, double NodesMs, double UploadMs, double BookkeepingMs,
+    int Uploads, int Changes, int LevelChanges);
+
+/// <summary>
+/// core.game's character layer (docs/remake/renderer.md §9, §4): settlers, soldiers, oxen, animals and ships, GPU-skinned in
+/// batches per (look, level of detail, region) with dense slots. It draws what it is fed and nothing else; the simulation's
+/// adapter (or a test driver such as the gallery) feeds it:
+/// <code><![CDATA[
+/// var characters = renderer.Layer<CharacterLayer>()!;
+/// characters.Clock = () => new CharacterClock(sim.Clock.Tick, sim.Clock.Alpha(faithful), sim.Clock.TickInterval);
+/// characters.Add(id, new CharacterSpec(CharacterFamily.Settler, "Bavarian_Woodcutter", owner: 0), tick, pose);
+/// characters.Sample(id, tick, pose);                         // each tick it moved: prev ← current, current ← pose
+/// characters.Play(id, new ClipRequest("Walk", tick, Once: false));
+/// characters.Remove(id);
+/// ]]></code>
+/// Per frame it interpolates the characters in view between their last two samples by the clock's <c>Alpha</c> (the
+/// picture one tick behind, never extrapolated, §17), snaps them to the ground, picks each one's level of detail by its eye
+/// distance (the original's bands, §3.14 of animation-models.md; the refined setting draws Godot's levels in their place),
+/// and uploads the changed batches. The pose itself is computed on the GPU from the clock (<c>sadk/skin.gdshaderinc</c>).
+/// Every character has a Godot visibility notifier (a node-free one of the rendering server, its box moved once per tick):
+/// out of view of every camera its slot leaves its batch and its per-frame work stops (§4.7).
+/// </summary>
+public sealed class CharacterLayer : IMapLayer
+{
+    /// <summary>
+    /// The global with the player colour table (an 8 × 1 texture, renderer.md §7.3), declared by core.game.
+    /// </summary>
+    public const string PlayerColoursGlobal = "sadk_player_colors";
+
+    readonly Dictionary<long, CharacterRecord> records = new();
+    readonly Dictionary<(CharacterLook Look, int Level, (int, int) Region), CharacterBatch> batches = new();
+    readonly List<CharacterRecord> drawn = new();
+    readonly List<CharacterRecord> unplaced = new(), unsettled = new();
+    readonly HashSet<string> reported = new(StringComparer.Ordinal);
+    readonly List<string> log = new();
+    MapRenderer? renderer;
+    MapData? map;
+    CharacterLibrary? library;
+    ImageTexture? playerColours;
+    int regionBlocks = 1;
+    bool useVisibility, refined;
+    // the terrain surface the samples were put on (the terrain layer sets it from the terrain detail)
+    Terrain.SurfaceMode heightMode;
+    Vector3 lightTravel;
+    // this frame's counters, for the statistics
+    long interpolation, nodes, upload, bookkeeping;
+    int uploads, changes, levelChanges;
+
+    public string Name => "core.game.characters";
+
+    /// <summary>
+    /// The proxy nodes' root (<c>Characters</c>, a child of the renderer while a map is shown).
+    /// </summary>
+    public Node3D? Root { get; private set; }
+
+    /// <summary>
+    /// The simulation's clock, read once per frame and when a clip starts; null: the picture shows each character's
+    /// latest sample.
+    /// </summary>
+    public Func<CharacterClock>? Clock { get; set; }
+
+    /// <summary>
+    /// The ground height at a Godot (x, z), which characters that follow the ground stand on; the shown map's terrain by
+    /// default.
+    /// </summary>
+    public Func<float, float, float>? Ground { get; set; }
+
+    /// <summary>
+    /// A level every character draws (the original's console variable <c>Character/ForceLOD</c>); -1: by distance.
+    /// </summary>
+    public int ForcedLevel { get; set; } = -1;
+
+    /// <summary>
+    /// The characters' resources (shared by the render context).
+    /// </summary>
+    public CharacterLibrary? Library => library;
+
+    public int Count => records.Count;
+    public int DrawnCount => drawn.Count;
+    public int BatchCount => batches.Count;
+    public IEnumerable<CharacterRecord> Records => records.Values;
+
+    public void Show(MapRenderer r, MapData m)
+    {
+        renderer = r;
+        map = m;
+        library = CharacterLibrary.Of(r.Context);
+        Ground ??= m.Geometry.HeightAt;
+        regionBlocks = Math.Max(1, r.Settings.RegionBlocks);
+        useVisibility = r.Settings.ObjectVisibility;
+        refined = r.Settings.CharacterLod == CharacterLodMode.Refined;
+        heightMode = m.Geometry.HeightMode;
+        Root = new Node3D { Name = "Characters" };
+        r.AddChild(Root);
+        lightTravel = LightTravel();
+        RenderGlobals.Set("sadk_anim_speed", library.Settings.GlobalSpeed);
+        RenderGlobals.Set("sadk_anim_own_phase", r.Settings.CharacterOwnPhase);
+        var colours = Image.CreateEmpty(8, 1, false, Image.Format.Rgbaf);
+        for (int i = 0; i < 8; i++)
+        {
+            var c = library.PlayerColours[i];
+            colours.SetPixel(i, 0, new Color(c[0], c[1], c[2]));
+        }
+        playerColours = ImageTexture.CreateFromImage(colours);
+        RenderGlobals.Set(PlayerColoursGlobal, playerColours);
+    }
+
+    public void Clear()
+    {
+        foreach (var r in records.Values.ToList()) Forget(r);
+        records.Clear();
+        foreach (var b in batches.Values) b.Free();
+        batches.Clear();
+        drawn.Clear();
+        unplaced.Clear();
+        unsettled.Clear();
+        if (Root is not null)
+        {
+            Root.GetParent()?.RemoveChild(Root);
+            Root.Free();
+            Root = null;
+        }
+        Ground = null;
+        map = null;
+    }
+
+    public void ApplySettings()
+    {
+        if (renderer is null || map is null) return;
+        RenderGlobals.Set("sadk_anim_own_phase", renderer.Settings.CharacterOwnPhase);
+        bool wantRefined = renderer.Settings.CharacterLod == CharacterLodMode.Refined;
+        if (map.Geometry.HeightMode != heightMode)
+        {
+            // another terrain surface: the samples go onto it
+            heightMode = map.Geometry.HeightMode;
+            foreach (var r in records.Values)
+            {
+                r.Previous = OnGround(r.Spec, r.Previous);
+                r.Current = OnGround(r.Spec, r.Current);
+            }
+            Rebuild();
+        }
+        if (Math.Max(1, renderer.Settings.RegionBlocks) == regionBlocks && renderer.Settings.ObjectVisibility == useVisibility && wantRefined == refined) return;
+        regionBlocks = Math.Max(1, renderer.Settings.RegionBlocks);
+        useVisibility = renderer.Settings.ObjectVisibility;
+        refined = wantRefined;
+        Rebuild();
+    }
+
+    // every character leaves its batch and notifier and is placed again (a setting that shapes batches changed)
+    void Rebuild()
+    {
+        foreach (var r in records.Values)
+        {
+            if (r.Drawn) Unslot(r);
+            r.Batch = null;
+            FreeNotifier(r);
+            r.View = null;
+        }
+        foreach (var b in batches.Values) b.Free();
+        batches.Clear();
+        unplaced.Clear();
+        unsettled.Clear();
+        foreach (var r in records.Values) Place(r);
+    }
+
+    // ── the interface the simulation feeds ──────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Adds a character at a pose (its first sample: previous = current, no glide from anywhere, sim-boundary.md §6.2).
+    /// False when no map is shown or the id is taken; a type that cannot be drawn gets a record without a visual (reported
+    /// once). A settler gets a palette from its colour map; a new character is drawn until its notifier has answered.
+    /// </summary>
+    public bool Add(long id, CharacterSpec spec, int tick, CharacterPose pose)
+    {
+        if (map is null || library is null || records.ContainsKey(id)) return false;
+        var visual = library.Get(spec.Family, spec.Type);
+        pose = OnGround(spec, pose);
+        var r = new CharacterRecord { Id = id, Spec = spec, Visual = visual, Previous = pose, Current = pose, SampleTick = tick };
+        if (visual?.SlotMap is { } slotMap && visual.Look.Palettes && library.NewPalette(slotMap) is { } palette)
+        {
+            r.Palette = library.Atlas.Add(palette);
+            if (r.Palette is null) Report("the palette atlas is full: further settlers share no palette");
+        }
+        r.Colour = CharacterInstance.Colour(spec.Owner, r.Palette, 1);
+        r.Custom = CharacterInstance.Custom(-1, false, 0);
+        records[id] = r;
+        r.Node = new CharacterNode
+        {
+            Name = $"Character {id}", Entity = id, Family = spec.Family, Type = spec.Type, Player = spec.Owner,
+            Kind = visual?.Look.Kind ?? "", Look = visual?.Look.Key ?? "", SampleTick = tick,
+            Palette = r.Palette is { } p ? new Vector2I(p.X, p.Y) : new Vector2I(-1, -1),
+        };
+        Root!.AddChild(r.Node);
+        Place(r);
+        return true;
+    }
+
+    /// <summary>
+    /// Removes a character; false when there is none with this id.
+    /// </summary>
+    public bool Remove(long id)
+    {
+        if (!records.Remove(id, out var r)) return false;
+        Forget(r);
+        return true;
+    }
+
+    /// <summary>
+    /// A character's motion sample of a tick: the previous sample becomes the one before (a character without a sample in
+    /// the ticks between stood still at its last one), the new one the current. A moving character changes region when its
+    /// sample crosses a region border (renderer.md §4.3), and its notifier box moves to cover the step.
+    /// </summary>
+    public bool Sample(long id, int tick, CharacterPose pose)
+    {
+        if (!records.TryGetValue(id, out var r)) return false;
+        if (tick != r.SampleTick) r.Previous = r.Current;
+        r.Current = OnGround(r.Spec, pose);
+        r.SampleTick = tick;
+        r.Still = false;
+        if (r.Node is { } n) n.SampleTick = tick;
+        if (r.Visual is null) return true;
+        if (RegionOf(pose.Position) != r.Region)
+        {
+            bool wasDrawn = r.Drawn;
+            if (wasDrawn) r.Batch!.Remove(r.Id);
+            LeaveBatch(r);
+            r.Region = RegionOf(pose.Position);
+            JoinBatch(r);
+            if (wasDrawn) r.Batch!.Add(r.Id, r.Transform, r.Colour, r.Custom);
+        }
+        var box = WorldBox(r);
+        r.Batch?.Grow(box);
+        if (r.Notifier.IsValid) RenderingServer.VisibilityNotifierSetAabb(r.Notifier, NotifierBoxes.For(box, r.Current.Position.Y, lightTravel));
+        return true;
+    }
+
+    /// <summary>
+    /// Starts a clip (animation-models.md §3.9: a change of clip is a cut, no cross-fade). Its start in ticks is turned into
+    /// presentation time against the clock, so a clip that started a tick ago shows a tick of it now. A name the
+    /// character's set lacks plays the rest pose (reported once). False when there is no such character.
+    /// </summary>
+    public bool Play(long id, ClipRequest clip)
+    {
+        if (!records.TryGetValue(id, out var r)) return false;
+        r.Clip = clip.Clip;
+        r.Once = clip.Once;
+        r.Speed = clip.Speed;
+        r.ClipStartTick = clip.StartTick;
+        int index = r.Visual?.ClipOf(clip.Clip) ?? -1;
+        if (index < 0 && r.Visual is { } v) Report($"{v.Family} {v.Type}: no animation \"{clip.Clip}\" (the rest pose instead)");
+        r.ClipIndex = index;
+        double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game;
+        r.ClipStart = Clock?.Invoke() is { } c ? now - (c.PictureTick - clip.StartTick) * c.TickInterval : now;
+        r.Colour = CharacterInstance.Colour(r.Spec.Owner, r.Palette, clip.Speed);
+        r.Custom = CharacterInstance.Custom(index, clip.Once, r.ClipStart);
+        r.Batch?.SetData(id, r.Colour, r.Custom);
+        if (r.Node is { } n)
+        {
+            n.Clip = clip.Clip;
+            n.Once = clip.Once;
+            n.ClipStartTick = clip.StartTick;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Starts the clip of a slot type (animation-models.md §3.9): resolved through the character's animation set with the
+    /// workplace's building name, the settler's profession (<see cref="CharacterSpec.Profession"/>) and the held good;
+    /// <paramref name="once"/> null takes the type's default loop mode (<c>type &gt; 3</c> plays once). False when there is
+    /// no such character or the set has no animation for the type.
+    /// </summary>
+    public bool PlayType(long id, int type, double startTick, bool? once = null, string? item = null, string? building = null, float speed = 1)
+    {
+        if (!records.TryGetValue(id, out var r) || r.Visual is not { } v) return false;
+        if (AnimationChoice.Resolve(v.Animations, v.Slots, type, building, r.Spec.Profession, item, r.Spec.TribeId) is not { } a) return false;
+        return Play(id, new ClipRequest(a.Name, startTick, once ?? AnimationChoice.PlaysOnce(type), speed));
+    }
+
+    public CharacterRecord? Get(long id) => records.GetValueOrDefault(id);
+
+    // ── per frame ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    public void Frame(double delta)
+    {
+        if (renderer is null || map is null || library is null) return;
+        long start = Stopwatch.GetTimestamp();
+        var scenario = renderer.GetWorld3D().Scenario;
+        FollowLight();
+        PlaceNotifiers(scenario);
+        SettleViews();
+        long mid = Stopwatch.GetTimestamp();
+        var clock = Clock?.Invoke();
+        var eye = renderer.Camera.GlobalPosition;
+        // the list changes while it is walked (a level change keeps the record drawn; nothing leaves it here)
+        for (int i = 0; i < drawn.Count; i++)
+        {
+            var r = drawn[i];
+            var look = r.Visual!.Look;
+            bool moving = clock is { } c0 && r.SampleTick >= c0.Tick && r.Previous != r.Current;
+            var pose = moving ? CharacterPose.Lerp(r.Previous, r.Current, clock!.Value.Alpha) : r.Current;
+            int levels = look.MeshesFor(refined).Length;
+            int level = CharacterLod.Band((pose.Position - eye).LengthSquared(), look.LodRanges, levels, ForcedLevel);
+            if (level != r.Level)
+            {
+                // the slot moves to the level's batch; the record stays in the list of drawn ones
+                levelChanges++;
+                r.Batch!.Remove(r.Id);
+                LeaveBatch(r);
+                r.Level = level;
+                JoinBatch(r);
+                r.Transform = TransformOf(r, pose);
+                r.Batch!.Add(r.Id, r.Transform, r.Colour, r.Custom);
+                r.Batch.Grow(WorldBox(r));
+                r.Still = !moving;
+            }
+            else if (moving || !r.Still)
+            {
+                r.Transform = TransformOf(r, pose);
+                r.Batch!.SetTransform(r.Id, r.Transform);
+                r.Still = !moving;
+            }
+            else continue;
+            if (r.Node is { } n)
+            {
+                long t = Stopwatch.GetTimestamp();
+                n.Transform = r.Transform;
+                n.Level = level;
+                nodes += Stopwatch.GetTimestamp() - t;
+            }
+        }
+        long uploadStart = Stopwatch.GetTimestamp();
+        interpolation += uploadStart - mid;
+        foreach (var b in batches.Values)
+            if (b.Flush(scenario)) uploads++;
+        library.Atlas.Flush();
+        upload += Stopwatch.GetTimestamp() - uploadStart;
+        bookkeeping += mid - start;
+    }
+
+    // the instance transform: the model scale, the heading (a Direct3D RotationY is a Godot turn by its negative)
+    static Transform3D TransformOf(CharacterRecord r, CharacterPose pose)
+    {
+        float s = r.Visual!.Look.Scale;
+        return new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), pose.Position);
+    }
+
+    // A sample of a character that follows the ground, on the ground. The original snaps the interpolated position every
+    // frame (rendering.md §3.10); the remake snaps each sample and interpolates the height with the position, which differs
+    // only where the ground bends within one tick's step (a few tenths of a unit at walking speed) and costs a height per
+    // tick instead of per frame.
+    CharacterPose OnGround(CharacterSpec spec, CharacterPose pose) =>
+        spec.FollowGround && Ground is { } ground ? pose with { Position = pose.Position with { Y = ground(pose.Position.X, pose.Position.Z) } } : pose;
+
+    /// <summary>
+    /// What the layer did since the last call: its CPU time in milliseconds for the interpolation, levels and slot writes
+    /// (the proxy nodes' share counted apart, though inside it), for the batch uploads and for the visibility bookkeeping
+    /// (notifiers placed and settled, their reports), and the counts of batch uploads, visibility changes and level changes.
+    /// </summary>
+    public CharacterCounters TakeCounters()
+    {
+        double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+        var result = new CharacterCounters(Ms(interpolation), Ms(nodes), Ms(upload), Ms(bookkeeping), uploads, changes, levelChanges);
+        interpolation = nodes = upload = bookkeeping = 0;
+        uploads = changes = levelChanges = 0;
+        return result;
+    }
+
+    public void Report(List<string> lines)
+    {
+        if (map is null || library is null) return;
+        var families = records.Values.GroupBy(r => r.Spec.Family).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}");
+        lines.Add($"characters: {records.Count} ({string.Join(", ", families)}), {drawn.Count} drawn in {batches.Count} batches, "
+                  + $"{records.Values.Count(r => r.Visual is null)} without a visual");
+        string Skeleton(CharacterSkeleton s) =>
+            $"{System.IO.Path.GetFileNameWithoutExtension(s.Path.Replace('\\', '/'))} {s.Baked.BoneCount} bones {s.Baked.Clips.Count} clips "
+            + $"{s.Baked.FrameCount} frames {s.Bytes / 1048576.0:0.0} MB";
+        lines.Add($"  skeletons: {string.Join(", ", library.Skeletons.Select(Skeleton))}");
+        lines.Add($"  levels of detail: {(refined ? "refined (Godot's levels)" : "the original's")}; palettes {library.Atlas.Used} of {library.Atlas.Capacity}");
+        var looks = records.Values.Select(r => r.Visual?.Look).OfType<CharacterLook>().Distinct().ToList();
+        lines.Add($"  looks: {looks.Count}; triangles per level: " + string.Join("; ", looks.Take(6).Select(l =>
+            $"{System.IO.Path.GetFileNameWithoutExtension(l.Key.Split('|')[1].Replace('\\', '/'))} {string.Join("/", l.TrianglesFor(refined))}")));
+        foreach (var l in library.Log) lines.Add("  " + l);
+        foreach (var l in log) lines.Add("  " + l);
+    }
+
+    // ── batches and slots ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    // the record joins its batch, holds a slot while drawn, and gets its notifier
+    void Place(CharacterRecord r)
+    {
+        if (r.Visual is null) return;
+        r.Region = RegionOf(r.Current.Position);
+        r.Level = Math.Min(r.Level, r.Visual.Look.MeshesFor(refined).Length - 1);
+        r.Transform = TransformOf(r, r.Current);
+        r.Still = false;
+        if (refined) library!.Refine(r.Visual.Look);
+        r.View = useVisibility ? new ObjectView() : null;
+        JoinBatch(r);
+        r.Batch!.Grow(WorldBox(r));
+        if (r.View?.Drawn ?? true) Slot(r);
+        if (r.View is not null) PlaceNotifier(r);
+    }
+
+    void JoinBatch(CharacterRecord r)
+    {
+        var look = r.Visual!.Look;
+        var key = (look, r.Level, r.Region);
+        if (!batches.TryGetValue(key, out var b))
+            batches[key] = b = new CharacterBatch(look, look.MeshesFor(refined)[r.Level], r.Level, r.Region);
+        b.Join();
+        r.Batch = b;
+    }
+
+    // the record leaves its batch's members; a batch without members goes
+    void LeaveBatch(CharacterRecord r)
+    {
+        if (r.Batch is not { } b) return;
+        r.Batch = null;
+        b.Leave();
+        if (b.Members > 0) return;
+        b.Free();
+        batches.Remove((b.Look, b.Level, b.Region));
+    }
+
+    void Slot(CharacterRecord r)
+    {
+        if (r.Drawn || r.Batch is null) return;
+        r.Batch.Add(r.Id, r.Transform, r.Colour, r.Custom);
+        r.DrawnIndex = drawn.Count;
+        drawn.Add(r);
+        if (r.Node is { } n) { n.Drawn = true; n.Transform = r.Transform; }
+    }
+
+    void Unslot(CharacterRecord r)
+    {
+        if (!r.Drawn) return;
+        r.Batch?.Remove(r.Id);
+        int last = drawn.Count - 1;
+        var moved = drawn[last];
+        drawn[r.DrawnIndex] = moved;
+        moved.DrawnIndex = r.DrawnIndex;
+        drawn.RemoveAt(last);
+        r.DrawnIndex = -1;
+        if (r.Node is { } n) n.Drawn = false;
+    }
+
+    // everything of a record goes: slot, batch membership (a batch without members goes), notifier, palette, node
+    void Forget(CharacterRecord r)
+    {
+        if (r.Drawn) Unslot(r);
+        LeaveBatch(r);
+        FreeNotifier(r);
+        if (r.Palette is { } p) library?.Atlas.Remove(p);
+        r.Palette = null;
+        if (r.Node is { } n)
+        {
+            n.GetParent()?.RemoveChild(n);
+            n.Free();
+            r.Node = null;
+        }
+    }
+
+    // the world box of a record over its last step: the look's pose bounds at the previous and the current sample
+    Aabb WorldBox(CharacterRecord r)
+    {
+        var bounds = r.Visual!.Look.Bounds;
+        var a = TransformOf(r, r.Previous) * bounds;
+        return r.Previous == r.Current ? a : a.Merge(TransformOf(r, r.Current) * bounds);
+    }
+
+    (int X, int Y) RegionOf(Vector3 p)
+    {
+        var g = map!.Geometry;
+        int bx = (int)MathF.Floor((p.X - g.OriginX) / (16 * g.StepX));
+        int by = (int)MathF.Floor((-p.Z - g.OriginZ) / (16 * g.StepZ));
+        return (Math.Max(0, bx) / regionBlocks, Math.Max(0, by) / regionBlocks);
+    }
+
+    // ── visibility (renderer.md §4.7) ───────────────────────────────────────────────────────────────────────────────────
+
+    void PlaceNotifier(CharacterRecord r)
+    {
+        if (!r.Notifier.IsValid)
+        {
+            r.Notifier = RenderingServer.VisibilityNotifierCreate();
+            RenderingServer.VisibilityNotifierSetCallbacks(r.Notifier,
+                Callable.From(() => Changed(r, r.View?.Enter() ?? ViewChange.None)), Callable.From(() => Changed(r, r.View?.Exit() ?? ViewChange.None)));
+            unplaced.Add(r);
+        }
+        RenderingServer.VisibilityNotifierSetAabb(r.Notifier, NotifierBoxes.For(WorldBox(r), r.Current.Position.Y, lightTravel));
+    }
+
+    void FreeNotifier(CharacterRecord r)
+    {
+        if (r.NotifierInstance.IsValid) RenderingServer.FreeRid(r.NotifierInstance);
+        if (r.Notifier.IsValid) RenderingServer.FreeRid(r.Notifier);
+        r.NotifierInstance = r.Notifier = default;
+    }
+
+    void PlaceNotifiers(Rid scenario)
+    {
+        if (unplaced.Count == 0) return;
+        ulong settleAfter = (ulong)Godot.Engine.GetFramesDrawn() + 2;
+        foreach (var r in unplaced)
+        {
+            if (!r.Notifier.IsValid || r.NotifierInstance.IsValid || r.View is null) continue;
+            r.NotifierInstance = RenderingServer.InstanceCreate2(r.Notifier, scenario);
+            RenderingServer.InstanceSetLayerMask(r.NotifierInstance, RenderLayers.Objects);
+            r.View.SettleAfter = settleAfter;
+            unsettled.Add(r);
+        }
+        unplaced.Clear();
+    }
+
+    void SettleViews()
+    {
+        if (unsettled.Count == 0) return;
+        ulong framesDrawn = (ulong)Godot.Engine.GetFramesDrawn();
+        unsettled.RemoveAll(r =>
+        {
+            if (r.View is not { } v || !r.Notifier.IsValid) return true;
+            Apply(r, v.Settle(framesDrawn));
+            return v.Settled;
+        });
+    }
+
+    void Changed(CharacterRecord r, ViewChange change)
+    {
+        if (!records.TryGetValue(r.Id, out var current) || current != r) return;
+        long start = Stopwatch.GetTimestamp();
+        Apply(r, change);
+        bookkeeping += Stopwatch.GetTimestamp() - start;
+    }
+
+    void Apply(CharacterRecord r, ViewChange change)
+    {
+        if (change == ViewChange.None) return;
+        changes++;
+        if (r.Node is { } n) n.InView = r.View?.InView ?? true;
+        if (change == ViewChange.Show)
+        {
+            // back in view: its slot returns with its current state; the pose comes from the clock in the shader
+            r.Transform = TransformOf(r, r.Current);
+            r.Still = false;
+            Slot(r);
+        }
+        else Unslot(r);
+    }
+
+    Vector3 LightTravel()
+    {
+        var sun = renderer!.Environment.Sun;
+        var basis = sun.IsInsideTree() ? sun.GlobalTransform.Basis : sun.Transform.Basis;
+        return -basis.Z;
+    }
+
+    void FollowLight()
+    {
+        var travel = LightTravel();
+        if (travel.DistanceSquaredTo(lightTravel) < 1e-4f) return;
+        lightTravel = travel;
+        foreach (var r in records.Values)
+            if (r.Notifier.IsValid) RenderingServer.VisibilityNotifierSetAabb(r.Notifier, NotifierBoxes.For(WorldBox(r), r.Current.Position.Y, lightTravel));
+    }
+
+    void Report(string line)
+    {
+        if (reported.Add(line)) log.Add(line);
+    }
+}
