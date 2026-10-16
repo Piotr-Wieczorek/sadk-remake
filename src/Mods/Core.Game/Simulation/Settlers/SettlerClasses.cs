@@ -479,7 +479,7 @@ public sealed class Npc : Settler
 /// <c>LeaveBuilding</c> (0x11), and 0x11 finished goes home when it cannot go to a workplace. The rest is the military's
 /// (<see cref="ISoldierJobs"/>). On a stray walk home it loses one hit point per walk (<c>LeaveMap</c>).
 /// </summary>
-public sealed class Soldier : Settler
+public sealed partial class Soldier : Settler
 {
     internal Soldier(SettlerSystem system, EntityId id, int player, RegistryEntry profession, MapPos cell)
         : base(system, id, player, profession, cell)
