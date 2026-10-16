@@ -1,0 +1,105 @@
+using Core.Game;
+using Core.Game.Rendering.Characters;
+using Sadk.Engine.Content;
+using Sadk.Engine.Simulation;
+using Sadk.Session;
+
+namespace Sadk.Tests.Simulation;
+
+/// <summary>
+/// The ship feed (Renderer/Characters/ShipFeed.cs; animation-models.md §3.17) on MP_6P_ship_ahoi: a ship of the simulation
+/// appears in the character layer's ship family with its owner's tribe and colour, follows its motion samples on the water
+/// level turned a quarter beyond its step, plays idle / move with the swell of rest / way, sink once when it sinks, and goes
+/// when the ship goes.
+/// </summary>
+public sealed class ShipFeedTests
+{
+    const string Map = "MP_6P_ship_ahoi";
+    static readonly EntityId HomeHarbour = new(155019), FarHarbour = new(175051);
+    const float WaterY = -12.5f;
+
+    sealed class Recorder : ICharacterTarget
+    {
+        public readonly Dictionary<long, CharacterSpec> Added = new();
+        public readonly List<(long Id, int Tick, CharacterPose Pose)> Samples = new();
+        public readonly List<(long Id, ClipRequest Clip)> Clips = new();
+        public readonly Dictionary<long, float> Values = new();
+        public readonly List<long> Removed = new();
+
+        public bool Add(long id, CharacterSpec spec, int tick, CharacterPose pose) => Added.TryAdd(id, spec);
+        public bool Sample(long id, int tick, CharacterPose pose) { Samples.Add((id, tick, pose)); return true; }
+        public bool Play(long id, ClipRequest clip) { Clips.Add((id, clip)); return true; }
+        public bool SetInstanceValue(long id, float value) { Values[id] = value; return true; }
+        public bool Remove(long id) { Removed.Add(id); return Added.Remove(id); }
+    }
+
+    static Godot.Vector3 Vertex(FinePos p) => new(p.X, 99f, p.Y);
+
+    static void Step(World world, ShipFeed feed, int n = 1)
+    {
+        var motion = new List<MotionSample>();
+        for (int i = 0; i < n; i++)
+        {
+            world.BeginTick();
+            world.UpdateSystems();
+            var events = world.TakeEvents().ToArray();
+            motion.Clear();
+            world.CollectMotion(motion);
+            feed.Apply(new TickRecord(world.Tick, false, events, null, world.Tick, motion.ToArray()), world);
+        }
+    }
+
+    [Fact]
+    public void TheShipFeedShowsShips()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map(Map));
+        var target = new Recorder();
+        var feed = new ShipFeed(target, Vertex, WaterY);
+        var start = world.TakeEvents().ToArray();
+        feed.Apply(new TickRecord(-1, false, start, null, -1), world);
+        var owner = start.OfType<PlayerAdded>().First(p => p.Index == 0);
+        var navy = world.System<NavySystem>();
+        Step(world, feed);
+        var home = navy.HarbourById(HomeHarbour)!;
+        world.System<MapSystem>().AddTerritorySource(navy.HarbourById(FarHarbour)!.Cell, 4, 0, true);
+        Step(world, feed);
+        var ship = navy.CreateShip(0, home.Exits[0].Cell);
+        long id = ship.Id.Value;
+        Step(world, feed);
+        // added in the ship family with the owner's tribe name (ships.xml <Ship tribe>) and colour, idle, at rest
+        Assert.Equal(1, feed.Count);
+        var spec = target.Added[id];
+        Assert.Equal(CharacterFamily.Ship, spec.Family);
+        Assert.Equal((owner.Tribe!.Definition as TribeDef)!.Name, spec.Type);
+        Assert.Equal(owner.Colour, spec.Owner);
+        Assert.False(spec.FollowGround);
+        Assert.Equal("idle", target.Clips.First(c => c.Id == id).Clip.Clip);
+        // the ship sails to an anchorage (and later takes up ferry service): move, the swell of way, samples on the water turned a
+        // quarter beyond the step
+        for (int i = 0; i < 2000 && feed.ClipOf(id) != "move"; i++) Step(world, feed);
+        Assert.Equal("move", feed.ClipOf(id));
+        Assert.Equal(2f, target.Values[id]);
+        var (_, _, pose) = target.Samples.Last(s => s.Id == id);
+        Assert.Equal(WaterY, pose.Position.Y);
+        var m = ship.Movement;
+        var from = Vertex(m.Cell.SampleVertex) with { Y = WaterY };
+        var to = Vertex(m.Next.SampleVertex) with { Y = WaterY };
+        Assert.Equal(CharacterPose.HeadingTowards(from, to) + ShipFeed.YawOffset, pose.Heading, 4);
+        // docked: idle again with the swell of rest
+        for (int i = 0; i < 3000 && ship.State != ShipStates.WaitForPassengers; i++) Step(world, feed);
+        Assert.Equal("idle", feed.ClipOf(id));
+        Assert.Equal(1f, target.Values[id]);
+        Assert.Contains(target.Clips, c => c.Id == id && c.Clip is { Clip: "move", Once: false });
+        // sinking (ship states 6, 7): the sink clip, played once and held
+        navy.ScheduleSinkingNoDelay(ship);
+        for (int i = 0; i < 20 && feed.ClipOf(id) != "sink"; i++) Step(world, feed);
+        Assert.Equal(ShipStates.Sinking, ship.State);
+        Assert.Equal(new ClipRequest("sink", world.Tick, true), target.Clips.Last(c => c.Id == id).Clip);
+        // removed with the ship
+        navy.EraseShip(ship.Id);
+        Step(world, feed);
+        Assert.Equal(0, feed.Count);
+        Assert.Contains(id, target.Removed);
+    }
+}

@@ -205,6 +205,8 @@ public sealed partial class CharacterGallery : Node3D
             Add(new CharacterSpec(CharacterFamily.Animal, a.Name), front + new Vector3(k++ * Spacing * 1.6f, 0, 0), facing, grid);
         Add(new CharacterSpec(CharacterFamily.Ox, ""), front + new Vector3(k++ * Spacing * 1.6f, 0, 0), facing, grid);
         Add(new CharacterSpec(CharacterFamily.Ship, tribe, owner), front + new Vector3(k * Spacing * 1.6f + 6, 0, 3), facing, grid);
+        // the ship rocks with the swell of a ship at rest (ShipFeed: 1)
+        layer!.SetInstanceValue(nextId - 1, 1);
         // walkers to the side of the grid
         var side = centre + new Vector3((columns + 1) / 2f * Spacing + 2, 0, 0);
         int count = p.Walkers ?? 8;

@@ -1,7 +1,9 @@
 // animals.fx and donkey.fx (the same formula; donkey.fx declares PLAYER_COLOR and leaves it unused, animation-models.md
 // §3.15): the skinned normal's N . L times the light colour per vertex (COLOR0, clamped), ambient + that × shadow per pixel,
 // times the texture; alpha tested at 127 (STATES_ZENABLE_ZWRITE_NOABLEND_ATEST127). The texture coordinates move by half a
-// texel (TextureParameter[0].zw), as the original's; then CalcFOW (animal.gdshader; ships.fx has none).
+// texel (TextureParameter[0].zw), as the original's; then CalcFOW (animal.gdshader; ships.fx has none). The including shader
+// defines character_sway(value, time, scale, v, n) before this include: the model-space motion of the instance value
+// (INSTANCE_CUSTOM.w) at presentation time, applied after the skinning (none for animals, the swell for ships).
 #include "vfs://shaders/characters/common.gdshaderinc"
 #include "vfs://shaders/sadk/light_original.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -17,6 +19,7 @@ void vertex() {
 	vec3 v = VERTEX;
 	vec3 n = NORMAL;
 	sadk_skin(keys, CUSTOM0, CUSTOM1, v, n);
+	character_sway(INSTANCE_CUSTOM.w, sadk_time, character_scale(MODEL_MATRIX), v, n);
 	VERTEX = v;
 	NORMAL = n;
 	vec3 nw = (MODEL_MATRIX * vec4(n, 0.0)).xyz / max(character_scale(MODEL_MATRIX), 1e-6);

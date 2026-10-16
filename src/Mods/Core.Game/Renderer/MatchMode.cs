@@ -103,6 +103,7 @@ public sealed partial class MatchView : Node3D
     MapChangeRelay? mapChanges;
     World? simWorld;
     Characters.SettlerFeed? settlers;
+    Characters.ShipFeed? ships;
     Goods.GoodsFeed? goods;
     SimDebugView? debug;
     BuildMode.BuildController? build;
@@ -224,6 +225,7 @@ public sealed partial class MatchView : Node3D
             var simHost = host;
             characters.Clock = () => new Characters.CharacterClock(simHost.Clock.Tick, simHost.Clock.Alpha(true), simHost.Clock.TickInterval);
             settlers = new Characters.SettlerFeed(characters, map.Geometry);
+            ships = new Characters.ShipFeed(characters, map.Geometry);
         }
         // the goods at flags, in hands and on sites (renderer.md §14); a held good picks the settler's clips
         if (renderer.Layer<Goods.ItemLayer>() is { } items)
@@ -315,6 +317,7 @@ public sealed partial class MatchView : Node3D
             if (characters is not null && map is not null) animals.Apply(e, record.Tick, characters, map.Geometry);
         }
         settlers?.Apply(record);
+        ships?.Apply(record, host?.World);
         goods?.Apply(record);
         if (debugSettlers > 0 && record.Tick >= 0 && host is { } h && simWorld is { } w) SpawnDebugSettlers(h, w);
         if (debugPlace is not null && record.Tick >= 0 && host is { } h2 && simWorld is { } w2) PlaceDebugBuilding(h2, w2);
