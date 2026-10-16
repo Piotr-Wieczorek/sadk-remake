@@ -166,7 +166,7 @@ public sealed partial class TransportSystem : ISaveSection
     /// The references into the street net and the village (<c>ResolveReferences</c> of the packages S 006513e0, of the free
     /// packages S 0064f920 and of the needs S 00651dd0): a package's flag and target building, a free package's return
     /// building, a need's building. A reference that does not resolve is left empty and counted in a warning. The village pairs
-    /// each building's ware requests with its needs (<see cref="NeedsOf"/>, both in filing order) in its post-load.
+    /// each building's ware requests with its needs (<see cref="NeedsOf(Building)"/>, both in filing order) in its post-load.
     /// </summary>
     public void Relink(SaveLoad load)
     {

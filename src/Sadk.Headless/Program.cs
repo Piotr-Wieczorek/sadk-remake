@@ -30,8 +30,9 @@ namespace Sadk.Headless;
 ///     map's own slots, changed by --slots (human:bavarians,computer:egyptians::2,closed); prints the map, the unique id
 ///     counter, the entities by kind, the players, the build's warnings, the checksum that opens net tick 0 and the hash of
 ///     the whole state; --commands runs a scripted session (one command per line: tick, command id, fields as JSON), with
-///     --ticks runs that many ticks offline and prints the checksum then; --log writes the session, which replay runs again;
-///     --save writes the world at the end as a save (the original's .aav container)
+///     --ticks runs that many ticks offline after it and prints the checksum then (a script's milestones and its end
+///     summary cover those ticks too); --log writes the session, which replay runs again; --save writes the world at the
+///     end as a save (the original's .aav container)
 /// world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>]
 ///     builds the world from a save instead of a map and runs on as above (a script's commands from the save's tick on)
 /// world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]
@@ -414,14 +415,21 @@ static partial class Program
         Console.WriteLine($"net tick 0 checksum: {host.Log.Checksums[0].Value:x8}");
         Console.WriteLine($"state hash: {world.ComputeStateHash():x8}");
         int ticks = Int("ticks", 0);
-        if (opts.GetValueOrDefault("commands") is { Length: > 0 } script && RunScript(script, set, host, world) is var ran && ran < 0) return 1;
+        var script = opts.GetValueOrDefault("commands");
+        bool scripted = !string.IsNullOrEmpty(script);
+        if (scripted && RunScript(script!, set, host, world) < 0) return 1;
         if (ticks > 0)
         {
             clock.Restart();
-            host.Step(ticks);
+            var frame = host.Step(ticks);
+            long ms = clock.ElapsedMilliseconds;
+            // a script's milestones and its end summary cover the ticks run after it
+            if (scripted) PrintMilestones(frame);
             var log = host.FinishLog();
-            Console.WriteLine($"{ticks} ticks in {clock.ElapsedMilliseconds} ms: tick {world.Tick}, net tick {host.Net.NetTick}, checksum {log.EndChecksum:x8}, state hash {world.ComputeStateHash():x8}");
+            if (scripted) PrintScriptSummary(world);
+            Console.WriteLine($"{ticks} ticks in {ms} ms: tick {world.Tick}, net tick {host.Net.NetTick}, checksum {log.EndChecksum:x8}, state hash {world.ComputeStateHash():x8}");
         }
+        else if (scripted) PrintScriptSummary(world);
         if (opts.GetValueOrDefault("log") is { Length: > 0 } path)
         {
             host.FinishLog().Write(path, set.Simulation!.Commands);
@@ -438,8 +446,9 @@ static partial class Program
     /// <summary>
     /// <c>--commands=&lt;file&gt;</c>: a scripted session, one command per line, <c>&lt;tick&gt; &lt;command id&gt; &lt;fields as JSON&gt;</c>
     /// (<c>12 core.game.createflag {"X": 40, "Y": 52}</c>; <c>#</c> starts a comment), submitted as the local player when the
-    /// world has run up to that tick; prints each command's result, the settlers made, the buildings completed and the player
-    /// messages with their ticks and, at the end, the streets and flags per player.
+    /// world has run up to that tick, and one tick after the last; prints each command's result and the milestones of those
+    /// ticks (<see cref="PrintMilestones"/>). The caller prints the milestones of the <c>--ticks</c> run after it and then the
+    /// end summary (<see cref="PrintScriptSummary"/>).
     /// Returns the last tick run, −1 on an error.
     /// </summary>
     static int RunScript(string path, Sadk.Engine.Mods.ModSet set, Sadk.Session.SimHost host, Sadk.Engine.Simulation.World world)
@@ -458,90 +467,105 @@ static partial class Program
             }
             var command = (Sadk.Engine.Simulation.IGameCommand)(System.Text.Json.JsonSerializer.Deserialize(parts.Length > 2 ? parts[2] : "{}", type.Type, json)
                 ?? throw new InvalidDataException($"{path}: no fields for {parts[1]}"));
-            if (tick > world.Tick) Collect(host.Step(tick - world.Tick));
+            if (tick > world.Tick) PrintMilestones(host.Step(tick - world.Tick));
             var queued = host.Submit(command, force: true);
             if (!queued.Queued) Console.WriteLine($"  tick {world.Tick}: {parts[1]} not queued: {queued.Reason}");
         }
-        Collect(host.Step(1));
-        void Collect(Sadk.Session.FrameTicks frame)
-        {
-            foreach (var r in frame.Records)
-                foreach (var e in r.Events.ToArray())
-                    switch (e)
-                    {
-                        case Sadk.Engine.Simulation.CommandResolved c:
-                            Console.WriteLine($"  {c.Command}: {c.Result}");
-                            break;
-                        // the economy's milestones: settlers made, buildings completed, player messages
-                        case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "settler" } a:
-                            Console.WriteLine($"  tick {r.Tick}: settler {a.Id} ({a.Type?.Key}) of player {a.Owner} at {a.Cell}");
-                            break;
-                        case Sadk.Engine.Simulation.BuildingAdded a:
-                            Console.WriteLine($"  tick {r.Tick}: building {a.Id} added ({a.Reason}): {a.Type?.Key} of player {a.Owner} at {a.Cell}");
-                            break;
-                        case Sadk.Engine.Simulation.BuildingRemoved b:
-                            Console.WriteLine($"  tick {r.Tick}: building {b.Id} removed ({b.Reason}{(b.Destroyed ? ", destroyed" : "")}): {b.Type?.Key} of player {b.Owner}");
-                            break;
-                        case Sadk.Engine.Simulation.UpgradeStarted u:
-                            Console.WriteLine($"  tick {r.Tick}: building {u.Id} upgrade to {u.Target?.Key} started");
-                            break;
-                        case Sadk.Engine.Simulation.UpgradeCancelled u:
-                            Console.WriteLine($"  tick {r.Tick}: building {u.Id} upgrade cancelled");
-                            break;
-                        case Sadk.Engine.Simulation.BuildingCompleted b:
-                            Console.WriteLine($"  tick {r.Tick}: building {b.Id} completed");
-                            break;
-                        case Sadk.Engine.Simulation.MessagePosted m:
-                            Console.WriteLine($"  tick {r.Tick}: message {m.MessageKey} for player {m.Player} at {m.Cell}");
-                            break;
-                        // the navy: ships made and gone, harbours linked to their flags
-                        case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "ship" } sa:
-                            Console.WriteLine($"  tick {r.Tick}: ship {sa.Id} of player {sa.Owner} at {sa.Cell}");
-                            break;
-                        case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "ship" } sr:
-                            Console.WriteLine($"  tick {r.Tick}: ship {sr.Id} gone ({sr.Reason}) at {sr.Cell}");
-                            break;
-                        case Sadk.Engine.Simulation.HarbourLinked hl:
-                            Console.WriteLine($"  tick {r.Tick}: harbour {hl.Harbour} {(hl.Flag.IsValid ? $"linked to flag {hl.Flag}, player {hl.Owner}" : "lost its flag")}");
-                            break;
-                        // the goods: packages made and taken off the map, deposits harvested
-                        case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "package" } p:
-                            Console.WriteLine($"  tick {r.Tick}: package {p.Id} ({p.Type?.Key}) of player {p.Owner} at {p.Cell}");
-                            break;
-                        case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "package" } p:
-                            Console.WriteLine($"  tick {r.Tick}: package {p.Id} gone ({p.Reason}) at {p.Cell}");
-                            break;
-                        case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "deposit" } d:
-                            Console.WriteLine($"  tick {r.Tick}: deposit {d.Id} ({d.Type?.Key}) gone ({d.Reason}) at {d.Cell}");
-                            break;
-                        // the military's milestones: garrisons, fights, strikes, deaths, ownership changes
-                        case Sadk.Engine.Simulation.GarrisonChanged g:
-                            Console.WriteLine($"  tick {r.Tick}: building {g.Building} garrison: {g.FlagSoldiers} present, zone {g.Zone}");
-                            break;
-                        case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "fight" } fa:
-                            Console.WriteLine($"  tick {r.Tick}: fight {fa.Id} of player {fa.Owner} started");
-                            break;
-                        case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "fight" } fr:
-                            Console.WriteLine($"  tick {r.Tick}: fight {fr.Id} ended");
-                            break;
-                        case Sadk.Engine.Simulation.StrikeLanded st:
-                            Console.WriteLine($"  tick {r.Tick}: strike {st.Attacker} → {st.Target}, {st.Damage} life points");
-                            break;
-                        case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "settler", Reason: Sadk.Engine.Simulation.RemoveReason.Died } died:
-                            Console.WriteLine($"  tick {r.Tick}: settler {died.Id} ({died.Type?.Key}) of player {died.Owner} died at {died.Cell}");
-                            break;
-                        case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "building", Reason: Sadk.Engine.Simulation.AddReason.Transferred } ba:
-                            Console.WriteLine($"  tick {r.Tick}: building {ba.Id} ({ba.Type?.Key}) now of player {ba.Owner}");
-                            break;
-                        // the outcome: eliminations of players (not of the unused slots) and the declared winner
-                        case Sadk.Engine.Simulation.PlayerDefeated { WasActive: true } d:
-                            Console.WriteLine($"  tick {r.Tick}: player {d.Index} eliminated");
-                            break;
-                        case Sadk.Engine.Simulation.MatchDecided d:
-                            Console.WriteLine($"  tick {r.Tick}: won by player {d.Declared} (side {string.Join(", ", d.Winners)}; lost {string.Join(", ", d.Losers)})");
-                            break;
-                    }
-        }
+        PrintMilestones(host.Step(1));
+        return world.Tick;
+    }
+
+    /// <summary>
+    /// The milestones of a scripted session's ticks with their ticks: each command's result, the settlers made, the buildings
+    /// added, removed, upgraded and completed, the player messages, the ships and harbours, the packages made and taken off
+    /// the map, the deposits harvested, the military's garrisons, fights, strikes and deaths, the eliminations and the winner.
+    /// </summary>
+    static void PrintMilestones(Sadk.Session.FrameTicks frame)
+    {
+        foreach (var r in frame.Records)
+            foreach (var e in r.Events.ToArray())
+                switch (e)
+                {
+                    case Sadk.Engine.Simulation.CommandResolved c:
+                        Console.WriteLine($"  {c.Command}: {c.Result}");
+                        break;
+                    // the economy's milestones: settlers made, buildings completed, player messages
+                    case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "settler" } a:
+                        Console.WriteLine($"  tick {r.Tick}: settler {a.Id} ({a.Type?.Key}) of player {a.Owner} at {a.Cell}");
+                        break;
+                    case Sadk.Engine.Simulation.BuildingAdded a:
+                        Console.WriteLine($"  tick {r.Tick}: building {a.Id} added ({a.Reason}): {a.Type?.Key} of player {a.Owner} at {a.Cell}");
+                        break;
+                    case Sadk.Engine.Simulation.BuildingRemoved b:
+                        Console.WriteLine($"  tick {r.Tick}: building {b.Id} removed ({b.Reason}{(b.Destroyed ? ", destroyed" : "")}): {b.Type?.Key} of player {b.Owner}");
+                        break;
+                    case Sadk.Engine.Simulation.UpgradeStarted u:
+                        Console.WriteLine($"  tick {r.Tick}: building {u.Id} upgrade to {u.Target?.Key} started");
+                        break;
+                    case Sadk.Engine.Simulation.UpgradeCancelled u:
+                        Console.WriteLine($"  tick {r.Tick}: building {u.Id} upgrade cancelled");
+                        break;
+                    case Sadk.Engine.Simulation.BuildingCompleted b:
+                        Console.WriteLine($"  tick {r.Tick}: building {b.Id} completed");
+                        break;
+                    case Sadk.Engine.Simulation.MessagePosted m:
+                        Console.WriteLine($"  tick {r.Tick}: message {m.MessageKey} for player {m.Player} at {m.Cell}");
+                        break;
+                    // the navy: ships made and gone, harbours linked to their flags
+                    case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "ship" } sa:
+                        Console.WriteLine($"  tick {r.Tick}: ship {sa.Id} of player {sa.Owner} at {sa.Cell}");
+                        break;
+                    case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "ship" } sr:
+                        Console.WriteLine($"  tick {r.Tick}: ship {sr.Id} gone ({sr.Reason}) at {sr.Cell}");
+                        break;
+                    case Sadk.Engine.Simulation.HarbourLinked hl:
+                        Console.WriteLine($"  tick {r.Tick}: harbour {hl.Harbour} {(hl.Flag.IsValid ? $"linked to flag {hl.Flag}, player {hl.Owner}" : "lost its flag")}");
+                        break;
+                    // the goods: packages made and taken off the map, deposits harvested
+                    case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "package" } p:
+                        Console.WriteLine($"  tick {r.Tick}: package {p.Id} ({p.Type?.Key}) of player {p.Owner} at {p.Cell}");
+                        break;
+                    case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "package" } p:
+                        Console.WriteLine($"  tick {r.Tick}: package {p.Id} gone ({p.Reason}) at {p.Cell}");
+                        break;
+                    case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "deposit" } d:
+                        Console.WriteLine($"  tick {r.Tick}: deposit {d.Id} ({d.Type?.Key}) gone ({d.Reason}) at {d.Cell}");
+                        break;
+                    // the military's milestones: garrisons, fights, strikes, deaths, ownership changes
+                    case Sadk.Engine.Simulation.GarrisonChanged g:
+                        Console.WriteLine($"  tick {r.Tick}: building {g.Building} garrison: {g.FlagSoldiers} present, zone {g.Zone}");
+                        break;
+                    case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "fight" } fa:
+                        Console.WriteLine($"  tick {r.Tick}: fight {fa.Id} of player {fa.Owner} started");
+                        break;
+                    case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "fight" } fr:
+                        Console.WriteLine($"  tick {r.Tick}: fight {fr.Id} ended");
+                        break;
+                    case Sadk.Engine.Simulation.StrikeLanded st:
+                        Console.WriteLine($"  tick {r.Tick}: strike {st.Attacker} → {st.Target}, {st.Damage} life points");
+                        break;
+                    case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "settler", Reason: Sadk.Engine.Simulation.RemoveReason.Died } died:
+                        Console.WriteLine($"  tick {r.Tick}: settler {died.Id} ({died.Type?.Key}) of player {died.Owner} died at {died.Cell}");
+                        break;
+                    case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "building", Reason: Sadk.Engine.Simulation.AddReason.Transferred } ba:
+                        Console.WriteLine($"  tick {r.Tick}: building {ba.Id} ({ba.Type?.Key}) now of player {ba.Owner}");
+                        break;
+                    // the outcome: eliminations of players (not of the unused slots) and the declared winner
+                    case Sadk.Engine.Simulation.PlayerDefeated { WasActive: true } d:
+                        Console.WriteLine($"  tick {r.Tick}: player {d.Index} eliminated");
+                        break;
+                    case Sadk.Engine.Simulation.MatchDecided d:
+                        Console.WriteLine($"  tick {r.Tick}: won by player {d.Declared} (side {string.Join(", ", d.Winners)}; lost {string.Join(", ", d.Losers)})");
+                        break;
+                }
+    }
+
+    /// <summary>
+    /// The end summary of a scripted session: the stores' stocks, the attached streets and the flags per player, the
+    /// buildings under construction, upgrading or holding inputs.
+    /// </summary>
+    static void PrintScriptSummary(Sadk.Engine.Simulation.World world)
+    {
         // the stores' stocks at the end
         var ids = new List<Sadk.Engine.Simulation.EntityId>();
         world.Query(Sadk.Engine.Simulation.EntityKind.Building, new Sadk.Engine.Simulation.GridRect(0, 0, 4096, 4096), ids);
@@ -567,7 +591,6 @@ static partial class Program
                         : b.UnderConstruction ? $"site {b.RemainingA}/{b.RemainingB}" : "finished") +
                         $"{(b.Paused ? ", paused" : "")}; site stock [{Goods(b.SiteStock)}], input [{Goods(b.InputStock)}], hit points {b.HitpointRatio}");
         }
-        return world.Tick;
     }
 
     static int ReferenceCommand(Dictionary<string, string> opts)

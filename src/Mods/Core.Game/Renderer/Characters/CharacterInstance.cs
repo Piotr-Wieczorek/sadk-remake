@@ -14,7 +14,8 @@ namespace Core.Game.Rendering.Characters;
 /// <item><description><c>INSTANCE_CUSTOM.x</c>: the clip index in the skeleton's clip table; <c>-(index + 1)</c> for a clip played once.</description></item>
 /// <item><description><c>INSTANCE_CUSTOM.y</c>, <c>.z</c>: the clip's start on the presentation clock (<c>sadk_time</c>, which wraps every
 /// hour) as <c>2 × y + z</c>, <c>y</c> a whole number, <c>z</c> in [0, 2).</description></item>
-/// <item><description><c>INSTANCE_CUSTOM.w</c>: unused (0).</description></item>
+/// <item><description><c>INSTANCE_CUSTOM.w</c>: the character's instance value (<see cref="CharacterLayer.SetInstanceValue"/>), a small whole
+/// number its family's shader reads (the ship's swell, <c>characters/ship.gdshader</c>); 0 by default.</description></item>
 /// </list>
 /// </summary>
 public static class CharacterInstance
@@ -31,16 +32,16 @@ public static class CharacterInstance
         new(owner is >= 0 and <= 7 ? owner : -1, palette?.X ?? -1, palette?.Y ?? -1, speed);
 
     /// <summary>
-    /// The instance's <c>INSTANCE_CUSTOM</c>: the clip (below 0 for none: the rest pose, <see cref="BakedSkeleton.RestClip"/>)
-    /// and its start in presentation seconds (any value; wrapped here).
+    /// The instance's <c>INSTANCE_CUSTOM</c>: the clip (below 0 for none: the rest pose, <see cref="BakedSkeleton.RestClip"/>),
+    /// its start in presentation seconds (any value; wrapped here) and the instance value.
     /// </summary>
-    public static Color Custom(int clip, bool once, double start)
+    public static Color Custom(int clip, bool once, double start, float value = 0)
     {
         double t = start % ClockWrap;
         if (t < 0) t += ClockWrap;
         double hi = Math.Floor(t / 2);
         float x = clip < 0 ? BakedSkeleton.RestClip : once ? -(clip + 1) : clip;
-        return new Color(x, (float)hi, (float)(t - 2 * hi), 0);
+        return new Color(x, (float)hi, (float)(t - 2 * hi), value);
     }
 
     /// <summary>

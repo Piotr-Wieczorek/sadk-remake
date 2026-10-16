@@ -13,17 +13,6 @@ namespace Core.Game;
 public sealed partial class MilitarySystem : ISaveSection
 {
     /// <summary>
-    /// <c>FightList::FindById</c> S 00573720: the fight with the id, linear over the fight list; null when none.
-    /// </summary>
-    public Fight? FightById(EntityId id)
-    {
-        if (!id.IsValid) return null;
-        foreach (var f in fights)
-            if (f.Id == id) return f;
-        return null;
-    }
-
-    /// <summary>
     /// <c>FightGroupList::FindById</c> S 005742f0: the fight group with the id, linear; null when none.
     /// </summary>
     public FightGroup? GroupById(EntityId id)
