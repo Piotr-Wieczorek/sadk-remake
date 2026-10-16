@@ -171,9 +171,11 @@ public sealed class GoodPriorities
     }
 
     /// <summary>
-    /// <c>InitFromGoodTable</c> S 005c27c0: the tribe's goods (<c>tp_addGood</c> order) whose type is not <c>Settler</c>; a
-    /// player without a tribe gets none. A good the tribe has no rank for is listed with rank 0 and reported (the original
-    /// looks the key up unchecked).
+    /// <c>InitFromGoodTable</c> S 005c2bf0: the tribe's goods (<c>tp_addGood</c> order) whose type is not <c>Settler</c>; a
+    /// player without a tribe gets none; the list is initialised either way. A good the tribe has no rank for is listed with
+    /// rank 0 and reported (the original looks the key up unchecked). The original appends to the list; its two callers run
+    /// it on an empty one (<c>HandleResetGoodPriorities</c> S 007828d0 clears it first, <c>Player::Init</c> S 005bea90 runs
+    /// on players the set-up has just reset with <c>Player::Reset</c> S 005bea50), so this one empties it itself.
     /// </summary>
     public void InitFromGoodTable(TribeDef? tribe, Action<string> warn)
     {
@@ -193,10 +195,24 @@ public sealed class GoodPriorities
         }
     }
 
+    /// <summary>
+    /// <c>NPlayer::GoodPriorities::Clear</c> S 005c28f0: no entries, not initialised.
+    /// </summary>
     public void Reset()
     {
         entries.Clear();
         Initialized = false;
+    }
+
+    /// <summary>
+    /// <c>NPlayer::GoodPriorities::SetPriorities</c> S 005c2b50 (command <c>0x20021</c>): the list becomes a copy of
+    /// <c>list</c> as it is, unknown goods, duplicates and any ranks included (a vector assignment,
+    /// <c>Stl_VectorPair8_Assign</c> S 005c2940); the initialised flag stays.
+    /// </summary>
+    public void Replace(IReadOnlyList<GoodRank> list)
+    {
+        entries.Clear();
+        foreach (var e in list) entries.Add((e.Good, e.Rank));
     }
 
     /// <summary>
@@ -216,10 +232,22 @@ public sealed class GoodPriorities
 /// </summary>
 public sealed class ArrangementEntry
 {
+    /// <summary>
+    /// The lowest weight an entry takes: the float at S 007e3c20, 0.001.
+    /// </summary>
+    public static float MinWeight => 0.001f;
+
     public float Weight { get; set; }
     public float Accumulator { get; set; }
     public int BuildingType { get; init; }
     public bool Used { get; set; }
+
+    /// <summary>
+    /// <c>NPlayer::ArrangementObject::SetWeight</c> S 005c2df0: the weight, but <see cref="MinWeight"/> when that is greater.
+    /// The x87 compare (<c>FCOMP</c>, then <c>TEST AH,0x41</c>) keeps the given value unless 0.001 is strictly greater, so a
+    /// NaN is stored as it is; the accumulator is untouched.
+    /// </summary>
+    public void SetWeight(float weight) => Weight = MinWeight > weight ? MinWeight : weight;
 }
 
 /// <summary>
@@ -231,6 +259,39 @@ public sealed class ArrangementGroup
     public int GroupId { get; init; }
     public bool Initialized { get; set; } = true;
     public List<ArrangementEntry> Entries { get; } = new();
+
+    /// <summary>
+    /// <c>NPlayer::GoodArrangementGroup::ResetToDefaults</c> S 005c0d40 (command <c>0x20020</c>): every entry, in order, takes
+    /// its building type's default weight (<c>bp_setArrangementValue</c>, <c>BuildingProperty+0xe4</c>) through
+    /// <see cref="ArrangementEntry.SetWeight"/>; the accumulators stay. The entries come from the tribe's building types, so
+    /// each type is in the registry (the original looks it up unchecked).
+    /// </summary>
+    public void ResetToDefaults(Sadk.Engine.Registry.Registry registry)
+    {
+        foreach (var e in Entries)
+            if (registry.TryGetByOriginalId(BaseKinds.Building, e.BuildingType, out var type) && type.Definition is BuildingDef b)
+                e.SetWeight(b.Production.ArrangementValue);
+    }
+
+    /// <summary>
+    /// <c>NPlayer::ArrangementBase::PickNext</c> S 005c30c0: every accumulator grows by its weight (float32, in list order);
+    /// the first unused entry with the strictly largest accumulator (from −1.0), else the first entry, has its accumulator
+    /// set to 0; its building type.
+    /// </summary>
+    public int PickNext()
+    {
+        foreach (var e in Entries) e.Accumulator = e.Weight + e.Accumulator;
+        var best = Entries[0];
+        float bestAccumulator = -1.0f;
+        foreach (var e in Entries)
+            if (!e.Used && bestAccumulator < e.Accumulator)
+            {
+                bestAccumulator = e.Accumulator;
+                best = e;
+            }
+        best.Accumulator = 0f;
+        return best.BuildingType;
+    }
 }
 
 /// <summary>
@@ -266,7 +327,7 @@ public sealed class GoodArrangement
             foreach (var input in product.Costs)
             {
                 if (input.Good?.Entry?.Definition is not GoodDef good) continue;
-                int group = good.ArrangementGood?.Entry?.OriginalId ?? good.ArrangementGood?.OriginalId ?? -1;
+                int group = GroupIdOf(good);
                 if (!byGroup.TryGetValue(group, out var list)) byGroup[group] = list = new();
                 if (!list.Exists(e => e.Type == type)) list.Add((type, weight));
             }
@@ -285,6 +346,24 @@ public sealed class GoodArrangement
     {
         groups.Clear();
         Initialized = false;
+    }
+
+    /// <summary>
+    /// The distribution group a good is listed under (<c>GoodProperty+0x78</c>, <c>gp_setArrangementGoodId</c>; the good's own
+    /// id unless the data names another, properties-data.md).
+    /// </summary>
+    public static int GroupIdOf(GoodDef good) => good.ArrangementGood?.Entry?.OriginalId ?? good.ArrangementGood?.OriginalId ?? -1;
+
+    /// <summary>
+    /// <c>NPlayer::GoodArrangement::FindGroupForGood</c> S 005c10f0: the first group whose id is the good's group
+    /// (<see cref="GroupIdOf"/>); null when there is none.
+    /// </summary>
+    public ArrangementGroup? FindGroupForGood(GoodDef good)
+    {
+        int id = GroupIdOf(good);
+        foreach (var group in groups)
+            if (group.GroupId == id) return group;
+        return null;
     }
 
     /// <summary>
