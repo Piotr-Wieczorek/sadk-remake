@@ -29,4 +29,4 @@ Needs Godot 4.7.2 (.NET) and the .NET SDK 8 or newer.
 | `tests/Sadk.Tests/` | Tests |
 
 More: [docs/development.md](docs/development.md) (run options, debugging, the viewer, building on Linux) and
-[docs/ui-coverage.md](docs/ui-coverage.md) (what of the original's UI is built).
+[docs/ui-coverage.md](docs/ui-coverage.md) (what of the original's UI is built), [docs/known-bugs.md](docs/known-bugs.md).
