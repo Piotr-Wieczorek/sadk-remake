@@ -10,7 +10,7 @@ namespace Core.Game;
 /// flag it is registered on, the settler that carries or has claimed it, the next waypoint and the next-hop cache) and its
 /// target (<c>TransportTarget</c>, +0xb8: the building or the ship it goes to), and the two counters of a full flag.
 /// </summary>
-public sealed class Package : MapEntity, IFlagPackage, IPackageView
+public sealed class Package : MapEntity, IFlagPackage, IPackageView, IPackageCargoView
 {
     readonly TransportSystem transport;
 
@@ -85,7 +85,7 @@ public sealed class Package : MapEntity, IFlagPackage, IPackageView
     public EntityId CachedFromNet { get; internal set; } = EntityId.None;
 
     /// <summary>
-    /// +0x98: the ship whose cargo holds the package (the navy's; none until it is built).
+    /// +0x98: the ship whose cargo holds the package (<see cref="NavySystem"/>, NavySystem.Cargo.cs); none otherwise.
     /// </summary>
     public EntityId CargoShip { get; internal set; } = EntityId.None;
 

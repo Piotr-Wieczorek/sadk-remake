@@ -118,6 +118,8 @@ public sealed partial class VillageSystem
         removedAttackers = MilitarySys?.BuildingRemoved(b) ?? new List<EntityId>();
         b.Requests.ClearAll();
         ReleaseBuilder(b);
+        // NVillage::Construction::dtor S 0055e8c0: a ship-building site erases the ship it still references
+        if (b.Definition.Size == ShipSiteSize) World.Systems.OfType<IVillageNavy>().FirstOrDefault()?.ShipSiteRemoved(b);
         foreach (var w in b.WorkerSlots.ToArray())
             if (w.IsValid) UnlinkWorker(b, w);
         Sacrifices?.OnBuildingDestroyed(b);

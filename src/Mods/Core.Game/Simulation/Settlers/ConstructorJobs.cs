@@ -242,7 +242,8 @@ public sealed partial class VillageSystem : IConstructorJobs
     /// <c>Constructor::UpdateBuildingConstruction</c> S 0065e1d0: state 1 starts <c>GoToConstructionPlace</c> (state 4; a
     /// failed start sends the builder home); state 4 finished on the site's flag cell starts <c>ConstructBuilding</c> (0x1b),
     /// elsewhere home; state 0x1b finished unlinks the builder from the site (<c>VillageLink_UnlinkBuilder</c>) and sends it
-    /// home. Ship sites (size 0x10) come with the navy: the builder goes home.
+    /// home. Ship sites (size 0x10) take the ship routine (<see cref="NavySystem.UpdateShipConstruction"/>); without the navy the
+    /// builder goes home.
     /// </summary>
     public void Update(Constructor builder)
     {
@@ -251,12 +252,13 @@ public sealed partial class VillageSystem : IConstructorJobs
             builder.StopAndSetState3();
             return;
         }
+        var movies = MoviesOf(builder);
         if (site.Definition.Size == ShipSiteSize)
         {
-            builder.StopAndSetState3();
+            if (World.TryGetSystem<NavySystem>(out var navy)) navy.UpdateShipConstruction(builder, site, movies.GoToConstructionPlace);
+            else builder.StopAndSetState3();
             return;
         }
-        var movies = MoviesOf(builder);
         switch (builder.State)
         {
             case SettlerStates.Ready:
@@ -292,8 +294,8 @@ public sealed partial class VillageSystem : IConstructorJobs
 
     /// <summary>
     /// The movies of <c>Constructor::Store</c> in its order: <c>GoToConstructionPlace</c> (its step), <c>ConstructBuilding</c>
-    /// (its step, the construct work's phase, strokes and work per stroke, the nervous state), <c>ConstructShip</c> (not
-    /// built: nothing).
+    /// (its step, the construct work's phase, strokes and work per stroke, the nervous state), <c>ConstructShip</c>
+    /// (<see cref="NavySystem.WriteShipMovie"/>).
     /// </summary>
     public void WriteMovies(Constructor builder, ChecksumWriter w)
     {
@@ -305,5 +307,6 @@ public sealed partial class VillageSystem : IConstructorJobs
         w.Int32(work?.StrokesLeft ?? 0);
         w.Single(work?.WorkPerStroke ?? 0f);
         w.Int32(m?.ConstructBuilding.BeNervous.State ?? 0);
+        if (World.TryGetSystem<NavySystem>(out var navy)) navy.WriteShipMovie(builder, w);
     }
 }
