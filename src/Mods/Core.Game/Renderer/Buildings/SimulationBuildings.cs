@@ -7,8 +7,9 @@ namespace Core.Game.Rendering.Buildings;
 /// <summary>
 /// The building layer's source in a match (docs/remake/renderer.md §13.1): the world's building events of the published
 /// tick records, in order (<see cref="BuildingAdded"/>, <see cref="EntityRemoved"/> of a building,
-/// <see cref="ConstructionChanged"/>, <see cref="BuildingCompleted"/>, and an upgrade's <see cref="UpgradeStarted"/>,
-/// <see cref="UpgradeChanged"/>, <see cref="UpgradeCancelled"/>), with the owners' colour indices from
+/// <see cref="ConstructionChanged"/>, <see cref="BuildingCompleted"/>, <see cref="HitpointsChanged"/> (the fires), and an
+/// upgrade's <see cref="UpgradeStarted"/>, <see cref="UpgradeChanged"/>, <see cref="UpgradeCancelled"/>), with the owners'
+/// colour indices from
 /// <see cref="PlayerAdded"/>. It keeps the buildings it has seen, so a layer that connects later gets them all. An upgrade's
 /// completion is the building's removal (<see cref="BuildingExit.Vanish"/>) and its addition as the target type in the same
 /// tick.
@@ -55,7 +56,7 @@ public sealed class SimulationBuildings : IBuildingSource
                 break;
             case ConstructionChanged c when current.TryGetValue(c.Id.Value, out var b):
             {
-                var state = BuildingState.FromRemaining(c.RemainingA, c.RemainingB);
+                var state = BuildingState.FromRemaining(c.RemainingA, c.RemainingB) with { Health = b.State.Health };
                 current[c.Id.Value] = (b.Spawn, state);
                 sink?.Update(c.Id.Value, state);
                 break;
@@ -63,9 +64,18 @@ public sealed class SimulationBuildings : IBuildingSource
             case BuildingCompleted c when current.TryGetValue(c.Id.Value, out var b):
             {
                 // an upgrade's construction completes the same way: the building keeps the upgrade until its type changes
-                var state = b.State.Upgrade is null ? BuildingState.Finished : b.State with { Frame = 1, Build = 1 };
+                var state = b.State.Upgrade is null ? BuildingState.Finished with { Health = b.State.Health } : b.State with { Frame = 1, Build = 1 };
                 current[c.Id.Value] = (b.Spawn, state);
                 sink?.Update(c.Id.Value, state);
+                break;
+            }
+            case HitpointsChanged h when current.TryGetValue(h.Id.Value, out var b) && b.State.Health != h.Ratio:
+            {
+                // Hitpoints::GetRatio: the fires burn by it (Building::UpdateFireEffects S 006abbb0); an unchanged ratio
+                // (an upgrade's rescale) changes nothing drawn
+                var state = b.State with { Health = h.Ratio };
+                current[h.Id.Value] = (b.Spawn, state);
+                sink?.Update(h.Id.Value, state);
                 break;
             }
             case UpgradeStarted u when current.TryGetValue(u.Id.Value, out var b):
