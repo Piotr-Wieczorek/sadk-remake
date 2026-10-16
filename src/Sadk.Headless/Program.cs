@@ -31,7 +31,8 @@ namespace Sadk.Headless;
 ///     counter, the entities by kind, the players, the build's warnings, the checksum that opens net tick 0 and the hash of
 ///     the whole state; --commands runs a scripted session (one command per line: tick, command id, fields as JSON), with
 ///     --ticks runs that many ticks offline after it and prints the checksum then (a script's milestones and its end
-///     summary cover those ticks too); --log writes the session, which replay runs again; --save writes the world at the
+///     summary cover those ticks too; each player message says whether the message list adds it or refreshes a listed one,
+///     and the summary counts both per key); --log writes the session, which replay runs again; --save writes the world at the
 ///     end as a save (the original's .aav container); --god makes the local human a god (the remake's debug god mode:
 ///     buildings placed complete, depots full, the map seen), --god=0,2 the named slots
 /// world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>]
@@ -379,6 +380,7 @@ static partial class Program
         long buildMs = clock.ElapsedMilliseconds;
         var options = Sadk.Session.SimHostOptions.For(set) with { Fences = true };
         var host = new Sadk.Session.SimHost(world, new Sadk.Session.OfflineTransport(set.Simulation!.Commands), options);
+        Messages.TickSeconds = host.Clock.TickInterval;
         // the build's events are published with the first advance: run none and read them
         var built = host.Flush().Records.SelectMany(r => r.Events.ToArray()).ToList();
         Console.WriteLine($"map {map.Ref.Path}: {map.Map.Info.Name}, {map.Map.Width} × {map.Map.Height} cells, world part {map.Ref.ContentHash[..16]}…, " +
@@ -532,7 +534,8 @@ static partial class Program
 
     /// <summary>
     /// The milestones of a scripted session's ticks with their ticks: each command's result, the settlers made, the buildings
-    /// added, removed, upgraded and completed, the player messages, the ships and harbours, the packages made and taken off
+    /// added, removed, upgraded and completed, the player messages (added to the players' lists or refreshing a listed one,
+    /// <see cref="MessageTally"/>), the ships and harbours, the packages made and taken off
     /// the map, the deposits harvested, the military's garrisons, fights, strikes and deaths, the eliminations and the winner.
     /// </summary>
     /// <summary>
@@ -586,9 +589,17 @@ static partial class Program
         foreach (var line in script.Reports) Console.WriteLine($"  report: {line}");
     }
 
+    /// <summary>
+    /// The players' message lists of a scripted session (<see cref="PrintMilestones"/> feeds them, the end prints their counts).
+    /// </summary>
+    static readonly MessageTally Messages = new();
+
     static void PrintMilestones(Sadk.Session.FrameTicks frame)
     {
         foreach (var r in frame.Records)
+        {
+            // the message lists first, as the match takes a tick off its messages before the tick's posts
+            if (r.Tick >= 0) Messages.Tick();
             foreach (var e in r.Events.ToArray())
                 switch (e)
                 {
@@ -619,7 +630,10 @@ static partial class Program
                         Console.WriteLine($"  tick {r.Tick}: street {su.Street} of player {su.Owner} upgraded");
                         break;
                     case Sadk.Engine.Simulation.MessagePosted m:
-                        Console.WriteLine($"  tick {r.Tick}: message {m.MessageKey} for player {m.Player} at {m.Cell}");
+                        // whether the message list adds it or refreshes a listed one (MessageTally)
+                        var refreshed = Messages.Note(m);
+                        Console.WriteLine($"  tick {r.Tick}: message {m.MessageKey}{(m.Args.Count > 0 && m.Args[0].Length > 0 ? $" ({m.Args[0]})" : "")} " +
+                                          $"for player {m.Player} at {m.Cell}: {(refreshed is null ? "added" : $"refreshes the one at {refreshed.Cell}")}");
                         break;
                     // the navy: ships made and gone, harbours linked to their flags
                     case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "ship" } sa:
@@ -668,11 +682,12 @@ static partial class Program
                         Console.WriteLine($"  tick {r.Tick}: won by player {d.Declared} (side {string.Join(", ", d.Winners)}; lost {string.Join(", ", d.Losers)})");
                         break;
                 }
+        }
     }
 
     /// <summary>
     /// The end summary of a scripted session: the stores' stocks, the attached streets and the flags per player, the
-    /// buildings under construction, upgrading or holding inputs.
+    /// buildings under construction, upgrading or holding inputs, and per message key the posts and the messages they added.
     /// </summary>
     static void PrintScriptSummary(Sadk.Engine.Simulation.World world)
     {
@@ -703,6 +718,9 @@ static partial class Program
                         : b.UnderConstruction ? $"site {b.RemainingA}/{b.RemainingB}" : "finished") +
                         $"{(b.Paused ? ", paused" : "")}; site stock [{Goods(b.SiteStock)}], input [{Goods(b.InputStock)}], hit points {b.HitpointRatio}");
         }
+        // the player messages: posted, and added to the message lists (the rest refreshed a listed one)
+        foreach (var (key, posted, added) in Messages.Counts)
+            Console.WriteLine($"  messages {key}: {posted} posted, {added} added to the lists");
     }
 
     /// <summary>

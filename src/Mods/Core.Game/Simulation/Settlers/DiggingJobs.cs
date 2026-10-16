@@ -101,6 +101,13 @@ public sealed partial class GoDigging : MoviePackage
     public static int Digs => 10;
 
     /// <summary>
+    /// The distance below which a find refreshes a listed <c>!Found Resource</c> message of the same good instead of adding
+    /// one: the <c>maxDist</c> 7 that <c>PlaceResourceSignAndNotify</c> S 0077b2f0 pushes at 0077b430 for
+    /// <c>PlayerMessages_FindNearWithArgForPlayer</c> S 005c01f0 (<see cref="MessagePosted.RefreshDistance"/>).
+    /// </summary>
+    public static int FoundResourceMessageDistance => 7;
+
+    /// <summary>
     /// <c>+0x0c</c>: the reserved dig cell, (−1, −1) none.
     /// </summary>
     public MapPos DigCell { get; private set; } = MapPos.None;
@@ -220,11 +227,22 @@ public sealed partial class GoDigging : MoviePackage
     }
 
     /// <summary>
-    /// <c>GoDigging::PlaceResourceSignAndNotify</c> S 0077b2f0 at the settler's cell: the ground resource <c>{amount, good}</c>,
-    /// 1000 counting as 7; a cell with the buildable bit (0x200) reports the good that is
+    /// <c>GoDigging::PlaceResourceSignAndNotify</c> S 0077b2f0 at the settler's logic cell (movement <c>+0x128</c>): the ground
+    /// resource <c>{amount, good}</c>, 1000 counting as 7; a cell with the buildable bit (0x200) reports the good that is
     /// <see cref="Logic.GoodRulesDef.FoundOnBuildableGround"/> (the original's literal <c>water</c>) with amount 1; the sign
-    /// doodad of the sign table for the pair is added at the cell; for a good, <c>!Found Resource</c> (category 2, the good's
-    /// name) is posted, or refreshed when the same message stands within 7 cells.
+    /// doodad of the sign table for the pair (<c>SignDoodadTable::GetDoodadId</c> S 00556d70) is added at the cell's sample
+    /// vertex (<c>AddDoodadAtCell</c> S 00545150). For a good, the settler's player is told <c>!Found Resource</c> (type 2, the
+    /// good's name as the argument, the cell) with <see cref="FoundResourceMessageDistance"/>: a listed message of the same
+    /// good whose cell lies less than 7 cells from this one only gets its time reset to 600
+    /// (<c>PlayerMessages_FindNearWithArgForPlayer</c> S 005c01f0, <c>Timer_ResetTo600AndRegister</c> S 005c0230), otherwise
+    /// a message is added (<c>PlayerMessages_SendToPlayer</c> S 005c00e0). So the finds of one deposit raise one message, as
+    /// long as each lies within 6 cells of the first find's message (a refresh keeps the message's cell) and that message is
+    /// still listed; the message list is the presentation's (<see cref="MessagePosted"/>), so this changes no simulation state.
+    /// <para>
+    /// Deviations: a good without a sign list, or an amount below its list's first threshold (the original passes doodad id −1
+    /// on), gets no sign [the original's unchecked map find and its <c>AddDoodadAtFinePos</c> S 00544e00 with an unknown
+    /// property are inferred to crash].
+    /// </para>
     /// </summary>
     void PlaceResourceSignAndNotify()
     {
@@ -245,7 +263,10 @@ public sealed partial class GoDigging : MoviePackage
             && HasSigns(table, good == -1 ? null : def) && table.Lookup(good == -1 ? null : def, amount)?.Entry is { } sign)
             world.System<DoodadSystem>().AddAtCell(sign, cell);
         if (good != -1)
-            world.Emit(new MessagePosted(settler.Player, "!Found Resource", 2, cell) { Args = new[] { def?.Name ?? "" }, Refresh = true });
+            world.Emit(new MessagePosted(settler.Player, "!Found Resource", 2, cell)
+            {
+                Args = new[] { def?.Name ?? "" }, Refresh = true, RefreshDistance = FoundResourceMessageDistance,
+            });
     }
 
     // a good without a sign list is fatal in the original; here it gets no sign

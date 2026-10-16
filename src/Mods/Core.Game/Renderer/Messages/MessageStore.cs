@@ -24,13 +24,18 @@ public sealed class PlayerMessage
     public bool HasCell => !Cell.IsNone && Cell.X >= 0 && Cell.Y >= 0;
 }
 
+// [TODO] S 005c1900 / S 005c2520: the original saves every player's list with the player ("Messages" v0, letters dropped on
+// load; players-victory.md §7 item 7); the remake's save writes the list empty (Player.Save.cs), so after a load every
+// refreshing post (a geologist's find next to an already reported deposit) adds a message again.
 /// <summary>
 /// The local player's message store (<c>NPlayer::Messages</c>, players-victory.md §2.7, §3.9; hud-panels.md §3.5): the
 /// simulation posts <see cref="MessagePosted"/> events and the presentation keeps the list for its local player
 /// (sim-boundary.md §5.1; the remake's player has no message store of its own). A post appends a new message at the end
 /// (<c>Messages::AddWithPosition</c> S 005c2360: no limit, oldest first); a post with <see cref="MessagePosted.Refresh"/> first
-/// looks for a message of the same type, key and argument within hex distance &lt; 1 of the cell and only resets its time to
-/// 600 (<c>PlayerMessages_SendOrRefreshToPlayer</c> S 005c0270). <see cref="RemoveExpired"/> removes the messages whose time
+/// looks for a message of the same type, key and argument within hex distance &lt; <see cref="MessagePosted.RefreshDistance"/>
+/// of the cell (1 for most posters, 7 for a geologist's find, S 0077b2f0) and only resets its time to 600
+/// (<c>PlayerMessages_SendOrRefreshToPlayer</c> S 005c0270, <c>Timer_ResetTo600AndRegister</c> S 005c0230; the listed message
+/// keeps its cell). <see cref="RemoveExpired"/> removes the messages whose time
 /// is ≤ 0 (<c>Messages::RemoveExpired</c> S 005c1c10), <see cref="Remove"/> one by id (<c>RemoveById</c> S 005c1ad0, the right
 /// click).
 /// <para>
@@ -39,6 +44,10 @@ public sealed class PlayerMessage
 /// (players-victory.md §8). The remake subtracts the tick's simulated time per tick (<see cref="Tick"/>; 0.1 s at the
 /// original's tick), so a message lives 600 s of game time [the remake's own: the original's rule depends on the frame
 /// rate and cannot be reproduced].
+/// </para>
+/// <para>
+/// The list is the only memory of what was reported: a refreshing post (a geologist's find within 6 cells of a listed
+/// <c>!Found Resource</c> of the same good) adds nothing while the matching message is listed.
 /// </para>
 /// </summary>
 public sealed class MessageStore
@@ -79,7 +88,7 @@ public sealed class MessageStore
     public PlayerMessage Post(MessagePosted m)
     {
         var arg = m.Args.Count > 0 ? m.Args[0] : "";
-        if (m.Refresh && FindNear(m.Type, m.MessageKey, arg, m.Cell) is { } found)
+        if (m.Refresh && FindNear(m) is { } found)
         {
             found.TimeRemaining = Lifetime;
             Refreshed?.Invoke(found);
@@ -92,16 +101,14 @@ public sealed class MessageStore
     }
 
     /// <summary>
-    /// <c>Messages::FindMatchingWithArg</c> (S 005c0270 passes the distance 1): the first message of the type, key and
-    /// argument whose cell lies at hex distance &lt; 1, i.e. on the same cell (both without a cell count as the same place).
+    /// <c>Messages::FindMatchingWithArg</c> S 005c1e40 for a post: the first listed message, oldest first, of the post's type,
+    /// key and argument whose cell lies at a hex distance below the post's <see cref="MessagePosted.RefreshDistance"/>
+    /// (<see cref="MessagePosted.Refreshes"/>: distance 1 is the same cell; two messages without a cell lie at distance 0).
     /// </summary>
-    public PlayerMessage? FindNear(int type, string key, string arg, MapPos cell)
+    public PlayerMessage? FindNear(MessagePosted post)
     {
         foreach (var m in messages)
-        {
-            if (m.Type != type || m.Key != key || m.Arg != arg) continue;
-            if (m.Cell == cell || (m.Cell.IsNone && cell.IsNone)) return m;
-        }
+            if (post.Refreshes(m.Type, m.Key, m.Arg, m.Cell)) return m;
         return null;
     }
 

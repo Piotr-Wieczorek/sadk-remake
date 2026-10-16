@@ -30,10 +30,35 @@ public sealed record MessagePosted(int Player, string MessageKey, int Type, MapP
     public IReadOnlyList<string> Args { get; init; } = Array.Empty<string>();
 
     /// <summary>
-    /// The original's "post or refresh": a message of the same key at the same place is replaced instead of added
-    /// (<c>!No resources found.</c>).
+    /// The original's "post or refresh": when the player's list holds a message that <see cref="Refreshes"/> accepts, only its
+    /// time is reset to 600 (<c>Timer_ResetTo600AndRegister</c> S 005c0230; its cell, text and argument stay); otherwise the
+    /// message is added (<c>!No resources found.</c>, <c>!Found Resource</c>).
     /// </summary>
     public bool Refresh { get; init; }
+
+    /// <summary>
+    /// The <c>maxDist</c> the poster passes to <c>NPlayer::Messages::FindMatchingWithArg</c> S 005c1e40: a listed message
+    /// whose cell lies at a hex distance below it is the one refreshed. 1 (the same cell) for
+    /// <c>PlayerMessages_SendOrRefreshToPlayer</c> S 005c0270, the player's warnings (<c>Player::Update</c> S 005bf8a0) and a
+    /// catapult hit (<c>Building::OnCatapultHit</c> S 0055e080); 7 for a geologist's find
+    /// (<c>GoDigging::PlaceResourceSignAndNotify</c> S 0077b2f0, the push at 0077b430).
+    /// </summary>
+    public int RefreshDistance { get; init; } = 1;
+
+    /// <summary>
+    /// <c>NPlayer::Messages::FindMatchingWithArg</c> S 005c1e40 for one listed message: the same type (<c>+0x7c</c>), the same
+    /// text key (<c>Message::GetText</c> S 005c1e10, <c>+0x24</c>) and the same argument (<c>Message::GetArg</c> S 005c1de0,
+    /// <c>+0x5c</c>), both compared as whole strings, and <c>MapPos::HexDistance</c> S 00675040 from this post's cell to the
+    /// listed message's cell (<c>+0x1c</c>) below <see cref="RefreshDistance"/> (a signed compare; (−1, −1) is an ordinary
+    /// position there, so two messages without a cell lie at distance 0). The list is walked oldest first and the first
+    /// match is taken.
+    /// </summary>
+    /// <param name="type">The listed message's type.</param>
+    /// <param name="key">Its text key.</param>
+    /// <param name="arg">Its argument (empty for none).</param>
+    /// <param name="cell">The cell it points at; a refresh never moves it.</param>
+    public bool Refreshes(int type, string key, string arg, MapPos cell) =>
+        type == Type && key == MessageKey && arg == (Args.Count > 0 ? Args[0] : "") && HexGrid.Distance(Cell, cell) < RefreshDistance;
 }
 
 /// <summary>
