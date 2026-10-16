@@ -49,7 +49,8 @@ namespace Core.Game.Rendering.BuildMode;
 /// action panel at the cursor (<see cref="ActionPanelView"/>); only with nothing selected does it read the construction flags.
 /// A cell where only a flag fits gets the create-flag box (0x13). The flag's "build street" action enters street placement
 /// (mode 3, <see cref="StreetBuildMode"/>): clicks extend the street, the preview follows the cursor
-/// (<see cref="StreetPreviewNode"/>), a right click cancels. The selected object is marked on the terrain.
+/// (<see cref="StreetPreviewNode"/>), a right click cancels. The selected object and the chosen cell are marked on the terrain
+/// by <see cref="SelectionRing"/>.
 /// </para>
 /// </summary>
 public sealed partial class BuildController : Node
@@ -112,9 +113,7 @@ public sealed partial class BuildController : Node
     readonly SelectionLayout? selectionLayout;
     readonly InfoBoxView? box;
     readonly ActionPanelView? panel;
-    readonly MeshInstance3D selectionMarker = new() { Name = "SelectionMarker", Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly StreetPreviewNode preview = null!;
-    SelectionTarget markedTarget = SelectionTarget.None;
     StreetPreview shownPreview = StreetPreview.Empty;
     bool direct;
     MapPos cell = MapPos.None, hovered = MapPos.None, markerCell = MapPos.None;
@@ -173,7 +172,9 @@ public sealed partial class BuildController : Node
             ui.AddChild(panel);
         }
         selection.Changed += SyncSelection;
-        selection.PanelRequested += () => panel?.OpenAt(clickScreen ?? GetViewport().GetMousePosition());
+        // SetSelectionKind S 00616f40: the panel opens at the cursor with the box's focused button for the smart cursor
+        var boxes = selectionLayout;
+        selection.PanelRequested += () => panel?.OpenAt(clickScreen ?? GetViewport().GetMousePosition(), ActionPanelRules.FocusButton(boxes, selection.Kind));
         selection.PanelClosed += () => panel?.CloseUnlessConfirming();
         selection.Sound += s => GD.Print($"core.game.select: sound {s}");
         overlay = renderer.Layer<BuildOverlayLayer>();
@@ -183,9 +184,6 @@ public sealed partial class BuildController : Node
         marker.Layers = RenderLayers.Overlays;
         marker.MaterialOverride = markerMaterial;
         renderer.AddChild(marker);
-        selectionMarker.Layers = RenderLayers.Overlays;
-        selectionMarker.MaterialOverride = CellMarker.Material(new Color(1f, 0.85f, 0.3f, 0.45f));
-        renderer.AddChild(selectionMarker);
         preview = new StreetPreviewNode(renderer);
         renderer.AddChild(preview);
         match.Build = this;
@@ -307,7 +305,6 @@ public sealed partial class BuildController : Node
         if (match.Build == this) match.Build = null;
         if (overlay is not null) { overlay.Flags = null; overlay.Alpha = 0; }
         marker.QueueFree();
-        selectionMarker.QueueFree();
         preview.QueueFree();
     }
 
@@ -363,9 +360,8 @@ public sealed partial class BuildController : Node
         if ((f & 0x1f) != 0) BeginPlacement(c, f);
         else if (f == 0x20)
         {
-            // SelectCell S 00617770: the create-flag box (0x13) and the cell marked
+            // SelectCell S 00617770: the create-flag box (0x13); the cell's marker is the selection ring's (SelectionRing)
             selection.SelectCell(c);
-            MarkCell(c, Neutral);
         }
     }
 
@@ -402,12 +398,12 @@ public sealed partial class BuildController : Node
     void BeginPlacement(MapPos c, uint filter)
     {
         if (Entries(filter) is not { } entries) return;
-        // BeginBuildPlacement S 006176d0: mode 2, the create-building box with the create-flag action, the cell marked
+        // BeginBuildPlacement S 006176d0: mode 2, the create-building box with the create-flag action; the cell's marker is
+        // the selection ring's (SelectionRing)
         selection.BeginBuildPlacement(c);
         direct = true;
         cell = c;
         menu.Open(entries, lastTab = BuildMenuModel.FirstTab(entries, filter, lastTab), BuildMenuModel.HelpKey(filter));
-        MarkCell(c, Neutral);
     }
 
     List<BuildMenuEntry>? Entries(uint filter)
@@ -588,7 +584,6 @@ public sealed partial class BuildController : Node
         }
         RefreshBox();
         panel?.Refresh();
-        if (selection.Target != markedTarget) MarkTarget(selection.Target);
         if (selection.Kind is not (SelectionKind.CreateFlag or SelectionKind.Street or SelectionKind.CreateBuilding) && selection.Mode != 3)
             MarkCell(MapPos.None, Neutral);
     }
@@ -604,21 +599,6 @@ public sealed partial class BuildController : Node
         }
         var layout = selectionLayout.Box(SelectionKind.BoxElement(kind));
         box.Show(layout, InfoBoxContent.For(host.World, kind, selection.Target, layout?.Headline ?? ""));
-    }
-
-    // the selection's highlight [the remake's own look: the original pushes the selection to the scene's highlight, whose
-    // picture is not read yet]: hexagons on the flag's or building's cell, or along a street between its flags
-    void MarkTarget(SelectionTarget t)
-    {
-        markedTarget = t;
-        IEnumerable<MapPos> cells = Array.Empty<MapPos>();
-        var w = host.World;
-        if (t.Kind == GameSelection.Flag && w.TryGet<IFlagView>(t.Id, out var f)) cells = new[] { f.Cell };
-        else if (t.Kind == GameSelection.Building && w.TryGet<IBuildingView>(t.Id, out var b)) cells = new[] { b.Cell };
-        else if (t.Kind == GameSelection.Street && w.View<IStreetNetView>()?.Street(t.Id) is { } s) cells = s.Path.Skip(1).Take(Math.Max(0, s.Path.Count - 2));
-        var mesh = renderer.Map is { } map ? CellMarker.Hexagons(map.Geometry, cells) : null;
-        selectionMarker.Mesh = mesh;
-        selectionMarker.Visible = mesh is not null;
     }
 
     // street placement: the preview for the cursor's cell (UpdatePreview, only when the cell changed) and the placement

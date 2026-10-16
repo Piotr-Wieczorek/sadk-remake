@@ -16,7 +16,8 @@ public sealed record ProductSlot(RegistryEntry Good, string IconName, float Prog
 /// What an info box shows, from the world's views (ingame-ui.md §3.6, "What each box shows"): the headline (a text key: the
 /// box's own from the layout, else the building's name), the help button's tooltip, and per kind:
 /// <list type="bullet">
-/// <item><description>flag (<c>InfoBoxFlag</c> S 00638b10): the goods lying at the flag;</description></item>
+/// <item><description>flag (<c>InfoBoxFlag::Update</c> S 00638b10): the goods lying at the flag, one entry per package
+/// (<see cref="FlagGoods"/>), and per stack in <see cref="Goods"/>;</description></item>
 /// <item><description>construction (<c>InfoBoxConstruction::Update</c> S 006397e0): the building, the progress, the material
 /// list (<see cref="List"/>) and the builder (<see cref="Worker"/>);</description></item>
 /// <item><description>production and mine (<c>InfoBoxProduction::Update</c> S 00635c50): the input list with its visible slots,
@@ -81,6 +82,7 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
             if (world.View<IStreetNetView>() is { } net && net.StacksOf(target.Id, stacks))
                 foreach (var s in stacks)
                     if (s.Good is { } g && s.Count > 0) goods.Add((g, s.Count));
+            return new InfoBoxContent(kind, headline, help, null, null, goods) { List = FlagGoods(world, target.Id) };
         }
         else if (target.Kind == GameSelection.Building && world.TryGet<IBuildingView>(target.Id, out var b))
         {
@@ -101,6 +103,38 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
             };
         }
         return new InfoBoxContent(kind, headline, help, null, null, goods);
+    }
+
+    /// <summary>
+    /// The flag box's good list (<c>GoodList::SetFromFlagGoods</c> S 0064a9b0): the flag's six stacks in order, each stack's
+    /// packages in order, one entry per package that lies on the flag (<c>placedOnFlag</c>, package +0x70; a package a
+    /// carrier has already taken in hand stays in its stack until it is detached, and is left out): the good, amount 1, the
+    /// package as the unit the button focuses. The flag box shows no counts (<c>InfoBoxFlag::ctor</c> S 00638850 clears
+    /// <c>aggregate</c>), so three planks are three plank icons. The views give a stack's good and size, not its packages: a
+    /// stack's entries take the placed packages of its good on the flag in id order [inferred: the order within a stack, and
+    /// which of two stacks of one good a package that is in hand belongs to, are not in the views].
+    /// </summary>
+    public static List<GoodSlot> FlagGoods(IWorldView world, EntityId flag)
+    {
+        var list = new List<GoodSlot>();
+        var stacks = new List<FlagStackView>();
+        if (!world.TryGet<IFlagView>(flag, out var f) || world.View<IStreetNetView>() is not { } net || !net.StacksOf(flag, stacks)) return list;
+        if (!stacks.Any(s => s.Good is not null && s.Count > 0)) return list;
+        var ids = new List<EntityId>();
+        world.Query(EntityKind.Package, new GridRect(f.Cell.X, f.Cell.Y, f.Cell.X, f.Cell.Y), ids);
+        var placed = new Dictionary<RegistryEntry, Queue<EntityId>>();
+        foreach (var id in ids)
+            if (world.TryGet<IPackageView>(id, out var p) && p.Flag == flag && p.PlacedOnFlag)
+            {
+                if (!placed.TryGetValue(p.Good, out var q)) placed[p.Good] = q = new Queue<EntityId>();
+                q.Enqueue(id);
+            }
+        foreach (var s in stacks)
+        {
+            if (s.Good is not { } good || !placed.TryGetValue(good, out var q)) continue;
+            for (int i = 0; i < s.Count && q.Count > 0; i++) list.Add(new GoodSlot(good, Amount: 1, Unit: q.Dequeue()));
+        }
+        return list;
     }
 
     /// <summary>

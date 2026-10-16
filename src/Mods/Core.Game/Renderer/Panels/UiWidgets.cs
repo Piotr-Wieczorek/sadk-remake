@@ -317,6 +317,12 @@ public sealed partial class UiGoodButton : UiButton
     /// </summary>
     public GoodSlot? Entry { get; private set; }
 
+    /// <summary>
+    /// The picture of an empty button (<c>GoodButton::Clear</c> S 006309b0 applies <c>IconConfig</c>'s empty good icon,
+    /// <c>iconconfig.xml &lt;Goods&gt;&lt;EmptyGood&gt;</c>); null keeps the layout's icon.
+    /// </summary>
+    public Texture2D? EmptyIcon { get; set; }
+
     internal override void Setup(UiBuilder ui, UiElement e)
     {
         base.Setup(ui, e);
@@ -370,7 +376,7 @@ public sealed partial class UiGoodButton : UiButton
         if (Label is not null) Label.Text = "";
         foreach (var c in indicators.Values) c.Visible = false;
         TooltipText = "";
-        if (Icon is not null) Icon.Texture = DefaultIcon;
+        if (Icon is not null) Icon.Texture = EmptyIcon ?? DefaultIcon;
     }
 
     /// <summary>
@@ -405,6 +411,21 @@ public sealed partial class UiGoodList : Control
     public bool ShowCounts { get; set; } = true;
 
     public IReadOnlyList<UiGoodButton> Items => items;
+
+    /// <summary>
+    /// The picture of its empty buttons (<see cref="UiGoodButton.EmptyIcon"/>).
+    /// </summary>
+    public Texture2D? EmptyIcon
+    {
+        get => emptyIcon;
+        set
+        {
+            emptyIcon = value;
+            foreach (var b in items) b.EmptyIcon = value;
+        }
+    }
+
+    Texture2D? emptyIcon;
 
     /// <summary>
     /// A button was clicked: its index.
@@ -450,6 +471,7 @@ public sealed partial class UiGoodList : Control
             int k = items.Count;
             var b = (UiGoodButton)ui.Build(template, this, Size, "goodbutton");
             b.Name = $"item{k}";
+            b.EmptyIcon = emptyIcon;
             int line = perLine > 0 ? k / perLine : 0, col = perLine > 0 ? k % perLine : k;
             b.Position = offset + new Vector2(col * spread.X, line * spread.Y);
             b.Pressed += () => Clicked?.Invoke(k);

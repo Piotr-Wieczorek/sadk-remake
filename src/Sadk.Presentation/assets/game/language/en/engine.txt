@@ -171,6 +171,8 @@
 !engine.interface.font.tip	The font of headings and menu entries. Instrument Serif is a vector font, sharp at every size and window, drawn in the original's style; the original's are its bitmap fonts at the sizes they were made for.
 !engine.interface.InterfaceFont.Vector	Instrument Serif (vector)
 !engine.interface.InterfaceFont.Original	The original's (bitmap)
+!engine.interface.smartCursor	Smart cursor
+!engine.interface.smartCursor.tip	When a menu opens the mouse pointer jumps onto its button (the action panel onto its intended one, a question onto the first), as the original's option does.
 // the game's own screens: finding and converting the installation, the shell without mods, the mods screen
 !engine.quit	Quit
 !engine.continue	Continue

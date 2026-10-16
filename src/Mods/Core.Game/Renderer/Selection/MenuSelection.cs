@@ -36,6 +36,11 @@ public sealed class MenuSelection
     public int Local { get; }
 
     /// <summary>
+    /// The world's views the selection reads (valid between two advances).
+    /// </summary>
+    public IWorldView World => world();
+
+    /// <summary>
     /// +0x88: 1 normal, 2 build placement, 3 street placement.
     /// </summary>
     public int Mode { get; set; } = 1;
@@ -86,6 +91,13 @@ public sealed class MenuSelection
     public event Action? PanelClosed;
 
     /// <summary>
+    /// The selection picture follows the selection (<c>UpdatePreviewImage</c> S 00615990): a click's
+    /// <c>RefreshFromGameSelection</c> S 00617800 raises it with the object selected (none when the click selected nothing),
+    /// <c>ResetSelection</c> S 00615d10 with none (the layout's <c>noSelectionTexture</c>).
+    /// </summary>
+    public event Action<SelectionTarget>? PreviewRequested;
+
+    /// <summary>
     /// A sound of the interface (<c>uiClick0</c>, <c>uiCancel</c>); there is no audio yet.
     /// </summary>
     public event Action<string>? Sound;
@@ -107,6 +119,7 @@ public sealed class MenuSelection
         Cell = c;
         var w = world();
         Target = SelectionRules.Pick(w, Local, c);
+        PreviewRequested?.Invoke(Target);
         SetKind(Target.IsNone ? SelectionKind.None : SelectionRules.Compute(w, Local, Target), refreshPanel: true);
         return !Target.IsNone || Kind != SelectionKind.None;
     }
@@ -158,6 +171,7 @@ public sealed class MenuSelection
         Array.Clear(actions);
         Cell = MapPos.None;
         PanelClosed?.Invoke();
+        PreviewRequested?.Invoke(Target);
         Changed?.Invoke();
     }
 

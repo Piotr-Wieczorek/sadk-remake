@@ -16,8 +16,9 @@ namespace Core.Game.Rendering.Hud;
 /// <c>Game::SetupHud</c> S 005ed700 attaches, built from the original's layout with <see cref="UiBuilder"/>, in its order and
 /// under the parents it gives them (read in the disassembly of S 005ed700):
 /// <list type="bullet">
-/// <item><c>selectionPicBG</c> under the HUD root, <c>selectionPicture</c> under the HUD root (the selection preview's frame;
-/// it shows <c>noSelectionTexture</c> of <c>&lt;selection&gt;</c>, the remake has no preview render yet), <c>selectionBorder</c>
+/// <item><c>selectionPicBG</c> under the HUD root, <c>selectionPicture</c> under the HUD root (the selected object drawn by
+/// <see cref="SelectionPreview"/>, or <c>noSelectionTexture</c> of <c>&lt;selection&gt;</c>, both through the shape's mask),
+/// <c>selectionBorder</c>
 /// under <c>selectionPicture</c>, and <c>btBack</c>, <c>btForward</c>, <c>btSettings</c>, <c>btStatistics</c> under
 /// <c>selectionBorder</c>;</item>
 /// <item>the minimap (<see cref="MinimapView"/>) under the HUD root, <c>miniMapBorder</c> under the minimap, and
@@ -65,6 +66,7 @@ public sealed partial class HudFrame : Control
 
     readonly ISimHost host = null!;
     readonly Dictionary<string, Control> widgets = new(StringComparer.Ordinal);
+    TextureRect? noSelection, preview;
     Control? x2, x3;
 
     public HudFrame() { }
@@ -103,7 +105,18 @@ public sealed partial class HudFrame : Control
             picture.AddChild(nothing);
             picture.MoveChild(nothing, 0);
             nothing.Material = MaskedMaterial(rc, Root.Child("selectionPicture").Child("shape"), picture.Size);
+            noSelection = nothing;
         }
+        // the selected object's picture (Shape::BindTexture S 004a86d0: the whole render texture, through the shape's mask)
+        preview = new TextureRect
+        {
+            Name = "preview", ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
+            MouseFilter = MouseFilterEnum.Ignore, Visible = false,
+            Material = MaskedMaterial(rc, Root.Child("selectionPicture").Child("shape"), picture.Size),
+        };
+        preview.SetAnchorsPreset(LayoutPreset.FullRect);
+        picture.AddChild(preview);
+        picture.MoveChild(preview, noSelection is null ? 0 : 1);
         var border = Child(ui, Root.Child("selectionBorder"), picture, "picture");
         foreach (var name in new[] { "btBack", "btForward", "btSettings", "btStatistics" }) Child(ui, Root.Child(name), border, "roundingamebutton");
         Press("btSettings", () => intents.Emit(IngameSettingsPanel.SettingsAction));
@@ -168,6 +181,28 @@ public sealed partial class HudFrame : Control
             x3 = speed.FindChild("x3", true, false) as Control;
             foreach (var c in new[] { x2, x3 }) if (c is not null) c.MouseFilter = MouseFilterEnum.Ignore;
         }
+    }
+
+    /// <summary>
+    /// The selection picture's render, once attached.
+    /// </summary>
+    public SelectionPreview? Preview { get; private set; }
+
+    /// <summary>
+    /// Attaches the selection picture's render: <c>selectionPicture</c> shows its picture while it shows an object, else the
+    /// layout's <c>noSelectionTexture</c> (<c>UpdatePreviewImage</c> S 00615990; with no such texture the last picture stays).
+    /// </summary>
+    public void AttachSelectionPreview(SelectionPreview render)
+    {
+        Preview = render;
+        AddChild(render);
+        if (preview is null) return;
+        preview.Texture = render.GetTexture();
+        render.Changed += showing =>
+        {
+            if (showing) preview.Visible = true;
+            else if (noSelection is not null) preview.Visible = false;
+        };
     }
 
     /// <summary>

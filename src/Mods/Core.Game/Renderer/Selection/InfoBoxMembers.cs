@@ -7,9 +7,10 @@ namespace Core.Game.Rendering.Selection;
 
 /// <summary>
 /// A fixed member of an info box class: its element name in the box's element, the widget kind the class makes of it and the
-/// member it is attached to (null: the box), in the constructor's order (which is the drawing order).
+/// member it is attached to (null: the box), in the constructor's order (which is the drawing order); a good list's
+/// <paramref name="Items"/> are the buttons its constructor creates (0: none until the box fills it).
 /// </summary>
-public readonly record struct BoxMember(string Name, string Kind, string? Parent);
+public readonly record struct BoxMember(string Name, string Kind, string? Parent, int Items = 0);
 
 // The boxes' members, built from the box's element with templates.xml (ingame-ui.md §3.1.2 step 3) and refreshed from the
 // content every frame.
@@ -22,7 +23,9 @@ public sealed partial class InfoBoxView
 
     /// <summary>
     /// The members of the box classes this view builds, with the parents their constructors give them
-    /// (<c>InfoBoxConstruction::ctor</c> S 00639210, <c>InfoBoxProduction::ctor</c> S 00635710, <c>InfoBoxDepot::ctor</c>
+    /// (<c>InfoBoxFlag::ctor</c> S 00638850: <c>contGoods</c> on the box, <c>textGoods</c> and <c>listGoods</c> on
+    /// <c>contGoods</c>, the list made with 12 buttons by <c>GoodList::InitWithItemCount</c> S 0064ab20 and its counts switched
+    /// off; <c>InfoBoxConstruction::ctor</c> S 00639210, <c>InfoBoxProduction::ctor</c> S 00635710, <c>InfoBoxDepot::ctor</c>
     /// S 00633460, <c>InfoBoxBuildingDefault::ctor</c> S 00631ed0). The parents of the members created through a virtual call
     /// (the progress bars, the good lists, the worker buttons, the products, the store's goods list) are not in the decompiled
     /// calls [inferred from their deployments: <c>productivity</c> aligned right at <c>pos 0 -7</c> lies left of the percent
@@ -31,6 +34,10 @@ public sealed partial class InfoBoxView
     /// </summary>
     public static IReadOnlyList<BoxMember>? Members(int kind) => kind switch
     {
+        SelectionKind.Flag => new BoxMember[]
+        {
+            new("contGoods", "picture", null), new("textGoods", "label", "contGoods"), new("listGoods", GoodListKind, "contGoods", Items: 12),
+        },
         SelectionKind.Construction => new BoxMember[]
         {
             new("progress", "progressbar", null), new("iconHammers", "picture", "progress"), new("textProgress", "label", null),
@@ -109,11 +116,13 @@ public sealed partial class InfoBoxView
             {
                 // the boxes' constructors switch the counts off before the layout (S 00639210, S 00635710); the store's
                 // list shows them by its collapse="true"
-                var list = UiGoodList.Build(ui!, e, parent, parentSize, showCounts: false, count: 0);
+                var list = UiGoodList.Build(ui!, e, parent, parentSize, showCounts: false, count: m.Items);
+                list.EmptyIcon = Picture(goods.Of(GoodIcons.EmptyGood));
                 list.Clicked += k => OnListClicked(list, k);
                 c = list;
             }
             else c = ui!.Build(e, parent, parentSize, m.Kind);
+            if (c is UiGoodButton single) single.EmptyIcon = Picture(goods.Of(GoodIcons.EmptyGood));
             if (m.Name == "percent" && content.NoEntry && element.Attr("noEntryPercentPos") is not null)
             {
                 // the production box without inputs moves its percent text (noEntryPercentPos, noEntryPercentOffset)
@@ -139,6 +148,10 @@ public sealed partial class InfoBoxView
         if (element is null || membersKind != content.Kind) return;
         switch (content.Kind)
         {
+            case SelectionKind.Flag:
+                // InfoBoxFlag::Update S 00638b10: a package per button while the 12 buttons last, no counts
+                SetFixedList("listGoods", content.List);
+                break;
             case SelectionKind.Construction:
             {
                 // S 006397e0: the building's icon and tooltip, the bar and "%.0f%%", the material list, the builder
@@ -213,6 +226,17 @@ public sealed partial class InfoBoxView
             list.Position = r.Position;
             list.Size = bounds.End;
         }
+    }
+
+    // a list whose buttons stay as its constructor made them (GoodList::SetEntries S 00649100: the entries beyond them are
+    // not shown, the buttons beyond the entries are cleared)
+    void SetFixedList(string name, IReadOnlyList<GoodSlot> entries)
+    {
+        if (members.GetValueOrDefault(name) is not UiGoodList list) return;
+        var key = name + "|" + string.Join(",", entries.Select(e => $"{e.Good?.Key}:{e.Unit.Value}"));
+        if (key == listKey) return;
+        listKey = key;
+        list.SetEntries(entries, Look);
     }
 
     void SetWorker(string name, GoodSlot? worker)

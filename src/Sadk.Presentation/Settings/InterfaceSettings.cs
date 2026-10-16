@@ -39,4 +39,13 @@ public sealed class InterfaceSettings : SettingsSection
     /// </summary>
     [Setting("font")]
     public InterfaceFont Font { get; set; } = InterfaceFont.Vector;
+
+    /// <summary>
+    /// The original's "smart cursor" (<c>menuoptions.xml cSmartCursor</c>, <c>UserProfile +0x31</c>): a menu that opens puts
+    /// the mouse on its button (the action panel on its box's <c>focusedActionButton</c>, <c>PositionAtCursor</c> S 005f0880; a
+    /// message box on its first button, <c>MessageBox2::Show</c> S 0062c0d0). On by default
+    /// (<c>UserProfile_ResetSettingsDefaults</c> S 00579c00).
+    /// </summary>
+    [Setting("smartCursor")]
+    public bool SmartCursor { get; set; } = true;
 }

@@ -171,6 +171,8 @@
 !engine.interface.font.tip	Die Schrift der Überschriften und Menüeinträge. Instrument Serif ist eine Vektorschrift, scharf in jeder Größe und Fenstergröße, im Stil des Originals gezeichnet; die des Originals sind seine Bitmap-Schriften in den Größen, für die sie gemacht wurden.
 !engine.interface.InterfaceFont.Vector	Instrument Serif (Vektor)
 !engine.interface.InterfaceFont.Original	Die des Originals (Bitmap)
+!engine.interface.smartCursor	Intelligenter Cursor
+!engine.interface.smartCursor.tip	Öffnet sich ein Menü, springt der Mauszeiger auf seine Schaltfläche (das Aktionsmenü auf die vorgesehene, eine Rückfrage auf die erste), wie die Option des Originals.
 // the game's own screens: finding and converting the installation, the shell without mods, the mods screen
 !engine.quit	Beenden
 !engine.continue	Weiter
