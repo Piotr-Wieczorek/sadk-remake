@@ -43,6 +43,8 @@ public class CoreGameDataStage : IDataStage
         PropertyScripts.Run(vfs, log, db, host);
         foreach (int id in Logic.GoodRulesDef.AttachOriginalRules(db.Registry))
             log.Warning($"the property scripts created no good {(uint)id:x8}: its rule of the original's code is not attached");
+        foreach (int id in AI.AiGoodRolesDef.AttachOriginalRoles(db.Registry))
+            log.Warning($"the property scripts created no good {(uint)id:x8}: its role in the computer player's code is not attached");
         int created = db.Creates.Count - before;
         log.Info($"property scripts: {created} records created" +
                  (db.Unnamed.Count > 0 ? $", {db.Unnamed.Count} not named by a global" : ""));

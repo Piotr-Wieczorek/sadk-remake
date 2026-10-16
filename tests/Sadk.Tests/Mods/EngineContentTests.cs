@@ -103,7 +103,8 @@ public sealed class EngineContentTests : IDisposable
 
     /// <summary>
     /// core.game's data stage through the engine's database gives the same records as when core.game defined the kinds
-    /// itself: 892 creates. The reference installation's checksum is fdb47520… since the good rules of the original's code
+    /// itself: 892 creates. The reference installation's checksum is 4fd6e0a7… since the computer player's good roles
+    /// (<c>AiGoodRolesDef</c>; fdb47520… before them) and the good rules of the original's code
     /// include the scholar's water (142868c8… before; 22926df0… before any good rules): each entry's canonical form names its type
     /// without namespace (DefWalker), so moving the types into the engine or anywhere else does not change it (written
     /// with the namespace, the move had given 60cea541… instead of the earlier bb11cd11…). Owners are not part of the
@@ -122,7 +123,7 @@ public sealed class EngineContentTests : IDisposable
         });
         Assert.Equal(892, set.Properties!.Creates.Count);
         Assert.All(set.Registry.Entries(BaseKinds.Building), e => Assert.Equal("core.game", e.Owner));
-        Assert.Equal("fdb47520518da1f49f57f1a09ed453ea533bd6ede44fc2bbf5259d4358c8be45", set.Registry.Checksum);
+        Assert.Equal("4fd6e0a7d3605b05eddb83c7f0e83536e59b3f2cd99209e95d336087166e65cb", set.Registry.Checksum);
         Assert.True(set.Unload().Clean);
     }
 
