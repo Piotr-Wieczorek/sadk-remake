@@ -1,7 +1,7 @@
 using Godot;
 using Core.Game.Rendering.BuildMode;
+using Core.Game.Rendering.Panels;
 using Sadk.Presentation.Settings;
-using Sadk.Presentation.Ui;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -13,8 +13,9 @@ namespace Core.Game.Rendering.Selection;
 /// when none is (<c>LayoutVisibleButtons</c> S 005f0df0). Each button shows its action's icon from the
 /// <c>&lt;actionbuttons&gt;</c> table, its tooltip (<see cref="GameActions.Tooltips"/>) or, when unavailable, the failure
 /// text of its code; an unavailable button is disabled and dimmed. The highlight ring under the cursor is red or green by
-/// action. Hotkeys 1..4 press the buttons (through <c>core.game.action</c>). An action that needs a confirmation opens the panel's message box (<c>!Execute Action</c>,
-/// <c>!Are you sure you want to execute this action?</c>, Yes / No, <c>ShowExecuteConfirmation</c> S 005f0cfd).
+/// action. Hotkeys 1..4 press the buttons (through <c>core.game.action</c>). An action that needs a confirmation opens the panel's
+/// message box (<see cref="UiMessageBox"/> of the layout's <c>messagebox</c>, centred on the HUD: title <c>!Execute Action</c>,
+/// text <c>!Are you sure you want to execute this action?</c>, mode Yes / No; <c>ShowExecuteConfirmation</c> S 005f0c80).
 /// <para>
 /// It closes (fade 0.2 s) on any key, a middle click and when the cursor leaves it into the world, never while the
 /// confirmation is open (ingame-ui.md §3.7).
@@ -36,8 +37,8 @@ public sealed partial class ActionPanelView : Control
     readonly int[] shownAction = new int[4];
     TextureRect? background;
     int backgroundCount = -1;
-    Control? confirmBox;
-    Button? confirmYes;
+    readonly UiBuilder? ui;
+    UiMessageBox? confirmBox;
     bool entered, confirmShown;
 
     public ActionPanelView() { }
@@ -46,8 +47,10 @@ public sealed partial class ActionPanelView : Control
     /// <param name="selection">the selection whose actions it shows</param>
     /// <param name="texture">loads a texture by its logical path</param>
     /// <param name="press">what a button press does (emits <c>core.game.action</c>)</param>
-    public ActionPanelView(ActionPanelLayout layout, MenuSelection selection, Func<string, Texture2D?> texture, Action<int> press)
+    /// <param name="ui">builds the confirmation's message box from the layout (with <c>templates.xml</c>); null: no confirmation box</param>
+    public ActionPanelView(ActionPanelLayout layout, MenuSelection selection, Func<string, Texture2D?> texture, Action<int> press, UiBuilder? ui = null)
     {
+        this.ui = ui;
         this.layout = layout;
         this.selection = selection;
         this.texture = texture;
@@ -61,7 +64,12 @@ public sealed partial class ActionPanelView : Control
     /// <summary>
     /// The confirmation is open.
     /// </summary>
-    public bool Confirming => confirmBox?.Visible == true;
+    public bool Confirming => confirmShown;
+
+    /// <summary>
+    /// The confirmation's message box, once built.
+    /// </summary>
+    public UiMessageBox? ConfirmBox => confirmBox;
 
     /// <summary>
     /// A button's action as shown (0 hidden) and whether it is enabled.
@@ -80,7 +88,7 @@ public sealed partial class ActionPanelView : Control
                 Size = layout.HighlightSize, Position = layout.ButtonPos[i] + (layout.ButtonSize - layout.HighlightSize) / 2,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = MouseFilterEnum.Ignore, Visible = false,
             };
-            var b = new TextureButton
+            var b = new Panels.UiTipButton
             {
                 Position = layout.ButtonPos[i], Size = layout.ButtonSize, IgnoreTextureSize = true,
                 StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None,
@@ -93,8 +101,18 @@ public sealed partial class ActionPanelView : Control
             buttons[i] = b;
             rings[i] = ring;
         }
-        confirmBox = ConfirmBox();
-        AddChild(confirmBox);
+        // the message box stands under the panel's parent, the HUD root (ActionButtonPanel::Create S 005f06ca)
+        if (ui is not null && layout.MessageBox is { } element)
+        {
+            var box = confirmBox = new UiMessageBox(ui, ui.Templates.Element(element));
+            // ShowExecuteConfirmation S 005f0c80: the title, the text and mode 1 (Yes / No)
+            box.Title = "!Execute Action";
+            box.Text = "!Are you sure you want to execute this action?";
+            box.SetMode(UiMessageBoxMode.YesNo);
+            box.Answered += i => selection.Confirm(i == 0);
+            Callable.From(() => GetParent()?.AddChild(box)).CallDeferred();
+        }
+        else GD.PrintErr("core.game.select: the action panel has no <messagebox>; actions that need a confirmation cannot be confirmed");
     }
 
     /// <summary>
@@ -117,6 +135,7 @@ public sealed partial class ActionPanelView : Control
         entered = false;
         Refresh();
         if (!Visible) return;
+        GD.Print($"core.game.select: action panel centred on {screen}, at {Position}");
         Modulate = new Color(1, 1, 1, 0);
         var tween = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
         tween.TweenProperty(this, "modulate:a", 1f, FadeSeconds);
@@ -178,34 +197,13 @@ public sealed partial class ActionPanelView : Control
             backgroundCount = visible;
             background.Texture = Picture(ActionPanelRules.Picture(layout.Picture, visible));
         }
-        if (visible == 0 && !Confirming) Visible = false;
-        if (confirmBox is not null) confirmBox.Visible = selection.PendingConfirmation != 0;
-        // the message box opens with the mouse on its first button when the smart cursor is on (MessageBox2::Show S 0062c0d0)
-        bool confirming = Confirming;
-        if (confirming && !confirmShown && confirmYes is not null && InterfaceSettings.Current.SmartCursor)
-            Callable.From(() =>
-            {
-                if (confirmYes.IsVisibleInTree()) Warp(GetGlobalTransform().AffineInverse() * confirmYes.GetGlobalRect().GetCenter());
-            }).CallDeferred();
+        // the confirmation opens (MessageBox2::Show S 0062c0d0: with the smart cursor the mouse goes to its first button) and
+        // closes with the answer
+        bool confirming = selection.PendingConfirmation != 0;
+        if (confirming && !confirmShown) confirmBox?.Open();
+        else if (!confirming && confirmShown) confirmBox?.Close();
         confirmShown = confirming;
-    }
-
-    Control ConfirmBox()
-    {
-        var box = new PanelContainer { Visible = false, ThemeTypeVariation = ThemeVariations.Dialog, Position = new Vector2(layout.Size.X + 8, 0) };
-        var column = new VBoxContainer();
-        box.AddChild(column);
-        column.AddChild(UiFonts.Style(new Label { Text = "!Execute Action", HorizontalAlignment = HorizontalAlignment.Center }, GaramondRole.Chapter));
-        column.AddChild(new Label { Text = "!Are you sure you want to execute this action?", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(280, 0) });
-        var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        column.AddChild(row);
-        var yes = confirmYes = new Button { Text = "!Yes" };
-        yes.Pressed += () => selection.Confirm(true);
-        var no = new Button { Text = "!No" };
-        no.Pressed += () => selection.Confirm(false);
-        row.AddChild(yes);
-        row.AddChild(no);
-        return box;
+        if (visible == 0 && !Confirming) Visible = false;
     }
 
     public override void _Process(double delta)
@@ -215,7 +213,7 @@ public sealed partial class ActionPanelView : Control
         // the cursor entering the world closes the panel (never while confirming): once it was over the panel and left it
         var mouse = GetViewport().GetMousePosition();
         var rect = GetGlobalRect().Grow(12);
-        if (confirmBox is { Visible: true }) rect = rect.Merge(confirmBox.GetGlobalRect());
+        if (confirmBox is { Visible: true } && confirmShown) rect = rect.Merge(confirmBox.GetGlobalRect());
         if (rect.HasPoint(mouse)) entered = true;
         else if (entered) CloseUnlessConfirming();
     }

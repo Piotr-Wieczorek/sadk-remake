@@ -28,6 +28,12 @@ public sealed class UiTemplates
     public UiElement Element(XElement e) => new(e.Name.LocalName, Layers(e, 0).ToArray(), this);
 
     /// <summary>
+    /// The top-level element of <c>templates.xml</c> named <paramref name="name"/> with its templates applied, or null when the
+    /// file has none (a popup the code loads by its template's name, <c>Configurable::ApplyTemplate</c> S 004ab530).
+    /// </summary>
+    public UiElement? Template(string name) => root?.Element(name) is { } e ? Element(e) : null;
+
+    /// <summary>
     /// The element's layers, the deepest template first, the element last.
     /// </summary>
     public IEnumerable<XElement> Layers(XElement e, int depth)

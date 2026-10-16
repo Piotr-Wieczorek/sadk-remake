@@ -48,6 +48,15 @@ public sealed partial class UiSacrificeButton : UiButton
     internal bool Wired { get; set; }
 
     /// <summary>
+    /// Makes the button's tooltip for its sacrifice: the rich sacrifice tooltip (<see cref="SacrificeTip"/>; <c>SetSacrifice</c>
+    /// S 0062f4e0 gives the tip the provider of kind 1 and the sacrifice's id), null for the default popup with the name.
+    /// </summary>
+    public Func<Sadk.Engine.Content.SacrificeDef, Control?>? TipMaker { get; set; }
+
+    public override GodotObject _MakeCustomTooltip(string forText) =>
+        Look?.Definition.Definition is Sadk.Engine.Content.SacrificeDef def && TipMaker?.Invoke(def) is { } tip ? tip : base._MakeCustomTooltip(forText);
+
+    /// <summary>
     /// The research fan or the other fan shows.
     /// </summary>
     public bool FanShown => (fan?.Visible ?? false) || (researchFan?.Visible ?? false);

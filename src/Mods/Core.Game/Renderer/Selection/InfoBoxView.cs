@@ -127,7 +127,9 @@ public sealed partial class InfoBoxView : Control
             nine.SetAnchorsPreset(LayoutPreset.FullRect);
             body.AddChild(nine);
         }
-        var headline = UiFonts.Style(new Label { MouseFilter = MouseFilterEnum.Ignore, Uppercase = box.HeadlineUpper }, box.HeadlineFont);
+        var headline = new Label { MouseFilter = MouseFilterEnum.Ignore, Uppercase = box.HeadlineUpper };
+        if (box.HeadlineFontName is { } font) UiFonts.StyleLayout(headline, font);
+        else UiFonts.Style(headline, box.HeadlineFont);
         headline.SelfModulate = box.HeadlineColour;
         headline.Text = content.Headline;
         Headline = content.Headline;
@@ -149,7 +151,7 @@ public sealed partial class InfoBoxView : Control
 
     TextureButton Corner(InfoBoxLayout box, (UiPicture? Normal, UiPicture? Hover, Vector2 Size, Vector2 Offset) corner, Action? pressed)
     {
-        var b = new TextureButton
+        var b = new UiTipButton
         {
             IgnoreTextureSize = true, StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None,
             TextureNormal = Picture(corner.Normal), TextureHover = Picture(corner.Hover), Size = corner.Size,

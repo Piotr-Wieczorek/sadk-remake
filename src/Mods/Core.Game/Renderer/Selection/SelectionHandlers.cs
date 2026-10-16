@@ -1,6 +1,7 @@
 using Godot;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Content;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -18,6 +19,9 @@ namespace Core.Game.Rendering.Selection;
 /// <item><description><c>core.game.confirm {yes}</c>: the confirmation answered.</description></item>
 /// <item><description><c>core.game.uiscript {file}</c>: these intents at their ticks
 /// (<see cref="BuildMode.BuildController.RunScript"/>).</description></item>
+/// <item><description><c>core.game.pointer {x, y, up, settler, sx, sy}</c>: moves the mouse onto a cell's point (raised by
+/// <c>up</c>), onto the first drawn own settler of a type or onto a screen point (<see cref="PointerParams"/>), for the tooltips
+/// in unattended runs;</description></item>
 /// <item><description><c>core.game.hover {x, y}</c>: the street preview follows this cell instead of the cursor (−1 the
 /// cursor again).</description></item>
 /// </list>
@@ -79,7 +83,29 @@ public sealed class SelectionHandlers
     {
         if (match.Build is { } b) b.HoverOverride = p.X >= 0 && p.Y >= 0 ? new MapPos(p.X, p.Y) : MapPos.None;
     }
+
+    [Handler("core.game.pointer")]
+    void Pointer(PointerParams p)
+    {
+        if (match.Build is not { } b) return;
+        if (p.Sx >= 0 && p.Sy >= 0)
+        {
+            b.GetViewport().WarpMouse(new Vector2(p.Sx, p.Sy));
+            GD.Print($"core.game.pointer: screen ({p.Sx}, {p.Sy})");
+            return;
+        }
+        SettlerType? type = Enum.TryParse<SettlerType>(p.Settler, true, out var t) ? t : null;
+        var at = b.PointAt(p.X >= 0 && p.Y >= 0 ? new MapPos(p.X, p.Y) : MapPos.None, p.Up, type);
+        GD.Print($"core.game.pointer: ({p.X}, {p.Y}) up {p.Up} settler {p.Settler}: {(at is { } s ? s.ToString() : "nothing on the screen")}");
+    }
 }
+
+/// <summary>
+/// Where <c>core.game.pointer</c> puts the mouse: a cell's point raised by <c>Up</c> world units, the first drawn own settler of
+/// the type <c>Settler</c> (<c>worker</c>, <c>constructor</c>, <c>carrier</c>, <c>soldier</c>, <c>specialist</c>), or a point of the
+/// screen (<c>Sx</c>, <c>Sy</c> in the window's pixels: a widget's tooltip).
+/// </summary>
+public sealed record PointerParams(int X = -1, int Y = -1, float Up = 0, string Settler = "", float Sx = -1, float Sy = -1);
 
 /// <summary>
 /// A cell of the map.

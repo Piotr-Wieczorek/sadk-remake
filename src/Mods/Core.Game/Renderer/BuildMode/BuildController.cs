@@ -191,7 +191,8 @@ public sealed partial class BuildController : Node
         ui.AddChild(box);
         if (selectionLayout.Panel is { } panelLayout)
         {
-            panel = new ActionPanelView(panelLayout, selection, rc.Texture, b => intents.Emit("core.game.action", ("button", b)));
+            panel = new ActionPanelView(panelLayout, selection, rc.Texture, b => intents.Emit("core.game.action", ("button", b)),
+                new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture));
             ui.AddChild(panel);
         }
         selection.Changed += SyncSelection;
@@ -199,6 +200,9 @@ public sealed partial class BuildController : Node
         var boxes = selectionLayout;
         selection.PanelRequested += () => panel?.OpenAt(clickScreen ?? GetViewport().GetMousePosition(), ActionPanelRules.FocusButton(boxes, selection.Kind));
         selection.PanelClosed += () => panel?.CloseUnlessConfirming();
+        // the world hover tooltip, over every HUD widget (UpdateWorldHoverTooltip S 005ef740)
+        tooltip = new WorldTooltip(HoverProbe);
+        ui.AddChild(tooltip);
         selection.Sound += s => GD.Print($"core.game.select: sound {s}");
         // the pictures that stand on the world, under every HUD widget: the game cursor's cell marker (drawn while the world
         // renders, S 007885e0), then the info maps' overlays (the overlay panel, the first panel SetupHud S 005ed700 makes)
@@ -279,6 +283,61 @@ public sealed partial class BuildController : Node
     /// marker follow it; none follows the mouse.
     /// </summary>
     public MapPos HoverOverride { get; set; } = MapPos.None;
+
+    readonly WorldTooltip? tooltip;
+
+    /// <summary>
+    /// The world hover tooltip.
+    /// </summary>
+    public WorldTooltip? Tooltip => tooltip;
+
+    // UpdateHoverTooltipIfCellVisible S 005efd60: no cinematic, the cursor cell in the map and explored by the local player;
+    // then the settler and the building the mouse ray hits and the cell's flag, building and sign (HoverTipRules)
+    HoverTip? HoverProbe()
+    {
+        var w = host.World;
+        // nMenu::Game::Update S 005efea0 returns before the tooltip while the game is paused: the tip stays as it was
+        if (match.Paused || match.CinematicOpen || hovered.IsNone || w.Map is not { } map || !map.InMap(hovered) || !map.IsExplored(hovered, local)) return null;
+        var camera = renderer.Camera;
+        var mouse = GetViewport().GetMousePosition();
+        var origin = camera.ProjectRayOrigin(mouse);
+        var dir = camera.ProjectRayNormal(mouse);
+        var settler = renderer.Layer<Characters.CharacterLayer>() is { } characters ? HoverPicks.Character(characters, origin, dir) : EntityId.None;
+        var buildings = renderer.Layer<Buildings.BuildingLayer>();
+        var building = buildings is not null ? HoverPicks.Building(buildings, w, origin, dir) : EntityId.None;
+        return HoverTipRules.For(w, local, hovered, settler, building, id => buildings?.Node(id.Value) is not null, Sadk.Engine.Text.Locale.Fetch);
+    }
+
+    /// <summary>
+    /// Moves the mouse onto a point of the world (unattended runs, <c>core.game.pointer</c>): a cell's point raised by
+    /// <paramref name="up"/>, or, with <paramref name="settler"/>, the bounding sphere's centre of the first drawn settler of
+    /// the local player of that type. The point on the screen, or null when there is none.
+    /// </summary>
+    public Vector2? PointAt(MapPos c, float up, SettlerType? settler)
+    {
+        if (renderer.Map is not { } map || GetViewport().GetCamera3D() is not { } camera) return null;
+        Vector3? at = null;
+        if (settler is { } type && renderer.Layer<Characters.CharacterLayer>() is { } characters)
+        {
+            foreach (var r in characters.Records)
+                if (r.Drawn && r.Visual is { } v && v.Look.Levels.Length > 0 && host.World.TryGet<ISettlerView>(new EntityId(r.Id), out var s)
+                    && s.Owner == local && s.SettlerType == type)
+                {
+                    at = r.Transform.Origin + HoverPicks.Sphere(v.Look.Levels[0].Positions).Centre;
+                    break;
+                }
+        }
+        else if (!c.IsNone)
+        {
+            var p = map.Geometry.CellCenter(c);
+            p.Y = map.Geometry.HeightAt(p.X, p.Z) + up;
+            at = p;
+        }
+        if (at is not { } point || camera.IsPositionBehind(point)) return null;
+        var screen = camera.UnprojectPosition(point);
+        GetViewport().WarpMouse(screen);
+        return screen;
+    }
 
     readonly Queue<(int Tick, string Intent)> script = new();
     Vector2? clickScreen;
