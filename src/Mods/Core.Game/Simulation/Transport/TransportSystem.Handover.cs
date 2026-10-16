@@ -81,8 +81,10 @@ public sealed partial class TransportSystem
             // AddFlagFullWaitTick S 006513b0
             p.BlockedCount++;
             p.Ticket += FlagStacks<Package>.TicketBase - RankOf(p.Owner, p.Good);
+            // PlayerMessages_SendOrRefreshToPlayer S 005c0270 (empty argument): a listed "!flag blocked" on the flag's cell is
+            // refreshed, not listed again
             if (p.BlockedCount % FlagStacks<Package>.BlockedMessagePeriod == 0)
-                World.Emit(new MessagePosted(p.Owner, FlagBlockedMessage, FlagBlockedMessageType, flag.Cell));
+                World.Emit(new MessagePosted(p.Owner, FlagBlockedMessage, FlagBlockedMessageType, flag.Cell) { Refresh = true });
             return false;
         }
         if (p.FlagRef is null)
