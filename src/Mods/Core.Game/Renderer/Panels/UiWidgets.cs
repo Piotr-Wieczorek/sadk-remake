@@ -1,0 +1,692 @@
+using Godot;
+using Core.Game.Rendering.BuildMode;
+using Sadk.Presentation.Ui;
+
+namespace Core.Game.Rendering.Panels;
+
+/// <summary>
+/// Builds Godot controls from a layout's elements (ingame-ui.md §3.1): one control per widget, named after its element, placed
+/// by its deployment in its parent, with its shape, text and tooltip, and its children that carry a <c>controltype</c> built
+/// under it. The widget kinds the in-match panels use are built: <c>picture</c>, <c>label</c>, <c>container</c> (a plain control),
+/// <c>button</c>, <c>picturebutton</c>, <c>roundingamebutton</c> (<see cref="UiButton"/>), <c>goodbutton</c>
+/// (<see cref="UiGoodButton"/>), <c>slider2</c> (<see cref="UiSlider"/>), <c>tabcontrol</c> (<see cref="UiTabs"/>) and
+/// <c>progressbar</c> (<see cref="UiProgress"/>); any other
+/// kind is a plain control. A member that a class loads by name (no <c>controltype</c>) is built by its owner with
+/// <see cref="Build"/> and the kind the class gives it.
+/// </summary>
+public sealed class UiBuilder
+{
+    readonly Func<string, Texture2D?> texture;
+
+    /// <param name="templates">the document <c>templates.xml</c></param>
+    /// <param name="texture">loads a texture by its logical path</param>
+    public UiBuilder(System.Xml.Linq.XDocument? templates, Func<string, Texture2D?> texture)
+    {
+        Templates = new UiTemplates(templates);
+        this.texture = texture;
+    }
+
+    public UiTemplates Templates { get; }
+
+    /// <summary>
+    /// The screen the <c>N%</c> values are fractions of (the layouts' reference size; the original converts at load time).
+    /// </summary>
+    public Vector2 Screen { get; set; } = new(1024, 768);
+
+    /// <summary>
+    /// Builds the widget of <paramref name="e"/> as a <paramref name="kind"/> (its <c>controltype</c> when null) under
+    /// <paramref name="parent"/>, whose size the deployment is resolved against.
+    /// </summary>
+    public Control Build(UiElement e, Control parent, Vector2 parentSize, string? kind = null)
+    {
+        kind ??= e.ControlType;
+        Control c = kind switch
+        {
+            "button" or "picturebutton" or "roundingamebutton" => new UiButton(),
+            "goodbutton" => new UiGoodButton(),
+            "slider2" => new UiSlider(),
+            "tabcontrol" => new UiTabs(),
+            "progressbar" => new UiProgress(),
+            _ => new UiNode(),
+        };
+        c.Name = e.Attr("name") ?? e.Name;
+        var r = e.Rect(parentSize, Screen);
+        c.Position = r.Position;
+        c.Size = r.Size;
+        c.Visible = e.Bool("visible", true);
+        c.MouseFilter = Control.MouseFilterEnum.Ignore;
+        c.SetMeta(LayoutMeta, e.Name);
+        parent.AddChild(c);
+        switch (c)
+        {
+            case UiGoodButton g: g.Setup(this, e); break;
+            case UiButton b: b.Setup(this, e); break;
+            case UiSlider s: s.Setup(this, e); break;
+            case UiTabs t: t.Setup(this, e); break;
+            case UiProgress p: p.Setup(this, e); break;
+            default:
+                Shape(c, e.Child("shape"), e);
+                if (e.Text() is { } text) Text(c, text, centred: false);
+                break;
+        }
+        if (e.Tip is { Length: > 0 } tip)
+        {
+            c.TooltipText = tip;
+            if (c.MouseFilter == Control.MouseFilterEnum.Ignore) c.MouseFilter = Control.MouseFilterEnum.Pass;
+        }
+        foreach (var child in e.Created()) Build(child, c, r.Size);
+        return c;
+    }
+
+    /// <summary>
+    /// The meta key under which a built control keeps its element's name.
+    /// </summary>
+    public const string LayoutMeta = "ui_element";
+
+    /// <summary>
+    /// A picture of a texture of <c>game/gfx/</c>, or null for none or an empty region.
+    /// </summary>
+    public AtlasTexture? Picture(string? textureName, string? mapping)
+    {
+        if (BuildMenuLayout.Region(textureName, mapping) is not { } p || texture(p.Texture) is not { } atlas) return null;
+        return new AtlasTexture { Atlas = atlas, Region = p.Region, FilterClip = true };
+    }
+
+    public AtlasTexture? Picture(UiPicture? p) =>
+        p is not null && texture(p.Texture) is { } atlas ? new AtlasTexture { Atlas = atlas, Region = p.Region, FilterClip = true } : null;
+
+    /// <summary>
+    /// The widget's <c>&lt;shape&gt;</c> drawn over its rectangle (ingame-ui.md §3.1.6): one picture, or a nine-slice with
+    /// <c>border</c> (edges stretched with <c>stretch="true"</c>, else tiled); <c>color</c> tints it. The mapping falls back to
+    /// the widget's own <c>mapping</c> attribute (a button's).
+    /// </summary>
+    public Control? Shape(Control c, UiElement shape, UiElement owner)
+    {
+        if (!shape.Exists) return null;
+        var picture = Picture(shape.Attr("texture"), shape.Attr("mapping") ?? owner.Attr("mapping"));
+        if (picture is null) return null;
+        int border = shape.Int("border", 0);
+        Control drawn;
+        if (border > 0)
+        {
+            var mode = shape.Bool("stretch", false) ? NinePatchRect.AxisStretchMode.Stretch : NinePatchRect.AxisStretchMode.TileFit;
+            drawn = new NinePatchRect
+            {
+                Texture = picture, PatchMarginLeft = border, PatchMarginRight = border, PatchMarginTop = border, PatchMarginBottom = border,
+                AxisStretchHorizontal = mode, AxisStretchVertical = mode,
+            };
+        }
+        else drawn = new TextureRect { Texture = picture, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale };
+        drawn.Name = "Shape";
+        drawn.MouseFilter = Control.MouseFilterEnum.Ignore;
+        if (BuildMenuLayout.Colour(shape.Attr("color")) is { } colour) drawn.SelfModulate = colour;
+        drawn.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        c.AddChild(drawn);
+        c.MoveChild(drawn, 0);
+        return drawn;
+    }
+
+    /// <summary>
+    /// The widget's text: a label in the text's font (a Garamond role, else the theme's), colour and case. A label widget's
+    /// text stands at its <c>pos</c> + <c>offset</c>, aligned left, centred or right on that point, centred vertically on it
+    /// (ui-toolkit.md §9); a button's is centred in the button and moved by the offset.
+    /// </summary>
+    public static Label Text(Control c, UiText text, bool centred)
+    {
+        var label = new Label { Name = "Text", Text = text.Content, MouseFilter = Control.MouseFilterEnum.Ignore, Uppercase = text.Upper };
+        if (BuildMenuLayout.Font(text.Font) is { } role) UiFonts.Style(label, role);
+        if (text.Colour is { } colour) label.SelfModulate = colour;
+        if (centred)
+        {
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            label.VerticalAlignment = VerticalAlignment.Center;
+            label.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            label.Position += text.Offset;
+            c.AddChild(label);
+            return label;
+        }
+        var at = text.Pos + text.Offset;
+        label.HorizontalAlignment = text.Align switch { "center" => HorizontalAlignment.Center, "right" => HorizontalAlignment.Right, _ => HorizontalAlignment.Left };
+        void Place()
+        {
+            float x = text.Align switch { "center" => at.X - label.Size.X / 2, "right" => at.X - label.Size.X, _ => at.X };
+            label.Position = new Vector2(x, at.Y - label.Size.Y / 2);
+        }
+        label.Resized += Place;
+        c.AddChild(label);
+        Place();
+        return label;
+    }
+}
+
+/// <summary>
+/// A picture, label or container of a layout: a plain control with its shape and text (<see cref="UiBuilder"/>).
+/// </summary>
+public sealed partial class UiNode : Control
+{
+    /// <summary>
+    /// The text label, when the widget has a text.
+    /// </summary>
+    public Label? Label => GetNodeOrNull<Label>("Text");
+
+    /// <summary>
+    /// The shape drawn, when the widget has one.
+    /// </summary>
+    public Control? ShapeNode => GetNodeOrNull<Control>("Shape");
+}
+
+/// <summary>
+/// A button of a layout (<c>Button</c>, <c>PictureButton</c>, <c>RoundIngameButton</c>; ingame-ui.md §3.1.9): its pictures from
+/// <c>mapping</c>, <c>mapping_cursorover</c>, <c>mapping_cursoroverandpressed</c> (else <c>mapping_pressed</c>) and
+/// <c>mapping_marked</c> on the shape's texture, the <c>&lt;background&gt;</c> drawn over it (the icon), and its text centred.
+/// <see cref="Marked"/> shows the marked picture.
+/// </summary>
+public partial class UiButton : TextureButton
+{
+    Texture2D? normal, marked;
+    bool isMarked;
+
+    /// <summary>
+    /// The icon drawn over the button (<c>&lt;background&gt;</c>), when it has one.
+    /// </summary>
+    public TextureRect? Icon { get; private set; }
+
+    /// <summary>
+    /// The text label, when the button has a text.
+    /// </summary>
+    public Label? Label { get; private set; }
+
+    /// <summary>
+    /// The icon the layout gives (shown again when the button is cleared).
+    /// </summary>
+    public Texture2D? DefaultIcon { get; private set; }
+
+    internal virtual void Setup(UiBuilder ui, UiElement e)
+    {
+        IgnoreTextureSize = true;
+        StretchMode = StretchModeEnum.Scale;
+        FocusMode = FocusModeEnum.None;
+        MouseFilter = MouseFilterEnum.Stop;
+        var shapeTexture = e.Child("shape").Attr("texture");
+        normal = ui.Picture(shapeTexture, e.Attr("mapping") ?? e.Child("shape").Attr("mapping"));
+        TextureNormal = normal;
+        TextureHover = ui.Picture(shapeTexture, e.Attr("mapping_cursorover")) ?? normal;
+        TexturePressed = ui.Picture(shapeTexture, e.Attr("mapping_cursoroverandpressed") ?? e.Attr("mapping_pressed")) ?? TextureHover;
+        marked = ui.Picture(shapeTexture, e.Attr("mapping_marked"));
+        var background = e.Child("background");
+        if (background.Exists)
+        {
+            DefaultIcon = ui.Picture(background.Attr("texture") ?? shapeTexture, background.Attr("mapping"));
+            Icon = new TextureRect
+            {
+                Name = "Icon", Texture = DefaultIcon, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore,
+            };
+            Icon.SetAnchorsPreset(LayoutPreset.FullRect);
+            AddChild(Icon);
+        }
+        if (e.Text() is { } text) Label = UiBuilder.Text(this, text, centred: true);
+    }
+
+    /// <summary>
+    /// The marked picture is shown (a toggled button, the chosen tab).
+    /// </summary>
+    public bool Marked
+    {
+        get => isMarked;
+        set
+        {
+            isMarked = value;
+            TextureNormal = value && marked is not null ? marked : normal;
+        }
+    }
+
+    /// <summary>
+    /// The pictures of the button's normal and marked state, for a tab control that sets its own.
+    /// </summary>
+    public void SetPictures(Texture2D? normalPicture, Texture2D? markedPicture)
+    {
+        normal = normalPicture;
+        marked = markedPicture;
+        TextureHover = normalPicture;
+        TexturePressed = markedPicture ?? normalPicture;
+        Marked = isMarked;
+    }
+}
+
+/// <summary>
+/// One entry of a good list (<c>ai::ui::GoodListEntry</c>, 0x38 bytes; S 0064a3b0, S 0064a150, S 006308b0): the good, the
+/// counts (amount, maximum, the extra count after a <c>+</c>), the indicator flags, the unit the button focuses, the unit's
+/// progress (−1 none).
+/// </summary>
+public readonly record struct GoodSlot(Sadk.Engine.Registry.RegistryEntry? Good, int Amount = 0, int Max = 0, int Extra = 0, bool Arrow = false,
+    bool NotAvailable = false, bool Moving = false, bool Working = false, Sadk.Engine.Simulation.EntityId Unit = default)
+{
+    /// <summary>
+    /// The count text of <c>GoodButton::SetEntry</c> S 00630530 when the list shows counts: <c>amount/max</c> with a maximum,
+    /// else <c>amount+extra</c> (a signed extra keeps its own sign) with an extra, else <c>amount</c>; and its colour: full
+    /// (green) when the amount reaches the maximum, empty (red) below it or when nothing is there, normal otherwise.
+    /// </summary>
+    public (string Text, CountColour Colour) Count()
+    {
+        if (Max >= 1) return ($"{(uint)Amount}/{(uint)Max}", Amount == Max ? CountColour.Full : CountColour.Empty);
+        if (Extra == 0) return ($"{(uint)Amount}", Amount < 1 ? CountColour.Empty : CountColour.Normal);
+        return ($"{(uint)Amount}{(Extra < 1 ? "" : "+")}{(uint)Extra}", Amount + Extra < 1 ? CountColour.Empty : CountColour.Normal);
+    }
+}
+
+/// <summary>
+/// The colours of a good button's count (<c>GoodButton::ctor</c> S 0062fff0).
+/// </summary>
+public enum CountColour
+{
+    Normal,
+    Full,
+    Empty,
+}
+
+/// <summary>
+/// A good button (<c>nMenu::GoodButton</c>, template <c>goodIngameButton</c>): the good's icon over the button, the count text
+/// and the indicator pictures <c>arrow</c>, <c>notAvailable</c>, <c>moving</c>, <c>working</c> (<c>upgrading</c> and
+/// <c>fighting</c> are built and stay hidden here).
+/// </summary>
+public sealed partial class UiGoodButton : UiButton
+{
+    /// <summary>
+    /// The count colours (<c>GoodButton::ctor</c> S 0062fff0: full 0 1 0 1, empty 1 0 0 1, normal 1 0.81 0.62 1).
+    /// </summary>
+    public static Color FullColour => new(0f, 1f, 0f, 1f);
+    public static Color EmptyColour => new(1f, 0f, 0f, 1f);
+    public static Color NormalColour => new(1f, 0.81f, 0.62f, 1f);
+
+    readonly Dictionary<string, Control> indicators = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The entry shown; null when cleared.
+    /// </summary>
+    public GoodSlot? Entry { get; private set; }
+
+    internal override void Setup(UiBuilder ui, UiElement e)
+    {
+        base.Setup(ui, e);
+        foreach (var name in new[] { "arrow", "notAvailable", "upgrading", "moving", "fighting", "working" })
+        {
+            var member = e.Child(name);
+            if (!member.Exists) continue;
+            var c = ui.Build(member, this, Size, "picture");
+            c.Visible = false;
+            indicators[name] = c;
+        }
+        if (Label is not null) Label.Text = "";
+    }
+
+    /// <summary>
+    /// <c>GoodButton::SetEntry</c> S 00630530: the count (when <paramref name="showCount"/>) or no text, the indicators (the arrow
+    /// hides "not available"), the tooltip (the good's name) and the icon.
+    /// </summary>
+    public void Set(GoodSlot entry, bool showCount, Texture2D? icon, string? tooltip)
+    {
+        Entry = entry;
+        if (Label is not null)
+        {
+            if (showCount)
+            {
+                var (text, colour) = entry.Count();
+                Label.Text = text;
+                Label.SelfModulate = colour switch { CountColour.Full => FullColour, CountColour.Empty => EmptyColour, _ => NormalColour };
+            }
+            else Label.Text = "";
+        }
+        Show("notAvailable", entry.NotAvailable && !entry.Arrow);
+        Show("arrow", entry.Arrow);
+        Show("moving", entry.Moving);
+        Show("working", entry.Working);
+        TooltipText = tooltip ?? "";
+        if (Icon is not null) Icon.Texture = icon ?? DefaultIcon;
+    }
+
+    /// <summary>
+    /// <c>GoodButton::UpdateArrowFromGoodFlags</c> S 0062fd30: the arrow shows whether the store collects the good.
+    /// </summary>
+    public void SetArrow(bool on) => Show("arrow", on);
+
+    /// <summary>
+    /// An empty button: no good, no text, no indicators, the layout's own picture.
+    /// </summary>
+    public void Clear()
+    {
+        Entry = null;
+        if (Label is not null) Label.Text = "";
+        foreach (var c in indicators.Values) c.Visible = false;
+        TooltipText = "";
+        if (Icon is not null) Icon.Texture = DefaultIcon;
+    }
+
+    /// <summary>
+    /// Whether an indicator is shown.
+    /// </summary>
+    public bool Shows(string indicator) => indicators.TryGetValue(indicator, out var c) && c.Visible;
+
+    void Show(string name, bool on)
+    {
+        if (indicators.TryGetValue(name, out var c)) c.Visible = on;
+    }
+}
+
+/// <summary>
+/// A good list (<c>nMenu::GoodList</c>, template <c>goodList</c>; S 006494d0, S 0064b2bd, S 00649100): good buttons from the member
+/// <c>items</c>, item <c>k</c> at <c>(itemsOffsetX + (k mod itemsPerLine) · itemsSpreadX, itemsOffsetY + (k div itemsPerLine) ·
+/// itemsSpreadY)</c> [inferred: the layout of the statistics list, S 00644a50; <c>GoodList::LayoutItems</c> S 00649370 was not
+/// read]; <c>collapse</c> shows the counts (default on, a box's constructor may switch it off first), <c>sort</c> sorts the
+/// entries, <c>count</c> sets the number of buttons.
+/// </summary>
+public sealed partial class UiGoodList : Control
+{
+    readonly List<UiGoodButton> items = new();
+    UiBuilder? ui;
+    UiElement? element;
+    Vector2 offset, spread;
+    int perLine;
+
+    /// <summary>
+    /// The counts are shown (<c>aggregate</c>, +0x1ad).
+    /// </summary>
+    public bool ShowCounts { get; set; } = true;
+
+    public IReadOnlyList<UiGoodButton> Items => items;
+
+    /// <summary>
+    /// A button was clicked: its index.
+    /// </summary>
+    public event Action<int>? Clicked;
+
+    /// <summary>
+    /// Builds the list of <paramref name="e"/> under <paramref name="parent"/>; <paramref name="showCounts"/> is the box
+    /// constructor's value before the layout's <c>collapse</c>; <paramref name="count"/> the number of buttons when the layout
+    /// gives none.
+    /// </summary>
+    public static UiGoodList Build(UiBuilder ui, UiElement e, Control parent, Vector2 parentSize, bool showCounts, int count)
+    {
+        var list = new UiGoodList { Name = e.Name, MouseFilter = MouseFilterEnum.Ignore };
+        var r = e.Rect(parentSize, ui.Screen);
+        list.Position = r.Position;
+        list.Size = r.Size;
+        list.ui = ui;
+        list.element = e;
+        list.ShowCounts = e.Bool("collapse", showCounts);
+        list.offset = new Vector2(e.Int("itemsOffsetX", 0), e.Int("itemsOffsetY", 0));
+        list.spread = new Vector2(e.Int("itemsSpreadX", 0), e.Int("itemsSpreadY", 0));
+        list.perLine = e.Int("itemsPerLine", 0);
+        parent.AddChild(list);
+        list.SetCount(e.Int("count", count));
+        return list;
+    }
+
+    /// <summary>
+    /// The number of buttons.
+    /// </summary>
+    public void SetCount(int n)
+    {
+        if (ui is null || element is null) return;
+        var template = element.Child("items");
+        while (items.Count > n)
+        {
+            items[^1].QueueFree();
+            items.RemoveAt(items.Count - 1);
+        }
+        while (items.Count < n)
+        {
+            int k = items.Count;
+            var b = (UiGoodButton)ui.Build(template, this, Size, "goodbutton");
+            b.Name = $"item{k}";
+            int line = perLine > 0 ? k / perLine : 0, col = perLine > 0 ? k % perLine : k;
+            b.Position = offset + new Vector2(col * spread.X, line * spread.Y);
+            b.Pressed += () => Clicked?.Invoke(k);
+            items.Add(b);
+        }
+    }
+
+    /// <summary>
+    /// <c>GoodList::SetEntries</c> S 00649100: entry <c>i</c> on button <c>i</c> while buttons last, the rest cleared.
+    /// </summary>
+    public void SetEntries(IReadOnlyList<GoodSlot> entries, Func<GoodSlot, (Texture2D? Icon, string? Tip)> look)
+    {
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (i < entries.Count)
+            {
+                var (icon, tip) = look(entries[i]);
+                items[i].Set(entries[i], ShowCounts, icon, tip);
+            }
+            else items[i].Clear();
+        }
+    }
+
+    /// <summary>
+    /// The rectangle around the visible buttons, relative to the list (<c>Object::FitToChildrenBounds</c>).
+    /// </summary>
+    public Rect2 VisibleBounds()
+    {
+        Rect2? r = null;
+        foreach (var b in items)
+            if (b.Visible) r = r is { } a ? a.Merge(new Rect2(b.Position, b.Size)) : new Rect2(b.Position, b.Size);
+        return r ?? new Rect2();
+    }
+}
+
+/// <summary>
+/// A slider (<c>nUi::Slider2</c>, template <c>slider</c>): its track (the shape), the <c>throttle</c> moved along it for the value
+/// 0..1, the <c>leftUp</c> and <c>rightDown</c> buttons. A click or a drag on the track sets the value; the buttons step it by
+/// <see cref="Step"/> [the remake's own: the original's step and snapping (<c>snapCount</c>) are not read, ingame-ui.md §3.1.9
+/// TODO]. <see cref="ValueChanged"/> fires for the player's changes only.
+/// </summary>
+public sealed partial class UiSlider : Control
+{
+    TextureRect? throttle;
+    bool dragging;
+    float value;
+
+    /// <summary>
+    /// The player holds the throttle.
+    /// </summary>
+    public bool Dragging => dragging;
+
+    /// <summary>
+    /// The step of the arrow buttons [the remake's own].
+    /// </summary>
+    public static float Step => 0.05f;
+
+    public float Value
+    {
+        get => value;
+        set
+        {
+            this.value = Math.Clamp(value, 0f, 1f);
+            PlaceThrottle();
+        }
+    }
+
+    /// <summary>
+    /// The player moved the slider: the new value.
+    /// </summary>
+    public event Action<float>? ValueChanged;
+
+    internal void Setup(UiBuilder ui, UiElement e)
+    {
+        MouseFilter = MouseFilterEnum.Stop;
+        ui.Shape(this, e.Child("shape"), e);
+        var t = e.Child("throttle");
+        if (t.Exists)
+        {
+            var r = t.Rect(Size, ui.Screen);
+            throttle = new TextureRect
+            {
+                Name = "throttle", Texture = ui.Picture(t.Child("shape").Attr("texture"), t.Attr("mapping") ?? t.Child("shape").Attr("mapping")),
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
+                Position = r.Position, Size = r.Size, MouseFilter = MouseFilterEnum.Ignore,
+            };
+            AddChild(throttle);
+        }
+        foreach (var (name, sign) in new[] { ("leftUp", -1f), ("rightDown", 1f) })
+        {
+            var m = e.Child(name);
+            if (!m.Exists) continue;
+            var b = (UiButton)ui.Build(m, this, Size, "button");
+            b.Pressed += () => Change(value + sign * Step);
+        }
+        Value = e.Float("value", 0f);
+    }
+
+    void PlaceThrottle()
+    {
+        if (throttle is null) return;
+        float room = Math.Max(0, Size.X - throttle.Size.X);
+        throttle.Position = new Vector2(value * room, throttle.Position.Y);
+    }
+
+    void Change(float v)
+    {
+        float before = value;
+        Value = v;
+        if (value != before) ValueChanged?.Invoke(value);
+    }
+
+    float At(Vector2 local)
+    {
+        float w = throttle?.Size.X ?? 0;
+        float room = Math.Max(1, Size.X - w);
+        return (local.X - w / 2) / room;
+    }
+
+    public override void _GuiInput(InputEvent e)
+    {
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb)
+        {
+            dragging = mb.Pressed;
+            if (mb.Pressed) Change(At(mb.Position));
+            AcceptEvent();
+        }
+        else if (e is InputEventMouseMotion mm && dragging)
+        {
+            Change(At(mm.Position));
+            AcceptEvent();
+        }
+    }
+}
+
+/// <summary>
+/// A tab control (<c>nUi::TabControl</c>, template <c>tabControl</c>; ingame-ui.md §3.1.9): <c>count</c> pages <c>tab0..</c> (template
+/// <c>tabBox</c>, hidden until chosen) and buttons <c>tabButton0..</c> with the pictures <c>mappingTabActive</c> and
+/// <c>mappingTabInactive</c>; <c>defaultTab</c> is shown first. The original's page fade (<c>fadetime</c>) is left out.
+/// </summary>
+public sealed partial class UiTabs : Control
+{
+    readonly List<Control> pages = new();
+    readonly List<UiButton> buttons = new();
+
+    public IReadOnlyList<Control> Pages => pages;
+    public IReadOnlyList<UiButton> Buttons => buttons;
+
+    /// <summary>
+    /// The page shown.
+    /// </summary>
+    public int Active { get; private set; } = -1;
+
+    /// <summary>
+    /// A page was chosen.
+    /// </summary>
+    public event Action<int>? Selected;
+
+    internal void Setup(UiBuilder ui, UiElement e)
+    {
+        int count = e.Int("count", 0);
+        var buttonTexture = e.Child("tabButton0").Child("shape").Attr("texture");
+        var active = ui.Picture(buttonTexture, e.Attr("mappingTabActive"));
+        var inactive = ui.Picture(buttonTexture, e.Attr("mappingTabInactive"));
+        for (int i = 0; i < count; i++)
+        {
+            var page = ui.Build(e.Child($"tab{i}"), this, Size, "picture");
+            page.Name = $"tab{i}";
+            page.Visible = false;
+            pages.Add(page);
+        }
+        for (int i = 0; i < count; i++)
+        {
+            int index = i;
+            var b = (UiButton)ui.Build(e.Child($"tabButton{i}"), this, Size, "button");
+            b.Name = $"tabButton{i}";
+            if (active is not null || inactive is not null) b.SetPictures(inactive, active);
+            b.Pressed += () => Select(index);
+            buttons.Add(b);
+        }
+        Select(Math.Clamp(e.Int("defaultTab", 0), 0, Math.Max(0, count - 1)), notify: false);
+    }
+
+    /// <summary>
+    /// <c>TabControl::SelectTab</c>: page <paramref name="index"/> shown, its button marked.
+    /// </summary>
+    public void Select(int index, bool notify = true)
+    {
+        if (index < 0 || index >= pages.Count) return;
+        Active = index;
+        for (int i = 0; i < pages.Count; i++)
+        {
+            pages[i].Visible = i == index;
+            buttons[i].Marked = i == index;
+        }
+        if (notify) Selected?.Invoke(index);
+    }
+}
+
+/// <summary>
+/// A progress bar (<c>nUi::ProgressBar</c>, template <c>progressbar</c>; ingame-ui.md §3.1.9): the frame (its shape), the member
+/// <c>bar</c> cut to the value's share of its width, and the member <c>tip</c> at the bar's end [inferred: the original's
+/// <c>UpdateFill</c> S 004bd470 family was not read for how it cuts the bar and moves the tip].
+/// </summary>
+public sealed partial class UiProgress : Control
+{
+    Control? bar, tip;
+    AtlasTexture? barPicture;
+    Rect2 barRegion;
+    float barWidth, tipX;
+    float value = 1f;
+
+    internal void Setup(UiBuilder ui, UiElement e)
+    {
+        ui.Shape(this, e.Child("shape"), e);
+        var b = e.Child("bar");
+        if (b.Exists)
+        {
+            bar = ui.Build(b, this, Size, "picture");
+            barWidth = bar.Size.X;
+            barPicture = (bar.GetNodeOrNull<TextureRect>("Shape")?.Texture as AtlasTexture);
+            if (barPicture is not null) barRegion = barPicture.Region;
+        }
+        var t = e.Child("tip");
+        if (t.Exists)
+        {
+            tip = ui.Build(t, this, Size, "picture");
+            tipX = tip.Position.X;
+        }
+        Value = value;
+    }
+
+    /// <summary>
+    /// The fill, 0..1.
+    /// </summary>
+    public float Value
+    {
+        get => value;
+        set
+        {
+            this.value = float.IsNaN(value) ? 0f : Math.Clamp(value, 0f, 1f);
+            if (bar is not null)
+            {
+                bar.Size = new Vector2(barWidth * this.value, bar.Size.Y);
+                bar.Visible = this.value > 0f;
+            }
+            if (barPicture is not null) barPicture.Region = new Rect2(barRegion.Position, new Vector2(barRegion.Size.X * this.value, barRegion.Size.Y));
+            if (tip is not null) tip.Position = new Vector2(tipX + barWidth * this.value, tip.Position.Y);
+        }
+    }
+}

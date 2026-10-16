@@ -30,3 +30,5 @@
 !core.game.charactergallery.lod	Godot's levels of detail
 !core.game.charactergallery.notifiers	Visibility notifiers
 !core.game.charactergallery.phase	Own walk cycles
+!core.game.settings.resetpriorities	Reset priorities
+!core.game.settings.resetdistribution	Reset distribution

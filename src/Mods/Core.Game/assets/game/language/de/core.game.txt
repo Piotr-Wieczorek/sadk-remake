@@ -30,3 +30,5 @@
 !core.game.charactergallery.lod	Godots Detailstufen
 !core.game.charactergallery.notifiers	Sichtbarkeitsmelder
 !core.game.charactergallery.phase	Eigene Laufzyklen
+!core.game.settings.resetpriorities	Prioritäten zurücksetzen
+!core.game.settings.resetdistribution	Verteilung zurücksetzen

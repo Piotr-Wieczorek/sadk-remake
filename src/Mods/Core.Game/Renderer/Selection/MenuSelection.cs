@@ -383,6 +383,16 @@ public sealed class MenuSelection
     }
 
     /// <summary>
+    /// A store box's good button (<c>InfoBoxDepot::OnChildClicked</c> S 00632e40): <c>0x2001E</c> for the selected building and
+    /// the good (<c>nGame::System::SendToggleGoodFlag</c> S 00781720 sends only while a building is selected).
+    /// </summary>
+    public void ToggleGoodFlag(Sadk.Engine.Registry.RegistryEntry good)
+    {
+        if (Target.Kind != GameSelection.Building || good.OriginalId is not { } id || id == 0 || id == -1) return;
+        Send(new Core.Game.ToggleGoodFlag(Target.Id.Value, id));
+    }
+
+    /// <summary>
     /// <c>MenuSelection::BeginStreetBuild</c> S 00615e30 (action 9): mode 3, a street mode at the selected flag's cell
     /// (<c>nGame::System::BeginStreetBuildMode</c> S 00784220), the selection reset.
     /// </summary>
