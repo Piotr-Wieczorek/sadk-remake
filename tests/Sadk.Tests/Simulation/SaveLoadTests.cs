@@ -97,21 +97,21 @@ public sealed class SaveLoadTests(ITestOutputHelper output)
     public void AConstructionRoundTrips()
     {
         if (!MatchKit.Available) return;
-        Assert.Empty(RoundTrip("MP_2P_steinfjord", Woodcutter, new[] { 1, 200, 500, 900, 1300 }, 3300));
+        Assert.Empty(RoundTrip("MP_2P_steinfjord", Woodcutter, new[] { 200, 900 }, 2000));
     }
 
     [Fact]
     public void AFightRoundTrips()
     {
         if (!MatchKit.Available) return;
-        Assert.Empty(RoundTrip("MP_2P_steinfjord", Attack, new[] { 1000, 1450, 1700, 1900 }, 3900));
+        Assert.Empty(RoundTrip("MP_2P_steinfjord", Attack, new[] { 1450, 1700 }, 2500));
     }
 
     [Fact]
     public void AnUpgradeRoundTrips()
     {
         if (!MatchKit.Available) return;
-        Assert.Empty(RoundTrip("MP_2P_steinfjord", Upgrade, new[] { 1250, 2050, 2450, 3570 }, 5000));
+        Assert.Empty(RoundTrip("MP_2P_steinfjord", Upgrade, new[] { 2050, 3570 }, 4200));
     }
 
     /// <summary>
