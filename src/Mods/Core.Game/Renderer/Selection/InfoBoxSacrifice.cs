@@ -1,40 +1,352 @@
+using Godot;
+using Core.Game.Rendering.Panels;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.Selection;
 
 /// <summary>
-/// What the sacrifice boxes (<c>InfoBoxSacrificeSelect</c>, kind 8, and <c>InfoBoxSacrificeRunning</c>, kind 9) show
-/// (ingame-ui.md §3.6).
+/// How a sacrifice button looks (<c>SacrificeButton::SetSacrifice</c> S 0062f4e0, read from the disassembly; the decompile
+/// garbles the flags): the definition and its name (the tooltip, a text key, and the icon's key), whether the button is enabled,
+/// whether the question mark shows, and the fans.
+/// <list type="bullet">
+/// <item><description>Enabled when the sacrifice can be ordered (<c>CheckCanOrder</c> = 0), its research can start
+/// (<c>GetResearchState</c> = 0) or it is cooling down (the dependences' test that comes first in the original has no case in
+/// this build: no definition has building dependences).</description></item>
+/// <item><description>The question mark when it needs research, is not researched and its research does not run here.</description></item>
+/// <item><description>The research fan with the research's progress while its research runs at this building; else the fan
+/// with the cool-down's progress while it cools down and the button is enabled; else, while the site's sacrifice runs, the fan
+/// with the running sacrifice's progress, reversed.</description></item>
+/// </list>
 /// </summary>
-public sealed record SacrificeBoxContent;
+public sealed record SacrificeButtonLook(RegistryEntry Definition, string Name, bool Enabled, bool QuestionMark, float? ResearchFan, float? Fan,
+    bool FanReverse);
 
 /// <summary>
-/// The content of the sacrifice boxes from the world's views.
+/// What the sacrifice boxes show (ingame-ui.md §3.6): the select box's two rows of offers (<c>InfoBoxSacrificeSelect::Update</c>
+/// S 00637340), the running box's sacrifice, its cost goods, the headline, the time and the progress
+/// (<c>InfoBoxSacrificeRunning::Update</c> S 00636d80).
+/// </summary>
+public sealed record SacrificeBoxContent
+{
+    /// <summary>
+    /// The select box's row 0 (<c>cont0</c>, <c>!AVAILABLE</c>): the offers without research, at most 8.
+    /// </summary>
+    public IReadOnlyList<SacrificeButtonLook> Row0 { get; init; } = Array.Empty<SacrificeButtonLook>();
+
+    /// <summary>
+    /// The select box's row 1 (<c>cont1</c>, <c>!RESEARCHED</c>): the offers with a research duration above 0, at most 8.
+    /// </summary>
+    public IReadOnlyList<SacrificeButtonLook> Row1 { get; init; } = Array.Empty<SacrificeButtonLook>();
+
+    /// <summary>
+    /// The running box's sacrifice button.
+    /// </summary>
+    public SacrificeButtonLook? Sacrifice { get; init; }
+
+    /// <summary>
+    /// The running box's cost goods (<c>GoodList::SetFromGoodPairs</c> S 0064a720): per cost entry its good, the units of that
+    /// good in the input and output stocks (S 006497e0) and the cost's amount as the maximum.
+    /// </summary>
+    public IReadOnlyList<GoodSlot> Costs { get; init; } = Array.Empty<GoodSlot>();
+
+    /// <summary>
+    /// The cost buttons' texts are emptied (the sacrifice runs, S 00636e9a).
+    /// </summary>
+    public bool BlankCounts { get; init; }
+
+    /// <summary>
+    /// The headline written this frame (a text key), null when the box leaves it.
+    /// </summary>
+    public string? Title { get; init; }
+
+    /// <summary>
+    /// The time label's text, null while it is hidden.
+    /// </summary>
+    public string? Time { get; init; }
+
+    /// <summary>
+    /// The progress bar's value written this frame, null when the box leaves it.
+    /// </summary>
+    public float? Progress { get; init; }
+}
+
+/// <summary>
+/// The sacrifice boxes' content from the world's views (<see cref="ISacrificesView"/>, <see cref="IBuildingView"/>).
 /// </summary>
 public static class InfoBoxSacrifice
 {
     /// <summary>
+    /// Buttons per row of the select box (<c>sacrifice_&lt;row&gt;_0..7</c>, S 00637340).
+    /// </summary>
+    public const int PerRow = 8;
+
+    /// <summary>
+    /// The largest remaining time the running box writes as <c>m:ss</c> (S 0063702a: <c>0x186a0</c> ticks); beyond it <c>-</c>
+    /// and a full bar.
+    /// </summary>
+    public const uint MaxShownTicks = 100000;
+
+    /// <summary>
     /// The box's content for the selected sacrifice building.
     /// </summary>
-    public static InfoBoxContent Content(IWorldView world, IBuildingView b, InfoBoxContent content) => content;
+    public static InfoBoxContent Content(IWorldView world, IBuildingView b, InfoBoxContent content)
+    {
+        if (world.View<ISacrificesView>() is not { } view || view.BuildingState(b.Id) is not { } state) return content;
+        if (content.Kind == SelectionKind.SacrificeSelect)
+        {
+            // S 00637340: the offers into two rows by research duration, 8 each, the rest dropped
+            var row0 = new List<SacrificeButtonLook>();
+            var row1 = new List<SacrificeButtonLook>();
+            foreach (var def in view.Offers(b.Owner))
+            {
+                if (def.Definition is not SacrificeDef d) continue;
+                var row = d.ResearchDuration > 0 ? row1 : row0;
+                if (row.Count < PerRow) row.Add(Look(view, b, def, state.State));
+            }
+            return content with { Sacrifice = new SacrificeBoxContent { Row0 = row0, Row1 = row1 } };
+        }
+        if (state.Definition is not { Definition: SacrificeDef sd } entry) return content;
+        // S 00636d80: the button, the costs against both stocks, then the headline by the state
+        var stock = new Dictionary<RegistryEntry, int>();
+        foreach (var (good, n) in b.InputStock.Concat(b.OutputStock)) stock[good] = stock.GetValueOrDefault(good) + n;
+        var costs = new List<GoodSlot>();
+        foreach (var c in sd.Costs)
+            if (c.Good?.Entry is { } good) costs.Add(new GoodSlot(good, Amount: stock.GetValueOrDefault(good), Max: c.Amount));
+        var box = new SacrificeBoxContent { Sacrifice = Look(view, b, entry, state.State), Costs = costs, BlankCounts = state.State == 1 };
+        if (view.CheckCanStart(b.Id) == 0) box = box with { Title = "!SACRIFICE READY" };
+        else if (state.State == 1)
+        {
+            var running = view.RunningOf(b.Owner).FirstOrDefault(r => r.Building == b.Id);
+            var (time, progress) = TimeOf(running is null ? 0u : unchecked((uint)running.RemainingTicks), sd.Duration);
+            box = box with { Title = "!SACRIFICE", Time = time, Progress = progress };
+        }
+        else if (state.State == 3) box = box with { Title = "!PREPARING SACRIFICE" };
+        return content with { Sacrifice = box };
+    }
+
+    /// <summary>
+    /// The running box's time and bar (S 006370bf): up to <see cref="MaxShownTicks"/> remaining ticks, the seconds are
+    /// <c>(float)(remaining / 10.0)</c> truncated and written <c>"%u:%02u"</c>, the bar <c>(duration − remaining) / duration</c>;
+    /// beyond, <c>-</c> and 1.
+    /// </summary>
+    public static (string Time, float Progress) TimeOf(uint remaining, int duration)
+    {
+        if (remaining > MaxShownTicks) return ("-", 1f);
+        int seconds = (int)(float)(remaining / 10.0);
+        var time = $"{(uint)(seconds / 60)}:{(uint)(seconds % 60):00}";
+        int elapsed = unchecked(duration - (int)remaining);
+        double e = elapsed < 0 ? elapsed + 4294967296.0 : elapsed;
+        return (time, duration == 0 ? 1f : (float)(e / duration));
+    }
+
+    /// <summary>
+    /// <c>SacrificeButton::SetSacrifice</c> S 0062f4e0 for a definition at the building (<see cref="SacrificeButtonLook"/>).
+    /// </summary>
+    public static SacrificeButtonLook Look(ISacrificesView view, IBuildingView b, RegistryEntry def, int siteState)
+    {
+        var d = (SacrificeDef)def.Definition;
+        int owner = b.Owner;
+        var research = view.ResearchOf(owner);
+        bool researchHere = research is { } r && r.Building == b.Id;
+        bool canStartResearch = view.ResearchState(b.Id, def) == 0;
+        bool canOrder = view.CheckCanOrder(b.Id, def) == 0;
+        bool needsResearch = d.ResearchDuration > 0;
+        bool researched = view.IsResearched(owner, def);
+        bool researchingThis = researchHere && research!.Value.Definition == def;
+        float? cooldown = null;
+        foreach (var (cd, progress) in view.CooldownsOf(owner))
+            if (cd == def) cooldown = progress;
+        bool enabled = canOrder || canStartResearch || cooldown is not null;
+        float? researchFan = researchingThis ? research!.Value.Progress : null;
+        float? fan = null;
+        bool reverse = false;
+        if (!researchingThis)
+        {
+            if (cooldown is { } c && enabled) fan = c;
+            else if (siteState == 1 && view.RunningOf(owner).FirstOrDefault(s => s.Building == b.Id) is { } running)
+            {
+                fan = running.Progress;
+                reverse = true;
+            }
+        }
+        return new SacrificeButtonLook(def, d.Name, enabled, needsResearch && !researched && !researchingThis, researchFan, fan, reverse);
+    }
 }
 
 // the sacrifice boxes' members
 public sealed partial class InfoBoxView
 {
-    static IReadOnlyList<BoxMember>? SacrificeMembers(int kind) => null;
+    /// <summary>
+    /// The members of the sacrifice boxes: the select box's are all created by the layout (<c>controltype</c>; its constructor
+    /// S 00637258 makes none, the buttons are bound by name, S 006375f0); the running box's constructor S 006369e0 makes
+    /// <c>contSacrifice</c>, <c>sacrifice</c>, <c>arrow</c> (under <c>contSacrifice</c>), <c>contGoods</c>, <c>goods</c>,
+    /// <c>contDesc</c>, <c>descLong</c> (under <c>contDesc</c>), <c>time</c> and <c>progress</c> [inferred: the parents of
+    /// <c>sacrifice</c> and <c>goods</c>, created through a virtual call, from their deployments: inside their containers].
+    /// </summary>
+    static IReadOnlyList<BoxMember>? SacrificeMembers(int kind) => kind switch
+    {
+        SelectionKind.SacrificeSelect => new BoxMember[]
+        {
+            new("cont0", "picture", null), new("cont1", "picture", null), new("separator0", "picture", null), new("contBuffs", "picture", null),
+        },
+        SelectionKind.SacrificeRunning => new BoxMember[]
+        {
+            new("contSacrifice", "picture", null), new("sacrifice", UiSacrificeButton.Kind, "contSacrifice"), new("arrow", "picture", "contSacrifice"),
+            new("contGoods", "picture", null), new("goods", GoodListKind, "contGoods"), new("contDesc", "picture", null),
+            new("descLong", "label", "contDesc"), new("time", "label", null), new("progress", "progressbar", null),
+        },
+        _ => null,
+    };
+
+    readonly HashSet<UiSacrificeButton> wiredSacrificeButtons = new();
 
     void RefreshSacrifice(InfoBoxContent content)
     {
+        if (content.Kind is not (SelectionKind.SacrificeSelect or SelectionKind.SacrificeRunning) || content.Sacrifice is not { } s) return;
+        if (content.Kind == SelectionKind.SacrificeSelect)
+        {
+            for (int row = 0; row < 2; row++)
+            {
+                var looks = row == 0 ? s.Row0 : s.Row1;
+                var cont = members.GetValueOrDefault($"cont{row}");
+                for (int col = 0; col < InfoBoxSacrifice.PerRow; col++)
+                {
+                    if (cont?.GetNodeOrNull<UiSacrificeButton>($"sacrifice_{row}_{col}") is not { } button) continue;
+                    // S 00637340: a button shows only with a sacrifice
+                    button.Visible = col < looks.Count;
+                    if (col < looks.Count) SetSacrificeButton(button, looks[col]);
+                }
+            }
+            return;
+        }
+        if (s.Sacrifice is { } look && members.GetValueOrDefault("sacrifice") is UiSacrificeButton b) SetSacrificeButton(b, look);
+        if (members.GetValueOrDefault("goods") is UiGoodList list)
+        {
+            // the running box's constructor leaves the list's counts on (the layout gives no collapse)
+            list.ShowCounts = true;
+            SetList("goods", s.Costs, -1);
+            if (s.BlankCounts)
+                foreach (var item in list.Items)
+                    if (item.Label is { } l) l.Text = "";
+        }
+        if (s.Title is { } title && headlineLabel is not null)
+        {
+            headlineLabel.Text = title;
+            Headline = title;
+        }
+        if (members.GetValueOrDefault("time") is UiNode time)
+        {
+            time.Visible = s.Time is not null;
+            if (s.Time is { } t && time.Label is { } tl) tl.Text = t;
+        }
+        if (s.Progress is { } p && members.GetValueOrDefault("progress") is UiProgress bar) bar.Value = p;
+    }
+
+    void SetSacrificeButton(UiSacrificeButton button, SacrificeButtonLook look)
+    {
+        button.Set(look, Picture(goods.OfSacrifice(look.Name)));
+        if (wiredSacrificeButtons.Add(button))
+            button.Pressed += () =>
+            {
+                if (button.Look is { } l) Selection?.SacrificeButtonClicked(l.Definition);
+            };
     }
 }
 
-// the sacrifice actions (21, 22, 23)
+// the sacrifice actions (21, 22, 23), the sacrifice buttons and the boxes' refresh
 public sealed partial class MenuSelection
 {
-    (bool Available, int Code)? SacrificeAvailability(int action) => null;
+    /// <summary>
+    /// Action 22 on a sacrifice that targets other players (<c>sf_setTarget</c> not <c>Target_Owner</c>): the target chooser
+    /// opens (<c>SacrificeTargetPanel::ShowTargetChoice</c>, ingame-ui.md §3.8.9) for the building and the ordered definition.
+    /// </summary>
+    public event Action<EntityId, RegistryEntry>? SacrificeTargetRequested;
 
+    /// <summary>
+    /// <c>ActionButton::RefreshAvailability</c> S 00623da0 for the sacrifice actions (game-commands.md §5.1): 21 while the owner's
+    /// research runs (S 005611b0; code 1 otherwise), 22 when <c>CheckCanStart</c> is 0 (its code otherwise), 23 when
+    /// <c>GetAbortOrCancelBlockReason</c> is 0 (its code otherwise).
+    /// </summary>
+    (bool Available, int Code)? SacrificeAvailability(int action)
+    {
+        if (action is not (GameActions.SacrificeAbortResearch or GameActions.SacrificeStart or GameActions.SacrificeAbortSacrifice)) return null;
+        var w = world();
+        if (w.View<ISacrificesView>() is not { } view || !w.TryGet<IBuildingView>(Target.Id, out var b)) return (false, -1);
+        switch (action)
+        {
+            case GameActions.SacrificeAbortResearch:
+                return view.ResearchOf(b.Owner) is not null ? (true, 0) : (false, 1);
+            case GameActions.SacrificeStart:
+            {
+                int code = view.CheckCanStart(b.Id);
+                return (code == 0, code);
+            }
+            default:
+            {
+                int code = view.AbortOrCancelBlockReason(b.Id);
+                return (code == 0, code);
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>ActionButton::ExecuteAction</c> S 00623730 for the sacrifice actions: 21 <c>0x20028</c>, 23 <c>0x20025</c>, 22 the target
+    /// chooser for a definition whose target (<c>SacrificeProperty+0x7c</c>) is not 0, else <c>0x20026</c> with the owner's index.
+    /// </summary>
     void ExecuteSacrifice(int action)
     {
+        long id = Target.Id.Value;
+        switch (action)
+        {
+            case GameActions.SacrificeAbortResearch:
+                Send(new AbortSacrificeResearch(id));
+                break;
+            case GameActions.SacrificeAbortSacrifice:
+                Send(new AbortSacrifice(id));
+                break;
+            case GameActions.SacrificeStart:
+            {
+                var w = world();
+                if (!w.TryGet<IBuildingView>(Target.Id, out var b) || w.View<ISacrificesView>()?.BuildingState(Target.Id) is not { Definition: { } def }) return;
+                if (def.Definition is SacrificeDef { Target: not SacrificeTarget.Owner }) SacrificeTargetRequested?.Invoke(Target.Id, def);
+                else Send(new StartOrderedSacrifice(id, b.Owner));
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The target chooser's choice (<c>SacrificeTargetPanel::OnChildClicked</c> S 00626c20): <c>0x20026</c> for the building and the
+    /// chosen player.
+    /// </summary>
+    public void StartSacrificeAgainst(EntityId building, int player) => Send(new StartOrderedSacrifice(building.Value, player));
+
+    /// <summary>
+    /// A sacrifice button of the selected site clicked (<c>SacrificeButton::OnClicked</c> S 0062f390): <c>0x20024</c> when the
+    /// sacrifice can be ordered (<c>CheckCanOrder</c> = 0), else <c>0x20027</c> when its research can start
+    /// (<c>GetResearchState</c> = 0), else nothing.
+    /// </summary>
+    public void SacrificeButtonClicked(RegistryEntry def)
+    {
+        if (Target.Kind != GameSelection.Building || def.OriginalId is not { } id || world().View<ISacrificesView>() is not { } view) return;
+        if (view.CheckCanOrder(Target.Id, def) == 0) Send(new OrderSacrifice(Target.Id.Value, id));
+        else if (view.ResearchState(Target.Id, def) == 0) Send(new StartSacrificeResearch(Target.Id.Value, id));
+    }
+
+    /// <summary>
+    /// The sacrifice boxes' per-frame test (S 00637340, S 00636d80): when the site's state no longer fits the box (an order made
+    /// the select box's site busy, a finished sacrifice made the running box's site ready), <c>ResetAndRefresh</c> S 00617db0
+    /// closes the confirmation and the action panel and sets the kind of the game's selection again, without opening the panel.
+    /// </summary>
+    void RefreshSacrificeKind()
+    {
+        if (Kind is not (SelectionKind.SacrificeSelect or SelectionKind.SacrificeRunning) || Target.Kind != GameSelection.Building) return;
+        int kind = SelectionRules.Compute(world(), Local, Target);
+        if (kind == Kind) return;
+        PendingConfirmation = 0;
+        PanelClosed?.Invoke();
+        SetKind(kind, refreshPanel: false);
     }
 }
