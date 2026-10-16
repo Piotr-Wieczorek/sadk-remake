@@ -148,6 +148,28 @@ public sealed class TransportTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The engine's building view gives the panels what they read: the requests in filing order with the package on its way, the
+    /// worker slots, the depot's settlers; the same as the simulation's building.
+    /// </summary>
+    [Fact]
+    public void TheBuildingViewShowsRequestsWorkersAndDepotSettlers()
+    {
+        if (Open() is not { } s) return;
+        bool sawOnTheWay = false, sawDepotSettler = false;
+        for (int i = 0; i < 1500; i++)
+        {
+            s.Tick();
+            IBuildingView site = s.Site, castle = s.Castle;
+            Assert.Equal(s.Site.Requests.All.Select(r => new BuildingRequest(r.Good, r.Package)), site.Requests);
+            Assert.Equal(s.Site.WorkerSlots, site.Workers);
+            Assert.Equal(s.Castle.DepotSettlers, castle.DepotSettlers);
+            sawOnTheWay |= site.Requests.Any(r => r.OnTheWay);
+            sawDepotSettler |= castle.DepotSettlers.Count > 0;
+        }
+        Assert.True(sawOnTheWay && sawDepotSettler);
+    }
+
+    /// <summary>
     /// "Package created" is raised in the package's constructor (S 00651670), before <c>CreateCarriedPackage</c> S 0064cce0 links
     /// it to the hand (S 0053c880); the event keeps that place and still carries the cell the package appears at: the
     /// carrier's for a package in a hand, the flag's for one put on a flag.

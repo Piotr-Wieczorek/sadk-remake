@@ -408,6 +408,11 @@ public interface IPlayerView
     /// </summary>
     int State { get; }
 
+    /// <summary>
+    /// <c>Player::IsStateNotDefault</c> S 005be330: the player's mines need food.
+    /// </summary>
+    bool MinesNeedFood { get; }
+
     bool HasSpotted(int other);
     bool HasReached(int other);
     IMilitarySettingsView Military { get; }
