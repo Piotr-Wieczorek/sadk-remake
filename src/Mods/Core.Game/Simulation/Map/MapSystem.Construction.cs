@@ -1,0 +1,42 @@
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+// The construction map (ConstructionMap, map-resources.md §2.3, §3.5): a u32 per cell and player, computed from the placement
+// predicates (GameQuery) whenever the map-update batch hands over a dirty area. Not stored, not in the checksum.
+public sealed partial class MapSystem
+{
+    GameQuery? query;
+
+    /// <summary>
+    /// The placement predicates over this map (<c>ai::game::GameQuery</c>).
+    /// </summary>
+    public GameQuery Query => query ??= new GameQuery(this);
+
+    /// <summary>
+    /// <c>RecomputeConstructionMapRect</c> / <c>ConstructionMap_RecomputeAll</c> S 00675790 (S 00675880): the batch's dirty
+    /// rectangle, or the whole map, recomputed for every active player (slots 0..7) with
+    /// <see cref="GameQuery.ComputeCellFlags"/>, each player's change announced.
+    /// </summary>
+    void IMapBatchHandler.FlushConstruction(MapBatchFlush flush) =>
+        RecomputeConstruction(flush.AllConstruction ? All : flush.ConstructionCells.Clamp(Width, Height));
+
+    /// <summary>
+    /// Recomputes the construction flags of a rectangle of cells for every active player: players outer, then x, then y (the
+    /// order does not change the result: the predicate does not read the construction map).
+    /// </summary>
+    public void RecomputeConstruction(GridRect rect)
+    {
+        if (rect.IsEmpty || Width == 0) return;
+        if (!World.TryGetSystem<PlayerTable>(out var players)) return;
+        var q = Query;
+        foreach (var p in players.ActivePlayers)
+        {
+            var grid = construction[p.Index];
+            for (int x = rect.X0; x <= rect.X1; x++)
+                for (int y = rect.Y0; y <= rect.Y1; y++)
+                    grid[y * Width + x] = q.ComputeCellFlags(new MapPos(x, y), p.Index);
+            World.Emit(new MapChanged(MapLayer.ConstructionFlags, rect, p.Index));
+        }
+    }
+}

@@ -1,0 +1,80 @@
+using Sadk.Engine.Registry;
+
+namespace Sadk.Engine.Simulation;
+
+/// <summary>
+/// What the presentation reads of a building (<c>NVillage::Building</c>, village-buildings.md §2.3, §2.4): its type, owner
+/// and anchor cell (<see cref="IEntityView"/>), the tribe whose variant it is, its entrance and entrance flag, and its
+/// construction. A building has no state enum: it is under construction while either remaining fraction is above 0
+/// (<c>IsUnderConstruction</c> S 00526ed0).
+/// </summary>
+public interface IBuildingView : IEntityView
+{
+    /// <summary>
+    /// The owner's tribe at placement (<c>variantKey</c>, +0x34): the key of the type's per-tribe maps (door, construction
+    /// positions) and the model variant.
+    /// </summary>
+    RegistryEntry? Tribe { get; }
+
+    /// <summary>
+    /// The entrance cell (+0xf8): the anchor stepped once in the type's door direction for the tribe, else the anchor.
+    /// </summary>
+    MapPos Entrance { get; }
+
+    /// <summary>
+    /// The flag in front of the door (+0xa0), always the anchor stepped once in direction 1; none when it could not be placed.
+    /// </summary>
+    EntityId EntranceFlag { get; }
+
+    /// <summary>
+    /// The remaining fraction of the main phase (<c>remainingA</c>, +0x70; the <c>cost</c> list): 1 for a new site, 0 when done.
+    /// </summary>
+    float RemainingA { get; }
+
+    /// <summary>
+    /// The remaining fraction of the frame phase (<c>remainingB</c>, +0x74; the <c>frameCost</c> list).
+    /// </summary>
+    float RemainingB { get; }
+
+    /// <summary>
+    /// A remaining fraction is above 0.
+    /// </summary>
+    bool UnderConstruction { get; }
+
+    /// <summary>
+    /// The site is paused (command 0x20029, <c>aborted</c> +0x78).
+    /// </summary>
+    bool Paused { get; }
+}
+
+/// <summary>
+/// What the presentation reads of a flag (<c>NNet::Flag</c>, streets-transport.md §2.2): its owner and cell
+/// (<see cref="IEntityView"/>) and the building whose entrance flag it is.
+/// </summary>
+public interface IFlagView : IEntityView
+{
+    /// <summary>
+    /// The building whose entrance flag this is (+0x08), or none.
+    /// </summary>
+    EntityId Building { get; }
+}
+
+/// <summary>
+/// A building appeared (the original's village callback slot +0x08, raised by <c>Building::ctor_Place</c> S 0055d980 after the
+/// building marked its anchor cell): with what its drawing needs at once, the tribe variant, the entrance and the
+/// construction state (a fresh site 1/1, a building completed at placement 0/0).
+/// </summary>
+public sealed record BuildingAdded(EntityId Id, RegistryEntry? Type, int Owner, MapPos Cell, FinePos FinePos, AddReason Reason,
+    RegistryEntry? Tribe, MapPos Entrance, float RemainingA, float RemainingB) : EntityAdded(Id, EntityKind.Building, Type, Owner, Cell, FinePos, Reason);
+
+/// <summary>
+/// A building's construction changed (work done, paused, continued): its two remaining fractions and the pause.
+/// </summary>
+public sealed record ConstructionChanged(EntityId Id, float RemainingA, float RemainingB, bool Paused) : SimEvent;
+
+/// <summary>
+/// A building's construction completed (<c>Construction::Complete</c> S 0055ef00 on a site with work left, or
+/// <c>AdvanceWork</c> S 0055eff0 when the main phase drops below 0: the original's "building completed" notification to the
+/// observer list at <c>NLogic::CallbackManager+0x04</c>, village-buildings.md §3.4).
+/// </summary>
+public sealed record BuildingCompleted(EntityId Id) : SimEvent;
