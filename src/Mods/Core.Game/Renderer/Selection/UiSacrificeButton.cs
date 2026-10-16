@@ -43,6 +43,11 @@ public sealed partial class UiSacrificeButton : UiButton
     public SacrificeButtonLook? Look { get; private set; }
 
     /// <summary>
+    /// The box has connected the button's click.
+    /// </summary>
+    internal bool Wired { get; set; }
+
+    /// <summary>
     /// The research fan or the other fan shows.
     /// </summary>
     public bool FanShown => (fan?.Visible ?? false) || (researchFan?.Visible ?? false);

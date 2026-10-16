@@ -197,6 +197,37 @@ public sealed class SacrificeBoxTests
         }
     }
 
+    [Fact]
+    public void Action22OnASacrificeAgainstOthersAsksForTheTarget()
+    {
+        if (Open() is not { } s) return;
+        var site = PlaceSite(s.World);
+        s.Selection.SelectAt(site.Cell);
+        var look = Box(s, site).Row0.Concat(Box(s, site).Row1)
+            .FirstOrDefault(l => l.Enabled && ((SacrificeDef)l.Definition.Definition).Target != SacrificeTarget.Owner
+                && s.View.CheckCanOrder(site.Id, l.Definition) == 0);
+        if (look is null) return;
+        var def = (SacrificeDef)look.Definition.Definition;
+        s.Selection.SacrificeButtonClicked(look.Definition);
+        site.Requests.ClearAll();
+        foreach (var cost in def.Costs) site.InputStock.AddEntry(cost.Good!.Entry!, cost.Amount);
+        s.Selection.Update();
+        Assert.Equal(0, s.View.CheckCanStart(site.Id));
+        // without the target chooser the button stays unavailable; with it, the press asks for the target and sends nothing
+        Assert.Equal((false, 0), s.Selection.Availability(GameActions.SacrificeStart));
+        (EntityId Building, Sadk.Engine.Registry.RegistryEntry Def)? asked = null;
+        s.Selection.SacrificeTargetRequested += (b, d) => asked = (b, d);
+        Assert.Equal((true, 0), s.Selection.Availability(GameActions.SacrificeStart));
+        int sent = s.Sent.Count;
+        Assert.Equal(GameActions.SacrificeStart, s.Selection.Press(2));
+        Assert.Equal((site.Id, look.Definition), asked);
+        Assert.Equal(sent, s.Sent.Count);
+        // the chooser's choice: 0x20026 against player 1
+        s.Selection.StartSacrificeAgainst(site.Id, 1);
+        var start = Assert.IsType<StartOrderedSacrifice>(s.Sent[^1]);
+        Assert.Equal((site.Id.Value, 1), (start.Building, start.Target));
+    }
+
     // ── the original's numbers ───────────────────────────────────────────────────────────────────────────────────
 
     [Fact]

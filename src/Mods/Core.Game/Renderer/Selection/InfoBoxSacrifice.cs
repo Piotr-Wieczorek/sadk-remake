@@ -1,5 +1,6 @@
 using Godot;
 using Core.Game.Rendering.Panels;
+using Sadk.Engine.Intents;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -200,8 +201,6 @@ public sealed partial class InfoBoxView
         _ => null,
     };
 
-    readonly HashSet<UiSacrificeButton> wiredSacrificeButtons = new();
-
     void RefreshSacrifice(InfoBoxContent content)
     {
         if (content.Kind is not (SelectionKind.SacrificeSelect or SelectionKind.SacrificeRunning) || content.Sacrifice is not { } s) return;
@@ -241,17 +240,43 @@ public sealed partial class InfoBoxView
             time.Visible = s.Time is not null;
             if (s.Time is { } t && time.Label is { } tl) tl.Text = t;
         }
-        if (s.Progress is { } p && members.GetValueOrDefault("progress") is UiProgress bar) bar.Value = p;
+        if (members.GetValueOrDefault("progress") is UiProgress bar)
+        {
+            // the bar starts at the constructor's value 0 (nUi::ProgressBar::ctor S 004bd280, +0x760) and is written only while
+            // the sacrifice runs
+            if (!bar.HasMeta(ProgressStartedMeta))
+            {
+                bar.Value = 0f;
+                bar.SetMeta(ProgressStartedMeta, true);
+            }
+            if (s.Progress is { } p) bar.Value = p;
+        }
     }
+
+    /// <summary>
+    /// The select box's button <c>sacrifice_&lt;row&gt;_&lt;column&gt;</c> clicked, as a left click on it does when it shows and is
+    /// enabled; false when it does not.
+    /// </summary>
+    public bool ClickSacrifice(int row, int column)
+    {
+        if (membersKind != SelectionKind.SacrificeSelect
+            || members.GetValueOrDefault($"cont{row}")?.GetNodeOrNull<UiSacrificeButton>($"sacrifice_{row}_{column}") is not { Visible: true, Disabled: false, Look: { } look })
+            return false;
+        Selection?.SacrificeButtonClicked(look.Definition);
+        return true;
+    }
+
+    const string ProgressStartedMeta = "sacrifice_progress";
 
     void SetSacrificeButton(UiSacrificeButton button, SacrificeButtonLook look)
     {
         button.Set(look, Picture(goods.OfSacrifice(look.Name)));
-        if (wiredSacrificeButtons.Add(button))
-            button.Pressed += () =>
-            {
-                if (button.Look is { } l) Selection?.SacrificeButtonClicked(l.Definition);
-            };
+        if (button.Wired) return;
+        button.Wired = true;
+        button.Pressed += () =>
+        {
+            if (button.Look is { } l) Selection?.SacrificeButtonClicked(l.Definition);
+        };
     }
 }
 
@@ -281,6 +306,12 @@ public sealed partial class MenuSelection
             case GameActions.SacrificeStart:
             {
                 int code = view.CheckCanStart(b.Id);
+                // [TODO] the target chooser (sacrificetargetpanel, ShowTargetChoice S 00627210, LayoutButtons S 00626ea0,
+                // OnChildClicked S 00626c20) is not built: while nothing handles SacrificeTargetRequested, a sacrifice aimed at other
+                // players cannot be started from the button (the original's button is available and opens the chooser)
+                if (code == 0 && SacrificeTargetRequested is null
+                    && view.BuildingState(b.Id) is { Definition.Definition: SacrificeDef { Target: not SacrificeTarget.Owner } })
+                    return (false, 0);
                 return (code == 0, code);
             }
             default:
@@ -350,3 +381,30 @@ public sealed partial class MenuSelection
         SetKind(kind, refreshPanel: false);
     }
 }
+
+/// <summary>
+/// The sacrifice boxes' intent for tests and unattended runs: <c>core.game.sacrifice {row, column}</c> clicks the select box's
+/// button <c>sacrifice_&lt;row&gt;_&lt;column&gt;</c> (row 0 the offers without research, row 1 those with).
+/// <code><![CDATA[
+/// printf '20 core.game.select?x=43&y=56\n25 core.game.sacrifice?row=0&column=0\n' > sacrifice.txt
+/// "--emit=core.game.match?map=MP_2P_fata_morgana&place=sacrificeOlympicFlame@43,56;core.game.uiscript?file=sacrifice.txt"
+/// ]]></code>
+/// </summary>
+public sealed class SacrificeHandlers
+{
+    readonly CurrentMatch match;
+
+    public SacrificeHandlers(CurrentMatch match) => this.match = match;
+
+    [Handler("core.game.sacrifice")]
+    void Click(SacrificeButtonParams p)
+    {
+        bool clicked = match.Build?.Box?.ClickSacrifice(p.Row, p.Column) ?? false;
+        GD.Print($"core.game.sacrifice: row {p.Row}, column {p.Column}: {(clicked ? "clicked" : "no such button")}");
+    }
+}
+
+/// <summary>
+/// A sacrifice button of the select box: its row (0, 1) and column (0..7).
+/// </summary>
+public sealed record SacrificeButtonParams(int Row = 0, int Column = 0);
