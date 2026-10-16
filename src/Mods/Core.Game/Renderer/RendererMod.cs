@@ -41,6 +41,7 @@ public sealed class RendererMod : IClientMod
         // the game screen's keys (pause, speed, info map, build menu), rebindable in settings.xml
         registrations.Add(CurrentMatch.DeclareActions());
         registrations.Add(CurrentMatch.DeclareActions(BuildMode.BuildController.Actions));
+        registrations.Add(CurrentMatch.DeclareActions(Panels.IngameSettingsPanel.Actions));
     }
 
     public void OnUnload(ModContext ctx)

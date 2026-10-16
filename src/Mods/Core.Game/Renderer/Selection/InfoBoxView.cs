@@ -1,5 +1,6 @@
 using Godot;
 using Core.Game.Rendering.BuildMode;
+using Core.Game.Rendering.Panels;
 using Sadk.Presentation.Ui;
 
 namespace Core.Game.Rendering.Selection;
@@ -7,8 +8,9 @@ namespace Core.Game.Rendering.Selection;
 /// <summary>
 /// The info box of the selection (<c>nMenu::InfoBox</c> and its kinds, ingame-ui.md §3.6): the shared frame at the bottom
 /// centre with the box's own size, its headline, the close button (resets the selection, hotkey Esc) and the help button,
-/// then the kind's content (<see cref="InfoBoxContent"/>): the flag's goods with the <c>!GOODS</c> caption, the construction's
-/// building icon, progress bar and <c>N%</c>; the street and create-flag boxes are the frame only. It fades in over the frame's
+/// then the kind's content (<see cref="InfoBoxContent"/>): the flag's goods with the <c>!GOODS</c> caption; the construction,
+/// production, mine, store and default boxes built from their elements' members (<see cref="Members"/>); the street and
+/// create-flag boxes are the frame only. It fades in over the frame's
 /// <c>fadeInTime</c>; the original's move-in and zoom are not reproduced. The create-building box is the build menu's
 /// (<see cref="BuildMenuView"/>).
 /// </summary>
@@ -19,17 +21,25 @@ public sealed partial class InfoBoxView : Control
     readonly GoodIcons goods = null!;
     readonly Func<string, Texture2D?> texture = null!;
     readonly float fadeIn;
+    readonly UiBuilder? ui;
     Control? body;
-    Label? percent;
-    TextureProgressBar? bar;
     HFlowContainer? goodsList;
+    bool builtNoEntry;
     string shown = "";
     string goodsKey = "";
 
     public InfoBoxView() { }
 
-    public InfoBoxView(SelectionLayout layout, BuildingIcons icons, GoodIcons goods, Func<string, Texture2D?> texture, float fadeIn)
+    /// <param name="layout">the boxes as the layout gives them</param>
+    /// <param name="icons">the building icons</param>
+    /// <param name="goods">the good icons</param>
+    /// <param name="texture">loads a texture by its logical path</param>
+    /// <param name="fadeIn">the frame's <c>fadeInTime</c></param>
+    /// <param name="ui">builds the boxes' members from their elements (with <c>templates.xml</c>); null shows only the frame and
+    /// the flag's goods</param>
+    public InfoBoxView(SelectionLayout layout, BuildingIcons icons, GoodIcons goods, Func<string, Texture2D?> texture, float fadeIn, UiBuilder? ui = null)
     {
+        this.ui = ui;
         this.layout = layout;
         this.icons = icons;
         this.goods = goods;
@@ -65,7 +75,7 @@ public sealed partial class InfoBoxView : Control
             Hide();
             return;
         }
-        bool fresh = !Visible || shown != box.Element;
+        bool fresh = !Visible || shown != box.Element || builtNoEntry != content.NoEntry;
         if (fresh) Build(box, content);
         Refresh(content);
         if (!fresh) return;
@@ -87,17 +97,19 @@ public sealed partial class InfoBoxView : Control
     void Build(InfoBoxLayout box, InfoBoxContent content)
     {
         body?.QueueFree();
-        percent = null;
-        bar = null;
         goodsList = null;
         goodsKey = "";
+        ClearMembers();
         shown = box.Element;
-        CustomMinimumSize = box.Size;
-        Size = box.Size;
+        builtNoEntry = content.NoEntry;
+        // the production box without its input column is narrower (S 00635312: width − contWorker.x + contEntry.x)
+        var size = content.NoEntry && ui is not null && box.Own is { } narrowed ? new Vector2(NoEntryWidth(ui.Templates.Element(narrowed), box.Size.X), box.Size.Y) : box.Size;
+        CustomMinimumSize = size;
+        Size = size;
         SetAnchorsPreset(LayoutPreset.CenterBottom);
-        OffsetLeft = -box.Size.X / 2 + box.Offset.X;
-        OffsetRight = box.Size.X / 2 + box.Offset.X;
-        OffsetTop = -box.Size.Y + box.Offset.Y;
+        OffsetLeft = -size.X / 2 + box.Offset.X;
+        OffsetRight = size.X / 2 + box.Offset.X;
+        OffsetTop = -size.Y + box.Offset.Y;
         OffsetBottom = box.Offset.Y;
         body = new Control { MouseFilter = MouseFilterEnum.Ignore };
         body.SetAnchorsPreset(LayoutPreset.FullRect);
@@ -131,46 +143,22 @@ public sealed partial class InfoBoxView : Control
             {
                 // contGoods with the caption !GOODS above it, the goods in rows of six
                 var pos = box.Pos("contGoods") ?? new Vector2(15, 65);
-                var size = box.ChildSize("contGoods") ?? new Vector2(box.Size.X - 30, 100);
+                var area = box.ChildSize("contGoods") ?? new Vector2(box.Size.X - 30, 100);
                 body.AddChild(Caption(box.Text("textGoods") ?? "", pos + new Vector2(0, -10)));
-                goodsList = new HFlowContainer { Position = pos + new Vector2(24, 5), Size = size - new Vector2(24, 5), MouseFilter = MouseFilterEnum.Ignore };
+                goodsList = new HFlowContainer { Position = pos + new Vector2(24, 5), Size = area - new Vector2(24, 5), MouseFilter = MouseFilterEnum.Ignore };
                 body.AddChild(goodsList);
                 break;
             }
-            case SelectionKind.Construction:
-            {
-                // picBuilding (56 × 56, left), the progress bar and N% (right), the hammers icon
-                if (content.Building is { } def && Picture(icons.Of(def)) is { } icon)
-                    body.AddChild(new TextureRect
-                    {
-                        Texture = icon, Position = new Vector2(30, box.Size.Y / 2 - 28 + 12), Size = new Vector2(56, 56),
-                        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
-                        MouseFilter = MouseFilterEnum.Ignore,
-                    });
-                var barPicture = box.Shape("progress", "bar");
-                bar = new TextureProgressBar
-                {
-                    TextureProgress = Picture(barPicture), MinValue = 0, MaxValue = 1, Step = 0.001, MouseFilter = MouseFilterEnum.Ignore,
-                    NinePatchStretch = true, Size = barPicture?.Region.Size ?? new Vector2(121, 8),
-                    Position = new Vector2(box.Size.X - 93 - (barPicture?.Region.Size.X ?? 121), 12 + 10),
-                };
-                body.AddChild(bar);
-                percent = Caption("", new Vector2(box.Size.X - 89 - 40, 28));
-                body.AddChild(percent);
-                if (box.Text("textMaterial") is { } material) body.AddChild(Caption(material, (box.Pos("contMaterial") ?? new Vector2(195, 65)) + new Vector2(0, -10)));
-                if (box.Text("textWorkers") is { } workers) body.AddChild(Caption(workers, (box.Pos("contWorkers") ?? new Vector2(125, 65)) + new Vector2(0, -10)));
+            default:
+                if (ui is not null && Members(content.Kind) is { } table && box.Own is { } own)
+                    BuildMembers(ui.Templates.Element(own), table, content, size);
                 break;
-            }
         }
     }
 
     void Refresh(InfoBoxContent content)
     {
-        if (bar is not null && content.Progress is { } p)
-        {
-            bar.Value = p;
-            if (percent is not null) percent.Text = InfoBoxContent.Percent(p);
-        }
+        RefreshMembers(content);
         if (goodsList is null) return;
         var key = string.Join(",", content.Goods.Select(g => $"{g.Good.Key}:{g.Count}"));
         if (key == goodsKey) return;
@@ -205,7 +193,7 @@ public sealed partial class InfoBoxView : Control
         {
             IgnoreTextureSize = true, StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None,
             TextureNormal = Picture(corner.Normal), TextureHover = Picture(corner.Hover), Size = corner.Size,
-            Position = new Vector2(box.Size.X - corner.Size.X + corner.Offset.X, corner.Offset.Y),
+            Position = new Vector2(Size.X - corner.Size.X + corner.Offset.X, corner.Offset.Y),
         };
         if (pressed is not null) b.Pressed += pressed;
         return b;
@@ -234,8 +222,8 @@ public sealed partial class InfoBoxView : Control
 
 /// <summary>
 /// The goods icons of <c>iconconfig.xml &lt;Goods&gt;</c> (<c>nMenu::IconConfig</c>): a child per good, named after the good's
-/// name, with <c>texture</c>, <c>pos</c> and <c>size</c>. Looked up by the good's name, ignoring case [inferred: the original's
-/// lookup was not read].
+/// name, with <c>texture</c>, <c>pos</c> and <c>size</c>. Looked up by the good's name with its spaces made <c>_</c>, ignoring
+/// case [inferred: whether the original's <c>XmlDoc::FindChild</c> ignores case was not read].
 /// </summary>
 public sealed class GoodIcons
 {
@@ -257,5 +245,9 @@ public sealed class GoodIcons
         return g;
     }
 
-    public UiPicture? Of(string goodName) => icons.GetValueOrDefault(goodName);
+    /// <summary>
+    /// A good's icon by its name: the element is the name with every space made <c>_</c> (<c>IconConfig::LoadFromXml</c>
+    /// S 0061236d: <c>"Food Salt Scots"</c> is <c>&lt;Food_Salt_Scots&gt;</c>); null when the file has none.
+    /// </summary>
+    public UiPicture? Of(string goodName) => icons.GetValueOrDefault(goodName.Replace(' ', '_'));
 }

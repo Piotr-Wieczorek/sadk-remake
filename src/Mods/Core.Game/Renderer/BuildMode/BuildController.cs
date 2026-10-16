@@ -162,8 +162,10 @@ public sealed partial class BuildController : Node
         // the other info boxes and the action panel (ingame-ui.md §3.6, §3.7)
         selectionLayout = SelectionLayout.Read(layoutDoc, rc.Document(BuildMenuLayout.TemplatesFile));
         foreach (var p in selectionLayout.Problems) GD.PrintErr($"core.game.select: {p}");
-        box = new InfoBoxView(selectionLayout, icons, GoodIcons.Read(rc.Document(BuildingIcons.File)), rc.Texture, fadeIn);
+        box = new InfoBoxView(selectionLayout, icons, GoodIcons.Read(rc.Document(BuildingIcons.File)), rc.Texture, fadeIn,
+            new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture));
         box.CloseRequested += () => selection.Reset();
+        box.GoodClicked += good => selection.ToggleGoodFlag(good);
         ui.AddChild(box);
         if (selectionLayout.Panel is { } panelLayout)
         {

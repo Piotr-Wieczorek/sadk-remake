@@ -53,6 +53,11 @@ public sealed class CurrentMatch
     public BuildMode.BuildController? Build { get; internal set; }
 
     /// <summary>
+    /// The match's in-game settings panel (transport priorities, goods distribution, military sliders); null outside a match.
+    /// </summary>
+    public Panels.IngameSettingsPanel? Settings { get; internal set; }
+
+    /// <summary>
     /// The cinematic screen is open (the pause key does nothing then); set by the cinematic screen once it exists.
     /// </summary>
     public bool CinematicOpen { get; set; }

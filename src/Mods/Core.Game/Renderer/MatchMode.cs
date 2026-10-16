@@ -226,6 +226,14 @@ public sealed partial class MatchView : Node3D
         build = BuildMode.BuildController.ForMatch(renderer, ui, match, intents, host, local);
         debug.Driver.Published += build.Apply;
         AddChild(build);
+        // the in-game settings panel (btSettings, the key L): transport priorities, goods distribution, military sliders
+        var panelUi = new Panels.UiBuilder(rc.Document(BuildMode.BuildMenuLayout.TemplatesFile), rc.Texture);
+        var settingsHost = host;
+        match.Settings = new Panels.IngameSettingsPanel(panelUi, rc.Document(Panels.IngameSettingsPanel.LayoutFile), host, local,
+            c => settingsHost.Submit(c).Queued, Selection.GoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)),
+            BuildMode.BuildingIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), match, intents);
+        ui.AddChild(match.Settings);
+        Panels.IngameSettingsPanel.HudButton(panelUi, rc.Document(BuildMode.BuildMenuLayout.LayoutFile), ui, intents);
         if (p.Stats) stats = new MapViewStats(renderer);
         ShowReport();
         GD.Print(string.Join("\n", summary));
@@ -377,6 +385,7 @@ public sealed partial class MatchView : Node3D
             debug.Stop();
         }
         build?.Close();
+        match.Settings = null;
         if (host is not null) match.End(host);
         animals.Clear();
         renderer.Clear();
