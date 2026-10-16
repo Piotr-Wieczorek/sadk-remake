@@ -100,6 +100,12 @@ public interface ICarrierJobs
     /// <c>WaitForPackage</c>, <c>MoveToStreetPosition</c>, <c>PutDownPackage</c>, <c>GoToPackageTarget</c>, <c>Pickup</c>.
     /// </summary>
     void WriteMovies(Carrier carrier, ChecksumWriter w);
+
+    /// <summary>
+    /// <c>Carrier::dtor</c> S 0065afb0, before the settler is announced removed: its packages released, its street slot and
+    /// the depot that sent it out unlinked.
+    /// </summary>
+    void Destroyed(Carrier carrier) { }
 }
 
 /// <summary>
