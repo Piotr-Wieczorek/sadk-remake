@@ -26,6 +26,9 @@
 !core.game.match.back	← Back
 !core.game.match.nomap	The file system holds no map package.
 !core.game.match.title	Simulation (match)
+!core.game.match.victory	Victory! Your side has won the match.
+!core.game.match.defeat	Defeat. Another side has won the match.
+!core.game.match.eliminated	You have lost your castle.
 !core.game.charactergallery.clip	Clip
 !core.game.charactergallery.lod	Godot's levels of detail
 !core.game.charactergallery.notifiers	Visibility notifiers
