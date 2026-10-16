@@ -238,6 +238,7 @@ public sealed partial class MenuSelection
                 Cancel(false);
         }
         if (!Target.IsNone && !Exists(Target)) Reset();
+        RefreshSacrificeKind();
         if (Street is { Ended: true }) Street = null;
     }
 

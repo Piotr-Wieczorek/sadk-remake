@@ -39,6 +39,14 @@ public sealed partial class SacrificeSystem : ISacrificesView
         return r.Running && r.Definition is { } d ? (d, r.Building, r.Progress(World.Tick)) : null;
     }
 
+    IReadOnlyList<RegistryEntry> ISacrificesView.Offers(int player)
+    {
+        var list = new List<RegistryEntry>();
+        foreach (int id in OfferedTo(player))
+            if (Definition(id) is { } e) list.Add(e);
+        return list;
+    }
+
     public bool IsResearched(int player, RegistryEntry definition) =>
         PlayerTable.IsSlot(player) && players[player].Research.Researched.ContainsKey(definition.OriginalId ?? -1);
 
