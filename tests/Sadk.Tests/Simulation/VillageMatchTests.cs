@@ -10,7 +10,8 @@ namespace Sadk.Tests.Simulation;
 /// A construction site on a shipped map with the shipped data (MP_2P_steinfjord): placed by command 0x20002 next to the start
 /// castle and connected to the castle's flag by a street: the street orders its carrier, the site its builder, both come from
 /// the castle; the carrier brings the materials, the builder builds the site stroke by stroke until <c>!Building
-/// constructed</c>. A workshop then gets its worker, who produces from the delivered inputs and brings the products out. The
+/// constructed</c>. A workshop then gets its worker, who produces from the delivered inputs and brings the products out. A
+/// street built through the commands at any tick, of any length or direction, gets its carrier and the site its materials. The
 /// same session twice gives the same per-tick checksums.
 /// </summary>
 public sealed class VillageMatchTests(ITestOutputHelper output)
@@ -126,6 +127,78 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
         Assert.Contains(s.Events, e => e is EntityAdded { Kind.Name: "settler" } a && a.Type?.Definition is GoodDef { SettlerType: SettlerType.Worker });
         Assert.Contains(s.Events, e => e is ProductionChanged { Running: true } p && p.Id == s.Site.Id);
         Assert.True(s.World.System<StatisticsSystem>().Productivity.TryGet((ulong)s.Site.Id.Value, out _));
+    }
+
+    /// <summary>
+    /// The scripted sessions of the headless <c>world --commands</c> runs on MP_2P_steinfjord, through the command pipeline: the
+    /// scots' woodcutter placed at <c>(x, y)</c> on <c>placeTick</c> (command 0x20002), a street started at its flag on
+    /// <c>startTick</c> (0x20006) and extended to the castle's flag (46, 55) on <c>extendTick</c> (0x20008). Whatever the timing,
+    /// the length or the direction of the street: the street orders its carrier (<c>Street::Update</c> S 00668e10), the castle's
+    /// <c>SettlerSpawn</c> releases the builder first (its order is older) and the carrier one spawn cooldown later
+    /// (<c>ConsumeSettlerGood</c> S 00564360), the construction materials leave the castle as packages and every one of them
+    /// reaches the site, which is completed.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 46, 60, 1, 1)]           // the street right after the placement
+    [InlineData(0, 46, 60, 5, 5)]           // a few ticks later
+    [InlineData(0, 46, 60, 15, 15)]         // after the first spawn cooldown has run out
+    [InlineData(1, 46, 60, 30, 31)]         // started and extended on two ticks
+    [InlineData(0, 51, 60, 1, 1)]           // a longer street of 8 cells
+    [InlineData(1, 51, 60, 30, 31)]         // the longer street, late
+    public void AStreetBuiltAnyTimeGetsItsCarrierAndTheSiteItsMaterials(int placeTick, int x, int y, int startTick, int extendTick)
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_2P_steinfjord");
+        var world = MatchKit.Build(map);
+        var host = MatchKit.Host(world);
+        var village = world.System<VillageSystem>();
+        var net = world.System<StreetNetSystem>();
+        var castleFlag = net.FlagById(village.Buildings.First(b => b.Owner == 0).EntranceFlag)!;
+        var tribe = world.System<PlayerTable>()[0].TribeDef!;
+        var type = tribe.Buildings.Select(r => r.Entry!).First(e => e.Key.Equals("woodCutter", StringComparison.OrdinalIgnoreCase));
+        var events = new List<(int Tick, SimEvent Event)>();
+        void Take(Sadk.Session.FrameTicks frame)
+        {
+            foreach (var r in frame.Records)
+                foreach (var e in r.Events.ToArray()) events.Add((r.Tick, e));
+        }
+        // as the headless runner: a command is submitted when the world has run up to its tick
+        void At(int tick, IGameCommand command)
+        {
+            if (tick > world.Tick) Take(host.Step(tick - world.Tick));
+            Assert.True(host.Submit(command, force: true).Queued);
+        }
+        var flagCell = HexGrid.Step(new MapPos(x, y), 1);
+        At(placeTick, new PlaceBuilding(type.OriginalId!.Value, x, y));
+        At(startTick, new StartStreet(flagCell.X, flagCell.Y, false));
+        At(extendTick, new ExtendStreet(castleFlag.Cell.X, castleFlag.Cell.Y));
+        var site = village.BuildingAt(new MapPos(x, y))!;
+        Assert.NotNull(site);
+        for (int i = 0; i < 2000 && !events.Exists(e => e.Event is BuildingCompleted c && c.Id == site.Id); i++) Take(host.Step(1));
+        Assert.All(events.Where(e => e.Event is CommandResolved), e => Assert.True(((CommandResolved)e.Event).Result.Accepted, e.Event.ToString()));
+
+        var street = Assert.Single(net.Streets(0), s => s.Attached && s.Path.Contains(flagCell));
+        int TickOf(Func<SimEvent, bool> match) => events.FindIndex(e => match(e.Event)) is var k and >= 0 ? events[k].Tick : -1;
+        var carrier = events.Select(e => e.Event).OfType<EntityAdded>().FirstOrDefault(a => a.Kind == EntityKind.Settler
+            && a.Type?.Definition is GoodDef { SettlerType: SettlerType.Carrier });
+        Assert.NotNull(carrier);
+        Assert.Equal(carrier!.Id, street.Carrier);
+        int carrierTick = TickOf(e => e == carrier);
+        int builderTick = TickOf(e => e is EntityAdded { Kind.Name: "settler" } a && a.Type?.Definition is GoodDef { SettlerType: SettlerType.Constructor });
+        int completedTick = TickOf(e => e is BuildingCompleted c && c.Id == site.Id);
+        // the builder's order is older: it takes the first spawn once the street connects the site, the carrier the next one
+        Assert.Equal(extendTick + 1, builderTick);
+        Assert.Equal(builderTick + Core.Game.Village.Kernels.BuildingTimings.SpawnCooldown, carrierTick);
+        // every unit of the construction leaves the castle as a package and is taken off the map at the site before completion
+        var made = events.Where(e => e.Event is EntityAdded { Kind.Name: "package" }).ToList();
+        var gone = events.Where(e => e.Event is EntityRemoved { Kind.Name: "package" }).ToList();
+        int units = Core.Game.Logic.GoodLists.TotalUnits(site.Definition.Construction.FrameCost) + Core.Game.Logic.GoodLists.TotalUnits(site.Definition.Construction.Cost);
+        output.WriteLine($"builder at {builderTick}, carrier at {carrierTick}, {made.Count} packages from {made.FirstOrDefault().Tick}, " +
+                         $"first delivery at {gone.FirstOrDefault().Tick}, last at {gone.LastOrDefault().Tick}, completed at {completedTick}");
+        Assert.Equal(units, made.Count);
+        Assert.Equal(made.Select(e => ((EntityAdded)e.Event).Id).Order(), gone.Select(e => ((EntityRemoved)e.Event).Id).Order());
+        Assert.True(completedTick > gone[^1].Tick);
+        Assert.False(site.UnderConstruction);
     }
 
     [Fact]
