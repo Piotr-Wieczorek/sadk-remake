@@ -9,7 +9,13 @@ namespace Core.Game.Rendering.Selection;
 /// A fixed member of an info box class: its element name in the box's element, the widget kind the class makes of it and the
 /// member it is attached to (null: the box), in the constructor's order (which is the drawing order).
 /// </summary>
-public readonly record struct BoxMember(string Name, string Kind, string? Parent);
+public readonly record struct BoxMember(string Name, string Kind, string? Parent)
+{
+    /// <summary>
+    /// The shared element the box loads the member from before its own (null: none).
+    /// </summary>
+    public string? Style { get; init; }
+}
 
 // The boxes' members, built from the box's element with templates.xml (ingame-ui.md §3.1.2 step 3) and refreshed from the
 // content every frame.
@@ -91,7 +97,7 @@ public sealed partial class InfoBoxView
         membersKind = content.Kind;
         foreach (var m in table)
         {
-            var e = box.Child(m.Name);
+            var e = m.Style is { } style ? box.Child(style).Then(box.Child(m.Name)) : box.Child(m.Name);
             if (!e.Exists) continue;
             Control parent = body!;
             if (m.Parent is { } p)

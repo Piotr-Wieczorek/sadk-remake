@@ -57,7 +57,7 @@ public sealed partial class PathLengthCache
 // soldiers one building can send (GetAvailableAttackers S 00575dc0) with the reach (S 00575320) and the reachability through the
 // path cache (S 00575cb0), the harbour tests (S 00574f70, S 00575850), the soldier choice (AssignBestSoldiers S 005751e0), the
 // target state and the menu's queries (S 005759f0); then the capture (S 00571440, S 00571af0, S 00574c50).
-public sealed partial class MilitarySystem : IAttackQueries
+public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
 {
     readonly PathLengthCache persistentCache = new(), transientCache = new();
     AStar? pathSearch;

@@ -274,6 +274,22 @@ public readonly record struct GoodSlot(Sadk.Engine.Registry.RegistryEntry? Good,
     bool NotAvailable = false, bool Moving = false, bool Working = false, Sadk.Engine.Simulation.EntityId Unit = default)
 {
     /// <summary>
+    /// A soldier in a fight (entry <c>+0x27</c>, <c>GoodListEntry::InitFromSettler</c> S 0062fed0): the "fighting" mark, which
+    /// hides "moving".
+    /// </summary>
+    public bool Fighting { get; init; }
+
+    /// <summary>
+    /// A soldier paired for an exchange (entry <c>+0x26</c>, S 0062fed0): the "upgrading" mark.
+    /// </summary>
+    public bool Upgrading { get; init; }
+
+    /// <summary>
+    /// A soldier's life ratio (entry <c>+0x2c</c>, S 0062fed0), −1 for none: a value of 0 or more shows the button's health bar.
+    /// </summary>
+    public float Progress { get; init; } = -1f;
+
+    /// <summary>
     /// The count text of <c>GoodButton::SetEntry</c> S 00630530 when the list shows counts: <c>amount/max</c> with a maximum,
     /// else <c>amount+extra</c> (a signed extra keeps its own sign) with an extra, else <c>amount</c>; and its colour: full
     /// (green) when the amount reaches the maximum, empty (red) below it or when nothing is there, normal otherwise.
@@ -328,6 +344,13 @@ public sealed partial class UiGoodButton : UiButton
             c.Visible = false;
             indicators[name] = c;
         }
+        // the health bar (template progressbarSmallestGreen), shown for an entry with a progress
+        if (e.Child("health") is { Exists: true } health)
+        {
+            var bar = ui.Build(health, this, Size, "progressbar");
+            bar.Visible = false;
+            indicators["health"] = bar;
+        }
         if (Label is not null) Label.Text = "";
     }
 
@@ -350,8 +373,12 @@ public sealed partial class UiGoodButton : UiButton
         }
         Show("notAvailable", entry.NotAvailable && !entry.Arrow);
         Show("arrow", entry.Arrow);
-        Show("moving", entry.Moving);
+        Show("moving", entry.Moving && !entry.Fighting);
         Show("working", entry.Working);
+        Show("upgrading", entry.Upgrading);
+        Show("fighting", entry.Fighting);
+        Show("health", entry.Progress >= 0f);
+        if (entry.Progress >= 0f && indicators.GetValueOrDefault("health") is UiProgress bar) bar.Value = entry.Progress;
         TooltipText = tooltip ?? "";
         if (Icon is not null) Icon.Texture = icon ?? DefaultIcon;
     }

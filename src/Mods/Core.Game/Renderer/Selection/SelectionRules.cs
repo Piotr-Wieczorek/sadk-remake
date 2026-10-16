@@ -203,16 +203,17 @@ public static class SelectionRules
     /// The actions <c>SetSelectionKind</c> S 00616f40 puts on buttons 1..4 for a kind (ingame-ui.md §3.6), 0 = hidden.
     /// <paramref name="cellInMap"/> is whether the menu selection's cell lies inside the map (kind 0xc);
     /// <paramref name="productionEnabled"/> picks 24 or 25 (kinds 0xa, 0xb, 0xf, 0x11); <paramref name="upgrading"/> adds the
-    /// upgrade's cancel (30) to the construction box.
+    /// upgrade's cancel (30) to the construction box; <paramref name="soldierKind"/> is the military building's wanted kind
+    /// (<c>Military+0x68</c>): 1 (bowmen) puts 13 "set to swordsmen" on button 3, else 14 "set to bowmen".
     /// </summary>
-    public static int[] Actions(int kind, bool cellInMap, bool productionEnabled = true, bool upgrading = false)
+    public static int[] Actions(int kind, bool cellInMap, bool productionEnabled = true, bool upgrading = false, int soldierKind = 0)
     {
         int toggle = productionEnabled ? GameActions.ProductionPause : GameActions.ProductionResume;
         return kind switch
         {
             SelectionKind.ShipRoute => new[] { 1, 2, 3, 0 },
             SelectionKind.Casern => new[] { 4, 15, 17, 19 },
-            SelectionKind.TerritoryBuilding => new[] { 4, 5, 14, 0 },
+            SelectionKind.TerritoryBuilding => new[] { 4, 5, soldierKind == 1 ? GameActions.MilitarySetToSwordsMen : GameActions.MilitarySetToBowMen, 0 },
             SelectionKind.Construction => new[] { 4, 6, upgrading ? GameActions.UpgradeCancel : 0, 0 },
             SelectionKind.Flag => new[] { 8, 9, 0, 0 },
             SelectionKind.Attack => new[] { 11, 0, 0, 0 },

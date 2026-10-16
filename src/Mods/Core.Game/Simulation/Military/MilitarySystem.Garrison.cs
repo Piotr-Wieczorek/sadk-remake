@@ -568,6 +568,18 @@ public sealed partial class MilitarySystem
     }
 
     /// <summary>
+    /// <c>Military::GetToggleSoldierKindBlockReason</c> S 0055fe50 (read 2026-10-16): 2 under attack, 1 a garrison soldier of
+    /// another kind, 3 a garrison soldier in a fight, else 0; the same tests as <see cref="CanToggleSoldierKind"/>.
+    /// </summary>
+    public int ToggleSoldierKindBlockReason(Building b) =>
+        b.Fight.IsValid ? 2 : !AllSoldiersOfKind(b, b.SoldierKind) ? 1 : GarrisonOf(b).Any(s => s.FightState.IsInFight) ? 3 : 0;
+
+    int IMilitaryQueries.ToggleSoldierKindBlockReason(EntityId building) =>
+        BuildingById(building) is { } b ? ToggleSoldierKindBlockReason(b) : -1;
+
+    bool IMilitaryQueries.IsOccupied(EntityId building) => BuildingById(building) is { } b && Village.IsOccupied(b);
+
+    /// <summary>
     /// <c>Military::CanToggleSoldierKind</c> S 00560390: not under attack, every soldier of the current kind, none in a fight.
     /// </summary>
     public bool CanToggleSoldierKind(Building b) =>
@@ -599,14 +611,20 @@ public sealed partial class MilitarySystem
     }
 
     /// <summary>
+    /// <c>Depot::CountStoredSoldiers</c>: the soldier goods in the building's store (its output stock), the flag's count of a
+    /// headquarters (S 0055fd40).
+    /// </summary>
+    internal static int StoredSoldiers(Building b) =>
+        b.OutputStock.Entries.Where(e => e.Key.Definition is GoodDef { SettlerType: SettlerType.Soldier }).Sum(e => e.Value);
+
+    /// <summary>
     /// The view's copies: the zone and the flag's soldier count (S 0055fd40: the present soldiers, the stocked soldiers of a
     /// headquarters; at most 10), announced when they change.
     /// </summary>
     void GarrisonChangedOf(Building b)
     {
         int count;
-        if (VillageSystem.IsHeadquartersType(b.Definition))
-            count = b.OutputStock.Entries.Where(e => e.Key.Definition is GoodDef { SettlerType: SettlerType.Soldier }).Sum(e => e.Value);
+        if (VillageSystem.IsHeadquartersType(b.Definition)) count = StoredSoldiers(b);
         else count = GarrisonOf(b).Count(s => IsPresentInBuilding(s, true));
         if (count > FlagSoldierCap) count = FlagSoldierCap;
         int zone = ProximityZoneA(b);

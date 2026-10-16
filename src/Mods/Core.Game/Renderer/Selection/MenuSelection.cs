@@ -140,7 +140,8 @@ public sealed partial class MenuSelection
         Kind = kind;
         IBuildingView? target = null;
         if (Target.Kind == GameSelection.Building && world().TryGet<IBuildingView>(Target.Id, out var t)) target = t;
-        var a = SelectionRules.Actions(kind, CellInMap(Cell), target?.ProductionEnabled ?? true, target?.Upgrading ?? false);
+        int soldierKind = target is not null && world().TryGet<IMilitaryBuildingView>(Target.Id, out var m) ? m.SoldierKind : 0;
+        var a = SelectionRules.Actions(kind, CellInMap(Cell), target?.ProductionEnabled ?? true, target?.Upgrading ?? false, soldierKind);
         a.CopyTo(actions, 0);
         Changed?.Invoke();
         if (refreshPanel && kind != SelectionKind.None) PanelRequested?.Invoke();

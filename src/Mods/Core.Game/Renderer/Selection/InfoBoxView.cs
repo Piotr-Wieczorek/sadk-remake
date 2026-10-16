@@ -234,12 +234,13 @@ public sealed partial class InfoBoxView : Control
 public sealed class GoodIcons
 {
     readonly Dictionary<string, UiPicture> icons = new(StringComparer.OrdinalIgnoreCase);
+    System.Xml.Linq.XElement? root;
 
     public int Count => icons.Count;
 
     public static GoodIcons Read(System.Xml.Linq.XDocument? doc)
     {
-        var g = new GoodIcons();
+        var g = new GoodIcons { root = doc?.Root };
         foreach (var e in doc?.Root?.Element("Goods")?.Elements() ?? Enumerable.Empty<System.Xml.Linq.XElement>())
         {
             var texture = (string?)e.Attribute("texture");
@@ -256,4 +257,16 @@ public sealed class GoodIcons
     /// S 0061236d: <c>"Food Salt Scots"</c> is <c>&lt;Food_Salt_Scots&gt;</c>); null when the file has none.
     /// </summary>
     public UiPicture? Of(string goodName) => icons.GetValueOrDefault(goodName.Replace(' ', '_'));
+
+    /// <summary>
+    /// Another icon of the file: the child <paramref name="name"/> of the section <paramref name="section"/> (e.g.
+    /// <c>&lt;BorderDist&gt;&lt;dist0&gt;</c>, <c>IconConfig::borderDistIcon0</c>), with its <c>texture</c>, <c>pos</c> and
+    /// <c>size</c>; null when the file has none.
+    /// </summary>
+    public UiPicture? Icon(string section, string name)
+    {
+        if (root?.Element(section)?.Element(name) is not { } e || (string?)e.Attribute("texture") is not { } texture) return null;
+        return BuildMenuLayout.Pair(e, "pos") is { } pos && BuildMenuLayout.Pair(e, "size") is { } size
+            ? new UiPicture($"game/gfx/{texture}.dds", new Rect2(pos, size)) : null;
+    }
 }

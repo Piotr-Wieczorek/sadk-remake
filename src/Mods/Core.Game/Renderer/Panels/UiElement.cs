@@ -111,6 +111,13 @@ public sealed class UiElement
     public UiElement Child(string name) => templates.Merge(name, layers);
 
     /// <summary>
+    /// This element's layers, then <paramref name="over"/>'s, under <paramref name="over"/>'s name: a member that its box loads
+    /// from a shared element first (the barracks box's <c>buttons</c> and <c>containers</c>, <c>InfoBoxCasern::BindChildControls</c>
+    /// S 0063a8c0) and then from its own.
+    /// </summary>
+    public UiElement Then(UiElement over) => new(over.Name, layers.Concat(over.layers).ToArray(), templates);
+
+    /// <summary>
     /// The control type, null for a member.
     /// </summary>
     public string? ControlType => Attr("controltype") is { Length: > 0 } t ? t.ToLowerInvariant() : null;

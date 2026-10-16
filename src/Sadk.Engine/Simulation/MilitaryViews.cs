@@ -41,6 +41,24 @@ public interface ISoldierView : IEntityView
     /// The military building it belongs to (<c>+0x1c0</c>), none when none.
     /// </summary>
     EntityId Home { get; }
+
+    /// <summary>
+    /// Bound to a fight (its fight reference <c>+0x2ec</c> is valid) or flagged in one (<c>+0x331</c>): the "fighting" mark of its
+    /// good button (<c>GoodListEntry::InitFromSettler</c> S 0062fed0).
+    /// </summary>
+    bool Fighting { get; }
+
+    /// <summary>
+    /// The settler's "not arrived yet" test (vtable slot 9, S 00658830 for soldiers: state 0, 1, 3, 4, 0x11 or 0x26): the
+    /// "moving" mark of its good button (S 0062fed0).
+    /// </summary>
+    bool NotArrived { get; }
+
+    /// <summary>
+    /// The soldier it is paired with for an exchange (<c>+0x338</c>, set when an order of an exchange slot is delivered), none
+    /// when none: the "upgrading" mark of its good button (S 0062fed0).
+    /// </summary>
+    EntityId PairedSoldier { get; }
 }
 
 /// <summary>
@@ -122,6 +140,24 @@ public interface IMilitaryBuildingView
     EntityId UnderAttackBy { get; }
 
     /// <summary>
+    /// The territory updater is active (<c>TerritoryUpdater+0x08</c>): set once the building is first occupied, never cleared
+    /// but by an upgrade.
+    /// </summary>
+    bool TerritoryActive { get; }
+
+    /// <summary>
+    /// <c>Building::GetHpScaledSoldierCapacity</c> S 0055c1a0: <c>max(1, trunc(hitpointRatio × soldierLimit))</c>, the soldier
+    /// slots the military box shows.
+    /// </summary>
+    int Capacity { get; }
+
+    /// <summary>
+    /// The goods of the open settler orders linked to the building (<c>Building+0xd0</c>), in linking order: the soldiers on
+    /// their way that no settler serves yet.
+    /// </summary>
+    IReadOnlyList<RegistryEntry> OpenOrders { get; }
+
+    /// <summary>
     /// The catapult's current direction 0..5.
     /// </summary>
     int CatapultDirection { get; }
@@ -152,4 +188,52 @@ public interface IAttackQueries
     /// <c>Military_CountAttackersByKind</c> S 00575fd0: the soldiers of a kind the player could send against the target.
     /// </summary>
     int CountAttackers(int player, EntityId target, int kind);
+}
+
+/// <summary>
+/// The military's queries of one building that the menu asks (military.md §3.3; game-commands.md §5.1). Pure: they change no
+/// simulation state (sim-boundary.md §6.1).
+/// </summary>
+public interface IMilitaryQueries
+{
+    /// <summary>
+    /// <c>NVillage::Military::GetToggleSoldierKindBlockReason</c> S 0055fe50: 0 the kind can be switched (actions 13 / 14,
+    /// command 0x20012); 2 the building is under attack, 1 a soldier of the other kind is still in the garrison, 3 a soldier is
+    /// in a fight; −1 for no such building.
+    /// </summary>
+    int ToggleSoldierKindBlockReason(EntityId building);
+
+    /// <summary>
+    /// <c>NVillage::Building::IsOccupied</c> S 0055c400: a type with a soldier limit has a present soldier or an active territory
+    /// updater, and a type with workers has an arrived worker; false for no such building.
+    /// </summary>
+    bool IsOccupied(EntityId building);
+}
+
+/// <summary>
+/// What the barracks box reads of a building's soldier training (<c>ai::village::SoldierTraining</c>, <c>Building+0x124</c>,
+/// military.md §2.5); every building has one, only barracks use it.
+/// </summary>
+public interface ISoldierTrainingView
+{
+    /// <summary>
+    /// A training slot (0 sword, 1 bow) is switched on (<c>SoldierTrainingSlot+4</c>).
+    /// </summary>
+    bool TrainingEnabled(int slot);
+
+    /// <summary>
+    /// The soldier good a training slot makes (<c>SoldierTrainingSlot+8</c>: the level-0 soldier of the kind of the owner's
+    /// tribe), null when none.
+    /// </summary>
+    RegistryEntry? TrainingGood(int slot);
+
+    /// <summary>
+    /// The promotion is switched on (<c>SoldierUpgrade+4</c>).
+    /// </summary>
+    bool UpgradeEnabled { get; }
+
+    /// <summary>
+    /// The promotion's cost list (<c>SoldierUpgrade+0x10</c>: the tribe's upgrade good, 1).
+    /// </summary>
+    IReadOnlyList<(RegistryEntry Good, int Amount)> UpgradeCost { get; }
 }

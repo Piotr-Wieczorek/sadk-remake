@@ -17,6 +17,7 @@ namespace Core.Game.Rendering.Buildings;
 public sealed class SimulationBuildings : IBuildingSource
 {
     readonly Dictionary<long, (BuildingSpawn Spawn, BuildingState State)> current = new();
+    readonly HashSet<long> flagged = new();
     readonly List<long> order = new();
     readonly int[] colourIndex = Enumerable.Range(0, 8).ToArray();
     readonly Func<int, Color> palette;
@@ -47,16 +48,19 @@ public sealed class SimulationBuildings : IBuildingSource
                 var spawn = new BuildingSpawn(a.Id.Value, a.Type?.Key ?? "", a.Tribe?.Key ?? "", a.Owner, colour, new Cell(a.Cell.X, a.Cell.Y), state);
                 if (!current.ContainsKey(a.Id.Value)) order.Add(a.Id.Value);
                 current[a.Id.Value] = (spawn, state);
+                if (a.Type?.Definition is Sadk.Engine.Content.BuildingDef def && BuildingRules.HasMilitaryFlag(def)) flagged.Add(a.Id.Value);
+                else flagged.Remove(a.Id.Value);
                 sink?.Add(spawn);
                 break;
             }
             case EntityRemoved r when r.Kind == EntityKind.Building:
                 if (current.Remove(r.Id.Value)) order.Remove(r.Id.Value);
+                flagged.Remove(r.Id.Value);
                 sink?.Remove(r.Id.Value, r.LeavesRemains ? BuildingExit.Demolish : BuildingExit.Vanish);
                 break;
             case ConstructionChanged c when current.TryGetValue(c.Id.Value, out var b):
             {
-                var state = BuildingState.FromRemaining(c.RemainingA, c.RemainingB) with { Health = b.State.Health };
+                var state = BuildingState.FromRemaining(c.RemainingA, c.RemainingB) with { Health = b.State.Health, Flag = b.State.Flag };
                 current[c.Id.Value] = (b.Spawn, state);
                 sink?.Update(c.Id.Value, state);
                 break;
@@ -64,7 +68,7 @@ public sealed class SimulationBuildings : IBuildingSource
             case BuildingCompleted c when current.TryGetValue(c.Id.Value, out var b):
             {
                 // an upgrade's construction completes the same way: the building keeps the upgrade until its type changes
-                var state = b.State.Upgrade is null ? BuildingState.Finished with { Health = b.State.Health } : b.State with { Frame = 1, Build = 1 };
+                var state = b.State.Upgrade is null ? BuildingState.Finished with { Health = b.State.Health, Flag = b.State.Flag } : b.State with { Frame = 1, Build = 1 };
                 current[c.Id.Value] = (b.Spawn, state);
                 sink?.Update(c.Id.Value, state);
                 break;
@@ -89,6 +93,29 @@ public sealed class SimulationBuildings : IBuildingSource
                 break;
         }
     }
+
+    /// <summary>
+    /// After a frame's ticks: the military flags of the buildings that have one (<see cref="BuildingRules.HasMilitaryFlag"/>), read
+    /// from the world's views as the original's flag renderer reads the logic each frame (<c>DrawFlags</c> S 006d2820); a
+    /// changed flag goes to the layer.
+    /// </summary>
+    public void Sample(IWorldView world)
+    {
+        foreach (long id in flagged)
+        {
+            if (!current.TryGetValue(id, out var b)) continue;
+            var flag = BuildingRules.FlagOf(world, new EntityId(id));
+            if (flag == b.State.Flag) continue;
+            var state = b.State with { Flag = flag };
+            current[id] = (b.Spawn, state);
+            sink?.Update(id, state);
+        }
+    }
+
+    /// <summary>
+    /// The state the layer was last given for a building, null for one not known.
+    /// </summary>
+    public BuildingState? StateOf(long id) => current.TryGetValue(id, out var b) ? b.State : null;
 
     void SetUpgrade(long id, (BuildingSpawn Spawn, BuildingState State) b, BuildingUpgrade? upgrade)
     {
