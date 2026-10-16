@@ -283,6 +283,10 @@ public sealed partial class NavySystem : IVillageNavy
         if (ShipOfSite(site) is { } s) EraseShip(s.Id);
     }
 
+    /// <inheritdoc/>
+    public (float RemainingMain, float RemainingFrame)? SiteShip(Building site) =>
+        ShipOfSite(site) is { } s ? (s.RemainingMain, s.RemainingFrame) : null;
+
     /// <summary>
     /// The <c>ConstructShip</c> movie of <c>Constructor::Store</c>: its step, the hammering's strokes and work per stroke, the
     /// nervous walk's state.

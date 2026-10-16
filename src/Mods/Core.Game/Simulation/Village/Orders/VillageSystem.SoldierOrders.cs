@@ -32,6 +32,16 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
+    /// A player message of the military (type 1) with the building type's name, at another cell (the catapult's hit messages,
+    /// S 0055e080).
+    /// </summary>
+    internal void PostMilitaryMessage(int player, string key, Building b, MapPos cell, bool refresh = false)
+    {
+        if (PlayerTable.IsSlot(player))
+            World.Emit(new MessagePosted(player, key, 1, cell) { Args = new[] { b.Definition.Name }, Refresh = refresh });
+    }
+
+    /// <summary>
     /// <c>OrderContainer::CancelAllOrders</c> S 0055bc10, for the military's kind toggle.
     /// </summary>
     internal void CancelAllOrdersOf(Building b) => CancelAllOrders(b);

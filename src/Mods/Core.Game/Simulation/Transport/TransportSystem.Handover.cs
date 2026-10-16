@@ -51,8 +51,10 @@ public sealed partial class TransportSystem
     /// is this flag (it will be carried into the building); for a carrier, true when an exchange partner is found at this end
     /// of his street (<c>FindSwapPackageAtStreetEnd</c> S 0064d750), which is reserved.</item>
     /// <item>The flag cannot take it (<see cref="FlagStacks{TPackage}.CannotTakePackage"/>): blocked count +1, ticket
-    /// <c>+= 19 − rank</c>, every 180th time the message <c>"!flag blocked"</c> (type 3) to the owner at the flag's cell;
-    /// false.</item>
+    /// <c>+= 19 − rank</c>, every 180th time (the package's own count, so per package) the message <c>"!flag blocked"</c>
+    /// (type 3, an empty argument) to the owner at the flag's cell, posted or refreshed
+    /// (<c>PlayerMessages_SendOrRefreshToPlayer</c> S 005c0270: a pending one on the flag's cell only gets its 600 again, so a
+    /// jammed flag keeps one row); false.</item>
     /// <item>Not registered on a flag: a higher ticket than the flag's announces itself (false), another one waits (false),
     /// the announced one is attached now.</item>
     /// <item>True.</item>
@@ -84,7 +86,7 @@ public sealed partial class TransportSystem
             // PlayerMessages_SendOrRefreshToPlayer S 005c0270 (empty argument): a listed "!flag blocked" on the flag's cell is
             // refreshed, not listed again
             if (p.BlockedCount % FlagStacks<Package>.BlockedMessagePeriod == 0)
-                World.Emit(new MessagePosted(p.Owner, FlagBlockedMessage, FlagBlockedMessageType, flag.Cell) { Refresh = true });
+                World.Emit(new MessagePosted(p.Owner, FlagBlockedMessage, FlagBlockedMessageType, flag.Cell) { Args = new[] { "" }, Refresh = true });
             return false;
         }
         if (p.FlagRef is null)

@@ -209,19 +209,22 @@ public sealed partial class MilitarySystem
     }
 
     /// <summary>
-    /// <c>Building::OnCatapultHit</c> S 0055e080: <c>trunc(damage / buildingArmorFactor)</c> of the hit building's owner;
-    /// <c>!Building hit by Catapult</c> to the owner and, when the damage reaches the hit points, <c>!Building destroyed by
-    /// Catapult</c> to the owner and <c>!Enemy Building destroyed by Catapult</c> to the attacker; the damage applied
-    /// (<c>Hitpoints::ApplyDamage</c> S 0055b970, not while the cinematic flag is set) through the village's change handler.
+    /// <c>Building::OnCatapultHit</c> S 0055e080 (read 2026-10-16): <c>!Building hit by Catapult</c> (type 1, the hit building's
+    /// type name) to the owner at the projectile's source cell (<c>MilitaryProjectile +0xc0</c>, the catapult's anchor), posted or
+    /// refreshed (<c>PlayerMessages_FindNearWithArgForPlayer</c> + <c>Timer_ResetTo600AndRegister</c> S 005c0230: one row per
+    /// catapult, not one per hit); <c>trunc(damage / buildingArmorFactor)</c> of the hit building's owner; when it reaches the hit
+    /// points, <c>!Building destroyed by Catapult</c> to the owner at the source cell and <c>!Enemy Building destroyed by
+    /// Catapult</c> to the attacker at the hit building's anchor (both posted); the damage applied (<c>Hitpoints::ApplyDamage</c>
+    /// S 0055b970, not while the cinematic flag is set) through the village's change handler.
     /// </summary>
     void OnCatapultHit(Building b, Projectile p)
     {
+        Village.PostMilitaryMessage(b.Owner, "!Building hit by Catapult", b, p.Source.Cell, refresh: true);
         float armor = Sacrifices?.BuildingArmorFactor(b.Owner) ?? 1f;
         int damage = (int)(p.Damage / (double)armor);
-        Village.PostMilitaryMessage(b.Owner, "!Building hit by Catapult", b);
         if (damage >= b.Hitpoints)
         {
-            Village.PostMilitaryMessage(b.Owner, "!Building destroyed by Catapult", b);
+            Village.PostMilitaryMessage(b.Owner, "!Building destroyed by Catapult", b, p.Source.Cell);
             Village.PostMilitaryMessage(p.Source.Player, "!Enemy Building destroyed by Catapult", b);
             b.RemovalReason = RemoveReason.Destroyed;
         }

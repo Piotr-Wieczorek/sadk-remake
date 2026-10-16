@@ -31,8 +31,9 @@ public sealed record MessagePosted(int Player, string MessageKey, int Type, MapP
 
     /// <summary>
     /// The original's "post or refresh": when the player's list holds a message that <see cref="Refreshes"/> accepts, only its
-    /// time is reset to 600 (<c>Timer_ResetTo600AndRegister</c> S 005c0230; its cell, text and argument stay); otherwise the
-    /// message is added (<c>!No resources found.</c>, <c>!Found Resource</c>).
+    /// time is reset to 600 (<c>PlayerMessages_SendOrRefreshToPlayer</c> S 005c0270, <c>Timer_ResetTo600AndRegister</c>
+    /// S 005c0230; its cell, text and argument stay); otherwise the message is added (<c>!No resources found.</c>,
+    /// <c>!Found Resource</c>).
     /// </summary>
     public bool Refresh { get; init; }
 
@@ -48,7 +49,7 @@ public sealed record MessagePosted(int Player, string MessageKey, int Type, MapP
     /// <summary>
     /// <c>NPlayer::Messages::FindMatchingWithArg</c> S 005c1e40 for one listed message: the same type (<c>+0x7c</c>), the same
     /// text key (<c>Message::GetText</c> S 005c1e10, <c>+0x24</c>) and the same argument (<c>Message::GetArg</c> S 005c1de0,
-    /// <c>+0x5c</c>), both compared as whole strings, and <c>MapPos::HexDistance</c> S 00675040 from this post's cell to the
+    /// <c>+0x5c</c>), both compared as whole strings (the argument not with <see cref="MatchKeyOnly"/>), and <c>MapPos::HexDistance</c> S 00675040 from this post's cell to the
     /// listed message's cell (<c>+0x1c</c>) below <see cref="RefreshDistance"/> (a signed compare; (−1, −1) is an ordinary
     /// position there, so two messages without a cell lie at distance 0). The list is walked oldest first and the first
     /// match is taken.
@@ -58,7 +59,21 @@ public sealed record MessagePosted(int Player, string MessageKey, int Type, MapP
     /// <param name="arg">Its argument (empty for none).</param>
     /// <param name="cell">The cell it points at; a refresh never moves it.</param>
     public bool Refreshes(int type, string key, string arg, MapPos cell) =>
-        type == Type && key == MessageKey && arg == (Args.Count > 0 ? Args[0] : "") && HexGrid.Distance(Cell, cell) < RefreshDistance;
+        type == Type && key == MessageKey && (MatchKeyOnly || arg == (Args.Count > 0 ? Args[0] : ""))
+        && HexGrid.Distance(Cell, cell) < RefreshDistance;
+
+    /// <summary>
+    /// The original's "post unless pending": when a matching message lies on the same cell, nothing is posted and the pending
+    /// one is left as it is, its time not reset (<c>TerritoryLostFlags::NotifyLostTerritory</c> S 006797f0).
+    /// </summary>
+    public bool UnlessPending { get; init; }
+
+    /// <summary>
+    /// The match of <see cref="Refresh"/> and <see cref="UnlessPending"/> compares type, key and cell only
+    /// (<c>PlayerMessages_FindNearForPlayer</c> S 005c01b0 → <c>Messages::FindMatching</c> S 005c1fd0); without it the argument is
+    /// compared too (<c>Messages::FindMatchingWithArg</c> S 005c1e40).
+    /// </summary>
+    public bool MatchKeyOnly { get; init; }
 }
 
 /// <summary>

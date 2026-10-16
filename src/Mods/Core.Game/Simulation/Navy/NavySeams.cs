@@ -12,6 +12,13 @@ public interface IVillageNavy
     /// A ship-building site's construction is destroyed (<see cref="VillageSystem.RemoveBuilding"/>, its components).
     /// </summary>
     void ShipSiteRemoved(Building site);
+
+    /// <summary>
+    /// The ship a ship-building site's construction still references (<c>Construction +0x50</c>) with its construction's remaining
+    /// values (<c>+0x48</c> the main part, <c>+0x4c</c> the frame), which the removal's refund reads
+    /// (<c>Construction::CollectReturnedGoods</c> S 0055e510); null when the building references none.
+    /// </summary>
+    (float RemainingMain, float RemainingFrame)? SiteShip(Building site);
 }
 
 // The seams the other systems ask of the navy (navy.md §5.4, §5.5): the street net's flag and sea street destructors, the

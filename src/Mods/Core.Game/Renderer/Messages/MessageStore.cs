@@ -35,8 +35,9 @@ public sealed class PlayerMessage
 /// looks for a message of the same type, key and argument within hex distance &lt; <see cref="MessagePosted.RefreshDistance"/>
 /// of the cell (1 for most posters, 7 for a geologist's find, S 0077b2f0) and only resets its time to 600
 /// (<c>PlayerMessages_SendOrRefreshToPlayer</c> S 005c0270, <c>Timer_ResetTo600AndRegister</c> S 005c0230; the listed message
-/// keeps its cell). <see cref="RemoveExpired"/> removes the messages whose time
-/// is ≤ 0 (<c>Messages::RemoveExpired</c> S 005c1c10), <see cref="Remove"/> one by id (<c>RemoveById</c> S 005c1ad0, the right
+/// keeps its cell; <see cref="MessagePosted.MatchKeyOnly"/> leaves the argument out of the match); a post with
+/// <see cref="MessagePosted.UnlessPending"/> is dropped when such a message is there. <see cref="RemoveExpired"/> removes the
+/// messages whose time is ≤ 0 (<c>Messages::RemoveExpired</c> S 005c1c10), <see cref="Remove"/> one by id (<c>RemoveById</c> S 005c1ad0, the right
 /// click).
 /// <para>
 /// The time: the original subtracts the frame's real time once per logic tick (<c>Messages::UpdateTimers</c> in
@@ -83,13 +84,15 @@ public sealed class MessageStore
     public event Action<PlayerMessage>? Refreshed;
 
     /// <summary>
-    /// Takes a posted message: refreshes a matching one when the post asks for it, else appends a new one.
+    /// Takes a posted message: refreshes a matching one when the post asks for it, leaves a matching one alone for a post
+    /// <see cref="MessagePosted.UnlessPending"/>, else appends a new one.
     /// </summary>
     public PlayerMessage Post(MessagePosted m)
     {
         var arg = m.Args.Count > 0 ? m.Args[0] : "";
-        if (m.Refresh && FindNear(m) is { } found)
+        if ((m.Refresh || m.UnlessPending) && FindNear(m) is { } found)
         {
+            if (!m.Refresh) return found;
             found.TimeRemaining = Lifetime;
             Refreshed?.Invoke(found);
             return found;

@@ -34,29 +34,109 @@ public sealed partial class MapSystem
     }
 
     /// <summary>
-    /// <c>MapModifier::RemoveTerritorySource</c> S 00673b20: the remaining sources collected (the collector leaves out the
-    /// building anchored on <c>cell</c>), the same spiral recomputed without notification, then
-    /// <see cref="OnTerritoryChangedAt"/>.
+    /// <c>MapModifier::RemoveTerritorySource(cell, radius, owner)</c> S 00673b20 → <c>NMap::Territory::RemoveSource</c> S 0067a320
+    /// (read 2026-10-16; the owner is not read): with a radius other than 0, the remaining sources collected (the collector
+    /// leaves out the building anchored on <c>cell</c>, and the removed building has already left the vector) and the same
+    /// spiral recomputed without notification; then <see cref="OnTerritoryChangedAt"/>. Its caller is the territory updater's
+    /// destructor (<c>TerritoryUpdater::dtor</c> S 00565270, <see cref="VillageSystem"/>'s removal).
     /// </summary>
     public void RemoveTerritorySource(MapPos cell, int radius)
     {
-        sourceScratch.Clear();
-        if (World.TryGetSystem<VillageSystem>(out var village)) village.CollectTerritorySources(cell, radius, sourceScratch);
-        RecalcArea(cell, radius, sourceScratch, false);
+        if (radius != 0)
+        {
+            sourceScratch.Clear();
+            if (World.TryGetSystem<VillageSystem>(out var village)) village.CollectTerritorySources(cell, radius, sourceScratch);
+            RecalcArea(cell, radius, sourceScratch, false);
+        }
         OnTerritoryChangedAt(cell, radius);
     }
 
     /// <summary>
+    /// <c>ai::map::MapModifier::DetectTerritoryContacts(center, radius, player)</c> S 00674ad0 (read 2026-10-16; players-victory.md
+    /// §3.5): the ring at <c>radius + 1</c> around <c>center</c> (<see cref="HexGrid.Ring(MapPos, int)"/>, in-map cells only) is
+    /// walked twice. The first walk counts, per foreign owner <c>o</c> that has not reached <paramref name="player"/>, its ring
+    /// cells; each count is halved (integer division). The second walk counts each such cell down again, and where the count of
+    /// <c>o</c> falls below 0 (its middle cell) the contact is recorded: <c>o.reached[player]</c> with <c>center</c> as its position,
+    /// <c>player.reached[o]</c> with that ring cell, and <c>o.spotted[player]</c> (<c>Player::SetPlayerSpotted</c> S 005be2d0)
+    /// when not set yet. Later cells of <c>o</c> find it reached and are skipped.
+    /// </summary>
+    public void DetectTerritoryContacts(MapPos center, int radius, int player)
+    {
+        if (!PlayerTable.IsSlot(player) || !World.TryGetSystem<PlayerTable>(out var players)) return;
+        var owner = players[player];
+        Span<int> count = stackalloc int[PlayerTable.SlotCount];
+        foreach (var c in HexGrid.Ring(center, radius + 1))
+        {
+            if (!InMap(c)) continue;
+            int o = territory[c.Y * Width + c.X];
+            if (o != -1 && o != player && PlayerTable.IsSlot(o) && !players[o].HasReached(player)) count[o]++;
+        }
+        for (int i = 0; i < count.Length; i++) count[i] /= 2;
+        foreach (var c in HexGrid.Ring(center, radius + 1))
+        {
+            if (!InMap(c)) continue;
+            int o = territory[c.Y * Width + c.X];
+            if (o == -1 || o == player || !PlayerTable.IsSlot(o)) continue;
+            var other = players[o];
+            if (other.HasReached(player) || --count[o] >= 0) continue;
+            other.SetReached(player, center);
+            owner.SetReached(o, c);
+            if (!other.HasSpotted(player)) other.SetSpotted(player);
+        }
+    }
+
+    /// <summary>
+    /// The territory's message key (<c>TerritoryLostFlags::NotifyLostTerritory</c> S 006797f0).
+    /// </summary>
+    public static string LostTerritoryMessage => "!Lost Territory.";
+
+    /// <summary>
+    /// The message type of <see cref="LostTerritoryMessage"/> (S 006797f0).
+    /// </summary>
+    public static int LostTerritoryMessageType => 1;
+
+    /// <summary>
     /// <c>NMap::Territory::RecalcArea</c> S 00679960 (read 2026-10-16): every in-map cell of the spiral of <c>radius</c>, in
     /// spiral order, takes the owner <see cref="ComputeCellOwner"/> gives. A player who owned a cell that now has another owner
-    /// is flagged; with <c>notify</c> the original posts <c>!Lost Territory.</c> to each flagged player (player messages are not
-    /// built yet: the flags are not kept).
+    /// is flagged (<c>TerritoryLostFlags</c>; a cell without an owner before, or with the same owner, flags no one); then
+    /// <see cref="NotifyLostTerritory"/> at <c>center</c>.
     /// </summary>
     void RecalcArea(MapPos center, int radius, List<TerritorySource> sources, bool notify)
     {
-        _ = notify;
+        Span<bool> lost = stackalloc bool[PlayerTable.SlotCount];
         foreach (var c in HexGrid.Spiral(center, radius))
-            if (InMap(c)) territory[c.Y * Width + c.X] = ComputeCellOwner(c, sources);
+            if (InMap(c)) SetCellOwner(c, ComputeCellOwner(c, sources), lost);
+        NotifyLostTerritory(lost, notify, center);
+    }
+
+    /// <summary>
+    /// The owner write of <c>RecalcArea</c> S 00679960 and <c>RecalcFullMap</c> S 00679ac0: the new owner stored; a previous owner
+    /// other than −1 and the new one is flagged.
+    /// </summary>
+    void SetCellOwner(MapPos c, int owner, Span<bool> lost)
+    {
+        int i = c.Y * Width + c.X;
+        int old = territory[i];
+        territory[i] = owner;
+        if (old != -1 && old != owner && old >= 0 && old < lost.Length) lost[old] = true;
+    }
+
+    /// <summary>
+    /// <c>ai::map::TerritoryLostFlags::NotifyLostTerritory(pos)</c> S 006797f0 (read 2026-10-16): only with <c>notify</c> (set by
+    /// <c>TerritoryUpdater::Activate</c>'s source and by the sacrifices' full recomputation); for players 0..7 in order, each
+    /// flagged player gets <see cref="LostTerritoryMessage"/> (type 1, an empty argument) at <paramref name="pos"/> unless a
+    /// message of that type and key is already pending on the cell (<c>PlayerMessages_FindNearForPlayer(1, player, key, pos, 1)</c>
+    /// S 005c01b0: the argument not compared, the pending one not refreshed).
+    /// </summary>
+    void NotifyLostTerritory(ReadOnlySpan<bool> lost, bool notify, MapPos pos)
+    {
+        if (!notify) return;
+        for (int p = 0; p < lost.Length; p++)
+            if (lost[p])
+                World.Emit(new MessagePosted(p, LostTerritoryMessage, LostTerritoryMessageType, pos)
+                {
+                    Args = new[] { "" }, UnlessPending = true, MatchKeyOnly = true,
+                });
     }
 
     /// <summary>

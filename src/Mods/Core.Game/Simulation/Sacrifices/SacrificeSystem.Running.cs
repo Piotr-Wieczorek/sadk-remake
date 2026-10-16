@@ -112,10 +112,11 @@ public sealed partial class SacrificeSystem
     /// <summary>
     /// <c>Logic_RecalcTerritoryForPlayer(player, enable)</c> S 00538d10: the whole territory recomputed from every building's
     /// current range (<see cref="MapSystem.RecalcTerritoryAll"/>; the anchor of the player's first building in the building vector,
-    /// or (−1, −1), is only where the lost-territory message would be posted, <c>enable</c> its notify flag); with
-    /// <c>enable</c>, then <c>NVillage::System::RefreshTerritoryForPlayer</c> S 00558800: every territory building of the player
-    /// refreshes its updater (<c>TerritoryUpdater::Refresh</c> S 00565300: when active, the border contacts (players-victory.md
-    /// §3.5, not built yet) and, when the range now exceeds the explore radius, a disc of the range explored for the owner).
+    /// or (−1, −1), is where the lost-territory message is posted, <c>enable</c> its notify flag); with <c>enable</c>, then
+    /// <c>NVillage::System::RefreshTerritoryForPlayer</c> S 00558800: every territory building of the player, in the territory
+    /// list's order, refreshes its updater (<see cref="VillageSystem.RefreshTerritory"/>, <c>TerritoryUpdater::Refresh</c>
+    /// S 00565300: when active, the border contacts and, when the range now exceeds the explore radius, a disc of the range
+    /// explored for the owner).
     /// </summary>
     void RecalcTerritoryForPlayer(int player, bool enable)
     {
@@ -130,10 +131,6 @@ public sealed partial class SacrificeSystem
         map.RecalcTerritoryAll(anchor, enable);
         if (!enable) return;
         foreach (var b in village.TerritoryBuildings.ToArray())
-        {
-            if (b.Owner != player || !b.TerritoryActive) continue;
-            int range = b.TerritoryRange;
-            if (b.Definition.Military.ExploreRadius < range) map.ExploreArea(b.Cell, range, b.Owner);
-        }
+            if (b.Owner == player) village.RefreshTerritory(b, map);
     }
 }
