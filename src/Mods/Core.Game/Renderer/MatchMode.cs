@@ -337,6 +337,11 @@ public sealed partial class MatchView : Node3D
                     else if (entry == 3) intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
                     else if (entry == 4) intents.Emit("engine.quit", ("code", 0));
                 });
+            // the sacrifice bar right of the goods bar and the sacrifice effect (ingame-ui.md §3.8.9); a click on a bar button selects
+            // its building
+            frame.AttachSacrifices(panelUi, Selection.GoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), local);
+            if (frame.Sacrifices is { } sacrificeBar && build is { } sacrificeBuild && host is { } sacrificeHost)
+                sacrificeBar.BuildingClicked += (id, cursor) => Hud.Sacrifices.SacrificeBar.SelectBuilding(sacrificeBuild, sacrificeHost.World, id, cursor);
             if (frame.Menu is { } menu)
             {
                 // the entries whose panels the remake does not build yet: Load (menuLoadSave.xml), Options (menuoptions.xml)
@@ -382,6 +387,9 @@ public sealed partial class MatchView : Node3D
             if (record.Tick >= 0) minimap?.Note(e);
         }
         scriptUi?.Apply(record.Events.Span);
+        // the sacrifice effect; not for the build's record (a load's restarted sacrifices) [inferred: whether the game screen
+        // already listens when a save is loaded was not read]
+        if (record.Tick >= 0) frame?.SacrificeEffect?.Apply(record.Events.Span);
         var characters = renderer.Layer<CharacterLayer>();
         foreach (var e in record.Events.Span)
         {

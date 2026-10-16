@@ -1,0 +1,257 @@
+using Godot;
+using Core.Game.Rendering.BuildMode;
+using Core.Game.Rendering.Panels;
+using Core.Game.Rendering.Selection;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+using Sadk.Session;
+
+namespace Core.Game.Rendering.Hud.Sacrifices;
+
+/// <summary>
+/// The sacrifice bar top right (<c>nMenu::SacrificePanel</c>, <c>menuingame.xml &lt;sacrificePanel&gt;</c>; ingame-ui.md §3.8.9): the
+/// running, prepared, ready and researched sacrifices of the local player in one row, the sacrifices aimed at the local player in
+/// a second, refreshed every frame from the views by <see cref="SacrificeBarModel"/>. Built from the layout:
+/// <list type="bullet">
+/// <item><description>the panel: its nine-slice <c>shape</c> (<c>ui_ingame 480 872 40 40</c>, border 16, stretched) at its deployment
+/// (aligned right and top, offset −30 52, 50 × 61 until the bar sizes it), under the HUD root after the goods bar
+/// (<c>Game::SetupHud</c> S 005ed700);</description></item>
+/// <item><description>15 buttons from the member <c>buff</c> and 15 from <c>antibuff</c> (<c>SacrificePanel::InitAndAttachToParent</c>
+/// S 006269b0: <c>SacrificePanelButton</c>s, 0x11c8 bytes, the second row with the <c>SacrificePanelButtonAntiBuff</c> vtables and the
+/// sacrifice tooltip); each a <c>nUi::Button</c> (<c>SacrificePanelButton::ctor</c> S 00645b70) with the members <c>progress</c>
+/// (template <c>progressbarSmall</c>, above it), <c>alphafanRegen</c> and <c>alphafanResearch</c> attached in this order
+/// (<c>SacrificePanelButton::Create</c> S 00645c20), loaded by <c>SacrificePanelButton::LoadFromXml</c> S 00645a20, and its text
+/// (<c>Mini_Silk</c>, offset 0 27: the time under the icon). A fan without a <c>timedtexture</c> draws
+/// <c>timedGoodButton.png</c> (<c>AlphaFanPicture</c>'s attach, vtable slot 2, S 004cdbe0); the research fan is drawn at the button's
+/// <c>questionmarkalpha</c> (<c>SetResearchProgress</c> S 00645b00), which the shipped layout puts on <c>alphafanResearch</c> where
+/// the button does not read it, so the constructor's 0.5 holds.</description></item>
+/// </list>
+/// The icon of a definition (<c>IconConfig::ApplyGoodIconToButton</c> S 0060f120) goes on all four of the button's states, so a
+/// bar button has no hover or pressed look. A click on a button of the sacrifice row selects its building
+/// (<see cref="SelectBuilding"/>); the incoming row's buttons stand for sacrifices, for which no building is found, so their
+/// clicks do nothing [inferred: the antibuff vtable's click slot was not compared; <c>OnItemClicked</c> S 00624bd0 looks the
+/// button's id up as a building].
+/// </summary>
+public sealed partial class SacrificeBar : Control
+{
+    readonly ISimHost host = null!;
+    readonly int local;
+    readonly UiBuilder ui = null!;
+    readonly GoodIcons icons = null!;
+    readonly Control panel = null!;
+    readonly Item[] sacrifices = Array.Empty<Item>();
+    readonly Item[] incoming = Array.Empty<Item>();
+    readonly Dictionary<RegistryEntry, Texture2D?> pictures = new();
+
+    /// <summary>
+    /// The places of the layout.
+    /// </summary>
+    public SacrificeBarLayout Layout { get; } = new(0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+    /// <summary>
+    /// The frame shown last (null before the first).
+    /// </summary>
+    public SacrificeBarFrame? Shown { get; private set; }
+
+    /// <summary>
+    /// A click on a sacrifice-row button: the building and the cursor.
+    /// </summary>
+    public event Action<EntityId, Vector2>? BuildingClicked;
+
+    public SacrificeBar() { }
+
+    /// <param name="ui">builds the members</param>
+    /// <param name="panel">the built <c>sacrificePanel</c> (its picture and place come from the frame)</param>
+    /// <param name="e">its element</param>
+    /// <param name="icons">the sacrifices' icons (<c>iconconfig.xml &lt;Sacrifices&gt;</c>)</param>
+    /// <param name="host">the world the bar reads</param>
+    /// <param name="local">the local player</param>
+    public SacrificeBar(UiBuilder ui, Control panel, UiElement e, GoodIcons icons, ISimHost host, int local)
+    {
+        Name = "sacrificeBar";
+        this.ui = ui;
+        this.icons = icons;
+        this.host = host;
+        this.local = local;
+        this.panel = panel;
+        MouseFilter = MouseFilterEnum.Ignore;
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        panel.AddChild(this);
+        Layout = SacrificeBarLayout.From(e);
+        sacrifices = Buttons(e.Child("buff"), "buff");
+        incoming = Buttons(e.Child("antibuff"), "antibuff");
+        foreach (var item in sacrifices)
+            item.Root.Pressed += () =>
+            {
+                if (item.Building.IsValid) BuildingClicked?.Invoke(item.Building, GetViewport().GetMousePosition());
+            };
+        // SacrificePanel::Update S 006264d0 hides the panel while it shows nothing
+        panel.Visible = false;
+    }
+
+    Item[] Buttons(UiElement member, string name)
+    {
+        var list = new Item[SacrificeBarModel.Capacity];
+        float alpha = member.Float("questionmarkalpha", SacrificeButtonDefaults.QuestionMarkAlpha);
+        for (int i = 0; i < list.Length; i++)
+        {
+            var root = (UiButton)ui.Build(member, this, panel.Size, "button");
+            root.Name = $"{name}{i}";
+            root.Visible = false;
+            if (root.Label is { } label) label.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+            var item = new Item { Root = root };
+            if (member.Child("progress") is { Exists: true } progress && ui.Build(progress, root, root.Size, "progressbar") is UiProgress bar)
+            {
+                bar.Visible = false;
+                item.Progress = bar;
+            }
+            item.Regen = UiAlphaFan.Build(ui, member.Child("alphafanRegen"), root, UiSacrificeButton.DefaultFanTexture);
+            item.Research = UiAlphaFan.Build(ui, member.Child("alphafanResearch"), root, UiSacrificeButton.DefaultFanTexture);
+            if (item.Research is not null) item.Research.Modulate = new Color(1, 1, 1, alpha);
+            list[i] = item;
+        }
+        return list;
+    }
+
+    // a button with its members [inferred: a fresh button's bar and fans start hidden; only the codes 1, 2, 4, 8 of an ordered
+    // site leave them as they are, and no button shows such a site before another state]
+    sealed class Item
+    {
+        public required UiButton Root;
+        public UiProgress? Progress;
+        public UiAlphaFan? Regen, Research;
+        public EntityId Building = EntityId.None;
+    }
+
+    /// <summary>
+    /// A left click on the sacrifice row's button <paramref name="index"/> (0..14, the slot), as the mouse gives it, the cursor on
+    /// the button's centre; false when that button is hidden.
+    /// </summary>
+    public bool Click(int index)
+    {
+        if (index < 0 || index >= sacrifices.Length || !sacrifices[index].Root.Visible) return false;
+        var item = sacrifices[index];
+        if (item.Building.IsValid) BuildingClicked?.Invoke(item.Building, item.Root.GetGlobalRect().GetCenter());
+        return true;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (host?.World?.View<ISacrificesView>() is not { } view) return;
+        var world = host.World;
+        int? OwnerOf(EntityId id) => world.TryGet<IBuildingView>(id, out var b) ? b.Owner : null;
+        Apply(SacrificeBarModel.Update(view, OwnerOf, local, Layout, panel.Size.X, panel.Size.Y));
+    }
+
+    /// <summary>
+    /// Shows a frame: the buttons, the panel's size (its right edge stays, as its deployment aligns it right) and visibility.
+    /// </summary>
+    public void Apply(SacrificeBarFrame frame)
+    {
+        Shown = frame;
+        for (int i = 0; i < sacrifices.Length; i++) Show(sacrifices[i], i < frame.Sacrifices.Count ? frame.Sacrifices[i] : null);
+        for (int i = 0; i < incoming.Length; i++) Show(incoming[i], i < frame.Incoming.Count ? frame.Incoming[i] : null);
+        if (panel.Size.X != frame.Width || panel.Size.Y != frame.Height)
+        {
+            panel.OffsetLeft = panel.OffsetRight - frame.Width;
+            panel.OffsetBottom = panel.OffsetTop + frame.Height;
+        }
+        panel.Visible = frame.Visible;
+    }
+
+    void Show(Item b, SacrificeSlot? slot)
+    {
+        if (slot is null)
+        {
+            b.Root.Visible = false;
+            b.Building = EntityId.None;
+            return;
+        }
+        var button = b.Root;
+        button.Visible = true;
+        button.Position = new Vector2(slot.X, slot.Y);
+        b.Building = slot.Building;
+        if (slot.Icon is { } def) button.TextureNormal = button.TextureHover = button.TexturePressed = Picture(def);
+        if (slot.Text is { } text && button.Label is { } label) label.Text = text;
+        // [TODO] S 006269b0 / S 00647740: the incoming row's buttons carry the sacrifice tooltip (kind 1, TooltipSacrifice::ShowFor
+        // with the definition of button +0x450: name, description, costs, durations); it is not built, so the definition's name,
+        // the description S 00625d90 sets alongside it, is the tooltip
+        if (slot.Tip is { } tip) button.TooltipText = tip;
+        if (slot.Bar is { } bar && b.Progress is { } progress)
+        {
+            progress.Visible = bar.Visible;
+            if (bar.Visible) progress.Value = bar.Value;
+        }
+        Gauge(b.Regen, slot.RegenFan);
+        Gauge(b.Research, slot.ResearchFan);
+    }
+
+    static void Gauge(UiAlphaFan? fan, SacrificeGauge? gauge)
+    {
+        if (fan is null || gauge is not { } g) return;
+        fan.Visible = g.Visible;
+        if (g.Visible) fan.Progress = g.Value;
+    }
+
+    Texture2D? Picture(RegistryEntry def)
+    {
+        if (pictures.TryGetValue(def, out var t)) return t;
+        t = def.Definition is SacrificeDef d ? ui.Picture(icons.OfSacrifice(d.Name)) : null;
+        pictures[def] = t;
+        return t;
+    }
+
+    /// <summary>
+    /// The click on a sacrifice-row button (<c>SacrificePanel::OnItemClicked</c> S 00624bd0): nothing when no building has the
+    /// button's id; else the building becomes the game's selection (<c>Selection::ResetHandles</c>, <c>SelectBuilding</c>), then
+    /// <c>MenuSelection::ResetAndRefresh(1)</c> S 00617db0 resets the menu selection (<c>ResetSelection</c> S 00615d10, the mode stays)
+    /// and, in mode 1, refreshes it from the game's selection with the action panel (<c>RefreshFromGameSelection</c> S 00617800),
+    /// and the menu selection's cell becomes the building's (<c>+0x8c</c>/<c>+0x90</c> = building <c>+0x20</c>/<c>+0x24</c>). The
+    /// remake's menu selection is its game selection: in mode 1 the build controller's click on the building's own cell selects it
+    /// (a building's anchor cell holds no flag, so the pick gives the building) and sets that cell; the original sets the cell after
+    /// the refresh, which changes no action of a building's kinds. In the placement modes the menu selection is only reset
+    /// [inferred: the remake has no game selection apart from the menu selection to keep the building in].
+    /// </summary>
+    public static void SelectBuilding(BuildController build, IWorldView world, EntityId building, Vector2 cursor)
+    {
+        if (!world.TryGet<IBuildingView>(building, out var b)) return;
+        build.Selection.Reset();
+        if (build.Selection.Mode == 1) build.Click(b.Cell, cursor);
+    }
+}
+
+/// <summary>
+/// The constructor's values of a bar button (<c>SacrificePanelButton::ctor</c> S 00645b70).
+/// </summary>
+public static class SacrificeButtonDefaults
+{
+    /// <summary>
+    /// <c>questionmarkalpha</c> (+0x11c0) before the layout sets it: 0.5.
+    /// </summary>
+    public const float QuestionMarkAlpha = 0.5f;
+}
+
+/// <summary>
+/// The bar's intent: <c>core.game.sacrificebar {button}</c> clicks the sacrifice row's button 0..14 (its slot) as the left button
+/// does (the unattended runs).
+/// </summary>
+public sealed class SacrificeBarHandlers
+{
+    readonly CurrentMatch match;
+
+    public SacrificeBarHandlers(CurrentMatch match) => this.match = match;
+
+    [Sadk.Engine.Intents.Handler("core.game.sacrificebar")]
+    void Click(SacrificeBarParams p)
+    {
+        if (match.Hud?.Sacrifices is not { } bar) return;
+        bool shown = bar.Click(p.Button);
+        GD.Print($"core.game.sacrificebar: button {p.Button}: {(shown ? "clicked" : "hidden")}");
+    }
+}
+
+/// <summary>
+/// A button of the bar's sacrifice row (its slot, 0..14).
+/// </summary>
+public sealed record SacrificeBarParams(int Button = 0);

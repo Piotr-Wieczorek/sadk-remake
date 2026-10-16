@@ -194,4 +194,24 @@ public interface ISacrificesView
     /// <c>flags[type]</c> of a player's modifier table.
     /// </summary>
     int Flag(int player, int type);
+
+    /// <summary>
+    /// The sacrifice system is paused (<c>NSacrifice::System +0x05</c>, set while a cinematic plays,
+    /// <c>PauseForCinematic</c> S 0065f550): the HUD's sacrifice bar then shows <c>!paused</c> instead of a running sacrifice's
+    /// time (<c>SacrificePanel::UpdateSacrificeButtons</c> S 0062596d).
+    /// </summary>
+    bool Paused => false;
+
+    /// <summary>
+    /// The village's sacrifice buildings of every player in the village's order (<c>NVillage::System +0x9c</c>
+    /// <c>sacrificeBuildings</c>, the buildings of working mode 9 in insertion order), as the HUD's sacrifice bar walks them
+    /// (<c>SacrificePanel::AssignOwnSacrificeBuildings</c> S 00624c90).
+    /// </summary>
+    IReadOnlyList<EntityId> SacrificeBuildings => Array.Empty<EntityId>();
+
+    /// <summary>
+    /// The running sacrifice a sacrifice building refers to (<c>VillageSacrifice +0x18</c>, a <c>ReferenceSacrifice</c> looked up
+    /// with <c>NSacrifice::System::FindSacrifice</c> S 0065f570); null when it refers to none or that sacrifice is gone.
+    /// </summary>
+    RunningSacrificeInfo? ActiveAt(EntityId building) => null;
 }
