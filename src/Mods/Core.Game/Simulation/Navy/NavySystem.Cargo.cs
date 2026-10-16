@@ -75,7 +75,7 @@ public sealed partial class NavySystem
     /// <summary>
     /// <c>NavyLink_UnlinkCargoSettler</c> S 0053c2a0: out of the cargo's list, the movement's ship reference cleared.
     /// </summary>
-    static void UnlinkCargoSettler(Ship s, Settler settler)
+    internal static void UnlinkCargoSettler(Ship s, Settler settler)
     {
         s.Settlers.Remove(settler.Id);
         settler.Movement.Ship = -1;
@@ -184,8 +184,12 @@ public sealed partial class NavySystem
     /// <c>NavyCargo::DisembarkOneSettler</c> S 005bcd10 (idle ships, the military mission): <c>(tick + id) % 5 != 0</c> → whether
     /// a settler is linked. Else the first settler aboard: its movement aborted, unlinked, disembarked → true; none → false.
     /// </summary>
-    bool DisembarkOneSettler(Ship s)
+    bool DisembarkOneSettler(Ship s) => DisembarkOneSettler(s, out _);
+
+    // the same with the settler that left (the military mission's out parameter, S 005ba250 state 7)
+    bool DisembarkOneSettler(Ship s, out Settler? left)
     {
+        left = null;
         if (!Phase(s, 5)) return s.Settlers.Count != 0;
         foreach (var id in s.Settlers)
         {
@@ -193,6 +197,7 @@ public sealed partial class NavySystem
             settler.Movement.Abort();
             UnlinkCargoSettler(s, settler);
             DisembarkAt(settler, s);
+            left = settler;
             return true;
         }
         return false;
@@ -200,9 +205,10 @@ public sealed partial class NavySystem
 
     /// <summary>
     /// <c>SettlerMovement::DisembarkAt(ship)</c> S 00657d90 (navy.md §3.9): street mode and wait state cleared; with a harbour the
-    /// settler is put on the harbour cell (the owner's slot 0, S 006567b0) and a street walk it had is restarted there; without one on
-    /// the first walkable in-map cell of the ship cell's ring (direction-4 neighbour, then one step in each of the directions 0..4),
-    /// or nowhere new when none is walkable.
+    /// settler is put on the harbour cell (the owner's slot 0, S 006567b0) and, if it was street-walking, its street route is
+    /// restarted there (<see cref="SettlerMovement.RestartStreetRoute"/>); without one on the first walkable in-map cell of the
+    /// ship cell's ring (direction-4 neighbour, then one step in each of the directions 0..4), or nowhere new when none is
+    /// walkable.
     /// </summary>
     void DisembarkAt(Settler settler, Ship s)
     {
@@ -213,7 +219,7 @@ public sealed partial class NavySystem
         if (HarbourById(s.Movement.TargetHarbour) is { } h)
         {
             m.SetCellPosition(MapGrid.Of(h.Cell));
-            if (streetWalk && !m.RouteTarget.IsNone) m.StartStreetMoveTo(m.RouteTarget);
+            if (streetWalk) m.RestartStreetRoute();
             return;
         }
         var n = HexGrid.Step(s.Movement.Cell, 4);
@@ -229,22 +235,27 @@ public sealed partial class NavySystem
     }
 
     /// <summary>
-    /// <c>SettlerMovement::EnterShip(ship, …)</c> S 00657cd0: everything stopped (the flag queue left), wait state 4 (aboard).
+    /// <c>SettlerMovement::EnterShip(ship, unlinkFromFlag)</c> S 00657cd0: with <paramref name="unlinkFromFlag"/> the settler leaves
+    /// the flag it waits at (<see cref="FlagQueue.UnlinkWaitingSettler"/>); then everything is stopped and the wait state is 4
+    /// (aboard, <see cref="SettlerMovement.EnterShip"/>). The ship argument is not read: the cargo link was made before.
     /// </summary>
-    static void EnterShip(Settler settler, Ship s)
+    void EnterShip(Settler settler, bool unlinkFromFlag)
     {
         var m = settler.Movement;
-        long ship = s.Id.Value;
-        m.Abort();
-        m.Ship = ship;
-        m.FlagWaitState = 4;
+        if (unlinkFromFlag)
+        {
+            if (Net?.FlagById(new EntityId(m.WaitFlag)) is { } flag) FlagQueue.UnlinkWaitingSettler(flag, settler);
+            else m.DetachFromFlag();
+        }
+        m.EnterShip();
     }
 
     /// <summary>
     /// <c>NavyCargo::LoadAtHarbor</c> S 005bd4e0 (navy.md §3.9), returns "worked": off phase (<c>(tick + id) % 3 != 0</c>) → true
     /// with nothing done. Else <see cref="AssignWaitingSettlers"/>; the waiting list of the harbour flag (a copy): every settler
-    /// bound for the opposite harbour sets "worked", the first in wait state 2 or 7 boards and the scan stops; the flag's settler
-    /// list: the same, the first standing still with a parking cell in wait state 2, 3 or 7 is called out of its parking place;
+    /// bound for the opposite harbour sets "worked", the first in wait state 2 or 7 boards and the scan stops; the same list
+    /// again (live, after the boarding): the same test, the first standing still with a parking cell in wait state 2, 3 or 7 is
+    /// called out of its parking place (<see cref="SettlerMovement.RecallFromParkingCell"/>);
     /// then the packages on the flag's stacks in iterator order: stop when the hold is full and nothing aboard is for this harbour;
     /// a routed package lying on the flag with the opposite harbour's cell as next waypoint is loaded, then one package unloaded;
     /// when that failed a pending unload is counted, otherwise the call ends; after the loop the pending unloads are made.
@@ -261,11 +272,22 @@ public sealed partial class NavySystem
             worked = true;
             if (settler.Movement.FlagWaitState is 2 or 7)
             {
-                EnterShip(settler, s);
+                EnterShip(settler, true);
                 break;
             }
         }
-        // the flag's own settler list (Flag settlerRefs, the parking call-out S 00657330) is the flag queue's, not built yet
+        // the same list again, live: the first one standing still with a parking cell in wait state 2, 3 or 7 is called out
+        foreach (var id in flag.WaitingSettlers)
+        {
+            if (SettlerOf(id) is not { } settler || MapGrid.Of(settler.Movement.NextFlag) != there.Cell) continue;
+            worked = true;
+            var m = settler.Movement;
+            if (!m.Interpolator.IsMoving && m.ParkingCell.X != -1 && m.FlagWaitState is 2 or 3 or 7)
+            {
+                m.RecallFromParkingCell();
+                break;
+            }
+        }
         int pending = 0;
         for (int stack = 0; stack < 6; stack++)
         {

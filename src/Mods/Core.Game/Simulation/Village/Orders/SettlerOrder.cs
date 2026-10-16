@@ -57,6 +57,11 @@ public sealed class SettlerOrder
     /// The player whose index block holds the order, and the category it was registered under (both fixed when it was
     /// linked).
     /// </summary>
+    /// <summary>
+    /// The ship whose expedition asked for the settler (<c>OrderLink_LinkShip</c> S 0053cd20); none otherwise.
+    /// </summary>
+    public EntityId Ship { get; internal set; } = EntityId.None;
+
     internal int IndexPlayer { get; set; } = -1;
 
     internal int IndexCategory { get; set; } = -1;
@@ -80,7 +85,7 @@ public sealed class SettlerOrder
     /// <summary>
     /// <c>VillageOrder_GetCategory</c> S 005686a0, tested in this order: 4 soldier slot 1; 1 soldier slot 0 (also registered under
     /// 2); 5 soldier slot 2; 3 a finished building whose type is <c>depot</c>, or <c>casern</c> with a soldier good; 0 any other
-    /// building and a street or a flag. (The ship, category 6, comes with the navy.)
+    /// building; 6 a ship (an expedition's soldier); 0 a street or a flag.
     /// </summary>
     public int Category
     {
@@ -98,7 +103,7 @@ public sealed class SettlerOrder
                 bool soldier = Good.Definition is GoodDef { SettlerType: SettlerType.Soldier };
                 return b.Finished && (d.Depot || (d.Military.Casern && soldier)) ? 3 : 0;
             }
-            return 0;
+            return Ship.IsValid ? 6 : 0;
         }
     }
 }

@@ -104,6 +104,22 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
     --quit "--emit=core.game.match?map=MP_2P_steinfjord&place=woodCutter@51,60&ticks=80&quit=true;core.game.uiscript?file=street.txt"
 ```
 
+The main menu's **Free game** (core.game's entry, the overlay `core.game.freegame`) is the original's free-game panel from
+`menufreegame.xml` (sadk-resurrected `docs/sim/frontend-screens.md` §3.4, §3.5): the map chooser (the packages of type
+`free`, titled from their own text tables, sorted as the original sorts them), the map's preview with its start markers, size
+and player count, the options (start resources, win condition, fog of war) and the six player rows (type and computer level,
+tribe, team, colour, start position) with the original's rules. Start emits `core.game.match` with the setup and
+`loading=true`, which shows the original's loading panel (`menuLoading.xml`) while the world is built; the back button and
+the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit" leaves once the statistics close) return to the main menu.
+Unattended, `core.game.freegame {map?}` opens it and `.map {map}`, `.row {row, type, tribe, team, colour, hq}`,
+`.options {resources, win, fog}`, `.choosemap {row, ok}` and `.start` work its controls:
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
+    --quit "--emit=core.game.freegame;core.game.freegame.choosemap?row=8&ok=true;core.game.freegame.row?row=1&type=2&tribe=2;core.game.freegame.start" \
+    --shot-after=70 --shot=match.png
+```
+
 The characters (GPU-skinned settlers, oxen, animals, ships; sadk-resurrected `docs/remake/renderer.md` §9) have a mode of
 their own without a simulation, `core.game.charactergallery`: every settler type of a tribe in a grid playing a clip, the
 animals, the ox and the tribe's ship, settlers walking to and fro on synthetic samples at 10 ticks per second, a row for
@@ -125,7 +141,8 @@ dotnet run --project src/Sadk.Headless -- convert --full --out=<a>; ... --out=<b
 dotnet run --project src/Sadk.Headless -- replay --log=<file.sadkreplay> --game-folder=src/Sadk.Game   # a session again
 dotnet run --project src/Sadk.Headless -- world --map=MP_6P_ship_ahoi --game-folder=src/Sadk.Game   # a world from a map
 dotnet run --project src/Sadk.Headless -- world --map=MP_2P_steinfjord --game-folder=src/Sadk.Game --commands=<file> --ticks=100 --log=<file.sadkreplay>
-    # a scripted session, one command per line: "<tick> core.game.startstreet {\"X\": 46, \"Y\": 55, \"Water\": false}"; the match
+    # a scripted session, one command per line: "<tick> core.game.startstreet {\"X\": 46, \"Y\": 55, \"Water\": false}", then
+    # --ticks more; its milestones (settlers, packages, completions) and the end summary cover both; the match
     # mode shows a logged session with "--emit=core.game.match?map=MP_2P_steinfjord&replay=<file.sadkreplay>"
 dotnet test tests/Sadk.Tests
 ```

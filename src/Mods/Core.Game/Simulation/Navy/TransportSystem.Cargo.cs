@@ -1,3 +1,4 @@
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game;
@@ -49,5 +50,78 @@ public sealed partial class TransportSystem
         ship.Packages.Remove(p.Id);
         p.CargoShip = EntityId.None;
         DiscardPackage(p);
+    }
+
+    // ── a ship's requests (an expedition's building materials, need category 1) ─────────────────────────────────────
+
+    NavySystem? Navy => World.TryGetSystem<NavySystem>(out var n) ? n : null;
+
+    // the player index of a ship (0 when it is gone, the building-less default)
+    int ShipOwner(EntityId ship) => Navy?.ShipById(ship)?.Owner ?? 0;
+
+    // the flag of the ship's harbour (S 0064ef20's ship branch: ship +0x24 → +0x60 → harbour +0x38)
+    Flag? ShipHarbourFlag(EntityId ship) => Navy?.HarbourFlagOf(ship);
+
+    /// <summary>
+    /// The ship's requests (<c>NeedGoods</c> of the expedition, <c>Expedition +0x20</c>) in element order.
+    /// </summary>
+    public IReadOnlyList<NeedGood> NeedsOf(EntityId owner) => needsOf.TryGetValue(owner, out var l) ? l : Array.Empty<NeedGood>();
+
+    /// <summary>
+    /// <c>NeedGoods::AddRequests</c> S 0064ea00, one unit: an element appended and <c>NeedSystem::CreateNeed(owner = ship, good)</c>:
+    /// stamped with the current tick, appended to the needs, to the ship's list and to the open index (category 1).
+    /// </summary>
+    public NeedGood AddShipRequest(Ship ship, RegistryEntry good)
+    {
+        var n = new NeedGood(null, ship.Id, good, World.Tick);
+        needs.Add(n);
+        if (!needsOf.TryGetValue(ship.Id, out var list)) needsOf[ship.Id] = list = new();
+        list.Add(n);
+        Open(n);
+        return n;
+    }
+
+    /// <summary>
+    /// <c>NeedGoods::CancelRequestForPackage(package)</c> S 0064e500 with <c>NeedSystem::ReleasePackageAndRemoveNeed</c> S 00651b00:
+    /// the ship's request served by the package lets it go (its target cleared, the need open again, the package a free package
+    /// although it lies in the hold), then <c>RemoveUnassignedNeed(ship, good)</c> S 00651a30 removes the first need of the needs
+    /// vector that is unserved, of this ship and of this good (not necessarily the one just released).
+    /// </summary>
+    public void CancelShipRequestForPackage(Ship ship, Package p)
+    {
+        if (!needsOf.TryGetValue(ship.Id, out var list) || list.Find(x => ReferenceEquals(x.Serving, p)) is not { } n) return;
+        ReleaseServing(n);
+        Open(n);
+        RemoveUnassignedShipNeed(ship.Id, n.Good);
+    }
+
+    /// <summary>
+    /// <c>NeedGoods::ClearAll</c> S 0064e5d0 on a ship's requests, per element in order: a served one releases its package
+    /// (<c>ReleasePackageAndRemoveNeed</c>), an unserved one does not; then the first unserved need of the ship and the good goes.
+    /// </summary>
+    public void ClearShipRequests(EntityId ship)
+    {
+        if (!needsOf.TryGetValue(ship, out var list)) return;
+        foreach (var n in list.ToArray())
+        {
+            if (!needs.Contains(n)) continue;
+            if (n.Serving is not null)
+            {
+                ReleaseServing(n);
+                Open(n);
+            }
+            RemoveUnassignedShipNeed(ship, n.Good);
+        }
+    }
+
+    // NeedSystem::RemoveUnassignedNeed(ship, good) S 00651a30: the first unserved need of the ship and the good in the needs vector
+    void RemoveUnassignedShipNeed(EntityId ship, RegistryEntry good)
+    {
+        foreach (var n in needs)
+            if (n.Ship == ship && n.Serving is null && ReferenceEquals(n.Good, good))
+            {
+                RemoveRequest(n);
+                return;
+            }
     }
 }

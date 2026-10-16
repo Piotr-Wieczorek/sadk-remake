@@ -155,10 +155,11 @@ public sealed partial class TransportSystem : IEntityProvider, IPackageRouting<P
     // ── routing (§3.6) ──────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <c>ai::transport::TransportTarget::GetTargetFlag</c> S 0064ef20: the target building's entrance flag; null without one
-    /// (a ship's harbour flag comes with the navy).
+    /// <c>ai::transport::TransportTarget::GetTargetFlag</c> S 0064ef20: the target building's entrance flag, or the flag of the
+    /// target ship's harbour (ship +0x24 → +0x60 → harbour +0x38); null without one.
     /// </summary>
-    public Flag? TargetFlagOf(Package p) => p.TargetBuilding is { } b ? Net.FlagById(b.EntranceFlag) : null;
+    public Flag? TargetFlagOf(Package p) =>
+        p.TargetBuilding is { } b ? Net.FlagById(b.EntranceFlag) : p.TargetShip.IsValid ? ShipHarbourFlag(p.TargetShip) : null;
 
     /// <summary>
     /// <c>TransportMovement::GetNextWaypoint</c> S 0064ef90: the next waypoint while <c>hasNextWaypoint</c>; else the cell of

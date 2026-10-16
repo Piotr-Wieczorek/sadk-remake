@@ -24,7 +24,13 @@ public sealed partial class MilitarySystem
     /// </summary>
     public const double StrikeRounding = 0.99f;
 
-    // states 0x28..0x37 of Soldier::Update
+    /// <summary>
+    /// <c>SettlerMovement::IsAboardShip</c> S 005b9d00: a cargo link, no flag it waits at, wait state 4.
+    /// </summary>
+    static bool IsAboardShip(Soldier s) => s.Movement.IsAboard && !s.Movement.IsQueued;
+
+    // states 0x28..0x37 of Soldier::Update (0x28 with its ship branch, 0x33, 0x34 and 0x37 the sea transport into the fight:
+    // navy-and-military.md §5.3)
     void UpdateFightState(Soldier s)
     {
         var fs = s.FightState;
@@ -37,7 +43,30 @@ public sealed partial class MilitarySystem
                     return;
                 }
                 fs.CellA = GatheringCellFor(entered, s);
-                if (!s.Ship.IsValid) s.State = States.Decide;
+                if (!s.Ship.IsValid)
+                {
+                    s.State = States.Decide;
+                    return;
+                }
+                // a ship link: walk to the ship's harbour (stay while the ship has none)
+                if (Navy?.ShipTargetHarbourCell(s.Ship) is { X: >= 0 } boarding
+                    && !s.SetStateAndStartMovie(s.MoveToPositionMovie, MapGrid.Of(boarding), States.FightToShip))
+                    s.State = States.LeavingFight;
+                return;
+            case States.FightToShip:
+                if (s.MoveToPositionMovie.Update() || IsAboardShip(s) || fs.LeftFight || fs.Fight is null) s.State = States.FightAtShip;
+                return;
+            case States.FightAtShip:
+                if ((fs.LeftFight || fs.Fight is null) && !IsAboardShip(s))
+                {
+                    if (s.Ship.IsValid) Navy?.UnlinkMilitarySoldier(s);
+                    s.State = States.LeavingFight;
+                    return;
+                }
+                if (IsAboardShip(s)) s.State = States.FightAboard;
+                return;
+            case States.FightAboard:
+                if (!IsAboardShip(s)) s.State = States.Decide;
                 return;
             case States.Decide:
                 Decide(s);
@@ -641,9 +670,12 @@ public sealed partial class MilitarySystem
 
     /// <summary>
     /// <c>Military_GetAttackOriginCell</c> S 00576d00: the attackers' homes on <c>F</c>'s continent, the nearest to <c>F</c> (strict);
-    /// none → the first attacker's owner's nearest finished territory building from that soldier's cell; a landing harbour wins
-    /// unless that building is at least as close to <c>F</c> and on its continent (no harbours: never); the building's entrance
-    /// flag cell, else the first soldier's cell. The original reads the first attacker unchecked: an empty list gives none here.
+    /// none → the first attacker's owner's nearest finished territory building from that soldier's cell; the landing harbour of
+    /// that owner at <c>F</c> for the target's owner (<see cref="IMilitaryNavy.FindNearestWithPlayerShipRoute"/>, the mission flag
+    /// set) wins unless the building's entrance (with no building the first soldier's cell) is at least as close to <c>F</c> and the
+    /// building stands on <c>F</c>'s continent; the building's entrance flag cell, else the first soldier's cell. The original reads
+    /// the first attacker unchecked (an empty list gives none here) and, with a harbour, no building and the soldier at least as
+    /// close, the null building (here: the soldier's cell).
     /// </summary>
     MapPos AttackOriginCell(Fight f, MapPos flag)
     {
@@ -678,6 +710,16 @@ public sealed partial class MilitarySystem
                     bd = d;
                 }
             }
+        }
+        int targetOwner = BuildingById(f.Target)?.Owner ?? f.DefenderPlayer;
+        int status = 0;
+        var harbour = Navy?.FindNearestWithPlayerShipRoute(flag, first.Player, targetOwner, true, ref status) ?? MapPos.None;
+        if (harbour.X >= 0)
+        {
+            var near = best is not null ? EntranceFlagCell(best.Id) : first.Cell;
+            bool buildingWins = HexGrid.Distance(near, flag) <= HexGrid.Distance(harbour, flag)
+                && (best is null || map.InMap(best.Cell) && map.ContinentAt(best.Cell) == continent);
+            if (!buildingWins) return harbour;
         }
         return best is not null ? EntranceFlagCell(best.Id) : first.Cell;
     }

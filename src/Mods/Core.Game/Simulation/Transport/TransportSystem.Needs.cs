@@ -78,12 +78,14 @@ public sealed partial class TransportSystem
     public static int CategoryOf(NeedGood n) =>
         n.Building is not { } b ? 1 : b.Definition.Depot && !b.Construction.IsUnderConstruction ? 2 : 0;
 
-    static int OwnerOf(NeedGood n) => n.Building?.Owner ?? 0;
+    // the need's owner: the building's, or the ship's (its player index)
+    int OwnerOf(NeedGood n) => n.Building?.Owner ?? ShipOwner(n.Ship);
 
     /// <summary>
-    /// The node of a need (need vtable +0xc): its target flag, the building's entrance flag.
+    /// The node of a need (need vtable +0xc): its target flag, the building's entrance flag or the flag of the ship's harbour
+    /// (<c>TransportTarget::GetTargetFlag</c> S 0064ef20).
     /// </summary>
-    public Flag? TargetFlagOf(NeedGood n) => n.Building is { } b ? Net.FlagById(b.EntranceFlag) : null;
+    public Flag? TargetFlagOf(NeedGood n) => n.Building is { } b ? Net.FlagById(b.EntranceFlag) : ShipHarbourFlag(n.Ship);
 
     Flag? EntranceFlagOf(Building b) => Net.FlagById(b.EntranceFlag);
 
@@ -126,7 +128,7 @@ public sealed partial class TransportSystem
         if (n.IndexedCategory >= 0) Close(n);
         if (n.Serving is not null) ReleaseServing(n);
         needs.Remove(n);
-        if (n.Building is { } b && needsOf.TryGetValue(b.Id, out var list)) list.Remove(n);
+        if (needsOf.TryGetValue(n.Building?.Id ?? n.Ship, out var list)) list.Remove(n);
     }
 
     /// <summary>

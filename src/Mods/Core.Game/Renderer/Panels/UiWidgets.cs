@@ -40,7 +40,7 @@ public sealed class UiBuilder
     public Control Build(UiElement e, Control parent, Vector2 parentSize, string? kind = null)
     {
         kind ??= e.ControlType;
-        Control c = kind switch
+        Control c = kind is not null && Kinds.TryGetValue(kind, out var make) ? make() : kind switch
         {
             "button" or "picturebutton" or "roundingamebutton" => new UiButton(),
             "goodbutton" => new UiGoodButton(),
@@ -59,6 +59,7 @@ public sealed class UiBuilder
         parent.AddChild(c);
         switch (c)
         {
+            case IUiWidget w: w.Setup(this, e); break;
             case UiGoodButton g: g.Setup(this, e); break;
             case UiButton b: b.Setup(this, e); break;
             case UiSlider s: s.Setup(this, e); break;
@@ -84,6 +85,13 @@ public sealed class UiBuilder
     public const string LayoutMeta = "ui_element";
 
     /// <summary>
+    /// Widget kinds a screen builds itself (a lower-case <c>controltype</c> → a new control implementing
+    /// <see cref="IUiWidget"/>), looked up before the kinds above; the front end's combo boxes and list boxes
+    /// (<see cref="UiCombo"/>, <see cref="UiList"/>) come so, which the in-match panels draw in their own way.
+    /// </summary>
+    public Dictionary<string, Func<Control>> Kinds { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// A picture of a texture of <c>game/gfx/</c>, or null for none or an empty region.
     /// </summary>
     public AtlasTexture? Picture(string? textureName, string? mapping)
@@ -105,14 +113,17 @@ public sealed class UiBuilder
         if (!shape.Exists) return null;
         var picture = Picture(shape.Attr("texture"), shape.Attr("mapping") ?? owner.Attr("mapping"));
         if (picture is null) return null;
+        // border, or per side borderleft, borderright, bordertop, borderbottom (the dialogs' frames, the combo boxes)
         int border = shape.Int("border", 0);
+        int left = shape.Int("borderleft", border), right = shape.Int("borderright", border);
+        int top = shape.Int("bordertop", border), bottom = shape.Int("borderbottom", border);
         Control drawn;
-        if (border > 0)
+        if (left > 0 || right > 0 || top > 0 || bottom > 0)
         {
             var mode = shape.Bool("stretch", false) ? NinePatchRect.AxisStretchMode.Stretch : NinePatchRect.AxisStretchMode.TileFit;
             drawn = new NinePatchRect
             {
-                Texture = picture, PatchMarginLeft = border, PatchMarginRight = border, PatchMarginTop = border, PatchMarginBottom = border,
+                Texture = picture, PatchMarginLeft = left, PatchMarginRight = right, PatchMarginTop = top, PatchMarginBottom = bottom,
                 AxisStretchHorizontal = mode, AxisStretchVertical = mode,
             };
         }

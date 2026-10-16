@@ -39,6 +39,11 @@ public sealed class CharacterRecord
     public double ClipStartTick { get; internal set; }
     public double ClipStart { get; internal set; }
 
+    /// <summary>
+    /// The value its family's shader reads from <c>INSTANCE_CUSTOM.w</c> (<see cref="CharacterLayer.SetInstanceValue"/>).
+    /// </summary>
+    public float InstanceValue { get; internal set; }
+
     public (int X, int Y)? Palette { get; internal set; }
     public int Level { get; internal set; }
     public (int X, int Y) Region { get; internal set; }
@@ -92,7 +97,7 @@ public readonly record struct CharacterCounters(double InterpolationMs, double N
 /// Every character has a Godot visibility notifier (a node-free one of the rendering server, its box moved once per tick):
 /// out of view of every camera its slot leaves its batch and its per-frame work stops (§4.7).
 /// </summary>
-public sealed class CharacterLayer : IMapLayer
+public sealed class CharacterLayer : IMapLayer, ICharacterTarget
 {
     /// <summary>
     /// The global with the player colour table (an 8 × 1 texture, renderer.md §7.3), declared by core.game.
@@ -325,7 +330,7 @@ public sealed class CharacterLayer : IMapLayer
         double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game;
         r.ClipStart = Clock?.Invoke() is { } c ? now - (c.PictureTick - clip.StartTick) * c.TickInterval : now;
         r.Colour = CharacterInstance.Colour(r.Spec.Owner, r.Palette, clip.Speed);
-        r.Custom = CharacterInstance.Custom(index, clip.Once, r.ClipStart);
+        r.Custom = CharacterInstance.Custom(index, clip.Once, r.ClipStart, r.InstanceValue);
         r.Batch?.SetData(id, r.Colour, r.Custom);
         if (r.Node is { } n)
         {
@@ -347,6 +352,20 @@ public sealed class CharacterLayer : IMapLayer
         if (!records.TryGetValue(id, out var r) || r.Visual is not { } v) return false;
         if (AnimationChoice.Resolve(v.Animations, v.Slots, type, building, r.Spec.Profession, item, r.Spec.TribeId) is not { } a) return false;
         return Play(id, new ClipRequest(a.Name, startTick, once ?? AnimationChoice.PlaysOnce(type), speed));
+    }
+
+    /// <summary>
+    /// Sets the value the character's family shader reads from <c>INSTANCE_CUSTOM.w</c> (<see cref="CharacterInstance"/>; the
+    /// ship's swell). It stays through later clips. False when there is no such character.
+    /// </summary>
+    public bool SetInstanceValue(long id, float value)
+    {
+        if (!records.TryGetValue(id, out var r)) return false;
+        if (r.InstanceValue == value) return true;
+        r.InstanceValue = value;
+        r.Custom = r.Custom with { A = value };
+        r.Batch?.SetData(id, r.Colour, r.Custom);
+        return true;
     }
 
     public CharacterRecord? Get(long id) => records.GetValueOrDefault(id);

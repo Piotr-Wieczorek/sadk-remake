@@ -21,8 +21,12 @@ public sealed partial class StreetNetSystem : ISettlerStreets
     IStreetNetwork? ISettlerStreets.StreetsOf(int player) =>
         PlayerTable.IsSlot(player) ? networks[player] ??= NetworkOf(player) : null;
 
+    FlagQueue? queue;
+
     /// <summary>
-    /// The flag queue (<c>Flag+0x188</c>, the waiting spots of <c>FlagParking</c>) is not built yet: nobody queues.
+    /// The flag queue (<c>Flag +0x188</c>, the waiting spots of <c>FlagParking</c>; Navy/FlagQueue.cs).
     /// </summary>
-    IFlagQueue? ISettlerStreets.FlagQueue => null;
+    public FlagQueue Queue => queue ??= new FlagQueue(World);
+
+    IFlagQueue? ISettlerStreets.FlagQueue => Queue;
 }

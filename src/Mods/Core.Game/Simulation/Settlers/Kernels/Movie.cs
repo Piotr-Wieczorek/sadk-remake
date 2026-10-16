@@ -22,7 +22,7 @@ public class SettlerCore
     {
         UniqueId = uniqueId;
         Player = player;
-        Movement = new SettlerMovement(world, speed, cell, Timer);
+        Movement = new SettlerMovement(world, speed, cell, Timer) { Owner = this };
     }
 
     /// <summary>

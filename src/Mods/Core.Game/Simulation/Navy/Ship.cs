@@ -195,6 +195,11 @@ public sealed class Ship : MapEntity, IShipView
     /// </summary>
     public List<EntityId> ExpeditionUnits { get; } = new();
 
+    /// <summary>
+    /// <c>Expedition +0x0c</c> (<c>NVillage::OrderContainer</c>): the open soldier orders linked to the ship.
+    /// </summary>
+    public List<SettlerOrder> ExpeditionOrders { get; } = new();
+
     // ── Name (+0x34) ───────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>

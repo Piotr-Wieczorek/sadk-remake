@@ -8,6 +8,16 @@ namespace Core.Game;
 public sealed partial class MilitarySystem
 {
     /// <summary>
+    /// The fight with the id, or null.
+    /// </summary>
+    public Fight? FightById(EntityId id)
+    {
+        foreach (var f in fights)
+            if (f.Id == id) return f;
+        return null;
+    }
+
+    /// <summary>
     /// The fight a building is the target of, null when none.
     /// </summary>
     public Fight? FightOf(Building b)
@@ -51,7 +61,8 @@ public sealed partial class MilitarySystem
 
     /// <summary>
     /// <c>Fight::dtor</c> S 00571790: "fight removed", the watch removed, the target unlinked, the groups deleted; a side's
-    /// remaining soldiers are unlinked (the soldier lists' destructors).
+    /// remaining soldiers are unlinked (the soldier lists' destructors); then the ships, last first
+    /// (<see cref="IMilitaryNavy.FightDeleted"/>).
     /// </summary>
     void DeleteFight(Fight f)
     {
@@ -64,6 +75,7 @@ public sealed partial class MilitarySystem
             foreach (var id in f.Sides[side].Soldiers.ToArray())
                 if (SoldierById(id) is { } s && s.FightState.Fight == f) UnlinkFromFight(s, f);
         }
+        Navy?.FightDeleted(f);
         World.Emit(new EntityRemoved(f.Id, EntityKind.Fight, null, f.AttackerPlayer, f.TargetCell, new FinePos(-1, -1), RemoveReason.Removed));
     }
 
@@ -219,7 +231,7 @@ public sealed partial class MilitarySystem
     /// count down, assignDirty, the gathering slots again; the last attacker gone while the target stands and is not the
     /// attacker's: <c>!attack failed</c> to the attacker, <c>!attack averted</c> to the target's owner), then the reference.
     /// </summary>
-    void UnlinkFromFight(Soldier s, Fight f)
+    internal void UnlinkFromFight(Soldier s, Fight f)
     {
         int side = SideOf(f, s);
         var list = f.Sides[side];
@@ -305,7 +317,9 @@ public sealed partial class MilitarySystem
             else fs.Attackers.RemoveAt(0);
         }
         if (fs.Fight is { } f) UnlinkFromFight(s, f);
-        s.Ship = EntityId.None;
+        // NavyLink_UnlinkMilitarySoldier S 0053c0a0
+        if (Navy is { } navy) navy.UnlinkMilitarySoldier(s);
+        else s.Ship = EntityId.None;
     }
 
     /// <summary>
