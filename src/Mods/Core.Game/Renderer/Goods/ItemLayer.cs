@@ -57,6 +57,18 @@ public sealed class ItemRecord
     public bool PileLatch { get; internal set; }
 
     /// <summary>
+    /// The direction of the stack it lies in or last left, radians (<c>Item +0x70</c>, the return of <c>AddItem</c> /
+    /// <c>RemoveItem</c>): what a carrier is turned to.
+    /// </summary>
+    public float StackAngle { get; internal set; }
+
+    /// <summary>
+    /// The package's carrier as the last holder update saw it (the logic package's carrier reference, <c>logicItem +0x28</c>
+    /// with its id at +0x3c), 0 none: the second way <c>Item::GetCarrierCharacter</c> S 006d0950 finds a character.
+    /// </summary>
+    public long LogicCarrier { get; internal set; }
+
+    /// <summary>
     /// The ship whose cargo holds it (<c>carrierShip</c>, +0x78), none: 0. An item on a ship is not drawn.
     /// </summary>
     public long Ship { get; internal set; }
@@ -78,7 +90,8 @@ public sealed class ItemRecord
 /// falls (<c>v -= dt × 0.981</c>) until it reaches the ground and then takes its slot;</description></item>
 /// <item><description>the building sites' material piles (<see cref="SetScaffold"/>, <c>BuildingScaffold</c>).</description></item>
 /// </list>
-/// Pile visibility by the terrain block's exploration (<c>SetPilesVisibleInRect</c> S 0069c300) waits for the fog of war.
+/// Pile visibility by the terrain block's exploration (<c>SetPilesVisibleInRect</c> S 0069c300) is the item shader's: the fog of
+/// war hides an item whose block is not revealed, by the item's own place (renderer.md §4.5).
 /// </summary>
 public sealed class ItemLayer : IMapLayer
 {
@@ -122,6 +135,15 @@ public sealed class ItemLayer : IMapLayer
     /// for empty hands. <see cref="SettlerFeed.Hold"/> takes it for the animation choice.
     /// </summary>
     public event Action<long, string?>? HeldChanged;
+
+    /// <summary>
+    /// A stack's direction was handed to a character (<c>CCharacter +0x98</c> with the flag <c>+0x94</c> set; written by
+    /// <c>Item::OnAddedToPile</c> S 006d0bd0, <c>OnRemovedFromPile</c> S 006d0c20 and the claim in
+    /// <c>UpdateCarrierAttachment</c> S 006d09b0): the character and the angle in radians, the original's yaw. The character
+    /// turns to it when it next plays the put-down or pick-up clip (slot types 7 and 8, <c>CCharacter::UpdateLogic</c>
+    /// S 006909f0); <see cref="SettlerFeed.Face"/> takes it.
+    /// </summary>
+    public event Action<long, float>? DirectionHanded;
 
     public int Count => records.Count;
     public int PileCount => piles.Count;
@@ -225,34 +247,46 @@ public sealed class ItemLayer : IMapLayer
     }
 
     /// <summary>
-    /// <c>Item::OnAddedToPile</c> S 006d0bd0: the item joins the flag's pile (<see cref="ItemPile.Add"/>); one without a carrier
-    /// takes its slot's transform at once (without landing, so a slot above the ground falls and snaps back, as in the
-    /// original: <c>ApplySlotTransform</c> S 006ce970 leaves <c>landed</c> as it is). The stack direction a carrier would turn
-    /// to is not used yet.
+    /// <c>Item::OnAddedToPile</c> S 006d0bd0: the item joins the flag's pile (<see cref="ItemPile.Add"/>) and keeps the stack's
+    /// direction. With a carrier (<see cref="CarrierOf"/>) the direction is handed to him (<see cref="DirectionHanded"/>) and the
+    /// item stays in his hands until the holder update lets it fall; without one it takes its slot's transform at once
+    /// (without landing, so a slot above the ground falls and snaps back, as in the original: <c>ApplySlotTransform</c>
+    /// S 006ce970 leaves <c>landed</c> as it is).
     /// </summary>
     public void AddToPile(long id, long flag)
     {
         if (!records.TryGetValue(id, out var r) || !piles.TryGetValue(flag, out var pile)) return;
-        pile.Add(id, r.Key, () => ShapeOf(r));
+        r.StackAngle = pile.Add(id, r.Key, () => ShapeOf(r));
         TakeWritten(pile);
         r.Pile = pile;
         r.PileLatch = false;
-        if (r.Character != 0) return;
+        if (CarrierOf(r) is var carrier and not 0)
+        {
+            DirectionHanded?.Invoke(carrier, r.StackAngle);
+            return;
+        }
         ApplySlot(r);
         if (!r.Landed) moving.Add(r);
     }
 
     /// <summary>
     /// <c>Item::OnRemovedFromPile</c> S 006d0c20: the item leaves its pile (<see cref="ItemPile.Remove"/>: the items above move
-    /// down, it takes the top slot's transform).
+    /// down, it takes the top slot's transform); the direction of the stack it left goes to its carrier, if it has one.
     /// </summary>
     public void RemoveFromPile(long id)
     {
         if (!records.TryGetValue(id, out var r) || r.Pile is not { } pile) return;
-        pile.Remove(id, r.Key, r.World);
+        r.StackAngle = pile.Remove(id, r.Key, r.World);
         TakeWritten(pile);
         r.Pile = null;
+        if (CarrierOf(r) is var carrier and not 0) DirectionHanded?.Invoke(carrier, r.StackAngle);
     }
+
+    /// <summary>
+    /// <c>Item::GetCarrierCharacter</c> S 006d0950: the character the item hangs on, else the package's carrier (one that claimed
+    /// it lying on a flag counts), else 0.
+    /// </summary>
+    public static long CarrierOf(ItemRecord r) => r.Character != 0 ? r.Character : r.LogicCarrier;
 
     PileShape ShapeOf(ItemRecord r) =>
         new(r.Visual?.Bounds.Size ?? Vector3.Zero, settings!.LayoutOf(r.Good), settings.Distance ?? 0);
@@ -283,8 +317,8 @@ public sealed class ItemLayer : IMapLayer
     /// <item><description>Bound to a ship: kept while not lying, without a carrier and on that ship.</description></item>
     /// <item><description>Bound to neither: not lying with a carrier, it hangs on the carrier's link bone (the settler definition's
     /// <c>link</c>, <c>SLOT_HandR</c> by default; the ox's <c>&lt;Donkey link&gt;</c>); without one it goes on the ship, if any.
-    /// Lying with a carrier that claimed it, the stack direction is handed to him once (<c>pileLatch</c>; not used
-    /// yet).</description></item>
+    /// Lying with a carrier that claimed it, the stack direction is handed to him once (<c>pileLatch</c>,
+    /// <see cref="DirectionHanded"/>).</description></item>
     /// </list>
     /// A change of binding takes effect the next tick, as in the original (the decision reads the bindings before the tick's
     /// changes).
@@ -292,6 +326,7 @@ public sealed class ItemLayer : IMapLayer
     public void UpdateHolder(long id, bool lying, long carrier, long ship)
     {
         if (!records.TryGetValue(id, out var r)) return;
+        r.LogicCarrier = carrier;
         long character = r.Character, onShip = r.Ship;
         int bone = -1;
         bool keepFields = false;
@@ -330,7 +365,11 @@ public sealed class ItemLayer : IMapLayer
                     if (Characters?.Get(carrier)?.Visual?.Link is { } link) bone = Characters.BoneIndex(carrier, link);
                 }
             }
-            else if (carrier != 0 && !r.PileLatch && r.Pile is not null) r.PileLatch = true;
+            else if (carrier != 0 && !r.PileLatch && r.Pile is not null)
+            {
+                r.PileLatch = true;
+                DirectionHanded?.Invoke(carrier, r.StackAngle);
+            }
         }
         if (r.Character != character) Attach(r, character, bone);
         if (onShip != r.Ship)

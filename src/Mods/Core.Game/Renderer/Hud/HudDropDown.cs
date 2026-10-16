@@ -1,0 +1,176 @@
+using Godot;
+using Core.Game.Rendering.Panels;
+using Sadk.Engine.Text;
+
+namespace Core.Game.Rendering.Hud;
+
+/// <summary>
+/// A drop-down of the game screen's top bar (<c>nUi::ComboBoxNew</c> S 004cbf90 with template <c>combobox</c> of
+/// <c>templates.xml</c>; <c>cbMessages</c> and <c>cbMenu</c> of <c>menuingame.xml</c>, ingame-ui.md §3.4, §3.8.8): the member
+/// <c>button</c> (<c>ui_ingame 8 0 124 32</c>, hover and open <c>264 0 124 32</c>) with its fixed text (<c>!MESSAGES</c>,
+/// <c>MENU</c>) toggles a list of the entries <c>string0..</c> (<c>size</c> of them), one row per entry from the member
+/// <c>item</c> (<c>8 39 120 18</c>, hover <c>136 39 120 18</c>, marked <c>mapping_marked</c>), <c>dropdownoffset</c> below the box's
+/// top. A check list (<see cref="Checks"/>) marks its entries: a click flips the entry's mark, and every entry's text is white
+/// when marked, else (0.8, 0.8, 0.8) (<c>Messages::OnFilterButtonToggled</c> S 005f8e80); it stays open [inferred]. A plain list
+/// closes on a choice.
+/// <para>
+/// [inferred] the rows' x: centred under the box (the rows are 120 wide, the box 124); the list closes on a click beside it.
+/// </para>
+/// </summary>
+public sealed partial class HudDropDown : Control
+{
+    readonly UiBuilder ui = null!;
+    readonly UiElement element = null!;
+    readonly List<string> entries = new();
+    readonly List<bool> marks = new();
+    readonly List<bool> enabled = new();
+    readonly float dropOffset;
+    UiButton? button;
+    Control? list;
+
+    /// <summary>
+    /// The entries are check entries (<c>cbMessages</c>).
+    /// </summary>
+    public bool Checks { get; }
+
+    /// <summary>
+    /// An entry was clicked: its index, and for a check list its new mark.
+    /// </summary>
+    public event Action<int, bool>? Chosen;
+
+    public HudDropDown() { }
+
+    /// <param name="ui">builds the members</param>
+    /// <param name="e">the layout's element (its template <c>combobox</c> included)</param>
+    /// <param name="checks">the entries are check entries, all marked at first (S 005ecaf0 marks the seven filters)</param>
+    public HudDropDown(UiBuilder ui, UiElement e, bool checks)
+    {
+        this.ui = ui;
+        element = e;
+        Checks = checks;
+        Name = e.Name;
+        MouseFilter = MouseFilterEnum.Ignore;
+        dropOffset = e.Float("dropdownoffset", 0);
+        int size = e.Int("size", 0);
+        for (int i = 0; i < size; i++)
+        {
+            entries.Add(e.Attr($"string{i}") ?? "");
+            marks.Add(checks);
+            enabled.Add(true);
+        }
+    }
+
+    /// <summary>
+    /// Builds the button once the drop-down stands in its place.
+    /// </summary>
+    public void Build()
+    {
+        button = (UiButton)ui.Build(element.Child("button"), this, Size, "button");
+        button.Name = "button";
+        button.Pressed += Toggle;
+    }
+
+    /// <summary>
+    /// The entries' texts (text keys).
+    /// </summary>
+    public IReadOnlyList<string> Entries => entries;
+
+    /// <summary>
+    /// An entry's mark (check lists).
+    /// </summary>
+    public bool IsMarked(int index) => index >= 0 && index < marks.Count && marks[index];
+
+    /// <summary>
+    /// Whether the list is open.
+    /// </summary>
+    public bool IsOpen => list is not null;
+
+    /// <summary>
+    /// Removes an entry (<c>Game::LoadFromXml</c> S 005ecaf0 takes <c>!Save</c> and <c>!Load</c> out of <c>cbMenu</c> outside the
+    /// offline role).
+    /// </summary>
+    public void RemoveAt(int index)
+    {
+        if (index < 0 || index >= entries.Count) return;
+        entries.RemoveAt(index);
+        marks.RemoveAt(index);
+        enabled.RemoveAt(index);
+    }
+
+    /// <summary>
+    /// Draws an entry greyed and ignores its clicks (the remake's entries whose panel is not built yet).
+    /// </summary>
+    public void Disable(int index)
+    {
+        if (index >= 0 && index < enabled.Count) enabled[index] = false;
+    }
+
+    /// <summary>
+    /// Opens or closes the list (the button's click).
+    /// </summary>
+    public void Toggle()
+    {
+        if (list is not null) { Close(); return; }
+        Open();
+    }
+
+    /// <summary>
+    /// A click on an entry (the row's, or an unattended run's).
+    /// </summary>
+    public void Choose(int index)
+    {
+        if (index < 0 || index >= entries.Count || !enabled[index]) return;
+        if (Checks)
+        {
+            marks[index] = !marks[index];
+            if (list is not null) { Close(); Open(); }
+        }
+        else Close();
+        Chosen?.Invoke(index, marks[index]);
+    }
+
+    void Open()
+    {
+        var layer = GetParent<Control>() ?? this;
+        // a full-screen catcher under the rows: a click beside them closes the list
+        var catcher = new Control { Name = Name + "List", MouseFilter = MouseFilterEnum.Stop };
+        catcher.SetAnchorsPreset(LayoutPreset.FullRect);
+        catcher.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton { Pressed: true }) Close();
+        };
+        layer.AddChild(catcher);
+        list = catcher;
+        if (button is not null) button.Marked = true;
+        var item = element.Child("item");
+        var at = GetGlobalRect().Position - layer.GetGlobalRect().Position + new Vector2(0, dropOffset);
+        for (int i = 0; i < entries.Count; i++)
+        {
+            int index = i;
+            var row = (UiButton)ui.Build(item, catcher, Size, "button");
+            row.Name = $"item{i}";
+            row.Visible = true;
+            row.Position = at + new Vector2((Size.X - row.Size.X) / 2, i * row.Size.Y);
+            row.Marked = Checks && marks[i];
+            var label = row.Label ?? UiBuilder.Text(row, new UiText("", null, null, "center", Vector2.Zero, Vector2.Zero, false), centred: true);
+            label.Text = entries[i];
+            if (Checks) label.SelfModulate = marks[i] ? Colors.White : new Color(0.8f, 0.8f, 0.8f, 1f);
+            if (!enabled[i]) row.Modulate = new Color(0.5f, 0.5f, 0.5f, 1f);
+            row.Pressed += () => Choose(index);
+        }
+    }
+
+    void Close()
+    {
+        if (button is not null) button.Marked = false;
+        list?.QueueFree();
+        list = null;
+    }
+
+    public override void _ExitTree() => Close();
+
+    /// <summary>
+    /// An entry's text in the current language.
+    /// </summary>
+    public string TextOf(int index) => index >= 0 && index < entries.Count ? Locale.Fetch(entries[index]) : "";
+}

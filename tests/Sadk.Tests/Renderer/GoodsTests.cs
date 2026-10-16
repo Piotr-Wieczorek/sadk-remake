@@ -112,6 +112,56 @@ public sealed class GoodsTests(ITestOutputHelper output)
         Assert.True(Near(pile.SlotTransform(0, 1).Origin, new Vector3(40, 2.5f, -60 - 1.7f)));
     }
 
+    [InstallFact]
+    public void EveryShippedLayoutPlacesItsSlotsAsTheOriginalInEveryDirection()
+    {
+        var install = Installation.Open(InstallFactAttribute.Root);
+        var s = ItemSettings.Parse(XDocument.Load(new MemoryStream(install.Read(ItemSettings.Path))));
+        var size = new Vector3(0.62f, 0.27f, 1.43f);
+        var cell = new Vector3(-12, 4, 30);
+        float Ground(float x, float z) => 1.25f + 0.01f * x - 0.02f * z;
+        // the three layouts through a good of each: Plank (layout 0, vertical), Stone (1, the pyramid), Water (2, two rows)
+        foreach (var good in new[] { "Plank", "Stone", "Water" })
+        {
+            var offsets = s.LayoutOf(good);
+            var pile = new ItemPile(cell, Ground);
+            for (int d = 0; d < ItemPile.Stacks; d++)
+            {
+                pile.ComputeStackTransforms(d, new PileShape(size, offsets, s.Distance!.Value));
+                // the stack's base on the ground under it (SampleHeightAndNormal S 00687e60 replaces y)
+                var r = N.Matrix4x4.CreateRotationY(d * 60 * 0.017453292f);
+                var b = N.Vector3.Transform(new N.Vector3(0, 0, s.Distance.Value + size.Z), r);
+                float ground = Ground(cell.X + b.X, cell.Z - b.Z);
+                for (int i = 0; i < ItemPile.Slots; i++)
+                {
+                    var expected = OriginalSlot(cell, ground, d, size, s.Distance.Value, offsets[i]);
+                    Assert.True(Near(pile.SlotTransform(d, i).Origin, expected), $"{good} stack {d} slot {i}: {pile.SlotTransform(d, i).Origin} against {expected}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void ACarrierFacingTheHandedDirectionFacesTheStack()
+    {
+        // the direction AddItem returns (d × 1.0471976) is the yaw CCharacter::UpdateLogic S 006909f0 gives the carrier; a
+        // figure with that heading faces the stack's base (CharacterPose: forward is the original's +z)
+        var cell = new Vector3(5, 0, -7);
+        var pile = new ItemPile(cell, (x, z) => 0);
+        for (int d = 0; d < ItemPile.Stacks; d++)
+        {
+            float angle = pile.Add(d + 1, 100 + d, () => Shape);
+            Assert.Equal(d * ItemPile.DirectionStep, angle);
+            // the stack's middle slot of the vertical layout lies on the line from the flag through the base
+            var slot = pile.SlotTransform(d, 0).Origin;
+            float facing = CharacterPose.HeadingTowards(cell, slot);
+            Assert.True(MathF.Abs(Mathf.AngleDifference(facing, angle)) < 1e-4f, $"stack {d}: facing {facing} against {angle}");
+        }
+        // a seventh good finds no stack: no direction (0), counted all the same
+        Assert.Equal(0f, pile.Add(99, 999, () => Shape));
+        Assert.Equal(7, pile.ItemCount);
+    }
+
     static PileShape Shape => new(Vector3.One, Enumerable.Range(0, 6).Select(i => new Vector3(0, i, 0)).ToArray(), 0.5f);
 
     [Fact]

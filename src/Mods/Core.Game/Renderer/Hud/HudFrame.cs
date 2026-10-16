@@ -29,8 +29,8 @@ namespace Core.Game.Rendering.Hud;
 /// <see cref="StatisticsAction"/>, <c>btInfoMap1</c> <c>core.game.infomap</c> (space), <c>btInfoMap2</c> / <c>btInfoMap3</c> the
 /// overlay layers (<c>core.game.infomap.productivity</c>, <c>.military</c>, M), <c>btSpeed</c>
 /// <c>core.game.cyclespeed</c> (V); <c>btSpeed</c>'s pictures <c>x2</c> / <c>x3</c> show speed 2 / 3. The buttons whose panels the
-/// remake does not have yet (<c>btBack</c>, <c>btForward</c>: cycling the selection; <c>btOptions</c>, <c>btQuests</c>,
-/// <c>btTutorial</c>) are drawn disabled.
+/// remake does not have yet (<c>btBack</c>, <c>btForward</c>: cycling the selection; <c>btOptions</c>, <c>btTutorial</c>) are
+/// drawn disabled; <c>btQuests</c> opens the quest log (<see cref="AttachQuestLog"/>).
 /// <para>
 /// Placement: the original's pixels are real pixels and the HUD is groups anchored to the screen's corners (ingame-ui.md
 /// §3.1.5); each top-level widget is resolved against the layouts' reference screen and anchored by its deployment's
@@ -182,6 +182,84 @@ public sealed partial class HudFrame : Control
         AddChild(messages);
     }
 
+    /// <summary>
+    /// The goods bar (<see cref="GoodsBar"/>), once attached.
+    /// </summary>
+    public GoodsBar? Goods { get; private set; }
+
+    /// <summary>
+    /// The drop-downs <c>cbMessages</c> and <c>cbMenu</c>, once attached.
+    /// </summary>
+    public HudDropDown? MessageFilter { get; private set; }
+
+    public HudDropDown? Menu { get; private set; }
+
+    /// <summary>
+    /// The quest log, once attached.
+    /// </summary>
+    public QuestLogPanel? QuestLog { get; private set; }
+
+    /// <summary>
+    /// Attaches the top right bar (<c>Game::SetupHud</c> S 005ed700 and <c>Game::LoadFromXml</c> S 005ecaf0; ingame-ui.md §3.4):
+    /// <c>goodInfoPanel</c> (<see cref="GoodsBar"/>) and the drop-downs <c>cbMessages</c> (the seven message filters, user values
+    /// 1..7, all marked; a toggle sets the message list's filter byte of that type, <c>OnFilterButtonToggled</c> S 005f8e80) and
+    /// <c>cbMenu</c> (<see cref="HudDropDown"/>), each at its layout place. <paramref name="menu"/> takes a <c>cbMenu</c> entry's
+    /// user value (0 save, 1 load, 2 options, 3 main menu, 4 quit; ingame-ui.md §3.8.8).
+    /// </summary>
+    public void AttachTopBar(UiBuilder ui, IReadOnlyList<GoodSet> sets, SmallGoodIcons icons, int local, Action<int> menu)
+    {
+        if (Root is null) return;
+        var panel = Top(ui, Root.Child("goodInfoPanel"), "picture");
+        Goods = new GoodsBar(ui, panel, Root.Child("goodInfoPanel"), sets, icons, host, local);
+        MessageFilter = DropDown(ui, Root.Child("cbMessages"), checks: true);
+        MessageFilter.Chosen += (i, on) => Messages?.Model.SetFilter(i + 1, on);
+        Menu = DropDown(ui, Root.Child("cbMenu"), checks: false);
+        Menu.Chosen += (i, _) => menu(i);
+    }
+
+    HudDropDown DropDown(UiBuilder ui, UiElement e, bool checks)
+    {
+        var d = new HudDropDown(ui, e, checks);
+        AddChild(d);
+        AnchorTo(d, e, ui);
+        d.Size = e.Rect(Reference, ui.Screen).Size;
+        d.Build();
+        widgets[e.Name] = d;
+        return d;
+    }
+
+    /// <summary>
+    /// Attaches the quest log (<c>questlog</c>, hidden) and enables <c>btQuests</c> right of the minimap, which shows or hides it
+    /// (<c>Game::OnButtonClick</c> S 005eb850). <c>btQuests</c> is the border's own child and <c>btOptions</c>, attached to the
+    /// border later by S 005ed700, lies at the same place (128, 199); the original shows the <c>!</c> of <c>btQuests</c> there
+    /// (the maintainer's screenshots), so it is drawn above <c>btOptions</c> [inferred: the render walk's child order was not
+    /// read].
+    /// </summary>
+    public void AttachQuestLog(UiBuilder ui, QuestBook book)
+    {
+        if (Root is null) return;
+        var panel = Top(ui, Root.Child("questlog"), "picture");
+        panel.Visible = false;
+        QuestLog = new QuestLogPanel(ui, panel, Root.Child("questlog"), book);
+        if (widgets.GetValueOrDefault("btQuests") is BaseButton quests)
+        {
+            quests.Disabled = false;
+            quests.SelfModulate = Colors.White;
+            quests.GetParent()?.MoveChild(quests, -1);
+            quests.Pressed += ToggleQuestLog;
+        }
+    }
+
+    /// <summary>
+    /// <c>btQuests</c>' click: the quest log shown, or hidden when it is.
+    /// </summary>
+    public void ToggleQuestLog()
+    {
+        if (QuestLog?.GetParent() is not Control panel) return;
+        panel.Visible = !panel.Visible;
+        if (panel.Visible) QuestLog.Rebuild();
+    }
+
     Control Top(UiBuilder ui, UiElement e, string kind)
     {
         var c = ui.Build(e, this, Reference, kind);
@@ -312,12 +390,35 @@ public sealed class HudHandlers
     [Handler("core.game.messages.delete")]
     void Delete(RowParams p) => match.Hud?.Messages?.ClickRow(p.Row, left: false);
 
+    /// <summary>
+    /// <c>core.game.quests</c>: a click on <c>btQuests</c> (the quest log shown or hidden).
+    /// </summary>
+    [Handler("core.game.quests")]
+    void Quests() => match.Hud?.ToggleQuestLog();
+
+    /// <summary>
+    /// <c>core.game.topbar {menu, entry}</c>: a click on a drop-down's button (<c>entry</c> −1; <c>menu</c> 0 <c>cbMessages</c>, 1
+    /// <c>cbMenu</c>) or on one of its entries.
+    /// </summary>
+    [Handler("core.game.topbar")]
+    void TopBar(TopBarParams p)
+    {
+        if ((p.Menu == 0 ? match.Hud?.MessageFilter : match.Hud?.Menu) is not { } d) return;
+        if (p.Entry < 0) d.Toggle();
+        else d.Choose(p.Entry);
+    }
+
     [Handler("core.game.minimap")]
     void Minimap(PointParams p)
     {
         if (match.Hud?.Minimap is { } m) m.FocusAt(new Vector2(p.U, p.V) * m.Size);
     }
 }
+
+/// <summary>
+/// A drop-down of the top bar (0 <c>cbMessages</c>, 1 <c>cbMenu</c>) and its entry (−1: the button).
+/// </summary>
+public sealed record TopBarParams(int Menu = 0, int Entry = -1);
 
 /// <summary>
 /// A statistics series (−1: toggle without choosing one).

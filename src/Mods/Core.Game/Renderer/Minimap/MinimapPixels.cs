@@ -23,7 +23,7 @@ public sealed class MinimapPixels
     public int Height { get; }
 
     /// <summary>
-    /// The map picture, RGBA, unexplored cells transparent black.
+    /// The map picture, RGBA, opaque; unexplored cells black (<see cref="BasePixel"/>).
     /// </summary>
     public byte[] Base { get; }
 
@@ -70,8 +70,8 @@ public sealed class MinimapPixels
     }
 
     /// <summary>
-    /// The map picture over a rectangle of cells: <paramref name="colour"/> gives a cell's colour (ARGB); a cell the local
-    /// player has not explored becomes 0, every other gets alpha 0xff (<c>MiniMap_ApplyExplorationMask</c> S 005f16d0).
+    /// The map picture over a rectangle of cells (<see cref="BasePixel"/>): <paramref name="colour"/> gives a cell's colour
+    /// (ARGB).
     /// </summary>
     public void PaintBase(GridRect cells, Func<int, int, uint> colour, Func<int, int, bool> explored)
     {
@@ -79,8 +79,27 @@ public sealed class MinimapPixels
         if (r.IsEmpty) return;
         for (int y = r.Y0; y <= r.Y1; y++)
             for (int x = r.X0; x <= r.X1; x++)
-                Put(Base, Offset(x, y), explored(x, y) ? colour(x, y) | 0xff000000u : 0u);
+            {
+                bool seen = explored(x, y);
+                Put(Base, Offset(x, y), BasePixel(seen, seen ? colour(x, y) : 0u));
+            }
     }
+
+    /// <summary>
+    /// A cell's pixel of the map picture as the minimap draws it: opaque black where the local player has not explored the
+    /// cell, else its colour, opaque.
+    /// <para>
+    /// <c>MiniMap::CaptureMapTexture</c> S 005f3dd0 masks the copy of the scene's picture (<c>MiniMap_ApplyExplorationMask</c>
+    /// S 005f16d0: an unexplored cell's pixel becomes 0, every other gets alpha 0xff) and copies it into the widget's
+    /// persistent texture <c>minimap_captureCopy&lt;id&gt;</c>, which <c>MiniMap::Create</c> S 005f3be0 made with
+    /// <c>UiResourceManager::CreateTexture(name, 512, 512, hasAlpha = 0, 1)</c> S 00494660: format 22,
+    /// <c>D3DFMT_X8R8G8B8</c>, which keeps no alpha. The mask's zero alpha is lost in that copy, the pixel reads as opaque
+    /// black, and the round mask (<c>ui_mask_minimap</c>, pass <c>RenderUIElementMaskedTex2</c> of <c>ui_shader.fx</c>: texture
+    /// × mask × colour) cuts the black to the circle. The overlays are <c>A8R8G8B8</c> (<c>hasAlpha = 1</c>), so their zero
+    /// alpha stays transparent over it.
+    /// </para>
+    /// </summary>
+    public static uint BasePixel(bool explored, uint colour) => (explored ? colour : 0u) | 0xff000000u;
 
     /// <summary>
     /// Overlay 0 over a rectangle of cells (<see cref="TerritoryPixel"/>).
@@ -146,6 +165,25 @@ public sealed class MinimapPixels
         if (b.Chest) c = colours.Chests;
         c |= 0xff000000u;
         return explored ? c : c & 0x00ffffffu;
+    }
+
+    /// <summary>
+    /// The colour a cell shows inside the circle: the map picture, then overlay 0, then overlay 1, each drawn over the last
+    /// with <c>SrcAlpha, InvSrcAlpha</c> (<c>ui_shader.fx</c> pass <c>RenderUIElementMaskedTex2</c>; the overlay pictures are
+    /// children of the minimap, drawn after its sprite, <c>MiniMap::Create</c> S 005f3be0, <c>UiWidget_DrawSprite198</c>
+    /// S 0062a9f0). Opaque, since the map picture is (<see cref="BasePixel"/>).
+    /// </summary>
+    public uint Shown(int x, int y) => Over(Over(Pixel(Base, x, y), Pixel(Territory, x, y)), Pixel(Objects, x, y));
+
+    /// <summary>
+    /// <paramref name="src"/> blended over <paramref name="dst"/> by its alpha (both ARGB); the result keeps the destination's
+    /// alpha.
+    /// </summary>
+    public static uint Over(uint dst, uint src)
+    {
+        uint a = src >> 24;
+        uint Mix(int shift) => (((src >> shift) & 0xff) * a + ((dst >> shift) & 0xff) * (255 - a) + 127) / 255;
+        return dst & 0xff000000u | Mix(16) << 16 | Mix(8) << 8 | Mix(0);
     }
 
     /// <summary>

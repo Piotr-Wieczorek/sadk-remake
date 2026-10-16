@@ -110,9 +110,11 @@ public sealed partial class MinimapView : Control
         pixels.PaintTerritory(all, map, local, PlayerArgb);
         pixels.PaintObjects(Buildings(), Explored, objectColours);
 
+        // the map picture is the widget's own shape: CaptureMapTexture S 005f3dd0 binds the capture to it
+        // (ShapedObject::BindTexture) in the first update, so the layout's ui_ingame "0 0 1 1" is never drawn; it goes
+        // through the shape's mask, the two overlay pictures through the mask of <overlays><shape> (menuingame.xml <miniMap>)
         var material = Hud.HudFrame.MaskedMaterial(rc, e.Child("shape"), Size);
-        // the widget's own shape under the pictures (ui_ingame 0 0 1 1 through the mask): what unexplored cells show
-        if (ui.Shape(this, e.Child("shape"), e) is { } background) background.Material = material;
+        var overlayMaterial = Hud.HudFrame.MaskedMaterial(rc, e.Child("overlays").Child("shape"), Size) ?? material;
         for (int i = 0; i < 3; i++)
         {
             images[i] = Image.CreateFromData(map.Width, map.Height, false, Image.Format.Rgba8, Picture(i));
@@ -121,7 +123,7 @@ public sealed partial class MinimapView : Control
             {
                 Name = i switch { 0 => "picture", 1 => "territory", _ => "objects" }, Texture = textures[i],
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
-                TextureFilter = TextureFilterEnum.Nearest, MouseFilter = MouseFilterEnum.Ignore, Material = material,
+                TextureFilter = TextureFilterEnum.Nearest, MouseFilter = MouseFilterEnum.Ignore, Material = i == 0 ? material : overlayMaterial,
             };
             rect.SetAnchorsPreset(LayoutPreset.FullRect);
             AddChild(rect);

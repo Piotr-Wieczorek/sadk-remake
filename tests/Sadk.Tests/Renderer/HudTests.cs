@@ -110,6 +110,32 @@ public sealed class HudTests
     }
 
     [Fact]
+    public void UnexploredCellsShowOpaqueBlackUnderTheOverlays()
+    {
+        // the map picture: the mask's 0 loses its alpha in the X8R8G8B8 capture copy (S 005f16d0, S 005f3be0, S 00494660)
+        Assert.Equal(0xff000000u, MinimapPixels.BasePixel(false, 0xff336699u));
+        Assert.Equal(0xff336699u, MinimapPixels.BasePixel(true, 0x00336699u));
+        uint Colour(int p) => p == 0 ? 0xff1020ffu : 0xff40ff00u;
+        var px = new MinimapPixels(4, 1);
+        // cells 0 and 1 explored, 2 and 3 not; cells 1 and 3 in player 0's territory (interior), 0 and 2 nobody's
+        bool Explored(int x, int y) => x < 2;
+        px.PaintBase(GridRect.All(4, 1), (x, y) => 0xff808080u, Explored);
+        foreach (int x in new[] { 1, 3 })
+        {
+            int o = px.Offset(x, 0);
+            uint c = MinimapPixels.TerritoryPixel(0, 0, Explored(x, 0), Colour);
+            px.Territory[o] = (byte)(c >> 16);
+            px.Territory[o + 1] = (byte)(c >> 8);
+            px.Territory[o + 2] = (byte)c;
+            px.Territory[o + 3] = (byte)(c >> 24);
+        }
+        Assert.Equal(0xff808080u, px.Shown(0, 0));      // explored ground
+        Assert.Equal(0xff3d46ccu, px.Shown(1, 0));      // explored territory: the player's colour at 0x99 over the ground
+        Assert.Equal(0xff000000u, px.Shown(2, 0));      // unexplored: black
+        Assert.Equal(0xff000000u, px.Shown(3, 0));      // unexplored territory: black (the overlay's alpha is 0 there)
+    }
+
+    [Fact]
     public void BuildingPixelsFollowUpdateObjectOverlay()
     {
         var colours = new MinimapColours(MinimapPixels.Argb(1, 1, 0), MinimapPixels.Argb(0, 1, 0));
@@ -153,12 +179,80 @@ public sealed class HudTests
         // a border cell of the local territory is opaque
         int border = Enumerable.Range(0, map.Width * map.Height).First(k => map.Territory[k] == 0 && (map.GridStates[k] & GridBits.Border) != 0);
         Assert.Equal(0xff0000ffu, px.Pixel(px.Territory, border % map.Width, border / map.Width));
-        // the other player's territory lies unexplored at the start: its alpha is 0, as is the map picture there
+        // the other player's territory lies unexplored at the start: its alpha is 0, and the map picture there is opaque black
+        // (the capture copy is X8R8G8B8, MiniMap::Create S 005f3be0)
         int other = Enumerable.Range(0, map.Width * map.Height).First(k => map.Territory[k] == 1);
         int ox = other % map.Width, oy = other / map.Width;
         Assert.False(Explored(ox, oy));
         Assert.Equal(0u, px.Pixel(px.Territory, ox, oy) >> 24);
-        Assert.Equal(0u, px.Pixel(px.Base, ox, oy));
+        Assert.Equal(0xff000000u, px.Pixel(px.Base, ox, oy));
+    }
+
+    // ── the top right bar and the quest log ───────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void GoodSetsAreReadPerTribeAndTheSelectorWraps()
+    {
+        var sets = GoodSets.Read(XDocument.Parse("""
+            <GoodSets>
+              <Set name="a" tribe="Bavarian"><Good name="Wood"/><Good name="Plank"/><Good name="Stone"/><Good name="Tool"/></Set>
+              <SET name="b" tribe="Scots"><good name="Fish"/></SET>
+              <Other name="c" tribe="Bavarian"/>
+              <Set name="d" tribe="Bavarian"><Good name="Coin"/></Set>
+            </GoodSets>
+            """));
+        // children named "set" without regard to case (OnXmlLoaded S 0062a820), goods named "Good" likewise
+        Assert.Equal(new[] { "a", "b", "d" }, sets.Select(x => x.Name));
+        Assert.Equal(new[] { "Fish" }, sets[1].Goods);
+        Assert.Equal(2, GoodSets.CountForTribe(sets, "Bavarian"));
+        Assert.Equal("d", GoodSets.NthForTribe(sets, 1, "Bavarian")!.Name);
+        // a tribe without sets falls back to the file's first set (GetNthSetForTribe S 00628590)
+        Assert.Equal("a", GoodSets.NthForTribe(sets, 0, "Egyptian")!.Name);
+        var shipped = GoodSets.Read(Converted("game/ui/layout/goodinfosets.xml"));
+        if (shipped.Count == 0) return;
+        Assert.Equal(15, shipped.Count);
+        foreach (var tribe in new[] { "Bavarian", "Egyptian", "Scots" }) Assert.Equal(5, GoodSets.CountForTribe(shipped, tribe));
+        Assert.Equal(new[] { "Wood", "Plank", "Stone", "Tool" }, GoodSets.NthForTribe(shipped, 0, "Bavarian")!.Goods);
+    }
+
+    [Fact]
+    public void TheGoodsBarReadsTheStockAndTheTrendOfTheWorld()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var players = world.System<Core.Game.PlayerTable>();
+        var tribe = players[0].TribeDef!;
+        var sets = GoodSets.Read(Converted(GoodSets.File));
+        if (sets.Count == 0) return;
+        var set = GoodSets.NthForTribe(sets, 0, tribe.Name)!;
+        foreach (var name in set.Goods)
+        {
+            var good = GoodSets.Resolve(tribe, name);
+            Assert.NotNull(good);
+            int id = good!.OriginalId!.Value;
+            var (amount, delta) = GoodStockQuery.Of(world, 0, good);
+            // the amount is the stock and the mobile stock (S 00533c40); before the first tick nothing is produced or ordered
+            Assert.Equal(players[0].Stock.CountOf(id) + players[0].MobileStock.CountOf(id), amount);
+            Assert.True(delta <= 0, $"{name}: {delta}");
+        }
+        Assert.Contains(set.Goods, n => GoodStockQuery.Of(world, 0, GoodSets.Resolve(tribe, n)!).Amount > 0);
+    }
+
+    [Fact]
+    public void TheQuestLogListsMainQuestsFirstThenByTheirStart()
+    {
+        var book = new QuestBook();
+        book.Note(new QuestChanged(3, 1, "sub_late", false, false, MapPos.None, "", true), 50);
+        book.Note(new QuestChanged(1, 1, "sub_early", true, false, MapPos.None, "", true), 10);
+        book.Note(new QuestChanged(2, 0, "main", false, false, MapPos.None, "", true), 40);
+        book.Note(new QuestChanged(4, 0, "hidden", false, false, MapPos.None, "", false), 5);
+        book.Note(new QuestChanged(5, 2, "free", false, false, MapPos.None, "", true), 5);
+        Assert.Equal(new[] { "main", "sub_early", "sub_late" }, book.Listed().Select(q => q.Id));
+        // a later change keeps the slot's start
+        book.Note(new QuestChanged(1, 1, "sub_early", true, false, MapPos.None, "1/2", true), 90);
+        Assert.Equal(new[] { "main", "sub_early", "sub_late" }, book.Listed().Select(q => q.Id));
+        Assert.True(book.TakeChanged());
+        Assert.False(book.TakeChanged());
     }
 
     // ── the message list ──────────────────────────────────────────────────────────────────────────────────────────

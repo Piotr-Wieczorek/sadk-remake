@@ -130,6 +130,8 @@ public sealed partial class MatchView : Node3D
     ScriptUiPresenter? scriptUi;
     Sadk.Engine.Text.TextService? mapTexts;
     Hud.HudFrame? frame;
+    // the quest slots the quest log lists
+    readonly Hud.QuestBook quests = new();
     Minimap.MinimapView? minimap;
     PanelContainer? debugBox;
     bool showDebug;
@@ -269,6 +271,8 @@ public sealed partial class MatchView : Node3D
         {
             var feed = goods = new Goods.GoodsFeed(items, map.Geometry);
             items.HeldChanged += (id, good) => settlers?.Hold(id, good, feed.Tick);
+            // a carrier turns to the stack he puts a good on or takes it from (CCharacter +0x98, S 006909f0)
+            items.DirectionHanded += (id, angle) => settlers?.Face(id, angle, feed.Tick);
         }
         effects = new Particles.SceneEffects(renderer, map.Geometry, local, tickSeconds);
         debugSettlers = p.Settlers;
@@ -318,6 +322,28 @@ public sealed partial class MatchView : Node3D
             list.Symbol += (type, cell) => minimap.Symbols.Add(type, cell.X, cell.Y);
             frame.AttachMessages(list);
             frame.AttachStatistics(new Hud.StatisticsPanel(panelUi, rc.Document(Hud.StatisticsPanel.LayoutFile), host, local, colours));
+            // the top right bar: the goods bar and the drop-downs cbMessages and cbMenu, which takes the back button's place
+            frame.AttachTopBar(panelUi, Hud.GoodSets.Read(rc.Document(Hud.GoodSets.File)),
+                Hud.SmallGoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), local, entry =>
+                {
+                    // cbMenu's entries (ingame-ui.md §3.8.8): 0 save, 3 main menu (the back button's way), 4 quit; the
+                    // requester that asks first (menurequester.xml) is not built yet
+                    if (entry == 0) intents.Emit(CurrentMatch.SaveAction);
+                    else if (entry == 3) intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
+                    else if (entry == 4) intents.Emit("engine.quit", ("code", 0));
+                });
+            if (frame.Menu is { } menu)
+            {
+                // the entries whose panels the remake does not build yet: Load (menuLoadSave.xml), Options (menuoptions.xml)
+                menu.Disable(1);
+                menu.Disable(2);
+                back.Visible = false;
+            }
+            // the quest log behind btQuests, from the quest slots (the victory code's slot 0 is filled before the first record)
+            if (world.TryGetSystem<MapScriptSystem>(out var script))
+                foreach (var slot in script.Quests.All)
+                    if (slot.InUse) quests.Seed(slot.ToEvent(), slot.StartTick);
+            frame.AttachQuestLog(panelUi, quests);
         }
         // the end-of-game dialogs (menuGameEnd.xml); leaving through them goes the back button's way
         gameEnd = new Hud.GameEndDialog(panelUi, rc.Document(Hud.GameEndDialog.LayoutFile), frame.Statistics);
@@ -347,6 +373,7 @@ public sealed partial class MatchView : Node3D
         {
             if (e is MessagePosted m && m.Player == localPlayer) messages.Post(m);
             if (e is StatisticsSampled ss && frame?.Statistics is { } statistics) statistics.Note(ss);
+            if (e is QuestChanged q) quests.Note(q, record.Tick);
             if (record.Tick >= 0) minimap?.Note(e);
         }
         scriptUi?.Apply(record.Events.Span);
