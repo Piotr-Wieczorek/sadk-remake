@@ -13,7 +13,11 @@ namespace Sadk.Engine.Simulation;
 /// <param name="Marker">The quest marker's cell, <see cref="MapPos.None"/> for none.</param>
 /// <param name="Text">The progress text (a text key when it starts with <c>!</c>; <c>invalid</c> means none).</param>
 /// <param name="Visible">Shown in the quest lines and the quest log.</param>
-public sealed record QuestChanged(int Slot, int Kind, string Id, bool Finished, bool Failed, MapPos Marker, string Text, bool Visible) : SimEvent;
+/// <param name="StartTick">The tick the slot was filled (<c>Quest +0x54</c>): the order of the quest lines and the quest log.</param>
+/// <param name="TextTick">The tick of the last text change (<c>Quest +0x50</c>): a quest line changed in the last 10 ticks is
+/// drawn active again.</param>
+public sealed record QuestChanged(int Slot, int Kind, string Id, bool Finished, bool Failed, MapPos Marker, string Text, bool Visible,
+    int StartTick = 0, int TextTick = 0) : SimEvent;
 
 /// <summary>
 /// A presentation request of a map script (sim-boundary.md §5.1, script UI group; docs/remake/lua.md §6.1): the UI-only

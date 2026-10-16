@@ -14,7 +14,7 @@ public interface IUiWidget
 
 /// <summary>
 /// A combo box of a layout (<c>ComboBoxNew</c>, template <c>comboboxSettings</c>; ingame-ui.md §3.1.9): its box (the shape,
-/// a nine-slice), the chosen entry's text on it, the member <c>button</c> (the arrow) and a drop-down of the member <c>item</c>,
+/// a nine-slice), the chosen entry's text on it (the header button's caption, fitted with <c>...</c>), the member <c>button</c> (the arrow) and a drop-down of the member <c>item</c>,
 /// one per entry, <c>dropdownoffset</c> below the box's top. The entries are the layout's <c>string0..</c> (<c>size</c> of them,
 /// text keys) and those code adds; <c>selection</c> is chosen first. The drop-down goes into <see cref="PopupLayer"/> (the
 /// screen's last child, so it draws over the rows below and takes the clicks first) and closes on a choice or a click
@@ -64,8 +64,36 @@ public sealed partial class UiCombo : Control, IUiWidget
         set
         {
             selected = value >= 0 && value < entries.Count ? value : -1;
-            if (text is not null) text.Text = selected >= 0 ? entries[selected] : "";
+            Fit();
         }
+    }
+
+    // the width the chosen text is fitted to (SetSelectedIndex S 004cb350)
+    int fitWidth = int.MaxValue;
+
+    /// <summary>
+    /// The chosen entry's text as <c>Text::SetTextFitted</c> S 004b4e60 fits it: the whole text when it is no wider than the
+    /// width, else its longest beginning with <c>...</c> appended that is; null when not even one character with <c>...</c>
+    /// fits (the original then leaves the text as it was).
+    /// </summary>
+    public static string? FitText(string text, int maxWidth, Func<string, float> width)
+    {
+        if (width(text) <= maxWidth) return text;
+        for (int keep = text.Length - 1; keep > 0; keep--)
+        {
+            var candidate = text[..keep] + "...";
+            if (width(candidate) <= maxWidth) return candidate;
+        }
+        return null;
+    }
+
+    void Fit()
+    {
+        if (text is null) return;
+        string full = selected >= 0 ? Sadk.Engine.Text.Locale.Localize(entries[selected]) : "";
+        var font = text.GetThemeFont("font");
+        int size = text.GetThemeFontSize("font_size");
+        text.Text = font is null ? full : FitText(full, fitWidth, t => font.GetStringSize(t, HorizontalAlignment.Left, -1, size).X) ?? text.Text;
     }
 
     /// <summary>
@@ -97,18 +125,23 @@ public sealed partial class UiCombo : Control, IUiWidget
         builder.Shape(this, e.Child("shape"), e);
         dropOffset = e.Float("dropdownoffset", Size.Y);
         var button = e.Child("button");
-        // the chosen entry in the font the arrow button names (the layouts' Body_Arial), else the items'
+        // the chosen entry is the header button's caption (SetSelectedIndex S 004cb350 sets the button's text): in the font the
+        // button names (the layouts' Body_Arial), at the caption's point (LayoutCaption S 004afa10: the button's centre, 0.001
+        // of the screen height higher, then the text's offset; comboboxSettings: 7.5 from the box's left), fitted to the box's
+        // width less the button's and less the caption's x in the button [inferred: Text +0x26c read as that x]
         var font = button.Attr("font") ?? e.Child("item").Child("text").Attr("font");
         text = new Label
         {
-            Name = "Choice", MouseFilter = MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center, ClipText = true,
-            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            Name = "Choice", MouseFilter = MouseFilterEnum.Ignore, AutoTranslateMode = AutoTranslateModeEnum.Disabled,
         };
         UiFonts.StyleLayout(text, font);
-        text.SetAnchorsPreset(LayoutPreset.FullRect);
-        text.OffsetLeft = 6;
-        text.OffsetRight = -(button.Rect(Size, builder.Screen).Size.X + 2);
         AddChild(text);
+        var br = button.Rect(Size, builder.Screen);
+        var caption = button.Text();
+        var centre = br.Position + br.Size / 2 - new Vector2(0, 0.001f * builder.Screen.Y);
+        UiBuilder.Anchor(text, centre + (caption?.Offset ?? Vector2.Zero), caption?.Align ?? "left");
+        fitWidth = (int)Size.X - (int)br.Size.X - (int)(br.Size.X / 2);
+        text.ThemeChanged += Fit;
         if (button.Exists)
         {
             var arrow = (UiButton)builder.Build(button, this, Size, "button");

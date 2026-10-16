@@ -5,16 +5,21 @@ using Sadk.Engine.Text;
 namespace Core.Game.Rendering.Hud;
 
 /// <summary>
-/// A drop-down of the game screen's top bar (<c>nUi::ComboBoxNew</c> S 004cbf90 with template <c>combobox</c> of
-/// <c>templates.xml</c>; <c>cbMessages</c> and <c>cbMenu</c> of <c>menuingame.xml</c>, ingame-ui.md §3.4, §3.8.8): the member
-/// <c>button</c> (<c>ui_ingame 8 0 124 32</c>, hover and open <c>264 0 124 32</c>) with its fixed text (<c>!MESSAGES</c>,
-/// <c>MENU</c>) toggles a list of the entries <c>string0..</c> (<c>size</c> of them), one row per entry from the member
-/// <c>item</c> (<c>8 39 120 18</c>, hover <c>136 39 120 18</c>, marked <c>mapping_marked</c>), <c>dropdownoffset</c> below the box's
-/// top. A check list (<see cref="Checks"/>) marks its entries: a click flips the entry's mark, and every entry's text is white
-/// when marked, else (0.8, 0.8, 0.8) (<c>Messages::OnFilterButtonToggled</c> S 005f8e80); it stays open [inferred]. A plain list
-/// closes on a choice.
+/// A drop-down of the game screen's top bar (<c>nUi::DropDownMenu</c>, constructor S 004b3160, <c>LoadFromXml</c> S 004b36e0, with
+/// template <c>combobox</c> of <c>templates.xml</c>; <c>cbMessages</c> and <c>cbMenu</c> of <c>menuingame.xml</c>, ingame-ui.md §3.4,
+/// §3.8.8): the member <c>button</c> (<c>ui_ingame 8 0 124 32</c>, hover <c>264 0 124 32</c>; its caption in the button's
+/// <c>font</c>, Subline_Garamond) with its fixed text (<c>!MESSAGES</c>, <c>MENU</c>; a drop-down menu has no chosen entry)
+/// toggles a list of the entries <c>string0..</c> (<c>size</c> of them), one row per entry from the member <c>item</c>
+/// (<c>8 39 120 18</c>, hover <c>136 39 120 18</c>, marked <c>mapping_marked</c>; caption in Body_Arial). <c>LayoutItems</c>
+/// S 004b29c0 and <c>AddItem</c> S 004b32a0 put the rows at x 0 of the box, the first <c>dropdownoffset</c> below its top, each
+/// the item's height below the last. <c>Open</c> S 004b2690 shows the rows and brings the box to the front (the button is not
+/// marked). A click on a row tells the listeners its index and closes the list (<c>OnChildClicked</c> S 004b38b0), a check
+/// list's as well; a click beside the open list closes it (<c>DispatchMouseDown</c> S 004b2790). A check list
+/// (<see cref="Checks"/>) marks its entries: a click flips the entry's mark, and every entry's text is white when marked, else
+/// (0.8, 0.8, 0.8) (<c>Messages::OnFilterButtonToggled</c> S 005f8e80).
 /// <para>
-/// [inferred] the rows' x: centred under the box (the rows are 120 wide, the box 124); the list closes on a click beside it.
+/// [inferred] the click beside the list: the original returns it unhandled after closing (with the input captured by the box),
+/// the remake takes it.
 /// </para>
 /// </summary>
 public sealed partial class HudDropDown : Control
@@ -120,13 +125,10 @@ public sealed partial class HudDropDown : Control
     public void Choose(int index)
     {
         if (index < 0 || index >= entries.Count || !enabled[index]) return;
-        if (Checks)
-        {
-            marks[index] = !marks[index];
-            if (list is not null) { Close(); Open(); }
-        }
-        else Close();
+        if (Checks) marks[index] = !marks[index];
+        // OnChildClicked S 004b38b0: the listeners, then Close
         Chosen?.Invoke(index, marks[index]);
+        Close();
     }
 
     void Open()
@@ -141,7 +143,6 @@ public sealed partial class HudDropDown : Control
         };
         layer.AddChild(catcher);
         list = catcher;
-        if (button is not null) button.Marked = true;
         var item = element.Child("item");
         var at = GetGlobalRect().Position - layer.GetGlobalRect().Position + new Vector2(0, dropOffset);
         for (int i = 0; i < entries.Count; i++)
@@ -150,7 +151,7 @@ public sealed partial class HudDropDown : Control
             var row = (UiButton)ui.Build(item, catcher, Size, "button");
             row.Name = $"item{i}";
             row.Visible = true;
-            row.Position = at + new Vector2((Size.X - row.Size.X) / 2, i * row.Size.Y);
+            row.Position = at + new Vector2(0, i * row.Size.Y);
             row.Marked = Checks && marks[i];
             var label = row.Label ?? UiBuilder.Text(row, new UiText("", null, null, "center", Vector2.Zero, Vector2.Zero, false), centred: true);
             label.Text = entries[i];
@@ -162,7 +163,6 @@ public sealed partial class HudDropDown : Control
 
     void Close()
     {
-        if (button is not null) button.Marked = false;
         list?.QueueFree();
         list = null;
     }

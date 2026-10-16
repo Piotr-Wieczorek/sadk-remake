@@ -67,7 +67,7 @@ public sealed class QuestSlot
     /// <summary>
     /// The slot's state as the event carries it.
     /// </summary>
-    public QuestChanged ToEvent() => new(Index, Kind, Id, Finished, Failed, Marker, Text, Visible);
+    public QuestChanged ToEvent() => new(Index, Kind, Id, Finished, Failed, Marker, Text, Visible, StartTick, TextChangedTick);
 }
 
 /// <summary>

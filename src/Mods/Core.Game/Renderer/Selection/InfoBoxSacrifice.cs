@@ -306,9 +306,8 @@ public sealed partial class MenuSelection
             case GameActions.SacrificeStart:
             {
                 int code = view.CheckCanStart(b.Id);
-                // [TODO] the target chooser (sacrificetargetpanel, ShowTargetChoice S 00627210, LayoutButtons S 00626ea0,
-                // OnChildClicked S 00626c20) is not built: while nothing handles SacrificeTargetRequested, a sacrifice aimed at other
-                // players cannot be started from the button (the original's button is available and opens the chooser)
+                // the target chooser (Hud.SacrificeTargetPanel, ShowTargetChoice S 00627210) handles SacrificeTargetRequested in a
+                // match; without a handler a sacrifice aimed at other players cannot be started from the button
                 if (code == 0 && SacrificeTargetRequested is null
                     && view.BuildingState(b.Id) is { Definition.Definition: SacrificeDef { Target: not SacrificeTarget.Owner } })
                     return (false, 0);

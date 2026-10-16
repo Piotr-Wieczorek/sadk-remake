@@ -242,17 +242,88 @@ public sealed class HudTests
     public void TheQuestLogListsMainQuestsFirstThenByTheirStart()
     {
         var book = new QuestBook();
-        book.Note(new QuestChanged(3, 1, "sub_late", false, false, MapPos.None, "", true), 50);
-        book.Note(new QuestChanged(1, 1, "sub_early", true, false, MapPos.None, "", true), 10);
-        book.Note(new QuestChanged(2, 0, "main", false, false, MapPos.None, "", true), 40);
-        book.Note(new QuestChanged(4, 0, "hidden", false, false, MapPos.None, "", false), 5);
-        book.Note(new QuestChanged(5, 2, "free", false, false, MapPos.None, "", true), 5);
+        book.Note(new QuestChanged(3, 1, "sub_late", false, false, MapPos.None, "", true, StartTick: 50), 50);
+        book.Note(new QuestChanged(1, 1, "sub_early", true, false, MapPos.None, "", true, StartTick: 10), 50);
+        book.Note(new QuestChanged(2, 0, "main", false, false, MapPos.None, "", true, StartTick: 40), 50);
+        book.Note(new QuestChanged(4, 0, "hidden", false, false, MapPos.None, "", false, StartTick: 5), 50);
+        book.Note(new QuestChanged(5, 2, "free", false, false, MapPos.None, "", true, StartTick: 5), 50);
         Assert.Equal(new[] { "main", "sub_early", "sub_late" }, book.Listed().Select(q => q.Id));
-        // a later change keeps the slot's start
-        book.Note(new QuestChanged(1, 1, "sub_early", true, false, MapPos.None, "1/2", true), 90);
+        // a later change carries the slot's start
+        book.Note(new QuestChanged(1, 1, "sub_early", true, false, MapPos.None, "1/2", true, StartTick: 10, TextTick: 90), 90);
         Assert.Equal(new[] { "main", "sub_early", "sub_late" }, book.Listed().Select(q => q.Id));
         Assert.True(book.TakeChanged());
         Assert.False(book.TakeChanged());
+    }
+
+    [Fact]
+    public void QuestLinesShowQuestsStartedMoreThanTenTicksAgoInStartOrder()
+    {
+        // QuestInfoPanel::Update S 00627650: kind != 2, visible, start + 10 < now; by start tick, then slot; main quests not first
+        var book = new QuestBook();
+        book.Note(new QuestChanged(4, 0, "main_late", false, false, MapPos.None, "", true, StartTick: 30), 30);
+        book.Note(new QuestChanged(2, 1, "sub", false, false, MapPos.None, "", true, StartTick: 20), 30);
+        book.Note(new QuestChanged(1, 1, "sub_same_tick", false, false, MapPos.None, "", true, StartTick: 20), 30);
+        book.Note(new QuestChanged(6, 1, "hidden", false, false, MapPos.None, "", false, StartTick: 0), 30);
+        book.Advance(40);
+        Assert.Equal(new[] { "sub_same_tick", "sub" }, book.Lines().Select(q => q.Id));
+        book.Advance(41);
+        Assert.Equal(new[] { "sub_same_tick", "sub", "main_late" }, book.Lines().Select(q => q.Id));
+    }
+
+    [Fact]
+    public void QuestLineColoursTheProgressAroundItsSlash()
+    {
+        // QuestInfo::Update S 00627ee0 with l_quest's colours; the panel 400 x 180 bottom right, offset 0 -300, seven lines
+        var doc = Converted(BuildMenuLayout.LayoutFile);
+        if (doc is null) return;
+        var t = new UiTemplates(Converted(BuildMenuLayout.TemplatesFile));
+        var info = t.Element(doc.Root!).Child("questInfo");
+        Assert.Equal(new Rect2(1024 - 400, 768 - 180 - 300, 400, 180), info.Rect(Screen, Screen));
+        var quests = info.Layers.SelectMany(l => l.Elements("quest")).Select(t.Element).ToList();
+        Assert.Equal(7, quests.Count);
+        Assert.Equal(new Rect2(0, 96, 380, 16), quests[6].Rect(new Vector2(400, 180), Screen));
+        var style = QuestLineStyle.Read(quests[0]);
+        Assert.Equal(new Color(1, 1, 1, 1), style.Colour);
+        Assert.Equal(new Color(0, 1, 0, 1), style.Finished);
+        Assert.Equal(new Color(1, 0, 0, 1), style.Unfinished);
+        Assert.Equal(0.4f, style.InactiveOpacity);
+        Assert.Equal(10, style.InactiveDelay);
+        var q = new QuestChanged(0, 1, "Archers", false, false, MapPos.None, "0/50", true);
+        var runs = QuestLineText.Runs(q, style, 0.5f, k => k == "Archers" ? "Bogenschützen ausbilden" : k);
+        Assert.Equal(new[] { "Bogenschützen ausbilden", " (", "0", "/", "50", ")" }, runs.Select(r => r.Text));
+        Assert.Equal(new[] { style.Colour, style.Colour, style.Unfinished, style.Colour, style.Finished, style.Colour }
+            .Select(c => new Color(c.R, c.G, c.B, 0.5f)), runs.Select(r => r.Colour));
+        // no slash: the text localised, in the finished colour once finished
+        var done = QuestLineText.Runs(q with { Text = "!done", Finished = true }, style, 1f, k => k == "!done" ? "fertig" : k);
+        Assert.Equal(new[] { "Archers", " (", "fertig", ")" }, done.Select(r => r.Text));
+        Assert.Equal(style.Finished, done[2].Colour);
+        Assert.Single(QuestLineText.Runs(q with { Text = "" }, style, 1f, k => k));
+    }
+
+    [Fact]
+    public void AQuestLineFadesInWhenBoundAndOutAfterTheDelay()
+    {
+        var style = new QuestLineStyle(Colors.White, Colors.Green, Colors.Red, 0.4f, 10);
+        var line = new QuestLineState();
+        line.Bind(3, style);
+        Assert.True(line.Visible);
+        Assert.Equal(0f, line.Opacity);
+        // the fade-in (1 s) holds the timer
+        for (int i = 0; i < 10; i++) line.Update(0.1f, false, false, style);
+        Assert.Equal(1f, line.Opacity, 3);
+        Assert.Equal(10f, line.Timer);
+        for (int i = 0; i < 100; i++) line.Update(0.1f, false, false, style);
+        Assert.True(line.Timer <= 0.0001f);
+        for (int i = 0; i < 11; i++) line.Update(0.1f, false, false, style);
+        Assert.Equal(0.4f, line.Alpha, 3);
+        // the cursor over it: the timer again, the alpha back to 1 over a second
+        line.Update(0.1f, true, false, style);
+        for (int i = 0; i < 11; i++) line.Update(0.1f, false, false, style);
+        Assert.Equal(1f, line.Alpha, 3);
+        // rebinding a bound line keeps its state
+        line.Bind(5, style);
+        Assert.Equal(5, line.Slot);
+        Assert.Equal(1f, line.Opacity, 3);
     }
 
     // ── the message list ──────────────────────────────────────────────────────────────────────────────────────────

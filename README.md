@@ -73,9 +73,12 @@ pile of a construction site. Its HUD is the original's game screen frame from `m
 statistics with the eight series of the players' curves), the minimap with its buttons (info map, speed V; a click or drag
 moves the camera; territory, buildings and the view frame, the unexplored part black), the message list (a left
 click on a row goes to its cell, a right click deletes it), the top right bar (the goods bar of `goodinfosets.xml` with
-stock and trend, the drop-downs `cbMessages` and `cbMenu`) and the quest log behind the `!` right of the minimap; `hud=false` hides it for pictures, `debug=true` adds the build's
+stock and trend, the drop-downs `cbMessages` and `cbMenu` with the load panel, the options and the leave requester), the
+quest lines at the right edge and the quest log behind the `!` right of the minimap, and the sacrifice target chooser of
+action 22; `hud=false` hides it for pictures, `debug=true` adds the build's
 report and the debug panel. The intents `core.game.statistics {series}`, `core.game.messages.goto {row}`,
-`.messages.delete {row}`, `core.game.minimap {u, v}`, `core.game.quests` and `core.game.topbar {menu, entry}` drive them
+`.messages.delete {row}`, `core.game.minimap {u, v}`, `core.game.quests`, `core.game.topbar {menu, entry}`,
+`core.game.requester {yes}`, `core.game.loadpanel {row, load}` and `core.game.sacrificetarget {player}` drive them
 unattended. The tick driver also runs a world without
 a map in the overlay `core.game.simdebug`. Both have the debug panel (in the match with `debug=true`; its speed button goes
 the way every action will: intent, handler, command; P pauses as the original's pause key, with its panel), which can stop

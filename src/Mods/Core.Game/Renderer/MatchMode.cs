@@ -329,26 +329,37 @@ public sealed partial class MatchView : Node3D
             frame.AttachStatistics(new Hud.StatisticsPanel(panelUi, rc.Document(Hud.StatisticsPanel.LayoutFile), host, local, colours));
             // the top right bar: the goods bar and the drop-downs cbMessages and cbMenu, which takes the back button's place
             frame.AttachTopBar(panelUi, Hud.GoodSets.Read(rc.Document(Hud.GoodSets.File)),
-                Hud.SmallGoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), local, entry =>
+                Hud.SmallGoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), local, entry => frame.MenuChosen(entry, intents));
+            if (frame.Menu is not null) back.Visible = false;
+            // cbMenu's panels: the load panel (menuLoadSave.xml), the requester of Main Menu and Quit (menurequester.xml)
+            frame.AttachMenuPanels(new Hud.LoadSavePanel(panelUi, rc.Document(Hud.LoadSavePanel.LayoutFile), () => CurrentMatch.SaveFolder),
+                new Hud.Requester(panelUi, rc.Document(Hud.Requester.LayoutFile)));
+            if (frame.LoadPanel is { } loadPanel)
+                loadPanel.LoadRequested += path =>
                 {
-                    // cbMenu's entries (ingame-ui.md §3.8.8): 0 save, 3 main menu (the back button's way), 4 quit; the
-                    // requester that asks first (menurequester.xml) is not built yet
-                    if (entry == 0) intents.Emit(CurrentMatch.SaveAction);
-                    else if (entry == 3) intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
-                    else if (entry == 4) intents.Emit("engine.quit", ("code", 0));
-                });
-            if (frame.Menu is { } menu)
-            {
-                // the entries whose panels the remake does not build yet: Load (menuLoadSave.xml), Options (menuoptions.xml)
-                menu.Disable(1);
-                menu.Disable(2);
-                back.Visible = false;
-            }
+                    // the menu system starts the save (StartPendingMap): the match mode again from it, with the loading panel
+                    var args = new List<(string, object)> { ("load", path), ("loading", true) };
+                    if (p.Back is { } way) args.Add(("back", way));
+                    intents.Emit(Intent.Of("core.game.match", args.ToArray()));
+                };
+            if (frame.LeaveRequester is { } requester)
+                requester.Confirmed += type =>
+                {
+                    // ExecuteConfirmed S 006008b0: type 1 quits the program, type 2 returns to the main screen
+                    if (type == Hud.Requester.ExitToDesktop) intents.Emit("engine.quit", ("code", 0));
+                    else intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
+                };
+            // the sacrifice target chooser behind action 22 of a sacrifice aimed at other players
+            frame.AttachSacrificeTargets(panelUi, build.Selection, () => host.World, slot => slot < world.Setup.Slots.Count
+                && world.Setup.Slots[slot].Kind != SlotKind.Closed, world.Setup.MapType == 1, local, colours!);
             // the quest log behind btQuests, from the quest slots (the victory code's slot 0 is filled before the first record)
             if (world.TryGetSystem<MapScriptSystem>(out var script))
                 foreach (var slot in script.Quests.All)
-                    if (slot.InUse) quests.Seed(slot.ToEvent(), slot.StartTick);
-            frame.AttachQuestLog(panelUi, quests);
+                    if (slot.InUse) quests.Note(slot.ToEvent(), world.Tick);
+            int difficulty = world.View<IPlayersView>() is { } players && players.IsActive(local) ? players.PlayerOf(local).State : 2; // Player::ctor S 005bfed0: state 2
+            frame.AttachQuestLog(panelUi, quests, difficulty);
+            // the quest lines at the right edge (questInfo), standing still while the game is paused
+            frame.AttachQuestInfo(panelUi, quests, () => match.Paused);
         }
         // the end-of-game dialogs (menuGameEnd.xml); leaving through them goes the back button's way
         gameEnd = new Hud.GameEndDialog(panelUi, rc.Document(Hud.GameEndDialog.LayoutFile), frame.Statistics);
@@ -374,6 +385,8 @@ public sealed partial class MatchView : Node3D
                 if (e is MapChanged mc) relay.Note(mc);
         // the local player's messages (their time falls per tick) and the minimap's changes
         if (record.Tick >= 0) messages.Tick(tickSeconds);
+        // the tick the quest lines compare the quests' start with
+        if (record.Tick >= 0) quests.Advance(record.Tick);
         foreach (var e in record.Events.Span)
         {
             if (e is MessagePosted m && m.Player == localPlayer) messages.Post(m);
