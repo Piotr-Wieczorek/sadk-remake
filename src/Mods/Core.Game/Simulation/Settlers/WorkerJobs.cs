@@ -9,7 +9,8 @@ namespace Core.Game;
 /// <summary>
 /// The worker's job movies (<c>NSettlers::Worker</c>, ctor S 0065d080) that the producing modes use: <c>ProduceGood</c>,
 /// <c>Rest</c>, <c>BringGoodOut</c> (when a transport carries packages), <c>IdleOutside</c> and <c>ReturnFromIdle</c>; the
-/// gatherers' movies (<see cref="Gatherers"/>, GathererJobs.cs). <c>GoDigging</c> and the catapult's come with those jobs.
+/// gatherers' and the scholar's movies (<see cref="Gatherers"/>, GathererJobs.cs, DiggingJobs.cs). The catapult's come with
+/// its job.
 /// </summary>
 public sealed partial class WorkerMovies
 {
@@ -94,8 +95,8 @@ public sealed class IdleWalk(SettlerCore owner, Func<FinePoint> first, Func<Fine
 // The worker's job (IWorkerJobs; Worker::Update S 0065d7f0, ChooseNextWork S 0065d660, RestOrIdleOutside S 0065d3b0;
 // settlers-jobs.md §3.5) for the modes that work inside the building (4 settler breeding, 6 producing, 10 animal breeding)
 // and the idle modes 8 and 9, with the movies' calls into the production (IWorkplaceWorld). The gatherers (modes 0, 1, 2, 3,
-// 7) are in GathererJobs.cs; the catapult (5) and the scholar (11) come with their jobs: their work movie does not start,
-// which ChooseNextWork answers with a rest.
+// 7) are in GathererJobs.cs, the scholar (11) in DiggingJobs.cs; the catapult (5) comes with its job: its work movie does
+// not start, which ChooseNextWork answers with a rest.
 public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
 {
     /// <summary>
