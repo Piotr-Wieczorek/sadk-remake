@@ -102,6 +102,12 @@ public sealed class MapGeometry
         (OriginX, D3DX(Map.VertexWidth - 1, 1), -D3DZ(Map.VertexHeight - 1), -D3DZ(0));
 
     /// <summary>
+    /// The Godot x, z box (x0 &lt; x1, z0 &lt; z1) of an inclusive rectangle of grid vertices, odd rows' half step included.
+    /// </summary>
+    public (float X0, float Z0, float X1, float Z1) VertexBox(GridRect vertices) =>
+        (D3DX(vertices.X0, 0), -D3DZ(vertices.Y1), D3DX(vertices.X1, 1), -D3DZ(vertices.Y0));
+
+    /// <summary>
     /// The terrain's triangles that overlap a Godot x, z rectangle, as Godot positions: between rows r and r + 1 an "up"
     /// and a "down" triangle per column (the small triangles the terrain draws).
     /// </summary>

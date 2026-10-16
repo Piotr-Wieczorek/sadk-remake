@@ -303,6 +303,22 @@ public sealed class TerrainMesher
         return (list, new TerrainBlockGrid(columns, rows, centres, rects));
     }
 
+    /// <summary>
+    /// The blocks whose drawn geometry reads the surface inside an inclusive rectangle of grid vertices: those whose cell
+    /// triangles' lattice points (from the first cell's sample vertex to the last one's, odd rows' half step included) overlap
+    /// it. A height change rebuilds them (renderer.md §10.1).
+    /// </summary>
+    public IEnumerable<int> BlocksTouching(int vx0, int vy0, int vx1, int vy1)
+    {
+        for (int i = 0; i < blocks.Length; i++)
+        {
+            var b = blocks[i];
+            int bx0 = 4 * b.X0, bx1 = 4 * b.X1 + 2, by0 = 4 * b.Y0, by1 = 4 * b.Y1;
+            if (bx1 < vx0 || bx0 > vx1 || by1 < vy0 || by0 > vy1) continue;
+            yield return i;
+        }
+    }
+
     // ── One block at one level ─────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>

@@ -72,7 +72,43 @@ public sealed class TerrainSurface
         heights = new float[VertexWidth * VertexHeight];
         for (int i = 0; i < heights.Length; i++) heights[i] = map.Heights[i] * HeightScale;
         normals = new Vector3[heights.Length];
-        ComputeNormals();
+        ComputeNormals(0, 0, VertexWidth - 1, VertexHeight - 1);
+    }
+
+    /// <summary>
+    /// How far a height sample reaches into the surface's derived values, in grid vertices: a stored normal reads the
+    /// samples one step away, a smooth normal the patches around its vertex, whose edge slopes read the samples two
+    /// lattice steps away (two rows, and up to three columns with the odd rows' half step).
+    /// </summary>
+    public const int Reach = 3;
+
+    /// <summary>
+    /// Takes new heights over an inclusive rectangle of grid vertices (<c>MapChanged(Heights, rect)</c>, docs/remake/renderer.md
+    /// §10.2): the samples inside it from the map's heights, the stored normals and, once made, the smooth normals as far as the
+    /// samples reach (<see cref="Reach"/>). Returns the rectangle of grid vertices around which the surface may have changed:
+    /// the given one grown by <see cref="Reach"/> and one more vertex (a point depends on its fine triangle's corners), clamped to
+    /// the grid (empty, <c>X0 &gt; X1</c>, when the given one lies outside). Not safe while another thread reads the surface; a
+    /// reader that ran during the update is to be run again over the returned rectangle.
+    /// </summary>
+    public (int X0, int Y0, int X1, int Y1) UpdateHeights(int[] mapHeights, int x0, int y0, int x1, int y1)
+    {
+        x0 = Math.Max(0, x0); y0 = Math.Max(0, y0);
+        x1 = Math.Min(VertexWidth - 1, x1); y1 = Math.Min(VertexHeight - 1, y1);
+        if (x0 > x1 || y0 > y1) return (0, 0, -1, -1);
+        for (int vy = y0; vy <= y1; vy++)
+            for (int vx = x0; vx <= x1; vx++)
+            {
+                int i = vy * VertexWidth + vx;
+                heights[i] = mapHeights[i] * HeightScale;
+            }
+        int gx0 = Math.Max(0, x0 - Reach), gy0 = Math.Max(0, y0 - Reach);
+        int gx1 = Math.Min(VertexWidth - 1, x1 + Reach), gy1 = Math.Min(VertexHeight - 1, y1 + Reach);
+        ComputeNormals(Math.Max(0, x0 - 1), Math.Max(0, y0 - 1), Math.Min(VertexWidth - 1, x1 + 1), Math.Min(VertexHeight - 1, y1 + 1));
+        lock (smoothLock)
+            if (smoothNormals is { } sn)
+                for (int vy = gy0; vy <= gy1; vy++)
+                    for (int vx = gx0; vx <= gx1; vx++) sn[vy * VertexWidth + vx] = SmoothNormalOf(vx, vy);
+        return (Math.Max(0, gx0 - 1), Math.Max(0, gy0 - 1), Math.Min(VertexWidth - 1, gx1 + 1), Math.Min(VertexHeight - 1, gy1 + 1));
     }
 
     /// <summary>
@@ -278,24 +314,27 @@ public sealed class TerrainSurface
             var result = new Vector3[heights.Length];
             Parallel.For(0, VertexHeight, vy =>
             {
-                for (int vx = 0; vx < VertexWidth; vx++)
-                {
-                    var g = GridPoint(vx, vy);
-                    // the six lattice neighbours in turn; each two consecutive ones close a triangle with the vertex
-                    var dirs = LatticeNeighbours;
-                    var sum = Vector3.Zero;
-                    for (int k = 0; k < 6; k++)
-                    {
-                        var p = Vertex(g + dirs[k]); var q = Vertex(g + dirs[(k + 1) % 6]);
-                        if (!Inside(p.X, p.Y) || !Inside(q.X, q.Y)) continue;
-                        sum += new Patch(this, (vx, vy), p, q).Normal(1, 0, 0);
-                    }
-                    result[vy * VertexWidth + vx] = sum == Vector3.Zero ? Vector3.UnitY : Vector3.Normalize(sum);
-                }
+                for (int vx = 0; vx < VertexWidth; vx++) result[vy * VertexWidth + vx] = SmoothNormalOf(vx, vy);
             });
             smoothNormals = result;
             return result;
         }
+    }
+
+    // one grid vertex's smooth normal: the six lattice neighbours in turn, each two consecutive ones closing a triangle
+    // with the vertex
+    Vector3 SmoothNormalOf(int vx, int vy)
+    {
+        var g = GridPoint(vx, vy);
+        var dirs = LatticeNeighbours;
+        var sum = Vector3.Zero;
+        for (int k = 0; k < 6; k++)
+        {
+            var p = Vertex(g + dirs[k]); var q = Vertex(g + dirs[(k + 1) % 6]);
+            if (!Inside(p.X, p.Y) || !Inside(q.X, q.Y)) continue;
+            sum += new Patch(this, (vx, vy), p, q).Normal(1, 0, 0);
+        }
+        return sum == Vector3.Zero ? Vector3.UnitY : Vector3.Normalize(sum);
     }
 
     // ── The original's stored normals ───────────────────────────────────────────────────────────────────────────
@@ -304,11 +343,11 @@ public sealed class TerrainSurface
     /// The stored vertex normals as the original computes them (S 006c0410): the slope along the row from the two row
     /// neighbours, across the rows from the neighbouring rows' heights at the vertex's x.
     /// </summary>
-    void ComputeNormals()
+    void ComputeNormals(int x0, int y0, int x1, int y1)
     {
         int vw = VertexWidth, vh = VertexHeight;
-        for (int vy = 0; vy < vh; vy++)
-            for (int vx = 0; vx < vw; vx++)
+        for (int vy = y0; vy <= y1; vy++)
+            for (int vx = x0; vx <= x1; vx++)
             {
                 float x = X(vx + 0.5f * (vy & 1)), y = Sample(vx, vy);
                 int l = Math.Max(vx - 1, 0), r = Math.Min(vx + 1, vw - 1);
@@ -339,15 +378,55 @@ public sealed class TerrainSurface
     /// </summary>
     public (int Width, int Height, byte[] Texels) BakeNormals(int perStep)
     {
-        var (min, max) = Extent;
-        int w = Math.Max(1, (int)MathF.Ceiling((max.X - min.X) / StepX * perStep));
-        int h = Math.Max(1, (int)MathF.Ceiling((max.Y - min.Y) / StepZ * perStep));
+        var (w, h) = NormalTextureSize(perStep);
         var texels = new byte[w * h * 2];
+        BakeNormals(perStep, texels, 0, 0, w - 1, h - 1);
+        return (w, h, texels);
+    }
+
+    /// <summary>
+    /// The baked normal texture's size at <c>perStep</c> texels per fine-grid step.
+    /// </summary>
+    public (int Width, int Height) NormalTextureSize(int perStep)
+    {
+        var (min, max) = Extent;
+        return (Math.Max(1, (int)MathF.Ceiling((max.X - min.X) / StepX * perStep)),
+                Math.Max(1, (int)MathF.Ceiling((max.Y - min.Y) / StepZ * perStep)));
+    }
+
+    /// <summary>
+    /// The texels of the baked normal texture (<see cref="NormalTextureSize"/>) that cover an inclusive rectangle of grid
+    /// vertices, one texel of margin added for the filtering, clamped to the texture: the part to bake again where heights
+    /// changed (renderer.md §10.2), the rectangle <see cref="UpdateHeights"/> returns. Empty (<c>I0 &gt; I1</c>) for an empty
+    /// rectangle.
+    /// </summary>
+    public (int I0, int J0, int I1, int J1) NormalTexels(int perStep, int x0, int y0, int x1, int y1)
+    {
+        if (x0 > x1 || y0 > y1) return (0, 0, -1, -1);
+        var (w, h) = NormalTextureSize(perStep);
+        var (min, max) = Extent;
+        // the vertices' Godot x reach half a step further on odd rows; z runs against the rows
+        float gx0 = X(x0), gx1 = X(x1 + 0.5f), gzLo = Z(y1), gzHi = Z(y0);
+        int i0 = (int)MathF.Floor((gx0 - min.X) / (max.X - min.X) * w) - 1, i1 = (int)MathF.Ceiling((gx1 - min.X) / (max.X - min.X) * w) + 1;
+        int j0 = (int)MathF.Floor((gzLo - min.Y) / (max.Y - min.Y) * h) - 1, j1 = (int)MathF.Ceiling((gzHi - min.Y) / (max.Y - min.Y) * h) + 1;
+        return (Math.Max(0, i0), Math.Max(0, j0), Math.Min(w - 1, i1), Math.Min(h - 1, j1));
+    }
+
+    /// <summary>
+    /// Bakes an inclusive rectangle of texels of the normal texture into <c>texels</c> (the whole texture's bytes, its size
+    /// <see cref="NormalTextureSize"/>): the same values a whole bake gives there, so a patch after a height change equals a
+    /// bake of the whole map.
+    /// </summary>
+    public void BakeNormals(int perStep, byte[] texels, int i0, int j0, int i1, int j1)
+    {
+        var (w, h) = NormalTextureSize(perStep);
+        if (texels.Length != w * h * 2) throw new ArgumentException($"{texels.Length} bytes for a {w} × {h} RG8 texture", nameof(texels));
+        var (min, max) = Extent;
         SmoothNormals();
-        Parallel.For(0, h, j =>
+        Parallel.For(Math.Max(0, j0), Math.Min(h - 1, j1) + 1, j =>
         {
             float z = min.Y + (j + 0.5f) / h * (max.Y - min.Y);
-            for (int i = 0; i < w; i++)
+            for (int i = Math.Max(0, i0); i <= Math.Min(w - 1, i1); i++)
             {
                 float x = min.X + (i + 0.5f) / w * (max.X - min.X);
                 var n = NormalAt(x, z, SurfaceMode.Smooth);
@@ -355,6 +434,5 @@ public sealed class TerrainSurface
                 texels[(j * w + i) * 2 + 1] = (byte)Math.Clamp(MathF.Round((n.Z * 0.5f + 0.5f) * 255), 0, 255);
             }
         });
-        return (w, h, texels);
     }
 }

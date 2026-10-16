@@ -26,7 +26,7 @@ namespace Core.Game.Rendering.Buildings;
 /// layer.</description></item>
 /// </list>
 /// </summary>
-public sealed class BuildingLayer : IMapLayer, IBuildingSink
+public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
 {
     sealed class Record
     {
@@ -676,14 +676,46 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink
     // ── ground decal ─────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
+    /// Heights changed (renderer.md §10.1, §13): a building over a changed rectangle stands on its cell's vertex at the new
+    /// height and its ground decal is laid again on a worker, the old one shown until the new one is there.
+    /// </summary>
+    public void MapChanged(IReadOnlyList<MapChange> changes)
+    {
+        if (map is null) return;
+        var g = map.Geometry;
+        var boxes = changes.Where(c => c.Layer == Sadk.Engine.Simulation.MapLayer.Heights).Select(c => g.VertexBox(c.Rect)).ToList();
+        if (boxes.Count == 0) return;
+        foreach (var r in records.Values)
+        {
+            if (r.Gone || r.Spawn is not { } spawn) continue;
+            var box = r.Node.Transform * r.Visual.Bounds;
+            if (!boxes.Any(b => box.Position.X <= b.X1 && box.End.X >= b.X0 && box.Position.Z <= b.Z1 && box.End.Z >= b.Z0)) continue;
+            var basePos = g.CellCenter(spawn.Cell);
+            if (MathF.Abs(basePos.Y - r.Base.Y) > 1e-6f)
+            {
+                r.Base = basePos;
+                if (r.Demolition < 0) r.Node.Position = basePos;
+            }
+            if (r.Demolition < 0 && (r.DecalVisual ?? (r.Decal is not null ? r.Visual : null)) is { } v) LayDecal(r, v, keepOld: true);
+            Relaid++;
+        }
+    }
+
+    /// <summary>
+    /// How many buildings were laid again on changed ground since the map was shown.
+    /// </summary>
+    public int Relaid { get; private set; }
+
+    /// <summary>
     /// Lays the decal of a type under the building on the drawn terrain surface, on a worker thread (renderer.md §13); the
     /// mesh joins the building's node in a later frame (<see cref="FinishDecals"/>). At the terrain detail's finest level a
     /// curved surface is split as the terrain splits it; at one triangle per fine triangle (the faithful and the lowest
     /// refined detail) the drawn terrain is flat between the samples and so is the decal.
     /// </summary>
-    void LayDecal(Record r, BuildingVisual v)
+    void LayDecal(Record r, BuildingVisual v, bool keepOld = false)
     {
-        Free(ref r.Decal);
+        // laid again over changed ground: the old decal stays until the new one is there
+        if (!keepOld) Free(ref r.Decal);
         r.DecalJob = null;
         r.DecalVisual = null;
         if (v.Ground is not { } ground || v.DecalMaterial is null || map is null || renderer is null) return;
@@ -728,6 +760,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink
             if (job.IsFaulted) { Report($"{v.Descriptor.Name}: ground decal: {job.Exception?.InnerException?.Message}"); continue; }
             decals++;
             var geometry = job.Result;
+            Free(ref r.Decal);
             if (geometry.TriangleCount == 0) continue;
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);

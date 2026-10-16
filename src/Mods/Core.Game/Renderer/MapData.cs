@@ -155,32 +155,65 @@ public sealed class MapData : IDisposable
     /// patterns' materials read the mirror picture — so nothing here knows a particular material.
     /// </summary>
     public IReadOnlyList<TerrainBlock> Blocks => blocks ??= ComputeBlocks();
-    IReadOnlyList<TerrainBlock>? blocks;
+    List<TerrainBlock>? blocks;
+
+    /// <summary>
+    /// The blocks across a row of <see cref="Blocks"/>.
+    /// </summary>
+    public int BlockColumns => (Map.Width + 3) / 4;
 
     List<TerrainBlock> ComputeBlocks()
     {
+        var list = new List<TerrainBlock>();
+        for (int by = 0; by * 4 < Map.Height; by++)
+            for (int bx = 0; bx * 4 < Map.Width; bx++) list.Add(ComputeBlock(bx, by));
+        return list;
+    }
+
+    // a block's vertex rectangle: its cells' sample vertices and the next block's first ones
+    (int Vx0, int Vy0, int Vx1, int Vy1) BlockVertices(int bx, int by)
+    {
+        var m = Map;
+        int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, m.Width - 1), y1 = Math.Min(y0 + 4, m.Height - 1);
+        return (4 * x0 + 2 * (y0 & 1), 4 * y0, Math.Min(4 * x1 + 2 * (y1 & 1), m.VertexWidth - 1), Math.Min(4 * y1, m.VertexHeight - 1));
+    }
+
+    TerrainBlock ComputeBlock(int bx, int by)
+    {
         var m = Map;
         var g = Geometry;
-        var list = new List<TerrainBlock>();
-        for (int by = 0; by * 4 < m.Height; by++)
-            for (int bx = 0; bx * 4 < m.Width; bx++)
-            {
-                int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, m.Width - 1), y1 = Math.Min(y0 + 4, m.Height - 1);
-                int vx0 = 4 * x0 + 2 * (y0 & 1), vx1 = Math.Min(4 * x1 + 2 * (y1 & 1), m.VertexWidth - 1);
-                int vy0 = 4 * y0, vy1 = Math.Min(4 * y1, m.VertexHeight - 1);
-                int lo = int.MaxValue, hi = int.MinValue;
-                for (int vy = vy0; vy <= vy1; vy++)
-                    for (int vx = vx0; vx <= vx1; vx++) { int h = m.HeightAt(vx, vy); lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
-                var ids = new HashSet<int>();
-                for (int y = y0; y <= y1; y++)
-                    for (int x = x0; x <= x1; x++) ids.Add(m.Patterns[m.CellIndex(x, y)]);
-                var a = g.Vertex(vx0, vy0);
-                var b = g.Vertex(vx1, vy1);
-                var min = new Vector3(Math.Min(a.X, b.X) - g.StepX, lo * g.HeightScale, Math.Min(a.Z, b.Z));
-                var max = new Vector3(Math.Max(a.X, b.X) + g.StepX, hi * g.HeightScale, Math.Max(a.Z, b.Z));
-                list.Add(new TerrainBlock(bx, by, new Aabb(min, max - min), lo, hi, ids));
-            }
-        return list;
+        int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, m.Width - 1), y1 = Math.Min(y0 + 4, m.Height - 1);
+        var (vx0, vy0, vx1, vy1) = BlockVertices(bx, by);
+        int lo = int.MaxValue, hi = int.MinValue;
+        for (int vy = vy0; vy <= vy1; vy++)
+            for (int vx = vx0; vx <= vx1; vx++) { int h = m.HeightAt(vx, vy); lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
+        var ids = new HashSet<int>();
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) ids.Add(m.Patterns[m.CellIndex(x, y)]);
+        var a = g.Vertex(vx0, vy0);
+        var b = g.Vertex(vx1, vy1);
+        var min = new Vector3(Math.Min(a.X, b.X) - g.StepX, lo * g.HeightScale, Math.Min(a.Z, b.Z));
+        var max = new Vector3(Math.Max(a.X, b.X) + g.StepX, hi * g.HeightScale, Math.Max(a.Z, b.Z));
+        return new TerrainBlock(bx, by, new Aabb(min, max - min), lo, hi, ids);
+    }
+
+    /// <summary>
+    /// The map's heights changed over an inclusive rectangle of grid vertices (<c>MapChanged(Heights)</c>; the caller has
+    /// written them into <see cref="Map"/>): the surface takes them (<see cref="Terrain.TerrainSurface.UpdateHeights"/>) and
+    /// the blocks whose samples lie in the rectangle get their bounds and heights again. Returns the rectangle of grid
+    /// vertices around which the drawn surface may have changed.
+    /// </summary>
+    public (int X0, int Y0, int X1, int Y1) HeightsChanged(int x0, int y0, int x1, int y1)
+    {
+        var changed = Geometry.Surface.UpdateHeights(Map.Heights, x0, y0, x1, y1);
+        if (blocks is null) return changed;
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            var (vx0, vy0, vx1, vy1) = BlockVertices(blocks[i].X, blocks[i].Y);
+            if (vx1 < x0 || vx0 > x1 || vy1 < y0 || vy0 > y1) continue;
+            blocks[i] = ComputeBlock(blocks[i].X, blocks[i].Y);
+        }
+        return changed;
     }
 
     /// <summary>

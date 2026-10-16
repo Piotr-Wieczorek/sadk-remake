@@ -26,8 +26,13 @@ namespace Core.Game.Rendering.Terrain;
 /// <c>tex_scale</c>, <c>nrm_scale</c>, <c>spec</c>, and <c>mask_tex</c> on the blend pass); a type's entry adds the
 /// environment cube map or asks for the mirror picture over the blocks holding its patterns.
 /// </para>
+/// <para>
+/// Height changes during a match (<see cref="MapChanged"/>, §10.1): the blocks whose geometry reads the changed surface are
+/// rebuilt with the next batch at the level they want, on the workers like every rebuild, and the baked normal texture is
+/// baked again over the changed texels on a worker and uploaded whole; the rest of the map is not touched.
+/// </para>
 /// </summary>
-public sealed class TerrainLayer : IMapLayer
+public sealed class TerrainLayer : IMapLayer, IMapChangeListener
 {
     /// <summary>
     /// The globals the terrain's vertex shader reads (declared by core.game when it loads).
@@ -69,9 +74,15 @@ public sealed class TerrainLayer : IMapLayer
     Pieces[] near = Array.Empty<Pieces>();
     readonly Dictionary<(int Block, int Level), TerrainBlockMesh> cache = new();
     readonly HashSet<(int, int)> building = new();
-    readonly ConcurrentQueue<(int Generation, TerrainBlockMesh Mesh)> built = new();
+    readonly ConcurrentQueue<(int Generation, int Version, TerrainBlockMesh Mesh)> built = new();
     int generation;
     Counters counters;
+    // height changes: the blocks to rebuild with the next batch, and per block the change it last saw (a mesh built from
+    // the surface before that is stale)
+    readonly SortedSet<int> dirty = new();
+    int[] changedAt = Array.Empty<int>();
+    int heightVersion;
+    HeightCounters heightCounters;
 
     public string Name => "terrain";
 
@@ -116,6 +127,29 @@ public sealed class TerrainLayer : IMapLayer
     /// milliseconds that took on the main thread, block levels built on workers.
     /// </summary>
     public readonly record struct Counters(int Frames, int Rebuilds, double Milliseconds, int Built);
+
+    /// <summary>
+    /// What height changes cost since the last <see cref="TakeHeightCounters"/>: the changes, the blocks they made dirty, the
+    /// batches that rebuilt them with the worker milliseconds of those batches, the normal patches with their worker and
+    /// upload milliseconds and the main thread's milliseconds of taking the changes.
+    /// </summary>
+    public readonly record struct HeightCounters(int Changes, int Blocks, int Batches, double BatchMilliseconds, int NormalPatches,
+        double NormalMilliseconds, double UploadMilliseconds, double MainMilliseconds);
+
+    /// <summary>
+    /// The height counters since the last call.
+    /// </summary>
+    public HeightCounters TakeHeightCounters()
+    {
+        var c = heightCounters;
+        heightCounters = default;
+        return c;
+    }
+
+    /// <summary>
+    /// Whether a rebuild or a normal patch for a height change is still under way.
+    /// </summary>
+    public bool HeightsPending => dirty.Count > 0 || batch is { HeightVersion: > 0 } || normalPatch is not null || pendingNormals is not null;
 
     /// <summary>
     /// The counters since the last call.
@@ -167,6 +201,9 @@ public sealed class TerrainLayer : IMapLayer
         stitch = new int[count];
         signature = new long[count];
         Array.Fill(signature, -1);
+        changedAt = new int[count];
+        dirty.Clear();
+        heightVersion = 0;
         regionsX = (mesher.Grid.Columns + regionBlocks - 1) / regionBlocks;
         regionsY = (mesher.Grid.Rows + regionBlocks - 1) / regionBlocks;
         regions = new Pieces[regionsX * regionsY];
@@ -213,6 +250,10 @@ public sealed class TerrainLayer : IMapLayer
         batch = null;
         normalBake = null;
         normalTexture = null;
+        normalTexels = null;
+        normalPatch = null;
+        pendingNormals = null;
+        dirty.Clear();
         RenderGlobals.Set(NormalOnGlobal, false);
         while (built.TryDequeue(out _)) { }
         regions = Array.Empty<Pieces>();
@@ -254,6 +295,8 @@ public sealed class TerrainLayer : IMapLayer
         {
             if (b.Generation != generation) continue;
             building.Remove((b.Mesh.Block, b.Mesh.Level));
+            // built from the surface before a height change under it: dropped (the block is dirty and rebuilt)
+            if (changedAt[b.Mesh.Block] > b.Version) continue;
             cache[(b.Mesh.Block, b.Mesh.Level)] = b.Mesh;
             counters = counters with { Built = counters.Built + 1 };
         }
@@ -263,6 +306,7 @@ public sealed class TerrainLayer : IMapLayer
         selector!.Update(eye);
         var want = selector.Levels;
         PlaceNormals();
+        PatchNormals();
         if (batch is { Work.IsCompleted: true }) Apply(batch);
         if (batch is null && Plan(want, sync) is { } next)
         {
@@ -299,6 +343,10 @@ public sealed class TerrainLayer : IMapLayer
         public readonly List<TerrainBlockMesh> Built = new();
         public Task? Work;
         public Exception? Failed;
+        // the height change the batch was planned after; 0 for a batch without dirty blocks
+        public int HeightVersion;
+        public int PlannedAt;
+        public double Milliseconds;
     }
 
     /// <summary>
@@ -329,6 +377,7 @@ public sealed class TerrainLayer : IMapLayer
         if (task.IsFaulted) { GD.PrintErr($"terrain: baking the normals failed: {task.Exception}"); return; }
         var (gen, (w, h, texels)) = task.Result;
         if (gen != generation || mesher is null) return;
+        normalTexels = texels;
         var image = Image.CreateFromData(w, h, false, Image.Format.Rg8, texels);
         image.GenerateMipmaps();
         normalTexture = ImageTexture.CreateFromImage(image);
@@ -372,7 +421,8 @@ public sealed class TerrainLayer : IMapLayer
     {
         for (int l = want; l < chain!.Count; l++)
         {
-            if (sync || cache.ContainsKey((block, l)) || chain.Resolutions[l] <= 4) return l;
+            // a block whose ground changed keeps its level: the batch builds it (no coarser stand-in that would pop)
+            if (sync || cache.ContainsKey((block, l)) || chain.Resolutions[l] <= 4 || dirty.Contains(block)) return l;
             Request(block, l);
         }
         return chain.Count - 1;
@@ -395,14 +445,16 @@ public sealed class TerrainLayer : IMapLayer
         for (int b = 0; b < grid.Count; b++)
         {
             sigs[b] = Signature(b, levels, masks);
-            if (sigs[b] == signature[b]) continue;
+            if (sigs[b] == signature[b] && !dirty.Contains(b)) continue;
             bool wasNear = SingleAt(shown, b), isNear = SingleAt(levels, b);
             // a near block rebuilds its region's near mesh; one joining or leaving the near blocks rebuilds both
             if (isNear || wasNear) nearDirty.Add(RegionOf(b));
             if (!(isNear && wasNear)) regionsDirty.Add(RegionOf(b));
         }
         if (regionsDirty.Count + nearDirty.Count == 0) return null;
-        var next = new Batch { Levels = levels, Stitch = masks, Signatures = sigs };
+        var next = new Batch { Levels = levels, Stitch = masks, Signatures = sigs, PlannedAt = heightVersion, HeightVersion = dirty.Count > 0 ? heightVersion : 0 };
+        // the dirty blocks are rebuilt by this batch; a change after this point marks them again
+        dirty.Clear();
         TerrainBlockMesh? Cached(int b) => cache.TryGetValue((b, levels[b]), out var m) ? m : null;
         void AddJob(int r, bool nearPart)
         {
@@ -427,6 +479,7 @@ public sealed class TerrainLayer : IMapLayer
     /// </summary>
     void Run(Batch b)
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             // the CPU part of every job in parallel: the missing block levels and the merged surfaces
@@ -456,6 +509,7 @@ public sealed class TerrainLayer : IMapLayer
             }
         }
         catch (Exception e) { b.Failed = e; }
+        b.Milliseconds = sw.Elapsed.TotalMilliseconds;
     }
 
     /// <summary>
@@ -470,8 +524,11 @@ public sealed class TerrainLayer : IMapLayer
             return;
         }
         if (root is null) return;
-        // only the dense levels are kept: the original's levels are cheap to build again with the next batch
-        foreach (var m in b.Built) if (chain!.Resolutions[m.Level] > 4) cache[(m.Block, m.Level)] = m;
+        // only the dense levels are kept: the original's levels are cheap to build again with the next batch; a block whose
+        // ground changed while the batch ran is dirty again and its mesh stale
+        foreach (var m in b.Built) if (chain!.Resolutions[m.Level] > 4 && changedAt[m.Block] <= b.PlannedAt) cache[(m.Block, m.Level)] = m;
+        if (b.HeightVersion > 0)
+            heightCounters = heightCounters with { Batches = heightCounters.Batches + 1, BatchMilliseconds = heightCounters.BatchMilliseconds + b.Milliseconds };
         foreach (var job in b.Jobs)
         {
             var p = job.Target;
@@ -490,8 +547,8 @@ public sealed class TerrainLayer : IMapLayer
     void Request(int block, int level)
     {
         if (cache.ContainsKey((block, level)) || !building.Add((block, level))) return;
-        var (m, c, gen) = (mesher!, chain!, generation);
-        Task.Run(() => built.Enqueue((gen, m.BuildBlock(block, c, level))));
+        var (m, c, gen, version) = (mesher!, chain!, generation, heightVersion);
+        Task.Run(() => built.Enqueue((gen, version, m.BuildBlock(block, c, level))));
     }
 
     /// <summary>
@@ -528,6 +585,87 @@ public sealed class TerrainLayer : IMapLayer
             }
             masks[b] = mask;
         }
+    }
+
+    // ── Height changes ──────────────────────────────────────────────────────────────────────────────────────────
+
+    // the baked normals' texels (kept to patch them), the patch on a worker, and the texels still to patch
+    byte[]? normalTexels;
+    Task<(int Generation, Image Image, double Milliseconds)>? normalPatch;
+    (int I0, int J0, int I1, int J1)? pendingNormals;
+
+    /// <summary>
+    /// Heights changed (renderer.md §10.1, §10.2): the blocks whose geometry reads the changed surface are rebuilt with the
+    /// next batch, the baked normals are patched over the changed texels. The original updates its mesh positions, normals,
+    /// height texels and block bounds in place (slot 0 of <c>NMap::CallbackReceiver</c>, S 0067ef80, S 006882e0).
+    /// </summary>
+    public void MapChanged(IReadOnlyList<MapChange> changes)
+    {
+        if (mesher is null || chain is null) return;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        int changed = 0, blocks = 0;
+        foreach (var c in changes)
+        {
+            if (c.Layer != Sadk.Engine.Simulation.MapLayer.Heights) continue;
+            changed++;
+            heightVersion++;
+            foreach (int b in mesher.BlocksTouching(c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1))
+            {
+                changedAt[b] = heightVersion;
+                if (dirty.Add(b)) blocks++;
+                for (int l = 0; l < chain.Count; l++) cache.Remove((b, l));
+            }
+            if (!chain.Faithful)
+            {
+                var t = mesher.Surface.NormalTexels(NormalTexelsPerStep, c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1);
+                if (t.I0 <= t.I1 && t.J0 <= t.J1)
+                    pendingNormals = pendingNormals is { } p
+                        ? (Math.Min(p.I0, t.I0), Math.Min(p.J0, t.J0), Math.Max(p.I1, t.I1), Math.Max(p.J1, t.J1)) : t;
+            }
+        }
+        if (changed == 0) return;
+        heightCounters = heightCounters with
+        {
+            Changes = heightCounters.Changes + changed, Blocks = heightCounters.Blocks + blocks,
+            MainMilliseconds = heightCounters.MainMilliseconds + sw.Elapsed.TotalMilliseconds,
+        };
+    }
+
+    /// <summary>
+    /// The normal patch: once the first bake is in place and no patch runs, the changed texels are baked again on a worker
+    /// into the kept texels, the mipmaps made there, and the texture uploaded whole on the main thread when it is done
+    /// (Godot updates a texture only whole).
+    /// </summary>
+    void PatchNormals()
+    {
+        if (normalPatch is { IsCompleted: true } done)
+        {
+            normalPatch = null;
+            if (done.IsFaulted) GD.PrintErr($"terrain: patching the normals failed: {done.Exception}");
+            else if (done.Result.Generation == generation && normalTexture is not null)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                normalTexture.Update(done.Result.Image);
+                heightCounters = heightCounters with
+                {
+                    NormalPatches = heightCounters.NormalPatches + 1,
+                    NormalMilliseconds = heightCounters.NormalMilliseconds + done.Result.Milliseconds,
+                    UploadMilliseconds = heightCounters.UploadMilliseconds + sw.Elapsed.TotalMilliseconds,
+                };
+            }
+        }
+        if (normalPatch is not null || pendingNormals is not { } rect || normalTexels is not { } texels || mesher is null) return;
+        pendingNormals = null;
+        var (surface, gen) = (mesher.Surface, generation);
+        var (w, h) = surface.NormalTextureSize(NormalTexelsPerStep);
+        normalPatch = Task.Run(() =>
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            surface.BakeNormals(NormalTexelsPerStep, texels, rect.I0, rect.J0, rect.I1, rect.J1);
+            var image = Image.CreateFromData(w, h, false, Image.Format.Rg8, texels);
+            image.GenerateMipmaps();
+            return (gen, image, sw.Elapsed.TotalMilliseconds);
+        });
     }
 
     // ── Meshes ──────────────────────────────────────────────────────────────────────────────────────────────────
