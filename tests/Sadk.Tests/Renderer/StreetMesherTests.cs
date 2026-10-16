@@ -100,4 +100,17 @@ public sealed class StreetMesherTests
         // no length, no strip
         Assert.True(StreetMesher.Straight(Vector3.One, Vector3.One, Vector3.Up, Vector3.Up, 1, 0.25f, Flat).IsEmpty);
     }
+    [Fact]
+    public void AWaterStreetIsTwoBuoysPerSegmentBesideItsMiddleAtTheSeaLevel()
+    {
+        // StreetBuoy::BuildBuoyChain S 006e1e30: the frame at t = 0.5 of each segment of the spline at the sea level, the
+        // buoys at mid ± side · buoyDistance (graphics.xml <Street buoyDistance="1.7">), moved, not turned
+        var cells = new[] { new Vector3(0, 5, 0), new Vector3(6, 3, 0), new Vector3(12, 1, 0) };
+        var buoys = StreetLayer.BuoyPositions(cells, -0.1f, 1.7f);
+        Assert.Equal(4, buoys.Length);
+        Assert.All(buoys, b => Assert.Equal(-0.1f, b.Y, 5));
+        Assert.Equal(new[] { 3f, 3f, 9f, 9f }, buoys.Select(b => MathF.Round(b.X, 4)).ToArray());
+        Assert.Equal(new[] { 1.7f, -1.7f, 1.7f, -1.7f }, buoys.Select(b => MathF.Round(b.Z, 4)).ToArray());
+        Assert.Empty(StreetLayer.BuoyPositions(cells[..1], 0, 1.7f));
+    }
 }

@@ -93,7 +93,9 @@ public interface IStreetSource
 /// </list>
 /// The order is the original's pass: kind-1 streets, kind-0 streets (and door paths), kind-1 crossings, kind-0 crossings. The
 /// original's configuration (<c>graphics.xml &lt;Street&gt;</c>) and its effect file through the shader map
-/// (<c>street_shader.fx</c>). The water streets' buoy chains and the sea routes are not drawn yet.
+/// (<c>street_shader.fx</c>). A water street is a buoy chain, not a strip (<c>StreetBuoy::BuildBuoyChain</c> S 006e1e30):
+/// per segment of its spline at the sea level two copies of <c>street_buoy</c> beside the frame at <c>t</c> = 0.5, drawn in
+/// the pass <c>RenderBuoys</c> (one <c>MultiMeshInstance3D</c> per street). The sea routes are not drawn yet.
 /// </summary>
 public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
 {
@@ -101,6 +103,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     {
         public StreetSpawn Spawn = spawn;
         public MeshInstance3D? Node;
+        public MultiMeshInstance3D? Buoys;
         public GridRect Cells = spawn.Path.Aggregate(GridRect.Empty, (r, c) => r.Include(c));
     }
 
@@ -127,12 +130,13 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     readonly List<DoorRecord> leavingDoors = new();
     readonly List<string> log = new();
     readonly ShaderMaterial?[] materials = new ShaderMaterial?[4];
+    ShaderMaterial? buoyMaterial;
+    Mesh? buoyMesh;
     MapRenderer? renderer;
     MapData? map;
     StreetGfx? gfx;
     IStreetSource? source;
     IDisposable? connection;
-    int skippedWater;
 
     public string Name => "core.game.streets";
 
@@ -201,15 +205,27 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
                 catch (Sadk.Engine.Assets.AssetLoadException x) { log.Add($"{path}: {x.Message}"); }
             if (shader is not null)
             {
-                // the original's order in pass RenderStreet: kind-1 streets, kind-0 streets, kind-1 crossings, kind-0 crossings
-                materials[0] = Material(rc, shader, gfx.Texture0, gfx.Normal0, 1);
-                materials[1] = Material(rc, shader, gfx.Texture1, gfx.Normal1, 0);
-                materials[2] = Material(rc, shader, gfx.CrossingTexture0, gfx.CrossingNormal0, 3);
-                materials[3] = Material(rc, shader, gfx.CrossingTexture1, gfx.CrossingNormal1, 2);
+                // the original's order in pass RenderStreet: kind-1 streets, kind-0 streets, kind-1 crossings, kind-0 crossings,
+                // then the buoys (StreetRenderer::Render S 006c3ab0); all of it before the buildings' ground decals and the
+                // map objects (CMapRenderer::Render S 006898f0: streets are layer 2, buildings with their decals layer 4, map
+                // objects layer 5), whose materials keep Godot's default priority 0, and after the terrain's blend layers
+                materials[0] = Material(rc, shader, gfx.Texture0, gfx.Normal0, PassPriority + 1);
+                materials[1] = Material(rc, shader, gfx.Texture1, gfx.Normal1, PassPriority);
+                materials[2] = Material(rc, shader, gfx.CrossingTexture0, gfx.CrossingNormal0, PassPriority + 3);
+                materials[3] = Material(rc, shader, gfx.CrossingTexture1, gfx.CrossingNormal1, PassPriority + 2);
             }
+            LoadBuoy(rc, shaderMap);
         }
         if (source is not null) connection = source.Connect(this);
     }
+
+    /// <summary>
+    /// The render priority of the first street pass, the kind-1 streets; the passes of <c>StreetRenderer::Render</c>
+    /// S 006c3ab0 follow in its order: + 1 the kind-0 streets and the door paths, + 2 the kind-1 crossings, + 3 the kind-0
+    /// crossings, + 4 the previews of a street under construction (<c>RenderStreetUnderConstruction</c>), + 5 the sea
+    /// routes, + 6 the buoys. All below Godot's default 0, which the buildings' ground decals and the map objects keep.
+    /// </summary>
+    public static int PassPriority => -7;
 
     ShaderMaterial? Material(Sadk.Presentation.Rendering.RenderContext rc, Shader shader, string? texture, string? normal, int priority)
     {
@@ -228,6 +244,34 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
         return m;
     }
 
+    /// <summary>
+    /// The water streets' buoy: the model the original loads by a literal path at scale 1 (<c>StreetBuoy::ctor</c>
+    /// S 006e2350, <c>[data]\map\objects\street_buoy.GR2</c>, an executable default), <c>graphics.xml &lt;Street
+    /// buoyTexture&gt;</c>, and the buoy pass's shader through the shader map (<c>street_shader.fx</c>, type <c>buoy</c>).
+    /// </summary>
+    public static string BuoyModel => @"[data]\map\objects\street_buoy.GR2";
+
+    void LoadBuoy(Sadk.Presentation.Rendering.RenderContext rc, ShaderMap shaderMap)
+    {
+        var path = gfx?.Shader is { } fx ? shaderMap.Find(fx, "buoy")?.ShaderFor(ObjectPass.Blend) : null;
+        if (path is null) { log.Add("shaders/fx-map.xml: no buoy shader for the street shader: water streets are not drawn"); return; }
+        Shader shader;
+        try { shader = rc.Assets.Load<Shader>(path, Sadk.Engine.Assets.AssetKinds.Shader); }
+        catch (Sadk.Engine.Assets.AssetLoadException x) { log.Add($"{path}: {x.Message}"); return; }
+        if (rc.Texture(gfx!.BuoyTexture) is not { } texture) { log.Add($"buoy texture {gfx.BuoyTexture ?? "(none)"} missing: water streets are not drawn"); return; }
+        if (rc.Find(BuoyModel, Sadk.Engine.Assets.AssetKinds.Model) is not { } entry) { log.Add($"{BuoyModel}: not found: water streets are not drawn"); return; }
+        try
+        {
+            if (rc.Assets.Load<object>(entry.Path, Sadk.Engine.Assets.AssetKinds.Model) is Sadk.Presentation.Assets.ModelAsset m
+                && m.Data.Meshes.FirstOrDefault() is { } first && m.Meshes.TryGetValue(first.Name, out var mesh))
+                buoyMesh = mesh;
+            else log.Add($"{entry.Path}: no mesh: water streets are not drawn");
+        }
+        catch (Sadk.Engine.Assets.AssetLoadException x) { log.Add($"{entry.Path}: {x.Message}"); return; }
+        buoyMaterial = new ShaderMaterial { Shader = shader, RenderPriority = PassPriority + 6 };
+        buoyMaterial.SetShaderParameter("albedo_tex", texture);
+    }
+
     public void Clear()
     {
         connection?.Dispose();
@@ -243,15 +287,16 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
             Root = null;
         }
         Array.Clear(materials);
+        buoyMaterial = null;
+        buoyMesh = null;
         map = null;
         renderer = null;
-        skippedWater = 0;
     }
 
     public void Report(List<string> lines)
     {
-        lines.Add($"streets: {streets.Count}, crossings: {nodes.Count(n => n.Value.Streets.Count > 0)}, door paths: {doors.Count}" +
-                  (skippedWater > 0 ? $", {skippedWater} water streets without their buoys" : ""));
+        lines.Add($"streets: {streets.Count} ({streets.Values.Count(r => r.Spawn.Type == StreetType.Water)} water), " +
+                  $"crossings: {nodes.Count(n => n.Value.Streets.Count > 0)}, door paths: {doors.Count}");
         lines.AddRange(log);
     }
 
@@ -317,7 +362,6 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
             node.Streets.Add(street.Id);
             if (street.Type == StreetType.Upgraded) node.Kind1 = true;
         }
-        if (street.Type == StreetType.Water) skippedWater++;
         Rebuild(r);
         RefreshNodes(street.Path[0], street.Path[^1], street.Id);
     }
@@ -325,8 +369,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     public void Remove(long id)
     {
         if (!streets.Remove(id, out var r)) return;
-        if (r.Spawn.Type == StreetType.Water) skippedWater--;
         r.Node?.QueueFree();
+        r.Buoys?.QueueFree();
         var ends = new[] { r.Spawn.Path[0], r.Spawn.Path[^1] };
         foreach (var cell in ends)
             if (nodes.TryGetValue(cell, out var node)) node.Streets.Remove(id);
@@ -404,8 +448,11 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     void Rebuild(StreetRecord r)
     {
         if (map is null || Root is null || gfx is null) return;
-        // a water street is a buoy chain (StreetBuoy::BuildBuoyChain S 006e1e30), not a strip: not drawn yet
-        if (r.Spawn.Type == StreetType.Water) return;
+        if (r.Spawn.Type == StreetType.Water)
+        {
+            BuildBuoys(r);
+            return;
+        }
         var g = map.Geometry;
         var path = r.Spawn.Path;
         var points = path.Select(c => g.CellCenter(c)).ToArray();
@@ -421,6 +468,43 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
             r.Node.SetMeta("owner", r.Spawn.Owner);
             r.Node.SetMeta("street_type", (int)r.Spawn.Type);
         }
+    }
+
+    /// <summary>
+    /// <c>StreetBuoy::BuildBuoyChain</c> S 006e1e30: the spline through the cells at the sea level
+    /// (<c>CStreet::BuildSpline</c> S 006cd320 with <c>TerrainGrid::GetSeaLevelHeight</c>; its normals straight up), and per
+    /// segment the frame at <c>t</c> = 0.5 with two buoys at <c>mid ∓ side · buoyDistance</c>, <c>side</c> = normal ×
+    /// tangent; the copies are moved, not turned.
+    /// </summary>
+    public static Vector3[] BuoyPositions(IReadOnlyList<Vector3> cells, float seaLevel, float buoyDistance)
+    {
+        var points = cells.Select(c => new Vector3(c.X, seaLevel, c.Z)).ToArray();
+        var spline = new RouteSpline(points, points.Select(_ => Vector3.Up).ToArray());
+        var result = new Vector3[2 * Math.Max(0, points.Length - 1)];
+        for (int seg = 0; seg < points.Length - 1; seg++)
+        {
+            var (mid, tangent, normal) = spline.Frame(seg, 0.5f);
+            // normal x tangent in the original's axes is tangent x normal in Godot's (z negated); the right buoy first
+            var side = tangent.Cross(normal);
+            result[2 * seg] = mid + side * buoyDistance;
+            result[2 * seg + 1] = mid - side * buoyDistance;
+        }
+        return result;
+    }
+
+    void BuildBuoys(StreetRecord r)
+    {
+        if (map is null || Root is null || gfx is null || buoyMesh is null || buoyMaterial is null) return;
+        var g = map.Geometry;
+        var positions = BuoyPositions(r.Spawn.Path.Select(c => g.CellCenter(c)).ToArray(), g.WaterY, gfx.BuoyDistance);
+        var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = buoyMesh, InstanceCount = positions.Length };
+        for (int i = 0; i < positions.Length; i++) multi.SetInstanceTransform(i, new Transform3D(Basis.Identity, positions[i]));
+        if (r.Buoys is null)
+        {
+            r.Buoys = new MultiMeshInstance3D { Name = $"Buoys {r.Spawn.Id}", MaterialOverride = buoyMaterial };
+            Root.AddChild(r.Buoys);
+        }
+        r.Buoys.Multimesh = multi;
     }
 
     void RebuildCrossing(MapPos cell, FlagNode node)
