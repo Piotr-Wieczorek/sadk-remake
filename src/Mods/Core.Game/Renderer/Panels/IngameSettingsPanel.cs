@@ -12,17 +12,18 @@ namespace Core.Game.Rendering.Panels;
 /// <summary>
 /// The in-game settings panel (<c>menuIngameSettings.xml</c>, <c>nMenu::IngameSettingsPanel</c>; ingame-ui.md §3.8.2,
 /// hud-panels.md §3.3), built from its layout: the frame, the close button (Esc) and two tabs. Tab 0 (<c>!MILITARY</c>) holds
-/// <c>contSettings</c>: the garrison sliders near, medium, far, the defence slider (set from the local player's values when
-/// the panel opens) and the diplomacy view's frame. Tab 1 (<c>!GOODS</c>) holds the transport priority list (19 slots in rank
-/// order over a local copy: a click picks a good up, a click on another slot moves it there with
-/// <see cref="PriorityCopy.MoveRank"/>, any other click or a right click drops it) and <c>contGoodSpreading</c>, the goods
-/// distribution (<c>GoodArrangementPanel</c>: a button per group, a building and slider per entry, a slider move sends
+/// <c>contSettings</c> (<c>MilitaryPanel</c>): the garrison sliders near, medium, far, the defence slider and the diplomacy
+/// view, a row per player slot 0..5 filled every frame (<see cref="DiplomacyRules"/>). Tab 1 (<c>!GOODS</c>) holds the
+/// transport priority list (19 slots in rank order over a local copy: a click picks a good up, a click on another slot moves it
+/// there with <see cref="PriorityCopy.MoveRank"/>, any other click or a right click drops it) and <c>contGoodSpreading</c>, the
+/// goods distribution (<c>GoodArrangementPanel</c>: a button per group, a building and slider per entry, a slider move sends
 /// <c>0x2001F</c> at once). <c>btConfirm</c> sends the sliders and the priority copy (<see cref="SettingsRules.Confirm"/>)
 /// and closes the panel; closing otherwise drops the copy.
 /// <para>
-/// The remake's own: a reset button under each list (<c>0x20022</c> for the priorities, <c>0x20020</c> for the shown
-/// distribution group), commands the original's interface never sends; the copy follows the player's list when it changes.
-/// The diplomacy rows (<c>player0..5</c>) are drawn from the layout but not filled.
+/// The original makes a new panel at every opening and deletes it once it has faded out (<c>OpenIngameSettingsPanel</c>
+/// S 005eaf00; the constructor S 00620df0 fades it in over 0.2 s, the dialog's close S 0060e390 fades it out over 0.2 s, both
+/// linear): every opening starts on <c>defaultTab</c> with no distribution group chosen, the sliders at the player's values and
+/// a fresh priority copy (<c>OnXmlLoaded</c> S 00621480). The remake keeps one panel and starts it afresh the same way.
 /// </para>
 /// </summary>
 public sealed partial class IngameSettingsPanel : Control
@@ -39,7 +40,8 @@ public sealed partial class IngameSettingsPanel : Control
     public const string SettingsAction = "core.game.settings";
 
     /// <summary>
-    /// The panel's fade (S 00620970 fades it out over 0.2 s; opening fades as long).
+    /// The panel's fades, both linear: in over 0.2 s (<c>IngameSettingsPanel::ctor</c> S 00620df0, <c>FadeIn(0.2, false)</c>),
+    /// out over 0.2 s (the dialog's close S 0060e390, <c>FadeOut(0.2, false)</c>).
     /// </summary>
     public const float FadeSeconds = 0.2f;
 
@@ -61,14 +63,27 @@ public sealed partial class IngameSettingsPanel : Control
     readonly Control?[] pairs = new Control?[SettingsRules.EntryPairs];
     readonly UiSlider?[] weights = new UiSlider?[SettingsRules.EntryPairs];
     readonly int[] pairEntry = new int[SettingsRules.EntryPairs];
+    readonly DiplomacyRow[] rows = Enumerable.Range(0, DiplomacyRules.Rows).Select(_ => new DiplomacyRow()).ToArray();
+    readonly Color[] uiColours = UiPlayerColours.ImageDefaults.ToArray();
     UiSlider? near, medium, far, defense;
     UiTabs? tabs;
     UiButton? drag;
     Texture2D? notUsed;
     PriorityCopy? copy;
-    List<GoodRank>? loadedFrom;
     IReadOnlyList<ArrangementGroup> groups = Array.Empty<ArrangementGroup>();
     int picked = -1, selectedGroup = -1;
+    Tween? fade;
+    bool closing;
+
+    /// <summary>
+    /// The members of a diplomacy row <c>player&lt;i&gt;</c> that <c>MilitaryPanel::LoadFromXml</c> S 00641d00 binds, each found
+    /// by name in the row (<c>lbName</c> and <c>lbState</c> only when they are labels).
+    /// </summary>
+    sealed class DiplomacyRow
+    {
+        public Control? ShapeAlly, ShapeEnemy, Avatar;
+        public UiNode? Name, State, Empty;
+    }
 
     public IngameSettingsPanel() { }
 
@@ -81,8 +96,9 @@ public sealed partial class IngameSettingsPanel : Control
     /// <param name="buildings">the building icons</param>
     /// <param name="match">the match (its keys while the session hangs)</param>
     /// <param name="intents">where the hotkey goes</param>
+    /// <param name="iconConfig">the document <c>iconconfig.xml</c>, for the UI's player colours (<see cref="UiPlayerColours"/>)</param>
     public IngameSettingsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, Func<IGameCommand, bool> submit, GoodIcons goods,
-                               BuildingIcons buildings, CurrentMatch match, IntentEmitter intents)
+                               BuildingIcons buildings, CurrentMatch match, IntentEmitter intents, XDocument? iconConfig)
     {
         this.ui = ui;
         this.host = host;
@@ -92,6 +108,7 @@ public sealed partial class IngameSettingsPanel : Control
         this.buildings = buildings;
         this.match = match;
         this.intents = intents;
+        uiColours = UiPlayerColours.Read(iconConfig);
         Name = "IngameSettings";
         Visible = false;
         MouseFilter = MouseFilterEnum.Stop;
@@ -118,6 +135,11 @@ public sealed partial class IngameSettingsPanel : Control
     /// </summary>
     public int Picked => picked;
 
+    /// <summary>
+    /// The panel is shown and not fading out.
+    /// </summary>
+    public bool IsOpen => Visible && !closing;
+
     void Build(UiElement root)
     {
         var rect = root.Rect(ui.Screen, ui.Screen);
@@ -131,8 +153,8 @@ public sealed partial class IngameSettingsPanel : Control
         ui.Shape(this, root.Child("shape"), root);
         foreach (var child in root.Created()) ui.Build(child, this, rect.Size);
         tabs = Find<UiTabs>("tab");
-        // the panel's members on the tab pages [inferred: the class attaches them; contSettings centres on page 0, the
-        // distribution sits right of the priority list on page 1]
+        // OnXmlLoaded S 00621480: the MilitaryPanel is attached to tab0 and loads contSettings, the GoodArrangementPanel loads
+        // contGoodSpreading [inferred: on tab1; the decompile drops the result of the "tab1" lookup]
         if (tabs is { Pages.Count: >= 2 })
         {
             ui.Build(root.Child("contSettings"), tabs.Pages[0], tabs.Pages[0].Size, "picture");
@@ -171,19 +193,19 @@ public sealed partial class IngameSettingsPanel : Control
             weights[i] = Find<UiSlider>($"slider{i}");
             if (weights[i] is { } w) w.ValueChanged += v => WeightChanged(index, v);
         }
-        // the remake's own reset buttons, in the look of the layouts' button template
-        AddReset(Find<Control>("contGoodPriority"), "btResetPriorities", "!core.game.settings.resetpriorities", ResetPriorities);
-        AddReset(Find<Control>("contGoodSpreading"), "btResetDistribution", "!core.game.settings.resetdistribution", ResetDistribution);
-    }
-
-    void AddReset(Control? parent, string name, string key, Action pressed)
-    {
-        if (parent is null) return;
-        var e = new XElement(name, new XAttribute("template", "button"),
-            new XElement("deployment", new XAttribute("alignx", "center"), new XAttribute("aligny", "bottom"), new XAttribute("offset", "0 -8")),
-            new XElement("text", new XAttribute("content", key)));
-        var b = (UiButton)ui.Build(ui.Templates.Element(e), parent, parent.Size, "button");
-        b.Pressed += pressed;
+        // MilitaryPanel::LoadFromXml S 00641d00: per row player0..5 its lbEmpty, lbName, lbState (labels), shapeEnemy,
+        // shapeAlly and avatar
+        for (int i = 0; i < rows.Length; i++)
+        {
+            if (Find<Control>($"player{i}") is not { } row) continue;
+            Control? Member(string name) => row.FindChild(name, true, false) as Control;
+            rows[i].Empty = Member("lbEmpty") as UiNode;
+            rows[i].Name = Member("lbName") as UiNode;
+            rows[i].State = Member("lbState") as UiNode;
+            rows[i].ShapeEnemy = Member("shapeEnemy");
+            rows[i].ShapeAlly = Member("shapeAlly");
+            rows[i].Avatar = Member("avatar");
+        }
     }
 
     T? Find<T>(string name) where T : class => FindChild(name, true, false) as T;
@@ -193,36 +215,59 @@ public sealed partial class IngameSettingsPanel : Control
     Player? Me => (host.World as World) is { } w && w.TryGetSystem<PlayerTable>(out var t) && PlayerTable.IsSlot(local) ? t[local] : null;
 
     /// <summary>
-    /// Opens the panel (fade in): the sliders take the local player's values, the priority copy is taken, the distribution
-    /// groups are read; <paramref name="tab"/> chooses a tab (−1 keeps the layout's default).
+    /// Opens the panel as a new one (fade in): the sliders take the local player's values, a fresh priority copy is taken, the
+    /// distribution groups are read with none chosen, the diplomacy rows are filled, and the layout's <c>defaultTab</c> is
+    /// shown, or <paramref name="tab"/> when it is 0 or more (the remake's intent). An open panel only changes to that tab.
     /// </summary>
     public void Open(int tab = -1)
     {
         if (Me is not { } me) return;
-        if (near is not null) near.Value = me.Military.NearFactor;
-        if (medium is not null) medium.Value = me.Military.MediumFactor;
-        if (far is not null) far.Value = me.Military.FarFactor;
-        if (defense is not null) defense.Value = me.Military.DefenseFactor;
+        if (IsOpen)
+        {
+            if (tab >= 0) tabs?.Select(tab, notify: false);
+            return;
+        }
+        // OnXmlLoaded S 00621480: SetValue of the four sliders (notifying; nothing observes them), RefreshGoodSlots, the drag
+        // slot hidden
+        near?.SetValue(me.Military.NearFactor, notify: true);
+        medium?.SetValue(me.Military.MediumFactor, notify: true);
+        far?.SetValue(me.Military.FarFactor, notify: true);
+        defense?.SetValue(me.Military.DefenseFactor, notify: true);
+        CancelDrag(silent: true);
         LoadCopy(me);
+        selectedGroup = -1;
         LoadGroups(me);
-        if (tab >= 0) tabs?.Select(tab, notify: false);
-        if (Visible) return;
+        tabs?.Select(tab >= 0 ? tab : tabs.DefaultTab, notify: false);
+        UpdateDiplomacy();
+        fade?.Kill();
+        closing = false;
         Visible = true;
         Modulate = new Color(1, 1, 1, 0);
-        CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process).TweenProperty(this, "modulate:a", 1f, FadeSeconds);
+        fade = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
+        fade.TweenProperty(this, "modulate:a", 1f, FadeSeconds);
     }
 
     /// <summary>
-    /// Closes the panel; the priority copy is dropped.
+    /// Closes the panel (S 0060e390: a linear fade out over 0.2 s, then hidden); the priority copy is dropped.
     /// </summary>
     public void Close()
     {
         CancelDrag(silent: true);
-        Visible = false;
+        if (!Visible) return;
+        closing = true;
+        fade?.Kill();
+        fade = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
+        fade.TweenProperty(this, "modulate:a", 0f, FadeSeconds);
+        fade.Finished += () =>
+        {
+            Visible = false;
+            closing = false;
+        };
     }
 
     /// <summary>
-    /// <c>btSettings</c>: opens or closes the panel.
+    /// <c>btSettings</c> and the key L (<c>OpenIngameSettingsPanel</c> S 005eaf00): closes a panel that is there (also one
+    /// fading out), else opens a new one.
     /// </summary>
     public void Toggle(int tab = -1)
     {
@@ -233,7 +278,6 @@ public sealed partial class IngameSettingsPanel : Control
     void LoadCopy(Player me)
     {
         copy = PriorityCopy.Of(me.Priorities);
-        loadedFrom = copy.Entries.ToList();
         picked = -1;
         RedrawSlots();
     }
@@ -282,6 +326,7 @@ public sealed partial class IngameSettingsPanel : Control
     /// </summary>
     void CancelDrag(bool silent)
     {
+        // [TODO] S 00620c90: the sound uiCancel (the remake has no UI audio); logged instead
         if (!silent && picked >= 0) GD.Print("core.game.settings: sound uiCancel");
         picked = -1;
         if (drag is not null) drag.Visible = false;
@@ -307,13 +352,10 @@ public sealed partial class IngameSettingsPanel : Control
         Close();
     }
 
-    void ResetPriorities() => submit(new ResetTransportPriorities());
-
-    void ResetDistribution()
-    {
-        if (selectedGroup >= 0 && selectedGroup < groups.Count) submit(new ResetDistribution(groups[selectedGroup].GroupId));
-    }
-
+    /// <summary>
+    /// <c>GoodArrangementPanel::RefreshWaregroupButtons</c> S 006410e0: a button per group with more than one unlocked entry,
+    /// the rest hidden; the pairs stay as they are until a group is clicked.
+    /// </summary>
     void LoadGroups(Player me)
     {
         if (host.World is not World { Registry: { } registry }) return;
@@ -322,18 +364,26 @@ public sealed partial class IngameSettingsPanel : Control
         {
             if (groupButtons[i] is not { } b) continue;
             b.Visible = i < groups.Count;
+            b.Marked = i == selectedGroup;
             if (i >= groups.Count) continue;
             var good = registry.TryGetByOriginalId(BaseKinds.Good, groups[i].GroupId, out var g) ? g : null;
             var name = (good?.Definition as GoodDef)?.Name;
             b.Set(new GoodSlot(good), false, name is null ? null : ui.Picture(goods.Of(name)), name);
-            b.Marked = i == selectedGroup;
         }
-        if (selectedGroup >= groups.Count) selectedGroup = -1;
-        FillPairs();
+        if (selectedGroup < 0) HidePairs();
+    }
+
+    // a new panel: the pairs as the layout has them until a group is clicked [inferred: nothing fills or hides them before
+    // ShowGoodDistribution S 006413c0; the remake hides them, as the original's would show the layout's placeholder pictures]
+    void HidePairs()
+    {
+        foreach (var pair in pairs)
+            if (pair is not null) pair.Visible = false;
     }
 
     /// <summary>
-    /// <c>HandleWaregroupClick</c> S 00641570: the group's button marked, the others not, its unlocked entries in the pairs.
+    /// <c>HandleWaregroupClick</c> S 00641570: the group's button marked, the others not, its unlocked entries in the pairs
+    /// (<c>ShowGoodDistribution</c> S 006413c0).
     /// </summary>
     public void SelectGroup(int index)
     {
@@ -344,6 +394,11 @@ public sealed partial class IngameSettingsPanel : Control
         FillPairs();
     }
 
+    /// <summary>
+    /// <c>ShowGoodDistribution</c> S 006413c0: up to six unlocked entries of the chosen group, each the building's icon of the
+    /// local tribe and its name as the tip, the slider set to the entry's weight without notifying and given the entry's
+    /// index; the pairs after them hidden.
+    /// </summary>
     void FillPairs()
     {
         var entries = selectedGroup >= 0 && host.World is World { Registry: { } registry }
@@ -358,7 +413,7 @@ public sealed partial class IngameSettingsPanel : Control
             if (pair.GetNodeOrNull<TextureRect>("Shape") is { } shape && building is not null) shape.Texture = ui.Picture(buildings.Of(building));
             pair.TooltipText = building?.Name ?? "";
             pair.MouseFilter = MouseFilterEnum.Pass;
-            if (weights[i] is { Dragging: false } w) w.Value = entry.Weight;
+            weights[i]?.SetValue(entry.Weight, notify: false);
         }
     }
 
@@ -366,6 +421,64 @@ public sealed partial class IngameSettingsPanel : Control
     {
         if (selectedGroup < 0 || selectedGroup >= groups.Count) return;
         submit(SettingsRules.Weight(groups[selectedGroup], pairEntry[pair], value));
+    }
+
+    /// <summary>
+    /// <c>MilitaryPanel::UpdatePlayerRow</c> S 00641ab0 for the six rows (<c>MilitaryPanel::Update</c> S 00641a60, every frame):
+    /// a row whose player <see cref="DiplomacyRules.Shows"/> shows the ally or the enemy shape, the name in the player's UI
+    /// colour, the relation text in its colour and the avatar, with <c>lbEmpty</c> hidden; any other row shows only
+    /// <c>lbEmpty</c>.
+    /// </summary>
+    void UpdateDiplomacy()
+    {
+        if (host.World is not World w || !w.TryGetSystem<PlayerTable>(out var table) || !PlayerTable.IsSlot(local)) return;
+        var me = table[local];
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var row = rows[i];
+            var p = table[i];
+            if (!DiplomacyRules.Shows(p, me, w.Setup.MapType))
+            {
+                Show(row.Empty, true);
+                Show(row.ShapeAlly, false);
+                Show(row.ShapeEnemy, false);
+                Show(row.Name, false);
+                Show(row.State, false);
+                Show(row.Avatar, false);
+                continue;
+            }
+            bool enemy = DiplomacyRules.IsEnemy(p, me);
+            Show(row.ShapeEnemy, enemy);
+            Show(row.ShapeAlly, !enemy);
+            if (row.Name?.Label is { } name)
+            {
+                var (text, isKey) = DiplomacyRules.DisplayName(p, local, w.Setup.MapType, w.Setup.Network);
+                // the name is set untranslated (Text::SetText(…, false)); a key is translated first (Player_GetDisplayName)
+                name.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+                name.Text = isKey ? TranslationServer.Translate(text).ToString() : text;
+                var c = p.ColorIndex is >= 0 and < 8 ? uiColours[p.ColorIndex] : Colors.White;
+                name.SelfModulate = new Color(c.R, c.G, c.B, name.SelfModulate.A);
+            }
+            if (row.State?.Label is { } state)
+            {
+                state.Text = enemy ? DiplomacyRules.EnemyText : DiplomacyRules.FriendlyText;
+                var c = enemy ? DiplomacyRules.EnemyColour : DiplomacyRules.FriendlyColour;
+                state.SelfModulate = new Color(c.R, c.G, c.B, state.SelfModulate.A);
+            }
+            // [TODO] S 0060eac0: Avatar::SetupForPlayer chooses the row's 3D in-game avatar (a computer's or an offline
+            // game's: its tribe's name and level + 1, SetNameFromTribe S 0060e9a0; a campaign's: the player's name; a network
+            // player's: slot_<n>) and the widget renders it (t_avatar: dist 18, offset 0 50, elevation 5, clipping); the remake
+            // has no in-game avatar renderer, so the widget is shown empty
+            Show(row.Avatar, true);
+            Show(row.Empty, false);
+            Show(row.Name, true);
+            Show(row.State, true);
+        }
+    }
+
+    static void Show(Control? c, bool visible)
+    {
+        if (c is not null && c.Visible != visible) c.Visible = visible;
     }
 
     void FollowCursor()
@@ -377,12 +490,7 @@ public sealed partial class IngameSettingsPanel : Control
     {
         if (!Visible) return;
         if (picked >= 0) FollowCursor();
-        if (Me is not { } me) return;
-        // the copy follows the player's list when that changes (a confirm or a reset executed) and nothing is picked up
-        if (picked < 0 && loadedFrom is not null && !me.Priorities.Entries.Select(e => new GoodRank(e.Good, e.Rank)).SequenceEqual(loadedFrom))
-            LoadCopy(me);
-        // the distribution's sliders show the weights (they change after a reset)
-        if (selectedGroup >= 0) FillPairs();
+        UpdateDiplomacy();
     }
 
     public override void _GuiInput(InputEvent e)
@@ -459,13 +567,13 @@ public sealed class SettingsHandlers
     {
         if (match.Settings is not { } s) return;
         s.Toggle(p.Tab);
-        GD.Print($"core.game.settings: {(s.Visible ? $"open, tab {s.Tab}" : "closed")}");
+        GD.Print($"core.game.settings: {(s.IsOpen ? $"open, tab {s.Tab}" : "closed")}");
     }
 
     [Handler("core.game.settings.move")]
     void Move(MoveParams p)
     {
-        if (match.Settings is not { } s || !s.Visible) return;
+        if (match.Settings is not { } s || !s.IsOpen) return;
         s.Move(p.From, p.To);
         GD.Print($"core.game.settings: rank {p.From} to {p.To}: [{string.Join(", ", s.Copy?.Entries.OrderBy(e => e.Rank).Select(e => $"{e.Good:x}@{e.Rank}") ?? Array.Empty<string>())}]");
     }
