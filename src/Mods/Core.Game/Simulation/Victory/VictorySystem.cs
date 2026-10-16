@@ -41,24 +41,30 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
     public int WinCondition => World.TryGetSystem<MapSystem>(out var map) ? map.Info.WinCondition : World.Setup.WinCondition;
 
     /// <summary>
-    /// <c>VictoryCond_Update</c> S 00535d70, once per logic tick, last of the systems:
+    /// The scenario win condition: the main quests decide the match (<c>logic.victory_setupQuests</c>).
+    /// </summary>
+    public static int ScenarioMode => 5;
+
+    /// <summary>
+    /// <c>VictoryCond_Update</c> S 00535d70 (read 2026-10-16), once per logic tick, last of the systems:
     /// <list type="number">
-    /// <item><description>in every mode but 5, at tick 0: the win condition becomes quest 0 (<see cref="VictoryQuestStarted"/>);</description></item>
+    /// <item><description>in every mode but 5, at tick 0: the win condition becomes quest 0 (<c>VictoryCond_ActivateQuest</c>
+    /// S 0053a8b0: <c>!VictoryCond_&lt;mode&gt;</c>, a visible main quest without marker, in the map script's quest slots);</description></item>
     /// <item><description>every slot still playing is checked for elimination (<see cref="CheckPlayerEliminated"/>), slots 0..7;</description></item>
     /// <item><description>every slot still playing refreshes its progress (<see cref="UpdateProgress"/>);</description></item>
     /// <item><description>the lowest slot that plays, has not won and has reached the condition (<see cref="IsVictoryReached"/>)
     /// is declared the winner (<see cref="DeclareWinner"/>): at most one declaration per tick;</description></item>
-    /// <item><description>the local outcome (the quest-0 text, finished and failed flags; mode 5's quest test): presentation,
-    /// fed by <see cref="VictoryProgress"/> and the view. Mode 5 is chosen only by the Lua binding
-    /// <c>logic.victory_setupQuests</c>, which the remake does not run yet.</description></item>
+    /// <item><description>the local player's outcome (<see cref="UpdateLocalQuest"/>): in mode 5 the quest test, in the others
+    /// quest 0's text and flags.</description></item>
     /// </list>
     /// </summary>
     public override void Update()
     {
         int mode = WinCondition;
         int tick = World.Tick;
-        if (mode != 5 && tick == 0)
-            World.Emit(new VictoryQuestStarted(mode, "!VictoryCond_" + mode.ToString(CultureInfo.InvariantCulture)));
+        var quests = World.TryGetSystem<MapScriptSystem>(out var script) ? script.Quests : null;
+        if (mode != ScenarioMode && tick == 0)
+            quests?.SetQuest(0, "!VictoryCond_" + mode.ToString(CultureInfo.InvariantCulture), 0, MapPos.None, true, tick, World);
         var state = Conditions.State;
         for (int i = 0; i < PlayerTable.SlotCount; i++)
             if (state[i] == VictoryConditions.Playing) CheckPlayerEliminated(i);
@@ -71,6 +77,45 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
                 break;
             }
         EmitProgress(mode);
+        if (script is not null) UpdateLocalQuest(mode, script);
+    }
+
+    /// <summary>
+    /// The tail of <c>VictoryCond_Update</c> S 00535d70 for the local player (<see cref="MapScriptSystem.LocalPlayer"/>,
+    /// <c>PlayerTable::FindLocalPlayer</c>). Mode 5, while the local player has not won and still plays: all main quests finished
+    /// (<c>GameQuery::AreAllMainQuestsFinished</c> S 0052da20) → the local player is declared the winner and every quest is hidden
+    /// (S 00535fd0); else a main quest failed (<c>IsAnyMainQuestFailed</c> S 0052da60) → its state becomes 3. Other modes: quest 0's
+    /// text is the local player's progress (<c>VictoryCond_UpdateQuestText</c> S 0053a9d0: <c>"&lt;current&gt;/&lt;goal&gt;"</c> in modes
+    /// 1..3, empty otherwise); reached → finished and hidden (S 0053a730, only while not finished); else a state other than 0 →
+    /// failed and hidden (S 0053a750, only while not failed). Slot 0 is written without a test of its kind.
+    /// </summary>
+    void UpdateLocalQuest(int mode, MapScriptSystem script)
+    {
+        int local = script.LocalPlayer;
+        var quests = script.Quests;
+        if (mode == ScenarioMode)
+        {
+            if (Conditions.Won[local] || Conditions.State[local] != VictoryConditions.Playing) return;
+            if (quests.AreAllMainQuestsFinished())
+            {
+                DeclareWinner(local);
+                quests.HideAll(World);
+            }
+            else if (quests.IsAnyMainQuestFailed())
+                Conditions.State[local] = VictoryConditions.QuestFailed;
+            return;
+        }
+        var (current, goal) = ProgressOf(local);
+        string text = mode is 1 or 2 or 3
+            ? current.ToString(CultureInfo.InvariantCulture) + "/" + goal.ToString(CultureInfo.InvariantCulture)
+            : "";
+        quests.SetText(0, text, World.Tick, World);
+        if (IsVictoryReached(local))
+        {
+            if (!quests[0].Finished) quests.Set(0, World, finished: true, visible: false);
+        }
+        else if (Conditions.State[local] != VictoryConditions.Playing && !quests[0].Failed)
+            quests.Set(0, World, failed: true, visible: false);
     }
 
     /// <summary>

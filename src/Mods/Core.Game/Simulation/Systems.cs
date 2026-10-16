@@ -58,13 +58,4 @@ public sealed class ChestSystem : SimSystem
     }
 }
 
-/// <summary>
-/// Step 23: the map script's <c>onLogicTick(tick)</c> (<c>GameScript_CallOnLogicTick</c> S 005b20d0), part of the
-/// deterministic tick: it may change the simulation and draw random numbers (logic-core.md §4.2; lua.md). In the world build
-/// it runs the script's top-level chunk (<see cref="WorldBuildPhase.MapScript"/>, before any player exists),
-/// <c>onStarted()</c> (<see cref="WorldBuildPhase.Started"/>) and <c>onLoaded()</c> (<see cref="WorldBuildPhase.Loaded"/>), all
-/// with the tick counter at −1 (lua.md §4.1). The script host is not built yet: the twenty shipped free-game maps have no
-/// script; a map package that carries one says so (<c>LoadedMap.HasScript</c>), and the session reports that it does not run.
-/// </summary>
-[SimSystem("core.game.mapscript", After = "core.game.victory")]
-public sealed class MapScriptSystem : SimSystem { }
+// Step 23, the map script's onLogicTick, is MapScript/MapScriptSystem.cs.

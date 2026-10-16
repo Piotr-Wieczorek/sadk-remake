@@ -197,7 +197,7 @@ public sealed partial class MessageListView : Control
     /// <summary>
     /// A row's text (S 005f75a0): the title, with the argument in brackets when there is one, both looked up.
     /// </summary>
-    public static string Title(PlayerMessage m) => m.Arg.Length == 0 ? Locale.Fetch(m.Key) : $"{Locale.Fetch(m.Key)} ({Locale.Fetch(m.Arg)})";
+    public static string Title(PlayerMessage m) => m.Arg.Length == 0 ? Locale.FetchMap(m.Key) : $"{Locale.FetchMap(m.Key)} ({Locale.FetchMap(m.Arg)})";
 
     public override void _Process(double delta)
     {

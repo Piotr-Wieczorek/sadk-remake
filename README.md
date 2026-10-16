@@ -66,7 +66,7 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 
 The exit code is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
 driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `resources`, `reveal`, `win`) and shows it,
-the map objects coming from the world's events. The goods are drawn as the original draws them (sadk-resurrected
+the map objects coming from the world's events. A campaign map (`map=C01` .. `C11`) starts as the original starts it (map type 1, the map's own slots) and runs its map script: the quest messages, letters, book, tutorial and cinematic page titles go to the message list, and each cinematic is skipped (`core.game.cinematicfinished`). The goods are drawn as the original draws them (sadk-resurrected
 `docs/remake/renderer.md` §14): piles of six stacks at flags, the carried good on the carrier's hand bone, the material
 pile of a construction site. Its HUD is the original's game screen frame from `menuingame.xml` (sadk-resurrected
 `docs/sim/ingame-ui.md` §3.4, `hud-panels.md` §3.1, §3.5, §3.7): the selection picture with its buttons (settings L,
@@ -140,6 +140,9 @@ dotnet run --project src/Sadk.Headless -- verify --install=$HOME/sadk_game      
 dotnet run --project src/Sadk.Headless -- convert --full --out=<a>; ... --out=<b>; ... compare <a> <b>   # determinism
 dotnet run --project src/Sadk.Headless -- replay --log=<file.sadkreplay> --game-folder=src/Sadk.Game   # a session again
 dotnet run --project src/Sadk.Headless -- world --map=MP_6P_ship_ahoi --game-folder=src/Sadk.Game   # a world from a map
+dotnet run --project src/Sadk.Headless -- world --map=C01 --ticks=5000 --game-folder=src/Sadk.Game
+    # a campaign map (map type 1, its own slots) with its map script: the quests, messages and script requests per tick,
+    # every cinematic finished at once (core.game.cinematicfinished), the sd_ store and the script's reports at the end
 dotnet run --project src/Sadk.Headless -- world --map=MP_2P_steinfjord --game-folder=src/Sadk.Game --commands=<file> --ticks=100 --log=<file.sadkreplay>
     # a scripted session, one command per line: "<tick> core.game.startstreet {\"X\": 46, \"Y\": 55, \"Water\": false}", then
     # --ticks more; its milestones (settlers, packages, completions) and the end summary cover both; the match

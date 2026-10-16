@@ -296,7 +296,11 @@ static class Program
         Sadk.Engine.Simulation.WorldInputs? inputs = null;
         if (log.Setup.Map is { } mapRef)
         {
-            try { inputs = new(set.Registry, Sadk.Engine.Simulation.MatchMaps.Load(vfs, set.Registry, mapRef).Map); }
+            try
+            {
+                var loaded = Sadk.Engine.Simulation.MatchMaps.Load(vfs, set.Registry, mapRef);
+                inputs = new(set.Registry, loaded.Map, set.MatchScripts is { } support ? loaded.ScriptSource(vfs, support) : null);
+            }
             catch (Exception e) when (e is IOException or InvalidDataException)
             {
                 Console.WriteLine($"error: {e.Message}");
@@ -351,14 +355,17 @@ static class Program
             return 1;
         }
         var clock = Stopwatch.StartNew();
-        var world = new Sadk.Engine.Simulation.World(set.Simulation!, setup, new Sadk.Engine.Simulation.WorldInputs(set.Registry, map.Map));
+        var scriptLog = new List<string>();
+        var scriptSource = set.MatchScripts is { } support ? map.ScriptSource(vfs, support, scriptLog.Add) : null;
+        var world = new Sadk.Engine.Simulation.World(set.Simulation!, setup, new Sadk.Engine.Simulation.WorldInputs(set.Registry, map.Map, scriptSource));
         long buildMs = clock.ElapsedMilliseconds;
         var options = Sadk.Session.SimHostOptions.For(set) with { Fences = true };
         var host = new Sadk.Session.SimHost(world, new Sadk.Session.OfflineTransport(set.Simulation!.Commands), options);
         // the build's events are published with the first advance: run none and read them
         var built = host.Flush().Records.SelectMany(r => r.Events.ToArray()).ToList();
-        Console.WriteLine($"map {map.Ref.Path}: {map.Map.Info.Name}, {map.Map.Width} × {map.Map.Height} cells, world part {map.Ref.ContentHash[..16]}…" +
-                          (map.HasScript ? ", has a map script (not run: the script host is not built yet)" : ""));
+        Console.WriteLine($"map {map.Ref.Path}: {map.Map.Info.Name}, {map.Map.Width} × {map.Map.Height} cells, world part {map.Ref.ContentHash[..16]}…, " +
+                          $"map type {setup.MapType}" + (map.Script is { } mapScript ? $", map script {mapScript.Name}" : ""));
+        if (scriptSource is not null) PrintScriptEvents(-1, built);
         Console.WriteLine($"built in {buildMs} ms: tick {world.Tick}, unique id counter {world.Ids.Next} (the map stores {map.Map.UidCounter})");
         foreach (var g in built.OfType<Sadk.Engine.Simulation.EntityAdded>().GroupBy(e => e.Kind.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
             Console.WriteLine($"  {g.Key,-12} {g.Count(),6} added{(g.Any(e => e.Reason != Sadk.Engine.Simulation.AddReason.Loaded) ? $" ({g.Count(e => e.Reason != Sadk.Engine.Simulation.AddReason.Loaded)} new)" : "")}");
@@ -408,7 +415,33 @@ static class Program
         var script = opts.GetValueOrDefault("commands");
         bool scripted = !string.IsNullOrEmpty(script);
         if (scripted && RunScript(script!, set, host, world) < 0) return 1;
-        if (ticks > 0)
+        if (ticks > 0 && scriptSource is not null && !scripted)
+        {
+            // a map script: tick by tick, its events printed, and every cinematic it starts finished at once, as a
+            // presentation that skips it would (lua.md §4.3: the command core.game.cinematicfinished)
+            clock.Restart();
+            set.Simulation!.Commands.TryGet("core.game.cinematicfinished", out var finished);
+            int cinematics = 0;
+            for (int i = 0; i < ticks; i++)
+            {
+                var step = host.Step(1);
+                foreach (var r in step.Records)
+                {
+                    var events = r.Events.ToArray();
+                    PrintScriptEvents(r.Tick, events);
+                    if (finished is not null && events.Any(e => e is Sadk.Engine.Simulation.ScriptUi { Function: "menu.startCinematic" }))
+                    {
+                        host.Submit((Sadk.Engine.Simulation.IGameCommand)Activator.CreateInstance(finished.Type)!, force: true);
+                        cinematics++;
+                    }
+                }
+            }
+            long ms = clock.ElapsedMilliseconds;
+            var log = host.FinishLog();
+            Console.WriteLine($"{ticks} ticks in {ms} ms: tick {world.Tick}, net tick {host.Net.NetTick}, checksum {log.EndChecksum:x8}, state hash {world.ComputeStateHash():x8}");
+            PrintScriptSummary(world, cinematics, scriptLog);
+        }
+        else if (ticks > 0)
         {
             clock.Restart();
             var frame = host.Step(ticks);
@@ -445,7 +478,7 @@ static class Program
     /// (<c>12 core.game.createflag {"X": 40, "Y": 52}</c>; <c>#</c> starts a comment), submitted as the local player when the
     /// world has run up to that tick, and one tick after the last; prints each command's result and the milestones of those
     /// ticks (<see cref="PrintMilestones"/>). The caller prints the milestones of the <c>--ticks</c> run after it and then the
-    /// end summary (<see cref="PrintScriptSummary"/>).
+    /// end summary (<see cref="PrintScriptSummary(Sadk.Engine.Simulation.World)"/>).
     /// Returns the last tick run, −1 on an error.
     /// </summary>
     static int RunScript(string path, Sadk.Engine.Mods.ModSet set, Sadk.Session.SimHost host, Sadk.Engine.Simulation.World world)
@@ -477,6 +510,57 @@ static class Program
     /// added, removed, upgraded and completed, the player messages, the ships and harbours, the packages made and taken off
     /// the map, the deposits harvested, the military's garrisons, fights, strikes and deaths, the eliminations and the winner.
     /// </summary>
+    /// <summary>
+    /// A map script's events of one tick (−1: the build): the quest slots that changed, the player messages, the presentation
+    /// requests (letters, tutorial and cinematic pages, book pages; the rest counted), the host's reports.
+    /// </summary>
+    static void PrintScriptEvents(int tick, IEnumerable<Sadk.Engine.Simulation.SimEvent> events)
+    {
+        string at = tick < 0 ? "build" : $"tick {tick}";
+        foreach (var e in events)
+            switch (e)
+            {
+                case Sadk.Engine.Simulation.QuestChanged q:
+                    Console.WriteLine($"  {at}: quest {q.Slot} {(q.Kind == 2 ? "freed" : q.Kind == 0 ? "main" : "sub")} \"{q.Id}\"" +
+                                      $"{(q.Finished ? " finished" : "")}{(q.Failed ? " failed" : "")}{(q.Visible ? "" : " hidden")}" +
+                                      $"{(q.Marker.IsNone ? "" : $" at {q.Marker}")}{(q.Text.Length > 0 ? $": {q.Text}" : "")}");
+                    break;
+                // the recurring warnings of the 22-tick recount (!low resources, !low soldiers) are left out
+                case Sadk.Engine.Simulation.MessagePosted { Refresh: false } m:
+                    Console.WriteLine($"  {at}: message {m.MessageKey} (type {m.Type}) for player {m.Player}{(m.Cell.IsNone ? "" : $" at {m.Cell}")}" +
+                                      (m.Args.Count > 0 ? $": {string.Join(", ", m.Args)}" : ""));
+                    break;
+                case Sadk.Engine.Simulation.ScriptUi u when u.Function is not ("ui.createPicture" or "ui.createLabel" or "ui.show" or "menu.addMinimapSymbol"
+                                                                              or "menu.removeMinimapSymbol" or "menu.addCutsceneDebugName"):
+                    Console.WriteLine($"  {at}: {u.Function}({string.Join(", ", Enumerable.Range(0, u.Args.Count).Select(u.Text))})" +
+                                      (u.Player >= 0 ? $" for player {u.Player}" : ""));
+                    break;
+                case Sadk.Engine.Simulation.ScriptReport r:
+                    Console.WriteLine($"  {at}: script report: {r.Message}");
+                    break;
+                case Sadk.Engine.Simulation.BuildingAdded { Reason: not Sadk.Engine.Simulation.AddReason.Loaded } b:
+                    Console.WriteLine($"  {at}: building {b.Id} added ({b.Reason}): {b.Type?.Key} of player {b.Owner} at {b.Cell}");
+                    break;
+                case Sadk.Engine.Simulation.BuildingRemoved b:
+                    Console.WriteLine($"  {at}: building {b.Id} removed ({b.Reason}): {b.Type?.Key} of player {b.Owner}");
+                    break;
+                case Sadk.Engine.Simulation.MatchDecided d:
+                    Console.WriteLine($"  {at}: match decided for player {d.Declared}: winners {string.Join(",", d.Winners)}");
+                    break;
+            }
+    }
+
+    /// <summary>
+    /// The end of a map script's run: the store, the quest slots in use, the reports, the error count.
+    /// </summary>
+    static void PrintScriptSummary(Sadk.Engine.Simulation.World world, int cinematics, IReadOnlyList<string> log)
+    {
+        if (world.View<Sadk.Engine.Simulation.IMapScriptView>() is not { } script) return;
+        Console.WriteLine($"map script: {cinematics} cinematics finished, {script.ErrorCount} Lua errors, {log.Count} log lines");
+        foreach (var (key, value) in script.ScriptData) Console.WriteLine($"  sd {key} = {value}");
+        foreach (var line in script.Reports) Console.WriteLine($"  report: {line}");
+    }
+
     static void PrintMilestones(Sadk.Session.FrameTicks frame)
     {
         foreach (var r in frame.Records)

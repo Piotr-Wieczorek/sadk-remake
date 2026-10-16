@@ -39,7 +39,7 @@ static class MatchKit
         }
     }
 
-    sealed record Loaded(Sadk.Engine.Registry.Registry Registry, VirtualFileSystem Vfs);
+    sealed record Loaded(Sadk.Engine.Registry.Registry Registry, VirtualFileSystem Vfs, IReadOnlyList<CreateCall> Creates);
 
     static readonly Lazy<Loaded?> Shared = new(Load);
 
@@ -55,7 +55,7 @@ static class MatchKit
         library.Attach(db);
         CoreGameDataStage.Define(db, vfs, new ModLog("core.game", _ => { }), new MoonSharpPropertyHost(library));
         registry.Freeze();
-        return new Loaded(registry, vfs);
+        return new Loaded(registry, vfs, db.Creates);
     }
 
     /// <summary>
@@ -67,6 +67,28 @@ static class MatchKit
     public static VirtualFileSystem Vfs => Shared.Value!.Vfs;
 
     public static LoadedMap Map(string name) => MatchMaps.Load(Vfs, Registry, name);
+
+    /// <summary>
+    /// What a match state needs from the mod set, as core.game alone gives it: its match libraries (without texts, so
+    /// <c>txt.isValid</c> answers false) and the data stage's create recording.
+    /// </summary>
+    public static MatchScriptSupport ScriptSupport
+    {
+        get
+        {
+            var libraries = new Sadk.Engine.Lua.LuaLibraries();
+            foreach (var library in CoreGameMod.MatchLibraries(null))
+                libraries.Add(Sadk.Engine.Lua.LuaContext.Match, new Sadk.Engine.Lua.LuaLibraryEntry(library.TableName, "core.game", st => st.Install(library)));
+            return new MatchScriptSupport(libraries, Shared.Value!.Creates);
+        }
+    }
+
+    /// <summary>
+    /// A campaign map's world with its script running (map type 1, the map's own slots), the script's log lines collected.
+    /// </summary>
+    public static World BuildScripted(LoadedMap map, List<string>? log = null, SimulationCatalog? catalog = null) =>
+        new(catalog ?? Catalog(), MatchSetups.ForMap(map, Registry),
+            new WorldInputs(Registry, map.Map, map.ScriptSource(Vfs, ScriptSupport, log is null ? null : log.Add)));
 
     public static SimulationCatalog Catalog(params SimulationSource[] extra) => SimKit.Catalog(new[] { SimKit.CoreGame }.Concat(extra).ToArray());
 

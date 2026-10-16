@@ -166,6 +166,12 @@ public sealed class ModSet : IModObjects
 
     PropertiesLibrary? propertiesLibrary;
     public LuaLibraries LuaLibraries { get; private set; } = new();
+
+    /// <summary>
+    /// What a match's map script state needs from the set (docs/remake/lua.md §2.2): the libraries registered for
+    /// <c>LuaContext.Match</c> and the data stage's create recording (<see cref="Properties"/>); null after unloading.
+    /// </summary>
+    public MatchScriptSupport? MatchScripts { get; private set; }
     public ModSettings Settings { get; private set; } = new();
     public PresentationDocuments? Documents { get; private set; }
     public IReadOnlyList<string> PatchReport { get; private set; } = Array.Empty<string>();
@@ -287,10 +293,12 @@ public sealed class ModSet : IModObjects
         errors.AddRange(catalog.Errors);
         Simulation = catalog;
         var matchSet = MatchSet;
+        MatchScripts = new MatchScriptSupport(LuaLibraries, Properties?.Creates ?? Array.Empty<CreateCall>());
         foreach (var m in mods)
         {
             m.Context.Simulation = catalog;
             m.Context.MatchSet = matchSet;
+            m.Context.MatchScripts = MatchScripts;
         }
     }
 
@@ -536,6 +544,7 @@ public sealed class ModSet : IModObjects
             m.Code.Clear();
             m.SimulationCode.Clear();
             m.Context.Simulation = null;
+            m.Context.MatchScripts = null;
             m.Entries.Clear();
             m.ClientEntries.Clear();
             host.AssetLoaders.RemoveOwner(m.Id);
@@ -557,6 +566,7 @@ public sealed class ModSet : IModObjects
         Properties = null;
         Registry = new Registry.Registry();
         Simulation = null;
+        MatchScripts = null;
         LuaLibraries = new LuaLibraries();
         Settings = new ModSettings();
         Documents = null;

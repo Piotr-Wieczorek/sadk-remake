@@ -1,0 +1,314 @@
+using System.Text;
+using Core.Game;
+using Sadk.Engine.Simulation;
+using Sadk.Session;
+
+namespace Sadk.Tests.Simulation;
+
+/// <summary>
+/// The map script host (lua-runtime.md; docs/remake/lua.md §4, §5) on the converted data: the binding conventions on a
+/// small script of our own, and the campaign maps' own scripts (C01..C11) running headless, their cinematics finished at once
+/// as a presentation that skips them would.
+/// </summary>
+public sealed class MapScriptTests
+{
+    /// <summary>
+    /// A world with its host, stepped tick by tick; every cinematic a script starts is finished by the command before the
+    /// next tick (unless <see cref="FinishCinematics"/> is off).
+    /// </summary>
+    sealed class Run
+    {
+        public Run(World world)
+        {
+            World = world;
+            Host = MatchKit.Host(world);
+            Events.AddRange(Host.Flush().Records.SelectMany(r => r.Events.ToArray()).Select(e => (-1, e)));
+        }
+
+        public World World { get; }
+        public SimHost Host { get; }
+        public List<(int Tick, SimEvent Event)> Events { get; } = new();
+        public List<uint> Checksums { get; } = new();
+        public bool FinishCinematics { get; set; } = true;
+        public int Cinematics { get; private set; }
+        public MapScriptSystem Script => World.System<MapScriptSystem>();
+
+        public void Step(int ticks)
+        {
+            for (int i = 0; i < ticks; i++)
+                foreach (var r in Host.Step(1).Records)
+                {
+                    var events = r.Events.ToArray();
+                    Events.AddRange(events.Select(e => (r.Tick, e)));
+                    Checksums.Add(World.ComputeChecksum());
+                    if (FinishCinematics && events.Any(e => e is ScriptUi { Function: "menu.startCinematic" }))
+                    {
+                        Assert.True(Host.Submit(new CinematicFinished(), force: true).Queued);
+                        Cinematics++;
+                    }
+                }
+        }
+
+        public IEnumerable<T> Of<T>() => Events.Select(e => e.Event).OfType<T>();
+    }
+
+    static World ScriptedWorld(string source, string map = "MP_2P_steinfjord", List<string>? log = null)
+    {
+        var loaded = MatchKit.Map(map);
+        var script = new MapScriptFile("script/test.lua", Encoding.Latin1.GetBytes(source));
+        return new World(MatchKit.Catalog(), MatchKit.Setup(loaded),
+            new WorldInputs(MatchKit.Registry, loaded.Map, new MapScriptSource(script, MatchKit.Vfs, MatchKit.ScriptSupport) { Log = log is null ? null : log.Add }));
+    }
+
+    /// <summary>
+    /// The functions of the original's <c>logic</c>, <c>gfx</c>, <c>menu</c>, <c>ui</c> and <c>txt</c> tables (lua-surface.md §3.4 to
+    /// §3.6): 168 names.
+    /// </summary>
+    static readonly string[] OriginalFunctions =
+    {
+        "gfx.createParticel", "logic.ai_allowAttack", "logic.ai_allowAttackingPlayer", "logic.ai_allowHarborPosition", "logic.ai_disable",
+        "logic.ai_enable", "logic.ai_enableCatapultsLocal", "logic.ai_enableCoinProduction", "logic.ai_enableExpansion", "logic.ai_enableForesting",
+        "logic.ai_enableNeeds", "logic.ai_enableSacrifices", "logic.ai_enableShipConstruction", "logic.ai_forbidAttackingPlayer", "logic.ai_forbidHarborPosition",
+        "logic.ai_isEnabled", "logic.ai_setAllowedAttackCount", "logic.ai_setAttackEnable", "logic.getRandom", "logic.getSpeed",
+        "logic.getTick", "logic.map_createChest", "logic.map_createDeposit", "logic.map_createDoodad", "logic.map_exchangePatternType",
+        "logic.map_exploreArea", "logic.map_forEachDoodad", "logic.map_getTerritoryPlayerId", "logic.map_killDeposits", "logic.map_removeDoodads",
+        "logic.map_searchConstructionPlace", "logic.na_createShip", "logic.na_destroyShip", "logic.na_getShipCount", "logic.na_isShipAtPosition",
+        "logic.na_isShipAtRoutePosition", "logic.na_isShipOnRoute", "logic.na_sendShip", "logic.na_sinkShipOnRoute", "logic.pl_changePlayer",
+        "logic.pl_changeTeam", "logic.pl_clearResource", "logic.pl_getBuildingCount", "logic.pl_getBuildingProductivity", "logic.pl_getConstructionCount",
+        "logic.pl_getGoodAmount", "logic.pl_getMilitaryStrength", "logic.pl_getMobileGoodAmount", "logic.pl_getPositionUnderAttack", "logic.pl_getProducedGoodCount",
+        "logic.pl_getReachedPlayerPosition", "logic.pl_getRegionSize", "logic.pl_getSacrificeState", "logic.pl_getStreetCount", "logic.pl_getTribe",
+        "logic.pl_getUser", "logic.pl_halfResources", "logic.pl_hasCastle", "logic.pl_hasReachedPlayer", "logic.pl_isAttacking",
+        "logic.pl_isPlayerSpotted", "logic.pl_isUnderAttack", "logic.pl_removeResource", "logic.pl_sacrificeStarted", "logic.pl_sacrificeStartedOnContinent",
+        "logic.pl_sendOrderSacrificeMessage", "logic.pl_setName", "logic.q_add", "logic.q_failed", "logic.q_finish",
+        "logic.q_hide", "logic.q_isFailed", "logic.q_isFinished", "logic.q_isValid", "logic.q_isVisible",
+        "logic.q_remove", "logic.q_reset", "logic.q_updateInfo", "logic.sd_getValue", "logic.sd_setValue",
+        "logic.se_activateNPC", "logic.se_createSettler", "logic.se_deactivateNPC", "logic.se_isSettlerOnPosition", "logic.se_moveNPCTo",
+        "logic.se_moveNPCToFine", "logic.se_NPCLookAt", "logic.vi_addGoodsToDepot", "logic.vi_allBuildingsDestroyed", "logic.vi_changePlayerOfBuilding",
+        "logic.vi_countMilitaryBuildings", "logic.victory_setupQuests", "logic.vi_destroyBuilding", "logic.vi_destroyBuildingsInArea", "logic.vi_enableProduction",
+        "logic.vi_forEachBuilding", "logic.vi_getBuildingPosition", "logic.vi_getFirstBuildingPosition", "logic.vi_isBuildingAtPosition", "logic.vi_isMilitaryBuildingAtContinent",
+        "logic.vi_isSacrificeBuildingAtContinent", "logic.vi_orderSacrifice", "logic.vi_startSacrifice", "menu.addCinematicPage", "menu.addCutsceneDebugName",
+        "menu.addDebriefing", "menu.addExtro", "menu.addMinimapSymbol", "menu.addPage", "menu.addPicture",
+        "menu.addResource", "menu.addSacrifice", "menu.addTutorialPage", "menu.allowActions", "menu.clearResources",
+        "menu.createBuilding", "menu.createBuildingWithSettler", "menu.createLetter", "menu.createStreet", "menu.lockBuilding",
+        "menu.lockJob", "menu.lockSacrifice", "menu.openBookDialog", "menu.removeMinimapSymbol", "menu.setLanguage",
+        "menu.setPlayerColor", "menu.setVideoVoiceStream", "menu.showMinimap", "menu.showSacrificeEffect", "menu.startCinematic",
+        "menu.unlockBuilding", "menu.unlockJob", "menu.unlockSacrifice", "menu.updateCinematic", "txt.isValid",
+        "ui.bringToFront", "ui.centerCursor", "ui.createCheckedButton", "ui.createIcon", "ui.createLabel",
+        "ui.createPicture", "ui.createTextBlock", "ui.enable", "ui.enableAllButtons", "ui.enableClipping",
+        "ui.enableObject", "ui.fadeIn", "ui.fadeOut", "ui.infoLabel", "ui.infoLabel2",
+        "ui.infoPicture", "ui.infoText", "ui.isDialogCreated", "ui.setAlignX", "ui.setAlignY",
+        "ui.setAlpha", "ui.setAnchor", "ui.setContent", "ui.setFocus", "ui.setHeight",
+        "ui.setMarkFlag", "ui.setName", "ui.setOpacity", "ui.setVisible", "ui.setWidth",
+        "ui.setXpos", "ui.setYpos", "ui.show",
+    };
+
+    [Fact]
+    public void EveryFunctionOfTheOriginalsTablesExists()
+    {
+        if (!MatchKit.Available) return;
+        Assert.Equal(168, OriginalFunctions.Length);
+        var run = new Run(ScriptedWorld("-- no code: the tables only"));
+        var lua = run.Script.Lua!;
+        var absent = OriginalFunctions.Where(n =>
+        {
+            var parts = n.Split('.');
+            return lua.GetGlobal(parts[0]) is not Sadk.Engine.Lua.ILuaTable t || t.Get(parts[1]) is not Sadk.Engine.Lua.LuaOpaque;
+        }).ToList();
+        Assert.Empty(absent);
+    }
+
+    [Fact]
+    public void TheCallbacksRunInTheOriginalsOrderWithTheVocabulary()
+    {
+        if (!MatchKit.Available) return;
+        var log = new List<string>();
+        var world = ScriptedWorld("""
+            order = "chunk:" .. logic.getTick()
+            hasPlayers = logic.pl_getUser()
+            function onStarted() order = order .. ",started:" .. logic.getTick() end
+            function onLoaded() order = order .. ",loaded:" .. logic.getTick() end
+            function onLogicTick(t) logic.sd_setValue("last", t) ; order = order .. ",tick" .. t end
+            -- the property scripts' globals and helper functions are there
+            vocab = woodCutter .. "/" .. SizeMilitary .. "/" .. type(setPattern)
+            """, log: log);
+        var run = new Run(world);
+        run.Step(3);
+        var lua = run.Script.Lua!;
+        Assert.Equal("chunk:-1,started:-1,loaded:-1,tick0,tick1,tick2", lua.GetGlobal("order"));
+        Assert.Equal($"{(double)world.Registry!.Get(Sadk.Engine.Content.BaseKinds.Building, "woodCutter").OriginalId!.Value}/64/function", lua.GetGlobal("vocab"));
+        Assert.Equal(2, run.Script.Data["last"]);
+        Assert.Equal(0, run.Script.ErrorCount);
+        Assert.Empty(run.Script.Reports);
+    }
+
+    [Fact]
+    public void TheBindingsKeepTheOriginalsConventions()
+    {
+        if (!MatchKit.Available) return;
+        var world = ScriptedWorld("""
+            function onStarted()
+              logic.sd_setValue("f", 2.9) ; logic.sd_setValue("n", -2.9) ; logic.sd_setValue("b", true)
+              missing = logic.sd_getValue("absent")
+              -- a failed guard gives no value: neither false nor 0
+              badSlot = logic.q_isValid(40)
+              unused = logic.q_isFinished(3)
+              notFalse = (logic.q_isFinished(3) == false)
+              logic.q_add(3, "Q", 1, 10, 12, 0)          -- 0 is true: visible
+              logic.q_add(3, "other", 0, -1, -1, true)   -- the slot is in use: nothing
+              logic.q_updateInfo(3, "" .. (60 * 0.34))   -- single precision, %.14g
+              valid = logic.q_isValid(3)
+              before = logic.getTick()
+            end
+            """);
+        var run = new Run(world);
+        var script = run.Script;
+        var lua = script.Lua!;
+        Assert.Equal((2, -2, 0), (script.Data["f"], script.Data["n"], script.Data["b"]));
+        Assert.Null(lua.GetGlobal("missing"));
+        Assert.Null(lua.GetGlobal("badSlot"));
+        Assert.Null(lua.GetGlobal("unused"));
+        Assert.Equal(false, lua.GetGlobal("notFalse"));
+        Assert.Equal(true, lua.GetGlobal("valid"));
+        var q = script.Quests[3];
+        Assert.Equal((1, "Q", new MapPos(10, 12), true, "20.39999961853"), (q.Kind, q.Id, q.Marker, q.Visible, q.Text));
+        // before the first tick q_add posts no message
+        Assert.DoesNotContain(run.Of<MessagePosted>(), m => m.MessageKey == "!New sub quest");
+    }
+
+    [Fact]
+    public void GetRandomDrawsOnceFromTheSimulationGenerator()
+    {
+        if (!MatchKit.Available) return;
+        var plain = new Run(ScriptedWorld("function onLoaded() end"));
+        var drawing = new Run(ScriptedWorld("function onLoaded() r = logic.getRandom(9) ; z = logic.getRandom(nil) end"));
+        Assert.Equal(plain.World.Random.Draws + 2, drawing.World.Random.Draws);
+        var r = (double)drawing.Script.Lua!.GetGlobal("r")!;
+        Assert.InRange(r, 0, 9);
+        Assert.Equal(0.0, drawing.Script.Lua.GetGlobal("z"));
+    }
+
+    [Fact]
+    public void AnErrorAbortsTheCallbackAtTheStatementAndTheNextTickRunsAgain()
+    {
+        if (!MatchKit.Available) return;
+        var run = new Run(ScriptedWorld("""
+            count = 0
+            function onLogicTick(t)
+              count = count + 1
+              local x = logic.sd_getValue("absent") >= 1   -- no value compared with a number
+              count = count + 100
+            end
+            """));
+        run.Step(3);
+        Assert.Equal(3.0, run.Script.Lua!.GetGlobal("count"));
+        Assert.Equal(3, run.Script.ErrorCount);
+        Assert.Single(run.Script.Reports);      // reported once
+    }
+
+    /// <summary>
+    /// The campaign maps C01..C11 build and run 5000 ticks with their scripts: no exception leaves the host, every function a
+    /// script calls exists (an unbuilt binding is reported, not a nil call), and the scripts' errors are counted.
+    /// </summary>
+    [Theory]
+    [InlineData("C01")]
+    [InlineData("C02")]
+    [InlineData("C03")]
+    [InlineData("C04")]
+    [InlineData("C05")]
+    [InlineData("C06")]
+    [InlineData("C07")]
+    [InlineData("C08")]
+    [InlineData("C09")]
+    [InlineData("C10")]
+    [InlineData("C11")]
+    public void TheCampaignMapsRunTheirScripts(string name)
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map(name);
+        Assert.True(map.IsCampaign);
+        Assert.NotNull(map.Script);
+        var log = new List<string>();
+        var run = new Run(MatchKit.BuildScripted(map, log));
+        Assert.Equal(1, run.World.Setup.MapType);
+        Assert.True(run.Script.HasScript);
+        run.Step(5000);
+        Assert.Equal(4999, run.World.Tick);
+        Assert.DoesNotContain(run.Script.Reports, r => r.Contains("attempt to call a nil value", StringComparison.Ordinal));
+        Assert.DoesNotContain(run.Script.Reports, r => r.Contains("internal error", StringComparison.Ordinal));
+        // every map sets up its quests: the scenario win condition and at least one main quest
+        Assert.Equal(VictorySystem.ScenarioMode, run.World.System<VictorySystem>().WinCondition);
+        Assert.Contains(run.Script.Quests.All, q => q.Kind == 0);
+    }
+
+    /// <summary>
+    /// C01's opening as its script says (<c>setupQuests</c>): the quests <c>Intro</c> (slot 0) and <c>sawmillInfo</c> (slot 18) are
+    /// active from the start; <c>Intro</c>'s target is met at once, so its cinematic plays at tick 0 and the quest machine waits
+    /// for its end; then <c>Start</c> (slot 1) follows with its own cinematic, and after it the temple quest <c>C01_Q01</c>
+    /// (slot 8, a visible main quest at the temple, 76/65), <c>ReachIce</c> (15), <c>EgyptReachPlace</c> (2) and the tutorial's
+    /// <c>quests</c> (19).
+    /// </summary>
+    [Fact]
+    public void C01OpensWithItsIntroThenTheTempleQuest()
+    {
+        if (!MatchKit.Available) return;
+        var run = new Run(MatchKit.BuildScripted(MatchKit.Map("C01"))) { FinishCinematics = false };
+        var quests = run.Script.Quests;
+        Assert.Equal(VictorySystem.ScenarioMode, run.World.System<VictorySystem>().WinCondition);
+        Assert.Equal(("Intro", 0, false), (quests[0].Id, quests[0].Kind, quests[0].Visible));
+        Assert.Equal(("sawmillInfo", 1), (quests[18].Id, quests[18].Kind));
+        Assert.Equal(2, quests.All.Count(q => q.InUse));
+
+        // tick 0: Intro's target (questTarget_None) is met, its cinematic starts and the machine waits for its end
+        run.Step(20);
+        Assert.Single(run.Of<ScriptUi>(), u => u.Function == "menu.startCinematic");
+        Assert.True(run.World.System<SacrificeSystem>().CinematicActive);
+        Assert.False(quests[0].Finished);
+        Assert.False(quests[1].InUse);
+
+        // the presentation ends it: Intro is finished, Start follows with the cinematic "1intro"
+        Assert.True(run.Host.Submit(new CinematicFinished(), force: true).Queued);
+        run.FinishCinematics = true;
+        run.Step(5);
+        Assert.True(quests[0].Finished);
+        Assert.Equal("Start", quests[1].Id);
+        Assert.Contains(run.Of<ScriptUi>(), u => u.Function == "menu.addCinematicPage" && u.Text(2) == "1intro");
+        run.Step(5);
+        Assert.True(quests[1].Finished);
+        Assert.Equal(("C01_Q01", 0, true, new MapPos(76, 65)), (quests[8].Id, quests[8].Kind, quests[8].Visible, quests[8].Marker));
+        Assert.Equal("ReachIce", quests[15].Id);
+        Assert.Equal("EgyptReachPlace", quests[2].Id);
+        Assert.Equal("quests", quests[19].Id);
+        Assert.Contains(run.Of<MessagePosted>(), m => m is { MessageKey: "!New main quest", Player: 0, Type: 7 } && m.Args.SequenceEqual(new[] { "C01_Q01" }));
+        Assert.False(run.World.System<SacrificeSystem>().CinematicActive);
+    }
+
+    [Fact]
+    public void TheSameCampaignRunGivesTheSameChecksums()
+    {
+        if (!MatchKit.Available) return;
+        var a = new Run(MatchKit.BuildScripted(MatchKit.Map("C01")));
+        var b = new Run(MatchKit.BuildScripted(MatchKit.Map("C01")));
+        a.Step(1500);
+        b.Step(1500);
+        Assert.Equal(a.Checksums, b.Checksums);
+        Assert.Equal(a.World.ComputeStateHash(), b.World.ComputeStateHash());
+        Assert.Equal(a.Script.Data, b.Script.Data);
+        Assert.True(a.Cinematics > 0);
+    }
+
+    [Fact]
+    public void TheSaveSectionRoundTripsAndAddsToTheStore()
+    {
+        if (!MatchKit.Available) return;
+        var run = new Run(MatchKit.BuildScripted(MatchKit.Map("C01")));
+        run.Step(30);
+        var section = run.Script.CaptureSection();
+        Assert.Equal(QuestSlots.Count, section.Quests.Count);
+        Assert.Equal(section.Data.Select(d => d.Key).Order(StringComparer.Ordinal), section.Data.Select(d => d.Key));
+        var other = new Run(ScriptedWorld("logic.sd_setValue('fromChunk', 7)"));
+        other.Script.RestoreSection(section);
+        Assert.Equal(7, other.Script.Data["fromChunk"]);
+        Assert.Equal(section.Data.Count + 1, other.Script.Data.Count);
+        Assert.Equal(section.Quests[8].Id, other.Script.Quests[8].Id);
+    }
+}
