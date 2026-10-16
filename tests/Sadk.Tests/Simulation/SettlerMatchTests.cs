@@ -23,7 +23,7 @@ public sealed class SettlerMatchTests(ITestOutputHelper output)
         var map = MatchKit.Map("MP_2P_steinfjord");
         // the start building is not placed yet, so nothing explores the start area: reveal the map, or a homeless settler finds
         // no explored neighbour to stray to and dies where it stands (Stray::Start S 0077e0c0)
-        var world = MatchKit.Build(map, MatchKit.Setup(map) with { RevealMap = true });
+        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map) with { RevealMap = true });
         var host = MatchKit.Host(world);
         var records = new List<TickRecord>(host.Flush().Records);
         records.AddRange(host.Step().Records); // commands before tick 0 are dropped, as the original drops them
