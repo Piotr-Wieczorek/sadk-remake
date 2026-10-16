@@ -365,6 +365,66 @@ public sealed class UpgradeTests
         Assert.Equal((0f, 0f), (view.RemainingA, view.RemainingB));
     }
 
+    sealed class RecordingSink : Core.Game.Rendering.Buildings.IBuildingSink
+    {
+        public List<string> Calls { get; } = new();
+        public Core.Game.Rendering.Buildings.BuildingState? Last { get; private set; }
+
+        public bool Add(Core.Game.Rendering.Buildings.BuildingSpawn spawn)
+        {
+            Calls.Add($"add {spawn.Type} {spawn.State.UnderConstruction}");
+            Last = spawn.State;
+            return true;
+        }
+
+        public bool AddRemains(Core.Game.Rendering.Buildings.RemainsSpawn spawn) => true;
+
+        public bool Update(long id, Core.Game.Rendering.Buildings.BuildingState state)
+        {
+            Last = state;
+            if (Calls.Count == 0 || !Calls[^1].StartsWith("update")) Calls.Add($"update {state.Upgrade?.Target}");
+            return true;
+        }
+
+        public bool Remove(long id, Core.Game.Rendering.Buildings.BuildingExit exit)
+        {
+            Calls.Add($"remove {exit}");
+            return true;
+        }
+
+        public bool Door(long id) => true;
+
+        public bool Work(long id, float duration, float offset = 0, float speed = 1) => true;
+    }
+
+    [Fact]
+    public void ThePresentationsFeedShowsTheUpgradeAndSwapsTheModelOnCompletion()
+    {
+        var run = Make();
+        var feed = new Core.Game.Rendering.Buildings.SimulationBuildings(_ => Godot.Colors.White);
+        var b = run.FinishedGuardHouse();
+        foreach (var e in run.World.TakeEvents()) feed.Apply(e);
+        var sink = new RecordingSink();
+        using var connection = feed.Connect(sink);
+        sink.Calls.Clear();
+        run.World.Execute(new StartUpgrade(b.Id.Value), 0);
+        run.DeliverTowerCost(b);
+        for (int unit = 0; unit < 4; unit++) BuildOneUnit(run, b);
+        foreach (var e in run.World.TakeEvents()) feed.Apply(e);
+        // the upgrade's progress: the frame done, one of five stones; the building itself drawn finished
+        var up = sink.Last!.Upgrade!;
+        Assert.Equal("towerBav", up.Target);
+        Assert.Equal(1f, up.Frame);
+        Assert.InRange(up.Build, 0.2f, 0.21f);
+        Assert.False(sink.Last.UnderConstruction);
+        for (int unit = 0; unit < 4; unit++) BuildOneUnit(run, b);
+        run.Tick();
+        foreach (var e in run.World.TakeEvents()) feed.Apply(e);
+        // completion: the old model vanishes and the tower is added finished, in that order
+        Assert.Equal(new[] { "update towerBav", "remove Vanish", "add towerBav False" }, sink.Calls);
+        Assert.Null(sink.Last!.Upgrade);
+    }
+
     [Fact]
     public void TheSameUpgradeTwiceGivesTheSameChecksumsTickByTick()
     {
