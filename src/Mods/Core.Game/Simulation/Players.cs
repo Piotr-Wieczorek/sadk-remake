@@ -425,8 +425,8 @@ public interface IPlayersView
 
 /// <summary>
 /// One slot of the player table (<c>ai::player::Player</c>, 0xf0 bytes, players-victory.md §2.2). The constructor's values are
-/// <c>Player::ctor</c>'s (S 005bfed0): index −1, colour 0, kind 0, name "?", state 2, inactive. Not yet here: the building
-/// counts (a cache of the village), the lock maps (set by map scripts), the messages (presentation state, sim-boundary.md §7).
+/// <c>Player::ctor</c>'s (S 005bfed0): index −1, colour 0, kind 0, name "?", state 2, inactive. Not yet here: the lock maps (set
+/// by map scripts), the messages (presentation state, sim-boundary.md §7).
 /// </summary>
 public sealed class Player : IPlayerView
 {
@@ -512,6 +512,12 @@ public sealed class Player : IPlayerView
     /// </summary>
     public GoodStock MobileStock { get; } = new();
 
+    /// <summary>
+    /// +0x38: per building type id (ascending), the player's finished and unfinished buildings counted under it; a cache, recounted
+    /// by the player's update in phase 1 (players-victory.md §3.9 step 4).
+    /// </summary>
+    public SortedDictionary<int, (int Finished, int Unfinished)> BuildingCounts { get; } = new();
+
     public GoodPriorities Priorities { get; } = new();
     public GoodArrangement Arrangement { get; } = new();
 
@@ -559,6 +565,7 @@ public sealed class Player : IPlayerView
         NameIsKey = false;
         Kind = kind;
         UpdatePhase = index * 2;
+        BuildingCounts.Clear();
         Team = team;
         Array.Clear(spotted);
         Array.Clear(reached);
@@ -665,8 +672,9 @@ public interface INewPlayerHandler
 
 /// <summary>
 /// The player table (<c>ai::player::PlayerTable</c>, eight slots of 0xf0 bytes and the neutral player, players-victory.md
-/// §2.1) as step 4 of the tick (<c>PlayerTable::UpdateAll</c> S 005bddd0: each active player's update, slot 0..7; its work
-/// comes with the economy). A new game creates the players from the setup in the world build's
+/// §2.1) as step 3 of the tick (§4; <c>PlayerTable::UpdateAll</c> S 005bddd0 from <c>NLogic::System::Update</c> S 00527070 after
+/// the street planners and before the village: each active player's <see cref="UpdatePlayer"/>, slot 0..7). A new game creates
+/// the players from the setup in the world build's
 /// <see cref="WorldBuildPhase.NewGame"/> phase; a world without a map activates the setup's <see cref="MatchSetup.Players"/>.
 /// </summary>
 [SimSystem("core.game.players", After = "core.game.streetplanners")]
@@ -717,6 +725,87 @@ public sealed class PlayerTable : SimSystem, IPlayersView
             if (!IsSlot(p)) throw new InvalidDataException($"the setup names player {p}; the table has slots 0..{SlotCount - 1}");
             players[p].Init(p, "?", SlotKind.LocalHuman, null, -1, -1, setup.StartResources, _ => { });
         }
+    }
+
+    /// <summary>
+    /// <c>PlayerTable::UpdateAll</c> S 005bddd0: <see cref="UpdatePlayer"/> for every active slot in order.
+    /// </summary>
+    public override void Update()
+    {
+        foreach (var p in players)
+            if (p.Active) UpdatePlayer(p);
+    }
+
+    /// <summary>
+    /// The good amounts of the low-resources warning: 20 for the first cost of the tribe's construction good, 10 less for each
+    /// further one, then the tribe's worker tool with 5 (<c>Player::Update</c> S 005bf8a0, players-victory.md §3.9 step 5).
+    /// </summary>
+    public static IReadOnlyList<(RegistryEntry Good, int Threshold)> LowResourceThresholds(TribeDef tribe)
+    {
+        var list = new List<(RegistryEntry, int)>();
+        int threshold = 20;
+        if (tribe.ConstructionGood?.Definition is { } construction)
+            foreach (var cost in construction.Costs)
+            {
+                if (cost.Good?.Entry is { } good) list.Add((good, threshold));
+                threshold -= 10;
+            }
+        if (tribe.WorkerToolGood?.Entry is { } tool) list.Add((tool, 5));
+        return list;
+    }
+
+    /// <summary>
+    /// The soldier count of the low-soldiers warning: the player's building stock cache of every soldier good of the tribe,
+    /// both kinds, every level (<c>MilitaryConfig::GetSoldierId</c> over <c>SoldierLevelRange</c>).
+    /// </summary>
+    public int StockedSoldiers(Player p)
+    {
+        if (p.Tribe is not { } tribe) return 0;
+        var config = World.TryGetSystem<MilitarySystem>(out var military) ? military.Config
+            : World.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.MilitaryConfigKey, out var e) && e.Definition is MilitaryConfigDef c ? c : null;
+        if (config is null) return 0;
+        int sum = 0;
+        for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+            foreach (int level in SoldierTable.LevelRange(config, tribe, kind, false))
+                if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.OriginalId is { } id) sum += p.Stock.CountOf(id);
+        return sum;
+    }
+
+    /// <summary>
+    /// <c>ai::player::Player::Update</c> S 005bf8a0 (players-victory.md §3.9), after the message timers (frame time, the
+    /// presentation's):
+    /// <list type="number">
+    /// <item><description>the phase steps through 0..21 (<c>phase &lt; 21 ? phase + 1 : 0</c>);</description></item>
+    /// <item><description>phase 0: both stock caches recounted (<see cref="VillageSystem.RecountStocks"/>);</description></item>
+    /// <item><description>phase 1: the building counts per type, in ascending type id
+    /// (<see cref="VillageSystem.CountPlayerBuildingsOfType"/>);</description></item>
+    /// <item><description>phase 10 after tick 50 (unsigned): <c>!low resources</c> (type 3, the good's name as argument, no
+    /// cell) for every good of <see cref="LowResourceThresholds"/> whose building and mobile counts together are below its
+    /// threshold, in that order; then <c>!low soldiers</c> (type 1, empty argument, no cell) when fewer than 5 soldiers are
+    /// stocked (<see cref="StockedSoldiers"/>). Each is posted or, when the player has it already, refreshed (its timer back to
+    /// 600).</description></item>
+    /// </list>
+    /// </summary>
+    void UpdatePlayer(Player p)
+    {
+        p.UpdatePhase = p.UpdatePhase < 21 ? p.UpdatePhase + 1 : 0;
+        var village = World.TryGetSystem<VillageSystem>(out var v) ? v : null;
+        if (p.UpdatePhase == 0) village?.RecountStocks(p);
+        if (p.UpdatePhase == 1 && village is not null && World.Registry is { } registry && registry.TryGetKind(BaseKinds.Building, out _))
+            foreach (var type in registry.EntriesByOriginalId(BaseKinds.Building))
+                if (type.OriginalId is { } id) p.BuildingCounts[id] = village.CountPlayerBuildingsOfType(p, type);
+        if (p.UpdatePhase != 10 || unchecked((uint)World.Tick) <= 50 || p.TribeDef is not { } tribe) return;
+        foreach (var (good, threshold) in LowResourceThresholds(tribe))
+        {
+            int id = good.OriginalId ?? -1;
+            if (p.Stock.CountOf(id) + p.MobileStock.CountOf(id) < threshold)
+                World.Emit(new MessagePosted(p.Index, "!low resources", 3, MapPos.None)
+                {
+                    Args = new[] { (good.Definition as GoodDef)?.Name ?? good.Key }, Refresh = true,
+                });
+        }
+        if (StockedSoldiers(p) < 5)
+            World.Emit(new MessagePosted(p.Index, "!low soldiers", 1, MapPos.None) { Args = new[] { "" }, Refresh = true });
     }
 
     void InitNeutral()

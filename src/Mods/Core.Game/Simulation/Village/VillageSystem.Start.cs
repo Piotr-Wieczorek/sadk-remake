@@ -44,10 +44,12 @@ public sealed partial class VillageSystem : INewPlayerHandler
     }
 
     /// <summary>
-    /// <c>Player::RecountStocks</c> S 005be2f0 (read 2026-10-16): the player's stock cleared and refilled by
-    /// <c>CollectPlayerBuildingStocks</c> S 00532a30 (the output stocks of the player's depot buildings in list order, then of
-    /// the player's caserns that are not depots), the mobile stock cleared and refilled by <c>CollectPlayerUnitCounts</c>
-    /// S 00532ca0 (packages, workers, soldiers: none exist yet).
+    /// <c>Player::RecountStocks</c> S 005be2f0 (read 2026-10-16), also phase 0 of <c>Player::Update</c> S 005bf8a0: the player's
+    /// stock cleared and refilled by <c>CollectPlayerBuildingStocks</c> S 00532a30 (the output stocks of the player's depot
+    /// buildings in list order, then of the player's caserns that are not depots), the mobile stock cleared and refilled by
+    /// <c>CollectPlayerUnitCounts</c> S 00532ca0: one unit per package of the player (creation order), one per settler of the
+    /// carrier list whose profession is the last good of the tribe's job list that is not a soldier (the second carrier, the
+    /// ox), one per soldier of the player under its profession.
     /// </summary>
     public void RecountStocks(Player player)
     {
@@ -57,11 +59,47 @@ public sealed partial class VillageSystem : INewPlayerHandler
         foreach (var b in casernBuildings)
             if (b.Owner == player.Index && !b.Definition.Depot) AddStock(player, b);
         player.MobileStock.Clear();
+        if (TransportSys is { } transport)
+            foreach (var p in transport.PackagesOf(player.Index))
+                if (p.Good.OriginalId is { } id) player.MobileStock.Add(id);
+        if (!World.TryGetSystem<SettlerSystem>(out var settlers)) return;
+        int carrierGood = -1;
+        if (player.TribeDef is { } tribe)
+            foreach (var job in tribe.Jobs)
+                if (job.Definition is { SettlerType: not SettlerType.Soldier } && job.Entry?.OriginalId is { } id) carrierGood = id;
+        if (carrierGood != -1)
+            foreach (var s in settlers.Of(SettlerType.Carrier))
+                if (s.Player == player.Index && s.ProfessionId == carrierGood) player.MobileStock.Add(carrierGood);
+        foreach (var s in settlers.Of(SettlerType.Soldier))
+            if (s.Player == player.Index) player.MobileStock.Add(s.ProfessionId);
 
         static void AddStock(Player player, Building b)
         {
             foreach (var (good, n) in b.OutputStock.Entries)
                 if (good.OriginalId is { } id) player.Stock.Add(id, n);
         }
+    }
+
+    /// <summary>
+    /// <c>GameQueryHelper::CountPlayerBuildingsOfType(player, type)</c> S 00532e70 (players-victory.md §3.9 step 4): over the
+    /// village's buildings in vector order, a building of the player counts when its type is <paramref name="type"/>, or when its
+    /// type is a territory building, its tribe at placement differs from the player's and its size mask equals that of
+    /// <paramref name="type"/>; finished buildings (both remaining amounts at most 0) go to the first count, the others to the
+    /// second.
+    /// </summary>
+    public (int Finished, int Unfinished) CountPlayerBuildingsOfType(Player player, RegistryEntry type)
+    {
+        int finished = 0, unfinished = 0;
+        int size = (type.Definition as BuildingDef)?.Size ?? -1;
+        foreach (var b in buildings)
+        {
+            if (b.Owner != player.Index) continue;
+            bool counts = b.Type == type
+                || b.Definition.Military.TerritoryBuilding && (b.Tribe?.OriginalId ?? -1) != player.TribeId && b.Definition.Size == size;
+            if (!counts) continue;
+            if (b.Finished) finished++;
+            else unfinished++;
+        }
+        return (finished, unfinished);
     }
 }

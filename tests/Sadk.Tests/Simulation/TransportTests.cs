@@ -298,7 +298,9 @@ public sealed class TransportTests(ITestOutputHelper output)
         {
             s.Tick();
             if (pickedUp < 0 && !p.PlacedOnFlag) pickedUp = s.World.Tick;
-            messages.AddRange(s.World.TakeEvents().OfType<MessagePosted>().Select(e => (s.World.Tick, e)));
+            // the flag's messages (the players' low-resources warnings of Player::Update go on beside them)
+            messages.AddRange(s.World.TakeEvents().OfType<MessagePosted>().Where(e => e.MessageKey != "!low resources" && e.MessageKey != "!low soldiers")
+                .Select(e => (s.World.Tick, e)));
         }
         output.WriteLine($"blocked from tick {start}, picked up at {pickedUp}, messages at {string.Join(", ", messages.Select(x => x.Tick))}, given up at {s.World.Tick}");
         Assert.Null(s.Transport.PackageById(p.Id));
