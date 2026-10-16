@@ -37,14 +37,8 @@ public sealed class MapBatchEndSystem : SimSystem
 [SimSystem("core.game.statistics", After = "core.game.navy")]
 public sealed partial class StatisticsSystem : SimSystem { }
 
-/// <summary>
-/// Step 16: computer players (<c>NAI::System::Tick</c> S 00581a30; ai-player.md). Its post-load runs after the resources', as
-/// in <c>NLogic::System::PostLoad</c>. A new game's computer slots are activated through <see cref="INewPlayerHandler"/>
-/// (<c>NAI::System::ActivatePlayer</c>); the AI's own id allocations (an AI cell per new building, needs) come with it.
-/// </summary>
-[SimSystem("core.game.ai", After = "core.game.statistics")]
-[BuildOrder(WorldBuildPhase.PostLoad, After = "core.game.resources")]
-public sealed class ComputerPlayerSystem : SimSystem, INewPlayerHandler { }
+// Step 16, the computer players, is AI/ComputerPlayerSystem.cs.
+
 
 /// <summary>
 /// Step 19: map chests (<c>LogicChestSystem::Update</c> S 0052d660; logic-core.md §3.5). Its post-load (the "chest added"

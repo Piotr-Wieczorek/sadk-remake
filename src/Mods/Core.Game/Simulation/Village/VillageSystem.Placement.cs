@@ -70,8 +70,8 @@ public sealed partial class VillageSystem
     /// the ground prepared and the construction started (<see cref="BeginBulldozing"/>), the territory updater activated if the
     /// building is occupied, the headquarters' soldier training switched off (<see cref="SwitchOffHeadquartersTraining"/>; the
     /// training itself is made with the other components, <see cref="CreateTraining"/>), the anchor marked in object layer 1,
-    /// the "building added" event. The computer players' building hook (an AI cell id when the owner is an active computer
-    /// without a cell there) comes with that subsystem.
+    /// the "building added" event, then the computer players' hook (<c>AIPlayers_NotifyBuildingAdded</c> S 0053bdd0 at the
+    /// constructor's end, <see cref="IVillageAi"/>: the owner's active computer player mirrors it and draws its ids).
     /// </summary>
     Building CreatePlaced(Player owner, RegistryEntry type, MapPos cell, MapSystem map)
     {
@@ -96,6 +96,7 @@ public sealed partial class VillageSystem
         SwitchOffHeadquartersTraining(b);
         if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);
         World.Emit(b.Added(AddReason.Placed));
+        Ai?.BuildingAdded(b);
         return b;
     }
 

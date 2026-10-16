@@ -1,0 +1,356 @@
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.AI;
+
+/// <summary>
+/// <c>NAI::Trigger</c> (ai-player.md §2.3, §7): an armed flag with its start time (game time) and a value.
+/// <c>Start</c> S 005a7960: active, start time = now, value 1.0.
+/// </summary>
+public sealed class AiTrigger
+{
+    public bool Active { get; internal set; }
+    public float StartTime { get; internal set; }
+    public float Value { get; internal set; }
+
+    public void Start(float now)
+    {
+        Active = true;
+        StartTime = now;
+        Value = 1.0f;
+    }
+
+    public void Stop() => Active = false;
+
+    public void Write(ChecksumWriter w)
+    {
+        w.Bool(Active);
+        w.Single(StartTime);
+        w.Single(Value);
+    }
+}
+
+/// <summary>
+/// One mark of <c>CellFull</c> (<c>CellFullElement</c>, ctor S 005a61c0): its trigger and the linear back-off count.
+/// </summary>
+public sealed class CellFullMark
+{
+    public AiTrigger Trigger { get; } = new();
+    public uint ExpireCount { get; internal set; }
+}
+
+/// <summary>
+/// <c>NAI::Cell</c> (0x160; ai-player.md §2.3): one 16 x 16 block of the player's territory with its building lists, needs,
+/// productions, harbours and triggers. <c>Cell::Init</c> S 005949e0 draws its Unique and arms the no-depot trigger.
+/// </summary>
+public sealed partial class AiCell
+{
+    internal AiCell(AiPlayer player) => Player = player;
+
+    public AiPlayer Player { get; }
+
+    public EntityId Id { get; internal set; } = EntityId.None;
+
+    /// <summary>
+    /// +0x24 / +0x28: the position in AI-cell units.
+    /// </summary>
+    public GridPos Pos { get; internal set; }
+
+    /// <summary>
+    /// +0x2c / +0x30: the representative map position (§2.3), (−1, −1) until a building or harbour is filed.
+    /// </summary>
+    public MapPos Centre { get; internal set; } = MapPos.None;
+
+    /// <summary>
+    /// +0x10c: the continent of the centre, filled once while −1.
+    /// </summary>
+    public int ContinentId { get; internal set; } = -1;
+
+    public List<AiBuilding> Depots { get; } = new();
+    public List<AiBuilding> Default { get; } = new();
+    public List<AiBuilding> Military { get; } = new();
+    public List<AiBuilding> Consumers { get; } = new();
+    public List<AiBuilding> Kind7 { get; } = new();
+    public List<AiBuilding> Caserns { get; } = new();
+    public List<AiBuilding> Kind9 { get; } = new();
+    public List<AiProduction> Productions { get; } = new();
+    public List<AiNeed> Needs { get; } = new();
+    public List<AiHarbor> Harbors { get; } = new();
+
+    /// <summary>
+    /// +0xac: "this cell wants a military building" (§3.2).
+    /// </summary>
+    public AiTrigger ThreatTrigger { get; } = new();
+
+    /// <summary>
+    /// +0xbc: armed while the cell has no depot.
+    /// </summary>
+    public AiTrigger NoDepotTrigger { get; } = new();
+
+    /// <summary>
+    /// +0xe4 with +0xf4: never armed by code (§2.3).
+    /// </summary>
+    public AiTrigger DemolishTrigger { get; } = new();
+
+    public int DemolishType { get; internal set; }
+
+    /// <summary>
+    /// +0xcc <c>CellFull</c>: good id → mark, in ascending signed good id (a map).
+    /// </summary>
+    public SortedDictionary<int, CellFullMark> Full { get; } = new();
+
+    public bool Initialized { get; internal set; }
+
+    /// <summary>
+    /// <c>Cell::Init</c> S 005949e0.
+    /// </summary>
+    internal void Init(GridPos pos, float now, EntityId id)
+    {
+        Pos = pos;
+        NoDepotTrigger.Start(now);
+        Id = id;
+        Initialized = true;
+    }
+
+    /// <summary>
+    /// <c>Cell::IsEmpty</c>: no building and no harbour.
+    /// </summary>
+    public bool IsEmpty => Depots.Count == 0 && Default.Count == 0 && Military.Count == 0 && Consumers.Count == 0 && Kind7.Count == 0
+                           && Caserns.Count == 0 && Kind9.Count == 0 && Harbors.Count == 0;
+
+    /// <summary>
+    /// Every building of the cell, list by list in the order of the stored lists.
+    /// </summary>
+    public IEnumerable<AiBuilding> AllBuildings => Depots.Concat(Default).Concat(Military).Concat(Consumers).Concat(Kind7).Concat(Caserns).Concat(Kind9);
+
+    /// <summary>
+    /// <c>Cell::UpdateCenterIfCloser</c> S 00595610: a position strictly nearer to the geometric centre
+    /// <c>(x·16 + 8, y·16 + 8)</c> replaces the centre; then <c>EnsureContinentId</c>.
+    /// </summary>
+    internal void UpdateCentreIfCloser(MapPos pos)
+    {
+        var mid = new MapPos(Pos.X * 16 + 8, Pos.Y * 16 + 8);
+        if (HexGrid.Distance(pos, mid) < HexGrid.Distance(Centre, mid))
+        {
+            Centre = pos;
+            EnsureContinentId();
+        }
+    }
+
+    /// <summary>
+    /// <c>Cell::EnsureContinentId</c> S 00595150: the continent of the centre, read once while unknown.
+    /// </summary>
+    internal void EnsureContinentId()
+    {
+        if (ContinentId != -1) return;
+        var map = Player.Map;
+        if (map.InMap(Centre)) ContinentId = map.ContinentAt(Centre);
+    }
+
+    /// <summary>
+    /// <c>NAI_AddBuildingToCell</c> S 005978a0: the building's cell set and its productions filed (<c>AttachToCell</c>
+    /// S 00596e40), then the building filed into exactly one list by priority: military, depot, casern, consumer, working mode
+    /// 7, working mode 9, default. Every list but the depots' and the caserns' recomputes the threat trigger; the depot list
+    /// disarms the no-depot trigger; all refine the centre.
+    /// </summary>
+    internal void AddBuilding(AiBuilding b)
+    {
+        b.Cell = this;
+        foreach (var p in b.Productions)
+        {
+            p.Cell = this;
+            AddProduction(p);
+        }
+        var pos = b.Village?.Cell ?? MapPos.None;
+        if (b.IsMilitary) { Military.Add(b); UpdateThreatTrigger(); }
+        else if (b.IsDepot) { Depots.Add(b); NoDepotTrigger.Stop(); }
+        else if (b.IsCasern) Caserns.Add(b);
+        else if (b.IsConsumer) { Consumers.Add(b); UpdateThreatTrigger(); }
+        else if (b.Village?.Definition.Production.WorkingMode == Sadk.Engine.Content.BuildingWorkingMode.Hunting) { Kind7.Add(b); UpdateThreatTrigger(); }
+        else if (b.IsKind9) { Kind9.Add(b); UpdateThreatTrigger(); }
+        else { Default.Add(b); UpdateThreatTrigger(); }
+        UpdateCentreIfCloser(pos);
+    }
+
+    /// <summary>
+    /// <c>NAI_Cell_UnassignBuilding</c>: the building out of its list; the last depot leaving arms the no-depot trigger; the
+    /// threat trigger recomputed for the lists that recompute it on adding.
+    /// </summary>
+    internal void RemoveBuilding(AiBuilding b, float now)
+    {
+        if (Depots.Remove(b))
+        {
+            if (Depots.Count == 0) NoDepotTrigger.Start(now);
+        }
+        else if (Caserns.Remove(b)) { }
+        else if (Military.Remove(b) || Consumers.Remove(b) || Kind7.Remove(b) || Kind9.Remove(b) || Default.Remove(b)) UpdateThreatTrigger();
+        b.Cell = null;
+    }
+
+    /// <summary>
+    /// <c>Cell::AddProduction</c> S 00595850: an unserved need of the good in the cell is linked to it, then it is filed.
+    /// </summary>
+    internal void AddProduction(AiProduction p)
+    {
+        if (FindUnassignedNeedOfType(p.GoodId) is { } need) AiPlayer.LinkNeedProduction(need, p);
+        Productions.Add(p);
+    }
+
+    /// <summary>
+    /// <c>Cell::AddNeed</c> S 00595880: a free production of the good in the cell is linked to it, then it is filed.
+    /// </summary>
+    internal void AddNeed(AiNeed n)
+    {
+        if (FindFreeProductionOfType(n.GoodId, false) is { } p) AiPlayer.LinkNeedProduction(n, p);
+        Needs.Add(n);
+    }
+
+    internal void RemoveNeed(AiNeed n)
+    {
+        Needs.Remove(n);
+        if (n.Production is { } p)
+        {
+            p.ServedNeed = null;
+            n.Production = null;
+        }
+    }
+
+    internal void RemoveProduction(AiProduction p)
+    {
+        Productions.Remove(p);
+        if (p.ServedNeed is { } n)
+        {
+            n.Production = null;
+            p.ServedNeed = null;
+        }
+    }
+
+    /// <summary>
+    /// <c>Cell::FindUnassignedNeedOfType</c> S 005952c0: the first need of the good without a production.
+    /// </summary>
+    public AiNeed? FindUnassignedNeedOfType(int good) => Needs.FirstOrDefault(n => n.GoodId == good && n.Production is null);
+
+    /// <summary>
+    /// <c>Cell::FindFreeProductionOfType</c> S 00595450: the first production of the good (a group good: of one of its
+    /// members, tried in member order) that serves no need, or, with <c>alsoUnboundNeed</c>, whose need has no building.
+    /// </summary>
+    public AiProduction? FindFreeProductionOfType(int good, bool alsoUnboundNeed)
+    {
+        if (Player.IsGroup(good))
+        {
+            foreach (int member in Player.GroupMembers(good))
+                if (member != -1 && FindFreeProductionOfType(member, alsoUnboundNeed) is { } m) return m;
+            return null;
+        }
+        foreach (var p in Productions)
+        {
+            if (!(p.ServedNeed is null || (alsoUnboundNeed && p.ServedNeed.Building is null))) continue;
+            if (Player.IsGroup(p.GoodId) ? Player.GroupMembers(p.GoodId).Contains(good) : p.GoodId == good) return p;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// <c>Cell::HasFreeProductionOfType</c> S 00595750.
+    /// </summary>
+    public bool HasFreeProductionOfType(int good) => FindFreeProductionOfType(good, false) is not null;
+
+    /// <summary>
+    /// <c>Cell::CountObjectsOfType</c> S 005951c0: the productions of the good in the cell; a group good sums its members.
+    /// </summary>
+    public int CountObjectsOfType(int good)
+    {
+        if (!Player.IsGroup(good)) return Productions.Count(p => p.GoodId == good);
+        int n = 0;
+        foreach (int member in Player.GroupMembers(good)) n += CountObjectsOfType(member);
+        return n;
+    }
+
+    /// <summary>
+    /// The needs of a good filed in the cell.
+    /// </summary>
+    public int CountNeedsOfType(int good) => Needs.Count(n => n.GoodId == good);
+
+    /// <summary>
+    /// <c>Cell::CanAcceptNeed</c> S 00594a20: not marked full for the good, and fewer than 20 needs unless the need has
+    /// <c>enableFields</c>.
+    /// </summary>
+    public bool CanAcceptNeed(AiNeed n) => (Needs.Count <= 19 || n.EnableFields) && !IsFull(n.GoodId);
+
+    /// <summary>
+    /// <c>CellFull::IsFull</c>: the good's mark is armed.
+    /// </summary>
+    public bool IsFull(int good) => Full.TryGetValue(good, out var m) && m.Trigger.Active;
+
+    /// <summary>
+    /// <c>CellFull::MarkFull</c> S 005a6fe0: the mark armed (made when missing; nothing while it is armed).
+    /// </summary>
+    public void MarkFull(int good, float now)
+    {
+        if (!Full.TryGetValue(good, out var m)) Full[good] = m = new CellFullMark();
+        if (!m.Trigger.Active) m.Trigger.Start(now);
+    }
+
+    /// <summary>
+    /// <c>CellFull</c> expiry S 005a6430 (every 37 ticks): a mark is cleared once the game time exceeds its start time
+    /// + <c>expireCount · 600</c> s, and its count then raised.
+    /// </summary>
+    internal void ExpireFullMarks(float now)
+    {
+        foreach (var m in Full.Values)
+            if (m.Trigger.Active && now > m.Trigger.StartTime + m.ExpireCount * 600.0f)
+            {
+                m.Trigger.Stop();
+                m.ExpireCount++;
+            }
+    }
+
+    /// <summary>
+    /// <c>Cell::UpdateThreatTrigger</c> S 00594b20 (§3.2): implemented with the military map (Expansion/).
+    /// </summary>
+    partial void UpdateThreatTrigger();
+
+    /// <summary>
+    /// <c>Cell::Store</c> S 00594d80: the cell's fields in stream order (references as Uniques).
+    /// </summary>
+    public void Write(ChecksumWriter w)
+    {
+        w.Bool(Initialized);
+        w.Int64(Id.Value);
+        AiState.Pos(w, Pos);
+        AiState.Pos(w, Centre);
+        WriteRefs(w, Depots);
+        WriteRefs(w, Default);
+        WriteRefs(w, Military);
+        w.UInt32((uint)Productions.Count);
+        foreach (var p in Productions) w.Int64(p.Id.Value);
+        w.UInt32((uint)Needs.Count);
+        foreach (var n in Needs) w.Int64(n.Id.Value);
+        ThreatTrigger.Write(w);
+        NoDepotTrigger.Write(w);
+        w.Bool(true);
+        w.UInt32((uint)Full.Count);
+        foreach (var (good, m) in Full)
+        {
+            w.Int32(good);
+            m.Trigger.Write(w);
+            w.UInt32(m.ExpireCount);
+        }
+        DemolishTrigger.Write(w);
+        w.Int32(DemolishType);
+        WriteRefs(w, Consumers);
+        w.UInt32((uint)Harbors.Count);
+        foreach (var h in Harbors) w.Int64(h.Id.Value);
+        w.Int32(ContinentId);
+        WriteRefs(w, Kind7);
+        WriteRefs(w, Caserns);
+        WriteRefs(w, Kind9);
+    }
+
+    static void WriteRefs(ChecksumWriter w, List<AiBuilding> list)
+    {
+        w.UInt32((uint)list.Count);
+        foreach (var b in list) w.Int64(b.Id.Value);
+    }
+
+    public override string ToString() => $"ai cell {Id.Value} {Pos}";
+}

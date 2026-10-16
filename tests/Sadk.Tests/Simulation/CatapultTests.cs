@@ -80,7 +80,8 @@ public sealed class CatapultTests(ITestOutputHelper output)
     public void ACatapultNearTheBorderAttacksTheEnemysBuildings()
     {
         if (!MatchKit.Available) return;
-        var m = new Match(MatchKit.Build(MatchKit.Map("MP_2P_steinfjord")));
+        var loaded = MatchKit.Map("MP_2P_steinfjord");
+        var m = new Match(MatchKit.Build(loaded, MatchKit.WithoutComputers(loaded)));
         m.World.TakeEvents();
         var net = m.World.System<StreetNetSystem>();
         var castle0 = m.Village.Buildings.First(b => b.Owner == 0);

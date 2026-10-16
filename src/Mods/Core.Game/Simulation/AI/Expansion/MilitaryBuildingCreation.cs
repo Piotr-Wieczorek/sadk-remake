@@ -1,0 +1,504 @@
+using Sadk.Engine.Content;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.AI;
+
+/// <summary>
+/// <c>NAI::MilitaryBuildingCreation</c> (0x68, <c>MilitarySystem+0x0c</c>; ai-player.md §3.8; read 2026-10-16): the military
+/// building planner that turns the expansion system's current target into a construction order (priority 20) and reports the
+/// result back. As an order owner its id is 3 (slot 3 of its order-owner vtable S 007ea450 is <c>ReturnConst3</c> S 0059af50;
+/// slot 1 S 0059a1b0, slot 2 S 0059af60).
+/// </summary>
+public sealed class MilitaryBuildingCreation : IOrderOwner
+{
+    readonly AiPlayer player;
+
+    internal MilitaryBuildingCreation(AiPlayer player)
+    {
+        this.player = player;
+        Ranking = new MilitaryBuildingRanking(player);
+    }
+
+    /// <summary>
+    /// +0x0c.
+    /// </summary>
+    public bool Active { get; private set; }
+
+    /// <summary>
+    /// +0x10: its construction request.
+    /// </summary>
+    public ConstructionOrder Order { get; } = new();
+
+    /// <summary>
+    /// +0x3c: the expansion target of the order in work (reported as succeeded at the next update when still set).
+    /// </summary>
+    public ExpansionTarget Target { get; } = new();
+
+    /// <summary>
+    /// +0x50: updates skipped after a placement.
+    /// </summary>
+    public int CooldownTicks { get; private set; }
+
+    /// <summary>
+    /// +0x54: the retry index, the rank bias of the next order.
+    /// </summary>
+    public int AttemptIndex { get; private set; }
+
+    /// <summary>
+    /// +0x58.
+    /// </summary>
+    public MilitaryBuildingRanking Ranking { get; }
+
+    public int OwnerId => 3;
+
+    public ConstructionOrder Request => Order;
+
+    /// <summary>
+    /// S 00599f80: the ranking built, active.
+    /// </summary>
+    internal void Activate()
+    {
+        Ranking.Build();
+        Active = true;
+    }
+
+    /// <summary>
+    /// S 00599fa0 [inferred: the active byte cleared].
+    /// </summary>
+    internal void Deactivate() => Active = false;
+
+    /// <summary>
+    /// <c>MilitaryBuildingCreation::Update</c> S 0059abb0 (every 311 ticks): nothing while its order is set; while the cooldown
+    /// runs it counts down. A remembered target is reported as succeeded and forgotten. With a current expansion target and at
+    /// least one soldier of any kind and level in the player's stock: the retry index 0, then by kind: 1 the low-res site search
+    /// towards the target (<see cref="FindBuildPosition"/>), order radius 12; 2 the order in the AI cell of the target with the
+    /// type of the site's rank; 3 the site search without a target, radius 20. No site: the expansion failed. The target is
+    /// remembered.
+    /// </summary>
+    internal void Update()
+    {
+        if (Order.IsValid) return;
+        if (CooldownTicks > 0)
+        {
+            CooldownTicks--;
+            return;
+        }
+        var expansion = player.Expansion;
+        if (Target.Kind != 0)
+        {
+            expansion.OnExpansionSucceeded();
+            Target.Kind = 0;
+        }
+        var request = expansion.Current;
+        if (request.Kind == 0 || !HasStockedSoldier()) return;
+        AttemptIndex = 0;
+        switch (request.Kind)
+        {
+            case 1:
+            {
+                var site = FindBuildPosition(request.Pos);
+                if (site.X == -1)
+                {
+                    expansion.OnExpansionFailed();
+                    return;
+                }
+                IssueOrderForSite(site, 12);
+                break;
+            }
+            case 2:
+            {
+                int rank = Ranking.ComputeSiteRank(request.Pos, false, 0);
+                InitAtCell(GridPos.CellOf(request.Pos), Ranking.GetTypeForRank(rank), 20);
+                break;
+            }
+            case 3:
+            {
+                var site = FindBuildPosition(MapPos.None);
+                if (site.X == -1)
+                {
+                    expansion.OnExpansionFailed();
+                    return;
+                }
+                IssueOrderForSite(site, 20);
+                break;
+            }
+        }
+        Target.CopyFrom(request);
+    }
+
+    /// <summary>
+    /// The soldier test of S 0059abb0: for kind 0, then 1, the tribe's levels (<c>SoldierLevelRange</c>) until one soldier good
+    /// is in the player's stock.
+    /// </summary>
+    bool HasStockedSoldier()
+    {
+        var config = player.System.MilitaryConfig;
+        if (config is null || player.Tribe?.Entry is not { } tribe) return false;
+        for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+            foreach (int level in SoldierTable.LevelRange(config, tribe, kind, true))
+                if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.OriginalId is { } id && player.Stock(id) > 0) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// <c>IssueOrderForSite</c> S 0059a150: the rank of the site with the retry index as bias, then the order.
+    /// </summary>
+    void IssueOrderForSite(MapPos pos, int radius) => IssueConstructionOrder(pos, radius, Ranking.ComputeSiteRank(pos, false, AttemptIndex));
+
+    /// <summary>
+    /// <c>IssueConstructionOrder</c> S 0059a0b0: the type of the rank; radius 16 orders by the AI cell of <c>pos</c>, any other
+    /// radius by position and radius; priority 20.
+    /// </summary>
+    void IssueConstructionOrder(MapPos pos, int radius, int rank)
+    {
+        int type = Ranking.GetTypeForRank(rank);
+        if (radius == 16) InitAtCell(GridPos.CellOf(pos), type, 20);
+        else
+        {
+            Order.Pos = pos;
+            Order.Radius = radius;
+            Order.BuildingType = type;
+            Order.Priority = 20;
+            Order.Mode = 1;
+            Order.Timestamp = player.Now;
+        }
+    }
+
+    /// <summary>
+    /// <c>ConstructionOrder::InitAtCell</c> S 005a17e0: the cell, type, priority, mode 0 and now; position and radius are left as
+    /// they are.
+    /// </summary>
+    void InitAtCell(GridPos cell, int type, int priority)
+    {
+        Order.CellPos = cell;
+        Order.BuildingType = type;
+        Order.Priority = priority;
+        Order.Mode = 0;
+        Order.Timestamp = player.Now;
+    }
+
+    /// <summary>
+    /// The order's map position: <c>16 · cell</c> in cell mode, else its position (S 0059a1b0, S 0059af60).
+    /// </summary>
+    MapPos OrderPos => Order.Mode == 0 ? new MapPos(Order.CellPos.X << 4, Order.CellPos.Y << 4) : Order.Pos;
+
+    /// <summary>
+    /// Slot 1 <c>ResetOrder</c> S 0059a1b0 (the building was placed): <c>counters[0]</c> of the territory element at the order's
+    /// position halved, the order invalidated, the cooldown 3.
+    /// </summary>
+    public void OnPlaced(MapPos pos)
+    {
+        var e = player.TerritoryMap.At(GridPos.LowResOf(OrderPos));
+        e.Counters[0] >>= 1;
+        Order.Invalidate();
+        CooldownTicks = 3;
+    }
+
+    /// <summary>
+    /// Slot 2 <c>OnOrderFinished</c> S 0059af60: the retry index raised; while the rank of the order's position with that bias is
+    /// at least 0 the order is re-issued (cell mode by cell, else with its radius). Else, after "no place" (not after "could not
+    /// afford"): the remembered target forgotten and an upgrade of an own territory building around the spot tried
+    /// (<see cref="TryUpgradeNearbyBuilding"/>): success reports the expansion as succeeded and halves <c>counters[0]</c> at the
+    /// order's position, failure reports it as failed and raises the counter. The order is invalidated.
+    /// <para>
+    /// After "could not afford" with no rank left the target stays remembered, so the next update reports the expansion as
+    /// succeeded (as the original does).
+    /// </para>
+    /// </summary>
+    public void OnOrderFinished(bool couldNotAfford)
+    {
+        AttemptIndex++;
+        var pos = OrderPos;
+        int rank = Ranking.ComputeSiteRank(pos, false, AttemptIndex);
+        if (rank > -1)
+        {
+            int radius = Order.Mode == 0 ? 16 : Order.Radius;
+            Order.Invalidate();
+            IssueConstructionOrder(pos, radius, rank);
+            return;
+        }
+        if (!couldNotAfford)
+        {
+            Target.Kind = 0;
+            var e = player.TerritoryMap.At(GridPos.LowResOf(pos));
+            if (TryUpgradeNearbyBuilding())
+            {
+                player.Expansion.OnExpansionSucceeded();
+                e.Counters[0] >>= 1;
+            }
+            else
+            {
+                player.Expansion.OnExpansionFailed();
+                e.Counters[0]++;
+            }
+        }
+        Order.Invalidate();
+    }
+
+    /// <summary>
+    /// <c>TryUpgradeNearbyBuilding</c> S 0059adc0: in cell mode the 16 x 16 block of the order's cell, row by row from
+    /// <c>(16 x, 16 y)</c> (<c>AiMilitary_TryUpgradeBuildingInCells</c> S 0059a890); else the hex rings 0..radius around the order's
+    /// position (<c>AiMilitary_TryUpgradeBuildingInRing</c> S 0059aa00). The first own territory building anchored on a visited
+    /// cell whose upgrade can start (<c>Upgrade::GetBlockReason</c> 0) and whose upgrade type's frame cost and cost (once) the
+    /// player's stock holds is upgraded (<see cref="VillageSystem.StartUpgrade"/>).
+    /// </summary>
+    bool TryUpgradeNearbyBuilding()
+    {
+        if (Order.Mode == 0)
+        {
+            int x0 = Order.CellPos.X << 4, y0 = Order.CellPos.Y << 4;
+            for (int row = 0; row < 16; row++)
+                for (int col = 0; col < 16; col++)
+                    if (TryUpgradeAt(new MapPos(x0 + col, y0 + row))) return true;
+            return false;
+        }
+        var cursor = Order.Pos;
+        int max = Order.Radius, ring = 0, side = 6, step = 0;
+        while (true)
+        {
+            if (TryUpgradeAt(cursor)) return true;
+            if (side > 5)
+            {
+                cursor = HexGrid.Step(cursor, 4);
+                ring++;
+                side = 0;
+                step = 0;
+            }
+            if (max < ring) return false;
+            cursor = HexGrid.Step(cursor, side);
+            step++;
+            if (ring <= step)
+            {
+                side++;
+                step = 0;
+            }
+        }
+    }
+
+    bool TryUpgradeAt(MapPos c)
+    {
+        var village = player.Village;
+        if (!player.Map.InMap(c) || village.BuildingAt(c) is not { } b || b.Owner != player.GamePlayer.Index) return false;
+        if (!b.Definition.Military.TerritoryBuilding || village.UpgradeBlockReason(b) != 0) return false;
+        if (b.Definition.Military.Upgrade?.Entry?.Definition is not BuildingDef target) return false;
+        if (!player.StockHasAll(AiData.CostSet(target, 1))) return false;
+        village.StartUpgrade(b);
+        return true;
+    }
+
+    /// <summary>
+    /// <c>FindBuildPosition(target)</c> S 0059a7d0 with <c>LowResSiteQuery</c> (<c>Init</c> S 005a8ba0) and the low-res flood fill
+    /// (<c>AiLowResSearch_Run</c> S 0059a560): breadth first over the low-res grid from the low-res cell of the player's start;
+    /// a neighbour (directions 0..7 of <see cref="MilitaryMap.Neighbor"/>) inside the grid, not visited and accepted by
+    /// <see cref="CanExpandCell"/> is scored (<see cref="ScoreCell"/>), queued and marked; a refused one stays unmarked. The best
+    /// position, or (−1, −1).
+    /// </summary>
+    internal MapPos FindBuildPosition(MapPos target)
+    {
+        var map = player.Map;
+        int w = (map.Width + 7) / 8, h = (map.Height + 7) / 8;
+        var visited = new bool[w * h];
+        var query = new SiteQuery { Target = target };
+        var start = GridPos.LowResOf(player.Start);
+        if (!CanExpandCell(start, start)) return MapPos.None;
+        ScoreCell(query, start);
+        var queue = new Queue<GridPos>();
+        queue.Enqueue(start);
+        if (start.X >= 0 && start.Y >= 0 && start.X < w && start.Y < h) visited[start.Y * w + start.X] = true;
+        while (queue.Count > 0)
+        {
+            var cur = queue.Dequeue();
+            for (int dir = 0; dir < 8; dir++)
+            {
+                var n = MilitaryMap.Neighbor(cur, dir);
+                if (n.X < 0 || n.Y < 0 || n.X >= w || n.Y >= h || visited[n.Y * w + n.X] || !CanExpandCell(cur, n)) continue;
+                ScoreCell(query, n);
+                queue.Enqueue(n);
+                visited[n.Y * w + n.X] = true;
+            }
+        }
+        return query.Best;
+    }
+
+    sealed class SiteQuery
+    {
+        public MapPos Target = MapPos.None;
+        public float BestScore;
+        public MapPos Best = MapPos.None;
+    }
+
+    /// <summary>
+    /// <c>LowResSiteQuery::CanExpandCell</c> S 005a8bf0: the start cell always; another cell when <c>(8 x, 8 y)</c> is on the map,
+    /// on the continent of the player's start position (read now) and inside the player's military map.
+    /// </summary>
+    bool CanExpandCell(GridPos from, GridPos to)
+    {
+        if (from == to) return true;
+        var map = player.Map;
+        var full = new MapPos(to.X * 8, to.Y * 8);
+        if (!map.InMap(full) || !map.InMap(player.Start)) return false;
+        if (map.ContinentAt(player.Start) != map.ContinentAt(full)) return false;
+        return player.System.MilitaryMaps[player.GamePlayer.Index].Contains(to);
+    }
+
+    /// <summary>
+    /// <c>LowResSiteQuery::ScoreCell</c> S 005a8cc0: with the enemy-minus-allied threat below 40 and either a neighbour of non-zero
+    /// own threat or (own score, no own unfinished threat and a neighbour of zero own score):
+    /// <code><![CDATA[
+    /// score = 100 / (4 * d + max(1, ownThreat)) / (counters[0] + 1)      d = hexDistance((8x, 8y), target), 1 without a target
+    /// ]]></code>
+    /// a strictly higher score keeps <c>(8 x, 8 y)</c>. It never stops the fill.
+    /// </summary>
+    void ScoreCell(SiteQuery q, GridPos cell)
+    {
+        var own = player.System.MilitaryMaps[player.GamePlayer.Index];
+        if (!own.Contains(cell)) return;
+        var e = own.At(cell);
+        var territory = player.TerritoryMap.At(cell);
+        if (!(player.EnemyMinusAllied(0, cell) < 40.0f)) return;
+        if (!own.HasNeighborWithNonzeroThreat(cell) && !(e.Score != 0 && e.ThreatUnfinished == 0 && own.HasNeighborWithZeroScore(cell))) return;
+        var full = new MapPos(cell.X * 8, cell.Y * 8);
+        float distance = q.Target.X != -1 ? HexGrid.Distance(full, q.Target) : 1.0f;
+        float threat = e.Threat;
+        float denominator = distance * 4.0f + (1.0f <= threat ? threat : 1.0f);
+        float score = 100.0f / denominator / ((float)territory.Counters[0] + 1.0f);
+        if (q.BestScore < score)
+        {
+            q.Best = full;
+            q.BestScore = score;
+        }
+    }
+
+    /// <summary>
+    /// <c>MilitaryBuildingCreation::Store</c> S 00599fd0: active, the order, the target, the cooldown, the retry index.
+    /// </summary>
+    internal void Write(ChecksumWriter w)
+    {
+        w.Bool(Active);
+        Order.Write(w);
+        Target.Write(w);
+        w.Int32(CooldownTicks);
+        w.Int32(AttemptIndex);
+    }
+}
+
+/// <summary>
+/// <c>ai::military::MilitaryBuildingRanking</c> (ai-player.md §3.8 step 5; read 2026-10-16): the tribe's military building types
+/// ranked by their soldier limit, and the wanted rank at a position.
+/// </summary>
+public sealed class MilitaryBuildingRanking
+{
+    readonly AiPlayer player;
+    readonly List<int> rankToType = new();
+
+    internal MilitaryBuildingRanking(AiPlayer player) => this.player = player;
+
+    /// <summary>
+    /// +0x04: rank → building type, dense from 0.
+    /// </summary>
+    public IReadOnlyList<int> Types => rankToType;
+
+    /// <summary>
+    /// <c>MilitaryBuildingRanking::Build</c> S 005a8310: over the tribe's buildings in script order, a territory building with a
+    /// soldier limit above 0 enters a map soldier limit → type (an equal limit: the later type replaces the earlier); the
+    /// types in ascending limit become ranks 0..n−1.
+    /// </summary>
+    internal void Build()
+    {
+        rankToType.Clear();
+        if (player.Tribe is not { } tribe) return;
+        var byLimit = new SortedDictionary<int, int>();
+        foreach (var b in AiData.BuildingsOf(tribe))
+            if (b.Military.TerritoryBuilding && b.Military.SoldierLimit > 0) byLimit[b.Military.SoldierLimit] = AiData.IdOf(b);
+        rankToType.AddRange(byLimit.Values);
+    }
+
+    /// <summary>
+    /// <c>GetTypeForRank</c> S 005a8250: the type of the first rank ≥ <c>rank</c>, the highest when <c>rank</c> is above them all.
+    /// An empty ranking (a fault in the original) gives −1, no request.
+    /// </summary>
+    public int GetTypeForRank(int rank)
+    {
+        if (rankToType.Count == 0) return -1;
+        return rankToType[Math.Clamp(rank, 0, rankToType.Count - 1)];
+    }
+
+    /// <summary>
+    /// <c>MilitaryBuildingRanking::ComputeSiteRank(pos, aggressive, bias)</c> S 005a8040 (§3.8 step 5):
+    /// <code><![CDATA[
+    /// d = MinDistanceToEnemyMilitaryBuilding(pos, player, 1, 1)
+    /// r = d < 19 ? (aggressive ? +1 : -1) : (d == 24 ? +1 : -1)
+    /// aggressive (unless d < 19 and not aggressive) and stocked soldiers of both kinds > 30:     r += 1
+    /// a map-table resource (not on water) within +-4 resource cells:                             r += 1
+    /// aggressive and an own depot or casern-list building within 4:                              r += 1
+    /// stock of the construction good's last input > 40:                                          r += 1
+    /// logic tick < 18000 (unsigned) and no enemy spotted:                                         r -= 1
+    /// rank = max(r, 0) - bias
+    /// ]]></code>
+    /// The aggressive depot test reads the nearest reachable own depot and casern-list building
+    /// (<c>FindNearestReachable</c> S 005586d0); here the nearest by hex distance among the finished own ones [inferred: the
+    /// reachability test is left out]. Only the military half's upgrade rule passes <c>aggressive</c>.
+    /// </summary>
+    public int ComputeSiteRank(MapPos pos, bool aggressive, int bias)
+    {
+        var ai = player.System;
+        int d = ai.MinDistanceToEnemyMilitary(pos, player.GamePlayer.Index);
+        int r;
+        if (d < 19) r = aggressive ? 1 : -1;
+        else r = d == 24 ? 1 : -1;
+        if (aggressive && StockedSoldiers() > 30) r++;
+        if (ai.ResourceMap.HasKind1ResourceInRadius(ai, new GridPos(pos.X / 4, pos.Y / 4), 4)) r++;
+        if (aggressive && HasOwnStoreWithin4(pos)) r++;
+        if (player.Tribe is { } tribe && AiData.ConstructionInputs(tribe) is { Count: > 0 } inputs && player.Stock(inputs[^1]) > 40) r++;
+        if ((uint)player.World.Tick < 18000u && !HasSpottedEnemy()) r--;
+        return Math.Max(r, 0) - bias;
+    }
+
+    /// <summary>
+    /// <c>Player_CountStockedSoldiersOfClass</c> for kind 0 and 1 (S 005327c0): the stocked soldier goods of every level.
+    /// </summary>
+    int StockedSoldiers()
+    {
+        var config = player.System.MilitaryConfig;
+        if (config is null || player.Tribe?.Entry is not { } tribe) return 0;
+        int sum = 0;
+        for (int kind = 0; kind < SoldierTable.Kinds; kind++)
+            foreach (int level in SoldierTable.LevelRange(config, tribe, kind, true))
+                if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.OriginalId is { } id) sum += player.Stock(id);
+        return sum;
+    }
+
+    bool HasOwnStoreWithin4(MapPos pos)
+    {
+        var village = player.Village;
+        int me = player.GamePlayer.Index;
+        Building? Nearest(IReadOnlyList<Building> list)
+        {
+            Building? best = null;
+            int bestDistance = int.MaxValue;
+            foreach (var b in list)
+            {
+                if (b.Owner != me || !b.Finished) continue;
+                int dist = HexGrid.Distance(b.Cell, pos);
+                if (dist < bestDistance)
+                {
+                    best = b;
+                    bestDistance = dist;
+                }
+            }
+            return best;
+        }
+        if (Nearest(village.DepotBuildings) is { } depot && HexGrid.Distance(depot.Cell, pos) <= 4) return true;
+        return Nearest(village.CasernBuildings) is { } casern && HexGrid.Distance(casern.Cell, pos) < 5;
+    }
+
+    /// <summary>
+    /// <c>AiPlayer_HasSpottedEnemy</c> S 0059e780: an active enemy (<see cref="AiPlayer.IsEnemy"/>) the game player has spotted.
+    /// </summary>
+    bool HasSpottedEnemy()
+    {
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
+            if (player.System.Players[i].Active && player.IsEnemy(i) && player.GamePlayer.HasSpotted(i)) return true;
+        return false;
+    }
+}
