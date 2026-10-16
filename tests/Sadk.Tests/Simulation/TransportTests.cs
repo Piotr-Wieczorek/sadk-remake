@@ -11,58 +11,32 @@ namespace Sadk.Tests.Simulation;
 /// site placed next to the start castle, a street from its flag to the castle's, a carrier on the street, the site's
 /// materials dispatched from the castle, carried and delivered; free packages, revalidation, the give-up and determinism.
 /// <para>
-/// The village's order system does not serve street orders yet: the test serves them the way <c>OrderSystem::Update</c>
-/// S 005626c0 does for a street (the castle supplies the carrier good, the carrier is made at its entrance and linked to the
-/// street's slot), between two ticks, which stands for step 6 of the next tick. The village's requests go through
-/// <see cref="VillageStandIn.FileRequests"/> right after the placement, where the original's placement files them.
+/// The village serves the streets' carrier orders (<c>OrderSystem::Update</c> S 005626c0: the castle supplies the carrier good,
+/// the carrier is made at its entrance and linked to the street's slot) and files the site's requests at its placement.
 /// </para>
 /// </summary>
 public sealed class TransportTests(ITestOutputHelper output)
 {
     const string MapName = "MP_2P_steinfjord";
 
-    // OrderSystem's street orders, served the next tick (the stand-in for the village's order system)
-    sealed class StreetOrders(World world) : IStreetNetHooks
+    sealed record Session(World World, StreetNetSystem Net, TransportSystem Transport, Building Castle, Building Site, Street Street)
     {
-        readonly List<(Street Street, RegistryEntry Good, EntityId Order)> pending = new();
-        public List<(int Tick, EntityId Carrier, EntityId Street)> Served { get; } = new();
-        public bool Paused { get; set; }
+        readonly HashSet<EntityId> held = new();
 
-        public EntityId? CreateStreetOrder(Street street, RegistryEntry good)
-        {
-            var id = world.Ids.NewId();
-            pending.Add((street, good, id));
-            return id;
-        }
+        /// <summary>
+        /// The street's carrier orders, or the building's settler orders, are held back: before every tick the village's open
+        /// orders for it are removed, so no settler comes (it orders again, and that order is removed before the next tick).
+        /// </summary>
+        public void Hold(Street street) => held.Add(street.Id);
 
-        public void Serve()
-        {
-            if (Paused) return;
-            var transport = world.System<TransportSystem>();
-            var net = world.System<StreetNetSystem>();
-            foreach (var (street, good, order) in pending.ToArray())
-            {
-                if (!street.Attached || street.Start is not { } from) continue;
-                // the supplier: the nearest connected depot holding the good or its cost (walking net, the order's flag)
-                var supplier = transport.Village.Depots.FirstOrDefault(b =>
-                    !b.Construction.IsUnderConstruction && net.FlagById(b.EntranceFlag) is { } e && e.NetContinent(1) == from.NetContinent(1)
-                    && (b.OutputStock.HasGood(good) || ((GoodDef)good.Definition!).Costs.All(c => b.OutputStock.GetCount(c.Good!.Entry!) >= c.Amount)));
-                if (supplier is null || transport.Village.SpawnCooldown(supplier) != 0) continue;
-                if (transport.Village.SpawnCarrier(supplier, good) is not { } carrier) continue;
-                pending.Remove((street, good, order));
-                street.Orders.Remove(order);
-                net.LinkCarrier(street, carrier.Id, street.Carrier.IsValid ? 2 : 1);
-                Served.Add((world.Tick, carrier.Id, street.Id));
-            }
-        }
-    }
+        /// <inheritdoc cref="Hold(Street)"/>
+        public void Hold(Building building) => held.Add(building.Id);
 
-    sealed record Session(World World, StreetNetSystem Net, TransportSystem Transport, StreetOrders Orders, Building Castle, Building Site,
-        Street Street)
-    {
         public void Tick()
         {
-            Orders.Serve();
+            var village = World.System<VillageSystem>();
+            foreach (var o in village.Orders.Where(o => held.Contains(o.Street) || o.Building is { } b && held.Contains(b.Id)).ToArray())
+                village.RemoveOrder(o);
             World.BeginTick();
             World.UpdateSystems();
         }
@@ -75,8 +49,6 @@ public sealed class TransportTests(ITestOutputHelper output)
         var world = MatchKit.Build(map, MatchKit.Setup(map));
         var net = world.System<StreetNetSystem>();
         var transport = world.System<TransportSystem>();
-        var orders = new StreetOrders(world);
-        net.AddHooks(orders);
         var village = world.System<VillageSystem>();
         var castle = village.DepotBuildings.First(b => b.Owner == 0);
         var player = world.System<PlayerTable>()[0];
@@ -91,7 +63,6 @@ public sealed class TransportTests(ITestOutputHelper output)
             if (!q.CanPlaceBuildingTypeAt((BuildingDef)woodcutter.Definition!, cell, 0)) continue;
             if (!world.Execute(new PlaceBuilding(woodcutter.OriginalId!.Value, cell.X, cell.Y), 0).Accepted) continue;
             site = village.BuildingAt(cell)!;
-            transport.StandIn!.FileRequests(site);
             var siteFlag = net.FlagById(site.EntranceFlag)!;
             Assert.True(world.Execute(new StartStreet(siteFlag.Cell.X, siteFlag.Cell.Y, false), 0).Accepted);
             world.Execute(new ExtendStreet(castleFlag.Cell.X, castleFlag.Cell.Y), 0);
@@ -101,7 +72,11 @@ public sealed class TransportTests(ITestOutputHelper output)
         Assert.NotNull(site);
         Assert.NotNull(street);
         world.TakeEvents();
-        return new Session(world, net, transport, orders, castle, site!, street!);
+        // no builder: the castle holds neither the constructor good nor its cost, so the site's materials stay in its stock
+        var constructor = player.TribeDef!.Constructor!.Entry!;
+        foreach (var g in new[] { constructor }.Concat(((GoodDef)constructor.Definition!).Costs.Select(c => c.Good!.Entry!)))
+            castle.OutputStock.RemoveEntry(g, castle.OutputStock.GetCount(g));
+        return new Session(world, net, transport, castle, site!, street!);
     }
 
     [Fact]
@@ -159,7 +134,7 @@ public sealed class TransportTests(ITestOutputHelper output)
     static Session? OpenManned()
     {
         if (Open() is not { } s) return null;
-        s.Transport.ClearRequests(s.Site);
+        s.Site.Requests.ClearAll();
         for (int i = 0; i < 400 && !(s.World.System<SettlerSystem>().ById(s.Street.Carrier) is { } c && c.Cell == s.Street.Mid); i++) s.Tick();
         Assert.True(s.Street.Carrier.IsValid);
         s.World.TakeEvents();
@@ -226,7 +201,7 @@ public sealed class TransportTests(ITestOutputHelper output)
         TickUntilAssigned(s, p);
         Assert.Equal(castleFlag.Cell, p.NextWaypoint);
         // the carrier leaves the street before he claims the package; nobody serves the new order
-        s.Orders.Paused = true;
+        s.Hold(s.Street);
         Assert.False(p.Carrier.IsValid);
         s.Net.UnlinkCarrier(s.Street, 1, false);
         Assert.NotEqual(siteFlag.NetContinent(0), castleFlag.NetContinent(0));
@@ -273,8 +248,11 @@ public sealed class TransportTests(ITestOutputHelper output)
         var p = s.Transport.PutPackageOnFlag(siteFlag, plank);
         TickUntilAssigned(s, p);
         Assert.Equal(m.Cell, p.NextWaypoint);
+        // the site's carrier claims the package at his next look (every 20 ticks, in his id's phase)
+        for (int i = 0; i < 2 * (int)WaitForPackage.LookPeriod && !p.Carrier.IsValid; i++) s.Tick();
+        Assert.True(p.Carrier.IsValid);
         // the street to the castle loses its carrier and gets none; the middle flag fills with planks nobody takes away
-        s.Orders.Paused = true;
+        s.Hold(toCastle);
         s.Net.UnlinkCarrier(toCastle, 1, false);
         for (int i = 0; i < 12; i++) s.Transport.PutPackageOnFlag(m, plank);
         Assert.True(m.Stacks.IsFullForGood(plank));

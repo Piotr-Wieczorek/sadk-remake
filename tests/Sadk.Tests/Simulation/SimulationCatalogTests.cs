@@ -21,7 +21,17 @@ public sealed class SimulationCatalogTests
             "core.game.doodads", "core.game.ambients", "core.game.military", "core.game.navy", "core.game.statistics", "core.game.ai", "core.game.sacrifices", "core.game.spawns",
             "core.game.chests", "core.game.victory", "core.game.mapscript",
         }, c.Systems.Select(s => s.Id));
-        Assert.Equal(new[] { "core.game.cancelstreet", "core.game.createflag", "core.game.debug.spawnsettlers", "core.game.defensefactor", "core.game.extendstreet", "core.game.farfactor", "core.game.mediumfactor", "core.game.militaryreset", "core.game.nearfactor", "core.game.orderscholar", "core.game.placebuilding", "core.game.removeflag", "core.game.removestreet", "core.game.speed", "core.game.startstreet", "engine.netticklength" },
+        Assert.Equal(new[]
+                     {
+                         "core.game.cancelstreet", "core.game.continueconstruction", "core.game.createflag",
+                         "core.game.debug.spawnsettlers", "core.game.defensefactor", "core.game.destroybuilding",
+                         "core.game.distributionreset", "core.game.distributionweight", "core.game.extendstreet",
+                         "core.game.farfactor", "core.game.mediumfactor", "core.game.militaryreset", "core.game.nearfactor",
+                         "core.game.orderscholar", "core.game.pauseconstruction", "core.game.placebuilding",
+                         "core.game.removeflag", "core.game.removestreet", "core.game.speed", "core.game.startstreet",
+                         "core.game.togglegoodflag", "core.game.toggleproduction", "core.game.transportpriorities",
+                         "core.game.transportprioritiesreset", "engine.netticklength",
+                     },
                      c.Commands.Types.Select(t => t.Id));
     }
 

@@ -1,0 +1,137 @@
+using Core.Game.Logic;
+using Core.Game.Village.Kernels;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+// The production of a finished building (NVillage::Production; village-buildings.md §3.7, §3.8): the calls the worker's
+// movies make (CanStartProduction S 00565bd0, StartProductionCycle S 005657c0, GetProductionDuration S 00565ed0,
+// OnProductionFinished S 00565f80), the input requests and the switch. The rules are the kernels' (ProductionRules,
+// MineRules); this file binds them to the building, its owner, the map's resource cells and the statistics. Barracks hand
+// all of it to the soldier-training component, which comes with the military.
+public sealed partial class VillageSystem
+{
+    /// <summary>
+    /// What the mine food rule asks of the owner: the player kind (<c>Player+0x08</c>, 1 = computer), the match's
+    /// start-resources level (<c>Player+0xec</c>) and the sacrifice flag 7.
+    /// </summary>
+    public MineOwner MineOwnerOf(Building b)
+    {
+        var p = PlayerTable.IsSlot(b.Owner) ? World.System<PlayerTable>()[b.Owner] : null;
+        return new MineOwner(p is null ? 0 : (int)p.Kind, p?.State ?? 0, Sacrifices?.MinerNeedNoFoodFlag(b.Owner) ?? 0);
+    }
+
+    /// <summary>
+    /// <c>Production::RequestAllInputs</c> S 00565a70 (<see cref="ProductionRules.RequestAllInputs"/>); barracks hand over to
+    /// the soldier training (not built).
+    /// </summary>
+    public void RequestAllInputs(Building b)
+    {
+        var d = b.Definition;
+        if (d.Military.Casern || OwnerTribeDef(b) is not { } tribe) return;
+        ProductionRules.RequestAllInputs(d, b.InputStock, b.Requests, tribe, MineOwnerOf(b), b.Hitpoints);
+    }
+
+    /// <summary>
+    /// <c>Production::CanStartProduction</c> S 00565bd0, asked by the worker (<see cref="ProductionRules.CanStart"/>): production
+    /// on and a worker; an animal breeder below the animal cap of its block; a mine with a linked resource cell and, when it must
+    /// eat, enough food; any other building with its recipe in the input stock. Barracks: the soldier training (not built),
+    /// false.
+    /// </summary>
+    public bool CanStartProduction(Building b)
+    {
+        var d = b.Definition;
+        if (d.Military.Casern) return false;
+        return ProductionRules.CanStart(d, b.Production, b.WorkerCount, b.InputStock, MineOwnerOf(b), !b.FieldConnection.IsNone, AnimalsInBlock(b));
+    }
+
+    int AnimalsInBlock(Building b) => ResourceSys?.AnimalsInBlock(b.Cell) ?? 0;
+
+    /// <summary>
+    /// <c>Production::StartProductionCycle</c> S 005657c0 (<see cref="ProductionRules.Start"/>): the cycle runs; the recipe
+    /// leaves the input stock and is requested again at once (an either-group input: one alternative per unit, in the owner
+    /// tribe's goods order).
+    /// </summary>
+    public void StartProductionCycle(Building b)
+    {
+        var d = b.Definition;
+        if (d.Military.Casern) b.Production.CycleRunning = true;
+        else if (OwnerTribeDef(b) is { } tribe) ProductionRules.Start(d, b.Production, b.InputStock, b.Requests, tribe, MineOwnerOf(b));
+        else b.Production.CycleRunning = true;
+        World.Emit(new ProductionChanged(b.Id, b.Production.Enabled, b.Production.CycleRunning));
+        World.Emit(new BuildingStockChanged(b.Id));
+    }
+
+    /// <summary>
+    /// <c>Production::GetProductionDuration</c> S 00565ed0 (<see cref="ProductionRules.Duration"/>): <c>productionTime</c>, for
+    /// modes 6 and 10 times the owner's production-speed factor (<see cref="IVillageSacrifices.ProductionSpeedFactor"/>, 1.0
+    /// without sacrifices).
+    /// </summary>
+    public float ProductionDuration(Building b) => ProductionRules.Duration(b.Definition, Sacrifices?.ProductionSpeedFactor(b.Owner) ?? 1f);
+
+    /// <summary>
+    /// <c>Production::OnProductionFinished</c> S 00565f80: a mine first takes one unit of its linked cell
+    /// (<see cref="ConsumeFieldResource"/>) and, when that fails, drops the link and delivers nothing; otherwise
+    /// <c>DeliverProducts</c> S 00565990: the production event of the productivity statistic, then the products (slot 0 and 1,
+    /// a good with <see cref="GoodRulesDef.DoubledByCornSacrifice"/> doubled under the owner's sacrifice flag 12) into the
+    /// output stock. The player's good statistics come with the statistics screen. Then the cycle ends.
+    /// </summary>
+    public IReadOnlyList<(RegistryEntry Good, int Amount)> OnProductionFinished(Building b)
+    {
+        var d = b.Definition;
+        IReadOnlyList<(RegistryEntry Good, int Amount)> delivered = Array.Empty<(RegistryEntry, int)>();
+        if (d.Military.Casern) b.Production.CycleRunning = false;
+        else
+        {
+            bool deliver = true;
+            if (ProductionRules.IsMine(d) && !ConsumeFieldResource(b))
+            {
+                b.FieldConnection = MapPos.None;
+                deliver = false;
+            }
+            if (deliver && World.TryGetSystem<StatisticsSystem>(out var statistics)) statistics.Productivity.RegisterEvent(Unique(b));
+            delivered = ProductionRules.Finish(d, b.Production, b.OutputStock, Sacrifices?.CornDoublingFlag(b.Owner) ?? 0, deliver);
+        }
+        World.Emit(new ProductionChanged(b.Id, b.Production.Enabled, b.Production.CycleRunning));
+        if (delivered.Count > 0) World.Emit(new BuildingStockChanged(b.Id));
+        return delivered;
+    }
+
+    /// <summary>
+    /// <c>FieldConnection::ConsumeFieldResource</c> S 0055c860 → <c>MapModifier::ConsumeAnyResourceAtCell</c> S 00674e70 on the
+    /// linked cell (<see cref="GroundResources.ConsumeAnyResourceAt"/>): true when the cell had a type and is not empty
+    /// afterwards (1000 never runs out); a cell of amount <c>n</c> gives <c>min(n, 8) − 1</c> products.
+    /// </summary>
+    bool ConsumeFieldResource(Building b)
+    {
+        var map = World.System<MapSystem>();
+        return map.InMap(b.FieldConnection) && map.ConsumeAnyResourceAt(b.FieldConnection);
+    }
+
+    /// <summary>
+    /// <c>Production::SetEnabled</c> S 00565ff0 (command 0x2000a toggles): off, every ware request cleared and the whole input
+    /// stock moved to the output stock (the worker carries it away); on, the recipe goods of both product slots moved back from
+    /// the output to the input stock (<c>ReclaimSurplusInputs</c>), then <see cref="RequestAllInputs"/>.
+    /// </summary>
+    public void SetProductionEnabled(Building b, bool enabled)
+    {
+        b.Production.Enabled = enabled;
+        if (!enabled)
+        {
+            b.Requests.ClearAll();
+            b.InputStock.MoveAllTo(b.OutputStock);
+        }
+        else
+        {
+            foreach (var slot in new[] { b.Definition.Production.Product, b.Definition.Production.SecondProduct })
+                if (slot.Good?.Entry?.Definition is GoodDef product)
+                    foreach (var entry in product.Costs)
+                        if (entry.Good?.Entry is { } good) b.OutputStock.TransferEntry(b.InputStock, good, b.OutputStock.GetCount(good));
+            RequestAllInputs(b);
+        }
+        World.Emit(new ProductionChanged(b.Id, b.Production.Enabled, b.Production.CycleRunning));
+        World.Emit(new BuildingStockChanged(b.Id));
+    }
+}

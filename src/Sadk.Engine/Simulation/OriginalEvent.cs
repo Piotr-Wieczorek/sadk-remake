@@ -23,9 +23,12 @@ public enum OriginalEventClass : uint
 /// How a command with an original id maps to the original's command event (game-commands.md §2.2): the class follows from
 /// the record's fields, flattened in order (a nested record such as a cell gives its fields): no field <c>EventBase</c>; one
 /// to four 32-bit values <c>Event1Integer</c>..<c>Event4Integer</c> (an <c>int</c>, <c>uint</c>, enum, <c>bool</c>, or a <c>float</c> as its
-/// raw bits); a 64-bit id first and up to three 32-bit values <c>EventInt64</c>..<c>EventInt64_3Integer</c>; one <c>byte[]</c>
-/// <c>EventData</c>. On the wire: the class tag, the type id, the sender's net id and slot, then the values as raw
-/// little-endian memory (the 64-bit id low dword first); <c>EventData</c> writes a link id (0), the byte count and the bytes.
+/// raw bits); a 64-bit id first and up to three 32-bit values <c>EventInt64</c>..<c>EventInt64_3Integer</c>; one <c>byte[]</c>,
+/// or one list (array or <c>IReadOnlyList&lt;T&gt;</c>) whose element is made of 32-bit values, <c>EventData</c>. On the wire:
+/// the class tag, the type id, the sender's net id and slot, then the values as raw little-endian memory (the 64-bit id low
+/// dword first); <c>EventData</c> writes a link id (0), the byte count and the bytes, for a list the elements one after the
+/// other with their values in field order (the <c>{good, rank}</c> list of <c>0x20021</c>: 8 bytes per entry, game-commands.md
+/// §3.4).
 /// </summary>
 public sealed class OriginalLayout
 {

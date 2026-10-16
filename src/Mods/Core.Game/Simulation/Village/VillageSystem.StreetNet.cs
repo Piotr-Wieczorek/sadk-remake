@@ -4,13 +4,36 @@ namespace Core.Game;
 
 /// <summary>
 /// The village's answers to the street net (<see cref="IStreetNetHooks"/>): a building's cell for the carrier taken over by
-/// a split, and the building part of a flag's remove block reason. Removing a building with its flag
-/// (<c>NVillage::System::RemoveBuilding</c>) and the settler orders of streets come with the village's removal and order
-/// system.
+/// a split, the building part of a flag's remove block reason, the building of a removed flag (<c>RemoveBuilding</c> with
+/// spilling) and the settler orders of streets (the order system).
 /// </summary>
 public sealed partial class VillageSystem : IStreetNetHooks
 {
     MapPos? IStreetNetHooks.BuildingCell(EntityId building) => ById(building)?.Cell;
+
+    /// <summary>
+    /// The last step of <c>NNet::System::RemoveFlag</c> S 00665c10: <c>NVillage::System::RemoveBuilding(building, true)</c>.
+    /// </summary>
+    void IStreetNetHooks.RemoveBuilding(EntityId building)
+    {
+        if (ById(building) is { } b) RemoveBuilding(b, true);
+    }
+
+    /// <summary>
+    /// <c>OrderSystem::CreateOrder(good)</c> linked to the street (<c>Street::Update</c> S 00668e10), its target the street's
+    /// start flag (<c>street +0x38</c>).
+    /// </summary>
+    EntityId? IStreetNetHooks.CreateStreetOrder(Street street, Sadk.Engine.Registry.RegistryEntry good) =>
+        street.Start is { } flag ? CreateStreetOrder(street.Id, flag, good).Id : null;
+
+    /// <summary>
+    /// <c>OrderSystem::RemoveOrder</c>: a pending order of a removed street or flag goes.
+    /// </summary>
+    void IStreetNetHooks.RemoveOrder(EntityId order)
+    {
+        var o = orders.Find(x => x.Id == order);
+        if (o is not null) RemoveOrder(o);
+    }
 
     /// <summary>
     /// The building part of <c>Flag::GetRemoveBlockReason</c> S 00669f70: 3 the building's military has a fight (not built
