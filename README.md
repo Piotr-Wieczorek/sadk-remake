@@ -112,12 +112,30 @@ tribe, team, colour, start position) with the original's rules. Start emits `cor
 `loading=true`, which shows the original's loading panel (`menuLoading.xml`) while the world is built; the back button and
 the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit" leaves once the statistics close) return to the main menu.
 Unattended, `core.game.freegame {map?}` opens it and `.map {map}`, `.row {row, type, tribe, team, colour, hq}`,
-`.options {resources, win, fog}`, `.choosemap {row, ok}` and `.start` work its controls:
+`.options {resources, win, fog, god}`, `.choosemap {row, ok}` and `.start` work its controls:
 
 ```
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
     --quit "--emit=core.game.freegame;core.game.freegame.choosemap?row=8&ok=true;core.game.freegame.row?row=1&type=2&tribe=2;core.game.freegame.start" \
     --shot-after=70 --shot=match.png
+```
+
+**God mode** (debug, the remake's own; core.game's `Simulation/Debug/GodModeSystem.cs`): `core.game.match?god=true` makes the
+local player a god, `god=0,2` the players of those slots; the free-game panel has the option "God mode (debug, remake)" below
+the fog of war, and the headless `world` takes `--god` or `--god=<slots>`. A god's buildings are placed complete in the tick
+of the placement, through the original's batch-editing branch (`Building::ctor_Place` S 0055d980, `Construction::StartWithType`
+S 0055efa0: the worker inside, a military building's first soldier at its door, the territory at once; an upgrade completes
+in the next tick); its castle and stores are topped up every tick, before the village, to 100 of each good of the tribe's two
+lists without the groups (the original's `ItsLikeAJackpot` cheat, `Cheat_FillStoreWithGoods` S 005eba50, made continuous),
+soldiers of every level in the castle, so the transport, the production and the garrisons work as for any player (connect
+buildings by streets); it sees the whole map (`WhatCanEyeSee`, S 005ec340). The gods are part of the setup
+(`MatchSetup.GodPlayers`, in command logs and saves), the debug command `core.game.debug.godmode {Player, On}` (Player −1: the sender; the intent
+`core.game.godmode {on, player}` sends it, also from a `core.game.uiscript`) switches the mode during a match (kept in the
+save's extension part), and a network match has none (the command is refused there):
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
+    --quit "--emit=core.game.match?map=MP_2P_steinfjord&god=true&place=woodCutter" --shot-after=40 --shot=god.png
 ```
 
 The characters (GPU-skinned settlers, oxen, animals, ships; sadk-resurrected `docs/remake/renderer.md` §9) have a mode of

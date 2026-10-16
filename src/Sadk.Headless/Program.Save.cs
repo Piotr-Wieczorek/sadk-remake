@@ -59,6 +59,7 @@ static partial class Program
         {
             StartResources = Int("resources", 2), RevealMap = opts.ContainsKey("reveal"), WinCondition = Int("win", 0),
         };
+        setup = setup with { GodPlayers = God(opts, setup) };
         var saveTicks = opts["roundtrip"].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).Order().ToArray();
         int end = Int("ticks", saveTicks.Length > 0 ? saveTicks[^1] + 2000 : 2000);
         var commands = opts.GetValueOrDefault("commands") is { Length: > 0 } script ? ReadScript(script, set) : new();

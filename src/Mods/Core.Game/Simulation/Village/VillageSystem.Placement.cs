@@ -20,10 +20,27 @@ public interface IAnimalRemover
 
 // Placing a building (NVillage::System::PlaceBuilding S 0055a090 with Building::ctor_Place S 0055d980, Bulldozing S 00568040,
 // Construction::StartWithType S 0055efa0 and the territory updater; village-buildings.md §3.2..§3.4, §3.14), each re-read in
-// Ghidra 2026-10-16. The original's batch-editing branch (NLogic::Edit, the editor and script placement) is not built: every
-// placement takes the normal branch, as the start buildings and the command do.
+// Ghidra 2026-10-16. The original's batch-editing branch (NLogic::Edit, the editor and script placement) is taken per owner,
+// for the remake's god mode (IVillageBatchEditing, Debug/GodModeSystem.cs); every other placement takes the normal branch, as
+// the start buildings and the command do.
 public sealed partial class VillageSystem
 {
+    IVillageBatchEditing? batchEditing;
+    bool batchEditingResolved;
+
+    /// <summary>
+    /// The batch-editing query (<see cref="IVillageBatchEditing"/>) for the owner: false without a system that answers it.
+    /// </summary>
+    bool IsBatchEditing(int owner)
+    {
+        if (!batchEditingResolved)
+        {
+            batchEditingResolved = true;
+            batchEditing = World.Systems.OfType<IVillageBatchEditing>().FirstOrDefault();
+        }
+        return batchEditing?.IsBatchEditing(owner) == true;
+    }
+
     /// <summary>
     /// <c>NVillage::System::PlaceBuilding(owner, type, cell)</c> S 0055a090, without a placement test (callers make it):
     /// <list type="number">
@@ -68,8 +85,8 @@ public sealed partial class VillageSystem
     /// tribe, construction 1.0/1.0, entrance (−1, −1)), then the new id, the depot's <c>flag08</c>, the entrance cell, the
     /// footprint blocked (<c>Blocking::ApplyToMap</c> S 00566e10: bit 0x1 on the anchor, 0x100 on every in-map footprint cell),
     /// the ground prepared and the construction started (<see cref="BeginBulldozing"/>), the territory updater activated if the
-    /// building is occupied, the headquarters' soldier training switched off (<see cref="SwitchOffHeadquartersTraining"/>; the
-    /// training itself is made with the other components, <see cref="CreateTraining"/>), the anchor marked in object layer 1,
+    /// building is occupied (in batch editing <see cref="PlaceBatchEdited"/> instead), the headquarters' soldier training
+    /// switched off (<see cref="SwitchOffHeadquartersTraining"/>; the training itself is made with the other components, <see cref="CreateTraining"/>), the anchor marked in object layer 1,
     /// the "building added" event, then the computer players' hook (<c>AIPlayers_NotifyBuildingAdded</c> S 0053bdd0 at the
     /// constructor's end, <see cref="IVillageAi"/>: the owner's active computer player mirrors it and draws its ids).
     /// </summary>
@@ -92,12 +109,52 @@ public sealed partial class VillageSystem
         foreach (var c in Footprint.Cells(cell, d.Size))
             if (map.InMap(c)) map.SetBits(c, GridBits.Building);
         BeginBulldozing(b, type, map);
-        ActivateIfOccupied(b, map);
+        if (IsBatchEditing(owner.Index)) PlaceBatchEdited(b, owner, map);
+        else ActivateIfOccupied(b, map);
         SwitchOffHeadquartersTraining(b);
         if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);
         World.Emit(b.Added(AddReason.Placed));
         Ai?.BuildingAdded(b);
         return b;
+    }
+
+    /// <summary>
+    /// The batch-editing branch of <c>Building::ctor_Place</c> S 0055d980 (read 2026-10-16), right after the construction started
+    /// (which batch editing completed already, <see cref="StartConstruction"/>): the territory updater activated
+    /// (<see cref="ActivateTerritory"/>, without the occupancy test), the construction completed (<c>Construction::Complete</c>,
+    /// nothing left to do), then a type with a worker limit above 0 gets its worker inside (<c>Workers::SpawnWorker</c> S 0055b6a0,
+    /// <see cref="SpawnWorkerFromScript"/>); otherwise a territory building that is a depot its initial stock
+    /// (<c>Depot::AddInitialStock</c> S 0055b020, <see cref="AddInitialStock"/>), any other territory building one soldier of kind 0
+    /// and level 0 at its door (<c>Soldiers::SpawnSoldier(0)</c> S 00566440). The settlers are made before the building joins the id
+    /// map and the vector, as in the original.
+    /// </summary>
+    void PlaceBatchEdited(Building b, Player owner, MapSystem map)
+    {
+        ActivateTerritory(b, map);
+        CompleteConstruction(b);
+        var d = b.Definition;
+        if (d.Production.WorkerLimit > 0) SpawnWorkerFromScript(b);
+        else if (d.Military.TerritoryBuilding)
+        {
+            if (d.Depot) AddInitialStock(b, owner);
+            else if (World.TryGetSystem<MilitarySystem>(out var military)) military.SpawnSoldier(b, 0);
+        }
+    }
+
+    /// <summary>
+    /// <c>Depot::AddInitialStock</c> S 0055b020: the map's starting goods for the owner's tribe (<c>MapInfo::GetInitialGoods</c>),
+    /// then the tribe's bonus list (<c>tp_addBonusResources</c>) when the owner gets it (<c>Player::IsStateDefault</c>,
+    /// <see cref="Player.GetsStartBonus"/>), into the output stock. A good the registry lacks is reported and skipped.
+    /// </summary>
+    void AddInitialStock(Building b, Player owner)
+    {
+        var registry = World.Registry;
+        foreach (var (good, amount) in World.System<MapSystem>().Info.InitialGoodsFor(owner.TribeId))
+        {
+            if (registry is not null && registry.TryGetByOriginalId(BaseKinds.Good, good, out var entry)) b.OutputStock.AddEntry(entry, amount);
+            else Warn($"player {owner.Index}: the start good {(uint)good:x8} is not in the registry");
+        }
+        if (owner.GetsStartBonus && owner.TribeDef is { } tribe) b.OutputStock.AddList(tribe.BonusResources);
     }
 
     /// <summary>
@@ -157,16 +214,16 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>Construction::StartWithType(type)</c> S 0055efa0 on the effective construction (the building's own at placement, the
-    /// upgrade's from <see cref="StartUpgrade"/>): the type stored; with a construction time above 0 the materials are requested
-    /// (<see cref="RequestMaterials"/>), otherwise the construction completes at once (<see cref="CompleteConstruction"/>; the
-    /// castle's −1).
+    /// upgrade's from <see cref="StartUpgrade"/>): the type stored; with a construction time above 0 and no batch editing for the
+    /// owner (<see cref="IsBatchEditing"/>) the materials are requested (<see cref="RequestMaterials"/>), otherwise the
+    /// construction completes at once (<see cref="CompleteConstruction"/>; the castle's −1, a god player's every building).
     /// </summary>
     void StartConstruction(Building b, RegistryEntry type)
     {
         if (b.Upgrade.Active) b.Upgrade.SiteTypeEntry = type;
         else b.ConstructionType = type;
         var d = (BuildingDef)type.Definition;
-        if (d.Construction.ConstructionTime > 0) RequestMaterials(b, d);
+        if (d.Construction.ConstructionTime > 0 && !IsBatchEditing(b.Owner)) RequestMaterials(b, d);
         else CompleteConstruction(b);
     }
 

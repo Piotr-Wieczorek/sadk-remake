@@ -35,3 +35,6 @@
 !core.game.charactergallery.phase	Eigene Laufzyklen
 !core.game.settings.resetpriorities	Prioritäten zurücksetzen
 !core.game.settings.resetdistribution	Verteilung zurücksetzen
+!core.game.freegame.godmode	Gottmodus (Debug, Remake)
+!core.game.freegame.godmode.off	Aus
+!core.game.freegame.godmode.on	An
