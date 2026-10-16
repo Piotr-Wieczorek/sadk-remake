@@ -5,10 +5,11 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// core.game's client entry point: registers core.game's map layers with the engine's world renderers
-/// (<see cref="MapLayers"/>: environment, terrain, water, map objects, buildings, the build overlay) and the game screen's
-/// input actions (<see cref="CurrentMatch.Actions"/>, <see cref="BuildMode.BuildController.Actions"/>), and disposes the registrations when the mod set is unloaded. The renderer's
-/// globals, camera actions and shared shaders are the engine's; the map view mode (<see cref="MapViewMode"/>) is declared
-/// by its attribute.
+/// (<see cref="MapLayers"/>: environment, terrain, water, map objects, buildings, characters, the build overlay), the
+/// original's character families (<see cref="Characters.CharacterFamilies"/>) and the game screen's input actions
+/// (<see cref="CurrentMatch.Actions"/>, <see cref="BuildMode.BuildController.Actions"/>), and disposes the registrations when
+/// the mod set is unloaded. The renderer's globals, camera actions and shared shaders are the engine's; the map view mode
+/// (<see cref="MapViewMode"/>) and the galleries are declared by their attributes.
 /// </summary>
 public sealed class RendererMod : IClientMod
 {
@@ -23,12 +24,16 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalsGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalRectGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 1, 1));
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
+        // the player colour table of the characters' shaders (renderer.md §7.3, §9)
+        RenderGlobals.Declare(Characters.CharacterLayer.PlayerColoursGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         registrations.Add(MapLayers.Register("core.game.environment", 100, () => new MapEnvironmentLayer()));
         registrations.Add(MapLayers.Register("core.game.terrain", 200, () => new Terrain.TerrainLayer()));
         registrations.Add(MapLayers.Register("core.game.water", 300, () => new WaterLayer()));
         registrations.Add(MapLayers.Register("core.game.objects", 400, () => new Objects.ObjectLayer()));
         registrations.Add(MapLayers.Register("core.game.buildings", 500, () => new Buildings.BuildingLayer()));
-        registrations.Add(MapLayers.Register("core.game.buildoverlay", 600, () => new BuildMode.BuildOverlayLayer()));
+        registrations.Add(MapLayers.Register("core.game.characters", 600, () => new Characters.CharacterLayer()));
+        registrations.AddRange(Characters.CharacterLibrary.RegisterOriginalFamilies());
+        registrations.Add(MapLayers.Register("core.game.buildoverlay", 700, () => new BuildMode.BuildOverlayLayer()));
         // the game screen's keys (pause, speed, info map, build menu), rebindable in settings.xml
         registrations.Add(CurrentMatch.DeclareActions());
         registrations.Add(CurrentMatch.DeclareActions(BuildMode.BuildController.Actions));
@@ -44,5 +49,6 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalsGlobal);
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalRectGlobal);
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalOnGlobal);
+        RenderGlobals.Remove(Characters.CharacterLayer.PlayerColoursGlobal);
     }
 }

@@ -18,8 +18,10 @@ varying vec3 world_pos;
 
 // The alpha reference of the original's alpha test: 127 (the .fx pass states STATES_..._ATEST127 of tree_shader2.fx,
 // tree_shader_winter.fx, tree_shader_willow.fx, weed_shader.fx); the element blend modes' alpha test
-// (MapObjLayer::RenderEntries S 0068d360) is taken to use the same reference [inferred].
-const float SADK_ALPHA_REF = 127.0 / 255.0;
+// (MapObjLayer::RenderEntries S 0068d360) is taken to use the same reference [inferred]. ATEST127 is AlphaFunc Greater
+// with AlphaRef 127 (shared.inc), so alpha 127 of 255 is rejected: the passes keep alpha >= 128 / 255 (Godot's scissor
+// and the passes' discard below the threshold).
+const float SADK_ALPHA_REF = 128.0 / 255.0;
 
 vec4 object_texel(vec2 uv) { return texture(albedo_tex, uv); }
 

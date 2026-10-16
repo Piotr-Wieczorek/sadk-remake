@@ -55,6 +55,11 @@
 !engine.graphics.Batching.regionBlocks.tip	Seitenlänge eines Zeichenbereichs in Geländeblöcken; eine Änderung baut die gezeigte Welt neu auf.
 !engine.graphics.Batching.visibility	Nur sichtbare Objekte zeichnen
 !engine.graphics.Batching.visibility.tip	Ein Sichtbarkeitsmelder pro Objekt nimmt es aus seinem Zeichenstapel, solange keine Kamera es sieht; aus, wird jedes Objekt eines sichtbaren Bereichs gezeichnet. Eine Änderung baut die gezeigte Welt neu auf.
+!engine.graphics.Characters	Figuren
+!engine.graphics.Characters.lod	Detailstufen
+!engine.graphics.Characters.lod.tip	Die Modelle des Originals in der Entfernung, oder Godots Stufen des vollen Modells bei gleicher Dreieckszahl (sie lassen Gesichter ganz).
+!engine.graphics.Characters.ownPhase	Eigene Laufzyklen
+!engine.graphics.Characters.ownPhase.tip	Die wiederholte Animation jeder Figur beginnt, wenn sie beginnt; das Original bewegt alle Figuren mit derselben Schleife im Gleichschritt.
 !engine.graphics.Shadows	Schatten
 !engine.graphics.Shadows.enabled	Schatten
 !engine.graphics.Shadows.mapSize	Größe der Schattenkarte
@@ -111,6 +116,8 @@
 !engine.graphics.TerrainDetail.Moderate	Mittel
 !engine.graphics.TerrainDetail.High	Hoch
 !engine.graphics.TerrainDetail.VeryHigh	Sehr hoch
+!engine.graphics.CharacterLodMode.Original	Original
+!engine.graphics.CharacterLodMode.Refined	Godots Stufen
 !engine.graphics.SkyStyle.Clouds	Wolkenschicht
 !engine.graphics.SkyStyle.Original	Kuppel (Original)
 !engine.graphics.ShadowSplits.None	Eine Karte (Original)
@@ -198,3 +205,10 @@
 !engine.mods.without	läuft ohne Mods
 !engine.mods.loaded	geladen: {0}
 !engine.mods.title	Mods
+!engine.graphics.Buildings	Gebäude
+!engine.graphics.Buildings.lod	Gebäudedetail
+!engine.graphics.Buildings.lod.tip	Original: das volle Modell in jeder Entfernung, wie das Original bei seiner höchsten Einstellung. Nach Entfernung: der Wechsel des Originals zum einfacheren Teil in der Ferne, hart wie im Original; mit Hysterese flackert er an der Grenze nicht. Nur der einfachere Teil: zum Vergleichen.
+!engine.graphics.BuildingLodMode.Part0	Original (volles Modell)
+!engine.graphics.BuildingLodMode.ByDistance	Nach Entfernung (Original)
+!engine.graphics.BuildingLodMode.ByDistanceSmooth	Nach Entfernung, mit Hysterese
+!engine.graphics.BuildingLodMode.LastPart	Nur der einfachere Teil
