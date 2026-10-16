@@ -7,21 +7,24 @@ namespace Core.Game.Rendering.Hud;
 
 /// <summary>
 /// The load panel (<c>nMenu::LoadSavePanel</c> in mode 0, <c>menuLoadSave.xml</c>; save-format.md §3.7, ingame-ui.md §3.8.8),
-/// opened and closed by <c>cbMenu</c>'s <c>!Load</c> offline (<c>Game::OnMenuComboSelected</c> S 005eb310: the save panel and the
-/// options closed first; the panel made once, <c>LoadSavePanel::ctor</c> S 0060ce40, faded in over 0.2 s, then faded out or in
-/// on each toggle). The layout: the frame 366 × 442 centred (<c>ui_menus 342 488 366 442</c>), <c>headline</c> (the root's
-/// <c>textLoad</c>, Head_Garamond), <c>closeButton</c> (Esc), <c>btLoad</c> (Enter), <c>btDelete</c> (<c>d</c>), the list
-/// <c>listbox</c> (<c>listbox2</c>, 281 × 234 at 38, 80; <see cref="UiList"/>) and the edit line <c>edit</c> (200 × 18 at 30, 330).
+/// opened and closed by <c>cbMenu</c>'s <c>!Load</c> offline (<c>Game::OnMenuComboSelected</c> S 005eb310: the panel made once,
+/// <c>LoadSavePanel::ctor</c> S 0060ce40, faded in over 0.2 s and brought to the front, then faded out or in on each toggle).
 /// <list type="bullet">
-/// <item>The list (S 0060da50): every file <c>*.aav</c> of the save folder by its name without the extension, in the order the
-/// folder gives them (the original's <c>FindFirstFileA</c> scan, name order on NTFS: ordinal name order here [inferred]).</item>
-/// <item>A click on a row marks it and copies its name into the edit line.</item>
-/// <item>Load (<c>btLoad</c>, Enter, a double click): the marked file; the panel fades out and the menu system starts the save
-/// (<c>StartPendingMap</c>, save-format.md §3.8): the match mode again with <c>load=</c>.</item>
+/// <item>The layout (<c>LoadFromXml</c> S 0060e0e0): the frame 366 × 442 centred (<c>ui_menus 342 488 366 442</c>),
+/// <c>headline</c> (Head_Garamond) and <c>btLoad</c>'s caption both the root's <c>textLoad</c>, <c>closeButton</c> (Esc),
+/// <c>btLoad</c> (Enter), <c>btDelete</c> (<c>d</c>), the list <c>listbox</c> (<c>listbox2</c>, 281 × 234 at 38, 80;
+/// <see cref="UiList"/>); the edit line <c>edit</c> is hidden in the load mode; the panel's own message box (<c>messagebox</c>,
+/// template <c>messagebox</c>, <see cref="UiMessageBox"/>).</item>
+/// <item>The list (<c>RefreshFileList</c> S 0060da50): every file <c>*.aav</c> of the save folder by its name without the
+/// extension, in the order the folder gives them (the original's <c>FindFirstFileA</c> scan, name order on NTFS: ordinal name
+/// order here [inferred]).</item>
+/// <item>Load (<c>btLoad</c>, Enter, a double click; <c>Confirm</c> S 0060d000): the first marked row's name; the panel fades
+/// out and the menu system starts the save (<c>StartPendingMap</c>, save-format.md §3.8): the match mode again with
+/// <c>load=</c>. Nothing without a marked row.</item>
+/// <item>Delete (<c>btDelete</c>; <c>OnButtonClick</c> S 0060d4a0): the message box shown with the text <c>!Remove this
+/// file?</c> and the title <c>!Delete file</c>; its first button (<c>OnMessageBoxResult</c> S 0060d5b0, result 0) deletes the
+/// marked row's file <c>&lt;save folder&gt;&lt;name&gt;.aav</c> and the list is rebuilt (the list-dirty flag +0x2e8).</item>
 /// </list>
-/// Not built: the save mode (the save goes through F5 and <c>cbMenu</c>'s <c>!Save</c> at once, under the default name),
-/// <c>btDelete</c> with its message box (<c>!Remove this file?</c>; the reusable message box is not on this branch), the
-/// hotkeys 0..9 of the first ten rows.
 /// </summary>
 public sealed partial class LoadSavePanel : Control
 {
@@ -35,10 +38,14 @@ public sealed partial class LoadSavePanel : Control
     /// </summary>
     public const float FadeSeconds = 0.2f;
 
+    // the message box's action (MessageBox2 +0x28): 0 overwrite (the save mode), 1 delete
+    const int DeleteAction = 1;
+
     readonly UiList? list;
-    readonly LineEdit? edit;
+    readonly UiMessageBox? box;
     readonly List<string> files = new();
     readonly Func<string> folder = null!;
+    int boxAction = -1;
 
     public LoadSavePanel() { }
 
@@ -69,34 +76,28 @@ public sealed partial class LoadSavePanel : Control
         ui.Kinds.TryAdd("listbox2", () => new UiList());
         foreach (var child in root.Created())
         {
+            // the edit line is hidden in the load mode (S 0060e0e0: editBox vtbl+0x28)
             if (child.ControlType == "editex") continue;
             ui.Build(child, frame, rect.Size);
         }
-        if (frame.FindChild("headline", false, false) is UiNode { Label: { } headline }) headline.Text = root.Attr("textLoad") ?? "";
+        string caption = root.Attr("textLoad") ?? "";
+        if (frame.FindChild("headline", false, false) is UiNode { Label: { } headline }) headline.Text = caption;
+        if (frame.FindChild("btLoad", false, false) is UiButton load)
+        {
+            if (load.Label is { } l) l.Text = caption;
+            load.Pressed += Load;
+        }
         if (frame.FindChild("closeButton", false, false) is BaseButton close) close.Pressed += Close;
-        if (frame.FindChild("btLoad", false, false) is BaseButton load) load.Pressed += Load;
-        // [TODO] S 0060e0e0: btDelete (the message box "!Remove this file?", DeleteFileA, the list rebuilt) is not built
-        if (frame.FindChild("btDelete", false, false) is UiButton delete)
-        {
-            delete.Disabled = true;
-            delete.Modulate = new Color(0.6f, 0.6f, 0.6f);
-        }
+        if (frame.FindChild("btDelete", false, false) is BaseButton delete) delete.Pressed += AskDelete;
         list = frame.FindChild("listbox", false, false) as UiList;
-        if (list is not null)
+        if (list is not null) list.RowActivated += _ => Load();
+        // the panel's own message box over the frame (S 0060ce40 makes it, S 0060e0e0 loads it from the child messagebox)
+        var boxElement = root.Child("messagebox");
+        if (boxElement.Exists)
         {
-            list.RowSelected += i =>
-            {
-                if (edit is not null && i >= 0 && i < files.Count) edit.Text = files[i];
-            };
-            list.RowActivated += _ => Load();
-        }
-        // the edit line (editex): a plain line in Body_Arial at its place [the remake's own look: the original's EditEx was not read]
-        var editElement = root.Child("edit");
-        if (editElement.Exists)
-        {
-            var er = editElement.Rect(rect.Size, ui.Screen);
-            edit = new LineEdit { Name = "edit", Position = er.Position, Size = er.Size, Flat = true, Editable = false };
-            frame.AddChild(edit);
+            box = new UiMessageBox(ui, boxElement);
+            frame.AddChild(box);
+            box.Answered += Answered;
         }
     }
 
@@ -104,6 +105,11 @@ public sealed partial class LoadSavePanel : Control
     /// The names listed.
     /// </summary>
     public IReadOnlyList<string> Files => files;
+
+    /// <summary>
+    /// The panel's message box.
+    /// </summary>
+    public UiMessageBox? MessageBox => box;
 
     /// <summary>
     /// The player chose a save to load: its path.
@@ -139,7 +145,6 @@ public sealed partial class LoadSavePanel : Control
         list.Clear();
         // [TODO] S 0060da50: the hotkeys 0..9 of the first ten rows are not set
         foreach (var name in files) list.Add(name, Colors.White);
-        if (edit is not null) edit.Text = "";
     }
 
     /// <summary>
@@ -159,11 +164,36 @@ public sealed partial class LoadSavePanel : Control
     }
 
     /// <summary>
+    /// <c>btDelete</c>: the message box asks (with or without a marked row, as the original's does).
+    /// </summary>
+    public void AskDelete()
+    {
+        // [TODO] S 0049ffc0: btDelete's character hotkey d is not bound (D moves the engine's camera)
+        if (!Visible || box is null) return;
+        boxAction = DeleteAction;
+        box.Text = "!Remove this file?";
+        box.Title = "!Delete file";
+        box.Open();
+    }
+
+    // OnMessageBoxResult S 0060d5b0: only the first button (result 0) acts
+    void Answered(int result)
+    {
+        if (result != 0 || boxAction != DeleteAction || list is null) return;
+        if (list.Selected < 0 || list.Selected >= files.Count) return;
+        var path = Path.Combine(folder(), files[list.Selected] + SaveGame.FileExtension);
+        try { File.Delete(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PrintErr($"core.game: {path}: {e.Message}"); }
+        Refill();
+    }
+
+    /// <summary>
     /// The panel faded out (<c>closeButton</c>, Esc).
     /// </summary>
     public void Close()
     {
         if (!Visible) return;
+        box?.Close();
         var tween = CreateTween();
         tween.TweenProperty(this, "modulate:a", 0f, FadeSeconds);
         tween.TweenCallback(Callable.From(() => Visible = false));
@@ -171,7 +201,8 @@ public sealed partial class LoadSavePanel : Control
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (!Visible) return;
+        // the message box answers its own keys while it is shown
+        if (!Visible || box is { Visible: true }) return;
         if (e.IsActionPressed("ui_cancel"))
         {
             GetViewport().SetInputAsHandled();

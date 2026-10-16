@@ -587,13 +587,16 @@ public sealed class HudHandlers
     }
 
     /// <summary>
-    /// <c>core.game.loadpanel {row, load}</c>: a row of the load panel marked (−1: none) and, with <c>load</c>, loaded.
+    /// <c>core.game.loadpanel {row, load, delete, answer}</c>: a row of the load panel marked (−1: none) and, with <c>load</c>,
+    /// loaded; <c>delete</c> clicks <c>btDelete</c>, <c>answer</c> (≥ 0) presses that button of the panel's message box.
     /// </summary>
     [Handler("core.game.loadpanel")]
     void LoadPanel(LoadPanelParams p)
     {
         if (match.Hud?.LoadPanel is not { } panel) return;
         if (p.Row >= 0) panel.Select(p.Row);
+        if (p.Delete) panel.AskDelete();
+        if (p.Answer >= 0) panel.MessageBox?.Answer(p.Answer);
         if (p.Load) panel.Load();
         GD.Print($"core.game.loadpanel: {(panel.Visible ? "open" : "closed")}, {panel.Files.Count} saves: {string.Join(", ", panel.Files)}");
     }
@@ -649,9 +652,9 @@ public sealed record PointParams(float U = 0.5f, float V = 0.5f);
 public sealed record AnswerParams(bool Yes = false);
 
 /// <summary>
-/// A load panel row (−1 none) and whether to load it.
+/// A load panel row (−1 none), whether to load it, to click <c>btDelete</c>, and the message box's button to press (−1 none).
 /// </summary>
-public sealed record LoadPanelParams(int Row = -1, bool Load = false);
+public sealed record LoadPanelParams(int Row = -1, bool Load = false, bool Delete = false, int Answer = -1);
 
 /// <summary>
 /// A player index (−1 none).
