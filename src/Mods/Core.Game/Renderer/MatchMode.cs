@@ -86,6 +86,7 @@ public sealed partial class MatchView : Node3D
     World? simWorld;
     Characters.SettlerFeed? settlers;
     SimDebugView? debug;
+    BuildMode.BuildController? build;
     SimHost? host;
     MapData? map;
     double sinceReport;
@@ -185,6 +186,10 @@ public sealed partial class MatchView : Node3D
         // its close button hides it; the match runs on
         debug.CloseRequested += () => debug.Visible = false;
         ui.AddChild(debug);
+        // the build menu, the placement clicks and the info-map overlay
+        build = BuildMode.BuildController.ForMatch(renderer, ui, match, intents, host, local);
+        debug.Driver.Published += build.Apply;
+        AddChild(build);
         if (p.Stats) stats = new MapViewStats(renderer);
         ShowReport();
         GD.Print(string.Join("\n", summary));
@@ -282,8 +287,10 @@ public sealed partial class MatchView : Node3D
         if (debug is not null)
         {
             debug.Driver.Published -= Apply;
+            if (build is not null) debug.Driver.Published -= build.Apply;
             debug.Stop();
         }
+        build?.Close();
         if (host is not null) match.End(host);
         renderer.Clear();
         map?.Dispose();
