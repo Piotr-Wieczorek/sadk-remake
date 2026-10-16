@@ -106,6 +106,35 @@ public interface IBuildingView : IEntityView
     /// The remaining fraction of the upgrade construction's frame phase (its <c>remainingB</c>); 0 when no upgrade runs.
     /// </summary>
     float UpgradeRemainingB { get; }
+
+    /// <summary>
+    /// The depot's ware requests (<c>NTransport::NeedGoods</c>, <c>Depot+0x44</c>), one per requested unit in filing order: the
+    /// good and the package on its way, none while the request is open.
+    /// </summary>
+    IReadOnlyList<BuildingRequest> Requests => Array.Empty<BuildingRequest>();
+
+    /// <summary>
+    /// The worker slots (<c>Workers</c>, <c>Building+0x40</c>) in slot order: the worker's id, none for an empty slot. The
+    /// workers' states are their own views' (<see cref="ISettlerView.State"/>).
+    /// </summary>
+    IReadOnlyList<EntityId> Workers => Array.Empty<EntityId>();
+
+    /// <summary>
+    /// The settlers linked to the depot (<c>Depot</c>'s settler references): those it sent out and those stored in it.
+    /// </summary>
+    IReadOnlyList<EntityId> DepotSettlers => Array.Empty<EntityId>();
+}
+
+/// <summary>
+/// One requested unit of a building (<c>NTransport::NeedGoods</c> element <c>{goodId, packageRef}</c>): the good and the package
+/// serving it, <see cref="EntityId.None"/> while the request is open.
+/// </summary>
+public readonly record struct BuildingRequest(RegistryEntry Good, EntityId Package)
+{
+    /// <summary>
+    /// A package is on its way.
+    /// </summary>
+    public bool OnTheWay => Package.IsValid;
 }
 
 /// <summary>

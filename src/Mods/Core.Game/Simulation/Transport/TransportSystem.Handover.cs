@@ -237,7 +237,7 @@ public sealed partial class TransportSystem
     /// </summary>
     public Package CreateCarriedPackage(Settler s, RegistryEntry good)
     {
-        var p = CreatePackage(s.Player, good);
+        var p = CreatePackage(s.Player, good, s.Cell, s.FinePos);
         LinkCarried(p, s);
         p.RefreshCell();
         return p;
@@ -250,7 +250,7 @@ public sealed partial class TransportSystem
     /// </summary>
     public Package PutPackageOnFlag(Flag flag, RegistryEntry good)
     {
-        var p = CreatePackage(flag.Owner, good);
+        var p = CreatePackage(flag.Owner, good, flag.Cell, flag.FinePos);
         AttachToFlag(p, flag);
         AddFreePackage(p);
         OnPlacedOnFlag(p);

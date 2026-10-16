@@ -176,7 +176,7 @@ public static class SelectionRules
         if (def.Military.Casern && !def.Depot) return SelectionKind.Casern;
         if (def.Production.WorkingMode == BuildingWorkingMode.Sacrifice) return SelectionKind.SacrificeSelect;
         if (def.Size == 8 && def.Production.WorkingMode == BuildingWorkingMode.Producing)
-            return world.View<IPlayersView>()?.PlayerOf(b.Owner) is Player { MinesNeedFood: true } ? SelectionKind.Mine : SelectionKind.ProductionPlain;
+            return world.View<IPlayersView>()?.PlayerOf(b.Owner) is { MinesNeedFood: true } ? SelectionKind.Mine : SelectionKind.ProductionPlain;
         if (def.Production.Product.Good is { IsResolved: true })
             return def.Production.StockLimit < 1 ? SelectionKind.ProductionPlain : SelectionKind.Production;
         if (def.Production.PlantingDeposit is { IsResolved: true } d && d.Definition.Good is { IsResolved: true })

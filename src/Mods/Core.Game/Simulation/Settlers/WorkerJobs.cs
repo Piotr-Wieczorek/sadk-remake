@@ -9,12 +9,12 @@ namespace Core.Game;
 /// <summary>
 /// The worker's job movies (<c>NSettlers::Worker</c>, ctor S 0065d080) that the producing modes use: <c>ProduceGood</c>,
 /// <c>Rest</c>, <c>BringGoodOut</c> (when a transport carries packages), <c>IdleOutside</c> and <c>ReturnFromIdle</c>; the
-/// gatherers' and the scholar's movies (<see cref="Gatherers"/>, GathererJobs.cs, DiggingJobs.cs). The catapult's come with
-/// its job.
+/// gatherers' and the scholar's movies (<see cref="Gatherers"/>, GathererJobs.cs, DiggingJobs.cs); the catapult's
+/// <see cref="CatapultAttack"/> (CatapultMovies.cs).
 /// </summary>
 public sealed partial class WorkerMovies
 {
-    internal WorkerMovies(Worker worker, VillageSystem village, ICarryWorld? carry)
+    internal WorkerMovies(Worker worker, VillageSystem village, ICarryWorld? carry, MilitarySystem? military)
     {
         ProduceGood = new ProduceGood(worker, village);
         Rest = new Rest(worker, village);
@@ -24,7 +24,13 @@ public sealed partial class WorkerMovies
         if (carry is not null)
             BringGoodOut = new BringGoodOut(worker, carry, worker.System.Buildings, village, HandlingTimes.From(worker.System.Config), worker.LeaveBuilding);
         if (carry is not null) Gatherers = new GathererMovies(worker, village, carry);
+        if (military is not null) CatapultAttack = new CatapultAttack(worker, military, () => village.ById(worker.WorkplaceBuilding));
     }
+
+    /// <summary>
+    /// <c>CatapultAttack</c> (state 0x1d of mode 5) over the military; null in a world without a military system.
+    /// </summary>
+    public CatapultAttack? CatapultAttack { get; }
 
     /// <summary>
     /// <c>ProduceGood</c> (state 0x1d of modes 4, 6, 10).
@@ -95,8 +101,8 @@ public sealed class IdleWalk(SettlerCore owner, Func<FinePoint> first, Func<Fine
 // The worker's job (IWorkerJobs; Worker::Update S 0065d7f0, ChooseNextWork S 0065d660, RestOrIdleOutside S 0065d3b0;
 // settlers-jobs.md §3.5) for the modes that work inside the building (4 settler breeding, 6 producing, 10 animal breeding)
 // and the idle modes 8 and 9, with the movies' calls into the production (IWorkplaceWorld). The gatherers (modes 0, 1, 2, 3,
-// 7) are in GathererJobs.cs, the scholar (11) in DiggingJobs.cs; the catapult (5) comes with its job: its work movie does
-// not start, which ChooseNextWork answers with a rest.
+// 7) are in GathererJobs.cs, the scholar (11) in DiggingJobs.cs; the catapult (5) is here, its movie in CatapultMovies.cs and its
+// catapult in Catapult.cs.
 public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
 {
     /// <summary>
@@ -112,7 +118,7 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
 
     ICarryWorld? CarryWorld => TransportSys?.Carry;
 
-    WorkerMovies MoviesOf(Worker w) => w.Movies ??= new WorkerMovies(w, this, CarryWorld);
+    WorkerMovies MoviesOf(Worker w) => w.Movies ??= new WorkerMovies(w, this, CarryWorld, MilitarySys);
 
     Building? WorkplaceOf(SettlerCore s) => s is Worker w ? ById(w.WorkplaceBuilding) : null;
 
@@ -162,11 +168,12 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
             () => worker.Movement.World.Grid.CenterOf(MapGrid.Of(WorkplaceOf(worker) is { } b ? HexGrid.Step(b.Cell, 1) : worker.Cell)), true, null);
 
     /// <summary>
-    /// <c>Worker::ChooseNextWork</c> S 0065d660: (1) a depot ware goes out first (<c>TryStartBringGoodOut</c>: <c>ReturnFromIdle</c>
-    /// at the idle position, else <c>BringGoodOut</c>); (2) production off → rest; (3) by working mode: 4, 6, 10 produce when
-    /// <c>CanStartProduction</c> holds (<c>ReturnFromIdle</c> at the idle position, else <c>ProduceGood</c>), 8 sets 0x1d, 9
-    /// nothing; (4) a work movie that does not start → <see cref="RestOrIdleOutside"/>. The packages are the transport's
-    /// (<see cref="TransportSystem.Carry"/>); in a world without a transport system step 1 is passed over.
+    /// <c>Worker::ChooseNextWork</c> S 0065d660: (1) a depot ware goes out first (<c>TryStartBringGoodOut</c> S 0065cc40: the
+    /// catapult's target cleared, <c>ReturnFromIdle</c> at the idle position, else <c>BringGoodOut</c>); (2) production off → the
+    /// catapult's target cleared, rest; (3) by working mode: 4, 6, 10 produce when <c>CanStartProduction</c> holds
+    /// (<c>ReturnFromIdle</c> at the idle position, else <c>ProduceGood</c>), 5 attacks (<see cref="TryStartCatapultAttack"/>), 8
+    /// sets 0x1d, 9 nothing; (4) a work movie that does not start → <see cref="RestOrIdleOutside"/>. The packages are the
+    /// transport's (<see cref="TransportSystem.Carry"/>); in a world without a transport system step 1 is passed over.
     /// </summary>
     public void ChooseNextWork(Worker worker)
     {
@@ -174,12 +181,14 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
         var movies = MoviesOf(worker);
         if (movies.BringGoodOut is { } bringOut && DepotHasAnyWare(b))
         {
+            MilitarySystem.ClearCatapultTarget(b);
             if (IsAtIdlePosition(worker)) worker.SetStateAndStartMovie(movies.ReturnFromIdle, ReturnFromIdleState);
             else worker.SetStateAndStartMovie(bringOut, BringGoodOutState);
             return;
         }
         if (!b.ProductionEnabled)
         {
+            MilitarySystem.ClearCatapultTarget(b);
             RestOrIdleOutside(worker);
             return;
         }
@@ -194,6 +203,9 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
             case BuildingWorkingMode.Foresting or BuildingWorkingMode.Mining or BuildingWorkingMode.Farming or BuildingWorkingMode.Fishing
                 or BuildingWorkingMode.Hunting:
                 started = StartGathering(worker, b);
+                break;
+            case BuildingWorkingMode.Catapult:
+                started = TryStartCatapultAttack(worker, b, movies);
                 break;
             case BuildingWorkingMode.Scholar:
                 started = TryStartDigging(worker);
@@ -211,6 +223,21 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
     }
 
     /// <summary>
+    /// <c>Worker::TryStartCatapultAttack</c> S 0065d410: the catapult selects a target
+    /// (<see cref="MilitarySystem.SelectCatapultTarget"/>); with the ammunition in the input stock and a target cell,
+    /// <c>ReturnFromIdle</c> (0x13) at the idle position, else <c>CatapultAttack</c> (0x1d); otherwise false. Without a military
+    /// system nothing starts.
+    /// </summary>
+    bool TryStartCatapultAttack(Worker worker, Building b, WorkerMovies movies)
+    {
+        if (MilitarySys is not { } military || movies.CatapultAttack is not { } attack) return false;
+        military.SelectCatapultTarget(b);
+        if (!MilitarySystem.HasCatapultAmmo(b) || b.Military.Catapult.Target.X == -1) return false;
+        if (IsAtIdlePosition(worker)) return worker.SetStateAndStartMovie(movies.ReturnFromIdle, ReturnFromIdleState);
+        return worker.SetStateAndStartMovie(attack, WorkState);
+    }
+
+    /// <summary>
     /// <c>Worker::RestOrIdleOutside</c> S 0065d3b0: <c>IdleOutside</c> (0x0c) when <c>tick − lastWorkTick</c> (unsigned) is above
     /// <c>cfg IdleOutsideDelay</c> and the worker is not at its idle position; else <c>Rest</c> (0x23).
     /// </summary>
@@ -225,8 +252,9 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
     /// <summary>
     /// The states of <c>Worker::Update</c> S 0065d7f0 after 1 and 4: the idle movies and <c>Rest</c> finished →
     /// <see cref="ChooseNextWork"/>; <c>BringGoodOut</c> finished → <see cref="ChooseNextWork"/> for modes 8 and 9, else rest;
-    /// 0x1d (the work movie finished) by mode: 6 stamps and brings the product out, 4 and 10 stamp and go to 0x24; 0x24 releases
-    /// a bred settler (mode 4) or an animal (mode 10).
+    /// 0x1d (the work movie finished) by mode: 6 stamps and brings the product out, 4 and 10 stamp and go to 0x24, 5 stamps and
+    /// rests in 0x1e; 0x24 releases a bred settler (mode 4) or an animal (mode 10); 0x1e of mode 5 (the rest finished) →
+    /// <see cref="ChooseNextWork"/>.
     /// </summary>
     public void Update(Worker worker)
     {
@@ -258,6 +286,9 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
             case WorkState:
                 UpdateWorkState(worker, b, movies, mode);
                 return;
+            case SecondWorkState when mode == BuildingWorkingMode.Catapult:
+                if (movies.Rest.Update()) ChooseNextWork(worker);
+                return;
             case ReleaseState:
                 UpdateRelease(worker, b, mode);
                 return;
@@ -266,6 +297,14 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
 
     void UpdateWorkState(Worker worker, Building b, WorkerMovies movies, BuildingWorkingMode mode)
     {
+        if (mode == BuildingWorkingMode.Catapult)
+        {
+            // S 0065d7f0 mode 5: the attack finished → stamp, Rest in state 0x1e
+            if (movies.CatapultAttack?.Update() != true) return;
+            worker.LastWorkTick = unchecked((uint)World.Tick);
+            worker.SetStateAndStartMovie(movies.Rest, SecondWorkState);
+            return;
+        }
         if (mode is not (BuildingWorkingMode.SettlerBreeding or BuildingWorkingMode.Producing or BuildingWorkingMode.AnimalBreeding)) return;
         if (!movies.ProduceGood.Update()) return;
         worker.LastWorkTick = unchecked((uint)World.Tick);
@@ -317,7 +356,7 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
     /// <summary>
     /// The job movies of <c>Worker::StoreUntagged</c> S 0065cb00 that exist, in its order: <c>GoMining</c>, <c>GoFishing</c>,
     /// <c>BringGoodHome</c> (GathererJobs.cs), <c>BringGoodOut</c> (its step), <c>ReturnHome</c>, <c>GoAfforest</c>,
-    /// <c>ProduceGood</c> and <c>SearchCatapultTarget</c> (nothing), <c>GoHunting</c>, <c>IdleOutside</c> and
+    /// <c>ProduceGood</c> and <c>SearchCatapultTarget</c> (nothing), <c>CatapultAttack</c> (its step), <c>GoHunting</c>, <c>IdleOutside</c> and
     /// <c>ReturnFromIdle</c> (their legs), <c>Rest</c> (its ticks left), <c>GoDigging</c> (DiggingJobs.cs).
     /// </summary>
     public void WriteMovies(Worker worker, ChecksumWriter w)
@@ -326,7 +365,8 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
         WriteGatherersBeforeBringGoodOut(m?.Gatherers, w);
         w.Int32(m?.BringGoodOut?.CurrentStep ?? 0);
         WriteGatherersAfterBringGoodOut(m?.Gatherers, w);
-        // ProduceGood and SearchCatapultTarget write nothing; CatapultAttack (rotate, shoot, step) comes with the catapult
+        // ProduceGood and SearchCatapultTarget write nothing; CatapultAttack its step (rotate and shoot write nothing)
+        w.Int32(m?.CatapultAttack?.CurrentStep ?? 0);
         WriteGatherersAfterCatapult(m?.Gatherers, w);
         w.Int32(m?.IdleOutside.Leg ?? 0);
         w.Int32(m?.ReturnFromIdle.Leg ?? 0);

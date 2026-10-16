@@ -28,6 +28,11 @@ public sealed partial class VillageSystem : IEntityProvider
     public IReadOnlyList<Building> TerritoryBuildings => territoryBuildings;
 
     /// <summary>
+    /// +0x58: the buildings whose type has <c>catapult</c>.
+    /// </summary>
+    public IReadOnlyList<Building> CatapultBuildings => catapultBuildings;
+
+    /// <summary>
     /// +0x74: the buildings whose type has <c>casern</c>.
     /// </summary>
     public IReadOnlyList<Building> CasernBuildings => casernBuildings;

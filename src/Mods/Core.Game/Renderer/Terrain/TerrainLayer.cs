@@ -601,15 +601,30 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     /// <summary>
     /// Heights changed (renderer.md §10.1, §10.2): the blocks whose geometry reads the changed surface are rebuilt with the
     /// next batch, the baked normals are patched over the changed texels. The original updates its mesh positions, normals,
-    /// height texels and block bounds in place (slot 0 of <c>NMap::CallbackReceiver</c>, S 0067ef80, S 006882e0).
+    /// height texels and block bounds in place (slot 0 of <c>NMap::CallbackReceiver</c>, S 0067ef80, S 006882e0). Patterns
+    /// changed (a sown field, <c>MapModifier::SetCellPattern</c> S 00674360, slot 1): the blocks holding the changed cells get
+    /// their pattern patches anew (<see cref="TerrainMesher.PatternsChanged"/>) and are rebuilt the same way; a pattern new to
+    /// the map gets its materials.
     /// </summary>
     public void MapChanged(IReadOnlyList<MapChange> changes)
     {
         if (mesher is null || chain is null) return;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        int changed = 0, blocks = 0;
+        int changed = 0, blocks = 0, patterns = 0;
         foreach (var c in changes)
         {
+            if (c.Layer == Sadk.Engine.Simulation.MapLayer.Patterns)
+            {
+                patterns++;
+                heightVersion++;
+                foreach (int b in mesher.PatternsChanged(c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1))
+                {
+                    changedAt[b] = heightVersion;
+                    if (dirty.Add(b)) blocks++;
+                    for (int l = 0; l < chain.Count; l++) cache.Remove((b, l));
+                }
+                continue;
+            }
             if (c.Layer != Sadk.Engine.Simulation.MapLayer.Heights) continue;
             changed++;
             heightVersion++;
@@ -627,9 +642,22 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
                         ? (Math.Min(p.I0, t.I0), Math.Min(p.J0, t.J0), Math.Max(p.I1, t.I1), Math.Max(p.J1, t.J1)) : t;
             }
         }
-        if (changed == 0) return;
+        if (patterns > 0)
+        {
+            // a pattern new to the map: its record and materials (here, on the main thread), and the mirror when it reads it
+            Records = mesher.Records;
+            bool added = false;
+            foreach (var r in Records.Values)
+                if (r.Pattern is not null && !materials.ContainsKey(r.MapPatternId))
+                {
+                    MaterialsFor(r.MapPatternId);
+                    added = true;
+                }
+            if (added) RequestMirror();
+        }
+        if (changed + patterns == 0) return;
         GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"terrain: {changed} height changes, {blocks} blocks to rebuild, taken in {sw.Elapsed.TotalMilliseconds:0.00} ms"));
+            $"terrain: {changed} height and {patterns} pattern changes, {blocks} blocks to rebuild, taken in {sw.Elapsed.TotalMilliseconds:0.00} ms"));
         heightCounters = heightCounters with
         {
             Changes = heightCounters.Changes + changed, Blocks = heightCounters.Blocks + blocks,

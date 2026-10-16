@@ -132,8 +132,12 @@ public sealed class TerrainBlockMesh
 public sealed class TerrainMesher
 {
     readonly S2mMap m;
-    readonly Dictionary<int, TerrainRecord> records = new();
+    readonly Func<int, TerrainPattern?> patternOf;
+    readonly Func<TerrainPattern, TerrainPattern> textureSource;
+    // replaced, never changed, once built: the meshes are made on workers (PatternsChanged)
+    Dictionary<int, TerrainRecord> records = new();
     readonly BlockPatches[] blocks;
+    int nextOrder;
     Vector3 shallow, deep;
     bool tinted;
 
@@ -161,6 +165,8 @@ public sealed class TerrainMesher
         Func<TerrainPattern, TerrainPattern> textureSource, TerrainSurface? surface = null)
     {
         m = map;
+        this.patternOf = patternOf;
+        this.textureSource = textureSource;
         Surface = surface ?? new TerrainSurface(map, scaling);
         var used = new List<int>();
         foreach (var id in m.Patterns)
@@ -173,7 +179,42 @@ public sealed class TerrainMesher
         int order = 0;
         foreach (var r in records.Values.Where(r => r.Pattern is { Alias: null }).OrderBy(r => r.Rank)) r.Order = order++;
         foreach (var id in used) if (records[id].Pattern is { Alias: not null }) records[id].Order = order++;
+        nextOrder = order;
         (blocks, Grid) = BuildPatches();
+    }
+
+    /// <summary>
+    /// The map's patterns changed over an inclusive rectangle of cells (<c>MapChanged(Patterns)</c>, the original's slot 1 of
+    /// <c>NMap::CallbackReceiver</c>; the caller has copied them into the map): a pattern id the map did not hold yet gets its
+    /// record, drawn after all others [inferred: the original's draw order of a pattern new to the map was not read]; the
+    /// patches of every block that holds a changed cell are made again from the map. Records and patches are replaced whole,
+    /// never changed, so a block a worker is building from the old ones is built consistently (and dropped by its version).
+    /// Returns those blocks; their meshes are to be rebuilt.
+    /// </summary>
+    public IReadOnlyList<int> PatternsChanged(int x0, int y0, int x1, int y1)
+    {
+        x0 = Math.Max(0, x0); y0 = Math.Max(0, y0); x1 = Math.Min(m.Width - 1, x1); y1 = Math.Min(m.Height - 1, y1);
+        var changed = new List<int>();
+        if (x0 > x1 || y0 > y1) return changed;
+        Dictionary<int, TerrainRecord>? added = null;
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                int id = m.Patterns[m.CellIndex(x, y)];
+                if (records.ContainsKey(id) || added?.ContainsKey(id) == true) continue;
+                added ??= new Dictionary<int, TerrainRecord>(records);
+                var p = patternOf(id);
+                added[id] = new TerrainRecord { MapPatternId = id, Pattern = p, TextureSource = p is null ? null : textureSource(p), Order = nextOrder++ };
+            }
+        if (added is not null) records = added;
+        for (int i = 0; i < blocks.Length; i++)
+        {
+            var b = blocks[i];
+            if (b.X1 < x0 || b.X0 > x1 || b.Y1 < y0 || b.Y0 > y1) continue;
+            blocks[i] = PatchesOf(b.X0, b.Y0, b.X1, b.Y1);
+            changed.Add(i);
+        }
+        return changed;
     }
 
     int Rank(int patternId) => records[patternId].Rank;
@@ -247,60 +288,69 @@ public sealed class TerrainMesher
         var list = new BlockPatches[columns * rows];
         var centres = new Vector2[list.Length];
         var rects = new (Vector2, Vector2)[list.Length];
-        var distinct = new HashSet<int>();
         for (int by = 0; by < rows; by++)
             for (int bx = 0; bx < columns; bx++)
             {
                 int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, W - 1), y1 = Math.Min(y0 + 4, H - 1);
-                var b = new BlockPatches { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1 };
-                list[by * columns + bx] = b;
-                distinct.Clear();
-                for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) distinct.Add(m.Patterns[m.CellIndex(x, y)]);
-                var ordered = distinct.OrderBy(Rank).ToList();
-                int blockLowest = Rank(ordered[0]);
+                list[by * columns + bx] = PatchesOf(x0, y0, x1, y1);
                 var min = new Vector2(float.MaxValue); var max = new Vector2(float.MinValue);
-                foreach (int p in ordered)
-                {
-                    var pp = new PatternPatches { Pattern = p };
-                    int rp = Rank(p);
-                    for (int y = y0; y < y1; y++)
-                        for (int x = x0; x < x1; x++)
-                            for (int t = 0; t < 2; t++)
+                for (int y = y0; y < y1; y++)
+                    for (int x = x0; x < x1; x++)
+                        for (int t = 0; t < 2; t++)
+                            foreach (var cc in Triangle(x, y, t))
                             {
-                                var c = Triangle(x, y, t);
-                                foreach (var cc in c)
-                                {
-                                    var g = Corner(cc);
-                                    var xz = new Vector2(Surface.X(g.X), Surface.Z(g.Y));
-                                    min = Vector2.Min(min, xz); max = Vector2.Max(max, xz);
-                                }
-                                if (records[p].Pattern is null) continue;
-                                int n = 0, minRank = int.MaxValue;
-                                foreach (var cc in c)
-                                {
-                                    int id = m.Patterns[m.CellIndex(cc.X, cc.Y)];
-                                    if (id == p) n++;
-                                    minRank = Math.Min(minRank, Rank(id));
-                                }
-                                if (n == 3 || (n is 1 or 2 && rp <= minRank)) pp.Solid.Add(c);
-                                if (rp != blockLowest && n is 1 or 2)
-                                {
-                                    int bi = -1;
-                                    for (int k = 0; k < 3; k++)
-                                    {
-                                        bool has = m.Patterns[m.CellIndex(c[k].X, c[k].Y)] == p;
-                                        if (n == 1 ? has : !has) bi = k;
-                                    }
-                                    pp.Blend.Add((c, c[bi], n == 1));
-                                }
+                                var g = Corner(cc);
+                                var xz = new Vector2(Surface.X(g.X), Surface.Z(g.Y));
+                                min = Vector2.Min(min, xz); max = Vector2.Max(max, xz);
                             }
-                    if (pp.Solid.Count > 0 || pp.Blend.Count > 0) b.Patterns.Add(pp);
-                }
                 if (min.X > max.X) { min = max = Vector2.Zero; }
                 centres[by * columns + bx] = (min + max) / 2;
                 rects[by * columns + bx] = (min, max);
             }
         return (list, new TerrainBlockGrid(columns, rows, centres, rects));
+    }
+
+    // one block's patches over its cells (x1, y1 the next block's first column and row): per pattern in rank order its solid
+    // triangles and, for a pattern that is not the block's lowest, its blend triangles
+    BlockPatches PatchesOf(int x0, int y0, int x1, int y1)
+    {
+        var b = new BlockPatches { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1 };
+        var distinct = new HashSet<int>();
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) distinct.Add(m.Patterns[m.CellIndex(x, y)]);
+        var ordered = distinct.OrderBy(Rank).ToList();
+        int blockLowest = Rank(ordered[0]);
+        foreach (int p in ordered)
+        {
+            if (records[p].Pattern is null) continue;
+            var pp = new PatternPatches { Pattern = p };
+            int rp = Rank(p);
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++)
+                    for (int t = 0; t < 2; t++)
+                    {
+                        var c = Triangle(x, y, t);
+                        int n = 0, minRank = int.MaxValue;
+                        foreach (var cc in c)
+                        {
+                            int id = m.Patterns[m.CellIndex(cc.X, cc.Y)];
+                            if (id == p) n++;
+                            minRank = Math.Min(minRank, Rank(id));
+                        }
+                        if (n == 3 || (n is 1 or 2 && rp <= minRank)) pp.Solid.Add(c);
+                        if (rp != blockLowest && n is 1 or 2)
+                        {
+                            int bi = -1;
+                            for (int k = 0; k < 3; k++)
+                            {
+                                bool has = m.Patterns[m.CellIndex(c[k].X, c[k].Y)] == p;
+                                if (n == 1 ? has : !has) bi = k;
+                            }
+                            pp.Blend.Add((c, c[bi], n == 1));
+                        }
+                    }
+            if (pp.Solid.Count > 0 || pp.Blend.Count > 0) b.Patterns.Add(pp);
+        }
+        return b;
     }
 
     /// <summary>
