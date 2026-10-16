@@ -1,0 +1,39 @@
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+/// <summary>
+/// The reference containers the street net's records share (save-format.md §2.1): each is a tag, a u32 count and one
+/// reference (<c>logic UniqueId</c>) per element, in vector order.
+/// </summary>
+internal static class StreetNetSaveRecords
+{
+    /// <summary>
+    /// <c>NLogic::ReferencesSettler::Store</c> S 0053d8c0: the tag <c>Settlers Container</c> v0.
+    /// </summary>
+    public static void SettlerRefs(SaveWriter w, IReadOnlyCollection<EntityId> ids) => Refs(w, "Settlers Container", ids);
+
+    /// <summary>
+    /// <c>NVillage::OrderContainer::Store</c> S 0055ba50: the tag <c>Order Container</c> v0.
+    /// </summary>
+    public static void OrderRefs(SaveWriter w, IReadOnlyCollection<EntityId> ids) => Refs(w, "Order Container", ids);
+
+    public static void ReadSettlerRefs(SaveReader r, List<EntityId> into) => ReadRefs(r, "Settlers Container", into);
+
+    public static void ReadOrderRefs(SaveReader r, List<EntityId> into) => ReadRefs(r, "Order Container", into);
+
+    static void Refs(SaveWriter w, string tag, IReadOnlyCollection<EntityId> ids)
+    {
+        w.Section(tag, 0);
+        w.Count(ids.Count);
+        foreach (var id in ids) w.Unique(id);
+    }
+
+    static void ReadRefs(SaveReader r, string tag, List<EntityId> into)
+    {
+        r.Section(tag, 0);
+        into.Clear();
+        int n = r.Count(20);
+        for (int i = 0; i < n; i++) into.Add(r.Unique());
+    }
+}
