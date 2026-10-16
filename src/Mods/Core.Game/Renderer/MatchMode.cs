@@ -265,6 +265,8 @@ public sealed partial class MatchView : Node3D
         {
             var feed = goods = new Goods.GoodsFeed(items, map.Geometry);
             items.HeldChanged += (id, good) => settlers?.Hold(id, good, feed.Tick);
+            // a carrier turns to the stack he puts a good on or takes it from (CCharacter +0x98, S 006909f0)
+            items.DirectionHanded += (id, angle) => settlers?.Face(id, angle, feed.Tick);
         }
         effects = new Particles.SceneEffects(renderer, map.Geometry, local, tickSeconds);
         debugSettlers = p.Settlers;

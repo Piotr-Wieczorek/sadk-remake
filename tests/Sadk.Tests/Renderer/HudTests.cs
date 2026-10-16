@@ -110,6 +110,32 @@ public sealed class HudTests
     }
 
     [Fact]
+    public void UnexploredCellsShowOpaqueBlackUnderTheOverlays()
+    {
+        // the map picture: the mask's 0 loses its alpha in the X8R8G8B8 capture copy (S 005f16d0, S 005f3be0, S 00494660)
+        Assert.Equal(0xff000000u, MinimapPixels.BasePixel(false, 0xff336699u));
+        Assert.Equal(0xff336699u, MinimapPixels.BasePixel(true, 0x00336699u));
+        uint Colour(int p) => p == 0 ? 0xff1020ffu : 0xff40ff00u;
+        var px = new MinimapPixels(4, 1);
+        // cells 0 and 1 explored, 2 and 3 not; cells 1 and 3 in player 0's territory (interior), 0 and 2 nobody's
+        bool Explored(int x, int y) => x < 2;
+        px.PaintBase(GridRect.All(4, 1), (x, y) => 0xff808080u, Explored);
+        foreach (int x in new[] { 1, 3 })
+        {
+            int o = px.Offset(x, 0);
+            uint c = MinimapPixels.TerritoryPixel(0, 0, Explored(x, 0), Colour);
+            px.Territory[o] = (byte)(c >> 16);
+            px.Territory[o + 1] = (byte)(c >> 8);
+            px.Territory[o + 2] = (byte)c;
+            px.Territory[o + 3] = (byte)(c >> 24);
+        }
+        Assert.Equal(0xff808080u, px.Shown(0, 0));      // explored ground
+        Assert.Equal(0xff3d46ccu, px.Shown(1, 0));      // explored territory: the player's colour at 0x99 over the ground
+        Assert.Equal(0xff000000u, px.Shown(2, 0));      // unexplored: black
+        Assert.Equal(0xff000000u, px.Shown(3, 0));      // unexplored territory: black (the overlay's alpha is 0 there)
+    }
+
+    [Fact]
     public void BuildingPixelsFollowUpdateObjectOverlay()
     {
         var colours = new MinimapColours(MinimapPixels.Argb(1, 1, 0), MinimapPixels.Argb(0, 1, 0));
@@ -153,12 +179,13 @@ public sealed class HudTests
         // a border cell of the local territory is opaque
         int border = Enumerable.Range(0, map.Width * map.Height).First(k => map.Territory[k] == 0 && (map.GridStates[k] & GridBits.Border) != 0);
         Assert.Equal(0xff0000ffu, px.Pixel(px.Territory, border % map.Width, border / map.Width));
-        // the other player's territory lies unexplored at the start: its alpha is 0, as is the map picture there
+        // the other player's territory lies unexplored at the start: its alpha is 0, and the map picture there is opaque black
+        // (the capture copy is X8R8G8B8, MiniMap::Create S 005f3be0)
         int other = Enumerable.Range(0, map.Width * map.Height).First(k => map.Territory[k] == 1);
         int ox = other % map.Width, oy = other / map.Width;
         Assert.False(Explored(ox, oy));
         Assert.Equal(0u, px.Pixel(px.Territory, ox, oy) >> 24);
-        Assert.Equal(0u, px.Pixel(px.Base, ox, oy));
+        Assert.Equal(0xff000000u, px.Pixel(px.Base, ox, oy));
     }
 
     // ── the message list ──────────────────────────────────────────────────────────────────────────────────────────

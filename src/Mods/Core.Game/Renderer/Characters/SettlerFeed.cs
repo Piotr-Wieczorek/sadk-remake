@@ -32,6 +32,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         public int ActionEnd;
         public bool Moving;
         public string? Item;
+        // a stack direction handed by the goods layer, not used yet (CCharacter +0x98 with +0x94 set)
+        public float? Facing;
     }
 
     readonly Dictionary<int, (int Colour, RegistryEntry? Tribe)> players = new();
@@ -110,6 +112,31 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         Animate(id, f, tick);
     }
 
+    /// <summary>
+    /// The goods layer handed the settler a stack's direction (<see cref="Goods.ItemLayer.DirectionHanded"/>: <c>CCharacter +0x98</c>
+    /// with the flag <c>+0x94</c>, written by <c>Item::OnAddedToPile</c> S 006d0bd0, <c>OnRemovedFromPile</c> S 006d0c20 and
+    /// <c>UpdateCarrierAttachment</c> S 006d09b0), the original's yaw in radians. It is kept, a later one replacing it, until the
+    /// settler plays slot type 7 or 8 (the put-down and pick-up clips): <c>CCharacter::UpdateLogic</c> S 006909f0 then clears the
+    /// flag and copies the direction into its movement's yaw (<c>CharacterMovement +0xe8</c>, the angle its matrix is turned by
+    /// [inferred: the reader of +0xe8 was not followed]), so the carrier faces the stack he puts the good on or takes it from.
+    /// A settler already playing one of the two turns at once.
+    /// </summary>
+    public void Face(long id, float heading, int tick)
+    {
+        if (!figures.TryGetValue(id, out var f)) return;
+        f.Facing = heading;
+        if (f.Type is 7 or 8) Turn(id, f, tick);
+    }
+
+    // the handed direction becomes the heading (the turn spans the tick, as every sample's)
+    void Turn(long id, Figure f, int tick)
+    {
+        if (f.Facing is not { } heading) return;
+        f.Facing = null;
+        f.Pose = f.Pose with { Heading = heading };
+        layer.Sample(id, tick, f.Pose);
+    }
+
     // the slot type of the action, else stand or walk; a change starts the type's clip
     void Animate(long id, Figure f, int tick)
     {
@@ -117,6 +144,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         if (type < 0) type = AnimationChoice.MovementType(f.Moving, false);
         if (type == f.Type) return;
         f.Type = type;
+        if (type is 7 or 8) Turn(id, f, tick);
         layer.PlayType(id, type, tick, item: f.Item);
     }
 
