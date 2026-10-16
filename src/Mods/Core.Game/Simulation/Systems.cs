@@ -44,7 +44,7 @@ public sealed partial class StatisticsSystem : SimSystem { }
 /// </summary>
 [SimSystem("core.game.ai", After = "core.game.statistics")]
 [BuildOrder(WorldBuildPhase.PostLoad, After = "core.game.resources")]
-public sealed class ComputerPlayerSystem : SimSystem, INewPlayerHandler { }
+public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler { }
 
 /// <summary>
 /// Step 19: map chests (<c>LogicChestSystem::Update</c> S 0052d660; logic-core.md §3.5). Its post-load (the "chest added"
@@ -55,7 +55,7 @@ public sealed class ComputerPlayerSystem : SimSystem, INewPlayerHandler { }
 /// </summary>
 [SimSystem("core.game.chests", After = "core.game.spawns")]
 [BuildOrder(WorldBuildPhase.PostLoad, Before = "core.game.spawns")]
-public sealed class ChestSystem : SimSystem
+public sealed partial class ChestSystem : SimSystem
 {
     public override void Build(WorldBuildPhase phase, WorldBuild build)
     {
@@ -73,4 +73,4 @@ public sealed class ChestSystem : SimSystem
 /// script; a map package that carries one says so (<c>LoadedMap.HasScript</c>), and the session reports that it does not run.
 /// </summary>
 [SimSystem("core.game.mapscript", After = "core.game.victory")]
-public sealed class MapScriptSystem : SimSystem { }
+public sealed partial class MapScriptSystem : SimSystem { }
