@@ -340,6 +340,22 @@ public sealed partial class NavySystem
         return best;
     }
 
+    /// <summary>
+    /// The ship part of the settler base destructor <c>NSettlers::Settler::dtor</c> S 006568b0: a valid ship link (<c>+0xf8</c>) is
+    /// released, from the expedition's units when the ship's expedition is active (<c>Settler_UnlinkShip</c>), else from the
+    /// mission's soldiers (<c>NavyLink_UnlinkMilitarySoldier</c>).
+    /// </summary>
+    internal void ReleaseShipLink(Settler settler)
+    {
+        if (!settler.Ship.IsValid) return;
+        if (ShipById(settler.Ship) is { } ship)
+        {
+            if (ship.ExpeditionActive) ship.ExpeditionUnits.Remove(settler.Id);
+            else ship.MilitarySoldiers.Remove(settler.Id);
+        }
+        settler.Ship = EntityId.None;
+    }
+
     // ── Expedition and military mission (navy-and-military.md §5, §6; not built yet) ───────────────────────────────
 
     /// <summary>

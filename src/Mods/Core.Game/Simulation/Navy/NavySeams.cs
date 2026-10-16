@@ -19,11 +19,12 @@ public interface IVillageNavy
 public sealed partial class NavySystem : IStreetNetHooks, ISacrificeNavy
 {
     /// <summary>
-    /// The harbour part of <c>NNet::Flag::dtor</c> S 0066a8d0 (<c>NavyLink_UnlinkHarborBuilding</c> S 0053c1f0): the flag's harbour
-    /// loses it (<see cref="DetachFlag"/>).
+    /// The last two parts of <c>NNet::Flag::dtor</c> S 0066a8d0: the queued settlers unlinked (<see cref="FlagQueue.FlagDestroyed"/>),
+    /// then the harbour (<c>NavyLink_UnlinkHarborBuilding</c> S 0053c1f0): the flag's harbour loses it (<see cref="DetachFlag"/>).
     /// </summary>
     void IStreetNetHooks.FlagDestroyed(Flag flag)
     {
+        Net?.Queue.FlagDestroyed(flag);
         if (HarbourById(flag.Harbour) is { } h && h.Flag == flag.Id) DetachFlag(h);
         flag.Harbour = EntityId.None;
     }
