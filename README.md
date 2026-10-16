@@ -68,11 +68,17 @@ The exit code is 0 when every asset loaded. The mode `core.game.match` builds a 
 driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `resources`, `reveal`, `win`) and shows it,
 the map objects coming from the world's events. The goods are drawn as the original draws them (sadk-resurrected
 `docs/remake/renderer.md` §14): piles of six stacks at flags, the carried good on the carrier's hand bone, the material
-pile of a construction site; `hud=false` hides the panels for pictures. The tick driver also runs a world without a map
-in the overlay `core.game.simdebug`. Both show the debug panel (its speed button goes the way every action will: intent,
-handler, command; P pauses as the original's pause key, with its panel), which can stop after some ticks and write the
-session's command log for a replay, or (the overlay) pause and take pictures of the pause panel
-(`pauseat=20&shots=<folder>`):
+pile of a construction site. Its HUD is the original's game screen frame from `menuingame.xml` (sadk-resurrected
+`docs/sim/ingame-ui.md` §3.4, `hud-panels.md` §3.1, §3.5, §3.7): the selection picture with its buttons (settings L,
+statistics with the eight series of the players' curves), the minimap with its buttons (info map, speed V; a click or drag
+moves the camera; territory, buildings and the view frame, the unexplored part left out) and the message list (a left
+click on a row goes to its cell, a right click deletes it); `hud=false` hides it for pictures, `debug=true` adds the build's
+report and the debug panel. The intents `core.game.statistics {series}`, `core.game.messages.goto {row}`,
+`.messages.delete {row}` and `core.game.minimap {u, v}` drive them unattended. The tick driver also runs a world without
+a map in the overlay `core.game.simdebug`. Both have the debug panel (in the match with `debug=true`; its speed button goes
+the way every action will: intent, handler, command; P pauses as the original's pause key, with its panel), which can stop
+after some ticks and write the session's command log for a replay, or (the overlay) pause and take pictures of the pause
+panel (`pauseat=20&shots=<folder>`):
 
 ```
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \

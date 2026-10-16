@@ -46,6 +46,7 @@ public sealed class RendererMod : IClientMod
         registrations.Add(CurrentMatch.DeclareActions());
         registrations.Add(CurrentMatch.DeclareActions(BuildMode.BuildController.Actions));
         registrations.Add(CurrentMatch.DeclareActions(Panels.IngameSettingsPanel.Actions));
+        registrations.Add(CurrentMatch.DeclareActions(Hud.HudFrame.Actions));
     }
 
     public void OnUnload(ModContext ctx)

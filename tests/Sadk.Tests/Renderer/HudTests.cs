@@ -1,0 +1,304 @@
+using System.Xml.Linq;
+using Core.Game.Rendering.BuildMode;
+using Core.Game.Rendering.Hud;
+using Core.Game.Rendering.Messages;
+using Core.Game.Rendering.Minimap;
+using Core.Game.Rendering.Panels;
+using Godot;
+using Sadk.Engine.Simulation;
+using Sadk.Tests.Simulation;
+
+namespace Sadk.Tests.Renderer;
+
+/// <summary>
+/// The game screen's frame without a scene tree (sadk-resurrected docs/sim/ingame-ui.md §3.4, hud-panels.md §3.1, §3.5,
+/// §3.7): the places the original's layouts give the frame's widgets, the minimap's pixel rules (territory, buildings, the
+/// map picture's exploration mask) over the world, the message list's order, refresh, filter, scrolling and types, and the
+/// statistics panel's curve rules. The layout and world cases need the converted installation.
+/// </summary>
+public sealed class HudTests
+{
+    static readonly Vector2 Screen = new(1024, 768);
+
+    static XDocument? Converted(string path) =>
+        MatchKit.Conversion is { } c && File.Exists(Path.Combine(c, "data", path)) ? XDocument.Load(Path.Combine(c, "data", path)) : null;
+
+    // ── the layouts ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void FrameWidgetsStandWhereTheOriginalsLayoutPutsThem()
+    {
+        var doc = Converted(BuildMenuLayout.LayoutFile);
+        if (doc is null) return;
+        var t = new UiTemplates(Converted(BuildMenuLayout.TemplatesFile));
+        var root = t.Element(doc.Root!);
+        // the minimap: 188 × 188, bottom right, offset −35 −38; its border 244 × 244 centred in it, offset 4 5
+        var miniMap = root.Child("miniMap");
+        Assert.Equal(new Rect2(1024 - 188 - 35, 768 - 188 - 38, 188, 188), miniMap.Rect(Screen, Screen));
+        Assert.Equal(new Rect2(-24, -23, 244, 244), root.Child("miniMapBorder").Rect(new Vector2(188, 188), Screen));
+        Assert.Equal("1 1 0 1", miniMap.Attr("sacrifices_color"));
+        Assert.Equal("0 1 0 1", miniMap.Attr("chests_color"));
+        Assert.Equal("ui_mask_minimap.tga", miniMap.Child("shape").Attr("mask"));
+        // the border's buttons (S 005ed700 attaches them to miniMapBorder): the info-map column at x 5 / −10 / 3, centred
+        // vertically with −54 / −3 / 51; speed and options along the bottom
+        var border = new Vector2(244, 244);
+        Assert.Equal(new Vector2(5, (244 - 45) / 2f - 54), root.Child("btInfoMap1").Rect(border, Screen).Position);
+        Assert.Equal(new Vector2(-10, (244 - 45) / 2f - 3), root.Child("btInfoMap2").Rect(border, Screen).Position);
+        Assert.Equal(new Rect2(65, 199, 44, 45), root.Child("btSpeed").Rect(border, Screen));
+        Assert.Equal(new Vector2(128, 199), root.Child("btOptions").Rect(border, Screen).Position);
+        Assert.Equal("768 336 44 45", root.Child("btSpeed").Child("background").Attr("mapping"));
+        // the selection picture (bottom left, 244 × 244, offset 0 −6) and the buttons on its border
+        Assert.Equal(new Rect2(0, 768 - 244 - 6, 244, 244), root.Child("selectionPicture").Rect(Screen, Screen));
+        Assert.Equal(new Rect2(0, 0, 244, 244), root.Child("selectionBorder").Rect(border, Screen));
+        Assert.Equal(new Vector2(207, (244 - 45) / 2f - 3), root.Child("btSettings").Rect(border, Screen).Position);
+        Assert.Equal(new Vector2(194, 153), root.Child("btStatistics").Rect(border, Screen).Position);
+        Assert.Equal("!game_ui_Welle", root.Child("btStatistics").Tip);
+        Assert.Equal("ui_ingame3", root.Child("selection").Attr("noSelectionTexture"));
+        // the message list: its place and the scroll buttons; its look
+        var messages = root.Child("messages");
+        Assert.Equal(new Vector2(-26, -4), messages.Rect(Screen, Screen).Position);
+        Assert.Equal(new Rect2(160, 20, 19, 16), messages.Child("up").Rect(Screen, Screen));
+        Assert.Equal(new Rect2(160, 234, 19, 16), messages.Child("down").Rect(Screen, Screen));
+        Assert.False(messages.Child("last").Bool("visible", true));
+        Assert.Equal(0.4f, messages.Float("alphaMin", 0));
+        Assert.Equal(6f, messages.Float("scaleMax", 0));
+        Assert.False(messages.Bool("scaleOnRefresh", true));
+    }
+
+    [Fact]
+    public void SymbolsAndStatisticsComeFromTheirLayouts()
+    {
+        var symbols = MinimapSymbols.Read(Converted(MinimapSymbols.File));
+        if (symbols.Definitions.Count == 0) return;
+        Assert.Equal(6, symbols.Definitions.Count);
+        Assert.Equal(new MapSymbolDef(0, "Message", "ui_ingame4", 852, 460, 22, 18, 2, 3, 100), symbols.Definitions[0]);
+        Assert.Equal(-1, symbols.Definitions[2].Lifetime);
+        Assert.Equal(100, symbols.Definitions[5].Lifetime);
+
+        var stats = Converted(StatisticsPanel.LayoutFile);
+        if (stats is null) return;
+        var t = new UiTemplates(Converted(BuildMenuLayout.TemplatesFile));
+        var root = t.Element(stats.Root!);
+        var graph = root.Child("graphPlayers");
+        Assert.Equal(new Vector2(821, 320), graph.Rect(Screen, Screen).Size);
+        // the plot: the template graph's place, smoothing and line
+        var curve = graph.Child("graph0");
+        Assert.Equal(new Rect2(48, 34, 722, 240), curve.Rect(new Vector2(821, 320), Screen));
+        Assert.Equal(0.2f, curve.Float("smoothingStrength", 0));
+        Assert.Equal(5, curve.Int("smoothingIterations", 0));
+        Assert.Equal(0.009f, curve.Float("lineThickness", 0));
+        var filter = root.Child("contGraphPlayers").Child("filter");
+        Assert.Equal(8, filter.Int("size", 0));
+        Assert.Equal("!Regions", filter.Attr("string0"));
+        Assert.Equal("!Defeated Enemies", filter.Attr("string7"));
+        Assert.Equal(new Vector2(168, 276), graph.Child("textTimeInfo1").Rect(Screen, Screen).Position);
+        Assert.Equal(4, root.Child("tab").Int("count", 0));
+    }
+
+    // ── the minimap's pixels ──────────────────────────────────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(-1, 0u, true, 0u)]                       // no owner: nothing
+    [InlineData(0, 0u, true, 0x991020ffu)]               // interior: alpha 0x99
+    [InlineData(0, 0x20u, true, 0xff1020ffu)]            // border cell (0x20): opaque
+    [InlineData(0, 0x20u, false, 0x001020ffu)]           // unexplored: alpha 0
+    [InlineData(1, 0x24u, true, 0xff40ff00u)]            // another player's border on water
+    public void TerritoryPixelsFollowUpdateTerritoryOverlay(int owner, uint state, bool explored, uint expected)
+    {
+        uint Colour(int p) => p == 0 ? 0xff1020ffu : 0xff40ff00u;
+        Assert.Equal(expected, MinimapPixels.TerritoryPixel(owner, state, explored, Colour));
+    }
+
+    [Fact]
+    public void BuildingPixelsFollowUpdateObjectOverlay()
+    {
+        var colours = new MinimapColours(MinimapPixels.Argb(1, 1, 0), MinimapPixels.Argb(0, 1, 0));
+        Assert.Equal(0xffaaaaaau, MinimapPixels.ObjectPixel(new(5, 5, false, false, false, false), true, colours));
+        Assert.Equal(0xffffffffu, MinimapPixels.ObjectPixel(new(5, 5, true, true, false, false), true, colours));      // headquarters
+        Assert.Equal(0xffff8888u, MinimapPixels.ObjectPixel(new(5, 5, true, false, false, false), true, colours));     // military
+        Assert.Equal(0xffffff00u, MinimapPixels.ObjectPixel(new(5, 5, false, false, true, false), true, colours));     // sacrifice site
+        Assert.Equal(0xff00ff00u, MinimapPixels.ObjectPixel(new(5, 5, true, true, false, true), true, colours));       // a chest wins
+        Assert.Equal(0x00aaaaaau, MinimapPixels.ObjectPixel(new(5, 5, false, false, false, false), false, colours));
+
+        // four pixels: the cell, the one left of it and the two above (larger y); row 0 is the largest y
+        var px = new MinimapPixels(8, 8);
+        px.PaintObjects(new[] { new MinimapBuilding(3, 2, false, false, false, false) }, (_, _) => true, colours);
+        foreach (var (x, y) in new[] { (3, 2), (2, 2), (2, 3), (3, 3) }) Assert.Equal(0xffaaaaaau, px.Pixel(px.Objects, x, y));
+        Assert.Equal(0u, px.Pixel(px.Objects, 4, 2));
+        Assert.Equal(0u, px.Pixel(px.Objects, 3, 1));
+        Assert.Equal((8 - 1 - 2) * 8 * 4 + 3 * 4, px.Offset(3, 2));
+    }
+
+    [Fact]
+    public void MinimapOfTheWorldShowsTerritoryAndPatternsOfExploredCells()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var map = world.Map!;
+        var px = new MinimapPixels(map.Width, map.Height);
+        var all = GridRect.All(map.Width, map.Height);
+        uint Player(int p) => p == 0 ? 0xff0000ffu : 0xffff0000u;
+        px.PaintTerritory(all, map, 0, Player);
+        // a pattern cell: the map picture takes the colour the pattern gives, opaque, on an explored cell
+        uint Pattern(int x, int y) => 0xff000000u | (uint)(map.Patterns[y * map.Width + x] & 0xffffff);
+        bool Explored(int x, int y) => map.IsExplored(new MapPos(x, y), 0);
+        px.PaintBase(all, Pattern, Explored);
+
+        var castle = new MapPos(46, 56);
+        int i = castle.Y * map.Width + castle.X;
+        Assert.Equal(0, map.Territory[i]);
+        Assert.True(Explored(castle.X, castle.Y));
+        Assert.Equal(0x990000ffu, px.Pixel(px.Territory, castle.X, castle.Y));
+        Assert.Equal(Pattern(castle.X, castle.Y), px.Pixel(px.Base, castle.X, castle.Y));
+        // a border cell of the local territory is opaque
+        int border = Enumerable.Range(0, map.Width * map.Height).First(k => map.Territory[k] == 0 && (map.GridStates[k] & GridBits.Border) != 0);
+        Assert.Equal(0xff0000ffu, px.Pixel(px.Territory, border % map.Width, border / map.Width));
+        // the other player's territory lies unexplored at the start: its alpha is 0, as is the map picture there
+        int other = Enumerable.Range(0, map.Width * map.Height).First(k => map.Territory[k] == 1);
+        int ox = other % map.Width, oy = other / map.Width;
+        Assert.False(Explored(ox, oy));
+        Assert.Equal(0u, px.Pixel(px.Territory, ox, oy) >> 24);
+        Assert.Equal(0u, px.Pixel(px.Base, ox, oy));
+    }
+
+    // ── the message list ──────────────────────────────────────────────────────────────────────────────────────────
+
+    static MessagePosted Post(string key, int type, int x = -1, int y = -1, string? arg = null, bool refresh = false) =>
+        new(0, key, type, new MapPos(x, y)) { Args = arg is null ? Array.Empty<string>() : new[] { arg }, Refresh = refresh };
+
+    [Fact]
+    public void MessagesAreListedOldestFirstAndARefreshResetsTheMatch()
+    {
+        var store = new MessageStore();
+        store.Post(Post("!Building constructed", 7, 51, 60, "WoodcutterHut"));
+        store.Post(Post("!flag blocked", 3, 46, 55));
+        store.Post(Post("!Found Resource", 2, 40, 40, "Stone", refresh: true));
+        Assert.Equal(new[] { "!Building constructed", "!flag blocked", "!Found Resource" }, store.Messages.Select(m => m.Key));
+        Assert.Equal(new[] { 7, 3, 2 }, store.Messages.Select(m => m.Type));
+        store.Tick(100f);
+        // the same key, argument and cell: only the time is reset (S 005c0270); another cell or no refresh adds one
+        var again = store.Post(Post("!Found Resource", 2, 40, 40, "Stone", refresh: true));
+        Assert.Same(store.Messages[2], again);
+        Assert.Equal(MessageStore.Lifetime, again.TimeRemaining);
+        Assert.Equal(500f, store.Messages[0].TimeRemaining);
+        store.Post(Post("!Found Resource", 2, 41, 40, "Stone", refresh: true));
+        store.Post(Post("!flag blocked", 3, 46, 55));
+        Assert.Equal(5, store.Count);
+        // the time runs out: removed at ≤ 0
+        store.Tick(500f);
+        Assert.True(store.RemoveExpired());
+        Assert.Equal(new[] { "!Found Resource", "!Found Resource", "!flag blocked" }, store.Messages.Select(m => m.Key));
+        Assert.False(store.RemoveExpired());
+        Assert.True(store.Remove(store.Messages[0].Id));
+        Assert.Equal(2, store.Count);
+    }
+
+    [Fact]
+    public void ListFiltersTypesAndShowsTheNewestSevenUntilScrolledUp()
+    {
+        var store = new MessageStore();
+        var list = new MessageListModel(store);
+        for (int i = 0; i < 9; i++) store.Post(Post($"!m{i}", 1 + i % 8, i, i));
+        list.Refresh();
+        Assert.Equal(9, list.FilteredMessages.Count);
+        Assert.Equal(2, list.ScrollIndex);                                      // stick to the newest: count − 7
+        Assert.Equal(new[] { "!m2", "!m3", "!m4", "!m5", "!m6", "!m7", "!m8" }, list.Shown.Select(m => m.Key));
+        Assert.True(list.CanScrollUp);
+        Assert.False(list.CanScrollDown);
+        list.ScrollUp();
+        Assert.Equal(1, list.ScrollIndex);
+        Assert.False(list.StickToNewest);
+        store.Post(Post("!m9", 3));
+        list.Refresh();
+        Assert.Equal(1, list.ScrollIndex);                                      // not stuck: the window stays
+        list.ScrollDown();
+        list.ScrollDown();
+        Assert.True(list.StickToNewest);
+        Assert.Equal(3, list.ScrollIndex);
+        // the filter: a type off leaves the list; letters (8) have no filter entry
+        list.SetFilter(1, false);
+        Assert.DoesNotContain(list.FilteredMessages, m => m.Type == 1);
+        Assert.Contains(list.FilteredMessages, m => m.Type == 8);
+        Assert.Null(MessageTypes.FilterEntry(8));
+        Assert.Equal(0, MessageTypes.FilterEntry(1));
+        Assert.Equal(6, MessageTypes.FilterEntry(7));
+        // a type ≥ 9 is never listed
+        store.Post(Post("!odd", 9));
+        list.Refresh();
+        Assert.DoesNotContain(list.FilteredMessages, m => m.Key == "!odd");
+        // the row's opacity falls with the time
+        Assert.Equal(1f, MessageListModel.RowAlpha(store.Messages[0], 0.4f));
+        store.Messages[0].TimeRemaining = 300f;
+        Assert.Equal(0.7f, MessageListModel.RowAlpha(store.Messages[0], 0.4f), 5);
+    }
+
+    [Theory]
+    [InlineData(1, 240f, "uiMessage1", 1)]
+    [InlineData(2, 280f, "uiMessage0", 0)]
+    [InlineData(3, 360f, "uiMessage0", 0)]
+    [InlineData(4, 160f, "uiMessage0", 0)]
+    [InlineData(5, 200f, "uiMessage0", 5)]
+    [InlineData(6, 320f, "uiMessage0", 0)]
+    [InlineData(7, 80f, "uiMessage0", 0)]
+    [InlineData(8, 0f, "uiMessage0", 0)]
+    [InlineData(12, 80f, "uiMessage0", 0)]
+    public void MessageTypesGiveTheirIconSoundAndSymbol(int type, float iconX, string sound, int symbol)
+    {
+        Assert.Equal((iconX, 800f, 40f, 37f), MessageTypes.Icon(type));
+        Assert.Equal(sound, MessageTypes.Sound(type));
+        Assert.Equal(symbol, MessageTypes.Symbol(type));
+    }
+
+    [Fact]
+    public void RowTitleCarriesTheArgumentInBrackets()
+    {
+        var m = new PlayerMessage { Id = 1, Key = "!Building constructed", Arg = "WoodcutterHut", Type = 7 };
+        Assert.EndsWith(")", MessageListView.Title(m));
+        Assert.Contains(" (", MessageListView.Title(m));
+        Assert.DoesNotContain("(", MessageListView.Title(new PlayerMessage { Id = 2, Key = "!flag blocked", Type = 3 }));
+    }
+
+    [Fact]
+    public void MinimapSymbolsExpireAfterTheirLifetime()
+    {
+        var s = MinimapSymbols.Read(XDocument.Parse("<mapSymbols><symbol type=\"0\" name=\"Message\" texture=\"ui_ingame4\" mapping=\"852 460 22 18\" center=\"2 3\" lifetime=\"3\"/>"
+            + "<symbol type=\"2\" name=\"Quest\" texture=\"ui_ingame4\" mapping=\"902 460 8 19\" center=\"2 3\" lifetime=\"-1\"/></mapSymbols>"));
+        s.Add(0, 4, 5);
+        s.Add(2, 6, 7);
+        s.Add(0, -1, 5);                                                        // a negative cell is ignored
+        Assert.Equal(2, s.Symbols.Count);
+        for (int i = 0; i < 2; i++) s.TickExpire();
+        Assert.Equal(2, s.Symbols.Count);
+        s.TickExpire();
+        Assert.Single(s.Symbols);
+        Assert.Equal(2, s.Symbols[0].Type);
+    }
+
+    // ── the statistics curves ─────────────────────────────────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData(0f, 60)]
+    [InlineData(1f, 960)]
+    [InlineData(0.5f, 510)]
+    [InlineData(0.01f, 66)]                                                     // round(69) = 69 → 66
+    public void TimeRangeIsTheSlidersSixMinuteSteps(float v, int minutes) => Assert.Equal(minutes, StatisticsCurves.TimeRange(v));
+
+    [Fact]
+    public void CurvesAreSmoothedFromTheOldPointsAndAnchoredRight()
+    {
+        var points = StatisticsCurves.Points(new[] { 0, 10, 0, 10 }, 10);
+        Assert.Equal(new[] { new Vector2(0, 0), new Vector2(1 / 3f, 1), new Vector2(2 / 3f, 0), new Vector2(1, 1) }, points);
+        var once = StatisticsCurves.Smooth(points, 0.2f, 1);
+        Assert.Equal(new Vector2(1 / 3f, 0.8f), once[1]);                       // 1 + ((0 + 0) / 2 − 1) · 0.2
+        Assert.Equal(new Vector2(2 / 3f, 0.2f), once[2]);                       // from the points before the pass
+        Assert.Equal(points[0], once[0]);
+        Assert.Equal(points[3], once[3]);
+        // four samples in a 60-minute range: the curve takes the right 4/60 of the plot
+        var size = new Vector2(722, 240);
+        Assert.Equal(new Vector2(722 - 722 * 4 / 60f, 240), StatisticsCurves.Place(points[0], 4, 60, size));
+        Assert.Equal(new Vector2(722, 0), StatisticsCurves.Place(points[3], 4, 60, size));
+        Assert.Equal(0, StatisticsCurves.TimeLabel(0, 30, 60));
+        Assert.Equal(30, StatisticsCurves.TimeLabel(6, 30, 60));
+        Assert.Equal(20, StatisticsCurves.TimeLabel(5, 30, 60));
+    }
+}
