@@ -64,4 +64,40 @@ public sealed class StreetMesherTests
         // corner 6 at 360°: straight along the original's +z, Godot's -z
         Assert.Equal(new Vector3(10, 1, 5 - 2.25f), c.Positions[6]);
     }
+
+    [Fact]
+    public void ACrossingCornerInAWaterStreetsDirectionKeepsTheCentresHeight()
+    {
+        // StreetFlagNode::GetCornerPoint S 006d1310: corner k is not laid on the terrain when streets[k] is a water street
+        var c = StreetMesher.Crossing(new Vector3(10, 0.5f, 5), 2.25f, (x, z) => 1, waterDirections: (1 << 2) | (1 << 5));
+        Assert.Equal(new[] { 1f, 1f, 0.5f, 1f, 1f, 0.5f }, c.Positions.Skip(1).Select(p => p.Y).ToArray());
+        Assert.Equal(Vector3.Up, c.Normals[3]);
+    }
+
+    [Fact]
+    public void ADoorPathIsOneStraightSliceFromTheFlagToTheBuildingCell()
+    {
+        // StreetDecal::BuildStraight S 006e0e30: the flag's cell (0, 0, 0) to the building's (6, 0, 0) on level ground, half
+        // width 1, texStretch 0.25 (graphics.xml <Street>)
+        var d = StreetMesher.Straight(Vector3.Zero, new Vector3(6, 0, 0), Vector3.Up, Vector3.Up, 1, 0.25f, Flat);
+        Assert.Equal((StreetMesher.Across + 1) * (StreetMesher.Along + 1), d.Positions.Count);
+        Assert.Equal(0, d.Positions.Min(p => p.X), 4);
+        Assert.Equal(6, d.Positions.Max(p => p.X), 4);
+        Assert.Equal(-1, d.Positions.Min(p => p.Z), 4);
+        Assert.Equal(1, d.Positions.Max(p => p.Z), 4);
+        // u across 0..1, v along 0 .. 6 × 0.25 from the flag
+        Assert.Equal(0, d.Uvs.Min(uv => uv.X));
+        Assert.Equal(1, d.Uvs.Max(uv => uv.X));
+        Assert.Equal(0, d.Uvs.Where((_, i) => d.Positions[i].X == 0).Max(uv => uv.Y), 4);
+        Assert.Equal(1.5f, d.Uvs.Where((_, i) => d.Positions[i].X == 6).Min(uv => uv.Y), 4);
+        // each end's side is normal × d, not normalised: a tilted normal at the flag narrows that end (0.8 of the width)
+        var tilted = new Vector3(-0.6f, 0.8f, 0);
+        var s = StreetMesher.Straight(Vector3.Zero, new Vector3(6, 0, 0), tilted, Vector3.Up, 1, 0.25f, Flat);
+        var atFlag = s.Positions.Where(p => MathF.Abs(p.X) < 1e-4f).ToArray();
+        var atDoor = s.Positions.Where(p => MathF.Abs(p.X - 6) < 1e-4f).ToArray();
+        Assert.Equal(0.8f, atFlag.Max(p => p.Z), 4);
+        Assert.Equal(1, atDoor.Max(p => p.Z), 4);
+        // no length, no strip
+        Assert.True(StreetMesher.Straight(Vector3.One, Vector3.One, Vector3.Up, Vector3.Up, 1, 0.25f, Flat).IsEmpty);
+    }
 }

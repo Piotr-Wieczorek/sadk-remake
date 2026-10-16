@@ -177,6 +177,31 @@ public static class StreetMesher
         return mesh;
     }
 
+    /// <summary>
+    /// <c>StreetDecal::BuildStraight</c> S 006e0e30, the strip of a two-point street (<c>CStreet::ctor(from, to)</c> S 006ccc70;
+    /// a building's path from its entrance flag to its cell, <c>Building::CreateEntranceStreet</c> S 006aa7b0): one slice
+    /// from <paramref name="from"/> to <paramref name="to"/>, the cells' world positions, with their terrain normals
+    /// (<c>TerrainGrid::GetCellNormal</c>). <c>d = normalize(to − from)</c>; each end's side is its normal × <c>d</c> in the
+    /// original's axes, not normalised; its edges at <c>± width · side</c>; the tangent attribute the mean of the two sides;
+    /// <c>v</c> runs 0 .. <c>texStretch · |to − from|</c> along, <c>u</c> 0..1 across. No trimming at the flag, no batch
+    /// split; laid on the drawn surface as <see cref="Strip"/> lays its slices.
+    /// </summary>
+    public static StreetMeshData Straight(Vector3 from, Vector3 to, Vector3 fromNormal, Vector3 toNormal, float width, float texStretch,
+        Func<float, float, float> heightAt)
+    {
+        var mesh = new StreetMeshData();
+        var delta = to - from;
+        float length = delta.Length();
+        if (length <= 0) return mesh;
+        var d = delta / length;
+        // normal x d in the original's axes is d x normal in Godot's (z negated)
+        var sideFrom = d.Cross(fromNormal);
+        var sideTo = d.Cross(toNormal);
+        Slice(mesh, from - width * sideFrom, from + width * sideFrom, to - width * sideTo, to + width * sideTo, 0, texStretch * length,
+            (sideFrom + sideTo) * 0.5f, heightAt);
+        return mesh;
+    }
+
     // side(frame) = normal x tangent in the original's left-handed axes, which is tangent x normal in Godot's (z negated)
     static Vector3 Side(Vector3 tangent, Vector3 normal)
     {
@@ -242,8 +267,11 @@ public static class StreetMesher
     /// <c>k</c> at <c>position + radius · (sin a, 0, cos a)</c> in the original's axes, <c>a</c> = 60°..360°, laid on the
     /// terrain with its normal (S 006d1670, S 006d1310); the centre with the normal up and uv (0.5, 0.5), a corner's uv from
     /// its offset over the radius; triangles (0,2,1) (0,3,2) (0,4,3) (0,5,4) (0,6,5) (0,1,6). Not clipped to the terrain.
+    /// A corner whose index is a hex direction holding a water street (bit <c>k</c> of <paramref name="waterDirections"/>,
+    /// <c>StreetFlagNode::GetCornerPoint</c> S 006d1310) is not laid on the terrain: it keeps the centre's height; its normal is
+    /// left unset there (the caller's local, the previous corner's normal), up here [inferred].
     /// </summary>
-    public static StreetMeshData Crossing(Vector3 centre, float radius, Func<float, float, float> heightAt)
+    public static StreetMeshData Crossing(Vector3 centre, float radius, Func<float, float, float> heightAt, int waterDirections = 0)
     {
         var mesh = new StreetMeshData();
         void Add(Vector3 p, Vector3 n, Vector2 uv)
@@ -262,10 +290,11 @@ public static class StreetMesher
             float a = Mathf.DegToRad(60f * k);
             // the original's (sin a, 0, cos a) with its z negated
             var p = centre + radius * new Vector3(MathF.Sin(a), 0, -MathF.Cos(a));
-            p.Y = heightAt(p.X, p.Z);
+            bool water = (waterDirections & (1 << (k - 1))) != 0;
+            if (!water) p.Y = heightAt(p.X, p.Z);
             // uv from the offset in the original's axes (its z is Godot's -z)
             var uv = new Vector2((p.X - centre.X) / radius * 0.5f + 0.5f, (-p.Z + centre.Z) / radius * 0.5f + 0.5f);
-            Add(p, GroundNormal(p.X, p.Z, heightAt), uv);
+            Add(p, water ? Vector3.Up : GroundNormal(p.X, p.Z, heightAt), uv);
         }
         int[] tris = { 0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 5, 4, 0, 6, 5, 0, 1, 6 };
         mesh.Indices.AddRange(tris);

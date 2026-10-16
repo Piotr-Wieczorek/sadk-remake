@@ -504,4 +504,23 @@ public sealed class CharacterTests
         output.WriteLine($"the longest an edge grew: {worst:0.000} units");
         Assert.InRange(worst, 0, 0.35f);
     }
+    [Fact]
+    public void TheBavariansSecondCarrierIsDrawnAsTheOxAndEveryOtherSettlerAsItsTribesDefinition()
+    {
+        // CCharacterMgr::CreateCharacter S 00695490: a carrier of good_oxen (0xd4157c5f) becomes the <Donkey>, the transport ox
+        if (!Simulation.MatchKit.Available) return;
+        var registry = Simulation.MatchKit.Registry;
+        var oxen = (Sadk.Engine.Content.GoodDef)registry.GetByOriginalId(Sadk.Engine.Content.BaseKinds.Good, unchecked((int)0xd4157c5f)).Definition!;
+        var helper = (Sadk.Engine.Content.GoodDef)registry.GetByOriginalId(Sadk.Engine.Content.BaseKinds.Good, 0x7bff15ce).Definition!;
+        Assert.True(Core.Game.Logic.GoodRulesDef.Of(oxen)?.DrawnAsDonkey);
+        var tribe = registry.Entries(Sadk.Engine.Content.BaseKinds.Tribe)
+            .First(t => t.Definition is Sadk.Engine.Content.TribeDef d && ReferenceEquals(d.SecondCarrier?.Entry?.Definition, oxen));
+        var ox = SettlerFeed.SpecOf(oxen, tribe, 3);
+        Assert.Equal(CharacterFamily.Ox, ox.Family);
+        Assert.Equal("", ox.Type);
+        Assert.Equal(3, ox.Owner);
+        var carrier = SettlerFeed.SpecOf(helper, tribe, 3);
+        Assert.Equal(CharacterFamily.Settler, carrier.Family);
+        Assert.Equal($"{((Sadk.Engine.Content.TribeDef)tribe.Definition!).Name}_{helper.Name}", carrier.Type);
+    }
 }

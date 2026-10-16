@@ -88,11 +88,26 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     void Add(EntityAdded a, int tick)
     {
         var (colour, tribe) = players.GetValueOrDefault(a.Owner, (-1, null));
-        string type = $"{(tribe?.Definition as TribeDef)?.Name ?? ""}_{(a.Type?.Definition as GoodDef)?.Name ?? ""}";
         var f = new Figure { Pose = new CharacterPose(Vertex(a.FinePos), 0f) };
-        if (!layer.Add(a.Id.Value, new CharacterSpec(CharacterFamily.Settler, type, colour, tribe?.OriginalId), tick, f.Pose)) return;
+        if (!layer.Add(a.Id.Value, SpecOf(a.Type?.Definition as GoodDef, tribe, colour), tick, f.Pose)) return;
         figures[a.Id.Value] = f;
         Animate(a.Id.Value, f, tick);
+    }
+
+    /// <summary>
+    /// What a settler is drawn as (<c>CCharacterMgr::CreateCharacter</c> S 00695490): a carrier whose settler good carries the
+    /// rule <see cref="Logic.GoodRulesDef.DrawnAsDonkey"/> (<c>good_oxen</c>, the Bavarians' second carrier of an upgraded
+    /// street) is the pack animal of the <see cref="CharacterFamily.Ox"/> family (<c>CreateDonkeyCharacter</c> S 00694a70: no
+    /// palette, the <c>&lt;Donkey&gt;</c>'s animations, its goods at the <c>&lt;Donkey link&gt;</c> bone, the same carrier
+    /// render logic); every other settler is the settler definition named <c>&lt;tribe name&gt;_&lt;good name&gt;</c>
+    /// (animation-models.md §6.1: the tribe's <c>tp_setName</c>, the good's <c>gp_setName</c>).
+    /// </summary>
+    public static CharacterSpec SpecOf(GoodDef? good, RegistryEntry? tribe, int colour)
+    {
+        if (good is { SettlerType: SettlerType.Carrier } && Logic.GoodRulesDef.Of(good) is { DrawnAsDonkey: true })
+            return new CharacterSpec(CharacterFamily.Ox, "", colour, tribe?.OriginalId);
+        return new CharacterSpec(CharacterFamily.Settler, $"{(tribe?.Definition as TribeDef)?.Name ?? ""}_{good?.Name ?? ""}", colour,
+            tribe?.OriginalId);
     }
 
     /// <summary>

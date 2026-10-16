@@ -356,6 +356,8 @@ public sealed partial class MatchView : Node3D
             ApplyOutcome(e);
             if (characters is not null && map is not null) animals.Apply(e, record.Tick, characters, map.Geometry);
         }
+        // the buildings' door paths, once their entrance flags are there
+        streets.Settle(host?.World);
         settlers?.Apply(record);
         ships?.Apply(record, host?.World);
         goods?.Apply(record);

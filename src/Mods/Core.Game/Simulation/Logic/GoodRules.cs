@@ -18,6 +18,9 @@ namespace Core.Game.Logic;
 /// <item><see cref="GroundResourceOnWater"/>: <c>fish</c> 0x4012e5a3 in <c>CanHoldResourceAtCell</c> S 00674210.</item>
 /// <item><see cref="FoundOnBuildableGround"/>: <c>water</c> 0xa9676263 in <c>GoDigging::PlaceResourceSignAndNotify</c>
 /// S 0077b2f0.</item>
+/// <item><see cref="DrawnAsDonkey"/>: <c>good_oxen</c> 0xd4157c5f in <c>CCharacterMgr::CreateCharacter</c> S 00695490,
+/// <c>CharacterCarrier::IsDonkey</c> S 006c8d60 and <c>CharacterCarrier::GetTypeName</c> S 006c8db0 (the presentation's
+/// rule).</item>
 /// </list>
 /// <para>
 /// core.game's data stage attaches the component to those goods right after the original's property scripts have run
@@ -27,7 +30,8 @@ namespace Core.Game.Logic;
 /// </summary>
 public sealed class GoodRulesDef : ComponentDef
 {
-    bool doubledByCornSacrifice, timedWhileWorked, freeDepositNeedsNoTimer, streetCarrier, groundResourceOnWater, foundOnBuildableGround;
+    bool doubledByCornSacrifice, timedWhileWorked, freeDepositNeedsNoTimer, streetCarrier, groundResourceOnWater, foundOnBuildableGround,
+        drawnAsDonkey;
 
     /// <summary>
     /// A product slot holding this good yields twice its amount while the owner's sacrifice modifier flag 12
@@ -67,6 +71,14 @@ public sealed class GoodRulesDef : ComponentDef
     public bool FoundOnBuildableGround { get => foundOnBuildableGround; set => Set(ref foundOnBuildableGround, value); }
 
     /// <summary>
+    /// A carrier (settler type <c>Carrier</c>) of this settler good is drawn as the pack animal, the <c>&lt;Donkey&gt;</c> of
+    /// <c>settler_config.xml</c> (the transport ox in the shipped data), instead of a settler of its tribe
+    /// (<c>CCharacterMgr::CreateCharacter</c> S 00695490 → <c>CreateDonkeyCharacter</c> S 00694a70; its bounding radius × 0.66,
+    /// <c>CCharacter::Init</c> S 00690760). The Bavarians' second carrier of an upgraded street (streets-transport.md §3.7).
+    /// </summary>
+    public bool DrawnAsDonkey { get => drawnAsDonkey; set => Set(ref drawnAsDonkey, value); }
+
+    /// <summary>
     /// The rules of a good; null when the data stage attached none.
     /// </summary>
     public static GoodRulesDef? Of(GoodDef good) => good.TryGet<GoodRulesDef>(out var rules) ? rules : null;
@@ -88,6 +100,7 @@ public sealed class GoodRulesDef : ComponentDef
         (0x7bff15ce, r => r.StreetCarrier = true),           // good_helper, S 00668e10, S 00668be0, S 0064d020
         (0x4012e5a3, r => r.GroundResourceOnWater = true),   // fish, S 00674210
         (unchecked((int)0xa9676263), r => r.FoundOnBuildableGround = true), // water, S 0077b2f0
+        (unchecked((int)0xd4157c5f), r => r.DrawnAsDonkey = true),        // good_oxen, S 00695490, S 006c8d60, S 006c8db0
     };
 
     /// <summary>

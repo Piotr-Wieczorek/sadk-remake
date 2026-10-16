@@ -257,6 +257,56 @@ public sealed class StreetNetTests
     }
 
     [Fact]
+    public void AnUpgradedStreetOrdersItsTribesSecondCarrierWhichTakesTheSecondSlotAndWaitsOnTheStreet()
+    {
+        // Street::Update S 00668e10: the period's end upgrades the street and the same update orders the tribe's second carrier
+        // (tp_setSecondCarrierId); the order system serves it from the castle (the settler good or its cost list,
+        // CanBuildingSupply S 00562440) and VillageOrder_LinkSettlerToDestination S 00561e20 links the arrival into the second
+        // slot (StreetLink_LinkCarrierSlot98) because the first holds the helper
+        if (!MatchKit.Available) return;
+        int tested = 0;
+        foreach (var tribe in MatchKit.Registry.Entries(BaseKinds.Tribe))
+        {
+            if (tribe.Definition is not TribeDef { SecondCarrier.Entry: { } second } def || def.Buildings.Count == 0) continue;
+            if (Open((i, slot) => i == 0 ? slot with { Tribe = tribe.OriginalId ?? -1 }
+                    : slot.Kind == SlotKind.Computer ? slot with { Kind = SlotKind.RemoteHuman } : slot) is not { } s) return;
+            if (s.Net.FlagsOf(0).Count == 0) continue;
+            var castle = s.Castle;
+            var street = Build(s, castle, Targets(s, castle, 6).First());
+            for (int t = 0; t < 100 && !street.Carrier.IsValid; t++) s.Tick();
+            Assert.True(street.Carrier.IsValid);
+            Assert.False(street.SecondCarrier.IsValid);
+            var settlers = s.World.System<SettlerSystem>();
+            Assert.True(Core.Game.Logic.GoodRulesDef.Of(settlers.ById(street.Carrier)!.Profession)?.StreetCarrier);
+            // the period ends in the next update: length × deliveries above 260 gives an average above 130
+            street.Traffic.TickCounter = StreetTraffic.MeasuringLimit;
+            street.Traffic.TrafficCount = 260 / street.Length + 1;
+            s.World.TakeEvents();
+            s.Tick();
+            Assert.Equal(StreetType.Upgraded, street.StreetType);
+            Assert.Equal(new StreetUpgraded(street.Id, 0), s.World.TakeEvents().OfType<StreetUpgraded>().Single());
+            Assert.True(street.Orders.Count == 1 || street.SecondCarrier.IsValid);
+            for (int t = 0; t < 100 && !street.SecondCarrier.IsValid; t++) s.Tick();
+            Assert.True(street.SecondCarrier.IsValid);
+            Assert.Empty(street.Orders);
+            Assert.Same(second, settlers.ById(street.SecondCarrier)!.Profession);
+            // the street stays upgraded and orders nothing more while both slots are held
+            s.Tick();
+            Assert.Equal(StreetType.Upgraded, street.StreetType);
+            Assert.Empty(street.Orders);
+            // the second carrier runs the carrier's own state machine (one class, Carrier::Update S 0065b710): out of the castle
+            // to its working position, the street's middle cell (S 0065ab00), where it waits for packages
+            var ox = settlers.ById(street.SecondCarrier)!;
+            for (int t = 0; t < 1000 && ox.Cell != street.Mid; t++) s.Tick();
+            Assert.Equal(street.Mid, ox.Cell);
+            Assert.Equal(SettlerStates.CarrierWaitForPackage, ox.State);
+            tested++;
+        }
+        // the Bavarians (good_oxen) and the Egyptians (good_helper)
+        Assert.Equal(2, tested);
+    }
+
+    [Fact]
     public void ACancelledPlanRemovesItsStreetAndAnInvalidOneIsCancelledInTheNextTick()
     {
         if (Open() is not { } s) return;
