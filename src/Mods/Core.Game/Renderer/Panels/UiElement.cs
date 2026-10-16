@@ -202,16 +202,26 @@ public sealed class UiElement
     }
 
     /// <summary>
-    /// The widget's text (<c>&lt;text&gt;</c>, ingame-ui.md §3.1.7) over the layers, or null when no layer has one.
+    /// The widget's text (<c>&lt;text&gt;</c>, ingame-ui.md §3.1.7; <c>Text::LoadFromXml</c> S 004b46d0) over the layers, or null
+    /// when no layer has one; <c>wrapSize</c> gives the box its lines wrap in. What the layout leaves out is the widget's
+    /// own: a widget's text is centred on its point (<c>Text::ctor</c> S 004b3eee sets the alignment 8, HCenter) in
+    /// <c>Body_Arial</c> (<c>Object::InitAndAttachToParent</c> S 004a56d0); a <paramref name="label"/> (<c>controltype="label"</c>,
+    /// made by <c>Factory::CreateObject</c> S 004c28a0 through <c>Label::Create</c> S 004b2170 and <c>CreateWithText</c>
+    /// S 004b2040) is left-aligned in <c>Subline_Garamond</c>, white.
     /// </summary>
-    public UiText? Text()
+    public UiText? Text(bool label = false)
     {
         var t = Child("text");
         if (!t.Exists) return null;
-        return new UiText(t.Attr("content") ?? "", t.Attr("font"), BuildMenuLayout.Colour(t.Attr("color")),
-            t.Attr("align")?.ToLowerInvariant() ?? "left", t.Pair("pos") ?? Vector2.Zero, t.Pair("offset") ?? Vector2.Zero,
-            t.Bool("uppercase", false));
+        return new UiText(t.Attr("content") ?? "", t.Attr("font") ?? (label ? LabelFont : null), BuildMenuLayout.Colour(t.Attr("color")),
+            t.Attr("align")?.ToLowerInvariant() ?? (label ? "left" : "center"), t.Pair("pos") ?? Vector2.Zero,
+            t.Pair("offset") ?? Vector2.Zero, t.Bool("uppercase", false), t.Pair("wrapSize"));
     }
+
+    /// <summary>
+    /// The font a label widget's text has when its layout names none (<c>Label::CreateWithText</c> S 004b2040).
+    /// </summary>
+    public const string LabelFont = "Subline_Garamond";
 
     /// <summary>
     /// The tooltip (<c>&lt;tip description&gt;</c>), or null.
@@ -242,7 +252,9 @@ public sealed class UiElement
 }
 
 /// <summary>
-/// A widget's text: content (a text key when it starts with <c>!</c>), font, colour, alignment (<c>left</c>, <c>center</c>,
-/// <c>right</c>), position and offset in pixels, upper case.
+/// A widget's text: content (a text key when it starts with <c>!</c>), font (null: <c>Body_Arial</c>), colour, alignment
+/// (<c>left</c>, <c>center</c>, <c>right</c>), position and offset in pixels, upper case, and the box of wrapped text
+/// (<c>wrapSize</c>: width and height in pixels; null for a single line).
 /// </summary>
-public sealed record UiText(string Content, string? Font, Color? Colour, string Align, Vector2 Pos, Vector2 Offset, bool Upper);
+public sealed record UiText(string Content, string? Font, Color? Colour, string Align, Vector2 Pos, Vector2 Offset, bool Upper,
+    Vector2? Wrap = null);

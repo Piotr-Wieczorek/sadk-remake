@@ -67,18 +67,8 @@ public sealed partial class GameEndDialog : Control
         AddChild(frame);
         ui.Shape(frame, frameElement.Child("background"), frameElement);
         foreach (var child in frameElement.Created()) ui.Build(child, frame, rect.Size);
-        // the text wraps inside its box (440 × 100 at 30 86, wrapSize 420), from the box's top
-        if (frame.FindChild("text", false, false) is UiNode box)
-        {
-            if (box.Label is { } built) built.Visible = false;
-            var wrap = frameElement.Child("text").Child("text").Pair("wrapSize")?.X ?? box.Size.X;
-            text = new Label
-            {
-                Name = "Wrapped", AutowrapMode = TextServer.AutowrapMode.WordSmart, Position = Vector2.Zero, Size = new Vector2(Math.Min(wrap, box.Size.X), box.Size.Y),
-                MouseFilter = MouseFilterEnum.Ignore,
-            };
-            box.AddChild(text);
-        }
+        // the text (Body_Arial) wraps in its wrapSize (420 × 200), its first line centred on the label's point (the reader's text)
+        if (frame.FindChild("text", false, false) is UiNode box) text = box.Label;
         var titleElement = root.Child("title");
         if (titleElement.Exists && titleElement.Text() is { } t)
         {

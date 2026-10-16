@@ -35,6 +35,13 @@ public enum GaramondRole
 /// A label takes a role with <see cref="Style"/>, which sets its type variation and the role's material (a theme cannot
 /// carry a material); a menu entry is made by <see cref="Button"/>. <see cref="Apply"/> runs after every rebuild of the UI
 /// theme.
+/// <para>
+/// A text of the original's layouts takes the font they name with <see cref="StyleLayout"/>: the Garamond roles above, or
+/// a plain role (<see cref="ThemeVariations.BodyArial"/>, <see cref="ThemeVariations.MiniSilk"/>,
+/// <see cref="ThemeVariations.SmallNoAliasWhite"/>), the theme's plain font at the size of the original's bitmap font (its
+/// <c>.fnt</c> in the language folder), or that bitmap font with <see cref="InterfaceFont.Original"/>. Every role's wrapped
+/// lines step by its bitmap font's <c>lineHeight</c>, as the original's boxed text does.
+/// </para>
 /// </summary>
 public static class UiFonts
 {
@@ -64,6 +71,63 @@ public static class UiFonts
     /// The role's bitmap font in the language folder (the original's).
     /// </summary>
     public static string BitmapFont(GaramondRole role) => $"fonts/{role}_Garamond.fnt";
+
+    /// <summary>
+    /// The font of a text whose layout names none: the original's <c>Body_Arial</c> (<c>Object::InitAndAttachToParent</c>
+    /// S 004a56d0 sets it on every widget's text; a style-12 button falls back to it as well, <c>Button::Draw</c> S 004afd10).
+    /// </summary>
+    public const string DefaultLayoutFont = "Body_Arial";
+
+    // the original's fonts by the names the layouts and the code give them (font=, matched without case as the original's
+    // UiResourceManager::GetFont does), with the theme variation each takes and its Garamond role; the plain ones are the
+    // theme's plain font after their bitmap font's size and line pitch (ingame-ui.md §3.10)
+    static readonly (string Name, string Variation, GaramondRole? Role)[] layoutFonts =
+    {
+        ("Head_Garamond", ThemeVariations.GaramondHead, GaramondRole.Head),
+        ("Chapter_Garamond", ThemeVariations.GaramondChapter, GaramondRole.Chapter),
+        ("Subline_Garamond", ThemeVariations.GaramondSubline, GaramondRole.Subline),
+        ("Body_Arial", ThemeVariations.BodyArial, null),
+        ("Mini_Silk", ThemeVariations.MiniSilk, null),
+        ("small_no_alias_white", ThemeVariations.SmallNoAliasWhite, null),
+    };
+
+    /// <summary>
+    /// The Garamond role of a font the original's layouts name (<c>font="Subline_Garamond"</c>), or null for another font.
+    /// </summary>
+    public static GaramondRole? Role(string? font) => Find(font) is { } f ? f.Role : null;
+
+    /// <summary>
+    /// The theme variation of a font the original's layouts name (a Garamond role's, or a plain role's:
+    /// <see cref="ThemeVariations.BodyArial"/>, <see cref="ThemeVariations.MiniSilk"/>,
+    /// <see cref="ThemeVariations.SmallNoAliasWhite"/>), or null for a font the remake does not know.
+    /// </summary>
+    public static string? LayoutVariation(string? font) => Find(font)?.Variation;
+
+    /// <summary>
+    /// Gives a label the font a layout names (<see cref="DefaultLayoutFont"/> when it names none): its theme variation and,
+    /// for a Garamond role, the role's material (<see cref="Style"/>). A font the remake does not know leaves the label's
+    /// variation as it is.
+    /// <code><![CDATA[
+    /// UiFonts.StyleLayout(label, (string?)text.Attribute("font"));   // <text font="Subline_Garamond"/>
+    /// ]]></code>
+    /// </summary>
+    public static Label StyleLayout(Label label, string? font)
+    {
+        if (Find(string.IsNullOrEmpty(font) ? DefaultLayoutFont : font) is not { } f) return label;
+        string variation = f.Variation;
+        if (f.Role is { } role) return Style(label, role, variation);
+        label.ThemeTypeVariation = variation;
+        label.Material = null;
+        return label;
+    }
+
+    static (string Name, string Variation, GaramondRole? Role)? Find(string? font)
+    {
+        if (string.IsNullOrEmpty(font)) return null;
+        foreach (var f in layoutFonts)
+            if (f.Name.Equals(font, StringComparison.OrdinalIgnoreCase)) return f;
+        return null;
+    }
 
     /// <summary>
     /// The role's material, one object for the life of the game (<see cref="Apply"/> sets it up).
@@ -136,21 +200,37 @@ public static class UiFonts
         Font = font;
         var theme = UiTheme.Current;
         var shader = LoadShader();
+        // the plain roles: the theme's plain font at the bitmap font's size (unless a theme file sets one), or the bitmap font
+        foreach (var (name, variation, role) in layoutFonts)
+        {
+            if (role is not null || bitmapFont($"fonts/{name}.fnt") is not { } plain) continue;
+            if (font == InterfaceFont.Original)
+            {
+                theme.SetFont("font", variation, plain);
+                theme.SetFontSize("font_size", variation, plain.FixedSize);
+            }
+            else if (!theme.HasFontSize("font_size", variation) && plain.FixedSize > 0)
+                theme.SetFontSize("font_size", variation, plain.FixedSize);
+            LinePitch(theme, variation, plain);
+        }
         foreach (var role in Enum.GetValues<GaramondRole>())
         {
             var m = Material(role);
             if (shader is not null) m.Shader = shader;
             string variation = Variation(role);
-            var bitmap = font == InterfaceFont.Original ? bitmapFont(BitmapFont(role)) : null;
+            var original = bitmapFont(BitmapFont(role));
+            var bitmap = font == InterfaceFont.Original ? original : null;
             if (bitmap is not null)
             {
                 theme.SetFont("font", variation, bitmap);
                 theme.SetFontSize("font_size", variation, bitmap.FixedSize > 0 ? bitmap.FixedSize : theme.GetFontSize("font_size", variation));
                 // the bitmap glyphs carry their outline and shadow
                 theme.SetColor("font_shadow_color", variation, Colors.Transparent);
+                LinePitch(theme, variation, bitmap);
                 m.SetShaderParameter("enabled", false);
                 continue;
             }
+            if (original is not null) LinePitch(theme, variation, original);
             m.SetShaderParameter("enabled", true);
             m.SetShaderParameter("px_range", (float)GodotLoaders.VectorMsdfPixelRange);
             m.SetShaderParameter("body_color", Item(theme, variation, "garamond_body", new Color(0.643f, 0.333f, 0f)));
@@ -165,6 +245,20 @@ public static class UiFonts
             m.SetShaderParameter("bevel_px", Pixels(theme, variation, "garamond_bevel", 160));
             m.SetShaderParameter("shadow_soft_px", Pixels(theme, variation, "garamond_shadow_soft", 150));
         }
+    }
+
+    /// <summary>
+    /// The line pitch of a role's wrapped text: the original's bitmap font's <c>lineHeight</c> (the boxed layout steps one
+    /// <c>lineHeight</c> per line, ui-toolkit.md §3.1, <c>BuildTextInBox</c> S 004e3270), reached by the variation's
+    /// <c>line_spacing</c> over the height of the font it draws with (a theme file's own <c>line_spacing</c> stays).
+    /// </summary>
+    static void LinePitch(Theme theme, string variation, FontFile original)
+    {
+        if (theme.HasConstant("line_spacing", variation)) return;
+        int size = theme.HasFontSize("font_size", variation) ? theme.GetFontSize("font_size", variation) : ThemeDB.FallbackFontSize;
+        var drawn = theme.GetFont("font", variation);
+        float pitch = original.GetHeight(original.FixedSize);
+        theme.SetConstant("line_spacing", variation, (int)MathF.Round(pitch - drawn.GetHeight(size)));
     }
 
     static Shader? LoadShader()

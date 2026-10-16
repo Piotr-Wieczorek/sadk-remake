@@ -17,8 +17,9 @@ namespace Core.Game.Rendering.Messages;
 /// <c>title</c> or <c>title (argument)</c>, both looked up in the text tables, white, or grey (200, 200, 200) once read; its
 /// opacity falls with the message's time (<see cref="MessageListModel.RowAlpha"/>). A left click marks the message read and
 /// moves the camera to its cell (<c>FocusOnCell</c>); a right click deletes it (sound <c>uiRemove</c>). A new message
-/// (<c>PollNewMessages</c> S 005f73e0) puts its minimap symbol at its cell and pulses its row (scale <c>scaleMax</c> → 1 over
-/// <c>scaleTime</c>, S 005f8c30); every 1.0 s the expired messages go (S 005f86a0).
+/// (<c>PollNewMessages</c> S 005f73e0) puts its minimap symbol at its cell and pulses its row's icon (scale <c>scaleMax</c> → 1
+/// over <c>scaleTime</c> about its centre, S 005f8c30; the text appears at once); every 1.0 s the expired messages go
+/// (S 005f86a0).
 /// </para>
 /// </summary>
 public sealed partial class MessageListView : Control
@@ -82,9 +83,9 @@ public sealed partial class MessageListView : Control
             AddChild(icon);
             var label = new Label { Name = $"label{i}", MouseFilter = MouseFilterEnum.Ignore, Visible = false, AutoTranslateMode = AutoTranslateModeEnum.Disabled };
             UiFonts.Style(label, GaramondRole.Subline);
-            label.Resized += () => label.Position = new Vector2(at.X + LabelOffset.X, at.Y + LabelOffset.Y - label.Size.Y / 2);
             AddChild(label);
-            label.Position = new Vector2(at.X + LabelOffset.X, at.Y + LabelOffset.Y - label.Size.Y / 2);
+            // left-aligned (Label::CreateWithText S 004b2040 sets the alignment 4), centred vertically on its point
+            UiBuilder.Anchor(label, at + LabelOffset, "left");
             rows.Add((icon, label));
         }
         up = Button(ui, e, "up", () => model.ScrollUp());
@@ -159,12 +160,13 @@ public sealed partial class MessageListView : Control
         Rebuild();
         int row = Array.IndexOf(rowIds, m.Id);
         if (row < 0 || row >= rows.Count || !rows[row].Icon.Visible) return;
-        foreach (Control c in new Control[] { rows[row].Icon, rows[row].Text })
-        {
-            c.Scale = new Vector2(scaleMax, scaleMax);
-            c.CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process)
-                .TweenProperty(c, "scale", Vector2.One, scaleTime);
-        }
+        // the scaler resizes its target about the target's centre (AnimationScaler S 004d25e0, ui-toolkit.md §3.15): the
+        // icon (32 x 32) drops in from scaleMax times its size; the row's label is a Label::CreateWithText (S 004b2040) of
+        // no size, so its centre is its text point and the text, drawn at the font's own size, stays where it is
+        var icon = rows[row].Icon;
+        icon.Scale = new Vector2(scaleMax, scaleMax);
+        icon.CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process)
+            .TweenProperty(icon, "scale", Vector2.One, scaleTime);
     }
 
     void Rebuild()

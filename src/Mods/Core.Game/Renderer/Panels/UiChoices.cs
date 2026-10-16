@@ -97,13 +97,14 @@ public sealed partial class UiCombo : Control, IUiWidget
         builder.Shape(this, e.Child("shape"), e);
         dropOffset = e.Float("dropdownoffset", Size.Y);
         var button = e.Child("button");
-        var font = BuildMenuLayout.Font(button.Attr("font")) ?? BuildMenuLayout.Font(e.Child("item").Child("text").Attr("font"));
+        // the chosen entry in the font the arrow button names (the layouts' Body_Arial), else the items'
+        var font = button.Attr("font") ?? e.Child("item").Child("text").Attr("font");
         text = new Label
         {
             Name = "Choice", MouseFilter = MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center, ClipText = true,
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
         };
-        if (font is { } role) UiFonts.Style(text, role);
+        UiFonts.StyleLayout(text, font);
         text.SetAnchorsPreset(LayoutPreset.FullRect);
         text.OffsetLeft = 6;
         text.OffsetRight = -(button.Rect(Size, builder.Screen).Size.X + 2);
@@ -183,13 +184,23 @@ public sealed partial class UiCombo : Control, IUiWidget
             row.Visible = true;
             row.Position = at + new Vector2(0, i * row.Size.Y);
             if (row.Size.X < Size.X) row.Size = new Vector2(Size.X, row.Size.Y);
-            var label = row.Label ?? UiBuilder.Text(row, new UiText("", null, null, "left", Vector2.Zero, Vector2.Zero, false), centred: true);
+            // the item's text where the layout puts it (UiButton's caption); a layout without one gets a left-aligned label
+            var label = row.Label ?? Fallback(row);
             label.Text = entries[i];
-            label.HorizontalAlignment = HorizontalAlignment.Left;
-            label.Position = new Vector2(6, label.Position.Y);
             if (fontSize is { } fs) label.AddThemeFontSizeOverride("font_size", fs);
             row.Pressed += () => Choose(index);
         }
+    }
+
+    /// <summary>
+    /// The label of a row whose layout gives no text: left-aligned, 6 pixels in [the remake's own].
+    /// </summary>
+    internal static Label Fallback(Control row)
+    {
+        var label = UiBuilder.Text(row, new UiText("", null, null, "left", Vector2.Zero, Vector2.Zero, false), centred: true);
+        label.HorizontalAlignment = HorizontalAlignment.Left;
+        label.Position = new Vector2(6, label.Position.Y);
+        return label;
     }
 
     void CloseDropdown()
@@ -278,11 +289,9 @@ public sealed partial class UiList : Control, IUiWidget
         row.CustomMinimumSize = row.Size;
         // the row's background under its pictures, so the hover and marked pictures show over it
         if (row.Icon is not null) row.Icon.ShowBehindParent = true;
-        var label = row.Label ?? UiBuilder.Text(row, new UiText("", null, null, "left", Vector2.Zero, Vector2.Zero, false), centred: true);
+        var label = row.Label ?? UiCombo.Fallback(row);
         label.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
         label.Text = text;
-        label.HorizontalAlignment = HorizontalAlignment.Left;
-        label.Position = new Vector2(6, label.Position.Y);
         label.SelfModulate = colour;
         row.Pressed += () => Select(index);
         row.GuiInput += ev =>

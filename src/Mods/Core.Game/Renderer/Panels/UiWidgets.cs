@@ -67,7 +67,7 @@ public sealed class UiBuilder
             case UiProgress p: p.Setup(this, e); break;
             default:
                 Shape(c, e.Child("shape"), e);
-                if (e.Text() is { } text) Text(c, text, centred: false);
+                if (e.Text(label: kind == "label") is { } text) Text(c, text, centred: false);
                 break;
         }
         if (e.Tip is { Length: > 0 } tip)
@@ -97,11 +97,38 @@ public sealed class UiBuilder
     public AtlasTexture? Picture(string? textureName, string? mapping)
     {
         if (BuildMenuLayout.Region(textureName, mapping) is not { } p || texture(p.Texture) is not { } atlas) return null;
-        return new AtlasTexture { Atlas = atlas, Region = p.Region, FilterClip = true };
+        return Atlas(atlas, p.Region);
     }
 
-    public AtlasTexture? Picture(UiPicture? p) =>
-        p is not null && texture(p.Texture) is { } atlas ? new AtlasTexture { Atlas = atlas, Region = p.Region, FilterClip = true } : null;
+    public AtlasTexture? Picture(UiPicture? p) => p is not null && texture(p.Texture) is { } atlas ? Atlas(atlas, p.Region) : null;
+
+    /// <summary>
+    /// A layout's mapping on a texture as the original addresses it. The original creates every texture with the default
+    /// size (<c>CTexture::CreateD3DTexture</c> S 004e7a9e passes <c>D3DX_DEFAULT</c> for width and height), which rounds a
+    /// side that is no power of two up to the next one and stretches the picture over it; a shape's texture coordinates
+    /// are its mapping divided by that created size (<c>Shape::DrawQuad</c> S 004a88a0). A mapping on such a texture
+    /// (<c>ui_loadingscreen</c>, 1024 × 768 in the file, mapped <c>0 0 1024 1024</c> in <c>menuLoading.xml</c>) is therefore
+    /// scaled back to the file's pixels here.
+    /// </summary>
+    public static AtlasTexture Atlas(Texture2D atlas, Rect2 mapping) =>
+        new() { Atlas = atlas, Region = FileRegion(atlas.GetSize(), mapping), FilterClip = true };
+
+    /// <summary>
+    /// A mapping on the texture the original created (each side rounded up to a power of two) in the pixels of the file of
+    /// size <paramref name="fileSize"/> (<see cref="Atlas"/>).
+    /// </summary>
+    public static Rect2 FileRegion(Vector2 fileSize, Rect2 mapping)
+    {
+        var scale = new Vector2(fileSize.X / PowerOfTwo(fileSize.X), fileSize.Y / PowerOfTwo(fileSize.Y));
+        return new Rect2(mapping.Position * scale, mapping.Size * scale);
+    }
+
+    static float PowerOfTwo(float side)
+    {
+        int n = Math.Max(1, (int)side), p = 1;
+        while (p < n) p <<= 1;
+        return p;
+    }
 
     /// <summary>
     /// The widget's <c>&lt;shape&gt;</c> drawn over its rectangle (ingame-ui.md §3.1.6): one picture, or a nine-slice with
@@ -138,15 +165,16 @@ public sealed class UiBuilder
     }
 
     /// <summary>
-    /// The widget's text: a label in the text's font (a Garamond role, else the theme's), colour and case. A label widget's
-    /// text stands at its <c>pos</c> + <c>offset</c>, aligned left, centred or right on that point, centred vertically on it
-    /// (ui-toolkit.md §9); a button's is centred in the button and moved by the offset.
+    /// The widget's text: a label in the text's font (<see cref="UiFonts.StyleLayout"/>: a Garamond role or a plain role;
+    /// <c>Body_Arial</c> when the text names none), colour and case. A label widget's text stands at its <c>pos</c> +
+    /// <c>offset</c> (<see cref="Anchor"/>); <paramref name="centred"/> fills the control and centres the text in it, moved by
+    /// the offset (the rows of the remake's own lists).
     /// </summary>
     public static Label Text(Control c, UiText text, bool centred)
     {
         var label = new Label { Name = "Text", Text = text.Content, MouseFilter = Control.MouseFilterEnum.Ignore, Uppercase = text.Upper };
-        if (BuildMenuLayout.Font(text.Font) is { } role) UiFonts.Style(label, role);
-        if (text.Colour is { } colour) label.SelfModulate = colour;
+        UiFonts.StyleLayout(label, text.Font);
+        if (text.Colour is { } colour) label.SelfModulate = Clamped(colour);
         if (centred)
         {
             label.HorizontalAlignment = HorizontalAlignment.Center;
@@ -156,17 +184,69 @@ public sealed class UiBuilder
             c.AddChild(label);
             return label;
         }
-        var at = text.Pos + text.Offset;
-        label.HorizontalAlignment = text.Align switch { "center" => HorizontalAlignment.Center, "right" => HorizontalAlignment.Right, _ => HorizontalAlignment.Left };
+        c.AddChild(label);
+        Anchor(label, text.Pos + text.Offset, text.Align, text.Wrap);
+        return label;
+    }
+
+    /// <summary>
+    /// The text of a widget's tooltip (<c>&lt;tip description&gt;</c>) in the original's tip font: the <c>textblock</c> of
+    /// <c>templates.xml &lt;tipDefault&gt;</c> is <c>Subline_Garamond</c>, centred. The tip's own frame (that template's
+    /// nine-slice of <c>ui_ingame5</c>) is not drawn yet: Godot's tooltip panel stands in [the remake's own].
+    /// </summary>
+    public static Control TipText(string text)
+    {
+        var label = new Label { Text = text, Theme = UiTheme.Current, HorizontalAlignment = HorizontalAlignment.Center };
+        UiFonts.StyleLayout(label, "Subline_Garamond");
+        return label;
+    }
+
+    /// <summary>
+    /// A text colour as the original draws it: the four floats go into a vertex colour of one byte each, so values above 1
+    /// (the dialog titles' <c>color="1.0 1.0 1.0 255"</c>) draw as 1.
+    /// </summary>
+    public static Color Clamped(Color c) => new(Math.Clamp(c.R, 0f, 1f), Math.Clamp(c.G, 0f, 1f), Math.Clamp(c.B, 0f, 1f), Math.Clamp(c.A, 0f, 1f));
+
+    /// <summary>
+    /// Keeps a text at its point as <c>Text::Draw</c> S 004b43c0 draws it (ui-toolkit.md §3.1): aligned left, centred or right
+    /// on <paramref name="at"/> (<c>left</c>, <c>center</c>, <c>right</c>) and always centred vertically on it, on whole pixels
+    /// (the glyph builder truncates the pen, <c>BuildGlyphQuads</c> S 004e2c60). With <paramref name="wrap"/> (<c>wrapSize</c>,
+    /// <c>BuildTextInBox</c> S 004e3270) the lines wrap at its width, the first line is the one centred on the point, the next
+    /// follow one line pitch apart, and the lines whose top lies below the point plus the box's height are left out.
+    /// The original aligns a wrapped text by the width of its whole string, which only <c>left</c> survives; a centred or
+    /// right-aligned wrapped text is laid out in a box of the wrap width centred or right of the point, its lines aligned
+    /// in it [inferred: the remake's reading of a case the shipped layouts barely use].
+    /// </summary>
+    public static void Anchor(Label label, Vector2 at, string align, Vector2? wrap = null)
+    {
+        label.HorizontalAlignment = align switch { "center" => HorizontalAlignment.Center, "right" => HorizontalAlignment.Right, _ => HorizontalAlignment.Left };
+        bool wrapped = wrap is { X: > 0 };
+        if (wrapped)
+        {
+            label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            label.CustomMinimumSize = new Vector2(wrap!.Value.X, 0);
+            label.Size = new Vector2(wrap.Value.X, 0);
+        }
+        float FirstLine()
+        {
+            var font = label.GetThemeFont("font");
+            return font is null ? label.Size.Y : font.GetHeight(label.GetThemeFontSize("font_size"));
+        }
         void Place()
         {
-            float x = text.Align switch { "center" => at.X - label.Size.X / 2, "right" => at.X - label.Size.X, _ => at.X };
-            label.Position = new Vector2(x, at.Y - label.Size.Y / 2);
+            if (wrapped && wrap!.Value.Y > 0)
+            {
+                float pitch = FirstLine() + label.GetThemeConstant("line_spacing");
+                int lines = (int)MathF.Floor(wrap.Value.Y / Math.Max(1f, pitch) + 0.5f) + 1;
+                if (label.MaxLinesVisible != lines) label.MaxLinesVisible = lines;
+            }
+            float x = align switch { "center" => at.X - label.Size.X / 2, "right" => at.X - label.Size.X, _ => at.X };
+            float y = at.Y - (wrapped ? FirstLine() : label.Size.Y) / 2;
+            label.Position = new Vector2(MathF.Floor(x), MathF.Floor(y));
         }
         label.Resized += Place;
-        c.AddChild(label);
+        label.ThemeChanged += Place;
         Place();
-        return label;
     }
 }
 
@@ -184,6 +264,8 @@ public sealed partial class UiNode : Control
     /// The shape drawn, when the widget has one.
     /// </summary>
     public Control? ShapeNode => GetNodeOrNull<Control>("Shape");
+
+    public override GodotObject _MakeCustomTooltip(string forText) => UiBuilder.TipText(forText);
 }
 
 /// <summary>
@@ -212,6 +294,8 @@ public partial class UiButton : TextureButton
     /// </summary>
     public Texture2D? DefaultIcon { get; private set; }
 
+    public override GodotObject _MakeCustomTooltip(string forText) => UiBuilder.TipText(forText);
+
     internal virtual void Setup(UiBuilder ui, UiElement e)
     {
         IgnoreTextureSize = true;
@@ -236,7 +320,83 @@ public partial class UiButton : TextureButton
             Icon.SetAnchorsPreset(LayoutPreset.FullRect);
             AddChild(Icon);
         }
-        if (e.Text() is { } text) Label = UiBuilder.Text(this, text, centred: true);
+        if (e.Text() is { } text) Caption(ui, e, text);
+    }
+
+    /// <summary>
+    /// The button's style (<c>type</c>; 12 when the layout gives none, <c>Button::LoadFromXml</c> S 004b01a1), which decides its
+    /// caption's font, place and colours.
+    /// </summary>
+    public int Style { get; private set; } = 12;
+
+    // the caption's fonts idle and while the cursor is over the button or presses it (the Focus states 1 and 2), and the
+    // colours the style draws it in (null: the text's own)
+    string? fontIdle, fontActive;
+    Color? colourIdle, colourActive;
+
+    /// <summary>
+    /// The caption as the original lays it out and draws it (ui-toolkit.md §3.4): <c>LayoutCaption</c> S 004afa10 puts the text
+    /// at the button's centre, 0.001 of the screen height higher, then moves it by the style (styles 1 to 3 and 7 to 11:
+    /// <c>Subline_Garamond</c>, 1 pixel down; 4 and 5: <c>Subline_Garamond</c> left-aligned at x = 32, 4 pixels down; 0 and
+    /// the other numbers: <c>Body_Arial</c>, 0.002 of the screen height up; 12: no change); the text's <c>offset</c> applies
+    /// on top (its <c>pos</c> is replaced). <c>Draw</c> S 004afd10 colours it (229, 209, 196) idle and white while hovered or
+    /// pressed, style 4 grey 0.75 and white, style 12 in the text's colour; style 6 draws no caption. Style 12 draws in the
+    /// button's <c>font</c>, while hovered or pressed in its <c>font_cursorover</c> (the <c>font</c> when it names none),
+    /// else in the text's font, else <c>Body_Arial</c>.
+    /// </summary>
+    void Caption(UiBuilder ui, UiElement e, UiText text)
+    {
+        Style = e.Int("type", 12);
+        var label = new Label { Name = "Text", Text = text.Content, MouseFilter = MouseFilterEnum.Ignore, Uppercase = text.Upper, Visible = Style != 6 };
+        AddChild(label);
+        Label = label;
+        float screenH = ui.Screen.Y;
+        var at = new Vector2(Size.X / 2, Size.Y / 2 - 0.001f * screenH);
+        string align = text.Align;
+        var standard = new Color(229 / 255f, 209 / 255f, 196 / 255f);
+        switch (Style)
+        {
+            case 1 or 2 or 3 or 7 or 8 or 9 or 10 or 11:
+                fontIdle = fontActive = "Subline_Garamond";
+                at.Y += 1;
+                (colourIdle, colourActive) = (standard, Colors.White);
+                break;
+            case 4 or 5:
+                fontIdle = fontActive = "Subline_Garamond";
+                at = new Vector2(32, at.Y + 4);
+                align = "left";
+                (colourIdle, colourActive) = (Style == 4 ? new Color(0.75f, 0.75f, 0.75f) : standard, Colors.White);
+                break;
+            case 12:
+                fontIdle = e.Attr("font") ?? text.Font;
+                fontActive = e.Attr("font_cursorover") ?? fontIdle;
+                break;
+            default:
+                fontIdle = fontActive = UiFonts.DefaultLayoutFont;
+                at.Y -= 0.002f * screenH;
+                (colourIdle, colourActive) = (standard, Colors.White);
+                break;
+        }
+        UiFonts.StyleLayout(label, fontIdle);
+        // style 12 keeps the text's colour (and what code sets later, a good button's count colours)
+        if ((colourIdle ?? (text.Colour is { } own ? UiBuilder.Clamped(own) : null)) is { } c) label.SelfModulate = c;
+        UiBuilder.Anchor(label, at + text.Offset, align, text.Wrap);
+        void Lit() => SetCaptionState(GetDrawMode() is DrawMode.Hover or DrawMode.Pressed or DrawMode.HoverPressed);
+        MouseEntered += Lit;
+        MouseExited += Lit;
+        ButtonDown += () => SetCaptionState(true);
+        ButtonUp += Lit;
+    }
+
+    bool captionActive;
+
+    void SetCaptionState(bool active)
+    {
+        if (Label is null || active == captionActive) return;
+        captionActive = active;
+        var font = active ? fontActive : fontIdle;
+        if (font != (active ? fontIdle : fontActive)) UiFonts.StyleLayout(Label, font);
+        if ((active ? colourActive : colourIdle) is { } c) Label.SelfModulate = c;
     }
 
     /// <summary>
