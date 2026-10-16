@@ -73,6 +73,14 @@ public sealed partial class SacrificeSystem : ISacrificesView
 
     int ISacrificesView.Flag(int player, int type) => Modifiers(player).Flag((SacrificeEffectType)type);
 
+    bool ISacrificesView.Paused => Paused;
+
+    IReadOnlyList<EntityId> ISacrificesView.SacrificeBuildings =>
+        Village is { } village ? village.SacrificeBuildings.Select(b => b.Id).ToArray() : Array.Empty<EntityId>();
+
+    RunningSacrificeInfo? ISacrificesView.ActiveAt(EntityId building) =>
+        BuildingOf(building) is { } b && IsSacrificeBuilding(b) && ActiveOf(b) is { } s ? Info(s) : null;
+
     /// <summary>
     /// The definitions a player is offered at a sacrifice building (<c>nMenu::InfoBoxSacrificeSelect::Update</c> S 00637340;
     /// §3.2.1): the map's list for the tribe id of the building's owner (<c>MapInfo +0x204</c>), then every key of the player's

@@ -374,6 +374,11 @@ public sealed partial class MatchView : Node3D
             // the sacrifice target chooser behind action 22 of a sacrifice aimed at other players
             frame.AttachSacrificeTargets(panelUi, build.Selection, () => host.World, slot => slot < world.Setup.Slots.Count
                 && world.Setup.Slots[slot].Kind != SlotKind.Closed, world.Setup.MapType == 1, local, colours!);
+            // the sacrifice bar right of the goods bar and the sacrifice effect (ingame-ui.md §3.8.9); a click on a bar button selects
+            // its building
+            frame.AttachSacrifices(panelUi, Selection.GoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), local);
+            if (frame.Sacrifices is { } sacrificeBar && build is { } sacrificeBuild && host is { } sacrificeHost)
+                sacrificeBar.BuildingClicked += (id, cursor) => Hud.Sacrifices.SacrificeBar.SelectBuilding(sacrificeBuild, sacrificeHost.World, id, cursor);
             // the quest log behind btQuests, from the quest slots (the victory code's slot 0 is filled before the first record)
             if (world.TryGetSystem<MapScriptSystem>(out var script))
                 foreach (var slot in script.Quests.All)
@@ -418,6 +423,9 @@ public sealed partial class MatchView : Node3D
             if (record.Tick >= 0) minimap?.Note(e);
         }
         scriptUi?.Apply(record.Events.Span);
+        // the sacrifice effect; not for the build's record (a load's restarted sacrifices) [inferred: whether the game screen
+        // already listens when a save is loaded was not read]
+        if (record.Tick >= 0) frame?.SacrificeEffect?.Apply(record.Events.Span);
         var characters = renderer.Layer<CharacterLayer>();
         foreach (var e in record.Events.Span)
         {
