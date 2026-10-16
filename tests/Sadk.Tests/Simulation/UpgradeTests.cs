@@ -1,0 +1,392 @@
+using Core.Game;
+using Core.Game.Logic;
+using Core.Game.Village.Kernels;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+using Sadk.Formats.Map;
+using Sadk.Tests.Base;
+using static Sadk.Tests.Base.PropertiesHarness;
+using Cell = Sadk.Formats.Map.Cell;
+
+namespace Sadk.Tests.Simulation;
+
+/// <summary>
+/// Building upgrades (village-buildings.md §3.13, §3.19; commands 0x2000F and 0x20010) on a flat fixture map owned by a start
+/// castle, with a Bavarian guard house and tower as the shipped <c>buildings.lua</c> defines them (sizes 0x47 and 0x46, frame
+/// plank 1 / 3, cost plank 2 / stoneBav 5, health 60 / 80, stock limit 2 / 4, territory range 9 / 10). The builder's and the
+/// transport's parts are driven directly, as in <see cref="VillageTests"/>.
+/// </summary>
+public sealed class UpgradeTests
+{
+    const int W = 24, H = 24;
+    static readonly MapPos Start = new(8, 10), Guard = new(11, 12);
+    static int FlagPackageLimit = 8;
+
+    static PropertiesHarness Types()
+    {
+        var h = new PropertiesHarness();
+        h.Create("plank", "gp_create", "c5c945a3");
+        h.Create("stoneBav", "gp_create", "733f1e03");
+        h.Create("good_builder", "gp_create", "00000401");
+        h.Call("gp_setType", G("good_builder"), 1);
+        h.Call("gp_setSettlerType", G("good_builder"), 1);
+        h.Create("remainsSmall", "rm_create", "00000501");
+        h.Call("rm_setBurningTime", G("remainsSmall"), 50);
+        h.Call("cfg_setConstructTime", 30.0);
+        h.Call("cfg_setFlagPackageLimit", FlagPackageLimit);
+        h.Call("mi_setRegenerationRate", 100);
+        h.Create("bavarians", "tp_create", "00000101");
+        h.Call("tp_setName", G("bavarians"), "Bavarian");
+        h.Call("tp_setConstructor", G("bavarians"), G("good_builder"));
+        foreach (var g in new[] { "plank", "stoneBav" }) h.Call("tp_addGood", G("bavarians"), G(g));
+        h.Create("castle", "bp_create", "00000201");
+        h.Call("bp_setSize", G("castle"), 4);
+        h.Call("bp_setDepot", G("castle"), 1);
+        h.Call("bp_setCasern", G("castle"), true);
+        h.Call("bp_setTerritoryBuilding", G("castle"), true);
+        h.Call("bp_setTerritoryRange", G("castle"), 9);
+        h.Call("bp_setWorkerLimit", G("castle"), 0);
+        h.Call("bp_setConstructionTime", G("castle"), -1);
+        h.Create("guardHouseBav", "bp_create", "56cb3a61");
+        h.Create("towerBav", "bp_create", "3722ff43");
+        Military(h, "guardHouseBav", 0x47, ("plank", 1), ("plank", 2), 9, 60, 2);
+        Military(h, "towerBav", 0x46, ("plank", 3), ("stoneBav", 5), 10, 80, 4);
+        h.Call("bp_setName", G("guardHouseBav"), "GuardHouse");
+        h.Call("bp_setName", G("towerBav"), "Tower");
+        h.Call("bp_setUpgrade", G("guardHouseBav"), G("towerBav"));
+        h.Registry.Freeze();
+        return h;
+    }
+
+    // the soldier limit stays 0: soldiers are not built, so the territory activates at placement (IsOccupied S 0055c400)
+    static void Military(PropertiesHarness h, string key, int size, (string, int) frame, (string, int) cost, int range, int health, int stockLimit)
+    {
+        h.Call("bp_setSize", G(key), size);
+        h.Call("bp_addFrameCost", G(key), G(frame.Item1), frame.Item2);
+        h.Call("bp_addCost", G(key), G(cost.Item1), cost.Item2);
+        h.Call("bp_setTerritoryRange", G(key), range);
+        h.Call("bp_setTerritoryBuilding", G(key), true);
+        h.Call("bp_setWorkerLimit", G(key), 0);
+        h.Call("bp_setRemains", G(key), G("remainsSmall"));
+        h.Call("bp_setStockLimit", G(key), stockLimit);
+        h.Call("bp_setHealth", G(key), health);
+        h.Call("tp_addBuilding", G("bavarians"), G(key));
+    }
+
+    static S2mMap Fixture()
+    {
+        var m = new S2mMap
+        {
+            Width = W, Height = H, VertexWidth = 4 * W + 1, VertexHeight = 4 * H + 1, UidCounter = 1000, MinHeight = -100,
+        };
+        m.Heights = new int[m.VertexWidth * m.VertexHeight];
+        m.Patterns = new int[W * H];
+        m.GridStates = Enumerable.Repeat(GridBits.Buildable | GridBits.Mining, W * H).ToArray();
+        m.GroundResources = Enumerable.Repeat(new GroundResource(0, -1), W * H).ToArray();
+        m.Territory = Enumerable.Repeat(-1, W * H).ToArray();
+        m.Exploration = Enumerable.Range(0, 8).Select(_ => new byte[W * H]).ToArray();
+        m.Continent = Enumerable.Repeat(-1, W * H).ToArray();
+        m.Info.Name = "fixture";
+        m.Info.Width = W;
+        m.Info.Height = H;
+        m.Info.StartPositions.Add(new Cell(Start.X, Start.Y));
+        for (int i = 0; i < 8; i++) { m.Info.Players[i] = (-1, i, -1, 0); m.Info.PlayerNames[i] = "COMPUTER"; }
+        return m;
+    }
+
+    sealed class Run(World world)
+    {
+        public World World { get; } = world;
+        public VillageSystem Village => World.System<VillageSystem>();
+        public RegistryEntry Good(string key) => World.Registry!.Get(BaseKinds.Good, key);
+        public RegistryEntry Type(string key) => World.Registry!.Get(BaseKinds.Building, key);
+
+        public Building Place(string type, MapPos cell) => Village.PlaceBuilding(World.System<PlayerTable>()[0], Type(type), cell);
+
+        public void Tick(int n = 1)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                World.BeginTick();
+                World.UpdateSystems();
+            }
+        }
+
+        public string[] NewPackages() => World.TakeEvents().OfType<EntityAdded>().Where(e => e.Kind == EntityKind.Package).Select(e => e.Type!.Key).ToArray();
+
+        // a finished guard house: placed, its three planks delivered and built in by the fake builder
+        public Building FinishedGuardHouse()
+        {
+            var b = Place("guardHouseBav", Guard);
+            for (int i = 0; i < 3; i++) Village.CollectGoods(b, Good("plank"));
+            while (b.UnderConstruction) BuildOneUnit(this, b);
+            Assert.True(Village.FinishConstructAction(b));
+            return b;
+        }
+
+        // the eight units of the tower, delivered as transport delivers them
+        public void DeliverTowerCost(Building b)
+        {
+            for (int i = 0; i < 3; i++) Village.CollectGoods(b, Good("plank"));
+            for (int i = 0; i < 5; i++) Village.CollectGoods(b, Good("stoneBav"));
+        }
+    }
+
+    static Run Make(int flagPackageLimit = 8)
+    {
+        FlagPackageLimit = flagPackageLimit;
+        var world = new World(MatchKit.Catalog(), new MatchSetup
+        {
+            Map = new MapRef("maps/fixture.sadkmap", ""),
+            Slots = Enumerable.Range(0, 8).Select(i => i == 0 ? new MatchSlot(SlotKind.LocalHuman, 0x101, Name: "p0") : new MatchSlot(Colour: i)).ToArray(),
+        }, new WorldInputs(Types().Registry, Fixture()));
+        world.TakeEvents();
+        return new Run(world);
+    }
+
+    static string[] Keys(IEnumerable<RegistryEntry> goods) => goods.Select(g => g.Key).ToArray();
+
+    // a simulation property whose setter is internal to core.game (a state the fixture cannot reach by play)
+    static void Set(object o, string property, object value) => o.GetType().GetProperty(property)!.SetValue(o, value);
+
+    static (string, int)[] Entries(Stock s) => s.Entries.Select(e => (e.Key.Key, e.Value)).ToArray();
+
+    // the builder's fake: the decision, then Construct from start to end on the effective construction
+    static ConstructStep BuildOneUnit(Run run, Building site)
+    {
+        Assert.True(run.Village.BuilderCanWork(site));
+        var work = run.Village.StartConstructWork(site);
+        ConstructStep last;
+        do last = run.Village.UpdateConstructWork(site, work, true);
+        while (last.Kind != ConstructStepKind.Finished);
+        return last;
+    }
+
+    [Fact]
+    public void TheBlockReasonsComeInTheOriginalsOrderAndAStartRequestsTheTargetsFullCost()
+    {
+        var run = Make();
+        var site = run.Place("guardHouseBav", Guard);
+        Assert.Equal(3, run.Village.UpgradeBlockReason(site));                       // still under construction
+        Assert.False(run.World.Execute(new StartUpgrade(site.Id.Value), 0).Accepted);
+        run.Village.RemoveBuilding(site, false);
+        var b = run.FinishedGuardHouse();
+        Assert.Equal(0, run.Village.UpgradeBlockReason(b));
+        Set(b, nameof(Building.VariantKey), 0x102);
+        Assert.Equal(4, run.Village.UpgradeBlockReason(b));                          // another tribe's building
+        Set(b, nameof(Building.VariantKey), 0x101);
+        run.World.TakeEvents();
+
+        var result = run.World.Execute(new StartUpgrade(b.Id.Value), 1);              // no owner check
+        Assert.True(result.Accepted);
+        var started = Assert.Single(run.World.TakeEvents().OfType<UpgradeStarted>());
+        Assert.Equal((b.Id, "towerBav"), (started.Id, started.Target!.Key));
+        // Bulldozing::Begin(target) → StartWithType on the upgrade's construction: every unit of the tower, frame first
+        Assert.Equal(new[] { "plank", "plank", "plank", "stoneBav", "stoneBav", "stoneBav", "stoneBav", "stoneBav" }, Keys(b.NeedGoods));
+        Assert.True(b.Upgrade.Active);
+        Assert.Same(b.Upgrade.Site, b.EffectiveConstruction);
+        Assert.Equal((1f, 1f), (b.Upgrade.Site.RemainingA, b.Upgrade.Site.RemainingB));
+        Assert.Equal("towerBav", b.Upgrade.SiteTypeEntry!.Key);
+        Assert.False(b.UnderConstruction);                                            // the building itself stays finished
+        Assert.Equal(0x46, b.BlockingSize);
+        IBuildingView view = b;
+        Assert.True(view.Upgrading);
+        Assert.Equal("towerBav", view.UpgradeTarget!.Key);
+        Assert.Equal(3, run.Village.UpgradeBlockReason(b));
+        Assert.Equal("blocked-3", run.World.Execute(new StartUpgrade(b.Id.Value), 0).Reason);
+    }
+
+    [Fact]
+    public void EveryDeliveryIsCreditedTwiceAndTheClampCutsStoneBav5To4WhileTotalUnitsStays8()
+    {
+        var run = Make();
+        var b = run.FinishedGuardHouse();
+        Assert.True(run.World.Execute(new StartUpgrade(b.Id.Value), 0).Accepted);
+        run.DeliverTowerCost(b);
+        // Depot::CollectGoods S 0055aca0: the upgrade's site stock and the finished guard house's input stock both get each unit
+        Assert.Equal(new[] { ("plank", 3), ("stoneBav", 5) }, Entries(b.Upgrade.Site.Stock));
+        Assert.Equal(new[] { ("plank", 3), ("stoneBav", 5) }, Entries(b.InputStock));
+        Assert.Equal(8, b.InputStock.TotalUnits);
+        Assert.Empty(b.NeedGoods);
+
+        // the builder works the eight units on the upgrade's construction; the message names the tower
+        for (int unit = 0; unit < 8; unit++) BuildOneUnit(run, b);
+        Assert.False(b.Upgrade.Site.IsUnderConstruction);
+        run.World.TakeEvents();
+        Assert.True(run.Village.FinishConstructAction(b));
+        var message = Assert.Single(run.World.TakeEvents().OfType<MessagePosted>());
+        Assert.Equal(("!Building constructed", "Tower"), (message.MessageKey, message.Args![0]));
+        Assert.Equal("guardHouseBav", b.Type!.Key);                                 // the type changes in the next village step
+
+        run.Tick();
+        var events = run.World.TakeEvents();
+        Assert.False(b.Upgrade.Active);
+        Assert.Equal(("towerBav", unchecked((int)0x3722ff43)), (b.Type!.Key, b.TypeId));
+        // SetType S 0055c110: "removed" with destroyed set, then "added", then the rescale's hit points (60/60 → 80)
+        int removed = Array.FindIndex(events, e => e is BuildingRemoved r && r.Id == b.Id);
+        int added = Array.FindIndex(events, e => e is BuildingAdded a && a.Id == b.Id);
+        int hitpoints = Array.FindIndex(events, e => e is HitpointsChanged h && h.Id == b.Id);
+        Assert.True(removed >= 0 && removed < added && added < hitpoints);
+        var r = (BuildingRemoved)events[removed];
+        Assert.Equal((RemoveReason.TypeChanged, true, false, "towerBav"), (r.Reason, r.Destroyed, r.LeavesRemains, r.Type!.Key));
+        Assert.Equal(AddReason.TypeChanged, ((BuildingAdded)events[added]).Reason);
+        Assert.Equal((80, 80), (b.Hitpoints, b.MaxHitpoints));
+        // ClampStockToLimit S 0055b090: max(1, trunc(80 / 80 × 4)) = 4 written into the entries, the total left at 8
+        Assert.Equal(new[] { ("plank", 3), ("stoneBav", 4) }, Entries(b.InputStock));
+        Assert.Equal(8, b.InputStock.TotalUnits);
+        // a load rebuilds the total from the entries (Stock::Load S 00539fa0): 7
+        var loaded = new Stock();
+        loaded.Load(false, b.InputStock.Entries);
+        Assert.Equal(7, loaded.TotalUnits);
+        // the own construction keeps the guard house's type: a later removal refunds the guard house's cost
+        Assert.Equal("guardHouseBav", b.ConstructionType!.Key);
+        Assert.Equal(1, run.Village.UpgradeBlockReason(b));                          // the tower has no upgrade
+    }
+
+    [Fact]
+    public void ADamagedGuardHouseKeepsItsShareOfHitPointsAndItsStockIsClampedToTheScaledLimit()
+    {
+        var run = Make();
+        var b = run.FinishedGuardHouse();
+        Set(b, nameof(Building.Hitpoints), 45);
+        run.World.Execute(new StartUpgrade(b.Id.Value), 0);
+        run.DeliverTowerCost(b);
+        for (int unit = 0; unit < 8; unit++) BuildOneUnit(run, b);
+        run.Tick();                                                                  // tick 1: no regeneration step yet
+        // trunc(float(45 / 60) × 80) = 60; the stock limit max(1, trunc(60 / 80 × 4)) = 3
+        Assert.Equal((60, 80), (b.Hitpoints, b.MaxHitpoints));
+        Assert.Equal(new[] { ("plank", 3), ("stoneBav", 3) }, Entries(b.InputStock));
+        Assert.Equal(8, b.InputStock.TotalUnits);
+    }
+
+    [Fact]
+    public void TheUpgradeOrdersABuilderAndCompletesOnlyOnceTheBuilderHasLeft()
+    {
+        var run = Make();
+        var b = run.FinishedGuardHouse();
+        run.World.Execute(new StartUpgrade(b.Id.Value), 0);
+        // Upgrade::Update → Construction::Update S 0055ea90: one order for the tribe's constructor good
+        run.Tick();
+        var order = Assert.Single(b.Orders);
+        Assert.Equal("good_builder", order.Good.Key);
+        run.Tick();
+        Assert.Single(b.Orders);
+        // a builder bound to the upgrade's construction (VillageLink_LinkBuilder: the effective construction)
+        var builder = new EntityId(424242);
+        run.Village.LinkBuilder(b, builder);
+        Assert.Equal((builder, EntityId.None), (b.Upgrade.Builder, b.OwnBuilder));
+        run.DeliverTowerCost(b);
+        for (int unit = 0; unit < 8; unit++) BuildOneUnit(run, b);
+        run.Tick(3);
+        Assert.True(b.Upgrade.Active);                                                // no work left, but the builder is bound
+        Assert.Equal("guardHouseBav", b.Type!.Key);
+        run.Village.UnlinkBuilder(b, builder);
+        run.Tick();
+        Assert.False(b.Upgrade.Active);
+        Assert.Equal("towerBav", b.Type!.Key);
+        Assert.Empty(b.Orders);                                                       // the open order went with the construction
+        // the territory updater was active: its source again with the tower's range
+        Assert.True(b.TerritoryActive);
+        Assert.Equal(10, b.TerritoryRange);
+    }
+
+    [Fact]
+    public void CancelReturnsTheSiteStockAndTheUnhalvedRefundAndDeletesWhatDoesNotFitOnTheFlag()
+    {
+        var run = Make(flagPackageLimit: 1);
+        var b = run.FinishedGuardHouse();
+        run.NewPackages();
+        Assert.True(run.World.Execute(new StartUpgrade(b.Id.Value), 0).Accepted);
+        run.DeliverTowerCost(b);
+        BuildOneUnit(run, b);                                                        // one frame plank built in
+        Assert.Equal(new[] { ("plank", 2), ("stoneBav", 5) }, Entries(b.Upgrade.Site.Stock));
+        run.World.TakeEvents();
+
+        Assert.True(run.World.Execute(new CancelUpgrade(b.Id.Value), 1).Accepted);  // no owner check
+        var events = run.World.TakeEvents();
+        // AbortAndReturnGoods: one unit per stack of the six (limit 1): plank 2, stoneBav 4; the flag is then full, so the refund
+        // (plank trunc(3 × 0.336 + 0.5) = 1, no halving) places nothing and the fifth stoneBav goes with the construction
+        var packages = events.OfType<EntityAdded>().Where(e => e.Kind == EntityKind.Package).Select(e => e.Type!.Key).ToArray();
+        Assert.Equal(new[] { "plank", "plank", "stoneBav", "stoneBav", "stoneBav", "stoneBav" }, packages);
+        Assert.Single(events.OfType<UpgradeCancelled>());
+        Assert.False(b.Upgrade.Active);
+        Assert.Null(b.Upgrade.Target);
+        Assert.Equal(0, b.Upgrade.Site.Stock.TotalUnits);
+        Assert.Same(b.Construction, b.EffectiveConstruction);
+        Assert.Empty(b.NeedGoods);
+        Assert.Equal("guardHouseBav", b.Type!.Key);
+        Assert.Equal(0x46, b.BlockingSize);                                          // Cancel leaves the blocking alone
+        Assert.Equal(new[] { ("plank", 3), ("stoneBav", 5) }, Entries(b.InputStock)); // the double credit stays
+        Assert.Equal("not-upgrading", run.World.Execute(new CancelUpgrade(b.Id.Value), 0).Reason);
+        Assert.Equal(0, run.Village.UpgradeBlockReason(b));
+    }
+
+    [Fact]
+    public void CancelOfAPausedUpgradeSpillsOnlyTheRefundAtTheFullRate()
+    {
+        var run = Make();
+        var b = run.FinishedGuardHouse();
+        run.World.Execute(new StartUpgrade(b.Id.Value), 0);
+        run.DeliverTowerCost(b);
+        for (int unit = 0; unit < 4; unit++) BuildOneUnit(run, b);                   // the frame and one stone
+        Assert.True(run.World.Execute(new PauseConstruction(b.Id.Value), 0).Accepted); // 0x20029 pauses the upgrade's site
+        Assert.True(b.Upgrade.Site.Paused);
+        Assert.False(b.Construction.Paused);
+        Assert.Equal(new[] { "stoneBav", "stoneBav", "stoneBav", "stoneBav" }, run.NewPackages());
+        float doneA = 1f - b.Upgrade.Site.RemainingA;
+        Assert.True(doneA > 0.2f && doneA < 0.3f);
+        run.World.Execute(new CancelUpgrade(b.Id.Value), 0);
+        // the paused site is not aborted again; refund: plank trunc(3 × 1 + 0.5) = 3, stoneBav trunc(5 × doneA + 0.5) = 1
+        var packages = run.NewPackages();
+        Assert.Equal(3, packages.Count(p => p == "plank"));
+        Assert.Equal(1, packages.Count(p => p == "stoneBav"));
+    }
+
+    [Fact]
+    public void TheSelectionsActionsSendTheUpgradeCommandsAndTheViewsAndEventsFeedThePresentation()
+    {
+        var run = Make();
+        var b = run.FinishedGuardHouse();
+        IUpgradeQueries queries = run.Village;
+        Assert.Equal(0, queries.GetUpgradeBlockReason(b.Id));
+        Assert.Equal(-1, queries.GetUpgradeBlockReason(new EntityId(1)));
+        run.World.TakeEvents();
+        run.World.Execute(new StartUpgrade(b.Id.Value), 0);
+        run.Village.CollectGoods(b, run.Good("plank"));
+        BuildOneUnit(run, b);
+        var events = run.World.TakeEvents();
+        // the upgrade's progress comes as UpgradeChanged, never as the building's own ConstructionChanged
+        Assert.Empty(events.OfType<ConstructionChanged>());
+        var last = events.OfType<UpgradeChanged>().Last();
+        IBuildingView view = b;
+        Assert.Equal((last.RemainingA, last.RemainingB), (view.UpgradeRemainingA, view.UpgradeRemainingB));
+        Assert.True(view.UpgradeRemainingB < 1f && view.UpgradeRemainingB > 0.6f);
+        Assert.Equal((0f, 0f), (view.RemainingA, view.RemainingB));
+    }
+
+    [Fact]
+    public void TheSameUpgradeTwiceGivesTheSameChecksumsTickByTick()
+    {
+        uint[] Sums()
+        {
+            var run = Make();
+            var b = run.FinishedGuardHouse();
+            var sums = new List<uint>();
+            run.World.Execute(new StartUpgrade(b.Id.Value), 0);
+            for (int t = 0; t < 12; t++)
+            {
+                if (t == 2) run.DeliverTowerCost(b);
+                if (t is >= 3 and < 11) BuildOneUnit(run, b);
+                run.Tick();
+                sums.Add(run.World.ComputeChecksum());
+            }
+            Assert.Equal("towerBav", b.Type!.Key);
+            return sums.ToArray();
+        }
+
+        var a = Sums();
+        Assert.Equal(a, Sums());
+        Assert.Equal(a.Length, a.Distinct().Count());
+    }
+}

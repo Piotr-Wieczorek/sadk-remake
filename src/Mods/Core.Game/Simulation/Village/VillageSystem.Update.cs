@@ -74,17 +74,19 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>Building::Update</c> S 0055e2f0: under construction (the building's own construction) only the builder request
-    /// (<see cref="UpdateConstructionSite"/>); finished, in this order: the upgrade (not built), the territory updater, the
-    /// first-occupancy latch, the worker request, the deposit and hunt searches, a mine's resource search, the settler spawn,
-    /// the military's countdown, a store's or barracks' stock keeping, the sacrifice (not built) and the hit points.
+    /// (<see cref="UpdateConstructionSite"/>); finished, in this order: the upgrade (<see cref="UpdateUpgrade"/>), the
+    /// territory updater, the first-occupancy latch, the worker request, the deposit and hunt searches, a mine's resource
+    /// search, the settler spawn, the military's countdown, a store's or barracks' stock keeping, the sacrifice (not built) and
+    /// the hit points. The type is read after the upgrade, which may have replaced it.
     /// </summary>
     void UpdateBuilding(Building b)
     {
         if (b.Construction.IsUnderConstruction)
         {
-            UpdateConstructionSite(b);
+            UpdateConstructionSite(b, b.Construction);
             return;
         }
+        UpdateUpgrade(b);
         var d = b.Definition;
         ActivateIfOccupied(b, World.System<MapSystem>());
         if (b.Production.LatchFirstOccupancy(d.Production.WorkerLimit, IsOccupied(b))) RequestAllInputs(b);

@@ -288,10 +288,16 @@ public sealed class MenuSelection
                 if (Original(action) is not { } destroy || commands is null || !commands.TryGetByOriginal(destroy, out _)) return (false, -1);
                 int block = w.TryGet<IBuildingView>(Target.Id, out var site) ? SelectionRules.DestroyBlockReason(site) : -1;
                 return (block == 0, block);
+            case GameActions.BuildingUpgrade:
+                // Upgrade::GetBlockReason S 005670c0 through the village's pure query
+                if (Original(action) is not { } upgrade || commands is null || !commands.TryGetByOriginal(upgrade, out _)) return (false, -1);
+                int upgradeBlock = w.View<IUpgradeQueries>()?.GetUpgradeBlockReason(Target.Id) ?? -1;
+                return (upgradeBlock == 0, upgradeBlock);
             case GameActions.ConstructionPause:
             case GameActions.ConstructionResume:
             case GameActions.ProductionPause:
             case GameActions.ProductionResume:
+            case GameActions.UpgradeCancel:
                 return Original(action) is { } original && commands is not null && commands.TryGetByOriginal(original, out _) ? (true, 0) : (false, -1);
             default:
                 return (false, -1);
@@ -359,6 +365,13 @@ public sealed class MenuSelection
             case GameActions.ConstructionResume:
                 SendOriginal(0x2002A, Target.Id);
                 break;
+            case GameActions.BuildingUpgrade:
+                // SendStartUpgrade S 00781470: no test of its own, the executor tests the block reason
+                SendOriginal(0x2000F, Target.Id);
+                break;
+            case GameActions.UpgradeCancel:
+                SendOriginal(0x20010, Target.Id);
+                break;
             case GameActions.FlagDestroy:
                 if (w.View<IStreetNetQueries>()?.GetRemoveBlockReason(Target.Id) == 0) Send(new RemoveFlag(Target.Id.Value));
                 break;
@@ -401,6 +414,8 @@ public sealed class MenuSelection
         GameActions.ConstructionPause => 0x20029,
         GameActions.ConstructionResume => 0x2002A,
         GameActions.ProductionPause or GameActions.ProductionResume => 0x2000A,
+        GameActions.BuildingUpgrade => 0x2000F,
+        GameActions.UpgradeCancel => 0x20010,
         _ => null,
     };
 
@@ -433,7 +448,8 @@ public sealed class MenuSelection
 /// <summary>
 /// Commands by the original's id (game-commands.md §3.4), made from the mod set's command registry for commands whose record
 /// types belong to another part of core.game: a command whose record takes one 64-bit unique id (the original's
-/// <c>EventInt64</c>: destroy building 0x20003, toggle production 0x2000A, pause and continue construction 0x20029 / 0x2002A).
+/// <c>EventInt64</c>: destroy building 0x20003, toggle production 0x2000A, pause and continue construction 0x20029 / 0x2002A,
+/// start and cancel an upgrade 0x2000F / 0x20010).
 /// </summary>
 public static class OriginalCommands
 {

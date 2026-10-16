@@ -152,14 +152,15 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>Construction::StartWithType(type)</c> S 0055efa0 on the effective construction (the building's own: no upgrade runs at
-    /// placement): the type stored; with a construction time above 0 the materials are requested
+    /// <c>Construction::StartWithType(type)</c> S 0055efa0 on the effective construction (the building's own at placement, the
+    /// upgrade's from <see cref="StartUpgrade"/>): the type stored; with a construction time above 0 the materials are requested
     /// (<see cref="RequestMaterials"/>), otherwise the construction completes at once (<see cref="CompleteConstruction"/>; the
     /// castle's −1).
     /// </summary>
     void StartConstruction(Building b, RegistryEntry type)
     {
-        b.ConstructionType = type;
+        if (b.Upgrade.Active) b.Upgrade.SiteTypeEntry = type;
+        else b.ConstructionType = type;
         var d = (BuildingDef)type.Definition;
         if (d.Construction.ConstructionTime > 0) RequestMaterials(b, d);
         else CompleteConstruction(b);
@@ -171,10 +172,11 @@ public sealed partial class VillageSystem
     /// The requests draw no ids (village-buildings.md §3.2); they stay with the building until transport serves them.
     /// </summary>
     static void RequestMaterials(Building b, BuildingDef type) =>
-        b.Construction.RequestMaterials(type.Construction.FrameCost, type.Construction.Cost, b.Requests.AddRequest);
+        b.EffectiveConstruction.RequestMaterials(type.Construction.FrameCost, type.Construction.Cost, b.Requests.AddRequest);
 
     /// <summary>
-    /// <c>Construction::Complete</c> S 0055ef00: the depot's ware requests cleared, both fractions 0; when work was left, the
+    /// <c>Construction::Complete</c> S 0055ef00 on the effective construction: the depot's ware requests cleared, both fractions
+    /// 0; when work was left, the
     /// "building completed" event and, for a territory building whose territory is not active yet, the initial soldier kind
     /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0, else 0;
     /// soldiers are not built, so 1).
@@ -182,9 +184,10 @@ public sealed partial class VillageSystem
     void CompleteConstruction(Building b)
     {
         b.Requests.ClearAll();
-        bool wasUnderConstruction = b.Construction.IsUnderConstruction;
-        b.Construction.RemainingA = 0f;
-        b.Construction.RemainingB = 0f;
+        var site = b.EffectiveConstruction;
+        bool wasUnderConstruction = site.IsUnderConstruction;
+        site.RemainingA = 0f;
+        site.RemainingB = 0f;
         if (!wasUnderConstruction) return;
         World.Emit(new BuildingCompleted(b.Id));
         if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = 1;
