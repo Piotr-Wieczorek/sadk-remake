@@ -30,9 +30,14 @@ public sealed partial class Flag : MapEntity, IFlagView
     public int SearchMark { get; set; }
 
     /// <summary>
-    /// +0x164: the admission ticket of the hand-over protocol last served, −1 none (streets-transport.md §3.9).
+    /// +0x164: the admission ticket of the hand-over protocol last served, −1 none (streets-transport.md §3.9); kept by the
+    /// package stacks (<see cref="Transport.Kernels.FlagStacks{TPackage}.LastServedTicket"/>), whose attach and detach reset it.
     /// </summary>
-    public int LastServedTicket { get; set; } = -1;
+    public int LastServedTicket
+    {
+        get => Stacks.LastServedTicket;
+        set => Stacks.LastServedTicket = value;
+    }
 
     /// <summary>
     /// +0x40: the id of the connected component of the net kind (0 goods, 1 walking) the flag belongs to; two flags are

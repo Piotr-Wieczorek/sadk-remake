@@ -423,7 +423,8 @@ static class Program
     /// <summary>
     /// <c>--commands=&lt;file&gt;</c>: a scripted session, one command per line, <c>&lt;tick&gt; &lt;command id&gt; &lt;fields as JSON&gt;</c>
     /// (<c>12 core.game.createflag {"X": 40, "Y": 52}</c>; <c>#</c> starts a comment), submitted as the local player when the
-    /// world has run up to that tick; prints each command's result and, at the end, the streets and flags per player.
+    /// world has run up to that tick; prints each command's result, the settlers made, the buildings completed and the player
+    /// messages with their ticks and, at the end, the streets and flags per player.
     /// Returns the last tick run, −1 on an error.
     /// </summary>
     static int RunScript(string path, Sadk.Engine.Mods.ModSet set, Sadk.Session.SimHost host, Sadk.Engine.Simulation.World world)
@@ -449,8 +450,24 @@ static class Program
         Collect(host.Step(1));
         void Collect(Sadk.Session.FrameTicks frame)
         {
-            foreach (var e in frame.Records.SelectMany(r => r.Events.ToArray()).OfType<Sadk.Engine.Simulation.CommandResolved>())
-                Console.WriteLine($"  {e.Command}: {e.Result}");
+            foreach (var r in frame.Records)
+                foreach (var e in r.Events.ToArray())
+                    switch (e)
+                    {
+                        case Sadk.Engine.Simulation.CommandResolved c:
+                            Console.WriteLine($"  {c.Command}: {c.Result}");
+                            break;
+                        // the economy's milestones: settlers made, buildings completed, player messages
+                        case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "settler" } a:
+                            Console.WriteLine($"  tick {r.Tick}: settler {a.Id} ({a.Type?.Key}) of player {a.Owner} at {a.Cell}");
+                            break;
+                        case Sadk.Engine.Simulation.BuildingCompleted b:
+                            Console.WriteLine($"  tick {r.Tick}: building {b.Id} completed");
+                            break;
+                        case Sadk.Engine.Simulation.MessagePosted m:
+                            Console.WriteLine($"  tick {r.Tick}: message {m.MessageKey} for player {m.Player} at {m.Cell}");
+                            break;
+                    }
         }
         if (world.View<Sadk.Engine.Simulation.IStreetNetView>() is { } net)
             for (int p = 0; p < 8; p++)

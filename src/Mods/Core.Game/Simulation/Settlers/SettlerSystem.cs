@@ -121,9 +121,11 @@ public sealed partial class SettlerSystem : SimSystem
         return true;
     }
 
-    // the destructors (S 006568b0 and the class dtors): the carried package discarded; the links are released by their owners
+    // the destructors (S 006568b0 and the class dtors): a carrier's own (Carrier::dtor S 0065afb0, the carrier jobs), then the
+    // carried package discarded; the other links are released by their owners
     void Destroy(Settler s, RemoveReason reason, EntityId into)
     {
+        if (s is Carrier carrier) CarrierJobs?.Destroyed(carrier);
         if (s.Package.IsValid) Transport?.DiscardPackage(s);
         Workplaces?.SettlerDestroyed(s);
         byId.Remove(s.Id);

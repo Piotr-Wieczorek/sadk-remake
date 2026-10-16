@@ -6,7 +6,6 @@ using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 using Sadk.Tests.Base;
-using SimTestTypes;
 using static Sadk.Tests.Base.PropertiesHarness;
 using Cell = Sadk.Formats.Map.Cell;
 
@@ -24,6 +23,7 @@ public sealed class VillageTests
     const int W = 24, H = 24;
     static readonly MapPos Start = new(8, 10);
     const uint PlankId = 0xc5c945a3, StoneId = 0x409ed753;
+    static int FlagPackageLimit = 8;
 
     static PropertiesHarness Types()
     {
@@ -55,6 +55,7 @@ public sealed class VillageTests
         h.Create("remainsSmall", "rm_create", "00000501");
         h.Call("rm_setBurningTime", G("remainsSmall"), 50);
         h.Call("cfg_setConstructTime", 30.0);
+        h.Call("cfg_setFlagPackageLimit", FlagPackageLimit);
         h.Call("mi_setRegenerationRate", 100);
         h.Create("bavarians", "tp_create", "00000101");
         h.Call("tp_setName", G("bavarians"), "Bavarian");
@@ -171,13 +172,14 @@ public sealed class VillageTests
             }
         }
 
-        public FakeTransport? Transport => World.TryGetSystem<FakeTransport>(out var t) ? t : null;
+        // the packages made since the last call, in creation order: their goods
+        public string[] NewPackages() => World.TakeEvents().OfType<EntityAdded>().Where(e => e.Kind == EntityKind.Package).Select(e => e.Type!.Key).ToArray();
     }
 
-    static Run Make(int startResources = 1, bool transport = false)
+    static Run Make(int startResources = 1, int flagPackageLimit = 8)
     {
-        var catalog = transport ? MatchKit.Catalog(SimulationSource.Of("villagetest", typeof(FakeTransport))) : MatchKit.Catalog();
-        var world = new World(catalog, new MatchSetup
+        FlagPackageLimit = flagPackageLimit;
+        var world = new World(MatchKit.Catalog(), new MatchSetup
         {
             Map = new MapRef("maps/fixture.sadkmap", ""), StartResources = startResources,
             Slots = Enumerable.Range(0, 8).Select(i => i == 0 ? new MatchSlot(SlotKind.LocalHuman, 0x101, Name: "p0") : new MatchSlot(Colour: i)).ToArray(),
@@ -227,15 +229,18 @@ public sealed class VillageTests
         Assert.Equal(expected, bakery.Construction.RemainingB);
         Assert.True(expected > 0.5f);
 
-        // pause (0x20029): requests cleared; without a transport the flag takes no package and the plank stays on the site
+        // pause (0x20029): requests cleared, the site's plank goes onto the entrance flag as a package
+        run.World.TakeEvents();
         Assert.True(run.World.Execute(new PauseConstruction(bakery.Id.Value), 0).Accepted);
         Assert.True(bakery.Construction.Paused);
         Assert.Empty(bakery.NeedGoods);
-        // continue (0x2002a): skip = trunc(0.4999995 / 0.5) = 0, so the frame list asks again: the site's plank covers one
-        // unit, the unit in the builder's hands is requested again, then both stones
+        Assert.Equal(new[] { "plank" }, run.NewPackages());
+        Assert.Equal(0, bakery.Construction.Stock.TotalUnits);
+        // continue (0x2002a): skip = trunc(0.4999995 / 0.5) = 0, so both frame units are requested again (the unit in the
+        // builder's hands too), then both stones: 4 requests where exact arithmetic would give 3
         Assert.True(run.World.Execute(new ContinueConstruction(bakery.Id.Value), 0).Accepted);
         Assert.False(bakery.Construction.Paused);
-        Assert.Equal(new[] { "plank", "stoneScots", "stoneScots" }, Keys(bakery.NeedGoods));
+        Assert.Equal(new[] { "plank", "plank", "stoneScots", "stoneScots" }, Keys(bakery.NeedGoods));
         Assert.Equal(0, ConstructionSite.SkipCount(bakery.Construction.RemainingB, 2));
     }
 
@@ -264,7 +269,7 @@ public sealed class VillageTests
         Assert.Single(events.OfType<BuildingCompleted>());
         Assert.Equal(242, events.OfType<ConstructionChanged>().Count());
         var message = Assert.Single(events.OfType<MessagePosted>());
-        Assert.Equal(("!Building constructed", 7, site.Cell), (message.Key, message.Category, message.Cell));
+        Assert.Equal(("!Building constructed", 7, site.Cell), (message.MessageKey, message.Type, message.Cell));
         // the next village update takes the finished branch: the worker ticker starts
         run.Tick();
         Assert.Equal(1, site.Ticker.Elapsed);
@@ -304,7 +309,7 @@ public sealed class VillageTests
     [Fact]
     public void DestroyingRefundsTheFirstFrameGoodAndTheCostHalvedSpillsUntilAFullStackAndLeavesRemainsFor50Ticks()
     {
-        var run = Make(transport: true);
+        var run = Make();
         var b = run.Place("bakeryNow", new MapPos(12, 12));
         var flagCell = HexGrid.Step(b.Cell, 1);
         b.OutputStock.AddEntry(run.Good("bread"), 3);
@@ -312,38 +317,42 @@ public sealed class VillageTests
         b.InputStock.AddEntry(run.Good("corn"), 2);
         run.World.TakeEvents();
         Assert.True(run.World.Execute(new DestroyBuilding(b.Id.Value), 0).Accepted);
+        var events = run.World.TakeEvents();
         // refund: plank trunc(2 · 1 + 0.5) = 2 → (2 + 1) / 2 = 1; stoneScots 3 → 2; then bread 3, corn 2; passes in signed id
-        // order, one package per good per pass
-        var packages = run.Transport!.Packages.Select(p => p.Good.Key).ToArray();
+        // order, one package per good per pass, on the entrance flag (the transport's PutPackageOnFlag)
+        var packages = events.OfType<EntityAdded>().Where(e => e.Kind == EntityKind.Package).Select(e => e.Type!.Key).ToArray();
         var order = new[] { "plank", "stoneScots", "corn", "bread" }.OrderBy(k => run.Good(k), GoodOrder.Instance).ToArray();
         Assert.Equal(order.Concat(order.Where(k => k is "stoneScots" or "corn" or "bread")).Concat(new[] { "bread" }), packages);
         Assert.Null(run.Village.ById(b.Id));
-        var removed = Assert.Single(run.World.TakeEvents().OfType<BuildingRemoved>());
+        var removed = Assert.Single(events.OfType<BuildingRemoved>());
         Assert.True(removed.LeavesRemains);
         var remains = Assert.Single(run.Village.AllRemains);
         Assert.Equal((b.Cell, 50), (remains.Cell, remains.BurnTicks));
         Assert.True(run.World.System<MapSystem>().HasBits(b.Cell, GridBits.Blocked));
-        // the empty, unlinked entrance flag went with the building
-        Assert.Null(run.World.System<StreetNetSystem>().FindFlagAt(0, flagCell));
+        // the entrance flag holds the packages, so it stays
+        Assert.NotNull(run.World.System<StreetNetSystem>().FindFlagAt(0, flagCell));
         run.Tick(49);
         Assert.Single(run.Village.AllRemains);
         run.Tick();
         Assert.Empty(run.Village.AllRemains);
         Assert.False(run.World.System<MapSystem>().HasBits(b.Cell, GridBits.Blocked));
 
-        // the spill stops at the first good whose stack is full: with room for one package per good, the second pass ends
-        // at once
-        var run2 = Make(transport: true);
-        run2.Transport!.Capacity = 1;
+        // the spill stops at the first good whose stacks are full: six stacks of one package each take plank, stoneScots and
+        // four of the ten breads, then the next bread finds the flag full and the rest is lost
+        var run2 = Make(flagPackageLimit: 1);
         var b2 = run2.Place("bakeryNow", new MapPos(12, 12));
-        b2.OutputStock.AddEntry(run2.Good("bread"), 3);
+        b2.OutputStock.AddEntry(run2.Good("bread"), 10);
+        run2.World.TakeEvents();
         run2.Village.DestroyBuilding(b2);
-        Assert.Equal(3, run2.Transport.Packages.Count);        // plank, stoneScots, bread once each
+        Assert.Equal(6, run2.NewPackages().Length);
 
-        // a type without frame cost refunds nothing, not even its cost list
-        var run3 = Make(transport: true);
-        run3.Village.DestroyBuilding(run3.Place("noFrameNow", new MapPos(12, 12)));
-        Assert.Empty(run3.Transport!.Packages);
+        // a type without frame cost refunds nothing, not even its cost list; its empty, unlinked flag goes with it
+        var run3 = Make();
+        var b3 = run3.Place("noFrameNow", new MapPos(12, 12));
+        run3.World.TakeEvents();
+        run3.Village.DestroyBuilding(b3);
+        Assert.Empty(run3.NewPackages());
+        Assert.Null(run3.World.System<StreetNetSystem>().FindFlagAt(0, HexGrid.Step(b3.Cell, 1)));
     }
 
     [Fact]

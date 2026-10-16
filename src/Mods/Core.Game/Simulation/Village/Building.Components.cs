@@ -148,6 +148,11 @@ public sealed partial class Building
     public EntityId Animal { get; internal set; } = EntityId.None;
 
     /// <summary>
+    /// <c>Depot+0x74</c> <c>settlerRefs</c>: the carriers the building sent out with a ware (detached on teardown).
+    /// </summary>
+    public List<EntityId> DepotSettlers { get; } = new();
+
+    /// <summary>
     /// +0xcc <c>orders</c>: the open settler orders linked to this building, in linking order.
     /// </summary>
     public List<SettlerOrder> Orders { get; } = new();

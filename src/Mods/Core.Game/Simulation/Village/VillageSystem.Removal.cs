@@ -99,6 +99,7 @@ public sealed partial class VillageSystem
         World.Emit(new BuildingRemoved(b.Id, b.Type, b.Owner, b.Cell, b.FinePos, b.Destroyed ? RemoveReason.Destroyed : RemoveReason.Removed,
             leavesRemains, b.Destroyed, b.Tribe));
         b.MarkedOutsideTerritory = true;
+        DetachAllSettlers(b);
         if (b.Deposit.IsValid && ResourceSys?.DepositById(b.Deposit) is { } deposit) ResourceSys.Release(deposit);
         if (b.Animal.IsValid && ResourceSys?.AnimalById(b.Animal) is { } animal) ResourceSys.UnlinkHunter(b.Id, animal, true);
         b.Deposit = b.Animal = EntityId.None;
@@ -196,7 +197,7 @@ public sealed partial class VillageSystem
         var site = b.EffectiveConstruction;
         var tribe = OwnerTribeDef(b) ?? new TribeDef();
         var goods = RemovalSpill.CollectGoods(refund, tribe, site.IsUnderConstruction ? site.Stock : null, b.OutputStock, b.InputStock);
-        RemovalSpill.Spill(goods, g => Transport is not { } t || t.IsFlagFullForGood(flag, g), g => Transport!.PutPackageOnFlag(flag, g));
+        RemovalSpill.Spill(goods, g => TransportSys is null || flag.Stacks.IsFullForGood(g), g => TransportSys!.PutPackageOnFlag(flag, g));
     }
 
     /// <summary>

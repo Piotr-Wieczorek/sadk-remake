@@ -1,0 +1,212 @@
+using Core.Game.Transport.Kernels;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+/// <summary>
+/// A package (<c>NTransport::Package</c>, 0x108 bytes, streets-transport.md §2.5): one unit of a good outside a building's
+/// stock, lying on a flag, in a settler's hands or in cargo. It holds its movement (<c>TransportMovement</c>, +0x20: the
+/// flag it is registered on, the settler that carries or has claimed it, the next waypoint and the next-hop cache) and its
+/// target (<c>TransportTarget</c>, +0xb8: the building or the ship it goes to), and the two counters of a full flag.
+/// </summary>
+public sealed class Package : MapEntity, IFlagPackage, IPackageView
+{
+    readonly TransportSystem transport;
+
+    internal Package(TransportSystem transport, int owner, RegistryEntry good)
+    {
+        this.transport = transport;
+        Owner = owner;
+        Good = good;
+        Type = good;
+        TypeId = good.OriginalId ?? -1;
+    }
+
+    public override EntityKind Kind => EntityKind.Package;
+
+    /// <summary>
+    /// +0x18: the good.
+    /// </summary>
+    public RegistryEntry Good { get; }
+
+    // ── TransportMovement (+0x20) ──────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// +0x24: a delivery target is set.
+    /// </summary>
+    public bool HasTarget { get; internal set; }
+
+    /// <summary>
+    /// +0x25: <see cref="NextWaypoint"/> is a valid next-hop flag cell.
+    /// </summary>
+    public bool HasNextWaypoint { get; internal set; }
+
+    /// <summary>
+    /// +0x28: the settler that carries the package or has claimed it on a flag (also an exchange reservation).
+    /// </summary>
+    public EntityId Carrier { get; internal set; } = EntityId.None;
+
+    /// <summary>
+    /// +0x48: the flag the package is registered on; its id stays after the flag is gone (a stack-less package, §3.9).
+    /// </summary>
+    public Flag? FlagRef { get; internal set; }
+
+    /// <summary>
+    /// +0x48 as an id: the flag reference's id, none when unset.
+    /// </summary>
+    public EntityId Flag => FlagRef?.Id ?? EntityId.None;
+
+    /// <summary>
+    /// +0x68: the cell of the next flag on the route, (−1, −1) for none.
+    /// </summary>
+    public MapPos NextWaypoint { get; internal set; } = MapPos.None;
+
+    /// <summary>
+    /// +0x70: lying on a flag; false in a hand or in cargo.
+    /// </summary>
+    public bool PlacedOnFlag { get; internal set; }
+
+    /// <summary>
+    /// +0x74: successful revalidations in a row (§3.6); the route is searched again at 200.
+    /// </summary>
+    public int RevalidateCount { get; internal set; }
+
+    /// <summary>
+    /// +0x78..+0x94: the one-entry next-hop cache (<c>ComputeNextHop</c> S 0064f3a0): the hop, the cell it was asked from and
+    /// the kind-0 net continent of the flag there.
+    /// </summary>
+    public MapPos CachedHop { get; internal set; } = MapPos.None;
+
+    /// <inheritdoc cref="CachedHop"/>
+    public MapPos CachedFrom { get; internal set; } = MapPos.None;
+
+    /// <inheritdoc cref="CachedHop"/>
+    public EntityId CachedFromNet { get; internal set; } = EntityId.None;
+
+    /// <summary>
+    /// +0x98: the ship whose cargo holds the package (the navy's; none until it is built).
+    /// </summary>
+    public EntityId CargoShip { get; internal set; } = EntityId.None;
+
+    // ── TransportTarget (+0xb8) ────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// +0xc0: the building the package goes to (a need's or a return building).
+    /// </summary>
+    public Building? TargetBuilding { get; internal set; }
+
+    /// <summary>
+    /// +0xe0: the ship the package goes to (a ship's need).
+    /// </summary>
+    public EntityId TargetShip { get; internal set; } = EntityId.None;
+
+    /// <summary>
+    /// <c>ai::transport::TransportTarget::HasTarget</c> S 005b7b40: the building or the ship reference is valid.
+    /// </summary>
+    public bool HasTargetReference => TargetBuilding is not null || TargetShip.IsValid;
+
+    /// <summary>
+    /// +0x100: the waiting priority at a full flag.
+    /// </summary>
+    public int Ticket { get; set; }
+
+    /// <summary>
+    /// +0x104: failed put-down attempts.
+    /// </summary>
+    public int BlockedCount { get; set; }
+
+    EntityId IPackageView.TargetBuilding => TargetBuilding?.Id ?? EntityId.None;
+
+    /// <summary>
+    /// The package's cell for the views: its flag's, else its carrier's.
+    /// </summary>
+    internal void RefreshCell()
+    {
+        if (FlagRef is { } f)
+        {
+            Cell = f.Cell;
+            FinePos = f.FinePos;
+        }
+        else if (transport.SettlerOf(Carrier) is { } s)
+        {
+            Cell = s.Cell;
+            FinePos = s.FinePos;
+        }
+    }
+
+    public override string ToString() => $"package {Id} ({Good.Key}) of {Owner}{(FlagRef is { } f ? $" on {f.Cell}" : "")}{(Carrier.IsValid ? $" by {Carrier}" : "")}";
+}
+
+/// <summary>
+/// One requested unit (<c>NTransport::NeedGood</c>, 0x70 bytes, streets-transport.md §2.6): the building or ship that asked,
+/// the good, the stamp (the tick of creation, later of the last selection) and the package on its way (none while open). The
+/// category is kept as it was when the need entered the open index (<see cref="NeedIndex{TNeed}"/>).
+/// </summary>
+public sealed class NeedGood
+{
+    internal NeedGood(Building? building, EntityId ship, RegistryEntry good, int stamp)
+    {
+        Building = building;
+        Ship = ship;
+        Good = good;
+        Stamp = stamp;
+    }
+
+    /// <summary>
+    /// +0x08: the building that needs the good; null for a ship's need.
+    /// </summary>
+    public Building? Building { get; }
+
+    /// <summary>
+    /// +0x28: the ship that needs the good (the navy's), none for a building's.
+    /// </summary>
+    public EntityId Ship { get; }
+
+    /// <summary>
+    /// +0x48: the good.
+    /// </summary>
+    public RegistryEntry Good { get; }
+
+    /// <summary>
+    /// +0x4c: the tick of creation, then of the last selection by the dispatcher.
+    /// </summary>
+    public int Stamp { get; internal set; }
+
+    /// <summary>
+    /// +0x50: the package on its way, null while the need is open.
+    /// </summary>
+    public Package? Serving { get; internal set; }
+
+    /// <summary>
+    /// The category the need was entered into the open index with; −1 while it is not in the index.
+    /// </summary>
+    public int IndexedCategory { get; internal set; } = -1;
+
+    /// <summary>
+    /// The village's handle of the request this need mirrors (the <c>NeedGoods</c> element); null when the transport made the
+    /// need on its own.
+    /// </summary>
+    public object? Request { get; set; }
+
+    public override string ToString() => $"need of {Building?.Id.ToString() ?? Ship.ToString()} for {Good.Key}, stamp {Stamp}{(Serving is { } p ? $", served by {p.Id}" : "")}";
+}
+
+/// <summary>
+/// A free package (<c>PackageNeedTarget</c>, 0x48 bytes): the package and the building it is being returned to (none until
+/// assigned).
+/// </summary>
+public sealed class FreePackage
+{
+    internal FreePackage(Package package) => Package = package;
+
+    /// <summary>
+    /// +0x08: the package.
+    /// </summary>
+    public Package Package { get; }
+
+    /// <summary>
+    /// +0x28: the storehouse the package is being returned to, null until assigned.
+    /// </summary>
+    public Building? ReturnBuilding { get; internal set; }
+}

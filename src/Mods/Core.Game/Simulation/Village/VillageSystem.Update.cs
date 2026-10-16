@@ -10,7 +10,6 @@ namespace Core.Game;
 public sealed partial class VillageSystem
 {
     bool servicesResolved;
-    IVillageTransport? transport;
     IVillageSacrifices? sacrifices;
 
     void ResolveServices()
@@ -18,20 +17,7 @@ public sealed partial class VillageSystem
         if (servicesResolved) return;
         servicesResolved = true;
         var systems = World.Systems;
-        transport = systems.OfType<IVillageTransport>().FirstOrDefault();
         sacrifices = systems.OfType<IVillageSacrifices>().FirstOrDefault();
-    }
-
-    /// <summary>
-    /// The transport's side (<see cref="IVillageTransport"/>); null = no package is made, every flag counts as full.
-    /// </summary>
-    public IVillageTransport? Transport
-    {
-        get
-        {
-            ResolveServices();
-            return transport;
-        }
     }
 
     /// <summary>
@@ -289,7 +275,7 @@ public sealed partial class VillageSystem
     /// name as its argument, at the building's anchor.
     /// </summary>
     void PostMessage(int player, string key, int category, Building b, bool refresh = false) =>
-        World.Emit(new MessagePosted(player, key, category, new[] { b.Definition.Name }, b.Cell, refresh));
+        World.Emit(new MessagePosted(player, key, category, b.Cell) { Args = new[] { b.Definition.Name }, Refresh = refresh });
 
     TribeDef? OwnerTribeDef(Building b) =>
         PlayerTable.IsSlot(b.Owner) ? World.System<PlayerTable>()[b.Owner].Tribe?.Definition as TribeDef : b.Tribe?.Definition as TribeDef;

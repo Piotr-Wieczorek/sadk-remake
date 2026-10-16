@@ -82,7 +82,7 @@ public sealed partial class VillageSystem
     public bool FinishConstructAction(Building b)
     {
         if (b.EffectiveConstruction.IsUnderConstruction) return false;
-        World.Emit(new MessagePosted(b.Owner, "!Building constructed", 7, new[] { SiteType(b).Name }, b.Cell));
+        World.Emit(new MessagePosted(b.Owner, "!Building constructed", 7, b.Cell) { Args = new[] { SiteType(b).Name } });
         return true;
     }
 
@@ -124,7 +124,7 @@ public sealed partial class VillageSystem
     /// Command 0x20029 (<c>HandleAbortConstruction</c> S 00782fc0 → <c>Construction::AbortAndReturnGoods</c> S 0055ed30): only
     /// while the effective construction has work left and is not paused: the ware requests cleared, the builder released, the
     /// site stock put on the entrance flag in ascending good order until the flag is full for a good
-    /// (<see cref="ConstructionSite.Pause"/>), the site paused. Progress is kept.
+    /// (<see cref="ConstructionSite.Pause"/>; <c>CreatePackageAt</c> S 0064cd90), the site paused. Progress is kept.
     /// </summary>
     public bool PauseConstruction(Building b)
     {
@@ -133,7 +133,7 @@ public sealed partial class VillageSystem
         b.Requests.ClearAll();
         ReleaseBuilder(b);
         var flag = EntranceFlagOf(b);
-        site.Pause(g => flag is null || Transport is not { } t || t.IsFlagFullForGood(flag, g), g => Transport!.PutPackageOnFlag(flag!, g));
+        site.Pause(g => flag is null || TransportSys is null || flag.Stacks.IsFullForGood(g), g => TransportSys!.PutPackageOnFlag(flag!, g));
         World.Emit(new ConstructionChanged(b.Id, site.RemainingA, site.RemainingB, site.Paused));
         World.Emit(new BuildingStockChanged(b.Id));
         return true;

@@ -32,12 +32,3 @@ public sealed record GoodFlagChanged(EntityId Id, RegistryEntry Good, bool Enabl
 /// A building's hit points changed (<c>Hitpoints::OnChanged</c> S 0055b8b0): regeneration, damage, an upgrade's rescale.
 /// </summary>
 public sealed record HitpointsChanged(EntityId Id, int Hitpoints, float Ratio) : SimEvent;
-
-/// <summary>
-/// A player message (sim-boundary.md §5.1, players group; the original's <c>PlayerMessages::Post</c> and its "post or
-/// refresh" variant): the text key (<c>!Building constructed</c>), the category (the original's message type: 1 military,
-/// 3 economy, 7 construction, ...), the arguments (a building's type name) and the cell it points at, or
-/// <see cref="MapPos.None"/>. <c>Refresh</c>: the original replaces a message of the same key at the same place instead of
-/// adding one.
-/// </summary>
-public sealed record MessagePosted(int Player, string Key, int Category, IReadOnlyList<string> Args, MapPos Cell, bool Refresh = false) : SimEvent;

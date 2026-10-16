@@ -103,7 +103,8 @@ public sealed class EngineContentTests : IDisposable
 
     /// <summary>
     /// core.game's data stage through the engine's database gives the same records as when core.game defined the kinds
-    /// itself: 892 creates. The reference installation's checksum is 22926df0…: each entry's canonical form names its type
+    /// itself: 892 creates. The reference installation's checksum is 142868c8… since the good rules of the original's code
+    /// are attached after the property scripts (22926df0… before): each entry's canonical form names its type
     /// without namespace (DefWalker), so moving the types into the engine or anywhere else does not change it (written
     /// with the namespace, the move had given 60cea541… instead of the earlier bb11cd11…). Owners are not part of the
     /// checksum. Skipped without a conversion.
@@ -121,7 +122,6 @@ public sealed class EngineContentTests : IDisposable
         });
         Assert.Equal(892, set.Properties!.Creates.Count);
         Assert.All(set.Registry.Entries(BaseKinds.Building), e => Assert.Equal("core.game", e.Owner));
-        // the goods with the executable's rules carry their good flags (GoodRulesDef.ApplyOriginalRules)
         Assert.Equal("142868c8c0806ced001562c0a7c88c7500f5cf55385af6603635bb89e3f2e1fd", set.Registry.Checksum);
         Assert.True(set.Unload().Clean);
     }

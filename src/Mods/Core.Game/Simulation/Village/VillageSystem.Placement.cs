@@ -82,7 +82,7 @@ public sealed partial class VillageSystem
         b.Id = World.Ids.NewId();
         b.DepotFlag08 = true;
         b.Hitpoints = type.Definition is BuildingDef { Health: var health } ? health : 0;
-        b.Requests.Transport = Transport;
+        b.Requests.Transport = TransportSys;
         b.TerritoryBonus = Sacrifices?.TerritoryBonus(owner.Index) ?? 0;
         b.Entrance = EntrancePosition(b);
         var d = b.Definition;

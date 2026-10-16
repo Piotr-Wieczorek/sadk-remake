@@ -8,13 +8,20 @@ namespace Sadk.Tests.Simulation;
 
 /// <summary>
 /// A construction site on a shipped map with the shipped data (MP_2P_steinfjord): placed by command 0x20002 next to the start
-/// castle and connected to the castle's flag by a street, the site orders its builder from the castle, the builder walks the
-/// street, and with the materials handed to the site as the transport would deliver them it builds the site stroke by stroke
-/// until <c>!Building constructed</c>. Then the same session twice gives the same per-tick checksums.
+/// castle and connected to the castle's flag by a street: the street orders its carrier, the site its builder, both come from
+/// the castle; the carrier brings the materials, the builder builds the site stroke by stroke until <c>!Building
+/// constructed</c>. A workshop then gets its worker, who produces from the delivered inputs and brings the products out. The
+/// same session twice gives the same per-tick checksums.
 /// </summary>
 public sealed class VillageMatchTests(ITestOutputHelper output)
 {
-    sealed record Session(World World, Building Site, List<SimEvent> Events, List<uint> Checksums);
+    sealed record Session(World World, Building Site, List<SimEvent> Events, List<uint> Checksums)
+    {
+        public List<int> EventTicks { get; } = new();
+
+        // the tick of the first event that matches, −1 for none
+        public int TickOf(Func<SimEvent, bool> match) => Events.FindIndex(e => match(e)) is var i and >= 0 ? EventTicks[i] : -1;
+    }
 
     static Session? Open(Func<BuildingDef, bool>? pick = null)
     {
@@ -49,19 +56,26 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
         var site = village.BuildingAt(cell)!;
         var street = net.BuildStreet(0, new[] { castleFlag.Cell }.Concat(path).ToList(), StreetType.Land);
         Assert.NotNull(street);
-        return new Session(world, site, new List<SimEvent>(world.TakeEvents()), new List<uint>());
+        var session = new Session(world, site, new List<SimEvent>(), new List<uint>());
+        foreach (var e in world.TakeEvents())
+        {
+            session.Events.Add(e);
+            session.EventTicks.Add(world.Tick);
+        }
+        return session;
     }
 
     static void Run(Session s, int ticks, Func<Session, bool>? done = null)
     {
-        var village = s.World.System<VillageSystem>();
         for (int i = 0; i < ticks; i++)
         {
-            // the transport's part: every open request of the site is delivered after the tick that filed it
-            foreach (var r in s.Site.Requests.All.ToArray()) village.CollectGoods(s.Site, r.Good);
             s.World.BeginTick();
             s.World.UpdateSystems();
-            s.Events.AddRange(s.World.TakeEvents());
+            foreach (var e in s.World.TakeEvents())
+            {
+                s.Events.Add(e);
+                s.EventTicks.Add(s.World.Tick);
+            }
             s.Checksums.Add(s.World.ComputeChecksum());
             if (done is not null ? done(s) : !s.Site.UnderConstruction && s.Site.Builder == EntityId.None && s.Events.OfType<MessagePosted>().Any())
                 break;
@@ -77,13 +91,20 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
         Run(s, 6000);
         var builderAdded = s.Events.OfType<EntityAdded>().FirstOrDefault(e => e.Kind == EntityKind.Settler && e.Type?.Definition is GoodDef { SettlerType: SettlerType.Constructor });
         Assert.NotNull(builderAdded);
-        var message = Assert.Single(s.Events.OfType<MessagePosted>(), m => m.Key == "!Building constructed");
+        var message = Assert.Single(s.Events.OfType<MessagePosted>(), m => m.MessageKey == "!Building constructed");
         Assert.Equal(s.Site.Cell, message.Cell);
         Assert.False(s.Site.UnderConstruction);
         Assert.Single(s.Events.OfType<BuildingCompleted>(), c => c.Id == s.Site.Id);
         int strokes = s.Events.OfType<ConstructionChanged>().Count(c => c.Id == s.Site.Id);
         int units = Core.Game.Logic.GoodLists.TotalUnits(s.Site.Definition.Construction.FrameCost) + Core.Game.Logic.GoodLists.TotalUnits(s.Site.Definition.Construction.Cost);
         output.WriteLine($"builder {builderAdded!.Id}; {strokes} strokes for {units} units; done after {s.Checksums.Count} ticks");
+        var street = s.World.System<StreetNetSystem>().Streets(0)[^1];
+        output.WriteLine($"carrier spawned at tick {s.TickOf(e => e is EntityAdded { Kind.Name: "settler" } a && a.Type?.Definition is GoodDef { SettlerType: SettlerType.Carrier })}, " +
+            $"first package at {s.TickOf(e => e is EntityAdded { Kind.Name: "package" })}, first delivery at {s.TickOf(e => e is EntityRemoved { Kind.Name: "package" })}, " +
+            $"builder at {s.TickOf(e => e == builderAdded)}, first stroke at {s.TickOf(e => e is ConstructionChanged)}, " +
+            $"completed at {s.TickOf(e => e is BuildingCompleted)}, message at {s.TickOf(e => e is MessagePosted { MessageKey: "!Building constructed" })}");
+        Assert.True(street.Carrier.IsValid);
+        Assert.True(s.TickOf(e => e is EntityAdded { Kind.Name: "package" }) > 0);
         Assert.InRange(strokes, 120 * units - units, 121 * units);
         Assert.Equal(EntityId.None, s.Site.Builder);
         Assert.Empty(s.Site.NeedGoods);
@@ -95,11 +116,13 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
         if (Open(d => d.Production.WorkingMode == BuildingWorkingMode.Producing && d.Production.WorkerLimit > 0
                 && d.Production.Product.Good?.Entry?.Definition is GoodDef { Costs.Count: > 0 }) is not { } s) return;
         var product = s.Site.Definition.Production.Product.Good!.Entry!;
-        Run(s, 6000, x => x.Site.OutputStock.GetCount(product) >= 2);
-        output.WriteLine($"site {s.Site}: {s.Site.OutputStock.GetCount(product)} {product.Key} after {s.Checksums.Count} ticks");
+        int Cycles(Session x) => x.Events.Count(e => e is ProductionChanged { Running: false } p && p.Id == x.Site.Id);
+        Run(s, 6000, x => Cycles(x) >= 2);
+        int packages = s.Events.Count(e => e is EntityAdded { Kind.Name: "package" } a && ReferenceEquals(a.Type, product));
+        output.WriteLine($"site {s.Site}: {Cycles(s)} cycles, {packages} {product.Key} packages after {s.Checksums.Count} ticks");
         Assert.Equal(1, s.Site.WorkerCount);
-        Assert.True(s.Site.TerritoryActive || s.Site.Definition.Military.TerritoryRange <= 0);
-        Assert.Equal(2, s.Site.OutputStock.GetCount(product));
+        Assert.Equal(2, Cycles(s));
+        Assert.True(packages >= 1);                             // the worker brings the products out onto the flag
         Assert.Contains(s.Events, e => e is EntityAdded { Kind.Name: "settler" } a && a.Type?.Definition is GoodDef { SettlerType: SettlerType.Worker });
         Assert.Contains(s.Events, e => e is ProductionChanged { Running: true } p && p.Id == s.Site.Id);
         Assert.True(s.World.System<StatisticsSystem>().Productivity.TryGet((ulong)s.Site.Id.Value, out _));

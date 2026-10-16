@@ -6,7 +6,7 @@ namespace Core.Game;
 
 /// <summary>
 /// One requested unit of a ware (<c>NTransport::NeedGoods</c> element <c>{goodId, packageRef}</c>, streets-transport.md §2.6):
-/// its good and the package on its way to serve it, none while it is open. The transport sets <see cref="Package"/>.
+/// its good and the transport's need behind it, whose serving package is the element's package reference.
 /// </summary>
 public sealed class WareRequest
 {
@@ -21,21 +21,26 @@ public sealed class WareRequest
     public RegistryEntry Good { get; }
 
     /// <summary>
-    /// The package serving the request (<c>+0x04</c>, mirrored by the need's <c>servingPackage</c>); none while open.
+    /// The transport's need for this unit (<c>NeedSystem::CreateNeed</c> S 00652420); null without a transport.
     /// </summary>
-    public EntityId Package { get; set; } = EntityId.None;
+    public NeedGood? Need { get; internal set; }
+
+    /// <summary>
+    /// The package serving the request (<c>+0x04</c>, the need's <c>servingPackage</c>); none while open.
+    /// </summary>
+    public EntityId Package => Need?.Serving?.Id ?? EntityId.None;
 
     /// <summary>
     /// A package is on its way.
     /// </summary>
-    public bool Assigned => Package.IsValid;
+    public bool Assigned => Need?.Serving is not null;
 }
 
 /// <summary>
 /// A building's open ware requests (<c>NTransport::NeedGoods</c>, <c>Depot+0x44</c>; village-buildings.md §2.5): one element per
-/// requested unit in filing order. Requests draw no ids (S 0064eb80, S 00652420, S 007756f0). The transport makes and removes
-/// the needs behind them (<see cref="IVillageTransport"/>); without a transport they stay, as the original's requests stay
-/// unserved while no street reaches the building.
+/// requested unit in filing order. Requests draw no ids (S 0064eb80, S 00652420, S 007756f0). Each element has its need in the
+/// transport (<see cref="TransportSystem.AddRequest"/>, <see cref="TransportSystem.RemoveRequest"/>), which serves it once a
+/// street connects a supplier; without a transport system they stay unserved.
 /// </summary>
 public sealed class WareRequests : IWareRequests
 {
@@ -44,7 +49,7 @@ public sealed class WareRequests : IWareRequests
 
     internal WareRequests(Building owner) => this.owner = owner;
 
-    internal IVillageTransport? Transport { get; set; }
+    internal TransportSystem? Transport { get; set; }
 
     /// <summary>
     /// The requests in filing order.
@@ -63,7 +68,7 @@ public sealed class WareRequests : IWareRequests
     {
         var r = new WareRequest(good);
         requests.Add(r);
-        Transport?.RequestAdded(owner, r);
+        if (Transport is { } t) r.Need = t.AddRequest(owner, good, r);
     }
 
     /// <summary>
@@ -140,7 +145,7 @@ public sealed class WareRequests : IWareRequests
     {
         var r = requests[index];
         requests.RemoveAt(index);
-        Transport?.RequestRemoved(owner, r);
+        if (r.Need is { } n) Transport?.RemoveRequest(n);
     }
 
     /// <summary>

@@ -18,9 +18,10 @@ public sealed partial class Flag : INetFlag<Flag, Street>
     public IReadOnlyList<FlagLink<Flag, Street>> Links => links;
 
     /// <summary>
-    /// +0x74: the six package stacks (§2.4). The packages are the transport's; until it is built they hold none.
+    /// +0x74: the six package stacks (§2.4) with the flag's admission ticket (+0x164, <see cref="LastServedTicket"/>); the
+    /// transport puts its packages on them.
     /// </summary>
-    public FlagStacks<IFlagPackage> Stacks { get; private set; } = new(0);
+    public FlagStacks<Package> Stacks { get; private set; } = new(0);
 
     /// <summary>
     /// +0x138: settlers attached by a settler order of the specialist kind.
@@ -47,7 +48,7 @@ public sealed partial class Flag : INetFlag<Flag, Street>
     ulong INetFlag<Flag, Street>.NetContinent(int netKind) => unchecked((ulong)NetContinent(netKind).Value);
 
     // FlagPackageStacks::Init S 0066b640, called by the flag constructor S 0066b010: every capacity from cfg_setFlagPackageLimit
-    partial void InitNetParts(StreetNetSystem net) => Stacks = new FlagStacks<IFlagPackage>(net.FlagPackageLimit);
+    partial void InitNetParts(StreetNetSystem net) => Stacks = new FlagStacks<Package>(net.FlagPackageLimit);
 
     /// <summary>
     /// <c>NNet::Flag::AddLink</c> S 0066b400: appended.

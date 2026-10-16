@@ -18,9 +18,9 @@ namespace Core.Game.Logic;
 /// <item><see cref="GroundResourceOnWater"/>: <c>fish</c> 0x4012e5a3 in <c>CanHoldResourceAtCell</c> S 00674210.</item>
 /// </list>
 /// <para>
-/// core.game's data stage attaches the component to those goods after the original's property scripts ran
-/// (<see cref="ApplyOriginalRules"/>), so a converted installation behaves as the original; a mod may move a rule to another
-/// good in its own stage.
+/// core.game's data stage attaches the component to those goods right after the original's property scripts have run
+/// (<see cref="AttachOriginalRules"/>), so a converted installation behaves as the original; a mod's later stage can move a
+/// rule to another good or take it away.
 /// </para>
 /// </summary>
 public sealed class GoodRulesDef : ComponentDef
@@ -58,39 +58,6 @@ public sealed class GoodRulesDef : ComponentDef
     public bool GroundResourceOnWater { get => groundResourceOnWater; set => Set(ref groundResourceOnWater, value); }
 
     /// <summary>
-    /// The good ids the executable compares, with the rule each one stands for (the literals at the addresses of the class
-    /// remarks): corn 0x17626a03 (S 00663450), wood 0xcd6ec133 (S 0077eda0, S 00542a30), stone 0x55e952d3 (S 00542a30),
-    /// <c>good_helper</c> 0x7bff15ce (S 00668e10, S 00668be0, S 0064d020), <c>fish</c> 0x4012e5a3 (S 00674210).
-    /// </summary>
-    static readonly (uint Id, Action<GoodRulesDef> Set)[] OriginalRules =
-    {
-        (0x17626a03, r => r.DoubledByCornSacrifice = true),
-        (0xcd6ec133, r => r.TimedWhileWorked = true),
-        (0xcd6ec133, r => r.FreeDepositNeedsNoTimer = true),
-        (0x55e952d3, r => r.FreeDepositNeedsNoTimer = true),
-        (0x7bff15ce, r => r.StreetCarrier = true),
-        (0x4012e5a3, r => r.GroundResourceOnWater = true),
-    };
-
-    /// <summary>
-    /// The original's rules attached to the goods with the ids the executable names (<see cref="OriginalRules"/>): the
-    /// good's component is made when missing. A good the registry lacks is reported and its rule left out.
-    /// </summary>
-    public static void ApplyOriginalRules(Sadk.Engine.Registry.Registry registry, Action<string> warn)
-    {
-        foreach (var (id, set) in OriginalRules)
-        {
-            if (!registry.TryGetByOriginalId(BaseKinds.Good, unchecked((int)id), out var entry) || entry.Definition is not GoodDef good)
-            {
-                warn($"good rules: no good {id:x8} for the executable's rule");
-                continue;
-            }
-            if (!good.TryGet<GoodRulesDef>(out var rules)) good.Add(rules = new GoodRulesDef());
-            set(rules);
-        }
-    }
-
-    /// <summary>
     /// The rules of a good; null when the data stage attached none.
     /// </summary>
     public static GoodRulesDef? Of(GoodDef good) => good.TryGet<GoodRulesDef>(out var rules) ? rules : null;
@@ -99,4 +66,39 @@ public sealed class GoodRulesDef : ComponentDef
     /// The rules of a good's registry entry; null when it has none or is not a good.
     /// </summary>
     public static GoodRulesDef? Of(RegistryEntry good) => good.Definition is GoodDef g ? Of(g) : null;
+
+    /// <summary>
+    /// The goods the original's code names by a literal id, with the rule each comparison stands for (the addresses in the
+    /// class remarks). Executable constants, not data: the property scripts only create the goods.
+    /// </summary>
+    static readonly (int Id, Action<GoodRulesDef> Set)[] OriginalRules =
+    {
+        (0x17626a03, r => r.DoubledByCornSacrifice = true),  // corn, S 00663450
+        (unchecked((int)0xcd6ec133), r => { r.TimedWhileWorked = true; r.FreeDepositNeedsNoTimer = true; }), // wood, S 0077eda0, S 00542a30
+        (0x55e952d3, r => r.FreeDepositNeedsNoTimer = true), // stone, S 00542a30
+        (0x7bff15ce, r => r.StreetCarrier = true),           // good_helper, S 00668e10, S 00668be0, S 0064d020
+        (0x4012e5a3, r => r.GroundResourceOnWater = true),   // fish, S 00674210
+    };
+
+    /// <summary>
+    /// Attaches the original's rules to the goods its code names (<see cref="OriginalRules"/>), after its property scripts
+    /// created them: one component per good, added to an existing one. A good the scripts did not create gets nothing; the
+    /// names of the missing ids are returned for the log.
+    /// </summary>
+    public static List<int> AttachOriginalRules(Registry registry)
+    {
+        var missing = new List<int>();
+        foreach (var (id, set) in OriginalRules)
+        {
+            if (!registry.TryGetByOriginalId(BaseKinds.Good, id, out var entry) || entry.Definition is not GoodDef good)
+            {
+                missing.Add(id);
+                continue;
+            }
+            var rules = Of(good);
+            if (rules is null) good.Add(rules = new GoodRulesDef());
+            set(rules);
+        }
+        return missing;
+    }
 }

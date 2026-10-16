@@ -92,6 +92,7 @@ public sealed partial class VillageSystem
     {
         if (!orders.Remove(o)) return;
         o.Building?.Orders.Remove(o);
+        if (o.Street.IsValid) World.System<StreetNetSystem>().FindStreet(o.Street)?.Orders.Remove(o.Id);
         if (o.IndexPlayer >= 0)
             orderIndex[o.IndexPlayer, o.IndexCategory].Find(e => ReferenceEquals(e.Good, o.Good))?.Orders.Remove(o);
         o.Building = null;

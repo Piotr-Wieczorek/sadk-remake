@@ -25,17 +25,13 @@ public class CoreGameMod : IMod
 
 /// <summary>
 /// core.game's data stage (mods.md §6.3): in the definitions sub-stage, the original's property scripts, then the rules the
-/// executable ties to single good ids as good flags (<see cref="Logic.GoodRulesDef.ApplyOriginalRules"/>). Nothing the
+/// original's code ties to literal good ids (<see cref="Logic.GoodRulesDef.AttachOriginalRules"/>). Nothing the
 /// original keeps outside the property scripts is added (mods.md §8.3: no simulation value is known to come from the
 /// settings XML; mods.md §13 item 7 is open).
 /// </summary>
 public class CoreGameDataStage : IDataStage
 {
-    public void Definitions(DataStageContext ctx)
-    {
-        Define(ctx.Properties, ctx.Vfs, ctx.Log, ctx.ScriptHost);
-        Logic.GoodRulesDef.ApplyOriginalRules(ctx.Properties.Registry, ctx.Log.Warning);
-    }
+    public void Definitions(DataStageContext ctx) => Define(ctx.Properties, ctx.Vfs, ctx.Log, ctx.ScriptHost);
 
     /// <summary>
     /// Runs the original's property scripts into a property database through a script host (the tests run it on
@@ -45,6 +41,8 @@ public class CoreGameDataStage : IDataStage
     {
         int before = db.Creates.Count;
         PropertyScripts.Run(vfs, log, db, host);
+        foreach (int id in Logic.GoodRulesDef.AttachOriginalRules(db.Registry))
+            log.Warning($"the property scripts created no good {(uint)id:x8}: its rule of the original's code is not attached");
         int created = db.Creates.Count - before;
         log.Info($"property scripts: {created} records created" +
                  (db.Unnamed.Count > 0 ? $", {db.Unnamed.Count} not named by a global" : ""));

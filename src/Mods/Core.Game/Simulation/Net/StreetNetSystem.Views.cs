@@ -31,7 +31,7 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
     bool IStreetNetView.StacksOf(EntityId flag, List<FlagStackView> into)
     {
         if (FlagById(flag) is not { } f) return false;
-        for (int i = 0; i < Transport.Kernels.FlagStacks<Transport.Kernels.IFlagPackage>.StackCount; i++)
+        for (int i = 0; i < Transport.Kernels.FlagStacks<Package>.StackCount; i++)
         {
             var s = f.Stacks[i];
             into.Add(new FlagStackView(s.GoodFilter, s.Count, s.Capacity));
@@ -100,7 +100,7 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
                     w.Int64(l.Other.Id.Value);
                     w.Int64(l.Street.Id.Value);
                 }
-                f.Stacks.WriteChecksum(w, _ => 0);
+                f.Stacks.WriteChecksum(w, pkg => unchecked((ulong)pkg.Id.Value));
                 Ids(w, f.Specialists);
                 Ids(w, f.Orders);
                 w.Int32(f.LastServedTicket);

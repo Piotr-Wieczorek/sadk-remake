@@ -46,7 +46,8 @@ public sealed class WorkerMovies
     public IdleWalk ReturnFromIdle { get; }
 
     /// <summary>
-    /// <c>BringGoodOut</c> (state 0x35); null without a transport that carries packages (<see cref="ICarryWorld"/>).
+    /// <c>BringGoodOut</c> (state 0x35) over the transport's packages (<see cref="TransportSystem.Carry"/>); null in a world
+    /// without a transport system.
     /// </summary>
     public BringGoodOut? BringGoodOut { get; }
 }
@@ -108,7 +109,7 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
     /// </summary>
     public const int IdleOutsideState = 0x0c, ReturnFromIdleState = 0x13, RestState = 0x23, BringGoodOutState = 0x35;
 
-    ICarryWorld? CarryWorld => World.Systems.OfType<ICarryWorld>().FirstOrDefault();
+    ICarryWorld? CarryWorld => TransportSys?.Carry;
 
     WorkerMovies MoviesOf(Worker w) => w.Movies ??= new WorkerMovies(w, this, CarryWorld);
 
@@ -163,8 +164,8 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
     /// <c>Worker::ChooseNextWork</c> S 0065d660: (1) a depot ware goes out first (<c>TryStartBringGoodOut</c>: <c>ReturnFromIdle</c>
     /// at the idle position, else <c>BringGoodOut</c>); (2) production off → rest; (3) by working mode: 4, 6, 10 produce when
     /// <c>CanStartProduction</c> holds (<c>ReturnFromIdle</c> at the idle position, else <c>ProduceGood</c>), 8 sets 0x1d, 9
-    /// nothing; (4) a work movie that does not start → <see cref="RestOrIdleOutside"/>. Without a transport (no
-    /// <see cref="ICarryWorld"/>) step 1 is passed over, so the products stay in the output stock.
+    /// nothing; (4) a work movie that does not start → <see cref="RestOrIdleOutside"/>. The packages are the transport's
+    /// (<see cref="TransportSystem.Carry"/>); in a world without a transport system step 1 is passed over.
     /// </summary>
     public void ChooseNextWork(Worker worker)
     {
