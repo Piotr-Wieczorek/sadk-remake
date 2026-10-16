@@ -479,6 +479,8 @@ static partial class Program
                             Console.WriteLine($"  tick {r.Tick}: building {a.Id} placed: {a.Type?.Key} of player {a.Owner} at {a.Cell}");
                         else if (e is Sadk.Engine.Simulation.BuildingCompleted c)
                             Console.WriteLine($"  tick {r.Tick}: building {c.Id} completed");
+                        else if (e is Sadk.Engine.Simulation.StreetUpgraded u)
+                            Console.WriteLine($"  tick {r.Tick}: street {u.Street} of player {u.Owner} upgraded");
                 PrintPlayerSummary(world);
             }
         }
@@ -612,6 +614,10 @@ static partial class Program
                     case Sadk.Engine.Simulation.BuildingCompleted b:
                         Console.WriteLine($"  tick {r.Tick}: building {b.Id} completed");
                         break;
+                    // the streets' upgrades (a busy street of a tribe with a second carrier)
+                    case Sadk.Engine.Simulation.StreetUpgraded su:
+                        Console.WriteLine($"  tick {r.Tick}: street {su.Street} of player {su.Owner} upgraded");
+                        break;
                     case Sadk.Engine.Simulation.MessagePosted m:
                         Console.WriteLine($"  tick {r.Tick}: message {m.MessageKey} for player {m.Player} at {m.Cell}");
                         break;
@@ -681,7 +687,9 @@ static partial class Program
             for (int p = 0; p < 8; p++)
                 if (net.FlagsOf(p).Count > 0 || net.StreetsOf(p).Count > 0)
                     Console.WriteLine($"  player {p}: {net.FlagsOf(p).Count} flags, {net.StreetsOf(p).Count(s => s.Attached)} streets" +
-                                      string.Concat(net.StreetsOf(p).Where(s => s.Attached).Select(s => $"; street {s.Id}: {s.Path[0]} to {s.Path[^1]}, {s.Path.Count} cells, length {s.Length}")));
+                                      string.Concat(net.StreetsOf(p).Where(s => s.Attached).Select(s => $"; street {s.Id}: {s.Path[0]} to {s.Path[^1]}, {s.Path.Count} cells, length {s.Length}" +
+                                          (s.StreetType == Sadk.Engine.Simulation.StreetType.Land ? "" : $", {s.StreetType}") +
+                                          (s.SecondCarrier.IsValid ? $", second carrier {s.SecondCarrier}" : ""))));
         // the buildings still under construction or upgrading, or holding inputs: their fractions, site stock and input stock
         if (world.Map is { } map)
         {
@@ -714,7 +722,9 @@ static partial class Program
         {
             var own = buildings.Where(b => b.Owner == owner).ToList();
             Console.WriteLine($"player {owner}: {own.Count} buildings, {own.Count(b => b.UnderConstruction)} sites" +
-                              (net is null ? "" : $", {net.FlagsOf(owner).Count} flags, {net.StreetsOf(owner).Count(s => s.Attached)} streets"));
+                              (net is null ? "" : $", {net.FlagsOf(owner).Count} flags, {net.StreetsOf(owner).Count(s => s.Attached)} streets" +
+                                                  $" ({net.StreetsOf(owner).Count(s => s.Attached && s.StreetType == Sadk.Engine.Simulation.StreetType.Upgraded)} upgraded," +
+                                                  $" {net.StreetsOf(owner).Count(s => s.Attached && s.SecondCarrier.IsValid)} with a second carrier)"));
             foreach (var g in own.GroupBy(b => b.Type?.Key ?? "?").OrderBy(g => g.Key, StringComparer.Ordinal))
                 Console.WriteLine($"  {g.Key}: {g.Count(b => !b.UnderConstruction)} finished, {g.Count(b => b.UnderConstruction)} sites");
             var stock = new SortedDictionary<string, int>(StringComparer.Ordinal);

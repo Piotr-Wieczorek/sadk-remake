@@ -62,4 +62,6 @@
   <Fx id="item_shader.fx" kind="item" cutout="shaders/items/item.gdshader"/>
   <!-- streets and their crossings (graphics.xml <Street shader>, StreetRenderer S 006c4290; renderer.md §15.1): blended -->
   <Fx id="street_shader.fx" kind="street" blend="shaders/streets/street.gdshader"/>
+  <!-- the buoys of the water streets: street_shader.fx, pass RenderBuoys (depth write on; StreetRenderer::Render S 006c3ab0) -->
+  <Fx id="street_shader.fx:buoy" fx="street_shader.fx" type="buoy" kind="street.buoy" blend="shaders/streets/buoy.gdshader"/>
 </ShaderMap>
