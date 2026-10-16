@@ -1,0 +1,274 @@
+using Godot;
+
+namespace Core.Game.Rendering.Streets;
+
+/// <summary>
+/// A street's or crossing's triangles in world space (Godot's axes), ready for an <c>ArrayMesh</c>: positions, normals,
+/// texture coordinates, tangents (xyz the side vector, w the sign of the binormal along <c>v</c>) and indices.
+/// </summary>
+public sealed class StreetMeshData
+{
+    public List<Vector3> Positions { get; } = new();
+    public List<Vector3> Normals { get; } = new();
+    public List<Vector2> Uvs { get; } = new();
+    public List<float> Tangents { get; } = new();
+    public List<int> Indices { get; } = new();
+    public bool IsEmpty => Indices.Count == 0;
+}
+
+/// <summary>
+/// <c>ai::math::RouteSpline</c> S 006d7a80 (world-objects-rendering.md §3.5): a Hermite curve through the world positions
+/// of a street's cells with the tangent factor 1.3; each segment's length is measured with 31 chords of the curve while its
+/// <c>w</c> still holds the neighbour distance, as the original does.
+/// </summary>
+public sealed class RouteSpline
+{
+    /// <summary>
+    /// The Hermite tangents' factor (S 006d6db0).
+    /// </summary>
+    public static float TangentFactor => 1.3f;
+
+    readonly Vector3[] points;
+    readonly Vector3[] normals;
+    readonly Vector3[] tangents;
+    readonly float[] w;
+
+    /// <param name="points">the cells' world positions</param>
+    /// <param name="normals">the cells' terrain normals (<c>TerrainGrid::GetCellNormal</c>)</param>
+    public RouteSpline(IReadOnlyList<Vector3> points, IReadOnlyList<Vector3> normals)
+    {
+        int n = points.Count;
+        this.points = points.ToArray();
+        this.normals = normals.ToArray();
+        tangents = new Vector3[n];
+        w = new float[n];
+        // ComputeTangent S 006d6ff0: d = P[i+1] - P[i-1], one-sided at the ends
+        for (int i = 0; i < n; i++)
+        {
+            var d = n < 2 ? Vector3.Zero : i == 0 ? this.points[1] - this.points[0] : i == n - 1 ? this.points[n - 1] - this.points[n - 2]
+                : this.points[i + 1] - this.points[i - 1];
+            float len = d.Length();
+            tangents[i] = len > 0 ? d / len : Vector3.Zero;
+            w[i] = len;
+        }
+        // ApproxSegmentLength S 006d71a0: 31 chords of k / 32, k = 0..31; the last point has none
+        for (int i = 0; i < n; i++)
+        {
+            if (i == n - 1)
+            {
+                w[i] = 0;
+                break;
+            }
+            float sum = 0;
+            var prev = Evaluate(i, 0);
+            for (int k = 1; k < 32; k++)
+            {
+                var p = Evaluate(i, k / 32f);
+                sum += (p - prev).Length();
+                prev = p;
+            }
+            w[i] = sum;
+            TotalLength += sum;
+        }
+    }
+
+    public int Count => points.Length;
+
+    public float TotalLength { get; }
+
+    /// <summary>
+    /// <c>EvaluateSegment(seg, t)</c> S 006d6db0: the Hermite point; <c>t</c> = 0 and 1 give the cells' positions.
+    /// </summary>
+    public Vector3 Evaluate(int seg, float t)
+    {
+        if (seg >= points.Length - 1) return points[^1];
+        if (t <= 0) return points[seg];
+        if (t >= 1) return points[seg + 1];
+        var m0 = tangents[seg] * TangentFactor * w[seg];
+        var m1 = tangents[seg + 1] * TangentFactor * w[seg];
+        float t2 = t * t, t3 = t2 * t;
+        return (2 * t3 - 3 * t2 + 1) * points[seg] + (-2 * t3 + 3 * t2) * points[seg + 1] + (t3 - 2 * t2 + t) * m0 + (t3 - t2) * m1;
+    }
+
+    /// <summary>
+    /// <c>EvaluateFrame</c> S 006d75b0: position, unit tangent and the normal interpolated between the cells' normals (not
+    /// normalised); at <c>t</c> = 0 or 1 (and past the end) the cell's position, normal and stored tangent.
+    /// </summary>
+    public (Vector3 Position, Vector3 Tangent, Vector3 Normal) Frame(int seg, float t)
+    {
+        if (seg >= points.Length - 1) return (points[^1], tangents[^1], normals[^1]);
+        if (t <= 0) return (points[seg], tangents[seg], normals[seg]);
+        if (t >= 1) return (points[seg + 1], tangents[seg + 1], normals[seg + 1]);
+        var m0 = tangents[seg] * TangentFactor * w[seg];
+        var m1 = tangents[seg + 1] * TangentFactor * w[seg];
+        float t2 = t * t;
+        var d = (6 * t2 - 6 * t) * points[seg] + (-6 * t2 + 6 * t) * points[seg + 1] + (3 * t2 - 4 * t + 1) * m0 + (3 * t2 - 2 * t) * m1;
+        var n = normals[seg] + t * (normals[seg + 1] - normals[seg]);
+        return (Evaluate(seg, t), d.LengthSquared() > 0 ? d.Normalized() : tangents[seg], n);
+    }
+}
+
+/// <summary>
+/// The street meshes of <c>StreetDecal::BuildFromSpline</c> S 006df940 and <c>StreetDecal::BuildJunctionFan</c> S 006de590
+/// (world-objects-rendering.md §3.6). The strip follows the spline in <c>numSegments</c> slices per segment, half width
+/// <c>width</c>, <c>u</c> 0..1 across, <c>v</c> advancing <c>texStretch</c> per world unit; its first slice is left out at a
+/// flag with more than one street, and so is the last at such an end flag (not in a first segment already trimmed), where
+/// the crossing covers the gap. The original clips the terrain's triangles to each slice; here each slice is a grid of
+/// <see cref="Across"/> × <see cref="Along"/> quads whose vertices are laid on the drawn surface (<c>heightAt</c>), the
+/// way the remake's design allows (world-objects-rendering.md §9), and a depth offset toward the camera in the shader
+/// takes the original's near-plane shift. Pure geometry, no Godot objects.
+/// </summary>
+public static class StreetMesher
+{
+    /// <summary>
+    /// The quads across a slice.
+    /// </summary>
+    public static int Across => 4;
+
+    /// <summary>
+    /// The quads along a slice.
+    /// </summary>
+    public static int Along => 2;
+
+    /// <summary>
+    /// The street strip.
+    /// </summary>
+    public static StreetMeshData Strip(RouteSpline spline, int numSegments, float width, float texStretch, bool trimStart, bool trimEnd,
+        Func<float, float, float> heightAt)
+    {
+        var mesh = new StreetMeshData();
+        int n = spline.Count;
+        if (n < 2 || numSegments < 1) return mesh;
+        float step = 1f / numSegments;
+        var (pos, tan, nrm) = spline.Frame(0, trimStart ? step : 0);
+        var side = Side(tan, nrm);
+        var prevLeft = pos - width * side;
+        var prevRight = pos + width * side;
+        var prevPos = pos;
+        var prevSide = side;
+        float vAccum = 0;
+        for (int seg = 0; seg < n - 1; seg++)
+        {
+            bool firstTrimmed = seg == 0 && trimStart;
+            int count = numSegments;
+            float t0 = 0;
+            if (firstTrimmed)
+            {
+                count = numSegments - 1;
+                t0 = step;
+            }
+            else if (seg == n - 2 && trimEnd) count = numSegments - 1;
+            for (int k = 1; k <= count; k++)
+            {
+                (pos, tan, nrm) = spline.Frame(seg, t0 + k * step);
+                side = Side(tan, nrm);
+                var left = pos - width * side;
+                var right = pos + width * side;
+                float sliceLength = (pos - prevPos).Length();
+                var tangent = (prevSide + side) / 2;
+                Slice(mesh, prevLeft, prevRight, left, right, vAccum, texStretch * sliceLength, tangent, heightAt);
+                vAccum += texStretch * sliceLength;
+                prevLeft = left;
+                prevRight = right;
+                prevPos = pos;
+                prevSide = side;
+            }
+        }
+        return mesh;
+    }
+
+    // side(frame) = normal x tangent in the original's left-handed axes, which is tangent x normal in Godot's (z negated)
+    static Vector3 Side(Vector3 tangent, Vector3 normal)
+    {
+        var s = tangent.Cross(normal);
+        return s.LengthSquared() > 0 ? s.Normalized() : Vector3.Right;
+    }
+
+    static void Slice(StreetMeshData mesh, Vector3 prevLeft, Vector3 prevRight, Vector3 left, Vector3 right, float v0, float dv,
+        Vector3 tangent, Func<float, float, float> heightAt)
+    {
+        int baseIndex = mesh.Positions.Count;
+        var forward = ((left + right) - (prevLeft + prevRight)) / 2;
+        var t = tangent.LengthSquared() > 0 ? tangent.Normalized() : Vector3.Right;
+        for (int l = 0; l <= Along; l++)
+        {
+            float f = l / (float)Along;
+            var a = prevLeft.Lerp(left, f);
+            var b = prevRight.Lerp(right, f);
+            for (int c = 0; c <= Across; c++)
+            {
+                float u = c / (float)Across;
+                var p = a.Lerp(b, u);
+                p.Y = heightAt(p.X, p.Z);
+                var nrm = GroundNormal(p.X, p.Z, heightAt);
+                mesh.Positions.Add(p);
+                mesh.Normals.Add(nrm);
+                mesh.Uvs.Add(new Vector2(u, v0 + f * dv));
+                // the binormal's sign: along +v (the street's direction)
+                float sign = nrm.Cross(t).Dot(forward) >= 0 ? 1 : -1;
+                mesh.Tangents.Add(t.X);
+                mesh.Tangents.Add(t.Y);
+                mesh.Tangents.Add(t.Z);
+                mesh.Tangents.Add(sign);
+            }
+        }
+        int row = Across + 1;
+        for (int l = 0; l < Along; l++)
+            for (int c = 0; c < Across; c++)
+            {
+                int i0 = baseIndex + l * row + c, i1 = i0 + 1, i2 = i0 + row, i3 = i2 + 1;
+                mesh.Indices.Add(i0);
+                mesh.Indices.Add(i2);
+                mesh.Indices.Add(i1);
+                mesh.Indices.Add(i1);
+                mesh.Indices.Add(i2);
+                mesh.Indices.Add(i3);
+            }
+    }
+
+    /// <summary>
+    /// The drawn surface's normal at a point, from its heights half a unit around.
+    /// </summary>
+    public static Vector3 GroundNormal(float x, float z, Func<float, float, float> heightAt)
+    {
+        const float e = 0.5f;
+        float dx = heightAt(x + e, z) - heightAt(x - e, z);
+        float dz = heightAt(x, z + e) - heightAt(x, z - e);
+        return new Vector3(-dx, 2 * e, -dz).Normalized();
+    }
+
+    /// <summary>
+    /// <c>StreetDecal::BuildJunctionFan</c> S 006de590: a hexagon fan of 7 vertices around the flag node's position; corner
+    /// <c>k</c> at <c>position + radius · (sin a, 0, cos a)</c> in the original's axes, <c>a</c> = 60°..360°, laid on the
+    /// terrain with its normal (S 006d1670, S 006d1310); the centre with the normal up and uv (0.5, 0.5), a corner's uv from
+    /// its offset over the radius; triangles (0,2,1) (0,3,2) (0,4,3) (0,5,4) (0,6,5) (0,1,6). Not clipped to the terrain.
+    /// </summary>
+    public static StreetMeshData Crossing(Vector3 centre, float radius, Func<float, float, float> heightAt)
+    {
+        var mesh = new StreetMeshData();
+        void Add(Vector3 p, Vector3 n, Vector2 uv)
+        {
+            mesh.Positions.Add(p);
+            mesh.Normals.Add(n);
+            mesh.Uvs.Add(uv);
+            mesh.Tangents.Add(1);
+            mesh.Tangents.Add(0);
+            mesh.Tangents.Add(0);
+            mesh.Tangents.Add(1);
+        }
+        Add(centre, Vector3.Up, new Vector2(0.5f, 0.5f));
+        for (int k = 1; k <= 6; k++)
+        {
+            float a = Mathf.DegToRad(60f * k);
+            // the original's (sin a, 0, cos a) with its z negated
+            var p = centre + radius * new Vector3(MathF.Sin(a), 0, -MathF.Cos(a));
+            p.Y = heightAt(p.X, p.Z);
+            // uv from the offset in the original's axes (its z is Godot's -z)
+            var uv = new Vector2((p.X - centre.X) / radius * 0.5f + 0.5f, (-p.Z + centre.Z) / radius * 0.5f + 0.5f);
+            Add(p, GroundNormal(p.X, p.Z, heightAt), uv);
+        }
+        int[] tris = { 0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 5, 4, 0, 6, 5, 0, 1, 6 };
+        mesh.Indices.AddRange(tris);
+        return mesh;
+    }
+}

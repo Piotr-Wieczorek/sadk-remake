@@ -10,9 +10,7 @@ namespace Core.Game;
 public sealed partial class VillageSystem
 {
     bool servicesResolved;
-    IVillageNet? net;
     IVillageTransport? transport;
-    IVillageResources? resources;
     IVillageSacrifices? sacrifices;
 
     void ResolveServices()
@@ -20,22 +18,8 @@ public sealed partial class VillageSystem
         if (servicesResolved) return;
         servicesResolved = true;
         var systems = World.Systems;
-        net = systems.OfType<IVillageNet>().FirstOrDefault();
         transport = systems.OfType<IVillageTransport>().FirstOrDefault();
-        resources = systems.OfType<IVillageResources>().FirstOrDefault();
         sacrifices = systems.OfType<IVillageSacrifices>().FirstOrDefault();
-    }
-
-    /// <summary>
-    /// The street net's side (<see cref="IVillageNet"/>); null = two different flags are never connected.
-    /// </summary>
-    public IVillageNet? Net
-    {
-        get
-        {
-            ResolveServices();
-            return net;
-        }
     }
 
     /// <summary>
@@ -47,18 +31,6 @@ public sealed partial class VillageSystem
         {
             ResolveServices();
             return transport;
-        }
-    }
-
-    /// <summary>
-    /// The resources' side (<see cref="IVillageResources"/>); null = nothing is found.
-    /// </summary>
-    public IVillageResources? Resources
-    {
-        get
-        {
-            ResolveServices();
-            return resources;
         }
     }
 
@@ -174,10 +146,9 @@ public sealed partial class VillageSystem
         var d = b.Definition;
         if (d.Production.WorkingMode is not (BuildingWorkingMode.Mining or BuildingWorkingMode.Farming)) return;
         if (MiningGoodOf(d) is not { } mining || mining.Definition is not GoodDef { EnableDeposits: true } || b.Deposit.IsValid) return;
-        var found = Resources?.FindNearestFreeDeposit(b.Cell, mining, d.Production.WorkingRadius) ?? EntityId.None;
-        if (!found.IsValid) return;
-        b.Deposit = found;
-        Resources!.SetDepositOwner(found, b.Id);
+        if (ResourceSys?.FindNearestFreeDeposit(b.Cell, mining, d.Production.WorkingRadius) is not { } found) return;
+        b.Deposit = found.Id;
+        ResourceSys.Reserve(found, b.Id);
     }
 
     /// <summary>
@@ -194,10 +165,9 @@ public sealed partial class VillageSystem
         }
         var d = b.Definition;
         if (d.Production.WorkingMode != BuildingWorkingMode.Hunting || b.Animal.IsValid) return;
-        var found = Resources?.FindNearestHuntableAnimal(b.Owner, OwnerTribe(b), b.Cell, d.Production.WorkingRadius) ?? EntityId.None;
-        if (!found.IsValid) return;
-        b.Animal = found;
-        Resources!.SetAnimalHunter(found, b.Id);
+        if (ResourceSys?.FindNearestHuntableAnimal(b.Owner, OwnerTribe(b), b.Cell, d.Production.WorkingRadius) is not { } found) return;
+        b.Animal = found.Id;
+        ResourceSys.LinkHunter(found, b.Id);
     }
 
     /// <summary>
@@ -216,7 +186,9 @@ public sealed partial class VillageSystem
         b.ResourceSearchCounter = 0;
         var d = b.Definition;
         if (b.WorkerCount < 1 || !b.FieldConnection.IsNone || d.Production.Product.Good is null || d.Military.Catapult) return;
-        var cell = MiningGoodOf(d) is { } mining ? Resources?.FindResourceCell(b.Cell, mining, d.Production.WorkingRadius) ?? MapPos.None : MapPos.None;
+        var cell = MiningGoodOf(d) is { OriginalId: { } type }
+            ? World.System<MapSystem>().FindNearestResourceCell(b.Cell, type, d.Production.WorkingRadius)
+            : MapPos.None;
         if (!cell.IsNone)
         {
             b.FieldConnection = cell;

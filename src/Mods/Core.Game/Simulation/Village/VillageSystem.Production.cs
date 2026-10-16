@@ -47,8 +47,7 @@ public sealed partial class VillageSystem
         return ProductionRules.CanStart(d, b.Production, b.WorkerCount, b.InputStock, MineOwnerOf(b), !b.FieldConnection.IsNone, AnimalsInBlock(b));
     }
 
-    int AnimalsInBlock(Building b) =>
-        Resources?.AnimalsInBlock(b.Cell) ?? (World.TryGetSystem<ResourceSystem>(out var r) ? r.AnimalsInBlock(b.Cell) : 0);
+    int AnimalsInBlock(Building b) => ResourceSys?.AnimalsInBlock(b.Cell) ?? 0;
 
     /// <summary>
     /// <c>Production::StartProductionCycle</c> S 005657c0 (<see cref="ProductionRules.Start"/>): the cycle runs; the recipe
@@ -102,25 +101,13 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>FieldConnection::ConsumeFieldResource</c> S 0055c860 → <c>MapModifier::ConsumeAnyResourceAtCell</c> S 00674e70 on the
-    /// linked cell (<see cref="MineRules.ConsumeAnyResourceAtCell"/>): true when the cell had a type and is not empty
-    /// afterwards (1000 never runs out).
+    /// linked cell (<see cref="GroundResources.ConsumeAnyResourceAt"/>): true when the cell had a type and is not empty
+    /// afterwards (1000 never runs out); a cell of amount <c>n</c> gives <c>min(n, 8) − 1</c> products.
     /// </summary>
     bool ConsumeFieldResource(Building b)
     {
         var map = World.System<MapSystem>();
-        var cell = b.FieldConnection;
-        if (!map.InMap(cell)) return false;
-        var r = map.ResourceAt(cell);
-        int amount = r.Amount;
-        bool hasType = r.Type != CellResource.None.Type;
-        bool ok = MineRules.ConsumeAnyResourceAtCell(ref amount, ref hasType);
-        var after = new CellResource(amount, hasType ? r.Type : CellResource.None.Type);
-        if (after != r)
-        {
-            map.SetResource(cell, after);
-            World.Emit(new MapChanged(MapLayer.GroundResources, new GridRect(cell.X, cell.Y, cell.X, cell.Y)));
-        }
-        return ok;
+        return map.InMap(b.FieldConnection) && map.ConsumeAnyResourceAt(b.FieldConnection);
     }
 
     /// <summary>

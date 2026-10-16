@@ -60,7 +60,8 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>OrderSystem::CreateOrder(good)</c> linked to a street (<c>Street::Update</c> S 00668e10: a carrier for the street): the
     /// order's target flag is the street's flag (<c>street +0x38</c>), which the caller names; it is indexed for the flag's
-    /// owner. On arrival the carrier is linked to the street (<see cref="IVillageNet.LinkCarrierToStreet"/>).
+    /// owner. On arrival the carrier is linked to the street (<c>StreetLink_LinkCarrierSlot98</c> when the first slot is taken,
+    /// else <c>StreetLink_LinkCarrierSlot78</c>).
     /// </summary>
     public SettlerOrder CreateStreetOrder(EntityId street, Flag streetFlag, RegistryEntry good)
     {
@@ -272,7 +273,10 @@ public sealed partial class VillageSystem
         return best;
     }
 
-    int FlagPathCost(Flag from, Flag to, int kind) => Net?.FlagPathCost(from, to, kind) ?? (from == to ? 0 : -2);
+    /// <summary>
+    /// <c>NNet::System::GetFlagPathCost(from, to, kind)</c> S 00667f30 (kind 0 goods, 1 walking).
+    /// </summary>
+    int FlagPathCost(Flag from, Flag to, int kind) => World.System<StreetNetSystem>().GetFlagPathCost(from, to, kind);
 
     Flag? EntranceFlagOf(Building b) =>
         b.EntranceFlag.IsValid && World.TryGetSystem<StreetNetSystem>(out var net) ? net.FlagById(b.EntranceFlag) : null;
@@ -330,7 +334,9 @@ public sealed partial class VillageSystem
         if (!settler.IsValid) return;
         if (order.Building is not { } b)
         {
-            if (order.Street.IsValid && (order.Good.Definition as GoodDef)?.SettlerType == SettlerType.Carrier) Net?.LinkCarrierToStreet(order.Street, settler);
+            if (order.Street.IsValid && (order.Good.Definition as GoodDef)?.SettlerType == SettlerType.Carrier
+                && World.System<StreetNetSystem>().FindStreet(order.Street) is { } street)
+                World.System<StreetNetSystem>().LinkCarrier(street, settler, street.Carrier.IsValid ? 2 : 1);
             return;
         }
         if (order.Category == 3)

@@ -3,8 +3,60 @@ using Sadk.Engine.Simulation;
 namespace Core.Game;
 
 /// <summary>
-/// Step 3: the eight street planners cancel a street under construction whose path became invalid
-/// (<c>StreetPlanner::CancelConstruction</c> S 00663740; streets-transport.md).
+/// Step 3: the eight street planners (<c>NLogic::System::streetPlanners[8]</c>, game-commands.md §2.6): each tick, right after
+/// the commands, a planner whose street under construction is no longer valid (<see cref="StreetPlanner.IsPathValid"/>) is
+/// cancelled (<c>StreetPlanner::CancelConstruction</c> S 00663740; S 00527070). The planners belong to the logic system in
+/// the original and are not saved [inferred: a load cancels them, S 005273d0].
 /// </summary>
 [SimSystem("core.game.streetplanners")]
-public sealed partial class StreetPlannerSystem : SimSystem { }
+public sealed partial class StreetPlannerSystem : SimSystem
+{
+    StreetPlanner[] planners = Array.Empty<StreetPlanner>();
+
+    public override void Start(MatchSetup setup)
+    {
+        var net = World.System<StreetNetSystem>();
+        planners = Enumerable.Range(0, PlayerTable.SlotCount).Select(p => new StreetPlanner(net, p)).ToArray();
+    }
+
+    /// <summary>
+    /// A player's planner.
+    /// </summary>
+    public StreetPlanner this[int player] => planners[player];
+
+    public override void Update()
+    {
+        foreach (var planner in planners)
+            if (planner.IsActive && !planner.IsPathValid())
+            {
+                planner.Cancel();
+                World.Emit(planner.Changed(0));
+            }
+    }
+
+    /// <summary>
+    /// <c>NLogic::System::BuildPlannedStreet(player)</c> S 005289b0: the type of the street under construction, its path taken
+    /// out of the planner (<see cref="StreetPlanner.TakePath"/>, which cancels it), then <see cref="StreetNetSystem.BuildStreet"/>
+    /// with that path and type. Nothing when there is no street under construction (the original would crash).
+    /// </summary>
+    public Street? BuildPlannedStreet(int player)
+    {
+        var planner = planners[player];
+        if (planner.Street is not { } street) return null;
+        var type = street.StreetType;
+        var path = planner.TakePath();
+        return World.System<StreetNetSystem>().BuildStreet(player, path, type);
+    }
+
+    /// <summary>
+    /// The planners in the remake's canonical form (state, street under construction).
+    /// </summary>
+    public override void WriteChecksum(ChecksumWriter w)
+    {
+        foreach (var p in planners)
+        {
+            w.Int32(p.State);
+            w.Int64(p.StreetId.Value);
+        }
+    }
+}

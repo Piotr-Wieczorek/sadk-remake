@@ -44,7 +44,7 @@ public sealed partial class VillageSystem
     /// (<see cref="DestroyComponents"/>);</description></item>
     /// <item><description>with remains and spilling, the remains are created (<see cref="CreateRemains"/>);</description></item>
     /// <item><description>the construction flags within radius 4 of the anchor invalidated;</description></item>
-    /// <item><description>the flag at the anchor stepped in direction 1 removed when it can be (<see cref="IVillageNet"/>).</description></item>
+    /// <item><description>the flag at the anchor stepped in direction 1 removed when it can be (<see cref="RemoveEntranceFlagIfUnused"/>).</description></item>
     /// </list>
     /// The batch-editing branch (spilling off, <c>destroyed</c> set) and the selection belong to the editor and the UI.
     /// </summary>
@@ -99,8 +99,8 @@ public sealed partial class VillageSystem
         World.Emit(new BuildingRemoved(b.Id, b.Type, b.Owner, b.Cell, b.FinePos, b.Destroyed ? RemoveReason.Destroyed : RemoveReason.Removed,
             leavesRemains, b.Destroyed, b.Tribe));
         b.MarkedOutsideTerritory = true;
-        if (b.Deposit.IsValid) Resources?.SetDepositOwner(b.Deposit, EntityId.None);
-        if (b.Animal.IsValid) Resources?.SetAnimalHunter(b.Animal, EntityId.None);
+        if (b.Deposit.IsValid && ResourceSys?.DepositById(b.Deposit) is { } deposit) ResourceSys.Release(deposit);
+        if (b.Animal.IsValid && ResourceSys?.AnimalById(b.Animal) is { } animal) ResourceSys.UnlinkHunter(b.Id, animal, true);
         b.Deposit = b.Animal = EntityId.None;
         if (EntranceFlagOf(b) is { } flag && flag.Building == b.Id) flag.Building = EntityId.None;
         if (map.InMap(b.Cell))
@@ -171,13 +171,15 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// The last step of <c>RemoveBuilding</c>: the owner's flag on the cell removed when <see cref="IVillageNet.CanRemoveEntranceFlag"/>
-    /// holds. Without a street net nothing is removed.
+    /// The last step of <c>RemoveBuilding</c> S 00559db0: the owner's flag on the cell removed (<c>NNet::System::RemoveFlag</c>
+    /// S 00665c10) when <c>Flag::CanBeRemoved</c> S 0066a350 holds (remove block reason 0), all its package stacks are empty and
+    /// it has no street link.
     /// </summary>
     void RemoveEntranceFlagIfUnused(MapPos cell, int owner, MapSystem map)
     {
-        if (!map.InMap(cell) || Net is not { } n || !World.TryGetSystem<StreetNetSystem>(out var streets)) return;
-        if (streets.FindFlagAt(owner, cell) is { } flag && n.CanRemoveEntranceFlag(flag)) n.RemoveFlag(flag);
+        if (!map.InMap(cell) || !World.TryGetSystem<StreetNetSystem>(out var streets)) return;
+        if (streets.FindFlagAt(owner, cell) is { } flag && streets.RemoveBlockReason(flag) == 0 && flag.Stacks.IsEmpty && flag.Links.Count == 0)
+            streets.RemoveFlag(flag.Id);
     }
 
     /// <summary>

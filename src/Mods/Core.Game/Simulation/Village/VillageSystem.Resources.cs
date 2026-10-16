@@ -1,0 +1,26 @@
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+// The village's links to the resources (core.game's ResourceSystem; map-resources.md §3.9, §3.10): the linked deposit and
+// hunted animal of a building, forgotten when the resources break the link.
+public sealed partial class VillageSystem : IResourceLinkHandler
+{
+    ResourceSystem? ResourceSys => World.TryGetSystem<ResourceSystem>(out var r) ? r : null;
+
+    /// <summary>
+    /// A deposit reserved by the building went away (<c>VillageLink_UnlinkDeposit</c>): the building forgets it.
+    /// </summary>
+    public void DepositUnlinked(EntityId building, Deposit deposit)
+    {
+        if (ById(building) is { } b && b.Deposit == deposit.Id) b.Deposit = EntityId.None;
+    }
+
+    /// <summary>
+    /// The hunt link of the building broke (<c>VillageLink_UnlinkHuntedAnimal</c>): the building forgets the animal.
+    /// </summary>
+    public void HuntedAnimalUnlinked(EntityId building, Animal animal)
+    {
+        if (ById(building) is { } b && b.Animal == animal.Id) b.Animal = EntityId.None;
+    }
+}

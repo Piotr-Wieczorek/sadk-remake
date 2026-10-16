@@ -121,7 +121,8 @@ public sealed class EngineContentTests : IDisposable
         });
         Assert.Equal(892, set.Properties!.Creates.Count);
         Assert.All(set.Registry.Entries(BaseKinds.Building), e => Assert.Equal("core.game", e.Owner));
-        Assert.Equal("22926df009667bac100016b7b8ebd901838d65795b537f09dcfb26e0b02943b3", set.Registry.Checksum);
+        // the goods with the executable's rules carry their good flags (GoodRulesDef.ApplyOriginalRules)
+        Assert.Equal("142868c8c0806ced001562c0a7c88c7500f5cf55385af6603635bb89e3f2e1fd", set.Registry.Checksum);
         Assert.True(set.Unload().Clean);
     }
 

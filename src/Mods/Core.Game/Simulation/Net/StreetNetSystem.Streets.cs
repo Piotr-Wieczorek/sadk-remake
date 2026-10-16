@@ -1,0 +1,343 @@
+using Core.Game.Map.Kernels;
+using Core.Game.Net.Kernels;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+/// <summary>
+/// The street net's streets (streets-transport.md §2.1, §3.2-§3.4): the per-player street lists, the street constructor and
+/// its cells, the map registration, building and removing streets.
+/// </summary>
+public sealed partial class StreetNetSystem
+{
+    readonly List<Street>[] streetsByPlayer = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => new List<Street>()).ToArray();
+    readonly SortedDictionary<EntityId, Street>[] streetById = Enumerable.Range(0, PlayerTable.SlotCount).Select(_ => new SortedDictionary<EntityId, Street>()).ToArray();
+    IStreetNetHooks[] hooks = Array.Empty<IStreetNetHooks>();
+    MapSystem? map;
+
+    /// <summary>
+    /// The map the net registers on.
+    /// </summary>
+    public MapSystem Map => map ??= World.System<MapSystem>();
+
+    /// <summary>
+    /// +0x04, the <c>initialised</c> byte: saved and hashed.
+    /// </summary>
+    public bool Initialised { get; private set; }
+
+    /// <summary>
+    /// <c>cfg_setMaxWaterStreetWaterDepth</c> (<c>GameConfig+0x40</c>).
+    /// </summary>
+    public int MaxWaterStreetDepth => Config.MaxWaterStreetWaterDepth;
+
+    public override void Start(MatchSetup setup)
+    {
+        hooks = World.Systems.OfType<IStreetNetHooks>().ToArray();
+        finder = new FlagPathFinder<Flag, Street>(p => flagsByPlayer[p]);
+        // NNet::System::InitPathFinder S 00663d10 creates the finder and marks the continent index in use [inferred: the
+        // initialised byte is set by the same initialisation]
+        Initialised = true;
+        NetContinents.InUse = true;
+    }
+
+    /// <summary>
+    /// Adds hooks besides the systems of the world that implement <see cref="IStreetNetHooks"/> (a mod's service object, a
+    /// test); asked after them, in the order added.
+    /// </summary>
+    public void AddHooks(IStreetNetHooks extra) => hooks = hooks.Append(extra).ToArray();
+
+    /// <summary>
+    /// A player's streets in creation order (<c>streetsByPlayer</c>, +0x08), a street under construction included.
+    /// </summary>
+    public IReadOnlyList<Street> Streets(int player) => streetsByPlayer[player];
+
+    /// <summary>
+    /// A street of any player by id (<c>FindStreetById</c>), or null.
+    /// </summary>
+    public Street? FindStreet(EntityId id)
+    {
+        if (!id.IsValid) return null;
+        foreach (var byId in streetById)
+            if (byId.TryGetValue(id, out var s)) return s;
+        return null;
+    }
+
+    internal bool IsCarryingPackage(EntityId carrier)
+    {
+        foreach (var h in hooks)
+            if (h.IsCarryingPackage(carrier)) return true;
+        return false;
+    }
+
+    bool BatchEditing => hooks.Any(h => h.BatchEditing);
+
+    // ── The street object ───────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>NNet::Street::ctor</c> S 00669cd0: owner and type, one id drawn, the first cell appended with notification,
+    /// <c>usable[0]</c> = a carrier slot valid or a sea street, <c>usable[1]</c> = 1. Not registered, not attached.
+    /// </summary>
+    Street NewStreet(int player, MapPos first, StreetType type)
+    {
+        var street = new Street(this, player, type) { Id = World.Ids.NewId() };
+        AppendCell(street, first, true);
+        street.Usable[0] = street.Carrier.IsValid || street.SecondCarrier.IsValid || type == StreetType.Sea;
+        street.Usable[1] = true;
+        return street;
+    }
+
+    void RegisterStreet(Street street)
+    {
+        streetsByPlayer[street.Owner].Add(street);
+        streetById[street.Owner][street.Id] = street;
+    }
+
+    /// <summary>
+    /// <c>Street::AppendCell(cell, notify)</c> S 006695a0: off the map, "removed" when notifying an attached street, the
+    /// cell pushed, back on the map, the length and the middle cell, the terrain of a land street reshaped along the new
+    /// segment (<see cref="StreetTerrain.SetElevationAlongStreet"/>), "added" when notifying an attached street. Sea streets
+    /// never touch the map or raise events here.
+    /// </summary>
+    internal void AppendCell(Street street, MapPos cell, bool notify)
+    {
+        bool sea = street.StreetType == StreetType.Sea;
+        if (!sea && street.Path.Count > 0) RemoveFromMap(street);
+        if (notify && !sea && street.Attached) World.Emit(street.Removed(RemoveReason.Removed));
+        street.PathList.Add(cell);
+        if (!sea) AddToMap(street);
+        UpdateLength(street);
+        street.SetMid();
+        int n = street.Path.Count;
+        if (n >= 2 && street.StreetType == StreetType.Land)
+        {
+            bool skipLast = Map.ObjectAt(cell, CellLayer.Flag).IsValid;
+            StreetTerrain.SetElevationAlongStreet(Map, street.Path[n - 2], cell, n == 2, skipLast);
+        }
+        if (notify && !sea && street.Attached) World.Emit(street.Added(AddReason.Placed));
+    }
+
+    /// <summary>
+    /// <c>Street::UpdateLength</c> S 00668f90 (<see cref="StreetLength"/>): the float32 sum over consecutive cells of
+    /// <c>1 / f(a→b) + 1 / f(b→a)</c>, truncated once.
+    /// </summary>
+    void UpdateLength(Street street)
+    {
+        var grid = Map.Grid;
+        var path = street.Path;
+        float total = 0f;
+        for (int i = 1; i < path.Count; i++)
+        {
+            var a = MapGrid.Of(path[i - 1]);
+            var b = MapGrid.Of(path[i]);
+            var step = new StreetStep(SlopeRules.CellSlopeClass(grid, grid, a, b), SlopeRules.CellSlopeClass(grid, grid, b, a),
+                grid.IsWater(a) || grid.IsWater(b));
+            total += StreetLength.StepTerm(step);
+        }
+        street.Length = (int)total;
+    }
+
+    // ── Map registration (NNet::StreetMapUpdater, §3.4) ─────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>StreetMapUpdater::AddToMap</c> S 006710a0: for every path cell the street bit 0x2 where
+    /// <see cref="ShouldUpdateCellGridState"/> holds and the id in object layer 2 where <see cref="ShouldOwnStreetLayerCell"/>
+    /// holds.
+    /// </summary>
+    void AddToMap(Street street)
+    {
+        foreach (var cell in street.Path)
+        {
+            if (ShouldUpdateCellGridState(street, cell)) Map.SetBits(cell, GridBits.Street);
+            if (ShouldOwnStreetLayerCell(street, cell)) Map.SetObject(cell, CellLayer.Street, street.Id);
+        }
+    }
+
+    /// <summary>
+    /// <c>StreetMapUpdater::RemoveFromMap</c> S 00670fe0: the same cells cleared.
+    /// </summary>
+    void RemoveFromMap(Street street)
+    {
+        foreach (var cell in street.Path)
+        {
+            if (ShouldUpdateCellGridState(street, cell)) Map.ClearBits(cell, GridBits.Street);
+            if (ShouldOwnStreetLayerCell(street, cell)) Map.ClearObject(cell, CellLayer.Street);
+        }
+    }
+
+    /// <summary>
+    /// <c>StreetMapUpdater::ShouldUpdateCellGridState</c> S 00670d40: on the first cell, with no start flag the cell's
+    /// current bit; not when the start flag has another non-sea street or another owner; on the last cell not when the end
+    /// flag has another non-sea street; never when layer 2 holds another valid street.
+    /// </summary>
+    bool ShouldUpdateCellGridState(Street street, MapPos cell)
+    {
+        if (cell == street.Path[0])
+        {
+            var start = MapStartFlag(street);
+            if (start is null) return Map.HasBits(cell, GridBits.Street);
+            if (start.HasOtherNonSeaLink(street) || start.Owner != street.Owner) return false;
+        }
+        else if (cell == street.LastCell && MapEndFlag(street) is { } end && end.HasOtherNonSeaLink(street)) return false;
+        var id = Map.ObjectAt(cell, CellLayer.Street);
+        return !id.IsValid || id == street.Id;
+    }
+
+    /// <summary>
+    /// <c>StreetMapUpdater::ShouldOwnStreetLayerCell</c> S 00670e80: never the first cell, always an inner cell, the last cell
+    /// only while there is no end flag and no other street holds it.
+    /// </summary>
+    bool ShouldOwnStreetLayerCell(Street street, MapPos cell)
+    {
+        if (cell == street.Path[0]) return false;
+        if (cell != street.LastCell) return true;
+        var id = Map.ObjectAt(cell, CellLayer.Street);
+        bool other = id.IsValid && id != street.Id;
+        return MapEndFlag(street) is null && !other;
+    }
+
+    // StreetMapUpdater::GetStartFlag S 00670cb0: the reference, else the flag on path[0] whoever owns it
+    Flag? MapStartFlag(Street street) => street.Start ?? FlagAt(street.Path[0]);
+
+    // StreetMapUpdater::GetEndFlag S 00670d00: the reference, else the owner's flag on the last cell
+    Flag? MapEndFlag(Street street) => street.End ?? FindFlagAt(street.Owner, street.LastCell);
+
+    // ── Building a street (§3.2) ───────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>NNet::System::CreateStreetAtFlag</c> S 00666590, the street under construction: a flag of the player on the cell,
+    /// then a path-less street (one id), registered like a finished one, the cell reported to the map-update batch.
+    /// </summary>
+    public Street? CreateStreetAtFlag(int player, MapPos cell, StreetType type)
+    {
+        if (!Map.InMap(cell) || FindFlagAt(player, cell) is null) return null;
+        var street = NewStreet(player, cell, type);
+        RegisterStreet(street);
+        ReportCell(cell);
+        return street;
+    }
+
+    /// <summary>
+    /// <c>StreetConstructorStreet::AddPoints</c> S 006688d0: the cells after the first appended to the street under
+    /// construction without notification, inside one map-update batch, each reported to it.
+    /// </summary>
+    internal void AddPoints(Street street, IReadOnlyList<MapPos> points)
+    {
+        if (street.Attached && street.StreetType != StreetType.Sea) World.Emit(street.Removed(RemoveReason.Removed));
+        World.MapBatch.Begin();
+        for (int i = 1; i < points.Count; i++)
+        {
+            AppendCell(street, points[i], false);
+            ReportCell(points[i]);
+        }
+        if (street.Attached && street.StreetType != StreetType.Sea) World.Emit(street.Added(AddReason.Placed));
+        World.MapBatch.End();
+    }
+
+    /// <summary>
+    /// <c>NNet::System::BuildStreet(player, path, type)</c> S 00666d00. Steps: (1) a flag of the player on <c>path[0]</c>, else
+    /// null; a map-update batch from here on; (2) the street with <c>path[0]</c> (its id drawn before anything below); (3) a
+    /// flag placed on the last cell when it may split a street there; (4) the last cell must hold a flag of the player other
+    /// than the start flag, else the street is deleted (its id stays drawn) and null returned; (5) registered, the cells
+    /// after the first appended without notification and reported to the batch; (6) attached to both flags; (7) "added"
+    /// raised once.
+    /// </summary>
+    public Street? BuildStreet(int player, IReadOnlyList<MapPos> path, StreetType type)
+    {
+        if (path.Count == 0 || !Map.InMap(path[0])) return null;
+        var startFlag = FindFlagAt(player, path[0]);
+        if (startFlag is null) return null;
+        World.MapBatch.Begin();
+        var street = NewStreet(player, path[0], type);
+        var last = path[^1];
+        if (CanSplitStreetWithFlagAt(last, type, player)) PlaceFlag(player, last);
+        var endFlag = Map.InMap(last) ? FindFlagAt(player, last) : null;
+        if (endFlag is null || ReferenceEquals(endFlag, startFlag))
+        {
+            DestroyStreet(street);
+            World.MapBatch.End();
+            return null;
+        }
+        RegisterStreet(street);
+        for (int i = 1; i < path.Count; i++)
+        {
+            AppendCell(street, path[i], false);
+            ReportCell(path[i]);
+        }
+        AttachStreetToFlags(street);
+        if (street.Attached && street.StreetType != StreetType.Sea) World.Emit(street.Added(AddReason.Placed));
+        World.MapBatch.End();
+        return street;
+    }
+
+    /// <summary>
+    /// <c>NNet::System::AttachStreetToFlags</c> S 006662f0: the owner's flags on the first and the last cell (a missing one
+    /// made with the flag constructor and registered: no split, no harbour link), then <see cref="LinkFlags"/>.
+    /// </summary>
+    void AttachStreetToFlags(Street street)
+    {
+        var start = FindFlagAt(street.Owner, street.Path[0]);
+        var end = FindFlagAt(street.Owner, street.LastCell);
+        if (start is null)
+        {
+            start = CreateFlag(street.Path[0], street.Owner);
+            RegisterFlag(start);
+        }
+        if (end is null)
+        {
+            end = CreateFlag(street.LastCell, street.Owner);
+            RegisterFlag(end);
+        }
+        LinkFlags(start, end, street);
+    }
+
+    // MapUpdateBatch::RemoveObstructedDoodadsAtCell S 00532280 and InvalidateConstructionAroundCell S 00532400
+    void ReportCell(MapPos cell)
+    {
+        World.MapBatch.MarkDoodads(new GridRect(cell.X, cell.Y, cell.X, cell.Y));
+        World.MapBatch.InvalidateConstructionAround(cell, Map.Width, Map.Height);
+    }
+
+    // ── Removing a street (§3.3) ───────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <c>NNet::System::RemoveStreet(id)</c> S 006652d0: in a map-update batch, the construction map invalidated around every
+    /// path cell, the street stable-erased from its owner's list, destroyed (<see cref="DestroyStreet"/>) and erased from the
+    /// id map. False when no player has it.
+    /// </summary>
+    public bool RemoveStreet(EntityId id)
+    {
+        for (int p = 0; p < streetById.Length; p++)
+        {
+            if (!streetById[p].TryGetValue(id, out var street)) continue;
+            World.MapBatch.Begin();
+            foreach (var cell in street.Path) World.MapBatch.InvalidateConstructionAround(cell, Map.Width, Map.Height);
+            streetsByPlayer[p].Remove(street);
+            DestroyStreet(street);
+            streetById[p].Remove(id);
+            World.MapBatch.End();
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// <c>NNet::Street::dtor</c> S 00669210, in order: "removed" when attached and not a sea street; the first carrier, then
+    /// the second unlinked with their packages discarded (batch editing: the settlers are removed, not built); both flags
+    /// unlinked when the start flag reference is valid; off the map (not a sea street); every pending order removed; the
+    /// ship route unlinked (the navy's, not built).
+    /// </summary>
+    void DestroyStreet(Street street)
+    {
+        if (street.StreetType != StreetType.Sea && street.Attached) World.Emit(street.Removed(RemoveReason.Removed));
+        if (street.Carrier.IsValid) UnlinkCarrier(street, 1, discardPackage: true);
+        if (street.SecondCarrier.IsValid) UnlinkCarrier(street, 2, discardPackage: true);
+        if (street.Start is { } a) UnlinkFlags(a, street.End!, street);
+        if (street.StreetType != StreetType.Sea) RemoveFromMap(street);
+        while (street.Orders.Count > 0)
+        {
+            var order = street.Orders[0];
+            street.Orders.RemoveAt(0);
+            foreach (var h in hooks) h.RemoveOrder(order);
+        }
+    }
+}

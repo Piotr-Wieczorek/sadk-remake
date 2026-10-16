@@ -15,6 +15,7 @@ namespace Core.Game.Logic;
 /// <c>FreeResourceSearch::IsTarget</c> S 00542a30.</item>
 /// <item><see cref="StreetCarrier"/>: <c>good_helper</c> 0x7bff15ce in <c>Street::Update</c> S 00668e10, S 00668be0 and
 /// <c>SpawnCarrierWithPackage</c> S 0064d020.</item>
+/// <item><see cref="GroundResourceOnWater"/>: <c>fish</c> 0x4012e5a3 in <c>CanHoldResourceAtCell</c> S 00674210.</item>
 /// </list>
 /// <para>
 /// core.game's data stage attaches the component to those goods after the original's property scripts ran
@@ -24,7 +25,7 @@ namespace Core.Game.Logic;
 /// </summary>
 public sealed class GoodRulesDef : ComponentDef
 {
-    bool doubledByCornSacrifice, timedWhileWorked, freeDepositNeedsNoTimer, streetCarrier;
+    bool doubledByCornSacrifice, timedWhileWorked, freeDepositNeedsNoTimer, streetCarrier, groundResourceOnWater;
 
     /// <summary>
     /// A product slot holding this good yields twice its amount while the owner's sacrifice modifier flag 12
@@ -51,9 +52,15 @@ public sealed class GoodRulesDef : ComponentDef
     public bool StreetCarrier { get => streetCarrier; set => Set(ref streetCarrier, value); }
 
     /// <summary>
+    /// As a ground resource this good lies on water cells next to the shore and never on land (<c>CanHoldResourceAtCell</c>
+    /// S 00674210; map-resources.md §3.8); every other ground resource lies on mining ground only.
+    /// </summary>
+    public bool GroundResourceOnWater { get => groundResourceOnWater; set => Set(ref groundResourceOnWater, value); }
+
+    /// <summary>
     /// The good ids the executable compares, with the rule each one stands for (the literals at the addresses of the class
     /// remarks): corn 0x17626a03 (S 00663450), wood 0xcd6ec133 (S 0077eda0, S 00542a30), stone 0x55e952d3 (S 00542a30),
-    /// <c>good_helper</c> 0x7bff15ce (S 00668e10, S 00668be0, S 0064d020).
+    /// <c>good_helper</c> 0x7bff15ce (S 00668e10, S 00668be0, S 0064d020), <c>fish</c> 0x4012e5a3 (S 00674210).
     /// </summary>
     static readonly (uint Id, Action<GoodRulesDef> Set)[] OriginalRules =
     {
@@ -62,6 +69,7 @@ public sealed class GoodRulesDef : ComponentDef
         (0xcd6ec133, r => r.FreeDepositNeedsNoTimer = true),
         (0x55e952d3, r => r.FreeDepositNeedsNoTimer = true),
         (0x7bff15ce, r => r.StreetCarrier = true),
+        (0x4012e5a3, r => r.GroundResourceOnWater = true),
     };
 
     /// <summary>
