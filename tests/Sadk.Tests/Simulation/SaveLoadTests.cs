@@ -1,0 +1,190 @@
+using Sadk.Engine.Assets;
+using Sadk.Engine.Simulation;
+using Sadk.Formats.Container;
+using Sadk.Formats.Map;
+using Sadk.Session;
+using Xunit.Abstractions;
+
+namespace Sadk.Tests.Simulation;
+
+/// <summary>
+/// Save and load (save-format.md; docs/remake/sim-boundary.md §9): the container and the map part's writer against the shipped
+/// files, and the round trip of a running match: a world saved after a tick and loaded again continues with the same checksum
+/// and state hash after every tick as the world that kept running, and a save of the loaded world is the same bytes.
+/// </summary>
+public sealed class SaveLoadTests(ITestOutputHelper output)
+{
+    static readonly string[] AllMaps = Enumerable.Range(1, 11).Select(i => $"C{i:00}").Concat(MatchKit.FreeGameMaps).ToArray();
+
+    // the scripted sessions of the remake's measurements (sim-boundary.md §6.8, §6.9, §6.12) on MP_2P_steinfjord
+    const string Woodcutter = """
+        0 core.game.placebuilding {"Type": 1519546275, "X": 46, "Y": 60}
+        1 core.game.startstreet {"X": 46, "Y": 59, "Water": false}
+        1 core.game.extendstreet {"X": 46, "Y": 55}
+        """;
+
+    const string Attack = """
+        0 core.game.placebuilding {"Type": 317093379, "X": 52, "Y": 56}
+        1 core.game.startstreet {"X": 52, "Y": 55, "Water": false}
+        1 core.game.extendstreet {"X": 46, "Y": 55}
+        1400 core.game.attack {"Building": 69627, "Fraction": 1.0}
+        """;
+
+    const string Upgrade = """
+        2 core.game.placebuilding {"Type": 317093379, "X": 51, "Y": 56}
+        3 core.game.startstreet {"X": 46, "Y": 55, "Water": false}
+        3 core.game.extendstreet {"X": 51, "Y": 55}
+        1200 core.game.startupgrade {"Building": 69631}
+        2000 core.game.cancelupgrade {"Building": 69631}
+        2100 core.game.startupgrade {"Building": 69631}
+        2400 core.game.pauseconstruction {"Building": 69631}
+        2500 core.game.continueconstruction {"Building": 69631}
+        """;
+
+    [Fact]
+    public void TheContainerWriterIsReadByTheReader()
+    {
+        var plain = new byte[5000];
+        new Random(7).NextBytes(plain.AsSpan(0, 2000));
+        for (int i = 2000; i < plain.Length; i++) plain[i] = (byte)(i % 7 == 0 ? 0 : i / 300);
+        foreach (var name in new[] { "Autosave.aav", "settings.cfg", "C02.sav", "x.s2m" })
+        {
+            var blob = SadkContainer.Encrypt(plain, name);
+            Assert.True(SadkContainer.IsEncrypted(blob));
+            Assert.Equal(plain, SadkContainer.Decrypt(blob, name));
+            Assert.True(blob.Length < plain.Length, $"{name}: {blob.Length} bytes for {plain.Length}");
+        }
+        // a .aav keeps the base key, so it decrypts under any .aav name; another extension mixes its name into the key
+        Assert.Equal(plain, SadkContainer.Decrypt(SadkContainer.Encrypt(plain, "a.aav"), "b.aav"));
+        Assert.Throws<InvalidDataException>(() => SadkContainer.Decrypt(SadkContainer.Encrypt(plain, "a.sav"), "b.sav"));
+    }
+
+    [Fact]
+    public void TheMapPartWriterReproducesEveryShippedMap()
+    {
+        if (!MatchKit.Available) return;
+        foreach (var name in AllMaps)
+        {
+            var bytes = WorldPart(name);
+            var map = MatchMaps.Parse(bytes, MatchKit.Registry);
+            var written = S2mWriter.Write(map);
+            Assert.True(written.Length <= bytes.Length, $"{name}: {written.Length} bytes written, the file has {bytes.Length}");
+            int diff = written.AsSpan().CommonPrefixLength(bytes);
+            Assert.True(diff == written.Length, $"{name}: differs at byte 0x{diff:x}");
+            Assert.True(bytes.AsSpan(written.Length).IndexOfAnyExcept((byte)0) < 0, $"{name}: more than padding after the map part");
+        }
+    }
+
+    static byte[] WorldPart(string name)
+    {
+        var entry = MatchKit.Vfs.Resolve("maps/" + name, AssetKinds.Map) ?? throw new FileNotFoundException(name);
+        using var package = MapPackage.Open(MatchKit.Vfs, entry);
+        var file = package.Files.Find($"world/{package.Name}.s2m") ?? throw new FileNotFoundException($"{name}: no world part");
+        return package.Files.ReadAllBytes(file);
+    }
+
+    [Fact]
+    public void EveryShippedMapRoundTripsAtTheStart()
+    {
+        if (!MatchKit.Available) return;
+        var failures = new List<string>();
+        foreach (var name in AllMaps)
+            failures.AddRange(RoundTrip(name, "", new[] { -1, 0 }, 50));
+        Assert.Empty(failures);
+    }
+
+    [Fact]
+    public void AConstructionRoundTrips()
+    {
+        if (!MatchKit.Available) return;
+        Assert.Empty(RoundTrip("MP_2P_steinfjord", Woodcutter, new[] { 1, 200, 500, 900, 1300 }, 3300));
+    }
+
+    [Fact]
+    public void AFightRoundTrips()
+    {
+        if (!MatchKit.Available) return;
+        Assert.Empty(RoundTrip("MP_2P_steinfjord", Attack, new[] { 1000, 1450, 1700, 1900 }, 3900));
+    }
+
+    [Fact]
+    public void AnUpgradeRoundTrips()
+    {
+        if (!MatchKit.Available) return;
+        Assert.Empty(RoundTrip("MP_2P_steinfjord", Upgrade, new[] { 1250, 2050, 2450, 3570 }, 5000));
+    }
+
+    /// <summary>
+    /// One run of the session to <paramref name="end"/>, recording the checksum and state hash after every tick and saving at
+    /// each of <paramref name="saveTicks"/> (before that tick's commands); then each save is loaded, saved again (the bytes must
+    /// be equal) and run to the end with the commands from its tick on. Returns what differed.
+    /// </summary>
+    List<string> RoundTrip(string mapName, string script, int[] saveTicks, int end)
+    {
+        var map = MatchKit.Map(mapName);
+        var catalog = MatchKit.Catalog();
+        var commands = Parse(script, catalog);
+        var world = MatchKit.Build(map, catalog: catalog);
+        var host = MatchKit.Host(world);
+        var reference = new Dictionary<int, (uint Checksum, uint State, IReadOnlyList<(string Id, uint Hash)> Systems)>();
+        var saves = new List<(int Tick, byte[] Bytes)>();
+        Drive(host, world, commands, end, t =>
+        {
+            reference[t] = (world.ComputeChecksum(), world.ComputeStateHash(), world.ComputeStateHashes());
+            if (Array.IndexOf(saveTicks, t) >= 0) saves.Add((t, host.Save()));
+        });
+        var failures = new List<string>();
+        foreach (var (tick, bytes) in saves)
+        {
+            var file = SadkContainer.Decrypt(SadkContainer.Encrypt(bytes, "test.aav"), "test.aav");
+            var loaded = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(file, MatchKit.Registry));
+            foreach (var w in loaded.BuildWarnings) output.WriteLine($"{mapName} @{tick}: warning: {w}");
+            Assert.Equal(tick, loaded.Tick);
+            var loadedHost = MatchKit.Host(loaded);
+            loadedHost.Flush();
+            var again = loadedHost.Save();
+            if (!again.AsSpan().SequenceEqual(bytes))
+                failures.Add($"{mapName} @{tick}: saved again, the bytes differ at 0x{again.AsSpan().CommonPrefixLength(bytes):x}");
+            string? diverged = null;
+            Drive(loadedHost, loaded, commands.Where(c => c.Tick >= tick).ToList(), end, t =>
+            {
+                if (diverged is not null) return;
+                var r = reference[t];
+                if (loaded.ComputeChecksum() == r.Checksum && loaded.ComputeStateHash() == r.State) return;
+                var differ = loaded.ComputeStateHashes().Zip(r.Systems).Where(p => p.First.Hash != p.Second.Hash).Select(p => p.First.Id);
+                diverged = $"{mapName} @{tick}: diverged at tick {t}: {string.Join(", ", differ)}";
+            }, () => diverged is not null);
+            if (diverged is not null) failures.Add(diverged);
+            output.WriteLine($"{mapName} @{tick}: {bytes.Length} bytes, {diverged ?? $"equal to tick {end}"}");
+        }
+        return failures;
+    }
+
+    static List<(int Tick, IGameCommand Command)> Parse(string script, SimulationCatalog catalog)
+    {
+        var json = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        var result = new List<(int, IGameCommand)>();
+        foreach (var raw in script.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0) continue;
+            var parts = line.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+            Assert.True(catalog.Commands.TryGet(parts[1], out var type), parts[1]);
+            result.Add((int.Parse(parts[0]), (IGameCommand)System.Text.Json.JsonSerializer.Deserialize(parts.Length > 2 ? parts[2] : "{}", type.Type, json)!));
+        }
+        return result;
+    }
+
+    static void Drive(SimHost host, World world, List<(int Tick, IGameCommand Command)> commands, int end, Action<int> atTick, Func<bool>? stop = null)
+    {
+        int next = 0;
+        while (true)
+        {
+            atTick(world.Tick);
+            if (stop?.Invoke() == true) return;
+            while (next < commands.Count && commands[next].Tick <= world.Tick) host.Submit(commands[next++].Command, force: true);
+            if (world.Tick >= end) return;
+            host.Step(1);
+        }
+    }
+}

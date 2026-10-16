@@ -15,7 +15,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// <c>core.game.match {map?, slots?, resources?, reveal?, win?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
-/// stats?, settlers?, place?, replay?, hud?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
+/// stats?, settlers?, place?, replay?, hud?, load?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
 /// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
 /// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
 /// The tick driver, the pause and the debug panel are the debug world's (<see cref="SimDebugView"/>).
@@ -32,7 +32,9 @@ namespace Core.Game.Rendering;
 /// tick through the game command <see cref="PlaceBuilding"/> (0x20002): <c>place=&lt;building key&gt;</c> at the placeable cell
 /// nearest to the start position, or <c>place=&lt;key&gt;@x,y</c>; its levelled ground, flag and territory reach the renderer
 /// as the world's map changes (<see cref="MapChangeRelay"/>).
-/// <c>hud=false</c> hides the panels for pictures of the world.
+/// <c>hud=false</c> hides the panels for pictures of the world. <c>load</c> builds the world from a save (a <c>.aav</c> path, or a
+/// name in the save folder, <see cref="CurrentMatch.SaveFolder"/>) instead of the map; the key F5 saves the running match there
+/// (<see cref="CurrentMatch.SaveAction"/>).
 /// <c>replay</c> (a <c>.sadkreplay</c>, the headless <c>world --commands=... --log=...</c>
 /// writes one) feeds the logged commands in at their ticks instead of taking the player's:
 /// </para>
@@ -73,7 +75,7 @@ public sealed class MatchMode : Mode<MatchParams>
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
     int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null,
-    bool Hud = true);
+    bool Hud = true, string? Load = null);
 
 /// <summary>
 /// The match's node: the renderer, the engine's orbit camera, a small HUD (back, the build's report) and the debug panel
@@ -143,11 +145,16 @@ public sealed partial class MatchView : Node3D
         LoadedMap loaded;
         try
         {
-            loaded = MatchMaps.Load(rc.Vfs, registry, mapPath);
-            var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win };
-            world = new World(catalog, setup, new WorldInputs(registry, loaded.Map));
+            if (p.Load is { Length: > 0 } save) (world, loaded) = LoadSave(catalog, registry, save);
+            else
+            {
+                loaded = MatchMaps.Load(rc.Vfs, registry, mapPath);
+                var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win };
+                world = new World(catalog, setup, new WorldInputs(registry, loaded.Map));
+            }
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or FormatException or KeyNotFoundException or ArgumentException)
+        catch (Exception e) when (e is IOException or InvalidDataException or FormatException or KeyNotFoundException or ArgumentException
+                                       or SaveFormatException)
         {
             report.Text = $"{mapPath}: {e.Message}";
             GD.PrintErr(report.Text);

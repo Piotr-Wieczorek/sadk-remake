@@ -28,8 +28,8 @@ public sealed partial class World
     /// The sections of the world's systems in the order they are written: the logic part's (<see cref="SavePart.Logic"/>), then
     /// the extensions. Within a part the order is the tick order with each system's move (<see cref="SaveSectionAttribute"/>
     /// <c>After</c> or <c>Before</c>) applied in turn, in tick order of the moving systems, as a build phase's moves are
-    /// (<see cref="BuildOrderAttribute"/>). A system that implements <see cref="ISaveSection"/> without the attribute is an
-    /// extension.
+    /// (<see cref="BuildOrderAttribute"/>); a move whose anchor has no section in the part is left out. A system that implements
+    /// <see cref="ISaveSection"/> without the attribute is an extension.
     /// </summary>
     public IReadOnlyList<(SimSystem System, SaveSectionAttribute Where)> SaveOrder => saveOrder ??= ComputeSaveOrder();
 
@@ -44,8 +44,10 @@ public sealed partial class World
                 var where = Where(s);
                 if (where.After is null && where.Before is null) continue;
                 string anchor = where.After ?? where.Before!;
+                // an anchor without a section of the part (a mod set without that system, or a system that saves nothing yet):
+                // the section keeps its tick place
                 var target = list.FirstOrDefault(o => o.Id == anchor);
-                if (target is null) throw new InvalidOperationException($"{s.Id}: its save section names {anchor}, which has no {part} section in this mod set");
+                if (target is null) continue;
                 list.Remove(s);
                 int at = list.IndexOf(target);
                 list.Insert(where.After is not null ? at + 1 : at, s);

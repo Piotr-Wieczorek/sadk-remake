@@ -16,7 +16,7 @@ namespace Core.Game.Rendering;
 /// <see cref="LocalPause"/>) and the input rule while the session hangs (<see cref="TakesKey"/>).
 /// </para>
 /// </summary>
-public sealed class CurrentMatch
+public sealed partial class CurrentMatch
 {
     /// <summary>
     /// The input action of the pause key (the original's <c>p</c>, ingame-ui.md §3.3.3); it emits <c>core.game.pause</c>.
