@@ -10,7 +10,7 @@ namespace Core.Game;
 /// target (<c>NPC::SetMoveTargetCell</c>, the path of <c>se_moveNPCTo</c>). Settlers of the other types live by their own
 /// rules: without buildings they go home, stray and die. It lets a world without buildings show settlers walking.
 /// <para>
-/// Refused in a match with a game seed (a network match): a debug command must not reach the original's peers.
+/// Refused in a network match (<see cref="MatchSetup.Network"/>): a debug command must not reach the original's peers.
 /// </para>
 /// </summary>
 [GameCommand("core.game.debug.spawnsettlers")]
@@ -25,7 +25,7 @@ public sealed record DebugSpawnSettlers(int Player, int Good, int X, int Y, int 
     public CommandResult Validate(CommandContext ctx)
     {
         var world = ctx.World;
-        if (world.Setup.GameSeed != 0) return CommandResult.Refused("debug-offline-only");
+        if (world.Setup.Network) return CommandResult.Refused("debug-offline-only");
         if (!world.TryGetSystem<SettlerSystem>(out _) || !world.TryGetSystem<MapSystem>(out var map) || map.Width == 0)
             return CommandResult.Refused("no-map");
         if (!world.System<PlayerTable>().IsActive(Player)) return CommandResult.Refused("player-inactive");
