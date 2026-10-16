@@ -3,11 +3,15 @@
 // times the texture; alpha tested at 127 (STATES_ZENABLE_ZWRITE_NOABLEND_ATEST127). The texture coordinates move by half a
 // texel (TextureParameter[0].zw), as the original's; then CalcFOW (animal.gdshader; ships.fx has none). The including shader
 // defines character_sway(value, time, scale, v, n) before this include: the model-space motion of the instance value
-// (INSTANCE_CUSTOM.w) at presentation time, applied after the skinning (none for animals, the swell for ships).
+// (INSTANCE_CUSTOM.w) at presentation time, applied after the skinning (none for animals, the swell for ships), and
+// character_cut(value, scale, v): how far the skinned model-space vertex lies below the instance's cut, interpolated to
+// the pixel as v_cut (a plane's distance is affine, so exact across a triangle; the unfinished ship's clip plane, none for
+// animals).
 #include "vfs://shaders/characters/common.gdshaderinc"
 #include "vfs://shaders/sadk/light_original.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 varying flat vec3 v_owner;      // the owner's colour (ships; white for the others)
+varying float v_cut;            // above 0 below the instance's cut (character_cut); a fragment at or above it is cut away
 
 // ATEST127 is AlphaFunc Greater with AlphaRef 127 (shared.inc): alpha 127 of 255 is rejected, so Godot's scissor keeps
 // alpha >= 128 / 255
@@ -19,6 +23,7 @@ void vertex() {
 	vec3 v = VERTEX;
 	vec3 n = NORMAL;
 	sadk_skin(keys, CUSTOM0, CUSTOM1, v, n);
+	v_cut = character_cut(INSTANCE_CUSTOM.w, character_scale(MODEL_MATRIX), v);
 	character_sway(INSTANCE_CUSTOM.w, sadk_time, character_scale(MODEL_MATRIX), v, n);
 	VERTEX = v;
 	NORMAL = n;

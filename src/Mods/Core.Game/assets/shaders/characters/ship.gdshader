@@ -6,7 +6,8 @@ render_mode cull_back;
 // set per surface by core.game's character library): the hull (0) keeps its texture, the sail (1) takes the owner's colour
 // where the texture's alpha says.
 // The swell of S2CG::Ship::UpdateVisuals S 006a5cc0 (animation-models.md §3.17), per frame on the GPU. The instance value says
-// 0 on the slipway (no tilt), 1 at rest, 2 under way (ShipFeed). The phase advances 0.25 turns per second of presentation time
+// 1 at rest, 2 under way, and -1 - clip for a ship still on the slipway (ShipFeed): no tilt there, and the hull cut by the
+// clip plane below. The phase advances 0.25 turns per second of presentation time
 // (phase += dt * 0.25 * 2pi, the float at S 00882840); the hull is tilted by
 //     pitch = (sin(f1 * phase + 0.2) + 1) * a1,  roll = (sin(f2 * phase + 0.4) + 1) * a2
 // (at rest f1 0.66, f2 0.4, a1 0.01, a2 0.02; under way 2.5, 1.7, 0.04, 0.08: S 007fa3a4, S 007fa3a8, S 007e349c, S 007e77f0,
@@ -32,11 +33,26 @@ void character_sway(float value, float time, float scale, inout vec3 v, inout ve
 	n = r * n;
 	v.y += (sin(phase) + 1.0) * 0.06 / max(scale, 1e-6);
 }
+// The unfinished ship's clip plane (S2CG::Ship::BeginRender S 006a4ae0, while the byte +0xd4 says unfinished): user clip
+// plane 1 through the ship's position raised by
+//     aabb.min.y + (aabb.size.y - 0.1) * clip / 0.9        (0.1 and 0.9 float constants, S 007db630, S 007ea340)
+// with the normal (0, -1, 0) (the up axis at S 00882864 negated), so what lies above it is cut away; aabb is the hull
+// mesh's box as loaded with the ship's scale (ShipMgr::LoadFromXml S 00698cb0), clip the fade value +0xc0 (ShipFeed: 1 -
+// remainingMain, eased over the tick). The ship then has neither pitch nor roll, so the world plane is a model-space one:
+// with the model scale s, keep y <= min + (s * size - 0.1) * clip / (0.9 * s), on the skinned vertex before the lift.
+uniform float hull_bottom = 0.0;   // the hull mesh's lowest y in model space (set by core.game's character library)
+uniform float hull_height = 0.0;   // the hull mesh's height in model space
+float character_cut(float value, float scale, vec3 v) {
+	if (value >= 0.0) return 1.0;
+	float clip = -value - 1.0;
+	float s = max(scale, 1e-6);
+	return hull_bottom + (s * hull_height - 0.1) * clip / (0.9 * s) - v.y;
+}
 #include "vfs://shaders/characters/animal.gdshaderinc"
 uniform float player_color_weight = 0.0;
 
 void fragment() {
-	if (character_clipped(CAMERA_VISIBLE_LAYERS)) discard;
+	if (character_clipped(CAMERA_VISIBLE_LAYERS) || v_cut < 0.0) discard;
 	vec4 t = character_texel(UV);
 	vec3 owned = t.rgb * mix(vec3(1.0), v_owner * 1.8, t.a);
 	ALBEDO = sadk_lin(mix(t.rgb, owned, player_color_weight));

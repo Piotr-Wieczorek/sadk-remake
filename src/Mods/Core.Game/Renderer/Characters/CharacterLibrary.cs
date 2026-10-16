@@ -463,6 +463,11 @@ public sealed class CharacterLibrary
         return null;
     }
 
+    /// <summary>
+    /// A shader of core.game's assets by its path, once; null (reported once) when it does not load (the ship frames').
+    /// </summary>
+    public Shader? LoadShaderFile(string path) => LoadShader(path);
+
     Shader? LoadShader(string path)
     {
         if (shaders.TryGetValue(path, out var s)) return s;
@@ -582,7 +587,16 @@ public sealed class CharacterLibrary
                 m?.SetShaderParameter("player_color_weight", (float)surface);
                 return m;
             });
-        return look is null ? null : new CharacterVisual
+        if (look is null) return null;
+        // the unfinished ship's clip plane runs over the hull mesh's box (S2CG::Ship::BeginRender S 006a4ae0, the descriptor's
+        // AABB of the mesh as loaded, ShipMgr::LoadFromXml S 00698cb0): its bottom and height in model space
+        var (min, max) = look.Levels[0].Bounds;
+        foreach (var m in look.Materials.OfType<ShaderMaterial>())
+        {
+            m.SetShaderParameter("hull_bottom", min.Y);
+            m.SetShaderParameter("hull_height", max.Y - min.Y);
+        }
+        return new CharacterVisual
         {
             Family = CharacterFamily.Ship, Type = tribe, Look = look, Animations = set, Slots = new[] { "idle", "move", "sink" },
         };
