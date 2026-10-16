@@ -11,7 +11,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// <c>core.game.match {map?, slots?, resources?, reveal?, win?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
-/// stats?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
+/// stats?, settlers?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
 /// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
 /// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
 /// The tick driver, the pause and the debug panel are the debug world's (<see cref="SimDebugView"/>).
@@ -20,11 +20,16 @@ namespace Core.Game.Rendering;
 /// slots (<see cref="MatchSetups.ParseSlots"/>: <c>human:bavarians,computer:egyptians::2</c>); <c>resources</c> is the start
 /// resources 0..3 (2), <c>reveal</c> turns the fog of war off, <c>win</c> is the win condition 0..3. The camera starts over the
 /// local player's start position, or at <c>x</c>, <c>z</c>, turned by <c>yaw</c> and tilted by <c>pitch</c> degrees,
-/// <c>distance</c> units away. <c>ticks</c>, <c>quit</c> and <c>log</c> run the match unattended as the debug world does:
+/// <c>distance</c> units away. <c>ticks</c>, <c>quit</c> and <c>log</c> run the match unattended as the debug world does.
+/// <c>settlers</c> (debug) has the local player's start position send that many NPCs, the first NPC profession of the data,
+/// to the cells around a point eight cells east, and half as many workers without a workplace out of a building, through
+/// the debug command <see cref="DebugSpawnSettlers"/> after the first tick; the settlers are drawn by the character layer
+/// (<see cref="Characters.SettlerFeed"/>):
 /// </para>
 /// <code><![CDATA[
 /// --emit=core.game.match?map=MP_2P_steinfjord --shot-after=15 --shot=out.png
 /// --emit=core.game.match?map=MP_4P_icicles&slots=human:egyptians,computer&ticks=100&quit=true&log=/tmp/m.sadkreplay
+/// --emit=core.game.match?map=MP_2P_steinfjord&reveal=true&settlers=12 --shot-after=40 --shot=settlers.png
 /// ]]></code>
 /// </summary>
 [Mode("core.game.match")]
@@ -57,7 +62,7 @@ public sealed class MatchMode : Mode<MatchParams>
 
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
-    int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false);
+    int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0);
 
 /// <summary>
 /// The match's node: the renderer, the engine's orbit camera, a small HUD (back, the build's report) and the debug panel
@@ -72,6 +77,9 @@ public sealed partial class MatchView : Node3D
     readonly SimulationObjects objects = new();
     readonly List<string> summary = new();
     readonly MapViewStats? stats;
+    int debugSettlers;
+    World? simWorld;
+    Characters.SettlerFeed? settlers;
     SimDebugView? debug;
     SimHost? host;
     MapData? map;
@@ -139,6 +147,14 @@ public sealed partial class MatchView : Node3D
             return;
         }
         renderer.Show(map);
+        if (renderer.Layer<Characters.CharacterLayer>() is { } characters)
+        {
+            var simHost = host;
+            characters.Clock = () => new Characters.CharacterClock(simHost.Clock.Tick, simHost.Clock.Alpha(true), simHost.Clock.TickInterval);
+            settlers = new Characters.SettlerFeed(characters, map.Geometry);
+        }
+        debugSettlers = p.Settlers;
+        simWorld = world;
         var start = world.TryGetSystem<MapSystem>(out var ms) && local < ms.Info.StartPositions.Count ? ms.Info.StartPositions[local] : MapPos.None;
         if (p.X is not null || p.Z is not null) camera.Focus = new Vector3(p.X ?? 0, 0, p.Z ?? 0);
         else if (!start.IsNone) camera.Focus = map.Geometry.CellCenter(start);
@@ -167,6 +183,25 @@ public sealed partial class MatchView : Node3D
     void Apply(TickRecord record)
     {
         foreach (var e in record.Events.Span) objects.Apply(e);
+        settlers?.Apply(record);
+        if (debugSettlers > 0 && record.Tick >= 0 && host is { } h && simWorld is { } w) SpawnDebugSettlers(h, w);
+    }
+
+    // the debug command of the settlers parameter, once, after the first tick (commands before tick 0 are dropped)
+    void SpawnDebugSettlers(SimHost h, World world)
+    {
+        int count = debugSettlers;
+        debugSettlers = 0;
+        if (world.Registry is not { } registry || !world.TryGetSystem<MapSystem>(out var ms)) return;
+        int local = Enumerable.Range(0, world.Setup.Slots.Count).FirstOrDefault(i => world.Setup.Slots[i].Kind == SlotKind.LocalHuman);
+        if (local >= ms.Info.StartPositions.Count) return;
+        var start = ms.Info.StartPositions[local];
+        int? Good(Sadk.Engine.Content.SettlerType type) => registry.EntriesByOriginalId(Sadk.Engine.Content.BaseKinds.Good)
+            .FirstOrDefault(e => e.Definition is Sadk.Engine.Content.GoodDef g && g.SettlerType == type)?.OriginalId;
+        if (Good(Sadk.Engine.Content.SettlerType.Npc) is { } npc)
+            h.Submit(new DebugSpawnSettlers(local, npc, start.X, start.Y, count, start.X + 8, start.Y));
+        if (Good(Sadk.Engine.Content.SettlerType.Worker) is { } worker && count / 2 > 0)
+            h.Submit(new DebugSpawnSettlers(local, worker, start.X, start.Y, count / 2, LeaveBuilding: true));
     }
 
     // the world as built: the map, the counter, the players, the entities by kind, the build's warnings
