@@ -12,7 +12,7 @@ namespace Core.Game.Settlers.Kernels;
 /// in N, advance at the start of N + 1 before that update (settlers-jobs.md §4).
 /// </para>
 /// </summary>
-public class SettlerCore
+public partial class SettlerCore
 {
     /// <summary>
     /// A settler with a new unique id on <paramref name="cell"/> (the base ctor S 00656c20 assigns the id, then creates
@@ -28,7 +28,7 @@ public class SettlerCore
     /// <summary>
     /// <c>+0x08</c>: the unique id.
     /// </summary>
-    public long UniqueId { get; }
+    public long UniqueId { get; private set; }
 
     /// <summary>
     /// The id's low dword (<c>+0x10</c>), the phase of the <c>(tick + idLo) % n</c> schedules.
@@ -65,7 +65,7 @@ public class SettlerCore
 /// ("could start"), <see cref="Update"/> slot 6 ("finished"). Movies keep their state between ticks; a settler runs one
 /// top-level movie at a time and its state number says which.
 /// </summary>
-public abstract class Movie(SettlerCore owner)
+public abstract partial class Movie(SettlerCore owner)
 {
     /// <summary>
     /// <c>+0x04</c>: the settler the movie drives.
@@ -105,7 +105,7 @@ public interface IArgMovie<in T>
 /// next tick.
 /// </para>
 /// </summary>
-public abstract class MoviePackage(SettlerCore owner) : Movie(owner)
+public abstract partial class MoviePackage(SettlerCore owner) : Movie(owner)
 {
     /// <summary>
     /// <c>+0x08</c>: which sub-movie runs (the step ids are shared by all packages, settlers-jobs.md §2.10).

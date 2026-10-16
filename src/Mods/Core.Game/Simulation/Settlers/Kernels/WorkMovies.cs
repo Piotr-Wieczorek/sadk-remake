@@ -30,7 +30,7 @@ public sealed class ProduceGood(SettlerCore owner, IWorkplaceWorld workplace) : 
 /// below 1, so a rest of <c>R</c> started in tick <c>t</c> ends in <c>t + R</c> (and a counter of 0, as the constructor
 /// leaves it, ends at the first update).
 /// </summary>
-public sealed class Rest(SettlerCore owner, IWorkplaceWorld workplace) : Movie(owner)
+public sealed partial class Rest(SettlerCore owner, IWorkplaceWorld workplace) : Movie(owner)
 {
     /// <summary>
     /// <c>+0x08</c>: ticks left; 0 after construction (S 0077b600).
@@ -65,7 +65,7 @@ public sealed class Rest(SettlerCore owner, IWorkplaceWorld workplace) : Movie(o
 /// <c>Rest</c> starts: <c>P + 54 + R</c> per cycle.
 /// </para>
 /// </summary>
-public sealed class BringGoodOut : MoviePackage
+public sealed partial class BringGoodOut : MoviePackage
 {
     readonly ICarryWorld carry;
     readonly IWorkplaceWorld workplace;

@@ -6,7 +6,7 @@ namespace Core.Game.Settlers.Kernels;
 /// <see cref="GoodId"/> (when set) and one holding a linked package takes it from the flag on its cell; phase 1 kind 3 for
 /// the pick-up time; finished when that runs out. With 3.3 and 3.3: 4 + 4 ticks.
 /// </summary>
-public sealed class Pickup(SettlerCore owner, ICarryWorld carry, HandlingTimes times) : Movie(owner)
+public sealed partial class Pickup(SettlerCore owner, ICarryWorld carry, HandlingTimes times) : Movie(owner)
 {
     /// <summary>
     /// <c>+0x0c</c>: the good to create, −1 = take the linked package from the flag.
@@ -61,7 +61,7 @@ public sealed class Pickup(SettlerCore owner, ICarryWorld carry, HandlingTimes t
 /// gives (<see cref="IWorkplaceWorld.ChooseProductGood"/>); the <see cref="Pickup"/> phases, the first begun in
 /// <c>Start</c>. The package appears when the first phase runs out.
 /// </summary>
-public sealed class PickupProduct(SettlerCore owner, ICarryWorld carry, IWorkplaceWorld workplace, HandlingTimes times) : Movie(owner)
+public sealed partial class PickupProduct(SettlerCore owner, ICarryWorld carry, IWorkplaceWorld workplace, HandlingTimes times) : Movie(owner)
 {
     readonly Pickup pickup = new(owner, carry, times);
 
@@ -86,7 +86,7 @@ public sealed class PickupProduct(SettlerCore owner, ICarryWorld carry, IWorkpla
 /// <c>CarrierBeginDropAtFlag</c> and starts kind 2 for the drop time; when it runs out the package is put down on the flag
 /// and kind 3 runs for the pick-up time; finished when that runs out. 4 + 4 ticks with the shipped times.
 /// </summary>
-public sealed class Drop(SettlerCore owner, ICarryWorld carry, HandlingTimes times) : Movie(owner)
+public sealed partial class Drop(SettlerCore owner, ICarryWorld carry, HandlingTimes times) : Movie(owner)
 {
     /// <summary>
     /// <c>+0x08</c>: 0 first half, 1 second half.
@@ -125,7 +125,7 @@ public sealed class Drop(SettlerCore owner, ICarryWorld carry, HandlingTimes tim
 /// (<see cref="ICarryWorld.TryPlacePackageOnFlag"/>) → finished, still holding; else <see cref="Drop"/> (step 0x13). Step
 /// 0x13, <c>Drop</c> finished → <see cref="ICarryWorld.OnPutDownFinished"/> (a worker's extra harvest goods); finished.
 /// </summary>
-public sealed class PutDownPackage(SettlerCore owner, ICarryWorld carry, HandlingTimes times) : MoviePackage(owner)
+public sealed partial class PutDownPackage(SettlerCore owner, ICarryWorld carry, HandlingTimes times) : MoviePackage(owner)
 {
     readonly Drop drop = new(owner, carry, times);
 

@@ -16,7 +16,7 @@ namespace Core.Game.Village.Kernels;
 /// unit left after the frame phase reached 0 go to the main phase at the frame's rate.
 /// </para>
 /// </summary>
-public sealed class ConstructWork
+public sealed partial class ConstructWork
 {
     /// <summary>
     /// The builder positions of one unit (the four <c>bp_setConstructionPosition</c> points; cases 0..3 of S 0077fb50).

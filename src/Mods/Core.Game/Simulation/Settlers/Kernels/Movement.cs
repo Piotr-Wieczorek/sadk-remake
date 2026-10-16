@@ -26,7 +26,7 @@ public sealed class WalkWorld(IHexGrid grid, IWalkTerrain terrain, FreePathFinde
 /// <summary>
 /// <c>NMovement::Rough</c> (<c>movement +0x10</c>; settlers-jobs.md §3.8.2): the cell-grid mover.
 /// </summary>
-public sealed class RoughMover
+public sealed partial class RoughMover
 {
     readonly Movement m;
 
@@ -156,7 +156,7 @@ public sealed class RoughMover
 /// byte (<c>movement +0xd4</c>) selects the fine branch of the movement update and stays set after a fine walk ends: the
 /// <b>fine-mode latch</b>, cleared by the next walk start of any kind.
 /// </summary>
-public sealed class FineMover
+public sealed partial class FineMover
 {
     readonly Movement m;
 
@@ -289,7 +289,7 @@ public sealed class FineMover
 /// changes, which the presentation interpolates.
 /// </para>
 /// </summary>
-public class Movement
+public partial class Movement
 {
     /// <summary>
     /// A movement on <paramref name="cell"/>; <paramref name="speed"/> returns the walker's base speed scaled for its owner
