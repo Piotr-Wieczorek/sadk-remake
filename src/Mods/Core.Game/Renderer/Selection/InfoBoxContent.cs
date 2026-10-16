@@ -60,6 +60,16 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     public bool NoEntry { get; init; }
 
     /// <summary>
+    /// The military and barracks boxes' content (<see cref="InfoBoxMilitary"/>), null for the other kinds.
+    /// </summary>
+    public MilitaryBoxContent? Military { get; init; }
+
+    /// <summary>
+    /// The sacrifice boxes' content (<see cref="InfoBoxSacrifice"/>), null for the other kinds.
+    /// </summary>
+    public SacrificeBoxContent? Sacrifice { get; init; }
+
+    /// <summary>
     /// The store's collection flags (<c>GoodFlags</c>): a ware's arrow shows while its flag is on.
     /// </summary>
     public IReadOnlyDictionary<RegistryEntry, bool> Flags { get; init; } = new Dictionary<RegistryEntry, bool>();
@@ -97,6 +107,8 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
                 SelectionKind.Production or SelectionKind.ProductionPlain or SelectionKind.Mine => Production(world, b, content),
                 SelectionKind.Depot => Depot(world, b, content),
                 SelectionKind.BuildingDefault or SelectionKind.BuildingDefaultScholar => content with { Worker = WorkerOf(b) },
+                SelectionKind.TerritoryBuilding or SelectionKind.Casern => InfoBoxMilitary.Content(world, b, content),
+                SelectionKind.SacrificeSelect or SelectionKind.SacrificeRunning => InfoBoxSacrifice.Content(world, b, content),
                 _ => content,
             };
         }

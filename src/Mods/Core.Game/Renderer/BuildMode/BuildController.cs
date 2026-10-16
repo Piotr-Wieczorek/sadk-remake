@@ -164,6 +164,7 @@ public sealed partial class BuildController : Node
         foreach (var p in selectionLayout.Problems) GD.PrintErr($"core.game.select: {p}");
         box = new InfoBoxView(selectionLayout, icons, GoodIcons.Read(rc.Document(BuildingIcons.File)), rc.Texture, fadeIn,
             new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture));
+        box.Selection = selection;
         box.CloseRequested += () => selection.Reset();
         box.GoodClicked += good => selection.ToggleGoodFlag(good);
         ui.AddChild(box);

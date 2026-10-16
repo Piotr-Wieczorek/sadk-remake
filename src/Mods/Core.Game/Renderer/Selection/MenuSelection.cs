@@ -9,7 +9,7 @@ namespace Core.Game.Rendering.Selection;
 /// (<see cref="StreetBuildMode"/>). Everything here is presentation state (sim-boundary.md §7); it reaches the simulation only
 /// through the commands it hands to <c>submit</c>. The build menu's part of mode 2 is the build controller's.
 /// </summary>
-public sealed class MenuSelection
+public sealed partial class MenuSelection
 {
     readonly Func<IWorldView> world;
     readonly Func<MapPos, uint> flags;
@@ -300,7 +300,7 @@ public sealed class MenuSelection
             case GameActions.UpgradeCancel:
                 return Original(action) is { } original && commands is not null && commands.TryGetByOriginal(original, out _) ? (true, 0) : (false, -1);
             default:
-                return (false, -1);
+                return MilitaryAvailability(action) ?? SacrificeAvailability(action) ?? (false, -1);
         }
     }
 
@@ -313,7 +313,7 @@ public sealed class MenuSelection
         if (a is GameActions.ConstructionPause or GameActions.ConstructionResume)
             return Target.Kind == GameSelection.Building && world().TryGet<IBuildingView>(Target.Id, out var b) && b.Paused
                 ? GameActions.ConstructionResume : GameActions.ConstructionPause;
-        return a;
+        return ShownMilitaryAction(a);
     }
 
     /// <summary>
@@ -391,6 +391,9 @@ public sealed class MenuSelection
             case GameActions.FlagCreate:
                 Send(new CreateFlag(Cell.X, Cell.Y));
                 if (Mode == 3) Cancel(true);
+                break;
+            default:
+                if (!ExecuteMilitary(action)) ExecuteSacrifice(action);
                 break;
         }
     }

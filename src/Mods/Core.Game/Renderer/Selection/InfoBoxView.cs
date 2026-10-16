@@ -51,6 +51,12 @@ public sealed partial class InfoBoxView : Control
     }
 
     /// <summary>
+    /// The selection whose box this is: the boxes' own controls send their commands through it (the store's and the barracks'
+    /// good buttons, the sacrifice buttons).
+    /// </summary>
+    public MenuSelection? Selection { get; set; }
+
+    /// <summary>
     /// The close button or Esc (<c>closeButton</c>, hotkey 27).
     /// </summary>
     public event Action? CloseRequested;

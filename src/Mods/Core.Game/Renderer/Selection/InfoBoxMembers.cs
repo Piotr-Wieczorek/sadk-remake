@@ -52,7 +52,7 @@ public sealed partial class InfoBoxView
         {
             new("contWorker", "picture", null), new("worker", "goodbutton", "contWorker"), new("textWorker", "label", "contWorker"),
         },
-        _ => null,
+        _ => MilitaryMembers(kind) ?? SacrificeMembers(kind),
     };
 
     /// <summary>
@@ -189,6 +189,10 @@ public sealed partial class InfoBoxView
                 break;
             case SelectionKind.BuildingDefault or SelectionKind.BuildingDefaultScholar:
                 SetWorker("worker", content.Worker);
+                break;
+            default:
+                RefreshMilitary(content);
+                RefreshSacrifice(content);
                 break;
         }
     }
