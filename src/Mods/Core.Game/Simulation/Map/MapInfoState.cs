@@ -9,7 +9,7 @@ namespace Core.Game;
 /// <c>MapInfo::CopySetupFrom</c>), the win condition and map type, the identity, and the per-tribe initial goods and
 /// sacrifices. Read from the map's first section; nothing in it is derived.
 /// </summary>
-public sealed class MapInfoState
+public sealed partial class MapInfoState
 {
     readonly MatchSlot[] slots = MatchSetup.DefaultSlots.ToArray();
 

@@ -12,7 +12,7 @@ namespace Core.Game;
 /// (<c>1 − remaining &lt; 1</c>), else of its main list. <c>Update</c>, every tick: while strokes are left the hammer animation (kind 4
 /// for <c>constructTime</c>) restarts when it ran out, one stroke and one portion of work; at none left one more portion, finished.
 /// </summary>
-public sealed class ShipConstruct(Constructor owner, NavySystem navy) : Movie(owner)
+public sealed partial class ShipConstruct(Constructor owner, NavySystem navy) : Movie(owner)
 {
     /// <summary>
     /// +0x08.
@@ -61,7 +61,7 @@ public sealed class ShipConstruct(Constructor owner, NavySystem navy) : Movie(ow
 /// 0x18 done: work left → step 7 next tick; none → the owner's <c>!Ship constructed</c> (kind 6, the ship's name key, at the
 /// ship's cell), finished. 0x0d done → the decision in the same update.
 /// </summary>
-public sealed class ConstructShip : MoviePackage
+public sealed partial class ConstructShip : MoviePackage
 {
     readonly Constructor builder;
     readonly NavySystem navy;

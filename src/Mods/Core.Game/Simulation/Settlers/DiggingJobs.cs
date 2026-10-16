@@ -16,7 +16,7 @@ namespace Core.Game;
 /// specialist's target flag) within 5 cells; when it stopped with a candidate, <b>one draw</b> <c>rnd % count</c> picks it.
 /// The result is (−1, −1) otherwise; the start succeeds with a result.
 /// </summary>
-public sealed class SearchScholarDiggingPosition(Settler owner) : Movie(owner)
+public sealed partial class SearchScholarDiggingPosition(Settler owner) : Movie(owner)
 {
     readonly List<MapPos> candidates = new();
 
@@ -80,7 +80,7 @@ public sealed class DigForResources(Settler owner) : Movie(owner)
 /// for a worker whose workplace's production is off); with digs left the search runs again and its cell is reserved; the movie
 /// ends when no digs remain or a search fails.
 /// </summary>
-public sealed class GoDigging : MoviePackage
+public sealed partial class GoDigging : MoviePackage
 {
     readonly Settler settler;
     readonly IdleWalk? leaveFromIdle;

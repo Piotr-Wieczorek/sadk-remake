@@ -11,7 +11,7 @@ namespace Core.Game;
 /// <c>PutDownPackage</c> (+0x17c), <c>GoToPackageTarget</c> (+0x194), <c>Pickup</c> (+0x1a8). The transport makes them for each
 /// carrier it runs; they draw no ids.
 /// </summary>
-public sealed class CarrierMovies
+public sealed partial class CarrierMovies
 {
     internal CarrierMovies(Carrier c, TransportSystem t, IBuildingWorld buildings, HandlingTimes times)
     {
@@ -84,7 +84,7 @@ public sealed class CarrierMovies
 /// <c>MoveToWorkingPlace</c>; back to 0x14 on arrival); otherwise, or when that walk cannot start, the movie ends without a
 /// package and the carrier goes home.
 /// </summary>
-public sealed class WaitForPackage : MoviePackage
+public sealed partial class WaitForPackage : MoviePackage
 {
     /// <summary>
     /// The phase period of the look for work at the working position (S 0077ac50).
@@ -142,7 +142,7 @@ public sealed class WaitForPackage : MoviePackage
 /// hold → step 0x14, else finished. Step 0x14: every 10th tick of his phase the flag test again (finished when he stands on
 /// the target, else walking on), and on a failed test every 200th tick the street swap.
 /// </summary>
-public sealed class GoToPackageTarget : MoviePackage
+public sealed partial class GoToPackageTarget : MoviePackage
 {
     /// <summary>
     /// The retry period at a full flag (S 0077a2f0).

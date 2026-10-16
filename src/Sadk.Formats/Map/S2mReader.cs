@@ -9,7 +9,7 @@ namespace Sadk.Formats.Map;
 /// loaders (GameFile_LoadMap S 005aa7b0 and the section loaders named in sadk-resurrected/docs/map-format.md;
 /// a port of that document's reference parser, §8.1). Any byte it cannot account for is an error.
 /// </summary>
-public static class S2mReader
+public static partial class S2mReader
 {
     /// <param name="path">the .s2m file</param>
     /// <param name="doodadHasLifetime">whether a doodad property id stores a lifetime int (its `lifeTime` is
@@ -32,6 +32,13 @@ public static class S2mReader
     public static S2mMap Parse(byte[] data, Func<int, bool> doodadHasLifetime)
     {
         var r = new R(data);
+        var m = ParsePart(r, doodadHasLifetime);
+        r.ExpectZeroTail();                                        // the writer's unused buffer capacity (§3.2)
+        return m;
+    }
+
+    static S2mMap ParsePart(R r, Func<int, bool> doodadHasLifetime)
+    {
         var m = new S2mMap { GameFileVersion = r.Hdr("Game File Map", 0, 1) };
         ReadMapInfo(r, m.Info);
         r.Hdr("LogicSystem", 8);                                   // NLogic::System::Load S 00527d60
@@ -52,7 +59,6 @@ public static class S2mReader
                 m.Spawns.Add(new Spawn(pid, r.Uniq(), r.Pc()));
             }
         }
-        r.ExpectZeroTail();                                        // the writer's unused buffer capacity (§3.2)
         return m;
     }
 
@@ -205,6 +211,8 @@ public static class S2mReader
     {
         readonly byte[] d; int p;
         public R(byte[] data) => d = data;
+
+        public int Position => p;
 
         public InvalidDataException Fail(string what) => new($"@0x{p:x}: {what}");
         void Need(long n) { if (n < 0 || p + n > d.Length) throw Fail($"needs {n} bytes, {d.Length - p} left"); }

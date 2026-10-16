@@ -18,7 +18,7 @@ namespace Core.Game;
 /// from 0 to 1 starts its first job movie in the same tick (§3.2).
 /// </para>
 /// </summary>
-public abstract class Settler : SettlerCore, IListedSettler, ISettlerView
+public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerView
 {
     int state = SettlerStates.Ready;
 
@@ -51,7 +51,7 @@ public abstract class Settler : SettlerCore, IListedSettler, ISettlerView
     /// </summary>
     public SettlerSystem System { get; }
 
-    public EntityId Id { get; }
+    public EntityId Id { get; private set; }
     public EntityKind Kind => EntityKind.Settler;
     public RegistryEntry? Type => Profession;
     public int Owner => Player;

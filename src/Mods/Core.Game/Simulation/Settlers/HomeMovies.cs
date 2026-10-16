@@ -20,7 +20,7 @@ namespace Core.Game;
 /// </list>
 /// When it finishes away from a building, the base update kills the settler (<see cref="Settler.UpdateBase"/>).
 /// </summary>
-public sealed class LeaveMap : MoviePackage
+public sealed partial class LeaveMap : MoviePackage
 {
     readonly Settler settler;
     readonly MoveToHome moveToHome;
@@ -189,7 +189,7 @@ public sealed class MoveToHome : Movie
 /// </list>
 /// <c>Update</c> (S 0077e020): in step 0x16 the walk's update (finished when the movement is not busy), else false.
 /// </summary>
-public sealed class Stray : MoviePackage
+public sealed partial class Stray : MoviePackage
 {
     readonly Settler settler;
     readonly MoveToPosition moveToPosition;

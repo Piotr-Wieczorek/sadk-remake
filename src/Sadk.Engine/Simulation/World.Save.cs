@@ -1,0 +1,242 @@
+using System.Reflection;
+using Sadk.Formats.Map;
+
+namespace Sadk.Engine.Simulation;
+
+public sealed partial class World
+{
+    S2mMap? inputMap;
+    SaveGame? loading;
+    SaveLoad? loadContext;
+    (uint State, uint Seed) loadedRandom;
+    MatchSetup? startSetup;
+
+    /// <summary>
+    /// The setup the match was started with: for a world loaded from a save the save's stored setup (the world's own
+    /// <see cref="Setup"/> then carries the map type 110 of a load), else <see cref="Setup"/>. A save stores this one, so a
+    /// save of a loaded game is byte for byte the save it was loaded from.
+    /// </summary>
+    public MatchSetup StartSetup => startSetup ?? Setup;
+    IReadOnlyList<(SimSystem System, SaveSectionAttribute Where)>? saveOrder;
+
+    /// <summary>
+    /// Whether the world was built from a save.
+    /// </summary>
+    public bool LoadedFromSave { get; private set; }
+
+    /// <summary>
+    /// The sections of the world's systems in the order they are written: the logic part's (<see cref="SavePart.Logic"/>), then
+    /// the extensions. Within a part the order is the tick order with each system's move (<see cref="SaveSectionAttribute"/>
+    /// <c>After</c> or <c>Before</c>) applied in turn, in tick order of the moving systems, as a build phase's moves are
+    /// (<see cref="BuildOrderAttribute"/>); a move whose anchor has no section in the part is left out. A system that implements
+    /// <see cref="ISaveSection"/> without the attribute is an extension.
+    /// </summary>
+    public IReadOnlyList<(SimSystem System, SaveSectionAttribute Where)> SaveOrder => saveOrder ??= ComputeSaveOrder();
+
+    IReadOnlyList<(SimSystem, SaveSectionAttribute)> ComputeSaveOrder()
+    {
+        var result = new List<(SimSystem, SaveSectionAttribute)>();
+        foreach (var part in new[] { SavePart.Logic, SavePart.Extension })
+        {
+            var list = systems.Where(s => s is ISaveSection && Where(s).Part == part).ToList();
+            foreach (var s in list.ToArray())
+            {
+                var where = Where(s);
+                if (where.After is null && where.Before is null) continue;
+                string anchor = where.After ?? where.Before!;
+                // an anchor without a section of the part (a mod set without that system, or a system that saves nothing yet):
+                // the section keeps its tick place
+                var target = list.FirstOrDefault(o => o.Id == anchor);
+                if (target is null) continue;
+                list.Remove(s);
+                int at = list.IndexOf(target);
+                list.Insert(where.After is not null ? at + 1 : at, s);
+            }
+            result.AddRange(list.Select(s => (s, Where(s))));
+        }
+        return result;
+    }
+
+    static SaveSectionAttribute Where(SimSystem s) =>
+        s.GetType().GetCustomAttribute<SaveSectionAttribute>() ?? new SaveSectionAttribute(SavePart.Extension);
+
+    /// <summary>
+    /// Writes the world as a save (<c>GameFile_Save</c> S 005aa260 for map type 110; save-format.md §2.5, §3.1): the map part
+    /// in the map file's layout (<see cref="IMapPartSource"/>, <c>S2mWriter</c>), the logic part (<c>Game File Logic</c> v6, the
+    /// random generator, every <see cref="SavePart.Logic"/> section), the remake part with the extensions and the footer
+    /// (<see cref="SaveGame"/>). The plaintext, without the container (<see cref="SaveGame.WriteFile"/>). Only between two
+    /// ticks; it changes nothing. <paramref name="clock"/> is the tick driver's timing, stored in the logic record as the
+    /// original stores its own (only when the next tick fires in real time depends on it).
+    /// </summary>
+    public byte[] Save(LogicClock clock)
+    {
+        var w = new SaveWriter(0x40000);
+        w.Bytes(S2mWriter.Write(ExportMapPart(clock)));
+        SaveLogicPart(w);
+        var extensions = new List<(string, byte[])>();
+        foreach (var (s, where) in SaveOrder)
+        {
+            if (where.Part != SavePart.Extension) continue;
+            var ext = new SaveWriter(0x400);
+            ((ISaveSection)s).Save(ext);
+            extensions.Add((s.Id, ext.ToArray()));
+        }
+        SaveGame.WriteRemakePart(w, this, extensions);
+        return w.ToArray();
+    }
+
+    /// <summary>
+    /// <see cref="Save(LogicClock)"/> into a stream.
+    /// </summary>
+    public void Save(Stream stream, LogicClock clock) => stream.Write(Save(clock));
+
+    /// <summary>
+    /// The map part's record: the logic system's record (<c>NLogic::System::Save</c> S 005275c0: the next unique id,
+    /// <c>running</c>, the three timing floats, the tick counter), then every <see cref="IMapPartSource"/> in tick order. Until a
+    /// navy system exports its section, the sea routes and harbours are the ones the world was built with (they do not change
+    /// without ships).
+    /// </summary>
+    public S2mMap ExportMapPart(LogicClock clock)
+    {
+        var m = new S2mMap
+        {
+            GameFileVersion = 1,
+            UidCounter = unchecked((long)Ids.Next),
+            Running = Running,
+            FrameDelta = clock.FrameDelta,
+            NextTickTime = clock.NextTickTime,
+            AccumulatedTime = clock.AccumulatedTime,
+            TickCounter = unchecked((uint)Tick),
+        };
+        foreach (var s in systems)
+            if (s is IMapPartSource source) source.ExportMap(m);
+        if (!systems.Any(s => s is IMapPartSource && s.Id == "core.game.navy") && inputMap is not null)
+        {
+            m.Routes.AddRange(inputMap.Routes);
+            m.Harbors.AddRange(inputMap.Harbors);
+        }
+        return m;
+    }
+
+    /// <summary>
+    /// <c>GameFile_SaveLogic</c> S 005a9ec0: the tag, <c>LogicRandom_Save</c> S 005389c0 (tag <c>Logic Random</c> v0, the
+    /// initialised bool, the generator's 8 bytes: state, seed), then the logic sections in order.
+    /// </summary>
+    void SaveLogicPart(SaveWriter w)
+    {
+        w.Section("Game File Logic", 6);
+        w.Section("Logic Random", 0);
+        w.Bool(true);
+        w.UInt32(Random.State);
+        w.UInt32(Random.Seed);
+        foreach (var (s, where) in SaveOrder)
+            if (where.Part == SavePart.Logic) ((ISaveSection)s).Save(w);
+    }
+
+    /// <summary>
+    /// A world built from a save (save-format.md §3.8 with §3.4 and §3.6): the save's setup with the map type 110, the map part
+    /// read as a map's (<see cref="WorldBuildPhase.LoadMap"/>), then the logic part, the extensions, the relinks, the post-load
+    /// phase with each section's <see cref="ISaveSection.PostLoad"/>; no new players, no <c>onStarted</c>.
+    /// </summary>
+    public static World Load(SimulationCatalog catalog, Registry.Registry registry, SaveGame save) =>
+        new(catalog, save.LoadSetup, new WorldInputs(registry, save.Map) { Save = save });
+
+    /// <summary>
+    /// <c>GameFile_LoadLogic</c> S 005a9db0, between the map part (and its map script) and the post-load: the random generator,
+    /// the logic sections, the extensions, the session values, then every section's relink.
+    /// </summary>
+    void LoadSaveLogic(WorldBuild build)
+    {
+        if (loading is not { } save) return;
+        startSetup = save.Setup;
+        var load = loadContext = new SaveLoad(this, build, save);
+        var r = new SaveReader(save.Data, save.LogicOffset, (save.RemakeOffset >= 0 ? save.RemakeOffset : save.Data.Length) - save.LogicOffset, Registry);
+        int version = r.Section("Game File Logic", 6);
+        save.SetLogicVersion(version);
+        if (version > 0)
+        {
+            r.Section("Logic Random", 0);                           // LogicRandom_Load S 00538a20
+            r.Bool();
+            var bytes = r.Bytes(8);
+            Random.Read(new SimBinaryReader(bytes));
+        }
+        loadedRandom = (Random.State, Random.Seed);
+        foreach (var (s, where) in SaveOrder)
+            if (where.Part == SavePart.Logic) ((ISaveSection)s).Load(r, load);
+        if (save.RemakeOffset >= 0) r.ExpectEnd("the logic part");
+        foreach (var (s, where) in SaveOrder)
+        {
+            if (where.Part != SavePart.Extension) continue;
+            if (save.Extension(s.Id, Registry) is { } ext)
+            {
+                ((ISaveSection)s).Load(ext, load);
+                ext.ExpectEnd($"the extension section of {s.Id}");
+            }
+            else load.Warn($"the save has no section of {s.Id}: its state is the one the map part gave it");
+        }
+        foreach (var id in save.Extensions.Keys)
+            if (SystemById(id) is not ISaveSection) load.Warn($"the save's section of {id} has no system in this mod set: skipped");
+        // the net tick length is the session's; the game speed is not restored: the original's is a profile value that every
+        // game entered starts at 1.0 (save-format.md §7, a game saved at speed 3 ran at speed 1 after the load, live
+        // 2026-10-12), so a game saved at another speed continues at 1 (and its checksums differ by the speed)
+        if (save.Setup is not null && save.NetTickLength != Session.NetTickLength) Session.SetNetTickLength(save.NetTickLength);
+        foreach (var (s, _) in SaveOrder) ((ISaveSection)s).Relink(load);
+        Emit(new LoadRebuildBegin(Tick));
+    }
+
+    /// <summary>
+    /// A section's post-load, right before its system's own build step of the post-load phase.
+    /// </summary>
+    void PostLoadSection(SimSystem system, WorldBuildPhase phase)
+    {
+        if (phase == WorldBuildPhase.PostLoad && loadContext is { } load && system is ISaveSection section) section.PostLoad(load);
+    }
+
+    /// <summary>
+    /// A section's step after its system's own build step of the post-load phase (<see cref="ISaveSection.AfterPostLoad"/>).
+    /// </summary>
+    void AfterPostLoadSection(SimSystem system, WorldBuildPhase phase)
+    {
+        if (phase == WorldBuildPhase.PostLoad && loadContext is { } load && system is ISaveSection section) section.AfterPostLoad(load);
+    }
+
+    /// <summary>
+    /// The end of a load: <see cref="LoadRebuildEnd"/> (after the map layers' notices of <see cref="WorldBuildPhase.InitAfterMapLoad"/>),
+    /// then the check that the load took no id and drew no random number (the map part's counter and the logic part's
+    /// generator are the saved ones).
+    /// </summary>
+    void EndLoad()
+    {
+        if (loading is not { } save) return;
+        Emit(new LoadRebuildEnd());
+        LoadedFromSave = true;
+        if (Ids.Next != unchecked((ulong)save.Map.UidCounter))
+            throw new SaveFormatException($"the load took {Ids.Next - unchecked((ulong)save.Map.UidCounter)} unique ids: a section's Load or PostLoad assigned new ids");
+        if ((Random.State, Random.Seed) != loadedRandom)
+            throw new SaveFormatException("the load drew from the simulation's random generator after the logic part restored it");
+        loading = null;
+        loadContext = null;
+    }
+
+    /// <summary>
+    /// The state hash of each system (<see cref="SimSystem.WriteState"/>), in tick order: where two worlds that should be
+    /// equal differ.
+    /// </summary>
+    public IReadOnlyList<(string Id, uint Hash)> ComputeStateHashes()
+    {
+        var result = new List<(string, uint)>();
+        var head = new ChecksumWriter();
+        head.Int32(Tick);
+        Random.WriteChecksum(head);
+        Session.WriteChecksum(head);
+        Ids.WriteChecksum(head);
+        result.Add(("world", head.Value));
+        foreach (var s in systems)
+        {
+            var w = new ChecksumWriter();
+            s.WriteState(w);
+            result.Add((s.Id, w.Value));
+        }
+        return result;
+    }
+}

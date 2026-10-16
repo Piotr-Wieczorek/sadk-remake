@@ -66,7 +66,7 @@ public sealed partial class WorkerMovies
 /// start, S 0077e510: idle position 0, the fine centre of the cell one step in direction 1 from the building). Each leg starts
 /// when the movement is idle.
 /// </summary>
-public sealed class IdleWalk(SettlerCore owner, Func<FinePoint> first, Func<FinePoint> second, bool clearLookAt, Action? atEnd) : Movie(owner)
+public sealed partial class IdleWalk(SettlerCore owner, Func<FinePoint> first, Func<FinePoint> second, bool clearLookAt, Action? atEnd) : Movie(owner)
 {
     /// <summary>
     /// The leg: 1 walking to the first point, 2 to the second, 3 done.

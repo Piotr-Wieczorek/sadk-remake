@@ -9,7 +9,7 @@ namespace Core.Game;
 /// home building's entrance flag (<c>MoveToPosition</c>, step 0x16) and fails without a home; <c>Update</c> S 007797c0 starts
 /// <c>EnterBuilding</c> (step 0x0c) when the walk ends, or finishes when the home went meanwhile, and finishes with the enter.
 /// </summary>
-public sealed class ReturnToMilitaryBuilding : MoviePackage
+public sealed partial class ReturnToMilitaryBuilding : MoviePackage
 {
     readonly Soldier soldier;
     readonly MoveToPosition walk;
@@ -49,7 +49,7 @@ public sealed class ReturnToMilitaryBuilding : MoviePackage
 /// step 0x16), else it first returns to the logic grid (step 0x0e); without a target it fails. <c>Update</c> S 00779cb0: after
 /// the return the target is read again, none finishes, else the walk starts (a failed start finishes); the walk's end finishes.
 /// </summary>
-public sealed class MoveToAttackBuilding : MoviePackage
+public sealed partial class MoveToAttackBuilding : MoviePackage
 {
     readonly Soldier soldier;
     readonly MoveToPosition walk;

@@ -33,7 +33,7 @@ public sealed class BuilderMovies
 /// <c>NMovie::GoToConstructionPlace</c> (ctor S 0077dcb0, <c>Start</c> S 0077dd70, <c>Update</c> S 0077dd80): a package with
 /// one step, 2: the street walk to the builder's working place (the site's flag cell); finished when it is.
 /// </summary>
-public sealed class GoToConstructionPlace(SettlerCore owner, MoveToStreetPosition moveToWorkingPlace) : MoviePackage(owner)
+public sealed partial class GoToConstructionPlace(SettlerCore owner, MoveToStreetPosition moveToWorkingPlace) : MoviePackage(owner)
 {
     /// <inheritdoc/>
     public override bool Start() => StartStep(moveToWorkingPlace, MovieSteps.WalkToWorkingPlace);
@@ -50,7 +50,7 @@ public sealed class GoToConstructionPlace(SettlerCore owner, MoveToStreetPositio
 /// <c>!Building constructed</c> and the movie finishes, otherwise step 7 in the next tick. Step 0x0d finished: the decision
 /// in the same update.
 /// </summary>
-public sealed class ConstructBuilding : MoviePackage
+public sealed partial class ConstructBuilding : MoviePackage
 {
     readonly Constructor builder;
     readonly VillageSystem village;
@@ -113,7 +113,7 @@ public sealed class ConstructBuilding : MoviePackage
 /// the hammer animation (kind 4 for <c>constructTime</c>) when it has run out; a walk goes to the fine centre of the cell one
 /// step in direction 1 from the anchor plus the truncated construction position of the variant's tribe.
 /// </summary>
-public sealed class Construct : Movie
+public sealed partial class Construct : Movie
 {
     readonly Constructor builder;
     readonly VillageSystem village;
@@ -176,7 +176,7 @@ public sealed class Construct : Movie
 /// centre of its cell stepped three times in direction 5; state 1, a walk to the centre of the site's flag cell; state 2,
 /// finished.
 /// </summary>
-public sealed class BeNervous : Movie
+public sealed partial class BeNervous : Movie
 {
     readonly Constructor builder;
     readonly VillageSystem village;

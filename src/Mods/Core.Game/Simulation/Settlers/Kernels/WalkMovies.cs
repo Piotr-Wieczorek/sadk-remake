@@ -89,7 +89,7 @@ public sealed class MoveToStreetPosition(SettlerCore owner, Func<GridCell> worki
 /// <item>Finished when the movement is idle in step 0x20.</item>
 /// </list>
 /// </summary>
-public sealed class LeaveBuilding(SettlerCore owner, IFlagWorld flags, Movie? leaveFromIdle = null, Func<bool>? atIdlePosition = null)
+public sealed partial class LeaveBuilding(SettlerCore owner, IFlagWorld flags, Movie? leaveFromIdle = null, Func<bool>? atIdlePosition = null)
     : MoviePackage(owner)
 {
     /// <inheritdoc/>
@@ -135,7 +135,7 @@ public sealed class LeaveBuilding(SettlerCore owner, IFlagWorld flags, Movie? le
 /// else the owner is notified (virtual slot 8) and the movie finishes; no building: finished without notification. State 1
 /// — notify with the building one step in direction 1, if any; finished. Both walks pass <c>astarMode</c> true.
 /// </summary>
-public sealed class EnterBuilding(SettlerCore owner, IBuildingWorld buildings) : Movie(owner)
+public sealed partial class EnterBuilding(SettlerCore owner, IBuildingWorld buildings) : Movie(owner)
 {
     /// <summary>
     /// <c>+0x08</c>: 0 walking in, 1 walking through the door offset.
@@ -184,7 +184,7 @@ public sealed class EnterBuilding(SettlerCore owner, IBuildingWorld buildings) :
 /// (<c>IsAtStopDistance</c>; with none: not standing on the target) finishes the movie, otherwise step 3 =
 /// <see cref="EnterBuilding"/>, finished when that is.
 /// </summary>
-public sealed class GoToWorkingPlace(SettlerCore owner, MoveToStreetPosition moveToWorkingPlace, EnterBuilding enterBuilding)
+public sealed partial class GoToWorkingPlace(SettlerCore owner, MoveToStreetPosition moveToWorkingPlace, EnterBuilding enterBuilding)
     : MoviePackage(owner)
 {
     /// <inheritdoc/>

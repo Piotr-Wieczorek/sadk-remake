@@ -113,7 +113,7 @@ public sealed class LookForDeposit(Worker worker, VillageSystem village) : Movie
 /// type's <c>elevationSize</c> (<c>DepositProperty +0x50</c>, read through <c>deposit +0x1c</c>) and a fine walk to the
 /// deposit's fine position, state 1; state 1 — the stop distance cleared, finished.
 /// </summary>
-public sealed class MoveToDeposit(Worker worker, VillageSystem village) : Movie(worker)
+public sealed partial class MoveToDeposit(Worker worker, VillageSystem village) : Movie(worker)
 {
     /// <summary>
     /// <c>+0x08</c>: 0 walking to the cell, 1 walking to the fine position.
@@ -177,7 +177,7 @@ public sealed class Working(Worker worker, VillageSystem village) : Movie(worker
 /// <c>MoveToDeposit</c> (9; a walk that cannot start finishes the movie with step 9) → <c>Working</c> (10) → finished with
 /// step 10 = success. <c>LookForDeposit</c> finishes at once, so step 7 lasts one tick.
 /// </summary>
-public sealed class GoMining : MoviePackage
+public sealed partial class GoMining : MoviePackage
 {
     readonly Worker worker;
     readonly VillageSystem village;
@@ -267,7 +267,7 @@ public sealed class GoMining : MoviePackage
 /// stopped with candidates, <b>one draw</b> <c>rnd % count</c> picks the place. Otherwise the place is (−1, −1) and the start
 /// fails, without a draw.
 /// </summary>
-public sealed class LookForEmptyPlace(Worker worker, VillageSystem village) : Movie(worker)
+public sealed partial class LookForEmptyPlace(Worker worker, VillageSystem village) : Movie(worker)
 {
     readonly List<MapPos> candidates = new();
 
@@ -393,7 +393,7 @@ public sealed class ReturnToLogicGridAt(SettlerCore owner) : Movie(owner), IArgM
 /// new deposit is removed again, S 0077bc50, and the movie ends) → <c>Working</c> (10; it sows) → the deposit unlinked;
 /// finished.
 /// </summary>
-public sealed class GoAfforest : MoviePackage
+public sealed partial class GoAfforest : MoviePackage
 {
     readonly Worker worker;
     readonly VillageSystem village;
@@ -506,7 +506,7 @@ public sealed class GoAfforest : MoviePackage
 /// the nearest cell of the product's mining good within <c>cfg FishingDistance</c> of it becomes the hut's field connection
 /// (<c>building +0x94</c>), (−1, −1) when none. None: the <c>!No resources found.</c> rule, target (−1, −1), the start fails.
 /// </summary>
-public sealed class LookForFishing(Worker worker, VillageSystem village) : Movie(worker)
+public sealed partial class LookForFishing(Worker worker, VillageSystem village) : Movie(worker)
 {
     readonly List<MapPos> candidates = new();
 
@@ -546,7 +546,7 @@ public sealed class LookForFishing(Worker worker, VillageSystem village) : Movie
 /// <c>MoveToPosition</c> to the target (a walk that cannot start finishes the movie with step 9) → <c>Working</c> (10) → the
 /// look-at cleared; finished with step 10.
 /// </summary>
-public sealed class GoFishing : MoviePackage
+public sealed partial class GoFishing : MoviePackage
 {
     readonly Worker worker;
     readonly VillageSystem village;
@@ -663,7 +663,7 @@ public sealed class LookForAnimal(Worker worker, VillageSystem village) : Movie(
 /// animal still linked, stop distance 2 when the workplace's <c>productionTime</c> is not 0, else 1, a fine walk to the centre
 /// of the animal's current cell (<c>+0x30</c>), state 1; otherwise finished.
 /// </summary>
-public sealed class MoveToAnimal(Worker worker, VillageSystem village) : Movie(worker)
+public sealed partial class MoveToAnimal(Worker worker, VillageSystem village) : Movie(worker)
 {
     /// <summary>
     /// <c>+0x08</c>: 0 walking to the cell, 1 walking to the animal.
@@ -706,7 +706,7 @@ public sealed class MoveToAnimal(Worker worker, VillageSystem village) : Movie(w
 /// killed unless it is dead already (state 5, counter 0) and <c>Working</c> (10) runs; without it the movie ends with step 9
 /// → finished with step 10.
 /// </summary>
-public sealed class GoHunting : MoviePackage
+public sealed partial class GoHunting : MoviePackage
 {
     readonly Worker worker;
     readonly VillageSystem village;
@@ -856,7 +856,7 @@ public sealed class MoveOnMapToWorkingPlace(Worker worker, VillageSystem village
 /// centred → 0x17; centred → 2, and when that cannot start <c>astarMode</c> is set and it is started once more. 2 finished →
 /// finished on the workplace's flag cell, else 0x10.
 /// </summary>
-public sealed class ReturnToWorkingPlace : MoviePackage
+public sealed partial class ReturnToWorkingPlace : MoviePackage
 {
     readonly Worker worker;
     readonly VillageSystem village;
@@ -939,7 +939,7 @@ public sealed class ReturnToWorkingPlace : MoviePackage
 /// S 0077f300): <c>PickupProduct</c> (0x12) → <c>ReturnToWorkingPlace</c> (2) → <c>PutDownPackage</c> (0x13), started again
 /// while the worker still holds a package; finished when the hands are empty.
 /// </summary>
-public sealed class BringGoodToWorkingPlace : MoviePackage
+public sealed partial class BringGoodToWorkingPlace : MoviePackage
 {
     readonly ICarryWorld carry;
 
@@ -1011,7 +1011,7 @@ public sealed class BringGoodToWorkingPlace : MoviePackage
 /// S 0077c640): <c>BringGoodToWorkingPlace</c> (4), then <c>EnterBuilding</c> (0x0c), whose update result is the movie's. A
 /// step 5 that reports finished exists in the code but is never entered.
 /// </summary>
-public sealed class BringGoodHome : MoviePackage
+public sealed partial class BringGoodHome : MoviePackage
 {
     internal BringGoodHome(Worker worker, VillageSystem village, ICarryWorld carry, HandlingTimes times) : base(worker)
     {
@@ -1063,7 +1063,7 @@ public sealed class BringGoodHome : MoviePackage
 /// <c>NMovie::ReturnHome</c> (state 0x21; <c>Start</c> S 0077bf10, <c>Update</c> S 0077bed0): <c>ReturnToWorkingPlace</c>
 /// (0x18), then <c>EnterBuilding</c> (0x0c), whose update result is the movie's.
 /// </summary>
-public sealed class ReturnHome : MoviePackage
+public sealed partial class ReturnHome : MoviePackage
 {
     internal ReturnHome(Worker worker, VillageSystem village, ICarryWorld carry) : base(worker)
     {

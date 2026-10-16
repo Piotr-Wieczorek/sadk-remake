@@ -21,7 +21,7 @@ namespace Core.Game.Logic;
 /// The original's <c>changeStamp</c> (+0x18) has no reader (logic-core.md §10 Q8) and is left out.
 /// </para>
 /// </summary>
-public sealed class Stock
+public sealed partial class Stock
 {
     readonly SortedDictionary<RegistryEntry, int> counts = new(GoodOrder.Instance);
 

@@ -58,7 +58,7 @@ public interface IWorldView
 /// (<see cref="Execute"/>), <see cref="UpdateSystems"/>, then it takes the tick's events (<see cref="TakeEvents"/>).
 /// </para>
 /// </summary>
-public sealed class World : IWorldView
+public sealed partial class World : IWorldView
 {
     readonly SimSystem[] systems;
     readonly Dictionary<string, SimSystem> byId = new(StringComparer.Ordinal);
@@ -91,6 +91,8 @@ public sealed class World : IWorldView
             systems[i].Attach(this, catalog.Systems[i].Id);
             byId[catalog.Systems[i].Id] = systems[i];
         }
+        inputMap = map;
+        loading = inputs?.Save;
         Build(map, inputs?.Script);
         BuiltTick = Tick;
     }
@@ -232,9 +234,11 @@ public sealed class World : IWorldView
         LoadLogic(map);
         Run(WorldBuildPhase.LoadMap, build);
         Run(WorldBuildPhase.MapScript, build);
+        LoadSaveLogic(build);
         Run(WorldBuildPhase.PostLoad, build);
         if (newGame) Run(WorldBuildPhase.NewGame, build);
         Run(WorldBuildPhase.InitAfterMapLoad, build);
+        EndLoad();
         Emit(new WorldBuildEnd());
         MapBatch.End();
         if (newGame || Setup.MapType == 0x65) Run(WorldBuildPhase.Started, build);
@@ -243,7 +247,12 @@ public sealed class World : IWorldView
 
     void Run(WorldBuildPhase phase, WorldBuild build)
     {
-        foreach (var type in Catalog.PhaseOrder(phase)) byId[type.Id].Build(phase, build);
+        foreach (var type in Catalog.PhaseOrder(phase))
+        {
+            PostLoadSection(byId[type.Id], phase);
+            byId[type.Id].Build(phase, build);
+            AfterPostLoadSection(byId[type.Id], phase);
+        }
     }
 
     /// <summary>

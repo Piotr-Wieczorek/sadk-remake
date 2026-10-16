@@ -9,7 +9,7 @@ namespace Core.Game.Settlers.Kernels;
 /// <c>k</c> the index is <c>k</c>, the number of steps left after the current one, which is the "remaining distance"
 /// the stop distance is compared with.
 /// </summary>
-public abstract class ReversedPath<T> where T : struct
+public abstract partial class ReversedPath<T> where T : struct
 {
     /// <summary>
     /// The cells, target first. A build does not clear it in every case (see the derived classes); a reset does.
@@ -192,7 +192,7 @@ public interface IStreetNetwork
 /// <c>NMovement::StreetPath</c> (settlers-jobs.md §3.8.5): the cells of one street leg, stored leg end first and consumed
 /// from the back like a <see cref="ReversedPath{T}"/>.
 /// </summary>
-public sealed class StreetPath
+public sealed partial class StreetPath
 {
     readonly List<GridCell> cells = new();
     readonly List<GridCell> leg = new();
@@ -363,7 +363,7 @@ public enum PathMode
 /// <c>NMovement::Path</c> (<c>Rough +0x30</c>, <c>movement +0x40</c>): the free or the street path, selected by
 /// <see cref="Mode"/>; the mode is kept by <see cref="Reset"/>.
 /// </summary>
-public sealed class RoughPath
+public sealed partial class RoughPath
 {
     /// <summary>
     /// <c>+0x04</c>: which path the mover follows.

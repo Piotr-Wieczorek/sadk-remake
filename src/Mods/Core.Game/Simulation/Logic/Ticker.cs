@@ -8,7 +8,7 @@ namespace Core.Game.Logic;
 /// of period <c>n</c> fires on every <b>(n + 1)</b>-th call: the building's worker ticker of period 100 on the 101st,
 /// 202nd, … call.
 /// </summary>
-public sealed class Ticker
+public sealed partial class Ticker
 {
     /// <summary>
     /// A ticker with the counter at 0.

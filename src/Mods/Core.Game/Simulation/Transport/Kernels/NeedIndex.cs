@@ -57,7 +57,7 @@ public readonly record struct NeedVisit<TNeed>(int Player, NeedBucket<TNeed> Buc
 /// The need's category is computed by the caller (<c>GoodOrder_GetCategory</c> S 006541e0: 1 ship target, 2 finished
 /// depot building, 0 otherwise); <see cref="Remove"/> must get the category the need was added with.
 /// </summary>
-public sealed class NeedIndex<TNeed> where TNeed : class
+public sealed partial class NeedIndex<TNeed> where TNeed : class
 {
     /// <summary>
     /// The player blocks.

@@ -55,7 +55,7 @@ public interface IFlagQueue
 /// the carry restarts at every flag.</item>
 /// </list>
 /// </summary>
-public sealed class SettlerMovement : Movement
+public sealed partial class SettlerMovement : Movement
 {
     /// <summary>
     /// The movement of a settler created on <paramref name="cell"/>; walk starts reset <paramref name="ownerTimer"/>.

@@ -59,7 +59,7 @@ public interface IPackageRouting<in TPackage, TWaypoint> where TWaypoint : IEqua
 /// and the packages in push order. A stack holds one good at a time: a push sets the filter, removing the last package
 /// clears it.
 /// </summary>
-public sealed class PackageStack<TPackage> where TPackage : class, IFlagPackage
+public sealed partial class PackageStack<TPackage> where TPackage : class, IFlagPackage
 {
     readonly List<TPackage> packages = new();
 
@@ -148,7 +148,7 @@ public sealed class PackageStack<TPackage> where TPackage : class, IFlagPackage
 /// keeps beside them (streets-transport.md §2.4, §3.9). Packages are iterated stack 0..5, in push order inside a stack
 /// (<c>NNet_FlagPackageStacks_IterNext</c> S 0066cdd0); the six stacks are plain slots, not directions.
 /// </summary>
-public sealed class FlagStacks<TPackage> where TPackage : class, IFlagPackage
+public sealed partial class FlagStacks<TPackage> where TPackage : class, IFlagPackage
 {
     /// <summary>
     /// The stacks of a flag (S 0066b640).

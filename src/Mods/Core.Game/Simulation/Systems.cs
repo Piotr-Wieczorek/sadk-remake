@@ -49,7 +49,7 @@ public sealed partial class StatisticsSystem : SimSystem { }
 /// </summary>
 [SimSystem("core.game.chests", After = "core.game.spawns")]
 [BuildOrder(WorldBuildPhase.PostLoad, Before = "core.game.spawns")]
-public sealed class ChestSystem : SimSystem
+public sealed partial class ChestSystem : SimSystem
 {
     public override void Build(WorldBuildPhase phase, WorldBuild build)
     {

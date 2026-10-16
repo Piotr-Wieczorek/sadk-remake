@@ -60,7 +60,7 @@ public sealed class ShootCatapult(Worker owner, MilitarySystem military, Func<Bu
 /// (0x1e) at once; the shot done, the aim cleared and the rotation back (with no aim, towards direction 1); the rotation back
 /// done, finished.
 /// </summary>
-public sealed class CatapultAttack : MoviePackage
+public sealed partial class CatapultAttack : MoviePackage
 {
     /// <summary>
     /// The steps: rotate to the aim, shoot, rotate back.

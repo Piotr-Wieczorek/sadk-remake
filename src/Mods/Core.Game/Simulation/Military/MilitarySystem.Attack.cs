@@ -10,7 +10,7 @@ namespace Core.Game;
 /// <c>(index(from) − 1) × 0x10000 + (index(to) − 1)</c> (unsigned), the A* step count or <c>0x7fffffff</c>; emptied when the tick is
 /// beyond the stamp plus 111.
 /// </summary>
-public sealed class PathLengthCache
+public sealed partial class PathLengthCache
 {
     readonly SortedDictionary<uint, int> lengths = new();
 

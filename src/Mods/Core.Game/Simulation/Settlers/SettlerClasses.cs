@@ -12,7 +12,7 @@ namespace Core.Game;
 /// <c>GoToWorkingPlace</c> (state 4; failure → home); state 4 finished on the workplace's work cell → <c>lastWorkTick</c>
 /// and <c>ChooseNextWork</c>, finished elsewhere → home; every other state is the job's (<see cref="IWorkerJobs"/>).
 /// </summary>
-public sealed class Worker : Settler
+public sealed partial class Worker : Settler
 {
     internal Worker(SettlerSystem system, EntityId id, int player, RegistryEntry profession, MapPos cell)
         : base(system, id, player, profession, cell)
@@ -113,7 +113,7 @@ public sealed class Worker : Settler
 /// on a valid street → the street transport (S 0065b200); else home. Without a deliverable package the drop-off is: state 1
 /// → its <c>LeaveBuilding</c> (0x11); 0x11 finished → home.
 /// </summary>
-public sealed class Carrier : Settler
+public sealed partial class Carrier : Settler
 {
     internal Carrier(SettlerSystem system, EntityId id, int player, RegistryEntry profession, MapPos cell)
         : base(system, id, player, profession, cell)
@@ -215,7 +215,7 @@ public sealed class Carrier : Settler
 /// <c>Constructor::Update</c> S 0065ea20: base update; nothing more unless active; a valid site → the building or ship
 /// routine (<see cref="IConstructorJobs"/>); no site → leave a linked ship, home.
 /// </summary>
-public sealed class Constructor : Settler
+public sealed partial class Constructor : Settler
 {
     internal Constructor(SettlerSystem system, EntityId id, int player, RegistryEntry profession, MapPos cell)
         : base(system, id, player, profession, cell) { }
@@ -274,7 +274,7 @@ public sealed class Constructor : Settler
 /// (8; failure → home); state 8 finished on the flag's cell → <c>GoDigging</c> (10; failure → home), elsewhere → home;
 /// states 10 and 11 are the job's.
 /// </summary>
-public sealed class Specialist : Settler
+public sealed partial class Specialist : Settler
 {
     readonly MoveToStreetPosition moveToWorkingPlace;
 
@@ -361,7 +361,7 @@ public sealed class Specialist : Settler
 /// </list>
 /// So an NPC that was not centred when its target was set re-centres and stays (§3.10).
 /// </summary>
-public sealed class Npc : Settler
+public sealed partial class Npc : Settler
 {
     readonly MoveToPosition moveToPosition;
     readonly ReturnToLogicGrid returnToLogicGrid;
