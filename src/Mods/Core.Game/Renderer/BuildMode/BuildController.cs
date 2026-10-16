@@ -55,7 +55,8 @@ namespace Core.Game.Rendering.BuildMode;
 /// action panel at the cursor (<see cref="ActionPanelView"/>); only with nothing selected does it read the construction flags.
 /// A cell where only a flag fits gets the create-flag box (0x13). The flag's "build street" action enters street placement
 /// (mode 3, <see cref="StreetBuildMode"/>): clicks extend the street, the preview follows the cursor
-/// (<see cref="StreetPreviewNode"/>), a right click cancels. The selected object is marked on the terrain.
+/// (<see cref="StreetPreviewNode"/>), a right click cancels. The selected object and the chosen cell are marked on the terrain
+/// by <see cref="SelectionRing"/>.
 /// </para>
 /// </summary>
 public sealed partial class BuildController : Node
@@ -122,7 +123,6 @@ public sealed partial class BuildController : Node
     readonly CursorCellMarker? cursorMarker;
     readonly Control worldUi = new() { Name = "WorldUi", MouseFilter = Control.MouseFilterEnum.Ignore };
     readonly InfoMaps.InfoOverlayPanel? infoOverlays;
-    readonly MeshInstance3D ring = new() { Name = "CellRing", Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly MeshInstance3D marker = new() { Name = "BuildMarker", Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly StandardMaterial3D markerMaterial = new()
     {
@@ -135,9 +135,7 @@ public sealed partial class BuildController : Node
     readonly SelectionLayout? selectionLayout;
     readonly InfoBoxView? box;
     readonly ActionPanelView? panel;
-    readonly MeshInstance3D selectionMarker = new() { Name = "SelectionMarker", Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly StreetPreviewNode preview = null!;
-    SelectionTarget markedTarget = SelectionTarget.None;
     StreetPreview shownPreview = StreetPreview.Empty;
     bool direct;
     MapPos cell = MapPos.None, hovered = MapPos.None, markerCell = MapPos.None;
@@ -197,7 +195,9 @@ public sealed partial class BuildController : Node
             ui.AddChild(panel);
         }
         selection.Changed += SyncSelection;
-        selection.PanelRequested += () => panel?.OpenAt(clickScreen ?? GetViewport().GetMousePosition());
+        // SetSelectionKind S 00616f40: the panel opens at the cursor with the box's focused button for the smart cursor
+        var boxes = selectionLayout;
+        selection.PanelRequested += () => panel?.OpenAt(clickScreen ?? GetViewport().GetMousePosition(), ActionPanelRules.FocusButton(boxes, selection.Kind));
         selection.PanelClosed += () => panel?.CloseUnlessConfirming();
         selection.Sound += s => GD.Print($"core.game.select: sound {s}");
         // the pictures that stand on the world, under every HUD widget: the game cursor's cell marker (drawn while the world
@@ -222,15 +222,6 @@ public sealed partial class BuildController : Node
         marker.Layers = RenderLayers.Overlays;
         marker.MaterialOverride = markerMaterial;
         renderer.AddChild(marker);
-        // the cell's selection decal: decals.xml's texture of style 1 (S 00689500, S 006b0b50)
-        var ringTexture = GroundRing.Texture(rc.Document(GroundRing.DecalsFile), GroundRing.OwnStyle) is { } decalTexture ? rc.Texture(decalTexture) : null;
-        if (ringTexture is null) GD.PrintErr($"core.game.build: {GroundRing.DecalsFile} gives no texture {GroundRing.OwnStyle}; the cell's ring has no picture");
-        ring.Layers = RenderLayers.Overlays;
-        ring.MaterialOverride = GroundRing.Material(ringTexture);
-        renderer.AddChild(ring);
-        selectionMarker.Layers = RenderLayers.Overlays;
-        selectionMarker.MaterialOverride = CellMarker.Material(new Color(1f, 0.85f, 0.3f, 0.45f));
-        renderer.AddChild(selectionMarker);
         preview = new StreetPreviewNode(renderer);
         renderer.AddChild(preview);
         match.Build = this;
@@ -353,9 +344,7 @@ public sealed partial class BuildController : Node
         if (match.Build == this) match.Build = null;
         if (overlay is not null) { overlay.Flags = null; overlay.Alpha = 0; }
         marker.QueueFree();
-        ring.QueueFree();
         worldUi.QueueFree();
-        selectionMarker.QueueFree();
         preview.QueueFree();
     }
 
@@ -422,9 +411,8 @@ public sealed partial class BuildController : Node
         if ((f & 0x1f) != 0) BeginPlacement(c, f);
         else if (f == 0x20)
         {
-            // SelectCell S 00617770: the create-flag box (0x13) and the cell marked
+            // SelectCell S 00617770: the create-flag box (0x13); the cell's marker is the selection ring's (SelectionRing)
             selection.SelectCell(c);
-            MarkCell(c, Neutral);
         }
     }
 
@@ -461,12 +449,12 @@ public sealed partial class BuildController : Node
     void BeginPlacement(MapPos c, uint filter)
     {
         if (Entries(filter) is not { } entries) return;
-        // BeginBuildPlacement S 006176d0: mode 2, the create-building box with the create-flag action, the cell marked
+        // BeginBuildPlacement S 006176d0: mode 2, the create-building box with the create-flag action; the cell's marker is
+        // the selection ring's (SelectionRing)
         selection.BeginBuildPlacement(c);
         direct = true;
         cell = c;
         menu.Open(entries, lastTab = BuildMenuModel.FirstTab(entries, filter, lastTab), BuildMenuModel.HelpKey(filter));
-        MarkCell(c, Neutral);
     }
 
     List<BuildMenuEntry>? Entries(uint filter)
@@ -691,7 +679,6 @@ public sealed partial class BuildController : Node
         }
         RefreshBox();
         panel?.Refresh();
-        if (selection.Target != markedTarget) MarkTarget(selection.Target);
         if (selection.Kind is not (SelectionKind.CreateFlag or SelectionKind.Street or SelectionKind.CreateBuilding) && selection.Mode != 3)
             MarkCell(MapPos.None, Neutral);
     }
@@ -707,21 +694,6 @@ public sealed partial class BuildController : Node
         }
         var layout = selectionLayout.Box(SelectionKind.BoxElement(kind));
         box.Show(layout, InfoBoxContent.For(host.World, kind, selection.Target, layout?.Headline ?? ""));
-    }
-
-    // the selection's highlight [the remake's own look: the original pushes the selection to the scene's highlight, whose
-    // picture is not read yet]: hexagons on the flag's or building's cell, or along a street between its flags
-    void MarkTarget(SelectionTarget t)
-    {
-        markedTarget = t;
-        IEnumerable<MapPos> cells = Array.Empty<MapPos>();
-        var w = host.World;
-        if (t.Kind == GameSelection.Flag && w.TryGet<IFlagView>(t.Id, out var f)) cells = new[] { f.Cell };
-        else if (t.Kind == GameSelection.Building && w.TryGet<IBuildingView>(t.Id, out var b)) cells = new[] { b.Cell };
-        else if (t.Kind == GameSelection.Street && w.View<IStreetNetView>()?.Street(t.Id) is { } s) cells = s.Path.Skip(1).Take(Math.Max(0, s.Path.Count - 2));
-        var mesh = renderer.Map is { } map ? CellMarker.Hexagons(map.Geometry, cells) : null;
-        selectionMarker.Mesh = mesh;
-        selectionMarker.Visible = mesh is not null;
     }
 
     // street placement: the preview for the cursor's cell (UpdatePreview, only when the cell changed) and the placement
@@ -750,42 +722,28 @@ public sealed partial class BuildController : Node
         MarkCell(cursor, !reached && cursor != s.Waypoints[^1] ? DoesNotFit : flagFits ? Fits : Neutral);
     }
 
-    // the marker's tints [the remake's own]: the original marks the clicked cell with a selection decal whose picture is
-    // not read yet (rendering.md §3.14)
+    // the hexagon marker's tints [the remake's own]; the original's mark of the clicked cell is the selection ring
+    // (SelectionRing)
     static Color Neutral => new(1, 1, 1, 0.35f);
     static Color Fits => new(0.3f, 1, 0.3f, 0.45f);
     static Color DoesNotFit => new(1, 0.25f, 0.2f, 0.45f);
 
     /// <summary>
-    /// Marks a cell (the original marks the clicked cell, <c>x · 4</c> (+2 on odd rows), <c>y · 4</c>, size 4, S 006176d0,
-    /// S 00617770): the neutral mark is the original's selection decal, the green ring (<see cref="GroundRing"/>); the tinted
-    /// marks of the remake's own type-first and street placement are hexagons laid on the drawn terrain.
-    /// <see cref="MapPos.None"/> clears it.
+    /// Marks a cell of the remake's own type-first and street placement with a hexagon laid on the drawn terrain; the
+    /// original's mark of the clicked cell (<c>x · 4</c> (+2 on odd rows), <c>y · 4</c>, size 4, S 006176d0, S 00617770) is
+    /// the selection decal, drawn by <see cref="SelectionRing"/>. <see cref="MapPos.None"/> clears it.
     /// </summary>
     void MarkCell(MapPos c, Color tint)
     {
-        bool decal = tint == Neutral;
         markerMaterial.AlbedoColor = tint;
-        if (c == markerCell && decal == markerDecal && (marker.Visible || ring.Visible) == !c.IsNone) return;
+        if (c == markerCell && marker.Visible == !c.IsNone) return;
         markerCell = c;
-        markerDecal = decal;
-        marker.Visible = ring.Visible = false;
-        if (c.IsNone || renderer.Map is not { } map) return;
-        if (decal)
+        if (c.IsNone || renderer.Map is not { } map)
         {
-            var centre = map.Geometry.CellCenter(c);
-            ring.Mesh = GroundRing.Mesh(map.Geometry, centre);
-            ring.Visible = true;
+            marker.Visible = false;
             return;
         }
         marker.Mesh = CellMarker.Hexagons(map.Geometry, new[] { c });
         marker.Visible = true;
     }
-
-    bool markerDecal;
-
-    /// <summary>
-    /// The cell marked with the selection ring, or <see cref="MapPos.None"/>.
-    /// </summary>
-    public MapPos RingCell => ring.Visible ? markerCell : MapPos.None;
 }

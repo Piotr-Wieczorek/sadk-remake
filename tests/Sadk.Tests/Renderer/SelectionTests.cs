@@ -391,7 +391,141 @@ public sealed class SelectionTests
         var stacks = new List<FlagStackView>();
         Assert.True(s.World.View<IStreetNetView>()!.StacksOf(target.Id, stacks));
         Assert.Equal(stacks.Count(t => t.Good is not null && t.Count > 0), content.Goods.Count);
+        Assert.Equal(stacks.Sum(t => t.Count), content.List.Count);
         Assert.Null(content.Progress);
+    }
+
+    [Fact]
+    public void FlagBoxShowsOneIconPerPackageWithoutCounts()
+    {
+        if (Open() is not { } s) return;
+        var transport = s.World.System<TransportSystem>();
+        var flag = s.World.System<StreetNetSystem>().FindFlagAt(0, CastleFlag)!;
+        var goods = transport.Village.Depots.SelectMany(b => b.OutputStock.Entries).Select(e => e.Key).Distinct().Take(2).ToList();
+        Assert.Equal(2, goods.Count);
+        // three of one good, one of another: four buttons, one per package, amount 1, the package as the unit
+        var put = new[] { goods[0], goods[1], goods[0], goods[0] }.Select(g => transport.PutPackageOnFlag(flag, g)).ToList();
+        var target = SelectionRules.Pick(s.World, 0, CastleFlag);
+        var list = InfoBoxContent.For(s.World, SelectionKind.Flag, target, "!FLAG").List;
+        Assert.Equal(4, list.Count);
+        Assert.All(list, e => Assert.Equal(1, e.Amount));
+        Assert.Equal(put.Select(p => p.Id).OrderBy(i => i.Value), list.Select(e => e.Unit).OrderBy(i => i.Value));
+        // stack by stack, as the flag's six stacks hold them (GoodList::SetFromFlagGoods S 0064a9b0)
+        var stacks = new List<FlagStackView>();
+        Assert.True(s.World.View<IStreetNetView>()!.StacksOf(target.Id, stacks));
+        Assert.Equal(stacks.SelectMany(t => Enumerable.Repeat(t.Good, t.Count)), list.Select(e => e.Good));
+        Assert.Equal(3, list.Count(e => e.Good == goods[0]));
+        // the box: contGoods, the caption and the list on it, 12 buttons, counts off (InfoBoxFlag::ctor S 00638850)
+        var members = InfoBoxView.Members(SelectionKind.Flag)!;
+        Assert.Equal(new[] { "contGoods", "textGoods", "listGoods" }, members.Select(m => m.Name));
+        Assert.Equal(12, members.Single(m => m.Name == "listGoods").Items);
+        Assert.All(members.Skip(1), m => Assert.Equal("contGoods", m.Parent));
+    }
+
+    // ── the action panel: its picture per button count, the smart cursor ─────────────────────────────────────────
+
+    [Theory]
+    [InlineData(1, 288)]
+    [InlineData(2, 192)]
+    [InlineData(3, 96)]
+    [InlineData(4, 0)]
+    [InlineData(0, 0)]
+    public void PanelPictureIsTheStripWithAsManyCircles(int visible, float x) => Assert.Equal(x, ActionPanelRules.PictureX(visible));
+
+    [Fact]
+    public void EveryKindFillsItsButtonsWithoutGaps()
+    {
+        // SetSelectionKind S 00616f40 fills from button 1 on; the picture shows exactly the circles of the buttons in use
+        foreach (int kind in Enumerable.Range(-1, 0x16))
+            foreach (bool inMap in new[] { true, false })
+                foreach (bool enabled in new[] { true, false })
+                    foreach (bool upgrading in new[] { true, false })
+                    {
+                        var a = SelectionRules.Actions(kind, inMap, enabled, upgrading);
+                        int n = ActionPanelRules.Visible(a);
+                        Assert.All(a.Take(n), x => Assert.NotEqual(GameActions.None, x));
+                        Assert.All(a.Skip(n), x => Assert.Equal(GameActions.None, x));
+                    }
+        Assert.Equal(2, ActionPanelRules.Visible(SelectionRules.Actions(SelectionKind.Flag, true)));
+        Assert.Equal(1, ActionPanelRules.Visible(SelectionRules.Actions(SelectionKind.CreateBuilding, true)));
+        Assert.Equal(0, ActionPanelRules.Visible(SelectionRules.Actions(SelectionKind.CreateBuilding, false)));
+        Assert.Equal(0, ActionPanelRules.Visible(SelectionRules.Actions(SelectionKind.Ship, true)));
+    }
+
+    [Fact]
+    public void SmartCursorGoesToTheBoxesFocusedButton()
+    {
+        var doc = Converted(BuildMenuLayout.LayoutFile);
+        if (doc is null) return;
+        var l = SelectionLayout.Read(doc, Converted(BuildMenuLayout.TemplatesFile));
+        var panel = l.Panel!;
+        // the panel's picture strips of ui_ingame3 (mapping 0 496 96 131)
+        Assert.Equal(new Rect2(288, 496, 96, 131), ActionPanelRules.Picture(panel.Picture, 1)!.Region);
+        Assert.Equal(new Rect2(0, 496, 96, 131), ActionPanelRules.Picture(panel.Picture, 4)!.Region);
+        // the shipped focusedActionButton per box: the flag's "build street", the street's and the cell boxes' "create flag"
+        var expected = new Dictionary<int, int>
+        {
+            [SelectionKind.Flag] = 1, [SelectionKind.Street] = 1, [SelectionKind.CreateBuilding] = 0, [SelectionKind.CreateFlag] = 0,
+        };
+        foreach (int kind in Enumerable.Range(-1, 0x16))
+        {
+            int focus = ActionPanelRules.FocusButton(l, kind);
+            Assert.Equal(expected.GetValueOrDefault(kind, -1), focus);
+            if (focus >= 0) Assert.NotEqual(GameActions.None, SelectionRules.Actions(kind, true)[focus]);
+        }
+        Assert.Equal(GameActions.FlagBuildStreet, SelectionRules.Actions(SelectionKind.Flag, true)[ActionPanelRules.FocusButton(l, SelectionKind.Flag)]);
+        Assert.Equal(GameActions.FlagCreate, SelectionRules.Actions(SelectionKind.CreateBuilding, true)[ActionPanelRules.FocusButton(l, SelectionKind.CreateBuilding)]);
+        // the centre of the button (btAction2 at 4 68, 44 × 45), only with the option on and a button named
+        Assert.Equal(new Vector2(26, 90.5f), ActionPanelRules.WarpTarget(panel, 1, smartCursor: true));
+        Assert.Equal(new Vector2(26, 43.5f), ActionPanelRules.WarpTarget(panel, 0, smartCursor: true));
+        Assert.Null(ActionPanelRules.WarpTarget(panel, 1, smartCursor: false));
+        Assert.Null(ActionPanelRules.WarpTarget(panel, -1, smartCursor: true));
+        Assert.Null(ActionPanelRules.WarpTarget(panel, 4, smartCursor: true));
+    }
+
+    [Fact]
+    public void SmartCursorIsAnInterfaceSettingOnByDefault()
+    {
+        var schema = Sadk.Engine.Settings.SettingsSchema.Of<Sadk.Presentation.Settings.InterfaceSettings>();
+        var setting = schema.Settings.Single(x => x.Attribute == "smartCursor");
+        Assert.Equal(true, setting.Default);
+        Assert.True(new Sadk.Presentation.Settings.InterfaceSettings().SmartCursor);
+    }
+
+    [Fact]
+    public void SelectionRingIsTheOriginalsMarker()
+    {
+        // a building: the centre of its box and the larger of its x and z sizes (S 006b0bc0); an enemy's style 2
+        var (centre, size) = SelectionRingRules.OfBox(new Aabb(new Vector3(10, 0, 20), new Vector3(6, 9, 8)));
+        Assert.Equal(new Vector3(13, 4.5f, 24), centre);
+        Assert.Equal(8, size);
+        Assert.Equal(1, SelectionRingRules.Style(enemy: false));
+        Assert.Equal(2, SelectionRingRules.Style(enemy: true));
+        Assert.Equal(4, SelectionRingRules.CellSize);
+        Assert.Equal(2 * Math.PI / 250, SelectionRingRules.TurnPerSecond, 8);
+        // the styles index decals.xml: 1 the green ring, 2 the enemy's
+        var decals = Converted(SelectionRing.DecalsFile);
+        if (decals is null) return;
+        var names = decals.Root!.Elements("Texture").Select(t => (string)t.Attribute("name")!).ToList();
+        Assert.EndsWith("buildingselect.dds", names[1]);
+        Assert.EndsWith("catapultTarget.dds", names[2]);
+    }
+
+    // ── the selection picture's camera ───────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void PreviewCameraFramesTheBoxAlongTheGameCamerasView()
+    {
+        // MapCamera::ctor S 00680ef0: the look-at point the box's centre, the eye back along the view by
+        // max(size) × 1.725 / tan(fov) with the horizontal 50°
+        var box = new Aabb(new Vector3(10, 0, 20), new Vector3(4, 6, 2));
+        var forward = new Vector3(0, -1, -1);
+        var (eye, target) = Core.Game.Rendering.Hud.SelectionPreviewCamera.Fit(new Vector3(0, 50, 50), forward, 50, box);
+        Assert.Equal(new Vector3(12, 3, 21), target);
+        float distance = (float)(6 * 1.725 / Math.Tan(50 * Math.PI / 180));
+        Assert.Equal(distance, (eye - target).Length(), 3);
+        Assert.True((target - eye).Normalized().IsEqualApprox(forward.Normalized()));
+        Assert.Equal(256, Core.Game.Rendering.Hud.SelectionPreviewCamera.TextureSize);
     }
 
     [Theory]

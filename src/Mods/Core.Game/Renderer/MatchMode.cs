@@ -312,6 +312,9 @@ public sealed partial class MatchView : Node3D
         ui.AddChild(frame);
         ui.MoveChild(frame, 0);
         match.Hud = frame;
+        // the selection picture bottom left: the selected object drawn once per selection; its marker on the ground
+        frame.AttachSelectionPreview(new Hud.SelectionPreview(renderer, build.Selection));
+        renderer.AddChild(new Selection.SelectionRing(renderer, build.Selection, local));
         if (frame.Root is { } gameRoot)
         {
             minimap = new Minimap.MinimapView(panelUi, gameRoot.Child("miniMap"), rc, map, world, local, colours, camera, renderer.Camera,

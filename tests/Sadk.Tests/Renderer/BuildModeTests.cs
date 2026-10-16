@@ -107,22 +107,6 @@ public sealed class BuildModeTests
         Assert.Equal(new Rect2(100, 256, 40, 44), r);
     }
 
-    [Fact]
-    public void CellRingIsTheDecalOfStyleOneSpanningItsSize()
-    {
-        // decals.xml lists the decal renderer's textures; style 1 (an own selection, S 00689500) is the second
-        var doc = XDocument.Parse("<Decals><Texture name=\"[data]\\gfx\\decals.dds\"/><Texture name=\"[data]\\gfx\\buildingselect.dds\"/></Decals>");
-        Assert.Equal(@"[data]\gfx\buildingselect.dds", GroundRing.Texture(doc, GroundRing.OwnStyle));
-        Assert.Null(GroundRing.Texture(doc, 5));
-        // the size is the full width (clip planes at ±width/2, S 004f0390): the texture spans it once, u along x, v along −z
-        Assert.Equal(new Vector2(0.5f, 0.5f), GroundRing.Uv(0, 0, 4));
-        Assert.Equal(new Vector2(1f, 0.5f), GroundRing.Uv(2, 0, 4));
-        Assert.Equal(new Vector2(0.5f, 0f), GroundRing.Uv(0, 2, 4));
-        Assert.Equal(new Vector2(0f, 1f), GroundRing.Uv(-2, -2, 4));
-        var converted = Converted(GroundRing.DecalsFile);
-        if (converted is not null) Assert.EndsWith("buildingselect.dds", GroundRing.Texture(converted, GroundRing.OwnStyle));
-    }
-
     [Theory]
     [InlineData(0x27u, 4, true)]       // a large plot takes a large type
     [InlineData(0x27u, 7, true)]       // and a small one (the plot carries the smaller bits)

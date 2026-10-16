@@ -8,9 +8,8 @@ namespace Core.Game.Rendering.Selection;
 /// <summary>
 /// The info box of the selection (<c>nMenu::InfoBox</c> and its kinds, ingame-ui.md §3.6): the shared frame at the bottom
 /// centre with the box's own size, its headline, the close button (resets the selection, hotkey Esc) and the help button,
-/// then the kind's content (<see cref="InfoBoxContent"/>): the flag's goods with the <c>!GOODS</c> caption; the construction,
-/// production, mine, store and default boxes built from their elements' members (<see cref="Members"/>); the street and
-/// create-flag boxes are the frame only. It fades in over the frame's
+/// then the kind's content (<see cref="InfoBoxContent"/>): the flag, construction, production, mine, store and default boxes
+/// built from their elements' members (<see cref="Members"/>); the street and create-flag boxes are the frame only. It fades in over the frame's
 /// <c>fadeInTime</c>; the original's move-in and zoom are not reproduced. The create-building box is the build menu's
 /// (<see cref="BuildMenuView"/>).
 /// </summary>
@@ -24,10 +23,8 @@ public sealed partial class InfoBoxView : Control
     readonly UiBuilder? ui;
     Control? body;
     Label? headlineLabel;
-    HFlowContainer? goodsList;
     bool builtNoEntry;
     string shown = "";
-    string goodsKey = "";
 
     public InfoBoxView() { }
 
@@ -37,7 +34,7 @@ public sealed partial class InfoBoxView : Control
     /// <param name="texture">loads a texture by its logical path</param>
     /// <param name="fadeIn">the frame's <c>fadeInTime</c></param>
     /// <param name="ui">builds the boxes' members from their elements (with <c>templates.xml</c>); null shows only the frame and
-    /// the flag's goods</param>
+    /// the box's frame</param>
     public InfoBoxView(SelectionLayout layout, BuildingIcons icons, GoodIcons goods, Func<string, Texture2D?> texture, float fadeIn, UiBuilder? ui = null)
     {
         this.ui = ui;
@@ -105,8 +102,6 @@ public sealed partial class InfoBoxView : Control
     void Build(InfoBoxLayout box, InfoBoxContent content)
     {
         body?.QueueFree();
-        goodsList = null;
-        goodsKey = "";
         ClearMembers();
         shown = box.Element;
         builtNoEntry = content.NoEntry;
@@ -146,55 +141,11 @@ public sealed partial class InfoBoxView : Control
         help.TooltipText = content.Help ?? "";
         body.AddChild(help);
 
-        switch (content.Kind)
-        {
-            case SelectionKind.Flag:
-            {
-                // contGoods with the caption !GOODS above it, the goods in rows of six
-                var pos = box.Pos("contGoods") ?? new Vector2(15, 65);
-                var area = box.ChildSize("contGoods") ?? new Vector2(box.Size.X - 30, 100);
-                body.AddChild(Caption(box.Text("textGoods") ?? "", pos + new Vector2(0, -10)));
-                goodsList = new HFlowContainer { Position = pos + new Vector2(24, 5), Size = area - new Vector2(24, 5), MouseFilter = MouseFilterEnum.Ignore };
-                body.AddChild(goodsList);
-                break;
-            }
-            default:
-                if (ui is not null && Members(content.Kind) is { } table && box.Own is { } own)
-                    BuildMembers(ui.Templates.Element(own), table, content, size);
-                break;
-        }
+        if (ui is not null && Members(content.Kind) is { } table && box.Own is { } own)
+            BuildMembers(ui.Templates.Element(own), table, content, size);
     }
 
-    void Refresh(InfoBoxContent content)
-    {
-        RefreshMembers(content);
-        if (goodsList is null) return;
-        var key = string.Join(",", content.Goods.Select(g => $"{g.Good.Key}:{g.Count}"));
-        if (key == goodsKey) return;
-        goodsKey = key;
-        foreach (var c in goodsList.GetChildren()) c.QueueFree();
-        foreach (var (good, count) in content.Goods)
-        {
-            var item = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(46, 46) };
-            string name = (good.Definition as Sadk.Engine.Content.GoodDef)?.Name ?? good.Key ?? "?";
-            if (Picture(goods.Of(name)) is { } icon)
-                item.AddChild(new TextureRect
-                {
-                    Texture = icon, CustomMinimumSize = new Vector2(40, 40), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                    StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TooltipText = name,
-                });
-            else item.AddChild(new Label { Text = name });
-            item.AddChild(new Label { Text = count.ToString(System.Globalization.CultureInfo.InvariantCulture), HorizontalAlignment = HorizontalAlignment.Center });
-            goodsList.AddChild(item);
-        }
-    }
-
-    static Label Caption(string key, Vector2 pos)
-    {
-        var l = UiFonts.Style(new Label { Text = key, MouseFilter = MouseFilterEnum.Ignore }, GaramondRole.Subline);
-        l.Position = pos;
-        return l;
-    }
+    void Refresh(InfoBoxContent content) => RefreshMembers(content);
 
     TextureButton Corner(InfoBoxLayout box, (UiPicture? Normal, UiPicture? Hover, Vector2 Size, Vector2 Offset) corner, Action? pressed)
     {
@@ -241,6 +192,12 @@ public sealed class GoodIcons
     System.Xml.Linq.XElement? root;
 
     public int Count => icons.Count;
+
+    /// <summary>
+    /// The empty good button's picture (<c>&lt;Goods&gt;&lt;EmptyGood&gt;</c>, read by <c>IconConfig::LoadFromXml</c>, string
+    /// S 007f13bc; applied by <c>GoodButton::Clear</c> S 006309b0).
+    /// </summary>
+    public const string EmptyGood = "EmptyGood";
 
     public static GoodIcons Read(System.Xml.Linq.XDocument? doc)
     {
