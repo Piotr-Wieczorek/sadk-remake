@@ -57,3 +57,14 @@ public interface IPackageView : IEntityView
     /// </summary>
     EntityId TargetBuilding { get; }
 }
+
+/// <summary>
+/// The ship whose cargo holds a package (<c>NTransport::Package +0x98</c>, its id at <c>+0xac</c>; streets-transport.md §2.5),
+/// none otherwise: the presentation hides the good of a package aboard a ship (<c>Item::UpdateCarrierAttachment</c>
+/// S 006d09b0, <c>Item::Update</c> S 006d0720; world-objects-rendering.md §3.3). A package that does not implement it is on
+/// no ship.
+/// </summary>
+public interface IPackageCargoView
+{
+    EntityId CargoShip { get; }
+}

@@ -97,6 +97,7 @@ public sealed partial class MatchView : Node3D
     MapChangeRelay? mapChanges;
     World? simWorld;
     Characters.SettlerFeed? settlers;
+    Goods.GoodsFeed? goods;
     SimDebugView? debug;
     BuildMode.BuildController? build;
     SimHost? host;
@@ -190,6 +191,12 @@ public sealed partial class MatchView : Node3D
             characters.Clock = () => new Characters.CharacterClock(simHost.Clock.Tick, simHost.Clock.Alpha(true), simHost.Clock.TickInterval);
             settlers = new Characters.SettlerFeed(characters, map.Geometry);
         }
+        // the goods at flags, in hands and on sites (renderer.md §14); a held good picks the settler's clips
+        if (renderer.Layer<Goods.ItemLayer>() is { } items)
+        {
+            var feed = goods = new Goods.GoodsFeed(items, map.Geometry);
+            items.HeldChanged += (id, good) => settlers?.Hold(id, good, feed.Tick);
+        }
         debugSettlers = p.Settlers;
         debugPlace = p.Place;
         simWorld = world;
@@ -241,6 +248,7 @@ public sealed partial class MatchView : Node3D
             if (characters is not null && map is not null) animals.Apply(e, record.Tick, characters, map.Geometry);
         }
         settlers?.Apply(record);
+        goods?.Apply(record);
         if (debugSettlers > 0 && record.Tick >= 0 && host is { } h && simWorld is { } w) SpawnDebugSettlers(h, w);
         if (debugPlace is not null && record.Tick >= 0 && host is { } h2 && simWorld is { } w2) PlaceDebugBuilding(h2, w2);
     }
@@ -278,6 +286,7 @@ public sealed partial class MatchView : Node3D
         if (host is null || map is null || frame.Records.Count == 0) return;
         if (renderer.Layer<ObjectLayer>() is { } layer) growth?.Update(host.World, layer, map);
         if (renderer.Layer<CharacterLayer>() is { } characters) animals.Sample(host.World, characters, map.Geometry);
+        goods?.Sample(host.World);
     }
 
     // the player colours of menu.cfg by colour index (g_PlayerColors S 0087ead8; the military flags' cloth)
