@@ -173,6 +173,7 @@ public sealed class SettlerSystemTests
     {
         var run = Make();
         var s = run.Settlers;
+        long first = (long)run.World.Ids.Next;
         // all leave a building: each walk is one flat cell, so all of them end in tick 17 and change state there
         var made = new[] { "merchant", "helper", "scholar", "woodcutter", "builder", "swordman" }
             .Select((g, i) => s.CreateSettler(0, new MapPos(2 + i, 6), run.Good(g), true)!).ToList();
@@ -183,8 +184,8 @@ public sealed class SettlerSystemTests
         var order = run.Events.Where(e => e.Tick == 17).Select(e => e.Event).OfType<EntityStateChanged>()
             .Select(e => s.ById(e.Entity)!.SettlerType).Distinct().ToList();
         Assert.Equal(new[] { SettlerType.Soldier, SettlerType.Constructor, SettlerType.Worker, SettlerType.Specialist, SettlerType.Carrier, SettlerType.Npc }, order);
-        // ids in creation order from the world's counter (the map stores 1000)
-        Assert.Equal(Enumerable.Range(1000, 6).Select(i => (long)i), made.Select(m => m.Id.Value));
+        // ids in creation order from the world's counter (the map stores 1000; the build's start castles draw first)
+        Assert.Equal(Enumerable.Range(0, 6).Select(i => first + i), made.Select(m => m.Id.Value));
     }
 
     // ── going home, straying, dying (settlers-jobs.md §3.2, §3.4) ───────────────────────────────────────────────────
