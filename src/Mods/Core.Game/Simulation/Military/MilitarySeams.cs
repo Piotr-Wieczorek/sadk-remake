@@ -50,21 +50,61 @@ public interface IMilitarySacrifices
 }
 
 /// <summary>
-/// The navy's side of the military (navy-and-military.md §2, §5): the harbour queries of the reach, the reachability and the
-/// origin cell. Ships are not built: every query finds none, so reach and reachability take the overland branches only.
+/// The navy's side of the military (navy-and-military.md §2, §5): the harbour queries of the reach, the reachability, the
+/// availability and the origin cell, the ship of a sea attack and the soldiers' ship links. The navy implements it
+/// (Navy/NavySystem.Military.cs); without one every query finds no harbour and attacks go overland only.
 /// </summary>
 public interface IMilitaryNavy
 {
     /// <summary>
-    /// <c>HarborList::FindNearestWithPlayerShipRoute</c>: a landing harbour's cell for the attacker, (−1, −1) for none.
+    /// <c>HarborList::FindNearestWithPlayerShipRoute(pos, shipPlayer, harbourOwner, militaryActive, status)</c> S 005b6090: of the
+    /// harbours of <paramref name="harbourOwner"/> on the landmass of <paramref name="pos"/> (list order), the nearest to it
+    /// (strict) whose <c>Harbor::EvaluateRouteToPlayer</c> S 005b48c0 for <paramref name="shipPlayer"/> is 0 (ready); its cell or
+    /// (−1, −1). <paramref name="status"/> is the last evaluation (unchanged when no harbour was evaluated).
     /// </summary>
-    MapPos FindNearestWithPlayerShipRoute(MapPos from, int player, int targetOwner) => MapPos.None;
+    MapPos FindNearestWithPlayerShipRoute(MapPos pos, int shipPlayer, int harbourOwner, bool militaryActive, ref int status) => MapPos.None;
 
     /// <summary>
-    /// <c>HarborList::FindNearestWithEnemyRoute</c> S 005b5e00: an own harbour on the cell's landmass with a route to an enemy
-    /// harbour, its hex distance or −1.
+    /// <c>HarborList::FindOwnHarborConnectedToTargetHarbor</c> S 005b65d0: the landing harbour <c>H1</c>
+    /// (<see cref="FindNearestWithPlayerShipRoute"/> at the target for the player), then the player's harbour on the landmass of
+    /// <paramref name="from"/> with an exit route to <c>H1</c>, nearest to <paramref name="from"/> and closer than 25
+    /// (<c>FindNearestConnectedTo</c> S 005b5f50); its cell or (−1, −1).
     /// </summary>
-    int NearestHarbourWithEnemyRoute(MapPos cell, int player) => -1;
+    MapPos FindOwnHarbourConnectedToTargetHarbour(MapPos from, MapPos target, int player, int targetOwner, bool militaryActive) => MapPos.None;
+
+    /// <summary>
+    /// <c>HarborList::FindNearestWithEnemyRoute(pos, player, filter)</c> S 005b5e00 with <c>Harbor::HasRouteToEnemyHarbor</c>
+    /// S 005b47d0: the player's harbour on the cell's landmass with a route to a harbour of an enemy (with
+    /// <paramref name="filterDiplomacy"/> not one the player ignores), nearest to the cell; its hex distance or −1.
+    /// </summary>
+    int NearestHarbourWithEnemyRoute(MapPos cell, int player, bool filterDiplomacy) => -1;
+
+    /// <summary>
+    /// The ship choice of <c>AttackConnector::SendSoldiersBySea</c> S 00575510 for one building: the ship that carries its soldiers
+    /// (linked to the route and the fight when it was idle), or none when the building sends nobody by sea.
+    /// </summary>
+    EntityId PrepareSeaAttackShip(Fight fight, Building building, Building target) => EntityId.None;
+
+    /// <summary>
+    /// <c>NavyLink_LinkMilitarySoldier</c> S 0053c070: the soldier's ship link set and the soldier appended to the mission's soldiers.
+    /// </summary>
+    void LinkMilitarySoldier(Soldier soldier, EntityId ship) { }
+
+    /// <summary>
+    /// <c>NavyLink_UnlinkMilitarySoldier</c> S 0053c0a0: the soldier's ship link cleared and the soldier out of the mission's soldiers.
+    /// </summary>
+    void UnlinkMilitarySoldier(Soldier soldier) => soldier.Ship = EntityId.None;
+
+    /// <summary>
+    /// The cell of the harbour the ship is docked at or heading for (<c>Movement +0x60</c>), (−1, −1) without one.
+    /// </summary>
+    MapPos ShipTargetHarbourCell(EntityId ship) => MapPos.None;
+
+    /// <summary>
+    /// The ship part of <c>Fight::dtor</c> S 00571790: while the fight has ships, the last is unlinked
+    /// (<c>NavyLink_UnlinkMilitaryFight</c> S 0053c160).
+    /// </summary>
+    void FightDeleted(Fight fight) { }
 }
 
 /// <summary>
@@ -114,6 +154,18 @@ public sealed partial class MilitarySystem
         {
             ResolveSeams();
             return sacrifices;
+        }
+    }
+
+    /// <summary>
+    /// The navy's seam (<see cref="IMilitaryNavy"/>); null = no harbours.
+    /// </summary>
+    internal IMilitaryNavy? Navy
+    {
+        get
+        {
+            ResolveSeams();
+            return navy;
         }
     }
 

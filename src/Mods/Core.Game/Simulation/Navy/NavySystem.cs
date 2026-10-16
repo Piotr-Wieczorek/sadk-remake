@@ -234,7 +234,7 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
         foreach (var s in ships)
         {
             w.Int32(s.Owner);
-            WriteShip(s, w, full);
+            WriteShip(s, w, full, Transport);
         }
         w.Int32(routes.Count);
         foreach (var r in routes)
@@ -269,7 +269,7 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
 
     // Ship::StoreUntagged S 005bb1a0 with Movement::StoreUntagged (the Navy Movement record of §7: path, interrupted, anchorage,
     // harbour, route, cooldown, state, then NMovement::Base: cells and interpolator)
-    static void WriteShip(Ship s, ChecksumWriter w, bool full)
+    static void WriteShip(Ship s, ChecksumWriter w, bool full, TransportSystem? transport)
     {
         w.Int64(s.Id.Value);
         if (full)
@@ -301,7 +301,17 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
         w.Single(m.Interpolator.StepRate);
         w.Int32(s.State);
         w.Int32(s.StateCountdown);
+        // Expedition::Store S 005b7d30: bActive, the orders, the goods requests (good and package), the units, the state
         w.Bool(s.ExpeditionActive);
+        w.Int32(s.ExpeditionOrders.Count);
+        foreach (var o in s.ExpeditionOrders) w.Int64(o.Id.Value);
+        var requests = transport?.NeedsOf(s.Id) ?? Array.Empty<NeedGood>();
+        w.Int32(requests.Count);
+        foreach (var n in requests)
+        {
+            Logic.GoodOrder.WriteId(w, n.Good);
+            w.Int64(n.Serving?.Id.Value ?? -1);
+        }
         w.Int32(s.ExpeditionUnits.Count);
         foreach (var u in s.ExpeditionUnits) w.Int64(u.Value);
         w.Int32(s.ExpeditionState);

@@ -280,7 +280,7 @@ public sealed partial class MilitarySystem
     /// <summary>
     /// <c>Distances::UpdateBuilding</c> S 00574d60.
     /// </summary>
-    void UpdateBuildingDistances(Building b)
+    internal void UpdateBuildingDistances(Building b)
     {
         int zoneBefore = ProximityZoneA(b);
         b.Military.EnemyDistanceA = MinDistanceToEnemyMilitaryBuilding(b.Cell, b.Owner, true);
@@ -291,7 +291,8 @@ public sealed partial class MilitarySystem
     /// <summary>
     /// <c>GameQueryHelper::MinDistanceToEnemyMilitaryBuilding</c> S 005337e0: from 1000, the smallest hex distance to an occupied
     /// territory building of an enemy (with the flags, not of an ignored player); then a nearer own harbour with a route to an
-    /// enemy harbour on the cell's landmass replaces it (the navy's, none yet).
+    /// enemy harbour on the cell's landmass replaces it (<see cref="IMilitaryNavy.NearestHarbourWithEnemyRoute"/>, with the same
+    /// filter flag).
     /// </summary>
     public int MinDistanceToEnemyMilitaryBuilding(MapPos cell, int player, bool useIgnoreFlags)
     {
@@ -305,7 +306,7 @@ public sealed partial class MilitarySystem
             int d = HexGrid.Distance(cell, other.Cell);
             if (d < best) best = d;
         }
-        if (navy?.NearestHarbourWithEnemyRoute(cell, player) is { } harbour and >= 0 && harbour < best) best = harbour;
+        if (Navy?.NearestHarbourWithEnemyRoute(cell, player, useIgnoreFlags) is { } harbour and >= 0 && harbour < best) best = harbour;
         return best;
     }
 

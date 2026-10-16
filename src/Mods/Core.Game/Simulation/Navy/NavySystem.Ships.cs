@@ -340,45 +340,20 @@ public sealed partial class NavySystem
         return best;
     }
 
-    // ── Expedition and military mission (navy-and-military.md §5, §6; not built yet) ───────────────────────────────
-
     /// <summary>
-    /// <c>Expedition::ReleaseAndDeactivate</c> S 005b8ab0: the orders and units released (<c>ReleaseUnitsAndOrders</c> S 005b8370),
-    /// inactive. The soldier order and the goods requests come with the expedition's build.
+    /// The ship part of the settler base destructor <c>NSettlers::Settler::dtor</c> S 006568b0: a valid ship link (<c>+0xf8</c>) is
+    /// released, from the expedition's units when the ship's expedition is active (<c>Settler_UnlinkShip</c>), else from the
+    /// mission's soldiers (<c>NavyLink_UnlinkMilitarySoldier</c>).
     /// </summary>
-    void ReleaseAndDeactivateExpedition(Ship s)
+    internal void ReleaseShipLink(Settler settler)
     {
-        s.ExpeditionUnits.Clear();
-        s.ExpeditionActive = false;
-    }
-
-    /// <summary>
-    /// <c>NNavy::Expedition::Update</c> S 005b8ac0: not built yet; nothing activates an expedition (the route commands
-    /// 0x2001A..0x2001C come with it), so an active one ends at once.
-    /// </summary>
-    bool UpdateExpedition(Ship s)
-    {
-        ReleaseAndDeactivateExpedition(s);
-        return true;
-    }
-
-    /// <summary>
-    /// <c>NNavy::Military::Finish</c> S 005ba190: inactive; the fight and the soldiers unlinked; the ship taken off its route.
-    /// </summary>
-    void FinishMilitary(Ship s)
-    {
-        s.MilitaryActive = false;
-        s.MilitaryFight = EntityId.None;
-        s.MilitarySoldiers.Clear();
-        if (RouteById(s.Movement.Route) is { } r) UnlinkMovementRoute(s, r);
-    }
-
-    /// <summary>
-    /// <c>NNavy::Military::Update</c> S 005ba250: not built yet; nothing activates a mission (sea attacks come with it).
-    /// </summary>
-    bool UpdateMilitary(Ship s)
-    {
-        FinishMilitary(s);
-        return true;
+        if (!settler.Ship.IsValid) return;
+        if (ShipById(settler.Ship) is not { } ship)
+        {
+            settler.Ship = EntityId.None;
+            return;
+        }
+        if (ship.ExpeditionActive || settler is not Soldier soldier) UnlinkShipUnit(settler, ship);
+        else UnlinkMilitarySoldier(soldier);
     }
 }

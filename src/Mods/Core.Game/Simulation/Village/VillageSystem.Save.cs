@@ -73,7 +73,7 @@ public sealed partial class VillageSystem : ISaveSection
             }
             w.Section("Logic Need", 0);
             w.Unique(o.Building?.Id ?? EntityId.None);
-            w.Unique(EntityId.None);
+            w.Unique(o.Ship);
             w.Entry(o.Good);
             w.UInt32(unchecked((uint)o.Tick));
         }
@@ -189,10 +189,10 @@ public sealed partial class VillageSystem : ISaveSection
             }
             r.Section("Logic Need", 0);
             var needBuilding = r.Unique();
-            r.Unique();
+            var ship = r.Unique();
             var good = r.Entry(BaseKinds.Good) ?? throw r.Fail($"the order {id} without a good");
             int tick = unchecked((int)r.UInt32());
-            var o = new SettlerOrder(id, good, tick) { Flag = flag, Street = street };
+            var o = new SettlerOrder(id, good, tick) { Flag = flag, Street = street, Ship = ship };
             if (needBuilding.IsValid && (o.Building = ById(needBuilding)) is null)
                 load.Warn($"order {id}: its building {needBuilding} is not in the save");
             if (soldierSlot >= 0)

@@ -36,6 +36,12 @@ public interface IFlagQueue
     /// list. The kernel clears <see cref="SettlerMovement.WaitFlag"/> and <see cref="SettlerMovement.Ship"/> afterwards.
     /// </summary>
     void LeaveQueue(SettlerMovement walker);
+
+    /// <summary>
+    /// The settler is destroyed (the base destructor S 006568b0 and <c>SettlerMovement::Destruct</c> S 00657050): its ship
+    /// link (<c>Settler +0xf8</c>) released, then the walker unlinked from the flag it waits at and from the ship's cargo.
+    /// </summary>
+    void SettlerDestroyed(SettlerMovement walker);
 }
 
 /// <summary>
@@ -64,6 +70,11 @@ public sealed partial class SettlerMovement : Movement
     /// The owner's action timer (<c>Settler +0x18</c>).
     /// </summary>
     public ActionTimer OwnerTimer { get; }
+
+    /// <summary>
+    /// <c>+0x130</c>: the settler that owns the movement (set by <see cref="SettlerCore"/>).
+    /// </summary>
+    public SettlerCore? Owner { get; internal set; }
 
     /// <summary>
     /// The flag queue and ship side; null = this walker never queues.
@@ -433,6 +444,59 @@ public sealed partial class SettlerMovement : Movement
         }
         FlagWaitTicks = 0;
         FlagWaitState = 2;
+    }
+
+    /// <summary>
+    /// The movement's half of <c>SettlerMovement::DetachFromFlag</c> S 006575c0 (the flag gives the parking spot back first,
+    /// <c>FlagParking::ReleaseSpot</c> S 0066d0d0): the wait flag reference cleared, parking spot and cell (−1, −1),
+    /// <see cref="FlagWaitState"/> 0.
+    /// </summary>
+    public void DetachFromFlag()
+    {
+        WaitFlag = -1;
+        WaitFlagCell = GridCell.None;
+        ParkingSpot = new FinePoint(-1, -1);
+        ParkingCell = GridCell.None;
+        FlagWaitState = 0;
+    }
+
+    /// <summary>
+    /// <c>SettlerMovement::RecallFromParkingCell</c> S 00657330 (the call-out of <c>NavyCargo::LoadAtHarbor</c>): the parking cell
+    /// released (−1, −1; the fine spot stays taken), wait state 2 becomes 7. A parked walker's <c>WaitForShip</c> then walks
+    /// back to the flag.
+    /// </summary>
+    public void RecallFromParkingCell()
+    {
+        ParkingCell = GridCell.None;
+        if (FlagWaitState == 2) FlagWaitState = 7;
+    }
+
+    /// <summary>
+    /// The movement's half of <c>SettlerMovement::EnterShip(ship, unlinkFromFlag)</c> S 00657cd0 (the flag unlink comes first): a
+    /// running move stopped (rough or fine), the path modes left, a set stop distance cleared, <see cref="FlagWaitState"/> 4. The
+    /// ship reference and <see cref="StreetMode"/> are not touched: the cargo links the ship, and <c>DisembarkAt</c> restarts a
+    /// street walk from the street mode.
+    /// </summary>
+    public void EnterShip()
+    {
+        if (Interpolator.IsMoving)
+        {
+            if (!Fine.Moving) Rough.Stop();
+            else Fine.Stop();
+        }
+        LeaveCurrentModes();
+        if (HasStopDistance) ClearStopDistance();
+        FlagWaitState = 4;
+    }
+
+    /// <summary>
+    /// The street restart of <c>SettlerMovement::DisembarkAt</c> S 00657d90: street path mode on the logic cell
+    /// (<c>StartMode2_From128</c> S 00772f90), then <see cref="AdvanceStreetRoute"/> toward the kept route target.
+    /// </summary>
+    public bool RestartStreetRoute()
+    {
+        SeatRough(PathMode.Street);
+        return AdvanceStreetRoute();
     }
 
     /// <summary>

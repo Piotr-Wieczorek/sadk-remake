@@ -191,8 +191,10 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
         }
     }
 
-    // NTransport::System::IsCarrierAtPackageDestinationFlag: the next waypoint is the target flag and the carrier stands on it
-    bool IsAtDestinationFlag(Carrier c, Package p) => TargetFlagOf(p) is { } t && GetNextWaypoint(p) == t.Cell && c.Cell == t.Cell;
+    // NTransport::System::IsCarrierAtPackageDestinationFlag S 0064d280: a building target (its reference, id hi at package +0xd4;
+    // a ship's package is put down at the harbour flag), the next waypoint is the target flag and the carrier stands on it
+    bool IsAtDestinationFlag(Carrier c, Package p) =>
+        p.TargetBuilding is not null && IsNextWaypointTargetFlag(p) && GetNextWaypoint(p) == c.Cell;
 
     /// <summary>
     /// The give-up of state 0x12 (S 0065b200, S 0077a0c0): the depot nearest by walking-net path cost from the owner's flag on

@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_back;
+// animals and the ox keep still (animal.gdshaderinc's hook)
+void character_sway(float value, float time, float scale, inout vec3 v, inout vec3 n) {}
 #include "vfs://shaders/characters/animal.gdshaderinc"
 
 void fragment() {

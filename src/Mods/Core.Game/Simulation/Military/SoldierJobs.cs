@@ -6,8 +6,8 @@ namespace Core.Game;
 
 // The soldier's states (ISoldierJobs; NSettlers::Soldier::Update S 006594a0, read in Ghidra 2026-10-16; military.md §3.5.1).
 // The generic part (exploration, death, regeneration, the "no job" rule) runs in Soldier.UpdateClass and calls back here; the
-// state switch is Update below. The sea transport states (0x26, 0x31..0x37) have no ships to ride: a soldier never gets a ship
-// reference, so they are kept only as the original's transitions on the movement's aboard flag.
+// state switch is Update below. The sea transport of a fight: 0x21 with a ship link walks to the ship's harbour (0x31), rides
+// home (0x32); 0x28 → 0x34 → 0x37 → 0x33 in UpdateFightState (navy-and-military.md §5.3).
 public sealed partial class MilitarySystem
 {
     /// <summary>
@@ -18,7 +18,7 @@ public sealed partial class MilitarySystem
         public const int Created = 1, Entered = 2, GoingHome = 3, ToBuilding = 4, LeaveToFight = 7, InBuilding = 0x0c, ToTargetFlag = 0x0d,
             WalkingHome = 0x0e, WaitingToLeave = 0x0f, LeavingSupplier = 0x11, GoHome = 0x21, ShipArrived = 0x26, EnteredFight = 0x28,
             Decide = 0x29, WalkToCell = 0x2a, AtCell = 0x2b, StepToSlot = 0x2c, LeavingFight = 0x2d, Fighting = 0x2e, BackToGrid = 0x2f,
-            Striking = 0x30;
+            Striking = 0x30, HomeToShip = 0x31, HomeAboard = 0x32, FightAboard = 0x33, FightToShip = 0x34, FightAtShip = 0x37;
     }
 
     /// <summary>
@@ -97,7 +97,9 @@ public sealed partial class MilitarySystem
     public void ReleaseLinks(Soldier soldier)
     {
         if (BuildingById(soldier.Building) is { } b) UnlinkSoldier(b, soldier);
-        soldier.Ship = EntityId.None;
+        // ReleaseShipLink S 00656630: the expedition's units or the mission's soldiers
+        if (World.TryGetSystem<NavySystem>(out var navy)) navy.ReleaseShipLink(soldier);
+        else soldier.Ship = EntityId.None;
         UnlinkOrderAndPairing(soldier);
     }
 
@@ -117,8 +119,9 @@ public sealed partial class MilitarySystem
     /// <c>Soldier::TryStartGoToWorkplace</c> S 00658d40: a ship goes first (state 0x26); without a home and an order building it
     /// fails; else <c>GoToWorkingPlace</c> in state 4.
     /// </summary>
-    static bool TryStartGoToWorkplace(Soldier s)
+    bool TryStartGoToWorkplace(Soldier s)
     {
+        if (s.Ship.IsValid) return StartMoveToShip(s, ShipBoarding);
         if (!s.Building.IsValid && !s.OrderBuilding.IsValid) return false;
         return s.SetStateAndStartMovie(s.GoToWorkingPlaceMovie, States.ToBuilding);
     }
@@ -186,14 +189,30 @@ public sealed partial class MilitarySystem
                 if (s.OwnLeaveBuilding.Update() && !TryStartGoToWorkplace(s)) s.StopAndSetState3();
                 return;
             case States.GoHome:
-                if (s.Building.IsValid && s.SetStateAndStartMovie(s.ReturnToMilitaryBuildingMovie, States.WalkingHome)) return;
+                if (s.Ship.IsValid)
+                {
+                    // the ship's harbour (read unchecked in the original)
+                    var harbour = Navy?.ShipTargetHarbourCell(s.Ship) ?? MapPos.None;
+                    if (harbour.X >= 0 && s.SetStateAndStartMovie(s.MoveToPositionMovie, MapGrid.Of(harbour), States.HomeToShip)) return;
+                }
+                else if (s.Building.IsValid && s.SetStateAndStartMovie(s.ReturnToMilitaryBuildingMovie, States.WalkingHome)) return;
                 if (fs.IsInFight) ReleaseAll(s);
                 s.StopAndSetState3();
                 return;
+            case States.HomeToShip:
+                if (IsAboardShip(s)) s.State = States.HomeAboard;
+                else if (!s.Ship.IsValid) s.State = States.GoHome;
+                return;
+            case States.HomeAboard:
+                if (IsAboardShip(s)) return;
+                if (s.Ship.IsValid) Navy?.UnlinkMilitarySoldier(s);
+                s.State = States.GoHome;
+                return;
             case States.ShipArrived:
-                if (s.Movement.IsAboard) return;
-                if (s.Building.IsValid) s.SetStateAndStartMovie(s.GoToWorkingPlaceMovie, States.ToBuilding);
-                else s.StopAndSetState3();
+                UpdateShipBoarding(s);
+                return;
+            case ShipBoardingAlt:
+                s.State = States.ShipArrived;
                 return;
             default:
                 UpdateFightState(s);
