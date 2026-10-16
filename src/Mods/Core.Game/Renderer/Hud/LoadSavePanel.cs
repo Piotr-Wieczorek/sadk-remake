@@ -46,6 +46,7 @@ public sealed partial class LoadSavePanel : Control
     readonly List<string> files = new();
     readonly Func<string> folder = null!;
     int boxAction = -1;
+    Tween? fade;
 
     public LoadSavePanel() { }
 
@@ -72,6 +73,14 @@ public sealed partial class LoadSavePanel : Control
         OffsetBottom = rect.Size.Y / 2;
         var frame = new UiNode { Name = "frame", Size = rect.Size, MouseFilter = MouseFilterEnum.Stop };
         AddChild(frame);
+        // Dialog::OnMouseButton1Down S 0060e440: a right click on the dialog closes it unless a fade runs
+        // [TODO] S 0060e440: the leftover debug dump of the widget tree to C:\test.txt is not reproduced
+        frame.GuiInput += ev =>
+        {
+            if (ev is not InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } || fade is { } f && f.IsValid() && f.IsRunning()) return;
+            frame.AcceptEvent();
+            Close();
+        };
         ui.Shape(frame, root.Child("shape"), root);
         ui.Kinds.TryAdd("listbox2", () => new UiList());
         foreach (var child in root.Created())
@@ -133,7 +142,9 @@ public sealed partial class LoadSavePanel : Control
         Refill();
         Visible = true;
         Modulate = new Color(1, 1, 1, 0);
-        CreateTween().TweenProperty(this, "modulate:a", 1f, FadeSeconds);
+        fade?.Kill();
+        fade = CreateTween();
+        fade.TweenProperty(this, "modulate:a", 1f, FadeSeconds);
         GetParent()?.MoveChild(this, -1);
     }
 
@@ -194,9 +205,10 @@ public sealed partial class LoadSavePanel : Control
     {
         if (!Visible) return;
         box?.Close();
-        var tween = CreateTween();
-        tween.TweenProperty(this, "modulate:a", 0f, FadeSeconds);
-        tween.TweenCallback(Callable.From(() => Visible = false));
+        fade?.Kill();
+        fade = CreateTween();
+        fade.TweenProperty(this, "modulate:a", 0f, FadeSeconds);
+        fade.TweenCallback(Callable.From(() => Visible = false));
     }
 
     public override void _UnhandledKeyInput(InputEvent e)

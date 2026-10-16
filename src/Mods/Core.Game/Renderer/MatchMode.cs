@@ -360,6 +360,7 @@ public sealed partial class MatchView : Node3D
             frame.AttachQuestLog(panelUi, quests, difficulty);
             // the quest lines at the right edge (questInfo), standing still while the game is paused
             frame.AttachQuestInfo(panelUi, quests, () => match.Paused);
+            frame.Paused = () => match.Paused;
         }
         // the end-of-game dialogs (menuGameEnd.xml); leaving through them goes the back button's way
         gameEnd = new Hud.GameEndDialog(panelUi, rc.Document(Hud.GameEndDialog.LayoutFile), frame.Statistics);

@@ -30,8 +30,8 @@ namespace Core.Game.Rendering.Hud;
 /// <see cref="StatisticsAction"/>, <c>btInfoMap1</c> <c>core.game.infomap</c> (space), <c>btInfoMap2</c> / <c>btInfoMap3</c> the
 /// overlay layers (<c>core.game.infomap.productivity</c>, <c>.military</c>, M), <c>btSpeed</c>
 /// <c>core.game.cyclespeed</c> (V); <c>btSpeed</c>'s pictures <c>x2</c> / <c>x3</c> show speed 2 / 3. The buttons whose panels the
-/// remake does not have yet (<c>btBack</c>, <c>btForward</c>: cycling the selection; <c>btOptions</c>, <c>btTutorial</c>) are
-/// drawn disabled; <c>btQuests</c> opens the quest log (<see cref="AttachQuestLog"/>).
+/// remake does not have yet (<c>btBack</c>, <c>btForward</c>: cycling the selection; <c>btTutorial</c>) are drawn disabled;
+/// <c>btQuests</c> opens the quest log (<see cref="AttachQuestLog"/>), <c>btOptions</c> the options (<see cref="OptionsAction"/>).
 /// <para>
 /// Placement: the original's pixels are real pixels and the HUD is groups anchored to the screen's corners (ingame-ui.md
 /// §3.1.5); each top-level widget is resolved against the layouts' reference screen and anchored by its deployment's
@@ -57,6 +57,19 @@ public sealed partial class HudFrame : Control
     public const string QuestsAction = "core.game.quests";
 
     /// <summary>
+    /// The input action of <c>btOptions</c> (the original's hotkey <c>o</c>, default key O): the options. <c>Game::Update</c>
+    /// reads <c>btOptions</c>' click while the game is not paused and the cursor is shown (ingame-ui.md §4 step 8) and opens
+    /// the options panel (<c>SetOptionsPanelVisible</c> S 005eac90, <c>menuoptions.xml</c>); the remake's options screen
+    /// (<c>engine.options</c>) stands in for it.
+    /// </summary>
+    public const string OptionsAction = "core.game.options";
+
+    /// <summary>
+    /// The game is paused (set by the match; <c>Game::Update</c> skips the HUD buttons' clicks while it is).
+    /// </summary>
+    public Func<bool> Paused { get; set; } = () => false;
+
+    /// <summary>
     /// The masked pictures' shader.
     /// </summary>
     public const string MaskShader = "shaders/ui/masked.gdshader";
@@ -70,6 +83,7 @@ public sealed partial class HudFrame : Control
     {
         (StatisticsAction, Array.Empty<InputEvent>()),
         (QuestsAction, Array.Empty<InputEvent>()),
+        (OptionsAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.O } }),
     };
 
     readonly ISimHost host = null!;
@@ -184,7 +198,11 @@ public sealed partial class HudFrame : Control
         Press("btInfoMap2", () => intents.Emit(BuildMode.BuildController.ProductivityAction));
         Press("btInfoMap3", () => intents.Emit(BuildMode.BuildController.MilitaryAction));
         Press("btSpeed", () => intents.Emit(CurrentMatch.SpeedAction));
-        Disable("btOptions", "btQuests");
+        // [TODO] S 005eac90: btOptions (read by Game::Update S 005efea0) opens the OptionsPanel of menuoptions.xml, which is not
+        // built; the remake's options screen (engine.options) stands in
+        Press("btOptions", () => OpenOptions(intents));
+        optionsKey = () => OpenOptions(intents);
+        Disable("btQuests");
         if (widgets.GetValueOrDefault("btSpeed") is { } speed)
         {
             x2 = speed.FindChild("x2", true, false) as Control;
@@ -416,9 +434,10 @@ public sealed partial class HudFrame : Control
     /// </summary>
     public void ToggleQuestLog()
     {
-        if (QuestLog?.GetParent() is not Control panel) return;
-        panel.Visible = !panel.Visible;
-        if (panel.Visible) QuestLog.Rebuild();
+        // Game::OnButtonClick S 005eb850: the log's Close when it is visible, else its Show
+        if (QuestLog is null) return;
+        if (QuestLog.IsOpen) QuestLog.Close();
+        else QuestLog.Open();
     }
 
     Control Top(UiBuilder ui, UiElement e, string kind)
@@ -511,6 +530,11 @@ public sealed partial class HudFrame : Control
             GetViewport().SetInputAsHandled();
             statisticsKey?.Invoke();
         }
+        else if (e.IsActionPressed(OptionsAction) && widgets.GetValueOrDefault("btOptions") is BaseButton { Disabled: false })
+        {
+            GetViewport().SetInputAsHandled();
+            optionsKey?.Invoke();
+        }
         else if (e.IsActionPressed(QuestsAction) && widgets.GetValueOrDefault("btQuests") is BaseButton { Disabled: false } quests
                  && quests.IsVisibleInTree())
         {
@@ -519,7 +543,12 @@ public sealed partial class HudFrame : Control
         }
     }
 
-    Action? statisticsKey;
+    Action? statisticsKey, optionsKey;
+
+    void OpenOptions(IntentEmitter intents)
+    {
+        if (!Paused()) intents.Emit("engine.options");
+    }
 
     public override void _Process(double delta)
     {

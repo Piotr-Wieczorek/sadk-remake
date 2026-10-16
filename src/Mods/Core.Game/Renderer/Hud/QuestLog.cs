@@ -123,8 +123,14 @@ public sealed partial class QuestLogPanel : Control
         panel.AddChild(this);
         panel.MouseFilter = MouseFilterEnum.Stop;
         if (panel.FindChild("closeButton", true, false) is BaseButton close) close.Pressed += Close;
-        if (panel.FindChild($"Difficulty{difficulty}", true, false) is Control picture) picture.Visible = true;
-        // [TODO] S 005ea3e0: questsXOffset (30) is read into QuestLog +0x2ec0; its reader was not found, so it is not used
+        // Dialog::OnMouseButton1Down S 0060e440: a right click on the dialog closes it unless a fade runs
+        // [TODO] S 0060e440: the leftover debug dump of the widget tree to C:\test.txt is not reproduced
+        panel.GuiInput += ev =>
+        {
+            if (ev is not InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } || Fading) return;
+            panel.AcceptEvent();
+            Close();
+        };
         var list = e.Child("questlist");
         var r = list.Rect(panel.Size, ui.Screen);
         var area = new Control { Name = "questlist", Position = r.Position, Size = r.Size, MouseFilter = MouseFilterEnum.Ignore };
@@ -169,7 +175,58 @@ public sealed partial class QuestLogPanel : Control
     /// <summary>
     /// The close button and Esc (<c>closeButton</c>, hotkey 27, while the log is shown).
     /// </summary>
-    public void Close() => panel.Visible = false;
+    public void Close()
+    {
+        // Panel_HideIfActive_vt2c S 0060e390: faded out over 0.2 s (FadeOut S 0049fe70)
+        if (!panel.Visible) return;
+        fade?.Kill();
+        closing = true;
+        fade = panel.CreateTween();
+        fade.TweenProperty(panel, "modulate:a", 0f, FadeSeconds);
+        fade.TweenCallback(Callable.From(() =>
+        {
+            panel.Visible = false;
+            closing = false;
+        }));
+    }
+
+    /// <summary>
+    /// <c>Panel_ShowIfHidden_BringToFront</c> S 0060e350 (<c>btQuests</c>, q): when hidden or fading, faded in over 0.2 s from
+    /// its current opacity (or 0 when hidden; <c>nUi_FadeInObject</c> S 004c3d50); brought to the front; the list rebuilt.
+    /// </summary>
+    public void Open()
+    {
+        if (!panel.Visible || closing)
+        {
+            float from = panel.Visible ? panel.Modulate.A : 0f;
+            fade?.Kill();
+            closing = false;
+            panel.Visible = true;
+            panel.Modulate = new Color(1, 1, 1, from);
+            fade = panel.CreateTween();
+            fade.TweenProperty(panel, "modulate:a", 1f, FadeSeconds);
+        }
+        panel.GetParent()?.MoveChild(panel, -1);
+        Rebuild();
+    }
+
+    /// <summary>
+    /// The log's fades (S 0060e350, S 0060e390: 0.2 s).
+    /// </summary>
+    public const float FadeSeconds = 0.2f;
+
+    Tween? fade;
+    bool closing;
+
+    /// <summary>
+    /// A fade of the log runs.
+    /// </summary>
+    public bool Fading => fade is { } f && f.IsValid() && f.IsRunning();
+
+    /// <summary>
+    /// The log is visible, also while it fades out (<c>btQuests</c> closes it then, else opens it).
+    /// </summary>
+    public bool IsOpen => panel.Visible;
 
     public override void _UnhandledKeyInput(InputEvent e)
     {

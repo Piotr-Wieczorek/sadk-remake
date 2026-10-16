@@ -14,7 +14,8 @@ namespace Core.Game.Rendering.Hud;
 /// S 004b29c0 and <c>AddItem</c> S 004b32a0 put the rows at x 0 of the box, the first <c>dropdownoffset</c> below its top, each
 /// the item's height below the last. <c>Open</c> S 004b2690 shows the rows and brings the box to the front (the button is not
 /// marked). A click on a row tells the listeners its index and closes the list (<c>OnChildClicked</c> S 004b38b0), a check
-/// list's as well; a click beside the open list closes it (<c>DispatchMouseDown</c> S 004b2790). A check list
+/// list's as well; a click beside the open list closes it (<c>DispatchMouseDown</c> S 004b2790), and so does any key-down
+/// (<c>OnKeyDown</c> S 004b2770, the key going on). A check list
 /// (<see cref="Checks"/>) marks its entries: a click flips the entry's mark, and every entry's text is white when marked, else
 /// (0.8, 0.8, 0.8) (<c>Messages::OnFilterButtonToggled</c> S 005f8e80).
 /// <para>
@@ -172,6 +173,14 @@ public sealed partial class HudDropDown : Control
     }
 
     public override void _ExitTree() => Close();
+
+    /// <summary>
+    /// <c>DropDownMenu::OnKeyDown</c> S 004b2770: any key-down closes the open list; the key is not consumed.
+    /// </summary>
+    public override void _Input(InputEvent e)
+    {
+        if (list is not null && e is InputEventKey { Pressed: true }) Close();
+    }
 
     /// <summary>
     /// An entry's text in the current language.
