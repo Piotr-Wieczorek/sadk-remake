@@ -1,5 +1,7 @@
 using System.Text;
 using Core.Game;
+using Core.Game.AI;
+using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
 
@@ -207,7 +209,9 @@ public sealed class MapScriptTests
 
     /// <summary>
     /// The campaign maps C01..C11 build and run 5000 ticks with their scripts: no exception leaves the host, every function a
-    /// script calls exists (an unbuilt binding is reported, not a nil call), and the scripts' errors are counted.
+    /// script calls exists (an unbuilt binding is reported, not a nil call), and the scripts' errors are counted. The
+    /// <c>logic.ai_*</c> calls reach the computer players (<see cref="CampaignAi"/>) without an unbuilt report, and offline no
+    /// <c>!DEFEAT</c> letter is written, also on the maps that store a kind-3 slot (C01, C04).
     /// </summary>
     [Theory]
     [InlineData("C01")]
@@ -231,14 +235,131 @@ public sealed class MapScriptTests
         var run = new Run(MatchKit.BuildScripted(map, log));
         Assert.Equal(1, run.World.Setup.MapType);
         Assert.True(run.Script.HasScript);
-        run.Step(5000);
+        var (sample, end) = CampaignAi.TryGetValue(name, out var check) ? check : (null, null);
+        for (int i = 0; i < 50; i++)
+        {
+            run.Step(100);
+            sample?.Invoke(run);
+        }
         Assert.Equal(4999, run.World.Tick);
+        end?.Invoke(run);
         Assert.DoesNotContain(run.Script.Reports, r => r.Contains("attempt to call a nil value", StringComparison.Ordinal));
         Assert.DoesNotContain(run.Script.Reports, r => r.Contains("internal error", StringComparison.Ordinal));
+        Assert.DoesNotContain(run.Script.Reports, r => WiredAi.Any(f => r.Contains(f + " is not built", StringComparison.Ordinal)));
+        Assert.DoesNotContain(run.Of<MessagePosted>(), m => m.MessageKey == "!DEFEAT");
         // every map sets up its quests: the scenario win condition and at least one main quest
         Assert.Equal(VictorySystem.ScenarioMode, run.World.System<VictorySystem>().WinCondition);
         Assert.Contains(run.Script.Quests.All, q => q.Kind == 0);
     }
+
+    /// <summary>
+    /// The <c>logic.ai_*</c> bindings on the computer player (lua-runtime.md §3.6, ai-player.md §2.5): the AI guard is the
+    /// computer player's <c>bActive</c>, not the slot's kind; the switches take <c>Lua_ToBool</c> (0 is true); the lists append
+    /// without a duplicate test and erase the first equal entry; an exclusion sets the game player's ignore-distance flag;
+    /// <c>ai_enable</c> needs an active player and an inactive computer player, a human slot too; the AttackSystem's limiter is
+    /// reported, once, only behind a passed guard.
+    /// </summary>
+    [Fact]
+    public void TheAiBindingsDriveTheComputerPlayers()
+    {
+        if (!MatchKit.Available) return;
+        var run = new Run(ScriptedWorld("""
+            function onStarted()
+              e0 = logic.ai_isEnabled(0) ; e1 = logic.ai_isEnabled(1) ; e9 = logic.ai_isEnabled(9)
+              logic.ai_enableExpansion(1, false) ; logic.ai_enableNeeds(1, 0) ; logic.ai_allowAttack(1, nil)
+              logic.ai_enableExpansion(0, false)
+              logic.ai_forbidHarborPosition(1, 5, 6) ; logic.ai_forbidHarborPosition(1, 5, 6) ; logic.ai_forbidHarborPosition(1, 7, 8)
+              logic.ai_forbidHarborPosition(1, -1, 6) ; logic.ai_allowHarborPosition(1, 5, 6) ; logic.ai_allowHarborPosition(1, 9, 9)
+              logic.ai_forbidAttackingPlayer(1, 0) ; logic.ai_forbidAttackingPlayer(1, 8)
+              logic.ai_setAttackEnable(0, true)
+              logic.ai_setAllowedAttackCount(1, 3) ; logic.ai_setAllowedAttackCount(1, 4)
+            end
+            function onLogicTick(t)
+              if t ~= 0 then return end
+              logic.ai_disable(1)
+              d1 = logic.ai_isEnabled(1)
+              logic.ai_enable(1, ai_strong) ; logic.ai_enable(1, ai_weak)
+              logic.ai_enable(0, ai_weak) ; logic.ai_enable(5, ai_weak)
+              r0 = logic.ai_isEnabled(0) ; r1 = logic.ai_isEnabled(1)
+            end
+            """));
+        var lua = run.Script.Lua!;
+        Assert.Equal((false, true), (lua.GetGlobal("e0"), lua.GetGlobal("e1")));
+        Assert.Null(lua.GetGlobal("e9"));
+        var ai = Ai(run, 1);
+        Assert.Equal((false, true, false, true), (ai.ExpansionEnabled, ai.NeedsEnabled, ai.AttackAllowed, ai.ShipConstructionEnabled));
+        Assert.True(Ai(run, 0) is { Active: false, ExpansionEnabled: false });
+        Assert.Equal(new[] { new MapPos(5, 6), new MapPos(7, 8) }, ai.ForbiddenHarborPositions);
+        Assert.Equal(new[] { 0 }, ai.EnemyExclusions);
+        Assert.True(ai.GamePlayer.Military.IgnoresDistanceTo(0));
+        Assert.False(ai.IsEnemy(0));
+        Assert.StartsWith("logic.ai_setAllowedAttackCount is not built", Assert.Single(run.Script.Reports), StringComparison.Ordinal);
+
+        run.Step(1);
+        Assert.Equal((false, true, true), (lua.GetGlobal("d1"), lua.GetGlobal("r1"), lua.GetGlobal("r0")));
+        // re-activated with the strong profile and all switches on; the human slot 0 is played by a computer player now
+        Assert.Equal((true, Profile("ai_strong"), true), (ai.Active, ai.ProfileId, ai.ExpansionEnabled));
+        Assert.Equal((true, Profile("ai_weak")), (Ai(run, 0).Active, Ai(run, 0).ProfileId));
+        Assert.False(Ai(run, 5).Active);
+        Assert.NotEmpty(Ai(run, 0).Buildings);
+    }
+
+    /// <summary>
+    /// The <c>logic.ai_*</c> bindings that drive the built computer player (all but the AttackSystem's limiter).
+    /// </summary>
+    static readonly string[] WiredAi =
+    {
+        "logic.ai_isEnabled", "logic.ai_enable", "logic.ai_disable", "logic.ai_allowAttack", "logic.ai_enableExpansion",
+        "logic.ai_enableNeeds", "logic.ai_enableCoinProduction", "logic.ai_enableForesting", "logic.ai_enableCatapultsLocal",
+        "logic.ai_enableSacrifices", "logic.ai_enableShipConstruction", "logic.ai_forbidHarborPosition", "logic.ai_allowHarborPosition",
+        "logic.ai_forbidAttackingPlayer", "logic.ai_allowAttackingPlayer",
+    };
+
+    static AiPlayer Ai(Run run, int slot) => run.World.System<ComputerPlayerSystem>().AiPlayers[slot];
+
+    static int Profile(string key) => MatchKit.Registry.Get(BaseKinds.AiProfile, key).OriginalId!.Value;
+
+    /// <summary>
+    /// What each campaign script does to its computer players in the first 5000 ticks (its <c>setupAis</c> /
+    /// <c>setupPlayer</c> at the start, C06's <c>enableSeverinSacrifices</c> at tick 602), checked every 100 ticks (sample) and at
+    /// the end. C01's and C11's switches come later (<c>templeToPlayer0</c>, <c>stopMcDoyle</c>); C03 calls none.
+    /// </summary>
+    static readonly Dictionary<string, (Action<Run>? Sample, Action<Run>? End)> CampaignAi = new()
+    {
+        // severinsBandits: ai_disable, then ai_enable with ai_c2_catapult
+        ["C02"] = (null, run => Assert.Equal((true, Profile("ai_c2_catapult")), (Ai(run, 1).Active, Ai(run, 1).ProfileId))),
+        // pirates 1 and 2 build no shipyard; pirateScots3 (slot 4, a computer slot of the map) is switched off at the start
+        ["C04"] = (run =>
+        {
+            foreach (int p in new[] { 1, 2 })
+                Assert.Equal((false, false), (Ai(run, p).ShipConstructionEnabled, Ai(run, p).Construction.Ships.Order.IsValid));
+            Assert.Equal((SlotKind.Computer, true, false),
+                (run.World.System<PlayerTable>()[4].Kind, run.World.System<PlayerTable>().IsActive(4), Ai(run, 4).Active));
+        }, null),
+        // wildScots: the pirates' profile, sacrifices off
+        ["C05"] = (null, run => Assert.Equal((Profile("ai_c5_pirates"), false), (Ai(run, 1).ProfileId, Ai(run, 1).SacrificesEnabled))),
+        // severin: its own profile, no forester ever; sacrifices off at the start and on again at tick 602
+        ["C06"] = (run => Assert.Equal((false, false), (Ai(run, 2).ForestingEnabled, Ai(run, 2).Construction.Forester.Order.IsValid)),
+            run => Assert.Equal((Profile("ai_c6_severin"), true), (Ai(run, 2).ProfileId, Ai(run, 2).SacrificesEnabled))),
+        ["C07"] = (run => Assert.All(new[] { 1, 2 }, p => Assert.False(Ai(run, p).Construction.Ships.Order.IsValid || Ai(run, p).ShipConstructionEnabled)), null),
+        // severin and friend may not attack; friend builds no ships
+        ["C08"] = (null, run => Assert.Equal((false, true, false, false),
+            (Ai(run, 1).AttackAllowed, Ai(run, 2).AttackAllowed, Ai(run, 3).AttackAllowed, Ai(run, 3).ShipConstructionEnabled))),
+        ["C09"] = (run => Assert.All(new[] { 1, 2 }, p => Assert.False(Ai(run, p).Construction.Ships.Order.IsValid || Ai(run, p).ShipConstructionEnabled)), null),
+        // the three computer players never count each other as enemies; the game players ignore each other's distance
+        ["C10"] = (null, run =>
+        {
+            Assert.Equal(new[] { 2, 3 }, Ai(run, 1).EnemyExclusions);
+            Assert.Equal(new[] { 3, 1 }, Ai(run, 2).EnemyExclusions);
+            Assert.Equal(new[] { 2, 1 }, Ai(run, 3).EnemyExclusions);
+            foreach (int p in new[] { 1, 2, 3 })
+                foreach (int q in new[] { 1, 2, 3 }.Where(q => q != p))
+                {
+                    Assert.False(Ai(run, p).IsEnemy(q));
+                    Assert.True(Ai(run, p).GamePlayer.Military.IgnoresDistanceTo(q));
+                }
+        }),
+    };
 
     /// <summary>
     /// C01's opening as its script says (<c>setupQuests</c>): the quests <c>Intro</c> (slot 0) and <c>sawmillInfo</c> (slot 18) are
