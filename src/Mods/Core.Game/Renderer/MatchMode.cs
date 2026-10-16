@@ -15,7 +15,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// <c>core.game.match {map?, slots?, resources?, reveal?, win?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
-/// stats?, settlers?, place?, replay?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
+/// stats?, settlers?, place?, replay?, hud?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
 /// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
 /// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
 /// The tick driver, the pause and the debug panel are the debug world's (<see cref="SimDebugView"/>).
@@ -32,6 +32,7 @@ namespace Core.Game.Rendering;
 /// tick through the game command <see cref="PlaceBuilding"/> (0x20002): <c>place=&lt;building key&gt;</c> at the placeable cell
 /// nearest to the start position, or <c>place=&lt;key&gt;@x,y</c>; its levelled ground, flag and territory reach the renderer
 /// as the world's map changes (<see cref="MapChangeRelay"/>).
+/// <c>hud=false</c> hides the panels for pictures of the world.
 /// <c>replay</c> (a <c>.sadkreplay</c>, the headless <c>world --commands=... --log=...</c>
 /// writes one) feeds the logged commands in at their ticks instead of taking the player's:
 /// </para>
@@ -71,7 +72,8 @@ public sealed class MatchMode : Mode<MatchParams>
 
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
-    int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null);
+    int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null,
+    bool Hud = true);
 
 /// <summary>
 /// The match's node: the renderer, the engine's orbit camera, a small HUD (back, the build's report) and the debug panel
@@ -118,7 +120,8 @@ public sealed partial class MatchView : Node3D
         buildings = new SimulationBuildings(PlayerPalette(rc));
         camera = new OrbitCamera(renderer);
         AddChild(camera);
-        var hud = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always };
+        // hud=false hides the panels (unattended pictures of the world)
+        var hud = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always, Visible = p.Hud };
         AddChild(hud);
         var ui = UiTheme.Root("Ui");
         hud.AddChild(ui);

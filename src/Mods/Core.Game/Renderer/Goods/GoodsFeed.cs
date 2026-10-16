@@ -113,6 +113,10 @@ public sealed class GoodsFeed(ItemLayer layer, MapGeometry geometry)
         layer.SetScaffold(id, ScaffoldLayout.Origin(geometry.CellCenter(site.Cell), geometry.CellCenter(flag.Cell)), stock);
     }
 
-    // the site stock in the stock map's order: std::map keyed by the good id, compared as a signed int
-    static List<(string Good, int Count)>? SiteStock(IBuildingView b) => null;
+    // the site stock in the stock map's order (std::map keyed by the good id, compared as a signed int; BuildStacks
+    // S 006d8240 takes the goods with a count above 0); the scaffold reads the building's own construction (logic building
+    // +0x44, +0x10), and an upgrade makes none (Building::Update S 006abcf0 creates it only while under construction)
+    static List<(string Good, int Count)>? SiteStock(IBuildingView b) =>
+        b.Upgrading ? null : b.SiteStock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.OriginalId ?? 0)
+            .Select(kv => ((kv.Key.Definition as GoodDef)?.Name ?? kv.Key.Key, kv.Value)).ToList();
 }

@@ -66,7 +66,9 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 
 The exit code is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
 driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `resources`, `reveal`, `win`) and shows it,
-the map objects coming from the world's events; there are no buildings yet. The tick driver also runs a world without a map
+the map objects coming from the world's events. The goods are drawn as the original draws them (sadk-resurrected
+`docs/remake/renderer.md` §14): piles of six stacks at flags, the carried good on the carrier's hand bone, the material
+pile of a construction site; `hud=false` hides the panels for pictures. The tick driver also runs a world without a map
 in the overlay `core.game.simdebug`. Both show the debug panel (its speed button goes the way every action will: intent,
 handler, command; P pauses as the original's pause key, with its panel), which can stop after some ticks and write the
 session's command log for a replay, or (the overlay) pause and take pictures of the pause panel
