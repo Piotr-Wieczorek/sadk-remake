@@ -1,0 +1,64 @@
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+// The military's commands (game-commands.md §3.4, military.md §5). Like the original's executors they check no owner: an attack
+// on an own or allied building is started (faithful; the refined mode may refuse non-enemies, spec Q5). Where the original would
+// index outside its tables the command is refused.
+
+/// <summary>
+/// <c>0x2000D GE_Military_StartAttack</c> (<c>EventInt64_1Integer</c>: the target building, the fraction as f32 bits;
+/// <c>HandleStartAttack</c> S 00782cb0): when the target exists and is no fight's target, <see cref="MilitarySystem.StartAttack"/>.
+/// </summary>
+[GameCommand("core.game.attack", Original = 0x2000D)]
+public sealed record StartAttack(long Building, float Fraction) : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx)
+    {
+        if (!PlayerTable.IsSlot(ctx.Sender)) return CommandResult.Refused("no-such-player");
+        if (ctx.World.System<VillageSystem>().ById(new EntityId(Building)) is not { } b) return CommandResult.Refused("no-such-building");
+        return b.Fight.IsValid ? CommandResult.Refused("already-attacked") : CommandResult.Ok;
+    }
+
+    public void Execute(CommandContext ctx)
+    {
+        if (ctx.World.System<VillageSystem>().ById(new EntityId(Building)) is { Fight.IsValid: false } b)
+            ctx.World.System<MilitarySystem>().StartAttack(ctx.Sender, b, Fraction);
+    }
+}
+
+/// <summary>
+/// <c>0x2000E GE_Military_CancelAttack</c> (<c>EventInt64</c>; <c>HandleCancelAttack</c> S 00782bf0): honoured when the target has a
+/// fight led by the sender in phase Fighting (<see cref="MilitarySystem.RequestCancel"/>).
+/// </summary>
+[GameCommand("core.game.retreat", Original = 0x2000E)]
+public sealed record Retreat(long Building) : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx) =>
+        ctx.World.System<VillageSystem>().ById(new EntityId(Building)) is null ? CommandResult.Refused("no-such-building") : CommandResult.Ok;
+
+    public void Execute(CommandContext ctx)
+    {
+        var military = ctx.World.System<MilitarySystem>();
+        if (ctx.World.System<VillageSystem>().ById(new EntityId(Building)) is { } b && military.FightOf(b) is { } f
+            && f.AttackerPlayer == ctx.Sender && military.PhaseOf(f) == FightPhase.Fighting)
+            military.RequestCancel(f);
+    }
+}
+
+/// <summary>
+/// <c>0x20012 GE_Military_ToggleSoldierKind</c> (<c>EventInt64</c>; S 00781690): when <see cref="MilitarySystem.CanToggleSoldierKind"/>
+/// holds, the kind flips (<see cref="MilitarySystem.ToggleSoldierKind"/>).
+/// </summary>
+[GameCommand("core.game.togglesoldierkind", Original = 0x20012)]
+public sealed record ToggleSoldierKind(long Building) : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx) =>
+        ctx.World.System<VillageSystem>().ById(new EntityId(Building)) is null ? CommandResult.Refused("no-such-building") : CommandResult.Ok;
+
+    public void Execute(CommandContext ctx)
+    {
+        var military = ctx.World.System<MilitarySystem>();
+        if (ctx.World.System<VillageSystem>().ById(new EntityId(Building)) is { } b && military.CanToggleSoldierKind(b)) military.ToggleSoldierKind(b);
+    }
+}

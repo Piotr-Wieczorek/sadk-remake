@@ -467,6 +467,28 @@ static class Program
                         case Sadk.Engine.Simulation.MessagePosted m:
                             Console.WriteLine($"  tick {r.Tick}: message {m.MessageKey} for player {m.Player} at {m.Cell}");
                             break;
+                        // the military's milestones: garrisons, fights, strikes, deaths, ownership changes
+                        case Sadk.Engine.Simulation.GarrisonChanged g:
+                            Console.WriteLine($"  tick {r.Tick}: building {g.Building} garrison: {g.FlagSoldiers} present, zone {g.Zone}");
+                            break;
+                        case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "fight" } fa:
+                            Console.WriteLine($"  tick {r.Tick}: fight {fa.Id} of player {fa.Owner} started");
+                            break;
+                        case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "fight" } fr:
+                            Console.WriteLine($"  tick {r.Tick}: fight {fr.Id} ended");
+                            break;
+                        case Sadk.Engine.Simulation.StrikeLanded st:
+                            Console.WriteLine($"  tick {r.Tick}: strike {st.Attacker} → {st.Target}, {st.Damage} life points");
+                            break;
+                        case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "settler", Reason: Sadk.Engine.Simulation.RemoveReason.Died } died:
+                            Console.WriteLine($"  tick {r.Tick}: settler {died.Id} ({died.Type?.Key}) of player {died.Owner} died at {died.Cell}");
+                            break;
+                        case Sadk.Engine.Simulation.BuildingRemoved br:
+                            Console.WriteLine($"  tick {r.Tick}: building {br.Id} ({br.Type?.Key}) of player {br.Owner} removed ({br.Reason})");
+                            break;
+                        case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "building", Reason: Sadk.Engine.Simulation.AddReason.Transferred } ba:
+                            Console.WriteLine($"  tick {r.Tick}: building {ba.Id} ({ba.Type?.Key}) now of player {ba.Owner}");
+                            break;
                     }
         }
         if (world.View<Sadk.Engine.Simulation.IStreetNetView>() is { } net)

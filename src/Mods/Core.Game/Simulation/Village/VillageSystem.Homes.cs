@@ -79,7 +79,7 @@ public sealed partial class VillageSystem : ISettlerHomes, ISettlerBuildings
     /// </summary>
     public void OnSettlerEntered(EntityId building, Settler settler)
     {
-        if (ById(building) is { } b) OnSettlerEntered(b, settler.Profession);
+        if (ById(building) is { } b) OnSettlerEntered(b, settler.Profession, settler);
     }
 
     /// <summary>

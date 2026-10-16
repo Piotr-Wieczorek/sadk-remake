@@ -162,8 +162,8 @@ public interface ISpecialistJobs
 }
 
 /// <summary>
-/// The soldier's life outside the settler base (<c>Soldier::Update</c> S 006594a0; military.md, navy-and-military.md),
-/// implemented with the military.
+/// The soldier's life outside the settler base (<c>Soldier::Update</c> S 006594a0; military.md §3.5.1, navy-and-military.md),
+/// implemented with the military. The soldier's own fields and movies are in <c>Military/Soldier.Military.cs</c>.
 /// </summary>
 public interface ISoldierJobs
 {
@@ -179,14 +179,23 @@ public interface ISoldierJobs
     bool TryCompleteOrderAtCurrentPos(Soldier soldier);
 
     /// <summary>
-    /// The states of <c>Soldier::Update</c> after the generic part: 1 with a linked building, 4, 7, 0x0c..0x0f, 0x11
-    /// (<c>TryStartGoToWorkplace</c>), 0x21, 0x26, 0x28..0x37 (fights and ships), the exploration on a changed cell and the
-    /// regeneration.
+    /// The exploration before the death test: while moving, when the soldier changed cell this tick and the owner has an
+    /// unexplored cell within radius 2 of the cell it left, that area is explored (<c>MapModifier::ExploreArea</c>).
+    /// </summary>
+    void Explore(Soldier soldier, MapPos previousCell) { }
+
+    /// <summary>
+    /// <c>Livepoints::UpdateRegeneration</c> S 0065dbc0, after the death test.
+    /// </summary>
+    void UpdateRegeneration(Soldier soldier) { }
+
+    /// <summary>
+    /// The state switch of <c>Soldier::Update</c> after the generic part: 1, 4, 7, 0x0c..0x0f, 0x11, 0x21, 0x26, 0x28..0x37.
     /// </summary>
     void Update(Soldier soldier);
 
     /// <summary>
-    /// <c>Soldier::ReleaseHomeAndProjectiles</c>, before a soldier without hit points starts dying.
+    /// <c>Soldier::ReleaseHomeAndProjectiles</c> S 00659400, before a soldier without life points starts dying.
     /// </summary>
     void ReleaseHomeAndProjectiles(Soldier soldier);
 
@@ -196,7 +205,7 @@ public interface ISoldierJobs
     void ReleaseLinks(Soldier soldier);
 
     /// <summary>
-    /// The fields of <c>Soldier::StoreUntagged</c> S 00658c30.
+    /// The cinematic flag (<c>GameSystem+0xec</c>, military.md §4): no damage, no healing, frozen countdowns, free ammunition.
     /// </summary>
-    void WriteMovies(Soldier soldier, ChecksumWriter w);
+    bool CinematicActive => false;
 }

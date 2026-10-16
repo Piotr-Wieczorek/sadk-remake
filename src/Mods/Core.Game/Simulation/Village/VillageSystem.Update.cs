@@ -188,21 +188,27 @@ public sealed partial class VillageSystem
         d.Production.Product.Good?.Entry?.Definition is GoodDef product ? product.MiningGood?.Entry : null;
 
     /// <summary>
-    /// <c>SettlerSpawn::Update</c> S 00564780: the spawn cooldown down to 0, the healing timer of stored soldiers +2 (the soldiers'
-    /// remembered values come with the military).
+    /// <c>SettlerSpawn::Update</c> S 00564780: the spawn cooldown down to 0, the healing timer of stored soldiers +2 and, past the
+    /// regeneration rate, their remembered values healed (<see cref="HealStoredSoldiers"/>).
     /// </summary>
-    static void UpdateSettlerSpawn(Building b)
+    void UpdateSettlerSpawn(Building b)
     {
         if (b.SpawnCooldown > 0) b.SpawnCooldown--;
         b.RegenTimer += 2;
+        HealStoredSoldiers(b);
     }
 
     /// <summary>
-    /// The destroy countdown of <c>Military::Update</c> S 005609b0 (§3.5): a headquarters type skips it; a countdown above 0
-    /// goes down by one. The garrison, the soldier exchange and the messages come with the military.
+    /// <c>Military::Update</c> S 005609b0 (§3.5): the military's upkeep (<see cref="MilitarySystem.UpdateBuilding"/>); without a
+    /// military only the destroy countdown: a headquarters type skips it; a countdown above 0 goes down by one.
     /// </summary>
     void UpdateMilitary(Building b)
     {
+        if (MilitarySys is { } military)
+        {
+            military.UpdateBuilding(b);
+            return;
+        }
         if (IsHeadquartersType(b.Definition)) return;
         if (b.DestroyCountdown == 0)
         {
@@ -228,6 +234,15 @@ public sealed partial class VillageSystem
         if (World.Tick - b.LastRegenTick < MilitaryConfig.RegenerationRate || b.Hitpoints >= health) return;
         b.LastRegenTick = World.Tick;
         b.Hitpoints++;
+        OnHitpointsChanged(b);
+    }
+
+    /// <summary>
+    /// <c>Hitpoints::ApplyDamage</c> S 0055b970 (the catapult's hit): the points subtracted, then the change handler.
+    /// </summary>
+    internal void ApplyBuildingDamage(Building b, int damage)
+    {
+        b.Hitpoints -= damage;
         OnHitpointsChanged(b);
     }
 
