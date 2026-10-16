@@ -24,7 +24,19 @@ public sealed partial class SimHost
 
     /// <summary>
     /// The driver's timing as the original's logic system keeps it (<c>NLogic::System</c> +0x74, +0x78, +0x7c), in float32 as
-    /// the save stores it.
+    /// the save stores it. <c>nextTickTime</c> is simulation state: the catapult reads it (<c>GameSystem+0x78</c>,
+    /// <c>MilitarySystem.NextTickTime</c>) as the world's start value plus the f32 tick interval added once per tick in
+    /// float32, as the original's loop adds it after each tick (logic-core.md §3.1); the save stores that sum, not the
+    /// driver's double, so a loaded world's catapults read the same times. The frame delta and the accumulated time only
+    /// decide when the next tick fires in real time.
     /// </summary>
-    public LogicClock CurrentLogicClock => new((float)simDelta, (float)nextTickTime, (float)now);
+    public LogicClock CurrentLogicClock
+    {
+        get
+        {
+            float next = world.StartClock.NextTickTime, interval = (float)options.TickInterval;
+            for (int t = world.BuiltTick; t < world.Tick; t++) next += interval;
+            return new((float)simDelta, next, (float)now);
+        }
+    }
 }
