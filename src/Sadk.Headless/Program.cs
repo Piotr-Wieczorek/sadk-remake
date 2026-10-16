@@ -465,7 +465,7 @@ static class Program
                             Console.WriteLine($"  tick {r.Tick}: building {a.Id} added ({a.Reason}): {a.Type?.Key} of player {a.Owner} at {a.Cell}");
                             break;
                         case Sadk.Engine.Simulation.BuildingRemoved b:
-                            Console.WriteLine($"  tick {r.Tick}: building {b.Id} removed ({b.Reason}{(b.Destroyed ? ", destroyed" : "")}): {b.Type?.Key}");
+                            Console.WriteLine($"  tick {r.Tick}: building {b.Id} removed ({b.Reason}{(b.Destroyed ? ", destroyed" : "")}): {b.Type?.Key} of player {b.Owner}");
                             break;
                         case Sadk.Engine.Simulation.UpgradeStarted u:
                             Console.WriteLine($"  tick {r.Tick}: building {u.Id} upgrade to {u.Target?.Key} started");
@@ -494,9 +494,6 @@ static class Program
                             break;
                         case Sadk.Engine.Simulation.EntityRemoved { Kind.Name: "settler", Reason: Sadk.Engine.Simulation.RemoveReason.Died } died:
                             Console.WriteLine($"  tick {r.Tick}: settler {died.Id} ({died.Type?.Key}) of player {died.Owner} died at {died.Cell}");
-                            break;
-                        case Sadk.Engine.Simulation.BuildingRemoved br:
-                            Console.WriteLine($"  tick {r.Tick}: building {br.Id} ({br.Type?.Key}) of player {br.Owner} removed ({br.Reason})");
                             break;
                         case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "building", Reason: Sadk.Engine.Simulation.AddReason.Transferred } ba:
                             Console.WriteLine($"  tick {r.Tick}: building {ba.Id} ({ba.Type?.Key}) now of player {ba.Owner}");
