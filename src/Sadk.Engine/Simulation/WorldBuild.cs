@@ -128,7 +128,13 @@ public sealed class WorldBuild
 /// world part (null for a world without a map). The map is simulation input (docs/remake/mods.md §8.3): every machine and
 /// every replay must build from the same bytes, which the setup's <see cref="MatchSetup.Map"/> names with their hash.
 /// </summary>
-public sealed record WorldInputs(Registry.Registry? Registry = null, S2mMap? Map = null);
+public sealed record WorldInputs(Registry.Registry? Registry = null, S2mMap? Map = null)
+{
+    /// <summary>
+    /// A save to load: <see cref="Map"/> is then its map part, and the build reads its logic part (<see cref="World.Load"/>).
+    /// </summary>
+    public SaveGame? Save { get; init; }
+}
 
 /// <summary>
 /// The logic system's timing values a world starts with (<c>NLogic::System</c> +0x74, +0x78, +0x7c; logic-core.md §3.1):

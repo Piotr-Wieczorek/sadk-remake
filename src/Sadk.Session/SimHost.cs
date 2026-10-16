@@ -131,7 +131,7 @@ public sealed record SimHostOptions
 /// of real time the session hangs and drops them (logic-core.md §3.1, §3.2).
 /// </para>
 /// </summary>
-public sealed class SimHost : ISimHost
+public sealed partial class SimHost : ISimHost
 {
     readonly World world;
     readonly ICommandTransport transport;

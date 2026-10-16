@@ -25,12 +25,18 @@ namespace Sadk.Headless;
 ///     session ran), compares every net tick's checksum with the log's and prints the checksum at the end (sim-boundary.md
 ///     §2, §4); exit code 1 when a checksum differs
 /// world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--commands=<file>] [--ticks=<n>]
-///       [--log=<file.sadkreplay>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...]
+///       [--log=<file.sadkreplay>] [--save=<file.aav>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...]
 ///     builds the world of a free game on a map package with the mod set (core.game unless --enable names others): the
 ///     map's own slots, changed by --slots (human:bavarians,computer:egyptians::2,closed); prints the map, the unique id
 ///     counter, the entities by kind, the players, the build's warnings, the checksum that opens net tick 0 and the hash of
 ///     the whole state; --commands runs a scripted session (one command per line: tick, command id, fields as JSON), with
-///     --ticks runs that many ticks offline and prints the checksum then; --log writes the session, which replay runs again
+///     --ticks runs that many ticks offline and prints the checksum then; --log writes the session, which replay runs again;
+///     --save writes the world at the end as a save (the original's .aav container)
+/// world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>]
+///     builds the world from a save instead of a map and runs on as above (a script's commands from the save's tick on)
+/// world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]
+///     the save and load check: saves at each tick, loads, saves again (bytes equal?) and runs to the end tick, comparing the
+///     checksum and the state hash after every tick with the uninterrupted run; --save keeps the saves in a folder
 /// ]]></code>
 /// <para>
 /// <c>convert</c> and <c>check</c> compare the installation with the original and list the differences; <c>--accept-differences</c>
@@ -41,7 +47,7 @@ namespace Sadk.Headless;
 /// a game that was told another folder at its first start keeps it in its <c>settings.xml</c>.
 /// </para>
 /// </summary>
-static class Program
+static partial class Program
 {
     static int Main(string[] args)
     {
@@ -317,11 +323,15 @@ static class Program
 
     static int WorldCommand(Dictionary<string, string> opts)
     {
-        var mapName = opts.GetValueOrDefault("map") is { Length: > 0 } m ? m : throw new InvalidOperationException("--map=<name> needed");
+        string? load = opts.GetValueOrDefault("load") is { Length: > 0 } l ? l : null;
+        var mapName = opts.GetValueOrDefault("map") is { Length: > 0 } m ? m
+            : load is null ? throw new InvalidOperationException("--map=<name> or --load=<save> needed") : "";
         var (_, output) = Locate(opts);
         var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : new[] { "core.game" };
         if (LoadModSet(opts, output, enabled) is not { } loaded) return 1;
-        int code = RunWorld(loaded.Set, loaded.Vfs, mapName, opts);
+        int code = load is not null ? RunLoadedWorld(loaded.Set, load, opts)
+            : opts.ContainsKey("roundtrip") ? RunRoundTrip(loaded.Set, loaded.Vfs, mapName, opts)
+            : RunWorld(loaded.Set, loaded.Vfs, mapName, opts);
         loaded.Set.Unload();
         loaded.Vfs.Dispose();
         return code;
@@ -416,6 +426,11 @@ static class Program
         {
             host.FinishLog().Write(path, set.Simulation!.Commands);
             Console.WriteLine($"log written to {path}");
+        }
+        if (opts.GetValueOrDefault("save") is { Length: > 0 } savePath)
+        {
+            host.SaveFile(savePath);
+            Console.WriteLine($"saved to {savePath} after tick {world.Tick}");
         }
         return 0;
     }

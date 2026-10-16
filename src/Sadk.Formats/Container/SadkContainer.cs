@@ -8,7 +8,7 @@ namespace Sadk.Formats.Container;
 /// (NBase::gDecryptData S 006e6660 and its callees; sadk-resurrected/docs/asset-formats.md §1).
 /// The key depends on the file's own name, so a file only decrypts under its name.
 /// </summary>
-public static class SadkContainer
+public static partial class SadkContainer
 {
     const uint Version = 0x06091812;
     static readonly byte[] BaseKey = Le(0xBDC28CBD, 0xF84B6730, 0xF91B9BB4, 0xF42E82F6);
