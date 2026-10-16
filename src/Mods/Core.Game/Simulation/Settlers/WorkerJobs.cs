@@ -1,0 +1,359 @@
+using Core.Game.Map.Kernels;
+using Core.Game.Settlers.Kernels;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+/// <summary>
+/// The worker's job movies (<c>NSettlers::Worker</c>, ctor S 0065d080) that the producing modes use: <c>ProduceGood</c>,
+/// <c>Rest</c>, <c>BringGoodOut</c> (when a transport carries packages), <c>IdleOutside</c> and <c>ReturnFromIdle</c>. The
+/// gatherers' movies (<c>GoMining</c>, <c>GoFishing</c>, <c>BringGoodHome</c>, <c>ReturnHome</c>, <c>GoAfforest</c>,
+/// <c>GoHunting</c>, <c>GoDigging</c>) and the catapult's come with those jobs.
+/// </summary>
+public sealed class WorkerMovies
+{
+    internal WorkerMovies(Worker worker, VillageSystem village, ICarryWorld? carry)
+    {
+        ProduceGood = new ProduceGood(worker, village);
+        Rest = new Rest(worker, village);
+        IdleOutside = new IdleWalk(worker, () => village.IdlePosition(worker, 0), () => village.IdlePosition(worker, 1), false,
+            () => worker.LookAt = village.WorkplaceFlagCell(worker));
+        ReturnFromIdle = new IdleWalk(worker, () => village.IdlePosition(worker, 0), () => village.WorkCellCentre(worker), true, null);
+        if (carry is not null)
+            BringGoodOut = new BringGoodOut(worker, carry, worker.System.Buildings, village, HandlingTimes.From(worker.System.Config), worker.LeaveBuilding);
+    }
+
+    /// <summary>
+    /// <c>ProduceGood</c> (state 0x1d of modes 4, 6, 10).
+    /// </summary>
+    public ProduceGood ProduceGood { get; }
+
+    /// <summary>
+    /// <c>Rest</c> (state 0x23).
+    /// </summary>
+    public Rest Rest { get; }
+
+    /// <summary>
+    /// <c>IdleOutside</c> (state 0x0c).
+    /// </summary>
+    public IdleWalk IdleOutside { get; }
+
+    /// <summary>
+    /// <c>ReturnFromIdle</c> (state 0x13).
+    /// </summary>
+    public IdleWalk ReturnFromIdle { get; }
+
+    /// <summary>
+    /// <c>BringGoodOut</c> (state 0x35); null without a transport that carries packages (<see cref="ICarryWorld"/>).
+    /// </summary>
+    public BringGoodOut? BringGoodOut { get; }
+}
+
+/// <summary>
+/// A two-leg fine walk of the idle movies (settlers-jobs.md §3.5.4, §3.5.5): <c>IdleOutside</c> (S 0077ae80, S 0077aec0:
+/// idle position 0, idle position 1, then the look-at set to the workplace's flag), <c>ReturnFromIdle</c> (S 0077d3d0,
+/// S 0077d420: look-at cleared, idle position 0, the fine centre of the work cell) and <c>LeaveBuildingFromIdle</c> (the same
+/// start, S 0077e510: idle position 0, the fine centre of the cell one step in direction 1 from the building). Each leg starts
+/// when the movement is idle.
+/// </summary>
+public sealed class IdleWalk(SettlerCore owner, Func<FinePoint> first, Func<FinePoint> second, bool clearLookAt, Action? atEnd) : Movie(owner)
+{
+    /// <summary>
+    /// The leg: 1 walking to the first point, 2 to the second, 3 done.
+    /// </summary>
+    public int Leg { get; private set; }
+
+    /// <inheritdoc/>
+    public override bool Start()
+    {
+        if (clearLookAt && Owner is Settler s) s.ClearLookAt();
+        Leg = 1;
+        Owner.Movement.MoveToFinePos(first());
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public override bool Update()
+    {
+        if (Owner.Movement.IsBusy) return false;
+        if (Leg == 1)
+        {
+            Leg = 2;
+            Owner.Movement.MoveToFinePos(second());
+            return false;
+        }
+        Leg = 3;
+        atEnd?.Invoke();
+        return true;
+    }
+}
+
+// The worker's job (IWorkerJobs; Worker::Update S 0065d7f0, ChooseNextWork S 0065d660, RestOrIdleOutside S 0065d3b0;
+// settlers-jobs.md §3.5) for the modes that work inside the building (4 settler breeding, 6 producing, 10 animal breeding)
+// and the idle modes 8 and 9, with the movies' calls into the production (IWorkplaceWorld). The gatherers (modes 0, 1, 2, 3,
+// 7), the catapult (5) and the scholar (11) come with their jobs: their work movie does not start, which ChooseNextWork
+// answers with a rest.
+public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
+{
+    /// <summary>
+    /// The worker's state while its work movie runs (0x1d), the second work state (0x1e), the breeders' release state (0x24).
+    /// </summary>
+    public const int WorkState = 0x1d, SecondWorkState = 0x1e, ReleaseState = 0x24;
+
+    /// <summary>
+    /// The states of the idle movies and the delivery: <c>IdleOutside</c> 0x0c, <c>ReturnFromIdle</c> 0x13, <c>Rest</c> 0x23,
+    /// <c>BringGoodOut</c> 0x35.
+    /// </summary>
+    public const int IdleOutsideState = 0x0c, ReturnFromIdleState = 0x13, RestState = 0x23, BringGoodOutState = 0x35;
+
+    ICarryWorld? CarryWorld => World.Systems.OfType<ICarryWorld>().FirstOrDefault();
+
+    WorkerMovies MoviesOf(Worker w) => w.Movies ??= new WorkerMovies(w, this, CarryWorld);
+
+    Building? WorkplaceOf(SettlerCore s) => s is Worker w ? ById(w.WorkplaceBuilding) : null;
+
+    /// <summary>
+    /// The cell of the workplace's flag (slot 11, S 0065cca0).
+    /// </summary>
+    public MapPos WorkplaceFlagCell(Worker worker) => WorkplaceOf(worker) is { } b ? EntranceFlagCell(b) : MapPos.None;
+
+    /// <summary>
+    /// The workplace's work cell, its entrance (<c>building +0xf8</c>).
+    /// </summary>
+    public MapPos WorkCell(Worker worker) => WorkplaceOf(worker)?.Entrance ?? MapPos.None;
+
+    /// <summary>
+    /// <c>Building_GetIdleFinePosition(workplace, i)</c> S 0052ddb0: the fine centre of the cell one step in direction 1 from
+    /// the anchor plus the truncated idle offset <c>i</c> of the variant's tribe (<c>bp_setIdlePosition</c>); a missing offset
+    /// adds nothing.
+    /// </summary>
+    public FinePoint IdlePosition(Worker worker, int i)
+    {
+        var grid = worker.Movement.World.Grid;
+        if (WorkplaceOf(worker) is not { } b) return grid.CenterOf(worker.Movement.Cell);
+        var centre = grid.CenterOf(MapGrid.Of(HexGrid.Step(b.Cell, 1)));
+        if (b.Tribe?.Definition is TribeDef tribe && b.Definition.Construction.IdlePositions.TryGetValue(tribe, out var positions) && i < positions.Count)
+            return new FinePoint(centre.X + (int)positions[i].X, centre.Y + (int)positions[i].Y);
+        return centre;
+    }
+
+    /// <summary>
+    /// The fine centre of the workplace's work cell (the end of <c>ReturnFromIdle</c>).
+    /// </summary>
+    public FinePoint WorkCellCentre(Worker worker) =>
+        worker.Movement.World.Grid.CenterOf(MapGrid.Of(WorkplaceOf(worker)?.Entrance is { IsNone: false } e ? e : worker.Cell));
+
+    /// <summary>
+    /// <c>Worker::IsAtIdlePosition</c> S 0065c740: a fine move is active and the fine position is idle position 1.
+    /// </summary>
+    public bool IsAtIdlePosition(Worker worker) =>
+        WorkplaceOf(worker) is not null && worker.Movement.FineMode && worker.Movement.FinePos == IdlePosition(worker, 1);
+
+    /// <summary>
+    /// <c>LeaveBuildingFromIdle</c> (S 0077d3d0 / S 0077e510): idle position 0, then the fine centre of the cell one step in
+    /// direction 1 from the building.
+    /// </summary>
+    public Movie CreateLeaveFromIdle(Worker worker) =>
+        new IdleWalk(worker, () => IdlePosition(worker, 0),
+            () => worker.Movement.World.Grid.CenterOf(MapGrid.Of(WorkplaceOf(worker) is { } b ? HexGrid.Step(b.Cell, 1) : worker.Cell)), true, null);
+
+    /// <summary>
+    /// <c>Worker::ChooseNextWork</c> S 0065d660: (1) a depot ware goes out first (<c>TryStartBringGoodOut</c>: <c>ReturnFromIdle</c>
+    /// at the idle position, else <c>BringGoodOut</c>); (2) production off → rest; (3) by working mode: 4, 6, 10 produce when
+    /// <c>CanStartProduction</c> holds (<c>ReturnFromIdle</c> at the idle position, else <c>ProduceGood</c>), 8 sets 0x1d, 9
+    /// nothing; (4) a work movie that does not start → <see cref="RestOrIdleOutside"/>. Without a transport (no
+    /// <see cref="ICarryWorld"/>) step 1 is passed over, so the products stay in the output stock.
+    /// </summary>
+    public void ChooseNextWork(Worker worker)
+    {
+        if (WorkplaceOf(worker) is not { } b) return;
+        var movies = MoviesOf(worker);
+        if (movies.BringGoodOut is { } bringOut && DepotHasAnyWare(b))
+        {
+            if (IsAtIdlePosition(worker)) worker.SetStateAndStartMovie(movies.ReturnFromIdle, ReturnFromIdleState);
+            else worker.SetStateAndStartMovie(bringOut, BringGoodOutState);
+            return;
+        }
+        if (!b.Production.Enabled)
+        {
+            RestOrIdleOutside(worker);
+            return;
+        }
+        bool started;
+        switch (b.Definition.Production.WorkingMode)
+        {
+            case BuildingWorkingMode.SettlerBreeding or BuildingWorkingMode.Producing or BuildingWorkingMode.AnimalBreeding:
+                if (!CanStartProduction(b)) started = false;
+                else if (IsAtIdlePosition(worker)) started = worker.SetStateAndStartMovie(movies.ReturnFromIdle, ReturnFromIdleState);
+                else started = worker.SetStateAndStartMovie(movies.ProduceGood, WorkState);
+                break;
+            case BuildingWorkingMode.Idling:
+                worker.State = WorkState;
+                return;
+            case BuildingWorkingMode.Sacrifice:
+                return;
+            default:
+                started = false;
+                break;
+        }
+        if (!started) RestOrIdleOutside(worker);
+    }
+
+    /// <summary>
+    /// <c>Worker::RestOrIdleOutside</c> S 0065d3b0: <c>IdleOutside</c> (0x0c) when <c>tick − lastWorkTick</c> (unsigned) is above
+    /// <c>cfg IdleOutsideDelay</c> and the worker is not at its idle position; else <c>Rest</c> (0x23).
+    /// </summary>
+    public void RestOrIdleOutside(Worker worker)
+    {
+        var movies = MoviesOf(worker);
+        if (unchecked((uint)World.Tick - worker.LastWorkTick) > GameConfig.IdleOutsideDelay && !IsAtIdlePosition(worker))
+            worker.SetStateAndStartMovie(movies.IdleOutside, IdleOutsideState);
+        else worker.SetStateAndStartMovie(movies.Rest, RestState);
+    }
+
+    /// <summary>
+    /// The states of <c>Worker::Update</c> S 0065d7f0 after 1 and 4: the idle movies and <c>Rest</c> finished →
+    /// <see cref="ChooseNextWork"/>; <c>BringGoodOut</c> finished → <see cref="ChooseNextWork"/> for modes 8 and 9, else rest;
+    /// 0x1d (the work movie finished) by mode: 6 stamps and brings the product out, 4 and 10 stamp and go to 0x24; 0x24 releases
+    /// a bred settler (mode 4) or an animal (mode 10).
+    /// </summary>
+    public void Update(Worker worker)
+    {
+        if (WorkplaceOf(worker) is not { } b) return;
+        var movies = MoviesOf(worker);
+        var mode = b.Definition.Production.WorkingMode;
+        switch (worker.State)
+        {
+            case IdleOutsideState:
+                if (movies.IdleOutside.Update()) ChooseNextWork(worker);
+                return;
+            case ReturnFromIdleState:
+                if (movies.ReturnFromIdle.Update()) ChooseNextWork(worker);
+                return;
+            case RestState:
+                if (movies.Rest.Update()) ChooseNextWork(worker);
+                return;
+            case BringGoodOutState:
+                if (movies.BringGoodOut?.Update() != false)
+                {
+                    if (mode is BuildingWorkingMode.Idling or BuildingWorkingMode.Sacrifice) ChooseNextWork(worker);
+                    else RestOrIdleOutside(worker);
+                }
+                return;
+            case WorkState:
+                UpdateWorkState(worker, b, movies, mode);
+                return;
+            case ReleaseState:
+                UpdateRelease(worker, b, mode);
+                return;
+        }
+    }
+
+    void UpdateWorkState(Worker worker, Building b, WorkerMovies movies, BuildingWorkingMode mode)
+    {
+        if (mode is not (BuildingWorkingMode.SettlerBreeding or BuildingWorkingMode.Producing or BuildingWorkingMode.AnimalBreeding)) return;
+        if (!movies.ProduceGood.Update()) return;
+        worker.LastWorkTick = unchecked((uint)World.Tick);
+        if (mode != BuildingWorkingMode.Producing)
+        {
+            worker.State = ReleaseState;
+            return;
+        }
+        if (movies.BringGoodOut is { } bringOut) worker.SetStateAndStartMovie(bringOut, BringGoodOutState);
+        else RestOrIdleOutside(worker);
+    }
+
+    /// <summary>
+    /// State 0x24 (S 0065d7f0): mode 4, the produced settler good released one per spawn cooldown while the building can supply
+    /// it, then rest; mode 10, entry 0 of the goods list taken from the stock and the produced animal spawned walking at the
+    /// building cell, then rest.
+    /// </summary>
+    void UpdateRelease(Worker worker, Building b, BuildingWorkingMode mode)
+    {
+        var produced = b.Definition.Production.ProducedSettler?.Entry;
+        if (mode == BuildingWorkingMode.SettlerBreeding)
+        {
+            if (produced is null || !CanSupplyGood(b, produced))
+            {
+                RestOrIdleOutside(worker);
+                return;
+            }
+            if (b.SpawnCooldown == 0) SpawnSettlerOfGood(b, produced);
+            return;
+        }
+        if (mode == BuildingWorkingMode.AnimalBreeding && produced is not null)
+        {
+            var slot = b.Definition.Production.Product;
+            if (slot.Good?.Entry is { } good) b.OutputStock.RemoveEntry(good, slot.Amount);
+            ResourceSys?.SpawnAnimalWalking(produced, b.Cell);
+        }
+        RestOrIdleOutside(worker);
+    }
+
+    /// <summary>
+    /// Virtual slot 14 of the worker: the dig reservation (the scholar's) comes with the digging; nothing here.
+    /// </summary>
+    public void ReleaseLinks(Worker worker) { }
+
+    /// <summary>
+    /// The job movies of <c>Worker::StoreUntagged</c> S 0065cb00 that exist, in its order: <c>BringGoodOut</c> (its step),
+    /// <c>IdleOutside</c> and <c>ReturnFromIdle</c> (their legs), <c>Rest</c> (its ticks left).
+    /// </summary>
+    public void WriteMovies(Worker worker, ChecksumWriter w)
+    {
+        var m = worker.Movies;
+        w.Int32(m?.BringGoodOut?.CurrentStep ?? 0);
+        w.Int32(m?.IdleOutside.Leg ?? 0);
+        w.Int32(m?.ReturnFromIdle.Leg ?? 0);
+        w.Int32(m?.Rest.TicksLeft ?? 0);
+    }
+
+    // IWorkplaceWorld: the production calls of the worker's movies on its workplace
+
+    /// <summary>
+    /// <c>Depot::HasAnyWare</c> S 0055b1b0: the output stock holds a plain ware.
+    /// </summary>
+    public static bool DepotHasAnyWare(Building b) => b.OutputStock.Entries.Any(e => e.Key.Definition is GoodDef { Type: GoodType.Ware } && e.Value > 0);
+
+    bool IWorkplaceWorld.DepotHasAnyWare(SettlerCore worker) => WorkplaceOf(worker) is { } b && DepotHasAnyWare(b);
+
+    /// <summary>
+    /// <c>PickupProduct::Start</c> S 00777f80's good: one ware taken from the depot (<c>Depot::TakeOneWare</c>, the first plain
+    /// ware of the output stock in ascending good order) when it has any, else entry 0 of the goods list (the hunter's animal
+    /// stack comes with hunting); −1 without either.
+    /// </summary>
+    int IWorkplaceWorld.ChooseProductGood(SettlerCore worker)
+    {
+        if (WorkplaceOf(worker) is not { } b) return -1;
+        foreach (var (good, n) in b.OutputStock.Entries)
+            if (good.Definition is GoodDef { Type: GoodType.Ware } && n > 0)
+            {
+                b.OutputStock.RemoveOne(good);
+                World.Emit(new BuildingStockChanged(b.Id));
+                return good.OriginalId ?? -1;
+            }
+        return b.Definition.Production.Product.Good?.Entry?.OriginalId ?? -1;
+    }
+
+    long IWorkplaceWorld.WorkplaceFlag(SettlerCore worker) => WorkplaceOf(worker) is { EntranceFlag.IsValid: true } b ? b.EntranceFlag.Value : -1;
+
+    void IWorkplaceWorld.StartProductionCycle(SettlerCore worker)
+    {
+        if (WorkplaceOf(worker) is { } b) StartProductionCycle(b);
+    }
+
+    float IWorkplaceWorld.ProductionDuration(SettlerCore worker) => WorkplaceOf(worker) is { } b ? ProductionDuration(b) : 0f;
+
+    void IWorkplaceWorld.OnProductionFinished(SettlerCore worker)
+    {
+        if (WorkplaceOf(worker) is { } b) OnProductionFinished(b);
+    }
+
+    /// <summary>
+    /// <c>Rest::Start</c> S 0077b6d0: <c>trunc(restTime × effective[13])</c> of the workplace's owner (float32).
+    /// </summary>
+    int IWorkplaceWorld.RestTicks(SettlerCore worker) =>
+        WorkplaceOf(worker) is { } b ? (int)(b.Definition.Production.RestTime * (Sacrifices?.WorkerPauseFactor(b.Owner) ?? 1f)) : 0;
+}

@@ -16,7 +16,7 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
 {
     sealed record Session(World World, Building Site, List<SimEvent> Events, List<uint> Checksums);
 
-    static Session? Open()
+    static Session? Open(Func<BuildingDef, bool>? pick = null)
     {
         if (!MatchKit.Available) return null;
         var map = MatchKit.Map("MP_2P_steinfjord");
@@ -27,9 +27,9 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
         var castle = village.Buildings.First(b => b.Owner == 0);
         var castleFlag = net.FlagById(castle.EntranceFlag)!;
         var tribe = world.System<PlayerTable>()[0].TribeDef!;
-        // the tribe's first small building with both cost lists and a construction time
-        var type = tribe.Buildings.Select(r => r.Entry!).First(e => e.Definition is BuildingDef { Size: 7, Construction: { ConstructionTime: > 0 } c }
-            && c.FrameCost.Count > 0 && c.Cost.Count > 0);
+        // the tribe's first small (or, picked, medium) building with both cost lists and a construction time (that the caller accepts)
+        var type = tribe.Buildings.Select(r => r.Entry!).First(e => e.Definition is BuildingDef { Construction: { ConstructionTime: > 0 } c } d
+            && (d.Size == 7 || pick is not null && d.Size == 6) && c.FrameCost.Count > 0 && c.Cost.Count > 0 && (pick is null || pick(d)));
         var def = (BuildingDef)type.Definition;
         // the first cell around the castle where the type may stand and a land street can run from the castle's flag to its flag
         var queries = (IStreetNetQueries)net;
@@ -52,7 +52,7 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
         return new Session(world, site, new List<SimEvent>(world.TakeEvents()), new List<uint>());
     }
 
-    static void Run(Session s, int ticks)
+    static void Run(Session s, int ticks, Func<Session, bool>? done = null)
     {
         var village = s.World.System<VillageSystem>();
         for (int i = 0; i < ticks; i++)
@@ -63,7 +63,8 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
             s.World.UpdateSystems();
             s.Events.AddRange(s.World.TakeEvents());
             s.Checksums.Add(s.World.ComputeChecksum());
-            if (!s.Site.UnderConstruction && s.Site.Builder == EntityId.None && s.Events.OfType<MessagePosted>().Any()) break;
+            if (done is not null ? done(s) : !s.Site.UnderConstruction && s.Site.Builder == EntityId.None && s.Events.OfType<MessagePosted>().Any())
+                break;
         }
     }
 
@@ -89,11 +90,27 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AFinishedWorkshopGetsItsWorkerWhoProducesFromTheDeliveredInputs()
+    {
+        if (Open(d => d.Production.WorkingMode == BuildingWorkingMode.Producing && d.Production.WorkerLimit > 0
+                && d.Production.Product.Good?.Entry?.Definition is GoodDef { Costs.Count: > 0 }) is not { } s) return;
+        var product = s.Site.Definition.Production.Product.Good!.Entry!;
+        Run(s, 6000, x => x.Site.OutputStock.GetCount(product) >= 2);
+        output.WriteLine($"site {s.Site}: {s.Site.OutputStock.GetCount(product)} {product.Key} after {s.Checksums.Count} ticks");
+        Assert.Equal(1, s.Site.WorkerCount);
+        Assert.True(s.Site.TerritoryActive || s.Site.Definition.Military.TerritoryRange <= 0);
+        Assert.Equal(2, s.Site.OutputStock.GetCount(product));
+        Assert.Contains(s.Events, e => e is EntityAdded { Kind.Name: "settler" } a && a.Type?.Definition is GoodDef { SettlerType: SettlerType.Worker });
+        Assert.Contains(s.Events, e => e is ProductionChanged { Running: true } p && p.Id == s.Site.Id);
+        Assert.True(s.World.System<StatisticsSystem>().Productivity.TryGet((ulong)s.Site.Id.Value, out _));
+    }
+
+    [Fact]
     public void TheSameSessionTwiceGivesTheSameChecksumsEveryTick()
     {
         if (Open() is not { } a || Open() is not { } b) return;
-        Run(a, 800);
-        Run(b, 800);
+        Run(a, 1500, _ => false);
+        Run(b, 1500, _ => false);
         Assert.Equal(a.Checksums, b.Checksums);
         Assert.True(a.Checksums.Distinct().Count() > 100);
     }

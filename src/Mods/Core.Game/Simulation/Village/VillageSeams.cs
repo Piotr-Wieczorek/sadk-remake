@@ -52,6 +52,11 @@ public interface IVillageSacrifices
     float ProductionSpeedFactor(int player);
 
     /// <summary>
+    /// <c>effective[13]</c> (<c>Effect_WorkerPause</c>, S 00663410): the factor of a worker's rest; 1.0 by default.
+    /// </summary>
+    float WorkerPauseFactor(int player);
+
+    /// <summary>
     /// <c>flags[12]</c> (<c>Effect_CornDoubleProduction</c>, S 00663450): 0 by default.
     /// </summary>
     int CornDoublingFlag(int player);

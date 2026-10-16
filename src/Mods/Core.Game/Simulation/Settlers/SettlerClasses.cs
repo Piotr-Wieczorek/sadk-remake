@@ -40,6 +40,12 @@ public sealed class Worker : Settler
     /// </summary>
     public GoToWorkingPlace GoToWorkingPlace { get; }
 
+    /// <summary>
+    /// The job movies after <c>GoToWorkingPlace</c> (S 0065d080), made by the worker jobs (<see cref="IWorkerJobs"/>) at the
+    /// first update that needs them.
+    /// </summary>
+    public WorkerMovies? Movies { get; internal set; }
+
     public override MapPos WorkingPlaceCell => System.WorkerJobs?.WorkplaceFlagCell(this) ?? MapPos.None;
 
     /// <summary>
