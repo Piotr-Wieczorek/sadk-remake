@@ -30,7 +30,8 @@ public sealed class RendererMod : IClientMod
         registrations.Add(MapLayers.Register("core.game.terrain", 200, () => new Terrain.TerrainLayer()));
         registrations.Add(MapLayers.Register("core.game.water", 300, () => new WaterLayer()));
         registrations.Add(MapLayers.Register("core.game.objects", 400, () => new Objects.ObjectLayer()));
-        registrations.Add(MapLayers.Register("core.game.borders", 450, () => new Borders.BorderLayer()));
+        registrations.Add(MapLayers.Register("core.game.streets", 450, () => new Streets.StreetLayer()));
+        registrations.Add(MapLayers.Register("core.game.borders", 460, () => new Borders.BorderLayer()));
         registrations.Add(MapLayers.Register("core.game.buildings", 500, () => new Buildings.BuildingLayer()));
         registrations.Add(MapLayers.Register("core.game.characters", 600, () => new Characters.CharacterLayer()));
         registrations.AddRange(Characters.CharacterLibrary.RegisterOriginalFamilies());

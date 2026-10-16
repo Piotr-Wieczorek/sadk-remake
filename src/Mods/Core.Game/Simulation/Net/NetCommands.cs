@@ -1,0 +1,147 @@
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+// The street net's commands (game-commands.md §3.4 "Flags and streets", streets-transport.md §5). Each keeps the original's
+// id; the original's executors fail silently, so a command is refused exactly where the original's executor does nothing.
+// The local feedback the original gives by direct calls into its street placement mode comes from StreetPlannerChanged.
+
+/// <summary>
+/// <c>0x20004 GE_Flag_Create</c> (<c>Event2Integer</c>: x, y; <c>HandleCreateFlag</c> S 00783690): a flag for the sender
+/// (<see cref="StreetNetSystem.LogicPlaceFlag"/>, which splits a street passing the cell); then, when the sender's planner has
+/// a street under construction that can be completed now, it is built (<c>BuildPlannedStreet</c>): this is how a street ends
+/// on a free cell. Refused when the sender is no player slot or <c>CanPlaceFlagAt(cell, sender, false)</c> fails.
+/// </summary>
+[GameCommand("core.game.createflag", Original = 0x20004)]
+public sealed record CreateFlag(int X, int Y) : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx)
+    {
+        if (!PlayerTable.IsSlot(ctx.Sender)) return CommandResult.Refused("no-such-player");
+        return ctx.World.System<MapSystem>().Query.CanPlaceFlagAt(new MapPos(X, Y), ctx.Sender, false)
+            ? CommandResult.Ok : CommandResult.Refused("cannot-place-flag");
+    }
+
+    public void Execute(CommandContext ctx)
+    {
+        ctx.World.System<StreetNetSystem>().LogicPlaceFlag(ctx.Sender, new MapPos(X, Y));
+        var planners = ctx.World.System<StreetPlannerSystem>();
+        var planner = planners[ctx.Sender];
+        if (planner.IsActive && planner.CanComplete)
+        {
+            planners.BuildPlannedStreet(ctx.Sender);
+            ctx.Emit(planner.Changed(0x20004));
+        }
+    }
+}
+
+/// <summary>
+/// <c>0x20005 GE_Flag_Destroy</c> (<c>EventInt64</c>: flag id; S 007813d0): the flag of any player with this id, when its
+/// remove block reason is 0 (<see cref="StreetNetSystem.RemoveBlockReason"/>), is removed with its streets and its building
+/// (<see cref="StreetNetSystem.RemoveFlag"/>). The original checks no owner (a refined mode would; no mode switch exists yet).
+/// </summary>
+[GameCommand("core.game.removeflag", Original = 0x20005)]
+public sealed record RemoveFlag(long Flag) : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx)
+    {
+        var net = ctx.World.System<StreetNetSystem>();
+        if (net.FlagById(new EntityId(Flag)) is not { } flag) return CommandResult.Refused("no-such-flag");
+        return net.RemoveBlockReason(flag) == 0 ? CommandResult.Ok : CommandResult.Refused("flag-blocked");
+    }
+
+    public void Execute(CommandContext ctx) => ctx.World.System<StreetNetSystem>().RemoveFlag(new EntityId(Flag));
+}
+
+/// <summary>
+/// <c>0x20006 GE_Street_StartConstruction</c> (<c>Event3Integer</c>: x, y, water; <c>HandleBuildStreet</c> S 00783e10): on the
+/// sender's planner, a street under construction is cancelled (state 6), then a new one started at the sender's flag on the
+/// cell, a water street when <c>Water</c> is set (<see cref="StreetPlanner.BuildStreet"/>, state 5; a failure leaves the
+/// state as it was). Always executed for a player slot.
+/// </summary>
+[GameCommand("core.game.startstreet", Original = 0x20006)]
+public sealed record StartStreet(int X, int Y, bool Water) : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx) => PlayerTable.IsSlot(ctx.Sender) ? CommandResult.Ok : CommandResult.Refused("no-such-player");
+
+    public void Execute(CommandContext ctx)
+    {
+        var planner = ctx.World.System<StreetPlannerSystem>()[ctx.Sender];
+        if (planner.IsActive) planner.Cancel();
+        planner.BuildStreet(new MapPos(X, Y), Water ? StreetType.Water : StreetType.Land);
+        ctx.Emit(planner.Changed(0x20006));
+    }
+}
+
+/// <summary>
+/// <c>0x20007 GE_Street_CancelConstruction</c> (<c>EventBase</c>; S 00783eb0): the sender's street under construction is
+/// cancelled, state 6. Refused when the planner has none.
+/// </summary>
+[GameCommand("core.game.cancelstreet", Original = 0x20007)]
+public sealed record CancelStreet() : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx) =>
+        PlayerTable.IsSlot(ctx.Sender) && ctx.World.System<StreetPlannerSystem>()[ctx.Sender].IsActive
+            ? CommandResult.Ok : CommandResult.Refused("no-street-planned");
+
+    public void Execute(CommandContext ctx)
+    {
+        var planner = ctx.World.System<StreetPlannerSystem>()[ctx.Sender];
+        planner.Cancel();
+        ctx.Emit(planner.Changed(0x20007));
+    }
+}
+
+/// <summary>
+/// <c>0x20008 GE_Street_BuildToPosition</c> (<c>Event2Integer</c>: x, y; <c>HandleExtendStreet</c> S 00783f60): on the sender's
+/// planner, a street that can already be completed is built; otherwise it is extended to the cell
+/// (<see cref="StreetPlanner.ExtendTo"/>) and built when it then can be (not after state 1, no route). Refused when the
+/// planner has no street under construction.
+/// </summary>
+[GameCommand("core.game.extendstreet", Original = 0x20008)]
+public sealed record ExtendStreet(int X, int Y) : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx) =>
+        PlayerTable.IsSlot(ctx.Sender) && ctx.World.System<StreetPlannerSystem>()[ctx.Sender].IsActive
+            ? CommandResult.Ok : CommandResult.Refused("no-street-planned");
+
+    public void Execute(CommandContext ctx)
+    {
+        var planners = ctx.World.System<StreetPlannerSystem>();
+        var planner = planners[ctx.Sender];
+        if (planner.CanComplete) planners.BuildPlannedStreet(ctx.Sender);
+        else
+        {
+            planner.ExtendTo(new MapPos(X, Y));
+            if (planner.State != 1 && planner.CanComplete) planners.BuildPlannedStreet(ctx.Sender);
+        }
+        ctx.Emit(planner.Changed(0x20008));
+    }
+}
+
+/// <summary>
+/// <c>0x20009 GE_Street_Destroy</c> (<c>EventInt64</c>: street id; <c>HandleRemoveStreet</c> S 00781290): the street of any
+/// player with this id is removed (<see cref="StreetNetSystem.RemoveStreet"/>). Refused when there is none. The original
+/// checks no owner (a refined mode would; no mode switch exists yet).
+/// </summary>
+[GameCommand("core.game.removestreet", Original = 0x20009)]
+public sealed record RemoveStreet(long Street) : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx) =>
+        ctx.World.System<StreetNetSystem>().FindStreet(new EntityId(Street)) is not null ? CommandResult.Ok : CommandResult.Refused("no-such-street");
+
+    public void Execute(CommandContext ctx) => ctx.World.System<StreetNetSystem>().RemoveStreet(new EntityId(Street));
+}
+
+/// <summary>
+/// <c>0x2000B GE_Order_Scholar</c> (<c>EventInt64</c>: flag id; S 00781010): send a specialist to a flag. The original's
+/// executor finds the flag and stops at a gate that always answers false: the command does nothing in this build, so it is
+/// always refused.
+/// </summary>
+[GameCommand("core.game.orderscholar", Original = 0x2000B)]
+public sealed record OrderScholar(long Flag) : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx) => CommandResult.Refused("no-effect");
+
+    public void Execute(CommandContext ctx) { }
+}

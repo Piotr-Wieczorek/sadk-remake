@@ -6,6 +6,8 @@ using Sadk.Engine.Simulation;
 using Sadk.Presentation.Ui;
 using Sadk.Session;
 using Core.Game.Rendering.Buildings;
+using Core.Game.Rendering.Characters;
+using Core.Game.Rendering.LivingMap;
 using Core.Game.Rendering.Objects;
 using Sadk.Formats.Settings;
 
@@ -13,7 +15,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// <c>core.game.match {map?, slots?, resources?, reveal?, win?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
-/// stats?, settlers?, place?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
+/// stats?, settlers?, place?, replay?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
 /// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
 /// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
 /// The tick driver, the pause and the debug panel are the debug world's (<see cref="SimDebugView"/>).
@@ -29,7 +31,9 @@ namespace Core.Game.Rendering;
 /// (<see cref="Characters.SettlerFeed"/>). <c>place</c> (debug) places a construction site for the local player after the first
 /// tick through the game command <see cref="PlaceBuilding"/> (0x20002): <c>place=&lt;building key&gt;</c> at the placeable cell
 /// nearest to the start position, or <c>place=&lt;key&gt;@x,y</c>; its levelled ground, flag and territory reach the renderer
-/// as the world's map changes (<see cref="MapChangeRelay"/>):
+/// as the world's map changes (<see cref="MapChangeRelay"/>).
+/// <c>replay</c> (a <c>.sadkreplay</c>, the headless <c>world --commands=... --log=...</c>
+/// writes one) feeds the logged commands in at their ticks instead of taking the player's:
 /// </para>
 /// <code><![CDATA[
 /// --emit=core.game.match?map=MP_2P_steinfjord --shot-after=15 --shot=out.png
@@ -67,7 +71,7 @@ public sealed class MatchMode : Mode<MatchParams>
 
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
-    int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null);
+    int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null);
 
 /// <summary>
 /// The match's node: the renderer, the engine's orbit camera, a small HUD (back, the build's report) and the debug panel
@@ -81,6 +85,10 @@ public sealed partial class MatchView : Node3D
     readonly CurrentMatch match = null!;
     readonly SimulationObjects objects = new();
     readonly SimulationBuildings buildings = null!;
+    readonly Streets.SimulationStreets streets = new();
+    // the living map's presentation: growing and disappearing deposits, the animals
+    readonly AnimalFeed animals = new();
+    DepositGrowth? growth;
     readonly List<string> summary = new();
     readonly MapViewStats? stats;
     int debugSettlers;
@@ -141,7 +149,14 @@ public sealed partial class MatchView : Node3D
             return;
         }
         int local = Enumerable.Range(0, world.Setup.Slots.Count).FirstOrDefault(i => world.Setup.Slots[i].Kind == SlotKind.LocalHuman);
-        host = new SimHost(world, new OfflineTransport(catalog.Commands), SimHostOptions.For(ctx, local));
+        ICommandTransport transport = new OfflineTransport(catalog.Commands);
+        if (p.Replay is { Length: > 0 } replay)
+            try { transport = new ReplayTransport(CommandLog.Read(replay, catalog.Commands)); }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                summary.Add($"replay {replay}: {e.Message}");
+            }
+        host = new SimHost(world, transport, SimHostOptions.For(ctx, local));
         match.Begin(host);
         Summarise(loaded, world, local);
         // the players' colours for flags and borders, known before their events reach the renderer
@@ -167,6 +182,8 @@ public sealed partial class MatchView : Node3D
         // the world's map changes reach the shown map and its layers (renderer.md §10.1, §15.2)
         mapChanges = new MapChangeRelay(renderer, view);
         if (renderer.Layer<BuildingLayer>() is { } layer) layer.Source = buildings;
+        if (renderer.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = streets;
+        growth = new DepositGrowth(MapObjectVisuals.Parse(rc.Document("visuals/map-objects.xml")));
         if (renderer.Layer<Characters.CharacterLayer>() is { } characters)
         {
             var simHost = host;
@@ -188,6 +205,7 @@ public sealed partial class MatchView : Node3D
         debug = new SimDebugView(host, match, intents, new SimDebugParams(p.Ticks, p.Quit, p.Log), "!core.game.match.title");
         debug.Driver.Published += Apply;
         debug.Driver.Advanced += FlushMapChanges;
+        debug.Driver.Advanced += Sample;
         debug.Finished += ok => Finished?.Invoke(ok);
         // its close button hides it; the match runs on
         debug.CloseRequested += () => debug.Visible = false;
@@ -213,10 +231,14 @@ public sealed partial class MatchView : Node3D
         if (record.Tick >= 0 && mapChanges is { } relay)
             foreach (var e in record.Events.Span)
                 if (e is MapChanged mc) relay.Note(mc);
+        var characters = renderer.Layer<CharacterLayer>();
         foreach (var e in record.Events.Span)
         {
             objects.Apply(e);
             buildings.Apply(e);
+            streets.Apply(e);
+            growth?.Apply(e);
+            if (characters is not null && map is not null) animals.Apply(e, record.Tick, characters, map.Geometry);
         }
         settlers?.Apply(record);
         if (debugSettlers > 0 && record.Tick >= 0 && host is { } h && simWorld is { } w) SpawnDebugSettlers(h, w);
@@ -248,6 +270,14 @@ public sealed partial class MatchView : Node3D
         if (entry.OriginalId is not { } type) { GD.PrintErr($"place: {parts[0]} has no original id"); return; }
         var result = h.Submit(new PlaceBuilding(type, at.X, at.Y));
         GD.Print($"place: {parts[0]} ({entry.OriginalId:x}) at {at}: {result}");
+    }
+
+    // after a frame's ticks: the state the scene samples per tick (sim-boundary.md §6.2)
+    void Sample(FrameTicks frame)
+    {
+        if (host is null || map is null || frame.Records.Count == 0) return;
+        if (renderer.Layer<ObjectLayer>() is { } layer) growth?.Update(host.World, layer, map);
+        if (renderer.Layer<CharacterLayer>() is { } characters) animals.Sample(host.World, characters, map.Geometry);
     }
 
     // the player colours of menu.cfg by colour index (g_PlayerColors S 0087ead8; the military flags' cloth)
@@ -297,7 +327,8 @@ public sealed partial class MatchView : Node3D
     {
         var lines = new List<string>(summary);
         lines.AddRange(renderer.Report());
-        lines.Add($"map objects from the simulation: {objects.Count}, buildings: {buildings.Count}");
+        lines.Add($"map objects from the simulation: {objects.Count}, buildings: {buildings.Count}, animals: {animals.Count}, " +
+                  $"growing deposits: {growth?.Count ?? 0}");
         report.Text = string.Join("\n", lines.Take(22));
     }
 
@@ -321,15 +352,18 @@ public sealed partial class MatchView : Node3D
     public void Close()
     {
         if (renderer.Layer<BuildingLayer>() is { } layer) layer.Source = null;
+        if (renderer.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = null;
         if (debug is not null)
         {
             debug.Driver.Published -= Apply;
             debug.Driver.Advanced -= FlushMapChanges;
             if (build is not null) debug.Driver.Published -= build.Apply;
+            debug.Driver.Advanced -= Sample;
             debug.Stop();
         }
         build?.Close();
         if (host is not null) match.End(host);
+        animals.Clear();
         renderer.Clear();
         map?.Dispose();
         map = null;

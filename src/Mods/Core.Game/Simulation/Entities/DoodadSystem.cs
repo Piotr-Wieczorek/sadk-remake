@@ -183,6 +183,55 @@ public sealed class DoodadSystem : SimSystem, IEntityProvider, IMapBatchHandler
     }
 
     /// <summary>
+    /// <c>NDoodads::System::FindDoodadAtFinePos</c> S 00544080 (read 2026-10-16): the static doodad indexed at the vertex, else the
+    /// first temporary one (ascending id) drawn there, else the blocking one indexed there; null when none.
+    /// </summary>
+    public Doodad? FindAt(FinePos v)
+    {
+        var map = World.System<MapSystem>();
+        int key = v.Y * map.VertexWidth + v.X;
+        if (staticAt.TryGetValue(key, out var s)) return s;
+        foreach (var d in classes[(int)DoodadClass.Temporary].Values)
+            if (d.FinePos == v) return d;
+        return blockingAt.GetValueOrDefault(key);
+    }
+
+    /// <summary>
+    /// <c>NDoodads::System::FindDoodadAtCell(cell, type)</c> S 00543dc0 (map-resources.md §3.11): every test compares with the
+    /// cell's sample vertex. Type <see cref="DoodadType.Landscape"/> (0): the static index, then the temporary doodads of type 0,
+    /// then the blocking index; another type: only the temporary doodads of that type (the geologist's sign test).
+    /// </summary>
+    public Doodad? FindAtCell(MapPos cell, DoodadType type)
+    {
+        var map = World.System<MapSystem>();
+        var v = cell.SampleVertex;
+        int key = v.Y * map.VertexWidth + v.X;
+        if (type == DoodadType.Landscape && staticAt.TryGetValue(key, out var s)) return s;
+        foreach (var d in classes[(int)DoodadClass.Temporary].Values)
+            if (d.FinePos == v && (d.Definition?.Type ?? DoodadType.Landscape) == type) return d;
+        return type == DoodadType.Landscape ? blockingAt.GetValueOrDefault(key) : null;
+    }
+
+    /// <summary>
+    /// <c>AddDoodadAtCell</c> S 00545150: <see cref="Add"/> at the cell's sample vertex.
+    /// </summary>
+    public Doodad AddAtCell(Sadk.Engine.Registry.RegistryEntry type, MapPos cell, AddReason reason = AddReason.Placed) => Add(type, cell.SampleVertex, reason);
+
+    /// <summary>
+    /// The skeleton a dying settler leaves (<c>NSettlers::Settler::Update</c> S 00656ec0, state 5, exactly 14.0 into its death
+    /// animation): the game config's <c>settlerSkeletonDoodad</c> at the settler's fine position (its fine mover's current
+    /// position, else its cell's sample vertex, which the caller passes), only when the config names one and no doodad stands
+    /// on that vertex (<see cref="FindAt"/>). Null when none was made.
+    /// </summary>
+    public Doodad? AddSkeletonAt(FinePos v)
+    {
+        if (World.Registry is not { } r || !r.TryGet(BaseKinds.Config, BaseKinds.GameConfigKey, out var e)
+            || e.Definition is not GameConfigDef { SettlerSkeletonDoodad.Entry: { } skeleton })
+            return null;
+        return FindAt(v) is null ? Add(skeleton, v) : null;
+    }
+
+    /// <summary>
     /// <c>RemoveObstructedInRect</c> S 00544b70 (read 2026-10-16): the cell rectangle as a vertex rectangle with a margin of
     /// two (<c>MapRect::CellToElevationRect</c> S 00676620: corners <c>(4·minX (+2 on an odd minY) − 2, 4·minY − 2)</c> and
     /// <c>(4·maxX (+2 on an odd maxY) + 2, 4·maxY + 2)</c>; a first corner with a negative x leaves only the second corner),

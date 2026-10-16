@@ -24,13 +24,13 @@ namespace Sadk.Headless;
 ///     (refused when the map's bytes differ), runs its commands at their ticks for n ticks (by default as many as the logged
 ///     session ran), compares every net tick's checksum with the log's and prints the checksum at the end (sim-boundary.md
 ///     §2, §4); exit code 1 when a checksum differs
-/// world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--ticks=<n>] [--log=<file.sadkreplay>]
-///       [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...]
+/// world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--commands=<file>] [--ticks=<n>]
+///       [--log=<file.sadkreplay>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...]
 ///     builds the world of a free game on a map package with the mod set (core.game unless --enable names others): the
 ///     map's own slots, changed by --slots (human:bavarians,computer:egyptians::2,closed); prints the map, the unique id
 ///     counter, the entities by kind, the players, the build's warnings, the checksum that opens net tick 0 and the hash of
-///     the whole state; with --ticks runs that many ticks offline and prints the checksum then; --log writes the session,
-///     which replay runs again
+///     the whole state; --commands runs a scripted session (one command per line: tick, command id, fields as JSON), with
+///     --ticks runs that many ticks offline and prints the checksum then; --log writes the session, which replay runs again
 /// ]]></code>
 /// <para>
 /// <c>convert</c> and <c>check</c> compare the installation with the original and list the differences; <c>--accept-differences</c>
@@ -404,6 +404,7 @@ static class Program
         Console.WriteLine($"net tick 0 checksum: {host.Log.Checksums[0].Value:x8}");
         Console.WriteLine($"state hash: {world.ComputeStateHash():x8}");
         int ticks = Int("ticks", 0);
+        if (opts.GetValueOrDefault("commands") is { Length: > 0 } script && RunScript(script, set, host, world) is var ran && ran < 0) return 1;
         if (ticks > 0)
         {
             clock.Restart();
@@ -417,6 +418,46 @@ static class Program
             Console.WriteLine($"log written to {path}");
         }
         return 0;
+    }
+
+    /// <summary>
+    /// <c>--commands=&lt;file&gt;</c>: a scripted session, one command per line, <c>&lt;tick&gt; &lt;command id&gt; &lt;fields as JSON&gt;</c>
+    /// (<c>12 core.game.createflag {"X": 40, "Y": 52}</c>; <c>#</c> starts a comment), submitted as the local player when the
+    /// world has run up to that tick; prints each command's result and, at the end, the streets and flags per player.
+    /// Returns the last tick run, −1 on an error.
+    /// </summary>
+    static int RunScript(string path, Sadk.Engine.Mods.ModSet set, Sadk.Session.SimHost host, Sadk.Engine.Simulation.World world)
+    {
+        var registry = set.Simulation!.Commands;
+        var json = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        foreach (var raw in File.ReadAllLines(path))
+        {
+            var line = raw.Split('#', 2)[0].Trim();
+            if (line.Length == 0) continue;
+            var parts = line.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2 || !int.TryParse(parts[0], out int tick) || !registry.TryGet(parts[1], out var type))
+            {
+                Console.WriteLine($"error: {path}: cannot read \"{line}\"");
+                return -1;
+            }
+            var command = (Sadk.Engine.Simulation.IGameCommand)(System.Text.Json.JsonSerializer.Deserialize(parts.Length > 2 ? parts[2] : "{}", type.Type, json)
+                ?? throw new InvalidDataException($"{path}: no fields for {parts[1]}"));
+            if (tick > world.Tick) Collect(host.Step(tick - world.Tick));
+            var queued = host.Submit(command, force: true);
+            if (!queued.Queued) Console.WriteLine($"  tick {world.Tick}: {parts[1]} not queued: {queued.Reason}");
+        }
+        Collect(host.Step(1));
+        void Collect(Sadk.Session.FrameTicks frame)
+        {
+            foreach (var e in frame.Records.SelectMany(r => r.Events.ToArray()).OfType<Sadk.Engine.Simulation.CommandResolved>())
+                Console.WriteLine($"  {e.Command}: {e.Result}");
+        }
+        if (world.View<Sadk.Engine.Simulation.IStreetNetView>() is { } net)
+            for (int p = 0; p < 8; p++)
+                if (net.FlagsOf(p).Count > 0 || net.StreetsOf(p).Count > 0)
+                    Console.WriteLine($"  player {p}: {net.FlagsOf(p).Count} flags, {net.StreetsOf(p).Count(s => s.Attached)} streets" +
+                                      string.Concat(net.StreetsOf(p).Where(s => s.Attached).Select(s => $"; street {s.Id}: {s.Path[0]} to {s.Path[^1]}, {s.Path.Count} cells, length {s.Length}")));
+        return world.Tick;
     }
 
     static int ReferenceCommand(Dictionary<string, string> opts)

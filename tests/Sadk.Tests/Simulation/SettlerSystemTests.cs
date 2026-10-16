@@ -260,10 +260,11 @@ public sealed class SettlerSystemTests
         }
         // tick 3 MoveToHome walks to the cell in front (the street walk to the flag cell fails without streets), 18 ticks;
         // at 21 the building behind accepts it and EnterBuilding walks back in direction 4, 18 ticks; at 39 LeaveMap ends on
-        // the anchor (distance 0 < 2): state 2, erased at 40 with the home's OnSettlerEntered
+        // the anchor (distance 0 < 2): state 2, erased at 40 with the home's OnSettlerEntered (the street net removes the castle's
+        // entrance flag on the map's edge row at tick 0: its cell is no territory cell of the owner, S 00665ef0)
         Assert.Equal(39, enteredAt);
         Assert.Equal(new[] { (new EntityId(77), worker.Id) }, run.World.System<OneHome>().Entered);
-        var removed = run.Events.Single(e => e.Event is EntityRemoved);
+        var removed = run.Events.Single(e => e.Event is EntityRemoved { Kind.Name: "settler" });
         Assert.Equal(40, removed.Tick);
         Assert.Equal(RemoveReason.Entered, ((EntityRemoved)removed.Event).Reason);
         Assert.Equal(new EntityId(77), ((EntityRemoved)removed.Event).Into);

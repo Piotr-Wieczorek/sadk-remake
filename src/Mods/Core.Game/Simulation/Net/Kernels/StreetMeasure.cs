@@ -1,30 +1,6 @@
+using Sadk.Engine.Simulation;
+
 namespace Core.Game.Net.Kernels;
-
-/// <summary>
-/// <c>Street.streetType</c> (+0xe4; streets-transport.md §2.3).
-/// </summary>
-public enum StreetType
-{
-    /// <summary>
-    /// A land street with one carrier.
-    /// </summary>
-    Land = 0,
-
-    /// <summary>
-    /// An upgraded land street: a second carrier is ordered.
-    /// </summary>
-    Upgraded = 1,
-
-    /// <summary>
-    /// A water street over shallow water.
-    /// </summary>
-    Water = 2,
-
-    /// <summary>
-    /// The street-graph image of a ship route between two harbour flags; no map registration, no carrier.
-    /// </summary>
-    Sea = 3,
-}
 
 /// <summary>
 /// One step of a street path for its length: the slope class from the step's first cell to the second, the class back,

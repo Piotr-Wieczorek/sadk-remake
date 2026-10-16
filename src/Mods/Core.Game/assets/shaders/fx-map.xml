@@ -58,4 +58,6 @@
   <Fx id="donkey.fx" kind="character.ox" cutout="shaders/characters/animal.gdshader"/>
   <Fx id="animals.fx" kind="character.animal" cutout="shaders/characters/animal.gdshader"/>
   <Fx id="ships.fx" kind="character.ship" cutout="shaders/characters/ship.gdshader"/>
+  <!-- streets and their crossings (graphics.xml <Street shader>, StreetRenderer S 006c4290; renderer.md §15.1): blended -->
+  <Fx id="street_shader.fx" kind="street" blend="shaders/streets/street.gdshader"/>
 </ShaderMap>

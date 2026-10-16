@@ -5,8 +5,9 @@ namespace Core.Game;
 
 /// <summary>
 /// Step 18 of the tick: spawn points (<c>LogicSpawnSystem</c>, logic-core.md §2.8, §3.5): the map's animal and resource
-/// respawn points in file order. Their firing comes with the economy; the world build loads them (grid bit 0x400 is the
-/// map's) and announces them last of the post-load (<c>LogicSpawnSystem::PostLoad</c> S 0052cd70, vector order).
+/// respawn points in file order. The world build loads them (grid bit 0x400 is the map's) and announces them last of the
+/// post-load (<c>LogicSpawnSystem::PostLoad</c> S 0052cd70, vector order); each tick (<c>LogicSpawnSystem::Update</c>
+/// S 0052ccc0) a point fires when <c>(tick + id) % (rate · spawnPointUpdateTime) == 0</c>.
 /// </summary>
 [SimSystem("core.game.spawns", After = "core.game.sacrifices")]
 public sealed class SpawnPointSystem : SimSystem, IEntityProvider
@@ -55,6 +56,66 @@ public sealed class SpawnPointSystem : SimSystem, IEntityProvider
         }
         else if (phase == WorldBuildPhase.PostLoad)
             foreach (var s in spawns) World.Emit(s.Added(AddReason.Loaded));
+    }
+
+    /// <summary>
+    /// <c>ai::logic::LogicSpawnSystem::Update(tick)</c> S 0052ccc0 (read 2026-10-16): for every point in vector order the
+    /// interval is the type's <c>rate</c> times the game config's <c>spawnPointUpdateTime</c>; the point fires when the 64-bit
+    /// sum of the tick (unsigned) and the point's id leaves no remainder by the interval (signed 64-bit, <c>__allrem</c>). The
+    /// original divides by a zero interval; the remake skips such a point.
+    /// </summary>
+    public override void Update()
+    {
+        if (spawns.Count == 0) return;
+        int updateTime = World.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.GameConfigKey, out var e) && e.Definition is GameConfigDef c
+            ? c.SpawnPointUpdateTime : new GameConfigDef().SpawnPointUpdateTime;
+        long tick = (uint)World.Tick;
+        foreach (var s in spawns.ToArray())
+        {
+            if (s.Definition is not { } def) continue;
+            long interval = def.Rate * updateTime;
+            if (interval == 0) continue;
+            if (unchecked(tick + s.Id.Value) % interval != 0) continue;
+            if (def.Type == SpawnType.Animal) SpawnAnimal(s, def);
+            else if (def.Type == SpawnType.Resource) SpawnResource(s, def);
+        }
+    }
+
+    /// <summary>
+    /// <c>NLogic::SpawnAnimal::Spawn</c> S 00538f40: only when the 16 × 16 block of the point holds at most 4 animals by home
+    /// (<c>AnimalAreas::IsCrowdedAt</c> S 00542440: crowded above 4; a crowded block draws nothing); <b>one draw</b> picks the type
+    /// <c>rnd % count</c> of the point's list, the animal is made at the point's cell in state 6
+    /// (<see cref="ResourceSystem.SpawnAnimalWalking"/>, one more draw), and the point is announced
+    /// (<see cref="SpawnTriggered"/>).
+    /// </summary>
+    void SpawnAnimal(SpawnPoint s, SpawnPointTypeDef def)
+    {
+        var resources = World.System<ResourceSystem>();
+        if (resources.AnimalsInBlock(s.Cell) > 4) return;
+        uint rnd = World.Random.Next();
+        // the original divides by the list's length with no test; the type's validation requires animals in the list
+        if (def.UniqueIds.Count == 0) return;
+        var pick = def.UniqueIds[(int)(rnd % (uint)def.UniqueIds.Count)];
+        if (pick.Entry is not { } animal) return;
+        resources.SpawnAnimalWalking(animal, s.Cell);
+        World.Emit(new SpawnTriggered(s.Id));
+    }
+
+    /// <summary>
+    /// <c>NLogic::SpawnResource::Spawn</c> S 005390e0: every in-map cell of the spiral of the type's <c>range</c> around the point
+    /// gets one unit of the first id of the point's list (<see cref="GroundResources.AddResourceAt"/>: only where it may lie,
+    /// on empty cells or cells of that type); no draw; then the point is announced. No shipped map has such a point
+    /// (map-resources.md §10 #7).
+    /// </summary>
+    void SpawnResource(SpawnPoint s, SpawnPointTypeDef def)
+    {
+        if (def.UniqueIds.Count == 0) return;
+        var first = def.UniqueIds[0];
+        if ((first.Entry?.OriginalId ?? first.OriginalId) is not { } type) return;
+        var map = World.System<MapSystem>();
+        foreach (var c in HexGrid.Spiral(s.Cell, Math.Max(0, def.Range)))
+            if (map.InMap(c)) map.AddResourceAt(c, type, 1);
+        World.Emit(new SpawnTriggered(s.Id));
     }
 
     public override void WriteState(ChecksumWriter w)
