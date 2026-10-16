@@ -41,7 +41,7 @@ public abstract class MapEntity : IEntityView
 /// object layer 3; it is drawn at its fine position. <see cref="Growth"/> −1 means planted but not sown (not shown), ≥ 1
 /// grown; <see cref="DepletedTicks"/> above 0 counts the ticks of its removal; <see cref="TtlWithoutOwner"/> −1 means none.
 /// </summary>
-public sealed class Deposit : MapEntity
+public sealed class Deposit : MapEntity, IGrowthView
 {
     public override EntityKind Kind => EntityKind.Deposit;
     public DepositDef? Definition => Type?.Definition as DepositDef;
@@ -76,13 +76,26 @@ public sealed class Deposit : MapEntity
     /// Whether the scene knows it: the "deposit shown" event fires only for growth ≥ 0 (<c>Deposit::PostLoad</c> S 00542f00).
     /// </summary>
     public bool Shown => Growth >= 0.0f;
+
+    /// <summary>
+    /// <c>Deposit::IsAvailable</c> S 00542a10: grown (growth ≥ 1) and not being removed; what the searches and the farmer's
+    /// harvest ask.
+    /// </summary>
+    public bool IsAvailable => Growth >= 1.0f && DepletedTicks == 0;
+
+    /// <summary>
+    /// The deposit's "added" event: the "deposit shown" of the original, with its growth.
+    /// </summary>
+    public override EntityAdded Added(AddReason reason) => new DepositShown(Id, Type, Cell, FinePos, reason, Growth);
 }
 
 /// <summary>
-/// A wild animal (<c>NResources::Animal</c>, 0xb8 bytes, map-resources.md §2.6, §3.10), with its movement as the map stores
-/// it. Its cell is the movement's current cell.
+/// A wild animal (<c>NResources::Animal</c>, 0xb8 bytes, map-resources.md §2.6, §3.10), with its movement
+/// (<c>NResources::Movement</c> at +0x2c: <c>NMovement::Base</c>, the owner, the path, the registered cell) as the map stores
+/// it. Its <see cref="MapEntity.Cell"/> is the movement's current cell (+0x30) and its <see cref="MapEntity.FinePos"/> that
+/// cell's sample vertex.
 /// </summary>
-public sealed class Animal : MapEntity
+public sealed class Animal : MapEntity, IMotionView
 {
     public override EntityKind Kind => EntityKind.Animal;
     public AnimalDef? Definition => Type?.Definition as AnimalDef;
@@ -97,26 +110,60 @@ public sealed class Animal : MapEntity
     /// </summary>
     public float TimeStamp { get; set; }
 
+    /// <summary>
+    /// +0x38 (<c>NMovement::Base +0x0c</c>): the target of the last started walk; the spawn cell at first.
+    /// </summary>
     public MapPos Target { get; set; }
+
+    /// <summary>
+    /// +0x40 (<c>NMovement::Base +0x14</c>): the cell the current step goes to; (−1, −1) before the first step.
+    /// </summary>
     public MapPos Next { get; set; } = MapPos.None;
 
     /// <summary>
-    /// The cell it is registered on in the animals-by-cell index.
+    /// +0x80 (<c>NResources::Movement +0x54</c>): the cell it is registered on in the animals-by-cell index.
     /// </summary>
     public MapPos Registered { get; set; }
 
+    /// <summary>
+    /// The path (<c>NMovement::PathBase</c> at movement +0x30): the cells in the order destination..start, popped from the end.
+    /// </summary>
     public List<MapPos> Path { get; } = new();
+
+    /// <summary>
+    /// Path +0x04: a path was built and not reset.
+    /// </summary>
     public bool PathActive { get; set; }
+
+    /// <summary>
+    /// Path +0x1c: the last search found a path.
+    /// </summary>
     public bool PathValid { get; set; }
+
+    /// <summary>
+    /// Path +0x18: the index of the cell popped last; 0 when the last cell was popped.
+    /// </summary>
     public uint PathIndex { get; set; }
+
+    /// <summary>
+    /// Path +0x1d: set by a new path, cleared when a cell is reached.
+    /// </summary>
     public bool PathNew { get; set; }
 
     /// <summary>
-    /// The movement interpolator: the step progress (−1 at rest) and its two other floats.
+    /// The movement's interpolator (<c>NMovement::Base +0x1c</c>): progress (−1 at rest), carry and step rate.
     /// </summary>
-    public float Progress { get; set; } = -1;
-    public float InterpolatorA { get; set; }
-    public float InterpolatorB { get; set; }
+    public Settlers.Kernels.Interpolator Interpolator { get; } = new();
+
+    /// <summary>
+    /// +0x4c: the step progress; −1 at rest.
+    /// </summary>
+    public float Progress => Interpolator.Progress;
+
+    /// <summary>
+    /// The direction of the last step begun, for the presentation's heading (0 until the first step).
+    /// </summary>
+    public int Heading { get; set; }
 
     /// <summary>
     /// +0x88: 0 idle, 1 wants to roam, 2 walking, 4 linked by a hunter, 5 dying, 6 just spawned, 7 dead, 8 disappearing,
@@ -124,9 +171,44 @@ public sealed class Animal : MapEntity
     /// </summary>
     public int State { get; set; }
 
+    /// <summary>
+    /// +0x8c: the counter of the state (idle ticks, dying or disappearing ticks, the roam turn).
+    /// </summary>
     public int Counter { get; set; }
+
+    /// <summary>
+    /// +0x90: the hunter building that reserved it.
+    /// </summary>
     public EntityId Hunter { get; set; } = EntityId.None;
+
+    /// <summary>
+    /// +0xb0: how many of its stack goods were picked up.
+    /// </summary>
     public uint StackIndex { get; set; }
+
+    /// <summary>
+    /// The states in which it is dead or dying (<c>NResources::Animal::IsDead</c> S 0053bda0: 5, 7, 8, 9).
+    /// </summary>
+    public bool IsDead => State is 5 or 7 or 8 or 9;
+
+    /// <summary>
+    /// <c>Animal::IsAliveAndUnreserved</c> S 00541c60: not dead and no hunter reserved it.
+    /// </summary>
+    public bool IsAliveAndUnreserved => !IsDead && !Hunter.IsValid;
+
+    /// <summary>
+    /// The logic position of the last tick (sim-boundary.md §6.2): from the current cell to the next one while a step runs.
+    /// </summary>
+    public MotionSample Motion
+    {
+        get
+        {
+            bool moving = Interpolator.IsMoving && !Next.IsNone;
+            var flags = (moving ? MotionFlags.Moving : MotionFlags.None) | (IsDead ? MotionFlags.Dying : MotionFlags.None);
+            return new MotionSample(Id, Cell.SampleVertex, moving ? Next.SampleVertex : Cell.SampleVertex, moving ? Interpolator.Progress : -1f,
+                EntityId.None, (byte)Heading, flags);
+        }
+    }
 }
 
 /// <summary>

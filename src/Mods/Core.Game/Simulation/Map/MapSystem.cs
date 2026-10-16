@@ -109,6 +109,11 @@ public sealed class MapSystem : SimSystem, IMapView, IMapBatchHandler
     public void SetResource(MapPos c, CellResource r) => resources[Index(c)] = r;
 
     /// <summary>
+    /// A cell's pattern id, stored as it is; the bits it decides are the caller's (<c>SetCellPattern</c>, map-resources.md §3.4).
+    /// </summary>
+    public void SetPattern(MapPos c, int pattern) => patterns[Index(c)] = pattern;
+
+    /// <summary>
     /// A vertex's height; the caller reports the change (<see cref="HeightsChanged"/>).
     /// </summary>
     public void SetHeight(FinePos v, int height)
