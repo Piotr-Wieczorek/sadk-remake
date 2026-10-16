@@ -1,0 +1,218 @@
+using Sadk.Engine.Content;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.Rendering.Selection;
+
+/// <summary>
+/// What the game's own selection holds (<c>ai::game::Selection</c> +0x04, game-commands.md §2.4): presentation state in the
+/// remake, never simulation state (sim-boundary.md §7).
+/// </summary>
+public enum GameSelection
+{
+    None = 0,
+    Building = 1,
+    Flag = 2,
+    Settler = 3,
+    Street = 4,
+    Ship = 5,
+    ShipRoute = 6,
+}
+
+/// <summary>
+/// The selected object: its kind and id.
+/// </summary>
+public readonly record struct SelectionTarget(GameSelection Kind, EntityId Id)
+{
+    public static SelectionTarget None => new(GameSelection.None, EntityId.None);
+
+    public bool IsNone => Kind == GameSelection.None;
+}
+
+/// <summary>
+/// The selection kinds of <c>MenuSelection</c> (<c>MenuSelection_ComputeSelectionKind</c> S 006156a0, ingame-ui.md §3.6): the
+/// key of the info box shown and of the actions on the four buttons; −1 none.
+/// </summary>
+public static class SelectionKind
+{
+    public const int None = -1;
+    public const int ShipRoute = 0;
+    public const int Ship = 1;
+    public const int Casern = 2;
+    public const int TerritoryBuilding = 3;
+    public const int Construction = 4;
+    public const int Flag = 5;
+    public const int Attack = 6;
+    public const int Fight = 7;
+    public const int SacrificeSelect = 8;
+    public const int SacrificeRunning = 9;
+    public const int Production = 0xa;
+    public const int ProductionPlain = 0xb;
+    public const int CreateBuilding = 0xc;
+    public const int Depot = 0xd;
+    public const int Catapult = 0xe;
+    public const int Mine = 0xf;
+    public const int BuildingDefault = 0x10;
+    public const int BuildingDefaultScholar = 0x11;
+    public const int Street = 0x12;
+    public const int CreateFlag = 0x13;
+    public const int SacrificePanelSelect = 0x14;
+
+    /// <summary>
+    /// The layout element of each kind's info box (<c>CreateInfoBoxes</c> S 006167b0), null for a kind without one (6, the
+    /// attack slider only).
+    /// </summary>
+    public static string? BoxElement(int kind) => kind switch
+    {
+        ShipRoute => "infoboxShipRoute",
+        Ship => "infoboxShip",
+        Casern => "infoboxCasern",
+        TerritoryBuilding => "infoboxTerritoryBuilding",
+        Construction => "infoboxConstruction",
+        Flag => "infoboxFlag",
+        Fight => "infoboxFight",
+        SacrificeSelect => "infoboxSacrificeSelect",
+        SacrificeRunning => "infoboxSacrificeRunning",
+        Production or ProductionPlain => "infoboxProduction",
+        Mine => "infoboxMine",
+        CreateBuilding => "infoboxCreateBuilding",
+        Depot => "infoboxDepot",
+        Catapult => "infoboxCatapult",
+        BuildingDefault or BuildingDefaultScholar => "infoboxBuildingDefault",
+        Street => "infoboxStreet",
+        CreateFlag => "infoboxCreateFlag",
+        _ => null,
+    };
+}
+
+/// <summary>
+/// The rules of the world click (ingame-ui.md §3.5, §3.6; camera-input-cutscenes.md §3.10): which object a click selects, the
+/// selection kind it makes and the actions the kind puts on the buttons. Pure functions of the world's views.
+/// </summary>
+public static class SelectionRules
+{
+    /// <summary>
+    /// <c>Cursor::SelectAtCursor</c> S 00788370 on the clicked cell, the first match: a flag of the local player on the cell
+    /// (<c>NNet::System::FindFlagAt</c>); a building on or next to the cell (<c>PickSelectableEntityAtCell</c> S 00787f40,
+    /// <see cref="BuildingAtOrAdjacent"/>), any owner; the local player's street on the cell. The original's ray picks of
+    /// buildings (S 00787cc0), ships and ship-route markers come before the street and are not built (the remake has no
+    /// pick against the drawn models yet; ships and routes are not in the simulation).
+    /// </summary>
+    public static SelectionTarget Pick(IWorldView world, int local, MapPos cell)
+    {
+        if (world.Map is not { } map || !map.InMap(cell)) return SelectionTarget.None;
+        var flag = map.ObjectAt(cell, CellLayer.Flag);
+        if (flag.IsValid && world.TryGet<IFlagView>(flag, out var f) && f.Owner == local) return new(GameSelection.Flag, flag);
+        var building = BuildingAtOrAdjacent(world, cell);
+        if (building.IsValid) return new(GameSelection.Building, building);
+        var street = map.ObjectAt(cell, CellLayer.Street);
+        if (street.IsValid && world.View<IStreetNetView>()?.Street(street) is { } s && s.Owner == local)
+            return new(GameSelection.Street, street);
+        return SelectionTarget.None;
+    }
+
+    /// <summary>
+    /// <c>NVillage::System::FindBuildingAtOrAdjacentCell</c> S 00558990: a cell with the grid bit <c>0x1</c> gives the building
+    /// anchored on it; a cell with the bit <c>0x100</c> (part of a building's extent) gives the building anchored on one of its
+    /// neighbours in directions 0, 1, 2 whose cell has the bit <c>0x1</c> and whose type's size has bit 2 set and bit 1 clear
+    /// (a large building).
+    /// </summary>
+    public static EntityId BuildingAtOrAdjacent(IWorldView world, MapPos cell)
+    {
+        if (world.Map is not { } map || !map.InMap(cell)) return EntityId.None;
+        uint bits = map.GridStates[cell.Y * map.Width + cell.X];
+        if ((bits & GridBits.Blocked) != 0) return map.ObjectAt(cell, CellLayer.Building);
+        if ((bits & GridBits.Building) == 0) return EntityId.None;
+        for (int dir = 0; dir < 3; dir++)
+        {
+            var n = HexGrid.Step(cell, dir);
+            if (!map.InMap(n) || (map.GridStates[n.Y * map.Width + n.X] & GridBits.Blocked) == 0) continue;
+            var id = map.ObjectAt(n, CellLayer.Building);
+            if (id.IsValid && world.TryGet<IBuildingView>(id, out var b) && b.Type?.Definition is BuildingDef def
+                && (def.Size & 2) == 0 && (def.Size & 4) != 0)
+                return id;
+        }
+        return EntityId.None;
+    }
+
+    /// <summary>
+    /// <c>MenuSelection_ComputeSelectionKind</c> S 006156a0 (ingame-ui.md §3.6) for the selected object. What the remake's
+    /// views do not hold yet counts as the original's idle value: no upgrade is running, no fight is active, a sacrifice site
+    /// is idle (8). Ships and ship routes are not in the simulation.
+    /// </summary>
+    public static int Compute(IWorldView world, int local, SelectionTarget target)
+    {
+        switch (target.Kind)
+        {
+            case GameSelection.Flag:
+                return world.TryGet<IFlagView>(target.Id, out var f) && f.Owner == local ? SelectionKind.Flag : SelectionKind.None;
+            case GameSelection.Street:
+                return world.View<IStreetNetView>()?.Street(target.Id) is { } s && s.Owner == local ? SelectionKind.Street : SelectionKind.None;
+            case GameSelection.Building:
+                return world.TryGet<IBuildingView>(target.Id, out var b) ? BuildingKind(world, local, b) : SelectionKind.None;
+            default:
+                return SelectionKind.None;
+        }
+    }
+
+    /// <summary>
+    /// The building rows of the table: territory buildings first (enemy: 6, or 7 in an active fight; own: 4 while an upgrade
+    /// runs, else 3 when no construction is pending), then every other building of the local player by its type's flags.
+    /// </summary>
+    public static int BuildingKind(IWorldView world, int local, IBuildingView b)
+    {
+        var def = b.Type?.Definition as BuildingDef;
+        bool own = b.Owner == local;
+        if (def is { Military.TerritoryBuilding: true })
+        {
+            // an enemy is an owner that is not the local player (the fight test of kind 7 needs the military views)
+            if (!own && b.Owner >= 0) return SelectionKind.Attack;
+            if (!own) return SelectionKind.None;
+            if (!def.Depot && !b.UnderConstruction) return SelectionKind.TerritoryBuilding;
+        }
+        if (!own) return SelectionKind.None;
+        if (b.UnderConstruction) return SelectionKind.Construction;
+        if (def is null) return SelectionKind.BuildingDefault;
+        if (def.Military.Catapult) return SelectionKind.Catapult;
+        if (def.Military.Casern && !def.Depot) return SelectionKind.Casern;
+        if (def.Production.WorkingMode == BuildingWorkingMode.Sacrifice) return SelectionKind.SacrificeSelect;
+        if (def.Size == 8 && def.Production.WorkingMode == BuildingWorkingMode.Producing)
+            return world.View<IPlayersView>()?.PlayerOf(b.Owner) is Player { MinesNeedFood: true } ? SelectionKind.Mine : SelectionKind.ProductionPlain;
+        if (def.Production.Product.Good is { IsResolved: true })
+            return def.Production.StockLimit < 1 ? SelectionKind.ProductionPlain : SelectionKind.Production;
+        if (def.Production.PlantingDeposit is { IsResolved: true } d && d.Definition.Good is { IsResolved: true })
+            return SelectionKind.ProductionPlain;
+        if (def.Depot) return SelectionKind.Depot;
+        return def.Production.WorkingMode == BuildingWorkingMode.Scholar ? SelectionKind.BuildingDefaultScholar : SelectionKind.BuildingDefault;
+    }
+
+    /// <summary>
+    /// The actions <c>SetSelectionKind</c> S 00616f40 puts on buttons 1..4 for a kind (ingame-ui.md §3.6), 0 = hidden.
+    /// <paramref name="cellInMap"/> is whether the menu selection's cell lies inside the map (kind 0xc);
+    /// <paramref name="productionEnabled"/> picks 24 or 25 (kinds 0xa, 0xb, 0xf, 0x11).
+    /// </summary>
+    public static int[] Actions(int kind, bool cellInMap, bool productionEnabled = true)
+    {
+        int toggle = productionEnabled ? GameActions.ProductionPause : GameActions.ProductionResume;
+        return kind switch
+        {
+            SelectionKind.ShipRoute => new[] { 1, 2, 3, 0 },
+            SelectionKind.Casern => new[] { 4, 15, 17, 19 },
+            SelectionKind.TerritoryBuilding => new[] { 4, 5, 14, 0 },
+            SelectionKind.Construction => new[] { 4, 6, 0, 0 },
+            SelectionKind.Flag => new[] { 8, 9, 0, 0 },
+            SelectionKind.Attack => new[] { 11, 0, 0, 0 },
+            SelectionKind.Fight => new[] { 12, 0, 0, 0 },
+            SelectionKind.SacrificeSelect or SelectionKind.SacrificeRunning => new[] { 4, 23, 22, 21 },
+            SelectionKind.Production or SelectionKind.ProductionPlain or SelectionKind.Mine => new[] { 4, toggle, 0, 0 },
+            SelectionKind.CreateBuilding => new[] { cellInMap ? GameActions.FlagCreate : 0, 0, 0, 0 },
+            SelectionKind.Depot => new[] { 4, 0, 0, 0 },
+            SelectionKind.Catapult => new[] { 4, 26, 0, 0 },
+            SelectionKind.BuildingDefault => new[] { 4, 0, 0, 0 },
+            SelectionKind.BuildingDefaultScholar => new[] { 4, toggle, 0, 0 },
+            SelectionKind.Street => new[] { 28, 29, 0, 0 },
+            SelectionKind.CreateFlag => new[] { 29, 0, 0, 0 },
+            SelectionKind.SacrificePanelSelect => new[] { 23, 22, 21, 0 },
+            _ => new[] { 0, 0, 0, 0 },
+        };
+    }
+}

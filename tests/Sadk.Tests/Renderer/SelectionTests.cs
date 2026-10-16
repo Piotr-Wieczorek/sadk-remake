@@ -1,0 +1,446 @@
+using System.Xml.Linq;
+using Core.Game;
+using Core.Game.Rendering.BuildMode;
+using Core.Game.Rendering.Selection;
+using Godot;
+using Sadk.Engine.Content;
+using Sadk.Engine.Simulation;
+using Sadk.Tests.Simulation;
+using CoreRemoveFlag = Core.Game.RemoveFlag;
+using CoreRemoveStreet = Core.Game.RemoveStreet;
+
+namespace Sadk.Tests.Renderer;
+
+/// <summary>
+/// The world click's selection without a scene tree (sadk-resurrected docs/sim/ingame-ui.md §3.5-§3.7, game-commands.md §3.4,
+/// §5.1): what a click selects per kind, the actions of each kind, the command each button sends, the street placement mode's
+/// transitions from the simulation's planner events and its preview, the info boxes' contents and the layouts read from the
+/// original's files. The world cases need the converted installation (MP_2P_steinfjord: the local castle at (46, 56) with its
+/// flag at (46, 55), the enemy castle at (68, 56)).
+/// </summary>
+public sealed class SelectionTests
+{
+    const string MapName = "MP_2P_steinfjord";
+    static readonly MapPos CastleFlag = new(46, 55), Castle = new(46, 56), EnemyCastle = new(68, 56);
+
+    sealed class Session
+    {
+        public required World World { get; init; }
+        public List<IGameCommand> Sent { get; } = new();
+        public List<CommandResult> Results { get; } = new();
+        public MenuSelection Selection { get; set; } = null!;
+
+        // the planner events and refusals of the executed commands, as the match's tick records would bring them
+        public void Publish()
+        {
+            foreach (var e in World.TakeEvents()) Selection.Apply(e);
+        }
+    }
+
+    static Session? Open()
+    {
+        if (!MatchKit.Available) return null;
+        var map = MatchKit.Map(MapName);
+        var world = MatchKit.Build(map);
+        world.TakeEvents();
+        var s = new Session { World = world };
+        s.Selection = new MenuSelection(() => world, 0, c => world.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, 0) : 0,
+            c =>
+            {
+                s.Sent.Add(c);
+                var r = world.Execute(c, 0);
+                s.Results.Add(r);
+                return r.Accepted;
+            }, world.Catalog.Commands);
+        return s;
+    }
+
+    static IStreetNetQueries Queries(World w) => w.View<IStreetNetQueries>()!;
+
+    // a free cell at hex distance d of the castle's flag where a flag fits and a land street reaches
+    static MapPos Target(World w, int d)
+    {
+        var cells = new List<MapPos>();
+        foreach (var c in HexGrid.Ring(CastleFlag, d))
+            if (w.Map!.InMap(c) && Queries(w).CanPlaceFlagAt(0, c) && Queries(w).PreviewStreet(0, StreetType.Land, new[] { CastleFlag }, c, cells))
+                return c;
+        throw new InvalidOperationException($"no street target at distance {d}");
+    }
+
+    // ── what a click selects ─────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void ClickSelectsTheOwnFlagAndOpensItsBox()
+    {
+        if (Open() is not { } s) return;
+        Assert.True(s.Selection.SelectAt(CastleFlag));
+        Assert.Equal(GameSelection.Flag, s.Selection.Target.Kind);
+        Assert.Equal(SelectionKind.Flag, s.Selection.Kind);
+        Assert.Equal(new[] { GameActions.FlagDestroy, GameActions.FlagBuildStreet, 0, 0 }, s.Selection.Actions);
+        Assert.Equal("infoboxFlag", SelectionKind.BoxElement(s.Selection.Kind));
+    }
+
+    [Fact]
+    public void ClickOnACastleSelectsItsBuildingByOwner()
+    {
+        if (Open() is not { } s) return;
+        // the own castle: a territory building and a store → the store's box (0xd) with destroy
+        Assert.True(s.Selection.SelectAt(Castle));
+        Assert.Equal(GameSelection.Building, s.Selection.Target.Kind);
+        Assert.Equal(SelectionKind.Depot, s.Selection.Kind);
+        Assert.Equal(new[] { GameActions.BuildingDestroy, 0, 0, 0 }, s.Selection.Actions);
+        // the enemy's castle: a territory building of an enemy → the attack (6), no box
+        Assert.True(s.Selection.SelectAt(EnemyCastle));
+        Assert.Equal(SelectionKind.Attack, s.Selection.Kind);
+        Assert.Null(SelectionKind.BoxElement(s.Selection.Kind));
+        Assert.Equal(GameActions.AttackBegin, s.Selection.Actions[0]);
+        // the enemy's flag is not selectable (only the local player's flags are)
+        Assert.NotEqual(GameSelection.Flag, SelectionRules.Pick(s.World, 0, new MapPos(68, 55)).Kind);
+    }
+
+    [Fact]
+    public void ClickOnEmptyLandSelectsNothing()
+    {
+        if (Open() is not { } s) return;
+        var free = Target(s.World, 4);
+        Assert.False(s.Selection.SelectAt(free));
+        Assert.Equal(SelectionKind.None, s.Selection.Kind);
+        Assert.Equal(new[] { 0, 0, 0, 0 }, s.Selection.Actions);
+    }
+
+    [Fact]
+    public void SiteSelectsTheConstructionBoxAndItsActions()
+    {
+        if (Open() is not { } s) return;
+        Assert.True(MatchKit.Registry.TryGet(BaseKinds.Building, "woodCutter", out var wood));
+        Assert.True(s.World.Execute(new PlaceBuilding(wood.OriginalId!.Value, 51, 60), 0).Accepted);
+        Assert.True(s.Selection.SelectAt(new MapPos(51, 60)));
+        Assert.Equal(SelectionKind.Construction, s.Selection.Kind);
+        Assert.Equal(new[] { GameActions.BuildingDestroy, GameActions.ConstructionPause, 0, 0 }, s.Selection.Actions);
+        // the content: the box's headline, the building, a fresh site at 0 %
+        var content = InfoBoxContent.For(s.World, s.Selection.Kind, s.Selection.Target, "!WORKINGPLACE");
+        Assert.Equal("!WORKINGPLACE", content.Headline);
+        Assert.Same(wood.Definition, content.Building);
+        Assert.Equal(0f, content.Progress);
+        Assert.Equal("0%", InfoBoxContent.Percent(content.Progress!.Value));
+    }
+
+    [Fact]
+    public void OwnStreetIsSelectedBetweenItsFlags()
+    {
+        if (Open() is not { } s) return;
+        var to = Target(s.World, 4);
+        Assert.True(s.World.Execute(new StartStreet(CastleFlag.X, CastleFlag.Y, false), 0).Accepted);
+        Assert.True(s.World.Execute(new ExtendStreet(to.X, to.Y), 0).Accepted);
+        Assert.True(s.World.Execute(new CreateFlag(to.X, to.Y), 0).Accepted);
+        var street = s.World.View<IStreetNetView>()!.StreetsOf(0)[^1];
+        var middle = street.Path[street.Path.Count / 2];
+        Assert.True(s.Selection.SelectAt(middle));
+        Assert.Equal(GameSelection.Street, s.Selection.Target.Kind);
+        Assert.Equal(street.Id, s.Selection.Target.Id);
+        Assert.Equal(SelectionKind.Street, s.Selection.Kind);
+        Assert.Equal(new[] { GameActions.StreetDestroy, GameActions.FlagCreate, 0, 0 }, s.Selection.Actions);
+        // the street's remove button asks first, then sends 0x20009 with the street's id
+        Assert.Equal(GameActions.StreetDestroy, s.Selection.Press(0));
+        Assert.Empty(s.Sent);
+        Assert.Equal(GameActions.StreetDestroy, s.Selection.PendingConfirmation);
+        s.Selection.Confirm(true);
+        Assert.Equal(new CoreRemoveStreet(street.Id.Value), Assert.Single(s.Sent));
+        Assert.Equal(0x20009u, s.World.Catalog.Commands.Of(s.Sent[0]).Original);
+        Assert.True(s.Results[0].Accepted);
+    }
+
+    // ── the buttons' commands ────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void FlagButtonsSendTheirCommands()
+    {
+        if (Open() is not { } s) return;
+        // the castle's flag cannot be removed: block reason 2 (headquarters), its failure text from the layout
+        s.Selection.SelectAt(CastleFlag);
+        var (available, code) = s.Selection.Availability(GameActions.FlagDestroy);
+        Assert.False(available);
+        Assert.Equal(2, code);
+        Assert.Equal(0, s.Selection.Press(0));
+        Assert.Empty(s.Sent);
+        // a flag of its own: removal asks, then 0x20005 with the flag's id
+        var cell = Target(s.World, 4);
+        Assert.False(s.Selection.SelectAt(cell));
+        s.Selection.SelectCell(cell);
+        Assert.Equal(new[] { GameActions.FlagCreate, 0, 0, 0 }, s.Selection.Actions);
+        Assert.True(s.Selection.Availability(GameActions.FlagCreate).Available);
+        Assert.Equal(GameActions.FlagCreate, s.Selection.Press(0));
+        Assert.Equal(new CreateFlag(cell.X, cell.Y), s.Sent[^1]);
+        Assert.Equal(0x20004u, s.World.Catalog.Commands.Of(s.Sent[^1]).Original);
+        var flag = s.World.Map!.ObjectAt(cell, CellLayer.Flag);
+        Assert.True(flag.IsValid);
+        s.Selection.SelectAt(cell);
+        Assert.Equal(SelectionKind.Flag, s.Selection.Kind);
+        Assert.Equal(GameActions.FlagDestroy, s.Selection.Press(0));
+        s.Selection.Confirm(true);
+        Assert.Equal(new CoreRemoveFlag(flag.Value), s.Sent[^1]);
+        Assert.Equal(0x20005u, s.World.Catalog.Commands.Of(s.Sent[^1]).Original);
+        Assert.False(s.World.Map!.ObjectAt(cell, CellLayer.Flag).IsValid);
+    }
+
+    [Fact]
+    public void ConfirmationNoSendsNothing()
+    {
+        if (Open() is not { } s) return;
+        var cell = Target(s.World, 4);
+        s.World.Execute(new CreateFlag(cell.X, cell.Y), 0);
+        s.Selection.SelectAt(cell);
+        s.Selection.Press(0);
+        s.Selection.Confirm(false);
+        Assert.Empty(s.Sent);
+        Assert.Equal(0, s.Selection.PendingConfirmation);
+    }
+
+    [Fact]
+    public void BuildingCommandsGoByOriginalIdOrStayUnavailable()
+    {
+        if (Open() is not { } s) return;
+        s.Selection.SelectAt(Castle);
+        // 0x20003 is sent by the original's id through the registry; without such a command the button is unavailable
+        bool known = s.World.Catalog.Commands.TryGetByOriginal(0x20003, out _);
+        Assert.Equal(known, s.Selection.Availability(GameActions.BuildingDestroy).Available);
+        Assert.Null(OriginalCommands.ForEntity(s.World.Catalog.Commands, 0x7fff_fff0, 1));
+        // a command of that shape is made with the id: the street net's 0x20009 takes one 64-bit id too
+        Assert.Equal(new CoreRemoveStreet(77), OriginalCommands.ForEntity(s.World.Catalog.Commands, 0x20009, 77));
+    }
+
+    // ── street placement ─────────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void StreetModeFollowsThePlannerToAFlag()
+    {
+        if (Open() is not { } s) return;
+        var sel = s.Selection;
+        var to = Target(s.World, 5);
+        s.World.Execute(new CreateFlag(to.X, to.Y), 0);
+        s.World.TakeEvents();
+        // the flag's "build street" action: mode 3 at the flag, the selection reset, nothing sent
+        sel.SelectAt(CastleFlag);
+        Assert.Equal(GameActions.FlagBuildStreet, sel.Press(1));
+        Assert.Equal(3, sel.Mode);
+        Assert.Equal(SelectionKind.None, sel.Kind);
+        Assert.Equal(new[] { CastleFlag }, sel.Street!.Waypoints);
+        Assert.Empty(s.Sent);
+        // a click on the other flag: 0x20006 at the start, then 0x20008 to the flag; the plan can be completed
+        Assert.Equal(StreetClick.Accepted, sel.ClickInStreetMode(to));
+        Assert.Equal(new IGameCommand[] { new StartStreet(CastleFlag.X, CastleFlag.Y, false), new ExtendStreet(to.X, to.Y) }, s.Sent);
+        Assert.Equal(0x20006u, s.World.Catalog.Commands.Of(s.Sent[0]).Original);
+        Assert.Equal(0x20008u, s.World.Catalog.Commands.Of(s.Sent[1]).Original);
+        Assert.True(sel.Street.PlanCanComplete);
+        var plan = sel.Street.Plan.ToList();
+        Assert.Equal(CastleFlag, plan[0]);
+        Assert.Equal(to, plan[^1]);
+        // the simulation built it: planner state 5, then 4; the mode ends and the next update leaves mode 3
+        s.Publish();
+        Assert.True(sel.Street.Ended);
+        var built = s.World.View<IStreetNetView>()!.StreetsOf(0)[^1];
+        Assert.Equal(plan, built.Path);
+        sel.Update();
+        Assert.Equal(1, sel.Mode);
+        Assert.Null(sel.Street);
+        Assert.Equal(2, s.Sent.Count);
+    }
+
+    [Fact]
+    public void StreetModeEndsOnAFreeCellWithTheCreateFlagButton()
+    {
+        if (Open() is not { } s) return;
+        var sel = s.Selection;
+        var to = Target(s.World, 4);
+        sel.SelectAt(CastleFlag);
+        sel.Press(1);
+        Assert.Equal(StreetClick.Accepted, sel.ClickInStreetMode(to));
+        s.Publish();
+        Assert.False(sel.Street!.Ended);
+        Assert.False(sel.Street.PlanCanComplete);
+        Assert.Equal(sel.Street.Plan, s.World.View<IStreetNetView>()!.StreetsOf(0)[^1].Path);
+        // the last waypoint again: the street box (0x12) for the cell, with destroy (cancel) and create flag
+        Assert.Equal(StreetClick.LastWaypoint, sel.ClickInStreetMode(to));
+        Assert.Equal(3, sel.Mode);
+        Assert.Equal(SelectionKind.Street, sel.Kind);
+        Assert.Equal(new[] { GameActions.StreetDestroy, GameActions.FlagCreate, 0, 0 }, sel.Actions);
+        // create flag: 0x20004 at the cell, then the placement cancelled without 0x20007 (deferred)
+        Assert.Equal(GameActions.FlagCreate, sel.Press(1));
+        Assert.Equal(new CreateFlag(to.X, to.Y), s.Sent[^1]);
+        Assert.Equal(1, sel.Mode);
+        Assert.DoesNotContain(s.Sent, c => c is CancelStreet);
+        s.Publish();
+        Assert.True(sel.Street.Ended);
+        var built = s.World.View<IStreetNetView>()!.StreetsOf(0)[^1];
+        Assert.True(built.Attached);
+        Assert.Equal(to, built.Path[^1]);
+    }
+
+    [Fact]
+    public void StreetModeCancelSendsCancelOnlyAfterAWaypoint()
+    {
+        if (Open() is not { } s) return;
+        var sel = s.Selection;
+        sel.SelectAt(CastleFlag);
+        sel.Press(1);
+        // a right click with only the start: the mode ends, no command
+        sel.RightClick();
+        Assert.Equal(1, sel.Mode);
+        Assert.Empty(s.Sent);
+        Assert.True(sel.Street!.Ended);
+        // with a waypoint: 0x20007, and the planner's answer ends the mode
+        sel.SelectAt(CastleFlag);
+        sel.Press(1);
+        var to = Target(s.World, 4);
+        sel.ClickInStreetMode(to);
+        s.Publish();
+        sel.RightClick();
+        Assert.IsType<CancelStreet>(s.Sent[^1]);
+        Assert.Equal(0x20007u, s.World.Catalog.Commands.Of(s.Sent[^1]).Original);
+        Assert.Equal(1, sel.Mode);
+        s.Publish();
+        Assert.True(sel.Street!.Ended);
+        Assert.Empty(s.World.View<IStreetNetView>()!.StreetsOf(0));
+    }
+
+    [Fact]
+    public void StreetModeRefusesUnreachableCellsAndCancelsOnTheStart()
+    {
+        if (Open() is not { } s) return;
+        var sel = s.Selection;
+        sel.SelectAt(CastleFlag);
+        sel.Press(1);
+        // the enemy's castle cell lies outside the own territory: no route
+        Assert.Equal(StreetClick.Refused, sel.ClickInStreetMode(EnemyCastle));
+        Assert.Empty(s.Sent);
+        Assert.Single(sel.Street!.Waypoints);
+        // the start: cancel
+        Assert.Equal(StreetClick.Start, sel.ClickInStreetMode(CastleFlag));
+        Assert.Equal(1, sel.Mode);
+    }
+
+    [Fact]
+    public void PreviewShowsTheHoveredExtensionAndTheCutBack()
+    {
+        if (Open() is not { } s) return;
+        var sel = s.Selection;
+        sel.SelectAt(CastleFlag);
+        sel.Press(1);
+        var mode = sel.Street!;
+        // before the first click: the hovered route alone, as the tail
+        var near = Target(s.World, 3);
+        Assert.True(mode.UpdatePreview(near));
+        Assert.Empty(mode.Preview.Street);
+        Assert.Equal(near, mode.Preview.Tail[0]);
+        Assert.Equal(CastleFlag, mode.Preview.Tail[^1]);
+        Assert.False(mode.Preview.TailRed);
+        // the same cell again changes nothing
+        Assert.False(mode.UpdatePreview(near));
+        sel.ClickInStreetMode(near);
+        s.Publish();
+        var plan = mode.Plan.ToList();
+        // a cell farther on: the plan as the street, the extension as the alpha tail from the hovered cell back to the plan's end
+        var cells = new List<MapPos>();
+        var far = HexGrid.Spiral(near, 4).First(c => c != near && !plan.Contains(c) && s.World.Map!.InMap(c)
+            && Queries(s.World).PreviewStreet(0, StreetType.Land, plan, c, cells) && cells.Count > 2);
+        Assert.True(mode.UpdatePreview(far));
+        Assert.Equal(plan, mode.Preview.Street);
+        Assert.False(mode.Preview.TailRed);
+        Assert.Equal(far, mode.Preview.Tail[0]);
+        Assert.Equal(plan[^1], mode.Preview.Tail[^1]);
+        // a cell on the plan: a click there would cut it back; the cut part is the red tail
+        var on = plan[plan.Count / 2];
+        Assert.True(mode.UpdatePreview(on));
+        Assert.True(mode.Preview.TailRed);
+        Assert.Equal(plan.Take(plan.IndexOf(on) + 1), mode.Preview.Street);
+        Assert.Equal(plan[^1], mode.Preview.Tail[0]);
+        Assert.Equal(on, mode.Preview.Tail[^1]);
+    }
+
+    // ── info boxes and layouts ───────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void FlagBoxShowsItsHelpAndGoods()
+    {
+        if (Open() is not { } s) return;
+        var target = SelectionRules.Pick(s.World, 0, CastleFlag);
+        var content = InfoBoxContent.For(s.World, SelectionKind.Flag, target, "!FLAG");
+        Assert.Equal("!FLAG", content.Headline);
+        Assert.Equal("!Infobox_Flag_Help", content.Help);
+        var stacks = new List<FlagStackView>();
+        Assert.True(s.World.View<IStreetNetView>()!.StacksOf(target.Id, stacks));
+        Assert.Equal(stacks.Count(t => t.Good is not null && t.Count > 0), content.Goods.Count);
+        Assert.Null(content.Progress);
+    }
+
+    [Theory]
+    [InlineData(1f, 1f, 0f)]
+    [InlineData(0f, 0f, 1f)]
+    [InlineData(0.5f, 1f, 0.25f)]
+    [InlineData(0f, 0.5f, 0.75f)]
+    public void ConstructionProgressIsTheMeanOfTheDoneFractions(float a, float b, float progress) =>
+        Assert.Equal(progress, InfoBoxContent.ProgressOf(a, b));
+
+    [Theory]
+    [InlineData(GameActions.FlagDestroy, 960, 336)]
+    [InlineData(GameActions.FlagBuildStreet, 672, 384)]
+    [InlineData(GameActions.StreetDestroy, 720, 384)]
+    [InlineData(GameActions.FlagCreate, 912, 336)]
+    [InlineData(GameActions.BuildingDestroy, 960, 384)]
+    [InlineData(GameActions.ConstructionPause, 624, 288)]
+    [InlineData(GameActions.ConstructionResume, 576, 288)]
+    public void ActionIconsComeFromTheOriginalsTable(int action, int x, int y) =>
+        Assert.Equal(new Rect2(x, y, 44, 45), GameActions.IconRect(action, new Vector2(576, 288), new Vector2(48, 48), new Vector2(44, 45)));
+
+    [Fact]
+    public void RedAndConfirmationSetsAreTheOriginals()
+    {
+        var red = Enumerable.Range(0, GameActions.Count).Where(GameActions.IsRed);
+        var confirm = Enumerable.Range(0, GameActions.Count).Where(GameActions.NeedsConfirmation);
+        Assert.Equal(new[] { 2, 4, 8, 12, 21, 23, 28, 30 }, red);
+        Assert.Equal(new[] { 4, 8, 12, 21, 23, 28 }, confirm);
+        Assert.Equal(GameActions.Count, GameActions.Names.Count);
+        Assert.Equal(GameActions.Count, GameActions.Tooltips.Count);
+        Assert.Equal("!REMOVE FLAG", GameActions.Tooltips[GameActions.FlagDestroy]);
+        Assert.Equal("Action_Flag_Create", GameActions.Names[GameActions.FlagCreate]);
+    }
+
+    static XDocument? Converted(string path) =>
+        MatchKit.Conversion is { } c && File.Exists(Path.Combine(c, "data", path)) ? XDocument.Load(Path.Combine(c, "data", path)) : null;
+
+    [Fact]
+    public void BoxesAndPanelAreReadFromTheOriginalsFiles()
+    {
+        var doc = Converted(BuildMenuLayout.LayoutFile);
+        if (doc is null) return;
+        var l = SelectionLayout.Read(doc, Converted(BuildMenuLayout.TemplatesFile));
+        Assert.Empty(l.Problems);
+        var flag = l.Box("infoboxFlag")!;
+        Assert.Equal(new Vector2(340, 184), flag.Size);
+        Assert.Equal("!FLAG", flag.Headline);
+        Assert.Equal(1, flag.FocusedActionButton);
+        Assert.Equal("!GOODS", flag.Text("textGoods"));
+        Assert.Equal(new UiPicture("game/gfx/ui_ingame.dds", new Rect2(8, 505, 512, 198), 16), flag.Frame);
+        var construction = l.Box("infoboxConstruction")!;
+        Assert.Equal(new Vector2(518, 198), construction.Size);
+        Assert.Equal("!WORKINGPLACE", construction.Headline);
+        Assert.Equal(new UiPicture("game/gfx/ui_ingame.dds", new Rect2(52, 904, 121, 8)), construction.Shape("progress", "bar"));
+        Assert.Equal(0, l.Box("infoboxCreateFlag")!.FocusedActionButton);
+        Assert.Equal(1, l.Box("infoboxStreet")!.FocusedActionButton);
+        Assert.Equal(new Vector2(186, 204), l.Box("infoboxBuildingDefault")!.Size);
+        var p = l.Panel!;
+        Assert.Equal(new Vector2(96, 131), p.Size);
+        Assert.Equal(new[] { new Vector2(4, 21), new Vector2(4, 68), new Vector2(46, 0), new Vector2(46, 89) }, p.ButtonPos);
+        Assert.Equal(new Vector2(44, 45), p.ButtonSize);
+        Assert.Equal("game/gfx/ui_ingame.dds", p.IconTexture);
+        Assert.Equal(new Vector2(576, 288), p.IconStart);
+        Assert.Equal(new Vector2(48, 48), p.IconSpacing);
+        Assert.Equal("!FlagDestroyFailure_isCastlesFlag", GameActions.FailureText(p.FailureTexts, GameActions.FlagDestroy, 2));
+        Assert.Equal("!FlagCreateFailure_InvalidPosition", GameActions.FailureText(p.FailureTexts, GameActions.FlagCreate, 0));
+        Assert.NotNull(p.HighlightGreen);
+        Assert.NotNull(p.HighlightRed);
+        // every box element a kind names is in the layout
+        foreach (var kind in Enumerable.Range(0, 0x14))
+            if (SelectionKind.BoxElement(kind) is { } element) Assert.True(l.Box(element) is not null, element);
+    }
+}
