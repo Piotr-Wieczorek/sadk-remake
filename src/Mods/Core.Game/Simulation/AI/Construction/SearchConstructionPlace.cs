@@ -13,7 +13,6 @@ public sealed class SearchConstructionPlace
 {
     readonly AiPlayer player;
     AStar? search;
-    readonly List<GridCell> path = new();
 
     internal SearchConstructionPlace(AiPlayer player) => this.player = player;
 
@@ -194,7 +193,7 @@ public sealed class SearchConstructionPlace
     }
 
     /// <summary>
-    /// <c>NMap::AStar::FindPath(origin, cell, 0)</c> and <c>GetPathStepCount</c>. With <c>waterStreets</c> the original uses the
+    /// <c>NMap::AStar::FindPath(origin, cell, 0)</c> and <c>GetPathStepCount</c> (<see cref="PathStepCount"/>). With <c>waterStreets</c> the original uses the
     /// AI's construction path analyzer (S 005893a0: water costs 1 when shallow, a deposit cell is blocked); its step cost is
     /// the expansion's (<see cref="ConstructionStepCost"/>).
     /// </summary>
@@ -205,8 +204,36 @@ public sealed class SearchConstructionPlace
         search ??= new AStar(map.Grid);
         IAStarStepCost cost = player.WaterStreets ? ConstructionStepCost.For(player) : new FreeWalkStepCost(map.Grid, map.Grid);
         if (search.FindPath(MapGrid.Of(from), MapGrid.Of(to), cost, 0) != AStarState.Found) return 1000000;
-        search.BuildPath(path, false, player.World.Random);
-        return path.Count - 1;
+        return PathStepCount(search, map.Grid);
+    }
+
+    /// <summary>
+    /// <c>NMap::AStar::GetPathStepCount</c> S 00676a90 after a found search: the steps of the walk from <c>From</c> to <c>To</c>
+    /// that takes at every cell the lowest descending direction (the previous one when none descends); 1 for neighbouring ends.
+    /// It draws nothing.
+    /// </summary>
+    public static int PathStepCount(AStar search, MapGrid grid)
+    {
+        var (from, to) = search.Query;
+        if (grid.Distance(to, from) == 1) return 1;
+        var p = from;
+        int dir = 0, steps = 0, guard = grid.Width * grid.Height;
+        do
+        {
+            search.GetDescentDirections(p, out int mask);
+            for (int d = 0; d < 6; d++)
+                if ((mask & (1 << d)) != 0)
+                {
+                    dir = d;
+                    break;
+                }
+            p = grid.Step(p, dir);
+            steps++;
+            // the original walks on without a bound; a found search always descends to To
+            if (--guard < 0) throw new InvalidOperationException("the site path walk did not reach its end");
+        }
+        while (p != to);
+        return steps;
     }
 
     /// <summary>
