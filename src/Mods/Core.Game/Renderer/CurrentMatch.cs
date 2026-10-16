@@ -58,6 +58,12 @@ public sealed class CurrentMatch
     public Panels.IngameSettingsPanel? Settings { get; internal set; }
 
     /// <summary>
+    /// The match's game screen frame (the selection picture's buttons, the minimap, the message list, the statistics); null
+    /// outside a match.
+    /// </summary>
+    public Hud.HudFrame? Hud { get; internal set; }
+
+    /// <summary>
     /// The cinematic screen is open (the pause key does nothing then); set by the cinematic screen once it exists.
     /// </summary>
     public bool CinematicOpen { get; set; }
