@@ -1,0 +1,234 @@
+using Sadk.Engine.Content;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.AI;
+
+/// <summary>
+/// <c>NAI::NeedsConstruction</c> (ai-player.md §3.5; read 2026-10-16): what to build next and its order. Every 17 ticks
+/// <see cref="SelectConstruction"/> turns the best good's first placed need into a construction request of the good's
+/// producer (priority 10); as an order owner (id 2, <c>Generic_ReturnConst2</c> in its vtable S 007ea1ec) it offers that
+/// request to the construction system.
+/// </summary>
+public sealed partial class NeedsConstruction : IOrderOwner
+{
+    readonly AiPlayer player;
+    readonly SortedDictionary<int, int>[] typeMaps = { new(), new() };
+
+    internal NeedsConstruction(AiPlayer player) => this.player = player;
+
+    public bool Active { get; private set; }
+
+    /// <summary>
+    /// +0x10: the request.
+    /// </summary>
+    public ConstructionOrder Order { get; } = new();
+
+    /// <summary>
+    /// +0x40: the need the request serves.
+    /// </summary>
+    public EntityId Target { get; private set; } = EntityId.None;
+
+    public int OwnerId => 2;
+
+    public ConstructionOrder Request => Order;
+
+    internal void Activate()
+    {
+        Active = true;
+        RebuildTypeMaps();
+    }
+
+    /// <summary>
+    /// <c>NeedsConstruction::RebuildTypeMaps</c> S 005936e0: for every good of the tribe, its producer in the normal map
+    /// (types with <c>size</c> ≠ 8 and working mode ≠ 3) and in the special map (<c>size</c> 8 or working mode 3), each the
+    /// first tribe building that produces the good in slot 0 or 1 (<c>FindProducerBuilding</c> S 00592c40).
+    /// </summary>
+    internal void RebuildTypeMaps()
+    {
+        typeMaps[0].Clear();
+        typeMaps[1].Clear();
+        if (player.Tribe is not { } tribe) return;
+        foreach (int good in player.Data.GoodsOf(tribe))
+        {
+            if (AiData.FindProducer(tribe, good, IsNormal) is { } normal) typeMaps[0][good] = AiData.IdOf(normal);
+            if (AiData.FindProducer(tribe, good, b => !IsNormal(b)) is { } special) typeMaps[1][good] = AiData.IdOf(special);
+        }
+    }
+
+    static bool IsNormal(BuildingDef b) => b.Size != 8 && b.Production.WorkingMode != BuildingWorkingMode.Fishing;
+
+    /// <summary>
+    /// <c>LookupMappedType(good, special)</c>: the producer of the map, −1 for none.
+    /// </summary>
+    public int ProducerType(int good, bool special) => typeMaps[special ? 1 : 0].GetValueOrDefault(good, -1);
+
+    /// <summary>
+    /// <c>NeedsConstruction::SelectConstruction</c> S 00593190, only while its order is free: the productions per good
+    /// (existing) and the placed needs of <c>needsA</c> per good (planned); for each planned good in ascending signed id that
+    /// production control wants and that <see cref="CanStaffProducer"/> allows:
+    /// <code><![CDATA[
+    /// score = (planned - existing) * aiPriority(G, tribe)
+    ///       * max((100 - max(stock + mobile, 1)) / 100, 0.001) / max(existing, 0.2) * max(averageProductivity, 0.1)
+    /// ]]></code>
+    /// the highest score above 0 wins (strictly). Its first need in <c>needsA</c> with a cell and without a production becomes the
+    /// request (<see cref="TryStartRequest"/>); a refused one has its claim released and leaves its cell.
+    /// </summary>
+    internal void SelectConstruction()
+    {
+        if (Order.IsValid) return;
+        var existing = new Dictionary<int, int>();
+        foreach (var p in player.Productions.Values) existing[p.GoodId] = existing.GetValueOrDefault(p.GoodId) + 1;
+        var planned = new SortedDictionary<int, int>();
+        foreach (var n in player.NeedsA.Values)
+            if (n.Cell is not null) planned[n.GoodId] = planned.GetValueOrDefault(n.GoodId) + 1;
+        float bestScore = 0f;
+        int bestType = -1;
+        foreach (var (good, count) in planned)
+        {
+            var g = player.Data.Good(good);
+            if (g is null || !IsProductionWanted(g) || !CanStaffProducer(good)) continue;
+            int priority = player.Tribe is { } t ? AiPriority(g, t) : 0;
+            int ex = existing.GetValueOrDefault(good);
+            float score = (count - ex) * priority;
+            int stock = player.MobileStock(good) + player.Stock(good);
+            float s = 1.0f < stock ? stock : 1.0f;
+            float f = (100.0f - s) / 100.0f;
+            if (f <= 0.001f) f = 0.001f;
+            float exf = ex;
+            if (exf < 0.2f) exf = 0.2f;
+            score = f * score / exf;
+            float prod = AverageProductivity(good);
+            score = (0.1f <= prod ? prod : 0.1f) * score;
+            if (score <= bestScore) continue;
+            bestType = good;
+            bestScore = score;
+        }
+        if (bestType == -1) return;
+        var need = player.NeedsA.Values.FirstOrDefault(n => n.Cell is not null && n.GoodId == bestType && n.Production is null);
+        if (need?.Cell is not { } cell) return;
+        if (!TryStartRequest(cell, need))
+        {
+            if (need.ResourcePos.X >= 0) player.ReleaseResourceClaim(need);
+            AiPlayer.UnlinkNeedCell(need, cell);
+        }
+    }
+
+    /// <summary>
+    /// <c>GoodProperty::GetAiPriority(tribe)</c> S 00554bc0: the good's priority for the tribe, 0 when it has none.
+    /// </summary>
+    static int AiPriority(GoodDef g, TribeDef tribe) =>
+        g.Ai.Priority.FirstOrDefault(kv => ReferenceEquals(kv.Key.Entry?.Definition, tribe)).Value;
+
+    /// <summary>
+    /// <c>ProductionControl::IsProductionWanted</c> (§3.9), the economy's.
+    /// </summary>
+    bool IsProductionWanted(GoodDef g)
+    {
+        bool wanted = true;
+        ProductionWanted(g, ref wanted);
+        return wanted;
+    }
+
+    partial void ProductionWanted(GoodDef g, ref bool wanted);
+
+    /// <summary>
+    /// <c>NeedsConstruction::GetAverageProductivity</c> S 00592fa0: the mean productivity statistic of the buildings of the
+    /// player's productions of the good; 1.0 without one. A building without a statistic counts 0 [inferred].
+    /// </summary>
+    float AverageProductivity(int good)
+    {
+        float count = 0f, sum = 0f;
+        var stats = player.World.TryGetSystem<StatisticsSystem>(out var s) ? s : null;
+        foreach (var p in player.Productions.Values)
+        {
+            if (p.GoodId != good) continue;
+            count += 1.0f;
+            float v = 0f;
+            if (stats is not null && p.Building is { } b && stats.Productivity.TryGet((ulong)b.Id.Value, out float pv)) v = pv;
+            sum = v + sum;
+        }
+        return 0.0f < count ? sum / count : 1.0f;
+    }
+
+    /// <summary>
+    /// <c>NeedsConstruction::CanStaffProducer</c> S 00592df0: the producer (normal map, else special map; none: true); its
+    /// worker in stock: true; else the plain goods (type 0) of the worker's cost list: one in stock: true; some checked but none
+    /// in stock: false; none checked: true.
+    /// </summary>
+    bool CanStaffProducer(int good)
+    {
+        int type = ProducerType(good, false);
+        if (type == -1) type = ProducerType(good, true);
+        if (type == -1) return true;
+        var bp = player.Data.Building(type);
+        int worker = AiData.IdOf(bp?.Production.Worker);
+        if (player.Stock(worker) > 0) return true;
+        var wd = player.Data.Good(worker);
+        if (wd is null || wd.Costs.Count == 0) return true;
+        bool checkedAny = false;
+        foreach (var c in wd.Costs)
+        {
+            if ((c.Good?.Entry?.Definition as GoodDef)?.Type != GoodType.Ware) continue;
+            checkedAny = true;
+            if (player.Stock(AiData.IdOf(c.Good)) > 0) return true;
+        }
+        return !checkedAny;
+    }
+
+    /// <summary>
+    /// <c>NeedsConstruction::TryStartRequest</c> S 00593070: "special" when the need's claimed resource cell holds the wanted
+    /// resource first as a map-table entry (source kind 1) and never as another kind (Expansion/); a need that is not special
+    /// with fields but no deposits is refused; otherwise the order by cell with the good's producer of that map, priority 10,
+    /// now, and the need as the target.
+    /// </summary>
+    bool TryStartRequest(AiCell cell, AiNeed need)
+    {
+        bool special = false;
+        if (need.ResourcePos.X >= 0) IsSpecialResource(need, ref special);
+        if (!special && need.EnableFields && !need.EnableDeposits) return false;
+        Order.SetCell(ProducerType(need.GoodId, special), cell.Pos, 10, player.Now);
+        Target = need.Id;
+        return true;
+    }
+
+    partial void IsSpecialResource(AiNeed need, ref bool special);
+
+    /// <summary>
+    /// Slot 1 S 00592b10: the order and the target reset.
+    /// </summary>
+    public void OnPlaced(MapPos pos)
+    {
+        Order.Invalidate();
+        Target = EntityId.None;
+    }
+
+    /// <summary>
+    /// Slot 2 S 00592b30: with "no place" (false) and both the AI cell at the order position and the need still there, the
+    /// cell is marked full for the good when the need is filed in it, the need's claim released and the need taken out of its
+    /// cell; then, as after a placement, the order and the target reset.
+    /// </summary>
+    public void OnOrderFinished(bool couldNotAfford)
+    {
+        if (!couldNotAfford && player.Cells.At(Order.CellPos) is { } cell && FindNeed(Target) is { } need)
+        {
+            var from = need.Cell;
+            if (ReferenceEquals(from, cell)) cell.MarkFull(need.GoodId, player.Now);
+            if (need.ResourcePos.X >= 0) player.ReleaseResourceClaim(need);
+            if (from is not null) AiPlayer.UnlinkNeedCell(need, from);
+        }
+        Order.Invalidate();
+        Target = EntityId.None;
+    }
+
+    AiNeed? FindNeed(EntityId id) => player.NeedsA.GetValueOrDefault(id) ?? player.NeedsB.GetValueOrDefault(id);
+
+    /// <summary>
+    /// <c>NeedsConstruction::Store</c> S 00592bf0: active, the order, the target.
+    /// </summary>
+    internal void Write(ChecksumWriter w)
+    {
+        w.Bool(Active);
+        Order.Write(w);
+        w.Int64(Target.Value);
+    }
+}

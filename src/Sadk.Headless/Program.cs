@@ -408,9 +408,19 @@ static class Program
         if (ticks > 0)
         {
             clock.Restart();
-            host.Step(ticks);
+            // the buildings placed and completed while running (a computer player's build order shows here)
+            var placed = new List<string>();
+            var frame = host.Step(ticks);
+            foreach (var r in frame.Records)
+                foreach (var e in r.Events.ToArray())
+                    if (e is Sadk.Engine.Simulation.BuildingAdded { Reason: Sadk.Engine.Simulation.AddReason.Placed } a)
+                        placed.Add($"  tick {r.Tick}: building {a.Id} placed: {a.Type?.Key} of player {a.Owner} at {a.Cell}");
+                    else if (e is Sadk.Engine.Simulation.BuildingCompleted c)
+                        placed.Add($"  tick {r.Tick}: building {c.Id} completed");
             var log = host.FinishLog();
             Console.WriteLine($"{ticks} ticks in {clock.ElapsedMilliseconds} ms: tick {world.Tick}, net tick {host.Net.NetTick}, checksum {log.EndChecksum:x8}, state hash {world.ComputeStateHash():x8}");
+            foreach (var line in placed) Console.WriteLine(line);
+            PrintPlayerSummary(world);
         }
         if (opts.GetValueOrDefault("log") is { Length: > 0 } path)
         {
@@ -553,6 +563,34 @@ static class Program
                         $"{(b.Paused ? ", paused" : "")}; site stock [{Goods(b.SiteStock)}], input [{Goods(b.InputStock)}], hit points {b.HitpointRatio}");
         }
         return world.Tick;
+    }
+
+    /// <summary>
+    /// Per player after a run: the buildings by type (finished and sites), the flags and attached streets, and the goods of its
+    /// depots (the stock a computer player plans with).
+    /// </summary>
+    static void PrintPlayerSummary(Sadk.Engine.Simulation.World world)
+    {
+        if (world.Map is not { } map) return;
+        var ids = new List<Sadk.Engine.Simulation.EntityId>();
+        world.Query(Sadk.Engine.Simulation.EntityKind.Building, new Sadk.Engine.Simulation.GridRect(0, 0, map.Width - 1, map.Height - 1), ids);
+        var buildings = new List<Sadk.Engine.Simulation.IBuildingView>();
+        foreach (var id in ids)
+            if (world.TryGet<Sadk.Engine.Simulation.IBuildingView>(id, out var b)) buildings.Add(b);
+        var net = world.View<Sadk.Engine.Simulation.IStreetNetView>();
+        foreach (int owner in buildings.Select(b => b.Owner).Distinct().Order())
+        {
+            var own = buildings.Where(b => b.Owner == owner).ToList();
+            Console.WriteLine($"player {owner}: {own.Count} buildings, {own.Count(b => b.UnderConstruction)} sites" +
+                              (net is null ? "" : $", {net.FlagsOf(owner).Count} flags, {net.StreetsOf(owner).Count(s => s.Attached)} streets"));
+            foreach (var g in own.GroupBy(b => b.Type?.Key ?? "?").OrderBy(g => g.Key, StringComparer.Ordinal))
+                Console.WriteLine($"  {g.Key}: {g.Count(b => !b.UnderConstruction)} finished, {g.Count(b => b.UnderConstruction)} sites");
+            var stock = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var b in own.Where(b => b.Type?.Definition is Sadk.Engine.Content.BuildingDef { Depot: true }))
+                foreach (var kv in b.OutputStock)
+                    if (kv.Value > 0) stock[kv.Key.Key] = stock.GetValueOrDefault(kv.Key.Key) + kv.Value;
+            Console.WriteLine($"  depot stock: {string.Join(", ", stock.Select(kv => $"{kv.Key} {kv.Value}"))}");
+        }
     }
 
     static int ReferenceCommand(Dictionary<string, string> opts)

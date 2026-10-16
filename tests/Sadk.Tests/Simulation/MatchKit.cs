@@ -85,6 +85,13 @@ static class MatchKit
         }).ToArray(),
     };
 
+    /// <summary>
+    /// The map's own setup with every computer slot played by a (remote) human instead: no computer player acts, for tests of
+    /// the mechanics that script both sides themselves.
+    /// </summary>
+    public static MatchSetup WithoutComputers(LoadedMap map) =>
+        Setup(map, (_, s) => s.Kind == SlotKind.Computer ? s with { Kind = SlotKind.RemoteHuman } : s);
+
     public static World Build(LoadedMap map, MatchSetup? setup = null, SimulationCatalog? catalog = null) =>
         new(catalog ?? Catalog(), setup ?? Setup(map), new WorldInputs(Registry, map.Map));
 
