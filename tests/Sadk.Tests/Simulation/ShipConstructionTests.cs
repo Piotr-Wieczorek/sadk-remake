@@ -73,10 +73,12 @@ public sealed class ShipConstructionTests
     sealed class Hulls : ICharacterTarget
     {
         public readonly Dictionary<long, float> Values = new();
+        public readonly Dictionary<long, (double? Tick, double Offset)> Times = new();
         public bool Add(long id, CharacterSpec spec, int tick, CharacterPose pose) => true;
         public bool Sample(long id, int tick, CharacterPose pose) => true;
         public bool Play(long id, ClipRequest clip) => true;
         public bool SetInstanceValue(long id, float value) { Values[id] = value; return true; }
+        public bool SetInstanceTime(long id, double? tick, double offset) { Times[id] = (tick, offset); return true; }
         public bool Remove(long id) => true;
     }
 
@@ -84,7 +86,8 @@ public sealed class ShipConstructionTests
     {
         public readonly Dictionary<long, int> Stage = new();
         public readonly List<long> Added = new(), Removed = new();
-        public int Add(long id, string type, CharacterPose pose) { Added.Add(id); Stage[id] = 0; return Subsets; }
+        public readonly Dictionary<long, float> Phase = new();
+        public int Add(long id, string type, CharacterPose pose, float phase) { Added.Add(id); Stage[id] = 0; Phase[id] = phase; return Subsets; }
         public void SetStage(long id, int stage) => Stage[id] = stage;
         public void Remove(long id) { Removed.Add(id); Stage.Remove(id); }
     }
@@ -119,6 +122,11 @@ public sealed class ShipConstructionTests
         Assert.Contains(id, frames.Added);
         Assert.Equal(0, frames.Stage[id]);
         Assert.Equal(-1f, hulls.Values[id]);
+        // the swell's phase stands on the slipway (no tick: the shader reads it at time 0), the frame lifted by it
+        Assert.Equal(((double?)null, ShipSwell.Offset(feed.PhaseOf(id))), hulls.Times[id]);
+        Assert.Equal(feed.PhaseOf(id), frames.Phase[id]);
+        Assert.Equal(0.06f, ShipFrames.Lift(0));
+        Assert.Equal((MathF.Sin(ShipSwell.Step) + 1) * 0.06f, ShipFrames.Lift(ShipSwell.Step));
         // the frame phase: the stage follows remainingFrame, the hull stays cut
         NavySystem.AddWork(ship, 0.5f);
         Step(world, feed);
@@ -148,5 +156,7 @@ public sealed class ShipConstructionTests
         Assert.Contains(id, frames.Removed);
         Assert.Equal(feed.ClipOf(id) == "move" ? 2f : 1f, hulls.Values[id]);
         Assert.Equal(-1, feed.StageOf(id));
+        // launched: the phase advances from this tick on
+        Assert.Equal(((double?)world.Tick, ShipSwell.Offset(feed.PhaseOf(id))), hulls.Times[id]);
     }
 }

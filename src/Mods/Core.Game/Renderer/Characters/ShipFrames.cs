@@ -10,10 +10,11 @@ namespace Core.Game.Rendering.Characters;
 public interface IShipFrameTarget
 {
     /// <summary>
-    /// Shows the frame of a ship of the tribe <paramref name="type"/> at <paramref name="pose"/> (the hull's place and heading);
-    /// returns the frame's subset count, or 0 when the tribe has no frame (nothing is drawn then).
+    /// Shows the frame of a ship of the tribe <paramref name="type"/> at <paramref name="pose"/> (the hull's place and heading),
+    /// lifted by the standing swell of the ship's phase <paramref name="phase"/> (<see cref="ShipFrames.Lift"/>); returns the
+    /// frame's subset count, or 0 when the tribe has no frame (nothing is drawn then).
     /// </summary>
-    int Add(long id, string type, CharacterPose pose);
+    int Add(long id, string type, CharacterPose pose, float phase);
 
     /// <summary>
     /// Draws the frame's subsets <c>0 .. stage − 1</c>.
@@ -38,10 +39,11 @@ public interface IShipFrameTarget
 public sealed class ShipFrames : IShipFrameTarget
 {
     /// <summary>
-    /// The lift of a ship on the slipway above the water level: <c>(sin(phase) + 1) · 0.06</c> with the phase standing still
-    /// (<c>Ship::UpdateVisuals</c> S 006a5cc0), at the phase 0 <c>characters/ship.gdshader</c> starts every ship with.
+    /// The lift of a ship on the slipway above the water level: <c>(sin(phase) + 1) · 0.06</c> with the ship's phase standing
+    /// still (<c>Ship::UpdateVisuals</c> S 006a5cc0 adds the lift whether or not the ship is finished; <see cref="ShipSwell"/>),
+    /// as <c>characters/ship.gdshader</c> lifts the hull.
     /// </summary>
-    public const float Lift = 0.06f;
+    public static float Lift(float phase) => (MathF.Sin(phase) + 1) * 0.06f;
 
     sealed class Look
     {
@@ -71,7 +73,7 @@ public sealed class ShipFrames : IShipFrameTarget
     /// </summary>
     public int Count => frames.Count;
 
-    public int Add(long id, string type, CharacterPose pose)
+    public int Add(long id, string type, CharacterPose pose, float phase)
     {
         Remove(id);
         if (LookOf(type) is not { } look) return 0;
@@ -81,7 +83,7 @@ public sealed class ShipFrames : IShipFrameTarget
             Name = $"ShipFrame{id}", Mesh = look.Mesh,
             // the ship's world matrix: the heading as the character layer turns it (a Direct3D RotationY is a Godot turn by
             // its negative), the model scale, the lift of the frozen swell
-            Transform = new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), pose.Position + new Vector3(0, Lift, 0)),
+            Transform = new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), pose.Position + new Vector3(0, Lift(phase), 0)),
         };
         node.SetInstanceShaderParameter("stage", 0f);
         parent.AddChild(node);

@@ -24,12 +24,14 @@ public sealed class ShipFeedTests
         public readonly List<(long Id, int Tick, CharacterPose Pose)> Samples = new();
         public readonly List<(long Id, ClipRequest Clip)> Clips = new();
         public readonly Dictionary<long, float> Values = new();
+        public readonly Dictionary<long, (double? Tick, double Offset)> Times = new();
         public readonly List<long> Removed = new();
 
         public bool Add(long id, CharacterSpec spec, int tick, CharacterPose pose) => Added.TryAdd(id, spec);
         public bool Sample(long id, int tick, CharacterPose pose) { Samples.Add((id, tick, pose)); return true; }
         public bool Play(long id, ClipRequest clip) { Clips.Add((id, clip)); return true; }
         public bool SetInstanceValue(long id, float value) { Values[id] = value; return true; }
+        public bool SetInstanceTime(long id, double? tick, double offset) { Times[id] = (tick, offset); return true; }
         public bool Remove(long id) { Removed.Add(id); return Added.Remove(id); }
     }
 
@@ -75,6 +77,9 @@ public sealed class ShipFeedTests
         Assert.Equal(owner.Colour, spec.Owner);
         Assert.False(spec.FollowGround);
         Assert.Equal("idle", target.Clips.First(c => c.Id == id).Clip.Clip);
+        // the feed's first ship has the swell phase 0, its advance starting at the tick it came (offset 0 within the period)
+        Assert.Equal(0f, feed.PhaseOf(id));
+        Assert.Equal(((double?)world.Tick, 0.0), target.Times[id]);
         // the ship sails to an anchorage (and later takes up ferry service): move, the swell of way, samples on the water turned a
         // quarter beyond the step
         for (int i = 0; i < 2000 && feed.ClipOf(id) != "move"; i++) Step(world, feed);
@@ -101,5 +106,50 @@ public sealed class ShipFeedTests
         Step(world, feed);
         Assert.Equal(0, feed.Count);
         Assert.Contains(id, target.Removed);
+    }
+
+    // ── the swell's phase (S2CG::Ship +0x74) ────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void EveryShipStartsTheSwellAtTheGlobalWhichAdvancesByTwoSeventhsOfPi()
+    {
+        // the constructor S 006a5222: phase = global (S 0088d9b0, 0 at first); global += float π × double 2/7, at 24-bit precision
+        Assert.Equal(0.89759797f, ShipSwell.Step);
+        Assert.Equal(BitConverter.SingleToInt32Bits(0.89759797f), BitConverter.SingleToInt32Bits(ShipSwell.Step));
+        var seeds = new ShipSwell();
+        var phases = Enumerable.Range(0, 6).Select(_ => seeds.Take()).ToArray();
+        Assert.Equal(new[] { 0f, 0.89759797f, 1.7951959f, 2.6927938f, 3.5903919f, 4.48799f }, phases);
+        // the advance per second: 0.25 × 2π (S 007e5df8, S 00882840), so the shader's phase (t − start) × π/2 repeats after the
+        // 200 s period, and the offset puts the phase at the start: Rate × (0 − offset) ≡ phase (mod 100π)
+        Assert.Equal(Math.PI / 2, ShipSwell.Rate, 6);
+        foreach (float phase in phases)
+        {
+            double offset = ShipSwell.Offset(phase);
+            Assert.InRange(offset, 0, ShipSwell.Period);
+            double shown = ShipSwell.Rate * (ShipSwell.Period - offset) % (100 * Math.PI);
+            Assert.Equal(phase, shown, 4);
+        }
+    }
+
+    [Fact]
+    public void TheFeedHandsEachShipTheNextPhaseInTheOrderTheyCome()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map(Map));
+        var target = new Recorder();
+        var seeds = new ShipSwell();
+        seeds.Take();
+        var feed = new ShipFeed(target, Vertex, WaterY, swell: seeds);
+        feed.Apply(new TickRecord(-1, false, world.TakeEvents().ToArray(), null, -1), world);
+        var navy = world.System<NavySystem>();
+        var home = navy.HarbourById(HomeHarbour)!;
+        var a = navy.CreateShip(0, home.Exits[0].Cell);
+        var b = navy.CreateShip(0, home.Exits[0].Cell);
+        Step(world, feed);
+        // a sequence that gave one phase already: the next ones in creation order
+        Assert.Equal(ShipSwell.Step, feed.PhaseOf(a.Id.Value));
+        Assert.Equal(ShipSwell.Step + ShipSwell.Step, feed.PhaseOf(b.Id.Value));
+        Assert.Equal(ShipSwell.Offset(feed.PhaseOf(b.Id.Value)), target.Times[b.Id.Value].Offset);
+        Assert.Equal(3 * ShipSwell.Step, seeds.Next, 5);
     }
 }

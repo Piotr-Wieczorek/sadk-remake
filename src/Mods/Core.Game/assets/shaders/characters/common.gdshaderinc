@@ -21,6 +21,10 @@ vec3 character_owner_colour(float owner) {
 	return i < 0 || i > 7 ? vec3(1.0) : texelFetch(sadk_player_colors, ivec2(i, 0), 0).rgb;
 }
 
+// The instance time of COLOR.g, COLOR.b (CharacterInstance: 2 × g + b, on the presentation clock as sadk_time; a character
+// without a palette only, the ship's swell).
+float character_instance_time(vec4 colour) { return 2.0 * colour.g + colour.b; }
+
 // The instance's scale (the descriptor's model scale; the original bakes it into its vertices, so its world matrix carries
 // none and its normals stay unit length through the skinning, animation-models.md §3.1, §2.4).
 float character_scale(mat4 model) { return length(model[0].xyz); }

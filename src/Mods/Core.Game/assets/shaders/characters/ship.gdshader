@@ -7,22 +7,24 @@ render_mode cull_back;
 // where the texture's alpha says.
 // The swell of S2CG::Ship::UpdateVisuals S 006a5cc0 (animation-models.md §3.17), per frame on the GPU. The instance value says
 // 1 at rest, 2 under way, and -1 - clip for a ship still on the slipway (ShipFeed): no tilt there, and the hull cut by the
-// clip plane below. The phase advances 0.25 turns per second of presentation time
-// (phase += dt * 0.25 * 2pi, the float at S 00882840); the hull is tilted by
+// clip plane below. Each ship has its own phase (S2CG::Ship +0x74): it starts at a global that advances by 0.89759797 for
+// every ship made (S 0088d9b0, S 006a547b; ShipSwell) and advances 0.25 turns per second of presentation time while the
+// ship is finished (phase += dt * 0.25 * 2pi, the double at S 007e5df8, the float at S 00882840). ShipFeed hands the
+// instance time `start` with phase = (time - start) * pi / 2, taken within the 200 seconds after which every term below
+// repeats (100 pi of phase); on the slipway the phase stands at its start, read at time 0. The hull is tilted by
 //     pitch = (sin(f1 * phase + 0.2) + 1) * a1,  roll = (sin(f2 * phase + 0.4) + 1) * a2
 // (at rest f1 0.66, f2 0.4, a1 0.01, a2 0.02; under way 2.5, 1.7, 0.04, 0.08: S 007fa3a4, S 007fa3a8, S 007e349c, S 007e77f0,
 // S 007dee88, S 007e1d98, S 007f6b3c, S 007fa3b8) in D3DXMatrixRotationYawPitchRoll's order (roll, then pitch, then the
 // instance's yaw), and lifted (sin(phase) + 1) * 0.06 above the water level. Direct3D's left-handed angles turn into Godot's
-// axes (z negated) as a turn about x by -pitch and about z by +roll. The phase starts at 0 for every ship [the original's
-// start value was not read].
-void character_sway(float value, float time, float scale, inout vec3 v, inout vec3 n) {
-	// on the slipway the phase does not advance and only the lift of phase 0 stays
+// axes (z negated) as a turn about x by -pitch and about z by +roll.
+void character_sway(float value, float time, float start, float scale, inout vec3 v, inout vec3 n) {
+	// on the slipway the phase does not advance and only the lift of its phase stays (UpdateVisuals adds the lift always)
 	if (value < 0.5) {
-		v.y += 0.06 / max(scale, 1e-6);
+		v.y += (sin(mod(-start, 200.0) * 0.25 * 6.2831855) + 1.0) * 0.06 / max(scale, 1e-6);
 		return;
 	}
 	bool way = value > 1.5;
-	float phase = time * 0.25 * 6.2831855;
+	float phase = mod(time - start, 200.0) * 0.25 * 6.2831855;
 	float pitch = (sin((way ? 2.5 : 0.66) * phase + 0.2) + 1.0) * (way ? 0.04 : 0.01);
 	float roll = (sin((way ? 1.7 : 0.4) * phase + 0.4) + 1.0) * (way ? 0.08 : 0.02);
 	float cr = cos(roll), sr = sin(roll), cp = cos(-pitch), sp = sin(-pitch);
