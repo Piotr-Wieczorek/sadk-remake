@@ -6,8 +6,25 @@ namespace Core.Game;
 // The village's links to the settlers (core.game's SettlerSystem): making a settler at a building's entrance and the
 // references that make it a worker, a builder or a stored settler (VillageLink_* S 0053c410..S 0053c460,
 // Settler_LinkDestinationReference S 0053bf50).
-public sealed partial class VillageSystem
+public sealed partial class VillageSystem : ISettlerWorkplaces
 {
+    /// <summary>
+    /// The worker's destructor (<c>VillageLink_UnlinkWorker</c> S 0053c440: its slot cleared, the count down) and the builder's
+    /// (the site's builder reference cleared, so the next tick orders another).
+    /// </summary>
+    public void SettlerDestroyed(Settler settler)
+    {
+        switch (settler)
+        {
+            case Worker w when ById(w.WorkplaceBuilding) is { } b:
+                b.RemoveWorker(w.Id);
+                break;
+            case Constructor c when ById(c.Site) is { } site:
+                UnlinkBuilder(site, c.Id);
+                break;
+        }
+    }
+
     SettlerSystem? SettlerSys => World.TryGetSystem<SettlerSystem>(out var s) ? s : null;
 
     /// <summary>

@@ -140,3 +140,16 @@ public interface ISettlerTransport
     /// </summary>
     void DiscardPackage(Settler settler);
 }
+
+/// <summary>
+/// The village's side of a settler's end: the class destructors unlink a worker from its workplace
+/// (<c>VillageLink_UnlinkWorker</c> S 0053c440, so the building orders a new one) and a builder from its site.
+/// </summary>
+public interface ISettlerWorkplaces
+{
+    /// <summary>
+    /// The settler is destroyed (<c>System::RemoveSettler</c>, the erase of <c>UpdateSettlerVector</c>): its links to
+    /// buildings go.
+    /// </summary>
+    void SettlerDestroyed(Settler settler);
+}

@@ -21,6 +21,7 @@ public sealed partial class SettlerSystem
         Streets = systems.OfType<ISettlerStreets>().FirstOrDefault();
         Transport = systems.OfType<ISettlerTransport>().FirstOrDefault();
         WorkerJobs = systems.OfType<IWorkerJobs>().FirstOrDefault();
+        Workplaces = systems.OfType<ISettlerWorkplaces>().FirstOrDefault();
         CarrierJobs = systems.OfType<ICarrierJobs>().FirstOrDefault();
         ConstructorJobs = systems.OfType<IConstructorJobs>().FirstOrDefault();
         SpecialistJobs = systems.OfType<ISpecialistJobs>().FirstOrDefault();
@@ -48,6 +49,11 @@ public sealed partial class SettlerSystem
     public ISettlerTransport? Transport { get; private set; }
 
     public IWorkerJobs? WorkerJobs { get; private set; }
+
+    /// <summary>
+    /// The village's links of workers and builders (<see cref="ISettlerWorkplaces"/>).
+    /// </summary>
+    public ISettlerWorkplaces? Workplaces { get; private set; }
     public ICarrierJobs? CarrierJobs { get; private set; }
     public IConstructorJobs? ConstructorJobs { get; private set; }
     public ISpecialistJobs? SpecialistJobs { get; private set; }

@@ -25,7 +25,8 @@ public sealed partial class StatisticsSystem
     }
 
     /// <summary>
-    /// The productivity table (the remake's canonical form; whether the original hashes it was not read).
+    /// The productivity table, in the full state hash only: the statistics are not part of the original's lockstep checksum
+    /// (<c>nGame::System::ComputeChecksum</c> S 00784080 has no statistics section).
     /// </summary>
-    public override void WriteChecksum(ChecksumWriter w) => Productivity.WriteChecksum(w);
+    public override void WriteState(ChecksumWriter w) => Productivity.WriteChecksum(w);
 }
