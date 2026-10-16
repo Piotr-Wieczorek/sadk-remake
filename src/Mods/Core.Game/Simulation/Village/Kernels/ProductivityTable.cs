@@ -8,7 +8,7 @@ namespace Core.Game.Village.Kernels;
 /// village-buildings.md §3.2 step 6, §3.7): a float32 per building, raised by production events and lowered every 600
 /// ticks. Its readers are the "no resources found" message of mines (below 0.5) and the statistics screen.
 /// </summary>
-public sealed class ProductivityTable
+public sealed partial class ProductivityTable
 {
     /// <summary>
     /// The value a building starts at (<c>ResetBuildingProductivity</c> S 00538440, constant 0.5 at S 007d877c) and a
