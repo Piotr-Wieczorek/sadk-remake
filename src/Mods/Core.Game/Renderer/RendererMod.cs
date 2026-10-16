@@ -5,11 +5,11 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// core.game's client entry point: registers core.game's map layers with the engine's world renderers
-/// (<see cref="MapLayers"/>: environment, terrain, water, map objects, buildings, characters), the original's character
-/// families (<see cref="Characters.CharacterFamilies"/>) and the game screen's input actions
-/// (<see cref="CurrentMatch.Actions"/>), and disposes the registrations when the mod set is unloaded. The renderer's
-/// globals, camera actions and shared shaders are the engine's; the map view mode (<see cref="MapViewMode"/>) and the
-/// galleries are declared by their attributes.
+/// (<see cref="MapLayers"/>: environment, terrain, water, map objects, buildings, characters, the build overlay), the
+/// original's character families (<see cref="Characters.CharacterFamilies"/>) and the game screen's input actions
+/// (<see cref="CurrentMatch.Actions"/>, <see cref="BuildMode.BuildController.Actions"/>), and disposes the registrations when
+/// the mod set is unloaded. The renderer's globals, camera actions and shared shaders are the engine's; the map view mode
+/// (<see cref="MapViewMode"/>) and the galleries are declared by their attributes.
 /// </summary>
 public sealed class RendererMod : IClientMod
 {
@@ -34,8 +34,10 @@ public sealed class RendererMod : IClientMod
         registrations.Add(MapLayers.Register("core.game.buildings", 500, () => new Buildings.BuildingLayer()));
         registrations.Add(MapLayers.Register("core.game.characters", 600, () => new Characters.CharacterLayer()));
         registrations.AddRange(Characters.CharacterLibrary.RegisterOriginalFamilies());
-        // the game screen's keys (pause, speed), rebindable in settings.xml
+        registrations.Add(MapLayers.Register("core.game.buildoverlay", 700, () => new BuildMode.BuildOverlayLayer()));
+        // the game screen's keys (pause, speed, info map, build menu), rebindable in settings.xml
         registrations.Add(CurrentMatch.DeclareActions());
+        registrations.Add(CurrentMatch.DeclareActions(BuildMode.BuildController.Actions));
     }
 
     public void OnUnload(ModContext ctx)

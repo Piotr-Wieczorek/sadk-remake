@@ -1,0 +1,108 @@
+using Godot;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+
+namespace Core.Game.Rendering.BuildMode;
+
+/// <summary>
+/// One button of the build menu: the building type, its tab and whether it can be chosen.
+/// </summary>
+/// <param name="Entry">the type's registry entry (<see cref="RegistryEntry.OriginalId"/> is what <see cref="PlaceBuilding"/> carries)</param>
+/// <param name="Building">its definition</param>
+/// <param name="Tab">0 small, 1 medium, 2 large, 3 mine, 4 harbour: the lowest of the type's size bits 0..4</param>
+/// <param name="Enabled">the type fits the opening cell's flags and is not locked for the player</param>
+public sealed record BuildMenuEntry(RegistryEntry Entry, BuildingDef Building, int Tab, bool Enabled);
+
+/// <summary>
+/// What the build menu shows (<c>nMenu::InfoBoxCreateBuilding</c>, ingame-ui.md §3.8.10), without the widgets: the buttons of
+/// the local player's tribe (<c>RebuildBuildingButtons</c> S 00634db0), the tab chosen first (S 00634db0,
+/// <c>EnsureEnabledTabSelected</c> S 00634160) and the grid places (<c>LayoutBuildingButtons</c> S 006343f0).
+/// </summary>
+public static class BuildMenuModel
+{
+    /// <summary>
+    /// The tabs of the menu (<c>tabButton0..4</c> of <c>menuingame.xml</c>; the code indexes five, S 00634db0).
+    /// </summary>
+    public const int Tabs = 5;
+
+    /// <summary>
+    /// The buttons, in the tribe's building order (<c>tp_addBuilding</c>): every type with <c>constructionTime</c> &gt; 0 and a
+    /// size mask other than 0, on the tab of the mask's lowest bit among 0..4. A button is enabled unless <c>filter</c> (the
+    /// opening cell's construction flags; 0 = no cell) is not 0 and the type does not fit it
+    /// (<see cref="ConstructionIcons.TypeFits"/>), or <c>locked</c> says the player may not build the type
+    /// (<c>Player::IsLocked(0, type)</c>, set by map scripts with <c>menu.lockBuilding</c>). A mask with none of the bits 0..4
+    /// (only the military bit) would index a sixth tab, which the original does not check; no shipped type has one, and the
+    /// remake leaves such a type out (<paramref name="skipped"/>).
+    /// </summary>
+    public static List<BuildMenuEntry> For(TribeDef tribe, uint filter, Func<RegistryEntry, bool>? locked = null, List<RegistryEntry>? skipped = null)
+    {
+        var list = new List<BuildMenuEntry>();
+        foreach (var r in tribe.Buildings)
+        {
+            if (r.Entry is not { } entry || entry.Definition is not BuildingDef b) continue;
+            if (b.Construction.ConstructionTime <= 0 || b.Size == 0) continue;
+            int tab = Tab(b.Size);
+            if (tab < 0)
+            {
+                skipped?.Add(entry);
+                continue;
+            }
+            bool enabled = filter == 0 || ConstructionIcons.TypeFits(filter, b.Size);
+            if (locked?.Invoke(entry) == true) enabled = false;
+            list.Add(new BuildMenuEntry(entry, b, tab, enabled));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// The tab of a size mask: its lowest set bit among 0..4, or −1.
+    /// </summary>
+    public static int Tab(int size)
+    {
+        for (int bit = 0; bit < Tabs; bit++)
+            if ((size & (1 << bit)) != 0) return bit;
+        return -1;
+    }
+
+    /// <summary>
+    /// The tab selected when the menu opens: the tab of the filter's highest bit among 4..0 (0x10 harbour first, then mine,
+    /// large, medium, small), if any; then, unless that tab (or the one selected before, <paramref name="current"/>) has an
+    /// enabled button, the first tab that has one; −1 when none has.
+    /// </summary>
+    public static int FirstTab(IReadOnlyList<BuildMenuEntry> entries, uint filter, int current = -1)
+    {
+        int tab = current;
+        for (int bit = Tabs - 1; bit >= 0; bit--)
+            if ((filter & (1u << bit)) != 0) { tab = bit; break; }
+        bool Enabled(int t) => entries.Any(e => e.Tab == t && e.Enabled);
+        if (tab >= 0 && Enabled(tab)) return tab;
+        for (int t = 0; t < Tabs; t++)
+            if (Enabled(t)) return t;
+        return -1;
+    }
+
+    /// <summary>
+    /// The place of the <paramref name="index"/>-th button of a tab, in pixels from the tab's corner
+    /// (<c>LayoutBuildingButtons</c> S 006343f0): <c>itemsOffset</c> plus <c>itemsSpread</c> per column, the next row after
+    /// <c>numItemsPerLine</c> buttons. The original resets x but never its column counter at the wrap, so it wraps once:
+    /// every button after the first row stays on the second row, running on to the right.
+    /// </summary>
+    public static Vector2 ButtonPosition(int index, Vector2 offset, Vector2 spread, int perLine)
+    {
+        if (perLine <= 0 || index < perLine) return offset + new Vector2(spread.X * index, 0);
+        return offset + new Vector2(spread.X * (index - perLine), spread.Y);
+    }
+
+    /// <summary>
+    /// The key of a building's icon in <c>iconconfig.xml &lt;Buildings&gt;</c>: its name (<c>bp_setName</c>) in lower case with
+    /// spaces as underscores (<c>IconConfig::LoadFromXml</c> S 0061236d).
+    /// </summary>
+    public static string IconKey(BuildingDef building) => building.Name.ToLowerInvariant().Replace(' ', '_');
+
+    /// <summary>
+    /// The help text key of the menu's help button by its filter (ingame-ui.md §3.8.10 [inferred]): the harbour help for a
+    /// harbour plot, the mine help for a mine plot, else the general one; executable constants.
+    /// </summary>
+    public static string HelpKey(uint filter) =>
+        (filter & 0x10) != 0 ? "!Infobox_Anchor_Help" : (filter & 0x08) != 0 ? "!Infobox_Mine_Help" : "!Infobox_CreateBuilding_Help";
+}
