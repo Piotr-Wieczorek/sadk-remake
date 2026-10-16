@@ -82,7 +82,13 @@ public sealed class ActionTimer
         Remaining = duration;
         Kind = kind;
         Total = duration;
+        Started?.Invoke(this);
     }
+
+    /// <summary>
+    /// Called after every <see cref="Start"/>: the presentation's notice (<c>ActionTimerStarted</c>), never read back.
+    /// </summary>
+    public Action<ActionTimer>? Started { get; set; }
 
     /// <summary>
     /// <c>Animation::Tick</c> S 0065f040: when a kind runs, <c>remaining −= 1</c>; at <c>&lt;= 0</c> kind and remaining
