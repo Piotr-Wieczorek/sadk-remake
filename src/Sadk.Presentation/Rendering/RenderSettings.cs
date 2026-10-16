@@ -102,6 +102,50 @@ public enum TerrainDetail
 }
 
 /// <summary>
+/// How the building layer switches the LOD parts (renderer.md §13, §19): <c>&lt;Buildings lod&gt;</c> in settings.xml.
+/// </summary>
+public enum BuildingLodMode
+{
+    /// <summary>
+    /// Part 0 at every distance: the original at its top quality preset (<c>objectDetails</c> 1). The default.
+    /// </summary>
+    Part0,
+
+    /// <summary>
+    /// The original's switch by distance at the quality preset of <c>BuildingLayer.ObjectDetails</c> (0 for the
+    /// lowest preset), hard as the original's.
+    /// </summary>
+    ByDistance,
+
+    /// <summary>
+    /// The same with the hysteresis of <c>visuals/buildings.xml &lt;Lod margin&gt;</c> (the refined look).
+    /// </summary>
+    ByDistanceSmooth,
+
+    /// <summary>
+    /// The last LOD part at every distance, for comparing it with part 0 (a debug view).
+    /// </summary>
+    LastPart,
+}
+
+/// <summary>
+/// Which meshes characters draw at a distance (renderer.md §9).
+/// </summary>
+public enum CharacterLodMode
+{
+    /// <summary>
+    /// The original's: the meshes of the character's set (<c>mesh</c> .. <c>mesh3</c>), automatic decimations with fixed
+    /// budgets.
+    /// </summary>
+    Original,
+
+    /// <summary>
+    /// Godot's levels of the first mesh, at the triangle counts nearest to the original's (same distances).
+    /// </summary>
+    Refined,
+}
+
+/// <summary>
 /// Which sky is drawn (renderer.md §11).
 /// </summary>
 public enum SkyStyle
@@ -304,6 +348,12 @@ public sealed class RenderSettings : SettingsSection
     public SkyStyle Sky { get; set; } = SkyStyle.Clouds;
 
     /// <summary>
+    /// How buildings switch their LOD parts; part 0 at every distance (the original at its top preset) by default.
+    /// </summary>
+    [Setting("Buildings", "lod")]
+    public BuildingLodMode BuildingLod { get; set; } = BuildingLodMode.Part0;
+
+    /// <summary>
     /// The object light's N · L per pixel instead of per vertex (the remake's option; global <c>sadk_pixel_light</c>).
     /// </summary>
     [Setting("Light", "perPixel")]
@@ -327,6 +377,20 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Batching", "visibility")]
     public bool ObjectVisibility { get; set; } = true;
+
+    /// <summary>
+    /// The characters' levels of detail (renderer.md §9): the original's meshes or Godot's; changing it rebatches the
+    /// characters.
+    /// </summary>
+    [Setting("Characters", "lod")]
+    public CharacterLodMode CharacterLod { get; set; } = CharacterLodMode.Original;
+
+    /// <summary>
+    /// Each character's looping clip runs from its own start (global <c>sadk_anim_own_phase</c>); off, the original's: all
+    /// characters playing one looping clip move in phase (its shared pose pool, animation-models.md §3.8).
+    /// </summary>
+    [Setting("Characters", "ownPhase")]
+    public bool CharacterOwnPhase { get; set; }
 
     // ── shadows ──
 

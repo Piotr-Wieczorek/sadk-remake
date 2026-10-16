@@ -55,6 +55,11 @@
 !engine.graphics.Batching.regionBlocks.tip	The side of a drawing batch in terrain blocks; changing it builds the shown world again.
 !engine.graphics.Batching.visibility	Draw only objects in view
 !engine.graphics.Batching.visibility.tip	A visibility notifier per object takes it out of its drawing batch while no camera sees it; off, every object of a visible region is drawn. Changing it builds the shown world again.
+!engine.graphics.Characters	Characters
+!engine.graphics.Characters.lod	Levels of detail
+!engine.graphics.Characters.lod.tip	The original's meshes at a distance, or Godot's levels of the full mesh at the same triangle counts (they keep faces whole).
+!engine.graphics.Characters.ownPhase	Own walk cycles
+!engine.graphics.Characters.ownPhase.tip	Each figure's looping animation starts when it does; the original moves every figure playing the same loop in step.
 !engine.graphics.Shadows	Shadows
 !engine.graphics.Shadows.enabled	Shadows
 !engine.graphics.Shadows.mapSize	Shadow map size
@@ -111,6 +116,8 @@
 !engine.graphics.TerrainDetail.Moderate	Moderate
 !engine.graphics.TerrainDetail.High	High
 !engine.graphics.TerrainDetail.VeryHigh	Very high
+!engine.graphics.CharacterLodMode.Original	Original
+!engine.graphics.CharacterLodMode.Refined	Godot's levels
 !engine.graphics.SkyStyle.Clouds	Cloud layer
 !engine.graphics.SkyStyle.Original	Dome (original)
 !engine.graphics.ShadowSplits.None	One map (original)
@@ -198,3 +205,10 @@
 !engine.mods.without	running without mods
 !engine.mods.loaded	loaded: {0}
 !engine.mods.title	Mods
+!engine.graphics.Buildings	Buildings
+!engine.graphics.Buildings.lod	Building detail
+!engine.graphics.Buildings.lod.tip	Original: the full model at every distance, as the original at its highest setting. By distance: the original's switch to the simpler part farther away, hard as in the original; with hysteresis it does not flicker at the edge. Simpler part only: for comparing.
+!engine.graphics.BuildingLodMode.Part0	Original (full model)
+!engine.graphics.BuildingLodMode.ByDistance	By distance (original)
+!engine.graphics.BuildingLodMode.ByDistanceSmooth	By distance, with hysteresis
+!engine.graphics.BuildingLodMode.LastPart	Simpler part only
