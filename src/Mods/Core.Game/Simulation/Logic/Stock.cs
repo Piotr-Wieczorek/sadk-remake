@@ -230,6 +230,15 @@ public sealed class Stock
     }
 
     /// <summary>
+    /// <c>logic.pl_halfResources</c> S 005b0d90: every count in the tree overwritten with <c>count / 2</c> (integer division); an
+    /// entry that reaches 0 stays, and <see cref="TotalUnits"/> is <b>not</b> changed (the binding writes the tree's nodes).
+    /// </summary>
+    public void HalveEntries()
+    {
+        foreach (var (good, n) in counts.ToArray()) counts[good] = n / 2;
+    }
+
+    /// <summary>
     /// A copy of the map with a total of 0, as the original's temporary stocks are made (a tree copy into a fresh stock:
     /// <c>RequestMaterials</c> S 0055eb50, <c>AbortAndReturnGoods</c> S 0055ed30).
     /// </summary>

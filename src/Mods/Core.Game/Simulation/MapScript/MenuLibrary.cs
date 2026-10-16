@@ -133,6 +133,24 @@ public sealed partial class MenuLibrary : MapScriptLibrary
     /// </summary>
     [LuaFunction("addExtro", Class = BindingClass.Ui)]
     public LuaResult AddExtro(LuaArgs a) => LuaResult.None;
+
+    /// <summary>
+    /// <c>menu.setLanguage(code)</c>: <c>menu.cfg</c> only (recorded at start-up in the remake); in a match a request.
+    /// </summary>
+    [LuaFunction("setLanguage", Class = BindingClass.Ui)]
+    public LuaResult SetLanguage(LuaArgs a) => Ui("menu.setLanguage", a);
+
+    /// <summary>
+    /// <c>menu.setVideoVoiceStream(code, n)</c>: <c>menu.cfg</c> only.
+    /// </summary>
+    [LuaFunction("setVideoVoiceStream", Class = BindingClass.Ui)]
+    public LuaResult SetVideoVoiceStream(LuaArgs a) => Ui("menu.setVideoVoiceStream", a);
+
+    /// <summary>
+    /// <c>menu.setPlayerColor(i, r, g, b)</c>: <c>menu.cfg</c> only.
+    /// </summary>
+    [LuaFunction("setPlayerColor", Class = BindingClass.Ui)]
+    public LuaResult SetPlayerColor(LuaArgs a) => Ui("menu.setPlayerColor", a);
 }
 
 /// <summary>
@@ -172,6 +190,78 @@ public sealed class UiLibrary : MapScriptLibrary
 
     [LuaFunction("isDialogCreated", Class = BindingClass.Ui)]
     public LuaResult IsDialogCreated(LuaArgs a) => LuaResult.Of(false);
+
+    // the second registration (LuaUi_RegisterLibrary S 004c5ab0: widgets by name anywhere in the UI tree) and the info pages'
+    // functions; no shipped map script calls them
+
+    [LuaFunction("bringToFront", Class = BindingClass.Ui)]
+    public LuaResult BringToFront(LuaArgs a) => Ui("ui.bringToFront", a);
+
+    [LuaFunction("centerCursor", Class = BindingClass.Ui)]
+    public LuaResult CenterCursor(LuaArgs a) => Ui("ui.centerCursor", a);
+
+    [LuaFunction("enableAllButtons", Class = BindingClass.Ui)]
+    public LuaResult EnableAllButtons(LuaArgs a) => Ui("ui.enableAllButtons", a);
+
+    [LuaFunction("enableClipping", Class = BindingClass.Ui)]
+    public LuaResult EnableClipping(LuaArgs a) => Ui("ui.enableClipping", a);
+
+    [LuaFunction("enableObject", Class = BindingClass.Ui)]
+    public LuaResult EnableObject(LuaArgs a) => Ui("ui.enableObject", a);
+
+    [LuaFunction("fadeIn", Class = BindingClass.Ui)]
+    public LuaResult FadeIn(LuaArgs a) => Ui("ui.fadeIn", a);
+
+    [LuaFunction("fadeOut", Class = BindingClass.Ui)]
+    public LuaResult FadeOut(LuaArgs a) => Ui("ui.fadeOut", a);
+
+    [LuaFunction("infoLabel", Class = BindingClass.Ui)]
+    public LuaResult InfoLabel(LuaArgs a) => Ui("ui.infoLabel", a);
+
+    [LuaFunction("infoLabel2", Class = BindingClass.Ui)]
+    public LuaResult InfoLabel2(LuaArgs a) => Ui("ui.infoLabel2", a);
+
+    [LuaFunction("infoPicture", Class = BindingClass.Ui)]
+    public LuaResult InfoPicture(LuaArgs a) => Ui("ui.infoPicture", a);
+
+    [LuaFunction("infoText", Class = BindingClass.Ui)]
+    public LuaResult InfoText(LuaArgs a) => Ui("ui.infoText", a);
+
+    [LuaFunction("setAlignX", Class = BindingClass.Ui)]
+    public LuaResult SetAlignX(LuaArgs a) => Ui("ui.setAlignX", a);
+
+    [LuaFunction("setAlignY", Class = BindingClass.Ui)]
+    public LuaResult SetAlignY(LuaArgs a) => Ui("ui.setAlignY", a);
+
+    [LuaFunction("setAlpha", Class = BindingClass.Ui)]
+    public LuaResult SetAlpha(LuaArgs a) => Ui("ui.setAlpha", a);
+
+    [LuaFunction("setAnchor", Class = BindingClass.Ui)]
+    public LuaResult SetAnchor(LuaArgs a) => Ui("ui.setAnchor", a);
+
+    [LuaFunction("setFocus", Class = BindingClass.Ui)]
+    public LuaResult SetFocus(LuaArgs a) => Ui("ui.setFocus", a);
+
+    [LuaFunction("setHeight", Class = BindingClass.Ui)]
+    public LuaResult SetHeight(LuaArgs a) => Ui("ui.setHeight", a);
+
+    [LuaFunction("setName", Class = BindingClass.Ui)]
+    public LuaResult SetName(LuaArgs a) => Ui("ui.setName", a);
+
+    [LuaFunction("setOpacity", Class = BindingClass.Ui)]
+    public LuaResult SetOpacity(LuaArgs a) => Ui("ui.setOpacity", a);
+
+    [LuaFunction("setVisible", Class = BindingClass.Ui)]
+    public LuaResult SetVisible(LuaArgs a) => Ui("ui.setVisible", a);
+
+    [LuaFunction("setWidth", Class = BindingClass.Ui)]
+    public LuaResult SetWidth(LuaArgs a) => Ui("ui.setWidth", a);
+
+    [LuaFunction("setXpos", Class = BindingClass.Ui)]
+    public LuaResult SetXpos(LuaArgs a) => Ui("ui.setXpos", a);
+
+    [LuaFunction("setYpos", Class = BindingClass.Ui)]
+    public LuaResult SetYpos(LuaArgs a) => Ui("ui.setYpos", a);
 }
 
 /// <summary>

@@ -513,7 +513,8 @@ static class Program
                                       $"{(q.Finished ? " finished" : "")}{(q.Failed ? " failed" : "")}{(q.Visible ? "" : " hidden")}" +
                                       $"{(q.Marker.IsNone ? "" : $" at {q.Marker}")}{(q.Text.Length > 0 ? $": {q.Text}" : "")}");
                     break;
-                case Sadk.Engine.Simulation.MessagePosted m:
+                // the recurring warnings of the 22-tick recount (!low resources, !low soldiers) are left out
+                case Sadk.Engine.Simulation.MessagePosted { Refresh: false } m:
                     Console.WriteLine($"  {at}: message {m.MessageKey} (type {m.Type}) for player {m.Player}{(m.Cell.IsNone ? "" : $" at {m.Cell}")}" +
                                       (m.Args.Count > 0 ? $": {string.Join(", ", m.Args)}" : ""));
                     break;
