@@ -461,6 +461,18 @@ static class Program
                         case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "settler" } a:
                             Console.WriteLine($"  tick {r.Tick}: settler {a.Id} ({a.Type?.Key}) of player {a.Owner} at {a.Cell}");
                             break;
+                        case Sadk.Engine.Simulation.BuildingAdded a:
+                            Console.WriteLine($"  tick {r.Tick}: building {a.Id} added ({a.Reason}): {a.Type?.Key} of player {a.Owner} at {a.Cell}");
+                            break;
+                        case Sadk.Engine.Simulation.BuildingRemoved b:
+                            Console.WriteLine($"  tick {r.Tick}: building {b.Id} removed ({b.Reason}{(b.Destroyed ? ", destroyed" : "")}): {b.Type?.Key}");
+                            break;
+                        case Sadk.Engine.Simulation.UpgradeStarted u:
+                            Console.WriteLine($"  tick {r.Tick}: building {u.Id} upgrade to {u.Target?.Key} started");
+                            break;
+                        case Sadk.Engine.Simulation.UpgradeCancelled u:
+                            Console.WriteLine($"  tick {r.Tick}: building {u.Id} upgrade cancelled");
+                            break;
                         case Sadk.Engine.Simulation.BuildingCompleted b:
                             Console.WriteLine($"  tick {r.Tick}: building {b.Id} completed");
                             break;
@@ -474,6 +486,19 @@ static class Program
                 if (net.FlagsOf(p).Count > 0 || net.StreetsOf(p).Count > 0)
                     Console.WriteLine($"  player {p}: {net.FlagsOf(p).Count} flags, {net.StreetsOf(p).Count(s => s.Attached)} streets" +
                                       string.Concat(net.StreetsOf(p).Where(s => s.Attached).Select(s => $"; street {s.Id}: {s.Path[0]} to {s.Path[^1]}, {s.Path.Count} cells, length {s.Length}")));
+        // the buildings still under construction or upgrading, or holding inputs: their fractions, site stock and input stock
+        if (world.Map is { } map)
+        {
+            var ids = new List<Sadk.Engine.Simulation.EntityId>();
+            world.Query(Sadk.Engine.Simulation.EntityKind.Building, new Sadk.Engine.Simulation.GridRect(0, 0, map.Width - 1, map.Height - 1), ids);
+            static string Goods(IEnumerable<KeyValuePair<Sadk.Engine.Registry.RegistryEntry, int>> s) => string.Join(" ", s.Select(e => $"{e.Key.Key} {e.Value}"));
+            foreach (var id in ids)
+                if (world.TryGet<Sadk.Engine.Simulation.IBuildingView>(id, out var b) && (b.UnderConstruction || b.Upgrading || b.InputStock.Any()))
+                    Console.WriteLine($"  building {id} ({b.Type?.Key}): " + (b.Upgrading
+                        ? $"upgrading to {b.UpgradeTarget?.Key}, {b.UpgradeRemainingA}/{b.UpgradeRemainingB}"
+                        : b.UnderConstruction ? $"site {b.RemainingA}/{b.RemainingB}" : "finished") +
+                        $"{(b.Paused ? ", paused" : "")}; site stock [{Goods(b.SiteStock)}], input [{Goods(b.InputStock)}], hit points {b.HitpointRatio}");
+        }
         return world.Tick;
     }
 

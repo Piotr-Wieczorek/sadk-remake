@@ -417,7 +417,9 @@ public sealed partial class TransportSystem
         return -1;
     }
 
-    static bool IsSite(Building b) => b.Construction.IsUnderConstruction && b.Definition.Size != ShipSiteSize;
+    // a site for the arrangement: the effective construction (Building::GetConstruction S 0055bf90, an upgrade's while one
+    // runs) has work left, and the type is no ship site (S 00652b70 reads it in both loops)
+    static bool IsSite(Building b) => b.EffectiveConstruction.IsUnderConstruction && b.Definition.Size != ShipSiteSize;
 
     /// <summary>
     /// <c>GoodOrderBucket_SelectByArrangement</c> S 00652b70 (the group's entries all marked used by the caller): every need at
