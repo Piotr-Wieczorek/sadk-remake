@@ -35,11 +35,14 @@ public sealed partial class VillageSystem : ISettlerWorkplaces
         SettlerSys?.CreateSettler(player, cell, good, leaveBuilding)?.Id ?? EntityId.None;
 
     /// <summary>
-    /// The worker's workplace reference (<c>+0x120</c>), set by <c>VillageLink_LinkWorker</c> and cleared by its unlink.
+    /// The worker's workplace reference (<c>+0x120</c>), set by <c>VillageLink_LinkWorker</c> and cleared by its unlink; the
+    /// presentation learns it (<see cref="WorkplaceChanged"/>).
     /// </summary>
     void SetWorkplace(EntityId settler, EntityId building)
     {
-        if (SettlerSys?.ById(settler) is Worker w) w.WorkplaceBuilding = building;
+        if (SettlerSys?.ById(settler) is not Worker w) return;
+        w.WorkplaceBuilding = building;
+        World.Emit(new WorkplaceChanged(settler, building));
     }
 
     /// <summary>

@@ -30,7 +30,7 @@ namespace Core.Game.Rendering.Buildings;
 /// fog flag is set (<see cref="FogOfWar.FogOfWarLayer"/>); the shaders darken it.</description></item>
 /// </list>
 /// </summary>
-public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
+public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener, Characters.IWorkplaceAnimations
 {
     sealed class Record
     {
@@ -388,6 +388,12 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         }
         return true;
     }
+
+    /// <summary>
+    /// Whether the building's <c>Working</c> clip runs (<c>Building +0x2c</c>, which <c>CharacterWorker::UpdateWorkplaceWork</c>
+    /// S 006c88c0 tests before it starts the clip); false for no such building.
+    /// </summary>
+    public bool IsWorking(long id) => records.TryGetValue(id, out var r) && r.WorkRunning;
 
     public bool Work(long id, float duration, float offset = 0, float speed = 1)
     {

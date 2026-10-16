@@ -376,6 +376,21 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     public CharacterRecord? Get(long id) => records.GetValueOrDefault(id);
 
     /// <summary>
+    /// Whether a character's clip has time left now (<c>CharacterAnimation::GetCurrentAnimRemainingTime</c> S 006c6370 above 0):
+    /// a clip played once until its length on the clip's own axis; a looping clip has none (its remaining time is negative,
+    /// <c>GetAnimRemainingTime</c> S 0076ad40), nor has the rest pose or a character that does not exist.
+    /// </summary>
+    public bool ClipHasTimeLeft(long id)
+    {
+        if (!records.TryGetValue(id, out var r) || r.Visual is not { } v || !r.Once || r.ClipIndex < 0) return false;
+        var clips = v.Look.Skeleton.Baked.Clips;
+        if (r.ClipIndex >= clips.Count) return false;
+        double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game % CharacterInstance.ClockWrap;
+        double time = CharacterInstance.ClipTime(now, r.ClipStart, true, false, library?.Settings.GlobalSpeed ?? 1, r.Speed);
+        return time < clips[r.ClipIndex].Length;
+    }
+
+    /// <summary>
     /// The index of a bone of a character's skeleton by name (the first of that name, <c>CAnimatedObject::GetBoneIndex</c>
     /// S 0076a9f0), or -1 (no such character, no visual, no such bone).
     /// </summary>

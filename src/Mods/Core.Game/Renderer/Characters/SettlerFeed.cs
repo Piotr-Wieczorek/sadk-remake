@@ -1,4 +1,5 @@
 using Godot;
+using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -20,6 +21,11 @@ namespace Core.Game.Rendering.Characters;
 /// (<see cref="AnimationChoice"/>), played through <see cref="CharacterLayer.PlayType"/> when the type changes;</item>
 /// <item><c>EntityRemoved</c> of a settler → <see cref="CharacterLayer.Remove"/>.</item>
 /// </list>
+/// The clip of a type is chosen with the original's selection keys (<c>SetSelectionKeys</c> S 006c60a0, animation-models.md
+/// §3.9): key A the good of the item in the hands, else the profession's tool (<see cref="AttachedItemOf"/>, which the settler
+/// holds from its creation, <see cref="Tools"/>), key B the profession,
+/// key C a worker's workplace (<see cref="WorkplaceChanged"/>); a change of a key plays the type's clip again. A worker's
+/// work drives its workplace's animation (<see cref="Workplaces"/>, <c>CharacterWorker::UpdateWorkplaceWork</c> S 006c88c0).
 /// The simulation never waits for an animation; nothing here goes back.
 /// </summary>
 public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
@@ -29,15 +35,52 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         public CharacterPose Pose;
         public int Type = -1;
         public int ActionKind;
-        public int ActionEnd;
+        public int ActionStart, ActionEnd;
+        public float ActionTotal;
         public bool Moving;
         public string? Item;
+        // the profession (the settler's good) and whether its render logic is a CharacterWorker's (key C, the work triggers)
+        public GoodDef? Profession;
+        public bool Worker;
+        // the good of its attached item (InitAttachedItem S 006c7850), null for none
+        public string? Attached;
+        // the selection keys A and C the clip was chosen with (SetSelectionKeys S 006c60a0 compares them)
+        public string? KeyA, KeyC;
         // a stack direction handed by the goods layer, not used yet (CCharacter +0x98 with +0x94 set)
         public float? Facing;
     }
 
     readonly Dictionary<int, (int Colour, RegistryEntry? Tribe)> players = new();
     readonly Dictionary<long, Figure> figures = new();
+    // the workers' workplaces (WorkplaceChanged), kept while the figure is away (a worker inside a store has no figure)
+    readonly Dictionary<long, long> workplaces = new();
+    // the buildings' types, for key C and the workplace's flags (BuildingAdded, BuildingRemoved)
+    readonly Dictionary<long, BuildingDef?> buildings = new();
+
+    /// <summary>
+    /// Whether <c>items.xml</c> has an item type for a good name (<c>ItemTypes_HasTypeForGood</c> S 0069c660: the good's name
+    /// in the item type table); the goods layer's document answers it. Null: no item types, so no tool is a key.
+    /// </summary>
+    public Func<string, bool>? DrawsItem { get; set; }
+
+    /// <summary>
+    /// The characters' own items (the goods layer): the tool or weapon each settler but a carrier holds from its creation,
+    /// hidden while it carries a package. Null: not drawn (the clips are keyed by them all the same).
+    /// </summary>
+    public IAttachedItems? Tools { get; set; }
+
+    /// <summary>
+    /// For a worker whose work timer runs: null when it is away from its workplace (<c>Worker::IsAwayFromWorkplace</c>
+    /// S 0065cd70), else the speed of the workplace's work animation (<c>ShouldSpeedUpWorkAnim</c> S 0065cdc0,
+    /// <c>GetWorkAnimSpeedFactor</c> S 0065ce30). The original reads the logic worker; the match mode answers from the world.
+    /// Null: the workplaces' animations are not driven.
+    /// </summary>
+    public Func<long, float?>? WorkplaceAnimSpeed { get; set; }
+
+    /// <summary>
+    /// The buildings' work and door animations (the building layer); null: not driven.
+    /// </summary>
+    public IWorkplaceAnimations? Workplaces { get; set; }
 
     /// <summary>
     /// The settlers the feed knows.
@@ -45,26 +88,57 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     public int Count => figures.Count;
 
     /// <summary>
-    /// One published record: its events, then its motion samples, then the actions that ran out.
+    /// One published record: the work of the workers whose work runs on (<see cref="UpdateWorkplaceWork"/>), its events, then
+    /// its motion samples, then the actions that ran out.
     /// </summary>
     public void Apply(TickRecord record)
     {
         int tick = record.Tick;
+        // CharacterWorker::Update S 006c8ab0 runs in the logic tick before the type of the tick is chosen: a work that runs on
+        // drives its workplace with the clip the figure plays (a work started in this tick does so from its event below)
+        foreach (var (id, f) in figures)
+            if (f.ActionKind is ActionKinds.Work or ActionKinds.AlternativeWork && tick < f.ActionEnd) UpdateWorkplaceWork(id, f, tick);
         foreach (var e in record.Events.Span)
             switch (e)
             {
                 case PlayerAdded p:
                     players[p.Index] = (p.Colour, p.Tribe);
                     break;
+                case BuildingAdded b:
+                    // a new type (an upgrade gives way to the same building, AddReason.TypeChanged) is a new key C
+                    buildings[b.Id.Value] = b.Type?.Definition as BuildingDef;
+                    KeysChanged(w => workplaces.TryGetValue(w, out long at) && at == b.Id.Value, tick);
+                    break;
+                case EntityRemoved r when r.Kind == EntityKind.Building:
+                    if (buildings.Remove(r.Id.Value)) KeysChanged(w => workplaces.TryGetValue(w, out long b) && b == r.Id.Value, tick);
+                    break;
                 case EntityAdded a when a.Kind == EntityKind.Settler:
                     Add(a, tick);
                     break;
                 case EntityRemoved r when r.Kind == EntityKind.Settler:
-                    if (figures.Remove(r.Id.Value)) layer.Remove(r.Id.Value);
+                    if (r.Reason != RemoveReason.Entered) workplaces.Remove(r.Id.Value);
+                    if (figures.Remove(r.Id.Value))
+                    {
+                        layer.Remove(r.Id.Value);
+                        Tools?.Detach(r.Id.Value);
+                    }
                     break;
+                case WorkplaceChanged w:
+                    if (w.Workplace.IsValid) workplaces[w.Settler.Value] = w.Workplace.Value;
+                    else workplaces.Remove(w.Settler.Value);
+                    KeysChanged(id => id == w.Settler.Value, tick);
+                    break;
+                // [TODO] S 0065f030: Animation::Reset (every walk start) clears the kind before it runs out, which the original's
+                //        scene sees in that tick; it is not published, so a timer cut short (a worker sent home while working)
+                //        keeps its type here until its end
                 case ActionTimerStarted t when figures.TryGetValue(t.Entity.Value, out var f):
                     f.ActionKind = t.Kind;
+                    f.ActionStart = tick;
                     f.ActionEnd = tick + (int)MathF.Ceiling(t.TotalTicks);
+                    f.ActionTotal = t.TotalTicks;
+                    // the work's first tick: its workplace starts with the clip the figure played before [inferred: a looping
+                    // stand or walk, which has no time left, so no door is opened in this tick]
+                    if (t.Kind is ActionKinds.Work or ActionKinds.AlternativeWork) UpdateWorkplaceWork(t.Entity.Value, f, tick, doors: false);
                     Animate(t.Entity.Value, f, tick);
                     break;
             }
@@ -90,9 +164,15 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     void Add(EntityAdded a, int tick)
     {
         var (colour, tribe) = players.GetValueOrDefault(a.Owner, (-1, null));
-        var f = new Figure { Pose = new CharacterPose(Vertex(a.FinePos), 0f) };
-        if (!layer.Add(a.Id.Value, SpecOf(a.Type?.Definition as GoodDef, tribe, colour), tick, f.Pose)) return;
+        var good = a.Type?.Definition as GoodDef;
+        var f = new Figure
+        {
+            Pose = new CharacterPose(Vertex(a.FinePos), 0f), Profession = good, Worker = good?.SettlerType == SettlerType.Worker,
+            Attached = AttachedItemOf(good, DrawsItem),
+        };
+        if (!layer.Add(a.Id.Value, SpecOf(good, tribe, colour), tick, f.Pose)) return;
         figures[a.Id.Value] = f;
+        if (f.Attached is { } tool) Tools?.Attach(a.Id.Value, tool);
         Animate(a.Id.Value, f, tick);
     }
 
@@ -123,7 +203,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     {
         if (!figures.TryGetValue(id, out var f) || f.Item == good) return;
         f.Item = good;
-        f.Type = -1;
+        Tools?.SetOverridden(id, good is not null);
         Animate(id, f, tick);
     }
 
@@ -152,16 +232,137 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         layer.Sample(id, tick, f.Pose);
     }
 
-    // the slot type of the action, else stand or walk; a change starts the type's clip
+    // CCharacter::UpdateLogic S 006909f0 and SetAnimationType S 006c64c0: the slot type of the action (CharacterAnimation::
+    // UpdateLogic S 006c6590), none of the work types for a catapult's crew, else stand or walk; the selection keys
+    // (SetSelectionKeys S 006c60a0); a new type or a changed key starts the type's clip
     void Animate(long id, Figure f, int tick)
     {
         int type = f.ActionKind != 0 ? AnimationChoice.TypeOfActionTimer(f.ActionKind) : -1;
+        var workplace = Workplace(id, f);
+        // the render logic's byte +0x2c (CharacterWorker::UpdateTargetBuilding S 006c8c10: the workplace property's +0xb0,
+        // bp_setCatapult): the work types 4..6 are not shown
+        if (type is >= 4 and <= 6 && workplace?.Def is { Military.Catapult: true }) type = -1;
+        // [TODO] S 006909f0: below the water level the types are 2 and 3 (SwimIdle, SwimFwd); the feed has no water level
         if (type < 0) type = AnimationChoice.MovementType(f.Moving, false);
-        if (type == f.Type) return;
+        string? item = f.Item ?? f.Attached, building = workplace?.Def?.Name;
+        if (type == f.Type && item == f.KeyA && building == f.KeyC) return;
         f.Type = type;
+        f.KeyA = item;
+        f.KeyC = building;
         if (type is 7 or 8) Turn(id, f, tick);
-        layer.PlayType(id, type, tick, item: f.Item);
+        layer.PlayType(id, type, tick, item: item, building: building);
+    }
+
+    // a change of a selection key (a workplace linked or gone, its type changed) chooses the clips of those figures again
+    void KeysChanged(Func<long, bool> which, int tick)
+    {
+        foreach (var (id, f) in figures)
+            if (which(id)) Animate(id, f, tick);
+    }
+
+    // key C (CharacterWorker::GetWorkplaceTypeId S 006c8620): a worker's workplace while the reference is valid, else none
+    (long Id, BuildingDef? Def)? Workplace(long id, Figure f) =>
+        f.Worker && workplaces.TryGetValue(id, out long b) && buildings.TryGetValue(b, out var def) ? (b, def) : null;
+
+    /// <summary>
+    /// The good of a settler's attached item (<c>CharacterSettler::GetDefaultItemGoodId</c> S 006c72b0, made by
+    /// <c>InitAttachedItem</c> S 006c7850 in the constructors of the worker, constructor, soldier and specialist figures;
+    /// <c>CCharacter::Init</c> S 00690760 gives the carrier's none): the profession's <c>gp_setGfxGoodId</c> when
+    /// <c>items.xml</c> has an item type of that name (<paramref name="drawsItem"/>, <c>ItemTypes_HasTypeForGood</c>
+    /// S 0069c660), else null. It is the selection key A (<c>CharacterSettler +0x24</c>, animation-models.md §3.9) while no item
+    /// is handed to the settler (<c>SetOverrideItem</c> S 006c7460), so a woodcutter stands, walks and works with
+    /// <c>StandAxe</c>, <c>WalkAxe</c> and <c>WorkLoop0Axe</c>, and walks with <c>WalkWood</c> while he carries a log.
+    /// <para>
+    /// While an animated tool replaces the attached item (<c>CharacterWorker::Update</c> S 006c8ab0), a hand emptied leaves key
+    /// A at none (S 006c7460 restores it only without one); the shipped <c>items.xml</c> has no animated item.
+    /// [TODO] S 006c8ab0: the animated tool (<c>ItemMgr::CreateAnimatedItem</c>, <c>AnimatedItem::Play</c> while the work
+    /// timer runs, the static item hidden meanwhile) is not built.
+    /// </para>
+    /// </summary>
+    public static string? AttachedItemOf(GoodDef? profession, Func<string, bool>? drawsItem) =>
+        profession is { SettlerType: not SettlerType.Carrier } && profession.GfxGood?.Entry?.Definition is GoodDef tool
+        && drawsItem?.Invoke(tool.Name) == true ? tool.Name : null;
+
+    /// <summary>
+    /// <c>CharacterWorker::Update</c> S 006c8ab0 while the action timer kind is 4 or 5, for the workplace's part: a workplace of
+    /// working mode 1 (mining) has the tree felling or the facing of the work object; any other has
+    /// <c>UpdateWorkplaceWork</c> S 006c88c0: when the worker is not away from it, the building's work animation is started
+    /// (<c>Building::PlayOneShotAnimation</c> S 006aa6f0) unless it runs, or again at the work's first tick of a catapult
+    /// (<c>+0xb0</c>), for the work's duration from its elapsed part at the worker's speed factor; and while the figure's own
+    /// clip has time left and is chosen by key B or C (<c>HasSlotOverrideForCurrent</c> S 006c61a0), the door
+    /// (<c>Building::TriggerWorkCycle</c> S 006aa640). Times are the timer's ticks times the tick length (<c>timeInfo[2]</c>).
+    /// </summary>
+    void UpdateWorkplaceWork(long id, Figure f, int tick, bool doors = true)
+    {
+        if (Workplace(id, f) is not ({ } building, { } def)) return;
+        if (def.Production.WorkingMode == BuildingWorkingMode.Mining)
+        {
+            // [TODO] S 006c87d0 UpdateFellingObject (the mining good wood, 0xCD6EC133): the figure faces the tree, and once the
+            //        work has run more than 3.0 s the tree falls away from the worker (TreeInstance::StartFalling); the map
+            //        objects have no falling tree. [TODO] S 006c86d0 FaceWorkObject (other mining goods): the figure faces the
+            //        work object (FindWorkObject S 006c8650, property +0x90).
+            return;
+        }
+        if (Workplaces is not { } anims || WorkplaceAnimSpeed?.Invoke(id) is not { } speed || layer.Clock?.Invoke() is not { } clock) return;
+        float elapsedTicks = Math.Min(tick - f.ActionStart, f.ActionTotal);
+        float seconds = (float)clock.TickInterval;
+        float elapsed = elapsedTicks * seconds, duration = f.ActionTotal * seconds;
+        bool force = def.Military.Catapult && elapsed == 0f;
+        if (!anims.IsWorking(building) || force) anims.Work(building, duration, elapsed, speed);
+        // [TODO] S 006c88c0: the start also turns the figure's movement to the building's yaw (CharacterMovement +0xe8, +0x108)
+        //        and stores the entrance's world position (CharacterWorker workVector); the worker stands inside, unseen
+        if (doors && layer.ClipHasTimeLeft(id) && layer.Get(id) is { Visual: { } v } r
+            && AnimationChoice.HasOverride(v.Animations, v.Slots, f.Type, def.Name, r.Spec.Profession, r.Spec.TribeId))
+            anims.Door(building);
+        // [TODO] S 006c88c0: for working modes 0 and 2 (the linked deposit's cell), 3 (the fish cell, building +0x94) and 7
+        //        (the hunted animal's cell) the figure faces that cell (CharacterMovement::FaceTowards S 006c4b50)
     }
 
     Vector3 Vertex(FinePos p) => geometry.Vertex(p.X, p.Y);
+}
+
+/// <summary>
+/// The characters' attached items as the settler feed drives them (core.game's goods layer): <c>InitAttachedItem</c>
+/// S 006c7850, the hiding of <c>SetOverrideItem</c> S 006c7460, the figure's destructor.
+/// </summary>
+public interface IAttachedItems
+{
+    /// <summary>
+    /// The item of a good bound to the character's link bone; false when it cannot be made.
+    /// </summary>
+    bool Attach(long character, string good);
+
+    /// <summary>
+    /// Hidden while an item is handed to the character, shown again after.
+    /// </summary>
+    void SetOverridden(long character, bool overridden);
+
+    /// <summary>
+    /// The character's attached item goes.
+    /// </summary>
+    void Detach(long character);
+}
+
+/// <summary>
+/// A building's work and door animations as a worker drives them (animation-models.md §3.16; core.game's building layer).
+/// </summary>
+public interface IWorkplaceAnimations
+{
+    /// <summary>
+    /// Whether the building's work animation runs (the byte <c>Building +0x2c</c>).
+    /// </summary>
+    bool IsWorking(long building);
+
+    /// <summary>
+    /// <c>Building::PlayOneShotAnimation(time, duration, kind, offset, speed)</c> S 006aa6f0: start <c>Working</c> once from
+    /// <paramref name="offset"/> seconds at <paramref name="speed"/> unless it runs; either way it now runs for
+    /// <paramref name="duration"/> seconds from <c>offset</c> ago.
+    /// </summary>
+    bool Work(long building, float duration, float offset = 0, float speed = 1);
+
+    /// <summary>
+    /// <c>Building::TriggerWorkCycle</c> S 006aa640: the door opens (unless a cycle is pending) and closes 0.6 s after the last
+    /// trigger.
+    /// </summary>
+    bool Door(long building);
 }

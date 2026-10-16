@@ -264,6 +264,15 @@ public sealed partial class MatchView : Node3D
             var simHost = host;
             characters.Clock = () => new Characters.CharacterClock(simHost.Clock.Tick, simHost.Clock.Alpha(true), simHost.Clock.TickInterval);
             settlers = new Characters.SettlerFeed(characters, map.Geometry);
+            // a worker's work drives its workplace's animations while it is not away from it (CharacterWorker::
+            // UpdateWorkplaceWork S 006c88c0 reads the logic worker: Worker::IsAwayFromWorkplace S 0065cd70, the speed factor)
+            if (renderer.Layer<BuildingLayer>() is { } workplaces && world.TryGetSystem<SettlerSystem>(out var settlerSystem)
+                && world.TryGetSystem<VillageSystem>(out var village))
+            {
+                settlers.Workplaces = workplaces;
+                settlers.WorkplaceAnimSpeed = id =>
+                    settlerSystem.ById(new EntityId(id)) is Worker { IsAwayFromWorkplace: false } w ? village.WorkAnimSpeedFactor(w) : null;
+            }
             // the frames of the ships on the slipway stand beside the hulls (ShipMgr::RenderVisibleShips S 00697e70)
             ships = new Characters.ShipFeed(characters, map.Geometry,
                 characters.Root is { } shipRoot && characters.Library is { } shipLibrary ? new Characters.ShipFrames(shipLibrary, shipRoot) : null);
@@ -273,6 +282,13 @@ public sealed partial class MatchView : Node3D
         {
             var feed = goods = new Goods.GoodsFeed(items, map.Geometry);
             items.HeldChanged += (id, good) => settlers?.Hold(id, good, feed.Tick);
+            // a settler's own tool or weapon, drawn at its link bone and a selection key when items.xml draws it
+            // (InitAttachedItem S 006c7850, ItemTypes_HasTypeForGood S 0069c660)
+            if (settlers is not null)
+            {
+                settlers.DrawsItem = good => items.Settings?.TypeOf(good) is not null;
+                settlers.Tools = items;
+            }
             // a carrier turns to the stack he puts a good on or takes it from (CCharacter +0x98, S 006909f0)
             items.DirectionHanded += (id, angle) => settlers?.Face(id, angle, feed.Tick);
         }

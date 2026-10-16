@@ -58,6 +58,16 @@ public sealed partial class Worker : Settler
     /// </summary>
     public override bool IsInWorkCycle => State is 0x1d or 0x1e or 0x20 or 0x21 or 0x24 or 0x35;
 
+    /// <summary>
+    /// <c>Worker::IsAwayFromWorkplace</c> S 0065cd70: in a work cycle (<see cref="IsInWorkCycle"/>, vtable slot 10) and
+    /// walking (<c>SettlerMovement::IsBusy</c>), or standing on another cell than the workplace's work cell
+    /// (<c>building +0xf8/+0xfc</c>). Read only by the presentation: the building's work animation plays while it is false
+    /// (<c>CharacterWorker::UpdateWorkplaceWork</c> S 006c88c0). The original reads the workplace without a test; without one
+    /// the work cell is none here, so the worker counts as away.
+    /// </summary>
+    public bool IsAwayFromWorkplace =>
+        (IsInWorkCycle && Movement.IsBusy) || System.WorkerJobs is not { } jobs || Cell != jobs.WorkCell(this);
+
     protected override void ReleaseLinks() => System.WorkerJobs?.ReleaseLinks(this);
 
     protected override void UpdateClass()
