@@ -5,7 +5,9 @@ using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
 using Sadk.Presentation.Ui;
 using Sadk.Session;
+using Core.Game.Rendering.Buildings;
 using Core.Game.Rendering.Objects;
+using Sadk.Formats.Settings;
 
 namespace Core.Game.Rendering;
 
@@ -70,6 +72,7 @@ public sealed partial class MatchView : Node3D
     readonly Label report = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 0) };
     readonly CurrentMatch match = null!;
     readonly SimulationObjects objects = new();
+    readonly SimulationBuildings buildings = null!;
     readonly List<string> summary = new();
     readonly MapViewStats? stats;
     SimDebugView? debug;
@@ -88,6 +91,7 @@ public sealed partial class MatchView : Node3D
         this.match = match;
         renderer = new MapRenderer(rc, rc.Settings);
         AddChild(renderer);
+        buildings = new SimulationBuildings(PlayerPalette(rc));
         camera = new OrbitCamera(renderer);
         AddChild(camera);
         var hud = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always };
@@ -139,6 +143,7 @@ public sealed partial class MatchView : Node3D
             return;
         }
         renderer.Show(map);
+        if (renderer.Layer<BuildingLayer>() is { } layer) layer.Source = buildings;
         var start = world.TryGetSystem<MapSystem>(out var ms) && local < ms.Info.StartPositions.Count ? ms.Info.StartPositions[local] : MapPos.None;
         if (p.X is not null || p.Z is not null) camera.Focus = new Vector3(p.X ?? 0, 0, p.Z ?? 0);
         else if (!start.IsNone) camera.Focus = map.Geometry.CellCenter(start);
@@ -166,7 +171,25 @@ public sealed partial class MatchView : Node3D
 
     void Apply(TickRecord record)
     {
-        foreach (var e in record.Events.Span) objects.Apply(e);
+        foreach (var e in record.Events.Span)
+        {
+            objects.Apply(e);
+            buildings.Apply(e);
+        }
+    }
+
+    // the player colours of menu.cfg by colour index (g_PlayerColors S 0087ead8; the military flags' cloth)
+    static Func<int, Color> PlayerPalette(RenderContext rc)
+    {
+        string text = "";
+        if (rc.Vfs.Find("game/scripts/menu.cfg") is { } e)
+        {
+            using var s = rc.Vfs.Open(e);
+            using var r = new StreamReader(s, System.Text.Encoding.Latin1);
+            text = r.ReadToEnd();
+        }
+        var colours = SettlerColours.PlayerColours(text);
+        return i => i >= 0 && i < colours.Length ? new Color(colours[i][0], colours[i][1], colours[i][2]) : Colors.White;
     }
 
     // the world as built: the map, the counter, the players, the entities by kind, the build's warnings
@@ -185,7 +208,7 @@ public sealed partial class MatchView : Node3D
     {
         var lines = new List<string>(summary);
         lines.AddRange(renderer.Report());
-        lines.Add($"map objects from the simulation: {objects.Count}");
+        lines.Add($"map objects from the simulation: {objects.Count}, buildings: {buildings.Count}");
         report.Text = string.Join("\n", lines.Take(22));
     }
 
@@ -208,6 +231,7 @@ public sealed partial class MatchView : Node3D
     /// </summary>
     public void Close()
     {
+        if (renderer.Layer<BuildingLayer>() is { } layer) layer.Source = null;
         if (debug is not null)
         {
             debug.Driver.Published -= Apply;

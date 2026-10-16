@@ -523,7 +523,8 @@ public sealed class WorldBuildTests
                 (r.Id, r.List, r.List is Core.Game.Rendering.Objects.MapObjectList.Route or Core.Game.Rendering.Objects.MapObjectList.Harbor ? 0 : r.TypeId, r.Vx, r.Vy);
             // less the doodads the start castles obstruct (removed when the build's batch closes)
             var fromMap = Core.Game.Rendering.Objects.MapObjectPlacement.Requests(loaded.Map).Select(Key).Where(k => !obstructed.Contains(k.Item1.Entity)).ToList();
-            var fromWorld = objects.Current.Select(Key).ToList();
+            // and without the start castles' flags, which the map's lists do not hold
+            var fromWorld = objects.Current.Where(r => r.List != Core.Game.Rendering.Objects.MapObjectList.Flag).Select(Key).ToList();
             int first = Enumerable.Range(0, Math.Min(fromMap.Count, fromWorld.Count)).FirstOrDefault(i => fromMap[i] != fromWorld[i], -1);
             Assert.True(first < 0 && fromMap.Count == fromWorld.Count,
                 $"{name}: {fromMap.Count} from the map, {fromWorld.Count} from the world; first difference at {first}: {(first >= 0 ? $"{fromMap[first]} / {fromWorld[first]}" : "")}");
