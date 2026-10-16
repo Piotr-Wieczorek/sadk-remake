@@ -1,0 +1,194 @@
+using Godot;
+using Core.Game.Rendering.Panels;
+using Sadk.Engine.Intents;
+using Sadk.Engine.Mods;
+using Sadk.Engine.Simulation;
+using Sadk.Engine.Text;
+
+namespace Core.Game.Rendering.FreeGame;
+
+/// <summary>
+/// <c>core.game.freegame {map?, back?}</c>: the free-game panel (<see cref="FreeGamePanel"/>) over the current mode, the main
+/// menu's "Free game" entry (core.game's <c>intents.xml</c> adds it with <c>core.mainmenu.addmenuitem</c>; the original's
+/// <c>BtFreegame</c>, <c>Main::ShowFreeGamePanel</c> S 005de8e0). It opens on <c>map</c>, else on the chooser's first map
+/// (<c>BindWidgets</c> S 005e8820). Start emits <c>core.game.match</c> with the setup (<see cref="FreeGameSetup.ToIntent"/>) and
+/// <c>back</c> as the match's way back; Leave closes the panel.
+/// <para>
+/// Unattended, the handlers <c>core.game.freegame.map {map}</c>, <c>.row {row, type, tribe, team, colour, hq}</c>,
+/// <c>.options {resources, win, fog}</c>, <c>.choosemap {row, ok}</c> and <c>.start</c> work the panel's controls:
+/// </para>
+/// <code><![CDATA[
+/// --emit=core.game.freegame;core.game.freegame.choosemap?row=7;core.game.freegame.row?row=1&type=3&tribe=2&team=1
+/// --emit=core.game.freegame?map=MP_4P_icicles;core.game.freegame.options?win=1;core.game.freegame.start
+/// ]]></code>
+/// </summary>
+[Overlay("core.game.freegame", Modal = true)]
+public sealed class FreeGameOverlay : Overlay<FreeGameParams>
+{
+    readonly FreeGameScreen screen;
+    readonly ModContext ctx;
+    FreeGamePanel? panel;
+
+    public FreeGameOverlay(FreeGameScreen screen, ModContext ctx)
+    {
+        this.screen = screen;
+        this.ctx = ctx;
+    }
+
+    protected override object? Open(FreeGameParams p)
+    {
+        var rc = new RenderContext(ctx);
+        var ui = new UiBuilder(rc.Document(BuildMode.BuildMenuLayout.TemplatesFile), rc.Texture);
+        var maps = FreeGameMaps.List(rc.Vfs, Locale.Language, Locale.Current?.BaseLanguage ?? "", Locale.Fetch);
+        var setup = new FreeGameSetup(rc.Registry);
+        panel = new FreeGamePanel(ui, rc.Document(FreeGamePanel.LayoutFile), rc.Document(SelectMapDialog.LayoutFile), setup, maps,
+            MatchView.PlayerPalette(rc), path => Load(rc, maps, path), BodyFontSize(rc));
+        panel.StartRequested += () =>
+        {
+            var intent = setup.ToIntent(p.Back);
+            GD.Print($"core.game.freegame: start {intent}");
+            Intents.Emit(intent);
+        };
+        panel.LeaveRequested += Close;
+        screen.Panel = panel;
+        GD.Print($"core.game.freegame: {maps.Count} free-game maps");
+        var first = p.Map is { Length: > 0 } m ? m : maps.FirstOrDefault()?.Path;
+        if (first is not null) panel.SetMap(first);
+        return panel;
+    }
+
+    protected override void Reopen(FreeGameParams p)
+    {
+        if (p.Map is { Length: > 0 } m) panel?.SetMap(m);
+    }
+
+    public override void Closed()
+    {
+        if (screen.Panel == panel) screen.Panel = null;
+        panel = null;
+    }
+
+    /// <summary>
+    /// The <c>size</c> of the original's <c>Body_Arial</c> bitmap font in the language's fonts (13 in the installation), or null.
+    /// </summary>
+    public static int? BodyFontSize(RenderContext rc)
+    {
+        foreach (var lang in new[] { Locale.Language, Locale.Current?.BaseLanguage ?? "" })
+        {
+            if (lang.Length == 0 || rc.Vfs.Find($"game/language/{lang}/fonts/Body_Arial.fnt") is not { } fnt) continue;
+            var head = System.Text.Encoding.Latin1.GetString(rc.Vfs.ReadAllBytes(fnt)).Split('\n').FirstOrDefault() ?? "";
+            var m = System.Text.RegularExpressions.Regex.Match(head, @"\bsize=(-?\d+)");
+            if (m.Success && int.TryParse(m.Groups[1].Value, out int size)) return Math.Abs(size);
+        }
+        return null;
+    }
+
+    // a package's world part and preview, and its entry of the list (a map outside the list, named by the intent, gets one
+    // made from its name)
+    static (S2mMapOrError, byte[]?) Load(RenderContext rc, IReadOnlyList<FreeGameMap> maps, string path)
+    {
+        try
+        {
+            var loaded = MatchMaps.Load(rc.Vfs, rc.Registry, path);
+            var entry = maps.FirstOrDefault(m => string.Equals(m.Path, loaded.Ref.Path, StringComparison.OrdinalIgnoreCase))
+                        ?? new FreeGameMap(loaded.Ref.Path, System.IO.Path.GetFileNameWithoutExtension(loaded.Ref.Path),
+                            System.IO.Path.GetFileNameWithoutExtension(loaded.Ref.Path), loaded.Map.Info.StartPositions.Count, loaded.Map.Width, loaded.Map.Height);
+            return (new S2mMapOrError(loaded.Ref.Path, loaded.Map, entry), FreeGameMaps.Preview(rc.Vfs, loaded.Ref.Path));
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or FormatException or KeyNotFoundException or ArgumentException)
+        {
+            return (new S2mMapOrError(path, null, null, e.Message), null);
+        }
+    }
+}
+
+/// <summary>
+/// The panel's parameters: the map it opens on (a package's logical path or name; the chooser's first when absent) and the
+/// intent the match's back button emits.
+/// </summary>
+public sealed record FreeGameParams(string? Map = null, string Back = "core.mainmenu.main");
+
+/// <summary>
+/// The open free-game panel (core.game's one object of the class), for the handlers that work it unattended.
+/// </summary>
+public sealed class FreeGameScreen
+{
+    public FreeGamePanel? Panel { get; internal set; }
+}
+
+/// <summary>
+/// The free-game panel's controls as intents, for unattended runs and scripts; each does what the player's click does.
+/// </summary>
+public sealed class FreeGameHandlers
+{
+    readonly FreeGameScreen screen;
+
+    public FreeGameHandlers(FreeGameScreen screen) => this.screen = screen;
+
+    /// <summary>
+    /// A map chosen as the chooser chooses one.
+    /// </summary>
+    [Handler("core.game.freegame.map")]
+    void Map(FreeGameMapParams p) => screen.Panel?.SetMap(p.Map);
+
+    /// <summary>
+    /// A row's type and tribe entries (−1 leaves them) and clicks on its team, colour and start buttons.
+    /// </summary>
+    [Handler("core.game.freegame.row")]
+    void Row(FreeGameRowParams p)
+    {
+        if (screen.Panel is not { } panel) return;
+        panel.ChangeRow(p.Row, p.Type, p.Tribe, p.Team, p.Colour, p.Hq);
+        var s = panel.Setup.Slot(p.Row);
+        GD.Print($"core.game.freegame: row {p.Row}: {s.Kind}, tribe {(uint)s.Tribe:x8}, team {s.Team}, colour {s.Colour}, level {s.AiLevel}, start {panel.Setup.StartOf(p.Row)}");
+    }
+
+    /// <summary>
+    /// The three options (−1 leaves one).
+    /// </summary>
+    [Handler("core.game.freegame.options")]
+    void Options(FreeGameOptionParams p) => screen.Panel?.ChangeOptions(p.Resources, p.Win, p.Fog);
+
+    /// <summary>
+    /// Opens the map chooser; selects a row, and with <c>ok</c> confirms it.
+    /// </summary>
+    [Handler("core.game.freegame.choosemap")]
+    void ChooseMap(FreeGameChooseParams p)
+    {
+        if (screen.Panel?.Chooser is not { } chooser) return;
+        chooser.Open();
+        if (p.Row >= 0) chooser.Select(p.Row);
+        if (p.Ok) chooser.Confirm();
+    }
+
+    /// <summary>
+    /// Start, as the start button (only when the start rule holds).
+    /// </summary>
+    [Handler("core.game.freegame.start")]
+    void Start()
+    {
+        if (screen.Panel is not { } panel) return;
+        if (!panel.Setup.CanStart) GD.PrintErr("core.game.freegame.start: the start rule does not hold (two rows on one position or colour, or one side only)");
+        panel.Start();
+    }
+}
+
+/// <summary>
+/// A map package's logical path or name.
+/// </summary>
+public sealed record FreeGameMapParams(string Map);
+
+/// <summary>
+/// A row's changes: the type and tribe entries (−1 leaves them), clicks on the team, colour and start buttons.
+/// </summary>
+public sealed record FreeGameRowParams(int Row, int Type = -1, int Tribe = -1, int Team = 0, int Colour = 0, int Hq = 0);
+
+/// <summary>
+/// The options' entries (−1 leaves one): start resources, win condition, fog of war.
+/// </summary>
+public sealed record FreeGameOptionParams(int Resources = -1, int Win = -1, int Fog = -1);
+
+/// <summary>
+/// The chooser's row to select (−1 none) and whether to confirm it.
+/// </summary>
+public sealed record FreeGameChooseParams(int Row = -1, bool Ok = false);

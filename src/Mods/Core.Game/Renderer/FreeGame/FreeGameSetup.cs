@@ -1,0 +1,306 @@
+using System.Globalization;
+using Sadk.Engine.Content;
+using Sadk.Engine.Intents;
+using Sadk.Engine.Simulation;
+using Sadk.Formats.Map;
+
+namespace Core.Game.Rendering.FreeGame;
+
+/// <summary>
+/// The free-game panel's state and rules without Godot (<c>nMenu::FreeGamePanel</c>, sadk-resurrected
+/// docs/sim/frontend-screens.md §2.2, §3.4): the descriptor's per-slot setup (<c>MapInfo +0x48..+0xe8</c>) as the six rows
+/// show and change it, each row's chosen start position (the <c>PlayerHQ</c> button's user data), the three options, the
+/// start button rule and the descriptor the start hands to the match (<see cref="Slots"/>, <see cref="ToIntent"/>).
+/// <para>
+/// Row <c>r</c> shows and changes slot <c>r</c> of the descriptor; only the start (<see cref="Slots"/>) moves each row's
+/// data to the slot of its chosen start position (<c>StartFreeGame</c> S 005e7350).
+/// </para>
+/// </summary>
+public sealed class FreeGameSetup
+{
+    /// <summary>
+    /// The panel's rows <c>PlayerOne</c> .. <c>PlayerSix</c> (the name table S 0087f280).
+    /// </summary>
+    public const int Rows = 6;
+
+    /// <summary>
+    /// The colours <c>PlayerColor</c> cycles through (<c>colour = (colour + 1) mod 8</c>, S 005e8050).
+    /// </summary>
+    public const int Colours = 8;
+
+    /// <summary>
+    /// The highest team <c>PlayerTeam</c> reaches before it wraps to −1 (no team): <c>team + 1</c>, 6 becomes −1 (S 005e8050).
+    /// </summary>
+    public const int MaxTeam = 5;
+
+    /// <summary>
+    /// The tribe combo's entries by index, as the tribe property names they look up (the table S 0087f328 read by
+    /// S 005e6be0); the combo's texts are the layout's (<c>!Bavarian</c>, <c>!Scots</c>, <c>!Egyptian</c>).
+    /// </summary>
+    public static IReadOnlyList<string> TribeNames { get; } = new[] { "Bavarian", "Scots", "Egyptian" };
+
+    /// <summary>
+    /// The tribe id <c>SetMap</c> S 005e8410 writes when a row's tribe combo gives none (the Bavarians' original id).
+    /// </summary>
+    public static int FallbackTribe => unchecked((int)0xb0d378a3);
+
+    /// <summary>
+    /// The start resources <c>SetMap</c> writes (descriptor <c>+0x20</c> = 2, low; S 005e8410).
+    /// </summary>
+    public const int MapStartResources = 2;
+
+    readonly Sadk.Engine.Registry.Registry registry;
+    readonly MatchSlot[] slots = MatchSetup.DefaultSlots.ToArray();
+    readonly int[] start = Enumerable.Range(0, Rows).ToArray();
+    readonly int[] tribeEntry = new int[Rows];
+    readonly int[] typeEntry = new int[Rows];
+
+    public FreeGameSetup(Sadk.Engine.Registry.Registry registry) => this.registry = registry;
+
+    /// <summary>
+    /// The chosen map: its package's logical path; null before a map was chosen.
+    /// </summary>
+    public string? Map { get; private set; }
+
+    /// <summary>
+    /// The map's size in cells (<c>MapInfo +0x40</c>, <c>+0x44</c>).
+    /// </summary>
+    public int Width { get; private set; }
+
+    public int Height { get; private set; }
+
+    /// <summary>
+    /// The map's start positions (<c>MapInfo +0x08</c>); their count is <c>MaxPlayer</c>.
+    /// </summary>
+    public IReadOnlyList<MapPos> StartPositions { get; private set; } = Array.Empty<MapPos>();
+
+    /// <summary>
+    /// <c>StartResources</c> combo, descriptor <c>+0x20</c>: 0 high, 1 medium, 2 low.
+    /// </summary>
+    public int StartResources { get; set; } = MapStartResources;
+
+    /// <summary>
+    /// <c>WinCondition</c> combo, descriptor <c>+0x244</c>: 0 endless, 1 destroy all enemies, 2 conquer, 3 coin.
+    /// </summary>
+    public int WinCondition { get; set; }
+
+    /// <summary>
+    /// <c>FogOfWar</c> combo, descriptor <c>+0x28</c>: 0 enabled, 1 disabled (the whole map revealed).
+    /// </summary>
+    public int FogOfWar { get; set; }
+
+    /// <summary>
+    /// The descriptor's slot <paramref name="index"/> as the rows show it (before the start re-indexes them).
+    /// </summary>
+    public MatchSlot Slot(int index) => slots[index];
+
+    /// <summary>
+    /// The row's start position (the <c>PlayerHQ</c> button's user data).
+    /// </summary>
+    public int StartOf(int row) => start[row];
+
+    /// <summary>
+    /// <c>SetMap</c> S 005e8410: the map's slots into the descriptor; slot 0 the local human; rows 1..5 that the map gives a
+    /// human closed; each row on its own start position and team; each row's tribe from its tribe combo (the Bavarians when
+    /// the combo gives none); start resources low. The map's colours, computer levels and closed or computer kinds stay, so
+    /// the map decides which rows start closed and which as computers. The fog and win options keep their values.
+    /// </summary>
+    public void SetMap(string path, S2mMap map)
+    {
+        Map = path;
+        Width = map.Info.Width;
+        Height = map.Info.Height;
+        StartPositions = map.Info.StartPositions.Select(p => new MapPos(p.X, p.Y)).ToArray();
+        var fromMap = MatchSetups.MapSlots(map);
+        for (int i = 0; i < slots.Length; i++) slots[i] = fromMap[i];
+        slots[0] = slots[0] with { Kind = SlotKind.LocalHuman };
+        for (int r = 0; r < Rows; r++)
+        {
+            var s = slots[r];
+            if (r > 0 && s.Kind is SlotKind.LocalHuman or SlotKind.RemoteHuman) s = s with { Kind = SlotKind.Closed };
+            start[r] = r;
+            slots[r] = s with { Team = r, Tribe = TribeOf(tribeEntry[r]) ?? FallbackTribe };
+            Refresh(r);
+        }
+        StartResources = MapStartResources;
+    }
+
+    /// <summary>
+    /// The row's type combo entry (<c>PlayerRow_Refresh</c> S 005e7830): 0 closed, 1 + level for a computer, the last entry
+    /// otherwise (a human keeps it; row 0 has the one entry, the player).
+    /// </summary>
+    public int TypeEntry(int row) => typeEntry[row];
+
+    /// <summary>
+    /// The row's tribe combo entry: the index of the slot's tribe name in <see cref="TribeNames"/>, the last entry otherwise.
+    /// </summary>
+    public int TribeEntry(int row) => tribeEntry[row];
+
+    /// <summary>
+    /// <c>slotIndex &lt; startPositionCount</c>: the type combo is enabled.
+    /// </summary>
+    public bool InRange(int row) => (uint)row < (uint)StartPositions.Count;
+
+    /// <summary>
+    /// <c>InRange</c> and the row is a computer or row 0: the tribe combo is enabled and the team, colour and start buttons
+    /// are shown (S 005e7ba4..005e7c26).
+    /// </summary>
+    public bool Active(int row) => InRange(row) && (slots[row].Kind == SlotKind.Computer || row == 0);
+
+    /// <summary>
+    /// <c>PlayerType</c> of rows 1..5 (S 005e8200): entry 0 closes the slot, 1..3 make it a computer of level 0..2; the row's
+    /// start position goes back to its index. Row 0's one entry does nothing.
+    /// </summary>
+    public void SetType(int row, int entry)
+    {
+        if (row <= 0 || row >= Rows) return;
+        var s = slots[row];
+        s = entry == 0 ? s with { Kind = SlotKind.Closed } : s with { Kind = SlotKind.Computer, AiLevel = entry - 1 };
+        slots[row] = s;
+        start[row] = row;
+        Refresh(row);
+    }
+
+    /// <summary>
+    /// <c>PlayerTribe</c> (S 005e8200, S 005e6be0): the tribe whose property name is the entry's, −1 when none.
+    /// </summary>
+    public void SetTribe(int row, int entry)
+    {
+        if (row < 0 || row >= Rows) return;
+        tribeEntry[row] = entry;
+        slots[row] = slots[row] with { Tribe = TribeOf(entry) ?? -1 };
+    }
+
+    /// <summary>
+    /// <c>PlayerTeam</c>: <c>team + 1</c>, 6 becomes −1; teams −1 (none) .. 5.
+    /// </summary>
+    public void CycleTeam(int row)
+    {
+        int team = slots[row].Team + 1;
+        slots[row] = slots[row] with { Team = team > MaxTeam ? -1 : team };
+    }
+
+    /// <summary>
+    /// <c>PlayerColor</c>: <c>(colour + 1) mod 8</c>.
+    /// </summary>
+    public void CycleColour(int row) => slots[row] = slots[row] with { Colour = (slots[row].Colour + 1) % Colours };
+
+    /// <summary>
+    /// <c>PlayerHQ</c>: <c>(start + 1) mod startPositionCount</c>. The original divides by a count of 0 unchecked; the remake
+    /// leaves the start then.
+    /// </summary>
+    public void CycleStart(int row)
+    {
+        if (StartPositions.Count > 0) start[row] = (int)((uint)(start[row] + 1) % (uint)StartPositions.Count);
+    }
+
+    /// <summary>
+    /// The start button rule (S 005e77c0): no two non-closed rows on the same start position or with the same colour, and
+    /// endless or more than one side (over slots 0..7 with a kind: each without a team one side, each distinct team one).
+    /// </summary>
+    public bool CanStart
+    {
+        get
+        {
+            var positions = new HashSet<int>();
+            var colours = new HashSet<int>();
+            for (int r = 0; r < Rows; r++)
+            {
+                if (slots[r].Kind == SlotKind.Closed) continue;
+                if (!positions.Add(start[r]) || !colours.Add(slots[r].Colour)) return false;
+            }
+            return WinCondition == 0 || Sides() > 1;
+        }
+    }
+
+    int Sides()
+    {
+        int sides = 0;
+        var teams = new HashSet<int>();
+        foreach (var s in slots)
+        {
+            if (s.Kind == SlotKind.Closed) continue;
+            if (s.Team < 0) sides++;
+            else if (teams.Add(s.Team)) sides++;
+        }
+        return sides;
+    }
+
+    /// <summary>
+    /// The slots the start hands to the world (<c>StartFreeGame</c> S 005e7350, step 3): the rows' data (kind, tribe, colour,
+    /// team, computer level, name) copied first, then for each row in order written into the slot of its start position;
+    /// a slot no row names keeps what it held. The original writes closed rows as well, so an active row that chose a
+    /// closed row's position is overwritten by it or exists twice (frontend-screens.md §3.4); <paramref name="activeOnly"/>
+    /// is the refined variant the document recommends: only rows with a kind are written and every slot no active row
+    /// names is closed.
+    /// </summary>
+    public IReadOnlyList<MatchSlot> Slots(bool activeOnly = false)
+    {
+        var copies = slots.Take(Rows).ToArray();
+        var result = slots.ToArray();
+        if (activeOnly)
+            for (int i = 0; i < result.Length; i++) result[i] = result[i] with { Kind = SlotKind.Closed };
+        for (int r = 0; r < Rows; r++)
+        {
+            if (activeOnly && copies[r].Kind == SlotKind.Closed) continue;
+            int p = start[r];
+            if (p >= 0 && p < result.Length) result[p] = copies[r];
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The slot list of <c>core.game.match</c> (<see cref="MatchSetups.ParseSlots"/>): every slot as
+    /// <c>kind:tribe:team:level:colour</c>, the tribe as its registry key (empty, the map's, for none). Names are left to the
+    /// map: the world names its computer players itself.
+    /// </summary>
+    public string SlotSpec(bool activeOnly = false) => string.Join(",", Slots(activeOnly).Select(s =>
+    {
+        var kind = s.Kind switch
+        {
+            SlotKind.Computer => "computer",
+            SlotKind.LocalHuman => "human",
+            SlotKind.RemoteHuman => "remote",
+            _ => "closed",
+        };
+        var tribe = registry.TryGetByOriginalId(BaseKinds.Tribe, s.Tribe, out var e) ? e.Key : "";
+        return string.Create(CultureInfo.InvariantCulture, $"{kind}:{tribe}:{s.Team}:{s.AiLevel}:{s.Colour}");
+    }));
+
+    /// <summary>
+    /// The start: <c>core.game.match</c> with the chosen map, the slots of <see cref="Slots"/>, the start resources, the
+    /// win condition and the fog option (disabled reveals the map), <paramref name="back"/> as the way back, and the loading
+    /// panel while the world is built.
+    /// </summary>
+    public Intent ToIntent(string back, bool activeOnly = false) => Intent.Of("core.game.match",
+        ("map", Map ?? ""), ("slots", SlotSpec(activeOnly)), ("resources", StartResources), ("win", WinCondition),
+        ("reveal", FogOfWar == 1), ("back", back), ("loading", true));
+
+    /// <summary>
+    /// A start marker's place in a preview of <paramref name="previewWidth"/> × <paramref name="previewHeight"/>
+    /// (<c>MapPreview_PlaceStartMarkers</c> S 005e7cc0): <c>x = w · startX / mapWidth</c>, <c>y = h · (mapHeight − startY − 1) /
+    /// mapHeight</c>.
+    /// </summary>
+    public static (float X, float Y) MarkerAt(MapPos start, int width, int height, float previewWidth, float previewHeight) =>
+        (previewWidth * start.X / width, previewHeight * (height - start.Y - 1) / height);
+
+    void Refresh(int row)
+    {
+        var s = slots[row];
+        if (s.Kind == SlotKind.Closed) typeEntry[row] = 0;
+        else if (s.Kind == SlotKind.Computer && s.AiLevel is >= 0 and <= 2) typeEntry[row] = 1 + s.AiLevel;
+        for (int t = 0; t < TribeNames.Count; t++)
+            if (TribeOf(t) == s.Tribe) { tribeEntry[row] = t; break; }
+    }
+
+    /// <summary>
+    /// The tribe whose property name is the entry's (<c>FindTribeIdByName</c> S 00546050 over <see cref="TribeNames"/>).
+    /// </summary>
+    public int? TribeOf(int entry)
+    {
+        if (entry < 0 || entry >= TribeNames.Count) return null;
+        foreach (var t in registry.Entries(BaseKinds.Tribe))
+            if (t.Definition is TribeDef d && d.Name == TribeNames[entry] && t.OriginalId is { } id) return id;
+        return null;
+    }
+}

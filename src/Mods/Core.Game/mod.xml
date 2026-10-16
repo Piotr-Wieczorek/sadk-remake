@@ -2,6 +2,10 @@
   <Title>Die Siedler – Aufbruch der Kulturen</Title>
   <Description>The base game: its content from the player's installation (the registry built by the original's property scripts), and how it looks. Matches and their networking come here too.</Description>
   <EnabledByDefault>true</EnabledByDefault>
+  <Dependencies>
+    <!-- its "Free game" entry in the main menu (intents.xml); the game itself needs no other mod -->
+    <Optional id="core.mainmenu"/>
+  </Dependencies>
   <Assemblies>
     <Simulation>bin/Core.Game.Simulation.dll</Simulation>
     <Client>bin/Core.Game.Renderer.dll</Client>

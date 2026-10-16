@@ -64,6 +64,11 @@ public sealed partial class CurrentMatch
     public Hud.HudFrame? Hud { get; internal set; }
 
     /// <summary>
+    /// The match's end-of-game dialogs (<c>menuGameEnd.xml</c>); null outside a match.
+    /// </summary>
+    public Hud.GameEndDialog? GameEnd { get; internal set; }
+
+    /// <summary>
     /// The cinematic screen is open (the pause key does nothing then); set by the cinematic screen once it exists.
     /// </summary>
     public bool CinematicOpen { get; set; }

@@ -1,0 +1,208 @@
+using Core.Game.Rendering.FreeGame;
+using Sadk.Engine.Content;
+using Sadk.Engine.Intents;
+using Sadk.Engine.Simulation;
+using Sadk.Tests.Simulation;
+
+namespace Sadk.Tests.Renderer;
+
+/// <summary>
+/// The free-game panel's rules without a scene tree (sadk-resurrected docs/sim/frontend-screens.md §3.4, §3.5): the setup a map
+/// gives the rows (<c>SetMap</c> S 005e8410), the row controls' cycles, the start button rule, the start's copy of the rows into
+/// the slots of their start positions (<c>StartFreeGame</c> S 005e7350), the intent the start emits and the world setup the
+/// match mode makes of it, and the map chooser's list from the converted packages. They need the converted installation.
+/// </summary>
+public sealed class FreeGameTests
+{
+    static FreeGameSetup OnMap(string name)
+    {
+        var setup = new FreeGameSetup(MatchKit.Registry);
+        var map = MatchKit.Map(name);
+        setup.SetMap(map.Ref.Path, map.Map);
+        return setup;
+    }
+
+    static int Tribe(string key) => MatchKit.Registry.Get(BaseKinds.Tribe, key).OriginalId!.Value;
+
+    [Fact]
+    public void SetMapTakesTheMapsSlotsAndResetsTribesTeamsAndStarts()
+    {
+        if (!MatchKit.Available) return;
+        var map = MatchKit.Map("MP_4P_icicles");
+        var fromMap = MatchSetups.MapSlots(map.Map);
+        var setup = OnMap("MP_4P_icicles");
+        Assert.Equal(4, setup.StartPositions.Count);
+        Assert.Equal((map.Map.Info.Width, map.Map.Info.Height), (setup.Width, setup.Height));
+        Assert.Equal(SlotKind.LocalHuman, setup.Slot(0).Kind);
+        for (int r = 0; r < FreeGameSetup.Rows; r++)
+        {
+            var s = setup.Slot(r);
+            Assert.Equal(r, setup.StartOf(r));
+            Assert.Equal(r, s.Team);                                   // team = row index
+            Assert.Equal(Tribe("bavarians"), s.Tribe);                 // every tribe combo starts on entry 0
+            Assert.Equal(fromMap[r].Colour, s.Colour);                 // colours and levels stay the map's
+            Assert.Equal(fromMap[r].AiLevel, s.AiLevel);
+            if (r > 0) Assert.Equal(fromMap[r].Kind is SlotKind.LocalHuman or SlotKind.RemoteHuman ? SlotKind.Closed : fromMap[r].Kind, s.Kind);
+        }
+        Assert.Equal(FreeGameSetup.MapStartResources, setup.StartResources);
+        Assert.Equal(unchecked((int)0xb0d378a3), FreeGameSetup.FallbackTribe);
+        Assert.True(setup.InRange(3));
+        Assert.False(setup.InRange(4));
+        Assert.True(setup.Active(0));
+        Assert.Equal(setup.Slot(1).Kind == SlotKind.Computer, setup.Active(1));
+        Assert.True(setup.CanStart);
+    }
+
+    [Fact]
+    public void RowControlsCycleAsTheOriginals()
+    {
+        if (!MatchKit.Available) return;
+        var setup = OnMap("MP_4P_icicles");
+        // team: + 1, 6 becomes −1 (−1 .. 5)
+        for (int i = 0; i < 4; i++) setup.CycleTeam(2);
+        Assert.Equal(-1, setup.Slot(2).Team);
+        setup.CycleTeam(2);
+        Assert.Equal(0, setup.Slot(2).Team);
+        // colour: mod 8
+        int colour = setup.Slot(1).Colour;
+        for (int i = 0; i < 8; i++) setup.CycleColour(1);
+        Assert.Equal(colour, setup.Slot(1).Colour);
+        // start: mod the start positions
+        setup.CycleStart(0);
+        Assert.Equal(1, setup.StartOf(0));
+        for (int i = 0; i < 3; i++) setup.CycleStart(0);
+        Assert.Equal(0, setup.StartOf(0));
+        // type: 0 closes, 1..3 a computer of level 0..2; the start goes back to the row
+        setup.CycleStart(3);
+        setup.SetType(3, 3);
+        Assert.Equal((SlotKind.Computer, 2, 3, 3), (setup.Slot(3).Kind, setup.Slot(3).AiLevel, setup.StartOf(3), setup.TypeEntry(3)));
+        setup.SetType(3, 0);
+        Assert.Equal((SlotKind.Closed, 2, 0), (setup.Slot(3).Kind, setup.Slot(3).AiLevel, setup.TypeEntry(3)));
+        setup.SetType(0, 0);                                           // row 0's one entry does nothing
+        Assert.Equal(SlotKind.LocalHuman, setup.Slot(0).Kind);
+        // tribe: the entry's property name
+        setup.SetTribe(1, 2);
+        Assert.Equal(Tribe("egyptians"), setup.Slot(1).Tribe);
+        setup.SetTribe(1, 1);
+        Assert.Equal(Tribe("scots"), setup.Slot(1).Tribe);
+        Assert.Equal(1, setup.TribeEntry(1));
+    }
+
+    [Fact]
+    public void StartRuleWantsDistinctPositionsColoursAndTwoSides()
+    {
+        if (!MatchKit.Available) return;
+        var setup = OnMap("MP_2P_steinfjord");
+        Assert.True(setup.CanStart);
+        setup.CycleStart(0);                                           // both on start position 1
+        Assert.False(setup.CanStart);
+        setup.CycleStart(0);
+        Assert.True(setup.CanStart);
+        while (setup.Slot(1).Colour != setup.Slot(0).Colour) setup.CycleColour(1);
+        Assert.False(setup.CanStart);
+        setup.CycleColour(1);
+        // one side: both on team 0; endless allows it, the other win conditions do not
+        while (setup.Slot(1).Team != 0) setup.CycleTeam(1);
+        setup.WinCondition = 0;
+        Assert.True(setup.CanStart);
+        setup.WinCondition = 1;
+        Assert.False(setup.CanStart);
+        setup.CycleTeam(1);
+        Assert.True(setup.CanStart);
+    }
+
+    [Fact]
+    public void StartCopiesEachRowIntoTheSlotOfItsStartPosition()
+    {
+        if (!MatchKit.Available) return;
+        var setup = OnMap("MP_4P_icicles");
+        setup.SetType(1, 1);
+        setup.SetType(2, 2);
+        setup.SetType(3, 0);
+        // rows 1 and 2 exchange their positions
+        setup.CycleStart(1);
+        setup.CycleStart(2);
+        setup.CycleStart(2);
+        setup.CycleStart(2);
+        Assert.Equal((2, 1), (setup.StartOf(1), setup.StartOf(2)));
+        var slots = setup.Slots();
+        Assert.Equal((SlotKind.Computer, 1, 2), (slots[1].Kind, slots[1].AiLevel, slots[1].Team));   // row 2's data on position 1
+        Assert.Equal((SlotKind.Computer, 0, 1), (slots[2].Kind, slots[2].AiLevel, slots[2].Team));   // row 1's on position 2
+        // row 1 takes the closed row 3's position: the closed row, written later, overwrites it; row 1 stays on its own
+        // slot (frontend-screens.md §3.4); the refined variant writes active rows only and closes the rest
+        setup.CycleStart(1);
+        Assert.Equal(3, setup.StartOf(1));
+        setup.CycleStart(2);
+        Assert.Equal(2, setup.StartOf(2));
+        slots = setup.Slots();
+        Assert.Equal(SlotKind.Closed, slots[3].Kind);
+        Assert.Equal((SlotKind.Computer, 0), (slots[1].Kind, slots[1].AiLevel));
+        var refined = setup.Slots(activeOnly: true);
+        Assert.Equal((SlotKind.Computer, 0), (refined[3].Kind, refined[3].AiLevel));
+        Assert.Equal(SlotKind.Closed, refined[1].Kind);
+        Assert.All(refined.Skip(4), s => Assert.Equal(SlotKind.Closed, s.Kind));
+    }
+
+    [Fact]
+    public void TheStartsIntentBuildsTheSetupTheRowsShow()
+    {
+        if (!MatchKit.Available) return;
+        var setup = OnMap("MP_4P_icicles");
+        setup.SetType(1, 3);
+        setup.SetTribe(1, 2);
+        setup.CycleTeam(1);
+        setup.SetType(2, 0);
+        setup.StartResources = 0;
+        setup.WinCondition = 2;
+        setup.FogOfWar = 1;
+        var intent = setup.ToIntent("core.mainmenu.main");
+        Assert.Equal("core.game.match", intent.Key);
+        var p = IntentParams.Create<Core.Game.Rendering.MatchParams>(intent);
+        Assert.Equal((0, 2, true, true, "core.mainmenu.main"), (p.Resources, p.Win, p.Reveal, p.Loading, p.Back));
+        Assert.Equal(setup.Map, p.Map);
+        // the match mode's setup from the intent: the rows' slots, names left to the map
+        var loaded = MatchKit.Map(p.Map!);
+        var built = MatchSetups.ForMap(loaded, MatchKit.Registry, p.Slots);
+        var expected = setup.Slots();
+        for (int i = 0; i < MatchSetup.SlotCount; i++)
+        {
+            var (a, b) = (expected[i], built.Slots[i]);
+            Assert.Equal((a.Kind, a.Team, a.AiLevel, a.Colour), (b.Kind, b.Team, b.AiLevel, b.Colour));
+            if (a.Tribe != -1) Assert.Equal(a.Tribe, b.Tribe);
+        }
+        Assert.Equal((SlotKind.Computer, 2, Tribe("egyptians"), 2), (built.Slots[1].Kind, built.Slots[1].AiLevel, built.Slots[1].Tribe, built.Slots[1].Team));
+        Assert.Equal(SlotKind.Closed, built.Slots[2].Kind);
+    }
+
+    [Fact]
+    public void MapListHoldsTheFreeGameMapsInTheOriginalsOrder()
+    {
+        if (!MatchKit.Available) return;
+        var maps = FreeGameMaps.List(MatchKit.Vfs, "de", "de");
+        Assert.Equal(MatchKit.FreeGameMaps.Order(StringComparer.Ordinal), maps.Select(m => m.Name).Order(StringComparer.Ordinal));
+        // names without MP_ first, then by title, ordinal (MapListEntry::Less S 00612ec0)
+        Assert.Equal(5, maps.TakeWhile(m => !m.IsMp).Count());
+        Assert.All(maps.Skip(5), m => Assert.True(m.IsMp));
+        foreach (var part in new[] { maps.Take(5).ToList(), maps.Skip(5).ToList() })
+            Assert.Equal(part.Select(m => m.Title).Order(StringComparer.Ordinal), part.Select(m => m.Title));
+        var steinfjord = maps.Single(m => m.Name == "MP_2P_steinfjord");
+        Assert.Equal("Der steinerne Fjord (2 Spieler)", steinfjord.Title);
+        Assert.Equal("Der steinerne Fjord ", steinfjord.ShortTitle);
+        var loaded = MatchKit.Map("MP_2P_steinfjord");
+        Assert.Equal((loaded.Map.Info.StartPositions.Count, loaded.Map.Width, loaded.Map.Height), (steinfjord.Players, steinfjord.Width, steinfjord.Height));
+        Assert.NotNull(FreeGameMaps.Preview(MatchKit.Vfs, steinfjord.Path));
+        // a campaign map is not a free-game map
+        Assert.DoesNotContain(maps, m => m.Name == "C01");
+    }
+
+    [Theory]
+    [InlineData(0, 0, 100, 100, 0f, 118.8f)]
+    [InlineData(50, 99, 100, 100, 60f, 0f)]
+    [InlineData(55, 30, 110, 110, 60f, 86.181816f)]
+    public void StartMarkersStandInThePreviewFromTheBottom(int x, int y, int w, int h, float px, float py)
+    {
+        var (mx, my) = FreeGameSetup.MarkerAt(new MapPos(x, y), w, h, 120, 120);
+        Assert.Equal(px, mx, 3);
+        Assert.Equal(py, my, 3);
+    }
+}
