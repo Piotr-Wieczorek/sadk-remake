@@ -48,6 +48,7 @@ public sealed class SimulationObjects : IMapObjectSource
         [EntityKind.Deposit] = MapObjectList.Deposit,
         [EntityKind.Doodad] = MapObjectList.Doodad,
         [EntityKind.SpawnPoint] = MapObjectList.Spawn,
+        [EntityKind.Flag] = MapObjectList.Flag,
     };
 
     public IEnumerable<PlacementRequest> Current => order;

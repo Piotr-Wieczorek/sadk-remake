@@ -139,7 +139,7 @@ public sealed class ObjectLayer : IMapLayer
             id => Gfx<DepositDef>(BaseKinds.Deposit, id, d => d.GfxName),
             id => Gfx<DoodadDef>(BaseKinds.Doodad, id, d => d.GfxName),
             id => Gfx<SpawnPointTypeDef>(BaseKinds.SpawnPointType, id, d => d.GfxName),
-            objectVisuals.Fixed("seaRouteEnd"), objectVisuals.Fixed("harbor"));
+            objectVisuals.Fixed("seaRouteEnd"), objectVisuals.Fixed("harbor"), objectVisuals.Fixed("flag"));
         var g = map.Geometry;
         var grid = new PlacementGrid(map.Map.VertexWidth, map.Map.VertexHeight, g.StepX, g.StepZ, g.OriginX, g.OriginZ, g.WaterY, g.HeightAt);
         // the objects: the simulation's (a match) or the map's own lists (the map view), placed in their order with one
