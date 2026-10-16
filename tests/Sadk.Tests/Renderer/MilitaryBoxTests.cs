@@ -173,7 +173,7 @@ public sealed class MilitaryBoxTests(ITestOutputHelper output)
         var ms = world.System<MapSystem>();
         var tribe = world.System<PlayerTable>()[0].Tribe!;
         Building? barracks = null;
-        foreach (var key in new[] { "casernSwordBow", "casernHalCross", "casernClayStone" })
+        foreach (var key in new[] { "casernClayStone", "casernHalCross", "casernSwordBow" })
         {
             var type = world.Registry!.Get(BaseKinds.Building, key);
             var def = (BuildingDef)type.Definition;
