@@ -40,6 +40,11 @@ public sealed record InfoBoxLayout(string Element, Vector2 Size, Vector2 Offset,
         if (sub is not null) e = e?.Element(sub);
         return BuildMenuLayout.Picture(e?.Element("shape"));
     }
+
+    /// <summary>
+    /// The headline's font as the layout names it (<c>&lt;infoboxes&gt;&lt;headline&gt;&lt;text font&gt;</c>: <c>Chapter_Garamond</c>).
+    /// </summary>
+    public string? HeadlineFontName { get; init; }
 }
 
 /// <summary>
@@ -48,7 +53,14 @@ public sealed record InfoBoxLayout(string Element, Vector2 Size, Vector2 Offset,
 /// </summary>
 public sealed record ActionPanelLayout(Vector2 Size, UiPicture? Picture, Vector2[] ButtonPos, Vector2 ButtonSize, string IconTexture,
     Vector2 IconStart, Vector2 IconSize, Vector2 IconSpacing, UiPicture? HighlightGreen, UiPicture? HighlightRed, Vector2 HighlightSize,
-    IReadOnlyDictionary<string, string> FailureTexts);
+    IReadOnlyDictionary<string, string> FailureTexts)
+{
+    /// <summary>
+    /// The confirmation's message box element (<c>&lt;actionbuttonpanel&gt;&lt;messagebox template="messagebox"&gt;</c>, loaded by the
+    /// panel and created under the panel's parent, <c>ActionButtonPanel::Create</c> S 005f06ca); null when the layout has none.
+    /// </summary>
+    public XElement? MessageBox { get; init; }
+}
 
 /// <summary>
 /// Reads the info boxes and the action panel from the original's layouts; what the files lack is reported in
@@ -92,7 +104,10 @@ public sealed class SelectionLayout
                 (string?)box.Element("headline")?.Element("text")?.Attribute("content") ?? (string?)head?.Attribute("content") ?? "",
                 BuildMenuLayout.Pair(head, "pos") ?? Vector2.Zero, BuildMenuLayout.Font((string?)head?.Attribute("font")) ?? GaramondRole.Chapter,
                 BuildMenuLayout.Colour((string?)head?.Attribute("color")) ?? Colors.White, (string?)head?.Attribute("uppercase") == "true",
-                close, help, Int((string?)box.Attribute("focusedActionButton")) ?? frameFocus, box);
+                close, help, Int((string?)box.Attribute("focusedActionButton")) ?? frameFocus, box)
+            {
+                HeadlineFontName = (string?)head?.Attribute("font"),
+            };
         }
         l.Panel = ReadPanel(selection, templates, l.Problems);
         return l;
@@ -133,7 +148,10 @@ public sealed class SelectionLayout
         return new ActionPanelLayout(BuildMenuLayout.Pair(panel.Element("deployment"), "size") ?? Vector2.Zero,
             BuildMenuLayout.Picture(panel.Element("shape")), pos, buttonSize, iconTexture is null ? "" : $"game/gfx/{iconTexture}.dds",
             BuildMenuLayout.Pair(icons, "start") ?? Vector2.Zero, BuildMenuLayout.Pair(icons, "size") ?? Vector2.Zero,
-            BuildMenuLayout.Pair(icons, "spacing") ?? Vector2.Zero, green, red, highlightSize, failures);
+            BuildMenuLayout.Pair(icons, "spacing") ?? Vector2.Zero, green, red, highlightSize, failures)
+        {
+            MessageBox = panel.Element("messagebox"),
+        };
     }
 
     static int? Int(string? s) => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;

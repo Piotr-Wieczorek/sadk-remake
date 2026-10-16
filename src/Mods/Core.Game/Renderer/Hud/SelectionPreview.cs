@@ -62,6 +62,13 @@ public static class SelectionPreviewCamera
 /// instance for a building and the map object of its id for anything else (a flag); a street or a cell has none, and the
 /// picture then shows the layout's <c>noSelectionTexture</c>. Godot-first: a <see cref="SubViewport"/> sharing the match's
 /// world, with its own camera, updated once per selection.
+/// <para>
+/// The picture shown is <see cref="Picture"/>, the render read back once after it was drawn, not the viewport's live texture:
+/// the original binds its render target, which holds the frame's colours as drawn (<c>Shape::BindTexture</c> S 004a86d0),
+/// and so does the read-back image, while the Compatibility renderer's viewport texture is sampled through the GPU's sRGB
+/// decode and showed every colour one gamma step darker in the HUD (a dark building nearly black; measured: a pixel of 23
+/// in the render showed as 2). The read-back costs one 256 × 256 copy per selection.
+/// </para>
 /// </summary>
 public sealed partial class SelectionPreview : SubViewport
 {
@@ -94,9 +101,16 @@ public sealed partial class SelectionPreview : SubViewport
     public Aabb? Framed { get; private set; }
 
     /// <summary>
-    /// The picture changed: true when it shows an object, false for the no-selection picture.
+    /// The picture changed: true when it shows an object (<see cref="Picture"/> holds it), false for the no-selection picture.
     /// </summary>
     public event Action<bool>? Changed;
+
+    /// <summary>
+    /// The last object's picture, read back from the render (null before the first).
+    /// </summary>
+    public ImageTexture? Picture { get; private set; }
+
+    int request;
 
     /// <summary>
     /// Draws the object of a selection once, or shows the no-selection picture when it has no render object.
@@ -106,6 +120,7 @@ public sealed partial class SelectionPreview : SubViewport
         var bounds = Bounds(target);
         Framed = bounds;
         Showing = bounds is not null;
+        int asked = ++request;
         if (bounds is { } box && renderer.IsInsideTree())
         {
             var main = renderer.Camera;
@@ -119,7 +134,20 @@ public sealed partial class SelectionPreview : SubViewport
             camera.LookAtFromPosition(eye, at, Vector3.Up);
             RenderTargetUpdateMode = UpdateMode.Once;
             GD.Print($"core.game.select: preview of {target.Kind} {target.Id}: box {box.Position} + {box.Size}, eye {eye}, at {at}");
+            _ = Capture(asked);
+            return;
         }
+        Changed?.Invoke(Showing);
+    }
+
+    // the render read back once it was drawn (the frame's draw ends with FramePostDraw); a later selection supersedes it
+    async System.Threading.Tasks.Task Capture(int asked)
+    {
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        if (asked != request || !IsInsideTree()) return;
+        var image = GetTexture().GetImage();
+        if (Picture is { } texture && texture.GetSize() == image.GetSize()) texture.Update(image);
+        else Picture = ImageTexture.CreateFromImage(image);
         Changed?.Invoke(Showing);
     }
 

@@ -271,6 +271,7 @@ public sealed partial class InfoBoxView
     void SetSacrificeButton(UiSacrificeButton button, SacrificeButtonLook look)
     {
         button.Set(look, Picture(goods.OfSacrifice(look.Name)));
+        if (ui is { } builder) button.TipMaker ??= def => new SacrificeTip(builder, def, good => Picture(goods.Of(good.Name)));
         if (button.Wired) return;
         button.Wired = true;
         button.Pressed += () =>
