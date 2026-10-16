@@ -56,8 +56,14 @@ public sealed partial class SelectMapDialog : Control
         Position = rect.Position;
         Size = rect.Size;
         foreach (var child in e.Created()) ui.Build(child, this, rect.Size);
-        // the dialog's frame takes the clicks, so the panel below does not see them
-        if (FindChild("Dialog", false, false) is Control frame) frame.MouseFilter = MouseFilterEnum.Stop;
+        // the dialog's frame takes the clicks, so the panel below does not see them. Its child widget <text> (a label with
+        // its content as its own attribute, docked to the top) is read by the builder as the frame's own text and drawn at the
+        // frame's corner over the title; the frame shows no text of its own [inferred: a picture has no text member]
+        if (FindChild("Dialog", false, false) is UiNode frame)
+        {
+            frame.MouseFilter = MouseFilterEnum.Stop;
+            if (frame.Label is { } own) own.Visible = false;
+        }
         list = FindChild("MapList", true, false) as UiList;
         okay = FindChild("OkayButton", true, false) as UiButton;
         if (okay is not null) okay.Pressed += Confirm;
