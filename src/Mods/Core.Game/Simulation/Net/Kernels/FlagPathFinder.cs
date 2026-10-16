@@ -283,7 +283,7 @@ public sealed class FlagPathFinder<TFlag, TStreet> where TFlag : class, INetFlag
 /// streets-transport.md §2.1, §3.6): from-flag id → to-flag id → cost, both ascending. It is saved and hashed, and only
 /// <c>RecomputeFlagContinent</c> (for one player and kind) and <c>Clear</c> empty it.
 /// </summary>
-public sealed class PathCostCache
+public sealed partial class PathCostCache
 {
     /// <summary>
     /// The cost stored for two flags that are not connected (S 00667f30).

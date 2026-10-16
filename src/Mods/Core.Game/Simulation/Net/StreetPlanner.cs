@@ -12,7 +12,7 @@ namespace Core.Game;
 /// as a finished street), 5 construction started, 6 cancelled; 0 before the first command.
 /// </para>
 /// </summary>
-public sealed class StreetPlanner
+public sealed partial class StreetPlanner
 {
     readonly StreetNetSystem net;
     readonly List<GridCell> route = new();

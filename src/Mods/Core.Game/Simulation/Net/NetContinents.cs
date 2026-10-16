@@ -9,7 +9,7 @@ namespace Core.Game;
 /// it (<see cref="AddNetContinent"/>, called by <c>RecomputeFlagContinent</c> S 00667a30). The simulation reads it only in a
 /// settler's home search (<c>BuildingList_FindNearestReachable</c> S 00557fe0, mode 1).
 /// </summary>
-public sealed class NetContinentIndex
+public sealed partial class NetContinentIndex
 {
     readonly SortedDictionary<int, SortedSet<EntityId>> byMapContinent = new();
     readonly SortedDictionary<EntityId, SortedSet<int>> byNetContinent = new();

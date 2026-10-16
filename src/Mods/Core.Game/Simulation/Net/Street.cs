@@ -8,7 +8,7 @@ namespace Core.Game;
 /// from its start flag's cell to its end flag's, its carriers, its length and its traffic. A street under construction (the
 /// planner's) is a registered street without flag references. Its entity cell is its middle cell.
 /// </summary>
-public sealed class Street : MapEntity, INetStreet, IStreetView
+public sealed partial class Street : MapEntity, INetStreet, IStreetView
 {
     readonly StreetNetSystem net;
     readonly List<MapPos> path = new();

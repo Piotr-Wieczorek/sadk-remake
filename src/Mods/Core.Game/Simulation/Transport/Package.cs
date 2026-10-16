@@ -10,7 +10,7 @@ namespace Core.Game;
 /// flag it is registered on, the settler that carries or has claimed it, the next waypoint and the next-hop cache) and its
 /// target (<c>TransportTarget</c>, +0xb8: the building or the ship it goes to), and the two counters of a full flag.
 /// </summary>
-public sealed class Package : MapEntity, IFlagPackage, IPackageView, IPackageCargoView
+public sealed partial class Package : MapEntity, IFlagPackage, IPackageView, IPackageCargoView
 {
     readonly TransportSystem transport;
 
@@ -156,7 +156,7 @@ public sealed class NeedGood
     /// <summary>
     /// +0x08: the building that needs the good; null for a ship's need.
     /// </summary>
-    public Building? Building { get; }
+    public Building? Building { get; internal set; }
 
     /// <summary>
     /// +0x28: the ship that needs the good (the navy's), none for a building's.
