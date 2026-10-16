@@ -29,3 +29,6 @@ project/assembly_name="Sadk.Game"
 
 theme/default_font_multichannel_signed_distance_field=true
 theme/default_font_generate_mipmaps=true
+
+; nUi::Tip::Update S 004b5a70: a tip opens once its owner was hovered with a still cursor for 0.07 s
+timers/tooltip_delay_sec=0.07

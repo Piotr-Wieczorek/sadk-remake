@@ -24,6 +24,8 @@ public sealed class UiBuilder
     {
         Templates = new UiTemplates(templates);
         this.texture = texture;
+        // the default tip popup comes from the same templates (UiTips.Default); the latest builder's pictures are used
+        if (UiTipLayout.Read(templates, Templates) is { } tip) UiTips.Default = (this, tip);
     }
 
     public UiTemplates Templates { get; }
@@ -73,6 +75,7 @@ public sealed class UiBuilder
         if (e.Tip is { Length: > 0 } tip)
         {
             c.TooltipText = tip;
+            c.SetMeta(UiTips.AlignMeta, (int)UiTips.Align(e.Child("tip").Attr("align")));
             if (c.MouseFilter == Control.MouseFilterEnum.Ignore) c.MouseFilter = Control.MouseFilterEnum.Pass;
         }
         foreach (var child in e.Created()) Build(child, c, r.Size);
@@ -190,16 +193,15 @@ public sealed class UiBuilder
     }
 
     /// <summary>
-    /// The text of a widget's tooltip (<c>&lt;tip description&gt;</c>) in the original's tip font: the <c>textblock</c> of
-    /// <c>templates.xml &lt;tipDefault&gt;</c> is <c>Subline_Garamond</c>, centred. The tip's own frame (that template's
-    /// nine-slice of <c>ui_ingame5</c>) is not drawn yet: Godot's tooltip panel stands in [the remake's own].
+    /// A widget's tooltip (<c>&lt;tip description&gt;</c>) as the original's default popup (<see cref="UiWidgetTip"/>: the frame of
+    /// <c>templates.xml &lt;tipDefault&gt;</c>, its text block's font <c>Subline_Garamond</c>, centred), in the corner of the
+    /// cursor that the widget's <c>&lt;tip align&gt;</c> names (<see cref="UiTips.AlignMeta"/>; top right without one).
     /// </summary>
-    public static Control TipText(string text)
-    {
-        var label = new Label { Text = text, Theme = UiTheme.Current, HorizontalAlignment = HorizontalAlignment.Center };
-        UiFonts.StyleLayout(label, "Subline_Garamond");
-        return label;
-    }
+    public static Control TipFor(Control owner, string text) =>
+        new UiWidgetTip(text, owner.HasMeta(UiTips.AlignMeta) ? (UiTipAlign)owner.GetMeta(UiTips.AlignMeta).AsInt32() : UiTipAlign.TopRight)
+        {
+            Theme = UiTheme.Current,
+        };
 
     /// <summary>
     /// A text colour as the original draws it: the four floats go into a vertex colour of one byte each, so values above 1
@@ -265,7 +267,7 @@ public sealed partial class UiNode : Control
     /// </summary>
     public Control? ShapeNode => GetNodeOrNull<Control>("Shape");
 
-    public override GodotObject _MakeCustomTooltip(string forText) => UiBuilder.TipText(forText);
+    public override GodotObject _MakeCustomTooltip(string forText) => UiBuilder.TipFor(this, forText);
 }
 
 /// <summary>
@@ -294,7 +296,7 @@ public partial class UiButton : TextureButton
     /// </summary>
     public Texture2D? DefaultIcon { get; private set; }
 
-    public override GodotObject _MakeCustomTooltip(string forText) => UiBuilder.TipText(forText);
+    public override GodotObject _MakeCustomTooltip(string forText) => UiBuilder.TipFor(this, forText);
 
     internal virtual void Setup(UiBuilder ui, UiElement e)
     {

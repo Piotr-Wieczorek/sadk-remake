@@ -420,17 +420,17 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `miniMap` | partial (in progress: checks) | `Minimap/MinimapView.cs`, `Minimap/MinimapPixels.cs` | S 005f39b0, S 005f10a0, S 005f1520, S 005f5bb0 | missing: wheel zoom and middle-button pan of the source rectangle (S 005f2390, S 005f2130), ship and fight symbols (S 005f5bb0 items 1-3); the map picture is painted from pattern colours (the remake own) where the original renders the scene |
 | `miniMap/overlays` | built | `Minimap/MinimapView.cs`, `Minimap/MinimapPixels.cs` | S 005f3fc0, S 005f4390 | territory and object overlays through this node's mask |
 | `miniMapBorder` | built | `Hud/HudFrame.cs` | S 005ed700 |  |
-| `miniMapBorder/btQuests` | partial (in progress: questmenus) | `Hud/HudFrame.cs`, `Hud/QuestLog.cs` | S 005eb850 | Game::OnButtonClick S 005eb850 shows the quest log through Panel_ShowIfHidden_BringToFront S 0060e350 (fade in 0.2 s, brought to front) or closes it through S 0060e390 (fade out 0.2 s); the remake toggles its visibility at once; drawn above btOptions at the same place [inferred: the render order was not read] |
+| `miniMapBorder/btQuests` | partial | Hud/HudFrame.cs | S 005eb850, S 0049ffc0 | shows or hides the quest log; the hotkey q is the action core.game.quests without a default key (Q turns the engine's camera) |
 | `btInfoMap1` | partial | `Hud/HudFrame.cs`, `BuildMode/BuildController.cs` | S 005eb850, S 005eabd0 | info-map mode; click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio |
 | `btInfoMap2` | partial | `Hud/HudFrame.cs`, `InfoMaps/InfoOverlayPanel.cs` | S 005eb850, S 0061faf0 | overlay layers 0 / 1; click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio |
 | `btInfoMap3` | partial | `Hud/HudFrame.cs`, `InfoMaps/InfoOverlayPanel.cs` | S 005eb850, S 0061faf0 | overlay layers 0 / 1; click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio |
 | `btSpeed` | partial | `Hud/HudFrame.cs`, `CurrentMatch.cs` | S 005efea0, S 00782950 | read in Game::Update S 005efea0 (not while paused, cursor shown, no cinematic camera; the remake has no in-match cinematic); sends 0x20023 with floor(speed) % 3 + 1 (SendCycleGameSpeedCommand S 00782950); checked whole; click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio |
 | `btSpeed/x2` | built | `Hud/HudFrame.cs` | S 005efea0 | shown at speed 2 / 3, evaluated only while not paused (Game::Update S 005efea0) |
 | `btSpeed/x3` | built | `Hud/HudFrame.cs` | S 005efea0 | shown at speed 2 / 3, evaluated only while not paused (Game::Update S 005efea0) |
-| `btOptions` | partial (in progress: questmenus) | `Hud/HudFrame.cs` | S 005eac90 | drawn disabled: the options panel (menuoptions.xml) is not built |
-| `questInfo/*` | missing (in progress: questmenus) |  | S 00627650, S 00627ee0 | the quest lines bottom right (QuestInfoPanel) |
-| `cbMessages` | partial | `Hud/HudDropDown.cs`, `Hud/HudFrame.cs` | S 005ed700, S 005ecaf0, S 005f8e80 | the seven filters (user data 1..7, all marked) work; but SetupHud S 005ed700 creates cbMessages and cbMenu as nUi::DropDownMenu (DropDownMenu::Create), not ComboBoxNew: a row click notifies and closes the list and any key-down closes it (ui-toolkit.md §3.11); the remake keeps the check list open [inferred]; rows' x [inferred] |
-| `cbMenu` | partial (in progress: questmenus) | `Hud/HudDropDown.cs`, `Hud/HudFrame.cs`, `MatchMode.cs` | S 005ecaf0, S 005eb310 | OnMenuComboSelected S 005eb310: Load and Options disabled (panels missing); Save writes the default save at once instead of toggling the save panel (fade 0.2 s); Main Menu and Quit act without closing the panels and without the requester (Requester::Open types 2 / 1, menurequester.xml); a DropDownMenu (S 005ed700), see cbMessages |
+| `btOptions` | partial | Hud/HudFrame.cs | S 005efea0, S 005eac90 | Game::Update reads its click (not while paused) and opens the options; key O; the remake's options screen (engine.options) stands in for the OptionsPanel of menuoptions.xml; drawn under btQuests at the same place |
+| `questInfo/*` | partial | Hud/QuestInfo.cs, Hud/HudFrame.cs, MatchMode.cs | S 00627c30, S 00627650, S 00627ee0, S 00627510, S 00627400, S 00627e30, S 004c3d50 | the seven lines bound in start order (quests filled more than 10 ticks ago), right-aligned Body_Arial, the progress coloured around its slash, the fade-in on binding and the fade to inactiveOpacity after inactiveDelay s, all while not paused; [inferred] the fades linear, the XML numbers read by their numeric prefix ("0.4f"); an eighth quest is left out (the original's checked line index ends the program) |
+| `cbMessages` | partial | Hud/HudDropDown.cs, Hud/HudFrame.cs | S 004b3160, S 004b36e0, S 004b29c0, S 004b32a0, S 004b38b0, S 004b2690, S 004b2700, S 004b2770, S 004b2790, S 005f8e80 | nUi::DropDownMenu: the seven filters (user data 1..7, all marked), rows at the box's x 0, a row click notifies and closes, a key-down closes, a click beside closes; missing: the upward shift of a list below the screen (S 004b29c0), the "opened" observers (S 004b38b0); [inferred] the click beside the list is taken |
+| `cbMenu` | partial | Hud/HudDropDown.cs, Hud/HudFrame.cs, MatchMode.cs | S 005ecaf0, S 005eb310 | OnMenuComboSelected: Load toggles the load panel, Options opens engine.options (the OptionsPanel of menuoptions.xml is not built), Main Menu and Quit close the load panel and open the requester (types 2 / 1); Save writes the default save at once (the save panel is not built); a DropDownMenu as cbMessages |
 | `goodInfoPanel` | built | `Hud/HudFrame.cs`, `Hud/GoodsBar.cs` | S 006287b0, S 00628720, S 00628780 |  |
 | `goodInfoPanel/selector` | partial | `Hud/GoodsBar.cs` | S 006287b0 | next good set of the tribe; click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio |
 | `goodInfoPanel/goodInfo` | partial (in progress: selection3) | `Hud/GoodsBar.cs` | S 006460d0, S 00645e90 | shared entry look; stock / trend text and colours built; the tooltip (kind 2, the tipGood popup) is shown as the good's name only |
@@ -682,33 +682,33 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `pause/bar` | built | `PausePanel.cs` | S 005ea9b0, S 005ecaf0 | band and pulsing !Pause text |
 | `pause/bar/text` | built | `PausePanel.cs` | S 005ea9b0, S 005ecaf0 | band and pulsing !Pause text |
 | `sacrificestartedeffect` | missing (in progress: sacrificehud) |  | S 005ecaf0 | full-screen frame shown at alpha 1 and faded out over 1.1 s when a sacrifice concerning the local player starts (ingame-ui.md §3.4) |
-| `sacrificetargetpanel` | missing (in progress: questmenus) |  | S 00627210, S 00626ea0, S 00626c20 | target chooser of an aimed sacrifice (0x20026); InfoBoxSacrifice has a [TODO] for it |
-| `sacrificetargetpanel/entry` | missing (in progress: questmenus) |  | S 00627210, S 00626ea0, S 00626c20 | target chooser of an aimed sacrifice (0x20026); InfoBoxSacrifice has a [TODO] for it |
+| `sacrificetargetpanel` | built | Hud/SacrificeTargetPanel.cs, Hud/HudFrame.cs, MatchMode.cs | S 00627210, S 00626ea0, S 00626c20, S 00626d60 | opened by action 22 of a sacrifice aimed at other players: one entry per active, listed, enemy player still playing, in its colour; the column centred on the cursor; a click sends 0x20026 and fades out; Esc fades out |
+| `sacrificetargetpanel/entry` | built | Hud/SacrificeTargetPanel.cs | S 00627210, S 00626ea0 | cloned per target: the player's name in the player's colour (Subline_Garamond), stacked from the top |
 | `messages` | partial | `Messages/MessageListView.cs`, `Messages/MessageStore.cs` | S 005f86a0, S 005f8fa0, S 005f75a0, S 005f8b90, S 005f73e0 | rows made in code as in the original, filters, scroll index, alpha, clicks, expiry, pulse; missing: the sounds uiRemove and uiMessage0 / uiMessage1 (only logged: no audio), and the hovered flag (+0x42e9, set over a slot or a scroll button by Messages::Update S 005f86a0) that keeps the world hover tooltip off (Game::Update S 005efea0) |
 | `messages/last` | partial | `Messages/MessageListView.cs` | S 005f86a0, S 005f8fa0 | jumps to the newest and sticks; hidden in the shipped layout; its code tooltip !Jump to last one. (InitAndAttachToParent S 005f8fa0) is missing |
 | `messages/up` | partial | `Messages/MessageListView.cs` | S 005f86a0, S 005f8fa0 | one step per click: the original repeats every 0.05 s while the button is held (Messages::Update S 005f86a0); the code tooltips !Scroll up. / !Scroll down. (S 005f8fa0) are missing; whether the layout place or the code place (10, 35) / (10, 60) holds is [TODO] (ingame-ui.md §3.8.5) |
 | `messages/down` | partial | `Messages/MessageListView.cs` | S 005f86a0, S 005f8fa0 | one step per click: the original repeats every 0.05 s while the button is held (Messages::Update S 005f86a0); the code tooltips !Scroll up. / !Scroll down. (S 005f8fa0) are missing; whether the layout place or the code place (10, 35) / (10, 60) holds is [TODO] (ingame-ui.md §3.8.5) |
-| `questlog` | partial (in progress: questmenus) | `Hud/HudFrame.cs`, `Hud/QuestLog.cs` | S 005ea100, S 005e9c90, S 005eb850 | list and description work; a Godot ScrollContainer stands in for the ListBox2; descslider, the list slider and the difficulty picture are not built |
+| `questlog` | partial | Hud/QuestLog.cs, Hud/HudFrame.cs | S 005ea3e0, S 005eb850 | shown and hidden by btQuests, Esc closes; Difficulty<N> of Player +0xec; missing: the reader of questsXOffset (+0x2ec0) was not found |
 | `questlog/t_v` | built | `Hud/QuestLog.cs` | S 005e9c90 | local templates of iconFinished / iconFailed, read by QuestLogPanel.Icon |
 | `questlog/t_x` | built | `Hud/QuestLog.cs` | S 005e9c90 | local templates of iconFinished / iconFailed, read by QuestLogPanel.Icon |
 | `questlog/lbHeadline` | built | `Hud/HudFrame.cs`, `Hud/QuestLog.cs` |  | static labels from the layout |
 | `questlog/lbQuests` | built | `Hud/HudFrame.cs`, `Hud/QuestLog.cs` |  | static labels from the layout |
 | `questlog/lbStatus` | built | `Hud/HudFrame.cs`, `Hud/QuestLog.cs` |  | static labels from the layout |
 | `questlog/lbDesc` | built | `Hud/HudFrame.cs`, `Hud/QuestLog.cs` |  | static labels from the layout |
-| `questlog/descslider` | missing (in progress: questmenus) |  | S 005ea100 | scroll bar; Godot scrolling stands in |
-| `questlog/closeButton` | partial (in progress: questmenus) | `Hud/QuestLog.cs` | S 0060e390 | closes the log at once; the dialog close fades it out over 0.2 s (S 0060e390); a right click on the log, which closes an unlocked dialog (Dialog::OnMouseButton1Down S 0060e440), is not handled |
-| `questlog/questlist` | partial (in progress: questmenus) | `Hud/QuestLog.cs` | S 005ea100 | a ScrollContainer with Godot rows replaces the ListBox2 (container, item, slider); header rows take the item's height |
-| `questlog/questlist/slider` | missing (in progress: questmenus) |  | S 005ea100 | scroll bar; Godot scrolling stands in |
-| `questlog/questitemtemplate` | partial (in progress: questmenus) | `Hud/QuestLog.cs` | S 005e9c90 | rows are Godot toggle buttons of the template's size; its marked and hover mappings are not drawn |
+| `questlog/descslider` | partial | Hud/UiScrollBar.cs, Hud/QuestLog.cs | S 005ea3e0 | the ChatScrollbar art at its place, disabled with its throttle hidden as the layout says; the description does not scroll; [inferred] the bar's behaviour (nUi::ScrollBar not read) |
+| `questlog/closeButton` | built | Hud/QuestLog.cs | S 005eb850 | closes the log; hotkey Esc (27) |
+| `questlog/questlist` | partial | Hud/QuestLog.cs | S 005ea100, S 004b8880 | RebuildList: header items (!MAIN QUESTS / !SUB QUESTS, Subline_Garamond, not selectable) where the kind changes and a questitemtemplate clone per visible quest, main quests first then by start tick, stacked by their heights; missing: the slider's enable rule at the end of RebuildList |
+| `questlog/questlist/slider` | partial | Hud/UiScrollBar.cs, Hud/QuestLog.cs | S 005ea100 | the ChatScrollbar art at its place, scrolling the list; [inferred] the scrolling rules (nUi::ScrollBar not read); always enabled |
+| `questlog/questitemtemplate` | built | Hud/QuestLog.cs | S 005e9c90, S 005e9f40 | a check button per quest (normal ui_menus 10 10 11 11, hover, marked), the title red / green / white, the finished or failed icon; a click marks it and shows <title>_desc |
 | `questlog/questitemtemplate/name` | built | `Hud/QuestLog.cs` | S 005e9c90 | localised title, red failed / green finished / else white (QuestLog_FillQuestItem S 005e9c90, checked whole) |
 | `questlog/questitemtemplate/iconFinished` | built | `Hud/QuestLog.cs` | S 005e9c90 | placed by constants in code equal to the element's deployment (right, -3, y 2), not read from it |
 | `questlog/questitemtemplate/iconFailed` | built | `Hud/QuestLog.cs` | S 005e9c90 | placed by constants in code equal to the element's deployment (right, -3, y 2), not read from it |
 | `questlog/description` | built | `Hud/QuestLog.cs` | S 005e9f40 | <title>_desc of the selected row, localised (ShowQuestDescription S 005e9f40, checked whole) |
-| `questlog/Difficulty` | missing (in progress: questmenus) |  | S 005ea100 | the picture of the player's difficulty; UiBuilder instantiates Difficulty0..3 hidden (template visible=false) and nothing shows one |
-| `questlog/Difficulty0` | missing (in progress: questmenus) |  | S 005ea100 | the picture of the player's difficulty; UiBuilder instantiates Difficulty0..3 hidden (template visible=false) and nothing shows one |
-| `questlog/Difficulty1` | missing (in progress: questmenus) |  | S 005ea100 | the picture of the player's difficulty; UiBuilder instantiates Difficulty0..3 hidden (template visible=false) and nothing shows one |
-| `questlog/Difficulty2` | missing (in progress: questmenus) |  | S 005ea100 | the picture of the player's difficulty; UiBuilder instantiates Difficulty0..3 hidden (template visible=false) and nothing shows one |
-| `questlog/Difficulty3` | missing (in progress: questmenus) |  | S 005ea100 | the picture of the player's difficulty; UiBuilder instantiates Difficulty0..3 hidden (template visible=false) and nothing shows one |
+| `questlog/Difficulty` | built | Hud/QuestLog.cs | S 005ea3e0 | the template of Difficulty0..3 |
+| `questlog/Difficulty0` | built | Hud/QuestLog.cs | S 005ea3e0 | shown when the local player's Player +0xec is 0 |
+| `questlog/Difficulty1` | built | Hud/QuestLog.cs | S 005ea3e0 | shown when the local player's Player +0xec is 1 |
+| `questlog/Difficulty2` | built | Hud/QuestLog.cs | S 005ea3e0 | shown when the local player's Player +0xec is 2 |
+| `questlog/Difficulty3` | built | Hud/QuestLog.cs | S 005ea3e0 | shown when the local player's Player +0xec is 3 |
 | `tutorial/*` | missing |  | S 005daa30, S 005f9720 | the tutorial panel (nMenu::Tutorial); the remake posts each tutorial page's title as a message instead (ScriptUiPresenter) |
 | `cutsceneDebug/*` | dev-only |  | S 005da8a0 | hidden in the layout; the only code naming it is LuaMenu_AddCutsceneDebugName S 005da8a0, which adds rows and never shows it; its only script caller dbg_addCinematics (mapTools/quests.lua) is called by no shipped script |
 
@@ -864,14 +864,14 @@ The load / save panel `nMenu::LoadSavePanel` S 0060ce40 (`cbMenu` Save and Load,
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `headline` | missing (in progress: questmenus) |  | S 0060e0e0 | textLoad or textSave |
-| `closeButton` | missing (in progress: questmenus) |  | S 0060d430 | hotkey Esc |
-| `btLoad` | missing (in progress: questmenus) |  | S 0060d430 | confirms (load or save); cbMenu Save saves without the panel today (CurrentMatch.SaveAction) |
-| `btDelete` | missing (in progress: questmenus) |  | S 0060d430, S 0060d5b0 | delete prompt |
-| `listbox` | missing (in progress: questmenus) |  | S 0060e0e0 | saves\*.aav rows (save-format.md §3.7) |
-| `listbox/slider` | missing (in progress: questmenus) |  | S 0060e0e0 | saves\*.aav rows (save-format.md §3.7) |
-| `edit` | missing (in progress: questmenus) |  | S 0060e0e0 | save name, shown in save mode only |
-| `messagebox` | missing (in progress: questmenus) |  | S 0060e0e0, S 0060d5b0 | overwrite and delete prompts (MessageBox2) |
+| `headline` | built | Hud/LoadSavePanel.cs | S 0060e0e0 | textLoad |
+| `closeButton` | built | Hud/LoadSavePanel.cs | S 0060d4a0 | fades the panel out; hotkey Esc |
+| `btLoad` | partial | Hud/LoadSavePanel.cs, MatchMode.cs | S 0060e0e0, S 0060d000 | caption textLoad; loads the marked save (the match mode with load=), Enter; missing: the save mode (cbMenu Save writes at once) |
+| `btDelete` | partial | Hud/LoadSavePanel.cs | S 0060d4a0, S 0060d5b0 | the message box !Remove this file? / !Delete file, Yes deletes the marked save and rebuilds the list; missing: the hotkey d (D moves the engine's camera) |
+| `listbox` | partial | Hud/LoadSavePanel.cs, Panels/UiChoices.cs | S 0060da50 | the *.aav saves without the extension; [inferred] ordinal name order (the original's FindFirstFileA order); missing: the hotkeys 0..9 of the first ten rows |
+| `listbox/slider` | partial | Panels/UiChoices.cs | S 0060e0e0 | Godot's scroll bar of UiList stands in for sliderV |
+| `edit` | partial | Hud/LoadSavePanel.cs | S 0060e0e0 | hidden in the load mode as the original hides it; the save mode (shown, the default name) is not built |
+| `messagebox` | partial | Hud/LoadSavePanel.cs, Panels/UiMessageBox.cs | S 0060ce40, S 0060d4a0, S 0060d5b0 | the delete prompt; the overwrite prompt of the save mode is not built |
 
 ### menurequester.xml
 
@@ -879,15 +879,15 @@ The requester that asks before `cbMenu` Main Menu and Quit (root element `menuLo
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `t_button` | missing (in progress: questmenus) |  | S 005ffb50 | local template of yes and no |
-| `dialog` | missing (in progress: questmenus) |  | S 0062e110 | Overlapped member |
-| `yes` | missing (in progress: questmenus) |  | S 005ffb50 | cbMenu Main Menu and Quit leave without asking today (MatchMode.cs) |
-| `no` | missing (in progress: questmenus) |  | S 005ffb50 | cbMenu Main Menu and Quit leave without asking today (MatchMode.cs) |
-| `title` | missing (in progress: questmenus) |  | S 0062e110 | Overlapped member |
-| `text` | missing (in progress: questmenus) |  | S 005ffb50 | the question |
-| `close` | missing (in progress: questmenus) |  | S 0062e110 | Overlapped close button; hidden by the layout (visible=false) |
-| `close/symbol` | missing (in progress: questmenus) |  | S 0062e110 | Overlapped close button; hidden by the layout (visible=false) |
-| `autosave` | missing (in progress: questmenus) |  | S 005ffb50 | loaded only when the requester has its autosave check box; hidden by the layout |
+| `t_button` | built | Hud/Requester.cs | S 005ffb90 | NormalDialog_BigButton for yes and no |
+| `dialog` | built | Hud/Requester.cs | S 005ffef0 | 480 x 224, centred (CenterDialog), its nine-slice background |
+| `yes` | partial | Hud/Requester.cs, MatchMode.cs | S 005ffef0, S 006009b0, S 006008b0 | !Yes, Enter: the buttons disabled, !Finalizing..., type 1 quits, type 2 returns to the main screen; missing: the network branches (EventUserLeave, the referee's GiveUpGame, the logouts), which do not apply offline |
+| `no` | partial | Hud/Requester.cs | S 005ffef0, S 006009b0 | !No, Esc: closes; missing: the cursor warp to the camera's cell on closing in the game screen |
+| `title` | built | Hud/Requester.cs | S 005ffef0 | !Request! |
+| `text` | built | Hud/Requester.cs | S 00600300 | !Exit to desktop? (type 1) or !Exit to title? (type 2 offline) |
+| `close` | missing |  | S 005ffb90 | the dialog's close button, hidden by the layout (visible="false"); not created |
+| `close/symbol` | missing |  | S 005ffb90 | see close |
+| `autosave` | partial | Hud/Requester.cs | S 005ffef0, S 005ffb90 | the in-match !Autosave... box is loaded from the layout only while shown, and the layout hides it, so it never shows; not created |
 
 ### menucinematic.xml
 
@@ -1129,94 +1129,94 @@ The options panel `nMenu::OptionsPanel` S 005e62f0, on the main menu, in the mat
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `t_headlinebar` | missing (in progress: questmenus) |  | S 005e6780 | local template of the option controls |
-| `t_slidersubline` | missing (in progress: questmenus) |  | S 005e6780 | local template of the option controls |
-| `t_sliderVolume` | missing (in progress: questmenus) |  | S 005e6780 | local template of the option controls |
-| `t_sliderVolume/min` | missing (in progress: questmenus) |  | S 005e6780 | local template of the option controls |
-| `t_sliderVolume/max` | missing (in progress: questmenus) |  | S 005e6780 | local template of the option controls |
-| `t_sliderVolumeHeadline` | missing (in progress: questmenus) |  | S 005e6780 | local template of the option controls |
-| `t_combo` | missing (in progress: questmenus) |  | S 005e6780 | local template of the option controls |
-| `t_comboLowMedHigh` | missing (in progress: questmenus) |  | S 005e6780 | local template of the option controls |
-| `t_comboLowHigh` | missing (in progress: questmenus) |  | S 005e6780 | local template of the option controls |
-| `t_comboOffLowMedHigh` | missing (in progress: questmenus) |  | S 005e6780 | local template of the option controls |
-| `t_comboStaticRealtime` | missing (in progress: questmenus) |  | S 005e6780 | local template of the option controls |
-| `t_comboOffOn` | missing (in progress: questmenus) |  | S 005e6780 | local template of the option controls |
-| `t_combodesc` | missing (in progress: questmenus) |  | S 005e6780 | local template of the option controls |
-| `closeButton` | missing (in progress: questmenus) |  | S 005e61b0 | fades out and writes settings.cfg |
-| `barNetwork` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
-| `barNetwork/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
-| `barNetwork/networkBase` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
-| `barNetwork/networkBase/cConnectionType` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
-| `barNetwork/networkBase/cConnectionType/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
-| `barGame` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
-| `barGame/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
-| `barGame/gameBase` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
-| `barGame/gameBase/cAutosave` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
-| `barGame/gameBase/cAutosave/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
-| `barInput` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/sScrollSpeed` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/sScrollSpeed/min` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/sScrollSpeed/max` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/sScrollSpeed/headline` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/cInvertScrolling` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/cInvertScrolling/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/cBorderScrolling` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/cBorderScrolling/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/cSmartCursor` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | option 22; the value exists as InterfaceSettings.SmartCursor in the remake own options screen |
-| `barInput/inputBase/cSmartCursor/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | option 22; the value exists as InterfaceSettings.SmartCursor in the remake own options screen |
-| `barInput/inputBase/cFreeCamera` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/cFreeCamera/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barAudio` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
-| `barAudio/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
-| `barAudio/audioBase` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
-| `barAudio/audioBase/masterVol` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
-| `barAudio/audioBase/masterVol/headline` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
-| `barAudio/audioBase/musicVol` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
-| `barAudio/audioBase/musicVol/headline` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
-| `barAudio/audioBase/effectVol` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
-| `barAudio/audioBase/effectVol/headline` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
-| `barAudio/audioBase/interfaceVol` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
-| `barAudio/audioBase/interfaceVol/headline` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
-| `barVideoLobby` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyShadowQuality` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyShadowQuality/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyMirrorQuality` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyMirrorQuality/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyShaderDetail` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyShaderDetail/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyTextureQuality` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyTextureQuality/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyObjectDetails` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyObjectDetails/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyInvertMouse` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyInvertMouse/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideo` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cVideoMode` | missing (in progress: questmenus) |  | S 005e64b0, S 005e5bd0 | video modes; the remake own window tab sets the window size instead |
-| `barVideo/videoBase/cVideoMode/desc` | missing (in progress: questmenus) |  | S 005e64b0, S 005e5bd0 | video modes; the remake own window tab sets the window size instead |
-| `barVideo/videoBase/cDisplayMode` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cDisplayMode/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cGroundDetail` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cGroundDetail/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cShadowQuality` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cShadowQuality/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cShadowDetail` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cShadowDetail/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cMirrorStrength` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cMirrorStrength/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cMirrorQuality` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cMirrorQuality/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cObjectDetails` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cObjectDetails/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cDetail` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cDetail/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cTextureQuality` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cTextureQuality/desc` | missing (in progress: questmenus) |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `t_headlinebar` | missing |  | S 005e6780 | local template of the option controls |
+| `t_slidersubline` | missing |  | S 005e6780 | local template of the option controls |
+| `t_sliderVolume` | missing |  | S 005e6780 | local template of the option controls |
+| `t_sliderVolume/min` | missing |  | S 005e6780 | local template of the option controls |
+| `t_sliderVolume/max` | missing |  | S 005e6780 | local template of the option controls |
+| `t_sliderVolumeHeadline` | missing |  | S 005e6780 | local template of the option controls |
+| `t_combo` | missing |  | S 005e6780 | local template of the option controls |
+| `t_comboLowMedHigh` | missing |  | S 005e6780 | local template of the option controls |
+| `t_comboLowHigh` | missing |  | S 005e6780 | local template of the option controls |
+| `t_comboOffLowMedHigh` | missing |  | S 005e6780 | local template of the option controls |
+| `t_comboStaticRealtime` | missing |  | S 005e6780 | local template of the option controls |
+| `t_comboOffOn` | missing |  | S 005e6780 | local template of the option controls |
+| `t_combodesc` | missing |  | S 005e6780 | local template of the option controls |
+| `closeButton` | missing |  | S 005e61b0 | fades out and writes settings.cfg |
+| `barNetwork` | missing |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
+| `barNetwork/desc` | missing |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
+| `barNetwork/networkBase` | missing |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
+| `barNetwork/networkBase/cConnectionType` | missing |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
+| `barNetwork/networkBase/cConnectionType/desc` | missing |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
+| `barGame` | missing |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
+| `barGame/desc` | missing |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
+| `barGame/gameBase` | missing |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
+| `barGame/gameBase/cAutosave` | missing |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
+| `barGame/gameBase/cAutosave/desc` | missing |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
+| `barInput` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
+| `barInput/desc` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
+| `barInput/inputBase` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
+| `barInput/inputBase/sScrollSpeed` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
+| `barInput/inputBase/sScrollSpeed/min` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
+| `barInput/inputBase/sScrollSpeed/max` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
+| `barInput/inputBase/sScrollSpeed/headline` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
+| `barInput/inputBase/cInvertScrolling` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
+| `barInput/inputBase/cInvertScrolling/desc` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
+| `barInput/inputBase/cBorderScrolling` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
+| `barInput/inputBase/cBorderScrolling/desc` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
+| `barInput/inputBase/cSmartCursor` | missing |  | S 005e6780, S 005e5bd0 | option 22; the value exists as InterfaceSettings.SmartCursor in the remake own options screen |
+| `barInput/inputBase/cSmartCursor/desc` | missing |  | S 005e6780, S 005e5bd0 | option 22; the value exists as InterfaceSettings.SmartCursor in the remake own options screen |
+| `barInput/inputBase/cFreeCamera` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
+| `barInput/inputBase/cFreeCamera/desc` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
+| `barAudio` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
+| `barAudio/desc` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
+| `barAudio/audioBase` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
+| `barAudio/audioBase/masterVol` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
+| `barAudio/audioBase/masterVol/headline` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
+| `barAudio/audioBase/musicVol` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
+| `barAudio/audioBase/musicVol/headline` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
+| `barAudio/audioBase/effectVol` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
+| `barAudio/audioBase/effectVol/headline` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
+| `barAudio/audioBase/interfaceVol` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
+| `barAudio/audioBase/interfaceVol/headline` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19 |
+| `barVideoLobby` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/videoLobbyBase` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/videoLobbyBase/cLobbyShadowQuality` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/videoLobbyBase/cLobbyShadowQuality/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/videoLobbyBase/cLobbyMirrorQuality` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/videoLobbyBase/cLobbyMirrorQuality/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/videoLobbyBase/cLobbyShaderDetail` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/videoLobbyBase/cLobbyShaderDetail/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/videoLobbyBase/cLobbyTextureQuality` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/videoLobbyBase/cLobbyTextureQuality/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/videoLobbyBase/cLobbyObjectDetails` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/videoLobbyBase/cLobbyObjectDetails/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/videoLobbyBase/cLobbyInvertMouse` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideoLobby/videoLobbyBase/cLobbyInvertMouse/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
+| `barVideo` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cVideoMode` | missing |  | S 005e64b0, S 005e5bd0 | video modes; the remake own window tab sets the window size instead |
+| `barVideo/videoBase/cVideoMode/desc` | missing |  | S 005e64b0, S 005e5bd0 | video modes; the remake own window tab sets the window size instead |
+| `barVideo/videoBase/cDisplayMode` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cDisplayMode/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cGroundDetail` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cGroundDetail/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cShadowQuality` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cShadowQuality/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cShadowDetail` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cShadowDetail/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cMirrorStrength` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cMirrorStrength/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cMirrorQuality` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cMirrorQuality/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cObjectDetails` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cObjectDetails/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cDetail` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cDetail/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cTextureQuality` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `barVideo/videoBase/cTextureQuality/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
 
 ### menusplash_dev.xml
 
@@ -1432,7 +1432,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `progressbarSmallestGreen/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `goodIngameButton`, `overlaySoldier` |
 | `progressbarSmallestYellow/*` | missing (in progress: overlays2) |  |  | users: templates `overlaySoldier` |
 | `slider/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (7); menuStatistics.xml `contGraphPlayers/timeScaling`; menuStatistics.xml `contGraphInventory/timeScaling`; templates `slider_snap`; 1 game user(s) not built yet: menuStatistics.xml `contGraphInventory/timeScaling` |
-| `slider_snap/*` | missing (in progress: questmenus) |  |  | users: menuoptions.xml `t_sliderVolume`; menuoptions.xml `barInput/inputBase/sScrollSpeed` |
+| `slider_snap/*` | missing |  |  | users: menuoptions.xml `t_sliderVolume`; menuoptions.xml `barInput/inputBase/sScrollSpeed` |
 | `tabBox/*` | built | `BuildMode/BuildMenuLayout.cs` |  | users: templates `tabControl` |
 | `tabButton/*` | built | `BuildMode/BuildMenuLayout.cs` |  | users: templates `tabControl` |
 | `tabControl/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml `tab`; menuStatistics.xml `tab`; menuingame.xml (4); 2 game user(s) not built yet: menuingame.xml `selection/infoboxShipRoute/tabControl`, menuingame.xml `selection/infoboxShip/tabControl` |
@@ -1485,7 +1485,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `sliderF/*` | missing |  |  | users: lobbyMiniGameMatchMakingDialog.xml `Dialog/Tabs/tab2/containerJoinInnerList/gamelist/slider`; scope: lobby |
 | `messagebox/*` | missing (in progress: selection3) |  |  | users: menuLoadSave.xml `messagebox`; menugameend.xml `messagebox`; menuingame.xml `selection/actionbuttonpanel/messagebox`; not applied: the action panel's confirmation is a code-built Godot box (Selection/ActionPanelView.cs), not this template |
 | `chat/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
-| `l_quest/*` | missing (in progress: questmenus) |  |  | users: menuingame.xml (7) |
+| `l_quest/*` | built | Hud/QuestInfo.cs | S 00627400 | applied to questInfo's quest lines (QuestLineStyle reads its colours, opacity and delay) |
 | `stackSliderObj/*` | missing |  | S 004bb280 | applied by name in code: StackedSlider::ctor (the lobby poker dialog); scope: lobby |
 | `stackedSlider/*` | missing |  |  | users: lobbyMinigameDialog_Poker.xml `Dialog/StackSlider`; scope: lobby |
 | `Descriptor/*` | built | Panels/UiElement.cs (through its users) |  | users: menufreegame.xml (3); lobbyGetPasswordDialog.xml `Dialog/PasswordEdit/PasswordEditLabel/text`; lobbySetPasswordDialog.xml `Dialog/PasswordEdit/PasswordEditLabel/text`; lobbySetupGameDialog.xml (6); templates `NormalDialog_Edit`, `NormalDialog_Label` |
@@ -1496,7 +1496,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `NormalDialog_CloseButton/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml `closeButton`; menuLoadSave.xml `closeButton`; menuStatistics.xml `closeButton`; menufreegame.xml `Dialog/closeButton`; menuingame.xml `questlog/closeButton`; menuoptions.xml `closeButton`; menuselectmapdialog.xml `Dialog/closeButton`; lobbyAvatarScreen.xml `AvatarScreenTitleLabelBackground/BackButton`; lobbyConfirmTaylorDialog.xml `Dialog/TitleLabelBackground/BackButtonTaylor`; lobbyCreateAccountDialog.xml `DialogCloseButton`; lobbyCustomizeAvatarDialog.xml `DialogCloseButton`; lobbyFriendIgnoreListDialog.xml `DialogCloseButton`; lobbyLoginDialog.xml `DialogCloseButton`; lobbyMessageBoxDialog.xml `DialogCloseButton`; lobbyMinigameDialog_Dice.xml `Dialog/leaveMiniGame`; lobbyMinigameDialog_Dice.xml `DialogCloseButton`; lobbyMinigameDialog_Observer.xml `Dialog/leaveMiniGame`; lobbyMinigameDialog_Observer.xml `DialogCloseButton`; lobbyMinigameDialog_PawnChess.xml `Dialog/leaveMiniGame`; lobbyMinigameDialog_PawnChess.xml `DialogCloseButton`; lobbyMinigameDialog_Poker.xml `Dialog/leaveMiniGame`; lobbyMinigameDialog_Poker.xml `DialogCloseButton`; lobbyMotDDialog.xml `DialogCloseButton`; lobbySelectAvatarDialog.xml `DialogCloseButton`; lobbySelectVillageServerDialog.xml `DialogCloseButton`; 2 game user(s) not built yet: menuLoadSave.xml `closeButton`, menuoptions.xml `closeButton` |
 | `NormalDialog_HelpButton/*` | missing |  |  | users: lobbyMinigameDialog_Dice.xml `Dialog/helpMiniGame`; lobbyMinigameDialog_PawnChess.xml `Dialog/helpMiniGame`; lobbyMinigameDialog_Poker.xml `Dialog/helpMiniGame`; scope: lobby |
 | `InventoryDialog_CloseButton/*` | missing |  |  | users: lobbySelectionInfoDialog.xml `DialogCloseButton`; scope: lobby |
-| `NormalDialog_BigButton/*` | missing |  |  | users: menunetinfo.xml `t_button`; menurequester.xml `t_button`; menusplash_dev.xml `continue`; lobbyAvatarScreen.xml `AvatarScreenCustomizeTools/StartGameButton`; lobbyConfirmTaylorDialog.xml `Dialog/CustomizeTools/ConfirmChangeButton`; lobbyCreateAccountDialog.xml `Dialog/Okay`; lobbyCreateAccountDialog.xml `Dialog/Cancel`; lobbyMiniGameManualDialog.xml `Dialog/Button_Prev`; lobbyMiniGameManualDialog.xml `Dialog/Button_Next`; lobbyMiniGameMatchMakingDialog.xml (3); lobbyMinigameDialog_Dice.xml `Dialog/Account`; lobbyMinigameDialog_PawnChess.xml `Dialog/Account`; lobbyMinigameDialog_PawnChess.xml `Dialog/NewGame`; lobbyMinigameDialog_Poker.xml `Dialog/Account`; lobbyReportIssueDialog.xml `Dialog/SendButton`; templates `messagebox` |
+| `NormalDialog_BigButton/*` | partial | Panels/UiElement.cs (through its users) |  | applied for menurequester.xml yes / no and the message boxes; other users not built yet |
 | `Poker_BigButton/*` | missing |  |  | users: lobbyMinigameDialog_Poker.xml (4); scope: lobby |
 | `Chip1/*` | missing |  |  | users: lobbyMinigameDialog_Dice.xml `Dialog/chip0`; scope: lobby |
 | `Chip5/*` | missing |  |  | users: lobbyMinigameDialog_Dice.xml `Dialog/chip1`; scope: lobby |
@@ -1535,7 +1535,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `MiniButton/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `ChatButtonActive/*` | missing |  | S 004acdd0 | applied by name in code: ChatSystem::UpdateLayout: the active channel button |
 | `ChatButton/*` | missing |  |  | users: templates `LobbyChat`, `chat` |
-| `ChatScrollbar/*` | missing |  |  | users: menuingame.xml (3); lobbyWorldScreen.xml `Chat/ChatScrollbar`; templates `LobbyChat`, `chat` |
+| `ChatScrollbar/*` | partial | Hud/UiScrollBar.cs |  | applied for the quest log's slider and descslider; the chat's bars not built |
 | `ChatInput/*` | missing |  |  | users: templates `LobbyChat` |
 | `ChatMinimize/*` | missing |  |  | users: templates `LobbyChat` |
 | `ChatMaximize/*` | missing |  |  | users: templates `LobbyChat` |

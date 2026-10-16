@@ -18,17 +18,17 @@ menuingame.xml	btStatistics	partial
 menuingame.xml	miniMap	partial	checks
 menuingame.xml	miniMap/overlays	built
 menuingame.xml	miniMapBorder	built
-menuingame.xml	miniMapBorder/btQuests	partial	questmenus
+menuingame.xml	miniMapBorder/btQuests	partial
 menuingame.xml	btInfoMap1	partial
 menuingame.xml	btInfoMap2	partial
 menuingame.xml	btInfoMap3	partial
 menuingame.xml	btSpeed	partial
 menuingame.xml	btSpeed/x2	built
 menuingame.xml	btSpeed/x3	built
-menuingame.xml	btOptions	partial	questmenus
-menuingame.xml	questInfo/*	missing	questmenus
+menuingame.xml	btOptions	partial
+menuingame.xml	questInfo/*	partial
 menuingame.xml	cbMessages	partial
-menuingame.xml	cbMenu	partial	questmenus
+menuingame.xml	cbMenu	partial
 menuingame.xml	goodInfoPanel	built
 menuingame.xml	goodInfoPanel/selector	partial
 menuingame.xml	goodInfoPanel/goodInfo	partial	selection3
@@ -280,33 +280,33 @@ menuingame.xml	pause	partial
 menuingame.xml	pause/bar	built
 menuingame.xml	pause/bar/text	built
 menuingame.xml	sacrificestartedeffect	missing	sacrificehud
-menuingame.xml	sacrificetargetpanel	missing	questmenus
-menuingame.xml	sacrificetargetpanel/entry	missing	questmenus
+menuingame.xml	sacrificetargetpanel	built
+menuingame.xml	sacrificetargetpanel/entry	built
 menuingame.xml	messages	partial
 menuingame.xml	messages/last	partial
 menuingame.xml	messages/up	partial
 menuingame.xml	messages/down	partial
-menuingame.xml	questlog	partial	questmenus
+menuingame.xml	questlog	partial
 menuingame.xml	questlog/t_v	built
 menuingame.xml	questlog/t_x	built
 menuingame.xml	questlog/lbHeadline	built
 menuingame.xml	questlog/lbQuests	built
 menuingame.xml	questlog/lbStatus	built
 menuingame.xml	questlog/lbDesc	built
-menuingame.xml	questlog/descslider	missing	questmenus
-menuingame.xml	questlog/closeButton	partial	questmenus
-menuingame.xml	questlog/questlist	partial	questmenus
-menuingame.xml	questlog/questlist/slider	missing	questmenus
-menuingame.xml	questlog/questitemtemplate	partial	questmenus
+menuingame.xml	questlog/descslider	partial
+menuingame.xml	questlog/closeButton	built
+menuingame.xml	questlog/questlist	partial
+menuingame.xml	questlog/questlist/slider	partial
+menuingame.xml	questlog/questitemtemplate	built
 menuingame.xml	questlog/questitemtemplate/name	built
 menuingame.xml	questlog/questitemtemplate/iconFinished	built
 menuingame.xml	questlog/questitemtemplate/iconFailed	built
 menuingame.xml	questlog/description	built
-menuingame.xml	questlog/Difficulty	missing	questmenus
-menuingame.xml	questlog/Difficulty0	missing	questmenus
-menuingame.xml	questlog/Difficulty1	missing	questmenus
-menuingame.xml	questlog/Difficulty2	missing	questmenus
-menuingame.xml	questlog/Difficulty3	missing	questmenus
+menuingame.xml	questlog/Difficulty	built
+menuingame.xml	questlog/Difficulty0	built
+menuingame.xml	questlog/Difficulty1	built
+menuingame.xml	questlog/Difficulty2	built
+menuingame.xml	questlog/Difficulty3	built
 menuingame.xml	tutorial/*	missing
 menuingame.xml	cutsceneDebug/*	dev-only
 menuIngameSettings.xml	t_slidersublabel	built
@@ -427,23 +427,23 @@ menuLoading.xml	glow	partial
 menuLoading.xml	progressText	partial
 menuLoading.xml	tipHeadline	built
 menuLoading.xml	tipText	built
-menuLoadSave.xml	headline	missing	questmenus
-menuLoadSave.xml	closeButton	missing	questmenus
-menuLoadSave.xml	btLoad	missing	questmenus
-menuLoadSave.xml	btDelete	missing	questmenus
-menuLoadSave.xml	listbox	missing	questmenus
-menuLoadSave.xml	listbox/slider	missing	questmenus
-menuLoadSave.xml	edit	missing	questmenus
-menuLoadSave.xml	messagebox	missing	questmenus
-menurequester.xml	t_button	missing	questmenus
-menurequester.xml	dialog	missing	questmenus
-menurequester.xml	yes	missing	questmenus
-menurequester.xml	no	missing	questmenus
-menurequester.xml	title	missing	questmenus
-menurequester.xml	text	missing	questmenus
-menurequester.xml	close	missing	questmenus
-menurequester.xml	close/symbol	missing	questmenus
-menurequester.xml	autosave	missing	questmenus
+menuLoadSave.xml	headline	built
+menuLoadSave.xml	closeButton	built
+menuLoadSave.xml	btLoad	partial
+menuLoadSave.xml	btDelete	partial
+menuLoadSave.xml	listbox	partial
+menuLoadSave.xml	listbox/slider	partial
+menuLoadSave.xml	edit	partial
+menuLoadSave.xml	messagebox	partial
+menurequester.xml	t_button	built
+menurequester.xml	dialog	built
+menurequester.xml	yes	partial
+menurequester.xml	no	partial
+menurequester.xml	title	built
+menurequester.xml	text	built
+menurequester.xml	close	missing
+menurequester.xml	close/symbol	missing
+menurequester.xml	autosave	partial
 menucinematic.xml	blackDesktop	missing
 menucinematic.xml	panel	missing
 menucinematic.xml	panel/avatar0	missing
@@ -641,94 +641,94 @@ menuselectmapdialog.xml	Dialog/MapList/slider	partial
 menuselectmapdialog.xml	Dialog/OkayButton	partial
 menuselectmapdialog.xml	Dialog/AbortButton	partial
 menuselectmapdialog.xml	Dialog/text	partial
-menuoptions.xml	t_headlinebar	missing	questmenus
-menuoptions.xml	t_slidersubline	missing	questmenus
-menuoptions.xml	t_sliderVolume	missing	questmenus
-menuoptions.xml	t_sliderVolume/min	missing	questmenus
-menuoptions.xml	t_sliderVolume/max	missing	questmenus
-menuoptions.xml	t_sliderVolumeHeadline	missing	questmenus
-menuoptions.xml	t_combo	missing	questmenus
-menuoptions.xml	t_comboLowMedHigh	missing	questmenus
-menuoptions.xml	t_comboLowHigh	missing	questmenus
-menuoptions.xml	t_comboOffLowMedHigh	missing	questmenus
-menuoptions.xml	t_comboStaticRealtime	missing	questmenus
-menuoptions.xml	t_comboOffOn	missing	questmenus
-menuoptions.xml	t_combodesc	missing	questmenus
-menuoptions.xml	closeButton	missing	questmenus
-menuoptions.xml	barNetwork	missing	questmenus
-menuoptions.xml	barNetwork/desc	missing	questmenus
-menuoptions.xml	barNetwork/networkBase	missing	questmenus
-menuoptions.xml	barNetwork/networkBase/cConnectionType	missing	questmenus
-menuoptions.xml	barNetwork/networkBase/cConnectionType/desc	missing	questmenus
-menuoptions.xml	barGame	missing	questmenus
-menuoptions.xml	barGame/desc	missing	questmenus
-menuoptions.xml	barGame/gameBase	missing	questmenus
-menuoptions.xml	barGame/gameBase/cAutosave	missing	questmenus
-menuoptions.xml	barGame/gameBase/cAutosave/desc	missing	questmenus
-menuoptions.xml	barInput	missing	questmenus
-menuoptions.xml	barInput/desc	missing	questmenus
-menuoptions.xml	barInput/inputBase	missing	questmenus
-menuoptions.xml	barInput/inputBase/sScrollSpeed	missing	questmenus
-menuoptions.xml	barInput/inputBase/sScrollSpeed/min	missing	questmenus
-menuoptions.xml	barInput/inputBase/sScrollSpeed/max	missing	questmenus
-menuoptions.xml	barInput/inputBase/sScrollSpeed/headline	missing	questmenus
-menuoptions.xml	barInput/inputBase/cInvertScrolling	missing	questmenus
-menuoptions.xml	barInput/inputBase/cInvertScrolling/desc	missing	questmenus
-menuoptions.xml	barInput/inputBase/cBorderScrolling	missing	questmenus
-menuoptions.xml	barInput/inputBase/cBorderScrolling/desc	missing	questmenus
-menuoptions.xml	barInput/inputBase/cSmartCursor	missing	questmenus
-menuoptions.xml	barInput/inputBase/cSmartCursor/desc	missing	questmenus
-menuoptions.xml	barInput/inputBase/cFreeCamera	missing	questmenus
-menuoptions.xml	barInput/inputBase/cFreeCamera/desc	missing	questmenus
-menuoptions.xml	barAudio	missing	questmenus
-menuoptions.xml	barAudio/desc	missing	questmenus
-menuoptions.xml	barAudio/audioBase	missing	questmenus
-menuoptions.xml	barAudio/audioBase/masterVol	missing	questmenus
-menuoptions.xml	barAudio/audioBase/masterVol/headline	missing	questmenus
-menuoptions.xml	barAudio/audioBase/musicVol	missing	questmenus
-menuoptions.xml	barAudio/audioBase/musicVol/headline	missing	questmenus
-menuoptions.xml	barAudio/audioBase/effectVol	missing	questmenus
-menuoptions.xml	barAudio/audioBase/effectVol/headline	missing	questmenus
-menuoptions.xml	barAudio/audioBase/interfaceVol	missing	questmenus
-menuoptions.xml	barAudio/audioBase/interfaceVol/headline	missing	questmenus
-menuoptions.xml	barVideoLobby	missing	questmenus
-menuoptions.xml	barVideoLobby/desc	missing	questmenus
-menuoptions.xml	barVideoLobby/videoLobbyBase	missing	questmenus
-menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyShadowQuality	missing	questmenus
-menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyShadowQuality/desc	missing	questmenus
-menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyMirrorQuality	missing	questmenus
-menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyMirrorQuality/desc	missing	questmenus
-menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyShaderDetail	missing	questmenus
-menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyShaderDetail/desc	missing	questmenus
-menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyTextureQuality	missing	questmenus
-menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyTextureQuality/desc	missing	questmenus
-menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyObjectDetails	missing	questmenus
-menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyObjectDetails/desc	missing	questmenus
-menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyInvertMouse	missing	questmenus
-menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyInvertMouse/desc	missing	questmenus
-menuoptions.xml	barVideo	missing	questmenus
-menuoptions.xml	barVideo/desc	missing	questmenus
-menuoptions.xml	barVideo/videoBase	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cVideoMode	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cVideoMode/desc	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cDisplayMode	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cDisplayMode/desc	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cGroundDetail	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cGroundDetail/desc	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cShadowQuality	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cShadowQuality/desc	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cShadowDetail	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cShadowDetail/desc	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cMirrorStrength	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cMirrorStrength/desc	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cMirrorQuality	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cMirrorQuality/desc	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cObjectDetails	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cObjectDetails/desc	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cDetail	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cDetail/desc	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cTextureQuality	missing	questmenus
-menuoptions.xml	barVideo/videoBase/cTextureQuality/desc	missing	questmenus
+menuoptions.xml	t_headlinebar	missing
+menuoptions.xml	t_slidersubline	missing
+menuoptions.xml	t_sliderVolume	missing
+menuoptions.xml	t_sliderVolume/min	missing
+menuoptions.xml	t_sliderVolume/max	missing
+menuoptions.xml	t_sliderVolumeHeadline	missing
+menuoptions.xml	t_combo	missing
+menuoptions.xml	t_comboLowMedHigh	missing
+menuoptions.xml	t_comboLowHigh	missing
+menuoptions.xml	t_comboOffLowMedHigh	missing
+menuoptions.xml	t_comboStaticRealtime	missing
+menuoptions.xml	t_comboOffOn	missing
+menuoptions.xml	t_combodesc	missing
+menuoptions.xml	closeButton	missing
+menuoptions.xml	barNetwork	missing
+menuoptions.xml	barNetwork/desc	missing
+menuoptions.xml	barNetwork/networkBase	missing
+menuoptions.xml	barNetwork/networkBase/cConnectionType	missing
+menuoptions.xml	barNetwork/networkBase/cConnectionType/desc	missing
+menuoptions.xml	barGame	missing
+menuoptions.xml	barGame/desc	missing
+menuoptions.xml	barGame/gameBase	missing
+menuoptions.xml	barGame/gameBase/cAutosave	missing
+menuoptions.xml	barGame/gameBase/cAutosave/desc	missing
+menuoptions.xml	barInput	missing
+menuoptions.xml	barInput/desc	missing
+menuoptions.xml	barInput/inputBase	missing
+menuoptions.xml	barInput/inputBase/sScrollSpeed	missing
+menuoptions.xml	barInput/inputBase/sScrollSpeed/min	missing
+menuoptions.xml	barInput/inputBase/sScrollSpeed/max	missing
+menuoptions.xml	barInput/inputBase/sScrollSpeed/headline	missing
+menuoptions.xml	barInput/inputBase/cInvertScrolling	missing
+menuoptions.xml	barInput/inputBase/cInvertScrolling/desc	missing
+menuoptions.xml	barInput/inputBase/cBorderScrolling	missing
+menuoptions.xml	barInput/inputBase/cBorderScrolling/desc	missing
+menuoptions.xml	barInput/inputBase/cSmartCursor	missing
+menuoptions.xml	barInput/inputBase/cSmartCursor/desc	missing
+menuoptions.xml	barInput/inputBase/cFreeCamera	missing
+menuoptions.xml	barInput/inputBase/cFreeCamera/desc	missing
+menuoptions.xml	barAudio	missing
+menuoptions.xml	barAudio/desc	missing
+menuoptions.xml	barAudio/audioBase	missing
+menuoptions.xml	barAudio/audioBase/masterVol	missing
+menuoptions.xml	barAudio/audioBase/masterVol/headline	missing
+menuoptions.xml	barAudio/audioBase/musicVol	missing
+menuoptions.xml	barAudio/audioBase/musicVol/headline	missing
+menuoptions.xml	barAudio/audioBase/effectVol	missing
+menuoptions.xml	barAudio/audioBase/effectVol/headline	missing
+menuoptions.xml	barAudio/audioBase/interfaceVol	missing
+menuoptions.xml	barAudio/audioBase/interfaceVol/headline	missing
+menuoptions.xml	barVideoLobby	missing
+menuoptions.xml	barVideoLobby/desc	missing
+menuoptions.xml	barVideoLobby/videoLobbyBase	missing
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyShadowQuality	missing
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyShadowQuality/desc	missing
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyMirrorQuality	missing
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyMirrorQuality/desc	missing
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyShaderDetail	missing
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyShaderDetail/desc	missing
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyTextureQuality	missing
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyTextureQuality/desc	missing
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyObjectDetails	missing
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyObjectDetails/desc	missing
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyInvertMouse	missing
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyInvertMouse/desc	missing
+menuoptions.xml	barVideo	missing
+menuoptions.xml	barVideo/desc	missing
+menuoptions.xml	barVideo/videoBase	missing
+menuoptions.xml	barVideo/videoBase/cVideoMode	missing
+menuoptions.xml	barVideo/videoBase/cVideoMode/desc	missing
+menuoptions.xml	barVideo/videoBase/cDisplayMode	missing
+menuoptions.xml	barVideo/videoBase/cDisplayMode/desc	missing
+menuoptions.xml	barVideo/videoBase/cGroundDetail	missing
+menuoptions.xml	barVideo/videoBase/cGroundDetail/desc	missing
+menuoptions.xml	barVideo/videoBase/cShadowQuality	missing
+menuoptions.xml	barVideo/videoBase/cShadowQuality/desc	missing
+menuoptions.xml	barVideo/videoBase/cShadowDetail	missing
+menuoptions.xml	barVideo/videoBase/cShadowDetail/desc	missing
+menuoptions.xml	barVideo/videoBase/cMirrorStrength	missing
+menuoptions.xml	barVideo/videoBase/cMirrorStrength/desc	missing
+menuoptions.xml	barVideo/videoBase/cMirrorQuality	missing
+menuoptions.xml	barVideo/videoBase/cMirrorQuality/desc	missing
+menuoptions.xml	barVideo/videoBase/cObjectDetails	missing
+menuoptions.xml	barVideo/videoBase/cObjectDetails/desc	missing
+menuoptions.xml	barVideo/videoBase/cDetail	missing
+menuoptions.xml	barVideo/videoBase/cDetail/desc	missing
+menuoptions.xml	barVideo/videoBase/cTextureQuality	missing
+menuoptions.xml	barVideo/videoBase/cTextureQuality/desc	missing
 menusplash_dev.xml	backdrop	missing
 menusplash_dev.xml	logo	missing
 menusplash_dev.xml	continue	missing
@@ -914,7 +914,7 @@ templates.xml	progressbarSmallestRed/*	missing	overlays2
 templates.xml	progressbarSmallestGreen/*	built
 templates.xml	progressbarSmallestYellow/*	missing	overlays2
 templates.xml	slider/*	built
-templates.xml	slider_snap/*	missing	questmenus
+templates.xml	slider_snap/*	missing
 templates.xml	tabBox/*	built
 templates.xml	tabButton/*	built
 templates.xml	tabControl/*	built
@@ -967,7 +967,7 @@ templates.xml	sliderV/*	missing
 templates.xml	sliderF/*	missing
 templates.xml	messagebox/*	missing	selection3
 templates.xml	chat/*	unused
-templates.xml	l_quest/*	missing	questmenus
+templates.xml	l_quest/*	built
 templates.xml	stackSliderObj/*	missing
 templates.xml	stackedSlider/*	missing
 templates.xml	Descriptor/*	built
@@ -978,7 +978,7 @@ templates.xml	NormalDialog_Title/*	built
 templates.xml	NormalDialog_CloseButton/*	built
 templates.xml	NormalDialog_HelpButton/*	missing
 templates.xml	InventoryDialog_CloseButton/*	missing
-templates.xml	NormalDialog_BigButton/*	missing
+templates.xml	NormalDialog_BigButton/*	partial
 templates.xml	Poker_BigButton/*	missing
 templates.xml	Chip1/*	missing
 templates.xml	Chip5/*	missing
@@ -1017,7 +1017,7 @@ templates.xml	ArrowRight/*	missing
 templates.xml	MiniButton/*	unused
 templates.xml	ChatButtonActive/*	missing
 templates.xml	ChatButton/*	missing
-templates.xml	ChatScrollbar/*	missing
+templates.xml	ChatScrollbar/*	partial
 templates.xml	ChatInput/*	missing
 templates.xml	ChatMinimize/*	missing
 templates.xml	ChatMaximize/*	missing

@@ -30,8 +30,8 @@ namespace Core.Game.Rendering.Hud;
 /// <see cref="StatisticsAction"/>, <c>btInfoMap1</c> <c>core.game.infomap</c> (space), <c>btInfoMap2</c> / <c>btInfoMap3</c> the
 /// overlay layers (<c>core.game.infomap.productivity</c>, <c>.military</c>, M), <c>btSpeed</c>
 /// <c>core.game.cyclespeed</c> (V); <c>btSpeed</c>'s pictures <c>x2</c> / <c>x3</c> show speed 2 / 3. The buttons whose panels the
-/// remake does not have yet (<c>btBack</c>, <c>btForward</c>: cycling the selection; <c>btOptions</c>, <c>btTutorial</c>) are
-/// drawn disabled; <c>btQuests</c> opens the quest log (<see cref="AttachQuestLog"/>).
+/// remake does not have yet (<c>btBack</c>, <c>btForward</c>: cycling the selection; <c>btTutorial</c>) are drawn disabled;
+/// <c>btQuests</c> opens the quest log (<see cref="AttachQuestLog"/>), <c>btOptions</c> the options (<see cref="OptionsAction"/>).
 /// <para>
 /// Placement: the original's pixels are real pixels and the HUD is groups anchored to the screen's corners (ingame-ui.md
 /// §3.1.5); each top-level widget is resolved against the layouts' reference screen and anchored by its deployment's
@@ -51,6 +51,25 @@ public sealed partial class HudFrame : Control
     public const string StatisticsAction = "core.game.statistics";
 
     /// <summary>
+    /// The input action of <c>btQuests</c> (the original's hotkey <c>q</c>, a character code that clicks the button while it is
+    /// shown and enabled, <c>Object::HandleHotkey</c> S 0049ffc0; no default key here, since Q turns the engine's camera).
+    /// </summary>
+    public const string QuestsAction = "core.game.quests";
+
+    /// <summary>
+    /// The input action of <c>btOptions</c> (the original's hotkey <c>o</c>, default key O): the options. <c>Game::Update</c>
+    /// reads <c>btOptions</c>' click while the game is not paused and the cursor is shown (ingame-ui.md §4 step 8) and opens
+    /// the options panel (<c>SetOptionsPanelVisible</c> S 005eac90, <c>menuoptions.xml</c>); the remake's options screen
+    /// (<c>engine.options</c>) stands in for it.
+    /// </summary>
+    public const string OptionsAction = "core.game.options";
+
+    /// <summary>
+    /// The game is paused (set by the match; <c>Game::Update</c> skips the HUD buttons' clicks while it is).
+    /// </summary>
+    public Func<bool> Paused { get; set; } = () => false;
+
+    /// <summary>
     /// The masked pictures' shader.
     /// </summary>
     public const string MaskShader = "shaders/ui/masked.gdshader";
@@ -63,6 +82,8 @@ public sealed partial class HudFrame : Control
     public static IReadOnlyList<(string Action, InputEvent[] Events)> Actions => new (string, InputEvent[])[]
     {
         (StatisticsAction, Array.Empty<InputEvent>()),
+        (QuestsAction, Array.Empty<InputEvent>()),
+        (OptionsAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.O } }),
     };
 
     readonly ISimHost host = null!;
@@ -177,7 +198,11 @@ public sealed partial class HudFrame : Control
         Press("btInfoMap2", () => intents.Emit(BuildMode.BuildController.ProductivityAction));
         Press("btInfoMap3", () => intents.Emit(BuildMode.BuildController.MilitaryAction));
         Press("btSpeed", () => intents.Emit(CurrentMatch.SpeedAction));
-        Disable("btOptions", "btQuests");
+        // [TODO] S 005eac90: btOptions (read by Game::Update S 005efea0) opens the OptionsPanel of menuoptions.xml, which is not
+        // built; the remake's options screen (engine.options) stands in
+        Press("btOptions", () => OpenOptions(intents));
+        optionsKey = () => OpenOptions(intents);
+        Disable("btQuests");
         if (widgets.GetValueOrDefault("btSpeed") is { } speed)
         {
             x2 = speed.FindChild("x2", true, false) as Control;
@@ -200,10 +225,13 @@ public sealed partial class HudFrame : Control
         Preview = render;
         AddChild(render);
         if (preview is null) return;
-        preview.Texture = render.GetTexture();
         render.Changed += showing =>
         {
-            if (showing) preview.Visible = true;
+            if (showing)
+            {
+                preview.Texture = render.Picture;
+                preview.Visible = true;
+            }
             else if (noSelection is not null) preview.Visible = false;
         };
     }
@@ -235,6 +263,22 @@ public sealed partial class HudFrame : Control
     public QuestLogPanel? QuestLog { get; private set; }
 
     /// <summary>
+    /// The quest lines at the right edge, once attached.
+    /// </summary>
+    public QuestInfoPanel? QuestLines { get; private set; }
+
+    /// <summary>
+    /// Attaches the quest lines (<c>questInfo</c>, <see cref="QuestInfoPanel"/>) at their layout place.
+    /// </summary>
+    public void AttachQuestInfo(UiBuilder ui, QuestBook book, Func<bool> paused)
+    {
+        if (Root is null) return;
+        var panel = Top(ui, Root.Child("questInfo"), "picture");
+        panel.MouseFilter = MouseFilterEnum.Ignore;
+        QuestLines = new QuestInfoPanel(ui, panel, Root.Child("questInfo"), book, paused);
+    }
+
+    /// <summary>
     /// Attaches the top right bar (<c>Game::SetupHud</c> S 005ed700 and <c>Game::LoadFromXml</c> S 005ecaf0; ingame-ui.md §3.4):
     /// <c>goodInfoPanel</c> (<see cref="GoodsBar"/>) and the drop-downs <c>cbMessages</c> (the seven message filters, user values
     /// 1..7, all marked; a toggle sets the message list's filter byte of that type, <c>OnFilterButtonToggled</c> S 005f8e80) and
@@ -251,6 +295,103 @@ public sealed partial class HudFrame : Control
         Menu = DropDown(ui, Root.Child("cbMenu"), checks: false);
         Menu.Chosen += (i, _) => menu(i);
     }
+
+    /// <summary>
+    /// The load panel of <c>cbMenu</c>'s <c>!Load</c>, once attached.
+    /// </summary>
+    public LoadSavePanel? LoadPanel { get; private set; }
+
+    /// <summary>
+    /// The requester of <c>cbMenu</c>'s <c>!Main Menu</c> and <c>!Quit</c>, once attached.
+    /// </summary>
+    public Requester? LeaveRequester { get; private set; }
+
+    /// <summary>
+    /// Attaches <c>cbMenu</c>'s panels over the frame.
+    /// </summary>
+    public void AttachMenuPanels(LoadSavePanel load, Requester requester)
+    {
+        LoadPanel = load;
+        LeaveRequester = requester;
+        AddChild(load);
+        AddChild(requester);
+    }
+
+    /// <summary>
+    /// A <c>cbMenu</c> entry (<c>Game::OnMenuComboSelected</c> S 005eb310, by the entry's user value; offline, where
+    /// <c>!Save</c> and <c>!Load</c> stay in the menu):
+    /// <list type="bullet">
+    /// <item>0 <c>!Save</c>: the load panel and the options closed; the match saved under the default name
+    /// (<see cref="CurrentMatch.SaveAction"/>; the original toggles its save panel, which the remake does not build yet);</item>
+    /// <item>1 <c>!Load</c>: the options closed, the load panel toggled (<see cref="LoadSavePanel"/>);</item>
+    /// <item>2 <c>!Options</c>: the load panel closed, the options toggled. The original's in-game options are the options panel
+    /// of <c>menuoptions.xml</c> (<c>Game::SetOptionsPanelVisible</c> S 005eac90 makes the <c>nMenu::OptionsPanel</c> the main
+    /// menu shows as well, faded over 0.2 s); the remake's options screen stands in for it (<c>engine.options</c>);</item>
+    /// <item>3 <c>!Main Menu</c>, 4 <c>!Quit</c>: every panel closed, the requester opened with type 2 or 1
+    /// (<see cref="Requester"/>).</item>
+    /// </list>
+    /// </summary>
+    public void MenuChosen(int entry, IntentEmitter intents)
+    {
+        switch (entry)
+        {
+            case 0:
+                LoadPanel?.Close();
+                // [TODO] S 005eb310 case 0: the save panel (LoadSavePanel mode 1: the edit line with the default name, the
+                // overwrite question) is not built; the match is saved at once under the default name
+                intents.Emit(CurrentMatch.SaveAction);
+                break;
+            case 1:
+                LoadPanel?.Toggle();
+                break;
+            case 2:
+                LoadPanel?.Close();
+                // [TODO] S 005eac90: the original's in-game OptionsPanel (menuoptions.xml, 27 option controls, written to the user
+                // settings on close) is not built; the remake's options screen stands in
+                intents.Emit("engine.options");
+                break;
+            case 3:
+            case 4:
+                LoadPanel?.Close();
+                LeaveRequester?.Open(entry == 3 ? Requester.ExitToTitle : Requester.ExitToDesktop);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The sacrifice target chooser, once attached.
+    /// </summary>
+    public SacrificeTargetPanel? SacrificeTargets { get; private set; }
+
+    /// <summary>
+    /// Attaches the sacrifice target chooser (<c>sacrificetargetpanel</c>): it opens when <paramref name="selection"/> asks for a
+    /// target (action 22) and sends its choice through it.
+    /// </summary>
+    public void AttachSacrificeTargets(UiBuilder ui, Selection.MenuSelection selection, Func<IWorldView> world, Func<int, bool> slotUsed,
+        bool campaign, int local, PlayerColours colours)
+    {
+        if (Root is null) return;
+        var panel = new SacrificeTargetPanel(ui, Root.Child("sacrificetargetpanel"));
+        AddChild(panel);
+        SacrificeTargets = panel;
+        panel.Chosen += selection.StartSacrificeAgainst;
+        openTargets = site =>
+        {
+            var w = world();
+            if (w.View<IPlayersView>() is not { } players) return;
+            var targets = SacrificeTargetPanel.Eligible(players, w.View<IVictoryView>(), slotUsed, campaign, local);
+            var cursor = GetLocalMousePosition();
+            panel.Show(site, targets, i => SacrificeTargetPanel.DisplayName(players.PlayerOf(i)), colours.Of, cursor);
+        };
+        selection.SacrificeTargetRequested += (site, _) => openTargets(site);
+    }
+
+    Action<EntityId>? openTargets;
+
+    /// <summary>
+    /// Opens the sacrifice target chooser for a site at the cursor, as action 22 does.
+    /// </summary>
+    public void OpenSacrificeTargets(EntityId site) => openTargets?.Invoke(site);
 
     HudDropDown DropDown(UiBuilder ui, UiElement e, bool checks)
     {
@@ -270,12 +411,15 @@ public sealed partial class HudFrame : Control
     /// (the maintainer's screenshots), so it is drawn above <c>btOptions</c> [inferred: the render walk's child order was not
     /// read].
     /// </summary>
-    public void AttachQuestLog(UiBuilder ui, QuestBook book)
+    /// <param name="ui">builds the log</param>
+    /// <param name="book">the quest slots</param>
+    /// <param name="difficulty">the local player's <c>Player +0xec</c> (the <c>Difficulty&lt;N&gt;</c> picture shown)</param>
+    public void AttachQuestLog(UiBuilder ui, QuestBook book, int difficulty)
     {
         if (Root is null) return;
         var panel = Top(ui, Root.Child("questlog"), "picture");
         panel.Visible = false;
-        QuestLog = new QuestLogPanel(ui, panel, Root.Child("questlog"), book);
+        QuestLog = new QuestLogPanel(ui, panel, Root.Child("questlog"), book, difficulty);
         if (widgets.GetValueOrDefault("btQuests") is BaseButton quests)
         {
             quests.Disabled = false;
@@ -290,9 +434,10 @@ public sealed partial class HudFrame : Control
     /// </summary>
     public void ToggleQuestLog()
     {
-        if (QuestLog?.GetParent() is not Control panel) return;
-        panel.Visible = !panel.Visible;
-        if (panel.Visible) QuestLog.Rebuild();
+        // Game::OnButtonClick S 005eb850: the log's Close when it is visible, else its Show
+        if (QuestLog is null) return;
+        if (QuestLog.IsOpen) QuestLog.Close();
+        else QuestLog.Open();
     }
 
     Control Top(UiBuilder ui, UiElement e, string kind)
@@ -385,9 +530,25 @@ public sealed partial class HudFrame : Control
             GetViewport().SetInputAsHandled();
             statisticsKey?.Invoke();
         }
+        else if (e.IsActionPressed(OptionsAction) && widgets.GetValueOrDefault("btOptions") is BaseButton { Disabled: false })
+        {
+            GetViewport().SetInputAsHandled();
+            optionsKey?.Invoke();
+        }
+        else if (e.IsActionPressed(QuestsAction) && widgets.GetValueOrDefault("btQuests") is BaseButton { Disabled: false } quests
+                 && quests.IsVisibleInTree())
+        {
+            GetViewport().SetInputAsHandled();
+            ToggleQuestLog();
+        }
     }
 
-    Action? statisticsKey;
+    Action? statisticsKey, optionsKey;
+
+    void OpenOptions(IntentEmitter intents)
+    {
+        if (!Paused()) intents.Emit("engine.options");
+    }
 
     public override void _Process(double delta)
     {
@@ -443,6 +604,50 @@ public sealed class HudHandlers
         else d.Choose(p.Entry);
     }
 
+    /// <summary>
+    /// <c>core.game.requester {yes}</c>: the open requester answered (Yes or No).
+    /// </summary>
+    [Handler("core.game.requester")]
+    void Requester(AnswerParams p)
+    {
+        if (match.Hud?.LeaveRequester is not { } r) return;
+        if (p.Yes) r.Yes();
+        else r.Close();
+    }
+
+    /// <summary>
+    /// <c>core.game.loadpanel {row, load, delete, answer}</c>: a row of the load panel marked (−1: none) and, with <c>load</c>,
+    /// loaded; <c>delete</c> clicks <c>btDelete</c>, <c>answer</c> (≥ 0) presses that button of the panel's message box.
+    /// </summary>
+    [Handler("core.game.loadpanel")]
+    void LoadPanel(LoadPanelParams p)
+    {
+        if (match.Hud?.LoadPanel is not { } panel) return;
+        if (p.Row >= 0) panel.Select(p.Row);
+        if (p.Delete) panel.AskDelete();
+        if (p.Answer >= 0) panel.MessageBox?.Answer(p.Answer);
+        if (p.Load) panel.Load();
+        GD.Print($"core.game.loadpanel: {(panel.Visible ? "open" : "closed")}, {panel.Files.Count} saves: {string.Join(", ", panel.Files)}");
+    }
+
+    /// <summary>
+    /// <c>core.game.sacrificetarget {player}</c>: an entry of the open target chooser clicked (−1: closed).
+    /// </summary>
+    /// <summary>
+    /// <c>core.game.sacrificetarget.open {building}</c> (debug): the target chooser opened for a building as action 22 opens it.
+    /// </summary>
+    [Handler("core.game.sacrificetarget.open")]
+    void OpenSacrificeTarget(BuildingParams p) => match.Hud?.OpenSacrificeTargets(new EntityId(p.Building));
+
+    [Handler("core.game.sacrificetarget")]
+    void SacrificeTarget(PlayerParams p)
+    {
+        if (match.Hud?.SacrificeTargets is not { } panel) return;
+        GD.Print($"core.game.sacrificetarget: targets {string.Join(", ", panel.Targets)}");
+        if (p.Player < 0) panel.Close();
+        else panel.Choose(p.Player);
+    }
+
     [Handler("core.game.minimap")]
     void Minimap(PointParams p)
     {
@@ -469,3 +674,23 @@ public sealed record RowParams(int Row = 0);
 /// A point of the minimap, 0..1 across and down.
 /// </summary>
 public sealed record PointParams(float U = 0.5f, float V = 0.5f);
+
+/// <summary>
+/// A requester's answer.
+/// </summary>
+public sealed record AnswerParams(bool Yes = false);
+
+/// <summary>
+/// A load panel row (−1 none), whether to load it, to click <c>btDelete</c>, and the message box's button to press (−1 none).
+/// </summary>
+public sealed record LoadPanelParams(int Row = -1, bool Load = false, bool Delete = false, int Answer = -1);
+
+/// <summary>
+/// A player index (−1 none).
+/// </summary>
+public sealed record PlayerParams(int Player = -1);
+
+/// <summary>
+/// A building's entity id.
+/// </summary>
+public sealed record BuildingParams(int Building = 0);
