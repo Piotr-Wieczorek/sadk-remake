@@ -11,8 +11,10 @@ namespace Sadk.Session;
 /// </summary>
 public sealed class TickRecord
 {
-    public TickRecord(int tick, bool betweenTicks, ReadOnlyMemory<SimEvent> events, uint? checksum, int netTick)
+    public TickRecord(int tick, bool betweenTicks, ReadOnlyMemory<SimEvent> events, uint? checksum, int netTick,
+        ReadOnlyMemory<MotionSample> motion = default)
     {
+        Motion = motion;
         Tick = tick;
         BetweenTicks = betweenTicks;
         Events = events;
@@ -40,6 +42,12 @@ public sealed class TickRecord
     /// The state checksum taken at this tick's net tick boundary (after its commands, before its systems), else null.
     /// </summary>
     public uint? Checksum { get; }
+
+    /// <summary>
+    /// The motion samples at the end of the tick (sim-boundary.md §6.2): the entities that moved or changed, from the
+    /// <see cref="IMotionSource"/> systems in tick order. Empty for a record of commands between ticks.
+    /// </summary>
+    public ReadOnlyMemory<MotionSample> Motion { get; }
 
     /// <summary>
     /// The net tick that was running when the record was made (the new one, when this tick began it).

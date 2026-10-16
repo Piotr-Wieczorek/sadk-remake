@@ -121,6 +121,22 @@ public sealed class SettlerMovement : Movement
     public long Ship { get; set; } = -1;
 
     /// <summary>
+    /// <c>+0x1bc</c>: the cell of the parking place at the flag (<c>FlagParking::FindFreeSpot</c>), (−1, −1) none.
+    /// </summary>
+    public GridCell ParkingCell { get; set; } = GridCell.None;
+
+    /// <summary>
+    /// <c>+0x1c4</c>: the fine position of the parking place, (−1, −1) none.
+    /// </summary>
+    public FinePoint ParkingSpot { get; set; } = new(-1, -1);
+
+    /// <summary>
+    /// The step of the <c>WaitForShip</c> movie (<c>+0x198</c>, its <c>Package</c> step at <c>+0x1a0</c>), run by the flag
+    /// queue (<see cref="IFlagQueue.UpdateQueued"/>); 0 before its first start.
+    /// </summary>
+    public int WaitForShipStep { get; set; }
+
+    /// <summary>
     /// <c>+0x1cc</c>: 0 none, 2 queued, 3 parked, 4 aboard a ship, 5/6 leaving the queue, 7 done.
     /// </summary>
     public int FlagWaitState { get; set; }

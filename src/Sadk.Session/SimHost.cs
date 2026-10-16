@@ -138,6 +138,7 @@ public sealed class SimHost : ISimHost
     readonly SimHostOptions options;
     readonly Func<World, uint> checksum;
     readonly List<TickRecord> published = new();
+    readonly List<MotionSample> motion = new();
     readonly List<ScheduledCommand> due = new();
     TickRecord? built;
     bool advancing;
@@ -351,7 +352,9 @@ public sealed class SimHost : ISimHost
         world.UpdateSystems();
         Log.EndTick = world.Tick;
         Fence();
-        published.Add(new TickRecord(world.Tick, false, world.TakeEvents(), sum, netTick));
+        motion.Clear();
+        world.CollectMotion(motion);
+        published.Add(new TickRecord(world.Tick, false, world.TakeEvents(), sum, netTick, motion.Count == 0 ? default : motion.ToArray()));
     }
 
     void Execute(ScheduledCommand c, CommandPhase phase)
