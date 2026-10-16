@@ -4,6 +4,7 @@ using Sadk.Engine.Intents;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 using Sadk.Session;
+using Core.Game.Rendering.Selection;
 
 namespace Core.Game.Rendering.BuildMode;
 
@@ -42,6 +43,14 @@ namespace Core.Game.Rendering.BuildMode;
 /// (<c>nMenu::Game::StartOverlayColorFade</c> S 005eac30, <c>nMenu::Game::Update</c> S 005efea0, which does not advance the
 /// fade while paused). The overlay never depends on a chosen type: the original's icon is the cell's alone (S 006b36d0).
 /// </para>
+/// <para>
+/// The selection (<see cref="MenuSelection"/>, ingame-ui.md §3.5-§3.7): a mode-1 click first selects what lies on the cell
+/// (an own flag, a building on or next to it, an own street) and shows its info box (<see cref="InfoBoxView"/>) with the
+/// action panel at the cursor (<see cref="ActionPanelView"/>); only with nothing selected does it read the construction flags.
+/// A cell where only a flag fits gets the create-flag box (0x13). The flag's "build street" action enters street placement
+/// (mode 3, <see cref="StreetBuildMode"/>): clicks extend the street, the preview follows the cursor
+/// (<see cref="StreetPreviewNode"/>), a right click cancels. The selected object is marked on the terrain.
+/// </para>
 /// </summary>
 public sealed partial class BuildController : Node
 {
@@ -73,7 +82,17 @@ public sealed partial class BuildController : Node
     {
         (InfoMapAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Space } }),
         (MenuAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.B } }),
+        (ActionKey(1), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key1 } }),
+        (ActionKey(2), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key2 } }),
+        (ActionKey(3), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key3 } }),
+        (ActionKey(4), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key4 } }),
     };
+
+    /// <summary>
+    /// The input action of an action button's hotkey (<c>btAction1..4</c>, hotkeys 1..4 in <c>menuingame.xml</c>); it emits
+    /// <c>core.game.action {button}</c>.
+    /// </summary>
+    public static string ActionKey(int button) => $"core.game.action{button}";
 
     readonly MapRenderer renderer = null!;
     readonly CurrentMatch match = null!;
@@ -89,7 +108,14 @@ public sealed partial class BuildController : Node
     };
     readonly Func<MapPos, uint> flags = null!;
     readonly int local;
-    int mode = 1;
+    readonly MenuSelection selection = null!;
+    readonly SelectionLayout? selectionLayout;
+    readonly InfoBoxView? box;
+    readonly ActionPanelView? panel;
+    readonly MeshInstance3D selectionMarker = new() { Name = "SelectionMarker", Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    readonly StreetPreviewNode preview = null!;
+    SelectionTarget markedTarget = SelectionTarget.None;
+    StreetPreview shownPreview = StreetPreview.Empty;
     bool direct;
     MapPos cell = MapPos.None, hovered = MapPos.None, markerCell = MapPos.None;
     BuildMenuEntry? chosen;
@@ -120,6 +146,7 @@ public sealed partial class BuildController : Node
         this.host = host;
         this.local = local;
         flags = flagsOverride ?? (c => host.World.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, local) : 0);
+        selection = new MenuSelection(() => host.World, local, flags, Submit, (host.World as World)?.Catalog.Commands);
         var rc = renderer.Context;
         var layoutDoc = rc.Document(BuildMenuLayout.LayoutFile);
         var layout = BuildMenuLayout.Read(layoutDoc, rc.Document(BuildMenuLayout.TemplatesFile));
@@ -132,6 +159,21 @@ public sealed partial class BuildController : Node
         menu.Chosen += Choose;
         menu.CloseRequested += () => Reset();
         ui.AddChild(menu);
+        // the other info boxes and the action panel (ingame-ui.md §3.6, §3.7)
+        selectionLayout = SelectionLayout.Read(layoutDoc, rc.Document(BuildMenuLayout.TemplatesFile));
+        foreach (var p in selectionLayout.Problems) GD.PrintErr($"core.game.select: {p}");
+        box = new InfoBoxView(selectionLayout, icons, GoodIcons.Read(rc.Document(BuildingIcons.File)), rc.Texture, fadeIn);
+        box.CloseRequested += () => selection.Reset();
+        ui.AddChild(box);
+        if (selectionLayout.Panel is { } panelLayout)
+        {
+            panel = new ActionPanelView(panelLayout, selection, rc.Texture, b => intents.Emit("core.game.action", ("button", b)));
+            ui.AddChild(panel);
+        }
+        selection.Changed += SyncSelection;
+        selection.PanelRequested += () => panel?.OpenAt(clickScreen ?? GetViewport().GetMousePosition());
+        selection.PanelClosed += () => panel?.CloseUnlessConfirming();
+        selection.Sound += s => GD.Print($"core.game.select: sound {s}");
         overlay = renderer.Layer<BuildOverlayLayer>();
         if (overlay is not null) overlay.Flags = flags;
         else GD.PrintErr("core.game.build: the renderer has no build overlay layer; the info map shows nothing");
@@ -139,6 +181,11 @@ public sealed partial class BuildController : Node
         marker.Layers = RenderLayers.Overlays;
         marker.MaterialOverride = markerMaterial;
         renderer.AddChild(marker);
+        selectionMarker.Layers = RenderLayers.Overlays;
+        selectionMarker.MaterialOverride = CellMarker.Material(new Color(1f, 0.85f, 0.3f, 0.45f));
+        renderer.AddChild(selectionMarker);
+        preview = new StreetPreviewNode(renderer);
+        renderer.AddChild(preview);
         match.Build = this;
     }
 
@@ -165,9 +212,67 @@ public sealed partial class BuildController : Node
     public bool InfoMap => infoMap;
 
     /// <summary>
-    /// 1 normal, 2 build placement (the original's <c>MenuSelection</c> modes).
+    /// 1 normal, 2 build placement, 3 street placement (the original's <c>MenuSelection</c> modes).
     /// </summary>
-    public int Mode => mode;
+    public int Mode => selection.Mode;
+
+    /// <summary>
+    /// The selection: the selected object, its kind, the actions and the street placement.
+    /// </summary>
+    public MenuSelection Selection => selection;
+
+    /// <summary>
+    /// The info box shown (not the build menu).
+    /// </summary>
+    public InfoBoxView? Box => box;
+
+    /// <summary>
+    /// The action panel.
+    /// </summary>
+    public ActionPanelView? Panel => panel;
+
+    /// <summary>
+    /// The street preview drawn.
+    /// </summary>
+    public StreetPreviewNode Preview => preview;
+
+    /// <summary>
+    /// A cell the street preview follows instead of the cursor's (unattended runs, <c>core.game.hover</c>); none follows the
+    /// cursor.
+    /// </summary>
+    public MapPos HoverOverride { get; set; } = MapPos.None;
+
+    readonly Queue<(int Tick, string Intent)> script = new();
+    Vector2? clickScreen;
+
+    /// <summary>
+    /// Where a cell's point lies on the screen, or null when it is not in front of the camera.
+    /// </summary>
+    public Vector2? ScreenOf(MapPos c)
+    {
+        if (renderer.Map is not { } map || GetViewport().GetCamera3D() is not { } camera) return null;
+        var p = map.Geometry.CellCenter(c);
+        p.Y = map.Geometry.HeightAt(p.X, p.Z);
+        return camera.IsPositionBehind(p) ? null : camera.UnprojectPosition(p);
+    }
+
+    /// <summary>
+    /// An unattended run's interface script (<c>core.game.uiscript {file}</c>): one intent per line, <c>&lt;tick&gt; &lt;intent&gt;</c>
+    /// (<c>30 core.game.street?x=46&amp;y=55</c>), emitted once the world has run that tick; <c>#</c> starts a comment. The
+    /// command line's <c>--emit</c> runs before the first tick, when the session still drops commands.
+    /// </summary>
+    public int RunScript(string path)
+    {
+        foreach (var raw in File.ReadAllLines(path))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            var parts = line.Split(' ', 2, StringSplitOptions.TrimEntries);
+            if (parts.Length == 2 && int.TryParse(parts[0], out int tick)) script.Enqueue((tick, parts[1]));
+            else GD.PrintErr($"core.game.uiscript: {path}: not \"<tick> <intent>\": {line}");
+        }
+        return script.Count;
+    }
 
     /// <summary>
     /// The menu.
@@ -181,6 +286,11 @@ public sealed partial class BuildController : Node
     {
         foreach (var e in record.Events.Span)
         {
+            if (e is StreetPlannerChanged sp && sp.Player == local)
+                GD.Print($"core.game.select: tick {record.Tick}: planner state {sp.State} after {sp.Command:x}, path {sp.Path.Count} cells");
+            else if (e is StreetAdded sa && sa.Owner == local)
+                GD.Print($"core.game.select: tick {record.Tick}: street {sa.Id} added, {sa.Path.Count} cells from {sa.Path[0]} to {sa.Path[^1]}");
+            selection.Apply(e);
             if (e is not MapChanged m || overlay is null) continue;
             if (m.Layer == MapLayer.Reinitialised) overlay.MarkAll();
             else if (m.Layer == MapLayer.ConstructionFlags && (m.Player == local || m.Player < 0)) overlay.Refresh(m.Rect);
@@ -195,6 +305,8 @@ public sealed partial class BuildController : Node
         if (match.Build == this) match.Build = null;
         if (overlay is not null) { overlay.Flags = null; overlay.Alpha = 0; }
         marker.QueueFree();
+        selectionMarker.QueueFree();
+        preview.QueueFree();
     }
 
     /// <summary>
@@ -218,9 +330,15 @@ public sealed partial class BuildController : Node
     /// A left click on a cell, as the original's <c>MenuSelection::HandleClick</c> takes it (also the unattended
     /// <c>core.game.buildmenu?x=…&amp;y=…</c>).
     /// </summary>
-    public void Click(MapPos c)
+    public void Click(MapPos c) => Click(c, ScreenOf(c));
+
+    /// <summary>
+    /// A left click on a cell at a screen position (where the action panel opens).
+    /// </summary>
+    public void Click(MapPos c, Vector2? screen)
     {
-        if (mode == 2)
+        clickScreen = screen;
+        if (selection.Mode == 2)
         {
             if (chosen is { } type && !direct)
             {
@@ -230,10 +348,23 @@ public sealed partial class BuildController : Node
             }
             Reset();
         }
-        // mode 1 with nothing selected (the remake has no object selection yet)
+        if (selection.Mode == 3)
+        {
+            // street placement: StreetBuildMode::HandleClick and its result (always consumed)
+            var r = selection.ClickInStreetMode(c);
+            GD.Print($"core.game.select: street click at ({c.X}, {c.Y}): {(r?.ToString() ?? "no street mode")}, waypoints {selection.Street?.Waypoints.Count ?? 0}");
+            return;
+        }
+        // mode 1: the object on the cell first (Cursor::SelectAtCursor, RefreshFromGameSelection)
+        if (selection.SelectAt(c)) return;
         uint f = flags(c);
         if ((f & 0x1f) != 0) BeginPlacement(c, f);
-        else if (f == 0x20) MarkCell(c, Neutral);
+        else if (f == 0x20)
+        {
+            // SelectCell S 00617770: the create-flag box (0x13) and the cell marked
+            selection.SelectCell(c);
+            MarkCell(c, Neutral);
+        }
     }
 
     /// <summary>
@@ -241,12 +372,17 @@ public sealed partial class BuildController : Node
     /// </summary>
     public void RightClick()
     {
-        if (mode == 2 && !menu.Visible)
+        if (selection.Mode == 2)
         {
-            menu.Visible = true;
+            if (!menu.Visible)
+            {
+                menu.Visible = true;
+                return;
+            }
+            Reset();
             return;
         }
-        Reset();
+        selection.RightClick();
     }
 
     /// <summary>
@@ -256,7 +392,7 @@ public sealed partial class BuildController : Node
     {
         Reset();
         if (Entries(0) is not { } entries) return;
-        mode = 2;
+        selection.Mode = 2;
         direct = false;
         menu.Open(entries, lastTab = BuildMenuModel.FirstTab(entries, 0, lastTab), BuildMenuModel.HelpKey(0));
     }
@@ -264,7 +400,8 @@ public sealed partial class BuildController : Node
     void BeginPlacement(MapPos c, uint filter)
     {
         if (Entries(filter) is not { } entries) return;
-        mode = 2;
+        // BeginBuildPlacement S 006176d0: mode 2, the create-building box with the create-flag action, the cell marked
+        selection.BeginBuildPlacement(c);
         direct = true;
         cell = c;
         menu.Open(entries, lastTab = BuildMenuModel.FirstTab(entries, filter, lastTab), BuildMenuModel.HelpKey(filter));
@@ -316,7 +453,14 @@ public sealed partial class BuildController : Node
     /// </summary>
     void Reset()
     {
-        mode = 1;
+        selection.Mode = 1;
+        selection.Reset();
+        ClearBuildState();
+    }
+
+    // the build menu's own state back to mode 1's
+    void ClearBuildState()
+    {
         direct = false;
         chosen = null;
         cell = MapPos.None;
@@ -346,10 +490,25 @@ public sealed partial class BuildController : Node
             if (match.TakesKey(MenuAction)) intents.Emit(MenuAction);
             return;
         }
-        if (e.IsActionPressed("ui_cancel") && mode == 2)
+        for (int b = 1; b <= 4; b++)
+            if (e.IsActionPressed(ActionKey(b)))
+            {
+                GetViewport().SetInputAsHandled();
+                if (match.TakesKey(ActionKey(b))) intents.Emit("core.game.action", ("button", b));
+                return;
+            }
+        if (e.IsActionPressed("ui_cancel") && selection.Mode == 2)
         {
             GetViewport().SetInputAsHandled();
             Reset();
+            return;
+        }
+        // Esc in street placement cancels it [the remake's own: the original's Esc reaches only a visible box's close button,
+        // and street placement shows none]
+        if (e.IsActionPressed("ui_cancel") && selection.Mode == 3)
+        {
+            GetViewport().SetInputAsHandled();
+            selection.Cancel(silent: false);
             return;
         }
         // clicks on the world: a press and a release close together; the press and release go on to the camera
@@ -361,7 +520,7 @@ public sealed partial class BuildController : Node
             {
                 leftDown = null;
                 // left clicks on the world are swallowed while the session hangs (OnMouseButton0Down S 005eaae0)
-                if (!match.Hanging && CellUnder(mb.Position) is { } c) Click(c);
+                if (!match.Hanging && CellUnder(mb.Position) is { } c) Click(c, mb.Position);
             }
         }
         else if (mb.ButtonIndex == MouseButton.Right)
@@ -390,14 +549,100 @@ public sealed partial class BuildController : Node
             // the overlay keeps the colour it last drew with (S 00688c40 copies it only while alpha > 0)
             if (a > 0) lastDrawn = a;
         }
+        while (script.Count > 0 && host.World.Tick >= script.Peek().Tick)
+        {
+            var (tick, intent) = script.Dequeue();
+            GD.Print($"core.game.uiscript: tick {host.World.Tick} (at {tick}): {intent}");
+            intents.Emit(Sadk.Engine.Intents.Intent.Parse(intent, "core.game.uiscript"));
+        }
+        // the selection's per-frame rule (MenuSelection::Update S 006163f0), the box's contents, the street preview
+        selection.Update();
+        RefreshBox();
+        UpdateStreetPreview();
         // the cursor's cell, only while something shows it (a ray march per frame otherwise wasted)
-        bool placing = mode == 2 && chosen is not null && !direct;
+        bool placing = selection.Mode == 2 && chosen is not null && !direct;
         hovered = (placing || (overlay?.Alpha ?? 0) > 0) && renderer.Map is not null && CellUnder(GetViewport().GetMousePosition()) is { } h
             ? h : MapPos.None;
         // the overlay skips the cursor's cell (S 006b36d0)
         if (overlay is not null) overlay.Excluded = hovered;
-        if (mode == 2 && chosen is { } type && !direct)
+        if (selection.Mode == 2 && chosen is { } type && !direct)
             MarkCell(hovered, ConstructionIcons.TypeFits(flags(hovered), type.Building.Size) ? Fits : DoesNotFit);
+    }
+
+    bool Submit(Sadk.Engine.Simulation.IGameCommand c)
+    {
+        var r = host.Submit(c);
+        GD.Print($"core.game.select: {c}: {r}");
+        return r.Queued;
+    }
+
+    // the selection changed: the info box, the action panel, the build menu and the selection marker follow
+    void SyncSelection()
+    {
+        if (selection.Mode != 2 && (menu.Visible || chosen is not null || direct))
+        {
+            // the selection left build placement by itself (a cancel from the panel)
+            ClearBuildState();
+        }
+        RefreshBox();
+        panel?.Refresh();
+        if (selection.Target != markedTarget) MarkTarget(selection.Target);
+        if (selection.Kind is not (SelectionKind.CreateFlag or SelectionKind.Street or SelectionKind.CreateBuilding) && selection.Mode != 3)
+            MarkCell(MapPos.None, Neutral);
+    }
+
+    void RefreshBox()
+    {
+        if (box is null || selectionLayout is null) return;
+        int kind = selection.Kind;
+        if (kind == SelectionKind.None || kind == SelectionKind.CreateBuilding)
+        {
+            if (box.Visible) box.Hide();
+            return;
+        }
+        var layout = selectionLayout.Box(SelectionKind.BoxElement(kind));
+        box.Show(layout, InfoBoxContent.For(host.World, kind, selection.Target, layout?.Headline ?? ""));
+    }
+
+    // the selection's highlight [the remake's own look: the original pushes the selection to the scene's highlight, whose
+    // picture is not read yet]: hexagons on the flag's or building's cell, or along a street between its flags
+    void MarkTarget(SelectionTarget t)
+    {
+        markedTarget = t;
+        IEnumerable<MapPos> cells = Array.Empty<MapPos>();
+        var w = host.World;
+        if (t.Kind == GameSelection.Flag && w.TryGet<IFlagView>(t.Id, out var f)) cells = new[] { f.Cell };
+        else if (t.Kind == GameSelection.Building && w.TryGet<IBuildingView>(t.Id, out var b)) cells = new[] { b.Cell };
+        else if (t.Kind == GameSelection.Street && w.View<IStreetNetView>()?.Street(t.Id) is { } s) cells = s.Path.Skip(1).Take(Math.Max(0, s.Path.Count - 2));
+        var mesh = renderer.Map is { } map ? CellMarker.Hexagons(map.Geometry, cells) : null;
+        selectionMarker.Mesh = mesh;
+        selectionMarker.Visible = mesh is not null;
+    }
+
+    // street placement: the preview for the cursor's cell (UpdatePreview, only when the cell changed) and the placement
+    // cursor's marker: red where no street reaches, green where a flag may be placed, white otherwise (Cursor::UpdateCellMarker
+    // S 007885e0 picks the pictures by CanStreetPassCell and CanPlaceFlagAt; the tints are the remake's)
+    void UpdateStreetPreview()
+    {
+        if (selection.Street is not { Ended: false, Cancelled: false } s)
+        {
+            if (!shownPreview.Equals(StreetPreview.Empty)) preview.Show(shownPreview = StreetPreview.Empty);
+            if (selection.Mode != 3 && markerCell != MapPos.None && selection.Kind is not (SelectionKind.CreateFlag or SelectionKind.Street or SelectionKind.CreateBuilding))
+                MarkCell(MapPos.None, Neutral);
+            return;
+        }
+        var cursor = !HoverOverride.IsNone ? HoverOverride
+            : renderer.Map is not null && CellUnder(GetViewport().GetMousePosition()) is { } h ? h : MapPos.None;
+        if (!cursor.IsNone && !s.Done) s.UpdatePreview(cursor);
+        if (!s.Preview.Equals(shownPreview))
+        {
+            preview.Show(shownPreview = s.Preview);
+            GD.Print($"core.game.select: street preview for {cursor}: street {preview.Cells.Street} cells, tail {preview.Cells.Tail} cells{(s.Preview.TailRed ? " (red)" : "")}");
+        }
+        if (selection.Mode != 3 || cursor.IsNone || s.Done) return;
+        bool flagFits = host.World.View<IStreetNetQueries>()?.CanPlaceFlagAt(local, cursor) ?? false;
+        bool reached = s.Preview.Street.Contains(cursor) || s.Preview.Tail.Contains(cursor);
+        MarkCell(cursor, !reached && cursor != s.Waypoints[^1] ? DoesNotFit : flagFits ? Fits : Neutral);
     }
 
     // the marker's tints [the remake's own]: the original marks the clicked cell with a selection decal whose picture is
@@ -420,39 +665,7 @@ public sealed partial class BuildController : Node
             marker.Visible = false;
             return;
         }
-        marker.Mesh = Hexagon(map.Geometry, c);
+        marker.Mesh = CellMarker.Hexagons(map.Geometry, new[] { c });
         marker.Visible = true;
-    }
-
-    // a pointy-top hexagon around the cell's point whose width is the cell spacing (4 vertex steps), so neighbours'
-    // hexagons meet; each of its six triangles split into rings that follow the surface, lifted a little
-    static ArrayMesh Hexagon(MapGeometry g, MapPos c)
-    {
-        const int Rings = 4;
-        const float Lift = 0.15f;
-        var centre = g.CellCenter(c);
-        float r = 4 * g.StepX / MathF.Sqrt(3);
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-        Vector3 At(float x, float z) => new(x, g.HeightAt(x, z) + Lift, z);
-        for (int k = 0; k < 6; k++)
-        {
-            float a0 = Mathf.DegToRad(90 + 60 * k), a1 = Mathf.DegToRad(150 + 60 * k);
-            var p0 = new Vector2(MathF.Cos(a0), MathF.Sin(a0)) * r;
-            var p1 = new Vector2(MathF.Cos(a1), MathF.Sin(a1)) * r;
-            for (int i = 0; i < Rings; i++)
-            {
-                float t0 = (float)i / Rings, t1 = (float)(i + 1) / Rings;
-                var a = p0 * t0; var b = p1 * t0; var d = p0 * t1; var e = p1 * t1;
-                st.AddVertex(At(centre.X + d.X, centre.Z + d.Y));
-                st.AddVertex(At(centre.X + e.X, centre.Z + e.Y));
-                st.AddVertex(At(centre.X + a.X, centre.Z + a.Y));
-                if (i == 0) continue;
-                st.AddVertex(At(centre.X + a.X, centre.Z + a.Y));
-                st.AddVertex(At(centre.X + e.X, centre.Z + e.Y));
-                st.AddVertex(At(centre.X + b.X, centre.Z + b.Y));
-            }
-        }
-        return st.Commit();
     }
 }

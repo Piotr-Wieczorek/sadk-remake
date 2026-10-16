@@ -134,6 +134,17 @@ public sealed class WareRequests : IWareRequests
     }
 
     /// <summary>
+    /// <c>NeedGoods::CancelAllRequestsOfGood</c> S 0064e6d0 (the soldier training's resynchronisation): every request for the
+    /// good goes, served or not, from the first to the last (a served one releases its package).
+    /// </summary>
+    public void CancelAll(RegistryEntry good)
+    {
+        for (int i = 0; i < requests.Count;)
+            if (ReferenceEquals(requests[i].Good, good)) Remove(i);
+            else i++;
+    }
+
+    /// <summary>
     /// <c>NeedGoods::ClearAll</c>: every request goes, the last first.
     /// </summary>
     public void ClearAll()

@@ -5,7 +5,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// core.game's client entry point: registers core.game's map layers with the engine's world renderers
-/// (<see cref="MapLayers"/>: environment, terrain, water, map objects, territory borders, buildings, characters, the build overlay), the
+/// (<see cref="MapLayers"/>: environment, terrain, water, map objects, territory borders, buildings, characters, goods, the build overlay), the
 /// original's character families (<see cref="Characters.CharacterFamilies"/>) and the game screen's input actions
 /// (<see cref="CurrentMatch.Actions"/>, <see cref="BuildMode.BuildController.Actions"/>), and disposes the registrations when
 /// the mod set is unloaded. The renderer's globals, camera actions and shared shaders are the engine's; the map view mode
@@ -35,6 +35,8 @@ public sealed class RendererMod : IClientMod
         registrations.Add(MapLayers.Register("core.game.buildings", 500, () => new Buildings.BuildingLayer()));
         registrations.Add(MapLayers.Register("core.game.characters", 600, () => new Characters.CharacterLayer()));
         registrations.AddRange(Characters.CharacterLibrary.RegisterOriginalFamilies());
+        // the goods after the characters: carried goods read this frame's bones (renderer.md §14)
+        registrations.Add(MapLayers.Register("core.game.items", 650, () => new Goods.ItemLayer()));
         registrations.Add(MapLayers.Register("core.game.buildoverlay", 700, () => new BuildMode.BuildOverlayLayer()));
         // the game screen's keys (pause, speed, info map, build menu), rebindable in settings.xml
         registrations.Add(CurrentMatch.DeclareActions());

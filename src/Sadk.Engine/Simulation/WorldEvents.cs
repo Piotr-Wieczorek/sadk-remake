@@ -39,6 +39,7 @@ public readonly record struct EntityKind(string Name)
     public static EntityKind Harbour => new("harbour");
     public static EntityKind ShipRoute => new("shipRoute");
     public static EntityKind Projectile => new("projectile");
+    public static EntityKind Fight => new("fight");
     public static EntityKind Sacrifice => new("sacrifice");
     public static EntityKind Chest => new("chest");
     public static EntityKind SpawnPoint => new("spawnPoint");

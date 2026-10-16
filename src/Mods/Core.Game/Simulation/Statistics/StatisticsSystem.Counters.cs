@@ -2,9 +2,9 @@ using Sadk.Engine.Registry;
 
 namespace Core.Game;
 
-// The counters other subsystems feed (players-victory.md §3.11): the village's produced goods and the military's kills. The
-// signatures are fixed here so the military and the statistics can be built side by side; the statistics build fills the
-// per-player series behind them.
+// The counters other subsystems feed (players-victory.md §3.11): the village's produced goods (production delivery, the soldier
+// training and promotion, the worker's released settlers; the package put-down and the good-exchange sacrifice later) and the
+// military's kills.
 public sealed partial class StatisticsSystem
 {
     /// <summary>
@@ -24,7 +24,26 @@ public sealed partial class StatisticsSystem
     /// <param name="player">the player's slot</param>
     public void AddKill(int player) => KillAdded(player);
 
-    partial void GoodAmountAdded(int player, RegistryEntry good, int amount);
+    /// <summary>
+    /// <c>Statistics::AddGoodAmount</c> S 00537230: when the good is the soldier upgrade good of the player's tribe
+    /// (<c>Player+0x48 → TribeProperty+0xb8</c>) the coin counter counts one, then the player's record adds the amount to the
+    /// good's history (<see cref="PlayerStatistics.AddGoodAmount"/>). A player index outside the table changes nothing (the
+    /// original indexes unchecked).
+    /// </summary>
+    void GoodAmountAdded(int player, RegistryEntry good, int amount)
+    {
+        if (!PlayerTable.IsSlot(player)) return;
+        var stats = players[player];
+        if (World.System<PlayerTable>()[player].TribeDef?.SoldierUpgradeGood?.Entry is { } coin && ReferenceEquals(coin, good)) stats.CoinCount++;
+        stats.AddGoodAmount(good, amount);
+    }
 
-    partial void KillAdded(int player);
+    /// <summary>
+    /// The kill of <c>Livepoints::TakeDamage</c> S 00659260: the credited player's kill count +1 (sampled into series 7 at the
+    /// period's end).
+    /// </summary>
+    void KillAdded(int player)
+    {
+        if (PlayerTable.IsSlot(player)) players[player].KillCount++;
+    }
 }

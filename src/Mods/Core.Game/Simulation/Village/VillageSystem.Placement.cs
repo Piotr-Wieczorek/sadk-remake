@@ -68,9 +68,10 @@ public sealed partial class VillageSystem
     /// tribe, construction 1.0/1.0, entrance (−1, −1)), then the new id, the depot's <c>flag08</c>, the entrance cell, the
     /// footprint blocked (<c>Blocking::ApplyToMap</c> S 00566e10: bit 0x1 on the anchor, 0x100 on every in-map footprint cell),
     /// the ground prepared and the construction started (<see cref="BeginBulldozing"/>), the territory updater activated if the
-    /// building is occupied, the anchor marked in object layer 1, the "building added" event. The headquarters' soldier
-    /// training slots switched off and the computer players' building hook (an AI cell id when the owner is an active
-    /// computer without a cell there) come with those subsystems.
+    /// building is occupied, the headquarters' soldier training switched off (<see cref="SwitchOffHeadquartersTraining"/>; the
+    /// training itself is made with the other components, <see cref="CreateTraining"/>), the anchor marked in object layer 1,
+    /// the "building added" event. The computer players' building hook (an AI cell id when the owner is an active computer
+    /// without a cell there) comes with that subsystem.
     /// </summary>
     Building CreatePlaced(Player owner, RegistryEntry type, MapPos cell, MapSystem map)
     {
@@ -79,6 +80,7 @@ public sealed partial class VillageSystem
             Type = type, TypeId = type.OriginalId ?? -1, Owner = owner.Index, Cell = cell, FinePos = cell.SampleVertex,
             VariantKey = owner.TribeId, Tribe = owner.Tribe,
         };
+        CreateTraining(b, owner);
         b.Id = World.Ids.NewId();
         b.DepotFlag08 = true;
         b.Hitpoints = type.Definition is BuildingDef { Health: var health } ? health : 0;
@@ -91,6 +93,7 @@ public sealed partial class VillageSystem
             if (map.InMap(c)) map.SetBits(c, GridBits.Building);
         BeginBulldozing(b, type, map);
         ActivateIfOccupied(b, map);
+        SwitchOffHeadquartersTraining(b);
         if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);
         World.Emit(b.Added(AddReason.Placed));
         return b;
@@ -176,8 +179,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Construction::Complete</c> S 0055ef00: the depot's ware requests cleared, both fractions 0; when work was left, the
     /// "building completed" event and, for a territory building whose territory is not active yet, the initial soldier kind
-    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0, else 0;
-    /// soldiers are not built, so 1).
+    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0, else 0).
     /// </summary>
     void CompleteConstruction(Building b)
     {
@@ -187,7 +189,7 @@ public sealed partial class VillageSystem
         b.Construction.RemainingB = 0f;
         if (!wasUnderConstruction) return;
         World.Emit(new BuildingCompleted(b.Id));
-        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = 1;
+        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = CountStockedSoldiersOfKind(b.Owner, 0) == 0 ? 1 : 0;
     }
 
     /// <summary>
@@ -204,15 +206,15 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>Building::IsOccupied</c> S 0055c400: a type with a soldier limit needs a present soldier or an active territory
-    /// updater (soldiers are not built: none is present); then a type without workers is occupied; one with workers needs a
+    /// <c>Building::IsOccupied</c> S 0055c400: a type with a soldier limit needs a garrison with a present soldier
+    /// (<c>Soldiers::CountPresentSoldiers</c>) or an active territory updater; then a type without workers is occupied; one with workers needs a
     /// worker count above 0 and, among the first <c>workerCount</c> slots (S 0055b4d0), a settler that has arrived (its test at
     /// vtable +0x24 answers false).
     /// </summary>
     public bool IsOccupied(Building b)
     {
         var d = b.Definition;
-        if (d.Military.SoldierLimit != 0 && !b.TerritoryActive) return false;
+        if (d.Military.SoldierLimit != 0 && !b.TerritoryActive && !HasPresentSoldier(b)) return false;
         if (d.Production.WorkerLimit == 0) return true;
         if (b.WorkerCount <= 0) return false;
         for (int i = 0; i < b.WorkerCount && i < b.WorkerSlots.Count; i++)

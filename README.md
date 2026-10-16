@@ -66,7 +66,9 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 
 The exit code is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
 driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `resources`, `reveal`, `win`) and shows it,
-the map objects coming from the world's events; there are no buildings yet. The tick driver also runs a world without a map
+the map objects coming from the world's events. The goods are drawn as the original draws them (sadk-resurrected
+`docs/remake/renderer.md` §14): piles of six stacks at flags, the carried good on the carrier's hand bone, the material
+pile of a construction site; `hud=false` hides the panels for pictures. The tick driver also runs a world without a map
 in the overlay `core.game.simdebug`. Both show the debug panel (its speed button goes the way every action will: intent,
 handler, command; P pauses as the original's pause key, with its panel), which can stop after some ticks and write the
 session's command log for a replay, or (the overlay) pause and take pictures of the pause panel
@@ -78,6 +80,22 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
     "--press=!core.game.simdebug.speed"
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
     -- --install=$HOME/sadk_game --quit "--emit=core.game.match?map=MP_2P_steinfjord" --shot-after=15 --shot=/path/match.png
+```
+
+In the match a left click selects as the original's `MenuSelection` does (sadk-resurrected `docs/sim/ingame-ui.md` §3.5-§3.7):
+an own flag, a building on or next to the cell, an own street; its info box opens at the bottom and the action panel at the
+cursor (buttons 1..4, the destroy actions ask first). A cell where only a flag fits gets the create-flag box, a buildable one
+the build menu. "Build street" on a flag starts street placement: each click extends the street (0x20006 / 0x20008), the
+preview follows the cursor (the planned street, the hovered extension pale, a part a click would cut back red), a click on a
+flag finishes it, a second click on the last waypoint gives the create-flag button for a free end, a right click cancels
+(0x20007). Unattended, the intents `core.game.select {x, y}`, `.action {button, confirm}`, `.street {x, y}`, `.cancel`,
+`.hover {x, y}` drive it, and `core.game.uiscript {file}` emits intents at ticks (`<tick> <intent>` per line; commands sent
+before the first ticks are dropped):
+
+```
+printf '30 core.game.street?x=46&y=55\n32 core.game.select?x=51&y=59\n' > street.txt
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
+    --quit "--emit=core.game.match?map=MP_2P_steinfjord&place=woodCutter@51,60&ticks=80&quit=true;core.game.uiscript?file=street.txt"
 ```
 
 The characters (GPU-skinned settlers, oxen, animals, ships; sadk-resurrected `docs/remake/renderer.md` §9) have a mode of

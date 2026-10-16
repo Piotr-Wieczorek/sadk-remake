@@ -15,7 +15,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// <c>core.game.match {map?, slots?, resources?, reveal?, win?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
-/// stats?, settlers?, place?, replay?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
+/// stats?, settlers?, place?, replay?, hud?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
 /// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
 /// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
 /// The tick driver, the pause and the debug panel are the debug world's (<see cref="SimDebugView"/>).
@@ -32,6 +32,7 @@ namespace Core.Game.Rendering;
 /// tick through the game command <see cref="PlaceBuilding"/> (0x20002): <c>place=&lt;building key&gt;</c> at the placeable cell
 /// nearest to the start position, or <c>place=&lt;key&gt;@x,y</c>; its levelled ground, flag and territory reach the renderer
 /// as the world's map changes (<see cref="MapChangeRelay"/>).
+/// <c>hud=false</c> hides the panels for pictures of the world.
 /// <c>replay</c> (a <c>.sadkreplay</c>, the headless <c>world --commands=... --log=...</c>
 /// writes one) feeds the logged commands in at their ticks instead of taking the player's:
 /// </para>
@@ -71,7 +72,8 @@ public sealed class MatchMode : Mode<MatchParams>
 
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
-    int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null);
+    int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null,
+    bool Hud = true);
 
 /// <summary>
 /// The match's node: the renderer, the engine's orbit camera, a small HUD (back, the build's report) and the debug panel
@@ -97,6 +99,7 @@ public sealed partial class MatchView : Node3D
     MapChangeRelay? mapChanges;
     World? simWorld;
     Characters.SettlerFeed? settlers;
+    Goods.GoodsFeed? goods;
     SimDebugView? debug;
     BuildMode.BuildController? build;
     SimHost? host;
@@ -117,7 +120,8 @@ public sealed partial class MatchView : Node3D
         buildings = new SimulationBuildings(PlayerPalette(rc));
         camera = new OrbitCamera(renderer);
         AddChild(camera);
-        var hud = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always };
+        // hud=false hides the panels (unattended pictures of the world)
+        var hud = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always, Visible = p.Hud };
         AddChild(hud);
         var ui = UiTheme.Root("Ui");
         hud.AddChild(ui);
@@ -128,6 +132,7 @@ public sealed partial class MatchView : Node3D
         var back = new Button { Text = "!core.game.match.back" };
         back.Pressed += () => intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
         box.AddChild(back);
+        box.AddChild(outcome);
         box.AddChild(report);
         if (mapPath is null) { report.Text = "!core.game.match.nomap"; return; }
         report.AutoTranslateMode = AutoTranslateModeEnum.Disabled;      // the report is data, not text keys
@@ -149,6 +154,7 @@ public sealed partial class MatchView : Node3D
             return;
         }
         int local = Enumerable.Range(0, world.Setup.Slots.Count).FirstOrDefault(i => world.Setup.Slots[i].Kind == SlotKind.LocalHuman);
+        localPlayer = local;
         ICommandTransport transport = new OfflineTransport(catalog.Commands);
         if (p.Replay is { Length: > 0 } replay)
             try { transport = new ReplayTransport(CommandLog.Read(replay, catalog.Commands)); }
@@ -189,6 +195,12 @@ public sealed partial class MatchView : Node3D
             var simHost = host;
             characters.Clock = () => new Characters.CharacterClock(simHost.Clock.Tick, simHost.Clock.Alpha(true), simHost.Clock.TickInterval);
             settlers = new Characters.SettlerFeed(characters, map.Geometry);
+        }
+        // the goods at flags, in hands and on sites (renderer.md §14); a held good picks the settler's clips
+        if (renderer.Layer<Goods.ItemLayer>() is { } items)
+        {
+            var feed = goods = new Goods.GoodsFeed(items, map.Geometry);
+            items.HeldChanged += (id, good) => settlers?.Hold(id, good, feed.Tick);
         }
         debugSettlers = p.Settlers;
         debugPlace = p.Place;
@@ -238,9 +250,11 @@ public sealed partial class MatchView : Node3D
             buildings.Apply(e);
             streets.Apply(e);
             growth?.Apply(e);
+            ApplyOutcome(e);
             if (characters is not null && map is not null) animals.Apply(e, record.Tick, characters, map.Geometry);
         }
         settlers?.Apply(record);
+        goods?.Apply(record);
         if (debugSettlers > 0 && record.Tick >= 0 && host is { } h && simWorld is { } w) SpawnDebugSettlers(h, w);
         if (debugPlace is not null && record.Tick >= 0 && host is { } h2 && simWorld is { } w2) PlaceDebugBuilding(h2, w2);
     }
@@ -278,6 +292,7 @@ public sealed partial class MatchView : Node3D
         if (host is null || map is null || frame.Records.Count == 0) return;
         if (renderer.Layer<ObjectLayer>() is { } layer) growth?.Update(host.World, layer, map);
         if (renderer.Layer<CharacterLayer>() is { } characters) animals.Sample(host.World, characters, map.Geometry);
+        goods?.Sample(host.World);
     }
 
     // the player colours of menu.cfg by colour index (g_PlayerColors S 0087ead8; the military flags' cloth)

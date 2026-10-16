@@ -279,8 +279,8 @@ public sealed partial class TransportSystem
     /// a worker holding nothing whose workplace type works in mode 1, 2, 3 or 7 (mining, farming, fishing, hunting), the
     /// workplace's product slot 0 with the corn doubling (<c>GetEntryWithModifiers</c> S 00661c50; the sacrifices are not built,
     /// so no doubling); with the owner's flag on his cell, <c>count − 1</c> more packages of the good are made in his hands one
-    /// after another, each put down when the flag test passes on the first or the second try, else discarded. The statistics
-    /// are not built.
+    /// after another, each put down when the flag test passes on the first or the second try, else discarded. Before the flag is
+    /// looked for, the whole count goes to the worker's owner's statistics (<c>Statistics::AddGoodAmount</c>).
     /// </summary>
     public void OnPutDownFinished(Settler s)
     {
@@ -289,6 +289,7 @@ public sealed partial class TransportSystem
         if (b.Definition.Production.WorkingMode is not (BuildingWorkingMode.Mining or BuildingWorkingMode.Farming
             or BuildingWorkingMode.Fishing or BuildingWorkingMode.Hunting)) return;
         if (Core.Game.Village.Kernels.ProductionRules.ProductOutput(b.Definition.Production.Product, 0) is not { } output) return;
+        if (World.TryGetSystem<StatisticsSystem>(out var statistics)) statistics.AddGoodAmount(w.Owner, output.Good, output.Amount);
         if (OwnFlagAt(w, w.Cell) is not { } flag) return;
         for (int i = 1; i < output.Amount; i++)
         {

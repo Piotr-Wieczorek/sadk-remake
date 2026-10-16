@@ -1,0 +1,275 @@
+using Core.Game.Logic;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+public sealed partial class Building
+{
+    /// <summary>
+    /// <c>SettlerSpawn+0x10</c>: the remembered life points of stocked soldiers below their health, per soldier good in signed
+    /// good-id order (village-buildings.md §3.11).
+    /// </summary>
+    public SortedDictionary<RegistryEntry, List<int>> WoundedMemory { get; } = new(GoodOrder.Instance);
+}
+
+// The soldier side of the settler orders (village-buildings.md §2.6, §3.11, §3.12; military.md §3.2, §3.3), read in Ghidra
+// 2026-10-16: the slot orders (MilitaryOrderSlot::CreateSoldierOrder S 00568970), the soldier branches of the supplier search
+// (OrderSystem_FindSupplierBuilding S 00562280, FindNearestSupplierWithAnyGood S 00558330, the acceptable goods S 005619d0),
+// the supply test (S 00562440, S 005643c0), the soldier spawn (SpawnSoldierForOrder S 00565020, TakeSettlerValue S 00564c90),
+// the stored soldiers' memory (RememberSettlerValue S 00564c40, SettlerSpawn::Update S 00564780, HasHealthySettler S 005648d0).
+public sealed partial class VillageSystem
+{
+    MilitarySystem? MilitarySys => World.TryGetSystem<MilitarySystem>(out var m) ? m : null;
+
+    /// <summary>
+    /// A player message of the military (type 1) with the building type's name, at the building's anchor.
+    /// </summary>
+    internal void PostMilitaryMessage(int player, string key, Building b, bool refresh = false)
+    {
+        if (PlayerTable.IsSlot(player)) PostMessage(player, key, 1, b, refresh);
+    }
+
+    /// <summary>
+    /// <c>OrderContainer::CancelAllOrders</c> S 0055bc10, for the military's kind toggle.
+    /// </summary>
+    internal void CancelAllOrdersOf(Building b) => CancelAllOrders(b);
+
+    /// <summary>
+    /// <c>MilitaryOrderSlot::CreateSoldierOrder</c> S 00568970 → <c>OrderLink_LinkMilitarySlotSoldier</c> S 0053d2f0: a new order
+    /// whose slot record holds the building and the old soldier; indexed under its category (1 also under 2).
+    /// </summary>
+    internal SettlerOrder CreateSlotOrder(Building b, int slot, EntityId oldSoldier, RegistryEntry good)
+    {
+        var o = new SettlerOrder(World.Ids.NewId(), good, World.Tick) { SoldierSlot = slot, SlotBuilding = b, SlotSoldier = oldSoldier };
+        orders.Add(o);
+        IndexOrder(o, b.Owner);
+        return o;
+    }
+
+    static bool IsSoldierGood(RegistryEntry good) => good.Definition is GoodDef { Type: GoodType.Settler, SettlerType: SettlerType.Soldier };
+
+    /// <summary>
+    /// <c>OrderSystem_GetAcceptableSoldierGoods(tribe, good, category)</c> S 005619d0: categories 1/2 the same kind from the
+    /// requested level up to the maximum, 5 exactly the good, 6 every soldier of both kinds, any other the tribe's soldiers of
+    /// the good's kind.
+    /// </summary>
+    List<RegistryEntry> AcceptableSoldierGoods(RegistryEntry? tribe, RegistryEntry good, int category)
+    {
+        var list = new List<RegistryEntry>();
+        if (tribe is null || good.Definition is not GoodDef def) return list;
+        var config = MilitaryConfig;
+        int kind = (int)def.Soldier.SoldierType;
+        void AddKind(int k)
+        {
+            foreach (int level in SoldierTable.LevelRange(config, tribe, k, true))
+                if (SoldierTable.GetSoldier(config, tribe, k, level)?.Entry is { } g) list.Add(g);
+        }
+        switch (category)
+        {
+            case 1 or 2:
+                int max = SoldierTable.GetMaxSoldierLevel(config, tribe, kind);
+                for (int level = SoldierTable.FindSoldierLevel(config, tribe, good); level >= 0 && level <= max; level++)
+                    if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry is { } g) list.Add(g);
+                break;
+            case 5:
+                list.Add(good);
+                break;
+            case 6:
+                AddKind(0);
+                AddKind(1);
+                break;
+            default:
+                AddKind(kind);
+                break;
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// The soldier branch of <c>OrderSystem_FindSupplierBuilding</c> S 00562280: categories other than 3 the nearest finished
+    /// barracks (casern list) in the walking net holding an acceptable good (category 5 also a healthy one), category 5 then
+    /// rejected unless the flag path cost is below <c>mi_setHealthExchangeDistance</c>; category 3 the nearest barracks holding
+    /// the good whose good flag is off.
+    /// </summary>
+    Building? FindSoldierSupplier(int player, RegistryEntry good, MapPos pos, int category)
+    {
+        if (!World.TryGetSystem<StreetNetSystem>(out var net) || net.FindFlagAt(player, pos) is not { } from) return null;
+        var tribe = PlayerTable.IsSlot(player) ? World.System<PlayerTable>()[player].Tribe : null;
+        Building? best = null;
+        int bestCost = -1;
+        var acceptable = category == 3 ? new List<RegistryEntry> { good } : AcceptableSoldierGoods(tribe, good, category);
+        foreach (var b in casernBuildings)
+        {
+            if (!b.Finished || EntranceFlagOf(b) is not { } to || to.NetContinent(1) != from.NetContinent(1)) continue;
+            bool has = false;
+            foreach (var g in acceptable)
+            {
+                if (category == 3 && b.GoodFlags.GetValueOrDefault(GoodFlagKey(b, g))) continue;
+                if (b.OutputStock.HasGood(g) && (category != 5 || HasHealthySettler(b, g)))
+                {
+                    has = true;
+                    break;
+                }
+            }
+            if (!has) continue;
+            int cost = FlagPathCost(from, to, 1);
+            if (cost < bestCost || bestCost == -1) (best, bestCost) = (b, cost);
+        }
+        if (best is null || category != 5) return best;
+        return EntranceFlagOf(best) is { } bf && FlagPathCost(from, bf, 1) < MilitaryConfig.HealthExchangeDistance ? best : null;
+    }
+
+    /// <summary>
+    /// <c>SettlerSpawn::HasHealthySettler</c> S 005648d0: no remembered values for the good, or more units than values.
+    /// </summary>
+    public static bool HasHealthySettler(Building b, RegistryEntry good)
+    {
+        int count = b.OutputStock.GetCount(good);
+        if (!b.WoundedMemory.TryGetValue(good, out var values)) return true;
+        return values.Count < count;
+    }
+
+    /// <summary>
+    /// <c>SettlerSpawn::SpawnSoldierForOrder(kind)</c> S 00565020: the highest level of the kind the stock holds (levels max..0),
+    /// taken from the stock (<c>ConsumeSettlerGood</c>), the soldier made at the entrance (state 1, not leaving) and given the
+    /// highest remembered value when the stock now holds fewer units than values (<c>TakeSettlerValue</c> S 00564c90, through
+    /// <c>Livepoints::Damage</c>).
+    /// </summary>
+    EntityId SpawnSoldierForOrder(Building supplier, int kind)
+    {
+        if (OwnerTribe(supplier) is not { } tribe) return EntityId.None;
+        RegistryEntry? good = null;
+        foreach (int level in SoldierTable.LevelRange(MilitaryConfig, tribe, kind, false))
+            if (SoldierTable.GetSoldier(MilitaryConfig, tribe, kind, level)?.Entry is { } g && supplier.OutputStock.HasGood(g))
+            {
+                good = g;
+                break;
+            }
+        return good is null ? EntityId.None : SpawnStockedSoldier(supplier, good)?.Id ?? EntityId.None;
+    }
+
+    /// <summary>
+    /// A stocked soldier released: the good consumed, the soldier made at the entrance, its remembered value restored.
+    /// </summary>
+    internal Soldier? SpawnStockedSoldier(Building b, RegistryEntry good)
+    {
+        ConsumeSettlerGood(b, good);
+        if (SettlerSys?.CreateSettler(b.Owner, b.Entrance, good, false) is not Soldier s) return null;
+        int own = s.HitPoints;
+        s.Damage(own - TakeSettlerValue(b, s));
+        return s;
+    }
+
+    // SettlerSpawn::TakeSettlerValue S 00564c90
+    static int TakeSettlerValue(Building b, Soldier s)
+    {
+        if (!b.WoundedMemory.TryGetValue(s.Profession, out var values) || b.OutputStock.GetCount(s.Profession) >= values.Count) return s.HitPoints;
+        int bestIndex = 0;
+        for (int i = 1; i < values.Count; i++)
+            if (values[bestIndex] < values[i]) bestIndex = i;
+        int value = values[bestIndex];
+        if (value <= 0) return s.HitPoints;
+        values.RemoveAt(bestIndex);
+        return value;
+    }
+
+    /// <summary>
+    /// <c>SettlerSpawn::RememberSettlerValue</c> S 00564c40: a soldier entering below its health has its life points remembered.
+    /// </summary>
+    static void RememberSoldierValue(Building b, Soldier s)
+    {
+        if (s.HitPoints == s.MaxHealth) return;
+        if (!b.WoundedMemory.TryGetValue(s.Profession, out var values)) b.WoundedMemory[s.Profession] = values = new List<int>();
+        values.Add(s.HitPoints);
+    }
+
+    /// <summary>
+    /// The healing of <c>SettlerSpawn::Update</c> S 00564780: past <c>mi_setRegenerationRate</c> every remembered value grows by one,
+    /// a value reaching the good's health is forgotten, and the timer restarts.
+    /// </summary>
+    void HealStoredSoldiers(Building b)
+    {
+        if (b.RegenTimer <= MilitaryConfig.RegenerationRate) return;
+        foreach (var (good, values) in b.WoundedMemory)
+        {
+            int health = (good.Definition as GoodDef)?.Soldier.Health ?? 0;
+            for (int i = 0; i < values.Count;)
+            {
+                values[i]++;
+                if (values[i] < health) i++;
+                else values.RemoveAt(i);
+            }
+        }
+        b.RegenTimer = 0;
+    }
+
+    /// <summary>
+    /// <c>OrderSystem::GetSupplyStatus</c> S 00562820 as the military asks it: 0 a supplier exists, 1 nothing reachable (the
+    /// building's flag in no walking net with a barracks or depot); the "some building reachable" answer 2 is folded into 0.
+    /// </summary>
+    internal int GetSupplyStatus(Building b, RegistryEntry good)
+    {
+        if (EntranceFlagOf(b) is not { } flag) return 1;
+        var supplier = IsSoldierGood(good) ? FindSoldierSupplier(b.Owner, good, flag.Cell, 0) : FindSupplierBuilding(b.Owner, good, flag.Cell, 0);
+        if (supplier is not null) return 0;
+        foreach (var other in IsSoldierGood(good) ? casernBuildings : depotBuildings)
+            if (other.Owner == b.Owner && EntranceFlagOf(other) is { } of && of.NetContinent(1) == flag.NetContinent(1)) return 2;
+        return 1;
+    }
+
+    /// <summary>
+    /// <c>OrderIterator</c>'s choice for categories 1 and 2 (<c>VillageOrderBucket_SelectLeastLoadedSoldierOrder</c> S 00569290):
+    /// among the orders at the node's walking net whose slot building is in zone 2 (category 1) or 1 (category 2), each slot 0
+    /// first accumulates its load weight (<c>(1 / A²) / open orders</c>, skipped while A is −1, S 00568910); the highest weight
+    /// wins (strictly), and its weight is reset to 0.
+    /// </summary>
+    SettlerOrder? SelectPromotionOrder(OrderEntry entry, Flag node, int category)
+    {
+        int zone = category == 1 ? 2 : 1;
+        SettlerOrder? best = null;
+        float bestWeight = 0f;
+        foreach (var o in entry.Orders)
+        {
+            if (o.SlotBuilding is not { } b || TargetFlag(o) is not { } f || f.NetContinent(1) != node.NetContinent(1)) continue;
+            if (MilitarySystem.ProximityZoneA(b) != zone) continue;
+            var slot = b.Military.Slots[0];
+            int a = b.Military.EnemyDistanceA;
+            if (a != -1) slot.LoadWeight += 1f / (a * a) / slot.Orders.Count;
+            if (best is null || slot.LoadWeight > bestWeight) (best, bestWeight) = (o, slot.LoadWeight);
+        }
+        if (best?.SlotBuilding is { } winner) winner.Military.Slots[0].LoadWeight = 0f;
+        return best;
+    }
+
+    /// <summary>
+    /// <c>OrderSystem::Update</c> S 005626c0 without a supplier, category 4 only: an order is selected for the node and, when its
+    /// building's cooldown is 0, the waiting wrong-kind soldier (<c>order+0x100</c>) is released (<c>Military::ReleaseSoldier</c>
+    /// S 0055fc40, cooldown 10).
+    /// </summary>
+    void ReleaseUnsuppliedExchange(OrderEntry entry, Flag node)
+    {
+        if (SelectOrder(entry, node, 4) is not { SlotBuilding: { } b } order || b.Military.CooldownTicks != 0) return;
+        if (MilitarySys is { } military && military.SoldierById(order.SlotSoldier) is { } old) military.ReleaseSoldier(b, old);
+    }
+
+    /// <summary>
+    /// <c>Soldiers::CountPresentSoldiers</c> above 0 (<c>Building::IsOccupied</c> S 0055c400): a garrison soldier stands in the
+    /// building.
+    /// </summary>
+    bool HasPresentSoldier(Building b) =>
+        MilitarySys is { } military && b.Military.Garrison.Any(id => military.SoldierById(id) is { } s && military.IsPresentInBuilding(s, true));
+
+    /// <summary>
+    /// <c>Player_CountStockedSoldiersOfClass</c> S 005324d0: the player's stock of the kind's soldier goods over all levels.
+    /// </summary>
+    int CountStockedSoldiersOfKind(int player, int kind)
+    {
+        if (!PlayerTable.IsSlot(player) || World.System<PlayerTable>()[player] is not { Tribe: { } tribe } p) return 0;
+        int total = 0;
+        foreach (int level in SoldierTable.LevelRange(MilitaryConfig, tribe, kind, false))
+            if (SoldierTable.GetSoldier(MilitaryConfig, tribe, kind, level)?.Entry is { OriginalId: { } id }) total += p.Stock.CountOf(id);
+        return total;
+    }
+}

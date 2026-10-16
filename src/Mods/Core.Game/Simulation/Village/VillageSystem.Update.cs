@@ -87,7 +87,7 @@ public sealed partial class VillageSystem
         }
         var d = b.Definition;
         ActivateIfOccupied(b, World.System<MapSystem>());
-        if (b.Production.LatchFirstOccupancy(d.Production.WorkerLimit, IsOccupied(b))) RequestAllInputs(b);
+        if (b.Production.LatchFirstOccupancy(d.Production.WorkerLimit, IsOccupied(b), b.ProductionEnabled)) RequestAllInputs(b);
         UpdateWorkerRequest(b);
         UpdateDepositSearch(b);
         UpdateHuntTargetSearch(b);
@@ -180,7 +180,7 @@ public sealed partial class VillageSystem
             b.FieldConnection = cell;
             return;
         }
-        if (b.Production.Enabled && Productivity.TryGet(Unique(b), out float p) && p < ProductivityTable.StartValue)
+        if (b.ProductionEnabled && Productivity.TryGet(Unique(b), out float p) && p < ProductivityTable.StartValue)
             PostMessage(b.Owner, "!No resources found.", 3, b, refresh: true);
     }
 
@@ -188,21 +188,27 @@ public sealed partial class VillageSystem
         d.Production.Product.Good?.Entry?.Definition is GoodDef product ? product.MiningGood?.Entry : null;
 
     /// <summary>
-    /// <c>SettlerSpawn::Update</c> S 00564780: the spawn cooldown down to 0, the healing timer of stored soldiers +2 (the soldiers'
-    /// remembered values come with the military).
+    /// <c>SettlerSpawn::Update</c> S 00564780: the spawn cooldown down to 0, the healing timer of stored soldiers +2 and, past the
+    /// regeneration rate, their remembered values healed (<see cref="HealStoredSoldiers"/>).
     /// </summary>
-    static void UpdateSettlerSpawn(Building b)
+    void UpdateSettlerSpawn(Building b)
     {
         if (b.SpawnCooldown > 0) b.SpawnCooldown--;
         b.RegenTimer += 2;
+        HealStoredSoldiers(b);
     }
 
     /// <summary>
-    /// The destroy countdown of <c>Military::Update</c> S 005609b0 (§3.5): a headquarters type skips it; a countdown above 0
-    /// goes down by one. The garrison, the soldier exchange and the messages come with the military.
+    /// <c>Military::Update</c> S 005609b0 (§3.5): the military's upkeep (<see cref="MilitarySystem.UpdateBuilding"/>); without a
+    /// military only the destroy countdown: a headquarters type skips it; a countdown above 0 goes down by one.
     /// </summary>
     void UpdateMilitary(Building b)
     {
+        if (MilitarySys is { } military)
+        {
+            military.UpdateBuilding(b);
+            return;
+        }
         if (IsHeadquartersType(b.Definition)) return;
         if (b.DestroyCountdown == 0)
         {
@@ -232,6 +238,15 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
+    /// <c>Hitpoints::ApplyDamage</c> S 0055b970 (the catapult's hit): the points subtracted, then the change handler.
+    /// </summary>
+    internal void ApplyBuildingDamage(Building b, int damage)
+    {
+        b.Hitpoints -= damage;
+        OnHitpointsChanged(b);
+    }
+
+    /// <summary>
     /// <c>Hitpoints::OnChanged</c> S 0055b8b0: the input requests rebalanced when production is on (<c>AdjustInputRequest</c>
     /// S 00565620), the input stock clamped for a type that is not a depot (<c>ClampStockToLimit</c> S 0055b090), and the
     /// building removed below 1 hit point.
@@ -239,7 +254,7 @@ public sealed partial class VillageSystem
     void OnHitpointsChanged(Building b)
     {
         var d = b.Definition;
-        if (b.Production.Enabled) RebalanceInputRequests(b);
+        if (b.ProductionEnabled) RebalanceInputRequests(b);
         if (!d.Depot) b.InputStock.ClampEntriesTo(ProductionRules.HpScaledStockLimit(d, b.Hitpoints));
         World.Emit(new HitpointsChanged(b.Id, b.Hitpoints, b.HitpointRatio));
         if (b.Hitpoints < 1) RemoveBuilding(b, true);

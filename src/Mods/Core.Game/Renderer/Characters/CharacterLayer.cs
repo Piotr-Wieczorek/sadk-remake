@@ -351,6 +351,39 @@ public sealed class CharacterLayer : IMapLayer
 
     public CharacterRecord? Get(long id) => records.GetValueOrDefault(id);
 
+    /// <summary>
+    /// The index of a bone of a character's skeleton by name (the first of that name, <c>CAnimatedObject::GetBoneIndex</c>
+    /// S 0076a9f0), or -1 (no such character, no visual, no such bone).
+    /// </summary>
+    public int BoneIndex(long id, string bone) =>
+        records.TryGetValue(id, out var r) && r.Visual is { } v ? v.Look.Skeleton.Baked.Skeleton.FindBone(bone) : -1;
+
+    /// <summary>
+    /// Where an attachment on a character's bone is drawn this frame (renderer.md §9, <see cref="CharacterAttachment"/>): the
+    /// bone's pose at the character's clip time on the presentation clock, on the transform the character was drawn with
+    /// (call it after the layer's <see cref="Frame"/>); <paramref name="bone"/> -1 is the character's own transform. False
+    /// when the character is not drawn (out of view, or without a visual), so its attachment is not drawn either.
+    /// </summary>
+    public bool TryAttachment(long id, int bone, out Transform3D world)
+    {
+        world = Transform3D.Identity;
+        if (!records.TryGetValue(id, out var r) || r.Visual is not { } v || !r.Drawn) return false;
+        var look = v.Look;
+        if (bone < 0)
+        {
+            world = CharacterAttachment.World(r.Transform, look.Scale, Transform3D.Identity);
+            return true;
+        }
+        var baked = look.Skeleton.Baked;
+        if (bone >= baked.BoneCount) return false;
+        double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game % CharacterInstance.ClockWrap;
+        float time = (float)CharacterInstance.ClipTime(now, r.ClipStart, r.Once, renderer?.Settings.CharacterOwnPhase ?? false,
+            library?.Settings.GlobalSpeed ?? 1, r.Speed);
+        var pose = CharacterAttachment.BonePose(baked, r.ClipIndex, r.Once, time, bone);
+        world = CharacterAttachment.World(r.Transform, look.Scale, CharacterAttachment.ToTransform(pose));
+        return true;
+    }
+
     // ── per frame ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
     public void Frame(double delta)

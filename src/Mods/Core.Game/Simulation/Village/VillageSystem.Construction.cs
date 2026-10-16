@@ -89,13 +89,13 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Construction::OnBuildWorkDone</c> S 0055eec0: the "building completed" notification (<see cref="BuildingCompleted"/>)
     /// and, for a territory building whose territory is not active yet, the initial soldier kind
-    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0; soldiers are
-    /// not built, so 1).
+    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0 in the player's
+    /// stock, <c>Player_CountStockedSoldiersOfClass</c> S 005324d0; else 0).
     /// </summary>
     void OnBuildWorkDone(Building b)
     {
         World.Emit(new BuildingCompleted(b.Id));
-        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = 1;
+        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = CountStockedSoldiersOfKind(b.Owner, 0) == 0 ? 1 : 0;
     }
 
     /// <summary>

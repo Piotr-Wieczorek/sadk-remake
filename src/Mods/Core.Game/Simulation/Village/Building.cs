@@ -98,7 +98,7 @@ public sealed partial class Building : MapEntity, IBuildingView
     public bool UnderConstruction => Construction.IsUnderConstruction;
     bool IBuildingView.Paused => EffectiveConstruction.Paused;
     float IBuildingView.HitpointRatio => HitpointRatio;
-    bool IBuildingView.ProductionEnabled => Production.Enabled;
+    bool IBuildingView.ProductionEnabled => ProductionEnabled;
     bool IBuildingView.ProductionRunning => Production.CycleRunning;
     IEnumerable<KeyValuePair<RegistryEntry, int>> IBuildingView.InputStock => InputStock.Entries;
     IEnumerable<KeyValuePair<RegistryEntry, int>> IBuildingView.OutputStock => OutputStock.Entries;

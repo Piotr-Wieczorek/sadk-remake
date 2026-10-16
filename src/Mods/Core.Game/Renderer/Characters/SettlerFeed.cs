@@ -31,6 +31,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         public int ActionKind;
         public int ActionEnd;
         public bool Moving;
+        public string? Item;
     }
 
     readonly Dictionary<int, (int Colour, RegistryEntry? Tribe)> players = new();
@@ -94,6 +95,21 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         Animate(a.Id.Value, f, tick);
     }
 
+    /// <summary>
+    /// The good of the item in a settler's hands changed (the selection key A of <c>SetSelectionKeys</c> S 006c60a0, set by
+    /// <c>SetOverrideItem</c> S 006c7460 when the goods layer attaches an item; animation-models.md §3.9): the name of the good
+    /// (<c>gp_setName</c>), null for empty hands. A change of key forces the animation choice again, so a carrier walks with
+    /// <c>WalkPlank</c> while he holds a plank. The original applies it at the character's next logic update, a tick later
+    /// (<c>Scene::SyncLogicTick</c> S 00680550 updates the characters before the item attachments); here it applies at once.
+    /// </summary>
+    public void Hold(long id, string? good, int tick)
+    {
+        if (!figures.TryGetValue(id, out var f) || f.Item == good) return;
+        f.Item = good;
+        f.Type = -1;
+        Animate(id, f, tick);
+    }
+
     // the slot type of the action, else stand or walk; a change starts the type's clip
     void Animate(long id, Figure f, int tick)
     {
@@ -101,7 +117,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         if (type < 0) type = AnimationChoice.MovementType(f.Moving, false);
         if (type == f.Type) return;
         f.Type = type;
-        layer.PlayType(id, type, tick);
+        layer.PlayType(id, type, tick, item: f.Item);
     }
 
     Vector3 Vertex(FinePos p) => geometry.Vertex(p.X, p.Y);

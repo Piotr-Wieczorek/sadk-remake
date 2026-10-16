@@ -178,7 +178,7 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
             else worker.SetStateAndStartMovie(bringOut, BringGoodOutState);
             return;
         }
-        if (!b.Production.Enabled)
+        if (!b.ProductionEnabled)
         {
             RestOrIdleOutside(worker);
             return;
@@ -280,7 +280,7 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
 
     /// <summary>
     /// State 0x24 (S 0065d7f0): mode 4, the produced settler good released one per spawn cooldown while the building can supply
-    /// it, then rest; mode 10, entry 0 of the goods list taken from the stock and the produced animal spawned walking at the
+    /// it, each release counted in the owner's statistics (<c>Statistics::AddGoodAmount(owner, good, 1)</c>), then rest; mode 10, entry 0 of the goods list taken from the stock and the produced animal spawned walking at the
     /// building cell, then rest.
     /// </summary>
     void UpdateRelease(Worker worker, Building b, BuildingWorkingMode mode)
@@ -293,7 +293,11 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
                 RestOrIdleOutside(worker);
                 return;
             }
-            if (b.SpawnCooldown == 0) SpawnSettlerOfGood(b, produced);
+            if (b.SpawnCooldown == 0)
+            {
+                SpawnSettlerOfGood(b, produced);
+                if (World.TryGetSystem<StatisticsSystem>(out var statistics)) statistics.AddGoodAmount(worker.Owner, produced, 1);
+            }
             return;
         }
         if (mode == BuildingWorkingMode.AnimalBreeding && produced is not null)

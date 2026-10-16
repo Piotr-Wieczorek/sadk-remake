@@ -132,8 +132,9 @@ public sealed partial class VillageSystem : IEntityProvider
     /// aborted); production (enabled, running);</description></item>
     /// <item><description>reserved +0x38, <c>variantKey</c>, the entrance flag; settler spawn (cooldown, regeneration timer);
     /// field connection; territory updater; order container (the order ids); <c>initialInputsRequested</c>;</description></item>
-    /// <item><description>military (destroy countdown, soldier kind, fight); good flags; the two search counters; upgrade
-    /// (inactive); hit points; the outside mark.</description></item>
+    /// <item><description>military (<see cref="WriteMilitary"/>, with the catapult); good flags; the two search counters; upgrade
+    /// (inactive); hit points; the soldier training of a <c>casern</c> type (<see cref="SoldierTraining.WriteChecksum"/>); the
+    /// outside mark.</description></item>
     /// </list>
     /// </summary>
     public override void WriteChecksum(ChecksumWriter w)
@@ -180,9 +181,7 @@ public sealed partial class VillageSystem : IEntityProvider
             w.Int32(b.Orders.Count);
             foreach (var o in b.Orders) w.Int64(o.Id.Value);
             w.Bool(b.Production.InitialInputsRequested);
-            w.Int32(b.DestroyCountdown);
-            w.Int32(b.SoldierKind);
-            w.Int64(b.Fight.Value);
+            WriteMilitary(w, b);
             w.Int32(b.GoodFlags.Count);
             foreach (var (good, enabled) in b.GoodFlags)
             {
@@ -193,6 +192,7 @@ public sealed partial class VillageSystem : IEntityProvider
             w.Int32(b.ResourceSearchCounter);
             w.Bool(false);
             w.Int32(b.Hitpoints);
+            if (b.Definition.Military.Casern) b.Training?.WriteChecksum(w);
             w.Bool(b.MarkedOutsideTerritory);
         }
         w.Int32(remains.Count);
@@ -210,6 +210,49 @@ public sealed partial class VillageSystem : IEntityProvider
         WriteOrders(w);
     }
 
+    /// <summary>
+    /// <c>NVillage::Military::Store</c> S 005603f0 (<c>Village Military</c> v9, military.md §7) in place 4 for every type: the
+    /// garrison, the attackers, distance A, the cooldown, the defenders, the kind, the fight, the destroy countdown, distance B,
+    /// the defence fraction, 3 and the three slots (waiting soldiers, orders, load weight), the unconnected counter; then the
+    /// catapult (<c>Village Catapult</c> S 00567770: target, aim, the two stamps, direction, pending direction, projectile, seed).
+    /// </summary>
+    static void WriteMilitary(ChecksumWriter w, Building b)
+    {
+        var m = b.Military;
+        w.Int32(m.Garrison.Count);
+        foreach (var id in m.Garrison) w.Int64(id.Value);
+        w.Int32(m.Attackers.Count);
+        foreach (var id in m.Attackers) w.Int64(id.Value);
+        w.Int32(m.EnemyDistanceA);
+        w.Int32(m.CooldownTicks);
+        w.Int32(m.Defenders.Count);
+        foreach (var id in m.Defenders) w.Int64(id.Value);
+        w.Int32(b.SoldierKind);
+        w.Int64(b.Fight.Value);
+        w.Int32(b.DestroyCountdown);
+        w.Int32(m.EnemyDistanceB);
+        w.Single(m.DefenceFraction);
+        w.UInt32(3);
+        foreach (var slot in m.Slots)
+        {
+            w.Int32(slot.Waiting.Count);
+            foreach (var id in slot.Waiting) w.Int64(id.Value);
+            w.Int32(slot.Orders.Count);
+            foreach (var o in slot.Orders) w.Int64(o.Id.Value);
+            w.Single(slot.LoadWeight);
+        }
+        w.Int32(m.UnconnectedTicks);
+        var c = m.Catapult;
+        w.Int32(c.Target.X); w.Int32(c.Target.Y);
+        w.Int32(c.Aim.X); w.Int32(c.Aim.Y);
+        w.Single(c.RotationStartStamp);
+        w.Single(c.LastFireStamp);
+        w.Int32(c.Direction);
+        w.Int32(c.PendingDirection);
+        w.Int64(c.Projectile.Value);
+        w.Int32(c.TargetSeed);
+    }
+
     public override void WriteState(ChecksumWriter w)
     {
         w.Bool(Initialized);
@@ -223,6 +266,12 @@ public sealed partial class VillageSystem : IEntityProvider
             w.Int32(b.OutputStock.TotalUnits);
             w.Bool(b.SpawnBusy);
             w.Bool(b.Destroyed);
+            foreach (var (good, values) in b.WoundedMemory)
+            {
+                Logic.GoodOrder.WriteId(w, good);
+                w.Int32(values.Count);
+                foreach (int v in values) w.Int32(v);
+            }
         }
     }
 }
