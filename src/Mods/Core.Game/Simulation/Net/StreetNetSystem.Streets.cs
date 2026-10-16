@@ -41,6 +41,12 @@ public sealed partial class StreetNetSystem
     }
 
     /// <summary>
+    /// Adds hooks besides the systems of the world that implement <see cref="IStreetNetHooks"/> (a mod's service object, a
+    /// test); asked after them, in the order added.
+    /// </summary>
+    public void AddHooks(IStreetNetHooks extra) => hooks = hooks.Append(extra).ToArray();
+
+    /// <summary>
     /// A player's streets in creation order (<c>streetsByPlayer</c>, +0x08), a street under construction included.
     /// </summary>
     public IReadOnlyList<Street> Streets(int player) => streetsByPlayer[player];
