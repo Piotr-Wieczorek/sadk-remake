@@ -131,7 +131,8 @@ public sealed partial class Soldier
     }
 
     /// <summary>
-    /// The relink of <c>Soldier::PostLoad</c> S 00658ba0: the projectiles, the fight, the fight groups (the military's lists)
+    /// The relink of <c>Soldier::PostLoad</c> S 00658ba0: the projectiles, the fight, the fight groups
+    /// (<see cref="MilitarySystem.ProjectileById"/>, <see cref="MilitarySystem.FightById"/>, <see cref="MilitarySystem.GroupById"/>)
     /// and the order (<see cref="VillageSystem.OrderById"/>) by id. A missing one is left out with a warning.
     /// </summary>
     internal override void Relink(SaveLoad load)
@@ -139,24 +140,22 @@ public sealed partial class Soldier
         if (pending is not { } p) return;
         pending = null;
         var military = System.World.TryGetSystem<MilitarySystem>(out var m) ? m : null;
-        T? Find<T>(IReadOnlyList<T>? list, Func<T, EntityId> id, EntityId want, string what) where T : class
+        T? Find<T>(Func<MilitarySystem, EntityId, T?> lookup, EntityId want, string what) where T : class
         {
             if (!want.IsValid) return null;
-            if (list is not null)
-                foreach (var o in list)
-                    if (id(o) == want) return o;
+            if (military is not null && lookup(military, want) is { } found) return found;
             load.Warn($"{this}: its {what} {want} is not loaded");
             return null;
         }
-        LastProjectile = Find(military?.Projectiles, x => x.Id, p.LastProjectile, "projectile");
+        LastProjectile = Find((x, id) => x.ProjectileById(id), p.LastProjectile, "projectile");
         IncomingProjectiles.Clear();
         foreach (var id in p.Projectiles)
-            if (Find(military?.Projectiles, x => x.Id, id, "incoming projectile") is { } projectile) IncomingProjectiles.Add(projectile);
-        FightState.Fight = Find(military?.Fights, x => x.Id, p.Fight, "fight");
+            if (Find((x, i) => x.ProjectileById(i), id, "incoming projectile") is { } projectile) IncomingProjectiles.Add(projectile);
+        FightState.Fight = Find((x, id) => x.FightById(id), p.Fight, "fight");
         FightState.TargetedBy.Clear();
         foreach (var id in p.TargetedBy)
-            if (Find(military?.Groups, x => x.Id, id, "fight group") is { } g) FightState.TargetedBy.Add(g);
-        FightState.Group = Find(military?.Groups, x => x.Id, p.Group, "fight group");
+            if (Find((x, i) => x.GroupById(i), id, "fight group") is { } g) FightState.TargetedBy.Add(g);
+        FightState.Group = Find((x, id) => x.GroupById(id), p.Group, "fight group");
         Order = null;
         if (p.Order.IsValid)
         {
