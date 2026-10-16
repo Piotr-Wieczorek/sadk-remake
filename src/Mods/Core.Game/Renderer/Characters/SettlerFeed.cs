@@ -18,7 +18,9 @@ namespace Core.Game.Rendering.Characters;
 /// <item><c>ActionTimerStarted</c> → the action's slot type until the timer runs out (a timer of <c>t</c> ticks started in tick
 /// <c>N</c> runs out in tick <c>N + ceil(t)</c>, settlers-jobs.md §2.5), otherwise stand or walk
 /// (<see cref="AnimationChoice"/>), played through <see cref="CharacterLayer.PlayType"/> when the type changes;</item>
-/// <item><c>EntityRemoved</c> of a settler → <see cref="CharacterLayer.Remove"/>.</item>
+/// <item><c>EntityRemoved</c> of a settler → <see cref="CharacterLayer.Remove"/>;</item>
+/// <item>the poses pass through <see cref="Evasion"/> (the street evasion, <see cref="CharacterEvasion"/>), with
+/// <c>SettlerPathChanged</c> (a figure's street) and <c>EntityRemoved</c> of a street; it runs at the end of each record.</item>
 /// </list>
 /// The simulation never waits for an animation; nothing here goes back.
 /// </summary>
@@ -38,6 +40,11 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
 
     readonly Dictionary<int, (int Colour, RegistryEntry? Tribe)> players = new();
     readonly Dictionary<long, Figure> figures = new();
+
+    /// <summary>
+    /// The street evasion of the figures (the poses go to the layer through it).
+    /// </summary>
+    public CharacterEvasion Evasion { get; } = new(layer);
 
     /// <summary>
     /// The settlers the feed knows.
@@ -60,7 +67,14 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                     Add(a, tick);
                     break;
                 case EntityRemoved r when r.Kind == EntityKind.Settler:
+                    Evasion.Remove(r.Id.Value);
                     if (figures.Remove(r.Id.Value)) layer.Remove(r.Id.Value);
+                    break;
+                case EntityRemoved r when r.Kind == EntityKind.Street:
+                    Evasion.StreetRemoved(r.Id.Value);
+                    break;
+                case SettlerPathChanged pc:
+                    Evasion.PathChanged(pc.Id.Value);
                     break;
                 case ActionTimerStarted t when figures.TryGetValue(t.Entity.Value, out var f):
                     f.ActionKind = t.Kind;
@@ -76,7 +90,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             float heading = m.From != m.To ? CharacterPose.HeadingTowards(from, to) : f.Pose.Heading;
             f.Pose = new CharacterPose(from.Lerp(to, Mathf.Clamp(m.Progress, 0f, 1f)), heading);
             f.Moving = m.Moving;
-            layer.Sample(m.Id.Value, tick, f.Pose);
+            Evasion.Motion(m.Id.Value, m);
+            Evasion.Sample(m.Id.Value, tick, f.Pose);
             Animate(m.Id.Value, f, tick);
         }
         foreach (var (id, f) in figures)
@@ -85,6 +100,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                 f.ActionKind = 0;
                 Animate(id, f, tick);
             }
+        Evasion.Tick(tick);
     }
 
     void Add(EntityAdded a, int tick)
@@ -93,6 +109,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         var f = new Figure { Pose = new CharacterPose(Vertex(a.FinePos), 0f) };
         if (!layer.Add(a.Id.Value, SpecOf(a.Type?.Definition as GoodDef, tribe, colour), tick, f.Pose)) return;
         figures[a.Id.Value] = f;
+        Evasion.Add(a.Id.Value, f.Pose);
         Animate(a.Id.Value, f, tick);
     }
 
@@ -149,7 +166,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         if (f.Facing is not { } heading) return;
         f.Facing = null;
         f.Pose = f.Pose with { Heading = heading };
-        layer.Sample(id, tick, f.Pose);
+        Evasion.Sample(id, tick, f.Pose);
     }
 
     // the slot type of the action, else stand or walk; a change starts the type's clip
