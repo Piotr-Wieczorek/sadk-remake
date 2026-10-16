@@ -280,6 +280,26 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void TheNearestPatternVerticesAreSortedByFineDistance()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var grid = world.System<MapSystem>().Grid;
+        Span<Core.Game.Map.Kernels.FinePoint> near = stackalloc Core.Game.Map.Kernels.FinePoint[3];
+        // on a cell centre: that centre alone
+        var centre = grid.CenterOf(new Core.Game.Map.Kernels.GridCell(40, 41));
+        Assert.Equal(1, ReturnToLogicGridAt.NearestPatternVertices(grid, centre, near));
+        Assert.Equal(centre, near[0]);
+        // between two centres of a row: both at distance 2, then the nearest of the rows above and below
+        var between = new Core.Game.Map.Kernels.FinePoint(centre.X + 2, centre.Y);
+        int n = ReturnToLogicGridAt.NearestPatternVertices(grid, between, near);
+        Assert.Equal(3, n);
+        int[] d = { grid.Distance(near[0], between), grid.Distance(near[1], between), grid.Distance(near[2], between) };
+        Assert.True(d[0] <= d[1] && d[1] <= d[2]);
+        Assert.Equal(2, d[0]);
+    }
+
+    [Fact]
     public void TheSameWoodcutterSessionTwiceGivesTheSameChecksumsEveryTick()
     {
         if (Open(BuildingWorkingMode.Mining, FreeDepositNear, "woodCutter") is not { } a || Open(BuildingWorkingMode.Mining, FreeDepositNear, "woodCutter") is not { } b)

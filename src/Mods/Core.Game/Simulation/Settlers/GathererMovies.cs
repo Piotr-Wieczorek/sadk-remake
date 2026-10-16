@@ -297,25 +297,89 @@ public sealed class LookForEmptyPlace(Worker worker, VillageSystem village) : Mo
 
 /// <summary>
 /// <c>NMovie::ReturnToLogicGrid</c> started with a cell (slot 5, <c>SetTarget</c> S 00778880; <c>Update</c> S 00777c50): a set
-/// stop distance cleared; within 4 fine units of the cell's centre a fine walk there. Farther away the original walks to the
-/// walkable one of up to three pattern vertices nearest to the fine position (<c>FinePos::GetNearestPatternVertices</c>
-/// S 006753f0) that is nearest to the target; that branch is not built and walks to the centre as well [inferred: reached only
-/// by a forester that starts planting outside both its idle position and its work cell].
+/// stop distance cleared; within 4 fine units of the cell's centre a fine walk there. Farther away, of the up to three pattern
+/// vertices nearest to the fine position (<see cref="NearestPatternVertices"/>) the walkable one nearest to the target, the
+/// first on a tie (the first vertex when none is walkable); finished when the movement is not busy.
 /// </summary>
 public sealed class ReturnToLogicGridAt(SettlerCore owner) : Movie(owner), IArgMovie<GridCell>
 {
+    /// <summary>
+    /// The fine distance up to which the walk goes straight to the centre (S 00778880).
+    /// </summary>
+    public static int DirectDistance => 4;
+
     /// <summary>
     /// Starts the walk toward <paramref name="cell"/>.
     /// </summary>
     public bool Start(GridCell cell)
     {
         var m = Owner.Movement;
+        var grid = m.World.Grid;
         if (m.HasStopDistance) m.ClearStopDistance();
-        return m.MoveToFinePos(m.World.Grid.CenterOf(cell));
+        var target = grid.CenterOf(cell);
+        if (grid.Distance(target, m.FinePos) <= DirectDistance) return m.MoveToFinePos(target);
+        Span<FinePoint> near = stackalloc FinePoint[3];
+        int count = NearestPatternVertices(grid, m.FinePos, near);
+        int best = 0, bestDistance = int.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            var c = grid.CellOf(near[i]);
+            if (!grid.InMap(c) || !m.World.Terrain.IsWalkable(c)) continue;
+            int d = grid.Distance(near[i], target);
+            if (d < bestDistance)
+            {
+                bestDistance = d;
+                best = i;
+            }
+        }
+        return m.MoveToFinePos(count > 0 ? near[best] : new FinePoint(-1, -1));
     }
 
     /// <inheritdoc/>
     public override bool Update() => !Owner.Movement.IsBusy;
+
+    /// <summary>
+    /// <c>FinePos::GetNearestPatternVertices</c> S 006753f0 over <c>CollectNearPatternCells</c> S 00675240: of the cell centres
+    /// in the 5 × 5 cells around the fine position (rows from two below to two above, columns from two right to two left, in
+    /// the map) those closer than 5 fine units, at most three, by increasing distance and in scan order on a tie; an exact hit
+    /// alone. Returns how many were written.
+    /// </summary>
+    public static int NearestPatternVertices(IHexGrid grid, FinePoint p, Span<FinePoint> into)
+    {
+        Span<FinePoint> cand = stackalloc FinePoint[25];
+        Span<int> dist = stackalloc int[25];
+        int n = 0, min = 1000;
+        int cellY = p.Y / 4;
+        int baseX = (p.X - 2 * (cellY & 1)) / 4;
+        for (int block = 0; block < 25; block++)
+        {
+            int cx = 2 - block % 5 + baseX, cy = cellY - block / 5 + 2;
+            if (cx < 0 || cy < 0 || cx >= grid.Width || cy >= grid.Height) continue;
+            int fx = cx * 4 + ((cy & 1) != 0 ? 2 : 0), fy = cy * 4;
+            int dx = fx - p.X, ax = Math.Abs(dx), ay = Math.Abs(fy - p.Y);
+            if ((ay & 1) != 0 && dx > 0) ax--;
+            int d = ay / 2 < ax ? ay - ay / 2 + ax : ay;
+            if (d >= 5) continue;
+            if (d == 0)
+            {
+                into[0] = new FinePoint(fx, fy);
+                return 1;
+            }
+            cand[n] = new FinePoint(fx, fy);
+            dist[n++] = d;
+            if (d < min) min = d;
+        }
+        int written = 0;
+        for (int current = min; written < n && written < into.Length && current < 1000;)
+        {
+            int next = 1000;
+            for (int i = 0; i < n && written < into.Length; i++)
+                if (dist[i] == current) into[written++] = cand[i];
+                else if (dist[i] > current && dist[i] < next) next = dist[i];
+            current = next;
+        }
+        return written;
+    }
 }
 
 /// <summary>
