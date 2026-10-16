@@ -45,6 +45,12 @@ public sealed class CharacterRecord
     /// </summary>
     public float InstanceValue { get; internal set; }
 
+    /// <summary>
+    /// The time on the presentation clock its family's shader reads from <c>COLOR.g</c> and <c>.b</c>
+    /// (<see cref="CharacterLayer.SetInstanceTime"/>; the ship's swell), null none.
+    /// </summary>
+    public double? InstanceTime { get; internal set; }
+
     public (int X, int Y)? Palette { get; internal set; }
     public int Level { get; internal set; }
     public (int X, int Y) Region { get; internal set; }
@@ -333,7 +339,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         r.ClipIndex = index;
         double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game;
         r.ClipStart = Clock?.Invoke() is { } c ? now - (c.PictureTick - clip.StartTick) * c.TickInterval : now;
-        r.Colour = CharacterInstance.Colour(r.Spec.Owner, r.Palette, clip.Speed);
+        r.Colour = CharacterInstance.Colour(r.Spec.Owner, r.Palette, clip.Speed, r.InstanceTime);
         r.Custom = CharacterInstance.Custom(index, clip.Once, r.ClipStart, r.InstanceValue);
         r.Batch?.SetData(id, r.Colour, r.Custom);
         clipParticles.Begin(this, Particles, r, r.Visual?.Animations.Find(clip.Clip));
@@ -369,6 +375,27 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         if (r.InstanceValue == value) return true;
         r.InstanceValue = value;
         r.Custom = r.Custom with { A = value };
+        r.Batch?.SetData(id, r.Colour, r.Custom);
+        return true;
+    }
+
+    /// <summary>
+    /// Sets the time on the presentation clock the character's family shader reads from <c>COLOR.g</c> and <c>.b</c>
+    /// (<see cref="CharacterInstance"/>; the start of the ship's swell): the presentation time of tick <paramref name="tick"/>,
+    /// placed on the clock as a clip's start is (<see cref="Play"/>), plus <paramref name="offset"/> seconds; without a tick,
+    /// <paramref name="offset"/> alone. A character with a palette has no room for it (false), as has an unknown one.
+    /// </summary>
+    public bool SetInstanceTime(long id, double? tick, double offset)
+    {
+        if (!records.TryGetValue(id, out var r) || r.Palette is not null) return false;
+        double time = offset;
+        if (tick is { } t)
+        {
+            double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game;
+            time += Clock?.Invoke() is { } c ? now - (c.PictureTick - t) * c.TickInterval : now;
+        }
+        r.InstanceTime = time;
+        r.Colour = CharacterInstance.Colour(r.Spec.Owner, r.Palette, r.Speed, time);
         r.Batch?.SetData(id, r.Colour, r.Custom);
         return true;
     }

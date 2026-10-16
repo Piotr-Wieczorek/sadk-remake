@@ -2,8 +2,9 @@
 // §3.15): the skinned normal's N . L times the light colour per vertex (COLOR0, clamped), ambient + that × shadow per pixel,
 // times the texture; alpha tested at 127 (STATES_ZENABLE_ZWRITE_NOABLEND_ATEST127). The texture coordinates move by half a
 // texel (TextureParameter[0].zw), as the original's; then CalcFOW (animal.gdshader; ships.fx has none). The including shader
-// defines character_sway(value, time, scale, v, n) before this include: the model-space motion of the instance value
-// (INSTANCE_CUSTOM.w) at presentation time, applied after the skinning (none for animals, the swell for ships), and
+// defines character_sway(value, time, start, scale, v, n) before this include: the model-space motion of the instance value
+// (INSTANCE_CUSTOM.w) at presentation time from the instance time (character_instance_time), applied after the skinning
+// (none for animals, the swell for ships), and
 // character_cut(value, scale, v): how far the skinned model-space vertex lies below the instance's cut, interpolated to
 // the pixel as v_cut (a plane's distance is affine, so exact across a triangle; the unfinished ship's clip plane, none for
 // animals).
@@ -24,7 +25,7 @@ void vertex() {
 	vec3 n = NORMAL;
 	sadk_skin(keys, CUSTOM0, CUSTOM1, v, n);
 	v_cut = character_cut(INSTANCE_CUSTOM.w, character_scale(MODEL_MATRIX), v);
-	character_sway(INSTANCE_CUSTOM.w, sadk_time, character_scale(MODEL_MATRIX), v, n);
+	character_sway(INSTANCE_CUSTOM.w, sadk_time, character_instance_time(COLOR), character_scale(MODEL_MATRIX), v, n);
 	VERTEX = v;
 	NORMAL = n;
 	vec3 nw = (MODEL_MATRIX * vec4(n, 0.0)).xyz / max(character_scale(MODEL_MATRIX), 1e-6);

@@ -251,7 +251,8 @@ public sealed class ItemLayer : IMapLayer
     /// direction. With a carrier (<see cref="CarrierOf"/>) the direction is handed to him (<see cref="DirectionHanded"/>) and the
     /// item stays in his hands until the holder update lets it fall; without one it takes its slot's transform at once
     /// (without landing, so a slot above the ground falls and snaps back, as in the original: <c>ApplySlotTransform</c>
-    /// S 006ce970 leaves <c>landed</c> as it is).
+    /// S 006ce970 leaves <c>landed</c> as it is). The item takes the pile's visibility (<c>AddItem</c> S 006cece0:
+    /// <c>item.visible = pile.visible</c>), which in the remake is always shown (<see cref="ShowInPile"/>).
     /// </summary>
     public void AddToPile(long id, long flag)
     {
@@ -260,6 +261,7 @@ public sealed class ItemLayer : IMapLayer
         TakeWritten(pile);
         r.Pile = pile;
         r.PileLatch = false;
+        ShowInPile(r);
         if (CarrierOf(r) is var carrier and not 0)
         {
             DirectionHanded?.Invoke(carrier, r.StackAngle);
@@ -290,6 +292,23 @@ public sealed class ItemLayer : IMapLayer
 
     PileShape ShapeOf(ItemRecord r) =>
         new(r.Visual?.Bounds.Size ?? Vector3.Zero, settings!.LayoutOf(r.Good), settings.Distance ?? 0);
+
+    /// <summary>
+    /// An item of a pile is shown. The original's pile has a visible flag, its terrain block's (in the view and revealed): it
+    /// goes to every item the pile takes (<c>ItemPile::AddItem</c> S 006cece0) and, whenever the block's visibility changes, to
+    /// every item lying in it (<c>TerrainCell::SetVisible</c> S 006b4f80 → <c>ItemMgr::SetPilesVisibleInRect</c> S 0069c300 →
+    /// <c>ItemPile::SetVisible</c> S 006ce880). An item that hung on a carrier who was not drawn (off screen) keeps that
+    /// carrier's hidden flag after he lets go (<c>Item::AttachToCharacter</c> S 006d0830 leaves it), until its block comes
+    /// into view again. The remake's piles are culled by Godot and their blocks' exploration is the item shader's
+    /// (renderer.md §4.5), so a pile is always shown here: an item it takes, or one let go into it, drops the carrier's
+    /// hidden flag at once, which looks the same as the original once the pile is in view.
+    /// </summary>
+    void ShowInPile(ItemRecord r)
+    {
+        if (!r.Hidden || r.Pile is null) return;
+        r.Hidden = false;
+        Refresh(r);
+    }
 
     // the transforms the pile wrote (shifted items, the removed one)
     void TakeWritten(ItemPile pile)
@@ -385,7 +404,11 @@ public sealed class ItemLayer : IMapLayer
     {
         if (r.Character != 0)
         {
-            if (Characters is { } c && c.TryAttachment(r.Character, r.Bone, out var last)) SetWorld(r, last);
+            // the last attached transform only while the character still holds this item (its override item, +0x1c); the
+            // original reads the bone of a character that is not drawn too, the remake keeps the item's last drawn place then
+            // (TryAttachment), which only an item off screen can show
+            if (held.TryGetValue(r.Character, out long holding) && holding == r.Id && Characters is { } c
+                && c.TryAttachment(r.Character, r.Bone, out var last)) SetWorld(r, last);
             LetGo(r.Character, r.Id);
             r.Character = 0;
             r.Bone = -1;
@@ -406,6 +429,8 @@ public sealed class ItemLayer : IMapLayer
             r.Landed = false;
             r.FallVelocity = 0;
             moving.Add(r);
+            // let go into its pile: shown as the pile is (ShowInPile)
+            ShowInPile(r);
         }
         Refresh(r);
     }

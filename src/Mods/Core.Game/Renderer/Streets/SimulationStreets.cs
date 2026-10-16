@@ -6,8 +6,9 @@ namespace Core.Game.Rendering.Streets;
 /// The street layer's source in a match: the world's street events of the published tick records, in order
 /// (<see cref="StreetAdded"/>, <see cref="EntityRemoved"/> of a street, <see cref="StreetUpgraded"/>, <see cref="MapChanged"/>
 /// of the heights), and the buildings' door paths (<see cref="BuildingAdded"/>, <see cref="EntityRemoved"/> of a building,
-/// and the building's entrance flag read from the world once it has one, <see cref="Settle"/>). It keeps the streets and
-/// door paths it has seen, so a layer that connects later gets them all.
+/// and the building's entrance flag read from the world once it has one, <see cref="Settle"/>), and the sea routes
+/// (<see cref="ShipRouteAdded"/>, <see cref="EntityRemoved"/> of a ship route). It keeps the streets, door paths and sea
+/// routes it has seen, so a layer that connects later gets them all.
 /// </summary>
 public sealed class SimulationStreets : IStreetSource
 {
@@ -17,6 +18,8 @@ public sealed class SimulationStreets : IStreetSource
     readonly Dictionary<long, (int Owner, MapPos Anchor)> pendingDoors = new();
     readonly Dictionary<long, DoorPathSpawn> doors = new();
     readonly List<long> doorOrder = new();
+    readonly Dictionary<long, SeaRouteSpawn> seaRoutes = new();
+    readonly List<long> seaRouteOrder = new();
     IStreetSink? sink;
 
     public int Count => current.Count;
@@ -25,6 +28,11 @@ public sealed class SimulationStreets : IStreetSource
     /// The door paths known now.
     /// </summary>
     public int DoorPathCount => doors.Count;
+
+    /// <summary>
+    /// The sea routes known now.
+    /// </summary>
+    public int SeaRouteCount => seaRoutes.Count;
 
     /// <summary>
     /// Applies one event of a published tick record; other events are left alone.
@@ -48,6 +56,18 @@ public sealed class SimulationStreets : IStreetSource
             case StreetUpgraded u when current.TryGetValue(u.Street.Value, out var s):
                 current[u.Street.Value] = s with { Type = StreetType.Upgraded };
                 sink?.Upgrade(u.Street.Value);
+                break;
+            case ShipRouteAdded sr:
+            {
+                var spawn = new SeaRouteSpawn(sr.Id.Value, sr.Path);
+                if (!seaRoutes.ContainsKey(sr.Id.Value)) seaRouteOrder.Add(sr.Id.Value);
+                seaRoutes[sr.Id.Value] = spawn;
+                sink?.AddSeaRoute(spawn);
+                break;
+            }
+            case EntityRemoved r when r.Kind == EntityKind.ShipRoute:
+                if (seaRoutes.Remove(r.Id.Value)) seaRouteOrder.Remove(r.Id.Value);
+                sink?.RemoveSeaRoute(r.Id.Value);
                 break;
             case MapChanged m when m.Layer == MapLayer.Heights:
                 sink?.HeightsChanged(m.Rect);
@@ -103,6 +123,7 @@ public sealed class SimulationStreets : IStreetSource
     {
         foreach (var id in order) sink.Add(current[id]);
         foreach (var id in doorOrder) sink.AddDoorPath(doors[id]);
+        foreach (var id in seaRouteOrder) sink.AddSeaRoute(seaRoutes[id]);
         this.sink = sink;
         return new Connection(this, sink);
     }

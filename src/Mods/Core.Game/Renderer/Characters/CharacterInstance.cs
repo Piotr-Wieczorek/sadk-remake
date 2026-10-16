@@ -9,7 +9,9 @@ namespace Core.Game.Rendering.Characters;
 /// thousandth below 2, so every value is laid out to survive that:
 /// <list type="bullet">
 /// <item><description><c>COLOR.r</c>: the owner's index in the player colour table (<c>sadk_player_colors</c>), -1 none.</description></item>
-/// <item><description><c>COLOR.g</c>, <c>COLOR.b</c>: the palette's block in the atlas (column, row; 0..63), -1 none.</description></item>
+/// <item><description><c>COLOR.g</c>, <c>COLOR.b</c>: the palette's block in the atlas (column, row; 0..63), -1 none; for a
+/// character without a palette, its instance time (<see cref="CharacterLayer.SetInstanceTime"/>, the ship's swell) on the
+/// presentation clock as <c>2 × g + b</c> like the clip's start, when it has one.</description></item>
 /// <item><description><c>COLOR.a</c>: the clip's speed factor (the slot speed, 1 by default).</description></item>
 /// <item><description><c>INSTANCE_CUSTOM.x</c>: the clip index in the skeleton's clip table; <c>-(index + 1)</c> for a clip played once.</description></item>
 /// <item><description><c>INSTANCE_CUSTOM.y</c>, <c>.z</c>: the clip's start on the presentation clock (<c>sadk_time</c>, which wraps every
@@ -26,10 +28,19 @@ public static class CharacterInstance
     public const double ClockWrap = 3600;
 
     /// <summary>
-    /// The instance's <c>COLOR</c>.
+    /// The instance's <c>COLOR</c>; <paramref name="time"/> (presentation seconds, any value; wrapped here) takes the palette's
+    /// place when there is none.
     /// </summary>
-    public static Color Colour(int owner, (int X, int Y)? palette, float speed) =>
-        new(owner is >= 0 and <= 7 ? owner : -1, palette?.X ?? -1, palette?.Y ?? -1, speed);
+    public static Color Colour(int owner, (int X, int Y)? palette, float speed, double? time = null)
+    {
+        float o = owner is >= 0 and <= 7 ? owner : -1;
+        if (palette is null && time is { } t)
+        {
+            var (hi, lo) = Split(t);
+            return new Color(o, hi, lo, speed);
+        }
+        return new Color(o, palette?.X ?? -1, palette?.Y ?? -1, speed);
+    }
 
     /// <summary>
     /// The instance's <c>INSTANCE_CUSTOM</c>: the clip (below 0 for none: the rest pose, <see cref="BakedSkeleton.RestClip"/>),
@@ -37,15 +48,23 @@ public static class CharacterInstance
     /// </summary>
     public static Color Custom(int clip, bool once, double start, float value = 0)
     {
-        double t = start % ClockWrap;
+        var (hi, lo) = Split(start);
+        float x = clip < 0 ? BakedSkeleton.RestClip : once ? -(clip + 1) : clip;
+        return new Color(x, hi, lo, value);
+    }
+
+    // a presentation time wrapped as sadk_time is, as 2 × hi + lo: hi a whole number (exact in a half float), lo in [0, 2)
+    static (float Hi, float Lo) Split(double time)
+    {
+        double t = time % ClockWrap;
         if (t < 0) t += ClockWrap;
         double hi = Math.Floor(t / 2);
-        float x = clip < 0 ? BakedSkeleton.RestClip : once ? -(clip + 1) : clip;
-        return new Color(x, (float)hi, (float)(t - 2 * hi), value);
+        return ((float)hi, (float)(t - 2 * hi));
     }
 
     /// <summary>
-    /// The start a shader reads back from <c>INSTANCE_CUSTOM.y</c> and <c>.z</c>.
+    /// The start a shader reads back from <c>INSTANCE_CUSTOM.y</c> and <c>.z</c>, and the instance time from <c>COLOR.g</c> and
+    /// <c>.b</c>.
     /// </summary>
     public static double Start(float y, float z) => 2.0 * y + z;
 

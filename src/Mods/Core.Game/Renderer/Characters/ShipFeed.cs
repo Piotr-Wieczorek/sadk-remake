@@ -32,9 +32,75 @@ public interface ICharacterTarget
     bool SetInstanceValue(long id, float value);
 
     /// <summary>
+    /// <see cref="CharacterLayer.SetInstanceTime"/>.
+    /// </summary>
+    bool SetInstanceTime(long id, double? tick, double offset);
+
+    /// <summary>
     /// <see cref="CharacterLayer.Remove"/>.
     /// </summary>
     bool Remove(long id);
+}
+
+/// <summary>
+/// The ships' swell phase (<c>S2CG::Ship +0x74</c>, animation-models.md §3.17): each new ship takes the phase of a global
+/// (S 0088d9b0, 0 at the start of the process), which then advances by <see cref="Step"/> (the constructor S 006a5222, at
+/// S 006a547b); <c>Ship::UpdateVisuals</c> S 006a5cc0 advances a finished ship's phase by
+/// <c>frame time × 0.25 × 2π</c> (the double 0.25 at S 007e5df8, the float 2π at S 00882840; <see cref="Rate"/>) and leaves
+/// it standing while the ship is unfinished. The global is never reset, so the ships of a second match go on from the
+/// first's (presentation only); <see cref="Process"/> is that global, a test takes its own.
+/// </summary>
+public sealed class ShipSwell
+{
+    /// <summary>
+    /// The global's step: the float π (S 007fccfc) times the double 2/7 (S 007fa378, 0.2857142984867096), rounded once to a
+    /// float as the x87 at 24-bit precision does (<c>FLD float; FMUL double</c>): 0.89759797.
+    /// </summary>
+    public static readonly float Step = (float)((double)3.14159274f * 0.2857142984867096);
+
+    /// <summary>
+    /// The phase's advance per second of presentation time (the game clock): 0.25 × 2π.
+    /// </summary>
+    public const double Rate = 0.25 * 6.2831855f;
+
+    /// <summary>
+    /// The seconds after which every term of the swell repeats (sin φ; sin(0.66 φ + 0.2), sin(0.4 φ + 0.4) at rest;
+    /// sin(2.5 φ + 0.2), sin(1.7 φ + 0.4) under way: all repeat after φ = 100π): 200, which divides the shaders' hour.
+    /// </summary>
+    public const double Period = 200;
+
+    /// <summary>
+    /// The process's global, as the original keeps it across matches.
+    /// </summary>
+    public static ShipSwell Process { get; } = new();
+
+    float next;
+
+    /// <summary>
+    /// The phase the next ship starts with.
+    /// </summary>
+    public float Next => next;
+
+    /// <summary>
+    /// A new ship's phase; the global advances by <see cref="Step"/> (a float addition, as the x87 at 24-bit precision).
+    /// </summary>
+    public float Take()
+    {
+        float phase = next;
+        next += Step;
+        return phase;
+    }
+
+    /// <summary>
+    /// The instance time's offset that gives a ship of phase <paramref name="phase"/> its phase at the swell's start: the
+    /// shader's phase is <c>Rate × (t − time)</c>, so the time is the start minus <c>phase / Rate</c>, taken within one
+    /// <see cref="Period"/>.
+    /// </summary>
+    public static double Offset(float phase)
+    {
+        double s = phase / Rate % Period;
+        return s == 0 ? 0 : Period - s;
+    }
 }
 
 /// <summary>
@@ -52,7 +118,9 @@ public interface ICharacterTarget
 /// <item>the clip (<c>Ship::Update</c> S 006a54c0): <c>move</c> while under way, else <c>sink</c> (once, held) in the ship
 /// states 6 and 7, else <c>idle</c>; a change of clip starts the new one at the tick;</item>
 /// <item>the swell (<c>UpdateVisuals</c>): the instance value 1 at rest, 2 under way, read by
-/// <c>characters/ship.gdshader</c>;</item>
+/// <c>characters/ship.gdshader</c>, from the ship's own phase (<see cref="ShipSwell"/>, taken when the ship is added) handed
+/// as the instance time (<see cref="ICharacterTarget.SetInstanceTime"/>): from the tick it is added finished or is launched
+/// the phase advances, on the slipway it stands;</item>
 /// <item>a ship still on the slipway (<see cref="ShipConstruction"/>; <c>S2CG::Ship +0xd4</c>): no swell, the hull cut by the
 /// clip plane of its fade value <c>1 − remainingMain</c> (the instance value <see cref="ShipConstruction.InstanceValue"/>,
 /// eased over the tick by <see cref="Frame"/>), and its frame drawn up to the stage of <c>remainingFrame</c> through
@@ -84,10 +152,14 @@ public sealed class ShipFeed
         public int ClipTick = int.MinValue;
         public int Stages = -1, Stage = -1;
         public float Value = float.NaN;
+        // the swell's phase taken at the start (ShipSwell) and whether its advance has started (finished)
+        public float Phase;
+        public bool Swelling;
     }
 
     readonly ICharacterTarget layer;
     readonly IShipFrameTarget? frames;
+    readonly ShipSwell swell;
     readonly Func<FinePos, Vector3> vertex;
     readonly float waterY;
     readonly Dictionary<int, (int Colour, RegistryEntry? Tribe)> players = new();
@@ -96,19 +168,22 @@ public sealed class ShipFeed
     /// <summary>
     /// A feed into <paramref name="layer"/> that places the ships with the map's vertices at its water plane.
     /// </summary>
-    public ShipFeed(ICharacterTarget layer, MapGeometry geometry, IShipFrameTarget? frames = null)
-        : this(layer, p => geometry.Vertex(p.X, p.Y), geometry.WaterY, frames) { }
+    public ShipFeed(ICharacterTarget layer, MapGeometry geometry, IShipFrameTarget? frames = null, ShipSwell? swell = null)
+        : this(layer, p => geometry.Vertex(p.X, p.Y), geometry.WaterY, frames, swell) { }
 
     /// <summary>
     /// A feed with the vertex positions and the water height given; the frames of the ships on the slipway go to
-    /// <paramref name="frames"/> (none drawn without).
+    /// <paramref name="frames"/> (none drawn without); the ships' phases come from <paramref name="swell"/> (a new sequence
+    /// from 0 without).
     /// </summary>
-    public ShipFeed(ICharacterTarget layer, Func<FinePos, Vector3> vertex, float waterY, IShipFrameTarget? frames = null)
+    public ShipFeed(ICharacterTarget layer, Func<FinePos, Vector3> vertex, float waterY, IShipFrameTarget? frames = null,
+                    ShipSwell? swell = null)
     {
         this.layer = layer;
         this.vertex = vertex;
         this.waterY = waterY;
         this.frames = frames;
+        this.swell = swell ?? new ShipSwell();
     }
 
     /// <summary>
@@ -125,6 +200,11 @@ public sealed class ShipFeed
     /// The swell value a ship has now (−1 for an unknown ship).
     /// </summary>
     public float SwellOf(long id) => hulls.TryGetValue(id, out var h) ? h.Swell : -1;
+
+    /// <summary>
+    /// The swell phase a ship started with (NaN for an unknown ship).
+    /// </summary>
+    public float PhaseOf(long id) => hulls.TryGetValue(id, out var h) ? h.Phase : float.NaN;
 
     /// <summary>
     /// Whether a known ship is on the slipway.
@@ -210,6 +290,8 @@ public sealed class ShipFeed
         string type = (tribe?.Definition as TribeDef)?.Name ?? "";
         var h = new Hull { Pose = new CharacterPose(Water(a.FinePos), YawOffset), Type = type };
         if (!layer.Add(a.Id.Value, new CharacterSpec(CharacterFamily.Ship, type, colour, tribe?.OriginalId), tick, h.Pose)) return;
+        // the constructor takes the global's phase (S 006a547b) for every S2CG::Ship, in the order the ships come
+        h.Phase = swell.Take();
         hulls[a.Id.Value] = h;
         Animate(a.Id.Value, h, tick, world);
     }
@@ -231,12 +313,25 @@ public sealed class ShipFeed
         else
         {
             if (h.Unfinished) Launch(id, h);
-            float swell = h.Moving ? 2 : 1;
-            if (swell != h.Swell)
+            if (!h.Swelling)
             {
-                h.Swell = swell;
-                SetValue(id, h, swell);
+                // the phase advances from this tick on
+                h.Swelling = true;
+                layer.SetInstanceTime(id, tick, ShipSwell.Offset(h.Phase));
             }
+            float value = h.Moving ? 2 : 1;
+            if (value != h.Swell)
+            {
+                h.Swell = value;
+                SetValue(id, h, value);
+            }
+            // [TODO] S 006a5cc0: the status overlay mesh of a finished ship (kind 1 while the logic ship's +0x30 object's flag
+            // +8 is set, else 0 while its cargo +0x38 is not empty, else 2 while +0x40's flag +8 is set; ShipMgr +0x6c meshes
+            // on the ship's node matrices, swapped when the kind changes) is not built
+            // [TODO] S 006a5cc0: the particle emitters are not built: ShipFX while under way, ShipSpeedUp / ShipSpeedDown
+            // while the ship's fast (+0xfc) / slow (+0xfd) flag is set (Ship_SpawnParticleEffect S 006a5bf0, placed by
+            // S 006a4a20 at the yaw; released when the speed state ends or the ship is disabled or not visible), and the
+            // sacrifice effects' emitter transforms (+0x104 / +0x10c, EffectList::UpdateEmitterTransforms)
         }
     }
 
@@ -251,9 +346,12 @@ public sealed class ShipFeed
             h.Swell = -1;
             h.ClipPrevious = h.ClipCurrent = clip;
             h.ClipTick = tick;
-            h.Stages = frames?.Add(id, h.Type, h.Pose) ?? -1;
+            h.Stages = frames?.Add(id, h.Type, h.Pose, h.Phase) ?? -1;
             h.Stage = -1;
             SetValue(id, h, ShipConstruction.InstanceValue(clip));
+            // the phase stands: the shader reads it at time 0 (characters/ship.gdshader)
+            h.Swelling = false;
+            layer.SetInstanceTime(id, null, ShipSwell.Offset(h.Phase));
         }
         else if (tick != h.ClipTick)
         {

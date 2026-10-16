@@ -64,4 +64,7 @@
   <Fx id="street_shader.fx" kind="street" blend="shaders/streets/street.gdshader"/>
   <!-- the buoys of the water streets: street_shader.fx, pass RenderBuoys (depth write on; StreetRenderer::Render S 006c3ab0) -->
   <Fx id="street_shader.fx:buoy" fx="street_shader.fx" type="buoy" kind="street.buoy" blend="shaders/streets/buoy.gdshader"/>
+  <!-- the sea routes: street_shader.fx, pass RenderRoutes (depth test without depth write, blended; StreetRenderer::DrawRoutes
+       S 006c29a0) -->
+  <Fx id="street_shader.fx:route" fx="street_shader.fx" type="route" kind="street.route" blend="shaders/streets/route.gdshader"/>
 </ShaderMap>

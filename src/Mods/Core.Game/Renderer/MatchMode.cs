@@ -264,9 +264,11 @@ public sealed partial class MatchView : Node3D
             var simHost = host;
             characters.Clock = () => new Characters.CharacterClock(simHost.Clock.Tick, simHost.Clock.Alpha(true), simHost.Clock.TickInterval);
             settlers = new Characters.SettlerFeed(characters, map.Geometry);
-            // the frames of the ships on the slipway stand beside the hulls (ShipMgr::RenderVisibleShips S 00697e70)
+            // the frames of the ships on the slipway stand beside the hulls (ShipMgr::RenderVisibleShips S 00697e70); the swell
+            // phases go on from the process's last ship, as the original's global S 0088d9b0 does
             ships = new Characters.ShipFeed(characters, map.Geometry,
-                characters.Root is { } shipRoot && characters.Library is { } shipLibrary ? new Characters.ShipFrames(shipLibrary, shipRoot) : null);
+                characters.Root is { } shipRoot && characters.Library is { } shipLibrary ? new Characters.ShipFrames(shipLibrary, shipRoot) : null,
+                Characters.ShipSwell.Process);
         }
         // the goods at flags, in hands and on sites (renderer.md §14); a held good picks the settler's clips
         if (renderer.Layer<Goods.ItemLayer>() is { } items)
