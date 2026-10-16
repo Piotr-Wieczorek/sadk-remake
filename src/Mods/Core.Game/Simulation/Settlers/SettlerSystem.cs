@@ -127,6 +127,7 @@ public sealed partial class SettlerSystem : SimSystem
     {
         if (s is Carrier carrier) CarrierJobs?.Destroyed(carrier);
         if (s.Package.IsValid) Transport?.DiscardPackage(s);
+        Workplaces?.SettlerDestroyed(s);
         byId.Remove(s.Id);
         Emit(new EntityRemoved(s.Id, EntityKind.Settler, s.Profession, s.Player, s.Cell, s.FinePos, reason) { Into = into });
     }

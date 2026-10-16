@@ -26,9 +26,10 @@ public sealed class SpawnAfterSettlers : SimSystem
 }
 
 /// <summary>
-/// One home building for every search: its anchor, accepting settlers on its anchor, recording what entered.
+/// One home building for every search: its anchor, accepting settlers on its anchor, recording what entered. It runs before
+/// the village, so the settlers ask it first.
 /// </summary>
-[SimSystem("settlertest.homes", After = "core.game.mapscript")]
+[SimSystem("settlertest.homes", After = "core.game.mapbatch.begin", Before = "core.game.village")]
 public sealed class OneHome : SimSystem, ISettlerHomes
 {
     public HomeBuilding Home { get; set; } = HomeBuilding.None;

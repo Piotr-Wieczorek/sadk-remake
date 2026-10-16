@@ -53,7 +53,9 @@ public sealed partial class VillageSystem
         batch.InvalidateConstructionAround(cell, map.Width, map.Height);
         batch.End();
         var d = b.Definition;
-        if (d.Production.Productivity && (d.Production.PlantingDeposit is not null || d.Production.Product.Good is not null)) b.Productivity = 0.5f;
+        if (d.Production.Productivity && (d.Production.PlantingDeposit is not null || d.Production.Product.Good is not null)
+            && World.TryGetSystem<StatisticsSystem>(out var statistics))
+            statistics.Productivity.Reset(Unique(b));
         IndexBuilding(b);
         foreach (var c in b.FootprintCells)
             foreach (var s in World.Systems)
@@ -79,6 +81,9 @@ public sealed partial class VillageSystem
         };
         b.Id = World.Ids.NewId();
         b.DepotFlag08 = true;
+        b.Hitpoints = type.Definition is BuildingDef { Health: var health } ? health : 0;
+        b.Requests.Transport = TransportSys;
+        b.TerritoryBonus = Sacrifices?.TerritoryBonus(owner.Index) ?? 0;
         b.Entrance = EntrancePosition(b);
         var d = b.Definition;
         if (map.InMap(cell)) map.SetBits(cell, GridBits.Blocked);
@@ -166,7 +171,7 @@ public sealed partial class VillageSystem
     /// The requests draw no ids (village-buildings.md §3.2); they stay with the building until transport serves them.
     /// </summary>
     static void RequestMaterials(Building b, BuildingDef type) =>
-        b.Construction.RequestMaterials(type.Construction.FrameCost, type.Construction.Cost, g => b.NeedGoods.Add(g));
+        b.Construction.RequestMaterials(type.Construction.FrameCost, type.Construction.Cost, b.Requests.AddRequest);
 
     /// <summary>
     /// <c>Construction::Complete</c> S 0055ef00: the depot's ware requests cleared, both fractions 0; when work was left, the
@@ -176,7 +181,7 @@ public sealed partial class VillageSystem
     /// </summary>
     void CompleteConstruction(Building b)
     {
-        b.NeedGoods.Clear();
+        b.Requests.ClearAll();
         bool wasUnderConstruction = b.Construction.IsUnderConstruction;
         b.Construction.RemainingA = 0f;
         b.Construction.RemainingB = 0f;
@@ -200,14 +205,19 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>Building::IsOccupied</c> S 0055c400: a type with a soldier limit needs a present soldier or an active territory
-    /// updater; then a type without workers is occupied, one with workers needs an arrived worker (soldiers and workers are
-    /// not built: none is present).
+    /// updater (soldiers are not built: none is present); then a type without workers is occupied; one with workers needs a
+    /// worker count above 0 and, among the first <c>workerCount</c> slots (S 0055b4d0), a settler that has arrived (its test at
+    /// vtable +0x24 answers false).
     /// </summary>
-    static bool IsOccupied(Building b)
+    public bool IsOccupied(Building b)
     {
         var d = b.Definition;
         if (d.Military.SoldierLimit != 0 && !b.TerritoryActive) return false;
-        return d.Production.WorkerLimit == 0;
+        if (d.Production.WorkerLimit == 0) return true;
+        if (b.WorkerCount <= 0) return false;
+        for (int i = 0; i < b.WorkerCount && i < b.WorkerSlots.Count; i++)
+            if (b.WorkerSlots[i].IsValid && !HasNotArrived(b.WorkerSlots[i])) return true;
+        return false;
     }
 
     /// <summary>

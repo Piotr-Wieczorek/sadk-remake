@@ -122,32 +122,92 @@ public sealed partial class VillageSystem : IEntityProvider
     }
 
     /// <summary>
-    /// The buildings in vector order in the remake's canonical form (id, type, owner, anchor, the construction's fractions,
-    /// pause and site stock, the depot's stocks and request count, the territory latch, the soldier kind, the outside mark);
-    /// the original's <c>StoreForChecksum</c> order (village-buildings.md §7) is not followed yet.
+    /// <c>NVillage::System</c>'s part of the lockstep checksum (village-buildings.md §7): the buildings in vector order, each
+    /// its type id, owner and <c>Building::StoreForChecksum</c> S 0055c690 body in its order (the components that exist; the
+    /// original's section tags are left out, the remake's checksum is its own form); then the remains in ascending id and the
+    /// settler orders in vector order.
+    /// <list type="number">
+    /// <item><description>unique, position; ticker; depot (byte +8, input stock, output stock, requests); workers (count,
+    /// the valid slots); deposit and animal references; construction (remainingA, remainingB, builder, site stock, type,
+    /// aborted); production (enabled, running);</description></item>
+    /// <item><description>reserved +0x38, <c>variantKey</c>, the entrance flag; settler spawn (cooldown, regeneration timer);
+    /// field connection; territory updater; order container (the order ids); <c>initialInputsRequested</c>;</description></item>
+    /// <item><description>military (destroy countdown, soldier kind, fight); good flags; the two search counters; upgrade
+    /// (inactive); hit points; the outside mark.</description></item>
+    /// </list>
     /// </summary>
     public override void WriteChecksum(ChecksumWriter w)
     {
         w.Int32(buildings.Count);
         foreach (var b in buildings)
         {
-            w.Int64(b.Id.Value);
             w.Int32(b.TypeId);
             w.Int32(b.Owner);
+            w.Int64(b.Id.Value);
             w.Int32(b.Cell.X);
             w.Int32(b.Cell.Y);
-            w.Single(b.Construction.RemainingA);
-            w.Single(b.Construction.RemainingB);
-            w.Bool(b.Construction.Paused);
-            b.Construction.Stock.WriteChecksum(w);
+            b.Ticker.WriteChecksum(w);
+            w.Bool(b.DepotFlag08);
             b.InputStock.WriteChecksum(w);
             b.OutputStock.WriteChecksum(w);
-            w.Int32(b.NeedGoods.Count);
-            w.Bool(b.TerritoryActive);
-            w.Int32(b.SoldierKind);
-            w.Bool(b.MarkedOutsideTerritory);
+            w.Int32(b.Requests.Count);
+            foreach (var r in b.Requests.All)
+            {
+                Logic.GoodOrder.WriteId(w, r.Good);
+                w.Int64(r.Package.Value);
+            }
+            w.Int32(b.WorkerCount);
+            foreach (var s in b.WorkerSlots)
+                if (s.IsValid) w.Int64(s.Value);
+            w.Int64(b.Deposit.Value);
+            w.Int64(b.Animal.Value);
+            w.Single(b.Construction.RemainingA);
+            w.Single(b.Construction.RemainingB);
+            w.Int64(b.Builder.Value);
+            b.Construction.Stock.WriteChecksum(w);
+            w.Int32(b.ConstructionType?.OriginalId ?? -1);
+            w.Bool(b.Construction.Paused);
+            w.Bool(b.Production.Enabled);
+            w.Bool(b.Production.CycleRunning);
+            w.Int32(0);
+            w.Int32(b.VariantKey);
             w.Int64(b.EntranceFlag.Value);
+            w.Int32(b.SpawnCooldown);
+            w.Int32(b.RegenTimer);
+            w.Int32(b.FieldConnection.X);
+            w.Int32(b.FieldConnection.Y);
+            w.Bool(b.TerritoryActive);
+            w.Int32(b.Orders.Count);
+            foreach (var o in b.Orders) w.Int64(o.Id.Value);
+            w.Bool(b.Production.InitialInputsRequested);
+            w.Int32(b.DestroyCountdown);
+            w.Int32(b.SoldierKind);
+            w.Int64(b.Fight.Value);
+            w.Int32(b.GoodFlags.Count);
+            foreach (var (good, enabled) in b.GoodFlags)
+            {
+                Logic.GoodOrder.WriteId(w, good);
+                w.Bool(enabled);
+            }
+            w.Int32(b.TickCounter);
+            w.Int32(b.ResourceSearchCounter);
+            w.Bool(false);
+            w.Int32(b.Hitpoints);
+            w.Bool(b.MarkedOutsideTerritory);
         }
+        w.Int32(remains.Count);
+        foreach (var r in remains.Values)
+        {
+            w.Int32(r.TypeId);
+            w.Int32(r.BuildingType?.OriginalId ?? -1);
+            w.Int64(r.Id.Value);
+            w.Int32(r.Cell.X);
+            w.Int32(r.Cell.Y);
+            w.Int32(r.BurnTicks);
+            w.Int32(r.Size);
+            w.Int32(r.VariantKey);
+        }
+        WriteOrders(w);
     }
 
     public override void WriteState(ChecksumWriter w)
@@ -156,12 +216,13 @@ public sealed partial class VillageSystem : IEntityProvider
         WriteChecksum(w);
         foreach (var b in buildings)
         {
-            w.Int32(b.VariantKey);
             w.Int32(b.Entrance.X);
             w.Int32(b.Entrance.Y);
-            foreach (var g in b.NeedGoods) w.Int32(g.OriginalId ?? -1);
-            w.Single(b.Productivity);
-            w.Int32(b.Ticker.Elapsed);
+            w.Int32(b.LastRegenTick);
+            w.Int32(b.InputStock.TotalUnits);
+            w.Int32(b.OutputStock.TotalUnits);
+            w.Bool(b.SpawnBusy);
+            w.Bool(b.Destroyed);
         }
     }
 }

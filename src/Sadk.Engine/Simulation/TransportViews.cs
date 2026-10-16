@@ -22,7 +22,19 @@ public sealed record PackagePile(EntityId Package, EntityId Flag, bool Attached)
 /// <param name="MessageKey">The text key (<c>"!flag blocked"</c>).</param>
 /// <param name="Type">The original's message type (3 for <c>"!flag blocked"</c>, streets-transport.md §5).</param>
 /// <param name="Cell">The cell the message points at.</param>
-public sealed record MessagePosted(int Player, string MessageKey, int Type, MapPos Cell) : SimEvent;
+public sealed record MessagePosted(int Player, string MessageKey, int Type, MapPos Cell) : SimEvent
+{
+    /// <summary>
+    /// The message's arguments (a building's type name for the village's messages, village-buildings.md §5.2); empty for none.
+    /// </summary>
+    public IReadOnlyList<string> Args { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// The original's "post or refresh": a message of the same key at the same place is replaced instead of added
+    /// (<c>!No resources found.</c>).
+    /// </summary>
+    public bool Refresh { get; init; }
+}
 
 /// <summary>
 /// What the presentation and the panels read of one package (<c>NTransport::Package</c>, streets-transport.md §2.5;

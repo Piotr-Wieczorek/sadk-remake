@@ -10,10 +10,10 @@ namespace Core.Game;
 /// A building (<c>NVillage::Building</c>, 0x140 bytes, village-buildings.md §2.3): its type, owner, anchor cell and id, the
 /// owner's tribe at placement (the key of the type's per-tribe maps), the entrance and its flag, the construction (§2.4), the
 /// depot's stocks and open ware requests (§2.5), and the territory updater's latch. It is drawn at its anchor's sample vertex.
-/// The other components (workers, production, settler spawn, military, upgrade, ordering, hit points, sacrifice) come with
-/// the economy.
+/// The components of the economy (workers, production, settler spawn, good flags, hit points, the military's countdown, the
+/// orders) are in <c>Building.Components.cs</c>.
 /// </summary>
-public sealed class Building : MapEntity, IBuildingView
+public sealed partial class Building : MapEntity, IBuildingView
 {
     public override EntityKind Kind => EntityKind.Building;
 
@@ -63,10 +63,9 @@ public sealed class Building : MapEntity, IBuildingView
     public Stock OutputStock { get; } = new();
 
     /// <summary>
-    /// <c>Depot+0x44</c> <c>needGoods</c>: the open ware requests, one per unit, in filing order. Transport serves them once it
-    /// exists; until then a site keeps them, as the original's site waits until a street reaches it.
+    /// The goods of the open ware requests (<see cref="Requests"/>) in filing order.
     /// </summary>
-    public List<RegistryEntry> NeedGoods { get; } = new();
+    public IEnumerable<RegistryEntry> NeedGoods => Requests.Goods;
 
     /// <summary>
     /// <c>Depot+0x08</c> <c>flag08</c>: true from placement; never read (village-buildings.md §2.5).
@@ -85,12 +84,6 @@ public sealed class Building : MapEntity, IBuildingView
     public int SoldierKind { get; internal set; }
 
     /// <summary>
-    /// The building's productivity statistic (<c>Statistics::ResetBuildingProductivity</c> S 00538440 sets 0.5 at placement for
-    /// a type with <c>productivity</c> and a planting deposit or a product); NaN when the type has none.
-    /// </summary>
-    public float Productivity { get; internal set; } = float.NaN;
-
-    /// <summary>
     /// +0x28: the worker-request ticker (period 100).
     /// </summary>
     public Ticker Ticker { get; } = new(100);
@@ -103,7 +96,16 @@ public sealed class Building : MapEntity, IBuildingView
     float IBuildingView.RemainingA => Construction.RemainingA;
     float IBuildingView.RemainingB => Construction.RemainingB;
     public bool UnderConstruction => Construction.IsUnderConstruction;
-    bool IBuildingView.Paused => Construction.Paused;
+    bool IBuildingView.Paused => EffectiveConstruction.Paused;
+    float IBuildingView.HitpointRatio => HitpointRatio;
+    bool IBuildingView.ProductionEnabled => Production.Enabled;
+    bool IBuildingView.ProductionRunning => Production.CycleRunning;
+    IEnumerable<KeyValuePair<RegistryEntry, int>> IBuildingView.InputStock => InputStock.Entries;
+    IEnumerable<KeyValuePair<RegistryEntry, int>> IBuildingView.OutputStock => OutputStock.Entries;
+    IEnumerable<KeyValuePair<RegistryEntry, int>> IBuildingView.SiteStock => EffectiveConstruction.Stock.Entries;
+    IEnumerable<KeyValuePair<RegistryEntry, bool>> IBuildingView.GoodFlags => GoodFlags;
+    int IBuildingView.WorkerCount => WorkerCount;
+    bool IBuildingView.Upgrading => false;
 
     public override EntityAdded Added(AddReason reason) =>
         new BuildingAdded(Id, Type, Owner, Cell, FinePos, reason, Tribe, Entrance, Construction.RemainingA, Construction.RemainingB);
@@ -117,5 +119,10 @@ public sealed class Building : MapEntity, IBuildingView
     /// <c>NVillage::Military::GetTerritoryRange</c> S 0055fca0: 0 when the type's range is not above 0, else the range plus the
     /// owner's sacrifice modifier 14 (<c>Effect_ExpandTerritory</c>; sacrifices are not built, so 0).
     /// </summary>
-    public int TerritoryRange => Definition.Military.TerritoryRange <= 0 ? 0 : Definition.Military.TerritoryRange;
+    public int TerritoryRange => Definition.Military.TerritoryRange <= 0 ? 0 : Definition.Military.TerritoryRange + TerritoryBonus;
+
+    /// <summary>
+    /// The owner's sacrifice modifier 14 (<see cref="IVillageSacrifices.TerritoryBonus"/>), set by the village when it asks.
+    /// </summary>
+    internal int TerritoryBonus { get; set; }
 }
