@@ -1,0 +1,360 @@
+# Development notes
+
+The full reference for building, running and testing the remake (moved out of the README).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `Sadk.sln` | All projects except the viewer. |
+| `src/Sadk.Formats/` | Readers (and the converter's writers) for the original's files, no engine dependency: `.KEX` scenes (`Kex/`), glTF (`Gltf/`), the encrypted data files (`Container/`), maps (`Map/`), particle effects (`Effects/`, `.pfx` and `.pfx.json`), pictures (`Images/`: DDS, block compression, TGA, BMP, PNG), sounds (`Audio/`), bitmap fonts (`Fonts/`), texts (`Text/`: Windows-1252, text tables), Lua 5.0 sources (`Lua/`), the original's bare-name file lookup (`Install/`), the presentation settings XML (`Settings/`) and the property-script stopgap (`Properties/`). |
+| `src/Sadk.Engine/` | The engine without Godot: the virtual file system (`Assets/`: logical paths, layers, kinds, loaders, cache), the user-data folder, the mod loader (`Mods/`), the registry (`Registry/`), the simulation's core (`Simulation/`: the world with its systems in tick order, game commands and their binary forms, the simulation random generator, events, checksums), the game's content model (`Content/`: the record types, the registry's kinds and, in `Content/Properties/`, the `properties` data-stage API every mod writes records with), the Lua host (`Lua/`) and the intents (`Intents/`: modes, overlays, handlers, events, listeners, routes). |
+| `src/Sadk.Lua/` | MoonSharp in a fork of our own (docs/remake/lua.md §2.1). |
+| `src/Sadk.Session/` | The game server in the process, without Godot (sim-boundary.md §3, §4): the tick driver `SimHost` with the original's clock and net ticks, the command transports (`ICommandTransport`; offline now, the lockstep network later), the command log and replays. |
+| `src/Sadk.Convert/` | The first-start conversion: the installation and its identity, the start check, the job runner with its record (`conversion.json`), one job per kind (`Jobs/`). |
+| `src/Sadk.Presentation/` | The Godot side: loaders that make engine resources (textures, models, sounds, fonts, shaders); renderer, audio and UI follow. |
+| `src/Sadk.Game/` | Godot project, the executable and nothing more than a host: finds and checks the installation, converts it, mounts the file system, loads the mods, shows their modes and overlays; its own `engine.shell` and mods screen. |
+| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Core.Game` (`Simulation/`: the original's content through the engine's `properties` API, later the match logic; `Renderer/`), `Core.MainMenu`, `Tools.AssetBrowser`; `Mod.props` are their build rules. |
+| `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
+| `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`. |
+| `src/Sadk.Viewer/` | Godot project: the testbed model and map viewer. |
+| `tests/Sadk.Tests/` | xunit tests; the integration tests run over `~/sadk_game` when it exists. |
+| `docs/ui-coverage.md` | Every element of the original's UI layout files and what the remake builds of it (built, partial, missing); `tests/Sadk.Tests/Renderer/UiCoverageTests.cs` keeps it complete against the layouts. |
+| `tools/KexCheck/`, `tools/MapCheck/` | The viewer's whole-install checks (their checks now also run inside the conversion). |
+| `tools/export-game.sh` | Exports the game for Windows and/or Linux with its mods and SDK, then runs `tools/check-sdk.sh`. |
+| `tools/check-sdk.sh`, `tools/SdkCheck/` | Opens mod projects against a game's SDK the way an editor does (Roslyn's MSBuildWorkspace) and checks references, diagnostics and descriptions. |
+
+## Code
+
+Doc comments are XML, so editors show them (and through the SDK, mod authors' editors): `<summary>` around the
+text, `<para>` for further paragraphs, `<c>` for code in a sentence, `<code><![CDATA[ ... ]]></code>` for an example
+written as is, `<list type="bullet">` / `"number"` for lists, `<param>` where a parameter needs words. Every assembly
+writes its documentation file (`Directory.Build.props`); a missing comment is no warning, malformed XML is (CS1570),
+and the build stays free of it.
+
+## Game
+
+Needs **Godot 4.7.2 (.NET build)** and a **.NET SDK 8 or newer**. On Windows: open Godot, *Import*, choose
+`src\Sadk.Game\project.godot` of this folder (over the share as for the viewer), then run it (F5).
+
+At its first start the game looks for the original game: the folder given with `-- --install=<folder>`, the one it
+recorded last time, the retail folders on drives C to F, `~/sadk_game`; if none holds `data/game`, it asks for the
+folder. It then converts the installation into its user folder (`%APPDATA%\sadk-remake` on Windows,
+`~/.local/share/sadk-remake` on Linux): `converted/<install id>/` holds `data/` (the bottom layer of the virtual file
+system), `maps/` (map packages, `.sadkmap`), `conversion.json` (sources and outputs) and `report.md` (what was
+converted, skipped, rewritten or failed). Later starts compare the installation with the record and convert only what
+changed (milliseconds when nothing did).
+
+The development menu has an **asset browser** (every asset of the file system by kind, loaded and shown) and **Check
+all assets**, which loads every asset with the game's own loaders and every map package as a mounted layer, and
+writes `asset-check.txt` into the user folder.
+
+Unattended (Linux, compatibility renderer, no window manager needed):
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
+    -- --install=$HOME/sadk_game --check-assets --quit
+```
+
+The exit code is 0 when every asset loaded. The mode `core.game.match` builds a free game's world from a map in the tick
+driver (the map's own slots, or `slots=human:bavarians,computer:egyptians::2`; `resources`, `reveal`, `win`) and shows it,
+the map objects coming from the world's events. A campaign map (`map=C01` .. `C11`) starts as the original starts it (map type 1, the map's own slots) and runs its map script: the quest messages, letters, book, tutorial and cinematic page titles go to the message list, and each cinematic is skipped (`core.game.cinematicfinished`). The goods are drawn as the original draws them (sadk-resurrected
+`docs/remake/renderer.md` §14): piles of six stacks at flags, the carried good on the carrier's hand bone, the material
+pile of a construction site. Its HUD is the original's game screen frame from `menuingame.xml` (sadk-resurrected
+`docs/sim/ingame-ui.md` §3.4, `hud-panels.md` §3.1, §3.5, §3.7): the selection picture with its buttons (settings L,
+statistics with the eight series of the players' curves), the minimap with its buttons (info map, speed V; a click or drag
+moves the camera; territory, buildings and the view frame, the unexplored part black), the message list (a left
+click on a row goes to its cell, a right click deletes it), the top right bar (the goods bar of `goodinfosets.xml` with
+stock and trend, the drop-downs `cbMessages` and `cbMenu` with the load panel, the options and the leave requester), the
+sacrifice bar below it (`sacrificePanel`: the local player's running, prepared, ready and researched sacrifices with their
+times, bars and fans, a click selects the site; the sacrifices aimed at the local player in a second row; the screen frame
+`sacrificestartedeffect` when one starts), the quest lines at the right edge and the quest log behind the `!` right of the
+minimap, and the sacrifice target chooser of action 22; `hud=false` hides it for pictures, `debug=true` adds the build's
+report and the debug panel. The intents `core.game.statistics {series}`, `core.game.messages.goto {row}`,
+`.messages.delete {row}`, `core.game.minimap {u, v}`, `core.game.quests`, `core.game.topbar {menu, entry}`,
+`core.game.requester {yes}`, `core.game.loadpanel {row, load}`, `core.game.sacrificetarget {player}` and
+`core.game.sacrificebar {button}` drive them
+unattended. The tick driver also runs a world without
+a map in the overlay `core.game.simdebug`. Both have the debug panel (in the match with `debug=true`; its speed button goes
+the way every action will: intent, handler, command; P pauses as the original's pause key, with its panel), which can stop
+after some ticks and write the session's command log for a replay, or (the overlay) pause and take pictures of the pause
+panel (`pauseat=20&shots=<folder>`):
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
+    -- --install=$HOME/sadk_game --quit "--emit=core.game.simdebug?ticks=60&quit=true&log=/path/run.sadkreplay" \
+    "--press=!core.game.simdebug.speed"
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
+    -- --install=$HOME/sadk_game --quit "--emit=core.game.match?map=MP_2P_steinfjord" --shot-after=15 --shot=/path/match.png
+```
+
+`--shot-count=<n> --shot-every=<seconds>` with `--shot-after` takes a sequence instead (`match_00.png`, `match_01.png`, ...).
+
+In the match a left click selects as the original's `MenuSelection` does (sadk-resurrected `docs/sim/ingame-ui.md` §3.5-§3.7):
+an own flag, a building on or next to the cell, an own street; its info box opens at the bottom and the action panel at the
+cursor (buttons 1..4, the destroy actions ask first). A cell where only a flag fits gets the create-flag box, a buildable one
+the build menu. "Build street" on a flag starts street placement: each click extends the street (0x20006 / 0x20008), the
+preview follows the cursor (the planned street, the hovered extension pale, a part a click would cut back red), a click on a
+flag finishes it, a second click on the last waypoint gives the create-flag button for a free end, a right click cancels
+(0x20007). Unattended, the intents `core.game.select {x, y}`, `.action {button, confirm}`, `.street {x, y}`, `.cancel`,
+`.hover {x, y}` drive it, and `core.game.uiscript {file}` emits intents at ticks (`<tick> <intent>` per line; commands sent
+before the first ticks are dropped):
+
+```
+printf '30 core.game.street?x=46&y=55\n32 core.game.select?x=51&y=59\n' > street.txt
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
+    --quit "--emit=core.game.match?map=MP_2P_steinfjord&place=woodCutter@51,60&ticks=80&quit=true;core.game.uiscript?file=street.txt"
+```
+
+The main menu's **Free game** (core.game's entry, the overlay `core.game.freegame`) is the original's free-game panel from
+`menufreegame.xml` (sadk-resurrected `docs/sim/frontend-screens.md` §3.4, §3.5): the map chooser (the packages of type
+`free`, titled from their own text tables, sorted as the original sorts them), the map's preview with its start markers, size
+and player count, the options (start resources, win condition, fog of war) and the six player rows (type and computer level,
+tribe, team, colour, start position) with the original's rules. Start emits `core.game.match` with the setup and
+`loading=true`, which shows the original's loading panel (`menuLoading.xml`) while the world is built; the back button and
+the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit" leaves once the statistics close) return to the main menu.
+Unattended, `core.game.freegame {map?}` opens it and `.map {map}`, `.row {row, type, tribe, team, colour, hq}`,
+`.options {resources, win, fog, god}`, `.choosemap {row, ok}` and `.start` work its controls:
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
+    --quit "--emit=core.game.freegame;core.game.freegame.choosemap?row=8&ok=true;core.game.freegame.row?row=1&type=2&tribe=2;core.game.freegame.start" \
+    --shot-after=70 --shot=match.png
+```
+
+**God mode** (debug, the remake's own; core.game's `Simulation/Debug/GodModeSystem.cs`): `core.game.match?god=true` makes the
+local player a god, `god=0,2` the players of those slots; the free-game panel has the option "GOD MODE (REMAKE)" below
+the fog of war, and the headless `world` takes `--god` or `--god=<slots>`. A god's buildings are placed complete in the tick
+of the placement, through the original's batch-editing branch (`Building::ctor_Place` S 0055d980, `Construction::StartWithType`
+S 0055efa0: the worker inside, a military building's first soldier at its door, the territory at once; an upgrade completes
+in the next tick); its castle and stores are topped up every tick, before the village, to 100 of each good of the tribe's two
+lists without the groups (the original's `ItsLikeAJackpot` cheat, `Cheat_FillStoreWithGoods` S 005eba50, made continuous),
+soldiers of every level in the castle, so the transport, the production and the garrisons work as for any player (connect
+buildings by streets); it sees the whole map (`WhatCanEyeSee`, S 005ec340). The gods are part of the setup
+(`MatchSetup.GodPlayers`, in command logs and saves), the debug command `core.game.debug.godmode {Player, On}` (Player −1: the sender; the intent
+`core.game.godmode {on, player}` sends it, also from a `core.game.uiscript`) switches the mode during a match (kept in the
+save's extension part), and a network match has none (the command is refused there):
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
+    --quit "--emit=core.game.match?map=MP_2P_steinfjord&god=true&place=woodCutter" --shot-after=40 --shot=god.png
+```
+
+The characters (GPU-skinned settlers, oxen, animals, ships; sadk-resurrected `docs/remake/renderer.md` §9) have a mode of
+their own without a simulation, `core.game.charactergallery`: every settler type of a tribe in a grid playing a clip, the
+animals, the ox and the tribe's ship, settlers walking to and fro on synthetic samples at 10 ticks per second, a row for
+the levels of detail; switches for the clip, Godot's levels, the notifiers and own walk cycles; `field=1000&stats=true`
+measures (the parameters are in `CharacterGalleryMode`):
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility \
+    -- --install=$HOME/sadk_game --quit "--emit=core.game.charactergallery?map=MP_2P_steinfjord&tribe=Scots&clip=Walk&hud=false" \
+    --shot-after=14 --shot=gallery.png
+```
+
+Without Godot:
+
+```
+dotnet run --project src/Sadk.Headless -- convert --install=$HOME/sadk_game     # start check + conversion
+dotnet run --project src/Sadk.Headless -- verify --install=$HOME/sadk_game      # loads every converted asset
+dotnet run --project src/Sadk.Headless -- convert --full --out=<a>; ... --out=<b>; ... compare <a> <b>   # determinism
+dotnet run --project src/Sadk.Headless -- replay --log=<file.sadkreplay> --game-folder=src/Sadk.Game   # a session again
+dotnet run --project src/Sadk.Headless -- world --map=MP_6P_ship_ahoi --game-folder=src/Sadk.Game   # a world from a map
+dotnet run --project src/Sadk.Headless -- world --map=C01 --ticks=5000 --game-folder=src/Sadk.Game
+    # a campaign map (map type 1, its own slots) with its map script: the quests, messages and script requests per tick,
+    # every cinematic finished at once (core.game.cinematicfinished), the sd_ store and the script's reports at the end
+dotnet run --project src/Sadk.Headless -- world --map=MP_2P_steinfjord --game-folder=src/Sadk.Game --commands=<file> --ticks=100 --log=<file.sadkreplay>
+    # a scripted session, one command per line: "<tick> core.game.startstreet {\"X\": 46, \"Y\": 55, \"Water\": false}", then
+    # --ticks more; its milestones (settlers, packages, completions) and the end summary cover both; the match
+    # mode shows a logged session with "--emit=core.game.match?map=MP_2P_steinfjord&replay=<file.sadkreplay>"
+dotnet test tests/Sadk.Tests
+```
+
+## Viewer
+
+The selector at the top of the left panel switches between the model viewer and the map viewer.
+
+Needs **Godot 4.7.2 (.NET build)** and a **.NET SDK 8 or newer**.
+
+On Windows: open Godot, *Import*, choose `\\janick-minisrv\janick\projects\sadk-remake\src\Sadk.Viewer\project.godot`,
+then run it (F5). The first run builds the C# code.
+
+The viewer looks for the game in `E:\Program Files (x86)\Ubisoft\Die Siedler - Aufbruch der Kulturen`, then the same
+path on `C:`, then `~/sadk_game`. Another folder: environment variable `SADK_INSTALL`, or the argument
+`-- --install=<folder>` (the folder that holds `data`).
+
+- Left: every `.KEX` file of the installation; the filter field matches any part of the path.
+- A mesh file without a skeleton (settlers: `game/character/meshes`) gets the first skeleton from its folder or the
+  sibling folders that has every bone its meshes name (`game/character/models/settler_model.KEX`).
+- Settlers are coloured as the original colours them (`skin_color_mesh.fx`, sadk-resurrected
+  `docs/sim/animation-models.md` §3.15): the character's colour-index texture (point sampled) and a palette drawn as
+  the original draws it for a new settler (the same generator and draws: the first palette of a run is the first the
+  game gives); *New palette* draws the next one, *Team colour* sets the player colour of the cloth (white without a
+  player). Only the luminances of the light and ambient enter, as in the original.
+- Buildings (the `mesh` of a `buildings.xml` type) are drawn as `house_shader.fx` draws them (`docs/sim/rendering.md`
+  §3.9): diffuse, the light map where the light is weak, the colour map of the variation (*Variation*; nearly every
+  house is white in all eight), every vertex on its first bone, the `GROUND` mesh as the ground decal.
+  *Construction*: 0-1 the frame grows stage by stage, 1-2 the building rises inside the finished frame (cut at
+  `(height - 0.1) * progress / 0.9`, both sides drawn), 2 finished.
+- *Animation* lists the animations of the file itself, of a folder named after it (a building's door and work
+  animations) and of the neighbouring folders, where most of the tracks name bones of that skeleton; they loop.
+- Left drag turns, right drag moves, the wheel zooms.
+
+### Map viewer
+
+Lists every `.s2m` of the installation. Objects get the original's yaw and scale: the same generator, seed and
+draws in the order the original creates them (`docs/sim/rendering.md` §3.11), as for the first map after a start. A map is drawn as the original builds it (sadk-resurrected
+`docs/sim/rendering.md` §3.3-§3.5, §3.11): terrain patterns blended per 4 x 4 block with their transition masks,
+animated water from `water_shader.fx` with its fade toward the shore, trees, stones, doodads, harbors, spawn markers
+and route buoys from `map_objects.xml`, animals from `animals.xml` playing their idle animation.
+
+Light is the original's model (`OriginalLight.cs`): `ambient + lightColor * saturate(N·L) * shadow` times the
+texture, in gamma space as the original computes it; for objects the direct term per vertex and the shadow per pixel,
+as the original's object shaders do, with the normal through the scaled instance matrix (so a tree scaled 0.6 gets
+60 % of the direct light, as in the original), the vertex colour only for `tree_shader.fx`, and the wheat fields'
+`weed_shader.fx` light (`lightColor - ambient`, tinted by their height scale); *Per-pixel lighting* (Display tab and
+model viewer, on by default; `--vertexlight` for the original's per-vertex light) takes N·L per pixel instead, with the
+same scale and tint rules; with the shadow factor `1 - clamp(elevationFactor *
+shadowIntensity)`; colours, shadow and fog come from the map's `.bin` (else `local_enviroment.xml`), blended with the
+map's local environment spheres by where the camera looks. The model viewer uses the same model with the default
+environment.
+
+- Left drag moves, right drag turns and tilts, the wheel zooms; WASD or the arrow keys move, Q/E turn.
+- The left panel has the tabs Map (the map list and what the map holds), Display, Shadows, Quality, Overlays and Place. *Hide UI*
+  or Tab hides both panels for an unobstructed view; Tab or *Show UI* brings them back.
+- Quality tab (the remake's own, mostly Forward+): MSAA 2x/4x/8x, FXAA or SMAA, TAA; upscaling bilinear, FSR 1.0 or
+  FSR 2.2 with render scale 0.5-2 and sharpness (FSR 2.2 at scale 1 is anti-aliasing by itself; above 1 the 3D
+  picture is supersampled and downsampled bilinearly, FSR only upscales; Godot has no DLSS); texture filtering
+  (anisotropic 16x by default, 2x-8x, or trilinear as the original's effect files ask for) and mipmap bias; SSAO
+  (intensity 4 by default) with radius and *On lit surfaces*; frame pacing: *VSync* and *Frame limit* (the original
+  waits for the vertical sync and has no limiter); *Show performance*: frames per second, the frame's CPU time and,
+  per view, the GPU and CPU time Godot measured, the draw calls of the visible and of the shadow pass, the triangles
+  and the video memory (Godot reports no times for a reflection that is drawn only every n-th frame): Godot's SSAO darkens only Godot's ambient light, which is black
+  here because the original's ambient is part of the light functions, so this slider is what makes it visible.
+- Shadows tab: on/off, shadow map size (2048-16384), filter (hard to soft ultra), cascade splits, range as a
+  multiple of the zoom distance, darkness relative to the map's own strength, softness (light angle, Forward+),
+  blur, bias and normal bias. Defaults: 4096, hard, no splits (the heavier settings change the picture very little).
+- Overlays (left panel): every grid bit (blocked, water, shore, mining, cliff, buildable, logic object, dock, harbor,
+  exit, ship route, ship ground, ...), ground resources, deposits by type, blocking doodads, animals, their roam
+  ranges, spawn points, ship routes, harbors with exits and docks, start and chest positions, ambient sound emitters,
+  continents and terrain patterns. *Overlays on top* draws them through hills.
+- Right panel: everything the map stores about the cell under the mouse, and the legend of the shown layers.
+- Place tab (an experiment of the testbed; in a match the simulation places them): *Headquarters at the start
+  positions* puts a castle on every start position, in the slot's colour and tribe (*Tribe* sets one tribe for all;
+  the maps' slots are defaults the pre-game room lets the players change), with *Settlers around each* settlers of
+  that tribe standing on land 3 to 6 cells around it. *Left click places* puts the chosen building type or character
+  on the cell under the mouse (a click without dragging), the settler in the chosen *Owner colour*. Buildings stand
+  at the centre vertex of their cell, turned by -30 degrees, with the light map and the colour-map variation of their
+  instance number and their `GROUND` mesh clipped against the terrain triangles under it and laid on them 0.01 above
+  (`GroundDecalMesh::Build`). Settlers have the character manager's scale 1.2, a palette of their own, the owner's
+  colour, the `Stand` animation at a random phase, and their level-of-detail meshes on one skeleton, switched at 30,
+  40 and 60 units.
+- *Water reflection*: Off (the original's look on hardware without a reflection target), Screen-space (the reflected
+  ray is traced through the picture already drawn, with the sky's cloud layer where it leaves the screen; cheaper;
+  only this mode makes Godot copy the screen and the depth buffer each frame) or Planar (default: the original's
+  reflection view, a second camera mirrored about the water plane, rendered without fog so the water is fogged once;
+  a second render of the scene). Its cost: *Reflection resolution* (part of the window, default one half),
+  *Reflection range* (its far plane), *Reflection updates* (every frame up to every 4th; the picture and the camera
+  it was taken with stay in between) and *Shadows in reflection* (off by default: the reflection camera sees a copy
+  of the sun without a shadow map, so Godot draws no second shadow map for it). As in the original, the reflection is
+  drawn only while a terrain block at or below the water level or with ice is in view. *Reflect
+  objects* (on by default) adds trees, stones and animals to the planar reflection. *Reflection strength* scales the original's
+  `reflectionFactor` (1 = as the original).
+- Ice mirrors the planar picture, as in the original, so it reflects only while the water reflection is Planar. Its
+  bump offset grows as one over depth like the water's wave offset and is capped the same way, and the reflection
+  picture reaches a quarter beyond the screen above and below; without both, ice near the camera reads past the
+  picture's edge and smears it into streaks (the original's clamped sampler does the same).
+- *SSAO* (Forward+, the remake's own): Godot's ambient occlusion, scaled for 6-unit cells.
+- Shadows: elements with `shadowCast` cast them. Foliage the original blends (most trees, ferns, calmus, the wheat)
+  is drawn as an opaque cutout by default and casts its own shadow; with *Blended foliage (original)* it blends as in
+  the original and casts through a shadow-only alpha-tested copy (the original draws tree shadows in a pass of their
+  own; Godot's transparent materials cast none).
+- *Depth of field* (Forward+, off by default): after the original's post effect, sharp at the orbit target's
+  distance; much gentler than the original, which blurs fully 25 units in front of and behind it. The original's bloom never reaches its screen, so there is none.
+- Light, colours, shadow strength, fog range, skydome and the local environment spheres come from the map's `.bin`
+  (named after the map's internal name, as the original looks it up), else `local_enviroment.xml`. *Fog* (the
+  original's linear fog, full at its end) is off by default (`--fog` turns it on): the shipped maps end their fog
+  at about 200 to 300 units, far closer than the viewer's overview distances (the original's camera stays within
+  about 85 units). With the fog on, the far plane, the shadow range and the reflection end where the fog does, so
+  nothing the fog hides is drawn; the sky is not fogged (below the horizon it already is the fog colour).
+- Around the map the original's border: black ground reaching 200 units out, with water over it. The water there
+  mirrors nothing and has the opacity of deep water in every reflection mode (the remake's choice: beyond the map the
+  height overlay clamps to its edge column, which alternates per row and stripes the water); the reflection view
+  leaves the skirt out, as the original's does.
+- Particle effects (`Particles/`, sadk-resurrected `docs/sim/particles.md`): the original's emitters with its random
+  draws, life cycles, curves, quad builders and the six passes of `particle_shader.fx`, from the atlas
+  `particles_texture.tga`. On a map they run as in a fresh match: the resource hints (now and then a few sparkles
+  over a random resource cell in view; the original resolves its five good names to the first good of each name, so
+  on the shipped maps only gemstones sparkle) and the fires of gates (only the prototype map `Presentation.s2m` has
+  one, and the viewer cannot read that layout yet). *Effect at target* starts any of the 64 effects at the orbit
+  target, *Again* restarts it; *Particles* hides them; with *Reflect objects* the planar reflection shows them too.
+  Passes 1 and 2 light the sprite through `sphere_normal.tga`, which the original never binds (what it samples there
+  is open); blending happens in Godot's linear space, the original's in gamma space.
+- The sky is the remake's own: the map's skydome texture as an endless cloud layer above the camera, reaching the
+  horizon, where it fades into a haze of the map's background colour; the water's reflection mirrors it. It reads only
+  global parameters, so Godot renders its radiance cubemap once (a sky shader that reads `TIME` or `POSITION` makes
+  Godot render and filter it again every frame, per viewport, though nothing here uses it). *Original
+  sky* shows the original's instead: a 633-unit dome 15 units above the camera, which leaves the horizon bare and
+  cuts the reflection off at its edge (`docs/sim/rendering.md` §3.13 in sadk-resurrected).
+
+The two prototype maps in `game/map/` have the old layout and are reported as unreadable
+(`tools/s2m_upgrade.py` in sadk-resurrected converts them).
+
+Terrain and opaque objects are batched per region of 4 x 4 terrain blocks (16 x 16 cells), so that the view, the
+shadow cascades and the reflection leave out what they do not see; the original's terrain LOD and tessellation are
+not reproduced.
+
+Back faces are culled as in the original; only objects drawn with `weed_shader.fx` show both sides.
+Foliage the original blends (blend mode 1 and the shaders whose passes blend: `tree_shader2`, `_winter`, `_willow`,
+`weed_shader`) is an opaque cutout by default: alpha tested at 0.5 (the original's 127) in the opaque pass, so it
+needs no sorting, writes depth and casts its own shadow, and with MSAA alpha to coverage smooths its edges (the
+leaf textures have one-bit alpha, so the original's blending only softens the filtered edge pixels). *Blended
+foliage (original)* in the Display tab (`--blendedfoliage`) draws it as the original does: alpha test and blending,
+batched per region with the instances sorted back to front along the camera's view direction, again whenever the
+camera has turned by 10 degrees (the original blends without depth writes), and shadow-only copies per region; the
+map is built again when the box changes. Animals out of view keep their pose and cost no animation work.
+`--msaa=<0..3>` sets the MSAA of the Quality tab at start (unattended checks).
+
+Known limits: other models use only their `DiffuseColor` texture; military flags, building fires and the upgrade
+display (old and new type cut by one plane) are not shown yet. Placed buildings stand finished, without door or work
+animations, and do not clear the trees and doodads under them.
+
+Map viewer: no fog of war, no ground cover (this build of the original draws none either).
+
+Animated as the original's vertex shaders: trees in the wind (with their vertex colours), waving flags, water plants,
+water lilies, ducks swimming in circles, rocking ice floes and bobbing route buoys.
+
+Shaders are files in `src/Sadk.Viewer/shaders/`; `ShaderFiles.cs` loads them and picks the object shader's variant by
+preprocessor defines.
+
+Unattended checks (used during development, with a virtual display on Linux):
+
+```
+godot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_baker_mesh.KEX --anim=60 --time=0.3 --shot=out.png
+godot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --layers=routes,harbors \
+      --cam=<x>,<z>,<distance>,<yaw°>,<pitch°> --focus=<landscape element> --hover=<px>,<py> \
+      --water=<0|1|2> --dof --fog --noui --noreflectobjects --noparticles --aniso=<0..4> \
+      --effect=<particle effect> --fxstep=<seconds per frame> --stats --reflscale=<0.25..1> --reflrate=<1..4> \
+      --reflshadows --vertexlight --noobjects --tab=<title> --shot=out.png
+godot --path src/Sadk.Viewer -- --map=game/maps/Freegamemaps/MP_6P_ship_ahoi.s2m --hq=<settlers per headquarters> \
+      --tribe=<Bavarian|Egyptian|Scots> --focus=<hq<k>|settler> --place=<building type or character> --owner=<0..7> \
+      --click=<px>,<py> --shot=out.png
+godot --path src/Sadk.Viewer -- --model=game/buildings/PB_B_BowMaker01.kex --construction=<0..2> --variation=<n> --shot=out.png
+godot --path src/Sadk.Viewer -- --model=game/character/meshes/bavarian_carrier_mesh.KEX --palette=<n> --team=<0..8> --shot=out.png
+```
+
+### Building on Linux
+
+The Godot SDK packages (`Godot.NET.Sdk`, `GodotSharp`, `Godot.SourceGenerators` 4.7.2) come from nuget.org; the
+editor download carries the same packages for offline builds:
+
+```
+dotnet nuget add source ~/tools/godot-4.7.2/editor/Godot_v4.7.2-stable_mono_linux_x86_64/GodotSharp/Tools/nupkgs -n godot-4.7.2
+dotnet build src/Sadk.Viewer/Sadk.Viewer.sln
+dotnet run --project tools/KexCheck -c Release -- ~/sadk_game/data ~/sadk_game_decrypted
+dotnet run --project tools/MapCheck -c Release -- ~/sadk_game/data
+```
+
+On Windows the Godot editor registers its own copy of those packages when it starts. If a build reports that
+`Godot.NET.Sdk` cannot be found offline, run the same `dotnet nuget add source` with the editor's
+`GodotSharp\Tools\nupkgs` folder.
