@@ -1,3 +1,4 @@
+using Core.Game.Logic;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
@@ -65,16 +66,21 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>NVillage::System::ConquerBuilding</c> S 0055a890: the stocks kept aside, the present soldiers in no fight counted per
-    /// level of the old owner's tribe (kind <c>soldierKind</c>), the transfer without messages, then a worker made when there was
-    /// one (the village's worker request does it), one soldier per counted soldier at the same level of the new owner's tribe
-    /// (a level the new tribe lacks spawns nothing, where the original would look up an undefined good; guarded in both modes),
-    /// and the stocks moved back.
+    /// <c>NVillage::System::ConquerBuilding</c> S 0055a890 (read 2026-10-16): the output and then the input stock moved aside
+    /// (<c>Stock::MoveAllTo</c> into two static stocks, the old building's stocks so empty), whether the old building had a worker
+    /// (<c>workerCount != 0</c>), the present soldiers in no fight counted per level of the old owner's tribe (kind
+    /// <c>soldierKind</c>), the transfer without messages, then a worker made on the new building when there was one
+    /// (<c>Workers::SpawnWorker</c> S 0055b6a0, <see cref="SpawnWorker"/>: the type's worker created at the entrance, inside), one
+    /// soldier per counted soldier at the same level of the new owner's tribe (a level the new tribe lacks spawns nothing, where the
+    /// original would look up an undefined good; guarded in both modes), and the output and input stocks moved back.
     /// </summary>
     public Building? ConquerBuilding(Building old, int newOwner)
     {
-        var input = old.InputStock.CopyEntries();
-        var output = old.OutputStock.CopyEntries();
+        var output = new Stock();
+        var input = new Stock();
+        old.OutputStock.MoveAllTo(output);
+        old.InputStock.MoveAllTo(input);
+        bool hadWorker = old.WorkerCount != 0;
         var counts = new List<(int Level, int Count)>();
         if (MilitarySys is { } military && OwnerTribe(old) is { } oldTribe)
             foreach (int level in SoldierTable.LevelRange(MilitaryConfig, oldTribe, old.SoldierKind, false))
@@ -83,12 +89,19 @@ public sealed partial class VillageSystem
                 counts.Add((level, n));
             }
         var b = TransferBuildingOwnership(old, newOwner, false);
-        if (b is null) return null;
+        if (b is null)
+        {
+            // the remake's refusal (no such building, no slot, no type), which the original does not have: the stocks go back
+            output.MoveAllTo(old.OutputStock);
+            input.MoveAllTo(old.InputStock);
+            return null;
+        }
+        if (hadWorker) SpawnWorker(b);
         if (MilitarySys is { } m2)
             foreach (var (level, n) in counts)
                 for (int i = 0; i < n; i++) m2.SpawnSoldier(b, level);
-        input.MoveAllTo(b.InputStock);
         output.MoveAllTo(b.OutputStock);
+        input.MoveAllTo(b.InputStock);
         return b;
     }
 

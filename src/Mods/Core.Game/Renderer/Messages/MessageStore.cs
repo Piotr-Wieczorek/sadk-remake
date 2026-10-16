@@ -30,7 +30,9 @@ public sealed class PlayerMessage
 /// (sim-boundary.md §5.1; the remake's player has no message store of its own). A post appends a new message at the end
 /// (<c>Messages::AddWithPosition</c> S 005c2360: no limit, oldest first); a post with <see cref="MessagePosted.Refresh"/> first
 /// looks for a message of the same type, key and argument within hex distance &lt; 1 of the cell and only resets its time to
-/// 600 (<c>PlayerMessages_SendOrRefreshToPlayer</c> S 005c0270). <see cref="RemoveExpired"/> removes the messages whose time
+/// 600 (<c>PlayerMessages_SendOrRefreshToPlayer</c> S 005c0270; <see cref="MessagePosted.MatchKeyOnly"/> leaves the argument
+/// out of the match), a post with <see cref="MessagePosted.UnlessPending"/> is dropped when such a message is there.
+/// <see cref="RemoveExpired"/> removes the messages whose time
 /// is ≤ 0 (<c>Messages::RemoveExpired</c> S 005c1c10), <see cref="Remove"/> one by id (<c>RemoveById</c> S 005c1ad0, the right
 /// click).
 /// <para>
@@ -74,13 +76,15 @@ public sealed class MessageStore
     public event Action<PlayerMessage>? Refreshed;
 
     /// <summary>
-    /// Takes a posted message: refreshes a matching one when the post asks for it, else appends a new one.
+    /// Takes a posted message: refreshes a matching one when the post asks for it, leaves a matching one alone for a post
+    /// <see cref="MessagePosted.UnlessPending"/>, else appends a new one.
     /// </summary>
     public PlayerMessage Post(MessagePosted m)
     {
         var arg = m.Args.Count > 0 ? m.Args[0] : "";
-        if (m.Refresh && FindNear(m.Type, m.MessageKey, arg, m.Cell) is { } found)
+        if ((m.Refresh || m.UnlessPending) && FindNear(m.Type, m.MessageKey, m.MatchKeyOnly ? null : arg, m.Cell) is { } found)
         {
+            if (!m.Refresh) return found;
             found.TimeRemaining = Lifetime;
             Refreshed?.Invoke(found);
             return found;
@@ -92,14 +96,15 @@ public sealed class MessageStore
     }
 
     /// <summary>
-    /// <c>Messages::FindMatchingWithArg</c> (S 005c0270 passes the distance 1): the first message of the type, key and
-    /// argument whose cell lies at hex distance &lt; 1, i.e. on the same cell (both without a cell count as the same place).
+    /// <c>Messages::FindMatchingWithArg</c> S 005c1e40 (S 005c0270 passes the distance 1): the first message of the type, key and
+    /// argument whose cell lies at hex distance &lt; 1, i.e. on the same cell (both without a cell count as the same place); with
+    /// a null <paramref name="arg"/> the argument is not compared (<c>Messages::FindMatching</c> S 005c1fd0).
     /// </summary>
-    public PlayerMessage? FindNear(int type, string key, string arg, MapPos cell)
+    public PlayerMessage? FindNear(int type, string key, string? arg, MapPos cell)
     {
         foreach (var m in messages)
         {
-            if (m.Type != type || m.Key != key || m.Arg != arg) continue;
+            if (m.Type != type || m.Key != key || (arg is not null && m.Arg != arg)) continue;
             if (m.Cell == cell || (m.Cell.IsNone && cell.IsNone)) return m;
         }
         return null;

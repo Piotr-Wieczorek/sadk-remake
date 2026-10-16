@@ -52,6 +52,12 @@ public interface IVillageSacrifices
     /// (<c>VillageSacrifice::dtor</c> S 00560cf0, a running sacrifice removed).
     /// </summary>
     void OnBuildingDestroyed(Building b);
+
+    /// <summary>
+    /// <c>GameSystem+0xec</c>: a cinematic runs (set by <c>BeginCinematic</c> S 00782b60, cleared by <c>EndCinematic</c>
+    /// S 00782bb0); the buildings' hit points do not regenerate meanwhile (<c>Hitpoints::Update</c> S 0055b910).
+    /// </summary>
+    bool CinematicActive { get; }
 }
 
 /// <summary>

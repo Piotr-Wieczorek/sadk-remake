@@ -123,7 +123,7 @@ public sealed partial class VillageSystem
     /// (which batch editing completed already, <see cref="StartConstruction"/>): the territory updater activated
     /// (<see cref="ActivateTerritory"/>, without the occupancy test), the construction completed (<c>Construction::Complete</c>,
     /// nothing left to do), then a type with a worker limit above 0 gets its worker inside (<c>Workers::SpawnWorker</c> S 0055b6a0,
-    /// <see cref="SpawnWorkerFromScript"/>); otherwise a territory building that is a depot its initial stock
+    /// <see cref="SpawnWorker"/>); otherwise a territory building that is a depot its initial stock
     /// (<c>Depot::AddInitialStock</c> S 0055b020, <see cref="AddInitialStock"/>), any other territory building one soldier of kind 0
     /// and level 0 at its door (<c>Soldiers::SpawnSoldier(0)</c> S 00566440). The settlers are made before the building joins the id
     /// map and the vector, as in the original.
@@ -133,7 +133,7 @@ public sealed partial class VillageSystem
         ActivateTerritory(b, map);
         CompleteConstruction(b);
         var d = b.Definition;
-        if (d.Production.WorkerLimit > 0) SpawnWorkerFromScript(b);
+        if (d.Production.WorkerLimit > 0) SpawnWorker(b);
         else if (d.Military.TerritoryBuilding)
         {
             if (d.Depot) AddInitialStock(b, owner);
@@ -256,13 +256,20 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>TerritoryUpdater::ActivateIfOccupied</c> S 005653d0 (read 2026-10-16): nothing once active or while the building is
     /// not occupied (<see cref="IsOccupied"/>; the original asks no construction state, so a site of a type without soldiers
-    /// and workers activates at placement); otherwise <see cref="ActivateTerritory"/>. The player messages
-    /// <c>!Military building occupied!</c> and <c>!Watchtower occupied!</c> for types that are not headquarters come with the
-    /// messages.
+    /// and workers activates at placement); otherwise, for a type that is not a headquarters type (<see cref="IsHeadquartersType"/>),
+    /// a message to the owner (type 1, the type's name, at the anchor; posted, not refreshed): <c>!Military building occupied!</c>
+    /// for a territory range of 1 or more, else <c>!Watchtower occupied!</c> for an explore radius of 1 or more, else none; then
+    /// <see cref="ActivateTerritory"/>.
     /// </summary>
     void ActivateIfOccupied(Building b, MapSystem map)
     {
         if (b.TerritoryActive || !IsOccupied(b)) return;
+        var d = b.Definition;
+        if (!IsHeadquartersType(d))
+        {
+            if (d.Military.TerritoryRange >= 1) PostMessage(b.Owner, "!Military building occupied!", 1, b);
+            else if (d.Military.ExploreRadius >= 1) PostMessage(b.Owner, "!Watchtower occupied!", 1, b);
+        }
         ActivateTerritory(b, map);
     }
 
@@ -286,20 +293,64 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>TerritoryUpdater::Activate</c> S 00565350 (read 2026-10-16): a type with a territory range above 0 adds a territory
     /// source of <see cref="Building.TerritoryRange"/> at the anchor (<see cref="MapSystem.AddTerritorySource"/>, notifying)
-    /// and detects border contacts (players-victory.md §3.5; not built yet); then the sight (<c>RevealSightArea(0)</c>
+    /// and detects border contacts (<see cref="DetectBorderContacts"/>); then the sight (<c>RevealSightArea(0)</c>
     /// S 00565100: for a type with an explore radius above 0, <c>ExploreArea(anchor, territory range)</c> when the range is
     /// larger, else <c>ExploreArea(anchor, explore radius)</c>); the updater is active.
     /// </summary>
     void ActivateTerritory(Building b, MapSystem map)
     {
         var d = b.Definition;
-        if (d.Military.TerritoryRange > 0) map.AddTerritorySource(b.Cell, b.TerritoryRange, b.Owner, true);
+        if (d.Military.TerritoryRange > 0)
+        {
+            map.AddTerritorySource(b.Cell, b.TerritoryRange, b.Owner, true);
+            DetectBorderContacts(b, map);
+        }
         if (d.Military.ExploreRadius > 0)
         {
             int range = b.TerritoryRange;
             map.ExploreArea(b.Cell, d.Military.ExploreRadius < range ? range : d.Military.ExploreRadius, b.Owner);
         }
         b.TerritoryActive = true;
+    }
+
+    /// <summary>
+    /// <c>TerritoryUpdater::DetectBorderContacts</c> S 005651e0 (read 2026-10-16): for a type with a territory range above 0,
+    /// <see cref="MapSystem.DetectTerritoryContacts"/> around the anchor for the owner, first with the territory range
+    /// (<see cref="Building.TerritoryRange"/>, the ring at range + 1), then with half of it (the ring at range / 2 + 1).
+    /// </summary>
+    void DetectBorderContacts(Building b, MapSystem map)
+    {
+        int range = b.TerritoryRange;
+        if (b.Definition.Military.TerritoryRange <= 0) return;
+        map.DetectTerritoryContacts(b.Cell, range, b.Owner);
+        map.DetectTerritoryContacts(b.Cell, range / 2, b.Owner);
+    }
+
+    /// <summary>
+    /// <c>TerritoryUpdater::Refresh</c> S 00565300 (read 2026-10-16; its caller is <c>NVillage::System::RefreshTerritoryForPlayer</c>
+    /// S 00558800, after the sacrifices changed the territory ranges): an active updater detects its border contacts again
+    /// (<see cref="DetectBorderContacts"/>) and, when the territory range now exceeds the explore radius, explores the disc of
+    /// the range for the owner.
+    /// </summary>
+    internal void RefreshTerritory(Building b, MapSystem map)
+    {
+        if (!b.TerritoryActive) return;
+        DetectBorderContacts(b, map);
+        int range = b.TerritoryRange;
+        if (b.Definition.Military.ExploreRadius < range) map.ExploreArea(b.Cell, range, b.Owner);
+    }
+
+    /// <summary>
+    /// <c>TerritoryUpdater::dtor</c> S 00565270 (read 2026-10-16), from <c>Building::dtor</c> S 0055ce70 after the workers, the
+    /// production and the settler spawn: an active updater of a type with a territory range above 0 gives its territory back
+    /// (<see cref="MapSystem.RemoveTerritorySource"/> at the anchor with <see cref="Building.TerritoryRange"/>: the owner grid
+    /// recomputed from the remaining sources without notification, then the border bits, the construction flags, the foreign
+    /// streets and the buildings now outside their owner's territory marked, which the village's next update removes).
+    /// </summary>
+    void RemoveTerritory(Building b, MapSystem map)
+    {
+        if (!b.TerritoryActive || b.Definition.Military.TerritoryRange <= 0) return;
+        map.RemoveTerritorySource(b.Cell, b.TerritoryRange);
     }
 
     /// <summary>

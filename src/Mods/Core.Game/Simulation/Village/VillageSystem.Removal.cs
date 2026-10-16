@@ -39,8 +39,8 @@ public sealed partial class VillageSystem
     /// <list type="number">
     /// <item><description>remains are left by a finished building whose type has <c>remains</c>; such a <c>depot</c> or
     /// <c>casern</c> releases its stored settlers when spilling and skips the spill otherwise;</description></item>
-    /// <item><description>with spilling, a type with remains that is not a headquarters type spills its goods onto the entrance
-    /// flag (<see cref="SpillGoods"/>);</description></item>
+    /// <item><description>with spilling, a type with remains, or a ship-building site whose construction still references its
+    /// ship, that is not a headquarters type spills its goods onto the entrance flag (<see cref="SpillGoods"/>);</description></item>
     /// <item><description>the building leaves the indexes, the id map and the vector and is destroyed
     /// (<see cref="DestroyComponents"/>);</description></item>
     /// <item><description>with remains and spilling, the remains are created (<see cref="CreateRemains"/>);</description></item>
@@ -64,7 +64,7 @@ public sealed partial class VillageSystem
             if (!spill) skipSpill = true;
             else ReleaseAllStockedSettlers(b);
         }
-        if (!skipSpill && spill && remainsType is not null && !IsHeadquartersType(d)) SpillGoods(b);
+        if (!skipSpill && spill && (remainsType is not null || SiteShip(b) is not null) && !IsHeadquartersType(d)) SpillGoods(b);
         UnindexBuilding(b);
         byId.Remove(b.Id);
         buildings.Remove(b);
@@ -94,9 +94,13 @@ public sealed partial class VillageSystem
     /// footprint of the blocked size mask, <see cref="Building.BlockingSize"/>) cleared; every order cancelled (last to first);
     /// the computer players told (<c>AIPlayers_NotifyBuildingRemoved</c> S 0053bdf0, <see cref="IVillageAi"/>); then the
     /// components: the depot's requests cleared, the builder released, the workers released (<c>ReleaseAllWorkers</c>
-    /// S 0055b620), the sacrifice's research reference and component (<see cref="IVillageSacrifices.OnBuildingDestroyed"/>). A
-    /// territory source is removed by the map
-    /// when its building goes (the territory recomputation is the map's).
+    /// S 0055b620), the territory updater's destructor (<see cref="RemoveTerritory"/>: the territory given back), the sacrifice's
+    /// research reference and component (<see cref="IVillageSacrifices.OnBuildingDestroyed"/>).
+    /// <para>
+    /// The military's part (<see cref="MilitarySystem.BuildingRemoved"/>: the projectile links, which the original unlinks before the
+    /// computer players are told, and <c>Military::dtor</c> S 005606f0, which the original runs after the territory updater's
+    /// destructor) runs before the components here; it only unlinks, so the order is not observable [inferred].
+    /// </para>
     /// </summary>
     void DestroyComponents(Building b, MapSystem map, bool leavesRemains)
     {
@@ -124,6 +128,7 @@ public sealed partial class VillageSystem
         if (b.Definition.Size == ShipSiteSize) World.Systems.OfType<IVillageNavy>().FirstOrDefault()?.ShipSiteRemoved(b);
         foreach (var w in b.WorkerSlots.ToArray())
             if (w.IsValid) UnlinkWorker(b, w);
+        RemoveTerritory(b, map);
         Sacrifices?.OnBuildingDestroyed(b);
     }
 
@@ -194,20 +199,29 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>Village_SpillBuildingGoodsOnRemoval</c> S 005594e0, only with a valid entrance flag: the refund of the building's own
-    /// construction (<see cref="RemovalSpill.CollectReturnedGoods"/>, halved for the owner tribe's goods), the unused site stock
-    /// of an effective construction with work left, every plain ware of the output and then the input stock, spilled onto the
-    /// flag until a good finds it full (<see cref="RemovalSpill.Spill"/>).
+    /// construction (<see cref="RemovalSpill.CollectReturnedGoods"/>, halved for the owner tribe's goods; for a construction that
+    /// still references a ship, <c>CollectReturnedGoods</c> S 0055e510 takes the ship's remaining values, <c>+0x48</c> for the cost
+    /// list and <c>+0x4c</c> for the frame cost, <see cref="SiteShip"/>), the unused site stock of an effective construction with
+    /// work left, every plain ware of the output and then the input stock, spilled onto the flag until a good finds it full
+    /// (<see cref="RemovalSpill.Spill"/>).
     /// </summary>
     void SpillGoods(Building b)
     {
         if (EntranceFlagOf(b) is not { } flag) return;
         var type = OwnSiteType(b);
-        var refund = RemovalSpill.CollectReturnedGoods(type.Construction.FrameCost, type.Construction.Cost, b.Construction.RemainingA, b.Construction.RemainingB);
+        var (remainingA, remainingB) = SiteShip(b) is { } ship ? (ship.RemainingMain, ship.RemainingFrame) : (b.Construction.RemainingA, b.Construction.RemainingB);
+        var refund = RemovalSpill.CollectReturnedGoods(type.Construction.FrameCost, type.Construction.Cost, remainingA, remainingB);
         var site = b.EffectiveConstruction;
         var tribe = OwnerTribeDef(b) ?? new TribeDef();
         var goods = RemovalSpill.CollectGoods(refund, tribe, site.IsUnderConstruction ? site.Stock : null, b.OutputStock, b.InputStock);
         RemovalSpill.Spill(goods, g => TransportSys is null || flag.Stacks.IsFullForGood(g), g => TransportSys!.PutPackageOnFlag(flag, g));
     }
+
+    /// <summary>
+    /// The ship the building's construction references (<c>Construction +0x50</c>, a ship-building site while its ship is being
+    /// built; the navy's <see cref="IVillageNavy.SiteShip"/>), null without one.
+    /// </summary>
+    (float RemainingMain, float RemainingFrame)? SiteShip(Building b) => World.Systems.OfType<IVillageNavy>().FirstOrDefault()?.SiteShip(b);
 
     /// <summary>
     /// <c>SettlerSpawn::ReleaseAllStockedSettlers</c> S 00564f40: the spawn busy, <c>FillDefaultSettlers</c> S 005646e0 (the

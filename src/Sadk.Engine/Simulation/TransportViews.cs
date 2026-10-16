@@ -30,10 +30,24 @@ public sealed record MessagePosted(int Player, string MessageKey, int Type, MapP
     public IReadOnlyList<string> Args { get; init; } = Array.Empty<string>();
 
     /// <summary>
-    /// The original's "post or refresh": a message of the same key at the same place is replaced instead of added
-    /// (<c>!No resources found.</c>).
+    /// The original's "post or refresh": when a message of the same type and key (and argument, unless
+    /// <see cref="MatchKeyOnly"/>) lies on the same cell, its time is reset to 600 instead of a new one being added
+    /// (<c>PlayerMessages_SendOrRefreshToPlayer</c> S 005c0270, <c>Timer_ResetTo600AndRegister</c> S 005c0230).
     /// </summary>
     public bool Refresh { get; init; }
+
+    /// <summary>
+    /// The original's "post unless pending": when a matching message lies on the same cell, nothing is posted and the pending
+    /// one is left as it is, its time not reset (<c>TerritoryLostFlags::NotifyLostTerritory</c> S 006797f0).
+    /// </summary>
+    public bool UnlessPending { get; init; }
+
+    /// <summary>
+    /// The match of <see cref="Refresh"/> and <see cref="UnlessPending"/> compares type, key and cell only
+    /// (<c>PlayerMessages_FindNearForPlayer</c> S 005c01b0 → <c>Messages::FindMatching</c> S 005c1fd0); without it the argument is
+    /// compared too (<c>Messages::FindMatchingWithArg</c> S 005c1e40).
+    /// </summary>
+    public bool MatchKeyOnly { get; init; }
 }
 
 /// <summary>

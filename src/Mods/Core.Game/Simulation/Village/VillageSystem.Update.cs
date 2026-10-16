@@ -198,8 +198,10 @@ public sealed partial class VillageSystem
             b.FieldConnection = cell;
             return;
         }
+        // PlayerMessages_FindNearForPlayer S 005c01b0 (type, key and cell, the argument not compared), then
+        // Timer_ResetTo600AndRegister S 005c0230 or PlayerMessages_SendToPlayer S 005c00e0: one row per mine, refreshed every 101 ticks
         if (b.ProductionEnabled && Productivity.TryGet(Unique(b), out float p) && p < ProductivityTable.StartValue)
-            PostMessage(b.Owner, "!No resources found.", 3, b, refresh: true);
+            World.Emit(new MessagePosted(b.Owner, "!No resources found.", 3, b.Cell) { Args = new[] { b.Definition.Name }, Refresh = true, MatchKeyOnly = true });
     }
 
     static RegistryEntry? MiningGoodOf(BuildingDef d) =>
@@ -243,14 +245,17 @@ public sealed partial class VillageSystem
     public static bool IsHeadquartersType(BuildingDef d) => d.Depot && d.Military.Casern && d.Military.TerritoryBuilding;
 
     /// <summary>
-    /// <c>Hitpoints::Update</c> S 0055b910: when <c>tick − lastRegenTick &gt;= mi_setRegenerationRate</c> and the hit points are
-    /// below the type's <c>health</c>, <c>lastRegenTick = tick</c> and one hit point more, then the change handler.
+    /// <c>Hitpoints::Update</c> S 0055b910 (read 2026-10-16): when <c>tick − lastRegenTick &gt;= mi_setRegenerationRate</c> and the
+    /// hit points are below the type's <c>health</c>, <c>lastRegenTick = tick</c>; then, unless a cinematic runs
+    /// (<c>GameSystem+0xec</c>, <see cref="IVillageSacrifices.CinematicActive"/>), one hit point more and the change handler.
+    /// During a cinematic the timer so restarts without the point.
     /// </summary>
     void UpdateHitpoints(Building b)
     {
         int health = b.Definition.Health;
         if (World.Tick - b.LastRegenTick < MilitaryConfig.RegenerationRate || b.Hitpoints >= health) return;
         b.LastRegenTick = World.Tick;
+        if (Sacrifices?.CinematicActive == true) return;
         b.Hitpoints++;
         OnHitpointsChanged(b);
     }
@@ -279,14 +284,15 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>RebalanceInputRequests</c> → <c>AdjustInputRequest</c> S 00565620 per recipe good: above the scaled limit the surplus
-    /// is cancelled from the open requests, then moved from the input to the output stock; below it the difference is
-    /// requested.
+    /// <c>Production::RebalanceInputRequests</c> S 00565f00 (read 2026-10-16): for a type with a good in product slot 0
+    /// (<c>HasGoods(0)</c>, the only test: a <c>casern</c> or an <c>ignoreGoodCosts</c> type such as the Olympic flame is
+    /// rebalanced too), <c>AdjustInputRequest</c> S 00565620 per entry of that good's recipe: above the hit-point-scaled limit the
+    /// surplus is cancelled from the open requests, then moved from the input to the output stock; below it the difference is
+    /// requested (<c>RequestMissingInput</c> S 005654f0).
     /// </summary>
     void RebalanceInputRequests(Building b)
     {
         var d = b.Definition;
-        if (d.Military.Casern || d.Production.IgnoreGoodCosts) return;
         int limit = ProductionRules.HpScaledStockLimit(d, b.Hitpoints);
         foreach (var entry in ProductionRules.RecipeOf(d))
         {

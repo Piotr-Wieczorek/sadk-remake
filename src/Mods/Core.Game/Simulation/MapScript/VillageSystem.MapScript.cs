@@ -27,7 +27,7 @@ public sealed partial class VillageSystem
     /// <c>Worker::SetInitialStateInBuilding</c> S 0065c710: state <c>Work</c> (0x1d) for a building whose working mode is
     /// <c>Idling</c> (8), <c>Rest</c> (0x23) for any other. Null when the type has no worker good.
     /// </summary>
-    public Settler? SpawnWorkerFromScript(Building b)
+    public Settler? SpawnWorker(Building b)
     {
         if (b.Definition.Production.Worker?.Entry is not { } good || SettlerSys is not { } settlers) return null;
         if (settlers.CreateSettler(b.Owner, b.Entrance, good, false) is not { } worker) return null;

@@ -83,7 +83,7 @@ public sealed partial class MenuLibrary
     /// <c>menu.createBuildingWithSettler(p, type, x, y [, soldierGood])</c> S 005d9ac0: for a type with <c>territoryBuilding</c>
     /// (+0xf5) first a territory source of radius 4 at the cell without notification (<c>MapModifier::AddTerritorySource(cell, 4,
     /// player, 0)</c>); then placed, and only when that gave a building: completed; for a type without <c>territoryBuilding</c> its
-    /// worker spawned inside (<see cref="VillageSystem.SpawnWorkerFromScript"/>), else three soldiers of the 5th argument created on
+    /// worker spawned inside (<see cref="VillageSystem.SpawnWorker"/>), else three soldiers of the 5th argument created on
     /// the cell and linked to the garrison (<c>NSettlers::System::CreateSoldier</c> S 00656310, <c>VillageLink_LinkSoldier</c>); then
     /// the territory updater activated (<c>TerritoryUpdater::Activate</c> S 00565350). The soldiers are left idle outside, as the
     /// military's own spawn leaves them [inferred: the original's soldier constructor state is not read]. A soldier good the
@@ -101,7 +101,7 @@ public sealed partial class MenuLibrary
         if (Place(owner, typeId, cell) is not { } b) return LuaResult.None;
         var village = Sys<VillageSystem>()!;
         village.CompleteFromScript(b);
-        if (!b.Definition.Military.TerritoryBuilding) village.SpawnWorkerFromScript(b);
+        if (!b.Definition.Military.TerritoryBuilding) village.SpawnWorker(b);
         else if (Sys<SettlerSystem>() is { } settlers && Sys<MilitarySystem>() is { } military)
             for (int i = 0; i < CreateSoldierCount; i++)
             {
