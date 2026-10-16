@@ -300,6 +300,28 @@ public sealed partial class ResourceSystem
     }
 
     /// <summary>
+    /// <c>NResources::System::RemoveResourceAt(cell)</c> S 0053f790: the deposit of the cell's object layer 3 removed at once
+    /// (<c>RemoveResource</c> S 0053f2a0; a forester whose walk to his new sapling cannot start, S 0077bc50); nothing without one.
+    /// </summary>
+    public void RemoveDepositAt(MapPos cell)
+    {
+        if (DepositAt(cell) is { } d) RemoveDeposit(d, RemoveReason.Removed);
+    }
+
+    /// <summary>
+    /// The flood fill of <c>NMovie::LookForEmptyPlace::Start</c> S 00779330 (<see cref="EmptyPlaceSearch"/>, map-resources.md
+    /// §3.9 "Planting"): breadth-first from the building's anchor through walkable cells the player explored, collecting the
+    /// cells within <paramref name="radius"/> where <see cref="CanPlaceDepositWithClearance"/> holds for <paramref name="type"/>,
+    /// into <paramref name="candidates"/> in visiting order. True only when the search was stopped (11 candidates, or a
+    /// visited cell farther than <c>radius + 4</c>); an exhausted area gives false whatever it collected.
+    /// </summary>
+    public bool FindEmptyPlaces(MapPos anchor, int radius, DepositDef type, int player, List<MapPos> candidates)
+    {
+        var search = new EmptyPlaceSearch(Map, this, anchor, radius, type, player, candidates);
+        return Flood.Run(MapGrid.Of(anchor), search);
+    }
+
+    /// <summary>
     /// <c>Afforest_PickRandomDepositForCell</c> S 0077bb30 with <c>PropertiesDb::PickRandomDepositForPattern</c> S 005477e0:
     /// <b>one draw</b>; among all deposit types in ascending signed id order whose tree types contain both the cell pattern's
     /// <c>treeType</c> and the map's tree set, the <c>rnd % count</c>-th; null when none.

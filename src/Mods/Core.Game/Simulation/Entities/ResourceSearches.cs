@@ -178,6 +178,41 @@ sealed class FreeDepositSearch : IFloodFillPredicate
 }
 
 /// <summary>
+/// <c>ai::movie::EmptyPlaceSearch</c> (map-resources.md §3.9 "Planting", read 2026-10-16), the predicate of
+/// <c>LookForEmptyPlace::Start</c> S 00779330 (run by S 00778f30). <c>CanEnterCell</c> S 0077e5c0: the start cell always,
+/// else walkable and explored by the building's owner. <c>VisitCell</c> S 0077e660: a cell within the radius where the
+/// planting type fits with clearance is collected; the search stops once 11 are collected or the visited cell is farther than
+/// <c>radius + 4</c>.
+/// </summary>
+sealed class EmptyPlaceSearch(MapSystem map, ResourceSystem resources, MapPos centre, int radius, DepositDef type, int player,
+    List<MapPos> candidates) : IFloodFillPredicate
+{
+    /// <summary>
+    /// The candidates S 0077e660 stops at.
+    /// </summary>
+    public static int MaxCandidates => 11;
+
+    /// <summary>
+    /// How far beyond the radius the search runs before it stops (S 0077e660).
+    /// </summary>
+    public static int Overreach => 4;
+
+    public bool CanExpand(GridCell from, GridCell to)
+    {
+        if (from == to) return true;
+        return map.Grid.IsWalkable(to) && player >= 0 && player < PlayerTable.SlotCount && map.IsExplored(MapGrid.Of(to), player);
+    }
+
+    public bool Visit(GridCell c)
+    {
+        var cell = MapGrid.Of(c);
+        int distance = HexGrid.Distance(cell, centre);
+        if (distance <= radius && resources.CanPlaceDepositWithClearance(cell, type)) candidates.Add(cell);
+        return candidates.Count >= MaxCandidates || distance > radius + Overreach;
+    }
+}
+
+/// <summary>
 /// <c>ai::game::HuntableAnimalSearch</c> (map-resources.md §3.10, read 2026-10-16), the predicate of
 /// <c>Resources_FindNearestHuntableAnimal</c> S 005407a0. <c>CanExpand</c> S 005429c0: the start cell always, else walkable and
 /// within the radius. <c>IsTarget</c> S 00542c40: the first animal on the cell that is alive and unreserved

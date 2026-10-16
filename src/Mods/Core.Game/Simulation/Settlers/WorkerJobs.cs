@@ -8,11 +8,10 @@ namespace Core.Game;
 
 /// <summary>
 /// The worker's job movies (<c>NSettlers::Worker</c>, ctor S 0065d080) that the producing modes use: <c>ProduceGood</c>,
-/// <c>Rest</c>, <c>BringGoodOut</c> (when a transport carries packages), <c>IdleOutside</c> and <c>ReturnFromIdle</c>. The
-/// gatherers' movies (<c>GoMining</c>, <c>GoFishing</c>, <c>BringGoodHome</c>, <c>ReturnHome</c>, <c>GoAfforest</c>,
-/// <c>GoHunting</c>, <c>GoDigging</c>) and the catapult's come with those jobs.
+/// <c>Rest</c>, <c>BringGoodOut</c> (when a transport carries packages), <c>IdleOutside</c> and <c>ReturnFromIdle</c>; the
+/// gatherers' movies (<see cref="Gatherers"/>, GathererJobs.cs). <c>GoDigging</c> and the catapult's come with those jobs.
 /// </summary>
-public sealed class WorkerMovies
+public sealed partial class WorkerMovies
 {
     internal WorkerMovies(Worker worker, VillageSystem village, ICarryWorld? carry)
     {
@@ -23,6 +22,7 @@ public sealed class WorkerMovies
         ReturnFromIdle = new IdleWalk(worker, () => village.IdlePosition(worker, 0), () => village.WorkCellCentre(worker), true, null);
         if (carry is not null)
             BringGoodOut = new BringGoodOut(worker, carry, worker.System.Buildings, village, HandlingTimes.From(worker.System.Config), worker.LeaveBuilding);
+        if (carry is not null) Gatherers = new GathererMovies(worker, village, carry);
     }
 
     /// <summary>
@@ -94,8 +94,8 @@ public sealed class IdleWalk(SettlerCore owner, Func<FinePoint> first, Func<Fine
 // The worker's job (IWorkerJobs; Worker::Update S 0065d7f0, ChooseNextWork S 0065d660, RestOrIdleOutside S 0065d3b0;
 // settlers-jobs.md §3.5) for the modes that work inside the building (4 settler breeding, 6 producing, 10 animal breeding)
 // and the idle modes 8 and 9, with the movies' calls into the production (IWorkplaceWorld). The gatherers (modes 0, 1, 2, 3,
-// 7), the catapult (5) and the scholar (11) come with their jobs: their work movie does not start, which ChooseNextWork
-// answers with a rest.
+// 7) are in GathererJobs.cs; the catapult (5) and the scholar (11) come with their jobs: their work movie does not start,
+// which ChooseNextWork answers with a rest.
 public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
 {
     /// <summary>
@@ -190,6 +190,10 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
                 else if (IsAtIdlePosition(worker)) started = worker.SetStateAndStartMovie(movies.ReturnFromIdle, ReturnFromIdleState);
                 else started = worker.SetStateAndStartMovie(movies.ProduceGood, WorkState);
                 break;
+            case BuildingWorkingMode.Foresting or BuildingWorkingMode.Mining or BuildingWorkingMode.Farming or BuildingWorkingMode.Fishing
+                or BuildingWorkingMode.Hunting:
+                started = StartGathering(worker, b);
+                break;
             case BuildingWorkingMode.Idling:
                 worker.State = WorkState;
                 return;
@@ -225,8 +229,12 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
         if (WorkplaceOf(worker) is not { } b) return;
         var movies = MoviesOf(worker);
         var mode = b.Definition.Production.WorkingMode;
+        if (UpdateGathering(worker, b, mode)) return;
         switch (worker.State)
         {
+            case BringGoodHomeState or ReturnHomeState:
+                UpdateWayHome(worker);
+                return;
             case IdleOutsideState:
                 if (movies.IdleOutside.Update()) ChooseNextWork(worker);
                 return;
@@ -299,13 +307,18 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
     public void ReleaseLinks(Worker worker) { }
 
     /// <summary>
-    /// The job movies of <c>Worker::StoreUntagged</c> S 0065cb00 that exist, in its order: <c>BringGoodOut</c> (its step),
-    /// <c>IdleOutside</c> and <c>ReturnFromIdle</c> (their legs), <c>Rest</c> (its ticks left).
+    /// The job movies of <c>Worker::StoreUntagged</c> S 0065cb00 that exist, in its order: <c>GoMining</c>, <c>GoFishing</c>,
+    /// <c>BringGoodHome</c> (GathererJobs.cs), <c>BringGoodOut</c> (its step), <c>ReturnHome</c>, <c>GoAfforest</c>,
+    /// <c>ProduceGood</c> and <c>SearchCatapultTarget</c> (nothing), <c>GoHunting</c>, <c>IdleOutside</c> and
+    /// <c>ReturnFromIdle</c> (their legs), <c>Rest</c> (its ticks left).
     /// </summary>
     public void WriteMovies(Worker worker, ChecksumWriter w)
     {
         var m = worker.Movies;
+        WriteGatherersBeforeBringGoodOut(m?.Gatherers, w);
         w.Int32(m?.BringGoodOut?.CurrentStep ?? 0);
+        WriteGatherersAfterBringGoodOut(m?.Gatherers, w);
+        WriteGatherersAfterCatapult(m?.Gatherers, w);
         w.Int32(m?.IdleOutside.Leg ?? 0);
         w.Int32(m?.ReturnFromIdle.Leg ?? 0);
         w.Int32(m?.Rest.TicksLeft ?? 0);
@@ -322,8 +335,10 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
 
     /// <summary>
     /// <c>PickupProduct::Start</c> S 00777f80's good: one ware taken from the depot (<c>Depot::TakeOneWare</c>, the first plain
-    /// ware of the output stock in ascending good order) when it has any, else entry 0 of the goods list (the hunter's animal
-    /// stack comes with hunting); −1 without either.
+    /// ware of the output stock in ascending good order) when it has any, else entry 0 of the goods list; for a hunter (mode 7)
+    /// with a linked animal, while the animal's stack for the owner's tribe is not exhausted, the good popped from it
+    /// (<c>PopStackGood</c>) instead, and an animal whose stack is then exhausted starts disappearing (state 8); −1 without a
+    /// good.
     /// </summary>
     int IWorkplaceWorld.ChooseProductGood(SettlerCore worker)
     {
@@ -335,7 +350,13 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
                 World.Emit(new BuildingStockChanged(b.Id));
                 return good.OriginalId ?? -1;
             }
-        return b.Definition.Production.Product.Good?.Entry?.OriginalId ?? -1;
+        int product = b.Definition.Production.Product.Good?.Entry?.OriginalId ?? -1;
+        if (b.Definition.Production.WorkingMode != BuildingWorkingMode.Hunting || !b.Animal.IsValid
+            || ResourceSys?.AnimalById(b.Animal) is not { } animal) return product;
+        var tribe = OwnerTribe(b);
+        if (!ResourceSystem.IsStackFull(animal, tribe)) product = ResourceSys.PopStackGood(animal, tribe)?.OriginalId ?? -1;
+        if (ResourceSystem.IsStackFull(animal, tribe)) ResourceSys.StartDisappearing(animal);
+        return product;
     }
 
     long IWorkplaceWorld.WorkplaceFlag(SettlerCore worker) => WorkplaceOf(worker) is { EntranceFlag.IsValid: true } b ? b.EntranceFlag.Value : -1;
