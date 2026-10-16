@@ -132,7 +132,7 @@ public sealed partial class Soldier
 
     /// <summary>
     /// The relink of <c>Soldier::PostLoad</c> S 00658ba0: the projectiles, the fight, the fight groups (the military's lists)
-    /// and the order (the village's) by id. A missing one is left out with a warning.
+    /// and the order (<see cref="VillageSystem.OrderById"/>) by id. A missing one is left out with a warning.
     /// </summary>
     internal override void Relink(SaveLoad load)
     {
@@ -157,7 +157,23 @@ public sealed partial class Soldier
         foreach (var id in p.TargetedBy)
             if (Find(military?.Groups, x => x.Id, id, "fight group") is { } g) FightState.TargetedBy.Add(g);
         FightState.Group = Find(military?.Groups, x => x.Id, p.Group, "fight group");
-        var village = System.World.TryGetSystem<VillageSystem>(out var v) ? v : null;
-        Order = Find(village?.Orders, x => x.Id, p.Order, "order");
+        Order = null;
+        if (p.Order.IsValid)
+        {
+            Order = System.World.TryGetSystem<VillageSystem>(out var village) ? village.OrderById(p.Order) : null;
+            if (Order is null) load.Warn($"{this}: its order {p.Order} is not loaded");
+        }
+    }
+
+    /// <summary>
+    /// The base's announcement, then <c>Soldier::PostLoad</c> S 00658ba0's: a soldier in a fight raises "entered fight" again
+    /// (<see cref="SoldierFightLinkChanged"/>), and the life points as the presentation shows them
+    /// (<see cref="SoldierLifeChanged"/>).
+    /// </summary>
+    internal override void AnnounceLoaded()
+    {
+        base.AnnounceLoaded();
+        System.Emit(new SoldierLifeChanged(Id, HitPoints, MaxHealth <= 0 ? 1f : (float)HitPoints / MaxHealth));
+        if (FightState.InFight) System.Emit(new SoldierFightLinkChanged(Id, FightState.Fight?.Id ?? EntityId.None, true));
     }
 }

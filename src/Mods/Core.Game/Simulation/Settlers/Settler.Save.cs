@@ -86,7 +86,7 @@ public abstract partial class Settler
     /// (<see cref="AddReason.Loaded"/>), its state, its running action timer, the package in its hands and its walk, as the
     /// presentation sees them for a settler that got there in play.
     /// </summary>
-    internal void AnnounceLoaded()
+    internal virtual void AnnounceLoaded()
     {
         System.Emit(new EntityAdded(Id, EntityKind.Settler, Profession, Player, Cell, FinePos, AddReason.Loaded));
         System.Emit(new EntityStateChanged(Id, State));
