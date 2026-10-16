@@ -147,6 +147,40 @@ public sealed class TransportTests(ITestOutputHelper output)
         return p;
     }
 
+    /// <summary>
+    /// "Package created" is raised in the package's constructor (S 00651670), before <c>CreateCarriedPackage</c> S 0064cce0 links
+    /// it to the hand (S 0053c880); the event keeps that place and still carries the cell the package appears at: the
+    /// carrier's for a package in a hand, the flag's for one put on a flag.
+    /// </summary>
+    [Fact]
+    public void ANewPackageIsAnnouncedAtTheCellOfTheHandOrFlagBeforeItIsLinked()
+    {
+        if (OpenManned() is not { } s) return;
+        var plank = s.Castle.OutputStock.Entries.Select(e => e.Key).First(g => g.Key.Contains("plank"));
+        var carrier = s.World.System<SettlerSystem>().ById(s.Street.Carrier)!;
+        Assert.NotEqual(default, carrier.Cell);
+        var p = s.Transport.CreateCarriedPackage(carrier, plank);
+        var events = s.World.TakeEvents().ToList();
+        int added = events.FindIndex(e => e is EntityAdded a && a.Id == p.Id);
+        int linked = events.FindIndex(e => e is CarriedPackageChanged c && c.Package == p.Id && c.Settler == carrier.Id);
+        Assert.True(added >= 0 && linked > added, "the package is announced before its link to the hand");
+        var announced = (EntityAdded)events[added];
+        Assert.Equal(EntityKind.Package, announced.Kind);
+        Assert.Equal(carrier.Cell, announced.Cell);
+        Assert.Equal(carrier.FinePos, announced.FinePos);
+        s.Transport.DiscardPackage(p);
+        s.World.TakeEvents();
+
+        var siteFlag = s.Net.FlagById(s.Site.EntranceFlag)!;
+        var q = s.Transport.PutPackageOnFlag(siteFlag, plank);
+        events = s.World.TakeEvents().ToList();
+        added = events.FindIndex(e => e is EntityAdded a && a.Id == q.Id);
+        int piled = events.FindIndex(e => e is PackagePile pile && pile.Package == q.Id && pile.Attached);
+        Assert.True(added >= 0 && piled > added, "the package is announced before it is attached to the flag");
+        Assert.Equal(siteFlag.Cell, ((EntityAdded)events[added]).Cell);
+        Assert.Equal(siteFlag.FinePos, ((EntityAdded)events[added]).FinePos);
+    }
+
     [Fact]
     public void AFreePackageOnAStorehousesOwnFlagGoesIntoItsStockWithoutACarrier()
     {
