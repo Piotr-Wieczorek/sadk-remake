@@ -1,0 +1,45 @@
+using Godot;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.Rendering;
+
+/// <summary>
+/// The players' colours as the original's renderer reads them (<c>Player::GetColorEntry</c>: the colour table
+/// <c>g_PlayerColors</c> S 0087ead8, filled from <c>menu.cfg</c>, at the player's colour index): each player index's colour
+/// index from <see cref="PlayerAdded"/> (or set when the players are known before their events), the colour from the palette.
+/// Flags (S 00682ca0) and territory borders (S 006d8d00) are tinted with it.
+/// </summary>
+public sealed class PlayerColours
+{
+    readonly Func<int, Color> palette;
+    readonly int[] colourIndex = { -1, -1, -1, -1, -1, -1, -1, -1 };
+
+    /// <param name="palette">the colour of a colour index</param>
+    public PlayerColours(Func<int, Color> palette) => this.palette = palette;
+
+    /// <summary>
+    /// Raised when a player's colour index changed.
+    /// </summary>
+    public event Action<int>? Changed;
+
+    /// <summary>
+    /// Sets a player's colour index.
+    /// </summary>
+    public void Set(int player, int colour)
+    {
+        if (player is < 0 or >= 8 || colourIndex[player] == colour) return;
+        colourIndex[player] = colour;
+        Changed?.Invoke(player);
+    }
+
+    /// <summary>
+    /// Takes a player's colour index from its event.
+    /// </summary>
+    public void Apply(PlayerAdded p) => Set(p.Index, p.Colour);
+
+    /// <summary>
+    /// A player's colour; white for no player or one whose colour is not known (<c>Render_GetPlayerColorOrWhite</c>
+    /// S 006d8d00 gives white without players).
+    /// </summary>
+    public Color Of(int player) => player is >= 0 and < 8 && colourIndex[player] >= 0 ? palette(colourIndex[player]) : Colors.White;
+}

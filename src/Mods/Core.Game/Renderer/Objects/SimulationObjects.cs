@@ -1,3 +1,4 @@
+using Godot;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.Objects;
@@ -23,6 +24,11 @@ public interface IMapObjectSource
     /// An object went away.
     /// </summary>
     event Action<ObjectId>? Removed;
+
+    /// <summary>
+    /// The colour of an owner (<see cref="PlacementRequest.Owner"/>): the player's colour; white without players.
+    /// </summary>
+    Color ColourOf(int owner) => Colors.White;
 }
 
 /// <summary>
@@ -30,13 +36,27 @@ public interface IMapObjectSource
 /// <see cref="EntityAdded"/> of a kind the map objects layer draws becomes a placement request keyed by the entity's id (a
 /// sea route two, one buoy at each end of a route with both harbours), every <see cref="EntityRemoved"/> takes them away.
 /// The world's build publishes its objects in the original's post-load order, so the draws are the map view's. Which kinds
-/// are map objects is the table <see cref="Kinds"/>; animals are characters and come with the GPU skinning.
+/// are map objects is the table <see cref="Kinds"/>; animals are characters and come with the GPU skinning. A flag carries its
+/// owner, tinted with the player's colour (<see cref="Colours"/>), and is drawn as the harbour flag when it serves a harbour
+/// (<see cref="ServesHarbour"/>, read when its event is applied).
 /// </summary>
 public sealed class SimulationObjects : IMapObjectSource
 {
     readonly LinkedList<PlacementRequest> order = new();
     readonly Dictionary<EntityId, List<LinkedListNode<PlacementRequest>>> byEntity = new();
     int added;
+
+    /// <summary>
+    /// The players' colours (white for an owner while none are known).
+    /// </summary>
+    public PlayerColours? Colours { get; set; }
+
+    /// <summary>
+    /// Whether a flag serves a harbour (the world's <see cref="IFlagView.Harbour"/>); without it every flag is a street flag.
+    /// </summary>
+    public Func<EntityId, bool>? ServesHarbour { get; set; }
+
+    public Color ColourOf(int owner) => Colours?.Of(owner) ?? Colors.White;
 
     /// <summary>
     /// The entity kinds drawn as map objects, with the map list that decides how their element is found.
@@ -65,12 +85,14 @@ public sealed class SimulationObjects : IMapObjectSource
     {
         if (e is EntityAdded a) Add(a);
         else if (e is EntityRemoved r) Remove(r.Id);
+        else if (e is PlayerAdded p) Colours?.Apply(p);
     }
 
     void Add(EntityAdded e)
     {
         if (!Kinds.TryGetValue(e.Kind, out var list)) return;
         Remove(e.Id);
+        if (list == MapObjectList.Flag && ServesHarbour?.Invoke(e.Id) == true) list = MapObjectList.HarborFlag;
         var nodes = new List<LinkedListNode<PlacementRequest>>();
         int index = added++;
         int type = e.Type?.OriginalId ?? -1;
@@ -81,7 +103,9 @@ public sealed class SimulationObjects : IMapObjectSource
             nodes.Add(order.AddLast(Request(new ObjectId(e.Id.Value), list, index, type, route.Path[0].SampleVertex, what)));
             if (route.Linked) nodes.Add(order.AddLast(Request(new ObjectId(e.Id.Value, 1), list, index, type, route.Path[^1].SampleVertex, what)));
         }
-        else nodes.Add(order.AddLast(Request(new ObjectId(e.Id.Value), list, index, type, e.FinePos, what)));
+        // only the flag handler passes the owner's colour to its object (S 00682ca0); the other handlers pass none
+        else nodes.Add(order.AddLast(Request(new ObjectId(e.Id.Value), list, index, type, e.FinePos, what)
+            with { Owner = list is MapObjectList.Flag or MapObjectList.HarborFlag ? e.Owner : -1 }));
         byEntity[e.Id] = nodes;
         foreach (var n in nodes) Added?.Invoke(n.Value);
     }

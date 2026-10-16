@@ -139,7 +139,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
             id => Gfx<DepositDef>(BaseKinds.Deposit, id, d => d.GfxName),
             id => Gfx<DoodadDef>(BaseKinds.Doodad, id, d => d.GfxName),
             id => Gfx<SpawnPointTypeDef>(BaseKinds.SpawnPointType, id, d => d.GfxName),
-            objectVisuals.Fixed("seaRouteEnd"), objectVisuals.Fixed("harbor"), objectVisuals.Fixed("flag"));
+            objectVisuals.Fixed("seaRouteEnd"), objectVisuals.Fixed("harbor"), objectVisuals.Fixed("flag"), objectVisuals.Fixed("harborFlag"));
         var g = map.Geometry;
         var grid = new PlacementGrid(map.Map.VertexWidth, map.Map.VertexHeight, g.StepX, g.StepZ, g.OriginX, g.OriginZ, g.WaterY, g.HeightAt);
         // the objects: the simulation's (a match) or the map's own lists (the map view), placed in their order with one
@@ -161,7 +161,9 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         placed++;
         // D3DX RotationY(yaw) in the left-handed world is a turn by -yaw about Godot's y; the scale is in the model's axes
         var basis = new Basis(Vector3.Up, -o.Yaw) * Basis.FromScale(new Vector3(o.ScaleX, o.ScaleY, o.ScaleZ));
-        AddObject(o.Id, o.Element, new Transform3D(basis, new Vector3(o.X, o.Y, o.Z)), $"{o.List} {o.Index}");
+        // an owned object (a flag) carries its owner's colour in COLOR (S 00682ca0: Player::GetColorEntry)
+        Color? colour = request.Owner >= 0 && source is not null ? source.ColourOf(request.Owner) : null;
+        AddObject(o.Id, o.Element, new Transform3D(basis, new Vector3(o.X, o.Y, o.Z)), $"{o.List} {o.Index}", colour);
     }
 
     void Take(ObjectId id)
@@ -330,7 +332,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     /// <c>meshType="none"</c> gets a render object without batch slots. A new object is drawn until its notifier has
     /// answered (renderer.md §4.7).
     /// </summary>
-    public bool AddObject(ObjectId id, string element, Transform3D transform, string source = "")
+    public bool AddObject(ObjectId id, string element, Transform3D transform, string source = "", Color? colour = null)
     {
         if (map is null || visuals is null || records.ContainsKey(id)) return false;
         bool none = map.Settings.Elements.TryGetValue(element, out var e) && e.MeshNone;
@@ -346,6 +348,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
             Kind = visual?.Kind ?? objectVisuals?.KindOfType(e?.Type) ?? ShaderMap.PlainKind,
             View = visual is null || !useVisibility ? null : new ObjectView(),
         };
+        if (colour is { } c) r.Colour = c;
         records[id] = r;
         Place(r, transform);
         return true;

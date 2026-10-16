@@ -528,7 +528,11 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         // ground changed while the batch ran is dirty again and its mesh stale
         foreach (var m in b.Built) if (chain!.Resolutions[m.Level] > 4 && changedAt[m.Block] <= b.PlannedAt) cache[(m.Block, m.Level)] = m;
         if (b.HeightVersion > 0)
+        {
             heightCounters = heightCounters with { Batches = heightCounters.Batches + 1, BatchMilliseconds = heightCounters.BatchMilliseconds + b.Milliseconds };
+            GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"terrain: heights changed: {b.Jobs.Count} region meshes rebuilt in {b.Milliseconds:0.0} ms on workers ({detail})"));
+        }
         foreach (var job in b.Jobs)
         {
             var p = job.Target;
@@ -624,6 +628,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             }
         }
         if (changed == 0) return;
+        GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"terrain: {changed} height changes, {blocks} blocks to rebuild, taken in {sw.Elapsed.TotalMilliseconds:0.00} ms"));
         heightCounters = heightCounters with
         {
             Changes = heightCounters.Changes + changed, Blocks = heightCounters.Blocks + blocks,
@@ -646,6 +652,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 normalTexture.Update(done.Result.Image);
+                GD.Print(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"terrain: normals patched in {done.Result.Milliseconds:0.0} ms on a worker, uploaded in {sw.Elapsed.TotalMilliseconds:0.0} ms"));
                 heightCounters = heightCounters with
                 {
                     NormalPatches = heightCounters.NormalPatches + 1,

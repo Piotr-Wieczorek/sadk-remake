@@ -13,7 +13,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// <c>core.game.match {map?, slots?, resources?, reveal?, win?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
-/// stats?, settlers?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
+/// stats?, settlers?, place?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
 /// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
 /// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
 /// The tick driver, the pause and the debug panel are the debug world's (<see cref="SimDebugView"/>).
@@ -26,7 +26,10 @@ namespace Core.Game.Rendering;
 /// <c>settlers</c> (debug) has the local player's start position send that many NPCs, the first NPC profession of the data,
 /// to the cells around a point eight cells east, and half as many workers without a workplace out of a building, through
 /// the debug command <see cref="DebugSpawnSettlers"/> after the first tick; the settlers are drawn by the character layer
-/// (<see cref="Characters.SettlerFeed"/>):
+/// (<see cref="Characters.SettlerFeed"/>). <c>place</c> (debug) places a construction site for the local player after the first
+/// tick through the game command <see cref="PlaceBuilding"/> (0x20002): <c>place=&lt;building key&gt;</c> at the placeable cell
+/// nearest to the start position, or <c>place=&lt;key&gt;@x,y</c>; its levelled ground, flag and territory reach the renderer
+/// as the world's map changes (<see cref="MapChangeRelay"/>):
 /// </para>
 /// <code><![CDATA[
 /// --emit=core.game.match?map=MP_2P_steinfjord --shot-after=15 --shot=out.png
@@ -64,7 +67,7 @@ public sealed class MatchMode : Mode<MatchParams>
 
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
-    int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0);
+    int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null);
 
 /// <summary>
 /// The match's node: the renderer, the engine's orbit camera, a small HUD (back, the build's report) and the debug panel
@@ -81,6 +84,9 @@ public sealed partial class MatchView : Node3D
     readonly List<string> summary = new();
     readonly MapViewStats? stats;
     int debugSettlers;
+    string? debugPlace;
+    PlayerColours? colours;
+    MapChangeRelay? mapChanges;
     World? simWorld;
     Characters.SettlerFeed? settlers;
     SimDebugView? debug;
@@ -138,6 +144,12 @@ public sealed partial class MatchView : Node3D
         host = new SimHost(world, new OfflineTransport(catalog.Commands), SimHostOptions.For(ctx, local));
         match.Begin(host);
         Summarise(loaded, world, local);
+        // the players' colours for flags and borders, known before their events reach the renderer
+        colours = new PlayerColours(PlayerPalette(rc));
+        if (world.TryGetSystem<PlayerTable>(out var table))
+            foreach (var pl in table.ActivePlayers) colours.Set(pl.Index, pl.ColorIndex);
+        objects.Colours = colours;
+        objects.ServesHarbour = id => world.TryGet<IFlagView>(id, out var f) && f.Harbour.IsValid;
 
         // the renderer reads the grids as the world holds them after its build (the start buildings levelled the ground)
         var view = world.Map!;
@@ -145,13 +157,15 @@ public sealed partial class MatchView : Node3D
         loaded.Map.Patterns = view.Patterns.ToArray();
         loaded.Map.GridStates = view.GridStates.ToArray();
         loaded.Map.Territory = view.Territory.ToArray();
-        try { map = MapData.Load(rc, loaded.Ref.Path, loaded.Map, objects); }
+        try { map = MapData.Load(rc, loaded.Ref.Path, loaded.Map, objects, colours); }
         catch (Exception e) when (e is IOException or InvalidDataException or KeyNotFoundException)
         {
             report.Text = $"{mapPath}: {e.Message}";
             return;
         }
         renderer.Show(map);
+        // the world's map changes reach the shown map and its layers (renderer.md §10.1, §15.2)
+        mapChanges = new MapChangeRelay(renderer, view);
         if (renderer.Layer<BuildingLayer>() is { } layer) layer.Source = buildings;
         if (renderer.Layer<Characters.CharacterLayer>() is { } characters)
         {
@@ -160,6 +174,7 @@ public sealed partial class MatchView : Node3D
             settlers = new Characters.SettlerFeed(characters, map.Geometry);
         }
         debugSettlers = p.Settlers;
+        debugPlace = p.Place;
         simWorld = world;
         var start = world.TryGetSystem<MapSystem>(out var ms) && local < ms.Info.StartPositions.Count ? ms.Info.StartPositions[local] : MapPos.None;
         if (p.X is not null || p.Z is not null) camera.Focus = new Vector3(p.X ?? 0, 0, p.Z ?? 0);
@@ -172,6 +187,7 @@ public sealed partial class MatchView : Node3D
         // the tick driver lives in the debug panel; its records feed the map objects (the build's record comes first)
         debug = new SimDebugView(host, match, intents, new SimDebugParams(p.Ticks, p.Quit, p.Log), "!core.game.match.title");
         debug.Driver.Published += Apply;
+        debug.Driver.Advanced += FlushMapChanges;
         debug.Finished += ok => Finished?.Invoke(ok);
         // its close button hides it; the match runs on
         debug.CloseRequested += () => debug.Visible = false;
@@ -192,6 +208,11 @@ public sealed partial class MatchView : Node3D
 
     void Apply(TickRecord record)
     {
+        // the map's changes first, so the entity events of the records see the new ground; the build's record is in the
+        // shown map already
+        if (record.Tick >= 0 && mapChanges is { } relay)
+            foreach (var e in record.Events.Span)
+                if (e is MapChanged mc) relay.Note(mc);
         foreach (var e in record.Events.Span)
         {
             objects.Apply(e);
@@ -199,6 +220,34 @@ public sealed partial class MatchView : Node3D
         }
         settlers?.Apply(record);
         if (debugSettlers > 0 && record.Tick >= 0 && host is { } h && simWorld is { } w) SpawnDebugSettlers(h, w);
+        if (debugPlace is not null && record.Tick >= 0 && host is { } h2 && simWorld is { } w2) PlaceDebugBuilding(h2, w2);
+    }
+
+    void FlushMapChanges(FrameTicks frame) => mapChanges?.Flush();
+
+    // the debug command of the place parameter (place=<building key>[@x,y]), once, after the first tick: a construction
+    // site of that type for the local player at the cell, or at the placeable cell nearest to its start position
+    void PlaceDebugBuilding(SimHost h, World world)
+    {
+        var spec = debugPlace!;
+        debugPlace = null;
+        if (world.Registry is not { } registry || !world.TryGetSystem<MapSystem>(out var ms)) return;
+        int local = Enumerable.Range(0, world.Setup.Slots.Count).FirstOrDefault(i => world.Setup.Slots[i].Kind == SlotKind.LocalHuman);
+        var parts = spec.Split('@');
+        if (!registry.TryGet(Sadk.Engine.Content.BaseKinds.Building, parts[0], out var entry) || entry.Definition is not Sadk.Engine.Content.BuildingDef def)
+        {
+            GD.PrintErr($"place: no building {parts[0]}");
+            return;
+        }
+        MapPos? cell = null;
+        if (parts.Length > 1 && parts[1].Split(',') is [var xs, var ys] && int.TryParse(xs, out int x) && int.TryParse(ys, out int y)) cell = new MapPos(x, y);
+        else if (local < ms.Info.StartPositions.Count)
+            foreach (var c in HexGrid.Spiral(ms.Info.StartPositions[local], 20))
+                if (ms.InMap(c) && ms.Query.CanPlaceBuildingTypeAt(def, c, local)) { cell = c; break; }
+        if (cell is not { } at) { GD.PrintErr($"place: no cell for {parts[0]}"); return; }
+        if (entry.OriginalId is not { } type) { GD.PrintErr($"place: {parts[0]} has no original id"); return; }
+        var result = h.Submit(new PlaceBuilding(type, at.X, at.Y));
+        GD.Print($"place: {parts[0]} ({entry.OriginalId:x}) at {at}: {result}");
     }
 
     // the player colours of menu.cfg by colour index (g_PlayerColors S 0087ead8; the military flags' cloth)
@@ -275,6 +324,7 @@ public sealed partial class MatchView : Node3D
         if (debug is not null)
         {
             debug.Driver.Published -= Apply;
+            debug.Driver.Advanced -= FlushMapChanges;
             if (build is not null) debug.Driver.Published -= build.Apply;
             debug.Stop();
         }

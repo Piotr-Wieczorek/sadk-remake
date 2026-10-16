@@ -68,10 +68,16 @@ public sealed class MapData : IDisposable
     public Objects.IMapObjectSource? Objects { get; init; }
 
     /// <summary>
+    /// The players' colours (a match's; null in the map view, where owned things are white).
+    /// </summary>
+    public PlayerColours? Players { get; init; }
+
+    /// <summary>
     /// Opens a map package by logical path or name (<c>MP_2P_steinfjord</c> finds <c>maps/MP_2P_steinfjord.sadkmap</c>). A match
     /// passes the map as its simulation holds it (<c>parsed</c>, read once) and the source of its objects.
     /// </summary>
-    public static MapData Load(RenderContext rc, string map, S2mMap? parsed = null, Objects.IMapObjectSource? objects = null)
+    public static MapData Load(RenderContext rc, string map, S2mMap? parsed = null, Objects.IMapObjectSource? objects = null,
+        PlayerColours? players = null)
     {
         var entry = rc.Vfs.Resolve(map, AssetKinds.Map) ?? rc.Vfs.Resolve("maps/" + map, AssetKinds.Map)
                     ?? throw new FileNotFoundException($"no map package {map}");
@@ -110,7 +116,7 @@ public sealed class MapData : IDisposable
             var data = new MapData(rc.Vfs, layer)
             {
                 Package = package, Map = parsed, Geometry = new MapGeometry(parsed, scaling), Environment = env,
-                Water = water, Settings = settings, Registry = registry, Objects = objects,
+                Water = water, Settings = settings, Registry = registry, Objects = objects, Players = players,
             };
             data.Log.AddRange(log);
             return data;
