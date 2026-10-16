@@ -88,7 +88,8 @@ public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimal
     /// </summary>
     public int MapTreeType { get; private set; } = 100;
 
-    MapSystem Map => World.System<MapSystem>();
+    MapSystem? map;
+    MapSystem Map => map ??= World.System<MapSystem>();
 
     /// <summary>
     /// The resources' flood fill (the map's shared <c>VisitedGrid</c>, map-resources.md §2.9).
