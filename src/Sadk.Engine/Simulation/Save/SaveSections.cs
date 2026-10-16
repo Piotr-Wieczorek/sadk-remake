@@ -74,6 +74,13 @@ public interface ISaveSection
     void Relink(SaveLoad load) { }
 
     void PostLoad(SaveLoad load) { }
+
+    /// <summary>
+    /// Right after the system's own <see cref="SimSystem.Build"/> of the post-load phase: where the original's post-load changes
+    /// state that the save holds exactly (a clamp, a reset), a section of the remake's own may put the saved value back, so a
+    /// loaded game continues as the uninterrupted one. Say so as a deviation wherever it is used.
+    /// </summary>
+    void AfterPostLoad(SaveLoad load) { }
 }
 
 /// <summary>

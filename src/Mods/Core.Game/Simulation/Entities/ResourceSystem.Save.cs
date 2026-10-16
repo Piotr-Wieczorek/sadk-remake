@@ -52,14 +52,23 @@ public sealed partial class ResourceSystem : IMapPartSource, ISaveSection
     /// (map-resources.md §7, S 00540fd0), while the running game appends a deposit when it becomes active, so after a harvest
     /// the two orders differ and with them the order of the updates and removals. Keeping the order makes a loaded game
     /// continue exactly as the uninterrupted one; a save without this section (one of the original's) gets the original's
-    /// rebuilt order.
+    /// rebuilt order. Then the animals' time stamps by id (<see cref="AfterPostLoad"/>).
     /// </summary>
     public void Save(SaveWriter w)
     {
         w.Section("Remake ActiveDeposits", 0);
         w.Count(active.Count);
         foreach (var d in active) w.Unique(d.Id);
+        w.Section("Remake AnimalTimeStamps", 0);
+        w.Count(animals.Count);
+        foreach (var a in animals.Values)
+        {
+            w.Unique(a.Id);
+            w.Single(a.TimeStamp);
+        }
     }
+
+    readonly Dictionary<EntityId, float> loadedTimeStamps = new();
 
     /// <summary>
     /// Restores the order of the active deposits over the one the map loader rebuilt.
@@ -77,5 +86,26 @@ public sealed partial class ResourceSystem : IMapPartSource, ISaveSection
         }
         active.Clear();
         active.AddRange(order);
+        r.Section("Remake AnimalTimeStamps", 0);
+        loadedTimeStamps.Clear();
+        for (int n2 = r.Count(24); n2 > 0; n2--)
+        {
+            var id = r.Unique();
+            loadedTimeStamps[id] = r.Single();
+        }
+    }
+
+    /// <summary>
+    /// The animals' time stamps as saved, over the clamp of the post-load (<c>Animal::PostLoad</c> S 00541bf0 clamps a stamp to
+    /// at most <c>tick / 10</c>, map-resources.md §7). An animal's stamp runs up to one step ahead of the tick while it walks
+    /// (<c>timeStamp += 0.1 / speed</c>), so the original's clamp moves its next step and with it the random draws of the roam:
+    /// a loaded game of the original does not continue as the uninterrupted one there. The remake keeps the stamp for its own
+    /// saves (deviation); a save without this section (one of the original's) keeps the original's clamp.
+    /// </summary>
+    public void AfterPostLoad(SaveLoad load)
+    {
+        foreach (var (id, stamp) in loadedTimeStamps)
+            if (animals.TryGetValue(id, out var a)) a.TimeStamp = stamp;
+        loadedTimeStamps.Clear();
     }
 }

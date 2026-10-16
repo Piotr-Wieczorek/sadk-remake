@@ -193,6 +193,14 @@ public sealed partial class World
     }
 
     /// <summary>
+    /// A section's step after its system's own build step of the post-load phase (<see cref="ISaveSection.AfterPostLoad"/>).
+    /// </summary>
+    void AfterPostLoadSection(SimSystem system, WorldBuildPhase phase)
+    {
+        if (phase == WorldBuildPhase.PostLoad && loadContext is { } load && system is ISaveSection section) section.AfterPostLoad(load);
+    }
+
+    /// <summary>
     /// The end of a load: <see cref="LoadRebuildEnd"/> (after the map layers' notices of <see cref="WorldBuildPhase.InitAfterMapLoad"/>),
     /// then the check that the load took no id and drew no random number (the map part's counter and the logic part's
     /// generator are the saved ones).

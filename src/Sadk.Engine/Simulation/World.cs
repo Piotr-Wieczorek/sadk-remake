@@ -251,6 +251,7 @@ public sealed partial class World : IWorldView
         {
             PostLoadSection(byId[type.Id], phase);
             byId[type.Id].Build(phase, build);
+            AfterPostLoadSection(byId[type.Id], phase);
         }
     }
 
