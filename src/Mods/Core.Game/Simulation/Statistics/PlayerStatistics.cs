@@ -108,14 +108,14 @@ public sealed class PlayerStatistics
     /// <summary>
     /// <c>PlayerStatistics::AddSample</c> S 0053b2c0: appended, the oldest dropped above <see cref="Cap"/>.
     /// </summary>
-    internal void AddSample(int index, int value) => Append(series[index], value);
+    public void AddSample(int index, int value) => Append(series[index], value);
 
     /// <summary>
     /// <c>PlayerStatistics::CommitSamplePeriod</c> S 0053b420 (phase 0, after the territory sample): every history, in good
     /// order, gets a new last element equal to its previous last element (the histories are cumulative); then the kill count is
     /// appended to series 7; each capped at <see cref="Cap"/>.
     /// </summary>
-    internal void CommitSamplePeriod()
+    public void CommitSamplePeriod()
     {
         foreach (var h in histories.Values)
             if (h.Count > 0) Append(h, h[^1]);
