@@ -1,0 +1,183 @@
+using System.Xml.Linq;
+using Core.Game.Rendering.Particles;
+using Sadk.Tests.Simulation;
+using Sadk.Tests.Simulation.Kernels;
+
+namespace Sadk.Tests.Renderer;
+
+/// <summary>
+/// The scene's effects without a scene tree (sadk-resurrected docs/sim/particles.md §3.13): the effect movies of
+/// <c>effectMovies.xml</c> as the original reads them, their keyframe timing (<c>EffectMovieElement::Update</c> S 006c6c80),
+/// the back-dating of a sacrifice building's movie (S 006ace00), and the building buffs of <c>Building::Update</c> S 006abcf0.
+/// </summary>
+public sealed class SceneEffectTests
+{
+    static XDocument? Converted(string path) =>
+        MatchKit.Conversion is { } c && File.Exists(Path.Combine(c, "data", path)) ? XDocument.Load(Path.Combine(c, "data", path)) : null;
+
+    // ── the movies ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void TheShippedMoviesAreReadAsTheOriginalNamesThem()
+    {
+        var doc = Converted(EffectMovies.File);
+        if (doc is null) return;
+        var movies = EffectMovies.Parse(doc);
+        // 7 movies with 13 keyframes (rendering.md §6)
+        Assert.Equal(new[] { "carrierSpeedGfx", "darkClouds", "darkCloudsShip", "explore", "heal", "sacrificeResearchGfx", "sacrificeWaitForGoodsGfx" },
+            movies.All.Select(m => m.Name));
+        Assert.Equal(13, movies.All.Sum(m => m.Keyframes.Count));
+        // the sacrifice movie every definition names (sf_setGfxName "carrierSpeedGfx"): fire at once, smoke after 1 s,
+        // sparkles after 2 s, all at the Sacrifice bone and endless; the two sounds have durations
+        var sacrifice = movies.Get("carrierSpeedGfx")!;
+        Assert.Equal(new (float, float, string?, string?)[]
+        {
+            (0, 0, "Sacrifice", "SacrificeFire"), (0, 1.2f, "Sacrifice", null), (1, 0, "Sacrifice", "SacrificeBlackSmoke"),
+            (1, 3.01f, "Sacrifice", null), (2, 0, "Sacrifice", "SacrificeFireSparkles"),
+        }, sacrifice.Keyframes.Select(k => (k.Start, k.Duration, k.Link, k.Particles)));
+        Assert.Equal("sacrificefire loop", sacrifice.Keyframes[2].Sound);
+        // the buff movies (sf_setBuffGfxName): heal on the soldier's spine, explore at the building's root, the ship's clouds
+        // with no link
+        Assert.Equal(("Healed", "Bip01 Spine", 10f), Fx(movies, "heal"));
+        Assert.Equal(("Explore", "root", 10f), Fx(movies, "explore"));
+        Assert.Equal(("DestroyShip", (string?)null, 10f), Fx(movies, "darkCloudsShip"));
+        Assert.Equal(("SacrificeOrder", "Sacrifice", 0f), Fx(movies, SceneEffects.WaitForGoodsMovie));
+        Assert.Equal("SacrificeResearchFire", movies.Get(SceneEffects.ResearchMovie)!.Keyframes.Single(k => k.Particles is not null).Particles);
+        // the lookup is exact (FindEffectMovieByName S 006858b0 compares bytes and length)
+        Assert.Null(movies.Get("Heal"));
+        Assert.Null(movies.Get("unknown"));
+    }
+
+    static (string?, string?, float) Fx(EffectMovies m, string name) =>
+        m.Get(name)!.Keyframes.Single() is var k ? (k.Particles, k.Link, k.Duration) : default;
+
+    [Fact]
+    public void AMovieIsReadWithMissingValuesAsZeroAndKeepsTheFirstOfAName()
+    {
+        var movies = EffectMovies.Parse(XDocument.Parse("""
+            <EffectMovies>
+              <EffectMovie name="a"><FX start="0.5" particles="Fire" link="Sacrifice"/><FX sound="x"/></EffectMovie>
+              <EffectMovie name="a"><FX particles="Smoke"/></EffectMovie>
+              <EffectMovie name="empty"/>
+            </EffectMovies>
+            """));
+        Assert.Equal(3, movies.All.Count);
+        Assert.Equal(new EffectMovieFx(0.5f, 0, "Sacrifice", "Fire", null), movies.Get("a")!.Keyframes[0]);
+        Assert.Equal(new EffectMovieFx(0, 0, null, null, "x"), movies.Get("a")!.Keyframes[1]);
+        Assert.Null(movies.Get("empty"));                                  // no keyframes: AddEffect adds nothing
+    }
+
+    [Fact]
+    public void AKeyframeStartsAtItsTimeAndEndsAfterItsDuration()
+    {
+        var timed = new EffectMovieFx(1, 3.01f, "Sacrifice", "X", null);
+        var endless = new EffectMovieFx(2, 0, "Sacrifice", "Y", null);
+        Assert.Equal(MovieFxStep.None, EffectMovieTiming.Step(timed, MovieFxState.Waiting, 0.99f));
+        Assert.Equal(MovieFxStep.Start, EffectMovieTiming.Step(timed, MovieFxState.Waiting, 1f));       // start <= elapsed
+        Assert.Equal(MovieFxStep.None, EffectMovieTiming.Step(timed, MovieFxState.Running, 4f));
+        Assert.Equal(MovieFxStep.Stop, EffectMovieTiming.Step(timed, MovieFxState.Running, 4.01f));     // start + duration <= elapsed
+        Assert.Equal(MovieFxStep.Remove, EffectMovieTiming.Step(timed, MovieFxState.Stopped, 9f));
+        Assert.Equal(MovieFxStep.None, EffectMovieTiming.Step(endless, MovieFxState.Running, 1e6f));    // no duration: never ends
+        // a movie started back-dated skips a keyframe already past its end, without starting it
+        Assert.Equal(MovieFxStep.Stop, EffectMovieTiming.Step(timed, MovieFxState.Waiting, 5f));
+        Assert.Equal(MovieFxStep.Start, EffectMovieTiming.Step(endless, MovieFxState.Waiting, 5f));
+    }
+
+    [Fact]
+    public void ASacrificeMovieIsBackDatedByTheTicksAlreadyRun()
+    {
+        // StartSacrificeEffect: (remaining, duration) → duration − remaining ticks before now
+        Assert.Equal(100.0, EffectMovieTiming.StartTime(100, 6000, 6000, 0.1), 6);
+        Assert.Equal(100.0 - 25 * 0.1, EffectMovieTiming.StartTime(100, 5975, 6000, 0.1), 5);
+        // StartResearchEffect: (researchDuration − startTick, researchDuration) → back-dated by the start tick itself
+        Assert.Equal(1000.0 - 4321 * 0.1, EffectMovieTiming.StartTime(1000, 9000 - 4321, 9000, 0.1), 3);
+        // the wait-for-goods movie starts now
+        Assert.Equal(7.0, EffectMovieTiming.StartTime(7, 0, 0, 0.1));
+    }
+
+    // ── the building buffs ────────────────────────────────────────────────────────────────────────────────────────
+
+    static BuffInputs Table(float[]? effective = null, int[]? flags = null, bool military = false)
+    {
+        var e = effective ?? Enumerable.Repeat(1f, 15).ToArray();
+        var f = flags ?? new int[15];
+        return new BuffInputs(t => e[t], t => f[t], military);
+    }
+
+    [Fact]
+    public void AMineSparklesWhileItsMinersNeedNoFood()
+    {
+        var c = new KernelContent();
+        Assert.Equal(false, BuildingBuffs.Runs(BuildingBuff.MinersFed, c.CoalMine, Table()));
+        var flags = new int[15];
+        flags[7] = 1;                                                       // MinersNeedFood: flags[7] != 1
+        Assert.Equal(true, BuildingBuffs.Runs(BuildingBuff.MinersFed, c.CoalMine, Table(flags: flags)));
+        flags[7] = 2;
+        Assert.Equal(false, BuildingBuffs.Runs(BuildingBuff.MinersFed, c.CoalMine, Table(flags: flags)));
+        Assert.Null(BuildingBuffs.Runs(BuildingBuff.MinersFed, c.Bakery, Table(flags: flags)));   // not size 8
+        Assert.Equal("ShipSpeedUp", BuildingBuffs.EffectOf(BuildingBuff.MinersFed));
+    }
+
+    [Fact]
+    public void AProducerShowsItsScaledProductionTimeAndItsLongerRest()
+    {
+        var c = new KernelContent();
+        var e = Enumerable.Repeat(1f, 15).ToArray();
+        Assert.Equal(false, BuildingBuffs.Runs(BuildingBuff.ProductionTime, c.Bakery, Table(e)));
+        e[4] = 0.75f;                                                       // ProductionSpeed 75 as an own effect
+        Assert.Equal(true, BuildingBuffs.Runs(BuildingBuff.ProductionTime, c.Bakery, Table(e)));
+        Assert.Equal(false, BuildingBuffs.Runs(BuildingBuff.ProductionTime, c.Farm, Table(e)));      // mode 2 is not scaled
+        Assert.Null(BuildingBuffs.Runs(BuildingBuff.ProductionTime, c.SheepBreeding, Table(e)));     // no product in slot 0
+        // WorkerPause 300 on an enemy: divisor 1/3, effective 3, rest × 3
+        var resting = new Sadk.Engine.Content.BuildingDef();
+        resting.Production.Product = c.Bakery.Production.Product;
+        resting.Production.RestTime = 50;
+        Assert.Equal(false, BuildingBuffs.Runs(BuildingBuff.WorkerPause, resting, Table(e)));
+        e[13] = 1f / (1f / (300 / 100f));
+        Assert.Equal(true, BuildingBuffs.Runs(BuildingBuff.WorkerPause, resting, Table(e)));
+        Assert.Equal("WorkerPause", BuildingBuffs.EffectOf(BuildingBuff.WorkerPause));
+    }
+
+    [Fact]
+    public void AFarmShowsTheCornDoubling()
+    {
+        var c = new KernelContent();
+        var flags = new int[15];
+        Assert.Equal(false, BuildingBuffs.Runs(BuildingBuff.Product, c.Farm, Table(flags: flags)));
+        flags[12] = 1;
+        Assert.Equal(true, BuildingBuffs.Runs(BuildingBuff.Product, c.Farm, Table(flags: flags)));
+        Assert.Null(BuildingBuffs.Runs(BuildingBuff.Product, c.Bakery, Table(flags: flags)));       // working mode 6
+    }
+
+    [Fact]
+    public void AMilitaryBuildingShowsItsArmorAndItsTerritory()
+    {
+        var c = new KernelContent();
+        var tower = c.Tower;
+        var e = Enumerable.Repeat(1f, 15).ToArray();
+        Assert.Null(BuildingBuffs.Runs(BuildingBuff.Armor, tower, Table(e)));                       // not an active military building
+        Assert.Equal(false, BuildingBuffs.Runs(BuildingBuff.Armor, tower, Table(e, military: true)));
+        e[11] = 4f;                                                         // BuildingArmor 400: trunc(100 / 4) = 25 < 100
+        Assert.Equal(true, BuildingBuffs.Runs(BuildingBuff.Armor, tower, Table(e, military: true)));
+        e[11] = 1.005f;                                                     // trunc(99.5) = 99 < 100
+        Assert.Equal(true, BuildingBuffs.Runs(BuildingBuff.Armor, tower, Table(e, military: true)));
+        e[11] = 0.5f;
+        Assert.Equal(false, BuildingBuffs.Runs(BuildingBuff.Armor, tower, Table(e, military: true)));
+        Assert.Equal("BuildingArmor", BuildingBuffs.EffectOf(BuildingBuff.Armor));
+
+        Sadk.Engine.Content.BuildingDef Territorial(int range)
+        {
+            var d = new Sadk.Engine.Content.BuildingDef();
+            d.Military.TerritoryBuilding = true;
+            d.Military.TerritoryRange = range;
+            return d;
+        }
+        var flags = new int[15];
+        Assert.Null(BuildingBuffs.Runs(BuildingBuff.Territory, tower, Table(flags: flags)));         // not a territory building
+        Assert.Equal(false, BuildingBuffs.Runs(BuildingBuff.Territory, Territorial(10), Table(flags: flags)));
+        flags[14] = 5;                                                      // ExpandTerritory 5
+        Assert.Equal(true, BuildingBuffs.Runs(BuildingBuff.Territory, Territorial(10), Table(flags: flags)));
+        // the bonus only counts for a range above 0
+        Assert.Equal(false, BuildingBuffs.Runs(BuildingBuff.Territory, Territorial(0), Table(flags: flags)));
+    }
+}

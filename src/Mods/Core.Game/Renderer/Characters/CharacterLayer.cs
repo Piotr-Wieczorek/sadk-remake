@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Core.Game.Rendering.Objects;
+using Core.Game.Rendering.Particles;
 using Godot;
 using Sadk.Formats.Settings;
 
@@ -109,6 +110,8 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     readonly List<CharacterRecord> drawn = new();
     readonly List<CharacterRecord> unplaced = new(), unsettled = new();
     readonly HashSet<string> reported = new(StringComparer.Ordinal);
+    // the particle events of the clips playing (ParticleEvent S 006b05e0, S 006b0710)
+    readonly CharacterParticles clipParticles = new();
     readonly List<string> log = new();
     MapRenderer? renderer;
     MapData? map;
@@ -186,6 +189,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     {
         foreach (var r in records.Values.ToList()) Forget(r);
         records.Clear();
+        clipParticles.Clear();
         foreach (var b in batches.Values) b.Free();
         batches.Clear();
         drawn.Clear();
@@ -332,6 +336,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         r.Colour = CharacterInstance.Colour(r.Spec.Owner, r.Palette, clip.Speed);
         r.Custom = CharacterInstance.Custom(index, clip.Once, r.ClipStart, r.InstanceValue);
         r.Batch?.SetData(id, r.Colour, r.Custom);
+        clipParticles.Begin(this, Particles, r, r.Visual?.Animations.Find(clip.Clip));
         if (r.Node is { } n)
         {
             n.Clip = clip.Clip;
@@ -459,6 +464,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
             if (b.Flush(scenario)) uploads++;
         library.Atlas.Flush();
         upload += Stopwatch.GetTimestamp() - uploadStart;
+        clipParticles.Tick(this, Particles, Sadk.Presentation.Rendering.PresentationClock.Current.Game, library.Settings.GlobalSpeed);
         bookkeeping += mid - start;
     }
 
@@ -570,8 +576,11 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     }
 
     // everything of a record goes: slot, batch membership (a batch without members goes), notifier, palette, node
+    ParticleLayer? Particles => renderer?.Layer<ParticleLayer>();
+
     void Forget(CharacterRecord r)
     {
+        clipParticles.End(Particles, r.Id);
         if (r.Drawn) Unslot(r);
         LeaveBatch(r);
         FreeNotifier(r);
