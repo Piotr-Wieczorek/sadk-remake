@@ -280,7 +280,7 @@ public sealed partial class MilitarySystem
     /// <summary>
     /// <c>Distances::UpdateBuilding</c> S 00574d60.
     /// </summary>
-    void UpdateBuildingDistances(Building b)
+    internal void UpdateBuildingDistances(Building b)
     {
         int zoneBefore = ProximityZoneA(b);
         b.Military.EnemyDistanceA = MinDistanceToEnemyMilitaryBuilding(b.Cell, b.Owner, true);

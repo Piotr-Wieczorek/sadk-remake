@@ -356,27 +356,7 @@ public sealed partial class NavySystem
         settler.Ship = EntityId.None;
     }
 
-    // ── Expedition and military mission (navy-and-military.md §5, §6; not built yet) ───────────────────────────────
-
-    /// <summary>
-    /// <c>Expedition::ReleaseAndDeactivate</c> S 005b8ab0: the orders and units released (<c>ReleaseUnitsAndOrders</c> S 005b8370),
-    /// inactive. The soldier order and the goods requests come with the expedition's build.
-    /// </summary>
-    void ReleaseAndDeactivateExpedition(Ship s)
-    {
-        s.ExpeditionUnits.Clear();
-        s.ExpeditionActive = false;
-    }
-
-    /// <summary>
-    /// <c>NNavy::Expedition::Update</c> S 005b8ac0: not built yet; nothing activates an expedition (the route commands
-    /// 0x2001A..0x2001C come with it), so an active one ends at once.
-    /// </summary>
-    bool UpdateExpedition(Ship s)
-    {
-        ReleaseAndDeactivateExpedition(s);
-        return true;
-    }
+    // ── Military mission (navy-and-military.md §5; not built yet) ─────────────────────────────────────────────────
 
     /// <summary>
     /// <c>NNavy::Military::Finish</c> S 005ba190: inactive; the fight and the soldiers unlinked; the ship taken off its route.

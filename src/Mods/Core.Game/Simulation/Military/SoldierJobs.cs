@@ -117,8 +117,9 @@ public sealed partial class MilitarySystem
     /// <c>Soldier::TryStartGoToWorkplace</c> S 00658d40: a ship goes first (state 0x26); without a home and an order building it
     /// fails; else <c>GoToWorkingPlace</c> in state 4.
     /// </summary>
-    static bool TryStartGoToWorkplace(Soldier s)
+    bool TryStartGoToWorkplace(Soldier s)
     {
+        if (s.Ship.IsValid) return StartMoveToShip(s, ShipBoarding);
         if (!s.Building.IsValid && !s.OrderBuilding.IsValid) return false;
         return s.SetStateAndStartMovie(s.GoToWorkingPlaceMovie, States.ToBuilding);
     }
@@ -191,9 +192,10 @@ public sealed partial class MilitarySystem
                 s.StopAndSetState3();
                 return;
             case States.ShipArrived:
-                if (s.Movement.IsAboard) return;
-                if (s.Building.IsValid) s.SetStateAndStartMovie(s.GoToWorkingPlaceMovie, States.ToBuilding);
-                else s.StopAndSetState3();
+                UpdateShipBoarding(s);
+                return;
+            case ShipBoardingAlt:
+                s.State = States.ShipArrived;
                 return;
             default:
                 UpdateFightState(s);

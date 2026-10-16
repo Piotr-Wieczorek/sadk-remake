@@ -106,6 +106,7 @@ public sealed partial class VillageSystem
             if (o.IndexCategory == 1) orderIndex[o.IndexPlayer, 2].Find(e => ReferenceEquals(e.Good, o.Good))?.Orders.Remove(o);
         }
         if (o.SoldierSlot >= 0) MilitarySys?.OnSlotOrderRemoved(o);
+        if (o.Ship.IsValid && World.TryGetSystem<NavySystem>(out var navy)) navy.ShipById(o.Ship)?.ExpeditionOrders.Remove(o);
         o.Building = null;
     }
 
@@ -128,7 +129,8 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// The order's target flag (S 00568e50): the linked flag; the requesting building's entrance flag; the linked street's
-    /// flag (the military and ship branches come with them); null when none resolves.
+    /// flag; the slot building's entrance flag; the flag of the linked ship's harbour (ship +0x24 → +0x60 → harbour +0x38); null
+    /// when none resolves.
     /// </summary>
     Flag? TargetFlag(SettlerOrder o)
     {
@@ -137,6 +139,7 @@ public sealed partial class VillageSystem
         if (o.Building is { } b) return net.FlagById(b.EntranceFlag);
         if (o.Street.IsValid) return net.FlagById(o.StreetFlag);
         if (o.SlotBuilding is { } slotBuilding) return net.FlagById(slotBuilding.EntranceFlag);
+        if (o.Ship.IsValid && World.TryGetSystem<NavySystem>(out var navy)) return navy.HarbourFlagOf(o.Ship);
         return null;
     }
 
@@ -373,6 +376,12 @@ public sealed partial class VillageSystem
             if (SettlerSys?.ById(settler) is Soldier soldier) MilitarySys?.LinkSlotSoldier(soldier, order);
             return;
         }
+        // category 6: Settler_LinkShip S 0053bfb0, the settler joins the expedition's units
+        if (order.Ship.IsValid)
+        {
+            if (SettlerSys?.ById(settler) is { } unit && World.TryGetSystem<NavySystem>(out var navy)) navy.LinkShipUnit(unit, order.Ship);
+            return;
+        }
         if (order.Building is not { } b)
         {
             if (order.Street.IsValid && (order.Good.Definition as GoodDef)?.SettlerType == SettlerType.Carrier
@@ -439,6 +448,7 @@ public sealed partial class VillageSystem
             w.Int64(o.Building?.Id.Value ?? -1);
             w.Int64(o.Flag.Value);
             w.Int64(o.Street.Value);
+            w.Int64(o.Ship.Value);
         }
     }
 }
