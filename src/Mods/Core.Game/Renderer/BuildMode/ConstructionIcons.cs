@@ -14,6 +14,10 @@ namespace Core.Game.Rendering.BuildMode;
 /// row 0: large, medium, small, mine, harbour with a flag ring; large, medium, small with crossed swords (military); large,
 /// medium, small with swords and flag; row 1: large, medium, small, mine, harbour, flag.
 /// </para>
+/// <para>
+/// The cursor's cell carries the same icon, highlighted (<see cref="CursorPixels"/>), drawn by the game cursor instead of the
+/// overlay, in and out of info-map mode (<c>nGame::Cursor::UpdateCellMarker</c> S 007885e0).
+/// </para>
 /// </summary>
 public static class ConstructionIcons
 {
@@ -95,6 +99,48 @@ public static class ConstructionIcons
     {
         var (column, row) = Cell(index);
         return new Rect2(Origin.X + column * IconPixels, Origin.Y + row * IconPixels, IconPixels, IconPixels);
+    }
+
+    /// <summary>
+    /// The cursor's icon (<c>nGame::Cursor::UpdateCellMarker</c> S 007885e0): the same index as the overlay's, taken from the
+    /// two highlighted rows above the overlay's (the glowing pictures of <c>[data]\gfx\ui_ingame3.dds</c>): the table entry
+    /// plus <c>16 / 1024</c> (S 008352e0), its whole part the row, its fraction the column's u; v <c>0.625 + row · 88 / 1024</c>
+    /// (S 008352d8, S 00835328), 88 × 88 pixels. The overlay leaves the cursor's cell out (S 006b36d0) and the cursor draws
+    /// this one there instead.
+    /// </summary>
+    public static Vector2 CursorOrigin => new(16, 640);
+
+    /// <summary>
+    /// The texture of the cursor's icon, a UI texture (<c>"ui_ingame3.dds"</c> through the UI resource manager, S 007885e0).
+    /// </summary>
+    public const string CursorAtlas = "game/gfx/ui_ingame3.dds";
+
+    /// <summary>
+    /// The cursor icon's quad in world units: 3.5 wide (<c>UnitX · 0.5 · 3.5</c> either side) and 3.5 high
+    /// (<c>(0, 1, 0) · 3.5</c>), S 007885e0 with the constants S 007d877c (0.5), S 007e6954 (3.5).
+    /// </summary>
+    public const float CursorWorldSize = 3.5f;
+
+    /// <summary>
+    /// The cursor icon's rectangle in atlas pixels.
+    /// </summary>
+    public static Rect2 CursorPixels(int index)
+    {
+        var (column, row) = Cell(index);
+        return new Rect2(CursorOrigin.X + column * IconPixels, CursorOrigin.Y + row * IconPixels, IconPixels, IconPixels);
+    }
+
+    /// <summary>
+    /// The cursor icon's screen rectangle from its projected corners (S 007885e0): the quad's bottom left
+    /// <paramref name="bottomLeft"/>, bottom right <paramref name="bottomRight"/> and top right <paramref name="topRight"/> (the
+    /// corners <c>∓1.75</c> along the camera's right axis, the top ones 3.5 along its up axis, from the cell's world point).
+    /// The original takes x and the width from the bottom edge, the height from the right edge, and puts the top that height
+    /// above the bottom left corner.
+    /// </summary>
+    public static Rect2 CursorScreenRect(Vector2 bottomLeft, Vector2 bottomRight, Vector2 topRight)
+    {
+        float height = bottomRight.Y - topRight.Y;
+        return new Rect2(bottomLeft.X, bottomLeft.Y - height, bottomRight.X - bottomLeft.X, height);
     }
 
     /// <summary>

@@ -11,6 +11,8 @@ namespace Core.Game.Rendering.BuildMode;
 /// <item><description><c>core.game.build {type, x, y}</c>: submits <see cref="PlaceBuilding"/> (<c>0x20002</c>) for the local
 /// player: <c>type</c> is the building type's original id. The way the menu's buttons send.</description></item>
 /// <item><description><c>core.game.infomap</c>: info-map mode on or off (space).</description></item>
+/// <item><description><c>core.game.infomap.productivity</c>, <c>core.game.infomap.military</c>: the overlay layers 0 and 1
+/// on or off (<c>btInfoMap2</c>, <c>btInfoMap3</c>).</description></item>
 /// <item><description><c>core.game.buildmenu {x?, y?}</c>: with a cell, a left click on it (the build menu opens there when
 /// something fits); without one, the menu opens type first (B).</description></item>
 /// </list>
@@ -37,6 +39,12 @@ public sealed class BuildHandlers
 
     [Handler("core.game.infomap")]
     void InfoMap() => match.Build?.ToggleInfoMap();
+
+    [Handler(BuildController.ProductivityAction)]
+    void Productivity() => match.Build?.ToggleInfoLayer(InfoMaps.InfoMapRules.Productivity);
+
+    [Handler(BuildController.MilitaryAction)]
+    void Military() => match.Build?.ToggleInfoLayer(InfoMaps.InfoMapRules.Military);
 
     [Handler("core.game.buildmenu")]
     void Menu(BuildMenuParams p)

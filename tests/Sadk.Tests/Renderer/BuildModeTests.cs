@@ -79,6 +79,50 @@ public sealed class BuildModeTests
         Assert.Equal(new Rect2(16 + 2 * 88, 808 + 88, 88, 88), ConstructionIcons.Pixels(13));
     }
 
+    // ── the cursor's icon (the hovered cell) ───────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void CursorIconIsTheHighlightedRowsOfTheSameIndex()
+    {
+        // Cursor::UpdateCellMarker S 007885e0: x = entry + 16/1024, row = whole part, u = fraction, v = 0.625 + row · 88/1024
+        for (int i = 0; i < ConstructionIcons.Count; i++)
+        {
+            float x = ConstructionIcons.TableEntry(i) + 0.015625f;
+            float row = MathF.Floor(x), u = x - row, v = 0.625f + row * 0.0859375f;
+            var r = ConstructionIcons.CursorPixels(i);
+            Assert.Equal(u * 1024f, r.Position.X, 2);
+            Assert.Equal(v * 1024f, r.Position.Y, 2);
+            Assert.Equal(new Vector2(88, 88), r.Size);
+            // 168 pixels above the overlay's picture of the same icon (v 640 against 808)
+            Assert.Equal(ConstructionIcons.Pixels(i).Position - new Vector2(0, 168), r.Position);
+        }
+    }
+
+    [Fact]
+    public void CursorIconRectIsTakenFromTheProjectedCorners()
+    {
+        // bottom left (100, 300), bottom right (140, 302), top right (141, 258): x and width from the bottom edge, the height
+        // from the right edge (302 − 258 = 44), the top that far above the bottom left corner
+        var r = ConstructionIcons.CursorScreenRect(new Vector2(100, 300), new Vector2(140, 302), new Vector2(141, 258));
+        Assert.Equal(new Rect2(100, 256, 40, 44), r);
+    }
+
+    [Fact]
+    public void CellRingIsTheDecalOfStyleOneSpanningItsSize()
+    {
+        // decals.xml lists the decal renderer's textures; style 1 (an own selection, S 00689500) is the second
+        var doc = XDocument.Parse("<Decals><Texture name=\"[data]\\gfx\\decals.dds\"/><Texture name=\"[data]\\gfx\\buildingselect.dds\"/></Decals>");
+        Assert.Equal(@"[data]\gfx\buildingselect.dds", GroundRing.Texture(doc, GroundRing.OwnStyle));
+        Assert.Null(GroundRing.Texture(doc, 5));
+        // the size is the full width (clip planes at ±width/2, S 004f0390): the texture spans it once, u along x, v along −z
+        Assert.Equal(new Vector2(0.5f, 0.5f), GroundRing.Uv(0, 0, 4));
+        Assert.Equal(new Vector2(1f, 0.5f), GroundRing.Uv(2, 0, 4));
+        Assert.Equal(new Vector2(0.5f, 0f), GroundRing.Uv(0, 2, 4));
+        Assert.Equal(new Vector2(0f, 1f), GroundRing.Uv(-2, -2, 4));
+        var converted = Converted(GroundRing.DecalsFile);
+        if (converted is not null) Assert.EndsWith("buildingselect.dds", GroundRing.Texture(converted, GroundRing.OwnStyle));
+    }
+
     [Theory]
     [InlineData(0x27u, 4, true)]       // a large plot takes a large type
     [InlineData(0x27u, 7, true)]       // and a small one (the plot carries the smaller bits)
@@ -164,6 +208,49 @@ public sealed class BuildModeTests
         // a locked type is disabled whatever the plot
         var first = menu.First(m => m.Enabled).Entry;
         Assert.False(BuildMenuModel.For(tribe, 0x23, e => e == first).First(m => m.Entry == first).Enabled);
+    }
+
+    [Fact]
+    public void TabsWithoutAnEnabledButtonAreHiddenAndThePackedTabsTouch()
+    {
+        // LayoutTabButtonsHorizontally S 004ba3f0: from the first button's x (5), the width (82) only for shown buttons
+        float[] w = { 82, 82, 82, 82, 82 };
+        Assert.Equal(new float[] { 5, 87, 169, 251, 333 }, BuildMenuModel.TabX(5, w, new[] { true, true, true, true, true }));
+        Assert.Equal(new float[] { 5, 87, 87, 87, 87 }, BuildMenuModel.TabX(5, w, new[] { true, false, false, false, false }));
+        Assert.Equal(new float[] { 5, 5, 5, 5, 87 }, BuildMenuModel.TabX(5, w, new[] { false, false, false, true, true }));
+    }
+
+    [Fact]
+    public void MenuShowsOnlyTheTabsTheCellAllowsForEveryFlagValue()
+    {
+        if (!MatchKit.Available) return;
+        foreach (var tribe in MatchKit.Registry.Kind(BaseKinds.Tribe).Entries.Select(e => (TribeDef)e.Definition))
+            for (uint f = 1; f < 0x80; f++)
+            {
+                var menu = BuildMenuModel.For(tribe, f);
+                var visible = BuildMenuModel.VisibleTabs(menu);
+                for (int t = 0; t < BuildMenuModel.Tabs; t++)
+                    Assert.Equal(menu.Any(m => m.Tab == t && ConstructionIcons.TypeFits(f, m.Building.Size)), visible[t]);
+                // mines and harbours only where the cell's flags carry their bits
+                if ((f & 0x08) == 0) Assert.False(visible[3], $"{tribe.Name} {f:x2}: mine tab");
+                if ((f & 0x10) == 0) Assert.False(visible[4], $"{tribe.Name} {f:x2}: harbour tab");
+                // the tab chosen is a shown one, the filter's highest plot bit when that tab is shown
+                int first = BuildMenuModel.FirstTab(menu, f);
+                Assert.True(first < 0 ? !visible.Any(v => v) : visible[first], $"{tribe.Name} {f:x2}: tab {first}");
+                int high = Enumerable.Range(0, 5).Reverse().FirstOrDefault(b => (f & (1u << b)) != 0, -1);
+                if (high >= 0 && visible[high]) Assert.Equal(high, first);
+            }
+        // a small plot (with a flag): the small tab alone, chosen
+        var t0 = (TribeDef)MatchKit.Registry.Kind(BaseKinds.Tribe).Entries[0].Definition;
+        var small = BuildMenuModel.For(t0, 0x21);
+        Assert.Equal(new[] { true, false, false, false, false }, BuildMenuModel.VisibleTabs(small));
+        Assert.Equal(0, BuildMenuModel.FirstTab(small, 0x21));
+        // a mine plot: the mine tab alone
+        Assert.Equal(new[] { false, false, false, true, false }, BuildMenuModel.VisibleTabs(BuildMenuModel.For(t0, 0x28)));
+        // a flag plot: nothing
+        Assert.All(BuildMenuModel.VisibleTabs(BuildMenuModel.For(t0, 0x20)), v => Assert.False(v));
+        // no cell (the type-first menu): every tab that has a button
+        Assert.All(BuildMenuModel.VisibleTabs(BuildMenuModel.For(t0, 0)).Take(4), v => Assert.True(v));
     }
 
     [Fact]

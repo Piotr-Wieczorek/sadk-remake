@@ -1,0 +1,207 @@
+using Godot;
+using Core.Game.Rendering.BuildMode;
+using Core.Game.Rendering.Panels;
+
+namespace Core.Game.Rendering.InfoMaps;
+
+/// <summary>
+/// The template <c>overlayBuilding</c> of <c>templates.xml</c> as the original's <c>nMenu::OverlayBuilding</c> loads it
+/// (<c>LoadFromXml</c> S 0063ef50): the members it binds by name, the label colours and the three good-icon layouts.
+/// </summary>
+public sealed class BuildingOverlayLayout
+{
+    /// <summary>
+    /// The template's element (<c>&lt;overlayBuilding&gt;</c> with its templates merged).
+    /// </summary>
+    public UiElement Element { get; }
+
+    public Color Green { get; }
+    public Color Orange { get; }
+    public Color Red { get; }
+
+    /// <summary>
+    /// The lift fractions (<c>offsetSmall</c>, <c>offsetMedium</c>, <c>offsetLarge</c>; the constructor's defaults when missing).
+    /// </summary>
+    public (float Small, float Medium, float Large) Lift { get; }
+
+    /// <summary>
+    /// The good icons' layouts: start position, step and the x alignment (1 left, 3 right).
+    /// </summary>
+    public IReadOnlyDictionary<OverlayGoodsLayout, (Vector2 Start, Vector2 Step, int AlignX)> Goods { get; }
+
+    /// <summary>
+    /// The member <c>progressBar</c> in its two looks: <c>OverlayBuilding::LoadFromXml</c> S 0063f550 keeps the bar and tip
+    /// pictures of the templates <c>progressbarGreen</c> (the construction's progress) and <c>progressbarRed</c> (the hit points)
+    /// and swaps them in; the remake builds the member twice, once over each template.
+    /// </summary>
+    public (UiElement Green, UiElement Red) Bars { get; }
+
+    public BuildingOverlayLayout(UiTemplates templates, System.Xml.Linq.XDocument? templatesDoc)
+    {
+        var root = templatesDoc?.Root;
+        Element = templates.Element(root?.Element("overlayBuilding") ?? new System.Xml.Linq.XElement("overlayBuilding"));
+        Green = BuildMenuLayout.Colour(Element.Attr("textColGreen")) ?? Colors.White;
+        Orange = BuildMenuLayout.Colour(Element.Attr("textColOrange")) ?? Colors.White;
+        Red = BuildMenuLayout.Colour(Element.Attr("textColRed")) ?? Colors.White;
+        var d = InfoMapRules.DefaultLift;
+        Lift = (Element.Float("offsetSmall", d.Small), Element.Float("offsetMedium", d.Medium), Element.Float("offsetLarge", d.Large));
+        (Vector2, Vector2, int) Layout(string prefix) =>
+            (Element.Pair(prefix + "GoodIconsStartPos") ?? Vector2.Zero, Element.Pair(prefix + "GoodIconsOffset") ?? Vector2.Zero,
+             Element.Int(prefix + "GoodIconsAlignX", 0));
+        Goods = new Dictionary<OverlayGoodsLayout, (Vector2, Vector2, int)>
+        {
+            [OverlayGoodsLayout.Construction] = Layout("construction"),
+            [OverlayGoodsLayout.Production] = Layout("production"),
+            [OverlayGoodsLayout.Casern] = Layout("casern"),
+        };
+        UiElement Bar(string template)
+        {
+            var member = new System.Xml.Linq.XElement(root?.Element("overlayBuilding")?.Element("progressBar") ?? new System.Xml.Linq.XElement("progressBar"));
+            member.SetAttributeValue("template", template);
+            return templates.Element(member);
+        }
+        Bars = (Bar("progressbarGreen"), Bar("progressbarRed"));
+    }
+}
+
+/// <summary>
+/// One building's overlay (<c>nMenu::OverlayBuilding</c>, ingame-ui.md §3.8.6, hud-panels.md §3.6.1), built from the template's
+/// members (<see cref="BuildingOverlayLayout"/>) and filled from a <see cref="BuildingOverlayState"/> as
+/// <c>UpdateFromBuilding</c> S 006403c0 fills it: <c>labelBG</c> (never changed), <c>hammers</c>, the name <c>label</c>,
+/// <c>progressBar</c> with <c>textProductivity</c> on it (green for the construction, red for the hit points), the icons <c>ship</c> (always hidden), <c>notShooting</c>,
+/// <c>noWorker</c>, <c>productionStopped</c>, <c>noCoins</c>, the soldier counts (<c>swordsMen</c>, <c>bowMen</c> with their
+/// texts) and up to ten pulsing missing-good icons (<c>goodIcon</c>, S 0063fd10, S 0063f550). The members the code never
+/// shows or fills are left out: <c>exclamation0..2</c> (their atlas cells in <c>ui_buildings2008.dds</c> are empty),
+/// <c>swords</c> and the static <c>clocksymbol</c> (the clock belongs to the fight overlay).
+/// </summary>
+public sealed partial class BuildingOverlayView : Control
+{
+    /// <summary>
+    /// The missing-good icons an overlay has (S 0063f550: ten).
+    /// </summary>
+    public const int GoodIconCount = 10;
+
+    readonly BuildingOverlayLayout layout = null!;
+    readonly Dictionary<string, Control> members = new(StringComparer.Ordinal);
+    readonly List<(TextureRect Icon, float Frequency)> goods = new();
+    UiProgress? green, red;
+    Label? label, greenText, redText, swordsText, bowsText;
+    Vector2 swordsBase, bowsBase;
+    double pulse;
+
+    public BuildingOverlayView() { }
+
+    public BuildingOverlayView(UiBuilder ui, BuildingOverlayLayout layout)
+    {
+        this.layout = layout;
+        Name = "OverlayBuilding";
+        MouseFilter = MouseFilterEnum.Ignore;
+        var e = layout.Element;
+        Size = e.Rect(Vector2.Zero, ui.Screen).Size;
+        Control Member(string name, Control parent, string kind)
+        {
+            var c = ui.Build(e.Child(name), parent, parent.Size, kind);
+            members[name] = c;
+            return c;
+        }
+        Member("labelBG", this, "picture");
+        Member("hammers", this, "picture");
+        label = Member("label", this, "label").GetNodeOrNull<Label>("Text");
+        // the bar in its two looks, textProductivity on each
+        green = ui.Build(layout.Bars.Green, this, Size, "progressbar") as UiProgress;
+        red = ui.Build(layout.Bars.Red, this, Size, "progressbar") as UiProgress;
+        if (green is not null) greenText = ui.Build(e.Child("textProductivity"), green, green.Size, "label").GetNodeOrNull<Label>("Text");
+        if (red is not null) redText = ui.Build(e.Child("textProductivity"), red, red.Size, "label").GetNodeOrNull<Label>("Text");
+        foreach (var n in new[] { "ship", "notShooting", "noWorker", "productionStopped", "noCoins" }) Member(n, this, "picture");
+        var swords = Member("swordsMen", this, "picture");
+        swordsBase = swords.Position;
+        swordsText = Member("textSwordsMen", swords, "label").GetNodeOrNull<Label>("Text");
+        var bows = Member("bowMen", this, "picture");
+        bowsBase = bows.Position;
+        bowsText = Member("textBowMen", bows, "label").GetNodeOrNull<Label>("Text");
+        var icon = e.Child("goodIcon");
+        var iconSize = icon.Rect(Size, ui.Screen).Size;
+        for (int i = 0; i < GoodIconCount; i++)
+        {
+            var t = new TextureRect
+            {
+                Name = $"goodIcon{i}", Size = iconSize, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore, Visible = false,
+            };
+            AddChild(t);
+            // AnimationAlphaPulse 0.8 .. 1.0 at 1 + ((rand() & 63) − 32) · 0.03125 · 0.1 Hz (S 0063f550)
+            goods.Add((t, 1f + ((int)(GD.Randi() & 63) - 32) * 0.03125f * 0.1f));
+        }
+    }
+
+    /// <summary>
+    /// The member built for an element name, or null.
+    /// </summary>
+    public Control? Member(string name) => members.GetValueOrDefault(name);
+
+    /// <summary>
+    /// The label's text and colour now.
+    /// </summary>
+    public (string Text, Color Colour) LabelShown => (label?.Text ?? "", label?.SelfModulate ?? Colors.White);
+
+    /// <summary>
+    /// Fills the overlay; <paramref name="missing"/> are the missing goods' icons, at most ten.
+    /// </summary>
+    public void Apply(BuildingOverlayState s, IReadOnlyList<Texture2D?> missing)
+    {
+        if (label is not null)
+        {
+            label.Text = s.Name;
+            var c = s.Label switch { LabelTint.Green => layout.Green, LabelTint.Orange => layout.Orange, LabelTint.Red => layout.Red, _ => (Color?)null };
+            if (c is { } colour) label.SelfModulate = s.LabelRgbOnly ? new Color(colour.R, colour.G, colour.B, label.SelfModulate.A) : colour;
+        }
+        Show("hammers", s.Hammers);
+        Show("ship", false);
+        Show("notShooting", s.NotShooting);
+        Show("noWorker", s.NoWorker);
+        Show("productionStopped", s.ProductionStopped);
+        Show("noCoins", s.NoCoins);
+        foreach (var (b, t, look) in new[] { (green, greenText, OverlayBar.Green), (red, redText, OverlayBar.Red) })
+        {
+            if (b is null) continue;
+            b.Visible = s.Bar == look;
+            if (!b.Visible) continue;
+            b.Value = s.BarValue;
+            if (t is not null) t.Text = s.Text ?? "";
+        }
+        Show("swordsMen", s.Soldiers);
+        Show("bowMen", s.Soldiers);
+        if (swordsText is not null) swordsText.Text = s.Swordsmen.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (bowsText is not null) bowsText.Text = s.Bowmen.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        // without the bar the counts move up by its height
+        float up = s.Bar == OverlayBar.None ? (green ?? red)?.Size.Y ?? 0 : 0;
+        if (members.GetValueOrDefault("swordsMen") is { } sw) sw.Position = swordsBase - new Vector2(0, up);
+        if (members.GetValueOrDefault("bowMen") is { } bw) bw.Position = bowsBase - new Vector2(0, up);
+        // the missing goods: start + i · step, aligned left or right in the overlay
+        var (start, step, alignX) = layout.Goods[s.GoodsLayout];
+        for (int i = 0; i < goods.Count; i++)
+        {
+            var (icon, _) = goods[i];
+            bool on = s.MissingGoods && i < missing.Count && missing[i] is not null;
+            icon.Visible = on;
+            if (!on) continue;
+            icon.Texture = missing[i];
+            var offset = start + step * i;
+            float x = alignX == 3 ? Size.X - icon.Size.X + offset.X : alignX == 2 ? (Size.X - icon.Size.X) / 2 + offset.X : offset.X;
+            icon.Position = new Vector2(x, start.Y);
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!Visible) return;
+        pulse += delta;
+        foreach (var (icon, f) in goods)
+            if (icon.Visible) icon.Modulate = new Color(1, 1, 1, 0.8f + 0.2f * (0.5f + 0.5f * MathF.Sin(2 * MathF.PI * (float)pulse * f)));
+    }
+
+    void Show(string name, bool on)
+    {
+        if (members.GetValueOrDefault(name) is { } c) c.Visible = on;
+    }
+}

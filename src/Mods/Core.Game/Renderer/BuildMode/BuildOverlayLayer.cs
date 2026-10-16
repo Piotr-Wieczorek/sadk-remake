@@ -15,8 +15,9 @@ namespace Core.Game.Rendering.BuildMode;
 /// rendering-server MultiMesh (renderer.md §4.3) with one instance per cell that has an icon: its origin the cell's point
 /// on the drawn terrain surface (<see cref="MapGeometry.HeightAt"/>), <c>INSTANCE_CUSTOM.x</c> the icon's table entry.
 /// <para>
-/// The cell under the cursor gets no icon (the original passes its cursor to the overlay and skips that cell,
-/// <see cref="Excluded"/>). The layer draws nothing while <see cref="Alpha"/> is 0 (the original draws the overlay only while
+/// The cell under the cursor gets no icon here (the original passes its cursor to the overlay and skips that cell,
+/// <see cref="Excluded"/>): the game cursor draws that cell's icon itself, highlighted and larger, in and out of info-map mode
+/// (<see cref="CursorCellMarker"/>, S 007885e0). The layer draws nothing while <see cref="Alpha"/> is 0 (the original draws the overlay only while
 /// its colour's alpha is above 0, S 00688c40); the match's build mode sets it from the info-map fade.
 /// </para>
 /// </summary>

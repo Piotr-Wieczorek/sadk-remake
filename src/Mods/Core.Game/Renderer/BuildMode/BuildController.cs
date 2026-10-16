@@ -41,7 +41,13 @@ namespace Core.Game.Rendering.BuildMode;
 /// Info-map mode (<see cref="InfoMapAction"/>, the original's <c>btInfoMap1</c> with the hotkey space): toggles the overlay,
 /// whose colour fades linearly over 0.2 s from its last drawn value to (1, 1, 1, on ? 1 : 0)
 /// (<c>nMenu::Game::StartOverlayColorFade</c> S 005eac30, <c>nMenu::Game::Update</c> S 005efea0, which does not advance the
-/// fade while paused). The overlay never depends on a chosen type: the original's icon is the cell's alone (S 006b36d0).
+/// fade while paused). The overlay never depends on a chosen type: the original's icon is the cell's alone (S 006b36d0). The
+/// cell under the mouse is left out of the overlay and carries the game cursor's highlighted icon instead, in and out of
+/// info-map mode (<see cref="CursorCellMarker"/>, S 007885e0).
+/// </para>
+/// <para>
+/// The info maps 2 and 3 (<see cref="ProductivityAction"/>, <see cref="MilitaryAction"/>; <c>btInfoMap2</c>, <c>btInfoMap3</c>)
+/// toggle the layers 0 and 1 of the overlay panel (<see cref="InfoMaps.InfoOverlayPanel"/>), independent of info-map mode.
 /// </para>
 /// <para>
 /// The selection (<see cref="MenuSelection"/>, ingame-ui.md §3.5-§3.7): a mode-1 click first selects what lies on the cell
@@ -65,6 +71,17 @@ public sealed partial class BuildController : Node
     public const string MenuAction = "core.game.buildmenu";
 
     /// <summary>
+    /// <c>btInfoMap2</c>: the productivity overlays on or off (the overlay panel's layer 0). The original's hotkey <c>e</c> turns
+    /// the camera in the remake's keys, so this action has no default key (rebindable).
+    /// </summary>
+    public const string ProductivityAction = "core.game.infomap.productivity";
+
+    /// <summary>
+    /// <c>btInfoMap3</c>: the military overlays on or off (layer 1), hotkey <c>m</c>.
+    /// </summary>
+    public const string MilitaryAction = "core.game.infomap.military";
+
+    /// <summary>
     /// The info-map fade's length (S 005efea0: 0.2).
     /// </summary>
     public const double FadeSeconds = 0.2;
@@ -82,6 +99,8 @@ public sealed partial class BuildController : Node
     {
         (InfoMapAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Space } }),
         (MenuAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.B } }),
+        (ProductivityAction, Array.Empty<InputEvent>()),
+        (MilitaryAction, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.M } }),
         (ActionKey(1), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key1 } }),
         (ActionKey(2), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key2 } }),
         (ActionKey(3), new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Key3 } }),
@@ -100,6 +119,10 @@ public sealed partial class BuildController : Node
     readonly ISimHost host = null!;
     readonly BuildOverlayLayer? overlay;
     readonly BuildMenuView menu = null!;
+    readonly CursorCellMarker? cursorMarker;
+    readonly Control worldUi = new() { Name = "WorldUi", MouseFilter = Control.MouseFilterEnum.Ignore };
+    readonly InfoMaps.InfoOverlayPanel? infoOverlays;
+    readonly MeshInstance3D ring = new() { Name = "CellRing", Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly MeshInstance3D marker = new() { Name = "BuildMarker", Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly StandardMaterial3D markerMaterial = new()
     {
@@ -176,6 +199,21 @@ public sealed partial class BuildController : Node
         selection.PanelRequested += () => panel?.OpenAt(clickScreen ?? GetViewport().GetMousePosition());
         selection.PanelClosed += () => panel?.CloseUnlessConfirming();
         selection.Sound += s => GD.Print($"core.game.select: sound {s}");
+        // the pictures that stand on the world, under every HUD widget: the game cursor's cell marker (drawn while the world
+        // renders, S 007885e0), then the info maps' overlays (the overlay panel, the first panel SetupHud S 005ed700 makes)
+        worldUi.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        ui.AddChild(worldUi);
+        ui.MoveChild(worldUi, 0);
+        cursorMarker = new CursorCellMarker(rc.Texture(ConstructionIcons.CursorAtlas));
+        worldUi.AddChild(cursorMarker);
+        if (renderer.Map is { } shown)
+        {
+            var templates = rc.Document(BuildMenuLayout.TemplatesFile);
+            infoOverlays = new InfoMaps.InfoOverlayPanel(new Panels.UiBuilder(templates, rc.Texture), templates, rc.Document(BuildingIcons.File),
+                () => host.World, shown.Geometry, local);
+            worldUi.AddChild(infoOverlays);
+            infoOverlays.Sync();
+        }
         overlay = renderer.Layer<BuildOverlayLayer>();
         if (overlay is not null) overlay.Flags = flags;
         else GD.PrintErr("core.game.build: the renderer has no build overlay layer; the info map shows nothing");
@@ -183,6 +221,12 @@ public sealed partial class BuildController : Node
         marker.Layers = RenderLayers.Overlays;
         marker.MaterialOverride = markerMaterial;
         renderer.AddChild(marker);
+        // the cell's selection decal: decals.xml's texture of style 1 (S 00689500, S 006b0b50)
+        var ringTexture = GroundRing.Texture(rc.Document(GroundRing.DecalsFile), GroundRing.OwnStyle) is { } decalTexture ? rc.Texture(decalTexture) : null;
+        if (ringTexture is null) GD.PrintErr($"core.game.build: {GroundRing.DecalsFile} gives no texture {GroundRing.OwnStyle}; the cell's ring has no picture");
+        ring.Layers = RenderLayers.Overlays;
+        ring.MaterialOverride = GroundRing.Material(ringTexture);
+        renderer.AddChild(ring);
         selectionMarker.Layers = RenderLayers.Overlays;
         selectionMarker.MaterialOverride = CellMarker.Material(new Color(1f, 0.85f, 0.3f, 0.45f));
         renderer.AddChild(selectionMarker);
@@ -239,8 +283,8 @@ public sealed partial class BuildController : Node
     public StreetPreviewNode Preview => preview;
 
     /// <summary>
-    /// A cell the street preview follows instead of the cursor's (unattended runs, <c>core.game.hover</c>); none follows the
-    /// cursor.
+    /// A cell taken for the cursor's (unattended runs, <c>core.game.hover</c>): the street preview and the cursor's cell
+    /// marker follow it; none follows the mouse.
     /// </summary>
     public MapPos HoverOverride { get; set; } = MapPos.None;
 
@@ -293,6 +337,7 @@ public sealed partial class BuildController : Node
             else if (e is StreetAdded sa && sa.Owner == local)
                 GD.Print($"core.game.select: tick {record.Tick}: street {sa.Id} added, {sa.Path.Count} cells from {sa.Path[0]} to {sa.Path[^1]}");
             selection.Apply(e);
+            infoOverlays?.Apply(e);
             if (e is not MapChanged m || overlay is null) continue;
             if (m.Layer == MapLayer.Reinitialised) overlay.MarkAll();
             else if (m.Layer == MapLayer.ConstructionFlags && (m.Player == local || m.Player < 0)) overlay.Refresh(m.Rect);
@@ -307,9 +352,22 @@ public sealed partial class BuildController : Node
         if (match.Build == this) match.Build = null;
         if (overlay is not null) { overlay.Flags = null; overlay.Alpha = 0; }
         marker.QueueFree();
+        ring.QueueFree();
+        worldUi.QueueFree();
         selectionMarker.QueueFree();
         preview.QueueFree();
     }
+
+    /// <summary>
+    /// The info maps 2 and 3 (the overlay panel).
+    /// </summary>
+    public InfoMaps.InfoOverlayPanel? InfoOverlays => infoOverlays;
+
+    /// <summary>
+    /// <c>btInfoMap2</c> (layer 0) or <c>btInfoMap3</c> (layer 1): <c>OverlayPanel::ToggleLayer</c> S 0061faf0, from
+    /// <c>nMenu::Game::OnButtonClick</c> S 005eb850. Independent of <c>btInfoMap1</c>.
+    /// </summary>
+    public void ToggleInfoLayer(int layer) => infoOverlays?.ToggleLayer(layer);
 
     /// <summary>
     /// <c>btInfoMap1</c>: info-map mode on or off, with the fade.
@@ -492,6 +550,13 @@ public sealed partial class BuildController : Node
             if (match.TakesKey(MenuAction)) intents.Emit(MenuAction);
             return;
         }
+        foreach (var action in new[] { ProductivityAction, MilitaryAction })
+            if (e.IsActionPressed(action))
+            {
+                GetViewport().SetInputAsHandled();
+                if (match.TakesKey(action)) intents.Emit(action);
+                return;
+            }
         for (int b = 1; b <= 4; b++)
             if (e.IsActionPressed(ActionKey(b)))
             {
@@ -561,15 +626,52 @@ public sealed partial class BuildController : Node
         selection.Update();
         RefreshBox();
         UpdateStreetPreview();
-        // the cursor's cell, only while something shows it (a ray march per frame otherwise wasted)
-        bool placing = selection.Mode == 2 && chosen is not null && !direct;
-        hovered = (placing || (overlay?.Alpha ?? 0) > 0) && renderer.Map is not null && CellUnder(GetViewport().GetMousePosition()) is { } h
-            ? h : MapPos.None;
-        // the overlay skips the cursor's cell (S 006b36d0)
+        // the world's pictures stay under the HUD widgets added later
+        if (worldUi.GetParent() is { } uiRoot && worldUi.GetIndex() != 0) uiRoot.MoveChild(worldUi, 0);
+        // the cursor's cell, picked every frame as nGame::Cursor::Update S 0078a2b0 picks it
+        hovered = !HoverOverride.IsNone ? HoverOverride
+            : renderer.Map is not null && CellUnder(GetViewport().GetMousePosition()) is { } h ? h : MapPos.None;
+        // the overlay skips the cursor's cell (S 006b36d0), where the cursor draws its own icon (S 007885e0)
         if (overlay is not null) overlay.Excluded = hovered;
+        UpdateCursorMarker();
         if (selection.Mode == 2 && chosen is { } type && !direct)
             MarkCell(hovered, ConstructionIcons.TypeFits(flags(hovered), type.Building.Size) ? Fits : DoesNotFit);
     }
+
+    // Cursor::UpdateCellMarker S 007885e0 in normal mode: the cell's highlighted icon, unless its flags are 0. In placement
+    // mode (street placement, mode 3) the original shows a placement picture of ui_ingame5 instead; the remake marks that
+    // cell with UpdateStreetPreview's hexagon, so the icon is hidden then.
+    void UpdateCursorMarker()
+    {
+        if (cursorMarker is null) return;
+        int icon = -1;
+        var ground = Vector3.Zero;
+        if (!hovered.IsNone && selection.Mode != 3 && renderer.Map is { } map)
+        {
+            icon = ConstructionIcons.IconIndex(flags(hovered));
+            ground = map.Geometry.CellCenter(hovered);
+            ground.Y = map.Geometry.HeightAt(ground.X, ground.Z);
+        }
+        cursorMarker.Show(GetViewport().GetCamera3D(), ground, icon);
+        // unattended runs say what the cursor shows on the cell they hover
+        if (!HoverOverride.IsNone && (hovered, cursorMarker.Icon) != loggedHover)
+        {
+            loggedHover = (hovered, cursorMarker.Icon);
+            GD.Print($"core.game.build: cursor on ({hovered.X}, {hovered.Y}), flags 0x{flags(hovered):x2}: icon {cursorMarker.Icon} at {cursorMarker.Position} size {cursorMarker.Size}");
+        }
+    }
+
+    (MapPos, int) loggedHover = (MapPos.None, -2);
+
+    /// <summary>
+    /// The cursor's cell (picked every frame), or <see cref="MapPos.None"/>.
+    /// </summary>
+    public MapPos Hovered => hovered;
+
+    /// <summary>
+    /// The cursor's cell marker (the highlighted construction icon under the mouse).
+    /// </summary>
+    public CursorCellMarker? CursorMarker => cursorMarker;
 
     bool Submit(Sadk.Engine.Simulation.IGameCommand c)
     {
@@ -654,20 +756,35 @@ public sealed partial class BuildController : Node
     static Color DoesNotFit => new(1, 0.25f, 0.2f, 0.45f);
 
     /// <summary>
-    /// Marks a cell with a hexagon laid on the drawn terrain (the original marks the clicked cell, <c>x · 4</c> (+2 on odd
-    /// rows), <c>y · 4</c>, size 4, S 006176d0); <see cref="MapPos.None"/> clears it.
+    /// Marks a cell (the original marks the clicked cell, <c>x · 4</c> (+2 on odd rows), <c>y · 4</c>, size 4, S 006176d0,
+    /// S 00617770): the neutral mark is the original's selection decal, the green ring (<see cref="GroundRing"/>); the tinted
+    /// marks of the remake's own type-first and street placement are hexagons laid on the drawn terrain.
+    /// <see cref="MapPos.None"/> clears it.
     /// </summary>
     void MarkCell(MapPos c, Color tint)
     {
+        bool decal = tint == Neutral;
         markerMaterial.AlbedoColor = tint;
-        if (c == markerCell && marker.Visible == !c.IsNone) return;
+        if (c == markerCell && decal == markerDecal && (marker.Visible || ring.Visible) == !c.IsNone) return;
         markerCell = c;
-        if (c.IsNone || renderer.Map is not { } map)
+        markerDecal = decal;
+        marker.Visible = ring.Visible = false;
+        if (c.IsNone || renderer.Map is not { } map) return;
+        if (decal)
         {
-            marker.Visible = false;
+            var centre = map.Geometry.CellCenter(c);
+            ring.Mesh = GroundRing.Mesh(map.Geometry, centre);
+            ring.Visible = true;
             return;
         }
         marker.Mesh = CellMarker.Hexagons(map.Geometry, new[] { c });
         marker.Visible = true;
     }
+
+    bool markerDecal;
+
+    /// <summary>
+    /// The cell marked with the selection ring, or <see cref="MapPos.None"/>.
+    /// </summary>
+    public MapPos RingCell => ring.Visible ? markerCell : MapPos.None;
 }

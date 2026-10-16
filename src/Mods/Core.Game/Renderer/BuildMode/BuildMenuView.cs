@@ -8,7 +8,8 @@ namespace Core.Game.Rendering.BuildMode;
 /// <see cref="BuildMenuLayout"/>: the shared info box frame at the bottom centre with its headline, close and help buttons,
 /// the five tabs (small, medium, large, mine, harbour) and on each tab the building buttons of the player's tribe in the
 /// original's grid (<see cref="BuildMenuModel.ButtonPosition"/>), each the building's icon from <c>iconconfig.xml</c> with its
-/// name as the tooltip. Disabled buttons are dimmed and take no click; a tab without an enabled button is disabled.
+/// name as the tooltip. Disabled buttons are drawn in the shape's disabled colour and take no click; a tab without an enabled
+/// button is hidden and the shown tabs are packed from the first tab's place (S 00634db0, S 004ba3f0).
 /// <para>
 /// A click on an enabled button raises <see cref="Chosen"/>; the close button, Esc (the close button's hotkey 27) and a
 /// right click on the box raise <see cref="CloseRequested"/> (the box's right click leaves the build placement, S 00634040
@@ -153,8 +154,16 @@ public sealed partial class BuildMenuView : Control
             var pos = BuildMenuModel.ButtonPosition(perTab[e.Tab]++, layout.ItemsOffset, layout.ItemsSpread, layout.ItemsPerLine);
             pages[e.Tab].AddChild(Item(e, pos));
         }
+        // RebuildBuildingButtons S 00634db0: a tab without an enabled button is hidden; LayoutTabButtonsHorizontally S 004ba3f0
+        // packs the shown ones from the first tab's x
+        var visible = BuildMenuModel.VisibleTabs(entries);
+        var x = BuildMenuModel.TabX(layout.TabButtons.Count > 0 ? layout.TabButtons[0].Pos.X : 0,
+                                    tabs.Select(_ => layout.TabButtonSize.X).ToArray(), visible);
         for (int t = 0; t < tabs.Count; t++)
-            tabs[t].Button.Disabled = !entries.Any(e => e.Tab == t && e.Enabled);
+        {
+            tabs[t].Button.Visible = t < visible.Length && visible[t];
+            tabs[t].Button.Position = new Vector2(x[t], layout.TabButtons[t].Pos.Y);
+        }
         SelectTab(firstTab);
         Visible = true;
         Modulate = new Color(1, 1, 1, 0);
@@ -185,7 +194,6 @@ public sealed partial class BuildMenuView : Control
         {
             pages[t].Visible = t == index;
             tabs[t].Button.TextureNormal = Picture(t == index ? layout.TabActive : layout.TabInactive);
-            tabs[t].Caption.Modulate = tabs[t].Button.Disabled ? new Color(1, 1, 1, 0.45f) : Colors.White;
         }
     }
 
@@ -221,7 +229,9 @@ public sealed partial class BuildMenuView : Control
             // the building's name, a key of the original's text tables (the tooltip of kind 0, S 0064b610)
             TooltipText = e.Building.Name,
         };
-        if (!e.Enabled) button.Modulate = new Color(0.45f, 0.45f, 0.45f, 0.8f);
+        // a disabled widget draws with its shape's disabledColor, by default 0.4667 grey, alpha 1 (nUi::Shape, ingame-ui.md
+        // §2.4, S 004aa700); the buildingButton element sets none
+        if (!e.Enabled) button.SelfModulate = DisabledColour;
         var hover = new TextureRect
         {
             Texture = Picture(layout.ButtonHover), Size = layout.ItemsSize, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
@@ -254,6 +264,11 @@ public sealed partial class BuildMenuView : Control
         c.Size = size;
         c.Position = new Vector2(layout.Size.X - size.X + offset.X, offset.Y);
     }
+
+    /// <summary>
+    /// <c>nUi::Shape</c>'s default <c>disabledColor</c> (ingame-ui.md §2.4, the shape constructor S 004aa700).
+    /// </summary>
+    public static Color DisabledColour => new(0.4667f, 0.4667f, 0.4667f, 1f);
 
     AtlasTexture? Picture(UiPicture? p) =>
         p is not null && texture(p.Texture) is { } atlas ? new AtlasTexture { Atlas = atlas, Region = p.Region, FilterClip = true } : null;

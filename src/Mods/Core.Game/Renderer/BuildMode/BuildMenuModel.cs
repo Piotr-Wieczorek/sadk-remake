@@ -65,9 +65,43 @@ public static class BuildMenuModel
     }
 
     /// <summary>
+    /// The tabs shown: <c>RebuildBuildingButtons</c> S 00634db0 counts the enabled buttons per tab and calls each tab button's
+    /// <c>SetVisible(count != 0)</c> (vtable slot 9, <c>nUi::Object::SetVisible</c> S 004a1090, read in the disassembly at
+    /// 0x00634fce): a tab without an enabled button is hidden, not disabled. So a cell where only small buildings fit shows the
+    /// small tab alone, and the mine and harbour tabs appear only on cells where a mine or a harbour fits.
+    /// </summary>
+    public static bool[] VisibleTabs(IReadOnlyList<BuildMenuEntry> entries)
+    {
+        var visible = new bool[Tabs];
+        foreach (var e in entries)
+            if (e.Enabled && e.Tab >= 0 && e.Tab < Tabs) visible[e.Tab] = true;
+        return visible;
+    }
+
+    /// <summary>
+    /// The tab buttons' x places (<c>nUi::TabControl::LayoutTabButtonsHorizontally</c> S 004ba3f0, which
+    /// <c>EnsureEnabledTabSelected</c> S 00634160 calls on every rebuild): from the first button's x, each button gets the
+    /// running x, which grows by the button's width only when the button is visible; hidden tabs leave no gap. (The template's
+    /// own places, 90 apart, are never seen: the buttons are 82 wide, so the shown tabs touch.)
+    /// </summary>
+    public static float[] TabX(float firstX, IReadOnlyList<float> widths, IReadOnlyList<bool> visible)
+    {
+        var x = new float[widths.Count];
+        float cur = firstX;
+        for (int i = 0; i < x.Length; i++)
+        {
+            x[i] = cur;
+            if (i < visible.Count && visible[i]) cur += widths[i];
+        }
+        return x;
+    }
+
+    /// <summary>
     /// The tab selected when the menu opens: the tab of the filter's highest bit among 4..0 (0x10 harbour first, then mine,
-    /// large, medium, small), if any; then, unless that tab (or the one selected before, <paramref name="current"/>) has an
-    /// enabled button, the first tab that has one; −1 when none has.
+    /// large, medium, small), if any (<c>TabControl::SelectTab</c>, S 00634db0); then <c>EnsureEnabledTabSelected</c>
+    /// S 00634160: unless that tab (or the one selected before, <paramref name="current"/>) is visible (slot 11,
+    /// <c>nUi::Object::IsVisible</c> S 004a0100: it has an enabled button, <see cref="VisibleTabs"/>), the first visible tab;
+    /// −1 when none is.
     /// </summary>
     public static int FirstTab(IReadOnlyList<BuildMenuEntry> entries, uint filter, int current = -1)
     {

@@ -26,10 +26,11 @@ namespace Core.Game.Rendering.Hud;
 /// <item>the message list (<see cref="MessageListView"/>) under the HUD root.</item>
 /// </list>
 /// The buttons emit the intents the keys emit: <c>btSettings</c> <c>core.game.settings</c> (L), <c>btStatistics</c>
-/// <see cref="StatisticsAction"/>, <c>btInfoMap1</c> <c>core.game.infomap</c> (space), <c>btSpeed</c>
+/// <see cref="StatisticsAction"/>, <c>btInfoMap1</c> <c>core.game.infomap</c> (space), <c>btInfoMap2</c> / <c>btInfoMap3</c> the
+/// overlay layers (<c>core.game.infomap.productivity</c>, <c>.military</c>, M), <c>btSpeed</c>
 /// <c>core.game.cyclespeed</c> (V); <c>btSpeed</c>'s pictures <c>x2</c> / <c>x3</c> show speed 2 / 3. The buttons whose panels the
-/// remake does not have yet (<c>btBack</c>, <c>btForward</c>: cycling the selection; <c>btInfoMap2</c>, <c>btInfoMap3</c>: the
-/// overlay categories; <c>btOptions</c>, <c>btQuests</c>, <c>btTutorial</c>) are drawn disabled.
+/// remake does not have yet (<c>btBack</c>, <c>btForward</c>: cycling the selection; <c>btOptions</c>, <c>btQuests</c>,
+/// <c>btTutorial</c>) are drawn disabled.
 /// <para>
 /// Placement: the original's pixels are real pixels and the HUD is groups anchored to the screen's corners (ingame-ui.md
 /// §3.1.5); each top-level widget is resolved against the layouts' reference screen and anchored by its deployment's
@@ -160,8 +161,10 @@ public sealed partial class HudFrame : Control
         foreach (var name in new[] { "btInfoMap1", "btInfoMap2", "btInfoMap3", "btSpeed", "btOptions" }) Child(ui, Root.Child(name), border, "roundingamebutton");
         if (border.FindChild("btQuests", true, false) is Control quests) widgets["btQuests"] = quests;
         Press("btInfoMap1", () => intents.Emit(BuildMode.BuildController.InfoMapAction));
+        Press("btInfoMap2", () => intents.Emit(BuildMode.BuildController.ProductivityAction));
+        Press("btInfoMap3", () => intents.Emit(BuildMode.BuildController.MilitaryAction));
         Press("btSpeed", () => intents.Emit(CurrentMatch.SpeedAction));
-        Disable("btInfoMap2", "btInfoMap3", "btOptions", "btQuests");
+        Disable("btOptions", "btQuests");
         if (widgets.GetValueOrDefault("btSpeed") is { } speed)
         {
             x2 = speed.FindChild("x2", true, false) as Control;
