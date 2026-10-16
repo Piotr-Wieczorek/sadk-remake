@@ -232,6 +232,7 @@ public sealed partial class VillageSystem
     /// </summary>
     bool UpdateGathering(Worker w, Building b, BuildingWorkingMode mode)
     {
+        if (mode == BuildingWorkingMode.Scholar) return UpdateDigging(w);
         if (!IsGathering(mode) || GatherersOf(w) is not { } g) return false;
         if (w.State == SecondWorkState && mode == BuildingWorkingMode.Farming)
         {

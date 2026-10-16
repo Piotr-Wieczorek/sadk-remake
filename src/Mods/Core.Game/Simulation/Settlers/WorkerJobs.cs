@@ -194,6 +194,9 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
                 or BuildingWorkingMode.Hunting:
                 started = StartGathering(worker, b);
                 break;
+            case BuildingWorkingMode.Scholar:
+                started = TryStartDigging(worker);
+                break;
             case BuildingWorkingMode.Idling:
                 worker.State = WorkState;
                 return;
@@ -302,15 +305,15 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
     }
 
     /// <summary>
-    /// Virtual slot 14 of the worker: the dig reservation (the scholar's) comes with the digging; nothing here.
+    /// <c>Worker::ReleaseLinks</c> S 0065cd60 (virtual slot 14): the dig cell of its <c>GoDigging</c> released.
     /// </summary>
-    public void ReleaseLinks(Worker worker) { }
+    public void ReleaseLinks(Worker worker) => worker.Movies?.Gatherers?.GoDigging.ReleaseDigPosition();
 
     /// <summary>
     /// The job movies of <c>Worker::StoreUntagged</c> S 0065cb00 that exist, in its order: <c>GoMining</c>, <c>GoFishing</c>,
     /// <c>BringGoodHome</c> (GathererJobs.cs), <c>BringGoodOut</c> (its step), <c>ReturnHome</c>, <c>GoAfforest</c>,
     /// <c>ProduceGood</c> and <c>SearchCatapultTarget</c> (nothing), <c>GoHunting</c>, <c>IdleOutside</c> and
-    /// <c>ReturnFromIdle</c> (their legs), <c>Rest</c> (its ticks left).
+    /// <c>ReturnFromIdle</c> (their legs), <c>Rest</c> (its ticks left), <c>GoDigging</c> (DiggingJobs.cs).
     /// </summary>
     public void WriteMovies(Worker worker, ChecksumWriter w)
     {
@@ -322,6 +325,8 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
         w.Int32(m?.IdleOutside.Leg ?? 0);
         w.Int32(m?.ReturnFromIdle.Leg ?? 0);
         w.Int32(m?.Rest.TicksLeft ?? 0);
+        if (m?.Gatherers is { } g) g.GoDigging.Write(w);
+        else WriteFreshDigging(w);
     }
 
     // IWorkplaceWorld: the production calls of the worker's movies on its workplace

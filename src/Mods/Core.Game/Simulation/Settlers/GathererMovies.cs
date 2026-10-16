@@ -26,6 +26,8 @@ public sealed class GathererMovies
         ReturnHome = new ReturnHome(worker, village, carry);
         GoAfforest = new GoAfforest(worker, village);
         GoHunting = new GoHunting(worker, village);
+        var (leave, fromIdle) = NewLeaveBuilding(worker, village);
+        GoDigging = new GoDigging(worker, leave, fromIdle);
     }
 
     /// <summary>
@@ -57,6 +59,11 @@ public sealed class GathererMovies
     /// <c>GoHunting</c> (state 0x1d of mode 7).
     /// </summary>
     public GoHunting GoHunting { get; }
+
+    /// <summary>
+    /// <c>GoDigging</c> (<c>+0x3f8</c>; state 0x1d of mode 11, the scholar hut, DiggingJobs.cs).
+    /// </summary>
+    public GoDigging GoDigging { get; }
 
     /// <summary>
     /// The worker's <c>LeaveBuilding</c> of a package: its own <c>LeaveBuildingFromIdle</c> (an <see cref="IdleWalk"/>) for a

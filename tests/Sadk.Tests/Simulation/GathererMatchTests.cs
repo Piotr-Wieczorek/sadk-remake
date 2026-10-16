@@ -235,6 +235,32 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AScholarDigsAndLeavesASign()
+    {
+        if (MatchKit.FreeGameMaps.Select(m => Open(BuildingWorkingMode.Scholar, (w, d, c) =>
+                w.System<ResourceSystem>().FindDigPlace(HexGrid.Step(c, 1), SearchScholarDiggingPosition.Radius, 0, new List<MapPos>()), null, m))
+            .FirstOrDefault(x => x is not null) is not { } s)
+        {
+            output.WriteLine("no place for a scholar hut near mining ground");
+            return;
+        }
+        static bool Sign(SimEvent e) => e is EntityAdded { Kind.Name: "doodad" } a && a.Type?.Definition is DoodadDef { Type: DoodadType.Sign };
+        Run(s, 8000, x => x.Events.Count(Sign) >= 2);
+        Report(s, "scholar");
+        foreach (var (e, t) in s.Events.Zip(s.Ticks).Where(p => Sign(p.First)))
+            output.WriteLine($"  tick {t}: sign {((EntityAdded)e).Type?.Key} at {((EntityAdded)e).Cell}");
+        Assert.True(s.Events.Count(Sign) >= 2);
+        Assert.Contains(s.Events, e => e is ActionTimerStarted { TotalTicks: 80f } t && t.Entity == s.Worker);
+        // the dig cell is reserved while the scholar digs it and released after
+        var map = s.World.System<MapSystem>();
+        int reserved = 0;
+        for (int y = 0; y < map.Height; y++)
+            for (int x = 0; x < map.Width; x++)
+                if (map.ObjectAt(new MapPos(x, y), CellLayer.DigReservation).IsValid) reserved++;
+        Assert.InRange(reserved, 0, 1);
+    }
+
+    [Fact]
     public void TheSameWoodcutterSessionTwiceGivesTheSameChecksumsEveryTick()
     {
         if (Open(BuildingWorkingMode.Mining, FreeDepositNear, "woodCutter") is not { } a || Open(BuildingWorkingMode.Mining, FreeDepositNear, "woodCutter") is not { } b)

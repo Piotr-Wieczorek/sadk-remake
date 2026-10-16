@@ -213,6 +213,30 @@ sealed class EmptyPlaceSearch(MapSystem map, ResourceSystem resources, MapPos ce
 }
 
 /// <summary>
+/// <c>ai::movie::ScholarDiggingSearch</c> (map-resources.md §3.8 "Geologist", read 2026-10-16), the predicate of
+/// <c>SearchScholarDiggingPosition::Start</c> S 007794b0 (run by S 00779130). <c>CanEnterCell</c> S 0077e6d0: the start cell
+/// always, else walkable and explored by the settler's owner. <c>VisitCell</c> S 0077e730: a diggable cell
+/// (<see cref="ResourceSystem.IsDiggable"/>) is collected; the search stops as soon as one is collected or the visited cell is
+/// farther than the radius from the start.
+/// </summary>
+sealed class ScholarDiggingSearch(MapSystem map, ResourceSystem resources, MapPos centre, int radius, int player, List<MapPos> candidates)
+    : IFloodFillPredicate
+{
+    public bool CanExpand(GridCell from, GridCell to)
+    {
+        if (from == to) return true;
+        return map.Grid.IsWalkable(to) && player >= 0 && player < PlayerTable.SlotCount && map.IsExplored(MapGrid.Of(to), player);
+    }
+
+    public bool Visit(GridCell c)
+    {
+        var cell = MapGrid.Of(c);
+        if (resources.IsDiggable(cell)) candidates.Add(cell);
+        return candidates.Count > 0 || HexGrid.Distance(cell, centre) > radius;
+    }
+}
+
+/// <summary>
 /// <c>ai::game::HuntableAnimalSearch</c> (map-resources.md §3.10, read 2026-10-16), the predicate of
 /// <c>Resources_FindNearestHuntableAnimal</c> S 005407a0. <c>CanExpand</c> S 005429c0: the start cell always, else walkable and
 /// within the radius. <c>IsTarget</c> S 00542c40: the first animal on the cell that is alive and unreserved
