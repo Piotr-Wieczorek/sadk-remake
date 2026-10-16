@@ -328,6 +328,9 @@ public sealed class StreetNetTests
         if (Open() is not { } s) return;
         var castle = s.Castle;
         Assert.False(s.Run(new OrderScholar(castle.Id.Value)).Accepted);
+        // the castle's entrance flag: block reason 2, the headquarters type (from the building type's data)
+        Assert.Equal(2, ((IStreetNetQueries)s.Net).GetRemoveBlockReason(castle.Id));
+        Assert.False(s.Run(new CoreRemoveFlag(castle.Id.Value)).Accepted);
         var to = Targets(s, castle, 6).First();
         Build(s, castle, to);
         var end = s.Net.FindFlagAt(0, to)!;
