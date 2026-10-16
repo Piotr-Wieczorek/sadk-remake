@@ -11,7 +11,7 @@ namespace Core.Game;
 /// the tribe (+0x88, one element per 600-tick period) and the three counters: coin events (+0x98), kills (+0x9c) and the
 /// owned cells of the last territory sample (+0xa4).
 /// </summary>
-public sealed class PlayerStatistics
+public sealed partial class PlayerStatistics
 {
     /// <summary>
     /// The samples a series and a history keep (<c>0x3c0</c>, S 0053b2c0, S 0053b420): 960, about 576 000 ticks.

@@ -9,7 +9,7 @@ namespace Core.Game;
 /// distance tier, the "ignore distance" flags per other player and the share of soldiers that defend. The in-game settings
 /// panel sets them with commands; the allocation and the defence are the military subsystem's (military.md §3.1).
 /// </summary>
-public sealed class MilitarySettings : IMilitarySettingsView
+public sealed partial class MilitarySettings : IMilitarySettingsView
 {
     readonly bool[] ignoreDistance = new bool[PlayerTable.SlotCount];
 
@@ -85,7 +85,7 @@ public interface IMilitarySettingsView
 /// A multiset of goods (<c>NLogic::Stock</c>, logic-core.md §2.5): a count per good id in ascending id order, the sum of all
 /// counts, and a stamp raised by every unit added or removed.
 /// </summary>
-public sealed class GoodStock
+public sealed partial class GoodStock
 {
     readonly SortedDictionary<int, int> goods = new();
 
@@ -152,7 +152,7 @@ public sealed class GoodStock
 /// <c>{good, rank}</c>, by default every good of the tribe that is not a settler, with the rank its good property gives the
 /// tribe (<c>gp_setTransportPriority</c>).
 /// </summary>
-public sealed class GoodPriorities
+public sealed partial class GoodPriorities
 {
     readonly List<(int Good, int Rank)> entries = new();
 
@@ -297,7 +297,7 @@ public sealed class ArrangementGroup
 /// <summary>
 /// The goods distribution (<c>NPlayer::GoodArrangement</c>, players-victory.md §2.6).
 /// </summary>
-public sealed class GoodArrangement
+public sealed partial class GoodArrangement
 {
     readonly List<ArrangementGroup> groups = new();
 
@@ -433,7 +433,7 @@ public interface IPlayersView
 /// <c>Player::ctor</c>'s (S 005bfed0): index −1, colour 0, kind 0, name "?", state 2, inactive. Not yet here: the lock maps (set
 /// by map scripts), the messages (presentation state, sim-boundary.md §7).
 /// </summary>
-public sealed class Player : IPlayerView
+public sealed partial class Player : IPlayerView
 {
     readonly bool[] spotted = new bool[PlayerTable.SlotCount], reached = new bool[PlayerTable.SlotCount];
     readonly MapPos[] reachedPos = Enumerable.Repeat(MapPos.None, PlayerTable.SlotCount).ToArray();
@@ -683,7 +683,7 @@ public interface INewPlayerHandler
 /// <see cref="WorldBuildPhase.NewGame"/> phase; a world without a map activates the setup's <see cref="MatchSetup.Players"/>.
 /// </summary>
 [SimSystem("core.game.players", After = "core.game.streetplanners")]
-public sealed class PlayerTable : SimSystem, IPlayersView
+public sealed partial class PlayerTable : SimSystem, IPlayersView
 {
     /// <summary>
     /// The simulation's player slots (<c>NLogic::System::ctor</c> S 00528360: street planners, player table and victory
