@@ -19,7 +19,7 @@ namespace Core.Game;
 /// building keeps the slots of the old tribe, while the promotion reads the current owner's tribe each time.
 /// </para>
 /// </summary>
-public sealed class SoldierTraining
+public sealed partial class SoldierTraining
 {
     readonly Building building;
     readonly MilitaryConfigDef config;
