@@ -112,6 +112,8 @@ public sealed partial class MatchView : Node3D
     Characters.SettlerFeed? settlers;
     Characters.ShipFeed? ships;
     Goods.GoodsFeed? goods;
+    // the scene's effect callbacks: sacrifice movies, strikes, building buffs (particles.md §3.13)
+    Particles.SceneEffects? effects;
     SimDebugView? debug;
     BuildMode.BuildController? build;
     SimHost? host;
@@ -257,6 +259,7 @@ public sealed partial class MatchView : Node3D
             var feed = goods = new Goods.GoodsFeed(items, map.Geometry);
             items.HeldChanged += (id, good) => settlers?.Hold(id, good, feed.Tick);
         }
+        effects = new Particles.SceneEffects(renderer, map.Geometry, local, tickSeconds);
         debugSettlers = p.Settlers;
         debugPlace = p.Place;
         simWorld = world;
@@ -349,6 +352,8 @@ public sealed partial class MatchView : Node3D
         settlers?.Apply(record);
         ships?.Apply(record, host?.World);
         goods?.Apply(record);
+        // after the feeds: the characters and buildings the effects are placed on exist
+        effects?.Apply(record, host?.World);
         if (debugSettlers > 0 && record.Tick >= 0 && host is { } h && simWorld is { } w) SpawnDebugSettlers(h, w);
         if (debugPlace is not null && record.Tick >= 0 && host is { } h2 && simWorld is { } w2) PlaceDebugBuilding(h2, w2);
     }

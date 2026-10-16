@@ -18,6 +18,8 @@ namespace Core.Game.Rendering.Particles;
 public sealed class ParticleLayer : IMapLayer
 {
     readonly List<EffectEmitter> live = new();
+    readonly List<MoviePlay> movies = new();
+    readonly List<(EffectEmitter Emitter, Func<double, Vector3> Where)> followers = new();
     readonly EmitterBudget budget = new();
     MapRenderer? renderer;
     ParticleEffects? effects;
@@ -75,6 +77,8 @@ public sealed class ParticleLayer : IMapLayer
 
     public void Clear()
     {
+        movies.Clear();
+        followers.Clear();
         foreach (var e in live.ToList()) Free(e);
         live.Clear();
         if (Root is not null)
@@ -97,6 +101,19 @@ public sealed class ParticleLayer : IMapLayer
     public void Frame(double delta)
     {
         double now = PresentationClock.Current.Game;
+        for (int i = movies.Count - 1; i >= 0; i--)
+        {
+            var m = movies[i];
+            if (m.Owner is { } o && !GodotObject.IsInstanceValid(o)) StopMovie(m);
+            else Advance(m, now);
+            if (m.Done) movies.RemoveAt(i);
+        }
+        for (int i = followers.Count - 1; i >= 0; i--)
+        {
+            var (e, where) = followers[i];
+            if (!GodotObject.IsInstanceValid(e) || !e.Emits) followers.RemoveAt(i);
+            else e.Position = where(now);
+        }
         for (int i = live.Count - 1; i >= 0; i--)
             if (now >= live[i].EndsAt) Free(live[i]);
     }
@@ -136,6 +153,97 @@ public sealed class ParticleLayer : IMapLayer
         var e = Start(effect, null, world);
         if (e is not null && e.Setup?.Lasts is null) Stop(e, immediate: true);
         return e;
+    }
+
+    /// <summary>
+    /// Moves an emitter every frame to <paramref name="where"/> of the presentation time while it emits
+    /// (<c>Particles::SetEmitterPositionAndColor</c> S 00696450 from its owner's update: a flying projectile's trail).
+    /// </summary>
+    public void Follow(EffectEmitter? e, Func<double, Vector3> where)
+    {
+        if (e is null) return;
+        e.Position = where(PresentationClock.Current.Game);
+        followers.Add((e, where));
+    }
+
+    /// <summary>
+    /// The movies playing.
+    /// </summary>
+    public IReadOnlyList<MoviePlay> Movies => movies;
+
+    /// <summary>
+    /// Plays an effect movie on an owner (<c>EffectList::AddEffect</c> S 006c6ac0 with the owner's model and matrix): its
+    /// keyframes start and stop by the time since <paramref name="startTime"/> (<see cref="EffectMovieTiming"/>), each at
+    /// <paramref name="place"/> of its link, under <paramref name="owner"/> (or in world space without one). Null when the movie
+    /// is unknown (an exact name, <c>FindEffectMovieByName</c> S 006858b0) or has no keyframes, or no map is shown. The first
+    /// frame runs at once (<c>SacrificeBuilding::StartEffect</c> S 006ace00 updates the new list in the same call).
+    /// </summary>
+    public MoviePlay? Play(string? movie, Node3D? owner, Func<string?, Vector3> place, double? startTime = null)
+    {
+        if (Root is null || effects?.Movies.Get(movie) is not { } m) return null;
+        var play = new MoviePlay(m, owner, place, startTime ?? PresentationClock.Current.Game);
+        movies.Add(play);
+        Advance(play, PresentationClock.Current.Game);
+        return play;
+    }
+
+    /// <summary>
+    /// Stops a movie and drops it (<c>EffectList::StopAndClear</c> S 006c68a0, then its deletion): every keyframe's effect is
+    /// let go (<c>Particles::Stop(false)</c>) and its handle destroyed (<c>Particles::dtor</c> S 00696570 stops the emitting), so an
+    /// endless effect stops being born at once and its particles in flight finish, and an effect with <c>maxLoops &gt; 0</c> runs
+    /// out its loops.
+    /// </summary>
+    public void StopMovie(MoviePlay? play)
+    {
+        if (play is null) return;
+        for (int i = 0; i < play.States.Length; i++)
+        {
+            Release(play.Emitters[i]);
+            play.Emitters[i] = null;
+            play.States[i] = MovieFxState.Stopped;
+            play.Present[i] = false;
+        }
+        movies.Remove(play);
+    }
+
+    // EffectList::Update S 006c6d20: every keyframe, last to first
+    void Advance(MoviePlay play, double now)
+    {
+        float elapsed = (float)(now - play.StartTime);
+        for (int i = play.States.Length - 1; i >= 0; i--)
+        {
+            if (!play.Present[i]) continue;
+            var fx = play.Movie.Keyframes[i];
+            switch (EffectMovieTiming.Step(fx, play.States[i], elapsed))
+            {
+                case MovieFxStep.Start:
+                    // particles at the link's transform of now, with the start time now (S 006c6bc0 passes *now)
+                    if (fx.Particles is { } name)
+                    {
+                        var owner = play.Owner is { } o && GodotObject.IsInstanceValid(o) ? o : null;
+                        play.Emitters[i] = Start(name, owner, play.Place(fx.Link), now);
+                    }
+                    play.States[i] = MovieFxState.Running;
+                    break;
+                case MovieFxStep.Stop:
+                    // Particles::Stop(false): an effect with maxLoops > 0 is let go to run out; an endless one stays until the
+                    // element is deleted in the next update
+                    play.States[i] = MovieFxState.Stopped;
+                    break;
+                case MovieFxStep.Remove:
+                    Release(play.Emitters[i]);
+                    play.Emitters[i] = null;
+                    play.Present[i] = false;
+                    break;
+            }
+        }
+    }
+
+    // the owner handle goes (Particles::Stop(false) then Particles::dtor S 00696570): an endless effect stops emitting, one with
+    // maxLoops > 0 runs out by itself
+    void Release(EffectEmitter? e)
+    {
+        if (e is not null && GodotObject.IsInstanceValid(e) && e.Setup?.Lasts is null) Stop(e, immediate: true);
     }
 
     /// <summary>
@@ -180,6 +288,7 @@ public sealed class ParticleLayer : IMapLayer
     {
         if (effects is null) return;
         int particles = live.Sum(e => e.Drawn);
+        if (movies.Count > 0) lines.Add($"effect movies: {string.Join(", ", movies.GroupBy(m => m.Movie.Name).Select(g => $"{g.Key} {g.Count()}"))}");
         lines.Add($"particles: {live.Count} emitters with {particles} particles ({detail}; {started} started, {budget.Refused} refused by the caps "
                   + $"{budget.EmittersPerEffect} per effect / {budget.Particles} in all); {effects.Names.Count()} effect files");
         foreach (var g in live.GroupBy(e => e.Effect).OrderBy(g => g.Key, StringComparer.Ordinal))

@@ -41,6 +41,11 @@ public sealed class ParticleEffects
     public ParticleLooks Looks { get; }
 
     /// <summary>
+    /// The effect movies (<see cref="EffectMovies.File"/>).
+    /// </summary>
+    public EffectMovies Movies { get; }
+
+    /// <summary>
     /// What could not be loaded, each once.
     /// </summary>
     public List<string> Log { get; } = new();
@@ -55,6 +60,7 @@ public sealed class ParticleEffects
         this.rc = rc;
         Looks = ParticleLooks.Parse(rc.Document("visuals/particles.xml"));
         Log.AddRange(Looks.Problems);
+        Movies = EffectMovies.Parse(rc.Document(EffectMovies.File));
         var folder = LogicalPath.Key(Looks.EffectFolder);
         if (folder.Length > 0)
             foreach (var e in rc.Vfs.Enumerate(AssetKinds.Effect))
