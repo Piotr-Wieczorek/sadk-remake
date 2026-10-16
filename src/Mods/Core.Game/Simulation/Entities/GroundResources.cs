@@ -1,0 +1,132 @@
+using Core.Game.Logic;
+using Sadk.Engine.Content;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+/// <summary>
+/// The ground resources (map-resources.md §2.3, §3.8): per cell <c>{amount, good id}</c>, empty <c>{0, −1}</c>, an amount of 1..7
+/// or 1000 for unlimited, written only through these operations of the original's <c>MapModifier</c>. Each change is
+/// announced as <see cref="MapChanged"/> with <see cref="MapLayer.GroundResources"/> for the cell (the original has no event:
+/// its geologist signs and resource hints read the grid).
+/// </summary>
+public static class GroundResources
+{
+    /// <summary>
+    /// The marker of an unlimited cell (S 00674650).
+    /// </summary>
+    public static int Unlimited => 1000;
+
+    /// <summary>
+    /// The highest amount a cell holds (S 006745e0).
+    /// </summary>
+    public static int Cap => 7;
+
+    /// <summary>
+    /// <c>MapModifier::CanHoldResourceAtCell</c> S 00674210: a water cell (0x4) holds only a good that lies on water
+    /// (<see cref="GoodRulesDef.GroundResourceOnWater"/>, the original's <c>fish</c>), and only when one of its six neighbours
+    /// is a shore cell (0x8); a land cell never holds such a good, any other only with the mining bit (0x10).
+    /// </summary>
+    public static bool CanHoldResourceAt(this MapSystem map, MapPos cell, int type)
+    {
+        uint bits = map.GridStateAt(cell);
+        bool onWater = OnWater(map, type);
+        if ((bits & GridBits.Water) == 0) return !onWater && (bits & GridBits.Mining) != 0;
+        if (!onWater) return false;
+        foreach (var n in HexGrid.Ring(cell, 1))
+            if (map.InMap(n) && map.HasBits(n, GridBits.Shore)) return true;
+        return false;
+    }
+
+    static bool OnWater(MapSystem map, int type) =>
+        map.World.Registry is { } r && r.TryGetByOriginalId(BaseKinds.Good, type, out var e) && GoodRulesDef.Of(e)?.GroundResourceOnWater == true;
+
+    /// <summary>
+    /// <c>MapModifier::AddResourceAtCell</c> S 006745e0: when the cell may hold the type, an empty cell takes it; a cell of that
+    /// type gets <c>min(7, amount + n)</c>, an unlimited one counting as 7 (so it becomes limited); a cell of another type
+    /// stays as it is.
+    /// </summary>
+    public static void AddResourceAt(this MapSystem map, MapPos cell, int type, int n)
+    {
+        if (!map.CanHoldResourceAt(cell, type)) return;
+        var r = map.ResourceAt(cell);
+        if (r.Type != -1 && r.Type != type) return;
+        int amount = r.Amount == Unlimited ? Cap : r.Amount;
+        Set(map, cell, new CellResource(Math.Min(Cap, amount + n), type));
+    }
+
+    /// <summary>
+    /// <c>MapModifier::ConsumeResourceAtCell</c> S 00674650: only when the cell holds the type and is not unlimited: one unit
+    /// less while the amount is positive (capped at 7), and at 0 the cell is empty.
+    /// </summary>
+    public static void ConsumeResourceAt(this MapSystem map, MapPos cell, int type)
+    {
+        var r = map.ResourceAt(cell);
+        if (r.Type == -1 || r.Type != type || r.Amount == Unlimited) return;
+        int amount = r.Amount > 0 ? Math.Min(Cap, r.Amount - 1) : r.Amount;
+        Set(map, cell, new CellResource(amount, amount == 0 ? -1 : r.Type));
+    }
+
+    /// <summary>
+    /// <c>MapModifier::ConsumeAnyResourceAtCell</c> S 00674e70 (a mine's or a fisher's linked cell): one unit of the cell's own
+    /// type; true when some remains afterwards or the cell is unlimited, false when it was or became empty. A mine whose
+    /// call returns false delivers nothing, so it gets <c>min(n, 8) − 1</c> products from a cell of amount <c>n</c>
+    /// (map-resources.md §3.8).
+    /// </summary>
+    public static bool ConsumeAnyResourceAt(this MapSystem map, MapPos cell)
+    {
+        var r = map.ResourceAt(cell);
+        if (r.Type == -1) return false;
+        map.ConsumeResourceAt(cell, r.Type);
+        var after = map.ResourceAt(cell);
+        return after.Amount == Unlimited || after.Amount != 0;
+    }
+
+    /// <summary>
+    /// <c>MapModifier::ConsumeResourceNear</c> S 006746c0: the first in-map cell of the spiral of <c>radius</c> that holds the
+    /// type loses one unit; whether one was found.
+    /// </summary>
+    public static bool ConsumeResourceNear(this MapSystem map, MapPos center, int radius, int type)
+    {
+        foreach (var c in HexGrid.Spiral(center, radius))
+            if (map.InMap(c) && map.ResourceAt(c).Type == type)
+            {
+                map.ConsumeResourceAt(c, type);
+                return true;
+            }
+        return false;
+    }
+
+    /// <summary>
+    /// <c>Resources_FindNearestMapResourceCell</c> S 00540660 with <c>MapResourceCellSearch</c> (S 0053f940, S 00542970,
+    /// S 00542d50): breadth-first from <c>start</c> over the cells within <c>radius</c> (hex distance only, not walkability);
+    /// the first cell whose resource type is <c>type</c> (the mining good of the wanted product), or none.
+    /// </summary>
+    public static MapPos FindNearestResourceCell(this MapSystem map, MapPos start, int type, int radius)
+    {
+        var search = new NearestResourceCell(map, start, type, radius);
+        return map.World.System<ResourceSystem>().Flood.Run(MapGrid.Of(start), search) ? search.Found : MapPos.None;
+    }
+
+    sealed class NearestResourceCell(MapSystem map, MapPos centre, int type, int radius) : Map.Kernels.IFloodFillPredicate
+    {
+        public MapPos Found { get; private set; } = MapPos.None;
+
+        public bool CanExpand(Map.Kernels.GridCell from, Map.Kernels.GridCell to) => HexGrid.Distance(MapGrid.Of(to), centre) <= radius;
+
+        public bool Visit(Map.Kernels.GridCell c)
+        {
+            var cell = MapGrid.Of(c);
+            if (!map.InMap(cell) || map.ResourceAt(cell).Type != type) return false;
+            Found = cell;
+            return true;
+        }
+    }
+
+    static void Set(MapSystem map, MapPos cell, CellResource r)
+    {
+        if (map.ResourceAt(cell) == r) return;
+        map.SetResource(cell, r);
+        map.World.Emit(new MapChanged(MapLayer.GroundResources, new GridRect(cell.X, cell.Y, cell.X, cell.Y)));
+    }
+}

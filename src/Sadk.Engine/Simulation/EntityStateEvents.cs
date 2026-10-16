@@ -21,7 +21,8 @@ public sealed record ActionTimerStarted(EntityId Entity, int Kind, float TotalTi
 
 /// <summary>
 /// An entity's state number changed (sim-boundary.md §5.1; the original's scene polls <c>Settler +0x54</c>): the new value
-/// in the numbering of its kind (settlers: settlers-jobs.md §2.4, one numbering for all classes).
+/// in the numbering of its kind (settlers: settlers-jobs.md §2.4, one numbering for all classes; animals: dying, dead,
+/// disappearing, map-resources.md §3.10).
 /// </summary>
 public sealed record EntityStateChanged(EntityId Entity, int State) : SimEvent;
 
