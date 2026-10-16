@@ -634,7 +634,11 @@ public sealed partial class BuildController : Node
         var cursor = !HoverOverride.IsNone ? HoverOverride
             : renderer.Map is not null && CellUnder(GetViewport().GetMousePosition()) is { } h ? h : MapPos.None;
         if (!cursor.IsNone && !s.Done) s.UpdatePreview(cursor);
-        if (!s.Preview.Equals(shownPreview)) preview.Show(shownPreview = s.Preview);
+        if (!s.Preview.Equals(shownPreview))
+        {
+            preview.Show(shownPreview = s.Preview);
+            GD.Print($"core.game.select: street preview for {cursor}: street {preview.Cells.Street} cells, tail {preview.Cells.Tail} cells{(s.Preview.TailRed ? " (red)" : "")}");
+        }
         if (selection.Mode != 3 || cursor.IsNone || s.Done) return;
         bool flagFits = host.World.View<IStreetNetQueries>()?.CanPlaceFlagAt(local, cursor) ?? false;
         bool reached = s.Preview.Street.Contains(cursor) || s.Preview.Tail.Contains(cursor);
