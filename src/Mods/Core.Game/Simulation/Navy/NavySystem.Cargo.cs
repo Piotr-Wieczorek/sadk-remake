@@ -184,8 +184,12 @@ public sealed partial class NavySystem
     /// <c>NavyCargo::DisembarkOneSettler</c> S 005bcd10 (idle ships, the military mission): <c>(tick + id) % 5 != 0</c> → whether
     /// a settler is linked. Else the first settler aboard: its movement aborted, unlinked, disembarked → true; none → false.
     /// </summary>
-    bool DisembarkOneSettler(Ship s)
+    bool DisembarkOneSettler(Ship s) => DisembarkOneSettler(s, out _);
+
+    // the same with the settler that left (the military mission's out parameter, S 005ba250 state 7)
+    bool DisembarkOneSettler(Ship s, out Settler? left)
     {
+        left = null;
         if (!Phase(s, 5)) return s.Settlers.Count != 0;
         foreach (var id in s.Settlers)
         {
@@ -193,6 +197,7 @@ public sealed partial class NavySystem
             settler.Movement.Abort();
             UnlinkCargoSettler(s, settler);
             DisembarkAt(settler, s);
+            left = settler;
             return true;
         }
         return false;

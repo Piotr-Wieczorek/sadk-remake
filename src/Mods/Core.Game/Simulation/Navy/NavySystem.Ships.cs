@@ -348,33 +348,12 @@ public sealed partial class NavySystem
     internal void ReleaseShipLink(Settler settler)
     {
         if (!settler.Ship.IsValid) return;
-        if (ShipById(settler.Ship) is { } ship)
+        if (ShipById(settler.Ship) is not { } ship)
         {
-            if (ship.ExpeditionActive) ship.ExpeditionUnits.Remove(settler.Id);
-            else ship.MilitarySoldiers.Remove(settler.Id);
+            settler.Ship = EntityId.None;
+            return;
         }
-        settler.Ship = EntityId.None;
-    }
-
-    // ── Military mission (navy-and-military.md §5; not built yet) ─────────────────────────────────────────────────
-
-    /// <summary>
-    /// <c>NNavy::Military::Finish</c> S 005ba190: inactive; the fight and the soldiers unlinked; the ship taken off its route.
-    /// </summary>
-    void FinishMilitary(Ship s)
-    {
-        s.MilitaryActive = false;
-        s.MilitaryFight = EntityId.None;
-        s.MilitarySoldiers.Clear();
-        if (RouteById(s.Movement.Route) is { } r) UnlinkMovementRoute(s, r);
-    }
-
-    /// <summary>
-    /// <c>NNavy::Military::Update</c> S 005ba250: not built yet; nothing activates a mission (sea attacks come with it).
-    /// </summary>
-    bool UpdateMilitary(Ship s)
-    {
-        FinishMilitary(s);
-        return true;
+        if (ship.ExpeditionActive || settler is not Soldier soldier) UnlinkShipUnit(settler, ship);
+        else UnlinkMilitarySoldier(soldier);
     }
 }
