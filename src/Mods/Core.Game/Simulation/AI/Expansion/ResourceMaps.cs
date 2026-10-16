@@ -52,6 +52,30 @@ public sealed class ResourceMapElements
     }
 
     /// <summary>
+    /// <c>ResourceMapElements::GetAmount(resource, area, kind)</c> S 0059c240 (read 2026-10-16): the amounts of the entries of the
+    /// resource whose kind is <c>kind</c> (any kind for 0) and whose area is <c>area</c>; for kind 1 and the resource the original
+    /// names by id (<c>fish</c> 0x4012e5a3; here a good with <see cref="GoodRulesDef.GroundResourceOnWater"/> [inferred]) an entry
+    /// counts when the continent of its area (a water body) has <c>area</c> as a neighbour (<c>NMap::Continent::HasNeighbour</c>
+    /// S 00677120 [inferred from the name]); an area off the continent list (a fault in the original) does not count.
+    /// </summary>
+    public int GetAmount(ComputerPlayerSystem ai, int resourceId, int area, int kind)
+    {
+        int total = 0;
+        bool onWater = kind == 1 && ai.Data.Good(resourceId) is { } g && GoodRulesDef.Of(g) is { GroundResourceOnWater: true };
+        foreach (var e in items)
+        {
+            if (e.ResourceId != resourceId || (kind != 0 && kind != e.SourceKind)) continue;
+            if (onWater)
+            {
+                var continents = ai.Map.Continents;
+                if (e.AreaId >= 0 && e.AreaId < continents.Count && continents[e.AreaId].Neighbours.Contains(area)) total += e.Amount;
+            }
+            else if (e.AreaId == area) total += e.Amount;
+        }
+        return total;
+    }
+
+    /// <summary>
     /// <c>ResourceMapElements::Store</c> S 0059c1a0: the count, then per element resource, kind, amount, area
     /// (<c>ResourceMapElement::Store</c> S 0059c040).
     /// </summary>

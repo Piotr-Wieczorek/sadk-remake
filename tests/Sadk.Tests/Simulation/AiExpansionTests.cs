@@ -80,6 +80,29 @@ public sealed class AiExpansionTests(ITestOutputHelper output)
         output.WriteLine($"resource map {rm.Width} x {rm.Height}, {rm.CellsPerStep} per step; {kind2} deposit cells, {kind1} table cells");
         Assert.True(kind1 > 0 && kind2 > 0);
 
+        // CellSystem::GetResourceAmountForCell S 0058a990: the deposits (kind 2) of a good in the 16 x 16 block of each castle on the
+        // castle's continent, each counted by its chain's stages, by hand from the deposit layer
+        foreach (var castle in world.System<VillageSystem>().Buildings.Where(b => b.Definition.Depot))
+        {
+            var block = GridPos.CellOf(castle.Cell);
+            int continent = map.ContinentAt(castle.Cell);
+            var byGood = new Dictionary<int, int>();
+            for (int cx = block.X * 16; cx < block.X * 16 + 16; cx++)
+                for (int cy = block.Y * 16; cy < block.Y * 16 + 16; cy++)
+                {
+                    var c = new MapPos(cx, cy);
+                    if (!map.InMap(c) || map.ContinentAt(c) != continent || res.DepositAt(c) is not { } d) continue;
+                    int stages = 1;
+                    for (var next = d.Definition?.NextDeposit; next is { IsResolved: true }; next = ((DepositDef)next.Entry!.Definition).NextDeposit) stages++;
+                    int good = AiData.IdOf(d.Definition?.Good);
+                    byGood[good] = byGood.GetValueOrDefault(good) + stages;
+                }
+            foreach (var (good, amount) in byGood)
+                Assert.Equal(amount, ai.LowResResourceMap.At(block).GetAmount(ai, good, continent, 2));
+            output.WriteLine($"player {castle.Owner}'s castle block {block}: {string.Join(", ", byGood.Select(kv => $"{(uint)kv.Key:x8} {kv.Value}"))}");
+            Assert.NotEmpty(byGood);
+        }
+
         var low = ai.LowResResourceMap;
         Assert.Equal((rm.Width + 3) / 4, low.Width);
         Assert.Equal((rm.Height + 3) / 4, low.Height);
