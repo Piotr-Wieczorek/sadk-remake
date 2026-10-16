@@ -46,7 +46,7 @@ public sealed class TransportTests(ITestOutputHelper output)
     {
         if (!MatchKit.Available) return null;
         var map = MatchKit.Map(MapName);
-        var world = MatchKit.Build(map, MatchKit.Setup(map));
+        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map));
         var net = world.System<StreetNetSystem>();
         var transport = world.System<TransportSystem>();
         var village = world.System<VillageSystem>();
