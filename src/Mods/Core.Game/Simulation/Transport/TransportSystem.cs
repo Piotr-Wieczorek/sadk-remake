@@ -36,7 +36,6 @@ public sealed partial class TransportSystem : SimSystem
     public static uint FreePackagePeriod => 5;
 
     ITransportVillage? village;
-    VillageStandIn? standIn;
     StreetNetSystem? net;
     SettlerSystem? settlers;
 
@@ -46,14 +45,9 @@ public sealed partial class TransportSystem : SimSystem
     public bool Initialised { get; private set; }
 
     /// <summary>
-    /// The village side (<see cref="ITransportVillage"/>): the first system that implements it, else the stand-in.
+    /// The village side (<see cref="ITransportVillage"/>): the first system that implements it (core.game's village).
     /// </summary>
-    public ITransportVillage Village => village ??= World.Systems.OfType<ITransportVillage>().FirstOrDefault() ?? (standIn = new VillageStandIn(World));
-
-    /// <summary>
-    /// The stand-in village side when no system implements <see cref="ITransportVillage"/>; null otherwise.
-    /// </summary>
-    public VillageStandIn? StandIn => ReferenceEquals(Village, standIn) ? standIn : null;
+    public ITransportVillage Village => village ??= World.Systems.OfType<ITransportVillage>().First();
 
     /// <summary>
     /// The street net.
@@ -69,7 +63,6 @@ public sealed partial class TransportSystem : SimSystem
     /// </summary>
     public override void Update()
     {
-        StandIn?.Tick();
         uint tick = unchecked((uint)World.Tick);
         if (tick % NeedPeriod == 0) UpdateNeeds();
         if (tick % RevalidationPeriod == 0) RevalidatePackages();

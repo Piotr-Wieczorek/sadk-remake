@@ -40,6 +40,12 @@ public sealed class Worker : Settler
     /// </summary>
     public GoToWorkingPlace GoToWorkingPlace { get; }
 
+    /// <summary>
+    /// The job movies after <c>GoToWorkingPlace</c> (S 0065d080), made by the worker jobs (<see cref="IWorkerJobs"/>) at the
+    /// first update that needs them.
+    /// </summary>
+    public WorkerMovies? Movies { get; internal set; }
+
     public override MapPos WorkingPlaceCell => System.WorkerJobs?.WorkplaceFlagCell(this) ?? MapPos.None;
 
     /// <summary>
@@ -225,6 +231,12 @@ public sealed class Constructor : Settler
     /// <c>+0x120</c>: the ship being built.
     /// </summary>
     public EntityId ConstructionShip { get; set; } = EntityId.None;
+
+    /// <summary>
+    /// <c>+0x140</c> <c>GoToConstructionPlace</c> and <c>+0x15c</c> <c>ConstructBuilding</c> (S 0065e470), made by the
+    /// constructor jobs (<see cref="IConstructorJobs"/>) at the first update that needs them.
+    /// </summary>
+    public BuilderMovies? Movies { get; internal set; }
 
     public override EntityId Workplace => Site;
 

@@ -1,0 +1,190 @@
+using Core.Game.Logic;
+using Core.Game.Village.Kernels;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+// The components of a building that the economy uses (village-buildings.md §2.3): the depot's requests, the production, the
+// workers, the settler spawn, the good flags, the hit points, the military's destroy countdown, the search counters, the
+// resource links and the orders. Every component of the original is allocated for every building; here they are fields.
+public sealed partial class Building
+{
+    readonly EntityId[] workerSlots = new EntityId[Workers.SlotCount];
+
+    /// <summary>
+    /// A building with empty components (<c>Building::ctor_Place</c> S 0055d980).
+    /// </summary>
+    public Building()
+    {
+        Requests = new WareRequests(this);
+        Array.Fill(workerSlots, EntityId.None);
+    }
+
+    /// <summary>
+    /// <c>Depot+0x44</c> <c>needGoods</c>: the open ware requests, one per unit, in filing order.
+    /// </summary>
+    public WareRequests Requests { get; }
+
+    /// <summary>
+    /// +0x48 <c>production</c> (<c>bEnabled</c>, <c>bCycleRunning</c>) and the latch +0xe8 <c>initialInputsRequested</c>.
+    /// </summary>
+    public ProductionState Production { get; } = new();
+
+    /// <summary>
+    /// The construction the builder, the site stock and the pause act on (<c>Building::GetEffectiveConstruction</c>
+    /// S 0055bf90): the upgrade's while one runs, else the building's own. Upgrades are not built: the building's own.
+    /// </summary>
+    public ConstructionSite EffectiveConstruction => Construction;
+
+    /// <summary>
+    /// <c>Construction+0x30</c> <c>builderRef</c>: the builder bound to the effective construction; none when no builder is
+    /// bound.
+    /// </summary>
+    public EntityId Builder { get; internal set; } = EntityId.None;
+
+    /// <summary>
+    /// <c>Workers</c> +0x10: the ten worker slots; none in an empty slot. Slots are not compacted (§3.18).
+    /// </summary>
+    public IReadOnlyList<EntityId> WorkerSlots => workerSlots;
+
+    /// <summary>
+    /// <c>Workers+0x08</c> <c>workerCount</c>.
+    /// </summary>
+    public int WorkerCount { get; private set; }
+
+    /// <summary>
+    /// <c>Workers::AddWorker</c> S 0055b420: the first empty slot, the count up; nothing with all ten taken.
+    /// </summary>
+    internal bool AddWorker(EntityId settler)
+    {
+        int i = Array.IndexOf(workerSlots, EntityId.None);
+        if (i < 0) return false;
+        workerSlots[i] = settler;
+        WorkerCount++;
+        return true;
+    }
+
+    /// <summary>
+    /// <c>Workers::RemoveWorker</c> S 0055b470: the slot of the settler cleared where it is, the count down.
+    /// </summary>
+    internal bool RemoveWorker(EntityId settler)
+    {
+        int i = Array.IndexOf(workerSlots, settler);
+        if (i < 0 || !settler.IsValid) return false;
+        workerSlots[i] = EntityId.None;
+        WorkerCount--;
+        return true;
+    }
+
+    /// <summary>
+    /// <c>SettlerSpawn+0x08</c> <c>spawnCooldown</c>: ticks until the building supplies the next settler order.
+    /// </summary>
+    public int SpawnCooldown { get; internal set; }
+
+    /// <summary>
+    /// <c>SettlerSpawn</c> <c>bBusy</c>: set while the building releases all its stored settlers (§3.11).
+    /// </summary>
+    public bool SpawnBusy { get; internal set; }
+
+    /// <summary>
+    /// <c>SettlerSpawn</c> <c>regenTimer</c>: +2 per tick, the healing step of stored soldiers above the regeneration rate.
+    /// </summary>
+    public int RegenTimer { get; internal set; }
+
+    /// <summary>
+    /// +0xe4 <c>goodFlags</c>: the goods a storage building is asked to collect, in the signed good-id order (S 00562dd0).
+    /// </summary>
+    public SortedDictionary<RegistryEntry, bool> GoodFlags { get; } = new(GoodOrder.Instance);
+
+    /// <summary>
+    /// <c>Hitpoints+0x08</c>: the hit points; the type's <c>health</c> at placement.
+    /// </summary>
+    public int Hitpoints { get; internal set; }
+
+    /// <summary>
+    /// <c>Hitpoints+0x10</c> <c>lastRegenTick</c>: 0 from the constructor, not saved.
+    /// </summary>
+    public int LastRegenTick { get; internal set; }
+
+    /// <summary>
+    /// <c>Hitpoints::GetRatio</c> S 0055b850: hit points over the type's <c>health</c> in float32; 1 for a type without.
+    /// </summary>
+    public float HitpointRatio => Definition.Health <= 0 ? 1f : (float)Hitpoints / Definition.Health;
+
+    /// <summary>
+    /// <c>Military+0x90</c> <c>destroyCountdown</c>: −1 when not running (S 0055fef0).
+    /// </summary>
+    public int DestroyCountdown { get; internal set; } = -1;
+
+    /// <summary>
+    /// <c>Military+0x70</c>: the fight this building is the target of; none (fights are not built).
+    /// </summary>
+    public EntityId Fight { get; internal set; } = EntityId.None;
+
+    /// <summary>
+    /// +0xec <c>tickCounter</c>: the deposit and animal search counter, 0..100 (§3.9).
+    /// </summary>
+    public int TickCounter { get; internal set; }
+
+    /// <summary>
+    /// +0xf0 <c>resourceSearchCounter</c>: the mine resource search counter, 0..100.
+    /// </summary>
+    public int ResourceSearchCounter { get; internal set; }
+
+    /// <summary>
+    /// +0x90 <c>fieldConnection</c>: the linked map-resource cell of a mine; <see cref="MapPos.None"/> when none.
+    /// </summary>
+    public MapPos FieldConnection { get; internal set; } = MapPos.None;
+
+    /// <summary>
+    /// +0x50 <c>depositRef</c>: the linked deposit (modes 1 and 2).
+    /// </summary>
+    public EntityId Deposit { get; internal set; } = EntityId.None;
+
+    /// <summary>
+    /// +0x70 <c>animalRef</c>: the linked animal (mode 7).
+    /// </summary>
+    public EntityId Animal { get; internal set; } = EntityId.None;
+
+    /// <summary>
+    /// <c>Depot+0x74</c> <c>settlerRefs</c>: the carriers the building sent out with a ware (detached on teardown).
+    /// </summary>
+    public List<EntityId> DepotSettlers { get; } = new();
+
+    /// <summary>
+    /// +0xcc <c>orders</c>: the open settler orders linked to this building, in linking order.
+    /// </summary>
+    public List<SettlerOrder> Orders { get; } = new();
+
+    /// <summary>
+    /// +0x100 <c>destroyed</c>: torn down without effects (batch editing, an ownership change).
+    /// </summary>
+    public bool Destroyed { get; internal set; }
+
+    /// <summary>
+    /// The building is finished: its own construction has no work left (<c>IsUnderConstruction</c> S 00526ed0 false).
+    /// </summary>
+    public bool Finished => !Construction.IsUnderConstruction;
+
+    /// <summary>
+    /// Whether an order of the building wants the good (<c>OrderContainer::HasOrderForGood</c>).
+    /// </summary>
+    public bool HasOrderFor(RegistryEntry good)
+    {
+        foreach (var o in Orders)
+            if (ReferenceEquals(o.Good, good)) return true;
+        return false;
+    }
+}
+
+/// <summary>
+/// The constants of <c>NVillage::Workers</c> (S 0055b5b0).
+/// </summary>
+public static class Workers
+{
+    /// <summary>
+    /// The worker slots of a building (ten references of 0x20 bytes at +0x10).
+    /// </summary>
+    public static int SlotCount => 10;
+}

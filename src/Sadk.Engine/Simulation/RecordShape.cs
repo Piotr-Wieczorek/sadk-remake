@@ -144,7 +144,7 @@ public sealed record RecordField(string Name, Type Type, PropertyInfo Property, 
 
 /// <summary>
 /// The kind of a value slot of the original's command events: a 32-bit integer (floats as their bits), the 64-bit id, or
-/// the byte block of <c>EventData</c>.
+/// the byte block of <c>EventData</c> (a <c>byte[]</c>, or a list of elements made of 32-bit values).
 /// </summary>
 public enum OriginalSlot { Int32, Int64, Data }
 
@@ -271,11 +271,28 @@ public abstract class FieldCodec
         public override object? Read(SimBinaryReader r) => r.Bool() ? inner.Read(r) : null;
     }
 
+    /// <summary>
+    /// An array or <c>IReadOnlyList&lt;T&gt;</c>: in the remake's form the count as a varint, then the elements. In the
+    /// original's layout a list whose element is made of 32-bit values only is the byte block of <c>EventData</c>: the link
+    /// id (0), the byte count (count × element size), then each element's values as raw little-endian memory in field
+    /// order, the way <c>SendSetGoodPrioritiesCommand</c> S 00783070 sends the <c>{good, rank}</c> list of <c>0x20021</c> and
+    /// <c>HandleSetGoodPriorities</c> S 007844b0 reads it back (<c>count = bytes &gt;&gt; 3</c>) (game-commands.md §2.2, §3.4).
+    /// </summary>
     sealed class ListCodec : FieldCodec
     {
         readonly Type element;
         readonly FieldCodec inner;
-        public ListCodec(Type element, FieldCodec inner) { this.element = element; this.inner = inner; }
+        readonly int entryBytes;
+
+        public ListCodec(Type element, FieldCodec inner)
+        {
+            this.element = element;
+            this.inner = inner;
+            var slots = new List<OriginalSlot>();
+            // only 32-bit values: an element with a 64-bit id would raise the question of the original's struct padding
+            entryBytes = inner.OriginalSlots(slots) && slots.Count > 0 && slots.TrueForAll(s => s == OriginalSlot.Int32) ? 4 * slots.Count : 0;
+        }
+
         public override string Token => "[" + inner.Token + "]";
 
         public override void Write(SimBinaryWriter w, object? value)
@@ -290,6 +307,45 @@ public abstract class FieldCodec
         {
             var a = Array.CreateInstance(element, r.Count());
             for (int i = 0; i < a.Length; i++) a.SetValue(inner.Read(r), i);
+            return a;
+        }
+
+        internal override bool OriginalSlots(List<OriginalSlot> into)
+        {
+            if (entryBytes == 0) return false;
+            into.Add(OriginalSlot.Data);
+            return true;
+        }
+
+        internal override void WriteOriginal(SimBinaryWriter w, object? value)
+        {
+            if (entryBytes == 0)
+            {
+                base.WriteOriginal(w, value);
+                return;
+            }
+            var list = (System.Collections.IList?)value;
+            int count = list?.Count ?? 0;
+            w.UInt32(0);
+            w.UInt32(checked((uint)((long)count * entryBytes)));
+            if (list is null) return;
+            foreach (var item in list) inner.WriteOriginal(w, item);
+        }
+
+        /// <summary>
+        /// A byte count that is not a whole number of elements is refused: the original's executor sizes its vector by the
+        /// whole elements and then copies all the bytes (S 007844b0), past the vector's end.
+        /// </summary>
+        internal override object? ReadOriginal(SimBinaryReader r)
+        {
+            if (entryBytes == 0) return base.ReadOriginal(r);
+            r.UInt32();
+            uint bytes = r.UInt32();
+            if (bytes % (uint)entryBytes != 0)
+                throw new InvalidDataException($"a block of {bytes} bytes is no whole number of {entryBytes}-byte {element.Name} entries");
+            if (bytes > (uint)r.Remaining) throw new InvalidDataException($"a block of {bytes} bytes does not fit the {r.Remaining} bytes left");
+            var a = Array.CreateInstance(element, (int)(bytes / (uint)entryBytes));
+            for (int i = 0; i < a.Length; i++) a.SetValue(inner.ReadOriginal(r), i);
             return a;
         }
     }

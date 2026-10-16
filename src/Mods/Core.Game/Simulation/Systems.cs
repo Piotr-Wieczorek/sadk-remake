@@ -40,7 +40,7 @@ public sealed class MilitarySystem : SimSystem { }
 /// Step 15: statistics, when initialised (<c>NLogic::Statistics::Update</c> S 00537ba0).
 /// </summary>
 [SimSystem("core.game.statistics", After = "core.game.navy")]
-public sealed class StatisticsSystem : SimSystem { }
+public sealed partial class StatisticsSystem : SimSystem { }
 
 /// <summary>
 /// Step 16: computer players (<c>NAI::System::Tick</c> S 00581a30; ai-player.md). Its post-load runs after the resources', as

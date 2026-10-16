@@ -362,8 +362,7 @@ public sealed partial class TransportSystem
         else if (bucket.Category == 1) chosen = SelectOldest(bucket, node);
         else
         {
-            var arrangement = World.System<PlayerTable>()[player].Arrangement;
-            var group = FindGroupForGood(arrangement, bucket.Good);
+            var group = bucket.Good.Definition is GoodDef good ? World.System<PlayerTable>()[player].Arrangement.FindGroupForGood(good) : null;
             if (group is null) chosen = SelectOldest(bucket, node);
             else
             {
@@ -403,19 +402,6 @@ public sealed partial class TransportSystem
         foreach (var n in bucket.Needs)
             if (AtNode(n, node) && (best is null || unchecked((uint)n.Stamp) < unchecked((uint)best.Stamp))) best = n;
         return best;
-    }
-
-    /// <summary>
-    /// <c>NPlayer::GoodArrangement::FindGroupForGood</c> S 005c10f0: the group whose id is the good's arrangement group
-    /// (<c>GoodProperty+0x78</c>, <c>gp_setArrangementGoodId</c>), as <see cref="GoodArrangement.InitFromTribe"/> keys them.
-    /// </summary>
-    static ArrangementGroup? FindGroupForGood(GoodArrangement arrangement, RegistryEntry good)
-    {
-        if (good.Definition is not GoodDef g) return null;
-        int id = g.ArrangementGood?.Entry?.OriginalId ?? g.ArrangementGood?.OriginalId ?? -1;
-        foreach (var group in arrangement.Groups)
-            if (group.GroupId == id) return group;
-        return null;
     }
 
     /// <summary>
@@ -460,7 +446,7 @@ public sealed partial class TransportSystem
         do
         {
             if (group.Entries.Count <= round) return null;
-            int picked = PickNext(group);
+            int picked = group.PickNext();
             noneAtNode = true;
             foreach (var n in bucket.Needs)
             {
@@ -478,26 +464,6 @@ public sealed partial class TransportSystem
         }
         while (!noneAtNode);
         return null;
-    }
-
-    /// <summary>
-    /// <c>NPlayer::ArrangementBase::PickNext</c> S 005c30c0: every accumulator grows by its weight (float32); the first unused
-    /// entry with the strictly largest accumulator (from −1.0), else the first entry, has its accumulator set to 0; its
-    /// building type.
-    /// </summary>
-    static int PickNext(ArrangementGroup group)
-    {
-        foreach (var e in group.Entries) e.Accumulator = e.Weight + e.Accumulator;
-        var best = group.Entries[0];
-        float bestAccumulator = -1.0f;
-        foreach (var e in group.Entries)
-            if (!e.Used && bestAccumulator < e.Accumulator)
-            {
-                bestAccumulator = e.Accumulator;
-                best = e;
-            }
-        best.Accumulator = 0f;
-        return best.BuildingType;
     }
 
     // ── delivery and discard ────────────────────────────────────────────────────────────────────────────────────────

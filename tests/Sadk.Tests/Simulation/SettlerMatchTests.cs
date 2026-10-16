@@ -10,7 +10,7 @@ namespace Sadk.Tests.Simulation;
 
 /// <summary>
 /// Settlers on a shipped map with the shipped data (MP_2P_steinfjord), driven through the tick driver with its fences and the
-/// debug command: NPCs walk to cells around a target, workers without buildings go home, stray and die. The step times are
+/// debug command: NPCs walk to cells around a target, workers without a workplace go home into the start castle. The step times are
 /// checked against the float32 rules of settlers-jobs.md §3.8.1 with each step's slope factor from the map's heights, and
 /// printed.
 /// </summary>
@@ -36,7 +36,7 @@ public sealed class SettlerMatchTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void NpcsWalkTheMapInTheOriginalsStepTimesAndHomelessWorkersDie()
+    public void NpcsWalkTheMapInTheOriginalsStepTimesAndWorkersWithoutWorkGoHome()
     {
         if (!MatchKit.Available) return;
         var (world, host, records) = Start();
@@ -88,15 +88,14 @@ public sealed class SettlerMatchTests(ITestOutputHelper output)
             Assert.Equal(expected, w.Steps.Select(s => s.Ticks));
             if (w.Steps[0].Factor == 1f) Assert.Equal(19, w.Steps[0].Ticks);
         }
-        // the homeless workers: left the start cell, strayed, died; a skeleton each, removed as died
+        // the workers without a workplace: they leave the castle they were made in and go home into it (the village's depot list)
         foreach (var s in settlers.All) output.WriteLine($"left: {s}, LeaveMap step {s.LeaveMap.CurrentStep}, strays {s.LeaveMap.StrayRetries}");
         foreach (var d in events.OfType<EntityRemoved>()) output.WriteLine($"removed: {d.Id} {d.Reason} at {d.Cell}");
-        var died = events.OfType<EntityRemoved>().Where(e => e.Kind == EntityKind.Settler).ToList();
-        Assert.Equal(2, died.Count);
-        Assert.All(died, d => Assert.Equal(RemoveReason.Died, d.Reason));
-        // one skeleton per place of death: a second death on the same vertex finds the first skeleton there
-        Assert.Equal(died.Select(d => d.FinePos).Distinct().Count(),
-            events.OfType<EntityAdded>().Count(e => e.Kind == EntityKind.Doodad && e.Reason == AddReason.Spawned));
+        var gone = events.OfType<EntityRemoved>().Where(e => e.Kind == EntityKind.Settler).ToList();
+        var castle = world.System<VillageSystem>().Buildings.First(b => b.Owner == 0);
+        Assert.Equal(2, gone.Count);
+        Assert.All(gone, d => Assert.Equal((RemoveReason.Entered, castle.Id), (d.Reason, d.Into)));
+        Assert.DoesNotContain(events.OfType<EntityAdded>(), e => e.Kind == EntityKind.Doodad && e.Reason == AddReason.Spawned);
         // motion samples were published with the ticks, and the NPCs stand at the end
         Assert.Contains(records, r => r.Motion.Length > 0);
         Assert.All(settlers.Of(SettlerType.Npc), n => Assert.False(n.Movement.IsBusy));
