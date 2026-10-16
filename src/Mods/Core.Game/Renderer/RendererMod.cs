@@ -5,8 +5,8 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// core.game's client entry point: registers core.game's map layers with the engine's world renderers
-/// (<see cref="MapLayers"/>: environment, terrain, water, map objects, buildings) and the game screen's input actions
-/// (<see cref="CurrentMatch.Actions"/>), and disposes the registrations when the mod set is unloaded. The renderer's
+/// (<see cref="MapLayers"/>: environment, terrain, water, map objects, buildings, the build overlay) and the game screen's
+/// input actions (<see cref="CurrentMatch.Actions"/>, <see cref="BuildMode.BuildController.Actions"/>), and disposes the registrations when the mod set is unloaded. The renderer's
 /// globals, camera actions and shared shaders are the engine's; the map view mode (<see cref="MapViewMode"/>) is declared
 /// by its attribute.
 /// </summary>
@@ -28,8 +28,10 @@ public sealed class RendererMod : IClientMod
         registrations.Add(MapLayers.Register("core.game.water", 300, () => new WaterLayer()));
         registrations.Add(MapLayers.Register("core.game.objects", 400, () => new Objects.ObjectLayer()));
         registrations.Add(MapLayers.Register("core.game.buildings", 500, () => new Buildings.BuildingLayer()));
-        // the game screen's keys (pause, speed), rebindable in settings.xml
+        registrations.Add(MapLayers.Register("core.game.buildoverlay", 600, () => new BuildMode.BuildOverlayLayer()));
+        // the game screen's keys (pause, speed, info map, build menu), rebindable in settings.xml
         registrations.Add(CurrentMatch.DeclareActions());
+        registrations.Add(CurrentMatch.DeclareActions(BuildMode.BuildController.Actions));
     }
 
     public void OnUnload(ModContext ctx)
