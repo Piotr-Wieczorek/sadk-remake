@@ -84,30 +84,37 @@ public sealed class TerrainSurface
 
     /// <summary>
     /// Takes new heights over an inclusive rectangle of grid vertices (<c>MapChanged(Heights, rect)</c>, docs/remake/renderer.md
-    /// §10.2): the samples inside it from the map's heights, the stored normals and, once made, the smooth normals as far as the
-    /// samples reach (<see cref="Reach"/>). Returns the rectangle of grid vertices around which the surface may have changed:
-    /// the given one grown by <see cref="Reach"/> and one more vertex (a point depends on its fine triangle's corners), clamped to
-    /// the grid (empty, <c>X0 &gt; X1</c>, when the given one lies outside). Not safe while another thread reads the surface; a
-    /// reader that ran during the update is to be run again over the returned rectangle.
+    /// §10.2): the samples inside it from the map's heights; then, around the samples that really changed (the original's
+    /// rectangle carries a margin of 16 vertices, S 00672df0), the stored normals and, once made, the smooth normals as far as
+    /// the samples reach (<see cref="Reach"/>), on workers. Returns the rectangle of grid vertices around which the surface may
+    /// have changed: the changed samples' rectangle grown by <see cref="Reach"/> and one more vertex (a point depends on its
+    /// fine triangle's corners), clamped to the grid; empty (<c>X0 &gt; X1</c>) when no sample changed. Not safe while another
+    /// thread reads the surface; a reader that ran during the update is to be run again over the returned rectangle.
     /// </summary>
     public (int X0, int Y0, int X1, int Y1) UpdateHeights(int[] mapHeights, int x0, int y0, int x1, int y1)
     {
         x0 = Math.Max(0, x0); y0 = Math.Max(0, y0);
         x1 = Math.Min(VertexWidth - 1, x1); y1 = Math.Min(VertexHeight - 1, y1);
-        if (x0 > x1 || y0 > y1) return (0, 0, -1, -1);
+        int cx0 = int.MaxValue, cy0 = int.MaxValue, cx1 = int.MinValue, cy1 = int.MinValue;
         for (int vy = y0; vy <= y1; vy++)
             for (int vx = x0; vx <= x1; vx++)
             {
                 int i = vy * VertexWidth + vx;
-                heights[i] = mapHeights[i] * HeightScale;
+                float h = mapHeights[i] * HeightScale;
+                if (h == heights[i]) continue;
+                heights[i] = h;
+                cx0 = Math.Min(cx0, vx); cy0 = Math.Min(cy0, vy); cx1 = Math.Max(cx1, vx); cy1 = Math.Max(cy1, vy);
             }
-        int gx0 = Math.Max(0, x0 - Reach), gy0 = Math.Max(0, y0 - Reach);
-        int gx1 = Math.Min(VertexWidth - 1, x1 + Reach), gy1 = Math.Min(VertexHeight - 1, y1 + Reach);
-        ComputeNormals(Math.Max(0, x0 - 1), Math.Max(0, y0 - 1), Math.Min(VertexWidth - 1, x1 + 1), Math.Min(VertexHeight - 1, y1 + 1));
+        if (cx0 > cx1) return (0, 0, -1, -1);
+        int gx0 = Math.Max(0, cx0 - Reach), gy0 = Math.Max(0, cy0 - Reach);
+        int gx1 = Math.Min(VertexWidth - 1, cx1 + Reach), gy1 = Math.Min(VertexHeight - 1, cy1 + Reach);
+        ComputeNormals(Math.Max(0, cx0 - 1), Math.Max(0, cy0 - 1), Math.Min(VertexWidth - 1, cx1 + 1), Math.Min(VertexHeight - 1, cy1 + 1));
         lock (smoothLock)
             if (smoothNormals is { } sn)
-                for (int vy = gy0; vy <= gy1; vy++)
+                Parallel.For(gy0, gy1 + 1, vy =>
+                {
                     for (int vx = gx0; vx <= gx1; vx++) sn[vy * VertexWidth + vx] = SmoothNormalOf(vx, vy);
+                });
         return (Math.Max(0, gx0 - 1), Math.Max(0, gy0 - 1), Math.Min(VertexWidth - 1, gx1 + 1), Math.Min(VertexHeight - 1, gy1 + 1));
     }
 

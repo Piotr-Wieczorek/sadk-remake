@@ -21,6 +21,9 @@ namespace Sadk.Tests.Renderer;
 /// </summary>
 public class MapChangeTests
 {
+    readonly Xunit.Abstractions.ITestOutputHelper output;
+    public MapChangeTests(Xunit.Abstractions.ITestOutputHelper output) => this.output = output;
+
     static readonly (float X, float H, float Z) Scaling = (1.5f, 0.001f, 1.2990375f);
 
     static S2mMap Map(int w, int h, Func<int, int, int> height)
@@ -228,5 +231,68 @@ public class MapChangeTests
             }
         Assert.Equal(expected, posts);
         Assert.All(posts, p => Assert.Equal(0, p.Owner));
+    }
+
+    /// <summary>
+    /// The start castle's levelling on MP_2P_steinfjord (the world's build) taken as a change of the shown map: the blocks it
+    /// touches and what rebuilding them costs on the CPU at Low and at Very High (every touched block at the finest level, the
+    /// worst case), with their regions merged, and the normal patch. Prints the numbers; checks the patch.
+    /// </summary>
+    [Fact]
+    public void TheStartCastlesLevellingOnSteinfjordRebuildsItsBlocks()
+    {
+        if (!MatchKit.Available) return;
+        var loaded = MatchKit.Map("MP_2P_steinfjord");
+        var before = loaded.Map.Heights.ToArray();
+        var world = MatchKit.Build(loaded);
+        var rect = world.TakeEvents().OfType<MapChanged>().First(e => e.Layer == MapLayer.Heights).Rect;
+        var after = Copy(world.Map!);
+        var shown = Copy(world.Map!);
+        Array.Copy(before, shown.Heights, before.Length);
+        var surface = new TerrainSurface(shown, Scaling);
+        var (_, _, texels) = surface.BakeNormals(TerrainLayer.NormalTexelsPerStep);
+        var mesher = Mesher(shown, surface);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (int vy = rect.Y0; vy <= rect.Y1; vy++)
+            Array.Copy(after.Heights, vy * shown.VertexWidth + rect.X0, shown.Heights, vy * shown.VertexWidth + rect.X0, rect.Width);
+        var s = surface.UpdateHeights(shown.Heights, rect.X0, rect.Y0, rect.X1, rect.Y1);
+        var dirty = mesher.BlocksTouching(s.X0, s.Y0, s.X1, s.Y1).ToList();
+        double take = sw.Elapsed.TotalMilliseconds;
+        // once more, warm (the first call includes compiling the code)
+        sw.Restart();
+        surface.UpdateHeights(shown.Heights, rect.X0, rect.Y0, rect.X1, rect.Y1);
+        double warm = sw.Elapsed.TotalMilliseconds;
+        const int regionBlocks = 4;
+        var regions = dirty.Select(b => (b % mesher.Grid.Columns / regionBlocks, b / mesher.Grid.Columns / regionBlocks)).Distinct().ToList();
+        foreach (var detail in new[] { TerrainDetail.Faithful, TerrainDetail.Low, TerrainDetail.VeryHigh })
+        {
+            var chain = TerrainLodChain.For(detail, 50, Scaling.X, Scaling.Z);
+            sw.Restart();
+            // the regions' meshes: every member block built again (the original's levels are not kept), merged
+            int blocks = 0;
+            Parallel.ForEach(regions, r =>
+            {
+                var members = new List<TerrainBlockMesh>();
+                for (int by = r.Item2 * regionBlocks; by < Math.Min(mesher.Grid.Rows, (r.Item2 + 1) * regionBlocks); by++)
+                    for (int bx = r.Item1 * regionBlocks; bx < Math.Min(mesher.Grid.Columns, (r.Item1 + 1) * regionBlocks); bx++)
+                    {
+                        members.Add(mesher.BuildBlock(by * mesher.Grid.Columns + bx, chain, 0));
+                        Interlocked.Increment(ref blocks);
+                    }
+                mesher.Merge(0, members, _ => 0, _ => 0, chain);
+            });
+            output.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"{detail}: {dirty.Count} blocks touched in {regions.Count} regions; {blocks} blocks built and merged at level 0 in {sw.Elapsed.TotalMilliseconds:0.0} ms"));
+        }
+        sw.Restart();
+        var t = surface.NormalTexels(TerrainLayer.NormalTexelsPerStep, s.X0, s.Y0, s.X1, s.Y1);
+        surface.BakeNormals(TerrainLayer.NormalTexelsPerStep, texels, t.I0, t.J0, t.I1, t.J1);
+        double patch = sw.Elapsed.TotalMilliseconds;
+        output.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"castle rect {rect} (vertices), surface rect {s}; taken in {take:0.00} ms (warm {warm:0.00} ms); normal patch {(t.I1 - t.I0 + 1)}x{(t.J1 - t.J0 + 1)} texels in {patch:0.0} ms"));
+        var (_, _, expected) = new TerrainSurface(after, Scaling).BakeNormals(TerrainLayer.NormalTexelsPerStep);
+        Assert.Equal(expected, texels);
+        // both start castles' levelling in one rectangle (the build's batch): 40 blocks
+        Assert.InRange(dirty.Count, 1, 64);
     }
 }
