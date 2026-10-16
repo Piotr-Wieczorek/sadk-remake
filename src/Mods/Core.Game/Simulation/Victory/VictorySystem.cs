@@ -136,10 +136,12 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
     /// is eliminated (state 1, its tick), active or not, so the unused slots go on the first tick.
     /// <para>
     /// The original then writes the <c>!DEFEAT</c> letter (type 8, <c>"&lt;!DEFEAT&gt;: &lt;name&gt; (&lt;index&gt;)"</c>) to its
-    /// local player when the local player is not eliminated, the slot is active, the network mode is not 0 and the slot's kind
-    /// is 3 (a human on another machine). Here the letter goes to every active human slot that is not this one and not
-    /// eliminated (each as the local player of its machine), in a match with a remote human slot (the remake's stand-in for
-    /// "a network game"), as <see cref="MessagePosted"/> with the name and index as arguments [inferred mapping].
+    /// local player when the local player is not eliminated, the slot is active, the network mode is not 0
+    /// (<c>NComm_Manager_IsRole0</c> S 004083d0 false: NComm manager <c>+0x3c8</c>, <see cref="MatchSetup.Network"/>) and the
+    /// slot's kind is 3 (a human on another machine). Here the letter goes, in a network match, to every active human slot
+    /// that is not this one and not eliminated (each as the local player of its machine), as <see cref="MessagePosted"/> with
+    /// the name and index as arguments [inferred mapping]. Offline it never goes, whatever kind the map stores for a slot (the
+    /// campaign maps C01 and C04 store a kind-3 slot).
     /// </para>
     /// </summary>
     void CheckPlayerEliminated(int i)
@@ -151,7 +153,7 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
         var table = World.System<PlayerTable>();
         var p = table[i];
         World.Emit(new PlayerDefeated(i, tick, p.Active));
-        if (!p.Active || !IsHuman(p) || !table.ActivePlayers.Any(q => q.Kind == SlotKind.RemoteHuman)) return;
+        if (!p.Active || !World.Setup.Network || !IsHuman(p)) return;
         foreach (var r in table.ActivePlayers)
             if (r.Index != i && IsHuman(r) && Conditions.State[r.Index] != VictoryConditions.Eliminated)
                 World.Emit(new MessagePosted(r.Index, "!DEFEAT", 8, MapPos.None)

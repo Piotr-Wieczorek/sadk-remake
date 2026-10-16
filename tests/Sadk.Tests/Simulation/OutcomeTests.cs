@@ -148,11 +148,12 @@ public sealed class OutcomeTests
             Events.Where(e => e.Event is T t && match(t)).Select(e => e.Tick);
     }
 
-    static Run Make(int players = 1, int[]? teams = null, int win = 0, uint landCells = 0, SlotKind kind = SlotKind.LocalHuman)
+    static Run Make(int players = 1, int[]? teams = null, int win = 0, uint landCells = 0, SlotKind kind = SlotKind.LocalHuman,
+        bool network = false)
     {
         var world = new World(MatchKit.Catalog(), new MatchSetup
         {
-            Map = new MapRef("maps/fixture.sadkmap", ""), WinCondition = win,
+            Map = new MapRef("maps/fixture.sadkmap", ""), WinCondition = win, Network = network,
             Slots = Enumerable.Range(0, 8).Select(i => i < players
                 ? new MatchSlot(i == 0 ? SlotKind.LocalHuman : kind, 0x101, Colour: i, Team: teams?[i] ?? -1, Name: "p" + i)
                 : new MatchSlot(Colour: i)).ToArray(),
@@ -474,7 +475,7 @@ public sealed class OutcomeTests
     [Fact]
     public void ModeZeroNeverDeclaresAndTheDefeatLetterGoesToTheOtherHumansOfANetworkMatch()
     {
-        var run = Make(players: 2, win: 0, kind: SlotKind.RemoteHuman);
+        var run = Make(players: 2, win: 0, kind: SlotKind.RemoteHuman, network: true);
         run.Tick();
         run.Tick((new PlayerLeft(1), -1));
         run.TickUntil(10);
@@ -483,11 +484,16 @@ public sealed class OutcomeTests
         var letter = Assert.Single(run.Events.Select(e => e.Event).OfType<MessagePosted>(), m => m.MessageKey == "!DEFEAT");
         Assert.Equal((0, 8), (letter.Player, letter.Type));
         Assert.Equal(new[] { "p1", "1" }, letter.Args);
-        // offline (no remote human) the original writes no letter
+        // offline the original writes no letter (network mode 0, S 004083d0), also when the map stores a kind-3 slot (C01, C04)
         var offline = Make(players: 2, win: 0);
         offline.Tick();
         offline.Tick((new PlayerLeft(1), -1));
         Assert.DoesNotContain(offline.Events, e => e.Event is MessagePosted { MessageKey: "!DEFEAT" });
+        var stored = Make(players: 2, win: 0, kind: SlotKind.RemoteHuman);
+        stored.Tick();
+        stored.Tick((new PlayerLeft(1), -1));
+        Assert.Equal(VictoryConditions.Eliminated, stored.Victory.Conditions.State[1]);
+        Assert.DoesNotContain(stored.Events, e => e.Event is MessagePosted { MessageKey: "!DEFEAT" });
     }
 
     [Fact]

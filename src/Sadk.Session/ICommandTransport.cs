@@ -54,7 +54,10 @@ public readonly record struct SubmitResult(bool Queued, string? Reason)
 /// <c>N−1</c>, everyone the merged package of <c>N−2</c>); <see cref="TakeBoundaryCommands"/> decodes the merged package of
 /// <c>N−2</c> (its checksum events go to the transport's checksum log, a net tick length change comes out as the engine's
 /// <c>SetNetTickLength</c> command); <see cref="EndNetTick"/> distributes, hands in the own package, starts the next one with
-/// the checksum and compares the checksums that came in.
+/// the checksum and compares the checksums that came in. The world it drives is built from a setup with
+/// <see cref="MatchSetup.Network"/> set (the original's role 1..4), which the lockstep transport fills in when it builds the
+/// setup from the session; the simulation reads the mode from there, never from the transport, so a replay of a network match
+/// (a local transport) keeps it.
 /// </para>
 /// </summary>
 public interface ICommandTransport

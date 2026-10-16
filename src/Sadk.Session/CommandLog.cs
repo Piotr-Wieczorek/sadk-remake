@@ -34,7 +34,8 @@ public sealed record CommandLogHeader(MatchSetup Setup, string RegistryChecksum,
 /// its commands run inside the interface call and cannot be replayed from tick stamps alone (game-commands.md §8).
 /// <para>
 /// File form (<c>.sadkreplay</c>), in the simulation's binary form (<see cref="SimBinaryWriter"/>): the magic
-/// <c>SADKCLOG</c> and a format version (u16; 2 since the setup carries the map and the slots, 1 is still read); a header
+/// <c>SADKCLOG</c> and a format version (u16; 2 since the setup carries the map and the slots, 3 since it carries the network
+/// flag; 1 and 2 are still read, their setups as offline sessions); a header
 /// block (registry checksum, mods as id and version, the setup); the
 /// end (last tick, checksum at the end); the command table (id, version and field signature of every command used, so a
 /// command that changed incompatibly is noticed); the commands (tick, phase, sender, table index, fields as a block); the
@@ -48,7 +49,7 @@ public sealed class CommandLog
     /// <summary>
     /// The version of the file form this code writes.
     /// </summary>
-    public static ushort FormatVersion => 2;
+    public static ushort FormatVersion => 3;
 
     public CommandLog(MatchSetup setup) => Setup = setup;
 
@@ -145,7 +146,7 @@ public sealed class CommandLog
         var checksum = h.String() ?? "";
         var mods = new (string, string)[h.Count(2)];
         for (int i = 0; i < mods.Length; i++) mods[i] = (h.String() ?? "", h.String() ?? "");
-        var setup = MatchSetup.Read(h, version < 2 ? 1 : 2);
+        var setup = MatchSetup.Read(h, version);
         return new CommandLogHeader(setup, checksum, mods);
     }
 

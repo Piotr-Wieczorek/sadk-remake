@@ -99,6 +99,16 @@ public sealed record MatchSetup
     public uint GameSeed { get; init; }
 
     /// <summary>
+    /// The session is a network match: the original's network mode (NComm manager <c>+0x3c8</c>, the argument of
+    /// <c>StartUpNetwork</c> S 0040a9a0: 0 offline, 1 / 2 LAN client / host, 3 / 4 Internet client / host; network-session.md
+    /// §3.3) is not 0, i.e. <c>NComm_Manager_IsRole0</c> S 004083d0 is false. False for an offline session; the transport of a
+    /// network session (<see cref="NetTickLength"/> 4, a lobby <see cref="GameSeed"/>) builds its setup with it set, and a
+    /// replay keeps the recorded value, so every machine and every replay sees the same mode. The simulation reads it where
+    /// the original tests the mode (the <c>!DEFEAT</c> letter, <c>VictoryConditions::CheckPlayerEliminated</c> S 00535b90).
+    /// </summary>
+    public bool Network { get; init; }
+
+    /// <summary>
     /// Eight closed slots as <c>MapInfo::Reset</c> leaves them: colour = slot index.
     /// </summary>
     public static IReadOnlyList<MatchSlot> DefaultSlots { get; } = Enumerable.Range(0, 8).Select(i => new MatchSlot(Colour: i)).ToArray();
@@ -111,7 +121,7 @@ public sealed record MatchSetup
     /// <summary>
     /// The version of <see cref="Write"/>'s form.
     /// </summary>
-    public static int FormatVersion => 2;
+    public static int FormatVersion => 3;
 
     public void Write(SimBinaryWriter w)
     {
@@ -140,12 +150,14 @@ public sealed record MatchSetup
             w.VarInt(s.AiLevel);
             w.String(s.Name);
         }
+        w.Bool(Network);
     }
 
     /// <summary>
-    /// Reads a setup written in <c>version</c>'s form (1: seed, net tick length and players only).
+    /// Reads a setup written in <c>version</c>'s form (1: seed, net tick length and players only; 2: without
+    /// <see cref="Network"/>, an offline session).
     /// </summary>
-    public static MatchSetup Read(SimBinaryReader r, int version = 2)
+    public static MatchSetup Read(SimBinaryReader r, int version = 3)
     {
         uint seed = r.UInt32();
         int length = (int)r.VarInt();
@@ -164,17 +176,18 @@ public sealed record MatchSetup
             var kind = (SlotKind)r.Byte();
             slots[i] = new MatchSlot(kind, (int)r.VarInt(), (int)r.VarInt(), (int)r.VarInt(), (int)r.VarInt(), r.String() ?? "");
         }
+        bool network = version >= 3 && r.Bool();
         return setup with
         {
             Map = map, MapType = mapType, StartResources = resources, RevealMap = reveal, WinCondition = win, GameSeed = gameSeed,
-            Slots = slots,
+            Slots = slots, Network = network,
         };
     }
 
     public bool Equals(MatchSetup? other) =>
         other is not null && RandomSeed == other.RandomSeed && NetTickLength == other.NetTickLength && Players.SequenceEqual(other.Players)
         && Equals(Map, other.Map) && MapType == other.MapType && StartResources == other.StartResources && RevealMap == other.RevealMap
-        && WinCondition == other.WinCondition && GameSeed == other.GameSeed && Slots.SequenceEqual(other.Slots);
+        && WinCondition == other.WinCondition && GameSeed == other.GameSeed && Slots.SequenceEqual(other.Slots) && Network == other.Network;
 
     public override int GetHashCode() => HashCode.Combine(RandomSeed, NetTickLength, Players.Count, Map, MapType, Slots.Count);
 }

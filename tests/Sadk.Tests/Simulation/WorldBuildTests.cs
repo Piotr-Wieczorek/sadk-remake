@@ -346,12 +346,15 @@ public sealed class WorldBuildTests
     {
         var setup = SmallSetup(i => new MatchSlot((SlotKind)(i % 4), 0x101 + i, i, i - 1, i % 3, $"p{i}")) with
         {
-            MapType = 1, StartResources = 0, RevealMap = true, WinCondition = 3, GameSeed = 0xABCDEF, NetTickLength = 4,
+            MapType = 1, StartResources = 0, RevealMap = true, WinCondition = 3, GameSeed = 0xABCDEF, NetTickLength = 4, Network = true,
         };
         var w = new SimBinaryWriter();
         setup.Write(w);
         var back = MatchSetup.Read(new SimBinaryReader(w.ToArray()));
         Assert.Equal(setup, back);
+        // the second form (without the network flag) reads as an offline session
+        var v2 = MatchSetup.Read(new SimBinaryReader(w.ToArray()[..^1]), 2);
+        Assert.Equal(setup with { Network = false }, v2);
         // the first form (seed, net tick length, players) still reads
         var old = new SimBinaryWriter();
         old.UInt32(7);
