@@ -136,8 +136,7 @@ public static class SelectionRules
 
     /// <summary>
     /// <c>MenuSelection_ComputeSelectionKind</c> S 006156a0 (ingame-ui.md §3.6) for the selected object. What the remake's
-    /// views do not hold yet counts as the original's idle value: no upgrade is running, no fight is active, a sacrifice site
-    /// is idle (8). Ships and ship routes are not in the simulation.
+    /// views do not hold yet counts as the original's idle value: no fight is active, a sacrifice site is idle (8). Ships and ship routes are not in the simulation.
     /// </summary>
     public static int Compute(IWorldView world, int local, SelectionTarget target)
     {
@@ -167,6 +166,7 @@ public static class SelectionRules
             // an enemy is an owner that is not the local player (the fight test of kind 7 needs the military views)
             if (!own && b.Owner >= 0) return SelectionKind.Attack;
             if (!own) return SelectionKind.None;
+            if (!def.Depot && b.Upgrading) return SelectionKind.Construction;
             if (!def.Depot && !b.UnderConstruction) return SelectionKind.TerritoryBuilding;
         }
         if (!own) return SelectionKind.None;
@@ -202,9 +202,10 @@ public static class SelectionRules
     /// <summary>
     /// The actions <c>SetSelectionKind</c> S 00616f40 puts on buttons 1..4 for a kind (ingame-ui.md §3.6), 0 = hidden.
     /// <paramref name="cellInMap"/> is whether the menu selection's cell lies inside the map (kind 0xc);
-    /// <paramref name="productionEnabled"/> picks 24 or 25 (kinds 0xa, 0xb, 0xf, 0x11).
+    /// <paramref name="productionEnabled"/> picks 24 or 25 (kinds 0xa, 0xb, 0xf, 0x11); <paramref name="upgrading"/> adds the
+    /// upgrade's cancel (30) to the construction box.
     /// </summary>
-    public static int[] Actions(int kind, bool cellInMap, bool productionEnabled = true)
+    public static int[] Actions(int kind, bool cellInMap, bool productionEnabled = true, bool upgrading = false)
     {
         int toggle = productionEnabled ? GameActions.ProductionPause : GameActions.ProductionResume;
         return kind switch
@@ -212,7 +213,7 @@ public static class SelectionRules
             SelectionKind.ShipRoute => new[] { 1, 2, 3, 0 },
             SelectionKind.Casern => new[] { 4, 15, 17, 19 },
             SelectionKind.TerritoryBuilding => new[] { 4, 5, 14, 0 },
-            SelectionKind.Construction => new[] { 4, 6, 0, 0 },
+            SelectionKind.Construction => new[] { 4, 6, upgrading ? GameActions.UpgradeCancel : 0, 0 },
             SelectionKind.Flag => new[] { 8, 9, 0, 0 },
             SelectionKind.Attack => new[] { 11, 0, 0, 0 },
             SelectionKind.Fight => new[] { 12, 0, 0, 0 },

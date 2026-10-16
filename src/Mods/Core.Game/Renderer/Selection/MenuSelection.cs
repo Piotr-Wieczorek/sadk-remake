@@ -138,8 +138,9 @@ public sealed class MenuSelection
     public void SetKind(int kind, bool refreshPanel)
     {
         Kind = kind;
-        var a = SelectionRules.Actions(kind, CellInMap(Cell),
-            Target.Kind != GameSelection.Building || !world().TryGet<IBuildingView>(Target.Id, out var target) || target.ProductionEnabled);
+        IBuildingView? target = null;
+        if (Target.Kind == GameSelection.Building && world().TryGet<IBuildingView>(Target.Id, out var t)) target = t;
+        var a = SelectionRules.Actions(kind, CellInMap(Cell), target?.ProductionEnabled ?? true, target?.Upgrading ?? false);
         a.CopyTo(actions, 0);
         Changed?.Invoke();
         if (refreshPanel && kind != SelectionKind.None) PanelRequested?.Invoke();
