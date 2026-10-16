@@ -51,7 +51,7 @@ public sealed class BuildingGalleryMode : Mode<BuildingGalleryParams>
 public sealed record BuildingGalleryParams(string? Map = null, string? Tribe = null, float? Progress = null, float? Upgrade = null,
     float? Health = null, string? Lod = null, bool Flags = true, bool Ruins = true, bool Door = false, bool Work = false,
     float? Demolish = null, float? PauseAfter = null, string? Focus = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
-    string? Back = null, bool Stats = false);
+    string? Back = null, bool Stats = false, string? Movie = null, string? Effect = null);
 
 /// <summary>
 /// The building gallery as a source of buildings: a tribe's types placed on cells, their states made from one construction
@@ -455,6 +455,9 @@ public sealed partial class BuildingGallery : Node3D
         box.AddChild(buttons);
     }
 
+    double lastEffect = double.NegativeInfinity;
+    int effectRounds;
+
     public override void _Process(double delta)
     {
         if (map is null) return;
@@ -472,6 +475,26 @@ public sealed partial class BuildingGallery : Node3D
             startedClips = true;
             if (start.Door) source.Doors();
             if (start.Work) source.Work(600);
+            // movie=<name>: an effect movie on every building at its links (the sacrifice movies at the Sacrifice bone)
+            if (start.Movie is { } movie && layer is { } l && renderer.Layer<Particles.ParticleLayer>() is { } particles)
+            {
+                int played = 0;
+                foreach (var b in source.Buildings)
+                    if (l.Node(b.Id) is { } node && particles.Play(movie, node, link => l.LinkPosition(b.Id, link) ?? Vector3.Zero) is not null)
+                        played++;
+                GD.Print($"movie {movie}: on {played} of {source.Buildings.Count} buildings ({particles.Effects?.Movies.All.Count ?? 0} movies known, {particles.Emitters.Count} emitters, {particles.Movies.Count} playing)");
+            }
+        }
+        // effect=<name>: a one-shot in front of every building each second (a strike's HitDamage)
+        if (start.Effect is { } effect && source is not null && layer is { } bl && PresentationClock.Current.Game - lastEffect >= 1
+            && renderer.Layer<Particles.ParticleLayer>() is { } fx)
+        {
+            lastEffect = PresentationClock.Current.Game;
+            int shots = 0;
+            foreach (var b in source.Buildings)
+                if (bl.WorldBounds(b.Id) is { } box && fx.OneShot(effect, new Vector3(box.GetCenter().X, box.Position.Y + 2, box.End.Z + 1)) is not null)
+                    shots++;
+            if (++effectRounds % 5 == 1) GD.Print($"effect {effect}: {shots} one-shots in front of the buildings");
         }
         sinceReport += PresentationClock.Current.RealDelta;
         if (sinceReport < 1) return;

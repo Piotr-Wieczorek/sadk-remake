@@ -20,6 +20,9 @@ namespace Core.Game.Rendering.Particles;
 /// revealed harbour's cell when the viewing player has explored it.</description></item>
 /// <item><description><see cref="StrikeLanded"/> (slot +0x30, <c>Scene::OnFightStrike</c> S 006835e8): <c>HitDamage</c> at the
 /// striker.</description></item>
+/// <item><description><see cref="ProjectileAdded"/> and <see cref="ProjectileEnded"/>: a projectile's <c>flightPFX</c> along its
+/// arc and its <c>impactPFX</c> where it lands (<see cref="ProjectileFlight"/>; in the shipped data the catapult stone's
+/// <c>BoulderFly</c> and <c>BoulderHit</c>).</description></item>
 /// <item><description>The building buffs of <c>Building::Update</c> S 006abcf0 (<see cref="BuildingBuffs"/>), tested after each
 /// record against the owners' modifier tables.</description></item>
 /// </list>
@@ -51,6 +54,14 @@ public sealed class SceneEffects
         public readonly EffectEmitter?[] Buffs = new EffectEmitter?[6];
     }
 
+    sealed class Flight
+    {
+        public required ProjectileAdded Added;
+        public required ProjectileLook Look;
+        public required Vector3 Start;
+        public EffectEmitter? Trail;
+    }
+
     readonly MapRenderer renderer;
     readonly MapGeometry geometry;
     readonly int viewer;
@@ -58,6 +69,8 @@ public sealed class SceneEffects
     readonly Dictionary<long, MoviePlay> sacrificeMovies = new();
     readonly Dictionary<long, SacrificeDef> running = new();
     readonly Dictionary<long, Site> sites = new();
+    readonly Dictionary<long, Flight> flights = new();
+    ProjectileLooks? projectileLooks;
     int movies, strikes, buffs;
 
     /// <param name="renderer">the renderer whose particle, building and character layers show the effects</param>
@@ -119,6 +132,12 @@ public sealed class SceneEffects
                 break;
             case StrikeLanded k:
                 OnStrike(k);
+                break;
+            case ProjectileAdded p:
+                OnLaunch(p, tick);
+                break;
+            case ProjectileEnded p:
+                OnImpact(p);
                 break;
         }
     }
@@ -236,6 +255,47 @@ public sealed class SceneEffects
         if (Particles is not { } particles || !k.Attacker.IsValid || Characters?.Get(k.Attacker.Value) is not { } r) return;
         var at = r.Drawn ? r.Transform.Origin : r.Current.Position;
         if (particles.OneShot(StrikeEffect, at) is not null) strikes++;
+    }
+
+    // ── projectiles (S 006a3a40, S 006a3af0) ─────────────────────────────────────────────────────────────────────────────
+
+    // Projectile::Launch: the flight effect (flightPFX) starts at the launch point and follows the arc to the target point
+    void OnLaunch(ProjectileAdded p, int tick)
+    {
+        projectileLooks ??= ProjectileLooks.Parse(renderer.Context.Document(ProjectileLooks.File));
+        if (projectileLooks.Of(p.ProjectileType) is not { } look || (look.FlightEffect is null && look.ImpactEffect is null)) return;
+        var start = SourcePoint(p);
+        var flight = flights[p.Id.Value] = new Flight { Added = p, Look = look, Start = start };
+        if (look.FlightEffect is null || Particles is not { } particles) return;
+        var path = ProjectileFlight.Launch(start, TargetPoint(p, start), p.ImpactTick - tick, p.ProjectileType);
+        double launched = PresentationClock.Current.Game;
+        flight.Trail = particles.Start(look.FlightEffect, null, start);
+        particles.Follow(flight.Trail, now => path.At((float)(now - launched)));
+    }
+
+    // Projectile::OnImpact: the impact effect (impactPFX) once at the target point, then the flight effect is released
+    void OnImpact(ProjectileEnded p)
+    {
+        if (!flights.Remove(p.Id.Value, out var f)) return;
+        if (f.Look.ImpactEffect is { } impact) Particles?.OneShot(impact, TargetPoint(f.Added, f.Start));
+        Particles?.Stop(f.Trail, immediate: true);
+    }
+
+    // where the projectile leaves: the source building's box centre or the shooter's position, else its own fine position
+    // [inferred: the original takes its owner's launch matrix, which the remake does not draw yet]
+    Vector3 SourcePoint(ProjectileAdded p)
+    {
+        if (p.Source.IsValid && Buildings?.WorldBounds(p.Source.Value) is { } box) return box.GetCenter();
+        if (p.Source.IsValid && Characters?.Get(p.Source.Value) is { } c) return c.Current.Position;
+        return geometry.Vertex(p.FinePos.X, p.FinePos.Y);
+    }
+
+    // Projectile::GetTargetWorldPos S 006a3890: a building or a character by its box (ComputeImpactPoint), else the cell
+    Vector3 TargetPoint(ProjectileAdded p, Vector3 start)
+    {
+        if (p.Target.IsValid && Buildings?.WorldBounds(p.Target.Value) is { } box) return ProjectileFlight.ImpactPoint(box, start);
+        if (p.Target.IsValid && Characters?.Get(p.Target.Value) is { } c) return c.Current.Position;
+        return geometry.CellCenter(p.TargetCell);
     }
 
     // ── building buffs (S 006abcf0) ───────────────────────────────────────────────────────────────────────────────────────

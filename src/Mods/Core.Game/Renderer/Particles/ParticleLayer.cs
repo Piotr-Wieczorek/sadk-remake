@@ -19,6 +19,7 @@ public sealed class ParticleLayer : IMapLayer
 {
     readonly List<EffectEmitter> live = new();
     readonly List<MoviePlay> movies = new();
+    readonly List<(EffectEmitter Emitter, Func<double, Vector3> Where)> followers = new();
     readonly EmitterBudget budget = new();
     MapRenderer? renderer;
     ParticleEffects? effects;
@@ -77,6 +78,7 @@ public sealed class ParticleLayer : IMapLayer
     public void Clear()
     {
         movies.Clear();
+        followers.Clear();
         foreach (var e in live.ToList()) Free(e);
         live.Clear();
         if (Root is not null)
@@ -105,6 +107,12 @@ public sealed class ParticleLayer : IMapLayer
             if (m.Owner is { } o && !GodotObject.IsInstanceValid(o)) StopMovie(m);
             else Advance(m, now);
             if (m.Done) movies.RemoveAt(i);
+        }
+        for (int i = followers.Count - 1; i >= 0; i--)
+        {
+            var (e, where) = followers[i];
+            if (!GodotObject.IsInstanceValid(e) || !e.Emits) followers.RemoveAt(i);
+            else e.Position = where(now);
         }
         for (int i = live.Count - 1; i >= 0; i--)
             if (now >= live[i].EndsAt) Free(live[i]);
@@ -145,6 +153,17 @@ public sealed class ParticleLayer : IMapLayer
         var e = Start(effect, null, world);
         if (e is not null && e.Setup?.Lasts is null) Stop(e, immediate: true);
         return e;
+    }
+
+    /// <summary>
+    /// Moves an emitter every frame to <paramref name="where"/> of the presentation time while it emits
+    /// (<c>Particles::SetEmitterPositionAndColor</c> S 00696450 from its owner's update: a flying projectile's trail).
+    /// </summary>
+    public void Follow(EffectEmitter? e, Func<double, Vector3> where)
+    {
+        if (e is null) return;
+        e.Position = where(PresentationClock.Current.Game);
+        followers.Add((e, where));
     }
 
     /// <summary>

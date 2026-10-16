@@ -169,6 +169,12 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     public BuildingNode? Node(long id) => records.GetValueOrDefault(id)?.Node;
 
     /// <summary>
+    /// A building's box in world space (its parts and frame at rest on its node), or null when there is no such building; a
+    /// projectile aims at it (<c>Projectile::ComputeImpactPoint</c> S 006a3610).
+    /// </summary>
+    public Aabb? WorldBounds(long id) => records.TryGetValue(id, out var r) ? r.Node.Transform * r.Visual.Bounds : null;
+
+    /// <summary>
     /// Where a bone of a building's model is now, in the building node's space (an effect movie's <c>link</c>,
     /// <c>EffectMovieElement::ctor</c> S 006c69a0: <c>CAnimatedObject::GetBoneIndex</c> by name, its current node matrix); the
     /// node's origin when the model has no such bone or no name is given. Null when there is no such building.

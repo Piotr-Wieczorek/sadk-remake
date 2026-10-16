@@ -180,4 +180,50 @@ public sealed class SceneEffectTests
         // the bonus only counts for a range above 0
         Assert.Equal(false, BuildingBuffs.Runs(BuildingBuff.Territory, Territorial(0), Table(flags: flags)));
     }
+    // ── projectiles ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void TheProjectileTypesTakeTheirRecordsInTheOriginalsSlotOrder()
+    {
+        var doc = Converted(ProjectileLooks.File);
+        if (doc is null) return;
+        var looks = ProjectileLooks.Parse(doc);
+        // AddProjectile S 006a3d90: 0 → record 1, 1 → record 0, 2 → record 3, 3 → record 2
+        Assert.Equal(new[] { "Arrow", "CatapultStone", "Bolt", "SlingStone" }, Enumerable.Range(0, 4).Select(t => looks.Of(t)!.Name));
+        Assert.Equal(new ProjectileLook("CatapultStone", "BoulderFly", "BoulderHit"), looks.Of(1));
+        Assert.Equal(new ProjectileLook("Arrow", null, null), looks.Of(0));
+        Assert.Null(looks.Of(4));
+    }
+
+    [Fact]
+    public void AProjectileFliesItsArcToTheTargetInTheRemainingTicks()
+    {
+        var start = new Godot.Vector3(10, 5, -3);
+        var target = new Godot.Vector3(40, 2, -43);
+        var stone = ProjectileFlight.Launch(start, target, 20, 1);
+        Assert.Equal(ProjectileFlight.CatapultGravity, stone.Gravity);
+        Assert.Equal(2.44269013f, System.BitConverter.Int32BitsToSingle(0x401c5509));
+        AssertNear(start, stone.At(0));
+        AssertNear(target, stone.At(2f));                                  // 20 ticks of 0.1 s
+        Assert.True(stone.At(1f).Y > (start.Y + target.Y) / 2);            // above the chord half way
+        var arrow = ProjectileFlight.Launch(start, target, 10, 0);
+        Assert.Equal(1.4715f, arrow.Gravity);
+        AssertNear(target, arrow.At(1f));
+    }
+
+    [Fact]
+    public void AProjectileAimsAtTheNearSideOfItsTargetsBox()
+    {
+        var box = new Godot.Aabb(new Godot.Vector3(-5, 0, -5), new Godot.Vector3(10, 8, 10));
+        // from far along +x on the ground: the box's bottom centre pulled 0.3 of the width towards the launch point
+        var p = ProjectileFlight.ImpactPoint(box, new Godot.Vector3(100, 0, 0));
+        AssertNear(new Godot.Vector3(3, 0, 0), p);
+    }
+
+    static void AssertNear(Godot.Vector3 expected, Godot.Vector3 actual)
+    {
+        Assert.Equal(expected.X, actual.X, 3);
+        Assert.Equal(expected.Y, actual.Y, 3);
+        Assert.Equal(expected.Z, actual.Z, 3);
+    }
 }
