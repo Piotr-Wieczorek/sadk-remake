@@ -73,6 +73,27 @@ public static class MatchSetups
         return slots;
     }
 
+    /// <summary>
+    /// The god players of a setup (<see cref="MatchSetup.GodPlayers"/>) from the match's <c>god</c> parameter: <c>true</c> the
+    /// slots of the local human, <c>false</c> or empty none, else slot indices separated by commas (<c>0,2</c>). Ascending and
+    /// without repeats.
+    /// </summary>
+    public static IReadOnlyList<int> GodPlayers(string? spec, IReadOnlyList<MatchSlot> slots)
+    {
+        var text = spec?.Trim().ToLowerInvariant() ?? "";
+        if (text is "" or "false") return Array.Empty<int>();
+        if (text == "true")
+            return Enumerable.Range(0, slots.Count).Where(i => slots[i].Kind == SlotKind.LocalHuman).ToArray();
+        var gods = new SortedSet<int>();
+        foreach (var part in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!int.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out int slot) || slot < 0 || slot >= MatchSetup.SlotCount)
+                throw new FormatException($"god: \"{part}\" is no slot 0..{MatchSetup.SlotCount - 1} (or true, false)");
+            gods.Add(slot);
+        }
+        return gods.ToArray();
+    }
+
     static int? Tribe(string text, Registry.Registry registry)
     {
         if (registry.TryGet(BaseKinds.Tribe, text, out var e)) return e.OriginalId;

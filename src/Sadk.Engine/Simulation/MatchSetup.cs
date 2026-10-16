@@ -109,6 +109,16 @@ public sealed record MatchSetup
     public bool Network { get; init; }
 
     /// <summary>
+    /// The remake's god mode, a debug feature the original does not have (its nearest kin are the offline cheats
+    /// <c>ItsLikeAJackpot</c> and <c>WhatCanEyeSee</c> and the editor's batch editing, camera-input-cutscenes.md §3.12,
+    /// village-buildings.md §3.2): the slots whose player starts as a god, ascending. A god's buildings are placed complete,
+    /// its depots never run short and it sees the whole map (core.game's <c>core.game.godmode</c> system). Part of the setup, so
+    /// a command log and a save carry it and a replay is the same session; ignored in a network match (<see cref="Network"/>),
+    /// where it would desynchronise the original's peers.
+    /// </summary>
+    public IReadOnlyList<int> GodPlayers { get; init; } = Array.Empty<int>();
+
+    /// <summary>
     /// Eight closed slots as <c>MapInfo::Reset</c> leaves them: colour = slot index.
     /// </summary>
     public static IReadOnlyList<MatchSlot> DefaultSlots { get; } = Enumerable.Range(0, 8).Select(i => new MatchSlot(Colour: i)).ToArray();
@@ -121,7 +131,7 @@ public sealed record MatchSetup
     /// <summary>
     /// The version of <see cref="Write"/>'s form.
     /// </summary>
-    public static int FormatVersion => 3;
+    public static int FormatVersion => 4;
 
     public void Write(SimBinaryWriter w)
     {
@@ -151,13 +161,15 @@ public sealed record MatchSetup
             w.String(s.Name);
         }
         w.Bool(Network);
+        w.VarUInt((ulong)GodPlayers.Count);
+        foreach (var p in GodPlayers) w.VarInt(p);
     }
 
     /// <summary>
     /// Reads a setup written in <c>version</c>'s form (1: seed, net tick length and players only; 2: without
-    /// <see cref="Network"/>, an offline session).
+    /// <see cref="Network"/>, an offline session; 3: without <see cref="GodPlayers"/>, none).
     /// </summary>
-    public static MatchSetup Read(SimBinaryReader r, int version = 3)
+    public static MatchSetup Read(SimBinaryReader r, int version = 4)
     {
         uint seed = r.UInt32();
         int length = (int)r.VarInt();
@@ -177,17 +189,20 @@ public sealed record MatchSetup
             slots[i] = new MatchSlot(kind, (int)r.VarInt(), (int)r.VarInt(), (int)r.VarInt(), (int)r.VarInt(), r.String() ?? "");
         }
         bool network = version >= 3 && r.Bool();
+        var gods = version >= 4 ? new int[r.Count()] : Array.Empty<int>();
+        for (int i = 0; i < gods.Length; i++) gods[i] = (int)r.VarInt();
         return setup with
         {
             Map = map, MapType = mapType, StartResources = resources, RevealMap = reveal, WinCondition = win, GameSeed = gameSeed,
-            Slots = slots, Network = network,
+            Slots = slots, Network = network, GodPlayers = gods,
         };
     }
 
     public bool Equals(MatchSetup? other) =>
         other is not null && RandomSeed == other.RandomSeed && NetTickLength == other.NetTickLength && Players.SequenceEqual(other.Players)
         && Equals(Map, other.Map) && MapType == other.MapType && StartResources == other.StartResources && RevealMap == other.RevealMap
-        && WinCondition == other.WinCondition && GameSeed == other.GameSeed && Slots.SequenceEqual(other.Slots) && Network == other.Network;
+        && WinCondition == other.WinCondition && GameSeed == other.GameSeed && Slots.SequenceEqual(other.Slots) && Network == other.Network
+        && GodPlayers.SequenceEqual(other.GodPlayers);
 
     public override int GetHashCode() => HashCode.Combine(RandomSeed, NetTickLength, Players.Count, Map, MapType, Slots.Count);
 }

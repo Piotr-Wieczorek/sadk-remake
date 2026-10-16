@@ -53,3 +53,19 @@ public interface IVillageSacrifices
     /// </summary>
     void OnBuildingDestroyed(Building b);
 }
+
+/// <summary>
+/// The batch-editing query of the placement (<c>Building::ctor_Place</c> S 0055d980) and of a construction's start
+/// (<c>Construction::StartWithType</c> S 0055efa0): vtable +4 of <c>NLogic::System+0x38</c> (<c>NLogic::Edit</c>,
+/// village-buildings.md §3.2, §3.4). The original asks it for the whole game, and only its editor sets it; the village asks it per
+/// owner, and the remake's god mode (<see cref="GodModeSystem"/>) answers it for its players. Without an implementation every
+/// placement takes the normal branch.
+/// </summary>
+public interface IVillageBatchEditing
+{
+    /// <summary>
+    /// Whether a building of the owner is placed and started as in batch editing: complete at once, occupied by its first
+    /// settler.
+    /// </summary>
+    bool IsBatchEditing(int owner);
+}

@@ -24,7 +24,7 @@ namespace Sadk.Headless;
 ///     (refused when the map's bytes differ), runs its commands at their ticks for n ticks (by default as many as the logged
 ///     session ran), compares every net tick's checksum with the log's and prints the checksum at the end (sim-boundary.md
 ///     §2, §4); exit code 1 when a checksum differs
-/// world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--commands=<file>] [--ticks=<n>]
+/// world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--god[=<slots>]] [--commands=<file>] [--ticks=<n>]
 ///       [--log=<file.sadkreplay>] [--save=<file.aav>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...]
 ///     builds the world of a free game on a map package with the mod set (core.game unless --enable names others): the
 ///     map's own slots, changed by --slots (human:bavarians,computer:egyptians::2,closed); prints the map, the unique id
@@ -32,7 +32,8 @@ namespace Sadk.Headless;
 ///     the whole state; --commands runs a scripted session (one command per line: tick, command id, fields as JSON), with
 ///     --ticks runs that many ticks offline after it and prints the checksum then (a script's milestones and its end
 ///     summary cover those ticks too); --log writes the session, which replay runs again; --save writes the world at the
-///     end as a save (the original's .aav container)
+///     end as a save (the original's .aav container); --god makes the local human a god (the remake's debug god mode:
+///     buildings placed complete, depots full, the map seen), --god=0,2 the named slots
 /// world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>]
 ///     builds the world from a save instead of a map and runs on as above (a script's commands from the save's tick on)
 /// world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]
@@ -84,7 +85,7 @@ static partial class Program
         Console.Error.WriteLine("       Sadk.Headless compare <conversion a> <conversion b>");
         Console.Error.WriteLine("       Sadk.Headless validate-mods [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]");
         Console.Error.WriteLine("       Sadk.Headless replay --log=<file.sadkreplay> [--ticks=<n>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]");
-        Console.Error.WriteLine("       Sadk.Headless world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--ticks=<n>] [--log=<file>]");
+        Console.Error.WriteLine("       Sadk.Headless world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--god[=<slots>]] [--ticks=<n>] [--log=<file>]");
         return 2;
     }
 
@@ -343,6 +344,12 @@ static partial class Program
     }
 
     /// <summary>
+    /// The god players of <c>--god</c> (the local human) or <c>--god=&lt;slots&gt;</c> (<see cref="Sadk.Engine.Simulation.MatchSetups.GodPlayers"/>).
+    /// </summary>
+    static IReadOnlyList<int> God(Dictionary<string, string> opts, Sadk.Engine.Simulation.MatchSetup setup) =>
+        opts.TryGetValue("god", out var g) ? Sadk.Engine.Simulation.MatchSetups.GodPlayers(g is { Length: > 0 } ? g : "true", setup.Slots) : Array.Empty<int>();
+
+    /// <summary>
     /// The world's build and its report, in a frame of its own (the mods' code must not outlive it).
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -358,6 +365,7 @@ static partial class Program
             {
                 StartResources = Int("resources", 2), RevealMap = opts.ContainsKey("reveal"), WinCondition = Int("win", 0),
             };
+            setup = setup with { GodPlayers = God(opts, setup) };
         }
         catch (Exception e) when (e is IOException or InvalidDataException or FormatException)
         {

@@ -16,7 +16,7 @@ public sealed class SimulationCatalogTests
         var c = SimKit.Catalog(SimKit.CoreGame);
         Assert.Equal(new[]
         {
-            "core.game.map", "core.game.streetplanners", "core.game.players", "core.game.mapbatch.begin", "core.game.village",
+            "core.game.map", "core.game.streetplanners", "core.game.players", "core.game.godmode", "core.game.mapbatch.begin", "core.game.village",
             "core.game.streetnet", "core.game.mapbatch.end", "core.game.settlers", "core.game.transport", "core.game.resources",
             "core.game.doodads", "core.game.ambients", "core.game.military", "core.game.navy", "core.game.statistics", "core.game.ai", "core.game.sacrifices", "core.game.spawns",
             "core.game.chests", "core.game.victory", "core.game.mapscript",
@@ -26,7 +26,7 @@ public sealed class SimulationCatalogTests
                          "core.game.abortexpedition", "core.game.abortsacrifice", "core.game.abortsacrificeresearch",
                          "core.game.assignship", "core.game.attack",
                          "core.game.cancelstreet", "core.game.cancelupgrade", "core.game.cinematicfinished", "core.game.continueconstruction",
-                         "core.game.createflag", "core.game.debug.spawnsettlers", "core.game.defensefactor",
+                         "core.game.createflag", "core.game.debug.godmode", "core.game.debug.spawnsettlers", "core.game.defensefactor",
                          "core.game.destroybuilding", "core.game.distributionreset", "core.game.distributionweight",
                          "core.game.extendstreet", "core.game.farfactor", "core.game.foundcolony", "core.game.mediumfactor",
                          "core.game.militaryreset",
@@ -84,7 +84,7 @@ public sealed class SimulationCatalogTests
     public void AWorldMakesOneSystemOfEachInOrderAndOffersViews()
     {
         var world = new World(SimKit.Catalog(SimKit.CoreGame), new MatchSetup { Players = new[] { 0, 3 } });
-        Assert.Equal(21, world.Systems.Count);
+        Assert.Equal(22, world.Systems.Count);
         Assert.Equal("core.game.players", world.Systems[2].Id);
         var players = world.View<IPlayersView>()!;
         Assert.True(players.IsActive(3));

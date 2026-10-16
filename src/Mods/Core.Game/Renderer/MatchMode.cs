@@ -15,7 +15,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// <c>core.game.match {map?, slots?, resources?, reveal?, win?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
-/// stats?, settlers?, place?, replay?, hud?, load?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
+/// stats?, settlers?, place?, replay?, hud?, load?, god?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
 /// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
 /// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
 /// The tick driver, the pause and the debug panel are the debug world's (<see cref="SimDebugView"/>).
@@ -39,6 +39,9 @@ namespace Core.Game.Rendering;
 /// tick driver's status, speed, pause, log) and the build's report as well. <c>load</c> builds the world from a save (a
 /// <c>.aav</c> path, or a name in the save folder, <see cref="CurrentMatch.SaveFolder"/>) instead of the map; the key F5 saves the
 /// running match there (<see cref="CurrentMatch.SaveAction"/>).
+/// <c>god</c> (debug, the remake's own) makes players gods (<see cref="MatchSetup.GodPlayers"/>, core.game's
+/// <c>GodModeSystem</c>: buildings placed complete, depots always full, soldiers of every level, the whole map seen):
+/// <c>god=true</c> the local player, <c>god=0,2</c> the named slots.
 /// <c>replay</c> (a <c>.sadkreplay</c>, the headless <c>world --commands=... --log=...</c>
 /// writes one) feeds the logged commands in at their ticks instead of taking the player's:
 /// </para>
@@ -84,7 +87,7 @@ public sealed class MatchMode : Mode<MatchParams>
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
     int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null,
-    bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null);
+    bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null);
 
 /// <summary>
 /// The match's node: the renderer, the engine's orbit camera, the game screen's frame (<see cref="Hud.HudFrame"/> with the
@@ -184,6 +187,7 @@ public sealed partial class MatchView : Node3D
             {
                 loaded = MatchMaps.Load(rc.Vfs, registry, mapPath);
                 var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win };
+                setup = setup with { GodPlayers = MatchSetups.GodPlayers(p.God, setup.Slots) };
                 // the map's own texts (its quests, briefings and cinematic pages; txt.isValid of the script sees them too)
                 if (ctx.Text is { } texts && rc.Vfs.Find(loaded.Ref.Path) is { } packageEntry)
                 {
