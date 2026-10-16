@@ -19,7 +19,9 @@ namespace Core.Game.Rendering.Characters;
 /// <item><c>ActionTimerStarted</c> → the action's slot type until the timer runs out (a timer of <c>t</c> ticks started in tick
 /// <c>N</c> runs out in tick <c>N + ceil(t)</c>, settlers-jobs.md §2.5), otherwise stand or walk
 /// (<see cref="AnimationChoice"/>), played through <see cref="CharacterLayer.PlayType"/> when the type changes;</item>
-/// <item><c>EntityRemoved</c> of a settler → <see cref="CharacterLayer.Remove"/>.</item>
+/// <item><c>EntityRemoved</c> of a settler → <see cref="CharacterLayer.Remove"/>;</item>
+/// <item>the poses pass through <see cref="Evasion"/> (the street evasion, <see cref="CharacterEvasion"/>), with
+/// <c>SettlerPathChanged</c> (a figure's street) and <c>EntityRemoved</c> of a street; it runs at the end of each record.</item>
 /// </list>
 /// The clip of a type is chosen with the original's selection keys (<c>SetSelectionKeys</c> S 006c60a0, animation-models.md
 /// §3.9): key A the good of the item in the hands, else the profession's tool (<see cref="AttachedItemOf"/>, which the settler
@@ -83,6 +85,11 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     public IWorkplaceAnimations? Workplaces { get; set; }
 
     /// <summary>
+    /// The street evasion of the figures (the poses go to the layer through it).
+    /// </summary>
+    public CharacterEvasion Evasion { get; } = new(layer);
+
+    /// <summary>
     /// The settlers the feed knows.
     /// </summary>
     public int Count => figures.Count;
@@ -117,6 +124,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                     break;
                 case EntityRemoved r when r.Kind == EntityKind.Settler:
                     if (r.Reason != RemoveReason.Entered) workplaces.Remove(r.Id.Value);
+                    Evasion.Remove(r.Id.Value);
                     if (figures.Remove(r.Id.Value))
                     {
                         layer.Remove(r.Id.Value);
@@ -127,6 +135,12 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                     if (w.Workplace.IsValid) workplaces[w.Settler.Value] = w.Workplace.Value;
                     else workplaces.Remove(w.Settler.Value);
                     KeysChanged(id => id == w.Settler.Value, tick);
+                    break;
+                case EntityRemoved r when r.Kind == EntityKind.Street:
+                    Evasion.StreetRemoved(r.Id.Value);
+                    break;
+                case SettlerPathChanged pc:
+                    Evasion.PathChanged(pc.Id.Value);
                     break;
                 // [TODO] S 0065f030: Animation::Reset (every walk start) clears the kind before it runs out, which the original's
                 //        scene sees in that tick; it is not published, so a timer cut short (a worker sent home while working)
@@ -150,7 +164,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             float heading = m.From != m.To ? CharacterPose.HeadingTowards(from, to) : f.Pose.Heading;
             f.Pose = new CharacterPose(from.Lerp(to, Mathf.Clamp(m.Progress, 0f, 1f)), heading);
             f.Moving = m.Moving;
-            layer.Sample(m.Id.Value, tick, f.Pose);
+            Evasion.Motion(m.Id.Value, m);
+            Evasion.Sample(m.Id.Value, tick, f.Pose);
             Animate(m.Id.Value, f, tick);
         }
         foreach (var (id, f) in figures)
@@ -159,6 +174,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                 f.ActionKind = 0;
                 Animate(id, f, tick);
             }
+        Evasion.Tick(tick);
     }
 
     void Add(EntityAdded a, int tick)
@@ -173,6 +189,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         if (!layer.Add(a.Id.Value, SpecOf(good, tribe, colour), tick, f.Pose)) return;
         figures[a.Id.Value] = f;
         if (f.Attached is { } tool) Tools?.Attach(a.Id.Value, tool);
+        Evasion.Add(a.Id.Value, f.Pose);
         Animate(a.Id.Value, f, tick);
     }
 
@@ -229,7 +246,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         if (f.Facing is not { } heading) return;
         f.Facing = null;
         f.Pose = f.Pose with { Heading = heading };
-        layer.Sample(id, tick, f.Pose);
+        Evasion.Sample(id, tick, f.Pose);
     }
 
     // CCharacter::UpdateLogic S 006909f0 and SetAnimationType S 006c64c0: the slot type of the action (CharacterAnimation::

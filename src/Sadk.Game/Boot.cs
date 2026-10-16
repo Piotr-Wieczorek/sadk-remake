@@ -34,7 +34,9 @@ namespace Sadk.Game;
 /// unticked); <c>--trace-intents</c> logs every intent and the mods' intent
 /// table; <c>--quit</c> ends right after the start unless <c>--emit</c> or a picture is asked for; <c>--shot=&lt;png file&gt;</c> saves a
 /// picture of the window once the intents have settled (then quits with <c>--quit</c>); with <c>--shot-after=&lt;seconds&gt;</c> the
-/// picture is taken after that time whatever shows (the next frame drawn after it), and the game ends.
+/// picture is taken after that time whatever shows (the next frame drawn after it), and the game ends;
+/// <c>--shot-count=&lt;n&gt;</c> with <c>--shot-every=&lt;seconds&gt;</c> takes a sequence of <c>n</c> pictures from then on, numbered
+/// <c>&lt;name&gt;_00.png</c>, <c>&lt;name&gt;_01.png</c>, ..., before the game ends.
 /// </para>
 /// </summary>
 public partial class Boot : Node
@@ -130,9 +132,20 @@ public partial class Boot : Node
             {
                 // the picture drawn after this frame's work, not the last one drawn: a long frame (shaders compiling)
                 // can let the time run out before anything of the current state was drawn
-                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                GetViewport().GetTexture().GetImage().SavePng(file);
-                GD.Print($"saved {file}");
+                int count = Args.TryGetValue("shot-count", out var c) && int.TryParse(c, out int n) ? Math.Max(1, n) : 1;
+                double every = Args.TryGetValue("shot-every", out var e)
+                    && double.TryParse(e, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double s) ? s : 0;
+                for (int i = 0; i < count; i++)
+                {
+                    if (i > 0 && every > 0)
+                        await ToSignal(GetTree().CreateTimer(every, processAlways: true, processInPhysics: false, ignoreTimeScale: true),
+                            SceneTreeTimer.SignalName.Timeout);
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    string path = count == 1 ? file : Path.Combine(Path.GetDirectoryName(file) ?? "",
+                        $"{Path.GetFileNameWithoutExtension(file)}_{i:D2}{Path.GetExtension(file)}");
+                    GetViewport().GetTexture().GetImage().SavePng(path);
+                    GD.Print($"saved {path}");
+                }
                 GetTree().Quit(0);
             };
         await Start(Args.GetValueOrDefault("install"));

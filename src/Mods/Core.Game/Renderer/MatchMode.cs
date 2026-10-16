@@ -277,6 +277,10 @@ public sealed partial class MatchView : Node3D
                         settlerSystem.ById(new EntityId(id)) is Worker { IsAwayFromWorkplace: false } w ? village.WorkAnimSpeedFactor(w) : null;
                 }
             }
+            // the street evasion resolves only the streets in view (CCharacterMgr::Update S 00692a30)
+            settlers.Evasion.Frustum = () => renderer.Camera.GetFrustum().ToArray();
+            if (renderer.Layer<Streets.StreetLayer>() is { } evasionStreets)
+                settlers.Evasion.StreetBounds = id => evasionStreets.Node(id) is { } n ? n.GlobalTransform * n.GetAabb() : null;
             // the frames of the ships on the slipway stand beside the hulls (ShipMgr::RenderVisibleShips S 00697e70); the swell
             // phases go on from the process's last ship, as the original's global S 0088d9b0 does
             ships = new Characters.ShipFeed(characters, map.Geometry,

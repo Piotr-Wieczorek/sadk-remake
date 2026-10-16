@@ -97,6 +97,8 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
     -- --install=$HOME/sadk_game --quit "--emit=core.game.match?map=MP_2P_steinfjord" --shot-after=15 --shot=/path/match.png
 ```
 
+`--shot-count=<n> --shot-every=<seconds>` with `--shot-after` takes a sequence instead (`match_00.png`, `match_01.png`, ...).
+
 In the match a left click selects as the original's `MenuSelection` does (sadk-resurrected `docs/sim/ingame-ui.md` §3.5-§3.7):
 an own flag, a building on or next to the cell, an own street; its info box opens at the bottom and the action panel at the
 cursor (buttons 1..4, the destroy actions ask first). A cell where only a flag fits gets the create-flag box, a buildable one

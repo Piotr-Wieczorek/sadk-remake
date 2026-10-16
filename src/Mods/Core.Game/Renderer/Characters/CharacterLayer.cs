@@ -163,6 +163,19 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
 
     public int Count => records.Count;
     public int DrawnCount => drawn.Count;
+
+    /// <summary>
+    /// A character came into view or left it (its slot joined or left its batch; also when it is added or removed): the
+    /// original's <c>CCharacter::SetVisible</c> S 006919b0, which <see cref="CharacterEvasion"/> follows.
+    /// </summary>
+    public event Action<long, bool>? DrawnChanged;
+
+    /// <summary>
+    /// The frames drawn since the map was shown (<see cref="Frame"/> calls with a map). The original's character manager
+    /// treats everything before its first frame as a full update (<c>CCharacterMgr +0x167</c>, set by its constructor
+    /// S 00694999, cleared at the end of <c>CCharacterMgr::Update</c> S 00692c4c).
+    /// </summary>
+    public long Frames { get; private set; }
     public int BatchCount => batches.Count;
     public IEnumerable<CharacterRecord> Records => records.Values;
 
@@ -170,6 +183,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     {
         renderer = r;
         map = m;
+        Frames = 0;
         library = CharacterLibrary.Of(r.Context);
         Ground ??= m.Geometry.HeightAt;
         regionBlocks = Math.Max(1, r.Settings.RegionBlocks);
@@ -550,21 +564,28 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         upload += Stopwatch.GetTimestamp() - uploadStart;
         clipParticles.Tick(this, Particles, Sadk.Presentation.Rendering.PresentationClock.Current.Game, library.Settings.GlobalSpeed);
         bookkeeping += mid - start;
+        Frames++;
     }
 
-    // the instance transform: the model scale, the heading (a Direct3D RotationY is a Godot turn by its negative)
+    // the instance transform: the model scale, the heading (a Direct3D RotationY is a Godot turn by its negative), the
+    // position moved sideways by the lateral offset along the turned +x (CharacterMovement::Update S 006c57b0)
     static Transform3D TransformOf(CharacterRecord r, CharacterPose pose)
     {
         float s = r.Visual!.Look.Scale;
-        return new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), pose.Position);
+        return new Transform3D(new Basis(Vector3.Up, -pose.Heading).Scaled(new Vector3(s, s, s)), pose.Drawn);
     }
 
     // A sample of a character that follows the ground, on the ground. The original snaps the interpolated position every
     // frame (rendering.md §3.10); the remake snaps each sample and interpolates the height with the position, which differs
     // only where the ground bends within one tick's step (a few tenths of a unit at walking speed) and costs a height per
-    // tick instead of per frame.
-    CharacterPose OnGround(CharacterSpec spec, CharacterPose pose) =>
-        spec.FollowGround && Ground is { } ground ? pose with { Position = pose.Position with { Y = ground(pose.Position.X, pose.Position.Z) } } : pose;
+    // tick instead of per frame. The height is the one at the drawn point: the original adds the lateral offset before it
+    // snaps (S 006c57b0).
+    CharacterPose OnGround(CharacterSpec spec, CharacterPose pose)
+    {
+        if (!spec.FollowGround || Ground is not { } ground) return pose;
+        var at = pose.Drawn;
+        return pose with { Position = pose.Position with { Y = ground(at.X, at.Z) } };
+    }
 
     /// <summary>
     /// What the layer did since the last call: its CPU time in milliseconds for the interpolation, levels and slot writes
@@ -644,6 +665,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         r.DrawnIndex = drawn.Count;
         drawn.Add(r);
         if (r.Node is { } n) { n.Drawn = true; n.Transform = r.Transform; }
+        DrawnChanged?.Invoke(r.Id, true);
     }
 
     void Unslot(CharacterRecord r)
@@ -657,6 +679,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         drawn.RemoveAt(last);
         r.DrawnIndex = -1;
         if (r.Node is { } n) n.Drawn = false;
+        DrawnChanged?.Invoke(r.Id, false);
     }
 
     // everything of a record goes: slot, batch membership (a batch without members goes), notifier, palette, node

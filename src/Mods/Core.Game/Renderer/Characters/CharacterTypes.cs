@@ -55,10 +55,29 @@ public sealed record CharacterSpec(string Family, string Type, int Owner = -1, i
 /// <summary>
 /// A motion sample (docs/remake/sim-boundary.md §6.2, after the presentation turned the logic values into world values):
 /// the position in Godot's world and the heading, the original's yaw (a Direct3D <c>RotationY</c> angle in radians, which is
-/// a Godot turn by its negative about +y).
+/// a Godot turn by its negative about +y), and the sideways offset from the walked line (<c>CharacterMovement</c>'s lateral
+/// offset, <see cref="CharacterEvasion"/>): the figure is drawn that far along its own +x, the original's <c>worldMatrix · UnitX</c>,
+/// which is to the right of its heading (<c>CharacterMovement::Update</c> S 006c57b0); 0 for every figure that does not evade.
 /// </summary>
-public readonly record struct CharacterPose(Vector3 Position, float Heading)
+public readonly record struct CharacterPose(Vector3 Position, float Heading, float Lateral = 0)
 {
+    /// <summary>
+    /// The figure's own +x for a heading, in Godot's world: the original's <c>RotationY(yaw) · UnitX</c> = (cos, 0, −sin) in
+    /// Direct3D (<c>Matrix44::SetRotationY</c> S 004efa20, <c>TransformNormalInPlace</c> S 004ef940), z negated.
+    /// </summary>
+    public static Vector3 Side(float heading) => new(MathF.Cos(heading), 0f, MathF.Sin(heading));
+
+    /// <summary>
+    /// The figure's forward for a heading, in Godot's world: the original's <c>RotationY(yaw) · UnitZ</c> = (sin, 0, cos) in
+    /// Direct3D (<c>CharacterMovement::UpdateFacing</c> S 006c48c0, <c>CharacterMovement +0xec</c>), z negated.
+    /// </summary>
+    public static Vector3 Forward(float heading) => new(MathF.Sin(heading), 0f, -MathF.Cos(heading));
+
+    /// <summary>
+    /// Where the figure is drawn: the position moved sideways by the lateral offset.
+    /// </summary>
+    public Vector3 Drawn => Lateral == 0f ? Position : Position + Side(Heading) * Lateral;
+
     /// <summary>
     /// The heading that faces from one point toward another (the original turns its figures toward the direction of their
     /// step): the Direct3D yaw whose forward (+z, Godot's -z) points along the move.
@@ -70,10 +89,13 @@ public readonly record struct CharacterPose(Vector3 Position, float Heading)
     }
 
     /// <summary>
-    /// The pose between two samples: the position on the straight line, the heading on the shorter arc.
+    /// The pose between two samples: the position on the straight line, the heading on the shorter arc, the lateral offset
+    /// linearly (the original interpolates it over the tick as it does the position, <c>CharacterMovement::Update</c>
+    /// S 006c57b0: <c>lateralPrev</c> +0x110 to <c>lateralCur</c> +0x114, 10 per second from the constructor S 006c5540).
     /// </summary>
     public static CharacterPose Lerp(CharacterPose a, CharacterPose b, float t) =>
-        new(a.Position.Lerp(b.Position, t), a.Heading + Mathf.AngleDifference(a.Heading, b.Heading) * t);
+        new(a.Position.Lerp(b.Position, t), a.Heading + Mathf.AngleDifference(a.Heading, b.Heading) * t,
+            a.Lateral + (b.Lateral - a.Lateral) * t);
 }
 
 /// <summary>
