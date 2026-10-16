@@ -123,7 +123,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
             ("sacrifice_prodSpeed", 0, -1, (s, p) => Assert.Equal(0.75f, s.ProductionSpeedFactor(p))),
             ("sacrifice_strongerSoldierScots", 0, -1, (s, p) =>
             {
-                Assert.Equal(1.4f, s.SoldierDamageBonus(p));
+                Assert.Equal(1.4f, s.SoldierDamageFactor(p));
                 Assert.Equal(1.4f, s.Modifiers(p).Effective(SacrificeEffectType.SoldierDamage));
             }),
             ("sacrifice_minerStarve", 0, -1, (s, p) => Assert.Equal(1, s.MinerNeedNoFoodFlag(p))),
@@ -320,6 +320,32 @@ public sealed class SacrificeTests(ITestOutputHelper output)
         Assert.Equal("sacrifice-not-ready", r.Do(new OrderSacrifice(flame.Id.Value, Id(def))).Reason);
         r.Tick();
         Assert.Equal(VillageSacrifice.Ordered, flame.Sacrifice.State);            // waits for its goods
+    }
+
+    [Fact]
+    public void ACancelledOrderReturnsTheDeliveredGoodsAndStartsNoCoolDown()
+    {
+        if (Open() is not { } r) return;
+        var flame = PlaceFlame(r, 0);
+        var def = Def(r, "sacrifice_carrierSpeed");
+        Assert.True(r.Do(new OrderSacrifice(flame.Id.Value, Id(def))).Accepted);
+        var first = D(def).Costs[0];
+        flame.InputStock.AddEntry(first.Good!.Entry!, 2);                        // two units delivered so far
+        Assert.Equal(2f / Core.Game.Logic.GoodLists.TotalUnits(D(def).Costs), r.Sacrifices.CostProgress(flame));
+        // the olympic flame refuses the cancel (automatic class, code 3); CancelOrder S 00560e80 itself, as a temple's command runs it
+        r.Sacrifices.CancelOrder(flame);
+        Assert.Equal(VillageSacrifice.Spent, flame.Sacrifice.State);
+        Assert.Equal(Id(def), flame.Sacrifice.SacrificeDefId);
+        Assert.Empty(flame.NeedGoods);
+        Assert.Equal(0, flame.InputStock.TotalUnits);
+        Assert.Equal(2, flame.OutputStock.GetCount(first.Good!.Entry!));
+        Assert.Empty(r.Sacrifices.PlayerData(0).Regenerations);
+        r.Tick();
+        Assert.Equal(VillageSacrifice.Spent, flame.Sacrifice.State);
+        flame.OutputStock.Clear();
+        r.Tick();
+        Assert.Equal(VillageSacrifice.Ready, flame.Sacrifice.State);
+        Assert.True(r.Do(new OrderSacrifice(flame.Id.Value, Id(def))).Accepted);
     }
 
     [Fact]

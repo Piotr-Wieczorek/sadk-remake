@@ -203,10 +203,10 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices
     public float SoldierArmorFactor(int player) => Modifiers(player).Effective(SacrificeEffectType.SoldierArmor);
 
     /// <summary>
-    /// <c>ownBonus[3]</c> (<c>Effect_SoldierDamage</c>, S 00663610, S 006632b0): damage = round(<c>hitDamage</c> × bonus); the
-    /// hostile divisor of type 3 is not read.
+    /// <c>ownBonus[3]</c> (<c>Effect_SoldierDamage</c>, S 00663610, S 006632b0): damage = round(<c>hitDamage</c> × bonus). The
+    /// <b>own bonus</b>, not the effective factor: the hostile divisor of type 3 is not read.
     /// </summary>
-    public float SoldierDamageBonus(int player) => Modifiers(player).OwnBonus(SacrificeEffectType.SoldierDamage);
+    public float SoldierDamageFactor(int player) => Modifiers(player).OwnBonus(SacrificeEffectType.SoldierDamage);
 
     /// <summary>
     /// <c>effective[5]</c> (<c>Effect_ArcherAttackSpeed</c>, S 006633b0): strike length = trunc(<c>attackTime</c> × factor) for

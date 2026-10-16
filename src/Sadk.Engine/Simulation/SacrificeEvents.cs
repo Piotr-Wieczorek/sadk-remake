@@ -127,8 +127,8 @@ public interface ISacrificesView
     IReadOnlyList<RunningSacrificeInfo> RunningOf(int player);
 
     /// <summary>
-    /// The sacrifices aimed at a player by others (<c>CollectIncomingSacrifices</c> S 00662c70), players 0..7, each in start
-    /// order.
+    /// The sacrifices aimed at a player from the other players' records (<c>CollectIncomingSacrifices</c> S 00662c70), players
+    /// 0..7, each in start order.
     /// </summary>
     IReadOnlyList<RunningSacrificeInfo> IncomingOf(int player);
 

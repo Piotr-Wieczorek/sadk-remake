@@ -15,11 +15,12 @@ public sealed partial class SacrificeSystem : ISacrificesView
         PlayerTable.IsSlot(player) ? players[player].Sacrifices.Select(Info).ToArray() : Array.Empty<RunningSacrificeInfo>();
 
     /// <summary>
-    /// The sacrifices other players aim at <paramref name="player"/>, players 0..7, each in start order (the HUD's incoming list,
-    /// <c>CollectIncomingSacrifices</c> S 00662c70 [inferred from its name and callers; the body was not read]).
+    /// The sacrifices other players aim at <paramref name="player"/> (<c>SacrificePlayerData::CollectIncomingSacrifices</c>
+    /// S 00662c70, read 2026-10-16): the records of the other players in index order, each sacrifice whose target is the player in
+    /// start order.
     /// </summary>
     public IReadOnlyList<RunningSacrificeInfo> IncomingOf(int player) =>
-        players.SelectMany(p => p.Sacrifices).Where(s => s.Target == player && s.Owner != player).Select(Info).ToArray();
+        players.Where(p => p.PlayerIndex != player).SelectMany(p => p.Sacrifices).Where(s => s.Target == player).Select(Info).ToArray();
 
     public IReadOnlyList<(RegistryEntry Definition, float Progress)> CooldownsOf(int player)
     {
