@@ -222,8 +222,8 @@ public sealed partial class InfoBoxView : Control
 
 /// <summary>
 /// The goods icons of <c>iconconfig.xml &lt;Goods&gt;</c> (<c>nMenu::IconConfig</c>): a child per good, named after the good's
-/// name, with <c>texture</c>, <c>pos</c> and <c>size</c>. Looked up by the good's name, ignoring case [inferred: the original's
-/// lookup was not read].
+/// name, with <c>texture</c>, <c>pos</c> and <c>size</c>. Looked up by the good's name with its spaces made <c>_</c>, ignoring
+/// case [inferred: whether the original's <c>XmlDoc::FindChild</c> ignores case was not read].
 /// </summary>
 public sealed class GoodIcons
 {
@@ -245,5 +245,9 @@ public sealed class GoodIcons
         return g;
     }
 
-    public UiPicture? Of(string goodName) => icons.GetValueOrDefault(goodName);
+    /// <summary>
+    /// A good's icon by its name: the element is the name with every space made <c>_</c> (<c>IconConfig::LoadFromXml</c>
+    /// S 0061236d: <c>"Food Salt Scots"</c> is <c>&lt;Food_Salt_Scots&gt;</c>); null when the file has none.
+    /// </summary>
+    public UiPicture? Of(string goodName) => icons.GetValueOrDefault(goodName.Replace(' ', '_'));
 }
