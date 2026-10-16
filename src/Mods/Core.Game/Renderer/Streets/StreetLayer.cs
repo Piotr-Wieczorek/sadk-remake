@@ -538,7 +538,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
         var from = g.CellCenter(d.Spawn.Flag);
         var to = g.CellCenter(d.Spawn.Anchor);
         var data = StreetMesher.Straight(from, to, StreetMesher.GroundNormal(from.X, from.Z, g.HeightAt),
-            StreetMesher.GroundNormal(to.X, to.Z, g.HeightAt), gfx.Width, gfx.TexStretch, g.HeightAt);
+            StreetMesher.GroundNormal(to.X, to.Z, g.HeightAt), gfx.Width, gfx.TexStretch, g.HeightAt, gfx.NumSegments);
         d.Node = Place(d.Node, $"DoorPath {d.Spawn.Building}", data, materials[0]);
         if (d.Node is not null) d.Node.SetMeta("owner", d.Spawn.Owner);
         ApplyHidden(d);

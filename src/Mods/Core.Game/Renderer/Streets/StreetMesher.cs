@@ -184,10 +184,12 @@ public static class StreetMesher
     /// (<c>TerrainGrid::GetCellNormal</c>). <c>d = normalize(to − from)</c>; each end's side is its normal × <c>d</c> in the
     /// original's axes, not normalised; its edges at <c>± width · side</c>; the tangent attribute the mean of the two sides;
     /// <c>v</c> runs 0 .. <c>texStretch · |to − from|</c> along, <c>u</c> 0..1 across. No trimming at the flag, no batch
-    /// split; laid on the drawn surface as <see cref="Strip"/> lays its slices.
+    /// split. The original clips the terrain's triangles to the one slice; here the slice is laid on the drawn surface in
+    /// <paramref name="pieces"/> parts along (the strips' density, <c>numSegments</c>, so a bump between the cells does not
+    /// hide it), each with the slice's own <c>u</c> and <c>v</c>.
     /// </summary>
     public static StreetMeshData Straight(Vector3 from, Vector3 to, Vector3 fromNormal, Vector3 toNormal, float width, float texStretch,
-        Func<float, float, float> heightAt)
+        Func<float, float, float> heightAt, int pieces = 1)
     {
         var mesh = new StreetMeshData();
         var delta = to - from;
@@ -197,8 +199,17 @@ public static class StreetMesher
         // normal x d in the original's axes is d x normal in Godot's (z negated)
         var sideFrom = d.Cross(fromNormal);
         var sideTo = d.Cross(toNormal);
-        Slice(mesh, from - width * sideFrom, from + width * sideFrom, to - width * sideTo, to + width * sideTo, 0, texStretch * length,
-            (sideFrom + sideTo) * 0.5f, heightAt);
+        Vector3 fromLeft = from - width * sideFrom, fromRight = from + width * sideFrom;
+        Vector3 toLeft = to - width * sideTo, toRight = to + width * sideTo;
+        var tangent = (sideFrom + sideTo) * 0.5f;
+        int n = Math.Max(1, pieces);
+        float v = texStretch * length;
+        for (int k = 0; k < n; k++)
+        {
+            float f0 = k / (float)n, f1 = (k + 1) / (float)n;
+            Slice(mesh, fromLeft.Lerp(toLeft, f0), fromRight.Lerp(toRight, f0), fromLeft.Lerp(toLeft, f1), fromRight.Lerp(toRight, f1),
+                f0 * v, (f1 - f0) * v, tangent, heightAt);
+        }
         return mesh;
     }
 

@@ -97,6 +97,11 @@ public sealed class StreetMesherTests
         var atDoor = s.Positions.Where(p => MathF.Abs(p.X - 6) < 1e-4f).ToArray();
         Assert.Equal(0.8f, atFlag.Max(p => p.Z), 4);
         Assert.Equal(1, atDoor.Max(p => p.Z), 4);
+        // laid in eight parts along (numSegments): the same strip, v still 0 .. 1.5
+        var parts = StreetMesher.Straight(Vector3.Zero, new Vector3(6, 0, 0), Vector3.Up, Vector3.Up, 1, 0.25f, Flat, 8);
+        Assert.Equal(8 * d.Positions.Count, parts.Positions.Count);
+        Assert.Equal(1.5f, parts.Uvs.Max(uv => uv.Y), 4);
+        Assert.All(parts.Positions.Zip(parts.Uvs), pu => Assert.Equal(pu.First.X * 0.25f, pu.Second.Y, 4));
         // no length, no strip
         Assert.True(StreetMesher.Straight(Vector3.One, Vector3.One, Vector3.Up, Vector3.Up, 1, 0.25f, Flat).IsEmpty);
     }
