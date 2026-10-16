@@ -28,8 +28,10 @@ public sealed class SimulationCatalogTests
                          "core.game.distributionreset", "core.game.distributionweight", "core.game.extendstreet",
                          "core.game.farfactor", "core.game.mediumfactor", "core.game.militaryreset", "core.game.nearfactor",
                          "core.game.orderscholar", "core.game.pauseconstruction", "core.game.placebuilding",
-                         "core.game.removeflag", "core.game.removestreet", "core.game.speed", "core.game.startstreet",
-                         "core.game.togglegoodflag", "core.game.toggleproduction", "core.game.transportpriorities",
+                         "core.game.playerleft", "core.game.removeflag", "core.game.removestreet", "core.game.speed",
+                         "core.game.startstreet", "core.game.togglecaserntraining", "core.game.togglecasernupgrade",
+                         "core.game.togglegoodflag", "core.game.toggleignoredistance", "core.game.toggleproduction",
+                         "core.game.transportpriorities",
                          "core.game.transportprioritiesreset", "engine.netticklength",
                      },
                      c.Commands.Types.Select(t => t.Id));

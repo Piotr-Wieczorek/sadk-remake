@@ -35,7 +35,9 @@ public sealed record DestroyBuilding(long Building) : IGameCommand
 
 /// <summary>
 /// <c>0x2000A</c> (<c>HandleToggleProduction</c> S 00780f80; building unique): production on or off
-/// (<see cref="VillageSystem.SetProductionEnabled"/>). No owner check.
+/// (<see cref="VillageSystem.SetProductionEnabled"/>) against <c>Production::IsEnabled</c> (<see cref="Building.ProductionEnabled"/>):
+/// on a barracks with a training part on it therefore always switches off (clears the requests and moves the input stock out).
+/// No owner check.
 /// </summary>
 [GameCommand("core.game.toggleproduction", Original = 0x2000A)]
 public sealed record ToggleProduction(long Building) : IGameCommand
@@ -45,7 +47,7 @@ public sealed record ToggleProduction(long Building) : IGameCommand
     public void Execute(CommandContext ctx)
     {
         var village = ctx.World.System<VillageSystem>();
-        if (village.ById(new EntityId(Building)) is { } b) village.SetProductionEnabled(b, !b.Production.Enabled);
+        if (village.ById(new EntityId(Building)) is { } b) village.SetProductionEnabled(b, !b.ProductionEnabled);
     }
 }
 

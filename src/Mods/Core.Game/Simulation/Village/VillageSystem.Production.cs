@@ -10,7 +10,7 @@ namespace Core.Game;
 // movies make (CanStartProduction S 00565bd0, StartProductionCycle S 005657c0, GetProductionDuration S 00565ed0,
 // OnProductionFinished S 00565f80), the input requests and the switch. The rules are the kernels' (ProductionRules,
 // MineRules); this file binds them to the building, its owner, the map's resource cells and the statistics. Barracks hand
-// all of it to the soldier-training component, which comes with the military.
+// all of it to the soldier-training component (Military/Barracks/VillageSystem.Training.cs).
 public sealed partial class VillageSystem
 {
     /// <summary>
@@ -25,25 +25,30 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>Production::RequestAllInputs</c> S 00565a70 (<see cref="ProductionRules.RequestAllInputs"/>); barracks hand over to
-    /// the soldier training (not built).
+    /// the soldier training (<see cref="RequestTrainingInputs"/>).
     /// </summary>
     public void RequestAllInputs(Building b)
     {
         var d = b.Definition;
-        if (d.Military.Casern || OwnerTribeDef(b) is not { } tribe) return;
+        if (d.Military.Casern)
+        {
+            RequestTrainingInputs(b);
+            return;
+        }
+        if (OwnerTribeDef(b) is not { } tribe) return;
         ProductionRules.RequestAllInputs(d, b.InputStock, b.Requests, tribe, MineOwnerOf(b), b.Hitpoints);
     }
 
     /// <summary>
     /// <c>Production::CanStartProduction</c> S 00565bd0, asked by the worker (<see cref="ProductionRules.CanStart"/>): production
     /// on and a worker; an animal breeder below the animal cap of its block; a mine with a linked resource cell and, when it must
-    /// eat, enough food; any other building with its recipe in the input stock. Barracks: the soldier training (not built),
-    /// false.
+    /// eat, enough food; any other building with its recipe in the input stock. Barracks: the soldier training
+    /// (<see cref="CanStartTraining"/>).
     /// </summary>
     public bool CanStartProduction(Building b)
     {
         var d = b.Definition;
-        if (d.Military.Casern) return false;
+        if (d.Military.Casern) return CanStartTraining(b);
         return ProductionRules.CanStart(d, b.Production, b.WorkerCount, b.InputStock, MineOwnerOf(b), !b.FieldConnection.IsNone, AnimalsInBlock(b));
     }
 
@@ -52,15 +57,15 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Production::StartProductionCycle</c> S 005657c0 (<see cref="ProductionRules.Start"/>): the cycle runs; the recipe
     /// leaves the input stock and is requested again at once (an either-group input: one alternative per unit, in the owner
-    /// tribe's goods order).
+    /// tribe's goods order). Barracks start the training's next slot instead (<see cref="StartTraining"/>).
     /// </summary>
     public void StartProductionCycle(Building b)
     {
         var d = b.Definition;
-        if (d.Military.Casern) b.Production.CycleRunning = true;
+        if (d.Military.Casern) StartTraining(b);
         else if (OwnerTribeDef(b) is { } tribe) ProductionRules.Start(d, b.Production, b.InputStock, b.Requests, tribe, MineOwnerOf(b));
         else b.Production.CycleRunning = true;
-        World.Emit(new ProductionChanged(b.Id, b.Production.Enabled, b.Production.CycleRunning));
+        World.Emit(new ProductionChanged(b.Id, b.ProductionEnabled, b.Production.CycleRunning));
         World.Emit(new BuildingStockChanged(b.Id));
     }
 
@@ -76,13 +81,14 @@ public sealed partial class VillageSystem
     /// (<see cref="ConsumeFieldResource"/>) and, when that fails, drops the link and delivers nothing; otherwise
     /// <c>DeliverProducts</c> S 00565990: the production event of the productivity statistic, then the products (slot 0 and 1,
     /// a good with <see cref="GoodRulesDef.DoubledByCornSacrifice"/> doubled under the owner's sacrifice flag 12) into the
-    /// output stock. The player's good statistics come with the statistics screen. Then the cycle ends.
+    /// output stock, each counted in the owner's good statistics (<see cref="StatisticsSystem.AddGoodAmount"/>). Then the cycle
+    /// ends. Barracks finish the training instead (<see cref="FinishTraining"/>).
     /// </summary>
     public IReadOnlyList<(RegistryEntry Good, int Amount)> OnProductionFinished(Building b)
     {
         var d = b.Definition;
         IReadOnlyList<(RegistryEntry Good, int Amount)> delivered = Array.Empty<(RegistryEntry, int)>();
-        if (d.Military.Casern) b.Production.CycleRunning = false;
+        if (d.Military.Casern) FinishTraining(b);
         else
         {
             bool deliver = true;
@@ -91,10 +97,12 @@ public sealed partial class VillageSystem
                 b.FieldConnection = MapPos.None;
                 deliver = false;
             }
-            if (deliver && World.TryGetSystem<StatisticsSystem>(out var statistics)) statistics.Productivity.RegisterEvent(Unique(b));
+            var statistics = World.TryGetSystem<StatisticsSystem>(out var s) ? s : null;
+            if (deliver) statistics?.Productivity.RegisterEvent(Unique(b));
             delivered = ProductionRules.Finish(d, b.Production, b.OutputStock, Sacrifices?.CornDoublingFlag(b.Owner) ?? 0, deliver);
+            foreach (var (good, amount) in delivered) statistics?.AddGoodAmount(b.Owner, good, amount);
         }
-        World.Emit(new ProductionChanged(b.Id, b.Production.Enabled, b.Production.CycleRunning));
+        World.Emit(new ProductionChanged(b.Id, b.ProductionEnabled, b.Production.CycleRunning));
         if (delivered.Count > 0) World.Emit(new BuildingStockChanged(b.Id));
         return delivered;
     }
@@ -131,7 +139,7 @@ public sealed partial class VillageSystem
                         if (entry.Good?.Entry is { } good) b.OutputStock.TransferEntry(b.InputStock, good, b.OutputStock.GetCount(good));
             RequestAllInputs(b);
         }
-        World.Emit(new ProductionChanged(b.Id, b.Production.Enabled, b.Production.CycleRunning));
+        World.Emit(new ProductionChanged(b.Id, b.ProductionEnabled, b.Production.CycleRunning));
         World.Emit(new BuildingStockChanged(b.Id));
     }
 }

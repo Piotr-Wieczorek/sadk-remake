@@ -1,9 +1,255 @@
+using System.Globalization;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game;
 
 /// <summary>
-/// Step 20: eliminations, progress, the winner (<c>VictoryCond_Update</c> S 00535d70; players-victory.md).
+/// Step 20: eliminations, progress, the winner (<c>VictoryCond_Update</c> S 00535d70, read 2026-10-16; players-victory.md
+/// §3.6, §3.7). The win condition is the map info's (<c>MapInfo+0x1c8</c>, the setup's for a new game). What the original
+/// derives from its local player (the quest-0 text and flags, the victory and defeat screens, the profile's map completion,
+/// the referee's <c>FinishGame</c>) is left to the presentation and the services, fed by <see cref="VictoryProgress"/>,
+/// <see cref="PlayerDefeated"/>, <see cref="MatchDecided"/> and the view (sim-boundary.md §10: no state depends on the local
+/// player).
+/// <para>
+/// Faithful in both modes so far, for review with a refined mode: unused slots are eliminated on the first tick (and raise
+/// <see cref="PlayerDefeated"/>), and an ally eliminated before the declaration shares the win (players-victory.md §9).
+/// </para>
 /// </summary>
 [SimSystem("core.game.victory", After = "core.game.chests")]
-public sealed partial class VictorySystem : SimSystem { }
+public sealed partial class VictorySystem : SimSystem, IVictoryView
+{
+    /// <summary>
+    /// The territory test of mode 2: a side wins with a percent sum <c>&gt; 74</c> (S 00535870); the quest shows 75.
+    /// </summary>
+    public static int TerritoryThreshold => 74;
+
+    /// <summary>
+    /// The coin test of mode 3: a side wins with a coin sum <c>&gt; 99</c> (S 00535870); the quest shows 100.
+    /// </summary>
+    public static int CoinThreshold => 99;
+
+    readonly (int Current, int Goal)[] shownProgress = new (int, int)[PlayerTable.SlotCount];
+
+    /// <summary>
+    /// The state (<see cref="VictoryConditions"/>).
+    /// </summary>
+    public VictoryConditions Conditions { get; } = new();
+
+    /// <summary>
+    /// <c>MapInfo+0x1c8</c> <c>winCondition</c>: 0 endless, 1 destroy all enemies, 2 conquer, 3 coins, 5 scenario.
+    /// </summary>
+    public int WinCondition => World.TryGetSystem<MapSystem>(out var map) ? map.Info.WinCondition : World.Setup.WinCondition;
+
+    /// <summary>
+    /// <c>VictoryCond_Update</c> S 00535d70, once per logic tick, last of the systems:
+    /// <list type="number">
+    /// <item><description>in every mode but 5, at tick 0: the win condition becomes quest 0 (<see cref="VictoryQuestStarted"/>);</description></item>
+    /// <item><description>every slot still playing is checked for elimination (<see cref="CheckPlayerEliminated"/>), slots 0..7;</description></item>
+    /// <item><description>every slot still playing refreshes its progress (<see cref="UpdateProgress"/>);</description></item>
+    /// <item><description>the lowest slot that plays, has not won and has reached the condition (<see cref="IsVictoryReached"/>)
+    /// is declared the winner (<see cref="DeclareWinner"/>): at most one declaration per tick;</description></item>
+    /// <item><description>the local outcome (the quest-0 text, finished and failed flags; mode 5's quest test): presentation,
+    /// fed by <see cref="VictoryProgress"/> and the view. Mode 5 is chosen only by the Lua binding
+    /// <c>logic.victory_setupQuests</c>, which the remake does not run yet.</description></item>
+    /// </list>
+    /// </summary>
+    public override void Update()
+    {
+        int mode = WinCondition;
+        int tick = World.Tick;
+        if (mode != 5 && tick == 0)
+            World.Emit(new VictoryQuestStarted(mode, "!VictoryCond_" + mode.ToString(CultureInfo.InvariantCulture)));
+        var state = Conditions.State;
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
+            if (state[i] == VictoryConditions.Playing) CheckPlayerEliminated(i);
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
+            if (state[i] == VictoryConditions.Playing) UpdateProgress(i, mode);
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
+            if (state[i] == VictoryConditions.Playing && !Conditions.Won[i] && IsVictoryReached(i))
+            {
+                DeclareWinner(i);
+                break;
+            }
+        EmitProgress(mode);
+    }
+
+    /// <summary>
+    /// <c>NVillage::System::FindPlayerBuildingWithDefFlags</c> S 005579a0: the first building of the village's depot list
+    /// (+0x20) owned by the player whose type is a headquarters type (depot, casern and territory building: the castle),
+    /// whatever its state (a site or a building whose destroy countdown runs counts until it is removed); null for none.
+    /// </summary>
+    public Building? FindHeadquarters(int player)
+    {
+        if (!World.TryGetSystem<VillageSystem>(out var village)) return null;
+        foreach (var b in village.DepotBuildings)
+            if (b.Owner == player && VillageSystem.IsHeadquartersType(b.Definition)) return b;
+        return null;
+    }
+
+    /// <summary>
+    /// <c>VictoryConditions::CheckPlayerEliminated</c> S 00535b90: a slot without a headquarters (<see cref="FindHeadquarters"/>)
+    /// is eliminated (state 1, its tick), active or not, so the unused slots go on the first tick.
+    /// <para>
+    /// The original then writes the <c>!DEFEAT</c> letter (type 8, <c>"&lt;!DEFEAT&gt;: &lt;name&gt; (&lt;index&gt;)"</c>) to its
+    /// local player when the local player is not eliminated, the slot is active, the network mode is not 0 and the slot's kind
+    /// is 3 (a human on another machine). Here the letter goes to every active human slot that is not this one and not
+    /// eliminated (each as the local player of its machine), in a match with a remote human slot (the remake's stand-in for
+    /// "a network game"), as <see cref="MessagePosted"/> with the name and index as arguments [inferred mapping].
+    /// </para>
+    /// </summary>
+    void CheckPlayerEliminated(int i)
+    {
+        if (FindHeadquarters(i) is not null) return;
+        int tick = World.Tick;
+        Conditions.State[i] = VictoryConditions.Eliminated;
+        Conditions.StateTime[i] = tick;
+        var table = World.System<PlayerTable>();
+        var p = table[i];
+        World.Emit(new PlayerDefeated(i, tick, p.Active));
+        if (!p.Active || !IsHuman(p) || !table.ActivePlayers.Any(q => q.Kind == SlotKind.RemoteHuman)) return;
+        foreach (var r in table.ActivePlayers)
+            if (r.Index != i && IsHuman(r) && Conditions.State[r.Index] != VictoryConditions.Eliminated)
+                World.Emit(new MessagePosted(r.Index, "!DEFEAT", 8, MapPos.None)
+                    { Args = new[] { p.Name, i.ToString(CultureInfo.InvariantCulture) } });
+    }
+
+    static bool IsHuman(Player p) => p.Kind is SlotKind.LocalHuman or SlotKind.RemoteHuman;
+
+    /// <summary>
+    /// <c>VictoryCond_UpdateProgress</c> S 0053a770, only for an active player: mode 1 counts the active enemies and subtracts
+    /// the headquarters buildings of the depot list whose owner is an enemy; mode 2 takes the latest sample of statistics
+    /// series 0 (0 while empty); mode 3 the coin counter.
+    /// </summary>
+    void UpdateProgress(int i, int mode)
+    {
+        var table = World.System<PlayerTable>();
+        var p = table[i];
+        if (!p.Active) return;
+        var e = Conditions.Entries[i];
+        switch (mode)
+        {
+            case 1:
+                int enemies = 0;
+                for (int j = 0; j < PlayerTable.SlotCount; j++)
+                    if (table[j].Active && table[j].IsEnemyOf(p)) enemies++;
+                int castles = 0;
+                if (World.TryGetSystem<VillageSystem>(out var village))
+                    foreach (var b in village.DepotBuildings)
+                        if (VillageSystem.IsHeadquartersType(b.Definition) && PlayerTable.IsSlot(b.Owner) && table[b.Owner].IsEnemyOf(p)) castles++;
+                e.EnemyCount = enemies;
+                e.EnemiesWithoutHq = enemies - castles;
+                break;
+            case 2:
+                e.Mode2Value = World.TryGetSystem<StatisticsSystem>(out var s2) ? s2[i].LatestValue(0) : 0;
+                break;
+            case 3:
+                e.Mode3Value = World.TryGetSystem<StatisticsSystem>(out var s3) ? s3[i].CoinCount : 0;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// <c>VictoryConditions::IsVictoryReached(i)</c> S 00535870: false for an inactive slot; mode 1: no enemy castle
+    /// (<c>enemyCount == enemiesWithoutHq</c>, at once when there is no enemy); mode 2: the territory values of every active
+    /// slot that is not an enemy (itself and allies, eliminated ones with their last value) sum to more than 74; mode 3: their
+    /// coin values to more than 99; any other mode never.
+    /// </summary>
+    public bool IsVictoryReached(int i)
+    {
+        if (!PlayerTable.IsSlot(i)) return false;
+        var table = World.System<PlayerTable>();
+        var p = table[i];
+        if (!p.Active) return false;
+        int mode = WinCondition;
+        switch (mode)
+        {
+            case 1:
+                return Conditions.Entries[i].EnemyCount == Conditions.Entries[i].EnemiesWithoutHq;
+            case 2:
+            case 3:
+                int sum = 0;
+                for (int j = 0; j < PlayerTable.SlotCount; j++)
+                    if (table[j].Active && !table[j].IsEnemyOf(p))
+                        sum += mode == 2 ? Conditions.Entries[j].Mode2Value : Conditions.Entries[j].Mode3Value;
+                return sum > (mode == 2 ? TerritoryThreshold : CoinThreshold);
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// <c>VictoryConditions::DeclareWinner(w)</c> S 00535990: for every active slot in order, an enemy of <c>w</c> still playing
+    /// has lost (state 2) and every other slot (w, its allies, eliminated ones too) has won; each of those writes the tick into
+    /// <b><c>stateTime[w]</c></b>, never into its own entry (players-victory.md §3.7, the live cases of 2026-10-12). Then
+    /// <see cref="MatchDecided"/>: the referee message and the profile's map completion are the services'.
+    /// </summary>
+    void DeclareWinner(int w)
+    {
+        var table = World.System<PlayerTable>();
+        var winner = table[w];
+        int tick = World.Tick;
+        var losers = new List<int>();
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
+        {
+            var p = table[i];
+            if (!p.Active) continue;
+            if (p.IsEnemyOf(winner))
+            {
+                if (Conditions.State[i] != VictoryConditions.Playing) continue;
+                Conditions.State[i] = VictoryConditions.Lost;
+                Conditions.StateTime[w] = tick;
+                losers.Add(i);
+            }
+            else
+            {
+                Conditions.Won[i] = true;
+                Conditions.StateTime[w] = tick;
+            }
+        }
+        var winners = Enumerable.Range(0, PlayerTable.SlotCount).Where(i => Conditions.Won[i]).ToArray();
+        World.Emit(new MatchDecided(winners, w, losers, tick));
+    }
+
+    /// <summary>
+    /// A player's own progress in the quest's form (<c>VictoryCond_UpdateQuestText</c> S 0053a9d0): mode 1
+    /// <c>enemiesWithoutHq / enemyCount</c>, mode 2 <c>mode2Value / 75</c>, mode 3 <c>mode3Value / 100</c>; (0, 0) otherwise.
+    /// </summary>
+    public (int Current, int Goal) ProgressOf(int player)
+    {
+        if (!PlayerTable.IsSlot(player)) return (0, 0);
+        var e = Conditions.Entries[player];
+        return WinCondition switch
+        {
+            1 => (e.EnemiesWithoutHq, e.EnemyCount),
+            2 => (e.Mode2Value, TerritoryThreshold + 1),
+            3 => (e.Mode3Value, CoinThreshold + 1),
+            _ => (0, 0),
+        };
+    }
+
+    // the original writes the quest text every tick; the event goes out when an active player's value changes
+    void EmitProgress(int mode)
+    {
+        if (mode is not (1 or 2 or 3)) return;
+        var table = World.System<PlayerTable>();
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
+        {
+            if (!table[i].Active) continue;
+            var progress = ProgressOf(i);
+            if (progress == shownProgress[i]) continue;
+            shownProgress[i] = progress;
+            World.Emit(new VictoryProgress(i, progress.Current, progress.Goal));
+        }
+    }
+
+    int IVictoryView.StateOf(int player) => PlayerTable.IsSlot(player) ? Conditions.State[player] : VictoryConditions.Playing;
+
+    bool IVictoryView.HasWon(int player) => PlayerTable.IsSlot(player) && Conditions.Won[player];
+
+    int IVictoryView.StateTimeOf(int player) => PlayerTable.IsSlot(player) ? Conditions.StateTime[player] : 0;
+
+    /// <summary>
+    /// The full state hash only: the original hashes no victory state (players-victory.md §8).
+    /// </summary>
+    public override void WriteState(ChecksumWriter w) => Conditions.WriteState(w);
+}

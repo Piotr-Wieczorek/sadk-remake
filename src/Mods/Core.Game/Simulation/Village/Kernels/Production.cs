@@ -64,11 +64,17 @@ public sealed class ProductionState
     /// building is occupied, the latch is set; the answer says whether <c>RequestAllInputs</c> runs now (production is
     /// enabled).
     /// </summary>
-    public bool LatchFirstOccupancy(int workerLimit, bool occupied)
+    public bool LatchFirstOccupancy(int workerLimit, bool occupied) => LatchFirstOccupancy(workerLimit, occupied, Enabled);
+
+    /// <summary>
+    /// <see cref="LatchFirstOccupancy(int, bool)"/> with the switch as the building answers it (<c>Production::IsEnabled</c>
+    /// S 00565580: a barracks asks its soldier training).
+    /// </summary>
+    public bool LatchFirstOccupancy(int workerLimit, bool occupied, bool enabled)
     {
         if (InitialInputsRequested || workerLimit <= 0 || !occupied) return false;
         InitialInputsRequested = true;
-        return Enabled;
+        return enabled;
     }
 }
 
