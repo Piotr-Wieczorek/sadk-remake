@@ -58,6 +58,21 @@ public static class AnimationChoice
         return set.Find(slot);
     }
 
+    /// <summary>
+    /// Whether a slot type has an animation of the workplace's building (table C) or of the profession (table B) for the
+    /// tribe (<c>AnimationSet::HasSlotOverride</c> S 006caa80 as <c>CharacterAnimation::HasSlotOverrideForCurrent</c>
+    /// S 006c61a0 asks it: key A passed as none), the test before a worker's clip opens its workplace's door
+    /// (<c>CharacterWorker::UpdateWorkplaceWork</c> S 006c88c0).
+    /// </summary>
+    public static bool HasOverride(AnimationList set, IReadOnlyList<string> slots, int type, string? building, string? profession,
+        int? tribeId)
+    {
+        if (type < 0 || type >= slots.Count) return false;
+        var slot = slots[type];
+        return building is not null && PerTribe(set.Find(slot + building), tribeId) is not null
+               || profession is not null && PerTribe(set.Find(slot + profession), tribeId) is not null;
+    }
+
     // the tribe test of FindAnimIdByName S 006ca790 with a tribe: a non-zero mask must have the tribe's bit
     static CharacterAnimation? PerTribe(CharacterAnimation? a, int? tribeId) =>
         a is null || a.Tribes == 0 || tribeId is int t && (a.Tribes & (1 << (t & 31))) != 0 ? a : null;

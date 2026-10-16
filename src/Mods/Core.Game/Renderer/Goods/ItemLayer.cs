@@ -75,6 +75,9 @@ public sealed class ItemRecord
 
     internal ItemBatch? Batch;
     internal bool Hidden;
+
+    // a character's attached item while an override item is in its hands (SetOverrideItem S 006c7460: +0x14 cleared)
+    internal bool Overridden;
 }
 
 /// <summary>
@@ -93,7 +96,7 @@ public sealed class ItemRecord
 /// Pile visibility by the terrain block's exploration (<c>SetPilesVisibleInRect</c> S 0069c300) is the item shader's: the fog of
 /// war hides an item whose block is not revealed, by the item's own place (renderer.md §4.5).
 /// </summary>
-public sealed class ItemLayer : IMapLayer
+public sealed partial class ItemLayer : IMapLayer
 {
     /// <summary>
     /// The fall's acceleration in units per second squared (<c>Item::Update</c> S 006d0720: 0.981).
@@ -567,7 +570,7 @@ public sealed class ItemLayer : IMapLayer
     // the item holds a slot exactly when it has a visual, is not hidden with its character and is not on a ship
     void Refresh(ItemRecord r)
     {
-        bool want = r.Visual is not null && !r.Hidden && r.Ship == 0 && records.ContainsKey(r.Id);
+        bool want = r.Visual is not null && !r.Hidden && !r.Overridden && r.Ship == 0 && records.ContainsKey(r.Id);
         if (!want) { Unslot(r); return; }
         if (r.Batch is not null) return;
         var key = (r.Visual!.Type.Index, RegionOf(r.World.Origin));

@@ -7,6 +7,15 @@ public sealed partial class Worker
 {
     VillageSystem VillageForSave => System.World.System<VillageSystem>();
 
+    /// <summary>
+    /// The base's announcement, then the workplace (<see cref="WorkplaceChanged"/>), as the presentation saw it linked in play.
+    /// </summary>
+    internal override void AnnounceLoaded()
+    {
+        base.AnnounceLoaded();
+        if (WorkplaceBuilding.IsValid) System.Emit(new WorkplaceChanged(Id, WorkplaceBuilding));
+    }
+
     ICarryWorld? CarryForSave => System.World.TryGetSystem<TransportSystem>(out var t) ? t.Carry : null;
 
     MilitarySystem? MilitaryForSave => System.World.TryGetSystem<MilitarySystem>(out var m) ? m : null;

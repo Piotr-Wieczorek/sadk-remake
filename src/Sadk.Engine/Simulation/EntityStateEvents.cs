@@ -33,6 +33,15 @@ public sealed record EntityStateChanged(EntityId Entity, int State) : SimEvent;
 public sealed record CarriedPackageChanged(EntityId Settler, RegistryEntry? Good, EntityId Package) : SimEvent;
 
 /// <summary>
+/// A worker's workplace changed (sim-boundary.md §5.1): the building it works for (<c>Worker +0x120</c>, set by
+/// <c>VillageLink_LinkWorker</c> and cleared by its unlink), none when it lost it. The original's render logic reads the
+/// reference every logic tick: the workplace's type is the selection key C of the animation choice
+/// (<c>CharacterWorker::GetWorkplaceTypeId</c> S 006c8620, animation-models.md §3.9), and the building plays its work
+/// animation while the worker works in it (<c>CharacterWorker::UpdateWorkplaceWork</c> S 006c88c0, §3.10).
+/// </summary>
+public sealed record WorkplaceChanged(EntityId Settler, EntityId Workplace) : SimEvent;
+
+/// <summary>
 /// An entity's action timer (sim-boundary.md §6.1, <c>IActionTimerView</c>; settlers-jobs.md §2.5): the running kind (0 none),
 /// the ticks left and the duration it was started with (float32, as the simulation keeps them).
 /// </summary>
