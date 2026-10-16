@@ -36,7 +36,10 @@ public abstract class Settler : SettlerCore, IListedSettler, ISettlerView
         Profession = profession;
         ProfessionId = profession.OriginalId ?? -1;
         LeaveMap = new LeaveMap(this);
-        LeaveBuilding = new LeaveBuilding(this, system.Flags);
+        // a worker standing at its idle position leaves through its own movie (LeaveBuilding::Start S 00776f40)
+        LeaveBuilding = this is Worker worker && system.WorkerJobs is { } jobs
+            ? new LeaveBuilding(this, system.Flags, jobs.CreateLeaveFromIdle(worker), () => jobs.IsAtIdlePosition(worker))
+            : new LeaveBuilding(this, system.Flags);
         Timer.Started = t => system.Emit(new ActionTimerStarted(Id, t.Kind, t.Total));
         Movement.PathChanged = _ => system.Emit(new SettlerPathChanged(Id));
         Movement.Streets = system.StreetsOf(player);

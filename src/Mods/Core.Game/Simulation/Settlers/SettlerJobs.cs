@@ -1,3 +1,4 @@
+using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game;
@@ -24,6 +25,19 @@ public interface IWorkerJobs
     /// with the worker's cell.
     /// </summary>
     MapPos WorkCell(Worker worker);
+
+    /// <summary>
+    /// <c>Worker::IsAtIdlePosition</c> S 0065c740: fine mode and the fine position equal to idle position 1 of the workplace;
+    /// <c>LeaveBuilding::Start</c> then runs <see cref="CreateLeaveFromIdle"/>'s movie instead of the walk in direction 1.
+    /// </summary>
+    bool IsAtIdlePosition(Worker worker);
+
+    /// <summary>
+    /// The worker's <c>LeaveBuildingFromIdle</c> (step 1 of <c>LeaveBuilding</c>, S 0077d3d0 / S 0077e510): fine-walk to idle
+    /// position 0, then to the centre of the cell in front of the building. Called once from the settler's constructor,
+    /// before the worker's own fields are set.
+    /// </summary>
+    Movie CreateLeaveFromIdle(Worker worker);
 
     /// <summary>
     /// <c>Worker::ChooseNextWork</c> S 0065d660 (§3.5.3).
