@@ -395,6 +395,13 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     /// </summary>
     public bool IsWorking(long id) => records.TryGetValue(id, out var r) && r.WorkRunning;
 
+    /// <summary>
+    /// The building's yaw (<c>Building +0x28</c>, which <c>CharacterWorker::UpdateWorkplaceWork</c> S 006c88c0 gives the worker's
+    /// figure): its heading in degrees (<c>BuildingDesc heading</c> or the spawn's) as a <c>RotationY</c> angle in radians
+    /// [inferred: +0x28 is that angle]; null for no such building.
+    /// </summary>
+    public float? Yaw(long id) => records.TryGetValue(id, out var r) ? Mathf.DegToRad(r.Node.Heading) : null;
+
     public bool Work(long id, float duration, float offset = 0, float speed = 1)
     {
         if (!records.TryGetValue(id, out var r) || r.Demolition >= 0) return false;

@@ -88,7 +88,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     public int Count => figures.Count;
 
     /// <summary>
-    /// One published record: the work of the workers whose work runs on (<see cref="UpdateWorkplaceWork"/>), its events, then
+    /// One published record: the work of the workers whose work runs on (<see cref="UpdateWorkerWork"/>), its events, then
     /// its motion samples, then the actions that ran out.
     /// </summary>
     public void Apply(TickRecord record)
@@ -97,7 +97,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         // CharacterWorker::Update S 006c8ab0 runs in the logic tick before the type of the tick is chosen: a work that runs on
         // drives its workplace with the clip the figure plays (a work started in this tick does so from its event below)
         foreach (var (id, f) in figures)
-            if (f.ActionKind is ActionKinds.Work or ActionKinds.AlternativeWork && tick < f.ActionEnd) UpdateWorkplaceWork(id, f, tick);
+            if (f.ActionKind is ActionKinds.Work or ActionKinds.AlternativeWork && tick < f.ActionEnd) UpdateWorkerWork(id, f, tick);
         foreach (var e in record.Events.Span)
             switch (e)
             {
@@ -138,7 +138,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                     f.ActionTotal = t.TotalTicks;
                     // the work's first tick: its workplace starts with the clip the figure played before [inferred: a looping
                     // stand or walk, which has no time left, so no door is opened in this tick]
-                    if (t.Kind is ActionKinds.Work or ActionKinds.AlternativeWork) UpdateWorkplaceWork(t.Entity.Value, f, tick, doors: false);
+                    if (t.Kind is ActionKinds.Work or ActionKinds.AlternativeWork) UpdateWorkerWork(t.Entity.Value, f, tick, doors: false);
                     Animate(t.Entity.Value, f, tick);
                     break;
             }
@@ -284,38 +284,76 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         && drawsItem?.Invoke(tool.Name) == true ? tool.Name : null;
 
     /// <summary>
-    /// <c>CharacterWorker::Update</c> S 006c8ab0 while the action timer kind is 4 or 5, for the workplace's part: a workplace of
-    /// working mode 1 (mining) has the tree felling or the facing of the work object; any other has
-    /// <c>UpdateWorkplaceWork</c> S 006c88c0: when the worker is not away from it, the building's work animation is started
-    /// (<c>Building::PlayOneShotAnimation</c> S 006aa6f0) unless it runs, or again at the work's first tick of a catapult
-    /// (<c>+0xb0</c>), for the work's duration from its elapsed part at the worker's speed factor; and while the figure's own
-    /// clip has time left and is chosen by key B or C (<c>HasSlotOverrideForCurrent</c> S 006c61a0), the door
-    /// (<c>Building::TriggerWorkCycle</c> S 006aa640). Times are the timer's ticks times the tick length (<c>timeInfo[2]</c>).
+    /// <c>CharacterWorker::Update</c> S 006c8ab0 while the action timer kind is 4 or 5, every logic tick:
+    /// <list type="bullet">
+    /// <item><description>a workplace of working mode 1 (mining; no workplace counts as 8): the figure faces the work object
+    /// (<c>UpdateFellingObject</c> S 006c87d0 for a tree, <c>FaceWorkObject</c> S 006c86d0 otherwise; <see cref="WorkTarget"/>);</description></item>
+    /// <item><description>any other: <c>UpdateWorkplaceWork</c> S 006c88c0: when the worker is not away from its workplace, the
+    /// building's work animation is started (<c>Building::PlayOneShotAnimation</c> S 006aa6f0) unless it runs, or again at the
+    /// work's first tick of a catapult (<c>+0xb0</c>), for the work's duration from its elapsed part at the worker's speed
+    /// factor, and the figure turns to the building's yaw at once; while the figure's own clip has time left and is chosen by
+    /// key B or C (<c>HasSlotOverrideForCurrent</c> S 006c61a0), the door (<c>Building::TriggerWorkCycle</c> S 006aa640); then,
+    /// for working modes 0, 2, 3 and 7, the figure faces the work's cell (<see cref="WorkTarget"/>).</description></item>
+    /// </list>
+    /// Times are the timer's ticks times the tick length (<c>timeInfo[2]</c>).
     /// </summary>
-    void UpdateWorkplaceWork(long id, Figure f, int tick, bool doors = true)
+    void UpdateWorkerWork(long id, Figure f, int tick, bool doors = true)
     {
-        if (Workplace(id, f) is not ({ } building, { } def)) return;
-        if (def.Production.WorkingMode == BuildingWorkingMode.Mining)
+        // [TODO] S 006c8ab0: the base update CharacterSettler::Update S 006c7640 (the look-at cell, the door passes, the death
+        //        sink) is not ported; bWorking (+0x2b) and bBuildingCycleTriggered are not kept (their readers are not ported)
+        var workplace = Workplace(id, f);
+        if (workplace?.Def?.Production.WorkingMode == BuildingWorkingMode.Mining)
         {
-            // [TODO] S 006c87d0 UpdateFellingObject (the mining good wood, 0xCD6EC133): the figure faces the tree, and once the
-            //        work has run more than 3.0 s the tree falls away from the worker (TreeInstance::StartFalling); the map
-            //        objects have no falling tree. [TODO] S 006c86d0 FaceWorkObject (other mining goods): the figure faces the
-            //        work object (FindWorkObject S 006c8650, property +0x90).
+            FaceTowards(id, f, tick);
+            // [TODO] S 006c87d0: a tree (the mining good wood, 0xCD6EC133) falls away from the worker once the work has run more
+            //        than 3.0 s (TreeInstance::StartFalling with the negated direction to it; trees falling or fallen, states 3
+            //        and 4, are not taken); the map objects have no falling tree
             return;
         }
-        if (Workplaces is not { } anims || WorkplaceAnimSpeed?.Invoke(id) is not { } speed || layer.Clock?.Invoke() is not { } clock) return;
-        float elapsedTicks = Math.Min(tick - f.ActionStart, f.ActionTotal);
-        float seconds = (float)clock.TickInterval;
-        float elapsed = elapsedTicks * seconds, duration = f.ActionTotal * seconds;
-        bool force = def.Military.Catapult && elapsed == 0f;
-        if (!anims.IsWorking(building) || force) anims.Work(building, duration, elapsed, speed);
-        // [TODO] S 006c88c0: the start also turns the figure's movement to the building's yaw (CharacterMovement +0xe8, +0x108)
-        //        and stores the entrance's world position (CharacterWorker workVector); the worker stands inside, unseen
-        if (doors && layer.ClipHasTimeLeft(id) && layer.Get(id) is { Visual: { } v } r
-            && AnimationChoice.HasOverride(v.Animations, v.Slots, f.Type, def.Name, r.Spec.Profession, r.Spec.TribeId))
-            anims.Door(building);
-        // [TODO] S 006c88c0: for working modes 0 and 2 (the linked deposit's cell), 3 (the fish cell, building +0x94) and 7
-        //        (the hunted animal's cell) the figure faces that cell (CharacterMovement::FaceTowards S 006c4b50)
+        if (workplace is ({ } building, { } def) && Workplaces is { } anims && WorkplaceAnimSpeed?.Invoke(id) is { } speed
+            && layer.Clock?.Invoke() is { } clock)
+        {
+            float elapsedTicks = Math.Min(tick - f.ActionStart, f.ActionTotal);
+            float seconds = (float)clock.TickInterval;
+            float elapsed = elapsedTicks * seconds, duration = f.ActionTotal * seconds;
+            bool force = def.Military.Catapult && elapsed == 0f;
+            if (!anims.IsWorking(building) || force)
+            {
+                anims.Work(building, duration, elapsed, speed);
+                // the movement's yaw becomes the building's, snapped (CharacterMovement +0xe8, +0x108 = 1)
+                if (anims.Yaw(building) is { } yaw) Turn(id, f, tick, yaw, snap: true);
+                // [TODO] S 006c88c0: the entrance's world position is stored (CharacterWorker +0x50, workVector; no reader found)
+            }
+            if (doors && layer.ClipHasTimeLeft(id) && layer.Get(id) is { Visual: { } v } r
+                && AnimationChoice.HasOverride(v.Animations, v.Slots, f.Type, def.Name, r.Spec.Profession, r.Spec.TribeId))
+                anims.Door(building);
+        }
+        FaceTowards(id, f, tick);
+    }
+
+    /// <summary>
+    /// The cell or work object a working worker faces (<see cref="WorkTargets"/>), as the match mode reads it from the logic
+    /// worker; null: none.
+    /// </summary>
+    public Func<long, FinePos?>? WorkTarget { get; set; }
+
+    // CharacterMovement::FaceTowards S 006c4b50 with bImmediate false: the yaw toward the point; the turn spans the tick, as
+    // every sample's [TODO] S 006c48c0: CharacterMovement::UpdateFacing turns toward the target yaw at its own rate
+    void FaceTowards(long id, Figure f, int tick)
+    {
+        if (WorkTarget?.Invoke(id) is not { } target) return;
+        var to = Vertex(target);
+        if (to.X == f.Pose.Position.X && to.Z == f.Pose.Position.Z) return;
+        Turn(id, f, tick, CharacterPose.HeadingTowards(f.Pose.Position, to));
+    }
+
+    // a new heading for a figure that stands, sampled when it changed: turning over the tick, or at once (snap, the movement's
+    // +0x108)
+    void Turn(long id, Figure f, int tick, float heading, bool snap = false)
+    {
+        if (f.Pose.Heading == heading) return;
+        f.Pose = f.Pose with { Heading = heading };
+        layer.Sample(id, tick, f.Pose, snap);
     }
 
     Vector3 Vertex(FinePos p) => geometry.Vertex(p.X, p.Y);
@@ -365,4 +403,9 @@ public interface IWorkplaceAnimations
     /// trigger.
     /// </summary>
     bool Door(long building);
+
+    /// <summary>
+    /// The building's yaw (<c>Building +0x28</c>, the original's <c>RotationY</c> in radians), null for no such building.
+    /// </summary>
+    float? Yaw(long building);
 }

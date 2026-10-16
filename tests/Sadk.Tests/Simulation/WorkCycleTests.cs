@@ -290,6 +290,25 @@ public sealed class WorkCycleTests(ITestOutputHelper output)
         Assert.True(workingSeen);
     }
 
+    // what the figure faces while it works (CharacterWorker::Update S 006c8ab0): a woodcutter the tree he chops (the work object
+    // of UpdateFellingObject S 006c87d0, at the deposit's fine position), whose cell is next to his
+    [Fact]
+    public void AWoodcutterAtWorkFacesTheTreeHeChops()
+    {
+        if (Open(WoodCutter, FreeDepositNear) is not { } s) return;
+        int working = 0;
+        Run(s, 600, x =>
+        {
+            if (x.World.System<SettlerSystem>().ById(x.Worker) is not Worker { Timer.Kind: 4 } w) return;
+            working++;
+            var tree = x.World.System<ResourceSystem>().DepositById(x.Site.Deposit);
+            Assert.NotNull(tree);
+            Assert.Equal(tree!.FinePos, WorkTargets.Of(x.World, w));
+            Assert.True(HexGrid.Distance(w.Cell, tree.Cell) <= 1);
+        });
+        Assert.Equal((int)MathF.Ceiling(s.Site.Definition.Production.ProductionTime), working);
+    }
+
     // AnimationSet::HasSlotOverride S 006caa80 as HasSlotOverrideForCurrent S 006c61a0 asks it (key A passed as none): the door
     // of the workplace opens for a clip of the building (table C) or the profession (table B), not for one of the held good
     [Fact]

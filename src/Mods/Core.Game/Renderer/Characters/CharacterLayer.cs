@@ -292,11 +292,18 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     /// the ticks between stood still at its last one), the new one the current. A moving character changes region when its
     /// sample crosses a region border (renderer.md §4.3), and its notifier box moves to cover the step.
     /// </summary>
-    public bool Sample(long id, int tick, CharacterPose pose)
+    public bool Sample(long id, int tick, CharacterPose pose) => Sample(id, tick, pose, false);
+
+    /// <summary>
+    /// <see cref="Sample(long, int, CharacterPose)"/>; with <paramref name="snap"/> the pose holds at once: the previous sample
+    /// is the new one too (a figure turned without turning, the movement's <c>+0x108</c>).
+    /// </summary>
+    public bool Sample(long id, int tick, CharacterPose pose, bool snap)
     {
         if (!records.TryGetValue(id, out var r)) return false;
         if (tick != r.SampleTick) r.Previous = r.Current;
         r.Current = OnGround(r.Spec, pose);
+        if (snap) r.Previous = r.Current;
         r.SampleTick = tick;
         r.Still = false;
         if (r.Node is { } n) n.SampleTick = tick;
