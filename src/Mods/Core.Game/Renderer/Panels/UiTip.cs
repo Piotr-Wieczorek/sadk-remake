@@ -176,13 +176,13 @@ public partial class UiTipPopup : Control
     // CreatePopup S 004c5e30: the text measured in a block 200 px wide, the frame from it, the text centred with its offset
     void Layout()
     {
-        label.AutowrapMode = TextServer.AutowrapMode.Off;
         var font = label.GetThemeFont("font");
         int size = label.GetThemeFontSize("font_size");
         Vector2 text = font is null ? label.GetMinimumSize()
             : font.GetMultilineStringSize(label.Text, HorizontalAlignment.Left, UiTipLayout.WrapWidth, size);
         text = new Vector2(MathF.Ceiling(text.X), MathF.Ceiling(text.Y));
-        if (text.X > UiTipLayout.WrapWidth - 0.5f) label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        // the label wraps at the measured width, which holds every line of the 200 px block
+        label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         var layout = UiTips.Default?.Layout;
         var box = layout?.SizeFor(text) ?? text;
         CustomMinimumSize = box;
@@ -254,10 +254,13 @@ public sealed partial class UiWidgetTip : UiTipPopup
     public override void _Ready()
     {
         UiTipWindow.Attach(this);
+        GD.Print($"core.game.tip: widget tip \"{Text}\" ({Size})");
         FadeIn();
         UiTipWindow.Follow(this, align);
     }
 
+    // [TODO] S 004b5a20 / S 004b5a70: the tip's fade-out (0.2 s) on leaving the widget or a mouse button is not drawn: Godot frees
+    // its tooltip window at once
     public override void _Process(double delta) => UiTipWindow.Follow(this, align);
 }
 

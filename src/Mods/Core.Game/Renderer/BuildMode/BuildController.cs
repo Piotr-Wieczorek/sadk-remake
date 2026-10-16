@@ -299,6 +299,8 @@ public sealed partial class BuildController : Node
     {
         var w = host.World;
         // nMenu::Game::Update S 005efea0 returns before the tooltip while the game is paused: the tip stays as it was
+        // [TODO] S 005efd60 / S 005efea0: the cursor's visibility, the local player's active flag, the system state 3, a focus
+        // dialog updated this frame and menu screen slot 1 are not tested
         if (match.Paused || match.CinematicOpen || hovered.IsNone || w.Map is not { } map || !map.InMap(hovered) || !map.IsExplored(hovered, local)) return null;
         var camera = renderer.Camera;
         var mouse = GetViewport().GetMousePosition();

@@ -11,14 +11,19 @@ uniform vec4 src_rect = vec4(0.0, 0.0, 1.0, 1.0);
 uniform vec2 rect_size = vec2(1.0, 1.0);
 
 varying vec2 local_uv;
+// the item's colour (modulate and vertex colour): in fragment() COLOR already holds it times the texture at UV, so the picture
+// is read here once, at the source rectangle, and multiplied by the item's colour alone (reading TEXTURE again and multiplying
+// by COLOR squared every channel: a render's 23 of 255 showed as 2, the selection picture's buildings nearly black)
+varying vec4 item_color;
 
 void vertex() {
 	local_uv = VERTEX / rect_size;
+	item_color = COLOR;
 }
 
 void fragment() {
 	vec2 uv = src_rect.xy + UV * src_rect.zw;
-	vec4 c = texture(TEXTURE, uv) * COLOR;
+	vec4 c = texture(TEXTURE, uv) * item_color;
 	c.a *= texture(mask_tex, mix(mask_uv.xy, mask_uv.zw, local_uv)).a;
 	COLOR = c;
 }

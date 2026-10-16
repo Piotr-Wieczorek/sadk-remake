@@ -59,6 +59,8 @@ public static class HoverTipRules
                 SettlerType.Worker or SettlerType.Constructor or SettlerType.Specialist =>
                     new HoverTip(text((s.Profession?.Definition as GoodDef)?.Name ?? ""), false, EntityId.None),
                 SettlerType.Carrier => new HoverTip(text(Carrier), false, EntityId.None),
+                // [TODO] S 005ef740: an own soldier gets the rich soldier tooltip (provider kind 3, TooltipSoldier::ShowFor
+                // S 00648070, <tipSoldier>, description !Soldier, the settler's unique id as data); not built, so none shows
                 SettlerType.Soldier => new HoverTip("", false, settler),
                 _ => HoverTip.None,
             };
@@ -72,6 +74,8 @@ public static class HoverTipRules
         }
         if (building.IsValid && world.TryGet<IBuildingView>(building, out var b) && b.Type?.Definition is BuildingDef def)
             return new HoverTip(BuildingText(world, b, def, text), true, EntityId.None);
+        // [TODO] S 005ef740: the own ship under the mouse (nGame::Cursor::PickShipAtMouse S 00787a30) names itself
+        // (NNavy::Ship::GetNameKey S 005bb8b0, own object) before the sign; the remake picks no ships yet
         if (world.View<DoodadSystem>()?.FindAtCell(cell, DoodadType.Sign)?.Definition is { } sign)
             return new HoverTip(text(sign.Name), false, EntityId.None);
         return HoverTip.None;
@@ -203,6 +207,8 @@ public static class HoverPicks
     /// </summary>
     public static EntityId Building(BuildingLayer layer, IWorldView world, Vector3 origin, Vector3 dir)
     {
+        // [TODO] S 0068c920: the original walks every map object of kinds 6 and 8 in its layer's order, tests the model after
+        // the box (slot +0x24), and the caller drops a first hit that is not a building (kind 8); only buildings' boxes here
         foreach (var node in layer.Nodes)
         {
             if (layer.WorldBounds(node.Entity) is not { } box || !RayHitsBox(origin, dir, box)) continue;
@@ -259,6 +265,8 @@ public sealed partial class WorldTooltip : Control
 
     public override void _Process(double delta)
     {
+        // [TODO] S 005ef740: the mouse cursor's picture (nUi::Cursor::SelectCursor S 00492960: 2 over an own object, else 0, and
+        // 0 while the HUD root is hidden) is not selected; the shipped cursors 0 and 2 are the same picture
         var viewport = GetViewport();
         var mouse = viewport.GetMousePosition();
         bool moved = mouse != lastMouse;
@@ -293,5 +301,6 @@ public sealed partial class WorldTooltip : Control
         if (!open) return;
         open = false;
         popup.FadeOut();
+        GD.Print($"core.game.tip: closed \"{popup.Text}\"");
     }
 }
