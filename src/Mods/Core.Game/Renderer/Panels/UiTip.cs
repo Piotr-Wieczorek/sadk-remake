@@ -254,7 +254,6 @@ public sealed partial class UiWidgetTip : UiTipPopup
     public override void _Ready()
     {
         UiTipWindow.Attach(this);
-        GD.Print($"core.game.tip: widget tip \"{Text}\" ({Size})");
         FadeIn();
         UiTipWindow.Follow(this, align);
     }

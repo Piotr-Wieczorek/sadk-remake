@@ -187,10 +187,10 @@ public sealed partial class LoadSavePanel : Control
         box.Open();
     }
 
-    // OnMessageBoxResult S 0060d5b0: only the first button (result 0) acts
-    void Answered(int result)
+    // OnMessageBoxResult S 0060d5b0: only the first button (result 0, yes/ok) acts
+    void Answered(UiMessageBoxResult result)
     {
-        if (result != 0 || boxAction != DeleteAction || list is null) return;
+        if (result != UiMessageBoxResult.YesOrOk || boxAction != DeleteAction || list is null) return;
         if (list.Selected < 0 || list.Selected >= files.Count) return;
         var path = Path.Combine(folder(), files[list.Selected] + SaveGame.FileExtension);
         try { File.Delete(path); }

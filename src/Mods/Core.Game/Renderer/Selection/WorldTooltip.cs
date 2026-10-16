@@ -301,6 +301,5 @@ public sealed partial class WorldTooltip : Control
         if (!open) return;
         open = false;
         popup.FadeOut();
-        GD.Print($"core.game.tip: closed \"{popup.Text}\"");
     }
 }
