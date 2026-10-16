@@ -70,9 +70,12 @@ public sealed class BuildingOverlayLayout
 /// <c>UpdateFromBuilding</c> S 006403c0 fills it: <c>labelBG</c> (never changed), <c>hammers</c>, the name <c>label</c>,
 /// <c>progressBar</c> with <c>textProductivity</c> on it (green for the construction, red for the hit points), the icons <c>ship</c> (always hidden), <c>notShooting</c>,
 /// <c>noWorker</c>, <c>productionStopped</c>, <c>noCoins</c>, the soldier counts (<c>swordsMen</c>, <c>bowMen</c> with their
-/// texts) and up to ten pulsing missing-good icons (<c>goodIcon</c>, S 0063fd10, S 0063f550). The members the code never
+/// texts) and up to ten pulsing missing-good icons (<c>goodIcon</c>, S 0063fd10, S 0063f550). The members hang where
+/// <c>InitAndAttachToParent</c> S 0063f550 hangs them: the bar, the name, the hammers, the five icons and the good icons on
+/// <c>labelBG</c>, the soldier counts on the overlay, so each deployment resolves in that parent. The members the code never
 /// shows or fills are left out: <c>exclamation0..2</c> (their atlas cells in <c>ui_buildings2008.dds</c> are empty),
-/// <c>swords</c> and the static <c>clocksymbol</c> (the clock belongs to the fight overlay).
+/// <c>swords</c> (no code loads it and it has no <c>controltype</c>) and the <c>clocksymbol</c> (no <c>controltype</c> of its
+/// own; the clock belongs to the fight overlay).
 /// </summary>
 public sealed partial class BuildingOverlayView : Control
 {
@@ -87,6 +90,7 @@ public sealed partial class BuildingOverlayView : Control
     UiProgress? green, red;
     Label? label, greenText, redText, swordsText, bowsText;
     Vector2 swordsBase, bowsBase;
+    Control goodParent = null!;
     double pulse;
 
     public BuildingOverlayView() { }
@@ -104,23 +108,31 @@ public sealed partial class BuildingOverlayView : Control
             members[name] = c;
             return c;
         }
-        Member("labelBG", this, "picture");
-        Member("hammers", this, "picture");
-        label = Member("label", this, "label").GetNodeOrNull<Label>("Text");
+        // the parents as InitAndAttachToParent S 0063f550 makes them: labelBG under the overlay; under labelBG hammers, label,
+        // progressBar (textProductivity under it), ship, notShooting, noWorker, productionStopped, noCoins and the ten good
+        // icons; swordsMen and bowMen (each with its text) under the overlay. Every member's deployment is resolved in its own
+        // parent: the bar (alignx center) is centred under labelBG's 134 pixels, the icons (alignx right, aligny center) stand
+        // at its right end
+        var bg = Member("labelBG", this, "picture");
+        Member("hammers", bg, "picture");
+        label = Member("label", bg, "label").GetNodeOrNull<Label>("Text");
         // the bar in its two looks, textProductivity on each
-        green = ui.Build(layout.Bars.Green, this, Size, "progressbar") as UiProgress;
-        red = ui.Build(layout.Bars.Red, this, Size, "progressbar") as UiProgress;
+        green = ui.Build(layout.Bars.Green, bg, bg.Size, "progressbar") as UiProgress;
+        red = ui.Build(layout.Bars.Red, bg, bg.Size, "progressbar") as UiProgress;
         if (green is not null) greenText = ui.Build(e.Child("textProductivity"), green, green.Size, "label").GetNodeOrNull<Label>("Text");
         if (red is not null) redText = ui.Build(e.Child("textProductivity"), red, red.Size, "label").GetNodeOrNull<Label>("Text");
-        foreach (var n in new[] { "ship", "notShooting", "noWorker", "productionStopped", "noCoins" }) Member(n, this, "picture");
+        foreach (var n in new[] { "ship", "notShooting", "noWorker", "productionStopped", "noCoins" }) Member(n, bg, "picture");
         var swords = Member("swordsMen", this, "picture");
         swordsBase = swords.Position;
         swordsText = Member("textSwordsMen", swords, "label").GetNodeOrNull<Label>("Text");
         var bows = Member("bowMen", this, "picture");
         bowsBase = bows.Position;
         bowsText = Member("textBowMen", bows, "label").GetNodeOrNull<Label>("Text");
+        // [TODO] S 0063f550: exclamation0..2 (made under the overlay, loaded, never shown or hidden by code) are not built:
+        // their ov_exclamation* cells of ui_buildings2008.dds are empty, so they draw nothing
+        goodParent = bg;
         var icon = e.Child("goodIcon");
-        var iconSize = icon.Rect(Size, ui.Screen).Size;
+        var iconSize = icon.Rect(bg.Size, ui.Screen).Size;
         for (int i = 0; i < GoodIconCount; i++)
         {
             var t = new TextureRect
@@ -128,7 +140,7 @@ public sealed partial class BuildingOverlayView : Control
                 Name = $"goodIcon{i}", Size = iconSize, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore, Visible = false,
             };
-            AddChild(t);
+            bg.AddChild(t);
             // AnimationAlphaPulse 0.8 .. 1.0 at 1 + ((rand() & 63) − 32) · 0.03125 · 0.1 Hz (S 0063f550)
             goods.Add((t, 1f + ((int)(GD.Randi() & 63) - 32) * 0.03125f * 0.1f));
         }
@@ -177,8 +189,11 @@ public sealed partial class BuildingOverlayView : Control
         float up = s.Bar == OverlayBar.None ? (green ?? red)?.Size.Y ?? 0 : 0;
         if (members.GetValueOrDefault("swordsMen") is { } sw) sw.Position = swordsBase - new Vector2(0, up);
         if (members.GetValueOrDefault("bowMen") is { } bw) bw.Position = bowsBase - new Vector2(0, up);
-        // the missing goods: start + i · step, aligned left or right in the overlay
+        // the missing goods (UpdateMissingGoodIcons S 0063fd10): position StartPos, offset StartPos + i · Offset, the layout's
+        // AlignX, in labelBG; x by the alignment (0 none: the position; 1 left: the offset; 2 centre; 3 right [inferred: the
+        // alignx names' order]), y the position
         var (start, step, alignX) = layout.Goods[s.GoodsLayout];
+        float parentWidth = goodParent.Size.X;
         for (int i = 0; i < goods.Count; i++)
         {
             var (icon, _) = goods[i];
@@ -187,7 +202,13 @@ public sealed partial class BuildingOverlayView : Control
             if (!on) continue;
             icon.Texture = missing[i];
             var offset = start + step * i;
-            float x = alignX == 3 ? Size.X - icon.Size.X + offset.X : alignX == 2 ? (Size.X - icon.Size.X) / 2 + offset.X : offset.X;
+            float x = alignX switch
+            {
+                0 => start.X,
+                2 => (parentWidth - icon.Size.X) * 0.5f + offset.X,
+                3 => parentWidth - icon.Size.X + offset.X,
+                _ => offset.X,
+            };
             icon.Position = new Vector2(x, start.Y);
         }
     }

@@ -214,8 +214,10 @@ public sealed partial class BuildController : Node
         if (renderer.Map is { } shown)
         {
             var templates = rc.Document(BuildMenuLayout.TemplatesFile);
+            // the soldier overlays stand on their characters' tops (OverlaySettler::UpdatePositionFromSettler S 0064ba40)
+            var characters = renderer.Layer<Characters.CharacterLayer>();
             infoOverlays = new InfoMaps.InfoOverlayPanel(new Panels.UiBuilder(templates, rc.Texture), templates, rc.Document(BuildingIcons.File),
-                () => host.World, shown.Geometry, local);
+                () => host.World, shown.Geometry, local, id => characters is not null && characters.TryTop(id.Value, out var top) ? (Vector3?)top : null);
             worldUi.AddChild(infoOverlays);
             infoOverlays.Sync();
         }

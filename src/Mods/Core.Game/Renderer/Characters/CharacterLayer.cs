@@ -457,6 +457,41 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         return true;
     }
 
+    /// <summary>
+    /// The top of a character this frame, where the original anchors a soldier's overlay (<c>OverlaySettler::UpdatePositionFromSettler</c>
+    /// S 0064ba40): its position plus the height of its world box, <c>(0, size.y, 0)</c>. The original's world box is its model's
+    /// box around the bone positions of the pose it shows (<c>KModel::ComputeBoneMatrix</c> S 0072bf20 grows it bone by bone
+    /// from the translation of the bone's model-space matrix at <c>+0x18</c>, before the skin matrix at <c>+0x1c</c> is made
+    /// from it; bone 0 starts the box), read through <c>KModel::GetBounds</c> S 0072c1a0 into
+    /// the shared posed instance (<c>CAnimatedObject::SetWorldTransform</c> S 0076a890) and carried through the character's
+    /// world matrix (<c>CharacterAnimation::UpdateWorldBounds</c> S 006c6340); here the same
+    /// bones are posed on the CPU at the character's clip time, as <see cref="TryAttachment"/> poses one; a character out of
+    /// view stands at its latest sample. False when there is no such character or it has no visual (the original's "no
+    /// character", which hides the overlay).
+    /// </summary>
+    public bool TryTop(long id, out Vector3 top)
+    {
+        top = Vector3.Zero;
+        if (!records.TryGetValue(id, out var r) || r.Visual is not { } v) return false;
+        var transform = r.Drawn ? r.Transform : TransformOf(r, r.Current);
+        var baked = v.Look.Skeleton.Baked;
+        double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game % CharacterInstance.ClockWrap;
+        float time = (float)CharacterInstance.ClipTime(now, r.ClipStart, r.Once, renderer?.Settings.CharacterOwnPhase ?? false,
+            library?.Settings.GlobalSpeed ?? 1, r.Speed);
+        Vector3 min = new(float.MaxValue, float.MaxValue, float.MaxValue), max = -min;
+        for (int bone = 0; bone < baked.BoneCount; bone++)
+        {
+            var m = CharacterAttachment.BonePose(baked, r.ClipIndex, r.Once, time, bone);
+            var p = new Vector3(m.M41, m.M42, m.M43);
+            min = min.Min(p);
+            max = max.Max(p);
+        }
+        if (baked.BoneCount == 0) min = max = Vector3.Zero;
+        var box = transform * new Aabb(min, max - min);
+        top = transform.Origin + new Vector3(0, box.Size.Y, 0);
+        return true;
+    }
+
     // ── per frame ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
     public void Frame(double delta)

@@ -47,6 +47,13 @@ public interface IBuildingView : IEntityView
     bool Paused { get; }
 
     /// <summary>
+    /// The builder bound to the effective construction (<c>Building::GetEffectiveConstruction</c> S 0055bf90: the upgrade's
+    /// while one runs; its builder reference, id at <c>+0x40/+0x44</c>), none while no builder is bound: the overlay's
+    /// "no worker" icon of a site (<c>OverlayBuilding::UpdateFromBuilding</c> S 006403c0).
+    /// </summary>
+    EntityId Builder => EntityId.None;
+
+    /// <summary>
     /// <c>Hitpoints::GetRatio</c> S 0055b850: the hit points over the type's <c>health</c>; 1 for a type without hit points.
     /// The original's building renderer reads it for the fire effects (<c>UpdateFireEffects</c> S 006abbb0).
     /// </summary>
