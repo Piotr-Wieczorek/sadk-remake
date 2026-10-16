@@ -12,6 +12,11 @@ public enum MapObjectList
     Doodad,
     Spawn,
     Flag,
+
+    /// <summary>
+    /// A flag that serves a harbour (<c>Scene::OnFlagCreated</c> S 00682ca0 draws it with its own element).
+    /// </summary>
+    HarborFlag,
 }
 
 /// <summary>

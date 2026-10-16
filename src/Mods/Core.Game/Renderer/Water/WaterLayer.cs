@@ -23,8 +23,13 @@ namespace Core.Game.Rendering;
 /// distances at any zoom (<c>shaders/water/edge.gdshaderinc</c>), since a camera that zooms out farther than the
 /// original's would otherwise see the black skirt as a frame around the map.
 /// </para>
+/// <para>
+/// Height changes (<see cref="MapChanged"/>): the shore fade's overlay is made again, the water regions whose blocks came
+/// or went are rebuilt, the mirror request follows, and the skirt is built again when the change reaches the map's edge
+/// (the original recomputes its map edge extents on every height change, S 006882e0).
+/// </para>
 /// </summary>
-public sealed class WaterLayer : IMapLayer
+public sealed class WaterLayer : IMapLayer, IMapChangeListener
 {
     /// <summary>
     /// The logical path of the water's table.
@@ -42,6 +47,10 @@ public sealed class WaterLayer : IMapLayer
     bool readsMirror;
     List<Aabb> mirrorBoxes = new();
     readonly List<string> report = new();
+    // the water's meshes by region with the blocks they were made of, and the shore fade's overlay
+    readonly Dictionary<int, (List<WaterRect> Rects, MeshInstance3D Node)> regions = new();
+    ImageTexture? overlay;
+    MapData? shownMap;
 
     public string Name => "water";
 
@@ -97,23 +106,75 @@ public sealed class WaterLayer : IMapLayer
         borderMaterial = new ShaderMaterial { RenderPriority = 10, Shader = Shader(rc, (string?)table.Attribute("border"), "border") };
         SetParameters(rc, map, preset);
         float y = g.WaterY;
+        shownMap = map;
         foreach (var (region, rects) in WaterMesher.Blocks(g, r.Settings.RegionBlocks))
         {
-            root.AddChild(Mesh($"Region{region}", rects, y, material));
+            var node = Mesh($"Region{region}", rects, y, material);
+            root.AddChild(node);
+            regions[region] = (rects, node);
             BlockCount += rects.Count;
             RegionCount++;
         }
         // the water continues over the border skirt only where the map has water at all
         if (BlockCount > 0) root.AddChild(Mesh("Border", WaterMesher.BorderFrame(g), y, borderMaterial));
-        // where the mirror picture is read: the blocks at or below the water level, up to the water's height
+        RequestMirror(map);
+        ApplySettings();
+    }
+
+    // where the mirror picture is read: the blocks at or below the water level, up to the water's height
+    void RequestMirror(MapData map)
+    {
+        var g = map.Geometry;
+        float y = g.WaterY;
         mirrorBoxes = map.Blocks.Where(b => b.LowestHeight <= g.SeaLevel).Select(b =>
         {
             var end = b.Bounds.End;
             end.Y = MathF.Max(end.Y, y);
             return new Aabb(b.Bounds.Position, end - b.Bounds.Position);
         }).ToList();
-        if (readsMirror && mirrorBoxes.Count > 0) r.Mirror.Set(this, mirrorBoxes);
-        ApplySettings();
+        if (!readsMirror || renderer is null) return;
+        if (mirrorBoxes.Count > 0) renderer.Mirror.Set(this, mirrorBoxes);
+        else renderer.Mirror.Remove(this);
+    }
+
+    /// <summary>
+    /// Heights changed: the overlay, the water regions whose blocks changed, the mirror request, and the skirt where the
+    /// change reaches the map's edge.
+    /// </summary>
+    public void MapChanged(IReadOnlyList<MapChange> changes)
+    {
+        if (renderer is null || root is null || shownMap is not { } map) return;
+        var heights = changes.Where(c => c.Layer == Sadk.Engine.Simulation.MapLayer.Heights).ToList();
+        if (heights.Count == 0) return;
+        var g = map.Geometry;
+        var m = g.Map;
+        // the skirt reads the outermost cells' sample vertices
+        bool edge = heights.Any(c => c.Rect.X0 <= 2 || c.Rect.Y0 <= 0 || c.Rect.X1 >= 4 * (m.Width - 1) || c.Rect.Y1 >= 4 * (m.Height - 1));
+        if (edge && skirt is not null && skirtMaterial is not null)
+        {
+            var next = BorderSkirt.Build(map, skirtMaterial);
+            skirt.AddSibling(next);
+            skirt.QueueFree();
+            skirt = next;
+        }
+        if (material is null) return;
+        overlay?.Update(OverlayImage(g));
+        var now = WaterMesher.Blocks(g, renderer.Settings.RegionBlocks);
+        foreach (int region in now.Keys.Union(regions.Keys).ToList())
+        {
+            var want = now.GetValueOrDefault(region);
+            var have = regions.TryGetValue(region, out var h) ? h : default;
+            if (want is not null && have.Rects is not null && want.SequenceEqual(have.Rects)) continue;
+            have.Node?.QueueFree();
+            regions.Remove(region);
+            if (want is null) continue;
+            var node = Mesh($"Region{region}", want, g.WaterY, material);
+            root.AddChild(node);
+            regions[region] = (want, node);
+        }
+        BlockCount = regions.Values.Sum(r => r.Rects.Count);
+        RegionCount = regions.Count;
+        RequestMirror(map);
     }
 
     /// <summary>
@@ -142,7 +203,8 @@ public sealed class WaterLayer : IMapLayer
         float r0 = Mathf.DegToRad(w.Tex0Rot), r1 = Mathf.DegToRad(w.Tex1Rot);
         Set("tex_rot", new Vector4(MathF.Cos(r0), MathF.Sin(r0), MathF.Cos(r1), MathF.Sin(r1)), "");
         Set("phase", new Vector4(At(w.PhaseSpeed0, 0), At(w.PhaseSpeed0, 1), At(w.PhaseSpeed1, 0), At(w.PhaseSpeed1, 1)), "");
-        Set("overlay", OverlayTexture(g), "");
+        overlay = OverlayTexture(g);
+        Set("overlay", overlay, "");
         Set("overlay_map", WaterMesher.OverlayMapping(g), "");
     }
 
@@ -153,6 +215,9 @@ public sealed class WaterLayer : IMapLayer
         root = null;
         material = borderMaterial = skirtMaterial = null;
         skirt = null;
+        regions.Clear();
+        overlay = null;
+        shownMap = null;
         mirrorBoxes = new List<Aabb>();
         renderer = null;
     }
@@ -248,7 +313,9 @@ public sealed class WaterLayer : IMapLayer
     /// <summary>
     /// The "WorldElevationMap" overlay as a texture (blue = 1 − relative depth; <see cref="WaterMesher.ElevationOverlay"/>).
     /// </summary>
-    static ImageTexture OverlayTexture(MapGeometry g)
+    static ImageTexture OverlayTexture(MapGeometry g) => ImageTexture.CreateFromImage(OverlayImage(g));
+
+    static Image OverlayImage(MapGeometry g)
     {
         int tw = 2 * g.Map.Width + 1, h = g.Map.Height;
         var blue = WaterMesher.ElevationOverlay(g);
@@ -260,7 +327,7 @@ public sealed class WaterLayer : IMapLayer
             bytes[4 * i + 2] = (byte)Math.Clamp((int)MathF.Round(blue[i] * 255), 0, 255);
             bytes[4 * i + 3] = 255;
         }
-        return ImageTexture.CreateFromImage(Image.CreateFromData(tw, h, false, Image.Format.Rgba8, bytes));
+        return Image.CreateFromData(tw, h, false, Image.Format.Rgba8, bytes);
     }
 
     static float At(float[]? c, int i) => c is not null && i < c.Length ? c[i] : 0;

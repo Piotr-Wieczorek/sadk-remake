@@ -57,6 +57,12 @@ public interface IFlagView : IEntityView
     /// The building whose entrance flag this is (+0x08), or none.
     /// </summary>
     EntityId Building { get; }
+
+    /// <summary>
+    /// The harbour the flag serves (the reference at +0x168, <c>NNet::Flag::LinkNavyObject</c> S 00669e60), or none: the
+    /// renderer draws such a flag as <c>z_harbor_flag_00</c> (<c>Scene::OnFlagCreated</c> S 00682ca0).
+    /// </summary>
+    EntityId Harbour { get; }
 }
 
 /// <summary>

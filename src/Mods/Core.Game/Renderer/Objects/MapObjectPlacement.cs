@@ -42,7 +42,7 @@ public sealed record PlacementGrid(int VertexWidth, int VertexHeight, float Step
 /// when none is named).
 /// </summary>
 public sealed record PlacementNames(Func<int, string?> Deposit, Func<int, string?> Doodad, Func<int, string?> Spawn,
-    FixedElement? SeaRouteEnd, FixedElement? Harbor, FixedElement? Flag = null);
+    FixedElement? SeaRouteEnd, FixedElement? Harbor, FixedElement? Flag = null, FixedElement? HarborFlag = null);
 
 /// <summary>
 /// The result of placing a map's objects: every object with an element (in placement order), and the gfx names
@@ -52,9 +52,10 @@ public sealed record PlacementResult(List<PlacedObject> Objects, Dictionary<stri
 
 /// <summary>
 /// A map object to place: its identity, the list it belongs to (which decides how its element is found), its type's
-/// original id (deposits, doodads, spawn points), the vertex it stands on and a label for the reports.
+/// original id (deposits, doodads, spawn points), the vertex it stands on, a label for the reports and its owner (a flag's
+/// player, whose colour tints it; −1 for none).
 /// </summary>
-public readonly record struct PlacementRequest(ObjectId Id, MapObjectList List, int Index, int TypeId, int Vx, int Vy, string What);
+public readonly record struct PlacementRequest(ObjectId Id, MapObjectList List, int Index, int TypeId, int Vx, int Vy, string What, int Owner = -1);
 
 /// <summary>
 /// Places map objects one by one, as the original's <c>MapObjLayer</c> receives them, with the draws of one stream
@@ -101,6 +102,7 @@ public sealed class MapObjectPlacer
             MapObjectList.Route => (names.SeaRouteEnd?.Element, names.SeaRouteEnd?.StreetShift ?? false),
             MapObjectList.Harbor => (names.Harbor?.Element, names.Harbor?.StreetShift ?? false),
             MapObjectList.Flag => (names.Flag?.Element, names.Flag?.StreetShift ?? false),
+            MapObjectList.HarborFlag => (names.HarborFlag?.Element, names.HarborFlag?.StreetShift ?? false),
             MapObjectList.Deposit => (names.Deposit(r.TypeId), false),
             MapObjectList.Doodad => (names.Doodad(r.TypeId), false),
             MapObjectList.Spawn => (names.Spawn(r.TypeId), false),
