@@ -78,6 +78,8 @@ public sealed class ObjectVisuals
     readonly List<(ShaderMaterial Material, FxEntry Fx, ObjectPass Pass)> reflective = new();
     readonly Dictionary<string, ObjectVisual?> byElement = new(StringComparer.Ordinal);
     readonly HashSet<string> reported = new(StringComparer.Ordinal);
+    // the clusters of the meshType="extended" elements, by element
+    readonly Dictionary<string, (SadkMesh, ArrayMesh, int, SadkPrimitive)?> extended = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Problems, each once.
@@ -204,6 +206,47 @@ public sealed class ObjectVisuals
         Rid mesh = default;
         int surfaces = 0;
         bool first = true;
+        foreach (var (m, arrayMesh, s, p) in Surfaces(name, e, model))
+        {
+            var path = p.Material!.Texture(SadkTextureUsage.DiffuseColor)?.Path;
+            if (path is null) { Report($"{name}: {m.Name}: material {p.Material.Name} has no diffuse texture: not drawn"); continue; }
+            if (rc.Texture(path) is not { } tex) { Report($"{name}: {m.Name}: texture {path} missing: not drawn"); continue; }
+            var pass = passFor(HasAlpha(tex));
+            var shaderPath = ShaderPath(fx, pass);
+            if (shaderPath is null) { Report($"{name}: shader map entry {fx.Id} has no shader"); continue; }
+            Shader shader;
+            try { shader = rc.Assets.Load<Shader>(shaderPath, AssetKinds.Shader); }
+            catch (AssetLoadException x) { Report($"{name}: {shaderPath}: {x.Message}"); continue; }
+            var mat = new ShaderMaterial { Shader = shader };
+            if (fx.Mirror || fx.Reflections is { } rv && rv.Modes.Any()) reflective.Add((mat, fx, pass));
+            mat.SetShaderParameter("albedo_tex", tex);
+            mat.SetShaderParameter("normal_scale", normalScale);
+            mat.SetShaderParameter("receive_shadow", e.ShadowReceive);
+            mat.SetShaderParameter("clip_water", e.Transparent);
+            materials.Add(mat);
+            if (!mesh.IsValid) mesh = RenderingServer.MeshCreate();
+            RenderingServer.MeshAddSurface(mesh, RenderingServer.MeshGetSurface(arrayMesh.GetRid(), s));
+            RenderingServer.MeshSurfaceSetMaterial(mesh, surfaces++, mat.GetRid());
+            // the stronger state wins for the batch's flags: a blended surface makes the batch blended
+            if (pass > mainPass) mainPass = pass;
+            var box = arrayMesh.GetAabb();
+            bounds = first ? box : bounds.Merge(box);
+            first = false;
+        }
+        if (!mesh.IsValid) { Report($"{name}: nothing of {e.Mesh} can be drawn"); return null; }
+        return mesh;
+    }
+
+    // the drawn surfaces of a model: every primitive with triangles and a material (helper meshes without one the original
+    // never draws), or for meshType="extended" the one surface of its cluster with the first subset's material
+    // (InstanceMeshRenderer::LoadMesh S 006b9690 takes the texture of the merged mesh's first subset)
+    IEnumerable<(SadkMesh Mesh, ArrayMesh Arrays, int Surface, SadkPrimitive Primitive)> Surfaces(string name, LandscapeElement e, ModelAsset model)
+    {
+        if (e.MeshExtended)
+        {
+            if (Extended(name, e, model) is { } cluster) yield return cluster;
+            yield break;
+        }
         foreach (var m in model.Data.Meshes)
         {
             if (!model.Meshes.TryGetValue(m.Name, out var arrayMesh)) continue;
@@ -211,35 +254,48 @@ public sealed class ObjectVisuals
             foreach (var p in m.Primitives.Where(p => p.Indices.Length > 0))
             {
                 int s = surface++;
-                if (p.Material is null) continue;                          // helper meshes, which the original never draws
-                var path = p.Material.Texture(SadkTextureUsage.DiffuseColor)?.Path;
-                if (path is null) { Report($"{name}: {m.Name}: material {p.Material.Name} has no diffuse texture: not drawn"); continue; }
-                if (rc.Texture(path) is not { } tex) { Report($"{name}: {m.Name}: texture {path} missing: not drawn"); continue; }
-                var pass = passFor(HasAlpha(tex));
-                var shaderPath = ShaderPath(fx, pass);
-                if (shaderPath is null) { Report($"{name}: shader map entry {fx.Id} has no shader"); continue; }
-                Shader shader;
-                try { shader = rc.Assets.Load<Shader>(shaderPath, AssetKinds.Shader); }
-                catch (AssetLoadException x) { Report($"{name}: {shaderPath}: {x.Message}"); continue; }
-                var mat = new ShaderMaterial { Shader = shader };
-                if (fx.Mirror || fx.Reflections is { } rv && rv.Modes.Any()) reflective.Add((mat, fx, pass));
-                mat.SetShaderParameter("albedo_tex", tex);
-                mat.SetShaderParameter("normal_scale", normalScale);
-                mat.SetShaderParameter("receive_shadow", e.ShadowReceive);
-                mat.SetShaderParameter("clip_water", e.Transparent);
-                materials.Add(mat);
-                if (!mesh.IsValid) mesh = RenderingServer.MeshCreate();
-                RenderingServer.MeshAddSurface(mesh, RenderingServer.MeshGetSurface(arrayMesh.GetRid(), s));
-                RenderingServer.MeshSurfaceSetMaterial(mesh, surfaces++, mat.GetRid());
-                // the stronger state wins for the batch's flags: a blended surface makes the batch blended
-                if (pass > mainPass) mainPass = pass;
-                var box = arrayMesh.GetAabb();
-                bounds = first ? box : bounds.Merge(box);
-                first = false;
+                if (p.Material is not null) yield return (m, arrayMesh, s, p);
             }
         }
-        if (!mesh.IsValid) { Report($"{name}: nothing of {e.Mesh} can be drawn"); return null; }
-        return mesh;
+    }
+
+    // ExtendedMesh, once per element (the visible and the shadow mesh share it): the model's drawn subsets in file order
+    // are the variants, one per primitive with its mesh's vertices (the shipped model has one primitive per mesh, so the
+    // blocks are the original's equal subsets)
+    (SadkMesh, ArrayMesh, int, SadkPrimitive)? Extended(string name, LandscapeElement e, ModelAsset model)
+    {
+        if (extended.TryGetValue(name, out var known)) return known;
+        var variants = new List<ExtendedVariant>();
+        (SadkMesh Mesh, SadkPrimitive Primitive)? firstSubset = null;
+        foreach (var m in model.Data.Meshes)
+            foreach (var p in m.Primitives.Where(p => p.Indices.Length > 0 && p.Material is not null))
+            {
+                firstSubset ??= (m, p);
+                variants.Add(new ExtendedVariant(
+                    m.Positions.Select(v => new Vector3(v.X, v.Y, v.Z)).ToArray(), p.Indices.Select(i => (int)i).ToArray(),
+                    m.Normals?.Select(v => new Vector3(v.X, v.Y, v.Z)).ToArray(),
+                    m.Colors?.Select(c => new Color(c.X, c.Y, c.Z, c.W)).ToArray(),
+                    m.TexCoords.Count > 0 ? m.TexCoords[0].Select(t => new Vector2(t.X, t.Y)).ToArray() : null,
+                    m.TexCoords.Count > 1 ? m.TexCoords[1].Select(t => new Vector2(t.X, t.Y)).ToArray() : null));
+            }
+        (SadkMesh, ArrayMesh, int, SadkPrimitive)? result = null;
+        if (firstSubset is { } f && ExtendedMesh.Build(variants) is { } c)
+        {
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = c.Positions;
+            if (c.Normals is not null) arrays[(int)Mesh.ArrayType.Normal] = c.Normals;
+            if (c.Colors is not null) arrays[(int)Mesh.ArrayType.Color] = c.Colors;
+            if (c.Uvs is not null) arrays[(int)Mesh.ArrayType.TexUV] = c.Uvs;
+            if (c.Uvs2 is not null) arrays[(int)Mesh.ArrayType.TexUV2] = c.Uvs2;
+            arrays[(int)Mesh.ArrayType.Index] = c.Indices;
+            var cluster = new ArrayMesh { ResourceName = $"{name} (extended)" };
+            cluster.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            result = (f.Mesh, cluster, 0, f.Primitive);
+        }
+        else Report($"{name}: {e.Mesh}: no subsets for its extended mesh: not drawn");
+        extended[name] = result;
+        return result;
     }
 
     /// <summary>
@@ -265,6 +321,7 @@ public sealed class ObjectVisuals
     {
         foreach (var v in Resolved) v.Free();
         byElement.Clear();
+        extended.Clear();
         reflective.Clear();
     }
 }

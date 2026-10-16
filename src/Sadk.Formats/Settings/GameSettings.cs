@@ -204,7 +204,9 @@ public sealed class GameSettings
                 Transparent = Bool(e, "transparent"),
                 ShadowCast = e.Attribute("shadowCast") is null || Bool(e, "shadowCast"),          // default true
                 ShadowReceive = e.Attribute("shadowReceive") is null || Bool(e, "shadowReceive"),
+                // meshType: "extended" 1, "none" 2, anything else 0 (exact compares, S 0068f200)
                 MeshNone = e.Attribute("meshType")?.Value == "none",
+                MeshExtended = e.Attribute("meshType")?.Value == "extended",
             });
         }
 
@@ -356,6 +358,12 @@ public sealed class LandscapeElement
     public string? Type;
     public float[] Rot = null!, ScaleX = null!, ScaleY = null!, ScaleZ = null!, Offset = null!;
     public bool AlignOnWater, MeshNone, Transparent, ShadowCast = true, ShadowReceive = true;
+    /// <summary>
+    /// <c>meshType="extended"</c> (mesh type 1, <c>MapObjDefs_ParseLandscapeElement</c> S 0068f200, compared exactly): drawn as
+    /// a scattered cluster of its subsets (<c>S2CG::ExtendedMeshData</c>, made by <c>InstanceMeshRenderer::LoadMesh</c>
+    /// S 006b9690).
+    /// </summary>
+    public bool MeshExtended;
     public int BlendMode;
 }
 
