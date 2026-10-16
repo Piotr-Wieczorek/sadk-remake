@@ -1,0 +1,14 @@
+shader_type spatial;
+render_mode cull_back;
+#include "vfs://shaders/characters/animal.gdshaderinc"
+
+void fragment() {
+	if (character_clipped(CAMERA_VISIBLE_LAYERS)) discard;
+	vec4 t = character_texel(UV);
+	ALBEDO = sadk_lin(t.rgb);
+	ALPHA = t.a;
+	ALPHA_SCISSOR_THRESHOLD = CHARACTER_ALPHA_REF;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
+}

@@ -1,0 +1,32 @@
+// animals.fx and donkey.fx (the same formula; donkey.fx declares PLAYER_COLOR and leaves it unused, animation-models.md
+// §3.15): the skinned normal's N . L times the light colour per vertex (COLOR0, clamped), ambient + that × shadow per pixel,
+// times the texture; alpha tested at 127 (STATES_ZENABLE_ZWRITE_NOABLEND_ATEST127). The texture coordinates move by half a
+// texel (TextureParameter[0].zw), as the original's. Not applied: CalcFOW (no exploration textures yet).
+#include "vfs://shaders/characters/common.gdshaderinc"
+#include "vfs://shaders/sadk/light_original.gdshaderinc"
+uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+varying flat vec3 v_owner;      // the owner's colour (ships; white for the others)
+
+// ATEST127 is AlphaFunc Greater with AlphaRef 127 (shared.inc): alpha 127 of 255 is rejected, so Godot's scissor keeps
+// alpha >= 128 / 255
+const float CHARACTER_ALPHA_REF = 128.0 / 255.0;
+
+void vertex() {
+	SadkClip clip = sadk_clip(INSTANCE_CUSTOM, COLOR.a);
+	SadkKeys keys = sadk_clip_keys(clip);
+	vec3 v = VERTEX;
+	vec3 n = NORMAL;
+	sadk_skin(keys, CUSTOM0, CUSTOM1, v, n);
+	VERTEX = v;
+	NORMAL = n;
+	vec3 nw = (MODEL_MATRIX * vec4(n, 0.0)).xyz / max(character_scale(MODEL_MATRIX), 1e-6);
+	v_factor = vec3(1.0);
+	v_normal = nw;
+	v_normal_len = length(nw);
+	v_direct = original_direct(nw, v_factor);
+	world_pos = (MODEL_MATRIX * vec4(v, 1.0)).xyz;
+	v_owner = character_owner_colour(COLOR.r);
+	UV += 0.5 / vec2(textureSize(albedo_tex, 0));
+}
+
+vec4 character_texel(vec2 uv) { return texture(albedo_tex, uv); }

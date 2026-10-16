@@ -72,6 +72,8 @@ public static class RenderGlobals
         new("sadk_view_forward", GlobalType.Vec3, new Vector3(0, 0, -1)),
         // animation: graphics.xml <Animations globalSpeed>, set by whoever animates
         new("sadk_anim_speed", GlobalType.Float, 1f),
+        // the characters' looping clips from each one's own start instead of in phase (RenderSettings.CharacterOwnPhase)
+        new("sadk_anim_own_phase", GlobalType.Bool, false),
     };
 
     // the rendering server lists its globals only in the editor, so the declared ones are tracked here

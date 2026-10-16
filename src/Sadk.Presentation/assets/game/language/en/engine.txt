@@ -55,6 +55,11 @@
 !engine.graphics.Batching.regionBlocks.tip	The side of a drawing batch in terrain blocks; changing it builds the shown world again.
 !engine.graphics.Batching.visibility	Draw only objects in view
 !engine.graphics.Batching.visibility.tip	A visibility notifier per object takes it out of its drawing batch while no camera sees it; off, every object of a visible region is drawn. Changing it builds the shown world again.
+!engine.graphics.Characters	Characters
+!engine.graphics.Characters.lod	Levels of detail
+!engine.graphics.Characters.lod.tip	The original's meshes at a distance, or Godot's levels of the full mesh at the same triangle counts (they keep faces whole).
+!engine.graphics.Characters.ownPhase	Own walk cycles
+!engine.graphics.Characters.ownPhase.tip	Each figure's looping animation starts when it does; the original moves every figure playing the same loop in step.
 !engine.graphics.Shadows	Shadows
 !engine.graphics.Shadows.enabled	Shadows
 !engine.graphics.Shadows.mapSize	Shadow map size
@@ -111,6 +116,8 @@
 !engine.graphics.TerrainDetail.Moderate	Moderate
 !engine.graphics.TerrainDetail.High	High
 !engine.graphics.TerrainDetail.VeryHigh	Very high
+!engine.graphics.CharacterLodMode.Original	Original
+!engine.graphics.CharacterLodMode.Refined	Godot's levels
 !engine.graphics.SkyStyle.Clouds	Cloud layer
 !engine.graphics.SkyStyle.Original	Dome (original)
 !engine.graphics.ShadowSplits.None	One map (original)

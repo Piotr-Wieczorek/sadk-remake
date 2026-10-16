@@ -129,6 +129,23 @@ public enum BuildingLodMode
 }
 
 /// <summary>
+/// Which meshes characters draw at a distance (renderer.md §9).
+/// </summary>
+public enum CharacterLodMode
+{
+    /// <summary>
+    /// The original's: the meshes of the character's set (<c>mesh</c> .. <c>mesh3</c>), automatic decimations with fixed
+    /// budgets.
+    /// </summary>
+    Original,
+
+    /// <summary>
+    /// Godot's levels of the first mesh, at the triangle counts nearest to the original's (same distances).
+    /// </summary>
+    Refined,
+}
+
+/// <summary>
 /// Which sky is drawn (renderer.md §11).
 /// </summary>
 public enum SkyStyle
@@ -360,6 +377,20 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Batching", "visibility")]
     public bool ObjectVisibility { get; set; } = true;
+
+    /// <summary>
+    /// The characters' levels of detail (renderer.md §9): the original's meshes or Godot's; changing it rebatches the
+    /// characters.
+    /// </summary>
+    [Setting("Characters", "lod")]
+    public CharacterLodMode CharacterLod { get; set; } = CharacterLodMode.Original;
+
+    /// <summary>
+    /// Each character's looping clip runs from its own start (global <c>sadk_anim_own_phase</c>); off, the original's: all
+    /// characters playing one looping clip move in phase (its shared pose pool, animation-models.md §3.8).
+    /// </summary>
+    [Setting("Characters", "ownPhase")]
+    public bool CharacterOwnPhase { get; set; }
 
     // ── shadows ──
 
