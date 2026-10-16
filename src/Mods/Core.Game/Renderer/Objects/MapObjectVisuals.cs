@@ -22,13 +22,15 @@ public sealed record FixedElement(string Id, string Element, bool StreetShift);
 public sealed class MapObjectVisuals
 {
     /// <summary>
-    /// The original's code constants: the buoy every sea route end gets (S 00683040) and the harbour place
-    /// (S 00682ec0), which the placement shifts like a flag (object kind 9, S 0068dd40).
+    /// The original's code constants: the buoy every sea route end gets (S 00683040), the harbour place (S 00682ec0),
+    /// which the placement shifts like a flag (object kind 9, S 0068dd40), and the flag of the street net (S 00682ca0,
+    /// object kind 1, shifted; <c>z_harbor_flag_00</c> instead when the flag serves a harbour, not told apart yet).
     /// </summary>
     public static IReadOnlyList<FixedElement> Original { get; } = new[]
     {
         new FixedElement("seaRouteEnd", "RouteBuoy", false),
         new FixedElement("harbor", "z_harbor_00", true),
+        new FixedElement("flag", "z_flag_00", true),
     };
 
     readonly Dictionary<string, FixedElement> fixedElements = new(StringComparer.Ordinal);

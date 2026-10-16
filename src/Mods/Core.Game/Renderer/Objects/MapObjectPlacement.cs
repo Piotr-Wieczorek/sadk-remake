@@ -42,7 +42,7 @@ public sealed record PlacementGrid(int VertexWidth, int VertexHeight, float Step
 /// when none is named).
 /// </summary>
 public sealed record PlacementNames(Func<int, string?> Deposit, Func<int, string?> Doodad, Func<int, string?> Spawn,
-    FixedElement? SeaRouteEnd, FixedElement? Harbor);
+    FixedElement? SeaRouteEnd, FixedElement? Harbor, FixedElement? Flag = null);
 
 /// <summary>
 /// The result of placing a map's objects: every object with an element (in placement order), and the gfx names
@@ -100,6 +100,7 @@ public sealed class MapObjectPlacer
         {
             MapObjectList.Route => (names.SeaRouteEnd?.Element, names.SeaRouteEnd?.StreetShift ?? false),
             MapObjectList.Harbor => (names.Harbor?.Element, names.Harbor?.StreetShift ?? false),
+            MapObjectList.Flag => (names.Flag?.Element, names.Flag?.StreetShift ?? false),
             MapObjectList.Deposit => (names.Deposit(r.TypeId), false),
             MapObjectList.Doodad => (names.Doodad(r.TypeId), false),
             MapObjectList.Spawn => (names.Spawn(r.TypeId), false),
