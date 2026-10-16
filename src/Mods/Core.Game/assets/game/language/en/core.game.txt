@@ -35,6 +35,6 @@
 !core.game.charactergallery.phase	Own walk cycles
 !core.game.settings.resetpriorities	Reset priorities
 !core.game.settings.resetdistribution	Reset distribution
-!core.game.freegame.godmode	God mode (debug, remake)
+!core.game.freegame.godmode	GOD MODE (REMAKE)
 !core.game.freegame.godmode.off	Off
 !core.game.freegame.godmode.on	On

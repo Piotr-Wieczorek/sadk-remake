@@ -115,7 +115,7 @@ public sealed partial class FreeGamePanel : Control
     /// <c>god</c>), a combo of the options' kind, built as <c>FogOfWar</c> is (template <c>MatchmakingCombobox</c>, 128 × 18,
     /// right-aligned 16 in, with a <c>Descriptor</c> label) and placed in the next slot of their column: the original's three
     /// options stand 48 apart at y 58, 106 and 154 of <c>GameSettingsPanel</c> (232 high), so this one at 202 [inferred: no
-    /// original element or code places it]. Its label names it a debug option of the remake.
+    /// original element or code places it]. Its label marks it as the remake's own.
     /// </summary>
     public static XElement GodModeElement() => new("GodMode",
         new XAttribute("controltype", "comboboxnew"), new XAttribute("template", "MatchmakingCombobox"), new XAttribute("size", "2"),

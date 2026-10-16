@@ -121,7 +121,7 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 ```
 
 **God mode** (debug, the remake's own; core.game's `Simulation/Debug/GodModeSystem.cs`): `core.game.match?god=true` makes the
-local player a god, `god=0,2` the players of those slots; the free-game panel has the option "God mode (debug, remake)" below
+local player a god, `god=0,2` the players of those slots; the free-game panel has the option "GOD MODE (REMAKE)" below
 the fog of war, and the headless `world` takes `--god` or `--god=<slots>`. A god's buildings are placed complete in the tick
 of the placement, through the original's batch-editing branch (`Building::ctor_Place` S 0055d980, `Construction::StartWithType`
 S 0055efa0: the worker inside, a military building's first soldier at its door, the territory at once; an upgrade completes
