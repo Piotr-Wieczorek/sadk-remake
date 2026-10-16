@@ -532,10 +532,10 @@ static class Program
         // the buildings still under construction or upgrading, or holding inputs: their fractions, site stock and input stock
         if (world.Map is { } map)
         {
-            var ids = new List<Sadk.Engine.Simulation.EntityId>();
-            world.Query(Sadk.Engine.Simulation.EntityKind.Building, new Sadk.Engine.Simulation.GridRect(0, 0, map.Width - 1, map.Height - 1), ids);
+            var sites = new List<Sadk.Engine.Simulation.EntityId>();
+            world.Query(Sadk.Engine.Simulation.EntityKind.Building, new Sadk.Engine.Simulation.GridRect(0, 0, map.Width - 1, map.Height - 1), sites);
             static string Goods(IEnumerable<KeyValuePair<Sadk.Engine.Registry.RegistryEntry, int>> s) => string.Join(" ", s.Select(e => $"{e.Key.Key} {e.Value}"));
-            foreach (var id in ids)
+            foreach (var id in sites)
                 if (world.TryGet<Sadk.Engine.Simulation.IBuildingView>(id, out var b) && (b.UnderConstruction || b.Upgrading || b.InputStock.Any()))
                     Console.WriteLine($"  building {id} ({b.Type?.Key}): " + (b.Upgrading
                         ? $"upgrading to {b.UpgradeTarget?.Key}, {b.UpgradeRemainingA}/{b.UpgradeRemainingB}"
