@@ -109,14 +109,30 @@ public sealed partial class SettlerSystem
     /// <summary>
     /// The base speed of a settler, asked at every step start: <c>cfg SettlerSpeed</c> times the owner's sacrifice factor of
     /// its kind (<c>SacrificeModifierQuery::GetScaledValueForUnitKind</c> S 00663310: <c>effective[1]</c> carriers,
-    /// <c>effective[8]</c> soldiers, 1.0 the others). The sacrifices are not built: the factor is 1.0, which leaves the
-    /// float32 speed unchanged.
+    /// <c>effective[8]</c> soldiers, 1.0 the others; <see cref="SacrificeSystem.SettlerSpeedFactor"/>), in float32. Without the
+    /// sacrifice system the factor is 1.0.
     /// </summary>
-    internal Func<float> SpeedOf(RegistryEntry profession, int player) => () =>
+    internal Func<float> SpeedOf(RegistryEntry profession, int player)
     {
-        float speed = Config.SettlerSpeed;
-        return speed * 1.0f;
-    };
+        var type = (profession.Definition as GoodDef)?.SettlerType ?? SettlerType.None;
+        return () => Config.SettlerSpeed * (SacrificeSys?.SettlerSpeedFactor(player, type) ?? 1f);
+    }
+
+    SacrificeSystem? sacrificeSys;
+    bool sacrificeSysResolved;
+
+    SacrificeSystem? SacrificeSys
+    {
+        get
+        {
+            if (!sacrificeSysResolved)
+            {
+                sacrificeSysResolved = true;
+                sacrificeSys = World.TryGetSystem<SacrificeSystem>(out var s) ? s : null;
+            }
+            return sacrificeSys;
+        }
+    }
 
     internal void Emit(SimEvent e) => World.Emit(e);
 

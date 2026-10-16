@@ -133,7 +133,8 @@ public sealed partial class VillageSystem : IEntityProvider
     /// <item><description>reserved +0x38, <c>variantKey</c>, the entrance flag; settler spawn (cooldown, regeneration timer);
     /// field connection; territory updater; order container (the order ids); <c>initialInputsRequested</c>;</description></item>
     /// <item><description>military (<see cref="WriteMilitary"/>, with the catapult); good flags; the two search counters; upgrade
-    /// (inactive); hit points; the soldier training of a <c>casern</c> type (<see cref="SoldierTraining.WriteChecksum"/>); the
+    /// (inactive); hit points; the soldier training of a <c>casern</c> type (<see cref="SoldierTraining.WriteChecksum"/>); for
+    /// working mode 9 the sacrifice component and the research reference (<see cref="Building.WriteSacrificeChecksum"/>); the
     /// outside mark.</description></item>
     /// </list>
     /// </summary>
@@ -193,6 +194,7 @@ public sealed partial class VillageSystem : IEntityProvider
             w.Bool(false);
             w.Int32(b.Hitpoints);
             if (b.Definition.Military.Casern) b.Training?.WriteChecksum(w);
+            if (b.Definition.Production.WorkingMode == BuildingWorkingMode.Sacrifice) b.WriteSacrificeChecksum(w);
             w.Bool(b.MarkedOutsideTerritory);
         }
         w.Int32(remains.Count);
@@ -272,6 +274,7 @@ public sealed partial class VillageSystem : IEntityProvider
                 w.Int32(values.Count);
                 foreach (int v in values) w.Int32(v);
             }
+            if (b.Definition.Production.WorkingMode == BuildingWorkingMode.Sacrifice) b.WriteSacrificeState(w);
         }
     }
 }
