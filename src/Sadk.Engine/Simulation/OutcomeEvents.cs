@@ -25,15 +25,6 @@ public sealed record PlayerDefeated(int Index, int Tick, bool WasActive) : SimEv
 public sealed record MatchDecided(IReadOnlyList<int> Winners, int Declared, IReadOnlyList<int> Losers, int Tick) : SimEvent;
 
 /// <summary>
-/// The win condition became quest 0 of the quest list (<c>VictoryCond_ActivateQuest</c> S 0053a8b0 at tick 0 in every mode but
-/// 5; quests-sacrifices-stats.md §3.1.4): the quest panel shows the text key <paramref name="Key"/>
-/// (<c>!VictoryCond_&lt;mode&gt;</c>, with a <c>_desc</c> key beside it).
-/// </summary>
-/// <param name="WinCondition">The match's win condition (0 endless, 1 destroy all enemies, 2 conquer, 3 coins).</param>
-/// <param name="Key">The quest's text key.</param>
-public sealed record VictoryQuestStarted(int WinCondition, string Key) : SimEvent;
-
-/// <summary>
 /// A player's progress towards the win condition changed (<c>VictoryCond_UpdateProgress</c> S 0053a770; the quest-0 text
 /// <c>"&lt;current&gt;/&lt;goal&gt;"</c> of <c>VictoryCond_UpdateQuestText</c> S 0053a9d0, which the original writes for its local
 /// player only): mode 1 enemies without a castle of all enemies, mode 2 the territory percent of 75, mode 3 the coins of 100.

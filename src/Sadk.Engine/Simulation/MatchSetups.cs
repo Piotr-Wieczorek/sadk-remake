@@ -21,12 +21,14 @@ public static class MatchSetups
 
     /// <summary>
     /// A free game (map type 0) on a loaded map: the map's slots, changed by a slot list (<see cref="ParseSlots"/>) when
-    /// one is given.
+    /// one is given. A campaign map is started as the original starts it (<c>nMenu::Main::StartCampaignMap</c> S 005df2c0,
+    /// players-victory.md §3.4): map type 1, whose players come from the slots stored in the map, so a slot list is ignored.
     /// </summary>
     public static MatchSetup ForMap(LoadedMap map, Registry.Registry registry, string? slots = null) => new()
     {
         Map = map.Ref,
-        Slots = slots is { Length: > 0 } ? ParseSlots(slots, registry, MapSlots(map.Map)) : MapSlots(map.Map),
+        MapType = map.IsCampaign ? 1 : 0,
+        Slots = slots is { Length: > 0 } && !map.IsCampaign ? ParseSlots(slots, registry, MapSlots(map.Map)) : MapSlots(map.Map),
     };
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Reflection;
+using MoonSharp.Interpreter;
 using Sadk.Engine.Lua;
 
 namespace Sadk.Engine.Content.Properties;
@@ -47,6 +48,40 @@ public class VocabularyReplay
         next++;
         return LuaResult.Of(expected.Id);
     }
+
+    /// <summary>
+    /// Installs the replay's <c>properties</c> table into a state (a match state, lua.md §2.2): every function of
+    /// <see cref="FunctionNames"/> calls <see cref="Call"/>; a difference from the recording is a Lua error at the calling
+    /// statement.
+    /// </summary>
+    public void Install(LuaState state)
+    {
+        var script = state.Script;
+        var table = new Table(script);
+        foreach (var name in FunctionNames)
+        {
+            string function = name;
+            table[function] = DynValue.NewCallback((_, args) =>
+            {
+                var values = new object?[args.Count];
+                for (int i = 0; i < values.Length; i++) values[i] = LuaValues.ToPlain(args.RawGet(i, true), state);
+                try
+                {
+                    return LuaValues.FromResult(Call(function, new LuaArgs(values)), script);
+                }
+                catch (LuaBindingException e)
+                {
+                    throw new ScriptRuntimeException($"properties.{function}: {e.Message}");
+                }
+            }, "properties." + function);
+        }
+        script.Globals["properties"] = table;
+    }
+
+    /// <summary>
+    /// The create calls replayed so far.
+    /// </summary>
+    public int Replayed => next;
 
     /// <summary>
     /// Ends the replay; fewer creates than recorded also means the data stage was not deterministic.

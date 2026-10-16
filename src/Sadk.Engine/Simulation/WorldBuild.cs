@@ -91,11 +91,12 @@ public sealed class BuildOrderAttribute : Attribute
 /// </summary>
 public sealed class WorldBuild
 {
-    internal WorldBuild(World world, S2mMap map, bool newGame)
+    internal WorldBuild(World world, S2mMap map, bool newGame, MapScriptSource? script)
     {
         World = world;
         Map = map;
         IsNewGame = newGame;
+        Script = script;
     }
 
     public World World { get; }
@@ -112,6 +113,12 @@ public sealed class WorldBuild
     public S2mMap Map { get; }
 
     /// <summary>
+    /// The map's script (<see cref="WorldInputs.Script"/>), null for none: the map-script system runs it from the
+    /// <see cref="WorldBuildPhase.MapScript"/> phase on.
+    /// </summary>
+    public MapScriptSource? Script { get; }
+
+    /// <summary>
     /// The map type is one of a new game (<see cref="MatchSetup.IsNewGameType"/>): players are created from the setup.
     /// </summary>
     public bool IsNewGame { get; }
@@ -124,11 +131,12 @@ public sealed class WorldBuild
 }
 
 /// <summary>
-/// What a world is built from besides the mod set's code and the setup: the registry its types come from and the map's
-/// world part (null for a world without a map). The map is simulation input (docs/remake/mods.md §8.3): every machine and
-/// every replay must build from the same bytes, which the setup's <see cref="MatchSetup.Map"/> names with their hash.
+/// What a world is built from besides the mod set's code and the setup: the registry its types come from, the map's
+/// world part (null for a world without a map) and the map's script (null for a map without one, or a runner that does not
+/// run scripts). The map and its script are simulation input (docs/remake/mods.md §8.3): every machine and every replay must
+/// build from the same bytes, which the setup's <see cref="MatchSetup.Map"/> names with their hash.
 /// </summary>
-public sealed record WorldInputs(Registry.Registry? Registry = null, S2mMap? Map = null);
+public sealed record WorldInputs(Registry.Registry? Registry = null, S2mMap? Map = null, MapScriptSource? Script = null);
 
 /// <summary>
 /// The logic system's timing values a world starts with (<c>NLogic::System</c> +0x74, +0x78, +0x7c; logic-core.md §3.1):

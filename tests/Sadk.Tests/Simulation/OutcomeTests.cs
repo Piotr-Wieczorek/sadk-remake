@@ -397,7 +397,10 @@ public sealed class OutcomeTests
         Assert.Equal(Enumerable.Range(2, 6), run.Events.Select(e => e.Event).OfType<PlayerDefeated>().Select(d => d.Index));
         Assert.All(run.Events.Select(e => e.Event).OfType<PlayerDefeated>(), d => Assert.False(d.WasActive));
         Assert.Equal(new[] { 0, 0, 1, 1, 1, 1, 1, 1 }, run.Victory.Conditions.State);
-        Assert.Single(run.Events, e => e.Event is VictoryQuestStarted { Key: "!VictoryCond_1" });
+        // quest 0 is the win condition, and its text the local player's progress (quests-sacrifices-stats.md §3.1.4)
+        Assert.Single(run.Events, e => e.Event is QuestChanged { Slot: 0, Id: "!VictoryCond_1", Kind: 0, Visible: true, Text: "" });
+        var quest0 = run.World.System<MapScriptSystem>().Quests[0];
+        Assert.Equal(("!VictoryCond_1", "0/1", false), (quest0.Id, quest0.Text, quest0.Finished));
         Assert.Equal((0, 1), run.Victory.ProgressOf(0));
         run.TickUntil(40);
         run.Tick((new PlayerLeft(1), -1));                      // tick 41
