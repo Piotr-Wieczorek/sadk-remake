@@ -188,6 +188,73 @@ public sealed class HudTests
         Assert.Equal(0xff000000u, px.Pixel(px.Base, ox, oy));
     }
 
+    // ── the top right bar and the quest log ───────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void GoodSetsAreReadPerTribeAndTheSelectorWraps()
+    {
+        var sets = GoodSets.Read(XDocument.Parse("""
+            <GoodSets>
+              <Set name="a" tribe="Bavarian"><Good name="Wood"/><Good name="Plank"/><Good name="Stone"/><Good name="Tool"/></Set>
+              <SET name="b" tribe="Scots"><good name="Fish"/></SET>
+              <Other name="c" tribe="Bavarian"/>
+              <Set name="d" tribe="Bavarian"><Good name="Coin"/></Set>
+            </GoodSets>
+            """));
+        // children named "set" without regard to case (OnXmlLoaded S 0062a820), goods named "Good" likewise
+        Assert.Equal(new[] { "a", "b", "d" }, sets.Select(x => x.Name));
+        Assert.Equal(new[] { "Fish" }, sets[1].Goods);
+        Assert.Equal(2, GoodSets.CountForTribe(sets, "Bavarian"));
+        Assert.Equal("d", GoodSets.NthForTribe(sets, 1, "Bavarian")!.Name);
+        // a tribe without sets falls back to the file's first set (GetNthSetForTribe S 00628590)
+        Assert.Equal("a", GoodSets.NthForTribe(sets, 0, "Egyptian")!.Name);
+        var shipped = GoodSets.Read(Converted("game/ui/layout/goodinfosets.xml"));
+        if (shipped.Count == 0) return;
+        Assert.Equal(15, shipped.Count);
+        foreach (var tribe in new[] { "Bavarian", "Egyptian", "Scots" }) Assert.Equal(5, GoodSets.CountForTribe(shipped, tribe));
+        Assert.Equal(new[] { "Wood", "Plank", "Stone", "Tool" }, GoodSets.NthForTribe(shipped, 0, "Bavarian")!.Goods);
+    }
+
+    [Fact]
+    public void TheGoodsBarReadsTheStockAndTheTrendOfTheWorld()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var players = world.System<Core.Game.PlayerTable>();
+        var tribe = players[0].TribeDef!;
+        var sets = GoodSets.Read(Converted(GoodSets.File));
+        if (sets.Count == 0) return;
+        var set = GoodSets.NthForTribe(sets, 0, tribe.Name)!;
+        foreach (var name in set.Goods)
+        {
+            var good = GoodSets.Resolve(tribe, name);
+            Assert.NotNull(good);
+            int id = good!.OriginalId!.Value;
+            var (amount, delta) = GoodStockQuery.Of(world, 0, good);
+            // the amount is the stock and the mobile stock (S 00533c40); before the first tick nothing is produced or ordered
+            Assert.Equal(players[0].Stock.CountOf(id) + players[0].MobileStock.CountOf(id), amount);
+            Assert.True(delta <= 0, $"{name}: {delta}");
+        }
+        Assert.Contains(set.Goods, n => GoodStockQuery.Of(world, 0, GoodSets.Resolve(tribe, n)!).Amount > 0);
+    }
+
+    [Fact]
+    public void TheQuestLogListsMainQuestsFirstThenByTheirStart()
+    {
+        var book = new QuestBook();
+        book.Note(new QuestChanged(3, 1, "sub_late", false, false, MapPos.None, "", true), 50);
+        book.Note(new QuestChanged(1, 1, "sub_early", true, false, MapPos.None, "", true), 10);
+        book.Note(new QuestChanged(2, 0, "main", false, false, MapPos.None, "", true), 40);
+        book.Note(new QuestChanged(4, 0, "hidden", false, false, MapPos.None, "", false), 5);
+        book.Note(new QuestChanged(5, 2, "free", false, false, MapPos.None, "", true), 5);
+        Assert.Equal(new[] { "main", "sub_early", "sub_late" }, book.Listed().Select(q => q.Id));
+        // a later change keeps the slot's start
+        book.Note(new QuestChanged(1, 1, "sub_early", true, false, MapPos.None, "1/2", true), 90);
+        Assert.Equal(new[] { "main", "sub_early", "sub_late" }, book.Listed().Select(q => q.Id));
+        Assert.True(book.TakeChanged());
+        Assert.False(book.TakeChanged());
+    }
+
     // ── the message list ──────────────────────────────────────────────────────────────────────────────────────────
 
     static MessagePosted Post(string key, int type, int x = -1, int y = -1, string? arg = null, bool refresh = false) =>
