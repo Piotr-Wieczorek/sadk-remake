@@ -37,7 +37,9 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
         {
             building = b.Type?.Definition as BuildingDef;
             if (headline.Length == 0 && building is not null) headline = building.Name;
-            if (kind == SelectionKind.Construction) progress = ProgressOf(b.RemainingA, b.RemainingB);
+            // InfoBoxConstruction reads the effective construction (S 0055bf90): the upgrade's while one runs
+            if (kind == SelectionKind.Construction)
+                progress = b.Upgrading ? ProgressOf(b.UpgradeRemainingA, b.UpgradeRemainingB) : ProgressOf(b.RemainingA, b.RemainingB);
         }
         return new InfoBoxContent(kind, headline, help, building, progress, goods);
     }

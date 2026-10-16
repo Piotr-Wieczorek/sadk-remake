@@ -91,6 +91,21 @@ public interface IBuildingView : IEntityView
     /// An upgrade runs (<c>Upgrade+0x08</c> <c>bActive</c>); the effective construction is then the upgrade's.
     /// </summary>
     bool Upgrading { get; }
+
+    /// <summary>
+    /// The type the running upgrade builds (<c>Upgrade+0x0c</c> <c>targetTypeId</c>); null when no upgrade runs.
+    /// </summary>
+    RegistryEntry? UpgradeTarget { get; }
+
+    /// <summary>
+    /// The remaining fraction of the upgrade construction's main phase (its <c>remainingA</c>); 0 when no upgrade runs.
+    /// </summary>
+    float UpgradeRemainingA { get; }
+
+    /// <summary>
+    /// The remaining fraction of the upgrade construction's frame phase (its <c>remainingB</c>); 0 when no upgrade runs.
+    /// </summary>
+    float UpgradeRemainingB { get; }
 }
 
 /// <summary>

@@ -7,8 +7,11 @@ namespace Core.Game.Rendering.Buildings;
 /// <summary>
 /// The building layer's source in a match (docs/remake/renderer.md §13.1): the world's building events of the published
 /// tick records, in order (<see cref="BuildingAdded"/>, <see cref="EntityRemoved"/> of a building,
-/// <see cref="ConstructionChanged"/>, <see cref="BuildingCompleted"/>), with the owners' colour indices from
-/// <see cref="PlayerAdded"/>. It keeps the buildings it has seen, so a layer that connects later gets them all.
+/// <see cref="ConstructionChanged"/>, <see cref="BuildingCompleted"/>, and an upgrade's <see cref="UpgradeStarted"/>,
+/// <see cref="UpgradeChanged"/>, <see cref="UpgradeCancelled"/>), with the owners' colour indices from
+/// <see cref="PlayerAdded"/>. It keeps the buildings it has seen, so a layer that connects later gets them all. An upgrade's
+/// completion is the building's removal (<see cref="BuildingExit.Vanish"/>) and its addition as the target type in the same
+/// tick.
 /// </summary>
 public sealed class SimulationBuildings : IBuildingSource
 {
@@ -58,10 +61,30 @@ public sealed class SimulationBuildings : IBuildingSource
                 break;
             }
             case BuildingCompleted c when current.TryGetValue(c.Id.Value, out var b):
-                current[c.Id.Value] = (b.Spawn, BuildingState.Finished);
-                sink?.Update(c.Id.Value, BuildingState.Finished);
+            {
+                // an upgrade's construction completes the same way: the building keeps the upgrade until its type changes
+                var state = b.State.Upgrade is null ? BuildingState.Finished : b.State with { Frame = 1, Build = 1 };
+                current[c.Id.Value] = (b.Spawn, state);
+                sink?.Update(c.Id.Value, state);
+                break;
+            }
+            case UpgradeStarted u when current.TryGetValue(u.Id.Value, out var b):
+                SetUpgrade(u.Id.Value, b, new BuildingUpgrade(u.Target?.Key ?? "", 0, 0));
+                break;
+            case UpgradeChanged u when current.TryGetValue(u.Id.Value, out var b) && b.State.Upgrade is { } up:
+                SetUpgrade(u.Id.Value, b, up with { Frame = 1 - Math.Clamp(u.RemainingB, 0, 1), Build = 1 - Math.Clamp(u.RemainingA, 0, 1) });
+                break;
+            case UpgradeCancelled u when current.TryGetValue(u.Id.Value, out var b):
+                SetUpgrade(u.Id.Value, b, null);
                 break;
         }
+    }
+
+    void SetUpgrade(long id, (BuildingSpawn Spawn, BuildingState State) b, BuildingUpgrade? upgrade)
+    {
+        var state = b.State with { Upgrade = upgrade };
+        current[id] = (b.Spawn, state);
+        sink?.Update(id, state);
     }
 
     public IDisposable Connect(IBuildingSink sink)

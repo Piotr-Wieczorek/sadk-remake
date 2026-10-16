@@ -14,20 +14,28 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Construction::Update</c> S 0055ea90 with <c>RequestBuilder</c> S 0055e970: while work remains, no builder is bound,
     /// the site is not paused and the building has no open order for the owner tribe's constructor good
-    /// (<c>tp_setConstructor</c>, <c>TribeProperty+0xc0</c>), one settler order for that good is created.
+    /// (<c>tp_setConstructor</c>, <c>TribeProperty+0xc0</c>), one settler order for that good is created. Called for the
+    /// building's own construction by <c>Building::Update</c> S 0055e2f0 and for the upgrade's by <c>Upgrade::Update</c>
+    /// S 00567590; <see cref="Building.Builder"/> is then that construction's builder.
     /// </summary>
-    void UpdateConstructionSite(Building b)
+    void UpdateConstructionSite(Building b, ConstructionSite site)
     {
-        var site = b.Construction;
         if (!site.IsUnderConstruction || b.Builder.IsValid || site.Paused) return;
         if (OwnerTribeDef(b)?.Constructor?.Entry is not { } constructor || b.HasOrderFor(constructor)) return;
         CreateBuildingOrder(b, constructor);
     }
 
     /// <summary>
-    /// The type the effective construction builds (<c>Construction+0x0c</c>).
+    /// The type the effective construction builds (<c>Construction+0x0c</c>): the upgrade's target while one runs, else the
+    /// type the building's own construction was started with.
     /// </summary>
-    static BuildingDef SiteType(Building b) => (BuildingDef)(b.ConstructionType ?? b.Type!).Definition;
+    static BuildingDef SiteType(Building b) => b.Upgrade.Active ? b.Upgrade.SiteType : OwnSiteType(b);
+
+    /// <summary>
+    /// The type the building's <b>own</b> construction was started with (<c>Building+0x44</c> → +0x0c); an upgrade's
+    /// completion leaves it at the old type (<c>Building::SetType</c> S 0055c110 replaces only the building's property).
+    /// </summary>
+    static BuildingDef OwnSiteType(Building b) => (BuildingDef)(b.ConstructionType ?? b.Type!).Definition;
 
     /// <summary>
     /// The builder's decision (state 7 of <c>NMovie::ConstructBuilding</c> S 0077daf0, step 1 of §3.4): whether the builder
@@ -52,7 +60,7 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>Construct::Update</c> S 0077fb50 for an update in which the builder does not move (<see cref="ConstructWork.Update"/>):
-    /// a stroke advances the work (<c>AdvanceWork</c> S 0055eff0) and is announced (<see cref="ConstructionChanged"/>); the
+    /// a stroke advances the work (<c>AdvanceWork</c> S 0055eff0) and is announced (<see cref="AnnounceConstruction"/>); the
     /// "building completed" notification (<see cref="OnBuildWorkDone"/>) comes only when the main phase drops below 0; the
     /// final stroke after the fourth position completes a site with no work left (<see cref="CompleteConstruction"/>, the site
     /// stock cleared).
@@ -70,7 +78,7 @@ public sealed partial class VillageSystem
             World.Emit(new BuildingStockChanged(b.Id));
         }
         if (step.Kind is ConstructStepKind.Stroke or ConstructStepKind.Finished && (wasUnderConstruction || step.SiteCompleted))
-            World.Emit(new ConstructionChanged(b.Id, site.RemainingA, site.RemainingB, site.Paused));
+            AnnounceConstruction(b);
         return step;
     }
 
@@ -130,13 +138,25 @@ public sealed partial class VillageSystem
     {
         var site = b.EffectiveConstruction;
         if (!site.IsUnderConstruction || site.Paused) return false;
+        AbortAndReturnGoods(b);
+        return true;
+    }
+
+    /// <summary>
+    /// <c>Construction::AbortAndReturnGoods</c> S 0055ed30 on the effective construction, without a test of its own (the pause
+    /// command tests first; <c>Upgrade::Cancel</c> S 00567320 only asks whether the site is paused already): the depot's ware
+    /// requests cleared, the builder released, the site stock put on the entrance flag until the flag is full for a good, the
+    /// site paused.
+    /// </summary>
+    void AbortAndReturnGoods(Building b)
+    {
+        var site = b.EffectiveConstruction;
         b.Requests.ClearAll();
         ReleaseBuilder(b);
         var flag = EntranceFlagOf(b);
         site.Pause(g => flag is null || TransportSys is null || flag.Stacks.IsFullForGood(g), g => TransportSys!.PutPackageOnFlag(flag!, g));
-        World.Emit(new ConstructionChanged(b.Id, site.RemainingA, site.RemainingB, site.Paused));
+        AnnounceConstruction(b);
         World.Emit(new BuildingStockChanged(b.Id));
-        return true;
     }
 
     /// <summary>
@@ -150,19 +170,22 @@ public sealed partial class VillageSystem
         if (!site.Paused) return false;
         var type = SiteType(b);
         site.Continue(type.Construction.FrameCost, type.Construction.Cost, b.Requests.AddRequest);
-        World.Emit(new ConstructionChanged(b.Id, site.RemainingA, site.RemainingB, site.Paused));
+        AnnounceConstruction(b);
         return true;
     }
 
     /// <summary>
     /// <c>Depot::CollectGoods</c> S 0055aca0 (§3.19), called by the transport when a package is delivered into the building:
-    /// during an upgrade with work left one unit goes to the upgrade's site stock and execution goes on (upgrades are not built);
-    /// then, while the building's own construction has work, one unit to its site stock, else one to the output stock of a
-    /// <c>depot</c> type or the input stock of any other; then one open request for the good is cancelled
-    /// (<c>NeedGoods::CancelRequest</c> S 0064e3a0).
+    /// during an upgrade with work left one unit goes to the upgrade's site stock and execution goes <b>on</b>: then, while the
+    /// building's own construction has work, one unit to its site stock, else one to the output stock of a <c>depot</c> type
+    /// or the input stock of any other; then one open request for the good is cancelled (<c>NeedGoods::CancelRequest</c>
+    /// S 0064e3a0). During an upgrade every delivered unit is therefore credited twice, to the upgrade's site and to the
+    /// finished building's input (or output) stock (§3.19, live 2026-10-12); the stock clamp of the completion cuts the
+    /// entries but not the total (<see cref="CompleteUpgrade"/>).
     /// </summary>
     public void CollectGoods(Building b, RegistryEntry good)
     {
+        if (b.Upgrade.Active && b.Upgrade.Site.IsUnderConstruction) b.Upgrade.Site.Stock.AddOne(good);
         if (b.Construction.IsUnderConstruction) b.Construction.Stock.AddOne(good);
         else if (b.Definition.Depot) b.OutputStock.AddOne(good);
         else b.InputStock.AddOne(good);

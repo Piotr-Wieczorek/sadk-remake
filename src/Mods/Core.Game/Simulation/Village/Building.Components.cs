@@ -33,15 +33,35 @@ public sealed partial class Building
 
     /// <summary>
     /// The construction the builder, the site stock and the pause act on (<c>Building::GetEffectiveConstruction</c>
-    /// S 0055bf90): the upgrade's while one runs, else the building's own. Upgrades are not built: the building's own.
+    /// S 0055bf90): the upgrade's while one runs (<see cref="Upgrade"/>), else the building's own.
     /// </summary>
-    public ConstructionSite EffectiveConstruction => Construction;
+    public ConstructionSite EffectiveConstruction => Upgrade.Active ? Upgrade.Site : Construction;
 
     /// <summary>
-    /// <c>Construction+0x30</c> <c>builderRef</c>: the builder bound to the effective construction; none when no builder is
-    /// bound.
+    /// +0x104 <c>upgrade</c> (<c>NVillage::Upgrade</c>): whether an upgrade runs, its target and its own construction.
     /// </summary>
-    public EntityId Builder { get; internal set; } = EntityId.None;
+    public Upgrade Upgrade { get; } = new();
+
+    EntityId ownBuilder = EntityId.None;
+
+    /// <summary>
+    /// <c>Construction+0x30</c> <c>builderRef</c>: the builder bound to the effective construction (the upgrade's while one
+    /// runs); none when no builder is bound.
+    /// </summary>
+    public EntityId Builder
+    {
+        get => Upgrade.Active ? Upgrade.Builder : ownBuilder;
+        internal set
+        {
+            if (Upgrade.Active) Upgrade.Builder = value;
+            else ownBuilder = value;
+        }
+    }
+
+    /// <summary>
+    /// The builder bound to the building's <b>own</b> construction (<c>Building+0x44</c> → +0x30).
+    /// </summary>
+    public EntityId OwnBuilder => ownBuilder;
 
     /// <summary>
     /// <c>Workers</c> +0x10: the ten worker slots; none in an empty slot. Slots are not compacted (§3.18).

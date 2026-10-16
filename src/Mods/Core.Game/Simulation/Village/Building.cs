@@ -105,7 +105,10 @@ public sealed partial class Building : MapEntity, IBuildingView
     IEnumerable<KeyValuePair<RegistryEntry, int>> IBuildingView.SiteStock => EffectiveConstruction.Stock.Entries;
     IEnumerable<KeyValuePair<RegistryEntry, bool>> IBuildingView.GoodFlags => GoodFlags;
     int IBuildingView.WorkerCount => WorkerCount;
-    bool IBuildingView.Upgrading => false;
+    bool IBuildingView.Upgrading => Upgrade.Active;
+    RegistryEntry? IBuildingView.UpgradeTarget => Upgrade.Active ? Upgrade.Target : null;
+    float IBuildingView.UpgradeRemainingA => Upgrade.Active ? Upgrade.Site.RemainingA : 0f;
+    float IBuildingView.UpgradeRemainingB => Upgrade.Active ? Upgrade.Site.RemainingB : 0f;
 
     public override EntityAdded Added(AddReason reason) =>
         new BuildingAdded(Id, Type, Owner, Cell, FinePos, reason, Tribe, Entrance, Construction.RemainingA, Construction.RemainingB);

@@ -91,9 +91,10 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Building::dtor</c> S 0055ce70: the "building removed" event first; the linked deposit and animal released; the entrance
     /// flag's building reference cleared; the anchor's object mark and the blocking (bit 0x1 on the anchor, 0x100 on the
-    /// footprint) cleared; every order cancelled (last to first); then the components: the depot's requests cleared, the
-    /// builder released, the workers released (<c>ReleaseAllWorkers</c> S 0055b620), the sacrifice's research reference and
-    /// component (<see cref="IVillageSacrifices.OnBuildingDestroyed"/>). A territory source is removed by the map
+    /// footprint of the blocked size mask, <see cref="Building.BlockingSize"/>) cleared; every order cancelled (last to first);
+    /// then the components: the depot's requests cleared, the builder released, the workers released (<c>ReleaseAllWorkers</c>
+    /// S 0055b620), the sacrifice's research reference and component (<see cref="IVillageSacrifices.OnBuildingDestroyed"/>). A
+    /// territory source is removed by the map
     /// when its building goes (the territory recomputation is the map's).
     /// </summary>
     void DestroyComponents(Building b, MapSystem map, bool leavesRemains)
@@ -111,7 +112,7 @@ public sealed partial class VillageSystem
             if (map.ObjectAt(b.Cell, CellLayer.Building) == b.Id) map.ClearObject(b.Cell, CellLayer.Building);
             map.ClearBits(b.Cell, GridBits.Blocked);
         }
-        foreach (var c in b.FootprintCells)
+        foreach (var c in Footprint.Cells(b.Cell, b.BlockingSize))
             if (map.InMap(c)) map.ClearBits(c, GridBits.Building);
         CancelAllOrders(b);
         removedAttackers = MilitarySys?.BuildingRemoved(b) ?? new List<EntityId>();
@@ -196,7 +197,7 @@ public sealed partial class VillageSystem
     void SpillGoods(Building b)
     {
         if (EntranceFlagOf(b) is not { } flag) return;
-        var type = SiteType(b);
+        var type = OwnSiteType(b);
         var refund = RemovalSpill.CollectReturnedGoods(type.Construction.FrameCost, type.Construction.Cost, b.Construction.RemainingA, b.Construction.RemainingB);
         var site = b.EffectiveConstruction;
         var tribe = OwnerTribeDef(b) ?? new TribeDef();
