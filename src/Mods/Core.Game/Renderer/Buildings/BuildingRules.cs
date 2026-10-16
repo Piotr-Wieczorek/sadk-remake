@@ -151,6 +151,58 @@ public static class BuildingRules
     }
 
     /// <summary>
+    /// The effect of a burning fire point (the string in <c>Building::UpdateFireEffects</c> S 006abbb0).
+    /// </summary>
+    public const string FireEffect = "BuildingFire";
+
+    /// <summary>
+    /// The seed of the fallback fire points' generator (S 006ac6ec: <c>RandomGenerator(0x5432ace0)</c> at S 0088da38).
+    /// </summary>
+    public const uint FireStreamSeed = 0x5432ace0;
+
+    /// <summary>
+    /// The fire points' node names (<c>Building::InitFirePoints</c> S 006ac510, disassembly S 006ac54f .. S 006ac6c1): the
+    /// counter starts at 0 and grows by 3 before each lookup, so <c>FIRE_03</c>, <c>FIRE_06</c>, <c>FIRE_09</c>, ... up to the
+    /// first that the model lacks; <c>FIRE_00</c> and the names between are never fire points.
+    /// </summary>
+    public static IEnumerable<string> FireBoneNames(Func<string, bool> has)
+    {
+        for (int i = 3; ; i += 3)
+        {
+            var name = $"FIRE_{i:00}";
+            if (!has(name)) yield break;
+            yield return name;
+        }
+    }
+
+    /// <summary>
+    /// The fallback fire points of a building whose model has no <c>FIRE_xx</c> node (<c>InitFirePoints</c> S 006ac510): five
+    /// points at the height of the centre of its world bounds, spread over 80 % of their width and depth, each with two draws
+    /// of the presentation's own stream (seed 0x5432ace0, rendering.md §3.9): <c>x = centre.x + (2r − 1) · 0.4 · size.x</c>,
+    /// <c>z = centre.z + (2r − 1) · 0.4 · size.z</c> in the original's axes. The points are in Godot's (z negated).
+    /// </summary>
+    public static Godot.Vector3[] FallbackFirePoints(Godot.Aabb worldBounds, Func<float> unit)
+    {
+        var c = worldBounds.GetCenter();
+        var h = worldBounds.Size * 0.4f;
+        var points = new Godot.Vector3[5];
+        for (int i = 0; i < points.Length; i++)
+        {
+            float x = c.X + (2 * unit() - 1) * h.X;
+            float z = -(-c.Z + (2 * unit() - 1) * h.Z);
+            points[i] = new Godot.Vector3(x, c.Y, z);
+        }
+        return points;
+    }
+
+    /// <summary>
+    /// The demolition's dust (<c>Building::StartDemolition</c> S 006ab840): <c>DemolitionDust</c> when bit 0x4 of the type's
+    /// <c>size</c> mask (<c>BuildingProperty +0x3c</c>, <c>bp_setSize</c>: the type fits a large plot) is set, else
+    /// <c>SmallDemolitionDust</c> (mines, harbours).
+    /// </summary>
+    public static string DemolitionDust(int sizeMask) => (sizeMask & 4) != 0 ? "DemolitionDust" : "SmallDemolitionDust";
+
+    /// <summary>
     /// How far a demolished building has sunk below its base (S 006aaab0: <c>worldPos.y = terrain − modelHeight ·
     /// progress²</c>).
     /// </summary>

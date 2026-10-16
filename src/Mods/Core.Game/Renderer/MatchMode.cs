@@ -121,6 +121,9 @@ public sealed partial class MatchView : Node3D
     double sinceReport;
     // the game screen's frame, the local player's messages and the minimap (hud-panels.md §3.5, §3.7)
     readonly Messages.MessageStore messages = new();
+    // the map script's requests the presentation shows (texts in the message list, cinematics skipped)
+    ScriptUiPresenter? scriptUi;
+    Sadk.Engine.Text.TextService? mapTexts;
     Hud.HudFrame? frame;
     Minimap.MinimapView? minimap;
     PanelContainer? debugBox;
@@ -179,7 +182,19 @@ public sealed partial class MatchView : Node3D
             {
                 loaded = MatchMaps.Load(rc.Vfs, registry, mapPath);
                 var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win };
-                world = new World(catalog, setup, new WorldInputs(registry, loaded.Map));
+                // the map's own texts (its quests, briefings and cinematic pages; txt.isValid of the script sees them too)
+                if (ctx.Text is { } texts && rc.Vfs.Find(loaded.Ref.Path) is { } packageEntry)
+                {
+                    using var package = MapPackage.Open(rc.Vfs, packageEntry);
+                    texts.EnterMap(package.Files);
+                    mapTexts = texts;
+                }
+                // the script's log, each distinct line once (an error in onLogicTick repeats every tick)
+                var printed = new HashSet<string>(StringComparer.Ordinal);
+                var script = ctx.MatchScripts is { } support
+                    ? loaded.ScriptSource(rc.Vfs, support, line => { if (printed.Add(line)) GD.Print(line); })
+                    : null;
+                world = new World(catalog, setup, new WorldInputs(registry, loaded.Map, script));
             }
         }
         catch (Exception e) when (e is IOException or InvalidDataException or FormatException or KeyNotFoundException or ArgumentException
@@ -199,6 +214,8 @@ public sealed partial class MatchView : Node3D
                 summary.Add($"replay {replay}: {e.Message}");
             }
         host = new SimHost(world, transport, SimHostOptions.For(ctx, local));
+        var scriptHost = host;
+        scriptUi = new ScriptUiPresenter(messages, c => scriptHost.Submit(c).Queued, local);
         tickSeconds = (float)host.Clock.TickInterval;
         match.Begin(host);
         Summarise(loaded, world, local);
@@ -325,6 +342,7 @@ public sealed partial class MatchView : Node3D
             if (e is StatisticsSampled ss && frame?.Statistics is { } statistics) statistics.Note(ss);
             if (record.Tick >= 0) minimap?.Note(e);
         }
+        scriptUi?.Apply(record.Events.Span);
         var characters = renderer.Layer<CharacterLayer>();
         foreach (var e in record.Events.Span)
         {
@@ -428,7 +446,9 @@ public sealed partial class MatchView : Node3D
     {
         summary.Add($"match on {loaded.Ref.Path} ({loaded.Map.Width} × {loaded.Map.Height}), unique id counter {world.Ids.Next}, " +
                     $"checksum {world.ComputeChecksum():x8}, local player {local}");
-        if (loaded.HasScript) summary.Add("the map has a script; the script host is not built yet, it does not run");
+        if (world.View<IMapScriptView>() is { HasScript: true } script)
+            summary.Add($"map script {loaded.Script?.Name}: {script.ErrorCount} Lua errors in the build" +
+                        (script.Reports.Count > 0 ? $"; {string.Join("; ", script.Reports.Take(3))}" : ""));
         if (world.TryGetSystem<PlayerTable>(out var players))
             foreach (var pl in players.ActivePlayers)
                 summary.Add($"  player {pl.Index}: {pl.Kind} {pl.Name}{(pl.NameIsKey ? " (text key)" : "")}, {pl.Tribe?.Key ?? "no tribe"}, colour {pl.ColorIndex}, team {pl.Team}");
@@ -447,6 +467,13 @@ public sealed partial class MatchView : Node3D
     public override void _Ready()
     {
         if (stats is not null) AddChild(stats);
+    }
+
+    public override void _ExitTree()
+    {
+        // the match's map scope of the texts ends with the match
+        mapTexts?.LeaveMap();
+        mapTexts = null;
     }
 
     public override void _Process(double delta)

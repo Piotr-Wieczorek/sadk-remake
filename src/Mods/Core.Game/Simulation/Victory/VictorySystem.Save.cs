@@ -59,16 +59,14 @@ public sealed partial class VictorySystem : ISaveSection
     }
 
     /// <summary>
-    /// What the presentation of a new game got from the ticks before the save: the victory quest (tick 0 has run) and each active
-    /// player's progress, which also becomes the last value shown, so the next tick reports only changes as in the uninterrupted
+    /// What the presentation of a new game got from the ticks before the save: each active player's progress, which also becomes the last value shown, so the next tick reports only changes as in the uninterrupted
     /// game. Eliminations and the declaration are not announced again: the view (<see cref="IVictoryView"/>) answers who is out
     /// and who has won.
     /// </summary>
     public void PostLoad(SaveLoad load)
     {
+        // the victory quest (slot 0) is the map script's quest table now, restored and announced by its section
         int mode = WinCondition;
-        if (mode != 5 && World.Tick >= 0)
-            World.Emit(new VictoryQuestStarted(mode, "!VictoryCond_" + mode.ToString(CultureInfo.InvariantCulture)));
         if (mode is not (1 or 2 or 3)) return;
         var table = World.System<PlayerTable>();
         for (int i = 0; i < PlayerTable.SlotCount; i++)

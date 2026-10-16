@@ -11,6 +11,7 @@ public sealed partial class VillageSystem
 {
     bool servicesResolved;
     IVillageSacrifices? sacrifices;
+    IVillageAi? ai;
 
     void ResolveServices()
     {
@@ -18,6 +19,19 @@ public sealed partial class VillageSystem
         servicesResolved = true;
         var systems = World.Systems;
         sacrifices = systems.OfType<IVillageSacrifices>().FirstOrDefault();
+        ai = systems.OfType<IVillageAi>().FirstOrDefault();
+    }
+
+    /// <summary>
+    /// The computer players' side (<see cref="IVillageAi"/>); null = no computer players.
+    /// </summary>
+    IVillageAi? Ai
+    {
+        get
+        {
+            ResolveServices();
+            return ai;
+        }
     }
 
     /// <summary>

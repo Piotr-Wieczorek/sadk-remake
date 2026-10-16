@@ -11,14 +11,15 @@ namespace Core.Game.Rendering.Buildings;
 
 /// <summary>
 /// <c>core.game.buildinggallery {map?, tribe?, progress?, upgrade?, health?, lod?, flags?, ruins?, door?, work?, demolish?, pauseafter?, focus?, x?,
-/// z?, yaw?, pitch?, distance?, back?}</c>: every building type of a tribe on a map, in a grid on the flattest ground the
+/// z?, yaw?, pitch?, distance?, stats?, back?}</c>: every building type of a tribe on a map, in a grid on the flattest ground the
 /// map has (or around <c>x</c>, <c>z</c>), drawn by the building layer without a simulation (renderer.md §13). The gallery
 /// is the layer's source (<see cref="IBuildingSource"/>): <c>progress</c> (0 to 1, default 1) builds every type that far,
 /// split into the frame and the main phase by its material counts; <c>upgrade</c> shows the types that have an upgrade
 /// that far into it; <c>health</c> sets the hit points (the fire count); <c>lod</c> is a <see cref="BuildingLodMode"/> (without it, the setting <c>&lt;Buildings lod&gt;</c>);
 /// <c>flags</c> gives military buildings their flag; <c>ruins</c> adds the tribe's ruins; <c>door</c> and <c>work</c> start the
 /// clips; <c>demolish</c> demolishes everything that many seconds (game time) after the start; <c>pauseafter</c> pauses the
-/// game that many seconds after the start (the clips and the demolition stop where they are, for pictures); <c>focus</c> frames one type (registry key, gfx name or index). The HUD has a progress slider, the LOD switch
+/// game that many seconds after the start (the clips and the demolition stop where they are, for pictures); <c>focus</c> frames one type (registry key, gfx name or index);
+/// <c>stats</c> prints the frame's cost every two seconds (<see cref="MapViewStats"/>), the fires' and dust's among it. The HUD has a progress slider, the LOD switch
 /// and buttons for the clips, demolition and rebuilding. For unattended pictures:
 /// <code><![CDATA[
 /// --emit=core.game.buildinggallery?tribe=Scots&progress=0.7 --shot-after=12 --shot=scots.png
@@ -50,7 +51,7 @@ public sealed class BuildingGalleryMode : Mode<BuildingGalleryParams>
 public sealed record BuildingGalleryParams(string? Map = null, string? Tribe = null, float? Progress = null, float? Upgrade = null,
     float? Health = null, string? Lod = null, bool Flags = true, bool Ruins = true, bool Door = false, bool Work = false,
     float? Demolish = null, float? PauseAfter = null, string? Focus = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
-    string? Back = null);
+    string? Back = null, bool Stats = false);
 
 /// <summary>
 /// The building gallery as a source of buildings: a tribe's types placed on cells, their states made from one construction
@@ -242,6 +243,7 @@ public sealed partial class BuildingGallery : Node3D
             return;
         }
         renderer.Show(map);
+        if (p.Stats) AddChild(new MapViewStats(renderer));
         layer = renderer.Layer<BuildingLayer>();
         var tribe = FindTribe(map.Registry, p.Tribe);
         if (layer is null || tribe is null)

@@ -47,6 +47,7 @@ public sealed partial class VillageSystem
         ActivateTerritory(b, map);
         if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);
         World.Emit(b.Added(AddReason.Transferred));
+        Ai?.BuildingAdded(b);
         byId[b.Id] = b;
         buildings.Add(b);
         AttachEntranceFlag(b, map);

@@ -16,9 +16,19 @@ namespace Core.Game;
 /// </summary>
 public class CoreGameMod : IMod
 {
+    /// <summary>
+    /// The tables core.game gives every match state (lua.md §5, §6), in registration order: <c>txt</c>, <c>logic</c>,
+    /// <c>gfx</c>, <c>menu</c>, <c>ui</c>. <c>Default</c> and the vocabulary's <c>properties</c> are installed by the map-script
+    /// system itself.
+    /// </summary>
+    public static IReadOnlyList<LuaLibrary> MatchLibraries(Sadk.Engine.Text.TextService? text) => new LuaLibrary[]
+    {
+        new TxtLibrary(text), new LogicLibrary(), new GfxLibrary(), new MenuLibrary(), new UiLibrary(),
+    };
+
     public void OnLoad(ModContext ctx)
     {
-        ctx.AddLuaLibrary(LuaContext.Match, new TxtLibrary(ctx.Text));
+        foreach (var library in MatchLibraries(ctx.Text)) ctx.AddLuaLibrary(LuaContext.Match, library);
         ctx.AddDataStage(new CoreGameDataStage());
     }
 }
@@ -43,6 +53,8 @@ public class CoreGameDataStage : IDataStage
         PropertyScripts.Run(vfs, log, db, host);
         foreach (int id in Logic.GoodRulesDef.AttachOriginalRules(db.Registry))
             log.Warning($"the property scripts created no good {(uint)id:x8}: its rule of the original's code is not attached");
+        foreach (int id in AI.AiGoodRolesDef.AttachOriginalRoles(db.Registry))
+            log.Warning($"the property scripts created no good {(uint)id:x8}: its role in the computer player's code is not attached");
         int created = db.Creates.Count - before;
         log.Info($"property scripts: {created} records created" +
                  (db.Unnamed.Count > 0 ? $", {db.Unnamed.Count} not named by a global" : ""));

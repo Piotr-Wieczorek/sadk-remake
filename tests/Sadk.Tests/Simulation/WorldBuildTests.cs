@@ -390,9 +390,12 @@ public sealed class WorldBuildTests
             var m = loaded.Map;
             var world = MatchKit.Build(loaded);
             Assert.True(world.BuildWarnings.Count == 0, $"{name}: {string.Join("; ", world.BuildWarnings)}");
-            // the start castles take four ids each: building, flag, the flag's two net continents (no computer player draws one)
+            // the start castles take four ids each: building, flag, the flag's two net continents; a computer player's castle one
+            // more between the building and its flag, its first AI cell (NAI::Player::OnBuildingAdded S 00584030 → CellSystem::AddCell
+            // S 0058b2b0 → Cell::Init S 005949e0; the castle has no product and plants nothing, so no production or need)
             int starts = world.System<PlayerTable>().ActivePlayers.Count();
-            Assert.Equal((ulong)m.UidCounter + 4ul * (ulong)starts, world.Ids.Next);
+            int computers = world.System<PlayerTable>().ActivePlayers.Count(p => p.Kind == SlotKind.Computer);
+            Assert.Equal((ulong)m.UidCounter + 4ul * (ulong)starts + (ulong)computers, world.Ids.Next);
             Assert.Equal(-1, world.Tick);
             Assert.False(loaded.HasScript, name);
             var map = world.System<MapSystem>();

@@ -4,90 +4,91 @@ namespace Core.Game;
 
 /// <summary>
 /// The map script's two sections, after the statistics' (<c>GameFile_SaveLogic</c> S 005a9ec0 items 10 and 11): the script's
-/// value store (<c>GameScript</c>) and the quest table (<c>Logic Quests</c>, quests-sacrifices-stats.md §7). The remake's
-/// script host and quest table are not built: the store is empty and the 40 slots are unused.
-/// <para>
-/// A gap against the original: in the victory modes other than 5 the original's victory code fills quest slot 0 at tick 0
-/// (<c>!VictoryCond_&lt;mode&gt;</c>, visible) and keeps its text and flags for the local player (quests-sacrifices-stats.md
-/// §3.1.4); the remake keeps no local-player state in the simulation (sim-boundary.md §10) and writes slot 0 unused.
-/// </para>
+/// value store (<c>GameScript</c>) and the quest table (<c>Logic Quests</c>, quests-sacrifices-stats.md §7), written from the
+/// script host's save hook (<see cref="CaptureSection"/>) and given back to it (<see cref="RestoreSection"/>) in the post-load,
+/// after the top-level chunk ran again (the <see cref="WorldBuildPhase.MapScript"/> phase) and before <c>onLoaded</c> (the
+/// <see cref="WorldBuildPhase.Loaded"/> phase), as the original's load does (save-format.md §3.8).
 /// </summary>
 [SaveSection(SavePart.Logic, After = "core.game.statistics")]
 public sealed partial class MapScriptSystem : ISaveSection
 {
-    /// <summary>
-    /// The quest slots (<c>NLogic::Quests</c>, 40 of 0x58 bytes, S 00536200).
-    /// </summary>
-    public static int QuestSlots => 40;
+    GameScriptSection? loadedSection;
 
     /// <summary>
-    /// <c>GameScript_Store</c> S 005b0f30: the tag <c>GameScript</c> v0, the script thread's byte (<c>GameScript_InitMapScript</c>
-    /// S 005b2720 sets it at every world build, with or without a script file: 1), the script path (empty: no script runs), the
-    /// store's count (0). Then <c>NLogic::Quests::Store</c> S 00535ef0: the tag <c>Logic Quests</c> v3,
-    /// initialised (<c>Quests::Reset</c> at the set-up sets it), the count 40, and each slot as <c>Quest::ctor</c> S 00536160
-    /// leaves it (<c>Logic Quest</c> v5: kind 2, empty id, not finished, not failed, marker (−1, −1), empty text, not visible,
-    /// start tick 0, text tick 0; <c>Quest::Store</c> S 00536000).
+    /// <c>GameScript_Store</c> S 005b0f30: the tag <c>GameScript</c> v0, the script thread's flag (S 0088b314), the script path,
+    /// the count and the entries in key order. Then <c>NLogic::Quests::Store</c> S 00535ef0: the tag <c>Logic Quests</c> v3, the
+    /// initialised flag (<c>Quests::Reset</c> at the set-up sets it), the slot count, and each slot (<c>Quest::Store</c>
+    /// S 00536000, <c>Logic Quest</c> v5) in the field order of <see cref="QuestSlotState"/>: kind, id, finished, failed, marker,
+    /// text, visible, start tick, text tick.
     /// </summary>
     public void Save(SaveWriter w)
     {
+        var section = CaptureSection();
         w.Section("GameScript", 0);
-        w.Bool(true);
-        w.String("");
-        w.Count(0);
+        w.Bool(section.EventsEnabled);
+        w.String(section.ScriptPath);
+        w.Count(section.Data.Count);
+        foreach (var (key, value) in section.Data)
+        {
+            w.String(key);
+            w.Int32(value);
+        }
         w.Section("Logic Quests", 3);
         w.Bool(true);
-        w.Int32(QuestSlots);
-        for (int i = 0; i < QuestSlots; i++)
+        w.Int32(section.Quests.Count);
+        foreach (var q in section.Quests)
         {
             w.Section("Logic Quest", 5);
-            w.Int32(2);
-            w.String("");
-            w.Bool(false);
-            w.Bool(false);
-            w.Cell(MapPos.None);
-            w.String("");
-            w.Bool(false);
-            w.UInt32(0);
-            w.UInt32(0);
+            w.Int32(q.Kind);
+            w.String(q.Id);
+            w.Bool(q.Finished);
+            w.Bool(q.Failed);
+            w.Cell(q.Marker);
+            w.String(q.Text);
+            w.Bool(q.Visible);
+            w.UInt32(unchecked((uint)q.StartTick));
+            w.UInt32(unchecked((uint)q.TextChangedTick));
         }
     }
 
     /// <summary>
-    /// The load of both (<c>GameScript</c> S 005b1fe0, <c>Quests::Load</c> S 00535f40 for version 3, <c>Quest::Load</c>
-    /// S 00536090 for version 5): read and dropped; a store with values and quests other than the victory quest are reported,
-    /// since nothing here keeps them.
+    /// The load of both (<c>GameScript_Load</c> S 005b2780, <c>Quests::Load</c> S 00535f40 for version 3, <c>Quest::Load</c>
+    /// S 00536090 for version 5), kept for the post-load.
     /// </summary>
     public void Load(SaveReader r, SaveLoad load)
     {
         r.Section("GameScript", 0);
-        r.Bool();
+        bool events = r.Bool();
         string path = r.String();
-        int values = r.Count(8);
-        for (int i = 0; i < values; i++)
-        {
-            r.String();
-            r.Int32();
-        }
-        if (values > 0 || path.Length > 0) load.Warn($"the script store of '{path}' ({values} values) is not kept: the script host is not built");
+        var data = new List<(string, int)>();
+        for (int n = r.Count(8); n > 0; n--) data.Add((r.String(), r.Int32()));
         r.Section("Logic Quests", 3);
         r.Bool();
         int count = r.Int32();
-        if (count < 0 || count > QuestSlots) throw r.Fail($"{count} quests; the table has {QuestSlots} slots");
-        int used = 0;
+        if (count < 0 || count > 0x1000) throw r.Fail($"{count} quests");
+        var quests = new List<QuestSlotState>(count);
         for (int i = 0; i < count; i++)
         {
             r.Section("Logic Quest", 5);
             int kind = r.Int32();
-            r.String();
-            r.Bool();
-            r.Bool();
-            r.Cell();
-            r.String();
-            r.Bool();
-            r.UInt32();
-            r.UInt32();
-            if (kind != 2 && i > 0) used++;
+            string id = r.String();
+            bool finished = r.Bool(), failed = r.Bool();
+            var marker = r.Cell();
+            string text = r.String();
+            bool visible = r.Bool();
+            int start = unchecked((int)r.UInt32()), changed = unchecked((int)r.UInt32());
+            quests.Add(new QuestSlotState(kind, id, finished, failed, marker, text, visible, start, changed));
         }
-        if (used > 0) load.Warn($"{used} quests of the save are not kept: the quest table is not built");
+        loadedSection = new GameScriptSection(events, path, data, quests);
+    }
+
+    /// <summary>
+    /// The store and the quest slots given back to the script host (<see cref="RestoreSection"/>, which announces the slots in
+    /// use).
+    /// </summary>
+    public void PostLoad(SaveLoad load)
+    {
+        if (loadedSection is { } section) RestoreSection(section);
+        loadedSection = null;
     }
 }

@@ -94,7 +94,7 @@ public sealed class BuildingVisual
     public AnimationLibrary? WorkClips { get; init; }
 
     /// <summary>
-    /// The bones named <c>FIRE_00</c>, <c>FIRE_01</c>, ... in order (<c>FIRE_%02d</c>, S 006ac510).
+    /// The fire points' bones in order: <c>FIRE_03</c>, <c>FIRE_06</c>, ... (<see cref="BuildingRules.FireBoneNames"/>, S 006ac510).
     /// </summary>
     public IReadOnlyList<string> FireBones { get; init; } = Array.Empty<string>();
 
@@ -301,9 +301,7 @@ public sealed class BuildingVisuals
             }
         }
 
-        var fire = new List<string>();
-        if (skeleton is not null)
-            for (int i = 0; skeleton.FindBone($"FIRE_{i:00}") >= 0; i++) fire.Add($"FIRE_{i:00}");
+        var fire = skeleton is null ? new List<string>() : BuildingRules.FireBoneNames(n => skeleton.FindBone(n) >= 0).ToList();
 
         var door = ruin ? null : Clips(name, skeleton, ("DoorOpen", d.DoorOpen), ("DoorClose", d.DoorClose));
         var work = ruin ? null : Clips(name, skeleton, ("Working", d.Working));

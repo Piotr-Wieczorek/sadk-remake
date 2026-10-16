@@ -37,14 +37,8 @@ public sealed class MapBatchEndSystem : SimSystem
 [SimSystem("core.game.statistics", After = "core.game.navy")]
 public sealed partial class StatisticsSystem : SimSystem { }
 
-/// <summary>
-/// Step 16: computer players (<c>NAI::System::Tick</c> S 00581a30; ai-player.md). Its post-load runs after the resources', as
-/// in <c>NLogic::System::PostLoad</c>. A new game's computer slots are activated through <see cref="INewPlayerHandler"/>
-/// (<c>NAI::System::ActivatePlayer</c>); the AI's own id allocations (an AI cell per new building, needs) come with it.
-/// </summary>
-[SimSystem("core.game.ai", After = "core.game.statistics")]
-[BuildOrder(WorldBuildPhase.PostLoad, After = "core.game.resources")]
-public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler { }
+// Step 16, the computer players, is AI/ComputerPlayerSystem.cs.
+
 
 /// <summary>
 /// Step 19: map chests (<c>LogicChestSystem::Update</c> S 0052d660; logic-core.md §3.5). Its post-load (the "chest added"
@@ -64,13 +58,4 @@ public sealed partial class ChestSystem : SimSystem
     }
 }
 
-/// <summary>
-/// Step 23: the map script's <c>onLogicTick(tick)</c> (<c>GameScript_CallOnLogicTick</c> S 005b20d0), part of the
-/// deterministic tick: it may change the simulation and draw random numbers (logic-core.md §4.2; lua.md). In the world build
-/// it runs the script's top-level chunk (<see cref="WorldBuildPhase.MapScript"/>, before any player exists),
-/// <c>onStarted()</c> (<see cref="WorldBuildPhase.Started"/>) and <c>onLoaded()</c> (<see cref="WorldBuildPhase.Loaded"/>), all
-/// with the tick counter at −1 (lua.md §4.1). The script host is not built yet: the twenty shipped free-game maps have no
-/// script; a map package that carries one says so (<c>LoadedMap.HasScript</c>), and the session reports that it does not run.
-/// </summary>
-[SimSystem("core.game.mapscript", After = "core.game.victory")]
-public sealed partial class MapScriptSystem : SimSystem { }
+// Step 23, the map script's onLogicTick, is MapScript/MapScriptSystem.cs.

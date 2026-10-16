@@ -146,6 +146,28 @@ public enum CharacterLodMode
 }
 
 /// <summary>
+/// How much the particle effects draw (renderer.md §16, §19): <c>&lt;Particles detail&gt;</c> in settings.xml. Every level
+/// keeps core.game's caps of <c>visuals/particles.xml</c> (live emitters per effect, particles in all).
+/// </summary>
+public enum ParticleDetail
+{
+    /// <summary>
+    /// No particle effects.
+    /// </summary>
+    Off,
+
+    /// <summary>
+    /// Half of each effect's particles, spread over its pool so it keeps its timing; for weak integrated graphics.
+    /// </summary>
+    Low,
+
+    /// <summary>
+    /// Every particle of the effect files, as the original draws them. The default.
+    /// </summary>
+    Faithful,
+}
+
+/// <summary>
 /// Which sky is drawn (renderer.md §11).
 /// </summary>
 public enum SkyStyle
@@ -391,6 +413,12 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Characters", "ownPhase")]
     public bool CharacterOwnPhase { get; set; }
+
+    /// <summary>
+    /// The particle effects' detail (renderer.md §16); every effect file's particles by default.
+    /// </summary>
+    [Setting("Particles", "detail")]
+    public ParticleDetail Particles { get; set; } = ParticleDetail.Faithful;
 
     /// <summary>
     /// The fog of war of a match (renderer.md §4.5): ground the viewing player has not explored is dark and what stands on it

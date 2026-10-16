@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Core.Game.Rendering.Objects;
+using Core.Game.Rendering.Particles;
 using Core.Game.Rendering.Terrain;
 using Godot;
 using Sadk.Engine.Content;
@@ -22,8 +23,9 @@ namespace Core.Game.Rendering.Buildings;
 /// surface.</description></item>
 /// <item><description>Door and work clips on two animation players, switched off by the building's visibility notifier
 /// while no camera sees it and set to the clock's point on <c>screen_entered</c>.</description></item>
-/// <item><description>Military flag at the <c>MILFLAG</c> bone; demolition sink; fire points counted for the particle
-/// layer.</description></item>
+/// <item><description>Military flag at the <c>MILFLAG</c> bone; demolition sink with its dust; the fires at the fire points
+/// by the hit points, and the work clip's particle events (chimney smoke, sparkles), through the particle layer
+/// (renderer.md §16).</description></item>
 /// <item><description>Fog of war (renderer.md §4.5): the node is shown while its anchor cell's block is revealed and its
 /// fog flag is set (<see cref="FogOfWar.FogOfWarLayer"/>); the shaders darken it.</description></item>
 /// </list>
@@ -54,6 +56,12 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         public float WorkSpeed = 1, WorkOffset;
         public float Demolition = -1;
         public bool Gone;
+        // the fire points in the node's space (InitFirePoints S 006ac510) and their emitters (UpdateFireEffects S 006abbb0)
+        public Vector3[] FirePoints = Array.Empty<Vector3>();
+        public EffectEmitter?[] Fires = Array.Empty<EffectEmitter?>();
+        // the particle events of the running work clip (ParticleEvent S 006b05e0, S 006b0710) and the bone nodes they follow
+        public List<ClipParticle> Events = new();
+        public Dictionary<string, Node3D>? Slots;
         // the fog flag (Building +0xc4): set when the building is made, then the anchor's explored state at every exploration
         // change of the viewing player over it (renderer.md §4.5)
         public bool FogVisible = true;
@@ -64,6 +72,14 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         // frames were drawn with it, its state is read once (renderer.md §4.7)
         public ulong SettleAfter = ulong.MaxValue;
         public bool Settled;
+    }
+
+    // a particle event of a work clip: started once when the clip reaches its start, stopped at start + duration
+    sealed class ClipParticle
+    {
+        public required ClipEvent Event;
+        public bool Started, Ended;
+        public EffectEmitter? Emitter;
     }
 
     readonly Dictionary<long, Record> records = new();
@@ -83,6 +99,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     Vector3 lightTravel;
     BuildingLodMode lodMode = BuildingLodMode.Part0, settingLod = BuildingLodMode.Part0;
     float objectDetails;
+    // the fallback fire points' stream (S 0088da38, seeded 0x5432ace0 on first use and advanced in creation order)
+    ParticleRandom fireStream = new(BuildingRules.FireStreamSeed);
     int added, refused, decals;
     long decalTicks;
 
@@ -167,6 +185,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         visuals = new BuildingVisuals(rc, descriptors, looks, speed);
         tick = TickSeconds(map.Registry);
         slots = new VariationSlots();
+        fireStream = new ParticleRandom(BuildingRules.FireStreamSeed);
         decalDetail = renderer.Settings.TerrainDetail;
         lodMode = settingLod = renderer.Settings.BuildingLod;
         Root = new Node3D { Name = "Buildings" };
@@ -259,6 +278,9 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         if (name is null || visuals.Get(name) is not { } v) { refused++; return false; }
         var r = Make(spawn.Id, v, spawn.Cell, spawn.Heading, spawn.Type, spawn.Tribe);
         r.Spawn = spawn;
+        r.FirePoints = FirePointsOf(r);
+        r.Fires = new EffectEmitter?[r.FirePoints.Length];
+        r.Node.FirePoints = r.FirePoints.Length;
         r.Node.OwnerSlot = spawn.Owner;
         r.Node.OwnerColour = spawn.OwnerColour;
         r.Slot = slots.Take();
@@ -313,8 +335,9 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             r.Node.QueueFree();
             return true;
         }
-        // DemolitionDust / SmallDemolitionDust is the particle layer's (renderer.md §16); the decal, the frame and the
-        // flag go, the building sinks
+        // the dust (StartDemolition S 006ab840); the decal, the frame and the flag go, the building sinks with its fires
+        if (r.Spawn is { } sp && map!.Registry.TryGet(BaseKinds.Building, sp.Type, out var entry) && entry.Definition is BuildingDef def)
+            Particles?.OneShot(BuildingRules.DemolitionDust(def.Size), r.Base);
         Free(ref r.Decal);
         r.DecalJob = null;
         r.DecalVisual = null;
@@ -443,7 +466,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         var n = r.Node;
         n.Health = state.Health;
         n.Selected = state.Selected;
-        n.BurningFires = BuildingRules.BurningFires(state.Health, r.Visual.FireBones.Count);
+        n.BurningFires = BuildingRules.BurningFires(state.Health, r.FirePoints.Length);
         if (state.Upgrade?.Target != old.Upgrade?.Target)
         {
             if (state.Upgrade is { } up) BeginUpgrade(r, up);
@@ -453,6 +476,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         if (state.UnderConstruction && (r.DoorPending || r.WorkRunning)) StopClips(r);
         Shape(r, now);
         SetFlag(r, state);
+        UpdateFires(r);
     }
 
     // the frame and the cut for this moment
@@ -570,12 +594,15 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
                 r.WorkRunning = false;
                 r.WorkPlayer?.Stop(true);
                 r.Node.WorkClip = "";
+                EndClipParticles(r);
             }
+            else TickClipParticles(r, now);
         }
     }
 
     void StopClips(Record r)
     {
+        EndClipParticles(r);
         r.DoorPending = r.WorkRunning = false;
         r.DoorPlayer?.Stop(true);
         r.WorkPlayer?.Stop(true);
@@ -610,7 +637,13 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         player.Play(clip);
         player.Seek(g * offset, true);
         if (player == r.DoorPlayer) { r.DoorStart = start; r.Node.DoorClip = clip; }
-        else { r.Node.WorkClip = clip; }
+        else
+        {
+            r.Node.WorkClip = clip;
+            EndClipParticles(r);
+            r.Events = (r.Visual.Descriptor.Working?.Events ?? Array.Empty<ClipEvent>())
+                .Where(e => e.Kind == "Particle").Select(e => new ClipParticle { Event = e }).ToList();
+        }
         player.Active = r.Node.InView;
     }
 
@@ -678,6 +711,106 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         lightTravel = travel;
         foreach (var r in records.Values)
             if (r.Notifier is { } n) n.Aabb = NotifierBox(r);
+    }
+
+    // ── particles (renderer.md §16) ─────────────────────────────────────────────────────────────────────────────
+
+    ParticleLayer? Particles => renderer?.Layer<ParticleLayer>();
+
+    // InitFirePoints S 006ac510: the FIRE_03, FIRE_06, ... nodes of the model at rest, else five points of the stream over the
+    // building's world bounds; kept in the node's space, so they sink with a demolished building
+    Vector3[] FirePointsOf(Record r)
+    {
+        if (r.Visual.FireBones.Count > 0 && r.Parts.Skeleton is { } sk)
+            return r.Visual.FireBones.Select(b => sk.FindBone(b) is int i and >= 0 ? sk.Transform * sk.GetBoneGlobalRest(i).Origin : Vector3.Zero)
+                .ToArray();
+        var toNode = r.Node.Transform.AffineInverse();
+        return BuildingRules.FallbackFirePoints(r.Node.Transform * r.Visual.Bounds, fireStream.Unit).Select(p => toNode * p).ToArray();
+    }
+
+    // UpdateFireEffects S 006abbb0: the first `burning` fire points run BuildingFire (a running one is kept), the others are
+    // stopped and fade out
+    void UpdateFires(Record r)
+    {
+        if (Particles is not { } particles) return;
+        int burning = r.Node.BurningFires;
+        for (int i = 0; i < r.Fires.Length; i++)
+        {
+            var f = r.Fires[i];
+            bool live = f is not null && GodotObject.IsInstanceValid(f) && f.Emits;
+            if (i < burning)
+            {
+                if (!live) r.Fires[i] = particles.Start(BuildingRules.FireEffect, r.Node, r.FirePoints[i]);
+            }
+            else if (f is not null)
+            {
+                particles.Stop(f, immediate: true);
+                r.Fires[i] = null;
+            }
+        }
+    }
+
+    // the work clip's particle events at this moment of the clip (EventBase::Tick S 006b00f0: local = elapsed · global speed;
+    // ParticleEvent::Start S 006b05e0 once at `start`, at the slot's bone plus the turned offset; ParticleEvent::Update
+    // S 006b0710 stops the emitting at start + duration; with no duration the effect is let go at once, Stop(false), so an
+    // endless one burns on while the clip plays)
+    void TickClipParticles(Record r, double now)
+    {
+        if (r.Events.Count == 0 || Particles is not { } particles) return;
+        float g = visuals?.AnimationSpeed ?? 1;
+        double clip = g * r.WorkOffset + g * r.WorkSpeed * (now - r.WorkStart - r.WorkOffset);
+        foreach (var e in r.Events)
+        {
+            if (e.Ended) continue;
+            var ev = e.Event;
+            if (!e.Started && clip >= ev.Start)
+            {
+                e.Started = true;
+                e.Emitter = particles.Start(ev.Name, Slot(r, ev.Slot), ClipEventOffset(ev.Offset));
+                if (ev.Duration is not > 0)
+                {
+                    particles.Stop(e.Emitter, immediate: false);
+                    if (e.Emitter?.Setup?.Lasts is not null) e.Ended = true;      // runs out by itself
+                }
+            }
+            if (e.Started && ev.Duration is > 0 && clip >= ev.Start + ev.Duration.Value)
+            {
+                e.Ended = true;
+                particles.Stop(e.Emitter, immediate: true);
+            }
+        }
+    }
+
+    // the clip stops: its events go, and their emitters fade out [inferred: the event attachments end with the slot's clip]
+    void EndClipParticles(Record r)
+    {
+        var particles = Particles;
+        foreach (var e in r.Events)
+            if (e.Started && !e.Ended) particles?.Stop(e.Emitter, immediate: true);
+        r.Events = new List<ClipParticle>();
+    }
+
+    // the node an event follows: its slot's bone when the skeleton has it, else the building
+    Node3D Slot(Record r, string? slot)
+    {
+        if (string.IsNullOrEmpty(slot) || r.Parts.Skeleton is not { } sk || sk.FindBone(slot) < 0) return r.Node;
+        r.Slots ??= new Dictionary<string, Node3D>(StringComparer.Ordinal);
+        if (r.Slots.TryGetValue(slot, out var n) && GodotObject.IsInstanceValid(n)) return n;
+        var a = new BoneAttachment3D { Name = $"Fx {slot}", BoneName = slot };
+        sk.AddChild(a);
+        r.Slots[slot] = a;
+        return a;
+    }
+
+    /// <summary>
+    /// A particle event's <c>offset</c> (three floats, S 006b09f0) in Godot's axes; zero without one.
+    /// </summary>
+    public static Vector3 ClipEventOffset(string? offset)
+    {
+        var parts = offset?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+        float F(int i) => i < parts.Length && float.TryParse(parts[i], System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : 0;
+        return new Vector3(F(0), F(1), -F(2));
     }
 
     // ── ground decal ─────────────────────────────────────────────────────────────────────────────────────────────

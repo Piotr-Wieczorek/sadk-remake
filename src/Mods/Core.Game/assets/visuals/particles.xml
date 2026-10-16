@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How core.game draws particle effects (docs/remake/renderer.md §16), a presentation document: a mod replaces it or
+     patches an entry (ParticleLooks.cs).
+     <Effects folder>: where the effect files are (EffectScriptMgr::ScanEffectNames S 00686af0 scans
+     [data]\scripts\effects\*.pfx); a mod adds an effect by adding a file there.
+     <Textures atlas sphereNormal>: the one atlas of every effect (ParticleManager::InitResources S 004e0ad0) and the
+     hemisphere normal map passes 1 and 2 are made for (the original never binds one, sadk-resurrected
+     docs/sim/particles.md §10 Q1).
+     <Shaders process>: the particles' closed-form update; <Pass index shader>: the remake's shader of each pass of
+     particle_shader.fx (particles.md §3.11).
+     <Budget detail emittersPerEffect particles>: the remake's own caps per detail level (the original has none): live
+     emitters of one effect, particles in all; <Budget share>: the part of each effect's pool drawn. -->
+<ParticleLooks>
+  <Effects folder="game/scripts/effects"/>
+  <Textures atlas="[data]\gfx\particles_texture.tga" sphereNormal="[data]\gfx\sphere_normal.tga"/>
+  <Shaders process="shaders/particles/pfx_process.gdshader">
+    <Pass index="0" shader="shaders/particles/pass_flat.gdshader"/>
+    <Pass index="1" shader="shaders/particles/pass_spherical.gdshader"/>
+    <Pass index="2" shader="shaders/particles/pass_volume.gdshader"/>
+    <Pass index="3" shader="shaders/particles/pass_additive.gdshader"/>
+    <Pass index="4" shader="shaders/particles/pass_flatnormal.gdshader"/>
+    <Pass index="5" shader="shaders/particles/pass_alphatest.gdshader"/>
+  </Shaders>
+  <Budget detail="Low" share="0.5" emittersPerEffect="64" particles="8000"/>
+  <Budget detail="Faithful" share="1" emittersPerEffect="192" particles="24000"/>
+</ParticleLooks>

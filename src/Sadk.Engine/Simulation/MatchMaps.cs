@@ -12,7 +12,35 @@ namespace Sadk.Engine.Simulation;
 /// <param name="Ref">what a setup names: the package's logical path and the hash of its world part</param>
 /// <param name="Map">the parsed world part</param>
 /// <param name="HasScript">the package carries a map script (<c>script/&lt;name&gt;.lua</c>)</param>
-public sealed record LoadedMap(MapRef Ref, S2mMap Map, bool HasScript);
+public sealed record LoadedMap(MapRef Ref, S2mMap Map, bool HasScript)
+{
+    /// <summary>
+    /// The package's type from its <c>map.xml</c> (<c>free</c>, <c>campaign</c>; docs/remake/assets.md §7); empty when it has none.
+    /// </summary>
+    public string Type { get; init; } = "";
+
+    /// <summary>
+    /// The map script (<c>script/&lt;name&gt;.lua</c>), null without one.
+    /// </summary>
+    public MapScriptFile? Script { get; init; }
+
+    /// <summary>
+    /// The package's other script files (cutscene paths), by bare name for <c>Default.CallScript</c>.
+    /// </summary>
+    public IReadOnlyList<MapScriptFile> ScriptFiles { get; init; } = Array.Empty<MapScriptFile>();
+
+    /// <summary>
+    /// A campaign map: the original starts it with map type 1, which reads the slots stored in the map
+    /// (<c>nMenu::Main::StartCampaignMap</c> S 005df2c0; players-victory.md §3.4).
+    /// </summary>
+    public bool IsCampaign => string.Equals(Type, "campaign", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// What a world needs to run the map's script (<see cref="WorldInputs.Script"/>): null for a map without one.
+    /// </summary>
+    public MapScriptSource? ScriptSource(VirtualFileSystem files, MatchScriptSupport support, Action<string>? log = null) =>
+        Script is null ? null : new MapScriptSource(Script, files, support) { PackageFiles = ScriptFiles, Log = log };
+}
 
 /// <summary>
 /// Finds and reads the world part of a map package for a world (docs/remake/assets.md §7): the <c>world/&lt;name&gt;.s2m</c> of a
@@ -32,8 +60,20 @@ public static class MatchMaps
                     ?? throw new FileNotFoundException($"no map package {map}");
         using var package = MapPackage.Open(vfs, entry);
         var bytes = WorldPart(package);
-        bool script = package.Files.Find($"script/{package.Name}.lua") is not null;
-        return new LoadedMap(new MapRef(entry.Path, Hash(bytes)), Parse(bytes, registry), script);
+        var scriptEntry = package.Files.Find($"script/{package.Name}.lua");
+        var script = scriptEntry is null ? null : new MapScriptFile(scriptEntry.Path, package.Files.ReadAllBytes(scriptEntry));
+        var others = package.Files.EnumerateFiles()
+            .Where(e => e.Path.StartsWith("script/", StringComparison.OrdinalIgnoreCase) && e.Path.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(e.Path, scriptEntry?.Path, StringComparison.Ordinal))
+            .OrderBy(e => e.Path, StringComparer.Ordinal)
+            .Select(e => new MapScriptFile(e.Path, package.Files.ReadAllBytes(e)))
+            .ToList();
+        return new LoadedMap(new MapRef(entry.Path, Hash(bytes)), Parse(bytes, registry), script is not null)
+        {
+            Type = (string?)package.Manifest.Root?.Attribute("type") ?? "",
+            Script = script,
+            ScriptFiles = others,
+        };
     }
 
     /// <summary>

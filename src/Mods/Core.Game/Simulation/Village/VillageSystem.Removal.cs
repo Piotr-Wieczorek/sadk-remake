@@ -92,7 +92,8 @@ public sealed partial class VillageSystem
     /// <c>Building::dtor</c> S 0055ce70: the "building removed" event first; the linked deposit and animal released; the entrance
     /// flag's building reference cleared; the anchor's object mark and the blocking (bit 0x1 on the anchor, 0x100 on the
     /// footprint of the blocked size mask, <see cref="Building.BlockingSize"/>) cleared; every order cancelled (last to first);
-    /// then the components: the depot's requests cleared, the builder released, the workers released (<c>ReleaseAllWorkers</c>
+    /// the computer players told (<c>AIPlayers_NotifyBuildingRemoved</c> S 0053bdf0, <see cref="IVillageAi"/>); then the
+    /// components: the depot's requests cleared, the builder released, the workers released (<c>ReleaseAllWorkers</c>
     /// S 0055b620), the sacrifice's research reference and component (<see cref="IVillageSacrifices.OnBuildingDestroyed"/>). A
     /// territory source is removed by the map
     /// when its building goes (the territory recomputation is the map's).
@@ -115,6 +116,7 @@ public sealed partial class VillageSystem
         foreach (var c in Footprint.Cells(b.Cell, b.BlockingSize))
             if (map.InMap(c)) map.ClearBits(c, GridBits.Building);
         CancelAllOrders(b);
+        Ai?.BuildingRemoved(b);
         removedAttackers = MilitarySys?.BuildingRemoved(b) ?? new List<EntityId>();
         b.Requests.ClearAll();
         ReleaseBuilder(b);

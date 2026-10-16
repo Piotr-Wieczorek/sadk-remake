@@ -149,7 +149,7 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
     {
         if (!MatchKit.Available) return;
         var map = MatchKit.Map("MP_2P_steinfjord");
-        var world = MatchKit.Build(map);
+        var world = MatchKit.Build(map, MatchKit.WithoutComputers(map));
         var host = MatchKit.Host(world);
         var village = world.System<VillageSystem>();
         var net = world.System<StreetNetSystem>();

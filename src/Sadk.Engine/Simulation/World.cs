@@ -93,7 +93,7 @@ public sealed partial class World : IWorldView
         }
         inputMap = map;
         loading = inputs?.Save;
-        Build(map);
+        Build(map, inputs?.Script);
         BuiltTick = Tick;
     }
 
@@ -213,7 +213,7 @@ public sealed partial class World : IWorldView
     /// </summary>
     public void Emit(SimEvent e) => events.Add(e ?? throw new ArgumentNullException(nameof(e)));
 
-    void Build(S2mMap? map)
+    void Build(S2mMap? map, MapScriptSource? script)
     {
         // NLogic::System::SetUp S 005280a0: the generator is set up (the constructor's), one map-update bracket is closed,
         // InitSubsystems, running = 1
@@ -228,7 +228,7 @@ public sealed partial class World : IWorldView
         }
         // Game_LoadWorldFromDescriptor S 005ac770
         bool newGame = MatchSetup.IsNewGameType(Setup.MapType);
-        var build = new WorldBuild(this, map, newGame);
+        var build = new WorldBuild(this, map, newGame, script);
         MapBatch.Begin();
         Emit(new WorldBuildBegin(map.Info.Name, map.Width, map.Height));
         LoadLogic(map);

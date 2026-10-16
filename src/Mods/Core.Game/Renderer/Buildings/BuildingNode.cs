@@ -80,8 +80,8 @@ public sealed partial class BuildingNode : Node3D
     [Export] public float Health { get; set; } = 1;
 
     /// <summary>
-    /// The fire points of the type (its <c>FIRE_%02d</c> bones) and how many burn (<see cref="BuildingRules.BurningFires"/>).
-    /// The fires themselves are particles, drawn once the particle layer exists (renderer.md §16).
+    /// The building's fire points (its type's <c>FIRE_03</c>, <c>FIRE_06</c>, ... bones, else five fallback points) and how
+    /// many burn (<see cref="BuildingRules.BurningFires"/>); each burning one runs <c>BuildingFire</c> (renderer.md §16).
     /// </summary>
     [Export] public int FirePoints { get; set; }
 

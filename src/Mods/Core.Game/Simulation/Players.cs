@@ -588,6 +588,12 @@ public sealed partial class Player : IPlayerView
         Arrangement.InitFromTribe(TribeDef);
     }
 
+    /// <summary>
+    /// Writes <see cref="Team"/> (<c>NLogic::System::SetPlayerTeam</c> S 00527b30's first step; the map script's
+    /// <c>logic.pl_changeTeam</c>).
+    /// </summary>
+    internal void SetTeam(int team) => Team = team;
+
     internal void Rename(string name, bool isKey)
     {
         Name = name;

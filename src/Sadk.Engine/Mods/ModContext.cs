@@ -71,6 +71,12 @@ public sealed class ModContext
     /// </summary>
     public IReadOnlyList<(string Id, string Version)> MatchSet { get; internal set; } = Array.Empty<(string, string)>();
 
+    /// <summary>
+    /// What a match's map script state needs from the mod set (<c>ModSet.MatchScripts</c>): the match libraries and the
+    /// data stage's create recording for the vocabulary replay (docs/remake/lua.md §2.2); null until the set is loaded.
+    /// </summary>
+    public Sadk.Engine.Simulation.MatchScriptSupport? MatchScripts { get; internal set; }
+
     internal readonly List<IDataStage> DataStages = new();
     internal readonly List<ISettingsStage> SettingsStages = new();
     internal readonly List<(LuaContext Context, LuaLibraryEntry Library)> LuaLibraries = new();

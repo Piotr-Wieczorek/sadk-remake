@@ -60,6 +60,12 @@
 !engine.graphics.Characters.lod.tip	The original's meshes at a distance, or Godot's levels of the full mesh at the same triangle counts (they keep faces whole).
 !engine.graphics.Characters.ownPhase	Own walk cycles
 !engine.graphics.Characters.ownPhase.tip	Each figure's looping animation starts when it does; the original moves every figure playing the same loop in step.
+!engine.graphics.Particles	Particles
+!engine.graphics.Particles.detail	Particle effects
+!engine.graphics.Particles.detail.tip	Fire, smoke, dust and sparkles. Original: every particle of the effect files; Low: half of them, for weak graphics; Off: none.
+!engine.graphics.ParticleDetail.Off	Off
+!engine.graphics.ParticleDetail.Low	Low
+!engine.graphics.ParticleDetail.Faithful	Original
 !engine.graphics.FogOfWar	Fog of war
 !engine.graphics.FogOfWar.enabled	Fog of war
 !engine.graphics.FogOfWar.enabled.tip	Ground you have not explored is dark and what stands on it is hidden; off shows the whole map (for testing).

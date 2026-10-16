@@ -1,0 +1,69 @@
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.AI;
+
+/// <summary>
+/// <c>NAI::LockSmith</c> (ai-player.md §3.9, §3.16; <c>Update</c> S 0058d130, read 2026-10-16): keeps the tribe's worker tool
+/// (<c>workerToolGoodId</c>, +0xbc) in stock and hands out the free tool.
+/// </summary>
+public sealed class LockSmith
+{
+    readonly AiPlayer player;
+
+    internal LockSmith(AiPlayer player) => this.player = player;
+
+    public bool Active { get; internal set; }
+
+    /// <summary>
+    /// +0x10: the Unique of its tool need, set once and never cleared (none until the first shortage).
+    /// </summary>
+    public EntityId NeedId { get; private set; } = EntityId.None;
+
+    /// <summary>
+    /// The tool stock below which the need is made and the producer kept on (constant 0x14 of S 0058d130).
+    /// </summary>
+    public const int ToolStockLimit = 20;
+
+    /// <summary>
+    /// S 0058d130 (every 337 ticks; nothing while need creation is at stage 1). With the tool stock (the player's first stock)
+    /// below 20: the tool need is made once (one Unique), or, when it exists, the building of the production that serves it is
+    /// switched on (<c>GetNeedBuilding</c> S 0058d0c0). At 20 or more that building is switched off when it is finished. Then,
+    /// with a tool stock of exactly 0, one tool is added to the output stock (Depot +0x28) of the player's first completed
+    /// depot-list building (<see cref="VillageSystem.FindCompletedDepotOf"/>; <c>NLogic::Stock::AddOne</c>): the free tool of
+    /// §3.16. The original resolves a need that no longer exists unchecked; here it counts as no building.
+    /// </summary>
+    public void Update()
+    {
+        if (player.NeedCreation.Stage == 1) return;
+        int tool = player.ToolGood;
+        if (player.Stock(tool) < ToolStockLimit)
+        {
+            if (!NeedId.IsValid) NeedId = player.AddNeed(tool).Id;
+            else if (NeedProducer() is { } v && !v.Production.Enabled) player.Village.SetProductionEnabled(v, true);
+        }
+        else if (NeedProducer() is { } v && v.Finished && v.Production.Enabled) player.Village.SetProductionEnabled(v, false);
+        if (player.Stock(tool) == 0 && player.Village.FindCompletedDepotOf(player.Slot) is { } depot && player.Tribe?.WorkerToolGood?.Entry is { } entry)
+        {
+            depot.OutputStock.AddOne(entry);
+            player.World.Emit(new BuildingStockChanged(depot.Id));
+        }
+    }
+
+    /// <summary>
+    /// <c>LockSmith::GetNeedBuilding</c> S 0058d0c0: the village building of the production linked to the tool need.
+    /// </summary>
+    Building? NeedProducer()
+    {
+        var need = player.NeedsA.GetValueOrDefault(NeedId) ?? player.NeedsB.GetValueOrDefault(NeedId);
+        return need?.Production?.Building?.Village;
+    }
+
+    /// <summary>
+    /// <c>LockSmith::Store</c> S 0058d000: active, the need's Unique.
+    /// </summary>
+    internal void Write(ChecksumWriter w)
+    {
+        w.Bool(Active);
+        w.Int64(NeedId.Value);
+    }
+}
