@@ -1,0 +1,410 @@
+using System.Xml.Linq;
+using Godot;
+using Core.Game.Rendering.Panels;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.Rendering.FreeGame;
+
+/// <summary>
+/// The free-game panel (<c>menufreegame.xml</c>, <c>nMenu::FreeGamePanel</c>; frontend-screens.md §2.2, §3.4), built from its
+/// layout: the map preview with its start markers and the map chooser's button, the map's name, size and player count, the
+/// options (start resources, win condition, fog of war), the six player rows (type, tribe, team, colour, start position)
+/// and the buttons Leave and Start. Its state and rules are <see cref="FreeGameSetup"/>; the view shows them and turns the
+/// player's clicks into its calls (<c>OnButtonClick</c> S 005e8050, <c>OnComboSelectionChanged</c> S 005e8200), each ending
+/// with the row refresh (<c>PlayerRow_Refresh</c> S 005e7830) and the start button rule.
+/// <para>
+/// Left out: the row portraits (<c>avatar</c>, <c>nMenu::Avatar</c>) and the player previews; the player's own name in row 0
+/// (the remake has no profile name yet, so it shows <c>!Player</c> as the original does for an empty one).
+/// </para>
+/// </summary>
+public sealed partial class FreeGamePanel : Control
+{
+    /// <summary>
+    /// The panel's layout.
+    /// </summary>
+    public const string LayoutFile = "game/ui/layout/menufreegame.xml";
+
+    /// <summary>
+    /// The rows' container names (the name table S 0087f280).
+    /// </summary>
+    public static IReadOnlyList<string> RowNames { get; } = new[] { "PlayerOne", "PlayerTwo", "PlayerThree", "PlayerFour", "PlayerFive", "PlayerSix" };
+
+    /// <summary>
+    /// The type combo's entries of rows 1..5, added by code (S 005e8820): closed, then the three computer levels.
+    /// </summary>
+    public static IReadOnlyList<string> TypeEntries { get; } = new[] { "!Closed", "!CPU Easy", "!CPU Medium", "!CPU Hard" };
+
+    /// <summary>
+    /// Row 0's one entry when the profile has no player name (S 005e8820).
+    /// </summary>
+    public const string PlayerEntry = "!Player";
+
+    /// <summary>
+    /// The panel's fade in and out (S 005de8e0, S 005e8050: 0.2 s).
+    /// </summary>
+    public const float FadeSeconds = 0.2f;
+
+    sealed class Row
+    {
+        public UiCombo? Type, Tribe;
+        public UiButton? Team, Colour, Hq;
+        public Control? Blob;
+        public Control[] Teams = Array.Empty<Control>();
+    }
+
+    readonly UiBuilder ui = null!;
+    readonly FreeGameSetup setup = null!;
+    readonly Func<int, Color> palette = null!;
+    readonly Func<string, (S2mMapOrError Map, byte[]? Preview)> load = null!;
+    readonly Row[] rows = Enumerable.Range(0, FreeGameSetup.Rows).Select(_ => new Row()).ToArray();
+    Control? dialog, preview;
+    Label? mapName, mapSize, maxPlayer;
+    UiCombo? resources, win, fog;
+    UiButton? ready;
+    readonly Label?[] markers = new Label?[8];
+    Vector2 previewSize;
+    Rect2? previewMapping;
+    readonly int? bodySize;
+
+    public FreeGamePanel() { }
+
+    /// <param name="ui">builds the layout's widgets</param>
+    /// <param name="layout">the panel's layout (<see cref="LayoutFile"/>)</param>
+    /// <param name="chooserLayout">the map chooser's layout (<see cref="SelectMapDialog.LayoutFile"/>)</param>
+    /// <param name="setup">the panel's state</param>
+    /// <param name="maps">the chooser's list</param>
+    /// <param name="palette">the player colour of a colour index</param>
+    /// <param name="load">reads a map package: its world part and its preview picture</param>
+    /// <param name="bodySize">the size of the texts in no Garamond role (the layouts' <c>Body_Arial</c>, the original bitmap
+    /// font's <c>size</c>); null keeps the theme's</param>
+    public FreeGamePanel(UiBuilder ui, XDocument? layout, XDocument? chooserLayout, FreeGameSetup setup, IReadOnlyList<FreeGameMap> maps,
+                         Func<int, Color> palette, Func<string, (S2mMapOrError, byte[]?)> load, int? bodySize = null)
+    {
+        this.bodySize = bodySize;
+        this.ui = ui;
+        this.setup = setup;
+        this.palette = palette;
+        this.load = load;
+        Name = "FreeGamePanel";
+        MouseFilter = MouseFilterEnum.Ignore;
+        ui.Kinds["comboboxnew"] = () => new UiCombo();
+        ui.Kinds["listbox2"] = () => new UiList();
+        ui.Kinds["overlaybutton"] = () => new UiButton();
+        if (layout?.Root is not { } root)
+        {
+            GD.PrintErr($"core.game.freegame: {LayoutFile} missing; no free-game panel");
+            return;
+        }
+        Build(ui.Templates.Element(root));
+        Chooser = new SelectMapDialog(ui, chooserLayout, maps, dialog ?? this);
+        Chooser.MapChosen += path => SetMap(path);
+        if (bodySize is { } size) PlainTexts(Chooser, size);
+    }
+
+    /// <summary>
+    /// The map chooser, a dialog inside the panel (<c>BindWidgets</c> creates it on the widget <c>Dialog</c>).
+    /// </summary>
+    public SelectMapDialog? Chooser { get; }
+
+    public FreeGameSetup Setup => setup;
+
+    /// <summary>
+    /// Start was pressed (with the start button rule met).
+    /// </summary>
+    public event Action? StartRequested;
+
+    /// <summary>
+    /// Leave or the close button was pressed.
+    /// </summary>
+    public event Action? LeaveRequested;
+
+    /// <summary>
+    /// The last map that failed to load, with its error; null when the shown map loaded.
+    /// </summary>
+    public string? MapError { get; private set; }
+
+    void Build(UiElement root)
+    {
+        var rect = root.Rect(ui.Screen, ui.Screen);
+        Size = rect.Size;
+        SetAnchorsPreset(LayoutPreset.Center);
+        OffsetLeft = -rect.Size.X / 2;
+        OffsetRight = rect.Size.X / 2;
+        OffsetTop = -rect.Size.Y / 2;
+        OffsetBottom = rect.Size.Y / 2;
+        foreach (var child in root.Created()) ui.Build(child, this, rect.Size);
+        dialog = Find("Dialog");
+        var dialogElement = root.Child("Dialog");
+        var settings = dialogElement.Child("GameSettingsPanel");
+        // the descriptions above the three labels and the three combo boxes (template Descriptor)
+        foreach (var name in new[] { "MapName", "MapSize", "MaxPlayer", "StartResources", "WinCondition", "FogOfWar" })
+            if (Find(name) is { } c && settings.Child(name).Child("description") is { Exists: true } d)
+            {
+                var label = UiBuilder.Text(c, new UiText(d.Attr("content") ?? "", d.Attr("font"), BuildMode.BuildMenuLayout.Colour(d.Attr("color")),
+                    d.Attr("align")?.ToLowerInvariant() ?? "left", Vector2.Zero, d.Pair("offset") ?? Vector2.Zero, false), centred: false);
+                label.Name = "Description";
+            }
+        mapName = TextOf("MapName");
+        mapSize = TextOf("MapSize");
+        maxPlayer = TextOf("MaxPlayer");
+        if (mapName is not null) mapName.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+        resources = Find("StartResources") as UiCombo;
+        win = Find("WinCondition") as UiCombo;
+        fog = Find("FogOfWar") as UiCombo;
+        if (resources is not null) resources.ItemSelected += i => Change(() => setup.StartResources = i);
+        if (win is not null) win.ItemSelected += i => Change(() => setup.WinCondition = i);
+        if (fog is not null) fog.ItemSelected += i => Change(() => setup.FogOfWar = i);
+        preview = Find("MapPreview");
+        var mapping = UiElement.Numbers(settings.Child("MapPreviewFrame").Child("MapPreview").Child("shape").Attr("mapping"));
+        if (mapping.Length == 4) previewMapping = new Rect2(mapping[0], mapping[1], mapping[2], mapping[3]);
+        if (preview is not null)
+        {
+            previewSize = preview.Size;
+            for (int i = 0; i < markers.Length; i++)
+                if (preview.FindChild($"start{i}", false, false) is UiNode m) markers[i] = m.Label;
+        }
+        if (Find("SelectMapButton") is UiButton select) select.Pressed += OpenChooser;
+        if (Find("LeaveButton") is UiButton leave) leave.Pressed += Leave;
+        if (Find("closeButton") is UiButton close) close.Pressed += Leave;
+        ready = Find("ReadyButton") as UiButton;
+        if (ready is not null) ready.Pressed += Start;
+        for (int r = 0; r < rows.Length; r++) BindRow(r);
+        foreach (var c in new[] { resources, win, fog }.Concat(rows.SelectMany(x => new[] { x.Type, x.Tribe })))
+            if (c is not null) c.PopupLayer = this;
+        if (bodySize is { } size)
+        {
+            PlainTexts(this, size);
+            foreach (var c in new[] { resources, win, fog }.Concat(rows.SelectMany(x => new[] { x.Type, x.Tribe })))
+                if (c is not null) c.FontSize = size;
+        }
+    }
+
+
+    /// <summary>
+    /// Gives every label under <paramref name="node"/> without a type variation (a Garamond role has one) the font size.
+    /// </summary>
+    public static void PlainTexts(Node node, int size)
+    {
+        if (node is Label label && string.IsNullOrEmpty(label.ThemeTypeVariation)) label.AddThemeFontSizeOverride("font_size", size);
+        foreach (var child in node.GetChildren()) PlainTexts(child, size);
+    }
+
+    void BindRow(int r)
+    {
+        if (Find(RowNames[r]) is not { } container) return;
+        var row = rows[r];
+        row.Type = container.FindChild("PlayerType", false, false) as UiCombo;
+        row.Tribe = container.FindChild("PlayerTribe", false, false) as UiCombo;
+        row.Team = container.FindChild("PlayerTeam", false, false) as UiButton;
+        row.Colour = container.FindChild("PlayerColor", false, false) as UiButton;
+        row.Hq = container.FindChild("PlayerHQ", false, false) as UiButton;
+        row.Blob = row.Colour?.FindChild("PlayerColorBlob", false, false) as Control;
+        if (row.Team is not null)
+            row.Teams = Enumerable.Range(0, FreeGameSetup.MaxTeam + 2).Select(i => row.Team.FindChild($"team{i}", false, false) as Control)
+                .OfType<Control>().ToArray();
+        if (row.Type is not null)
+        {
+            row.Type.Clear();
+            if (r == 0) row.Type.Add(PlayerEntry);
+            else foreach (var t in TypeEntries) row.Type.Add(t);
+            row.Type.Selected = 0;
+            row.Type.ItemSelected += i => Change(() => setup.SetType(r, i));
+        }
+        if (row.Tribe is not null) row.Tribe.ItemSelected += i => Change(() => setup.SetTribe(r, i));
+        if (row.Team is not null) row.Team.Pressed += () => Change(() => setup.CycleTeam(r));
+        if (row.Colour is not null) row.Colour.Pressed += () => Change(() => setup.CycleColour(r));
+        if (row.Hq is not null) row.Hq.Pressed += () => Change(() => setup.CycleStart(r));
+    }
+
+    Control? Find(string name) => FindChild(name, true, false) as Control;
+
+    Label? TextOf(string name) => Find(name) is UiNode n ? n.Label : null;
+
+    // a click or a combo change of the player (ignored while the map chooser is open), then the refresh and the start rule
+    void Change(Action change)
+    {
+        if (Chooser?.Visible == true) { Refresh(); return; }
+        change();
+        Refresh();
+    }
+
+    /// <summary>
+    /// <c>SetMap</c> S 005e8410: reads the map, shows its name, size, player count and preview, and sets the rows from its
+    /// slots (<see cref="FreeGameSetup.SetMap"/>).
+    /// </summary>
+    public bool SetMap(string path)
+    {
+        var (map, picture) = load(path);
+        if (map.Map is not { } s2m)
+        {
+            MapError = $"{path}: {map.Error}";
+            GD.PrintErr($"core.game.freegame: {MapError}");
+            return false;
+        }
+        MapError = null;
+        setup.SetMap(map.Path ?? path, s2m);
+        if (mapName is not null) mapName.Text = map.Title?.ShortTitle ?? path;
+        if (mapSize is not null) mapSize.Text = $"{setup.Width} x {setup.Height}";
+        if (maxPlayer is not null) maxPlayer.Text = $"{setup.StartPositions.Count}";
+        ShowPreview(picture);
+        Refresh();
+        GD.Print($"core.game.freegame: map {setup.Map} ({setup.Width} x {setup.Height}, {setup.StartPositions.Count} start positions)");
+        return true;
+    }
+
+    // UpdateMapPreviewImage S 005e7220: the package's picture in the preview's shape (its mapping, the inner 120 × 120 of 128)
+    void ShowPreview(byte[]? png)
+    {
+        if (preview is null) return;
+        var image = new Image();
+        if (png is null || image.LoadPngFromBuffer(png) != Error.Ok) return;
+        var texture = ImageTexture.CreateFromImage(image);
+        // the preview's own shape (the template's frame picture) is replaced by the map's picture in the shape's mapping
+        if (preview.GetNodeOrNull<Control>("Shape") is { } shape)
+        {
+            preview.RemoveChild(shape);
+            shape.QueueFree();
+        }
+        var region = previewMapping ?? new Rect2(Vector2.Zero, texture.GetSize());
+        var picture = new TextureRect
+        {
+            Name = "Shape", Texture = new AtlasTexture { Atlas = texture, Region = region, FilterClip = true },
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore,
+        };
+        picture.SetAnchorsPreset(LayoutPreset.FullRect);
+        preview.AddChild(picture);
+        preview.MoveChild(picture, 0);
+        preview.Visible = true;
+    }
+
+    /// <summary>
+    /// Every row (<c>PlayerRow_Refresh</c> S 005e7830), the options, the start markers and the start button.
+    /// </summary>
+    public void Refresh()
+    {
+        for (int r = 0; r < rows.Length; r++) RefreshRow(r);
+        if (resources is not null) resources.Selected = setup.StartResources;
+        if (win is not null) win.Selected = setup.WinCondition;
+        if (fog is not null) fog.Selected = setup.FogOfWar;
+        PlaceMarkers();
+        if (ready is not null)
+        {
+            ready.Disabled = !setup.CanStart;
+            ready.Modulate = ready.Disabled ? new Color(0.5f, 0.5f, 0.5f, 1f) : Colors.White;
+        }
+    }
+
+    void RefreshRow(int r)
+    {
+        var row = rows[r];
+        var slot = setup.Slot(r);
+        bool inRange = setup.InRange(r), active = setup.Active(r);
+        if (row.Type is not null)
+        {
+            row.Type.Selected = r == 0 ? 0 : setup.TypeEntry(r);
+            row.Type.Enabled = inRange;
+        }
+        if (row.Tribe is not null)
+        {
+            row.Tribe.Selected = setup.TribeEntry(r);
+            row.Tribe.Enabled = active;
+        }
+        for (int i = 0; i < row.Teams.Length; i++) row.Teams[i].Visible = i == slot.Team + 1;
+        var colour = palette(slot.Colour);
+        if (row.Blob?.GetNodeOrNull<Control>("Shape") is { } blob) blob.SelfModulate = colour;
+        if (row.Hq?.Label is { } hq)
+        {
+            hq.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+            hq.Text = setup.StartOf(r) < 0 ? "?" : $"{setup.StartOf(r) + 1}";
+            hq.SelfModulate = colour;
+        }
+        foreach (var b in new[] { row.Team, row.Colour, row.Hq })
+            if (b is not null) b.Visible = active;
+    }
+
+    // MapPreview_PlaceStartMarkers S 005e7cc0: marker i at the start position scaled into the preview (y from the bottom),
+    // its number i + 1 in the colour of colour index i
+    void PlaceMarkers()
+    {
+        var starts = setup.StartPositions;
+        for (int i = 0; i < markers.Length; i++)
+        {
+            if (markers[i] is not { } label || label.GetParent() is not Control marker) continue;
+            marker.Visible = i < starts.Count && setup.Width > 0 && setup.Height > 0;
+            if (!marker.Visible) continue;
+            var (x, y) = FreeGameSetup.MarkerAt(starts[i], setup.Width, setup.Height, previewSize.X, previewSize.Y);
+            var at = new Vector2(x, y);
+            marker.Position = at;
+            label.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+            label.Text = $"{i + 1}";
+            label.SelfModulate = palette(i);
+        }
+    }
+
+
+    /// <summary>
+    /// <c>SelectMapButton</c>: opens the map chooser.
+    /// </summary>
+    public void OpenChooser() => Chooser?.Open();
+
+    /// <summary>
+    /// <c>ReadyButton</c>: the start, when the start rule holds.
+    /// </summary>
+    public void Start()
+    {
+        if (Chooser?.Visible == true || !setup.CanStart || setup.Map is null) return;
+        StartRequested?.Invoke();
+    }
+
+    void Leave() => LeaveRequested?.Invoke();
+
+    /// <summary>
+    /// The player's choices through the panel's controls, for an unattended run (<c>core.game.freegame.row</c>).
+    /// </summary>
+    public void ChangeRow(int row, int type, int tribe, int team, int colour, int hq)
+    {
+        if (row < 0 || row >= rows.Length) return;
+        if (type >= 0) rows[row].Type?.Choose(type);
+        if (tribe >= 0) rows[row].Tribe?.Choose(tribe);
+        for (int i = 0; i < team; i++) rows[row].Team?.EmitSignal(BaseButton.SignalName.Pressed);
+        for (int i = 0; i < colour; i++) rows[row].Colour?.EmitSignal(BaseButton.SignalName.Pressed);
+        for (int i = 0; i < hq; i++) rows[row].Hq?.EmitSignal(BaseButton.SignalName.Pressed);
+    }
+
+    /// <summary>
+    /// The three options through their combo boxes (−1 leaves one).
+    /// </summary>
+    public void ChangeOptions(int startResources, int winCondition, int fogOfWar)
+    {
+        if (startResources >= 0) resources?.Choose(startResources);
+        if (winCondition >= 0) win?.Choose(winCondition);
+        if (fogOfWar >= 0) fog?.Choose(fogOfWar);
+    }
+
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
+        // the layout's hotkeys: Esc (LeaveButton; the chooser's closeButton first), Enter (ReadyButton), m (SelectMapButton)
+        switch (key.Keycode)
+        {
+            case Key.Escape:
+                if (Chooser?.Visible == true) Chooser.Abort();
+                else Leave();
+                break;
+            case Key.Enter or Key.KpEnter:
+                if (Chooser?.Visible == true) Chooser.Confirm();
+                else Start();
+                break;
+            case Key.M when Chooser?.Visible != true:
+                OpenChooser();
+                break;
+            default: return;
+        }
+        GetViewport().SetInputAsHandled();
+    }
+}
+
+/// <summary>
+/// A map package as the panel reads it: its logical path, its world part (null with an error) and its chooser entry.
+/// </summary>
+public sealed record S2mMapOrError(string? Path, Sadk.Formats.Map.S2mMap? Map, FreeGameMap? Title, string? Error = null);

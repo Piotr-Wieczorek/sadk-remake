@@ -32,6 +32,8 @@ namespace Core.Game.Rendering;
 /// tick through the game command <see cref="PlaceBuilding"/> (0x20002): <c>place=&lt;building key&gt;</c> at the placeable cell
 /// nearest to the start position, or <c>place=&lt;key&gt;@x,y</c>; its levelled ground, flag and territory reach the renderer
 /// as the world's map changes (<see cref="MapChangeRelay"/>).
+/// <c>loading=true</c> shows the original's loading panel (<see cref="FreeGame.LoadingPanel"/>) while the world is built, as the
+/// free-game panel's start does; without it the world is built at once (unattended runs that emit intents right after).
 /// <c>hud=false</c> hides the panels for pictures of the world. The game screen's frame of the original (<see cref="Hud.HudFrame"/>:
 /// the selection picture's buttons, the minimap, the message list) is the HUD; <c>debug=true</c> shows the debug panel (the
 /// tick driver's status, speed, pause, log) and the build's report as well.
@@ -61,12 +63,17 @@ public sealed class MatchMode : Mode<MatchParams>
     {
         var rc = new RenderContext(ctx);
         var map = p.Map ?? rc.Vfs.Enumerate(AssetKinds.Map).FirstOrDefault()?.Path;
-        view = new MatchView(rc, ctx, match, Intents, map, p);
-        view.Finished += ok =>
+        MatchView Build()
         {
-            if (p.Quit) Intents.Emit("engine.quit", ("code", ok ? 0 : 1));
-        };
-        return view;
+            view = new MatchView(rc, ctx, match, Intents, map, p);
+            view.Finished += ok =>
+            {
+                if (p.Quit) Intents.Emit("engine.quit", ("code", ok ? 0 : 1));
+            };
+            return view;
+        }
+        // loading=true: the loading panel is drawn first and the world built in the next frame (FreeGame.LoadingPanel)
+        return p.Loading ? new FreeGame.MatchLoadingView(rc, Build) : Build();
     }
 
     public override void Exit() => view?.Close();
@@ -75,7 +82,7 @@ public sealed class MatchMode : Mode<MatchParams>
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
     int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null,
-    bool Hud = true, bool Debug = false);
+    bool Hud = true, bool Debug = false, bool Loading = false);
 
 /// <summary>
 /// The match's node: the renderer, the engine's orbit camera, the game screen's frame (<see cref="Hud.HudFrame"/> with the
@@ -281,6 +288,11 @@ public sealed partial class MatchView : Node3D
             frame.AttachMessages(list);
             frame.AttachStatistics(new Hud.StatisticsPanel(panelUi, rc.Document(Hud.StatisticsPanel.LayoutFile), host, local, colours));
         }
+        // the end-of-game dialogs (menuGameEnd.xml); leaving through them goes the back button's way
+        gameEnd = new Hud.GameEndDialog(panelUi, rc.Document(Hud.GameEndDialog.LayoutFile), frame.Statistics);
+        gameEnd.Leave += () => intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
+        ui.AddChild(gameEnd);
+        match.GameEnd = gameEnd;
         if (p.Stats) stats = new MapViewStats(renderer);
         ShowReport();
         GD.Print(string.Join("\n", summary));
@@ -374,7 +386,7 @@ public sealed partial class MatchView : Node3D
     }
 
     // the player colours of menu.cfg by colour index (g_PlayerColors S 0087ead8; the military flags' cloth)
-    static Func<int, Color> PlayerPalette(RenderContext rc)
+    internal static Func<int, Color> PlayerPalette(RenderContext rc)
     {
         string text = "";
         if (rc.Vfs.Find("game/scripts/menu.cfg") is { } e)
@@ -432,7 +444,7 @@ public sealed partial class MatchView : Node3D
 
     public override void _Process(double delta)
     {
-        if (debugBox is not null) debugBox.Visible = showDebug || outcome.Visible;
+        if (debugBox is not null) debugBox.Visible = showDebug;
         if (map is null) return;
         sinceReport += PresentationClock.Current.RealDelta;
         if (sinceReport < 1) return;
@@ -458,6 +470,7 @@ public sealed partial class MatchView : Node3D
         build?.Close();
         match.Settings = null;
         match.Hud = null;
+        match.GameEnd = null;
         if (host is not null) match.End(host);
         animals.Clear();
         renderer.Clear();
