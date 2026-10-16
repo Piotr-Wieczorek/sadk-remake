@@ -45,6 +45,52 @@ public interface IBuildingView : IEntityView
     /// The site is paused (command 0x20029, <c>aborted</c> +0x78).
     /// </summary>
     bool Paused { get; }
+
+    /// <summary>
+    /// <c>Hitpoints::GetRatio</c> S 0055b850: the hit points over the type's <c>health</c>; 1 for a type without hit points.
+    /// The original's building renderer reads it for the fire effects (<c>UpdateFireEffects</c> S 006abbb0).
+    /// </summary>
+    float HitpointRatio { get; }
+
+    /// <summary>
+    /// Production switched on (<c>Production+0x08</c>; command 0x2000a toggles it).
+    /// </summary>
+    bool ProductionEnabled { get; }
+
+    /// <summary>
+    /// A production cycle is running (<c>Production+0x09</c>).
+    /// </summary>
+    bool ProductionRunning { get; }
+
+    /// <summary>
+    /// The input stock (<c>Depot+0x0c</c>) in the signed good-id order: wares delivered for production.
+    /// </summary>
+    IEnumerable<KeyValuePair<RegistryEntry, int>> InputStock { get; }
+
+    /// <summary>
+    /// The output and store stock (<c>Depot+0x28</c>): products, stored wares, stored settlers.
+    /// </summary>
+    IEnumerable<KeyValuePair<RegistryEntry, int>> OutputStock { get; }
+
+    /// <summary>
+    /// The site stock of the effective construction (<c>Construction+0x10</c>): materials delivered and not yet built in.
+    /// </summary>
+    IEnumerable<KeyValuePair<RegistryEntry, int>> SiteStock { get; }
+
+    /// <summary>
+    /// The good flags (<c>GoodFlags</c>, +0xe4): the goods a storage building is asked to collect, enabled or not.
+    /// </summary>
+    IEnumerable<KeyValuePair<RegistryEntry, bool>> GoodFlags { get; }
+
+    /// <summary>
+    /// The workers linked to the building (<c>Workers+0x08</c> <c>workerCount</c>).
+    /// </summary>
+    int WorkerCount { get; }
+
+    /// <summary>
+    /// An upgrade runs (<c>Upgrade+0x08</c> <c>bActive</c>); the effective construction is then the upgrade's.
+    /// </summary>
+    bool Upgrading { get; }
 }
 
 /// <summary>

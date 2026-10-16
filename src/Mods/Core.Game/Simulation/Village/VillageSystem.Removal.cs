@@ -1,0 +1,218 @@
+using Core.Game.Logic;
+using Core.Game.Village.Kernels;
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game;
+
+// Demolition and removal (village-buildings.md §3.5, §3.17), read in Ghidra 2026-10-16: DestroyBuilding S 0055a7a0,
+// RemoveBuilding S 00559db0, Building::dtor S 0055ce70, Village_SpillBuildingGoodsOnRemoval S 005594e0, CreateRemains
+// S 005598a0, Remains::ctor S 00564210, RemoveRemains S 00558ec0.
+public sealed partial class VillageSystem
+{
+    readonly SortedDictionary<EntityId, Remains> remains = new();
+
+    /// <summary>
+    /// +0x90 <c>remainsByUnique</c>: the remains in ascending id.
+    /// </summary>
+    public IReadOnlyCollection<Remains> AllRemains => remains.Values;
+
+    /// <summary>
+    /// <c>System::DestroyBuilding</c> S 0055a7a0 (command 0x20003): nothing while a destroy countdown runs; a building that is
+    /// the target of a fight starts the countdown of <c>mi_setActionsInFightDelayTime</c>; any other is removed with spilling.
+    /// </summary>
+    public void DestroyBuilding(Building b)
+    {
+        if (b.DestroyCountdown >= 0) return;
+        if (b.Fight.IsValid)
+        {
+            b.DestroyCountdown = MilitaryConfig.ActionsInFightDelayTime;
+            return;
+        }
+        RemoveBuilding(b, true);
+    }
+
+    /// <summary>
+    /// <c>System::RemoveBuilding(unique, spill)</c> S 00559db0, inside a map-update bracket:
+    /// <list type="number">
+    /// <item><description>remains are left by a finished building whose type has <c>remains</c>; such a <c>depot</c> or
+    /// <c>casern</c> releases its stored settlers when spilling and skips the spill otherwise;</description></item>
+    /// <item><description>with spilling, a type with remains that is not a headquarters type spills its goods onto the entrance
+    /// flag (<see cref="SpillGoods"/>);</description></item>
+    /// <item><description>the building leaves the indexes, the id map and the vector and is destroyed
+    /// (<see cref="DestroyComponents"/>);</description></item>
+    /// <item><description>with remains and spilling, the remains are created (<see cref="CreateRemains"/>);</description></item>
+    /// <item><description>the construction flags within radius 4 of the anchor invalidated;</description></item>
+    /// <item><description>the flag at the anchor stepped in direction 1 removed when it can be (<see cref="IVillageNet"/>).</description></item>
+    /// </list>
+    /// The batch-editing branch (spilling off, <c>destroyed</c> set) and the selection belong to the editor and the UI.
+    /// </summary>
+    public void RemoveBuilding(Building b, bool spill)
+    {
+        if (!byId.ContainsKey(b.Id)) return;
+        var map = World.System<MapSystem>();
+        var batch = World.MapBatch;
+        batch.Begin();
+        var d = b.Definition;
+        var remainsType = d.Remains?.Entry;
+        bool leaveRemains = b.Finished && remainsType is not null;
+        bool skipSpill = false;
+        if (leaveRemains && (d.Depot || d.Military.Casern))
+        {
+            if (!spill) skipSpill = true;
+            else ReleaseAllStockedSettlers(b);
+        }
+        if (!skipSpill && spill && remainsType is not null && !IsHeadquartersType(d)) SpillGoods(b);
+        UnindexBuilding(b);
+        byId.Remove(b.Id);
+        buildings.Remove(b);
+        var (cell, type, size, variant) = (b.Cell, b.Type, d.Size, b.VariantKey);
+        DestroyComponents(b, map, leaveRemains && spill);
+        if (leaveRemains && spill) CreateRemains(remainsType!, type, cell, size, variant, map);
+        batch.InvalidateConstructionAround(cell, map.Width, map.Height);
+        RemoveEntranceFlagIfUnused(HexGrid.Step(cell, 1), b.Owner, map);
+        batch.End();
+    }
+
+    /// <summary>
+    /// <c>NVillage::System::UnindexBuilding</c> S 00558f80: the building out of every category list.
+    /// </summary>
+    void UnindexBuilding(Building b)
+    {
+        depotBuildings.Remove(b);
+        territoryBuildings.Remove(b);
+        catapultBuildings.Remove(b);
+        casernBuildings.Remove(b);
+        sacrificeBuildings.Remove(b);
+    }
+
+    /// <summary>
+    /// <c>Building::dtor</c> S 0055ce70: the "building removed" event first; the linked deposit and animal released; the entrance
+    /// flag's building reference cleared; the anchor's object mark and the blocking (bit 0x1 on the anchor, 0x100 on the
+    /// footprint) cleared; every order cancelled (last to first); then the components: the depot's requests cleared, the
+    /// builder released, the workers released (<c>ReleaseAllWorkers</c> S 0055b620). A territory source is removed by the map
+    /// when its building goes (the territory recomputation is the map's).
+    /// </summary>
+    void DestroyComponents(Building b, MapSystem map, bool leavesRemains)
+    {
+        World.Emit(new BuildingRemoved(b.Id, b.Type, b.Owner, b.Cell, b.FinePos, b.Destroyed ? RemoveReason.Destroyed : RemoveReason.Removed,
+            leavesRemains, b.Destroyed, b.Tribe));
+        b.MarkedOutsideTerritory = true;
+        if (b.Deposit.IsValid) Resources?.SetDepositOwner(b.Deposit, EntityId.None);
+        if (b.Animal.IsValid) Resources?.SetAnimalHunter(b.Animal, EntityId.None);
+        b.Deposit = b.Animal = EntityId.None;
+        if (EntranceFlagOf(b) is { } flag && flag.Building == b.Id) flag.Building = EntityId.None;
+        if (map.InMap(b.Cell))
+        {
+            if (map.ObjectAt(b.Cell, CellLayer.Building) == b.Id) map.ClearObject(b.Cell, CellLayer.Building);
+            map.ClearBits(b.Cell, GridBits.Blocked);
+        }
+        foreach (var c in b.FootprintCells)
+            if (map.InMap(c)) map.ClearBits(c, GridBits.Building);
+        CancelAllOrders(b);
+        b.Requests.ClearAll();
+        ReleaseBuilder(b);
+        foreach (var w in b.WorkerSlots.ToArray())
+            if (w.IsValid) UnlinkWorker(b, w);
+    }
+
+    /// <summary>
+    /// <c>CreateRemains</c> S 005598a0 with <c>Remains::ctor</c> S 00564210: a new id, the footprint blocked with the building's
+    /// size mask, the burning time of the remains type, the "remains added" event; then the construction flags within radius 4
+    /// invalidated.
+    /// </summary>
+    void CreateRemains(RegistryEntry type, RegistryEntry? buildingType, MapPos cell, int size, int variant, MapSystem map)
+    {
+        var r = new Remains
+        {
+            Type = type, TypeId = type.OriginalId ?? -1, Owner = -1, Cell = cell, FinePos = cell.SampleVertex, BuildingType = buildingType,
+            VariantKey = variant, Size = size,
+        };
+        r.Id = World.Ids.NewId();
+        SetBlocking(cell, size, map, true);
+        r.BurnTicks = r.Definition?.BurningTime ?? 0;
+        remains[r.Id] = r;
+        World.Emit(r.Added(AddReason.Placed));
+        World.MapBatch.InvalidateConstructionAround(cell, map.Width, map.Height);
+    }
+
+    /// <summary>
+    /// <c>RemoveRemains</c> S 00558ec0: the remains destroyed (footprint unblocked, "remains destroyed"); a remains type with a
+    /// doodad after finishing leaves it on the cell (all three are commented out in the shipped <c>remains.lua</c>; the doodad
+    /// system's placement is not built, so it is reported); the construction flags within radius 4 invalidated.
+    /// </summary>
+    void RemoveRemains(Remains r)
+    {
+        var map = World.System<MapSystem>();
+        remains.Remove(r.Id);
+        SetBlocking(r.Cell, r.Size, map, false);
+        World.Emit(r.Removed(RemoveReason.Expired));
+        if (r.Definition?.DoodadAfterFinished is not null) Warn($"remains {r.Type?.Key}: the doodad after finishing is not placed yet");
+        World.MapBatch.InvalidateConstructionAround(r.Cell, map.Width, map.Height);
+    }
+
+    /// <summary>
+    /// <c>Blocking::Set</c> / <c>BlockingState_Clear</c>: bit 0x1 on the anchor, 0x100 on every in-map footprint cell.
+    /// </summary>
+    static void SetBlocking(MapPos cell, int size, MapSystem map, bool set)
+    {
+        if (map.InMap(cell))
+        {
+            if (set) map.SetBits(cell, GridBits.Blocked);
+            else map.ClearBits(cell, GridBits.Blocked);
+        }
+        foreach (var c in Footprint.Cells(cell, size))
+            if (map.InMap(c))
+            {
+                if (set) map.SetBits(c, GridBits.Building);
+                else map.ClearBits(c, GridBits.Building);
+            }
+    }
+
+    /// <summary>
+    /// The last step of <c>RemoveBuilding</c>: the owner's flag on the cell removed when <see cref="IVillageNet.CanRemoveEntranceFlag"/>
+    /// holds. Without a street net nothing is removed.
+    /// </summary>
+    void RemoveEntranceFlagIfUnused(MapPos cell, int owner, MapSystem map)
+    {
+        if (!map.InMap(cell) || Net is not { } n || !World.TryGetSystem<StreetNetSystem>(out var streets)) return;
+        if (streets.FindFlagAt(owner, cell) is { } flag && n.CanRemoveEntranceFlag(flag)) n.RemoveFlag(flag);
+    }
+
+    /// <summary>
+    /// <c>Village_SpillBuildingGoodsOnRemoval</c> S 005594e0, only with a valid entrance flag: the refund of the building's own
+    /// construction (<see cref="RemovalSpill.CollectReturnedGoods"/>, halved for the owner tribe's goods), the unused site stock
+    /// of an effective construction with work left, every plain ware of the output and then the input stock, spilled onto the
+    /// flag until a good finds it full (<see cref="RemovalSpill.Spill"/>).
+    /// </summary>
+    void SpillGoods(Building b)
+    {
+        if (EntranceFlagOf(b) is not { } flag) return;
+        var type = SiteType(b);
+        var refund = RemovalSpill.CollectReturnedGoods(type.Construction.FrameCost, type.Construction.Cost, b.Construction.RemainingA, b.Construction.RemainingB);
+        var site = b.EffectiveConstruction;
+        var tribe = OwnerTribeDef(b) ?? new TribeDef();
+        var goods = RemovalSpill.CollectGoods(refund, tribe, site.IsUnderConstruction ? site.Stock : null, b.OutputStock, b.InputStock);
+        RemovalSpill.Spill(goods, g => Transport is not { } t || t.IsFlagFullForGood(flag, g), g => Transport!.PutPackageOnFlag(flag, g));
+    }
+
+    /// <summary>
+    /// <c>SettlerSpawn::ReleaseAllStockedSettlers</c> S 00564f40: the spawn busy, <c>FillDefaultSettlers</c> S 005646e0 (the
+    /// tribe's second carrier made from its cost list while the stock can afford it), then one settler per unit of every
+    /// settler good of the output stock at the entrance, each entry zeroed.
+    /// </summary>
+    void ReleaseAllStockedSettlers(Building b)
+    {
+        b.SpawnBusy = true;
+        if (OwnerTribeDef(b)?.SecondCarrier?.Entry is { Definition: GoodDef carrier } second && carrier.Costs.Count > 0)
+            while (b.OutputStock.CanAffordCost(carrier.Costs)) b.OutputStock.ExchangeCostForGood(second, carrier.Costs);
+        foreach (var (good, n) in b.OutputStock.CopyEntries().Entries)
+        {
+            if (good.Definition is not GoodDef { Type: GoodType.Settler }) continue;
+            for (int i = 0; i < n; i++) SpawnSettlerOfGood(b, good);
+            b.OutputStock.RemoveEntry(good, n);
+        }
+        b.SpawnBusy = false;
+    }
+}
