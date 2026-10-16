@@ -1,0 +1,380 @@
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.AI;
+
+/// <summary>
+/// <c>NAI::ExpansionSystem</c> (<c>Player+0x2c</c>; ai-player.md §3.8; read 2026-10-16): the arbiter of the expansion requests.
+/// Four producers each hold one <see cref="ExpansionTarget"/>: 1 the <see cref="AiResourceSystem"/>, 2 the cells' CellExpansion,
+/// 3 <see cref="NeedsArrangement"/>, 4 the attack execution's fallback (the military half; <see cref="AiPlayer.AttackExpansionTarget"/>).
+/// <see cref="MilitaryBuildingCreation"/> consumes the current target and reports the result.
+/// </summary>
+public sealed class ExpansionSystem
+{
+    readonly AiPlayer player;
+
+    internal ExpansionSystem(AiPlayer player) => this.player = player;
+
+    public bool Active { get; internal set; }
+
+    /// <summary>
+    /// +0x0c: the target <see cref="MilitaryBuildingCreation"/> works on.
+    /// </summary>
+    public ExpansionTarget Current { get; } = new();
+
+    /// <summary>
+    /// +0x20: the oldest request, promoted to <see cref="Current"/> on the next round.
+    /// </summary>
+    public ExpansionTarget Candidate { get; } = new();
+
+    /// <summary>
+    /// +0x34: the producer of the request in work (0 none, 1 resources, 2 cells, 3 need arrangement, 4 attack execution).
+    /// </summary>
+    public int Source { get; private set; }
+
+    /// <summary>
+    /// +0x38.
+    /// </summary>
+    public Expedition Expedition { get; } = new();
+
+    /// <summary>
+    /// <c>Init_Member38_SetFlag8</c> S 00590bd0: the expedition and the system active.
+    /// </summary>
+    internal void Activate()
+    {
+        Expedition.Active = true;
+        Active = true;
+    }
+
+    /// <summary>
+    /// <c>ExpansionSystem::Deactivate</c> (from <c>Player::Deactivate</c> S 005839a0) [inferred: inactive, the expedition too].
+    /// </summary>
+    internal void Deactivate()
+    {
+        Expedition.Active = false;
+        Active = false;
+    }
+
+    /// <summary>
+    /// <c>ExpansionSystem::Update(t)</c> S 00590fd0: only with the player's <c>expansionEnabled</c>; every 211 ticks the expedition;
+    /// every 29 ticks, without a source, the oldest of the four requests becomes the candidate (<see cref="ConsiderCandidate"/>,
+    /// the best time from <c>FLT_MAX</c>, strictly older), else a set candidate is promoted to <see cref="Current"/> and its kind
+    /// cleared (only the kind: <c>Generic_SetMode04_0</c> S 00774b90). The source stays until the result is reported.
+    /// </summary>
+    internal void Update(uint t)
+    {
+        if (!player.ExpansionEnabled) return;
+        if (t % 211 == 0) Expedition.UpdateShipRoutes(player);
+        if (t % 29 != 0) return;
+        if (Source == 0)
+        {
+            float best = float.MaxValue;
+            ConsiderCandidate(1, player.ResourceAi.Target, ref best);
+            ConsiderCandidate(2, player.Cells.CellExpansionTarget, ref best);
+            ConsiderCandidate(3, player.NeedsArrangement.Target, ref best);
+            ConsiderCandidate(4, player.AttackExpansionTarget, ref best);
+            return;
+        }
+        if (Candidate.Kind != 0)
+        {
+            Current.CopyFrom(Candidate);
+            Candidate.Kind = 0;
+        }
+    }
+
+    /// <summary>
+    /// <c>ExpansionSystem::ConsiderCandidate</c> S 00590f80: a set request with a timestamp below the best becomes the candidate.
+    /// </summary>
+    void ConsiderCandidate(int source, ExpansionTarget target, ref float best)
+    {
+        if (target.Kind == 0 || !(target.Time < best)) return;
+        Candidate.CopyFrom(target);
+        Source = source;
+        best = target.Time;
+    }
+
+    /// <summary>
+    /// <c>ExpansionSystem::OnExpansionSucceeded</c> S 00590c30: the resource system halves its failure counter of the target's
+    /// low-res resource cell and drops its request; the cells and the need arrangement drop theirs (kind 0); the attack execution
+    /// clears its fallback; then no source and the current target's kind 0.
+    /// </summary>
+    internal void OnExpansionSucceeded() => Finish(true);
+
+    /// <summary>
+    /// <c>ExpansionSystem::OnExpansionFailed</c> S 00590cd0: as <see cref="OnExpansionSucceeded"/>, but the resource system raises
+    /// its failure counter.
+    /// </summary>
+    internal void OnExpansionFailed() => Finish(false);
+
+    void Finish(bool succeeded)
+    {
+        switch (Source)
+        {
+            case 1:
+                player.ResourceAi.ClearTarget(succeeded);
+                break;
+            case 2:
+                player.Cells.CellExpansionTarget.Kind = 0;
+                break;
+            case 3:
+                player.NeedsArrangement.Target.Kind = 0;
+                break;
+            case 4:
+                player.AttackExpansionTarget.Kind = 0;
+                break;
+        }
+        Source = 0;
+        Current.Kind = 0;
+    }
+
+    /// <summary>
+    /// <c>ExpansionSystem::Store</c> S 00590e70: active, the current target, the candidate, the source, the expedition.
+    /// </summary>
+    internal void Write(ChecksumWriter w)
+    {
+        w.Bool(Active);
+        Current.Write(w);
+        Candidate.Write(w);
+        w.Int32(Source);
+        w.Bool(Expedition.Active);
+    }
+}
+
+/// <summary>
+/// <c>NAI::Expedition</c> (<c>ExpansionSystem+0x38</c>; ai-player.md §3.8): expedition ships towards unexplored or free harbours.
+/// <para>
+/// <c>Expedition::UpdateShipRoutes</c> S 005a02c0 (read 2026-10-16), every 211 ticks: only when the player's stock holds both cost
+/// lists of the tribe's expedition building (<c>ShipConfig::GetExpeditionBuilding</c>); then over the cells in vector order and
+/// their harbours whose flag cell is not a forbidden harbour position, for each exit with a ship route: an active expedition of
+/// the player on the route that waits for orders is told to found a colony; without one, when the far harbour's cell is
+/// unexplored for the player or that harbour has no owner and <c>CanAssignShip</c> allows it, the nearest idle ship is assigned
+/// (<c>AssignNearestIdleShip</c>).
+/// </para>
+/// <para>
+/// Not built: the remake's navy has no expedition yet (<c>NavySystem.UpdateExpedition</c> releases every expedition), so there is
+/// nothing to order. The module keeps its saved byte only.
+/// </para>
+/// </summary>
+public sealed class Expedition
+{
+    public bool Active { get; internal set; }
+
+    /// <summary>
+    /// S 005a02c0; a stub until the navy's expedition exists (see the class remarks).
+    /// </summary>
+    internal void UpdateShipRoutes(AiPlayer player)
+    {
+    }
+}
+
+/// <summary>
+/// <c>NAI::ResourceSystem</c> (<c>Player+0x70</c>; ai-player.md §3.8; read 2026-10-16): the queue of resource-bound needs no owned
+/// cell could take (<c>AddPendingNeed</c> S 00590320, <c>RemovePendingNeed</c> S 00590340) and the expansion request towards the
+/// best outside resource of the first of them.
+/// </summary>
+public sealed class AiResourceSystem
+{
+    readonly AiPlayer player;
+    readonly List<AiNeed> queue = new();
+
+    internal AiResourceSystem(AiPlayer player) => this.player = player;
+
+    public bool Active { get; internal set; }
+
+    /// <summary>
+    /// +0x0c: the queued needs, in queueing order.
+    /// </summary>
+    public IReadOnlyList<AiNeed> Queue => queue;
+
+    /// <summary>
+    /// +0x20: the kind-1 request.
+    /// </summary>
+    public ExpansionTarget Target { get; } = new();
+
+    /// <summary>
+    /// +0x34: the mining good of the request, −1 for none (the constructor S 00590370).
+    /// </summary>
+    public int State { get; private set; } = -1;
+
+    /// <summary>
+    /// S 00590320: queued, <c>placementPending</c> set.
+    /// </summary>
+    internal void AddPending(AiNeed n)
+    {
+        queue.Add(n);
+        n.PlacementPending = true;
+    }
+
+    /// <summary>
+    /// S 00590340 (the remove of <c>ReferencesBuilding::Remove</c>, the first equal reference) without the flag, which the
+    /// foundation's <see cref="AiPlayer.DequeueResourceNeed"/> clears.
+    /// </summary>
+    internal void Remove(AiNeed n) => queue.Remove(n);
+
+    /// <summary>
+    /// <c>ResourceSystem::Deactivate</c> S 00590750: every queued need taken off (its flag cleared), inactive.
+    /// </summary>
+    internal void Deactivate()
+    {
+        foreach (var n in queue.ToList()) player.DequeueResourceNeed(n);
+        queue.Clear();
+        Active = false;
+    }
+
+    /// <summary>
+    /// <c>ResourceSystem::UpdateExpansionTarget</c> S 00590820 (every 23 ticks, not gated by <c>expansionEnabled</c>): only without a
+    /// request and with a queued need. For the first need's mining good <c>G</c>, over the low-res resource cells (x outer, y
+    /// inner) and their elements of <c>G</c> on a continent of <see cref="ConqueredContinents"/> with an amount above 2:
+    /// <c>score = (ScoreLowResCandidate + amount) / (failures + 1)</c> (float; the failures are <c>value0</c> of the
+    /// <see cref="LowResResourceMapAdds"/>); the strictly highest above 0 wins. The need leaves the queue whatever the result.
+    /// With a winner: <see cref="State"/> = <c>G</c> and a kind-1 request at <c>4 · r</c> for the first resource cell <c>r</c>
+    /// (x outer, y inner) from <c>4 · best</c> to <c>4 · best + 4</c> <b>inclusive</b> (5 x 5 cells: the end comes from the next
+    /// low-res cell's origin) that holds <c>G</c>; none, no request.
+    /// </summary>
+    internal void UpdateExpansionTarget()
+    {
+        if (Target.Kind != 0 || queue.Count == 0) return;
+        var need = queue[0];
+        int good = player.MiningGoodOf(need);
+        var ai = player.System;
+        var low = ai.LowResResourceMap;
+        float bestScore = 0f;
+        var best = GridPos.None;
+        for (int x = 0; x < low.Width; x++)
+            for (int y = 0; y < low.Height; y++)
+            {
+                var p = new GridPos(x, y);
+                if (!low.IsValid(p)) continue;
+                foreach (var e in low.At(p).Items)
+                {
+                    if (e.ResourceId != good || !player.Conquered.Contains(e.AreaId) || e.Amount <= 2) continue;
+                    float score = ScoreLowResCandidate(p, good) + e.Amount;
+                    score /= (float)(player.LowResResourceAdds.Failures(p) + 1u);
+                    if (bestScore < score)
+                    {
+                        best = p;
+                        bestScore = score;
+                    }
+                }
+            }
+        player.DequeueResourceNeed(need);
+        if (best.X < 0) return;
+        State = player.MiningGoodOf(need);
+        var map = ai.ResourceMap;
+        for (int x = best.X * 4; x <= best.X * 4 + 4; x++)
+            for (int y = best.Y * 4; y <= best.Y * 4 + 4; y++)
+            {
+                var r = new GridPos(x, y);
+                if (map.IsValid(r) && map.At(r).GetTotalAmount(State) > 0)
+                {
+                    Target.Set(1, new MapPos(x * 4, y * 4), player.Now);
+                    return;
+                }
+            }
+    }
+
+    /// <summary>
+    /// <c>ResourceSystem::ScoreLowResCandidate(lowResPos, need)</c> S 00590400: <c>C</c> = the own AI cell whose centre is nearest
+    /// to <c>16 · lowResPos</c> (<c>CellSystem::FindNearestCell</c> S 0058abe0, strictly, from 1000000); <c>r</c> = the nearest
+    /// unclaimed resource cell of the good in the low-res cell, from <c>C</c>'s centre in resource cells
+    /// (<see cref="ResourceMapAdds.FindNearestUnclaimedCell"/>). Without <c>C</c> or <c>r</c>: −1000. Else
+    /// <code><![CDATA[
+    /// cost = 6 * enemyMinusAllied(threat, lowRes(4 r)) + 30 * hexDistance(C.centre, 4 r)   (float), at least 1
+    /// cost = cost + 360 + cost + 360   when an AI cell stands at lowResPos (16 x 16 = one AI cell)
+    /// score = 1200 - cost
+    /// ]]></code>
+    /// </summary>
+    internal float ScoreLowResCandidate(GridPos lowResPos, int good)
+    {
+        var origin = new MapPos(lowResPos.X << 4, lowResPos.Y << 4);
+        AiCell? nearest = null;
+        int bestDistance = 1000000;
+        foreach (var c in player.Cells.All)
+        {
+            int d = HexGrid.Distance(c.Centre, origin);
+            if (d < bestDistance)
+            {
+                bestDistance = d;
+                nearest = c;
+            }
+        }
+        if (nearest is null) return -1000f;
+        var reference = new GridPos(nearest.Centre.X / 4, nearest.Centre.Y / 4);
+        var free = player.ResourceAdds.FindNearestUnclaimedCell(player.System.ResourceMap, lowResPos, reference, good);
+        if (free.X < 0) return -1000f;
+        var freePos = new MapPos(free.X * 4, free.Y * 4);
+        float threat = player.EnemyMinusAllied(0, GridPos.LowResOf(freePos));
+        int distance = HexGrid.Distance(nearest.Centre, freePos);
+        float cost = threat * 6.0f + distance * 30.0f;
+        if (cost <= 1.0f) cost = 1.0f;
+        if (player.Cells.At(GridPos.CellOf(origin)) is not null) cost = cost + 360.0f + cost + 360.0f;
+        return 1200.0f - cost;
+    }
+
+    /// <summary>
+    /// <c>ClearTargetHalveCellCounter</c> S 00590650 / <c>ClearTargetIncrementCellCounter</c> S 005906d0: the failure counter of the
+    /// low-res resource cell of the request's position (<c>pos / 16</c>) halved (success) or raised; the request's kind 0 and
+    /// <see cref="State"/> −1.
+    /// </summary>
+    internal void ClearTarget(bool succeeded)
+    {
+        var p = new GridPos(Target.Pos.X / 16, Target.Pos.Y / 16);
+        var adds = player.LowResResourceAdds;
+        uint v = adds.Failures(p);
+        adds.SetFailures(p, succeeded ? v >> 1 : v + 1);
+        Target.Kind = 0;
+        State = -1;
+    }
+
+    /// <summary>
+    /// <c>ResourceSystem::Store</c> S 005905a0: active, the need references (count, Uniques), the request, the state.
+    /// </summary>
+    internal void Write(ChecksumWriter w)
+    {
+        w.Bool(Active);
+        w.UInt32((uint)queue.Count);
+        foreach (var n in queue) w.Int64(n.Id.Value);
+        Target.Write(w);
+        w.Int32(State);
+    }
+}
+
+/// <summary>
+/// <c>NAI::ConqueredContinents</c> (<c>Player+0x8c</c>; ai-player.md §3.8): the set of continent ids of the player's cells.
+/// <c>Rebuild</c> S 0058b600 (every 1323 ticks and on a script's map change): cleared, then every cell's <c>continentId</c> inserted.
+/// Activation only sets it active (empty until the first rebuild).
+/// </summary>
+public sealed class ConqueredContinents
+{
+    readonly SortedSet<int> ids = new();
+
+    public bool Active { get; internal set; }
+
+    public IReadOnlyCollection<int> Ids => ids;
+
+    public bool Contains(int id) => ids.Contains(id);
+
+    internal void Rebuild(CellSystem cells)
+    {
+        ids.Clear();
+        foreach (var c in cells.All) ids.Add(c.ContinentId);
+    }
+
+    /// <summary>
+    /// <c>ClearList10_ResetFlag8</c>.
+    /// </summary>
+    internal void Deactivate()
+    {
+        ids.Clear();
+        Active = false;
+    }
+
+    /// <summary>
+    /// S 0058b510: active, the count, the ids in ascending order (a <c>std::set&lt;int&gt;</c>).
+    /// </summary>
+    internal void Write(ChecksumWriter w)
+    {
+        w.Bool(Active);
+        w.UInt32((uint)ids.Count);
+        foreach (int id in ids) w.Int32(id);
+    }
+}
