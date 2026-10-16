@@ -62,14 +62,36 @@ public sealed class SettlerOrder
     internal int IndexCategory { get; set; } = -1;
 
     /// <summary>
-    /// <c>VillageOrder_GetCategory</c> S 005686a0 for the targets that exist: 3 for a finished building whose type is
-    /// <c>depot</c>, or <c>casern</c> with a soldier good; 0 for any other building and for a street or a flag. (The soldier
-    /// slots, categories 1, 2, 4 and 5, and the ship, category 6, come with the military and the navy.)
+    /// <c>+0xa0 + slot × 0x40</c>: the military exchange slot (0 promotion, 1 kind exchange, 2 replacement) the order serves; −1 for
+    /// none.
+    /// </summary>
+    public int SoldierSlot { get; internal set; } = -1;
+
+    /// <summary>
+    /// The slot's military building (<c>+0xa0 + slot × 0x40</c>), or null.
+    /// </summary>
+    public Building? SlotBuilding { get; internal set; }
+
+    /// <summary>
+    /// The slot's old soldier (<c>+0xc0 + slot × 0x40</c>), the one the order replaces.
+    /// </summary>
+    public EntityId SlotSoldier { get; internal set; } = EntityId.None;
+
+    /// <summary>
+    /// <c>VillageOrder_GetCategory</c> S 005686a0, tested in this order: 4 soldier slot 1; 1 soldier slot 0 (also registered under
+    /// 2); 5 soldier slot 2; 3 a finished building whose type is <c>depot</c>, or <c>casern</c> with a soldier good; 0 any other
+    /// building and a street or a flag. (The ship, category 6, comes with the navy.)
     /// </summary>
     public int Category
     {
         get
         {
+            switch (SoldierSlot)
+            {
+                case 1: return 4;
+                case 0: return 1;
+                case 2: return 5;
+            }
             if (Building is { } b)
             {
                 var d = b.Definition;

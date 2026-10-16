@@ -176,8 +176,7 @@ public sealed partial class VillageSystem
     /// <summary>
     /// <c>Construction::Complete</c> S 0055ef00: the depot's ware requests cleared, both fractions 0; when work was left, the
     /// "building completed" event and, for a territory building whose territory is not active yet, the initial soldier kind
-    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0, else 0;
-    /// soldiers are not built, so 1).
+    /// (<c>Military::SelectInitialSoldierKind</c> S 0055fce0: 1 when the owner has no stocked soldier of class 0, else 0).
     /// </summary>
     void CompleteConstruction(Building b)
     {
@@ -187,7 +186,7 @@ public sealed partial class VillageSystem
         b.Construction.RemainingB = 0f;
         if (!wasUnderConstruction) return;
         World.Emit(new BuildingCompleted(b.Id));
-        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = 1;
+        if (b.Definition.Military.TerritoryBuilding && !b.TerritoryActive) b.SoldierKind = CountStockedSoldiersOfKind(b.Owner, 0) == 0 ? 1 : 0;
     }
 
     /// <summary>
@@ -204,15 +203,15 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>Building::IsOccupied</c> S 0055c400: a type with a soldier limit needs a present soldier or an active territory
-    /// updater (soldiers are not built: none is present); then a type without workers is occupied; one with workers needs a
+    /// <c>Building::IsOccupied</c> S 0055c400: a type with a soldier limit needs a garrison with a present soldier
+    /// (<c>Soldiers::CountPresentSoldiers</c>) or an active territory updater; then a type without workers is occupied; one with workers needs a
     /// worker count above 0 and, among the first <c>workerCount</c> slots (S 0055b4d0), a settler that has arrived (its test at
     /// vtable +0x24 answers false).
     /// </summary>
     public bool IsOccupied(Building b)
     {
         var d = b.Definition;
-        if (d.Military.SoldierLimit != 0 && !b.TerritoryActive) return false;
+        if (d.Military.SoldierLimit != 0 && !b.TerritoryActive && !HasPresentSoldier(b)) return false;
         if (d.Production.WorkerLimit == 0) return true;
         if (b.WorkerCount <= 0) return false;
         for (int i = 0; i < b.WorkerCount && i < b.WorkerSlots.Count; i++)

@@ -92,10 +92,20 @@ public sealed partial class VillageSystem
     /// one unit of its own good in the output stock (its hit points remembered with the military); any other settler gives
     /// back its cost goods.
     /// </summary>
-    public void OnSettlerEntered(Building b, RegistryEntry settlerGood)
+    public void OnSettlerEntered(Building b, RegistryEntry settlerGood) => OnSettlerEntered(b, settlerGood, null);
+
+    /// <summary>
+    /// <c>SettlerSpawn::OnSettlerEntered</c> S 00564eb0 with the settler: a soldier's life points below its health are remembered
+    /// (<c>RememberSettlerValue</c> S 00564c40).
+    /// </summary>
+    public void OnSettlerEntered(Building b, RegistryEntry settlerGood, Settler? settler)
     {
         if (settlerGood.Definition is not GoodDef def || def.Costs.Count == 0) return;
-        if (def.SettlerType == SettlerType.Soldier) b.OutputStock.AddOne(settlerGood);
+        if (def.SettlerType == SettlerType.Soldier)
+        {
+            b.OutputStock.AddOne(settlerGood);
+            if (settler is Soldier soldier) RememberSoldierValue(b, soldier);
+        }
         else b.OutputStock.AddList(def.Costs);
         World.Emit(new BuildingStockChanged(b.Id));
     }

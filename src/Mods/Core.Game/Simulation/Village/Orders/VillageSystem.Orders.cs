@@ -75,12 +75,19 @@ public sealed partial class VillageSystem
     {
         if (player is < 0 or >= 8) return;
         int category = o.Category;
+        AddToBucket(o, player, category);
+        if (category == 1) AddToBucket(o, player, 2);
+        o.IndexPlayer = player;
+        o.IndexCategory = category;
+    }
+
+    // a category-1 order is registered under category 2 as well (village-buildings.md §2.6)
+    void AddToBucket(SettlerOrder o, int player, int category)
+    {
         var entries = orderIndex[player, category];
         var entry = entries.Find(e => ReferenceEquals(e.Good, o.Good));
         if (entry is null) entries.Add(entry = new OrderEntry(o.Good));
         entry.Orders.Add(o);
-        o.IndexPlayer = player;
-        o.IndexCategory = category;
     }
 
     /// <summary>
@@ -94,7 +101,11 @@ public sealed partial class VillageSystem
         o.Building?.Orders.Remove(o);
         if (o.Street.IsValid) World.System<StreetNetSystem>().FindStreet(o.Street)?.Orders.Remove(o.Id);
         if (o.IndexPlayer >= 0)
+        {
             orderIndex[o.IndexPlayer, o.IndexCategory].Find(e => ReferenceEquals(e.Good, o.Good))?.Orders.Remove(o);
+            if (o.IndexCategory == 1) orderIndex[o.IndexPlayer, 2].Find(e => ReferenceEquals(e.Good, o.Good))?.Orders.Remove(o);
+        }
+        if (o.SoldierSlot >= 0) MilitarySys?.OnSlotOrderRemoved(o);
         o.Building = null;
     }
 
@@ -125,6 +136,7 @@ public sealed partial class VillageSystem
         if (o.Flag.IsValid) return net.FlagById(o.Flag);
         if (o.Building is { } b) return net.FlagById(b.EntranceFlag);
         if (o.Street.IsValid) return net.FlagById(o.StreetFlag);
+        if (o.SlotBuilding is { } slotBuilding) return net.FlagById(slotBuilding.EntranceFlag);
         return null;
     }
 
@@ -139,8 +151,11 @@ public sealed partial class VillageSystem
     void UpdateOrders()
     {
         for (int player = 0; player < 8; player++)
+        {
+            bool promotionServed = false;
             for (int category = 0; category < OrderCategories; category++)
             {
+                if (category == 2 && promotionServed) continue;
                 var entries = orderIndex[player, category];
                 for (int e = 0; e < entries.Count; e++)
                 {
@@ -148,17 +163,24 @@ public sealed partial class VillageSystem
                     foreach (var node in Nodes(entry))
                     {
                         var supplier = FindSupplierBuilding(node.Owner, entry.Good, node.Cell, category);
-                        if (supplier is null || !CanBuildingSupply(supplier, entry.Good, category) || supplier.SpawnCooldown != 0) continue;
-                        var order = SelectOrder(entry, node, category);
+                        if (supplier is null)
+                        {
+                            if (category == 4) ReleaseUnsuppliedExchange(entry, node);
+                            continue;
+                        }
+                        if (!CanBuildingSupply(supplier, entry.Good, category) || supplier.SpawnCooldown != 0) continue;
+                        var order = category is 1 or 2 ? SelectPromotionOrder(entry, node, category) : SelectOrder(entry, node, category);
                         if (order is null || TargetFlag(order) is not { } flag) continue;
                         supplier = FindSupplierBuilding(flag.Owner, entry.Good, flag.Cell, category);
                         if (supplier is null || !CanBuildingSupply(supplier, entry.Good, category)) continue;
                         var settler = SpawnSettlerForOrder(supplier, order);
                         LinkSettlerToDestination(settler, order);
                         RemoveOrder(order);
+                        if (category == 1) promotionServed = true;
                     }
                 }
             }
+        }
     }
 
     List<Flag> Nodes(OrderEntry entry)
@@ -206,7 +228,8 @@ public sealed partial class VillageSystem
     /// </summary>
     public Building? FindSupplierBuilding(int player, RegistryEntry good, MapPos pos, int category)
     {
-        if (good.Definition is not GoodDef def || def.SettlerType == SettlerType.Soldier && def.Type == GoodType.Settler) return null;
+        if (good.Definition is not GoodDef def) return null;
+        if (IsSoldierGood(good)) return FindSoldierSupplier(player, good, pos, category);
         if (!World.TryGetSystem<StreetNetSystem>(out var net) || net.FindFlagAt(player, pos) is not { } from) return null;
         bool ignoreFlags = category != 3;
         var first = FindNearestConnectedWithGood(from, good, ignoreFlags);
@@ -290,6 +313,12 @@ public sealed partial class VillageSystem
     bool CanBuildingSupply(Building b, RegistryEntry good, int category)
     {
         if (b.SpawnCooldown != 0) return false;
+        if (IsSoldierGood(good))
+        {
+            foreach (var g in AcceptableSoldierGoods(OwnerTribe(b), good, category))
+                if (b.OutputStock.HasGood(g)) return true;
+            return false;
+        }
         if (category == 3 && !ReferenceEquals(SecondCarrierOf(b.Owner), good)) return b.OutputStock.HasGood(good);
         return CanSupplyGood(b, good);
     }
@@ -302,7 +331,13 @@ public sealed partial class VillageSystem
     /// S 00564e00 on the supplier: the good taken from its output stock (<see cref="ConsumeSettlerGood"/>), then the settler
     /// made at its entrance for its owner, leaving the building (carriers and soldiers have creators of their own).
     /// </summary>
-    EntityId SpawnSettlerForOrder(Building supplier, SettlerOrder order) => SpawnSettlerOfGood(supplier, order.Good);
+    EntityId SpawnSettlerForOrder(Building supplier, SettlerOrder order)
+    {
+        int category = order.Category;
+        if ((category != 3 || ReferenceEquals(SecondCarrierOf(supplier.Owner), order.Good)) && IsSoldierGood(order.Good))
+            return SpawnSoldierForOrder(supplier, (int)((GoodDef)order.Good.Definition!).Soldier.SoldierType);
+        return SpawnSettlerOfGood(supplier, order.Good);
+    }
 
     EntityId SpawnSettlerOfGood(Building supplier, RegistryEntry good)
     {
@@ -333,6 +368,11 @@ public sealed partial class VillageSystem
     void LinkSettlerToDestination(EntityId settler, SettlerOrder order)
     {
         if (!settler.IsValid) return;
+        if (order.SoldierSlot >= 0)
+        {
+            if (SettlerSys?.ById(settler) is Soldier soldier) MilitarySys?.LinkSlotSoldier(soldier, order);
+            return;
+        }
         if (order.Building is not { } b)
         {
             if (order.Street.IsValid && (order.Good.Definition as GoodDef)?.SettlerType == SettlerType.Carrier
@@ -352,6 +392,9 @@ public sealed partial class VillageSystem
                 break;
             case SettlerType.Constructor:
                 LinkBuilder(b, settler);
+                break;
+            case SettlerType.Soldier when SettlerSys?.ById(settler) is Soldier soldier && MilitarySys is { } military:
+                military.LinkSoldier(b, soldier);
                 break;
         }
     }

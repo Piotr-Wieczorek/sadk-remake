@@ -12,6 +12,7 @@ namespace Core.Game;
 public sealed partial class VillageSystem
 {
     readonly SortedDictionary<EntityId, Remains> remains = new();
+    List<EntityId> removedAttackers = new();
 
     /// <summary>
     /// +0x90 <c>remainsByUnique</c>: the remains in ascending id.
@@ -96,8 +97,8 @@ public sealed partial class VillageSystem
     /// </summary>
     void DestroyComponents(Building b, MapSystem map, bool leavesRemains)
     {
-        World.Emit(new BuildingRemoved(b.Id, b.Type, b.Owner, b.Cell, b.FinePos, b.Destroyed ? RemoveReason.Destroyed : RemoveReason.Removed,
-            leavesRemains, b.Destroyed, b.Tribe));
+        World.Emit(new BuildingRemoved(b.Id, b.Type, b.Owner, b.Cell, b.FinePos,
+            b.RemovalReason ?? (b.Destroyed ? RemoveReason.Destroyed : RemoveReason.Removed), leavesRemains, b.Destroyed, b.Tribe));
         b.MarkedOutsideTerritory = true;
         DetachAllSettlers(b);
         if (b.Deposit.IsValid && ResourceSys?.DepositById(b.Deposit) is { } deposit) ResourceSys.Release(deposit);
@@ -112,6 +113,7 @@ public sealed partial class VillageSystem
         foreach (var c in b.FootprintCells)
             if (map.InMap(c)) map.ClearBits(c, GridBits.Building);
         CancelAllOrders(b);
+        removedAttackers = MilitarySys?.BuildingRemoved(b) ?? new List<EntityId>();
         b.Requests.ClearAll();
         ReleaseBuilder(b);
         foreach (var w in b.WorkerSlots.ToArray())

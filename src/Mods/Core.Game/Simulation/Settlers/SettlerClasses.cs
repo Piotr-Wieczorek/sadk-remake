@@ -472,12 +472,12 @@ public sealed class Npc : Settler
 }
 
 /// <summary>
-/// <c>NSettlers::Soldier</c> as a settler (0x398, vftable 007f842c; settlers-jobs.md §2.3, §3.4; military.md). The generic part
-/// of <c>Soldier::Update</c> S 006594a0 (read 2026-10-16): after the base update, a soldier that is not active and in state 3
-/// with a valid ship while aboard goes to 0x26; a soldier without hit points dies; one in a state other than 1, 0x11 and 7
-/// with no ship, building, order building or fight goes home; state 1 without a linked building starts its
-/// <c>LeaveBuilding</c> (0x11), and 0x11 finished goes home when it cannot go to a workplace. The rest is the military's
-/// (<see cref="ISoldierJobs"/>). On a stray walk home it loses one hit point per walk (<c>LeaveMap</c>).
+/// <c>NSettlers::Soldier</c> as a settler (0x398, vftable 007f842c; settlers-jobs.md §2.3, §3.4; military.md §3.5.1).
+/// <c>Soldier::Update</c> S 006594a0: after the base update a soldier that is not active goes from state 3 to 0x26 when it is
+/// aboard its ship; otherwise, in this order: the exploration of radius 2 around the cell it left (while moving), death
+/// without life points, the regeneration, the "no job" rule (a state other than 1, 0x11 and 7 with no ship, building, order
+/// building or fight goes home), then the state switch, which the military runs (<see cref="ISoldierJobs"/>). On a stray walk
+/// home it loses one life point per walk (<c>LeaveMap</c>). The military fields are in <c>Military/Soldier.Military.cs</c>.
 /// </summary>
 public sealed partial class Soldier : Settler
 {
@@ -491,7 +491,7 @@ public sealed partial class Soldier : Settler
     public override SettlerType SettlerType => SettlerType.Soldier;
 
     /// <summary>
-    /// <c>+0x1ec</c> (<c>Livepoints +0x0c</c>): the hit points, the profession's <c>gp_setHealth</c> at the start.
+    /// <c>+0x1ec</c> (<c>Livepoints +0x0c</c>): the life points, the profession's <c>gp_setHealth</c> at the start.
     /// </summary>
     public int HitPoints { get; set; }
 
@@ -513,9 +513,14 @@ public sealed partial class Soldier : Settler
     public override bool HasNotArrived => State is 0 or 1 or 3 or 4 or 0x11 or 0x26;
 
     /// <summary>
-    /// <c>Livepoints::Damage</c> S 0065dc20.
+    /// <c>Livepoints::Damage</c> S 0065dc20: the points subtracted (a negative amount restores), unless the cinematic flag
+    /// (<c>GameSystem+0xec</c>) is set.
     /// </summary>
-    public void Damage(int points) => HitPoints -= points;
+    public void Damage(int points)
+    {
+        if (System.SoldierJobs?.CinematicActive == true) return;
+        HitPoints -= points;
+    }
 
     /// <summary>
     /// <c>Soldier::TryCompleteOrderAtCurrentPos</c>: false without the military.
@@ -526,22 +531,30 @@ public sealed partial class Soldier : Settler
 
     protected override void UpdateClass()
     {
+        var previous = TakePreviousCell();
         if (!SettlerStates.IsActive(State))
         {
             if (State == SettlerStates.GoingHome && Ship.IsValid && Movement.IsAboard) State = 0x26;
             return;
         }
+        var jobs = System.SoldierJobs;
+        jobs?.Explore(this, previous);
         if (HitPoints < 1)
         {
-            System.SoldierJobs?.ReleaseHomeAndProjectiles(this);
+            jobs?.ReleaseHomeAndProjectiles(this);
             StartDying();
             return;
         }
-        var jobs = System.SoldierJobs;
+        jobs?.UpdateRegeneration(this);
         bool linked = Ship.IsValid || (jobs?.HasLinks(this) ?? false);
         if (State is not (SettlerStates.Ready or SettlerStates.CarrierLeaveBuilding or SettlerStates.SoldierLeaveToFight) && !linked)
         {
             StopAndSetState3();
+            return;
+        }
+        if (jobs is not null)
+        {
+            jobs.Update(this);
             return;
         }
         switch (State)
@@ -549,21 +562,27 @@ public sealed partial class Soldier : Settler
             case SettlerStates.Ready when !Building.IsValid:
                 SetStateAndStartMovie(OwnLeaveBuilding, SettlerStates.CarrierLeaveBuilding);
                 return;
-            case SettlerStates.CarrierLeaveBuilding when jobs is null:
+            case SettlerStates.CarrierLeaveBuilding:
                 if (OwnLeaveBuilding.Update()) StopAndSetState3();
-                return;
-            default:
-                jobs?.Update(this);
                 return;
         }
     }
 
+    /// <summary>
+    /// <c>Soldier::StoreUntagged</c> S 00658c30: the movies <c>GoToWorkingPlace</c>, the home reference, <c>LeaveBuilding</c>,
+    /// <c>MoveToAttackBuilding</c>, <c>Fight</c>, <c>ReturnToMilitaryBuilding</c>, <c>MoveToPosition</c> (their steps; the
+    /// leaf movies store nothing); the life points; the bow (its last projectile); the projectile references; the fight state
+    /// (<see cref="SoldierFightState.WriteChecksum"/>); the order building, the paired soldier, the order; then the base.
+    /// </summary>
     public override void WriteUntagged(ChecksumWriter w)
     {
-        w.Int32(HitPoints);
-        w.Int64(Building.Value);
-        w.Int32(OwnLeaveBuilding.CurrentStep);
-        System.SoldierJobs?.WriteMovies(this, w);
+        WriteMilitaryUntagged(w);
         WriteBaseUntagged(w);
+    }
+
+    public override void WriteState(ChecksumWriter w)
+    {
+        base.WriteState(w);
+        w.Int32(RegenCounter);
     }
 }
