@@ -23,12 +23,14 @@ public sealed class SimulationCatalogTests
         }, c.Systems.Select(s => s.Id));
         Assert.Equal(new[]
                      {
+                         "core.game.abortsacrifice", "core.game.abortsacrificeresearch",
                          "core.game.cancelstreet", "core.game.continueconstruction", "core.game.createflag",
                          "core.game.debug.spawnsettlers", "core.game.defensefactor", "core.game.destroybuilding",
                          "core.game.distributionreset", "core.game.distributionweight", "core.game.extendstreet",
                          "core.game.farfactor", "core.game.mediumfactor", "core.game.militaryreset", "core.game.nearfactor",
-                         "core.game.orderscholar", "core.game.pauseconstruction", "core.game.placebuilding",
-                         "core.game.removeflag", "core.game.removestreet", "core.game.speed", "core.game.startstreet",
+                         "core.game.ordersacrifice", "core.game.orderscholar", "core.game.pauseconstruction", "core.game.placebuilding",
+                         "core.game.removeflag", "core.game.removestreet", "core.game.speed", "core.game.startsacrifice",
+                         "core.game.startsacrificeresearch", "core.game.startstreet",
                          "core.game.togglegoodflag", "core.game.toggleproduction", "core.game.transportpriorities",
                          "core.game.transportprioritiesreset", "engine.netticklength",
                      },

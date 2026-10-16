@@ -133,7 +133,8 @@ public sealed partial class VillageSystem : IEntityProvider
     /// <item><description>reserved +0x38, <c>variantKey</c>, the entrance flag; settler spawn (cooldown, regeneration timer);
     /// field connection; territory updater; order container (the order ids); <c>initialInputsRequested</c>;</description></item>
     /// <item><description>military (destroy countdown, soldier kind, fight); good flags; the two search counters; upgrade
-    /// (inactive); hit points; the outside mark.</description></item>
+    /// (inactive); hit points; for working mode 9 the sacrifice component and the research reference
+    /// (<see cref="Building.WriteSacrificeChecksum"/>); the outside mark.</description></item>
     /// </list>
     /// </summary>
     public override void WriteChecksum(ChecksumWriter w)
@@ -193,6 +194,7 @@ public sealed partial class VillageSystem : IEntityProvider
             w.Int32(b.ResourceSearchCounter);
             w.Bool(false);
             w.Int32(b.Hitpoints);
+            if (b.Definition.Production.WorkingMode == BuildingWorkingMode.Sacrifice) b.WriteSacrificeChecksum(w);
             w.Bool(b.MarkedOutsideTerritory);
         }
         w.Int32(remains.Count);
@@ -223,6 +225,7 @@ public sealed partial class VillageSystem : IEntityProvider
             w.Int32(b.OutputStock.TotalUnits);
             w.Bool(b.SpawnBusy);
             w.Bool(b.Destroyed);
+            if (b.Definition.Production.WorkingMode == BuildingWorkingMode.Sacrifice) b.WriteSacrificeState(w);
         }
     }
 }

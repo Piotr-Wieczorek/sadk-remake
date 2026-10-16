@@ -117,12 +117,13 @@ public sealed partial class Building : MapEntity, IBuildingView
 
     /// <summary>
     /// <c>NVillage::Military::GetTerritoryRange</c> S 0055fca0: 0 when the type's range is not above 0, else the range plus the
-    /// owner's sacrifice modifier 14 (<c>Effect_ExpandTerritory</c>; sacrifices are not built, so 0).
+    /// owner's sacrifice modifier 14 (<c>Effect_ExpandTerritory</c>).
     /// </summary>
     public int TerritoryRange => Definition.Military.TerritoryRange <= 0 ? 0 : Definition.Military.TerritoryRange + TerritoryBonus;
 
     /// <summary>
-    /// The owner's sacrifice modifier 14 (<see cref="IVillageSacrifices.TerritoryBonus"/>), set by the village when it asks.
+    /// The owner's sacrifice modifier 14 (<see cref="IVillageSacrifices.TerritoryBonus"/>), set at placement and by the sacrifices
+    /// whenever their tables change (<c>SacrificeSystem.RecomputeModifiers</c>), so it is always the table's value.
     /// </summary>
     internal int TerritoryBonus { get; set; }
 }

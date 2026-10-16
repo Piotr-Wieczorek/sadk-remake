@@ -8,7 +8,8 @@ namespace Core.Game;
 // presentation's. Each system names the one before it, so a mod places its own between two of them
 // (After = ..., Before = ...). They are empty until their subsystems are built; the player table holds the settings the
 // first commands change. The village, street net, street planners, settlers and transport are partial classes in their
-// own folders (Village/, Net/, Settlers/, Transport/), one file per concern.
+// own folders (Village/, Net/, Settlers/, Transport/, Sacrifices/), one file per concern; step 17, the sacrifices, is
+// Sacrifices/SacrificeSystem.cs.
 
 /// <summary>
 /// Step 5: opens the bracket that collects the map's dirty areas (<c>MapUpdateBatch_Begin</c> S 00532180; the world's
@@ -44,12 +45,6 @@ public sealed partial class StatisticsSystem : SimSystem { }
 [SimSystem("core.game.ai", After = "core.game.statistics")]
 [BuildOrder(WorldBuildPhase.PostLoad, After = "core.game.resources")]
 public sealed class ComputerPlayerSystem : SimSystem, INewPlayerHandler { }
-
-/// <summary>
-/// Step 17: sacrifices (<c>NSacrifice::System</c>, vtable slot +4).
-/// </summary>
-[SimSystem("core.game.sacrifices", After = "core.game.ai")]
-public sealed class SacrificeSystem : SimSystem { }
 
 /// <summary>
 /// Step 19: map chests (<c>LogicChestSystem::Update</c> S 0052d660; logic-core.md §3.5). Its post-load (the "chest added"

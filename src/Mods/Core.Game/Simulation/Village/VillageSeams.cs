@@ -40,4 +40,16 @@ public interface IVillageSacrifices
     /// <c>flags[14]</c> (<c>Effect_ExpandTerritory</c>, S 006634d0): added to a territory range; 0 by default.
     /// </summary>
     int TerritoryBonus(int player);
+
+    /// <summary>
+    /// <c>VillageSacrifice::Update</c> S 00561940 for a finished building of working mode 9, after its stock keeping and before
+    /// its hit points (<c>Building::Update</c> S 0055e2f0).
+    /// </summary>
+    void UpdateBuilding(Building b);
+
+    /// <summary>
+    /// The sacrifice part of <c>Building::dtor</c> S 0055ce70: the research reference unlinked and the component's destructor
+    /// (<c>VillageSacrifice::dtor</c> S 00560cf0, a running sacrifice removed).
+    /// </summary>
+    void OnBuildingDestroyed(Building b);
 }

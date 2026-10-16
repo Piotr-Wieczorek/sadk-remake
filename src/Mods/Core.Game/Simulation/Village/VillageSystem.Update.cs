@@ -76,7 +76,8 @@ public sealed partial class VillageSystem
     /// <c>Building::Update</c> S 0055e2f0: under construction (the building's own construction) only the builder request
     /// (<see cref="UpdateConstructionSite"/>); finished, in this order: the upgrade (not built), the territory updater, the
     /// first-occupancy latch, the worker request, the deposit and hunt searches, a mine's resource search, the settler spawn,
-    /// the military's countdown, a store's or barracks' stock keeping, the sacrifice (not built) and the hit points.
+    /// the military's countdown, a store's or barracks' stock keeping, the sacrifice (working mode 9,
+    /// <see cref="IVillageSacrifices.UpdateBuilding"/>) and the hit points.
     /// </summary>
     void UpdateBuilding(Building b)
     {
@@ -95,6 +96,7 @@ public sealed partial class VillageSystem
         UpdateSettlerSpawn(b);
         UpdateMilitary(b);
         if (d.Depot || d.Military.Casern) UpdateStockKeeping(b);
+        if (d.Production.WorkingMode == BuildingWorkingMode.Sacrifice) sacrifices?.UpdateBuilding(b);
         UpdateHitpoints(b);
     }
 

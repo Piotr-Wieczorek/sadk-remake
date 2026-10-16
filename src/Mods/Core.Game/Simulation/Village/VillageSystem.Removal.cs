@@ -91,7 +91,8 @@ public sealed partial class VillageSystem
     /// <c>Building::dtor</c> S 0055ce70: the "building removed" event first; the linked deposit and animal released; the entrance
     /// flag's building reference cleared; the anchor's object mark and the blocking (bit 0x1 on the anchor, 0x100 on the
     /// footprint) cleared; every order cancelled (last to first); then the components: the depot's requests cleared, the
-    /// builder released, the workers released (<c>ReleaseAllWorkers</c> S 0055b620). A territory source is removed by the map
+    /// builder released, the workers released (<c>ReleaseAllWorkers</c> S 0055b620), the sacrifice's research reference and
+    /// component (<see cref="IVillageSacrifices.OnBuildingDestroyed"/>). A territory source is removed by the map
     /// when its building goes (the territory recomputation is the map's).
     /// </summary>
     void DestroyComponents(Building b, MapSystem map, bool leavesRemains)
@@ -116,6 +117,7 @@ public sealed partial class VillageSystem
         ReleaseBuilder(b);
         foreach (var w in b.WorkerSlots.ToArray())
             if (w.IsValid) UnlinkWorker(b, w);
+        Sacrifices?.OnBuildingDestroyed(b);
     }
 
     /// <summary>
