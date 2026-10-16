@@ -157,7 +157,8 @@ public sealed partial class StreetPreviewNode : Node3D
         var normal = rc.Texture(gfx.Normal0);
         ShaderMaterial Make(float[]? tint)
         {
-            var m = new ShaderMaterial { Shader = shader, RenderPriority = 4 };
+            // just above the street passes (StreetLayer.PassPriority .. + 3), below the buoys and the ground decals
+            var m = new ShaderMaterial { Shader = shader, RenderPriority = StreetLayer.PassPriority + 4 };
             m.SetShaderParameter("albedo_tex", tex);
             m.SetShaderParameter("has_normal", normal is not null);
             if (normal is not null) m.SetShaderParameter("normal_tex", normal);
