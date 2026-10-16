@@ -151,7 +151,7 @@ public sealed class BuildMenuLayout
     }
 
     // a corner button of the frame: the element's template (a sibling of the frame) gives pictures and deployment
-    static (UiPicture?, UiPicture?, Vector2, Vector2) Corner(XElement selection, XElement? button)
+    internal static (UiPicture?, UiPicture?, Vector2, Vector2) Corner(XElement selection, XElement? button)
     {
         var t = selection.Element((string?)button?.Attribute("template") ?? "");
         if (t is null) return (null, null, Vector2.Zero, Vector2.Zero);
@@ -163,28 +163,28 @@ public sealed class BuildMenuLayout
 
     static XElement? Template(XDocument? templates, string? name) => name is null ? null : templates?.Root?.Element(name);
 
-    static UiPicture? Picture(XElement? shape) =>
+    internal static UiPicture? Picture(XElement? shape) =>
         shape is null ? null : Region((string?)shape.Attribute("texture"), (string?)shape.Attribute("mapping"),
                                       int.TryParse((string?)shape.Attribute("border"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var b) ? b : 0);
 
     // a layout's texture is looked up in [data]\gfx\ (ingame-ui.md §3.1.6); a region with no extent draws nothing
-    static UiPicture? Region(string? texture, string? mapping, int border = 0)
+    internal static UiPicture? Region(string? texture, string? mapping, int border = 0)
     {
         var m = Numbers(mapping);
         if (texture is null || m.Length != 4 || m[2] <= 0 || m[3] <= 0) return null;
         return new UiPicture($"game/gfx/{texture}.dds", new Rect2(m[0], m[1], m[2], m[3]), border);
     }
 
-    static Vector2? Pair(XElement? e, string attribute)
+    internal static Vector2? Pair(XElement? e, string attribute)
     {
         var v = Numbers((string?)e?.Attribute(attribute));
         return v.Length == 2 ? new Vector2(v[0], v[1]) : null;
     }
 
-    static GaramondRole? Font(string? font) =>
+    internal static GaramondRole? Font(string? font) =>
         font is not null && Enum.TryParse<GaramondRole>(font.Split('_')[0], ignoreCase: true, out var role) ? role : null;
 
-    static Color? Colour(string? text)
+    internal static Color? Colour(string? text)
     {
         var c = Numbers(text);
         return c.Length == 4 ? new Color(c[0], c[1], c[2], c[3]) : null;
