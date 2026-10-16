@@ -2,6 +2,7 @@ using Core.Game.Rendering.Objects;
 using Godot;
 using Sadk.Formats.Container;
 using Sadk.Formats.Settings;
+using Sadk.Tests.Lua;
 
 namespace Sadk.Tests.Renderer;
 

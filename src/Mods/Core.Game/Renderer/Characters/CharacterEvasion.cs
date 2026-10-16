@@ -153,7 +153,7 @@ public sealed class CharacterEvasion
     }
 
     /// <summary>
-    /// The feed's pose of a figure for the tick, in place of <see cref="CharacterLayer.Sample"/>: before this tick's
+    /// The feed's pose of a figure for the tick, in place of <see cref="CharacterLayer.Sample(long, int, CharacterPose)"/>: before this tick's
     /// <see cref="Tick"/> it is handed over there, after it at once with the figure's offset.
     /// </summary>
     public void Sample(long id, int tick, CharacterPose pose)

@@ -333,7 +333,8 @@ public sealed partial class MatchView : Node3D
         var settingsHost = host;
         match.Settings = new Panels.IngameSettingsPanel(panelUi, rc.Document(Panels.IngameSettingsPanel.LayoutFile), host, local,
             c => settingsHost.Submit(c).Queued, Selection.GoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)),
-            BuildMode.BuildingIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), match, intents);
+            BuildMode.BuildingIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), match, intents,
+            rc.Document(BuildMode.BuildingIcons.File));
         ui.AddChild(match.Settings);
         // the game screen's frame behind every panel: the selection picture's buttons, the minimap, the message list
         frame = new Hud.HudFrame(panelUi, rc.Document(BuildMode.BuildMenuLayout.LayoutFile), rc, intents, host);

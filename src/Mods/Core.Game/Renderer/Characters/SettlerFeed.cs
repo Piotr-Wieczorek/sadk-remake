@@ -14,7 +14,7 @@ namespace Core.Game.Rendering.Characters;
 /// <item><c>EntityAdded</c> of a settler → <see cref="CharacterLayer.Add"/> with the settler definition named
 /// <c>&lt;tribe name&gt;_&lt;profession name&gt;</c> (animation-models.md §6.1: the tribe's <c>tp_setName</c>, the good's
 /// <c>gp_setName</c>), the owner's colour and tribe from <c>PlayerAdded</c>, its first pose at its vertex;</item>
-/// <item>a motion sample → <see cref="CharacterLayer.Sample"/>: the point between the step's two vertices at the progress,
+/// <item>a motion sample → <see cref="CharacterLayer.Sample(long, int, CharacterPose)"/>: the point between the step's two vertices at the progress,
 /// turned toward the step;</item>
 /// <item><c>ActionTimerStarted</c> → the action's slot type until the timer runs out (a timer of <c>t</c> ticks started in tick
 /// <c>N</c> runs out in tick <c>N + ceil(t)</c>, settlers-jobs.md §2.5), otherwise stand or walk

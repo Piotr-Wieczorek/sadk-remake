@@ -954,6 +954,11 @@ public sealed partial class UiSlider : Control
 /// </summary>
 public sealed partial class UiTabs : Control
 {
+    /// <summary>
+    /// The layout's <c>defaultTab</c>, the page shown first (clamped to the pages).
+    /// </summary>
+    public int DefaultTab { get; private set; }
+
     readonly List<Control> pages = new();
     readonly List<UiButton> buttons = new();
 
@@ -992,7 +997,8 @@ public sealed partial class UiTabs : Control
             b.Pressed += () => Select(index);
             buttons.Add(b);
         }
-        Select(Math.Clamp(e.Int("defaultTab", 0), 0, Math.Max(0, count - 1)), notify: false);
+        DefaultTab = Math.Clamp(e.Int("defaultTab", 0), 0, Math.Max(0, count - 1));
+        Select(DefaultTab, notify: false);
     }
 
     /// <summary>

@@ -17,7 +17,7 @@ public interface ICharacterTarget
     bool Add(long id, CharacterSpec spec, int tick, CharacterPose pose);
 
     /// <summary>
-    /// <see cref="CharacterLayer.Sample"/>.
+    /// <see cref="CharacterLayer.Sample(long, int, CharacterPose)"/>.
     /// </summary>
     bool Sample(long id, int tick, CharacterPose pose);
 
