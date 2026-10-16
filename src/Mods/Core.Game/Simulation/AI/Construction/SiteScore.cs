@@ -1,3 +1,4 @@
+using Core.Game.Map.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
@@ -95,54 +96,50 @@ public static class SiteScore
     }
 
     /// <summary>
-    /// <c>ScoreSupplierProximity</c> S 00532640: the nearest own building of the type that produces the good (search radius
-    /// 1000): <c>max(1, 15 − distance)</c>, 0.1 when there is none. Without a producing type the nearest own finished depot
-    /// (any distance, a reachable continent) takes its place [inferred: the continent test is left out here].
+    /// <c>ScoreSupplierProximity</c> S 00532640 (read 2026-10-16): the nearest own building (any construction state) of the type
+    /// that produces the good (<c>PropertiesDb::FindBuildingProducingGood</c> S 00546070, the first of the building map;
+    /// <c>FindNearestBuildingOfType(..., false, 1000)</c> S 00557830: distance at most 1000, the first of equal distances in the
+    /// village's order); without a producing type the nearest finished own depot whose continent is reachable from the site's
+    /// (<c>FindNearestReachable_ListDef54_AnyDist</c> S 005586d0, mode 1, any distance). <c>max(1, 15 − distance)</c>, 0.1 when
+    /// there is none.
     /// </summary>
     public static float SupplierProximity(ComputerPlayerSystem ai, int player, int good, MapPos pos)
     {
         var producer = ai.ProducerOf(good);
-        Building? nearest = null;
-        int best = int.MaxValue;
-        foreach (var b in ai.Village.Buildings)
+        MapPos? at = null;
+        if (producer is null)
         {
-            if (b.Owner != player) continue;
-            bool match = producer is not null ? ReferenceEquals(b.Definition, producer) : b.Definition.Depot && b.Finished;
-            if (!match) continue;
-            int d = HexGrid.Distance(b.Cell, pos);
-            if (producer is not null && d > 1000) continue;
-            if (d < best)
-            {
-                best = d;
-                nearest = b;
-            }
+            var home = ai.Village.FindNearest(player, pos, HomeList.Depot, -2, HomeSearch.ByDistance);
+            if (home.Id.IsValid) at = home.Anchor;
         }
-        if (nearest is null) return 0.1f;
-        return Math.Max(1, 15 - best);
+        else if (NearestOwnBuildingOfType(ai, player, pos, producer, 1000, false) is { } b) at = b.Cell;
+        if (at is not { } cell) return 0.1f;
+        float v = 15.0f - HexGrid.Distance(cell, pos);
+        return 1.0f <= v ? v : 1.0f;
     }
 
     /// <summary>
-    /// <c>Resources_CountDepositsInRange</c> S 00540940: the deposits of the good's mining good within the working radius
-    /// [inferred: the original fills an area of that radius; here the hex disc].
+    /// <c>Resources_CountDepositsInRange</c> S 00540940 with <c>ResourceTypeCountSearch</c> (<c>CanExpand</c> S 00542890,
+    /// <c>Visit</c> S 00542900): a flood fill from the site over cells within the radius that hold a deposit or are walkable,
+    /// counting the deposits of the good's mining good (<c>GoodProperty</c> +0xbc) that are not depleted.
     /// </summary>
     public static float CountDepositsInRange(ComputerPlayerSystem ai, MapPos pos, GoodDef good, int radius)
     {
-        if (!ai.World.TryGetSystem<ResourceSystem>(out var res)) return 0f;
-        int target = AiData.IdOf(good.MiningGood) is var m && m != -1 ? m : AiData.IdOf(good);
-        int n = 0;
-        foreach (var c in HexGrid.Spiral(pos, radius))
-            if (res.DepositAt(c)?.Definition is { } d && AiData.IdOf(d.Good) is var g && (g == target || g == AiData.IdOf(good))) n++;
-        return n;
+        if (!ai.World.TryGetSystem<ResourceSystem>(out var res) || !ai.Map.InMap(pos)) return 0f;
+        var search = new DepositCountSearch(ai.Map, res, pos, AiData.IdOf(good.MiningGood), radius);
+        new FloodFill(ai.Map.Grid).Run(MapGrid.Of(pos), search);
+        return search.Count;
     }
 
     /// <summary>
-    /// <c>Resources_SumMapResourceAmountInRange</c> S 005409f0: the map resource amounts of the good's mining good within the
-    /// working radius, 1000 counting as 7 [inferred: the hex disc instead of the original's area].
+    /// <c>Resources_SumMapResourceAmountInRange</c> S 005409f0 with <c>MapResourceAmountSumSearch</c> (<c>CanExpand</c>
+    /// S 00542870: within the radius; <c>Visit</c> S 00542d00): the map resource amounts of the good's mining good over the hex
+    /// disc, 1000 counting as 7 (the fill reaches exactly the disc, so the sum is taken over it).
     /// </summary>
     public static float SumMapResourceInRange(ComputerPlayerSystem ai, MapPos pos, GoodDef good, int radius)
     {
         var map = ai.Map;
-        int target = AiData.IdOf(good.MiningGood) is var m && m != -1 ? m : AiData.IdOf(good);
+        int target = AiData.IdOf(good.MiningGood);
         int sum = 0;
         foreach (var c in HexGrid.Spiral(pos, radius))
         {
@@ -155,50 +152,70 @@ public static class SiteScore
     }
 
     /// <summary>
-    /// <c>ScoreHuntingGrounds</c> S 00532540: <c>R − distance</c> to the nearest huntable animal within <c>R</c> [inferred: the
-    /// spawn-point term of the doc is not built].
+    /// <c>ScoreHuntingGrounds</c> S 00532540 (read 2026-10-16): with <c>R</c> the working radius, <c>R − distance</c> to the
+    /// nearest huntable animal within <c>R</c> (<c>Resources_FindNearestHuntableAnimal</c> S 005407a0) plus <c>R − distance</c> to
+    /// the first animal spawn point within <c>R</c> that can give the slot-0 product
+    /// (<c>LogicSpawnSystem::FindAnimalSpawnInRange</c> S 0052cae0, <c>SpawnAnimal::CanProvideGood</c> S 00539060: one of its
+    /// animal types has the good among its stack goods of any tribe).
     /// </summary>
     public static float HuntingGrounds(ComputerPlayerSystem ai, int player, MapPos pos, BuildingDef bp)
     {
         int r = bp.Production.WorkingRadius;
-        if (!ai.World.TryGetSystem<ResourceSystem>(out var res)) return 0f;
-        int best = int.MaxValue;
-        foreach (var a in res.Animals)
-        {
-            int d = HexGrid.Distance(a.Cell, pos);
-            if (d <= r && d < best) best = d;
-        }
-        return best == int.MaxValue ? 0f : r - best;
+        float score = 0f;
+        if (ai.World.TryGetSystem<ResourceSystem>(out var res)
+            && res.FindNearestHuntableAnimal(player, ai.Players[player].Tribe, pos, r) is { } animal)
+            score = r - HexGrid.Distance(animal.Cell, pos) + 0.0f;
+        int product = AiData.Product(bp, 0).Good;
+        if (ai.World.TryGetSystem<SpawnPointSystem>(out var spawns))
+            foreach (var s in spawns.Spawns)
+            {
+                if (s.Definition is not { Type: SpawnType.Animal } d || HexGrid.Distance(s.Cell, pos) > r) continue;
+                bool gives = d.UniqueIds.Any(u => u.Entry?.Definition is AnimalDef a && a.StackGoods.Any(kv => kv.Value.Any(g => AiData.IdOf(g) == product)));
+                if (!gives) continue;
+                score = r - HexGrid.Distance(s.Cell, pos) + score;
+                break;
+            }
+        return score;
     }
 
     /// <summary>
-    /// <c>ScorePlantableRing</c> S 005326e0: the cells of the hex ring at distance 2 where the planting deposit can be placed
-    /// or that hold a deposit of the same good.
+    /// <c>ScorePlantableRing</c> S 005326e0 (read 2026-10-16): the 12 cells of the ring at distance 2 (from 2 steps in direction 4,
+    /// 2 steps in each of the directions 0..5); a cell counts when the planting deposit fits with clearance
+    /// (<c>CanPlaceDepositWithClearance</c> S 0052ef40) or holds a deposit planting the same good.
     /// </summary>
     public static float PlantableRing(ComputerPlayerSystem ai, MapPos pos, BuildingDef bp)
     {
         if (bp.Production.PlantingDeposit?.Entry?.Definition is not DepositDef dep || !ai.World.TryGetSystem<ResourceSystem>(out var res)) return 0f;
-        int good = AiData.IdOf(dep.Good), n = 0;
-        foreach (var c in HexGrid.Ring(pos, 2))
-        {
-            if (!ai.Map.InMap(c)) continue;
-            if (res.CanPlaceDepositAt(c, dep) || (res.DepositAt(c)?.Definition is { } d && AiData.IdOf(d.Good) == good)) n++;
-        }
+        int good = AiData.IdOf(dep.Good);
+        float n = 0f;
+        var c = HexGrid.Step(pos, 4, 2);
+        for (int dir = 0; dir < 6; dir++)
+            for (int step = 0; step < 2; step++)
+            {
+                if (ai.Map.InMap(c) && (res.CanPlaceDepositWithClearance(c, dep) || (res.DepositAt(c)?.Definition is { } d && AiData.IdOf(d.Good) == good)))
+                    n += 1.0f;
+                c = HexGrid.Step(c, dir);
+            }
         return n;
     }
 
     /// <summary>
-    /// <c>ScoreTerritoryGain</c> S 005345d0: 0 with an own territory building closer than 5; else the cells of the discs
-    /// 0..range on the site's continent not owned by the player plus the distance to the nearest own territory building (100
-    /// without one); 0 when no cell is gained and that distance is below 6.
+    /// <c>ScoreTerritoryGain</c> S 005345d0 (read 2026-10-16): 0 when an own building of the village's territory-building list
+    /// (+0x3c) is closer than 5; else, with <c>d</c> the distance to the nearest of them (100 without one), the cells of the
+    /// rings 0..range on the site's continent not owned by the player, plus <c>d</c>; 0 when no cell is gained and <c>d</c> is below
+    /// 6.
     /// </summary>
     public static float TerritoryGain(ComputerPlayerSystem ai, int player, MapPos pos, int range)
     {
         var map = ai.Map;
         int nearest = 100;
         foreach (var b in ai.Village.TerritoryBuildings)
-            if (b.Owner == player) nearest = Math.Min(nearest, HexGrid.Distance(b.Cell, pos));
-        if (nearest < 5) return 0f;
+        {
+            if (b.Owner != player) continue;
+            int d = HexGrid.Distance(b.Cell, pos);
+            if (d < 5) return 0f;
+            if (d < nearest) nearest = d;
+        }
         int continent = map.InMap(pos) ? map.ContinentAt(pos) : -1, gain = 0;
         foreach (var c in HexGrid.Spiral(pos, range))
             if (map.InMap(c) && map.ContinentAt(c) == continent && map.TerritoryAt(c) != player) gain++;
@@ -207,18 +224,18 @@ public static class SiteScore
     }
 
     /// <summary>
-    /// <c>ScoreSpacingFromOwnStockBuildings</c> S 00533760: 0 with an own depot-type building within 10, else 1.
+    /// <c>ScoreSpacingFromOwnStockBuildings</c> S 00533760: 0 with an own building of the depot list (+0x20) closer than 11, else 1.
     /// </summary>
     public static float SpacingFromOwnDepots(ComputerPlayerSystem ai, int player, MapPos pos) =>
-        ai.Village.DepotBuildings.Any(b => b.Owner == player && HexGrid.Distance(b.Cell, pos) <= 10) ? 0f : 1f;
+        ai.Village.DepotBuildings.Any(b => b.Owner == player && HexGrid.Distance(b.Cell, pos) < 11) ? 0f : 1f;
 
     /// <summary>
-    /// <c>ScoreEnemyMilitaryDistance</c> S 00534230: 0 with an own casern-list building that is not a depot within 10, else
-    /// the distance to the nearest enemy territory building (1000 without one).
+    /// <c>ScoreEnemyMilitaryDistance</c> S 00534230: 0 with an own building of the casern list (+0x74) whose type is no depot
+    /// closer than 11; else <c>MinDistanceToEnemyMilitaryBuilding(pos, player, 1, 1)</c> S 005337e0.
     /// </summary>
     public static float EnemyMilitaryDistance(ComputerPlayerSystem ai, int player, MapPos pos)
     {
-        if (ai.Village.CasernBuildings.Any(b => b.Owner == player && !b.Definition.Depot && HexGrid.Distance(b.Cell, pos) <= 10)) return 0f;
+        if (ai.Village.CasernBuildings.Any(b => b.Owner == player && !b.Definition.Depot && HexGrid.Distance(b.Cell, pos) < 11)) return 0f;
         return ai.MinDistanceToEnemyMilitary(pos, player);
     }
 
@@ -229,23 +246,47 @@ public static class SiteScore
         ai.Players[player].TribeDef is { } t ? AiData.BuildingsOf(t).FirstOrDefault(b => b.Production.WorkingMode == BuildingWorkingMode.Farming) : null;
 
     /// <summary>
-    /// <c>NVillage::System::FindNearestBuildingOfType(player, pos, type, false, maxDist)</c>: the nearest own building of the
-    /// type within the distance (the first of equal distances in the village's order).
+    /// <c>NVillage::System::FindNearestBuildingOfType(player, pos, type, completedOnly, maxDist)</c> S 00557830: the nearest own
+    /// building of the type closer than <c>maxDist + 1</c> (the first of equal distances in the village's order).
     /// </summary>
-    static Building? NearestOwnBuildingOfType(ComputerPlayerSystem ai, int player, MapPos pos, BuildingDef type, int maxDist)
+    static Building? NearestOwnBuildingOfType(ComputerPlayerSystem ai, int player, MapPos pos, BuildingDef type, int maxDist, bool completedOnly = false)
     {
         Building? best = null;
-        int bestD = int.MaxValue;
+        int bestD = maxDist + 1;
         foreach (var b in ai.Village.Buildings)
         {
-            if (b.Owner != player || !ReferenceEquals(b.Definition, type)) continue;
+            if (b.Owner != player || (completedOnly && !b.Finished) || !ReferenceEquals(b.Definition, type)) continue;
             int d = HexGrid.Distance(b.Cell, pos);
-            if (d <= maxDist && d < bestD)
+            if (d < bestD)
             {
                 bestD = d;
                 best = b;
             }
         }
         return best;
+    }
+}
+
+/// <summary>
+/// <c>ai::game::ResourceTypeCountSearch</c> (<c>CanExpand</c> S 00542890, <c>Visit</c> S 00542900): the start cell always; else
+/// a cell holding a deposit or walkable, within the radius of the centre. Each entered cell's deposit counts when its good is
+/// the wanted one and it is not depleted; the search never stops early.
+/// </summary>
+sealed class DepositCountSearch(MapSystem map, ResourceSystem resources, MapPos centre, int good, int radius) : IFloodFillPredicate
+{
+    public int Count { get; private set; }
+
+    public bool CanExpand(GridCell from, GridCell to)
+    {
+        if (from == to) return true;
+        var c = MapGrid.Of(to);
+        if (!map.ObjectAt(c, CellLayer.Deposit).IsValid && !map.Grid.IsWalkable(to)) return false;
+        return HexGrid.Distance(c, centre) <= radius;
+    }
+
+    public bool Visit(GridCell c)
+    {
+        if (resources.DepositAt(MapGrid.Of(c)) is { } d && d.Definition is { } def && AiData.IdOf(def.Good) == good && d.DepletedTicks == 0) Count++;
+        return false;
     }
 }

@@ -158,23 +158,11 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
     }
 
     /// <summary>
-    /// <c>MinDistanceToEnemyMilitaryBuilding(pos, player, 1, 1)</c> S 005337e0 (military.md §3.1): the hex distance to the nearest
-    /// territory building of an enemy whose distance the player's military settings do not ignore; 1000 when there is none.
-    /// The harbour branch comes with the navy [inferred: the routes to enemy harbours are not counted here].
+    /// <c>MinDistanceToEnemyMilitaryBuilding(pos, player, 1, 1)</c> S 005337e0 (military.md §3.1), the military's own query
+    /// (<see cref="MilitarySystem.MinDistanceToEnemyMilitaryBuilding"/> with the ignore flags); 1000 without a military system.
     /// </summary>
-    public int MinDistanceToEnemyMilitary(MapPos pos, int player)
-    {
-        int best = 1000;
-        var me = Players[player];
-        foreach (var b in Village.TerritoryBuildings)
-        {
-            if (!PlayerTable.IsSlot(b.Owner) || b.Owner == player) continue;
-            var other = Players[b.Owner];
-            if (!me.IsEnemyOf(other) || me.Military.IgnoresDistanceTo(b.Owner)) continue;
-            best = Math.Min(best, HexGrid.Distance(b.Cell, pos));
-        }
-        return best;
-    }
+    public int MinDistanceToEnemyMilitary(MapPos pos, int player) =>
+        World.TryGetSystem<MilitarySystem>(out var military) ? military.MinDistanceToEnemyMilitaryBuilding(pos, player, true) : 1000;
 
     /// <summary>
     /// <c>NAI::System::StoreBody</c> S 00581b90, item 9 of the lockstep checksum (§7): initialized; per slot the player (and the
