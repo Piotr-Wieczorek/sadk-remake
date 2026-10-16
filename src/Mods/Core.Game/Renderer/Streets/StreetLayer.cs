@@ -18,6 +18,12 @@ public sealed record StreetSpawn(long Id, int Owner, IReadOnlyList<MapPos> Path,
 public sealed record DoorPathSpawn(long Building, int Owner, MapPos Flag, MapPos Anchor);
 
 /// <summary>
+/// A sea route as the layer draws it (<c>Scene::OnSeaRouteCreated</c> S 00683040): its id and its path, the cells from one
+/// harbour's exit to the other's (<c>NavyShipRoute +0x88</c>).
+/// </summary>
+public sealed record SeaRouteSpawn(long Id, IReadOnlyList<MapPos> Path);
+
+/// <summary>
 /// The street layer's input (<see cref="StreetLayer"/>), in the simulation's terms only. Calls are made on the main thread
 /// in event order; a call for an unknown id changes nothing.
 /// </summary>
@@ -55,6 +61,16 @@ public interface IStreetSink
     /// <c>BuildingRenderer</c> deletes when the demolition progress reaches 1).
     /// </summary>
     void RemoveDoorPath(long building, bool demolished) { }
+
+    /// <summary>
+    /// A sea route was made (the scene's "sea route created", slot +0x90).
+    /// </summary>
+    void AddSeaRoute(SeaRouteSpawn route) { }
+
+    /// <summary>
+    /// A sea route went (slot +0x94).
+    /// </summary>
+    void RemoveSeaRoute(long id) { }
 }
 
 /// <summary>
@@ -95,7 +111,12 @@ public interface IStreetSource
 /// original's configuration (<c>graphics.xml &lt;Street&gt;</c>) and its effect file through the shader map
 /// (<c>street_shader.fx</c>). A water street is a buoy chain, not a strip (<c>StreetBuoy::BuildBuoyChain</c> S 006e1e30):
 /// per segment of its spline at the sea level two copies of <c>street_buoy</c> beside the frame at <c>t</c> = 0.5, drawn in
-/// the pass <c>RenderBuoys</c> (one <c>MultiMeshInstance3D</c> per street). The sea routes are not drawn yet.
+/// the pass <c>RenderBuoys</c> (one <c>MultiMeshInstance3D</c> per street). A sea route of more than one cell is a ribbon on
+/// the water (<c>Scene::OnSeaRouteCreated</c> S 00683040 → <c>StreetSet::CreateShipRoute</c> S 0069ec20, its mesh
+/// <see cref="StreetMesher.Route"/>), drawn every frame it is in view in the pass <c>RenderRoutes</c>
+/// (<c>StreetRenderer::DrawRoutes</c> S 006c29a0, <c>CStreet::IsVisibleOrFlag4C</c> S 006ccdf0: a spline and the frustum) with
+/// <c>graphics.xml &lt;Street routeTexture&gt;</c>, whose <c>routeTexCount</c> frames side by side are played at
+/// <c>routeTexSpeed</c> per second and cross-faded (<c>shaders/streets/route.gdshader</c>).
 /// </summary>
 public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
 {
@@ -127,6 +148,9 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     readonly Dictionary<long, StreetRecord> streets = new();
     readonly Dictionary<MapPos, FlagNode> nodes = new();
     readonly Dictionary<long, DoorRecord> doors = new();
+    // the sea routes' ribbons by route id
+    readonly Dictionary<long, (SeaRouteSpawn Spawn, MeshInstance3D? Node)> routes = new();
+    ShaderMaterial? routeMaterial;
     readonly List<DoorRecord> leavingDoors = new();
     readonly List<string> log = new();
     readonly ShaderMaterial?[] materials = new ShaderMaterial?[4];
@@ -215,6 +239,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
                 materials[3] = Material(rc, shader, gfx.CrossingTexture1, gfx.CrossingNormal1, PassPriority + 2);
             }
             LoadBuoy(rc, shaderMap);
+            LoadRoute(rc, shaderMap);
         }
         if (source is not null) connection = source.Connect(this);
     }
@@ -272,11 +297,46 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
         buoyMaterial.SetShaderParameter("albedo_tex", texture);
     }
 
+    /// <summary>
+    /// The sea routes' material: the route pass's shader through the shader map (<c>street_shader.fx</c>, type <c>route</c>),
+    /// <c>graphics.xml &lt;Street routeTexture routeTexCount routeTexSpeed&gt;</c>.
+    /// </summary>
+    void LoadRoute(Sadk.Presentation.Rendering.RenderContext rc, ShaderMap shaderMap)
+    {
+        var path = gfx?.Shader is { } fx ? shaderMap.Find(fx, "route")?.ShaderFor(ObjectPass.Blend) : null;
+        if (path is null) { log.Add("shaders/fx-map.xml: no route shader for the street shader: sea routes are not drawn"); return; }
+        if (gfx!.RouteNumSegments < 1 || gfx.RouteWidth <= 0 || gfx.RouteTexCount < 1)
+        {
+            log.Add("graphics.xml: <Street routeNumSegments routeWidth routeTexCount> unusable: sea routes are not drawn");
+            return;
+        }
+        Shader shader;
+        try { shader = rc.Assets.Load<Shader>(path, Sadk.Engine.Assets.AssetKinds.Shader); }
+        catch (Sadk.Engine.Assets.AssetLoadException x) { log.Add($"{path}: {x.Message}"); return; }
+        if (rc.Texture(gfx.RouteTexture) is not { } texture) { log.Add($"route texture {gfx.RouteTexture ?? "(none)"} missing: sea routes are not drawn"); return; }
+        routeMaterial = new ShaderMaterial { Shader = shader, RenderPriority = PassPriority + 5 };
+        routeMaterial.SetShaderParameter("route_tex", texture);
+        routeMaterial.SetShaderParameter("route_tex_count", (float)gfx.RouteTexCount);
+        routeMaterial.SetShaderParameter("route_tex_speed", gfx.RouteTexSpeed);
+    }
+
+    /// <summary>
+    /// The node of a sea route's ribbon, or null.
+    /// </summary>
+    public MeshInstance3D? SeaRouteNode(long id) => routes.GetValueOrDefault(id).Node;
+
+    /// <summary>
+    /// The sea routes known.
+    /// </summary>
+    public int SeaRouteCount => routes.Count;
+
     public void Clear()
     {
         connection?.Dispose();
         connection = null;
         streets.Clear();
+        routes.Clear();
+        routeMaterial = null;
         nodes.Clear();
         doors.Clear();
         leavingDoors.Clear();
@@ -296,7 +356,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     public void Report(List<string> lines)
     {
         lines.Add($"streets: {streets.Count} ({streets.Values.Count(r => r.Spawn.Type == StreetType.Water)} water), " +
-                  $"crossings: {nodes.Count(n => n.Value.Streets.Count > 0)}, door paths: {doors.Count}");
+                  $"crossings: {nodes.Count(n => n.Value.Streets.Count > 0)}, door paths: {doors.Count}, " +
+                  $"sea routes: {routes.Values.Count(r => r.Node is not null)} of {routes.Count} drawn");
         lines.AddRange(log);
     }
 
@@ -423,6 +484,28 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
         }
         d.Demolition = 0;
         leavingDoors.Add(d);
+    }
+
+    public void AddSeaRoute(SeaRouteSpawn route)
+    {
+        if (map is null || Root is null || routes.ContainsKey(route.Id)) return;
+        MeshInstance3D? node = null;
+        // OnSeaRouteCreated S 00683040: a ribbon only for a path of more than one cell
+        if (gfx is not null && route.Path.Count > 1)
+        {
+            var g = map.Geometry;
+            var points = route.Path.Select(c => g.CellCenter(c) with { Y = g.WaterY }).ToArray();
+            // ShipRoute::ctor S 006d2430: the spline at the sea level (RouteSpline with its fixed height; its normals straight up)
+            var spline = new RouteSpline(points, points.Select(_ => Vector3.Up).ToArray());
+            var data = StreetMesher.Route(spline, gfx.RouteNumSegments, gfx.RouteWidth, gfx.RouteTexStretch);
+            node = Place(null, $"SeaRoute {route.Id}", data, routeMaterial);
+        }
+        routes[route.Id] = (route, node);
+    }
+
+    public void RemoveSeaRoute(long id)
+    {
+        if (routes.Remove(id, out var r)) r.Node?.QueueFree();
     }
 
     static bool Overlaps(GridRect a, GridRect b) => !(a.X1 < b.X0 || b.X1 < a.X0 || a.Y1 < b.Y0 || b.Y1 < a.Y0);
