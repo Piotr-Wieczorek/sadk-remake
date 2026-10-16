@@ -1,0 +1,1189 @@
+# The inventory of the original's UI layouts in the remake: docs/ui-coverage.md (read it first), checked by
+# tests/Sadk.Tests/Renderer/UiCoverageTests.cs. Columns (tab separated): layout file, element path (X/* = the element
+# and its subtree, * = the whole file), status (built, partial, missing, dev-only, unused), the agent building it now.
+# Change a status here and in the document together.
+menuingame.xml	t_sacrificebutton	partial	sacrificehud
+menuingame.xml	t_sacrificebutton/alphafanResearch	partial	sacrificehud
+menuingame.xml	t_sacrificebutton/alphafan	partial	sacrificehud
+menuingame.xml	t_sacrificebutton/questionmark	partial	sacrificehud
+menuingame.xml	chat	missing
+menuingame.xml	selectionPicBG	built
+menuingame.xml	selectionPicture	partial	selection3
+menuingame.xml	selectionPicture/btTutorial	missing
+menuingame.xml	selectionBorder	built
+menuingame.xml	btBack	partial
+menuingame.xml	btForward	partial
+menuingame.xml	btSettings	partial
+menuingame.xml	btStatistics	partial
+menuingame.xml	miniMap	partial	checks
+menuingame.xml	miniMap/overlays	built
+menuingame.xml	miniMapBorder	built
+menuingame.xml	miniMapBorder/btQuests	partial	questmenus
+menuingame.xml	btInfoMap1	partial
+menuingame.xml	btInfoMap2	partial
+menuingame.xml	btInfoMap3	partial
+menuingame.xml	btSpeed	partial
+menuingame.xml	btSpeed/x2	built
+menuingame.xml	btSpeed/x3	built
+menuingame.xml	btOptions	partial	questmenus
+menuingame.xml	questInfo/*	missing	questmenus
+menuingame.xml	cbMessages	partial
+menuingame.xml	cbMenu	partial	questmenus
+menuingame.xml	goodInfoPanel	built
+menuingame.xml	goodInfoPanel/selector	partial
+menuingame.xml	goodInfoPanel/goodInfo	partial	selection3
+menuingame.xml	goodInfoPanel/goodInfo/label	built
+menuingame.xml	goodInfoPanel/goodInfo/picGood	partial	selection3
+menuingame.xml	goodInfoPanel/goodInfo0	built
+menuingame.xml	goodInfoPanel/goodInfo1	built
+menuingame.xml	goodInfoPanel/goodInfo2	built
+menuingame.xml	goodInfoPanel/goodInfo3	built
+menuingame.xml	sacrificePanel/*	missing	sacrificehud
+menuingame.xml	selection	partial
+menuingame.xml	selection/actionbuttonpanel	partial
+menuingame.xml	selection/actionbuttonpanel/attackslider	missing
+menuingame.xml	selection/actionbuttonpanel/attackslider/container	missing
+menuingame.xml	selection/actionbuttonpanel/attackslider/container/slider	missing
+menuingame.xml	selection/actionbuttonpanel/attackslider/container/textL	missing
+menuingame.xml	selection/actionbuttonpanel/attackslider/container/textR	missing
+menuingame.xml	selection/actionbuttonpanel/messagebox	partial	selection3
+menuingame.xml	selection/actionbuttonpanel/btAction1	partial
+menuingame.xml	selection/actionbuttonpanel/btAction2	partial
+menuingame.xml	selection/actionbuttonpanel/btAction3	partial
+menuingame.xml	selection/actionbuttonpanel/btAction4	partial
+menuingame.xml	selection/actionbuttonpanel/btAction4/actionfailurecodes/*	built
+menuingame.xml	selection/actionbuttons	unused
+menuingame.xml	selection/t_infoboxclosebutton	built
+menuingame.xml	selection/t_infoboxhelpbutton	built
+menuingame.xml	selection/infoboxes	partial
+menuingame.xml	selection/infoboxes/headline	built
+menuingame.xml	selection/infoboxes/closeButton	partial
+menuingame.xml	selection/infoboxes/helpButton	partial	selection3
+menuingame.xml	selection/infoboxShipRoute	missing
+menuingame.xml	selection/infoboxShipRoute/headline	missing
+menuingame.xml	selection/infoboxShipRoute/picShip	missing
+menuingame.xml	selection/infoboxShipRoute/textShip	missing
+menuingame.xml	selection/infoboxShipRoute/textState	missing
+menuingame.xml	selection/infoboxShipRoute/tabControl	missing
+menuingame.xml	selection/infoboxShipRoute/tabControl/tab0	missing
+menuingame.xml	selection/infoboxShipRoute/tabControl/tab1	missing
+menuingame.xml	selection/infoboxShipRoute/tabControl/tabButton0	missing
+menuingame.xml	selection/infoboxShipRoute/tabControl/tabButton1	missing
+menuingame.xml	selection/infoboxShipRoute/expCont	missing
+menuingame.xml	selection/infoboxShipRoute/expGoods	missing
+menuingame.xml	selection/infoboxShipRoute/expSettler	missing
+menuingame.xml	selection/infoboxShipRoute/expTextBuildGoods	missing
+menuingame.xml	selection/infoboxShipRoute/expTextSettlers	missing
+menuingame.xml	selection/infoboxShipRoute/itemContainer	missing
+menuingame.xml	selection/infoboxShipRoute/settlerContainer	missing
+menuingame.xml	selection/infoboxShipRoute/militaryCont	missing
+menuingame.xml	selection/infoboxShipRoute/militaryCont/crew	missing
+menuingame.xml	selection/infoboxShipRoute/militarySoldiers	missing
+menuingame.xml	selection/infoboxShip	missing
+menuingame.xml	selection/infoboxShip/headline	missing
+menuingame.xml	selection/infoboxShip/tabControl	missing
+menuingame.xml	selection/infoboxShip/tabControl/tabButton0	missing
+menuingame.xml	selection/infoboxShip/tabControl/tabButton1	missing
+menuingame.xml	selection/infoboxShip/tabControl/tab0	missing
+menuingame.xml	selection/infoboxShip/tabControl/tab1	missing
+menuingame.xml	selection/infoboxShip/itemContainer	missing
+menuingame.xml	selection/infoboxShip/settlerContainer	missing
+menuingame.xml	selection/infoboxCasern	partial
+menuingame.xml	selection/infoboxCasern/headline	partial
+menuingame.xml	selection/infoboxCasern/buttons	built
+menuingame.xml	selection/infoboxCasern/contCompany	built
+menuingame.xml	selection/infoboxCasern/textCompany	built
+menuingame.xml	selection/infoboxCasern/textCosts	built
+menuingame.xml	selection/infoboxCasern/textUpgrade	built
+menuingame.xml	selection/infoboxCasern/compStd0	partial
+menuingame.xml	selection/infoboxCasern/compStd1	partial
+menuingame.xml	selection/infoboxCasern/compStd2	partial
+menuingame.xml	selection/infoboxCasern/compBow0	partial
+menuingame.xml	selection/infoboxCasern/compBow1	partial
+menuingame.xml	selection/infoboxCasern/compBow2	partial
+menuingame.xml	selection/infoboxCasern/contCosts	built
+menuingame.xml	selection/infoboxCasern/costStd	partial
+menuingame.xml	selection/infoboxCasern/costBow	partial
+menuingame.xml	selection/infoboxCasern/costBoth0	partial
+menuingame.xml	selection/infoboxCasern/costBoth1	partial
+menuingame.xml	selection/infoboxCasern/contUpgrade	built
+menuingame.xml	selection/infoboxCasern/upgrade	partial
+menuingame.xml	selection/infoboxCasern/mappingStd0	unused
+menuingame.xml	selection/infoboxCasern/mappingStd1	unused
+menuingame.xml	selection/infoboxCasern/mappingStd2	unused
+menuingame.xml	selection/infoboxCasern/mappingBow0	unused
+menuingame.xml	selection/infoboxCasern/mappingBow1	unused
+menuingame.xml	selection/infoboxCasern/mappingBow2	unused
+menuingame.xml	selection/infoboxTerritoryBuilding	partial
+menuingame.xml	selection/infoboxTerritoryBuilding/headline	partial
+menuingame.xml	selection/infoboxTerritoryBuilding/defTactic	unused
+menuingame.xml	selection/infoboxTerritoryBuilding/contSoldiers	built
+menuingame.xml	selection/infoboxTerritoryBuilding/textSoldiers	built
+menuingame.xml	selection/infoboxTerritoryBuilding/settlerList	partial
+menuingame.xml	selection/infoboxTerritoryBuilding/contBorderDist	built
+menuingame.xml	selection/infoboxTerritoryBuilding/textBorderDist	built
+menuingame.xml	selection/infoboxTerritoryBuilding/borderDist	built
+menuingame.xml	selection/infoboxTerritoryBuilding/textNumSoldiers	built
+menuingame.xml	selection/infoboxTerritoryBuilding/health	built
+menuingame.xml	selection/infoboxTerritoryBuilding/textHealth	built
+menuingame.xml	selection/infoboxConstruction	partial
+menuingame.xml	selection/infoboxConstruction/headline	built
+menuingame.xml	selection/infoboxConstruction/picBuilding	built
+menuingame.xml	selection/infoboxConstruction/separator	built
+menuingame.xml	selection/infoboxConstruction/contWorkers	built
+menuingame.xml	selection/infoboxConstruction/textWorkers	built
+menuingame.xml	selection/infoboxConstruction/picWorker	partial
+menuingame.xml	selection/infoboxConstruction/contMaterial	built
+menuingame.xml	selection/infoboxConstruction/textMaterial	built
+menuingame.xml	selection/infoboxConstruction/listMaterial	partial
+menuingame.xml	selection/infoboxConstruction/progress	partial
+menuingame.xml	selection/infoboxConstruction/iconHammers	built
+menuingame.xml	selection/infoboxConstruction/textProgress	partial
+menuingame.xml	selection/infoboxFlag	built
+menuingame.xml	selection/infoboxFlag/headline	built
+menuingame.xml	selection/infoboxFlag/contGoods	built
+menuingame.xml	selection/infoboxFlag/textGoods	built
+menuingame.xml	selection/infoboxFlag/listGoods	partial
+menuingame.xml	selection/infoboxFight	missing
+menuingame.xml	selection/infoboxFight/headline	missing
+menuingame.xml	selection/infoboxFight/invisibleL	missing
+menuingame.xml	selection/infoboxFight/invisibleR	missing
+menuingame.xml	selection/infoboxFight/name	missing
+menuingame.xml	selection/infoboxFight/textVS	missing
+menuingame.xml	selection/infoboxFight/tactic	missing
+menuingame.xml	selection/infoboxFight/container	missing
+menuingame.xml	selection/infoboxFight/soldier0	missing
+menuingame.xml	selection/infoboxFight/soldier1	missing
+menuingame.xml	selection/infoboxFight/flash0	missing
+menuingame.xml	selection/infoboxFight/flash1	missing
+menuingame.xml	selection/infoboxSacrificeSelect	built
+menuingame.xml	selection/infoboxSacrificeSelect/headline	built
+menuingame.xml	selection/infoboxSacrificeSelect/t_headline	built
+menuingame.xml	selection/infoboxSacrificeSelect/cont0	built
+menuingame.xml	selection/infoboxSacrificeSelect/cont0/head	built
+menuingame.xml	selection/infoboxSacrificeSelect/cont0/sacrifice_0_0	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont0/sacrifice_0_1	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont0/sacrifice_0_2	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont0/sacrifice_0_3	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont0/sacrifice_0_4	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont0/sacrifice_0_5	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont0/sacrifice_0_6	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont0/sacrifice_0_7	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont1	built
+menuingame.xml	selection/infoboxSacrificeSelect/cont1/head	built
+menuingame.xml	selection/infoboxSacrificeSelect/cont1/sacrifice_1_0	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont1/sacrifice_1_1	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont1/sacrifice_1_2	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont1/sacrifice_1_3	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont1/sacrifice_1_4	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont1/sacrifice_1_5	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont1/sacrifice_1_6	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/cont1/sacrifice_1_7	partial	selection3
+menuingame.xml	selection/infoboxSacrificeSelect/separator0	built
+menuingame.xml	selection/infoboxSacrificeSelect/contBuffs	built
+menuingame.xml	selection/infoboxSacrificeRunning	built
+menuingame.xml	selection/infoboxSacrificeRunning/headline	built
+menuingame.xml	selection/infoboxSacrificeRunning/contSacrifice	built
+menuingame.xml	selection/infoboxSacrificeRunning/contSacrifice/label	built
+menuingame.xml	selection/infoboxSacrificeRunning/sacrifice	partial	selection3
+menuingame.xml	selection/infoboxSacrificeRunning/contGoods	built
+menuingame.xml	selection/infoboxSacrificeRunning/contGoods/label	built
+menuingame.xml	selection/infoboxSacrificeRunning/goods	partial
+menuingame.xml	selection/infoboxSacrificeRunning/contDesc	built
+menuingame.xml	selection/infoboxSacrificeRunning/descShort	unused
+menuingame.xml	selection/infoboxSacrificeRunning/descLong	built
+menuingame.xml	selection/infoboxSacrificeRunning/arrow	built
+menuingame.xml	selection/infoboxSacrificeRunning/time	built
+menuingame.xml	selection/infoboxSacrificeRunning/progress	built
+menuingame.xml	selection/infoboxProduction	partial
+menuingame.xml	selection/infoboxProduction/headline	built
+menuingame.xml	selection/infoboxProduction/contEntry	built
+menuingame.xml	selection/infoboxProduction/textEntry	built
+menuingame.xml	selection/infoboxProduction/entryGoods	partial
+menuingame.xml	selection/infoboxProduction/contWorker	built
+menuingame.xml	selection/infoboxProduction/worker	partial
+menuingame.xml	selection/infoboxProduction/textWorker	built
+menuingame.xml	selection/infoboxProduction/contProduct	built
+menuingame.xml	selection/infoboxProduction/product0	partial
+menuingame.xml	selection/infoboxProduction/product1	partial
+menuingame.xml	selection/infoboxProduction/textProduct	built
+menuingame.xml	selection/infoboxProduction/percent	built
+menuingame.xml	selection/infoboxProduction/productivity	partial
+menuingame.xml	selection/infoboxProduction/miniIcon	built
+menuingame.xml	selection/infoboxCreateBuilding	partial
+menuingame.xml	selection/infoboxCreateBuilding/headline	built
+menuingame.xml	selection/infoboxCreateBuilding/buildingButton	partial
+menuingame.xml	selection/infoboxCreateBuilding/tabControl	partial
+menuingame.xml	selection/infoboxCreateBuilding/tabControl/tabButton0	partial
+menuingame.xml	selection/infoboxCreateBuilding/tabControl/tabButton1	partial
+menuingame.xml	selection/infoboxCreateBuilding/tabControl/tabButton2	partial
+menuingame.xml	selection/infoboxCreateBuilding/tabControl/tabButton3	partial
+menuingame.xml	selection/infoboxCreateBuilding/tabControl/tabButton4	partial
+menuingame.xml	selection/infoboxCreateBuilding/tabControl/tab0	built
+menuingame.xml	selection/infoboxCreateBuilding/tabControl/tab1	built
+menuingame.xml	selection/infoboxCreateBuilding/tabControl/tab2	built
+menuingame.xml	selection/infoboxCreateBuilding/tabControl/tab3	built
+menuingame.xml	selection/infoboxCreateBuilding/tabControl/tab4	built
+menuingame.xml	selection/infoboxDepot	partial
+menuingame.xml	selection/infoboxDepot/tab	partial
+menuingame.xml	selection/infoboxDepot/tab/tabButton0	partial
+menuingame.xml	selection/infoboxDepot/tab/tabButton1	partial
+menuingame.xml	selection/infoboxDepot/tab/tab0	built
+menuingame.xml	selection/infoboxDepot/tab/tab1	partial
+menuingame.xml	selection/infoboxDepot/tab/tab2	unused
+menuingame.xml	selection/infoboxDepot/goods	partial
+menuingame.xml	selection/infoboxDepot/settlers	unused
+menuingame.xml	selection/infoboxDepot/soldiers	missing
+menuingame.xml	selection/infoboxDepot/soldiers0	missing
+menuingame.xml	selection/infoboxDepot/soldiers1	missing
+menuingame.xml	selection/infoboxDepot/textSoldiers0	missing
+menuingame.xml	selection/infoboxDepot/textSoldiers1	missing
+menuingame.xml	selection/infoboxCatapult	partial
+menuingame.xml	selection/infoboxCatapult/target	missing
+menuingame.xml	selection/infoboxCatapult/separator	missing
+menuingame.xml	selection/infoboxCatapult/textTarget	missing
+menuingame.xml	selection/infoboxCatapult/textOwner	missing
+menuingame.xml	selection/infoboxCatapult/contStones	missing
+menuingame.xml	selection/infoboxCatapult/textStones	missing
+menuingame.xml	selection/infoboxCatapult/stones	missing
+menuingame.xml	selection/infoboxCatapult/contWorker	missing
+menuingame.xml	selection/infoboxCatapult/worker	missing
+menuingame.xml	selection/infoboxCatapult/textWorker	missing
+menuingame.xml	selection/infoboxCatapult/percent	missing
+menuingame.xml	selection/infoboxCatapult/health	missing
+menuingame.xml	selection/infoboxCatapult/miniIcon	missing
+menuingame.xml	selection/infoboxMine	partial
+menuingame.xml	selection/infoboxMine/headline	built
+menuingame.xml	selection/infoboxMine/contEntry	built
+menuingame.xml	selection/infoboxMine/textEntry	built
+menuingame.xml	selection/infoboxMine/entryGoods	partial
+menuingame.xml	selection/infoboxMine/contWorker	built
+menuingame.xml	selection/infoboxMine/worker	partial
+menuingame.xml	selection/infoboxMine/textWorker	built
+menuingame.xml	selection/infoboxMine/contProduct	built
+menuingame.xml	selection/infoboxMine/product0	partial
+menuingame.xml	selection/infoboxMine/product1	partial
+menuingame.xml	selection/infoboxMine/textProduct	built
+menuingame.xml	selection/infoboxMine/percent	built
+menuingame.xml	selection/infoboxMine/productivity	partial
+menuingame.xml	selection/infoboxMine/miniIcon	built
+menuingame.xml	selection/infoboxBuildingDefault	built
+menuingame.xml	selection/infoboxBuildingDefault/contWorker	built
+menuingame.xml	selection/infoboxBuildingDefault/worker	partial
+menuingame.xml	selection/infoboxBuildingDefault/textWorker	built
+menuingame.xml	selection/infoboxStreet	built
+menuingame.xml	selection/infoboxCreateFlag	built
+menuingame.xml	overlayPanel	partial	overlays2
+menuingame.xml	overlayPanel/alphaPlane	missing
+menuingame.xml	overlayPanel/overlay	unused
+menuingame.xml	pause	partial
+menuingame.xml	pause/bar	built
+menuingame.xml	pause/bar/text	built
+menuingame.xml	sacrificestartedeffect	missing	sacrificehud
+menuingame.xml	sacrificetargetpanel	missing	questmenus
+menuingame.xml	sacrificetargetpanel/entry	missing	questmenus
+menuingame.xml	messages	partial
+menuingame.xml	messages/last	partial
+menuingame.xml	messages/up	partial
+menuingame.xml	messages/down	partial
+menuingame.xml	questlog	partial	questmenus
+menuingame.xml	questlog/t_v	built
+menuingame.xml	questlog/t_x	built
+menuingame.xml	questlog/lbHeadline	built
+menuingame.xml	questlog/lbQuests	built
+menuingame.xml	questlog/lbStatus	built
+menuingame.xml	questlog/lbDesc	built
+menuingame.xml	questlog/descslider	missing	questmenus
+menuingame.xml	questlog/closeButton	partial	questmenus
+menuingame.xml	questlog/questlist	partial	questmenus
+menuingame.xml	questlog/questlist/slider	missing	questmenus
+menuingame.xml	questlog/questitemtemplate	partial	questmenus
+menuingame.xml	questlog/questitemtemplate/name	built
+menuingame.xml	questlog/questitemtemplate/iconFinished	built
+menuingame.xml	questlog/questitemtemplate/iconFailed	built
+menuingame.xml	questlog/description	built
+menuingame.xml	questlog/Difficulty	missing	questmenus
+menuingame.xml	questlog/Difficulty0	missing	questmenus
+menuingame.xml	questlog/Difficulty1	missing	questmenus
+menuingame.xml	questlog/Difficulty2	missing	questmenus
+menuingame.xml	questlog/Difficulty3	missing	questmenus
+menuingame.xml	tutorial/*	missing
+menuingame.xml	cutsceneDebug/*	dev-only
+menuIngameSettings.xml	t_slidersublabel	built
+menuIngameSettings.xml	closeButton	partial
+menuIngameSettings.xml	tab	partial
+menuIngameSettings.xml	tab/tab0	built
+menuIngameSettings.xml	tab/tab1	built
+menuIngameSettings.xml	tab/tab1/contGoodPriority	built
+menuIngameSettings.xml	tab/tab1/contGoodPriority/headline	built
+menuIngameSettings.xml	tab/tab1/contGoodPriority/container	built
+menuIngameSettings.xml	tab/tab1/contGoodPriority/container/container	built
+menuIngameSettings.xml	tab/tab1/contGoodPriority/container/container/slots/*	partial
+menuIngameSettings.xml	tab/tab1/contGoodPriority/container/hp	built
+menuIngameSettings.xml	tab/tab1/contGoodPriority/container/lp	built
+menuIngameSettings.xml	tab/tab1/btConfirm	partial
+menuIngameSettings.xml	tab/tabButton0	partial
+menuIngameSettings.xml	tab/tabButton1	partial
+menuIngameSettings.xml	contSettings	built
+menuIngameSettings.xml	contSettings/t_slidersublabelmin	built
+menuIngameSettings.xml	contSettings/t_slidersublabelmax	built
+menuIngameSettings.xml	contSettings/t_slider	built
+menuIngameSettings.xml	contSettings/t_slider/min	built
+menuIngameSettings.xml	contSettings/t_slider/max	built
+menuIngameSettings.xml	contSettings/t_sliderheadline	built
+menuIngameSettings.xml	contSettings/t_slot	unused
+menuIngameSettings.xml	contSettings/contSpreadingBright/*	built
+menuIngameSettings.xml	contSettings/contDefense/*	built
+menuIngameSettings.xml	contSettings/contDiplomacyBright	built
+menuIngameSettings.xml	contSettings/contDiplomacyBright/contDiplomacy	built
+menuIngameSettings.xml	contSettings/contDiplomacyBright/contDiplomacy/headline	built
+menuIngameSettings.xml	contSettings/contDiplomacyBright/contDiplomacy/t_shapeAlly	partial
+menuIngameSettings.xml	contSettings/contDiplomacyBright/contDiplomacy/t_shapeEnemy	partial
+menuIngameSettings.xml	contSettings/contDiplomacyBright/contDiplomacy/t_picAlly	partial
+menuIngameSettings.xml	contSettings/contDiplomacyBright/contDiplomacy/t_picEnemy	partial
+menuIngameSettings.xml	contSettings/contDiplomacyBright/contDiplomacy/t_playername	partial
+menuIngameSettings.xml	contSettings/contDiplomacyBright/contDiplomacy/t_playerstate	partial
+menuIngameSettings.xml	contSettings/contDiplomacyBright/contDiplomacy/t_empty	partial
+menuIngameSettings.xml	contSettings/contDiplomacyBright/contDiplomacy/t_avatar	partial
+menuIngameSettings.xml	contSettings/contDiplomacyBright/contDiplomacy/contPlayers/*	partial
+menuIngameSettings.xml	contSettings/btConfirm	partial
+menuIngameSettings.xml	contGoodSpreading	built
+menuIngameSettings.xml	contGoodSpreading/headline	built
+menuIngameSettings.xml	contGoodSpreading/container	built
+menuIngameSettings.xml	contGoodSpreading/container/t	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup0	partial	selection3
+menuIngameSettings.xml	contGoodSpreading/container/waregroup1	partial	selection3
+menuIngameSettings.xml	contGoodSpreading/container/waregroup2	partial	selection3
+menuIngameSettings.xml	contGoodSpreading/container/waregroup3	partial	selection3
+menuIngameSettings.xml	contGoodSpreading/container/waregroup4	partial	selection3
+menuIngameSettings.xml	contGoodSpreading/container/waregroup5	partial	selection3
+menuIngameSettings.xml	contGoodSpreading/container/waregroup6	partial	selection3
+menuIngameSettings.xml	contGoodSpreading/container/waregroup7	partial	selection3
+menuIngameSettings.xml	contGoodSpreading/container/waregroup8	partial	selection3
+menuIngameSettings.xml	contGoodSpreading/container/waregroup9	partial	selection3
+menuIngameSettings.xml	contGoodSpreading/container/separator	built
+menuIngameSettings.xml	contGoodSpreading/container/t2	built
+menuIngameSettings.xml	contGoodSpreading/container/building0/*	partial
+menuStatistics.xml	closeButton	partial
+menuStatistics.xml	tab	partial
+menuStatistics.xml	tab/tab0	built
+menuStatistics.xml	tab/tab1	partial
+menuStatistics.xml	tab/tab2	partial
+menuStatistics.xml	tab/tab3	partial
+menuStatistics.xml	tab/tab3/techtreeBavarian	missing
+menuStatistics.xml	tab/tab3/techtreeEgyptian	missing
+menuStatistics.xml	tab/tab3/techtreeScots	missing
+menuStatistics.xml	tab/tabButton0	partial
+menuStatistics.xml	tab/tabButton1	partial
+menuStatistics.xml	tab/tabButton2	partial
+menuStatistics.xml	tab/tabButton3	partial
+menuStatistics.xml	contPlayerInfo/*	missing
+menuStatistics.xml	playerInfo/*	missing
+menuStatistics.xml	playerInfo0	missing
+menuStatistics.xml	playerInfo1	missing
+menuStatistics.xml	playerInfo2	missing
+menuStatistics.xml	playerInfo3	missing
+menuStatistics.xml	playerInfo4	missing
+menuStatistics.xml	playerInfo5	missing
+menuStatistics.xml	contGraphPlayers	built
+menuStatistics.xml	contGraphPlayers/textStats	built
+menuStatistics.xml	contGraphPlayers/timeScaling/*	built
+menuStatistics.xml	contGraphPlayers/filter	partial
+menuStatistics.xml	contGraphPlayers/filter/headline	built
+menuStatistics.xml	t_graphPointList/*	built
+menuStatistics.xml	graphPlayers	built
+menuStatistics.xml	graphPlayers/graph0	partial
+menuStatistics.xml	graphPlayers/graph1	partial
+menuStatistics.xml	graphPlayers/graph2	partial
+menuStatistics.xml	graphPlayers/graph3	partial
+menuStatistics.xml	graphPlayers/graph4	partial
+menuStatistics.xml	graphPlayers/graph5	partial
+menuStatistics.xml	graphPlayers/graph6	partial
+menuStatistics.xml	graphPlayers/graph7	partial
+menuStatistics.xml	contInventory	missing
+menuStatistics.xml	contInventory/textGoods	missing
+menuStatistics.xml	goods/*	missing
+menuStatistics.xml	soldiers/*	missing
+menuStatistics.xml	contGraphInventory/*	missing
+menuStatistics.xml	graphInventory/*	missing
+menuStatistics.xml	building/*	missing
+menugameend.xml	t_button	partial
+menugameend.xml	title	built
+menugameend.xml	dialog	partial
+menugameend.xml	dialog/text	partial
+menugameend.xml	dialog/btContinue	partial
+menugameend.xml	dialog/btEnd	partial
+menugameend.xml	close	missing
+menugameend.xml	messagebox	unused
+menugameend.xml	messagebox/title	unused
+menuLoading.xml	contBar	built
+menuLoading.xml	blackBar0	built
+menuLoading.xml	blackBar1	built
+menuLoading.xml	redBar	partial
+menuLoading.xml	goldBar0	built
+menuLoading.xml	goldBar1	built
+menuLoading.xml	lightBar	built
+menuLoading.xml	glow	partial
+menuLoading.xml	progressText	partial
+menuLoading.xml	tipHeadline	built
+menuLoading.xml	tipText	built
+menuLoadSave.xml	headline	missing	questmenus
+menuLoadSave.xml	closeButton	missing	questmenus
+menuLoadSave.xml	btLoad	missing	questmenus
+menuLoadSave.xml	btDelete	missing	questmenus
+menuLoadSave.xml	listbox	missing	questmenus
+menuLoadSave.xml	listbox/slider	missing	questmenus
+menuLoadSave.xml	edit	missing	questmenus
+menuLoadSave.xml	messagebox	missing	questmenus
+menurequester.xml	t_button	missing	questmenus
+menurequester.xml	dialog	missing	questmenus
+menurequester.xml	yes	missing	questmenus
+menurequester.xml	no	missing	questmenus
+menurequester.xml	title	missing	questmenus
+menurequester.xml	text	missing	questmenus
+menurequester.xml	close	missing	questmenus
+menurequester.xml	close/symbol	missing	questmenus
+menurequester.xml	autosave	missing	questmenus
+menucinematic.xml	blackDesktop	missing
+menucinematic.xml	panel	missing
+menucinematic.xml	panel/avatar0	missing
+menucinematic.xml	panel/avatar1	missing
+menucinematic.xml	panel/barTop	missing
+menucinematic.xml	panel/barBottom	missing
+menucinematic.xml	panel/textMissionBlock	missing
+menucinematic.xml	panel/textHeadline	missing
+menucinematic.xml	panel/textDescription	missing
+menucinematic.xml	panel/miniMap	missing
+menucinematic.xml	panel/miniMap/overlays	missing
+menucinematic.xml	panel/miniMapFrame	missing
+menunetinfo.xml	t_button	missing
+menunetinfo.xml	dialog	missing
+menunetinfo.xml	title	missing
+menunetinfo.xml	text	missing
+menunetinfo.xml	exit	missing
+menunetinfo.xml	close	missing
+menunetinfo.xml	close/symbol	missing
+menunetinfo.xml	id0	missing
+menunetinfo.xml	name0	missing
+menunetinfo.xml	team0	missing
+menunetinfo.xml	controller0	missing
+menunetinfo.xml	net0	missing
+menunetinfo.xml	id1	missing
+menunetinfo.xml	name1	missing
+menunetinfo.xml	team1	missing
+menunetinfo.xml	controller1	missing
+menunetinfo.xml	net1	missing
+menunetinfo.xml	id2	missing
+menunetinfo.xml	name2	missing
+menunetinfo.xml	team2	missing
+menunetinfo.xml	controller2	missing
+menunetinfo.xml	net2	missing
+menunetinfo.xml	id3	missing
+menunetinfo.xml	name3	missing
+menunetinfo.xml	team3	missing
+menunetinfo.xml	controller3	missing
+menunetinfo.xml	net3	missing
+menunetinfo.xml	id4	missing
+menunetinfo.xml	name4	missing
+menunetinfo.xml	team4	missing
+menunetinfo.xml	controller4	missing
+menunetinfo.xml	net4	missing
+menunetinfo.xml	id5	missing
+menunetinfo.xml	name5	missing
+menunetinfo.xml	team5	missing
+menunetinfo.xml	controller5	missing
+menunetinfo.xml	net5	missing
+menunetinfo.xml	id6	missing
+menunetinfo.xml	name6	missing
+menunetinfo.xml	team6	missing
+menunetinfo.xml	controller6	missing
+menunetinfo.xml	net6	missing
+menunetinfo.xml	id7	missing
+menunetinfo.xml	name7	missing
+menunetinfo.xml	team7	missing
+menunetinfo.xml	controller7	missing
+menunetinfo.xml	net7	missing
+menunetinfo.xml	sync	missing
+menumain.xml	Background	missing
+menumain.xml	blackarea	missing
+menumain.xml	legalLines	missing
+menumain.xml	difficultybutton	missing
+menumain.xml	mainmenubutton	missing
+menumain.xml	CampaignButton	missing
+menumain.xml	CampaignButton/Subline	missing
+menumain.xml	CampaignButton/PicPlayed0	missing
+menumain.xml	CampaignButton/PicPlayed1	missing
+menumain.xml	CampaignButton/PicPlayed2	missing
+menumain.xml	CampaignButton/PicPlayed3	missing
+menumain.xml	CampaignDesc	missing
+menumain.xml	CampaignDesc/CampaignHeadline	missing
+menumain.xml	CampaignDesc/CampaignSubline	missing
+menumain.xml	CampaignDesc/CampaignNumberPic	missing
+menumain.xml	CampaignDesc/CampaignNumberPic0	missing
+menumain.xml	CampaignDesc/CampaignNumberPic1	missing
+menumain.xml	CampaignDesc/CampaignNumberPic2	missing
+menumain.xml	CampaignDesc/CampaignNumberPic3	missing
+menumain.xml	CampaignDesc/CampaignNumberPic4	missing
+menumain.xml	CampaignDesc/CampaignNumberPic5	missing
+menumain.xml	CampaignDesc/CampaignNumberPic6	missing
+menumain.xml	CampaignDesc/CampaignNumberPic7	missing
+menumain.xml	CampaignDesc/CampaignNumberPic8	missing
+menumain.xml	CampaignDesc/CampaignNumberPic9	missing
+menumain.xml	CampaignDesc/CampaignNumberPic10	missing
+menumain.xml	ButtonDesc	missing
+menumain.xml	ButtonDesc/ButtonHeadline	missing
+menumain.xml	CampaignStartButton	unused
+menumain.xml	Banner	missing
+menumain.xml	Banner/LogoSettlers	missing
+menumain.xml	Banner/LogoUbisoft	missing
+menumain.xml	Banner/LogoBluebyte	missing
+menumain.xml	Banner/LogoFunatics	missing
+menumain.xml	Banner/PanelMain	missing
+menumain.xml	Banner/PanelMain/BtSinglePlayer	missing
+menumain.xml	Banner/PanelMain/BtMultiplayer	unused
+menumain.xml	Banner/PanelMain/BtLobby	missing
+menumain.xml	Banner/PanelMain/BtSettings	missing
+menumain.xml	Banner/PanelMain/BtCredits	missing
+menumain.xml	Banner/PanelMain/BtExitGame	missing
+menumain.xml	Banner/PanelSinglePlayer	missing
+menumain.xml	Banner/PanelSinglePlayer/BtCampaign	missing
+menumain.xml	Banner/PanelSinglePlayer/BtFreegame	missing
+menumain.xml	Banner/PanelSinglePlayer/BtLoad	missing
+menumain.xml	Banner/PanelSinglePlayer/BtContinue	missing
+menumain.xml	Banner/PanelSinglePlayer/BtBack	missing
+menumain.xml	Banner/PanelCampaign	missing
+menumain.xml	Banner/PanelCampaign/DiffContainer	missing
+menumain.xml	Banner/PanelCampaign/DiffContainer/DiffHeadLine	missing
+menumain.xml	Banner/PanelCampaign/DiffContainer/DiffButton0	missing
+menumain.xml	Banner/PanelCampaign/DiffContainer/DiffButton1	missing
+menumain.xml	Banner/PanelCampaign/DiffContainer/DiffButton2	missing
+menumain.xml	Banner/PanelCampaign/DiffContainer/DiffButton3	missing
+menumain.xml	Banner/PanelCampaign/CampaignScroller	missing
+menumain.xml	Banner/PanelCampaign/CampaignScroller/bigchild	missing
+menumain.xml	Banner/PanelCampaign/CampaignScroller/bigchild/Campaign0	missing
+menumain.xml	Banner/PanelCampaign/CampaignScroller/bigchild/Campaign1	missing
+menumain.xml	Banner/PanelCampaign/CampaignScroller/bigchild/Campaign2	missing
+menumain.xml	Banner/PanelCampaign/CampaignScroller/bigchild/Campaign3	missing
+menumain.xml	Banner/PanelCampaign/CampaignScroller/bigchild/Campaign4	missing
+menumain.xml	Banner/PanelCampaign/CampaignScroller/bigchild/Campaign5	missing
+menumain.xml	Banner/PanelCampaign/CampaignScroller/bigchild/Campaign6	missing
+menumain.xml	Banner/PanelCampaign/CampaignScroller/bigchild/Campaign7	missing
+menumain.xml	Banner/PanelCampaign/CampaignScroller/bigchild/Campaign8	missing
+menumain.xml	Banner/PanelCampaign/CampaignScroller/bigchild/Campaign9	missing
+menumain.xml	Banner/PanelCampaign/CampaignScroller/bigchild/Campaign10	missing
+menumain.xml	Banner/PanelCampaign/Line	missing
+menumain.xml	Banner/PanelCampaign/Line2	missing
+menumain.xml	Banner/PanelCampaign/CampaignBack0	missing
+menumain.xml	creditsText	missing
+menufreegame.xml	MatchmakingCombobox	partial
+menufreegame.xml	MatchmakingCombobox/SubLabel	built
+menufreegame.xml	PlayerPreviewTemplate	built
+menufreegame.xml	PlayerSetupTemplate	partial
+menufreegame.xml	PlayerSetupTemplate/avatar	partial
+menufreegame.xml	PlayerSetupTemplate/PlayerType	partial
+menufreegame.xml	PlayerSetupTemplate/PlayerTribe	partial
+menufreegame.xml	PlayerSetupTemplate/PlayerTeam	partial
+menufreegame.xml	PlayerSetupTemplate/PlayerTeam/team0	built
+menufreegame.xml	PlayerSetupTemplate/PlayerTeam/team1	built
+menufreegame.xml	PlayerSetupTemplate/PlayerTeam/team2	built
+menufreegame.xml	PlayerSetupTemplate/PlayerTeam/team3	built
+menufreegame.xml	PlayerSetupTemplate/PlayerTeam/team4	built
+menufreegame.xml	PlayerSetupTemplate/PlayerTeam/team5	built
+menufreegame.xml	PlayerSetupTemplate/PlayerTeam/team6	built
+menufreegame.xml	PlayerSetupTemplate/PlayerColor	partial
+menufreegame.xml	PlayerSetupTemplate/PlayerColor/PlayerColorBlob	built
+menufreegame.xml	PlayerSetupTemplate/PlayerHQ	partial
+menufreegame.xml	Dialog	partial
+menufreegame.xml	Dialog/closeButton	partial
+menufreegame.xml	Dialog/PlayerSetupPanel	built
+menufreegame.xml	Dialog/PlayerSetupPanel/PlayerOne	built
+menufreegame.xml	Dialog/PlayerSetupPanel/PlayerOne/PlayerPreview	built
+menufreegame.xml	Dialog/PlayerSetupPanel/PlayerTwo	built
+menufreegame.xml	Dialog/PlayerSetupPanel/PlayerTwo/PlayerPreview	built
+menufreegame.xml	Dialog/PlayerSetupPanel/PlayerThree	built
+menufreegame.xml	Dialog/PlayerSetupPanel/PlayerThree/PlayerPreview	built
+menufreegame.xml	Dialog/PlayerSetupPanel/PlayerFour	built
+menufreegame.xml	Dialog/PlayerSetupPanel/PlayerFour/PlayerPreview	built
+menufreegame.xml	Dialog/PlayerSetupPanel/PlayerFive	built
+menufreegame.xml	Dialog/PlayerSetupPanel/PlayerFive/PlayerPreview	built
+menufreegame.xml	Dialog/PlayerSetupPanel/PlayerSix	built
+menufreegame.xml	Dialog/PlayerSetupPanel/PlayerSix/PlayerPreview	built
+menufreegame.xml	Dialog/GameSettingsPanel	built
+menufreegame.xml	Dialog/GameSettingsPanel/MapPreviewFrame	built
+menufreegame.xml	Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview	partial
+menufreegame.xml	Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview/t_start	built
+menufreegame.xml	Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview/start0	built
+menufreegame.xml	Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview/start1	built
+menufreegame.xml	Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview/start2	built
+menufreegame.xml	Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview/start3	built
+menufreegame.xml	Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview/start4	built
+menufreegame.xml	Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview/start5	built
+menufreegame.xml	Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview/start6	built
+menufreegame.xml	Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview/start7	built
+menufreegame.xml	Dialog/GameSettingsPanel/MapPreviewFrame/SelectMapButton	partial
+menufreegame.xml	Dialog/GameSettingsPanel/MapName	built
+menufreegame.xml	Dialog/GameSettingsPanel/MapSize	built
+menufreegame.xml	Dialog/GameSettingsPanel/MaxPlayer	built
+menufreegame.xml	Dialog/GameSettingsPanel/StartResources	partial
+menufreegame.xml	Dialog/GameSettingsPanel/StartResources/description	built
+menufreegame.xml	Dialog/GameSettingsPanel/WinCondition	partial
+menufreegame.xml	Dialog/GameSettingsPanel/WinCondition/description	built
+menufreegame.xml	Dialog/GameSettingsPanel/FogOfWar	partial
+menufreegame.xml	Dialog/GameSettingsPanel/FogOfWar/description	built
+menufreegame.xml	Dialog/LeaveButton	partial
+menufreegame.xml	Dialog/ReadyButton	partial
+menufreegame.xml	Dialog/title	built
+menuselectmapdialog.xml	Dialog	built
+menuselectmapdialog.xml	Dialog/closeButton	partial
+menuselectmapdialog.xml	Dialog/title	built
+menuselectmapdialog.xml	Dialog/MapList	partial
+menuselectmapdialog.xml	Dialog/MapList/slider	partial
+menuselectmapdialog.xml	Dialog/OkayButton	partial
+menuselectmapdialog.xml	Dialog/AbortButton	partial
+menuselectmapdialog.xml	Dialog/text	partial
+menuoptions.xml	t_headlinebar	missing	questmenus
+menuoptions.xml	t_slidersubline	missing	questmenus
+menuoptions.xml	t_sliderVolume	missing	questmenus
+menuoptions.xml	t_sliderVolume/min	missing	questmenus
+menuoptions.xml	t_sliderVolume/max	missing	questmenus
+menuoptions.xml	t_sliderVolumeHeadline	missing	questmenus
+menuoptions.xml	t_combo	missing	questmenus
+menuoptions.xml	t_comboLowMedHigh	missing	questmenus
+menuoptions.xml	t_comboLowHigh	missing	questmenus
+menuoptions.xml	t_comboOffLowMedHigh	missing	questmenus
+menuoptions.xml	t_comboStaticRealtime	missing	questmenus
+menuoptions.xml	t_comboOffOn	missing	questmenus
+menuoptions.xml	t_combodesc	missing	questmenus
+menuoptions.xml	closeButton	missing	questmenus
+menuoptions.xml	barNetwork	missing	questmenus
+menuoptions.xml	barNetwork/desc	missing	questmenus
+menuoptions.xml	barNetwork/networkBase	missing	questmenus
+menuoptions.xml	barNetwork/networkBase/cConnectionType	missing	questmenus
+menuoptions.xml	barNetwork/networkBase/cConnectionType/desc	missing	questmenus
+menuoptions.xml	barGame	missing	questmenus
+menuoptions.xml	barGame/desc	missing	questmenus
+menuoptions.xml	barGame/gameBase	missing	questmenus
+menuoptions.xml	barGame/gameBase/cAutosave	missing	questmenus
+menuoptions.xml	barGame/gameBase/cAutosave/desc	missing	questmenus
+menuoptions.xml	barInput	missing	questmenus
+menuoptions.xml	barInput/desc	missing	questmenus
+menuoptions.xml	barInput/inputBase	missing	questmenus
+menuoptions.xml	barInput/inputBase/sScrollSpeed	missing	questmenus
+menuoptions.xml	barInput/inputBase/sScrollSpeed/min	missing	questmenus
+menuoptions.xml	barInput/inputBase/sScrollSpeed/max	missing	questmenus
+menuoptions.xml	barInput/inputBase/sScrollSpeed/headline	missing	questmenus
+menuoptions.xml	barInput/inputBase/cInvertScrolling	missing	questmenus
+menuoptions.xml	barInput/inputBase/cInvertScrolling/desc	missing	questmenus
+menuoptions.xml	barInput/inputBase/cBorderScrolling	missing	questmenus
+menuoptions.xml	barInput/inputBase/cBorderScrolling/desc	missing	questmenus
+menuoptions.xml	barInput/inputBase/cSmartCursor	missing	questmenus
+menuoptions.xml	barInput/inputBase/cSmartCursor/desc	missing	questmenus
+menuoptions.xml	barInput/inputBase/cFreeCamera	missing	questmenus
+menuoptions.xml	barInput/inputBase/cFreeCamera/desc	missing	questmenus
+menuoptions.xml	barAudio	missing	questmenus
+menuoptions.xml	barAudio/desc	missing	questmenus
+menuoptions.xml	barAudio/audioBase	missing	questmenus
+menuoptions.xml	barAudio/audioBase/masterVol	missing	questmenus
+menuoptions.xml	barAudio/audioBase/masterVol/headline	missing	questmenus
+menuoptions.xml	barAudio/audioBase/musicVol	missing	questmenus
+menuoptions.xml	barAudio/audioBase/musicVol/headline	missing	questmenus
+menuoptions.xml	barAudio/audioBase/effectVol	missing	questmenus
+menuoptions.xml	barAudio/audioBase/effectVol/headline	missing	questmenus
+menuoptions.xml	barAudio/audioBase/interfaceVol	missing	questmenus
+menuoptions.xml	barAudio/audioBase/interfaceVol/headline	missing	questmenus
+menuoptions.xml	barVideoLobby	missing	questmenus
+menuoptions.xml	barVideoLobby/desc	missing	questmenus
+menuoptions.xml	barVideoLobby/videoLobbyBase	missing	questmenus
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyShadowQuality	missing	questmenus
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyShadowQuality/desc	missing	questmenus
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyMirrorQuality	missing	questmenus
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyMirrorQuality/desc	missing	questmenus
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyShaderDetail	missing	questmenus
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyShaderDetail/desc	missing	questmenus
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyTextureQuality	missing	questmenus
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyTextureQuality/desc	missing	questmenus
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyObjectDetails	missing	questmenus
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyObjectDetails/desc	missing	questmenus
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyInvertMouse	missing	questmenus
+menuoptions.xml	barVideoLobby/videoLobbyBase/cLobbyInvertMouse/desc	missing	questmenus
+menuoptions.xml	barVideo	missing	questmenus
+menuoptions.xml	barVideo/desc	missing	questmenus
+menuoptions.xml	barVideo/videoBase	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cVideoMode	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cVideoMode/desc	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cDisplayMode	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cDisplayMode/desc	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cGroundDetail	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cGroundDetail/desc	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cShadowQuality	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cShadowQuality/desc	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cShadowDetail	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cShadowDetail/desc	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cMirrorStrength	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cMirrorStrength/desc	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cMirrorQuality	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cMirrorQuality/desc	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cObjectDetails	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cObjectDetails/desc	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cDetail	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cDetail/desc	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cTextureQuality	missing	questmenus
+menuoptions.xml	barVideo/videoBase/cTextureQuality/desc	missing	questmenus
+menusplash_dev.xml	backdrop	missing
+menusplash_dev.xml	logo	missing
+menusplash_dev.xml	continue	missing
+menusplash_dev.xml	text0	missing
+menusplash_dev.xml	text1	missing
+menusplash_dev.xml	text2	missing
+menusplash_dev.xml	contBar	missing
+menusplash_dev.xml	contBar/blackBar0	missing
+menusplash_dev.xml	contBar/blackBar1	missing
+menusplash_dev.xml	contBar/redBar	missing
+menusplash_dev.xml	contBar/goldBar0	missing
+menusplash_dev.xml	contBar/goldBar1	missing
+menusplash_dev.xml	contBar/progressText	missing
+menusplash_dev.xml	contBar/lightBar	missing
+menusplash_dev.xml	contBar/glow	missing
+menusplash_dev.xml	video	missing
+menusplash.xml	backdrop	unused
+menusplash.xml	background	unused
+menusplash.xml	logo	unused
+menusplash.xml	continue	unused
+menusplash.xml	text0	unused
+menusplash.xml	text1	unused
+menusplash.xml	text2	unused
+menusplash.xml	video	unused
+menucampaign.xml	*	unused
+templates.xml	clock/*	missing	overlays2
+templates.xml	buff/*	built
+templates.xml	buffsmall/*	unused
+templates.xml	buffsmall0/*	unused
+templates.xml	buffsmall1/*	unused
+templates.xml	buffsmall2/*	unused
+templates.xml	buffsmall3/*	unused
+templates.xml	buffsmall4/*	unused
+templates.xml	buffsmall5/*	unused
+templates.xml	buffsmall6/*	unused
+templates.xml	buffsmall7/*	unused
+templates.xml	buffsmall8/*	unused
+templates.xml	buffsmall9/*	unused
+templates.xml	buffsmall10/*	unused
+templates.xml	buffsmall11/*	unused
+templates.xml	buffsmall12/*	unused
+templates.xml	buffsmall13/*	unused
+templates.xml	buffsmall14/*	unused
+templates.xml	buffsmall15/*	unused
+templates.xml	buffsmall16/*	unused
+templates.xml	buffsmall17/*	unused
+templates.xml	buffsmall18/*	unused
+templates.xml	buffsmall19/*	unused
+templates.xml	buffsmall20/*	unused
+templates.xml	buffsmall21/*	unused
+templates.xml	buffsmall22/*	unused
+templates.xml	buffsmall23/*	unused
+templates.xml	roundingamebuttonhighlight/*	built
+templates.xml	roundingamebutton/*	built
+templates.xml	bt_action1/*	built
+templates.xml	bt_action2/*	built
+templates.xml	bt_action3/*	built
+templates.xml	bt_action4/*	built
+templates.xml	bt_back/*	built
+templates.xml	bt_forward/*	built
+templates.xml	bt_bag/*	built
+templates.xml	bt_tutorial/*	missing
+templates.xml	bt_infomap1/*	built
+templates.xml	bt_infomap2/*	built
+templates.xml	bt_infomap3/*	built
+templates.xml	bt_speed/*	built
+templates.xml	bt_borders/*	built
+templates.xml	bt_statistics/*	built
+templates.xml	smallgoodicon/*	unused
+templates.xml	smallgoodicon0/*	unused
+templates.xml	smallgoodicon1/*	unused
+templates.xml	smallgoodicon2/*	unused
+templates.xml	smallgoodicon3/*	unused
+templates.xml	smallgoodicon4/*	unused
+templates.xml	smallgoodicon5/*	unused
+templates.xml	smallgoodicon6/*	unused
+templates.xml	smallgoodicon7/*	unused
+templates.xml	smallgoodicon8/*	unused
+templates.xml	smallgoodicon9/*	unused
+templates.xml	smallgoodicon10/*	unused
+templates.xml	smallgoodicon11/*	unused
+templates.xml	smallgoodicon12/*	unused
+templates.xml	smallgoodicon13/*	unused
+templates.xml	smallgoodicon14/*	unused
+templates.xml	smallgoodicon15/*	unused
+templates.xml	smallgoodicon16/*	unused
+templates.xml	smallgoodicon17/*	unused
+templates.xml	smallgoodicon18/*	unused
+templates.xml	smallgoodicon19/*	unused
+templates.xml	smallgoodicon20/*	unused
+templates.xml	smallgoodicon21/*	unused
+templates.xml	smallgoodicon22/*	unused
+templates.xml	combobox/*	built
+templates.xml	comboboxSettings/*	built
+templates.xml	banner/*	missing
+templates.xml	menubutton_tabactive/*	unused
+templates.xml	menubutton_tabinactive/*	unused
+templates.xml	tabBackground/*	unused
+templates.xml	good_Tool/*	unused
+templates.xml	good_Wood/*	unused
+templates.xml	good_Plank/*	unused
+templates.xml	good_Stone/*	unused
+templates.xml	good_Pig/*	unused
+templates.xml	good_Corn/*	unused
+templates.xml	good_Flour/*	unused
+templates.xml	good_Fish/*	unused
+templates.xml	good_Flesh/*	unused
+templates.xml	good_Bread/*	unused
+templates.xml	good_Bread2/*	unused
+templates.xml	good_Water/*	unused
+templates.xml	good_Beer/*	unused
+templates.xml	good_Coal/*	unused
+templates.xml	good_Iron/*	unused
+templates.xml	good_Gold/*	unused
+templates.xml	good_Coin/*	unused
+templates.xml	good_Hammer/*	unused
+templates.xml	good_Sword/*	unused
+templates.xml	good_IronOre/*	unused
+templates.xml	good_Donkey/*	unused
+templates.xml	good_Weapons/*	unused
+templates.xml	good_Bow/*	unused
+templates.xml	good_Explorer/*	unused
+templates.xml	good_Smelter/*	unused
+templates.xml	good_Fisher/*	unused
+templates.xml	good_Scholar/*	unused
+templates.xml	good_Farmer/*	unused
+templates.xml	good_Baker/*	unused
+templates.xml	good_Hunter/*	unused
+templates.xml	good_Slaughter/*	unused
+templates.xml	good_Woodcutter/*	unused
+templates.xml	good_Constructor/*	unused
+templates.xml	good_Forester/*	unused
+templates.xml	good_Miner/*	unused
+templates.xml	good_Cabinetmaker/*	unused
+templates.xml	good_Smith/*	unused
+templates.xml	good_Brewer/*	unused
+templates.xml	good_Coiner/*	unused
+templates.xml	good_Miller/*	unused
+templates.xml	good_Building_Helper/*	unused
+templates.xml	good_Helper/*	unused
+templates.xml	good_Private/*	unused
+templates.xml	good_Private_first_class/*	unused
+templates.xml	good_Seargeant/*	unused
+templates.xml	good_Officer/*	unused
+templates.xml	good_General/*	unused
+templates.xml	good_Bow_Private/*	unused
+templates.xml	good_Bow_Private_first_class/*	unused
+templates.xml	good_Bow_Sergeant/*	unused
+templates.xml	good_Bow_Officer/*	unused
+templates.xml	good_Bow_General/*	unused
+templates.xml	goodList/*	built
+templates.xml	greenGoodArrow/*	built
+templates.xml	goodNotAvailable/*	built
+templates.xml	goodMoving/*	built
+templates.xml	goodUpgrading/*	built
+templates.xml	goodFighting/*	built
+templates.xml	goodWorking/*	built
+templates.xml	smallTriUp/*	missing
+templates.xml	smallTriDown/*	missing
+templates.xml	smallTriLeft/*	missing
+templates.xml	smallTriRight/*	missing
+templates.xml	bigTriLeft/*	missing
+templates.xml	bigTriRight/*	missing
+templates.xml	goodListItems/*	unused
+templates.xml	goodListJobs/*	built
+templates.xml	goodIngameButton/*	built
+templates.xml	goodPic/*	built
+templates.xml	goodFlashIcon/*	missing
+templates.xml	btTactic/*	missing
+templates.xml	container/*	built
+templates.xml	containerBlack/*	built
+templates.xml	infoboxContainerText/*	missing
+templates.xml	progressbar/*	built
+templates.xml	progressbarRed/*	built
+templates.xml	progressbarGreen/*	built
+templates.xml	progressbarBlue/*	partial
+templates.xml	progressbarSmall/*	missing	sacrificehud
+templates.xml	progressbarSmallRed/*	missing
+templates.xml	progressbarSmallGreen/*	missing
+templates.xml	progressbarSmallBlue/*	unused
+templates.xml	progressbarSmallest/*	built
+templates.xml	progressbarSmallestRed/*	missing	overlays2
+templates.xml	progressbarSmallestGreen/*	built
+templates.xml	progressbarSmallestYellow/*	missing	overlays2
+templates.xml	slider/*	built
+templates.xml	slider_snap/*	missing	questmenus
+templates.xml	tabBox/*	built
+templates.xml	tabButton/*	built
+templates.xml	tabControl/*	built
+templates.xml	ov_bar/*	built
+templates.xml	ov_ship/*	built
+templates.xml	ov_swords/*	missing	overlays2
+templates.xml	ov_notshooting/*	built
+templates.xml	ov_idle/*	built
+templates.xml	ov_productionStopped/*	built
+templates.xml	ov_coinsStopped/*	built
+templates.xml	ov_swordsmen/*	built
+templates.xml	ov_bowmen/*	built
+templates.xml	ov_clock0/*	missing	overlays2
+templates.xml	ov_clock1/*	missing	overlays2
+templates.xml	ov_clock2/*	missing	overlays2
+templates.xml	ov_clock3/*	missing	overlays2
+templates.xml	ov_clock4/*	missing	overlays2
+templates.xml	ov_clock5/*	missing	overlays2
+templates.xml	ov_clock6/*	missing	overlays2
+templates.xml	ov_clock7/*	missing	overlays2
+templates.xml	ov_exclamation0/*	missing
+templates.xml	ov_exclamation1/*	missing
+templates.xml	ov_exclamation2/*	missing
+templates.xml	overlayBuilding/*	built
+templates.xml	overlayFight/*	missing	overlays2
+templates.xml	overlaySettler/*	missing
+templates.xml	overlaySoldier/*	missing	overlays2
+templates.xml	separator/*	built
+templates.xml	separatorH/*	missing	selection3
+templates.xml	slidersubline/*	built
+templates.xml	graph/*	partial
+templates.xml	button/*	built
+templates.xml	tipDefault/*	missing	selection3
+templates.xml	t_good/*	missing	selection3
+templates.xml	t_goodnum/*	missing	selection3
+templates.xml	tipGood/*	missing	selection3
+templates.xml	tipSacrifice/*	missing	selection3
+templates.xml	tipBuilding/*	missing	selection3
+templates.xml	tipInfoboxBuilding/*	missing	selection3
+templates.xml	tipSoldier/*	missing	selection3
+templates.xml	freegamebutton/*	built
+templates.xml	t_freegamebuttoniconcaro/*	built
+templates.xml	t_freegamebuttoniconheart/*	built
+templates.xml	t_freegamebuttoniconmoon/*	built
+templates.xml	t_freegamebuttoniconpik/*	built
+templates.xml	t_freegamebuttoniconstar/*	built
+templates.xml	t_freegamebuttoniconcross/*	built
+templates.xml	t_freegamebuttoniconnone/*	missing
+templates.xml	sliderV/*	missing
+templates.xml	sliderF/*	missing
+templates.xml	messagebox/*	missing	selection3
+templates.xml	chat/*	unused
+templates.xml	l_quest/*	missing	questmenus
+templates.xml	stackSliderObj/*	missing
+templates.xml	stackedSlider/*	missing
+templates.xml	Descriptor/*	built
+templates.xml	NormalDialog/*	unused
+templates.xml	NormalDialog_Dialog/*	built
+templates.xml	NormalDialog_Grabber/*	missing
+templates.xml	NormalDialog_Title/*	built
+templates.xml	NormalDialog_CloseButton/*	built
+templates.xml	NormalDialog_HelpButton/*	missing
+templates.xml	InventoryDialog_CloseButton/*	missing
+templates.xml	NormalDialog_BigButton/*	missing
+templates.xml	Poker_BigButton/*	missing
+templates.xml	Chip1/*	missing
+templates.xml	Chip5/*	missing
+templates.xml	Chip10/*	missing
+templates.xml	Chip25/*	missing
+templates.xml	Chip100/*	missing
+templates.xml	NormalDialog_Button/*	built
+templates.xml	NormalDialog_Edit/*	missing
+templates.xml	NormalDialog_Label/*	built
+templates.xml	SelectionInfoDialog_Dialog/*	missing
+templates.xml	SelectionInfoDialog_Grabber/*	missing
+templates.xml	SelectionInfoDialog_Title/*	missing
+templates.xml	LargeDialog_Dialog/*	unused
+templates.xml	BigArrowLeftButton/*	missing
+templates.xml	BigArrowRightButton/*	missing
+templates.xml	BigArrowUpButton/*	unused
+templates.xml	BigArrowDownButton/*	unused
+templates.xml	LabelBackground/*	missing
+templates.xml	LabelText/*	missing
+templates.xml	RoundSelectionButton/*	missing
+templates.xml	EgyptMale/*	missing
+templates.xml	EgyptFemale/*	missing
+templates.xml	BavarianMale/*	missing
+templates.xml	BavarianFemale/*	missing
+templates.xml	ScotMale/*	missing
+templates.xml	ScotFemale/*	missing
+templates.xml	EgyptMaleSmall/*	missing
+templates.xml	EgyptFemaleSmall/*	missing
+templates.xml	BavarianMaleSmall/*	missing
+templates.xml	BavarianFemaleSmall/*	missing
+templates.xml	ScotMaleSmall/*	missing
+templates.xml	ScotFemaleSmall/*	missing
+templates.xml	TribeButton/*	missing
+templates.xml	ArrowLeft/*	missing
+templates.xml	ArrowRight/*	missing
+templates.xml	MiniButton/*	unused
+templates.xml	ChatButtonActive/*	missing
+templates.xml	ChatButton/*	missing
+templates.xml	ChatScrollbar/*	missing
+templates.xml	ChatInput/*	missing
+templates.xml	ChatMinimize/*	missing
+templates.xml	ChatMaximize/*	missing
+templates.xml	LobbyChat/*	missing
+templates.xml	EmptyInventorySlot/*	missing
+templates.xml	EditExLabel/*	unused
+templates.xml	XPProgressBar/*	missing
+templates.xml	CheckBox/*	missing
+templates.xml	LBButton/*	missing
+templates.xml	MBButton/*	missing
+templates.xml	LobbyAction_None/*	missing
+templates.xml	LobbyAction_HairColor/*	missing
+templates.xml	LobbyAction_HoF/*	missing
+templates.xml	LobbyAction_MinigameMatchmaking/*	missing
+templates.xml	LobbyAction_Mailbox/*	missing
+templates.xml	LobbyAction_HostGame/*	missing
+templates.xml	LobbyAction_ListGames/*	missing
+templates.xml	LobbyAction_OpenShop/*	missing
+templates.xml	MinimapTargetArrow/*	missing
+templates.xml	MinimapTarget/*	unused
+templates.xml	IssueComboBox/*	missing
+templates.xml	EmoteList/*	missing
+templates.xml	TeamIconRandom/*	unused
+templates.xml	EditExVScroll/*	missing
+iconconfig.xml	Goods/*	partial
+iconconfig.xml	SmallGoods/*	partial
+iconconfig.xml	SmallRedGoods/*	partial
+iconconfig.xml	Tactic/*	missing
+iconconfig.xml	BorderDist/*	built
+iconconfig.xml	Good_NotAvailable/*	unused
+iconconfig.xml	Good_MovingToConstructionSite/*	unused
+iconconfig.xml	Sacrifices/*	partial
+iconconfig.xml	Buildings/*	partial
+iconconfig.xml	GoodColors/*	missing
+iconconfig.xml	PlayerColors/*	missing
+goodinfosets.xml	Set/*	built
+mapSymbols.xml	symbol/*	built
+cursors.xml	cursor0/*	missing
+cursors.xml	cursor1/*	missing
+cursors.xml	cursor2/*	missing
+cursors.xml	cursor3/*	missing
+campaigns.xml	Campaign/*	missing
+lobbyAccountScreen.xml	*	missing
+lobbyAvatarScreen.xml	AvatarScreenTitleLabelBackground/*	missing
+lobbyAvatarScreen.xml	AvatarScreenCustomizeTools/*	missing
+lobbyBrowseGameDialog.xml	Dialog/*	missing
+lobbyBrowseGameDialog.xml	Grabber/*	missing
+lobbyBrowseGameDialog.xml	Title/*	missing
+lobbyConfirmTaylorDialog.xml	Dialog/*	missing
+lobbyConfirmTaylorDialog.xml	Title/*	missing
+lobbyConfirmTaylorDialog.xml	DialogCloseButton/*	missing
+lobbyCreateAccountDialog.xml	Dialog/*	missing
+lobbyCreateAccountDialog.xml	Grabber/*	missing
+lobbyCreateAccountDialog.xml	Title/*	missing
+lobbyCreateAccountDialog.xml	DialogCloseButton/*	missing
+lobbyCustomizeAvatarDialog.xml	Dialog/*	missing
+lobbyCustomizeAvatarDialog.xml	Grabber/*	missing
+lobbyCustomizeAvatarDialog.xml	Title/*	missing
+lobbyCustomizeAvatarDialog.xml	DialogCloseButton/*	missing
+lobbyDummyDialog.xml	Dialog/*	unused
+lobbyDummyDialog.xml	Grabber/*	unused
+lobbyDummyDialog.xml	Title/*	unused
+lobbyEnterPasswordDialog.xml	Grabber/*	missing
+lobbyEnterPasswordDialog.xml	Title/*	missing
+lobbyEnterPasswordDialog.xml	Dialog/*	missing
+lobbyFriendIgnoreListDialog.xml	Dialog/*	missing
+lobbyFriendIgnoreListDialog.xml	Grabber/*	missing
+lobbyFriendIgnoreListDialog.xml	Title/*	missing
+lobbyFriendIgnoreListDialog.xml	DialogCloseButton/*	missing
+lobbyGetPasswordDialog.xml	Grabber/*	missing
+lobbyGetPasswordDialog.xml	Title/*	missing
+lobbyGetPasswordDialog.xml	Dialog/*	missing
+lobbyHallOfFameDialog.xml	Dialog/*	missing
+lobbyHallOfFameDialog.xml	Grabber/*	missing
+lobbyHallOfFameDialog.xml	Title/*	missing
+lobbyLoginDialog.xml	Dialog/*	missing
+lobbyLoginDialog.xml	Grabber/*	missing
+lobbyLoginDialog.xml	Title/*	missing
+lobbyLoginDialog.xml	DialogCloseButton/*	missing
+lobbyMailDialog.xml	Dialog/*	missing
+lobbyMailDialog.xml	Grabber/*	missing
+lobbyMailDialog.xml	Title/*	missing
+lobbyMailboxDialog.xml	Dialog/*	missing
+lobbyMailboxDialog.xml	Grabber/*	missing
+lobbyMailboxDialog.xml	Title/*	missing
+lobbyMessageBoxDialog.xml	Dialog/*	missing
+lobbyMessageBoxDialog.xml	Grabber/*	missing
+lobbyMessageBoxDialog.xml	Title/*	missing
+lobbyMessageBoxDialog.xml	HiddenButton/*	missing
+lobbyMessageBoxDialog.xml	OkayButton/*	missing
+lobbyMessageBoxDialog.xml	YesButton/*	missing
+lobbyMessageBoxDialog.xml	NoButton/*	missing
+lobbyMessageBoxDialog.xml	RetryButton/*	missing
+lobbyMessageBoxDialog.xml	IgnoreButton/*	missing
+lobbyMessageBoxDialog.xml	CancelButton_A/*	missing
+lobbyMessageBoxDialog.xml	CancelButton_B/*	missing
+lobbyMessageBoxDialog.xml	Message/*	missing
+lobbyMessageBoxDialog.xml	DialogCloseButton/*	missing
+lobbyMiniGameManualDialog.xml	Title/*	missing
+lobbyMiniGameManualDialog.xml	Dialog/*	missing
+lobbyMiniGameMatchMakingDialog.xml	Grabber/*	missing
+lobbyMiniGameMatchMakingDialog.xml	Title/*	missing
+lobbyMiniGameMatchMakingDialog.xml	Dialog/*	missing
+lobbyMinigameDialog_Dice.xml	Dialog/*	missing
+lobbyMinigameDialog_Dice.xml	Grabber/*	missing
+lobbyMinigameDialog_Dice.xml	CountDown/*	missing
+lobbyMinigameDialog_Dice.xml	Dice1/*	missing
+lobbyMinigameDialog_Dice.xml	Dice2/*	missing
+lobbyMinigameDialog_Dice.xml	Title/*	missing
+lobbyMinigameDialog_Dice.xml	DialogCloseButton/*	missing
+lobbyMinigameDialog_Observer.xml	Dialog/*	missing
+lobbyMinigameDialog_Observer.xml	Grabber/*	missing
+lobbyMinigameDialog_Observer.xml	Title/*	missing
+lobbyMinigameDialog_Observer.xml	DialogCloseButton/*	missing
+lobbyMinigameDialog_PawnChess.xml	Dialog/*	missing
+lobbyMinigameDialog_PawnChess.xml	Grabber/*	missing
+lobbyMinigameDialog_PawnChess.xml	Title/*	missing
+lobbyMinigameDialog_PawnChess.xml	DialogCloseButton/*	missing
+lobbyMinigameDialog_Poker.xml	Dialog/*	missing
+lobbyMinigameDialog_Poker.xml	Grabber/*	missing
+lobbyMinigameDialog_Poker.xml	Title/*	missing
+lobbyMinigameDialog_Poker.xml	CountDown/*	missing
+lobbyMinigameDialog_Poker.xml	DialogCloseButton/*	missing
+lobbyMotDDialog.xml	Dialog/*	missing
+lobbyMotDDialog.xml	Grabber/*	missing
+lobbyMotDDialog.xml	Title/*	missing
+lobbyMotDDialog.xml	Message/*	missing
+lobbyMotDDialog.xml	Okay/*	missing
+lobbyMotDDialog.xml	DialogCloseButton/*	missing
+lobbyReportIssueDialog.xml	Dialog/*	missing
+lobbyReportIssueDialog.xml	Grabber/*	missing
+lobbyReportIssueDialog.xml	Title/*	missing
+lobbySelectAvatarDialog.xml	Dialog/*	missing
+lobbySelectAvatarDialog.xml	Grabber/*	missing
+lobbySelectAvatarDialog.xml	Title/*	missing
+lobbySelectAvatarDialog.xml	DialogCloseButton/*	missing
+lobbySelectMapDialog.xml	Dialog/*	missing
+lobbySelectMapDialog.xml	Grabber/*	missing
+lobbySelectMapDialog.xml	Title/*	missing
+lobbySelectVillageServerDialog.xml	Dialog/*	missing
+lobbySelectVillageServerDialog.xml	Grabber/*	missing
+lobbySelectVillageServerDialog.xml	Title/*	missing
+lobbySelectVillageServerDialog.xml	DialogCloseButton/*	missing
+lobbySelectionInfoDialog.xml	Dialog/*	missing
+lobbySelectionInfoDialog.xml	Grabber/*	missing
+lobbySelectionInfoDialog.xml	Title/*	missing
+lobbySelectionInfoDialog.xml	DialogCloseButton/*	missing
+lobbySetPasswordDialog.xml	Grabber/*	missing
+lobbySetPasswordDialog.xml	Title/*	missing
+lobbySetPasswordDialog.xml	Dialog/*	missing
+lobbySetStackDialog.xml	Grabber/*	missing
+lobbySetStackDialog.xml	Title/*	missing
+lobbySetStackDialog.xml	Dialog/*	missing
+lobbySetupGameDialog.xml	MatchmakingCombobox/*	missing
+lobbySetupGameDialog.xml	PlayerPreviewTemplate/*	missing
+lobbySetupGameDialog.xml	PlayerSetupTemplate/*	missing
+lobbySetupGameDialog.xml	Dialog/*	missing
+lobbySetupGameDialog.xml	Grabber/*	missing
+lobbySetupGameDialog.xml	Title/*	missing
+lobbyShopDialog.xml	Dialog/*	missing
+lobbyShopDialog.xml	Grabber/*	missing
+lobbyShopDialog.xml	Title/*	missing
+lobbyWorldScreen.xml	Chat/*	missing
+lobbyWorldScreen.xml	SelectionBackground/*	missing
+lobbyWorldScreen.xml	Minimap/*	missing
+lobbyWorldScreen.xml	MainMenu/*	missing
+lobbyWorldScreen.xml	Friends/*	missing
+lobbyWorldScreen.xml	VillageInfoBar/*	missing
+lobbyWorldScreen.xml	DebugOutput/*	missing
