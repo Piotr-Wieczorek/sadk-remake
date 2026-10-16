@@ -153,9 +153,11 @@ public sealed partial class TransportSystem : ISaveSection
             }
             needs.Add(n);
             loadedNeedBuildings.Add(building);
-            if (building.IsValid)
+            // filed under the building, or under the ship of an expedition's request (TransportSystem.Cargo)
+            var owner = building.IsValid ? building : ship;
+            if (owner.IsValid)
             {
-                if (!needsOf.TryGetValue(building, out var list)) needsOf[building] = list = new();
+                if (!needsOf.TryGetValue(owner, out var list)) needsOf[owner] = list = new();
                 list.Add(n);
             }
         }

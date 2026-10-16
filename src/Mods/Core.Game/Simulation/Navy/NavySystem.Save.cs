@@ -85,7 +85,7 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
         for (int n = r.Count(20); n > 0; n--) into.Add(r.Unique());
     }
 
-    static void SaveShip(Ship s, SaveWriter w)
+    void SaveShip(Ship s, SaveWriter w)
     {
         w.Section("Navy Ship", 2);
         w.Unique(s.Id);
@@ -120,8 +120,21 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
         w.Single(m.Interpolator.StepRate);
         w.Int32(s.State);
         w.Int32(s.StateCountdown);
+        // Expedition::Store S 005b7d30: bActive, the orders (an order container), the goods requests (good, package), the units,
+        // the state; the requests are the transport's needs filed under the ship, which the transport section restores
         w.Section("Navy Expedition", 0);
         w.Bool(s.ExpeditionActive);
+        w.Section("Order Container", 0);
+        w.Count(s.ExpeditionOrders.Count);
+        foreach (var o in s.ExpeditionOrders) w.Unique(o.Id);
+        var requests = Transport?.NeedsOf(s.Id) ?? Array.Empty<NeedGood>();
+        w.Section("Transport Need Goods", 0);
+        w.Count(requests.Count);
+        foreach (var n in requests)
+        {
+            w.Entry(n.Good);
+            w.Unique(n.Serving?.Id ?? EntityId.None);
+        }
         Ids(w, s.ExpeditionUnits);
         w.Int32(s.ExpeditionState);
         w.UInt32(s.ShipNumber);
@@ -174,7 +187,26 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
         }
     }
 
-    static Ship LoadShip(SaveReader r, int owner)
+    readonly Dictionary<Ship, List<EntityId>> pendingOrders = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// The expeditions' orders: the ids of the expedition's order container resolved in the village's order vector
+    /// (<c>Expedition</c> post-load, navy.md §7 step 2).
+    /// </summary>
+    public void Relink(SaveLoad load)
+    {
+        var village = Village;
+        foreach (var (ship, ids) in pendingOrders)
+        {
+            ship.ExpeditionOrders.Clear();
+            foreach (var id in ids)
+                if (village?.OrderById(id) is { } o) ship.ExpeditionOrders.Add(o);
+                else load.Warn($"ship {ship.Id}: its expedition order {id} is not in the village's orders");
+        }
+        pendingOrders.Clear();
+    }
+
+    Ship LoadShip(SaveReader r, int owner)
     {
         r.Section("Navy Ship", 2);
         var s = new Ship { Id = r.Unique(), Owner = owner };
@@ -211,6 +243,16 @@ public sealed partial class NavySystem : IMapPartSource, ISaveSection
         s.StateCountdown = r.Int32();
         r.Section("Navy Expedition", 0);
         s.ExpeditionActive = r.Bool();
+        r.Section("Order Container", 0);
+        var orders = new List<EntityId>();
+        Ids(r, orders);
+        if (orders.Count > 0) pendingOrders[s] = orders;
+        r.Section("Transport Need Goods", 0);
+        for (int n = r.Count(24); n > 0; n--)
+        {
+            r.EntryId(out _);
+            r.Unique();
+        }
         Ids(r, s.ExpeditionUnits);
         s.ExpeditionState = r.Int32();
         s.ShipNumber = r.UInt32();
