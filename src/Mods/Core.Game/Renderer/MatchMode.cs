@@ -132,6 +132,7 @@ public sealed partial class MatchView : Node3D
         var back = new Button { Text = "!core.game.match.back" };
         back.Pressed += () => intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
         box.AddChild(back);
+        box.AddChild(outcome);
         box.AddChild(report);
         if (mapPath is null) { report.Text = "!core.game.match.nomap"; return; }
         report.AutoTranslateMode = AutoTranslateModeEnum.Disabled;      // the report is data, not text keys
@@ -153,6 +154,7 @@ public sealed partial class MatchView : Node3D
             return;
         }
         int local = Enumerable.Range(0, world.Setup.Slots.Count).FirstOrDefault(i => world.Setup.Slots[i].Kind == SlotKind.LocalHuman);
+        localPlayer = local;
         ICommandTransport transport = new OfflineTransport(catalog.Commands);
         if (p.Replay is { Length: > 0 } replay)
             try { transport = new ReplayTransport(CommandLog.Read(replay, catalog.Commands)); }
@@ -248,6 +250,7 @@ public sealed partial class MatchView : Node3D
             buildings.Apply(e);
             streets.Apply(e);
             growth?.Apply(e);
+            ApplyOutcome(e);
             if (characters is not null && map is not null) animals.Apply(e, record.Tick, characters, map.Geometry);
         }
         settlers?.Apply(record);

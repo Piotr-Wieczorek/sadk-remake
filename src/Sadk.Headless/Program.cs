@@ -489,6 +489,13 @@ static class Program
                         case Sadk.Engine.Simulation.EntityAdded { Kind.Name: "building", Reason: Sadk.Engine.Simulation.AddReason.Transferred } ba:
                             Console.WriteLine($"  tick {r.Tick}: building {ba.Id} ({ba.Type?.Key}) now of player {ba.Owner}");
                             break;
+                        // the outcome: eliminations of players (not of the unused slots) and the declared winner
+                        case Sadk.Engine.Simulation.PlayerDefeated { WasActive: true } d:
+                            Console.WriteLine($"  tick {r.Tick}: player {d.Index} eliminated");
+                            break;
+                        case Sadk.Engine.Simulation.MatchDecided d:
+                            Console.WriteLine($"  tick {r.Tick}: won by player {d.Declared} (side {string.Join(", ", d.Winners)}; lost {string.Join(", ", d.Losers)})");
+                            break;
                     }
         }
         if (world.View<Sadk.Engine.Simulation.IStreetNetView>() is { } net)

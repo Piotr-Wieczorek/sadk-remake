@@ -80,6 +80,30 @@ public sealed record ResetMilitarySettings() : IGameCommand
     public void Execute(CommandContext ctx) => ctx.World.System<PlayerTable>()[ctx.Sender].Military.Reset();
 }
 
+/// <summary>
+/// <c>0x20017 GE_Military_ToggleIgnoreDistance</c> (<c>Event1Integer</c>: another player's index;
+/// <c>HandleToggleMilitaryFlag</c> S 00782390 → <c>NPlayer::Military::ToggleFlag</c> S 005c0990): the sender's "ignore that
+/// player's buildings in the enemy distance" flag toggled (<see cref="MilitarySettings.IgnoresDistanceTo"/>; military.md §3.1).
+/// The original's interface never sends it, but a peer's command must still run. The original checks neither the sender nor
+/// the index and writes past the eight flags for an index outside 0..7; such an index is refused in both modes.
+/// </summary>
+[GameCommand("core.game.toggleignoredistance", Original = 0x20017)]
+public sealed record ToggleIgnoreDistance(int Player) : IGameCommand
+{
+    public CommandResult Validate(CommandContext ctx)
+    {
+        var sender = Senders.Slot(ctx);
+        if (!sender.Accepted) return sender;
+        return PlayerTable.IsSlot(Player) ? CommandResult.Ok : CommandResult.Refused("no-such-player");
+    }
+
+    public void Execute(CommandContext ctx)
+    {
+        var military = ctx.World.System<PlayerTable>()[ctx.Sender].Military;
+        military.SetIgnoreDistance(Player, !military.IgnoresDistanceTo(Player));
+    }
+}
+
 static class Senders
 {
     /// <summary>

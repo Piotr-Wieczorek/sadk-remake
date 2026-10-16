@@ -68,9 +68,10 @@ public sealed partial class VillageSystem
     /// tribe, construction 1.0/1.0, entrance (−1, −1)), then the new id, the depot's <c>flag08</c>, the entrance cell, the
     /// footprint blocked (<c>Blocking::ApplyToMap</c> S 00566e10: bit 0x1 on the anchor, 0x100 on every in-map footprint cell),
     /// the ground prepared and the construction started (<see cref="BeginBulldozing"/>), the territory updater activated if the
-    /// building is occupied, the anchor marked in object layer 1, the "building added" event. The headquarters' soldier
-    /// training slots switched off and the computer players' building hook (an AI cell id when the owner is an active
-    /// computer without a cell there) come with those subsystems.
+    /// building is occupied, the headquarters' soldier training switched off (<see cref="SwitchOffHeadquartersTraining"/>; the
+    /// training itself is made with the other components, <see cref="CreateTraining"/>), the anchor marked in object layer 1,
+    /// the "building added" event. The computer players' building hook (an AI cell id when the owner is an active computer
+    /// without a cell there) comes with that subsystem.
     /// </summary>
     Building CreatePlaced(Player owner, RegistryEntry type, MapPos cell, MapSystem map)
     {
@@ -79,6 +80,7 @@ public sealed partial class VillageSystem
             Type = type, TypeId = type.OriginalId ?? -1, Owner = owner.Index, Cell = cell, FinePos = cell.SampleVertex,
             VariantKey = owner.TribeId, Tribe = owner.Tribe,
         };
+        CreateTraining(b, owner);
         b.Id = World.Ids.NewId();
         b.DepotFlag08 = true;
         b.Hitpoints = type.Definition is BuildingDef { Health: var health } ? health : 0;
@@ -91,6 +93,7 @@ public sealed partial class VillageSystem
             if (map.InMap(c)) map.SetBits(c, GridBits.Building);
         BeginBulldozing(b, type, map);
         ActivateIfOccupied(b, map);
+        SwitchOffHeadquartersTraining(b);
         if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);
         World.Emit(b.Added(AddReason.Placed));
         return b;

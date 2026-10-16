@@ -87,7 +87,7 @@ public sealed partial class VillageSystem
         }
         var d = b.Definition;
         ActivateIfOccupied(b, World.System<MapSystem>());
-        if (b.Production.LatchFirstOccupancy(d.Production.WorkerLimit, IsOccupied(b))) RequestAllInputs(b);
+        if (b.Production.LatchFirstOccupancy(d.Production.WorkerLimit, IsOccupied(b), b.ProductionEnabled)) RequestAllInputs(b);
         UpdateWorkerRequest(b);
         UpdateDepositSearch(b);
         UpdateHuntTargetSearch(b);
@@ -180,7 +180,7 @@ public sealed partial class VillageSystem
             b.FieldConnection = cell;
             return;
         }
-        if (b.Production.Enabled && Productivity.TryGet(Unique(b), out float p) && p < ProductivityTable.StartValue)
+        if (b.ProductionEnabled && Productivity.TryGet(Unique(b), out float p) && p < ProductivityTable.StartValue)
             PostMessage(b.Owner, "!No resources found.", 3, b, refresh: true);
     }
 
@@ -254,7 +254,7 @@ public sealed partial class VillageSystem
     void OnHitpointsChanged(Building b)
     {
         var d = b.Definition;
-        if (b.Production.Enabled) RebalanceInputRequests(b);
+        if (b.ProductionEnabled) RebalanceInputRequests(b);
         if (!d.Depot) b.InputStock.ClampEntriesTo(ProductionRules.HpScaledStockLimit(d, b.Hitpoints));
         World.Emit(new HitpointsChanged(b.Id, b.Hitpoints, b.HitpointRatio));
         if (b.Hitpoints < 1) RemoveBuilding(b, true);
