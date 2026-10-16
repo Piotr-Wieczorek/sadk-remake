@@ -321,6 +321,7 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
         WriteGatherersBeforeBringGoodOut(m?.Gatherers, w);
         w.Int32(m?.BringGoodOut?.CurrentStep ?? 0);
         WriteGatherersAfterBringGoodOut(m?.Gatherers, w);
+        // ProduceGood and SearchCatapultTarget write nothing; CatapultAttack (rotate, shoot, step) comes with the catapult
         WriteGatherersAfterCatapult(m?.Gatherers, w);
         w.Int32(m?.IdleOutside.Leg ?? 0);
         w.Int32(m?.ReturnFromIdle.Leg ?? 0);

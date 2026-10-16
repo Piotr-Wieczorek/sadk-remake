@@ -139,8 +139,27 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
     void OneHarvest(BuildingWorkingMode mode, string? name, string what)
     {
         if (Open(mode, FreeDepositNear, name) is not { } s) return;
-        Run(s, 6000, Delivered);
+        // the building's search links a deposit every 51 ticks, first in the 51st update after completion; another search
+        // from the same anchor passes over the reserved one
+        int linkedAt = -1;
+        EntityId first = EntityId.None;
+        Deposit? second = null;
+        Run(s, 6000, x =>
+        {
+            if (linkedAt < 0 && x.Site.Deposit.IsValid)
+            {
+                linkedAt = x.World.Tick;
+                first = x.Site.Deposit;
+                second = x.World.System<ResourceSystem>().FindNearestFreeDeposit(x.Site.Cell, x.Site.Definition.Production.Product.Good!.Entry!,
+                    x.Site.Definition.Production.WorkingRadius);
+            }
+            return Delivered(x);
+        });
         Report(s, what);
+        int completed = s.TickOf(e => e is BuildingCompleted c && c.Id == s.Site.Id);
+        output.WriteLine($"deposit linked at {linkedAt} ({linkedAt - completed} ticks after completion); the next free one: {second?.Id.ToString() ?? "none"}");
+        Assert.Equal(51, linkedAt - completed);
+        Assert.NotEqual(first, second?.Id ?? EntityId.None);
         Assert.True(Delivered(s));
         var product = s.Site.Definition.Production.Product.Good!.Entry!;
         Assert.Contains(s.Events, e => e is CarriedPackageChanged c && c.Settler == s.Worker && ReferenceEquals(c.Good, product));
