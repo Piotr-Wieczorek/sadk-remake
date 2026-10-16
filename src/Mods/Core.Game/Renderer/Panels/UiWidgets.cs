@@ -860,16 +860,23 @@ public sealed partial class UiTabs : Control
 
 /// <summary>
 /// A progress bar (<c>nUi::ProgressBar</c>, template <c>progressbar</c>; ingame-ui.md §3.1.9): the frame (its shape), the member
-/// <c>bar</c> cut to the value's share of its width, and the member <c>tip</c> at the bar's end [inferred: the original's
-/// <c>UpdateFill</c> S 004bd470 family was not read for how it cuts the bar and moves the tip].
+/// <c>bar</c> and the member <c>tip</c>.
+/// <para>
+/// The value starts at 0 (<c>ProgressBar::ctor</c> S 004bd280, <c>+0x760</c>), and no layout sets it (<c>LoadFromXml</c>
+/// S 004bd470 reads only the bar's x and width and the tip's place). The fill is applied only when a value is written
+/// (<c>UpdateFill</c> S 004bd580, whose eleven callers each write <c>+0x760</c> first): the value clamped to 0..1, the bar's
+/// width set to value × its layout width (the bar's picture is drawn over that width, not cut) and the tip moved to its layout
+/// x plus that width. A bar that was never written therefore shows its layout: the whole bar, the tip at its layout place.
+/// The original keeps the full width as a fraction of the screen and rescales it when the viewport changes
+/// (<c>ApplyViewportToStates</c> S 004bd1e0) as it does every deployment [inferred: so that it keeps its pixels]; the remake
+/// keeps it in pixels.
+/// </para>
 /// </summary>
 public sealed partial class UiProgress : Control
 {
     Control? bar, tip;
-    AtlasTexture? barPicture;
-    Rect2 barRegion;
     float barWidth, tipX;
-    float value = 1f;
+    float value;
 
     internal void Setup(UiBuilder ui, UiElement e)
     {
@@ -879,8 +886,6 @@ public sealed partial class UiProgress : Control
         {
             bar = ui.Build(b, this, Size, "picture");
             barWidth = bar.Size.X;
-            barPicture = (bar.GetNodeOrNull<TextureRect>("Shape")?.Texture as AtlasTexture);
-            if (barPicture is not null) barRegion = barPicture.Region;
         }
         var t = e.Child("tip");
         if (t.Exists)
@@ -888,25 +893,25 @@ public sealed partial class UiProgress : Control
             tip = ui.Build(t, this, Size, "picture");
             tipX = tip.Position.X;
         }
-        Value = value;
     }
 
     /// <summary>
-    /// The fill, 0..1.
+    /// The value last written (0 before any); writing it applies the fill (<c>UpdateFill</c> S 004bd580).
     /// </summary>
     public float Value
     {
         get => value;
         set
         {
-            this.value = float.IsNaN(value) ? 0f : Math.Clamp(value, 0f, 1f);
+            this.value = value;
+            // UpdateFill clamps a copy: above 1 is 1, below 0 is 0 (a NaN stays NaN there; the remake draws it empty)
+            float fill = float.IsNaN(value) ? 0f : Math.Clamp(value, 0f, 1f);
             if (bar is not null)
             {
-                bar.Size = new Vector2(barWidth * this.value, bar.Size.Y);
-                bar.Visible = this.value > 0f;
+                bar.Size = new Vector2(barWidth * fill, bar.Size.Y);
+                bar.Visible = fill > 0f;
             }
-            if (barPicture is not null) barPicture.Region = new Rect2(barRegion.Position, new Vector2(barRegion.Size.X * this.value, barRegion.Size.Y));
-            if (tip is not null) tip.Position = new Vector2(tipX + barWidth * this.value, tip.Position.Y);
+            if (tip is not null) tip.Position = new Vector2(tipX + barWidth * fill, tip.Position.Y);
         }
     }
 }

@@ -107,6 +107,17 @@ public interface IFightView : IEntityView
     /// The gathering cells: 0 centre, 1 far, 2 near.
     /// </summary>
     MapPos GatheringCell(int slot);
+
+    /// <summary>
+    /// <c>+0xb4</c>: the end countdown in ticks, −1 idle (the fight overlay's clock, <c>OverlayFight::UpdateDisplay</c>
+    /// S 0063e190).
+    /// </summary>
+    int EndCountdown { get; }
+
+    /// <summary>
+    /// <c>+0xb8</c>: the fight is ending (<c>Military_GetFlagB8</c> S 00570890).
+    /// </summary>
+    bool Ending { get; }
 }
 
 /// <summary>
@@ -138,6 +149,12 @@ public interface IMilitaryBuildingView
     /// The fight this building is the target of; none when it is not under attack.
     /// </summary>
     EntityId UnderAttackBy { get; }
+
+    /// <summary>
+    /// <c>Military+0x90</c> <c>destroyCountdown</c> in ticks: −1 idle, counting down to the demolition (the fight overlay's clock
+    /// for a defender, <c>OverlayFight::UpdateDisplay</c> S 0063e190).
+    /// </summary>
+    int DestroyCountdown { get; }
 
     /// <summary>
     /// The territory updater is active (<c>TerritoryUpdater+0x08</c>): set once the building is first occupied, never cleared

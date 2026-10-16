@@ -276,6 +276,8 @@ public sealed class UpgradeTests
         var builder = new EntityId(424242);
         run.Village.LinkBuilder(b, builder);
         Assert.Equal((builder, EntityId.None), (b.Upgrade.Builder, b.OwnBuilder));
+        // the view's builder is the effective construction's (the overlay's "no worker" test, S 006403c0)
+        Assert.Equal(builder, ((IBuildingView)b).Builder);
         run.DeliverTowerCost(b);
         for (int unit = 0; unit < 8; unit++) BuildOneUnit(run, b);
         run.Tick(3);
