@@ -1,11 +1,33 @@
+using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game;
 
 public sealed partial class VillageSystem
 {
-    // Placeholders until the placement is built: every placement is refused.
-    internal CommandResult ValidatePlace(PlaceBuilding command, CommandContext ctx) => CommandResult.Refused("not-built");
+    /// <summary>
+    /// <c>nGame::System::HandlePlaceBuilding</c> S 00781980 (read 2026-10-16): the sender's player entry, then
+    /// <c>CanPlaceBuildingTypeAt(type, cell, player)</c> (no <c>ignoreCentre</c>, no second player, no border allowance); a
+    /// failure is silent. Like the original it checks neither the type's lock for the player, nor the tribe, nor the
+    /// construction time (the build menu filters those, village-buildings.md §3.1), so a castle type placed by command
+    /// completes at once. Where the original would read outside its tables (a sender that is no slot, a type id the registry
+    /// lacks) the command is refused. The maintainer's decision to validate lock, tribe and construction time at execution in
+    /// the refined mode waits for a mode switch: the simulation has none yet.
+    /// </summary>
+    internal CommandResult ValidatePlace(PlaceBuilding command, CommandContext ctx)
+    {
+        if (!PlayerTable.IsSlot(ctx.Sender)) return CommandResult.Refused("no-such-player");
+        if (World.Registry is not { } registry || !registry.TryGetByOriginalId(BaseKinds.Building, command.Type, out var type))
+            return CommandResult.Refused("unknown-type");
+        if (!World.TryGetSystem<MapSystem>(out var map)) return CommandResult.Refused("no-map");
+        var cell = new MapPos(command.X, command.Y);
+        if (!map.Query.CanPlaceBuildingTypeAt((BuildingDef)type.Definition, cell, ctx.Sender)) return CommandResult.Refused("cannot-place");
+        return CommandResult.Ok;
+    }
 
-    internal void ExecutePlace(PlaceBuilding command, CommandContext ctx) { }
+    internal void ExecutePlace(PlaceBuilding command, CommandContext ctx)
+    {
+        World.Registry!.TryGetByOriginalId(BaseKinds.Building, command.Type, out var type);
+        PlaceBuilding(World.System<PlayerTable>()[ctx.Sender], type, new MapPos(command.X, command.Y));
+    }
 }

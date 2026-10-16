@@ -30,10 +30,18 @@ public sealed class SettlerColours
     public List<string> Log { get; } = new();
     readonly Dictionary<string, int> groupIndex = new(StringComparer.Ordinal);
 
-    public static SettlerColours Load(GameSettings settings)
+    public static SettlerColours Load(GameSettings settings) =>
+        Load(GameSettings.Xml(settings.Resolve("[data]\\character\\settler_config.xml")),
+            GameSettings.Xml(settings.Resolve("[data]\\character\\color_slots.xml")), (path, log) => LoadTable(path, settings, log));
+
+    /// <summary>
+    /// The colours from the two documents as given (the game's merged presentation documents) and a reader of the ramp
+    /// tables a <c>texture</c> attribute names (the reference as written, a list for its problems); the reader returns null
+    /// for a table that is missing or does not load, which then adds no variant (S 006c9d20).
+    /// </summary>
+    public static SettlerColours Load(XDocument config, XDocument slots, Func<string, List<string>, TgaImage?> table)
     {
         var c = new SettlerColours();
-        var config = GameSettings.Xml(settings.Resolve("[data]\\character\\settler_config.xml"));
         foreach (var e in config.Descendants("Character"))
         {
             string? A(string n) => e.Attribute(n)?.Value;
@@ -44,10 +52,9 @@ public sealed class SettlerColours
                 Color = color, SlotMap = A("slotMap") ?? "",
             });
         }
-        var slots = GameSettings.Xml(settings.Resolve("[data]\\character\\color_slots.xml"));
         foreach (var r in slots.Descendants("ColorRamps").Elements("ColorRamp"))
             if (r.Attribute("slot")?.Value is { } slot)
-                foreach (var v in c.Variants(r, settings)) c.AddVariant(slot, v);
+                foreach (var v in c.Variants(r, table)) c.AddVariant(slot, v);
         foreach (var m in slots.Descendants("ColorMaps").Elements())      // the element name is not tested
         {
             var bySlot = Enumerable.Repeat(-1, 16).ToArray();
@@ -91,12 +98,13 @@ public sealed class SettlerColours
 
     /// <summary>
     /// <c>g_PlayerColors</c> as the text of a <c>menu.cfg</c> sets them (the game reads the converted file through its file
-    /// system): eight RGB colours, an entry the text does not set keeping the program image's value.
+    /// system): eight RGB colours, an entry the text does not set keeping the program image's value; null text (no file)
+    /// keeps all of them.
     /// </summary>
-    public static float[][] PlayerColours(string menuCfg)
+    public static float[][] PlayerColours(string? text)
     {
         var colours = ImagePlayerColours.Select(c => (float[])c.Clone()).ToArray();
-        var text = menuCfg;
+        if (text is null) return colours;
         foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text,
                      @"setPlayerColor\s*\(\s*(\d+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)"))
         {
@@ -118,7 +126,7 @@ public sealed class SettlerColours
     /// The variants one <c>&lt;ColorRamp&gt;</c> adds, by the first attribute present: <c>solid</c>, <c>lit</c>/<c>dark</c>, <c>texture</c> (one per
     /// row), else the 16 <c>value</c> children.
     /// </summary>
-    IEnumerable<uint[]> Variants(XElement r, GameSettings settings)
+    IEnumerable<uint[]> Variants(XElement r, Func<string, List<string>, TgaImage?> table)
     {
         if (r.Attribute("solid") is { } solid)
         {
@@ -138,7 +146,7 @@ public sealed class SettlerColours
         }
         else if (r.Attribute("texture") is { } tex)
         {
-            var img = LoadTable(tex.Value, settings);
+            var img = table(tex.Value, Log);
             if (img is null) yield break;
             int rows = int.TryParse(r.Attribute("rows")?.Value, out int n) && n > 0 ? n : img.Height;
             for (int y = 0; y < Math.Min(rows, img.Height); y++)
@@ -159,7 +167,7 @@ public sealed class SettlerColours
         }
     }
 
-    TgaImage? LoadTable(string path, GameSettings settings)
+    static TgaImage? LoadTable(string path, GameSettings settings, List<string> log)
     {
         var full = settings.Resolve(path);
         // three ramps name "data\character\..." without the [data] prefix, and every Egyptian settler uses them, so
@@ -167,7 +175,7 @@ public sealed class SettlerColours
         if (!File.Exists(full) && path.StartsWith("data\\", StringComparison.OrdinalIgnoreCase))
             full = settings.Resolve("[data]\\" + path[5..]);
         try { return TgaImage.Parse(SadkContainer.ReadFile(full)); }
-        catch (Exception e) { Log.Add($"ramp table {path}: {e.Message}"); return null; }
+        catch (Exception e) { log.Add($"ramp table {path}: {e.Message}"); return null; }
     }
 
     /// <summary>

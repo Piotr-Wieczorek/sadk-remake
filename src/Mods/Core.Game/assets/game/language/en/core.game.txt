@@ -26,3 +26,7 @@
 !core.game.match.back	← Back
 !core.game.match.nomap	The file system holds no map package.
 !core.game.match.title	Simulation (match)
+!core.game.charactergallery.clip	Clip
+!core.game.charactergallery.lod	Godot's levels of detail
+!core.game.charactergallery.notifiers	Visibility notifiers
+!core.game.charactergallery.phase	Own walk cycles

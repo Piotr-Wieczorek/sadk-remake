@@ -1,0 +1,29 @@
+// What every character shader shares (docs/remake/renderer.md §7.1, §9): the GPU skinning, the player colour table, the
+// world position and the cut at the water in the mirror pass. A kind's include (characters/<kind>.gdshaderinc) includes
+// this file; its vertex() skins with character_skin() and writes world_pos. Fog of war (the original's CalcFOW) is not
+// applied yet: the remake has no exploration textures so far (renderer.md §4.5).
+#include "vfs://shaders/sadk/globals.gdshaderinc"
+#include "vfs://shaders/sadk/gamma.gdshaderinc"
+#include "vfs://shaders/sadk/axes.gdshaderinc"
+#include "vfs://shaders/sadk/mirror.gdshaderinc"
+#include "vfs://shaders/sadk/fog.gdshaderinc"
+#include "vfs://shaders/sadk/skin.gdshaderinc"
+// the player colour table (g_PlayerColors as scripts/menu.cfg sets it; 8 × 1, set by core.game's character layer)
+global uniform sampler2D sadk_player_colors : filter_nearest, repeat_disable;
+varying vec3 world_pos;
+
+// The owner's colour of COLOR.r (CharacterInstance): white without an owner, as the original's other fallbacks
+// (Render_GetPlayerColorOrWhite S 006d8d00).
+vec3 character_owner_colour(float owner) {
+	int i = int(round(owner));
+	return i < 0 || i > 7 ? vec3(1.0) : texelFetch(sadk_player_colors, ivec2(i, 0), 0).rgb;
+}
+
+// The instance's scale (the descriptor's model scale; the original bakes it into its vertices, so its world matrix carries
+// none and its normals stay unit length through the skinning, animation-models.md §3.1, §2.4).
+float character_scale(mat4 model) { return length(model[0].xyz); }
+
+// Whether this pixel is cut: in the mirror pass everything below the water (the original's user clip plane 0).
+bool character_clipped(uint camera_layers) {
+	return world_pos.y < sadk_water_level && sadk_is_mirror_pass(camera_layers);
+}

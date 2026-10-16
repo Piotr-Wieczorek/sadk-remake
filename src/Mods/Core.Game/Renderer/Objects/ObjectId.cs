@@ -11,6 +11,7 @@ public enum MapObjectList
     Deposit,
     Doodad,
     Spawn,
+    Flag,
 }
 
 /// <summary>

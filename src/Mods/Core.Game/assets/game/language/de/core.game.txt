@@ -26,3 +26,7 @@
 !core.game.match.back	← Zurück
 !core.game.match.nomap	Das Dateisystem enthält kein Kartenpaket.
 !core.game.match.title	Simulation (Partie)
+!core.game.charactergallery.clip	Animation
+!core.game.charactergallery.lod	Godots Detailstufen
+!core.game.charactergallery.notifiers	Sichtbarkeitsmelder
+!core.game.charactergallery.phase	Eigene Laufzyklen
