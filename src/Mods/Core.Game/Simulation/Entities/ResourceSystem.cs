@@ -36,7 +36,7 @@ public interface IResourceLinkHandler
 /// </para>
 /// </summary>
 [SimSystem("core.game.resources", After = "core.game.transport")]
-public sealed partial class ResourceSystem : SimSystem, IEntityProvider
+public sealed partial class ResourceSystem : SimSystem, IEntityProvider, IAnimalRemover
 {
     readonly List<Deposit> deposits = new();
     readonly SortedDictionary<EntityId, Deposit> depositById = new();

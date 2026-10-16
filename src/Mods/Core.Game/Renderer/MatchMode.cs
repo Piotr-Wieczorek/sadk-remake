@@ -6,6 +6,8 @@ using Sadk.Engine.Simulation;
 using Sadk.Presentation.Ui;
 using Sadk.Session;
 using Core.Game.Rendering.Buildings;
+using Core.Game.Rendering.Characters;
+using Core.Game.Rendering.LivingMap;
 using Core.Game.Rendering.Objects;
 using Sadk.Formats.Settings;
 
@@ -73,6 +75,9 @@ public sealed partial class MatchView : Node3D
     readonly CurrentMatch match = null!;
     readonly SimulationObjects objects = new();
     readonly SimulationBuildings buildings = null!;
+    // the living map's presentation: growing and disappearing deposits, the animals
+    readonly AnimalFeed animals = new();
+    DepositGrowth? growth;
     readonly List<string> summary = new();
     readonly MapViewStats? stats;
     SimDebugView? debug;
@@ -144,6 +149,12 @@ public sealed partial class MatchView : Node3D
         }
         renderer.Show(map);
         if (renderer.Layer<BuildingLayer>() is { } layer) layer.Source = buildings;
+        growth = new DepositGrowth(MapObjectVisuals.Parse(rc.Document("visuals/map-objects.xml")));
+        if (renderer.Layer<CharacterLayer>() is { } characters)
+        {
+            var h = host;
+            characters.Clock ??= () => new CharacterClock(h.Clock.Tick, h.Clock.Alpha(true), h.Clock.TickInterval);
+        }
         var start = world.TryGetSystem<MapSystem>(out var ms) && local < ms.Info.StartPositions.Count ? ms.Info.StartPositions[local] : MapPos.None;
         if (p.X is not null || p.Z is not null) camera.Focus = new Vector3(p.X ?? 0, 0, p.Z ?? 0);
         else if (!start.IsNone) camera.Focus = map.Geometry.CellCenter(start);
@@ -155,6 +166,7 @@ public sealed partial class MatchView : Node3D
         // the tick driver lives in the debug panel; its records feed the map objects (the build's record comes first)
         debug = new SimDebugView(host, match, intents, new SimDebugParams(p.Ticks, p.Quit, p.Log), "!core.game.match.title");
         debug.Driver.Published += Apply;
+        debug.Driver.Advanced += Sample;
         debug.Finished += ok => Finished?.Invoke(ok);
         // its close button hides it; the match runs on
         debug.CloseRequested += () => debug.Visible = false;
@@ -171,11 +183,22 @@ public sealed partial class MatchView : Node3D
 
     void Apply(TickRecord record)
     {
+        var characters = renderer.Layer<CharacterLayer>();
         foreach (var e in record.Events.Span)
         {
             objects.Apply(e);
             buildings.Apply(e);
+            growth?.Apply(e);
+            if (characters is not null && map is not null) animals.Apply(e, record.Tick, characters, map.Geometry);
         }
+    }
+
+    // after a frame's ticks: the state the scene samples per tick (sim-boundary.md §6.2)
+    void Sample(FrameTicks frame)
+    {
+        if (host is null || map is null || frame.Records.Count == 0) return;
+        if (renderer.Layer<ObjectLayer>() is { } layer) growth?.Update(host.World, layer, map);
+        if (renderer.Layer<CharacterLayer>() is { } characters) animals.Sample(host.World, characters, map.Geometry);
     }
 
     // the player colours of menu.cfg by colour index (g_PlayerColors S 0087ead8; the military flags' cloth)
@@ -208,7 +231,8 @@ public sealed partial class MatchView : Node3D
     {
         var lines = new List<string>(summary);
         lines.AddRange(renderer.Report());
-        lines.Add($"map objects from the simulation: {objects.Count}, buildings: {buildings.Count}");
+        lines.Add($"map objects from the simulation: {objects.Count}, buildings: {buildings.Count}, animals: {animals.Count}, " +
+                  $"growing deposits: {growth?.Count ?? 0}");
         report.Text = string.Join("\n", lines.Take(22));
     }
 
@@ -235,9 +259,11 @@ public sealed partial class MatchView : Node3D
         if (debug is not null)
         {
             debug.Driver.Published -= Apply;
+            debug.Driver.Advanced -= Sample;
             debug.Stop();
         }
         if (host is not null) match.End(host);
+        animals.Clear();
         renderer.Clear();
         map?.Dispose();
         map = null;
