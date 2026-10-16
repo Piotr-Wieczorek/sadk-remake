@@ -111,7 +111,7 @@ public sealed class TransportTests(ITestOutputHelper output)
         var site = s.Site;
         var requested = s.Transport.NeedsOf(site).Select(n => n.Good).ToList();
         output.WriteLine($"site {site} needs {string.Join(", ", requested.GroupBy(g => g.Key).Select(g => $"{g.Count()} {g.Key}"))}");
-        output.WriteLine($"street {s.Street}, length {s.Street.Length}; castle {s.Castle}");
+        output.WriteLine($"street {s.Street}, length {s.Street.Length}, path {string.Join(" ", s.Street.Path)}; castle {s.Castle}");
         Assert.NotEmpty(requested);
         var before = requested.Distinct().ToDictionary(g => g, g => s.Castle.OutputStock.GetCount(g));
         int firstOrder = -1, linked = -1, atMid = -1, firstPackage = -1, firstPickup = -1;
