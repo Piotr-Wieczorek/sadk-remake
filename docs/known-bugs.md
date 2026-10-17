@@ -9,4 +9,5 @@
 | The "Fahne" hover tooltip is oddly offset at the castle | Only at the castle's flag; other flags look right. |
 | Region mesh rebuilds stutter | They run synchronously in the frame; they should be async. |
 | Terrain meshes are not always the same | Seen most on tall, narrow rock formations. The mesher gives identical blocks for identical input, built in sequence or in parallel. Open races: meshes built from half-updated heights are shown (`TerrainLayer.Apply`), and workers read the smooth normals without the lock. |
+| Construction sites' info box hides empty good slots | The original always shows its 6 × 2 slots, empty ones included. |
 | Attacking does not work | No attack slider and the "begin attack" button can't be clicked. The UI coverage inventory lists `actionbuttonpanel/attackslider`, `selection/infoboxFight` and `btTactic` as missing. |
