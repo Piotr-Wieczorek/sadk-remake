@@ -197,7 +197,15 @@ public sealed partial class InfoBoxView : Control
         body.AddChild(headline);
         body.AddChild(Corner(box, box.Close, () => CloseRequested?.Invoke()));
         var help = Corner(box, box.Help, null);
+        help.Name = "helpButton";
         help.TooltipText = content.Help ?? "";
+        // InfoBox::UpdateHelpText S 006316e0 (the boxes of a selected building): the info-box building tip (TooltipCache kind 4,
+        // set on the help button by InfoBox::LoadFromXml S 00631310) with the building's type as data and its name as description
+        if (content.Building is { } helpBuilding)
+        {
+            UiTips.SetProvider(help, RichTipKinds.InfoboxBuilding, helpBuilding);
+            help.TooltipText = helpBuilding.Name;
+        }
         body.AddChild(help);
 
         if (ui is not null && Members(content.Kind) is { } table && box.Own is { } own)
@@ -205,10 +213,11 @@ public sealed partial class InfoBoxView : Control
     }
 
     // the box's per-frame update: the headline follows the selected object (InfoBox::SetHeadlineFromBuilding S 006312f0 in the
-    // building boxes' updates, InfoBoxContent.HeadlineFromBuilding), then the members
+    // building boxes' updates, InfoBoxContent.HeadlineFromBuilding), then the members; the running sacrifice box writes its own
+    // headline (InfoBoxSacrificeRunning::Update S 00636d80, RefreshSacrifice) and keeps it otherwise
     void Refresh(InfoBoxContent content)
     {
-        if (headlineLabel is not null && content.Headline != Headline)
+        if (headlineLabel is not null && content.Headline != Headline && content.Kind != SelectionKind.SacrificeRunning)
         {
             headlineLabel.Text = content.Headline;
             Headline = content.Headline;

@@ -2,10 +2,10 @@
 # tests/Sadk.Tests/Renderer/UiCoverageTests.cs. Columns (tab separated): layout file, element path (X/* = the element
 # and its subtree, * = the whole file), status (built, partial, missing, dev-only, unused), the agent building it now.
 # Change a status here and in the document together.
-menuingame.xml	t_sacrificebutton	partial	sacrificehud
-menuingame.xml	t_sacrificebutton/alphafanResearch	partial	sacrificehud
-menuingame.xml	t_sacrificebutton/alphafan	partial	sacrificehud
-menuingame.xml	t_sacrificebutton/questionmark	partial	sacrificehud
+menuingame.xml	t_sacrificebutton	partial
+menuingame.xml	t_sacrificebutton/alphafanResearch	partial
+menuingame.xml	t_sacrificebutton/alphafan	partial
+menuingame.xml	t_sacrificebutton/questionmark	built
 menuingame.xml	chat	missing
 menuingame.xml	selectionPicBG	built
 menuingame.xml	selectionPicture	partial	selection3
@@ -31,14 +31,14 @@ menuingame.xml	cbMessages	partial
 menuingame.xml	cbMenu	partial
 menuingame.xml	goodInfoPanel	built
 menuingame.xml	goodInfoPanel/selector	partial
-menuingame.xml	goodInfoPanel/goodInfo	partial	selection3
+menuingame.xml	goodInfoPanel/goodInfo	built
 menuingame.xml	goodInfoPanel/goodInfo/label	built
-menuingame.xml	goodInfoPanel/goodInfo/picGood	partial	selection3
+menuingame.xml	goodInfoPanel/goodInfo/picGood	built
 menuingame.xml	goodInfoPanel/goodInfo0	built
 menuingame.xml	goodInfoPanel/goodInfo1	built
 menuingame.xml	goodInfoPanel/goodInfo2	built
 menuingame.xml	goodInfoPanel/goodInfo3	built
-menuingame.xml	sacrificePanel/*	missing	sacrificehud
+menuingame.xml	sacrificePanel/*	partial
 menuingame.xml	selection	partial
 menuingame.xml	selection/actionbuttonpanel	partial
 menuingame.xml	selection/actionbuttonpanel/attackslider	missing
@@ -46,7 +46,7 @@ menuingame.xml	selection/actionbuttonpanel/attackslider/container	missing
 menuingame.xml	selection/actionbuttonpanel/attackslider/container/slider	missing
 menuingame.xml	selection/actionbuttonpanel/attackslider/container/textL	missing
 menuingame.xml	selection/actionbuttonpanel/attackslider/container/textR	missing
-menuingame.xml	selection/actionbuttonpanel/messagebox	partial	selection3
+menuingame.xml	selection/actionbuttonpanel/messagebox	partial
 menuingame.xml	selection/actionbuttonpanel/btAction1	partial
 menuingame.xml	selection/actionbuttonpanel/btAction2	partial
 menuingame.xml	selection/actionbuttonpanel/btAction3	partial
@@ -58,7 +58,7 @@ menuingame.xml	selection/t_infoboxhelpbutton	built
 menuingame.xml	selection/infoboxes	partial
 menuingame.xml	selection/infoboxes/headline	built
 menuingame.xml	selection/infoboxes/closeButton	partial
-menuingame.xml	selection/infoboxes/helpButton	partial	selection3
+menuingame.xml	selection/infoboxes/helpButton	partial
 menuingame.xml	selection/infoboxShipRoute	missing
 menuingame.xml	selection/infoboxShipRoute/headline	missing
 menuingame.xml	selection/infoboxShipRoute/picShip	missing
@@ -279,7 +279,7 @@ menuingame.xml	overlayPanel/overlay	unused
 menuingame.xml	pause	partial
 menuingame.xml	pause/bar	built
 menuingame.xml	pause/bar/text	built
-menuingame.xml	sacrificestartedeffect	missing	sacrificehud
+menuingame.xml	sacrificestartedeffect	partial
 menuingame.xml	sacrificetargetpanel	built
 menuingame.xml	sacrificetargetpanel/entry	built
 menuingame.xml	messages	partial
@@ -351,16 +351,16 @@ menuIngameSettings.xml	contGoodSpreading	built
 menuIngameSettings.xml	contGoodSpreading/headline	built
 menuIngameSettings.xml	contGoodSpreading/container	built
 menuIngameSettings.xml	contGoodSpreading/container/t	built
-menuIngameSettings.xml	contGoodSpreading/container/waregroup0	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup1	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup2	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup3	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup4	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup5	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup6	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup7	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup8	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup9	partial	selection3
+menuIngameSettings.xml	contGoodSpreading/container/waregroup0	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup1	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup2	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup3	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup4	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup5	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup6	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup7	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup8	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup9	built
 menuIngameSettings.xml	contGoodSpreading/container/separator	built
 menuIngameSettings.xml	contGoodSpreading/container/t2	built
 menuIngameSettings.xml	contGoodSpreading/container/building0/*	partial
@@ -905,7 +905,7 @@ templates.xml	progressbar/*	built
 templates.xml	progressbarRed/*	built
 templates.xml	progressbarGreen/*	built
 templates.xml	progressbarBlue/*	partial
-templates.xml	progressbarSmall/*	missing	sacrificehud
+templates.xml	progressbarSmall/*	built
 templates.xml	progressbarSmallRed/*	missing
 templates.xml	progressbarSmallGreen/*	missing
 templates.xml	progressbarSmallBlue/*	unused
@@ -943,18 +943,18 @@ templates.xml	overlayFight/*	missing	overlays2
 templates.xml	overlaySettler/*	missing
 templates.xml	overlaySoldier/*	missing	overlays2
 templates.xml	separator/*	built
-templates.xml	separatorH/*	missing	selection3
+templates.xml	separatorH/*	built
 templates.xml	slidersubline/*	built
 templates.xml	graph/*	partial
 templates.xml	button/*	built
-templates.xml	tipDefault/*	missing	selection3
-templates.xml	t_good/*	missing	selection3
-templates.xml	t_goodnum/*	missing	selection3
-templates.xml	tipGood/*	missing	selection3
-templates.xml	tipSacrifice/*	missing	selection3
-templates.xml	tipBuilding/*	missing	selection3
-templates.xml	tipInfoboxBuilding/*	missing	selection3
-templates.xml	tipSoldier/*	missing	selection3
+templates.xml	tipDefault/*	partial
+templates.xml	t_good/*	built
+templates.xml	t_goodnum/*	built
+templates.xml	tipGood/*	partial
+templates.xml	tipSacrifice/*	partial
+templates.xml	tipBuilding/*	built
+templates.xml	tipInfoboxBuilding/*	built
+templates.xml	tipSoldier/*	built
 templates.xml	freegamebutton/*	built
 templates.xml	t_freegamebuttoniconcaro/*	built
 templates.xml	t_freegamebuttoniconheart/*	built
@@ -965,7 +965,7 @@ templates.xml	t_freegamebuttoniconcross/*	built
 templates.xml	t_freegamebuttoniconnone/*	missing
 templates.xml	sliderV/*	missing
 templates.xml	sliderF/*	missing
-templates.xml	messagebox/*	missing	selection3
+templates.xml	messagebox/*	partial
 templates.xml	chat/*	unused
 templates.xml	l_quest/*	built
 templates.xml	stackSliderObj/*	missing

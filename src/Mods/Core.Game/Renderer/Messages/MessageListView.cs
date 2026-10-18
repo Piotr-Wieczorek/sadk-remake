@@ -77,7 +77,7 @@ public sealed partial class MessageListView : Control
         {
             int slot = i;
             var at = FirstRow + new Vector2(0, i * RowStep);
-            var icon = new TextureButton
+            var icon = new UiTipButton
             {
                 Name = $"slot{i}", Position = at, Size = new Vector2(IconSize, IconSize), IgnoreTextureSize = true,
                 StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None, Visible = false,
