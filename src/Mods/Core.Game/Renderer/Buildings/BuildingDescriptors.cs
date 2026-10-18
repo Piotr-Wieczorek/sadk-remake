@@ -90,7 +90,9 @@ public sealed class BuildingDescriptor
 /// <summary>
 /// <c>game/settings/buildings.xml</c> as the original reads it (a presentation document, so a mod's patch counts): the
 /// root's LOD values, colour map and variation count, and the types by name. The name a building is looked up by is
-/// <c>&lt;tribe name&gt;_&lt;gfx name&gt;</c> (rendering.md §3.9 [inferred]). An attribute that does not parse is reported and
+/// <c>&lt;tribe name&gt;_&lt;gfx name&gt;</c> [known: <c>BuildingRenderer::AddBuilding</c> S 006a2bf0]: the tribe property's name
+/// of the building's placement tribe (<c>NVillage::Building +0x34</c>, <c>ResourceDb_GetNameCStr</c> S 00687340), "_", then
+/// <c>BuildingProperty.gfxName</c> (<c>+0x20</c>), compared exactly (length and bytes), as the ordinal comparer here. An attribute that does not parse is reported and
 /// its default kept.
 /// </summary>
 public sealed class BuildingDescriptors

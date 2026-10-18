@@ -230,8 +230,10 @@ public sealed class MapData : IDisposable
     }
 
     /// <summary>
-    /// Unit Z rotated by yaw = heading and pitch = elevation (MapEnvData::ApplyToDevice S 006ae3a0 with
-    /// Matrix44::RotationYawPitchRoll; D3DX convention [inferred]): the direction the light travels, in the original's axes.
+    /// Unit Z rotated by yaw = heading and pitch = |elevation| [known]: MapEnvData::ApplyToDevice S 006ae3a0 calls
+    /// Matrix44::RotationYawPitchRoll S 006e90c0 (the D3DX layout: m[8] = cos p sin y, m[9] = −sin p, m[10] = cos p cos y)
+    /// and takes row 2, the transformed unit Z, as the directional light's direction, in the original's axes. The original
+    /// multiplies the integer degrees by the float 0.017453292 and runs the CRT's sin and cos on the x87 (presentation only).
     /// </summary>
     public static Vector3 LightDirectionD3D(EnvData env)
     {

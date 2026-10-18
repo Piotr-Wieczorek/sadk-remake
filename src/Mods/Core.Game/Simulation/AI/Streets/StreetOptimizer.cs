@@ -410,7 +410,8 @@ public sealed class StreetRouteOptimizer
     }
 
     /// <summary>
-    /// <c>StreetRouteOptimizer::OptimizeViaMapPath(a, b)</c> S 005a4cc0 (read 2026-10-16; the doc had it [inferred]): the map's
+    /// <c>StreetRouteOptimizer::OptimizeViaMapPath(a, b)</c> S 005a4cc0 [known; <c>map-&gt;pAStar</c> is the base
+    /// <c>NMap::AStar</c> (S 00672180), so the cost is <c>GetStepCost</c> S 00676840]: the map's
     /// walking search between the two flags (<c>FindPath(a, b, 0)</c>, <c>BuildPath(randomize = false)</c>: no draw); no path,
     /// or the map step past the path's end: done. Otherwise an own flag near the path cell at <see cref="AStarStep"/>
     /// (<see cref="FindFlagNear"/>, nothing excluded); when one is found and differs from the last one kept: if the last kept

@@ -7,7 +7,7 @@ using Sadk.Presentation.Ui;
 namespace Core.Game.Rendering;
 
 /// <summary>
-/// <c>core.game.mapview {map?, back?, x?, z?, yaw?, pitch?, distance?, orbit?, stats?, levels?, wire?, switchTo?, switchAt?}</c>: a map drawn by core.game's
+/// <c>core.game.mapview {map?, back?, x?, z?, yaw?, pitch?, distance?, orbit?, stats?, levels?, wire?, switchTo?, switchAt?, lodX?, lodZ?}</c>: a map drawn by core.game's
 /// renderer with a free camera, outside a match (nothing moves; renderer.md §23 step 2). <c>map</c> is a package's
 /// logical path or name (the first map package when absent); <c>back</c> is the intent the back button emits (the main
 /// menu when absent); the camera starts at <c>x</c>, <c>z</c> (Godot axes, the map's centre by default), turned by
@@ -16,7 +16,8 @@ namespace Core.Game.Rendering;
 /// seconds (renderer.md §20); <c>levels</c> colours the terrain's levels of detail (finest red, then orange, yellow,
 /// green, blue; renderer.md §10.3); <c>wire</c> draws every triangle's edges (Godot's wireframe view); <c>switchTo</c>
 /// changes the terrain detail to that setting <c>switchAt</c> seconds of real time after the start, as the options
-/// screen would (for checking the switch unattended). For an unattended picture or measurement:
+/// screen would (for checking the switch unattended); <c>lodX</c> and <c>lodZ</c> choose the terrain's levels from that point
+/// instead of the camera's (one spot from one camera at different levels). For an unattended picture or measurement:
 /// <code><![CDATA[
 /// --emit=core.game.mapview?map=MP_2P_steinfjord&distance=150 --shot-after=5 --shot=out.png
 /// --quit --emit=core.game.mapview?map=MP_2P_steinfjord&distance=150&orbit=30&stats=true --shot-after=20 --shot=out.png
@@ -43,7 +44,7 @@ public sealed class MapViewMode : Mode<MapViewParams>
 
 public sealed record MapViewParams(string? Map = null, string? Back = null, float? X = null, float? Z = null,
     float? Yaw = null, float? Pitch = null, float? Distance = null, float? Orbit = null, bool Stats = false, bool Levels = false,
-    bool Wire = false, string? SwitchTo = null, float? SwitchAt = null);
+    bool Wire = false, string? SwitchTo = null, float? SwitchAt = null, float? LodX = null, float? LodZ = null);
 
 /// <summary>
 /// The map view's node: the renderer, the engine's orbit camera, and a small HUD (back, the options screen, the engine's
@@ -111,6 +112,7 @@ public sealed partial class MapView : Node3D
         }
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Terrain.TerrainLayer.DebugLevels = p.Levels;
+        Terrain.TerrainLayer.DebugSelectionPoint = p.LodX is { } lx && p.LodZ is { } lz ? new System.Numerics.Vector2(lx, lz) : null;
         // the wireframes are made with the meshes: asked for before the map is shown
         wire = p.Wire;
         if (p.SwitchTo is { } to && Enum.TryParse<TerrainDetail>(to, true, out var detail)) { switchTo = detail; switchAt = p.SwitchAt ?? 5; }
@@ -168,6 +170,7 @@ public sealed partial class MapView : Node3D
     /// </summary>
     public void Close()
     {
+        Terrain.TerrainLayer.DebugSelectionPoint = null;
         renderer.Clear();
         map?.Dispose();
         map = null;

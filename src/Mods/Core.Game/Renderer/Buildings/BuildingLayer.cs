@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Core.Game.Rendering.Audio;
 using Core.Game.Rendering.Objects;
 using Core.Game.Rendering.Particles;
 using Core.Game.Rendering.Terrain;
@@ -30,7 +31,7 @@ namespace Core.Game.Rendering.Buildings;
 /// fog flag is set (<see cref="FogOfWar.FogOfWarLayer"/>); the shaders darken it.</description></item>
 /// </list>
 /// </summary>
-public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener, Characters.IWorkplaceAnimations
+public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener, Characters.IWorkplaceAnimations, Characters.IBuildingEntrances
 {
     sealed class Record
     {
@@ -51,8 +52,13 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         public Node3D? FlagHolder;
         public AnimationPlayer? DoorPlayer, WorkPlayer;
         public VisibleOnScreenNotifier3D? Notifier;
-        public bool DoorPending, WorkRunning;
-        public double DoorClose, DoorStart, WorkStart, WorkRemaining;
+        public bool WorkRunning;
+        public double DoorStart, WorkStart, WorkRemaining;
+        // the door (TriggerWorkCycle S 006aa640, Building::Update S 006abcf0) and the <Sound> events of the door and work clips
+        public readonly DoorCycle Door = new();
+        public ClipSounds? DoorSounds, WorkSounds;
+        // CatapultBuilding +firing: a shot's sound was played (CatapultBuilding::Update S 006d6000)
+        public bool Firing;
         public float WorkSpeed = 1, WorkOffset;
         public float Demolition = -1;
         public bool Gone;
@@ -105,6 +111,23 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     long decalTicks;
 
     public string Name => "core.game.buildings";
+
+    /// <summary>
+    /// The buildings' sounds (the door, the collapse, the catapult's shot, the clips' <c>&lt;Sound&gt;</c> events); the shown map's
+    /// mod set through the run's audio unless set before.
+    /// </summary>
+    public WorldSounds? Sounds { get; set; }
+
+    /// <summary>
+    /// The logic clock the doors run on (<c>timeInfo[0]</c>, the time of the next tick: <c>Building::TriggerWorkCycle</c>
+    /// S 006aa640 and the door step of the per-tick <c>Building::Update</c> S 006abcf0); null: the presentation clock (the
+    /// gallery).
+    /// </summary>
+    public Func<double>? LogicTime { get; set; }
+
+    bool ownSounds;
+
+    float LogicNow() => (float)(LogicTime?.Invoke() ?? PresentationClock.Current.Game);
 
     /// <summary>
     /// The building nodes' root (<c>Buildings</c>, under the renderer's pausable <see cref="WorldRenderer.Animated"/> node, so
@@ -198,6 +221,11 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         this.renderer = renderer;
         this.map = map;
         var rc = renderer.Context;
+        if (Sounds is null)
+        {
+            Sounds = WorldSounds.Of(rc);
+            ownSounds = true;
+        }
         descriptors = BuildingDescriptors.Parse(rc.Document("game/settings/buildings.xml"));
         looks = BuildingLooks.Parse(rc.Document("visuals/buildings.xml"));
         float speed = AnimationSpeed(rc.Document("game/settings/graphics.xml"), log);
@@ -217,7 +245,16 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     public void Clear()
     {
         Disconnect();
-        foreach (var r in records.Values.Concat(leaving)) r.Node.QueueFree();
+        foreach (var r in records.Values.Concat(leaving))
+        {
+            EndClipSounds(r);
+            r.Node.QueueFree();
+        }
+        if (ownSounds)
+        {
+            Sounds = null;
+            ownSounds = false;
+        }
         records.Clear();
         leaving.Clear();
         pendingDecals.Clear();
@@ -245,12 +282,16 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             var r = leaving[i];
             if (r.Gone)
             {
-                // the instance goes on the frame after the sink ended (the original: on the next logic tick)
+                // the instance goes on the frame after the sink ended (the original: on the next logic tick); its clips' events
+                // with it
+                EndClipSounds(r);
                 if (r.Slot > 0) slots.Return(r.Slot);
                 r.Node.QueueFree();
                 leaving.RemoveAt(i);
                 continue;
             }
+            // the sinking model is still updated (Building::UpdateTransform S 006aaab0), and with it its clips' events
+            TickClipSounds(r, now);
             r.Demolition = Math.Min(1, r.Demolition + (float)delta * BuildingRules.DemolitionRate);
             r.Node.Demolition = r.Demolition;
             r.Node.Position = r.Base - new Vector3(0, BuildingRules.DemolitionDepth(r.Visual.ModelHeight, r.Demolition), 0);
@@ -351,6 +392,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         if (!records.Remove(id, out var r)) return false;
         if (exit == BuildingExit.Vanish || r.Visual.Ruin)
         {
+            EndClipSounds(r);
             if (r.Slot > 0) slots.Return(r.Slot);
             r.Node.QueueFree();
             return true;
@@ -358,6 +400,9 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         // the dust (StartDemolition S 006ab840); the decal, the frame and the flag go, the building sinks with its fires
         if (r.Spawn is { } sp && map!.Registry.TryGet(BaseKinds.Building, sp.Type, out var entry) && entry.Definition is BuildingDef def)
             Particles?.OneShot(BuildingRules.DemolitionDust(def.Size), r.Base);
+        // the collapse at the building's position, unless it is hidden (vftable slot 1, S 006ab260)
+        // [TODO] S 006aa320: Building::SetHidden has no known caller (audio.md §10 question 6); no building is hidden here
+        Sounds?.Play(WorldSounds.Collapse, WorldPosition(r));
         Free(ref r.Decal);
         r.DecalJob = null;
         r.DecalVisual = null;
@@ -378,16 +423,34 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     public bool Door(long id)
     {
         if (!records.TryGetValue(id, out var r) || r.Demolition >= 0) return false;
-        if (r.State.UnderConstruction || r.DoorPlayer is null) return true;      // nothing plays under construction
-        double now = PresentationClock.Current.Game;
-        r.DoorClose = now + BuildingRules.DoorHoldSeconds;
-        if (!r.DoorPending)
-        {
-            r.DoorPending = true;
-            Play(r, r.DoorPlayer, "DoorOpen", now, 0, 1);
-        }
+        // Building::TriggerWorkCycle S 006aa640: the close time moves out; the door opens only when no cycle is pending, and only
+        // its clip and sound wait for a finished building (the cycle is pending under construction too)
+        if (!r.Door.Trigger(LogicNow()) || r.State.UnderConstruction) return true;
+        if (r.DoorPlayer is not null) Play(r, r.DoorPlayer, "DoorOpen", PresentationClock.Current.Game, 0, 1);
+        else EndDoorSounds(r);
+        // [TODO] S 006aa320: the hidden test (vftable slot 1) always passes, Building::SetHidden has no known caller
+        Sounds?.Play(WorldSounds.DoorOpen, WorldPosition(r));
+        TraceDoor(r, "opens");
         return true;
     }
+
+    /// <summary>
+    /// A drawn building's <c>enterDistance</c> and <c>leaveDistance</c> (<c>BuildingDesc +0x90</c>, <c>+0x94</c>), read by a
+    /// settler passing its door (<c>CharacterSettler::UpdateBuildingEntrancePass</c> S 006c7510); null for none (a ruin, or a
+    /// type without a visual, which the original's tile grid would not hold either).
+    /// </summary>
+    public (float Enter, float Leave)? EntranceDistances(long id) =>
+        records.TryGetValue(id, out var r) && !r.Visual.Ruin ? (r.Visual.Descriptor.EnterDistance, r.Visual.Descriptor.LeaveDistance) : null;
+
+    // --trace-audio: which building's door moves, and where
+    static void TraceDoor(Record r, string what)
+    {
+        if (Sadk.Presentation.Audio.AudioService.Trace)
+            GD.Print($"buildings: the door of {r.Node.Name} ({r.Node.Descriptor}, cell {r.Node.Cell}) {what} at {WorldPosition(r)}");
+    }
+
+    // Building +0x9c worldPos: the node's place (the cell's centre vertex; it sinks while demolished)
+    static Vector3 WorldPosition(Record r) => r.Node.IsInsideTree() ? r.Node.GlobalPosition : r.Node.Position;
 
     /// <summary>
     /// Whether the building's <c>Working</c> clip runs (<c>Building +0x2c</c>, which <c>CharacterWorker::UpdateWorkplaceWork</c>
@@ -397,8 +460,11 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
 
     /// <summary>
     /// The building's yaw (<c>Building +0x28</c>, which <c>CharacterWorker::UpdateWorkplaceWork</c> S 006c88c0 gives the worker's
-    /// figure): its heading in degrees (<c>BuildingDesc heading</c> or the spawn's) as a <c>RotationY</c> angle in radians
-    /// [inferred: +0x28 is that angle]; null for no such building.
+    /// figure, into <c>CharacterMovement +0xe8</c>): its heading in degrees as a <c>RotationY</c> angle in radians [known:
+    /// <c>S2CG::Building::ctor</c> S 006ac810 stores <c>(float)((float)π / 180.0 × heading)</c>, the int heading being
+    /// <c>BuildingDesc.heading</c> passed by <c>BuildingRenderer::AddBuilding</c> S 006a2bf0; the x87 product may differ from
+    /// <c>DegToRad</c> by about one ulp, presentation only]; null for no such building. The original always takes the
+    /// descriptor's heading; a heading per spawn is the remake's own.
     /// </summary>
     public float? Yaw(long id) => records.TryGetValue(id, out var r) ? Mathf.DegToRad(r.Node.Heading) : null;
 
@@ -445,7 +511,10 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         return r;
     }
 
-    // the type's descriptor name: <tribe name>_<gfx name> (rendering.md §3.9 [inferred]); a miss is reported once
+    // the type's descriptor name [known]: the placement tribe's TribeProperty name (ResourceDb_GetNameCStr S 00687340 on
+    // building +0x34), "_", BuildingProperty.gfxName (+0x20, bp_setGfxName S 0054d160), compared exactly
+    // (BuildingRenderer::AddBuilding S 006a2bf0; ruins the same with the remains' gfx name, AddRuin S 006a19b0); a miss
+    // leaves the building undrawn and is reported once
     string? DescriptorName(string kind, string key, string tribeKey)
     {
         var registry = map!.Registry;
@@ -506,10 +575,15 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             else EndUpgrade(r);
         }
         n.UpgradeTarget = state.Upgrade?.Target ?? "";
-        if (state.UnderConstruction && (r.DoorPending || r.WorkRunning)) StopClips(r);
+        if (state.UnderConstruction && (r.Door.Pending || r.WorkRunning)) StopClips(r);
         Shape(r, now);
         SetFlag(r, state);
         UpdateFires(r);
+        // CatapultBuilding::Update S 006d6000: the first update of a shot (the logic catapult's fire stamp +0x18 above 0, the
+        // building's firing flag clear) plays the shot at the building's position, with no hidden test; a stamp of 0 clears
+        // the flag
+        if (state.CatapultFiring && !r.Firing) Sounds?.Play(WorldSounds.CatapultShot, WorldPosition(r));
+        r.Firing = state.CatapultFiring;
     }
 
     // the frame and the cut for this moment
@@ -613,10 +687,15 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         // the cut moves within the tick after each write
         if (s.UnderConstruction && now - r.BuildWritten <= tick * 1.5 || s.Upgrade is not null && now - r.UpWritten <= tick * 1.5)
             Shape(r, now);
-        if (r.DoorPending && now >= r.DoorClose && r.DoorPlayer is not null)
+        // Building::Update S 006abcf0: a pending door closes once its time has come (PlayStateAnimation(1) S 006aa3b0: the
+        // closing clip and its sound, neither under construction)
+        if (r.Door.Close(LogicNow()) && !s.UnderConstruction)
         {
-            r.DoorPending = false;
-            Play(r, r.DoorPlayer, "DoorClose", now, 0, 1);
+            if (r.DoorPlayer is not null) Play(r, r.DoorPlayer, "DoorClose", now, 0, 1);
+            else EndDoorSounds(r);
+            // [TODO] S 006aa320: the hidden test (vftable slot 1) always passes, Building::SetHidden has no known caller
+            Sounds?.Play(WorldSounds.DoorClose, WorldPosition(r));
+            TraceDoor(r, "closes");
         }
         if (r.WorkRunning)
         {
@@ -628,18 +707,73 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
                 r.WorkPlayer?.Stop(true);
                 r.Node.WorkClip = "";
                 EndClipParticles(r);
+                EndWorkSounds(r);
             }
             else TickClipParticles(r, now);
         }
+        TickClipSounds(r, now);
     }
 
     void StopClips(Record r)
     {
         EndClipParticles(r);
-        r.DoorPending = r.WorkRunning = false;
+        EndClipSounds(r);
+        r.WorkRunning = false;
         r.DoorPlayer?.Stop(true);
         r.WorkPlayer?.Stop(true);
         r.Node.DoorClip = r.Node.WorkClip = "";
+    }
+
+    // ── the clips' <Sound> events (SoundEvent S 006b0550, S 006b01f0; audio.md §3.9) ─────────────────────────────────────
+
+    // the events of a clip just started on a slot (PlayAnimationWithEffects S 006d8670 makes them once per play); the slot's
+    // previous animation and its events go first
+    void BeginClipSounds(Record r, bool door, BuildingClip? clip)
+    {
+        if (door) EndDoorSounds(r);
+        else EndWorkSounds(r);
+        if (Sounds is not { } sounds || clip is null) return;
+        var events = clip.Events.Where(e => e.Kind == "Sound").Select(e => (e.Start, e.Duration ?? 0f, e.Name, e.Slot));
+        var set = ClipSounds.Of(sounds, events, slot => SoundPlace(r, slot));
+        if (door) r.DoorSounds = set;
+        else r.WorkSounds = set;
+    }
+
+    // an event's world position: its slot's bone when the skeleton has it, else the building's (EventBase::GetWorldTransform)
+    Func<Vector3?> SoundPlace(Record r, string? slot)
+    {
+        var node = Slot(r, slot);
+        return () => GodotObject.IsInstanceValid(node) && node.IsInsideTree() ? node.GlobalPosition : null;
+    }
+
+    // every frame for every building, in view or not (BuildingRenderer::Update S 0069ff70 updates every active building's
+    // model, whose animation callback S 006d8570 ticks the events): the clip's local time, started only while the model is
+    // enabled (+0x50: not hidden and fog-visible, Building::SetHidden S 006aa320)
+    void TickClipSounds(Record r, double now)
+    {
+        float g = visuals?.AnimationSpeed ?? 1;
+        bool enabled = r.FogVisible;
+        r.DoorSounds?.Tick((float)(g * (now - r.DoorStart)), enabled);
+        if (r.WorkRunning)
+            r.WorkSounds?.Tick((float)(g * r.WorkOffset + g * r.WorkSpeed * (now - r.WorkStart - r.WorkOffset)), enabled);
+    }
+
+    void EndDoorSounds(Record r)
+    {
+        r.DoorSounds?.End();
+        r.DoorSounds = null;
+    }
+
+    void EndWorkSounds(Record r)
+    {
+        r.WorkSounds?.End();
+        r.WorkSounds = null;
+    }
+
+    void EndClipSounds(Record r)
+    {
+        EndDoorSounds(r);
+        EndWorkSounds(r);
     }
 
     // ── clips (renderer.md §13) ─────────────────────────────────────────────────────────────────────────────────
@@ -663,7 +797,14 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     // a clip on a slot from `start` (presentation time), `offset` seconds into it, at `speed` times the global speed
     void Play(Record r, AnimationPlayer player, string clip, double start, float offset, float speed)
     {
-        if (!player.HasAnimation(clip)) return;
+        var d = r.Visual.Descriptor;
+        bool door = player == r.DoorPlayer;
+        if (!player.HasAnimation(clip))
+        {
+            BeginClipSounds(r, door, null);
+            return;
+        }
+        BeginClipSounds(r, door, clip switch { "DoorOpen" => d.DoorOpen, "DoorClose" => d.DoorClose, _ => d.Working });
         float g = visuals?.AnimationSpeed ?? 1;
         player.Stop(true);
         player.SpeedScale = g * speed;
@@ -814,7 +955,10 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         }
     }
 
-    // the clip stops: its events go, and their emitters fade out [inferred: the event attachments end with the slot's clip]
+    // the clip stops: its events go, and their emitters fade out [known]: Building::Update S 006abcf0 (and
+    // PlayOneShotAnimation S 006aa6f0 before a restart) calls AnimatedVisual::RemoveAnimation S 006d8500, which deletes the
+    // clip's event attachments; the ParticleEvent dtor S 006b0250 calls Particles::Stop(true) S 00696400 (emission stops,
+    // the emitter fades out). Events already ended were stopped before, so the dtor's Stop changes nothing for them.
     void EndClipParticles(Record r)
     {
         var particles = Particles;
@@ -925,7 +1069,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         r.DecalVisual = null;
         if (v.Ground is not { } ground || v.DecalMaterial is null || map is null || renderer is null) return;
         r.DecalVisual = v;
-        r.DecalJob = DecalMeshes.LayOnWorker(map, decalDetail, ground.Positions, ground.Uvs, r.Node.Transform,
+        r.DecalJob = DecalMeshes.LayOnWorker(map, decalDetail, ground.Positions, ground.Uvs, ground.Normals, r.Node.Transform,
             t => Interlocked.Add(ref decalTicks, t));
         pendingDecals.Add(r);
     }

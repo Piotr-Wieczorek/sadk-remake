@@ -24,10 +24,11 @@ public static class DecalMeshes
     /// <summary>
     /// The decal mesh of a model file (<c>HouseDecalRenderer::GetOrLoadMesh</c> S 006b4240 loads the file and keeps the
     /// mesh of the named group): its triangles in model space, three positions per triangle, their first texture
-    /// coordinates, and the path of its first indexed primitive's diffuse texture (else that primitive's first texture;
-    /// null without one). Null when the file has no such mesh or it is empty.
+    /// coordinates, their normals (a mesh without normals has (0, 1, 0), as <c>TriangleList::AddMeshTransformed</c>
+    /// S 0076e530 takes <c>g_DefaultMeshNormal</c> S 00882864), and the path of its first indexed primitive's diffuse
+    /// texture (else that primitive's first texture; null without one). Null when the file has no such mesh or it is empty.
     /// </summary>
-    public static (Vector3[] Positions, Vector2[] Uvs, string? Texture)? Read(SadkModel model, string meshName = GroundMesh)
+    public static (Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals, string? Texture)? Read(SadkModel model, string meshName = GroundMesh)
     {
         if (model.FindMesh(meshName) is not { } g || g.VertexCount == 0) return null;
         var prim = g.Primitives.FirstOrDefault(p => p.Indices.Length > 0);
@@ -35,13 +36,15 @@ public static class DecalMeshes
         var uv0 = g.TexCoords.Count > 0 ? g.TexCoords[0] : new System.Numerics.Vector2[g.VertexCount];
         var pos = new List<Vector3>();
         var uvs = new List<Vector2>();
+        var nrm = new List<Vector3>();
         foreach (var p in g.Primitives)
             foreach (var i in p.Indices)
             {
                 pos.Add(new Vector3(g.Positions[i].X, g.Positions[i].Y, g.Positions[i].Z));
                 uvs.Add(new Vector2(uv0[i].X, uv0[i].Y));
+                nrm.Add(g.Normals is { } gn ? new Vector3(gn[i].X, gn[i].Y, gn[i].Z) : Vector3.Up);
             }
-        return (pos.ToArray(), uvs.ToArray(), path);
+        return (pos.ToArray(), uvs.ToArray(), nrm.ToArray(), path);
     }
 
     /// <summary>
@@ -49,10 +52,12 @@ public static class DecalMeshes
     /// S 006da650 hands to <c>GroundDecalMesh::Build</c> S 006da2a0) on the drawn terrain surface of a terrain detail, on a
     /// worker thread (renderer.md §13). At the detail's finest level a curved surface is split as the terrain splits it; at
     /// one triangle per fine triangle (the faithful and the lowest refined detail) the drawn terrain is flat between the
-    /// samples and so is the decal. <paramref name="elapsed"/> gets the Stopwatch ticks the laying took.
+    /// samples and so is the decal. The mesh's normals are turned by the matrix's 3 × 3, not renormalised
+    /// (<c>TriangleList::AddMeshTransformed</c> S 0076e530). <paramref name="elapsed"/> gets the Stopwatch ticks the laying
+    /// took.
     /// </summary>
     public static Task<DecalGeometry> LayOnWorker(MapData map, TerrainDetail detail, IReadOnlyList<Vector3> positions,
-        Vector2[] uvs, Transform3D toWorld, Action<long>? elapsed = null)
+        Vector2[] uvs, IReadOnlyList<Vector3> normals, Transform3D toWorld, Action<long>? elapsed = null)
     {
         var g = map.Geometry;
         var chain = Terrain.TerrainLodChain.For(detail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
@@ -60,6 +65,7 @@ public static class DecalMeshes
         var mode = chain.Mode;
         var surface = g.Surface;
         var world = positions.Select(p => toWorld * p).ToArray();
+        var turned = normals.Select(n => toWorld.Basis * n).ToArray();
         return Task.Run(() =>
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -67,7 +73,7 @@ public static class DecalMeshes
                 g.TerrainTriangles,
                 (x, z) => surface.HeightAt(x, z, mode),
                 (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
-                k));
+                k), turned);
             elapsed?.Invoke(System.Diagnostics.Stopwatch.GetTimestamp() - start);
             return geometry;
         });
@@ -108,7 +114,7 @@ public static class DecalMeshes
 /// <typeparam name="TKey">the owner's identity</typeparam>
 public sealed class HouseDecalSet<TKey> where TKey : notnull
 {
-    sealed record DecalMesh(Vector3[] Positions, Vector2[] Uvs, Material Material);
+    sealed record DecalMesh(Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals, Material Material);
 
     sealed class Entry
     {
@@ -248,7 +254,8 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
 
     void Lay(TKey key, Entry e)
     {
-        e.Job = DecalMeshes.LayOnWorker(map, detail, e.Mesh.Positions, e.Mesh.Uvs, e.ToWorld, t => Interlocked.Add(ref ticks, t));
+        e.Job = DecalMeshes.LayOnWorker(map, detail, e.Mesh.Positions, e.Mesh.Uvs, e.Mesh.Normals, e.ToWorld,
+            t => Interlocked.Add(ref ticks, t));
         pending.Add((key, e));
     }
 
@@ -274,7 +281,7 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
         if (Shader() is not { } s) return null;
         var material = new ShaderMaterial { Shader = s };
         material.SetShaderParameter("albedo_tex", tex);
-        return new DecalMesh(ground.Positions, ground.Uvs, material);
+        return new DecalMesh(ground.Positions, ground.Uvs, ground.Normals, material);
     }
 
     Shader? Shader()

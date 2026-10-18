@@ -57,8 +57,13 @@ public static class SelectionPreviewCamera
 /// The selection picture's render (<c>MenuSelection::UpdatePreviewImage</c> S 00615990,
 /// <c>ScreenPickHelper::RenderObjectPreview</c> S 0068cae0, <c>S2CG::Scene::RenderPreviewTexture</c> S 00681300): the scene
 /// drawn once into a 256 × 256 picture by a camera framing the selected object (<see cref="SelectionPreviewCamera"/>), when
-/// the selection is made; the original draws it again only while <c>MenuSelection +0x2c</c> (every frame, 0 from the
-/// constructor) or <c>+0x49</c> (dirty) is set [inferred: no writer of either was found]. The object is the building's render
+/// the selection is made (<c>LoadFromXml</c> S 006164f0 and <c>RefreshFromGameSelection</c> S 00617800 call it directly). The
+/// original draws it again from <c>MenuSelection::Update</c> S 006163f0 only while <c>+0x2c</c> is set (every frame) or once
+/// when <c>+0x49</c> is set (then cleared, 00616414); the constructor S 00617c70 sets both to 0. [known] <c>+0x49</c> is set only
+/// by <c>Object_SetFlag49</c> S 00615640, called only from <c>Game::OnDeviceReset</c> (005eabbf), so the picture is drawn again
+/// once after a graphics device reset; a Godot <see cref="SubViewport"/> keeps its texture over a device loss, so the remake
+/// has no such redraw (presentation only). <c>+0x2c</c>: [inferred: no writer besides the constructor's 0 (00617ce9) was found by
+/// an instruction search for constant stores; register-valued stores were not ruled out one by one]. The object is the building's render
 /// instance for a building and the map object of its id for anything else (a flag); a street or a cell has none, and the
 /// picture then shows the layout's <c>noSelectionTexture</c>. Godot-first: a <see cref="SubViewport"/> sharing the match's
 /// world, with its own camera, updated once per selection.

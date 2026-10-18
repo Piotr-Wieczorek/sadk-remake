@@ -254,9 +254,9 @@ public sealed partial class ConstructionSystem
 
     /// <summary>
     /// <c>ConstructionSystem::Store</c> S 00591f70: active; the order; the active owner; BuildingConstruction; StreetConstruction;
-    /// ForesterConstruction; StreetOptimizer; StreetRouteOptimizer; ShipConstruction; ConstructionHunter; sacrifice site. The
-    /// back-off pair is not saved by the original [inferred from the stream list of §7]; it is written here for the state
-    /// fence.
+    /// ForesterConstruction; StreetOptimizer; StreetRouteOptimizer; ShipConstruction; ConstructionHunter; sacrifice site.
+    /// [known] S 00591f70 / <c>Load</c> S 00592860: the back-off pair (+0x270 counter, +0x26c limit; <c>Tick</c> S 00592210) is
+    /// neither stored nor loaded; it is written here only for the state fence.
     /// </summary>
     internal void Write(ChecksumWriter w)
     {

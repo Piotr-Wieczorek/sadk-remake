@@ -93,9 +93,12 @@ public interface IStreetSource
 /// <item><description>Streets of type 0 draw with <c>texture0</c>/<c>normal0</c>, upgraded ones (type 1) with set 1: the
 /// upgrade only moves the street to the kind-1 list (<c>StreetRenderer::PromoteStreetToKind1</c> S 006c39f0), with no
 /// transition.</description></item>
-/// <item><description>A flag node, and so a crossing, exists only where a land, upgraded or water street ends
-/// (<c>StreetSet::AttachFlagNodes</c> S 0069eeb0, its only maker <c>AddStreetFromRoute</c> S 0069f570, on the street's
-/// "street added", which a sea street never raises, <c>Street::NotifyAddedIfConnected</c> S 00668c70); it goes with its last
+/// <item><description>A flag node, and so a crossing, exists only where a land, upgraded or water street ends [known:
+/// <c>CreateFlagNode</c> S 0069ecc0 is called only by <c>StreetSet::AttachFlagNodes</c> S 0069eeb0, whose only caller is
+/// <c>AddStreetFromRoute</c> S 0069f570 (a route of fewer than 2 tiles returns early), whose only caller is
+/// <c>Scene::OnStreetAdded</c> S 0067f150, raised by <c>NotifyStreet_Slot3C</c> S 005309a0 from <c>Street::AppendCell</c>
+/// S 006695a0, <c>NotifyAddedIfConnected</c> S 00668c70 and <c>PostLoad</c> S 00668d60, all three only for a street type other
+/// than 3 (the sea street) with valid end flags]; it goes with its last
 /// street (<c>DetachFlagNodes</c> S 0069e880). A lone flag, and a harbour flag reached only by its sea routes, has none;
 /// the flag models have no ground piece of their own (<c>Scene::OnFlagCreated</c> S 00682ca0). A crossing is kind 1 once
 /// any of its streets is (it stays so); its corners in a water street's direction keep the centre's height
@@ -610,8 +613,9 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     {
         if (map is null || Root is null || gfx is null) return;
         var g = map.Geometry;
+        // a land corner's normal: the plane normal of the terrain triangle under it (SampleHeightAndNormal S 00687e60)
         var data = StreetMesher.Crossing(g.CellCenter(cell), gfx.CrossingRadius, g.HeightAt, WaterDirections(cell, node),
-            StreetMesher.CrossingPieces);
+            StreetMesher.CrossingPieces, g.PlaneNormalAt);
         node.Node = Place(node.Node, $"Crossing {cell}", data, materials[node.Kind1 ? 3 : 2]);
     }
 

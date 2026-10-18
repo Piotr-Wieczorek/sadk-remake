@@ -194,7 +194,8 @@ public sealed partial class MenuSelection
         {
             case GameActions.AttackBegin:
                 if (AttackSlider.Fraction() is not { } fraction) return true;
-                if (Target.Kind == GameSelection.Building && Target.Id.IsValid) Send(new StartAttack(Target.Id.Value, fraction));
+                // SendStartAttack reads the game's selection (GameTarget)
+                if (GameTarget.Kind == GameSelection.Building && GameTarget.Id.IsValid) Send(new StartAttack(GameTarget.Id.Value, fraction));
                 ResetAndRefresh(refreshPanel: false);
                 return true;
             case GameActions.FightRetreat:

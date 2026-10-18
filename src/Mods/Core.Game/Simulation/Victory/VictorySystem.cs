@@ -135,12 +135,15 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
     /// <c>VictoryConditions::CheckPlayerEliminated</c> S 00535b90: a slot without a headquarters (<see cref="FindHeadquarters"/>)
     /// is eliminated (state 1, its tick), active or not, so the unused slots go on the first tick.
     /// <para>
-    /// The original then writes the <c>!DEFEAT</c> letter (type 8, <c>"&lt;!DEFEAT&gt;: &lt;name&gt; (&lt;index&gt;)"</c>) to its
-    /// local player when the local player is not eliminated, the slot is active, the network mode is not 0
+    /// The original then writes the <c>!DEFEAT</c> letter to its local player when the local player is not eliminated, the slot is active, the network mode is not 0
     /// (<c>NComm_Manager_IsRole0</c> S 004083d0 false: NComm manager <c>+0x3c8</c>, <see cref="MatchSetup.Network"/>) and the
     /// slot's kind is 3 (a human on another machine). Here the letter goes, in a network match, to every active human slot
-    /// that is not this one and not eliminated (each as the local player of its machine), as <see cref="MessagePosted"/> with
-    /// the name and index as arguments [inferred mapping]. Offline it never goes, whatever kind the map stores for a slot (the
+    /// that is not this one and not eliminated (each as the local player of its machine). [known] The letter's text is
+    /// <c>Localization::GetTextCStr("!DEFEAT") + ": " + name + " (" + index + ")"</c> (a stringstream, the index as a decimal
+    /// <c>long</c>), added by <c>PlayerMessages_SendLetterToPlayer</c> S 005c05b0 → <c>AddWithText2</c> S 005c2440 as type 8 with
+    /// the second text "" and no cell; the saved message holds that composed string (<c>Messages::Store</c> S 005c1900). Here it
+    /// is a <see cref="MessagePosted"/> with <see cref="MessagePosted.TextFormat"/> <c>"{0}: {1} ({2})"</c>, which the
+    /// presentation composes in its language and keeps as the message's text. Offline it never goes, whatever kind the map stores for a slot (the
     /// campaign maps C01 and C04 store a kind-3 slot).
     /// </para>
     /// </summary>
@@ -157,8 +160,13 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
         foreach (var r in table.ActivePlayers)
             if (r.Index != i && IsHuman(r) && Conditions.State[r.Index] != VictoryConditions.Eliminated)
                 World.Emit(new MessagePosted(r.Index, "!DEFEAT", 8, MapPos.None)
-                    { Args = new[] { p.Name, i.ToString(CultureInfo.InvariantCulture) } });
+                    { Args = new[] { p.Name, i.ToString(CultureInfo.InvariantCulture) }, TextFormat = DefeatLetterFormat });
     }
+
+    /// <summary>
+    /// The composition of the <c>!DEFEAT</c> letter (S 00535b90): the key's text, ": ", the name, " (", the index, ")".
+    /// </summary>
+    public const string DefeatLetterFormat = "{0}: {1} ({2})";
 
     static bool IsHuman(Player p) => p.Kind is SlotKind.LocalHuman or SlotKind.RemoteHuman;
 

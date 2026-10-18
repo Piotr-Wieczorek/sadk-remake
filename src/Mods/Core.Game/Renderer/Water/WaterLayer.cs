@@ -49,7 +49,13 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
     readonly List<string> report = new();
     // the water's meshes by region with the blocks they were made of, and the shore fade's overlay
     readonly Dictionary<int, (List<WaterRect> Rects, MeshInstance3D Node)> regions = new();
+    // every block's water quad (null: dry), kept so a height change looks only at the blocks it touches
+    WaterRect?[] blockRects = Array.Empty<WaterRect?>();
+    int regionBlocks;
     ImageTexture? overlay;
+    // the overlay's values and bytes, kept so a height change computes only the rows it touches
+    float[] overlayBlue = Array.Empty<float>();
+    byte[] overlayBytes = Array.Empty<byte>();
     MapData? shownMap;
 
     public string Name => "water";
@@ -107,7 +113,12 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         SetParameters(rc, map, preset);
         float y = g.WaterY;
         shownMap = map;
-        foreach (var (region, rects) in WaterMesher.Blocks(g, r.Settings.RegionBlocks))
+        regionBlocks = r.Settings.RegionBlocks;
+        var (columns, rows) = WaterMesher.BlockCount(g);
+        blockRects = new WaterRect?[columns * rows];
+        for (int by = 0; by < rows; by++)
+            for (int bx = 0; bx < columns; bx++) blockRects[by * columns + bx] = WaterMesher.Block(g, bx, by);
+        foreach (var (region, rects) in WaterMesher.Blocks(g, regionBlocks))
         {
             var node = Mesh($"Region{region}", rects, y, material);
             root.AddChild(node);
@@ -138,8 +149,9 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
     }
 
     /// <summary>
-    /// Heights changed: the overlay, the water regions whose blocks changed, the mirror request, and the skirt where the
-    /// change reaches the map's edge.
+    /// Heights changed: the overlay's rows and the blocks the changes touch (their regions' meshes made again where blocks
+    /// came or went), the mirror request, and the skirt where the change reaches the map's edge. Only what the rectangles
+    /// touch is computed, so a building's levelling costs the main thread a fraction of a millisecond.
     /// </summary>
     public void MapChanged(IReadOnlyList<MapChange> changes)
     {
@@ -158,16 +170,39 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
             skirt = next;
         }
         if (material is null) return;
-        overlay?.Update(OverlayImage(g));
-        var now = WaterMesher.Blocks(g, renderer.Settings.RegionBlocks);
-        foreach (int region in now.Keys.Union(regions.Keys).ToList())
+        int tw = 2 * m.Width + 1;
+        var (columns, rows) = WaterMesher.BlockCount(g);
+        var touched = new SortedSet<int>();
+        foreach (var c in heights)
         {
-            var want = now.GetValueOrDefault(region);
-            var have = regions.TryGetValue(region, out var h) ? h : default;
-            if (want is not null && have.Rects is not null && want.SequenceEqual(have.Rects)) continue;
-            have.Node?.QueueFree();
-            regions.Remove(region);
-            if (want is null) continue;
+            // the overlay's rows: the cells whose sample vertices lie in the rectangle
+            int ry0 = Math.Max(0, c.Rect.Y0 / 4), ry1 = Math.Min(m.Height - 1, (c.Rect.Y1 + 3) / 4);
+            WaterMesher.ElevationOverlay(g, overlayBlue, ry0, ry1);
+            for (int i = ry0 * tw; i < (ry1 + 1) * tw; i++) overlayBytes[4 * i + 2] = (byte)Math.Clamp((int)MathF.Round(overlayBlue[i] * 255), 0, 255);
+            // the blocks whose vertices the rectangle touches
+            for (int by = Math.Max(0, c.Rect.Y0 / 16 - 1); by <= Math.Min(rows - 1, c.Rect.Y1 / 16 + 1); by++)
+                for (int bx = Math.Max(0, c.Rect.X0 / 16 - 1); bx <= Math.Min(columns - 1, c.Rect.X1 / 16 + 1); bx++)
+                {
+                    var (vx0, vy0, vx1, vy1) = WaterMesher.BlockVertices(g, bx, by);
+                    if (vx1 < c.Rect.X0 || vx0 > c.Rect.X1 || vy1 < c.Rect.Y0 || vy0 > c.Rect.Y1) continue;
+                    var now = WaterMesher.Block(g, bx, by);
+                    if (now == blockRects[by * columns + bx]) continue;
+                    blockRects[by * columns + bx] = now;
+                    touched.Add(WaterMesher.RegionOf(g, bx, by, regionBlocks));
+                }
+        }
+        overlay?.Update(Image.CreateFromData(tw, m.Height, false, Image.Format.Rgba8, overlayBytes));
+        // the regions where blocks came or went: their quads in block order, as Blocks lists them
+        var lists = new Dictionary<int, List<WaterRect>>();
+        foreach (int region in touched) lists[region] = new List<WaterRect>();
+        for (int by = 0; by < rows; by++)
+            for (int bx = 0; bx < columns; bx++)
+                if (blockRects[by * columns + bx] is { } rect && lists.TryGetValue(WaterMesher.RegionOf(g, bx, by, regionBlocks), out var list))
+                    list.Add(rect);
+        foreach (var (region, want) in lists)
+        {
+            if (regions.Remove(region, out var have)) have.Node.QueueFree();
+            if (want.Count == 0) continue;
             var node = Mesh($"Region{region}", want, g.WaterY, material);
             root.AddChild(node);
             regions[region] = (want, node);
@@ -203,7 +238,8 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         float r0 = Mathf.DegToRad(w.Tex0Rot), r1 = Mathf.DegToRad(w.Tex1Rot);
         Set("tex_rot", new Vector4(MathF.Cos(r0), MathF.Sin(r0), MathF.Cos(r1), MathF.Sin(r1)), "");
         Set("phase", new Vector4(At(w.PhaseSpeed0, 0), At(w.PhaseSpeed0, 1), At(w.PhaseSpeed1, 0), At(w.PhaseSpeed1, 1)), "");
-        overlay = OverlayTexture(g);
+        overlayBlue = WaterMesher.ElevationOverlay(g);
+        overlay = ImageTexture.CreateFromImage(OverlayImage(g, overlayBlue, out overlayBytes));
         Set("overlay", overlay, "");
         Set("overlay_map", WaterMesher.OverlayMapping(g), "");
     }
@@ -216,7 +252,10 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         material = borderMaterial = skirtMaterial = null;
         skirt = null;
         regions.Clear();
+        blockRects = Array.Empty<WaterRect?>();
         overlay = null;
+        overlayBlue = Array.Empty<float>();
+        overlayBytes = Array.Empty<byte>();
         shownMap = null;
         mirrorBoxes = new List<Aabb>();
         renderer = null;
@@ -311,15 +350,13 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
     }
 
     /// <summary>
-    /// The "WorldElevationMap" overlay as a texture (blue = 1 − relative depth; <see cref="WaterMesher.ElevationOverlay"/>).
+    /// The "WorldElevationMap" overlay as an image (blue = 1 − relative depth; <see cref="WaterMesher.ElevationOverlay(MapGeometry)"/>)
+    /// and its bytes.
     /// </summary>
-    static ImageTexture OverlayTexture(MapGeometry g) => ImageTexture.CreateFromImage(OverlayImage(g));
-
-    static Image OverlayImage(MapGeometry g)
+    static Image OverlayImage(MapGeometry g, float[] blue, out byte[] bytes)
     {
         int tw = 2 * g.Map.Width + 1, h = g.Map.Height;
-        var blue = WaterMesher.ElevationOverlay(g);
-        var bytes = new byte[tw * h * 4];
+        bytes = new byte[tw * h * 4];
         for (int i = 0; i < blue.Length; i++)
         {
             bytes[4 * i] = 255;

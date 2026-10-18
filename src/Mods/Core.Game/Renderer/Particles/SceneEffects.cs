@@ -21,8 +21,8 @@ namespace Core.Game.Rendering.Particles;
 /// <item><description><see cref="StrikeLanded"/> (slot +0x30, <c>Scene::OnFightStrike</c> S 006835e8): <c>HitDamage</c> at the
 /// striker.</description></item>
 /// <item><description><see cref="ProjectileAdded"/> and <see cref="ProjectileEnded"/>: a projectile's <c>flightPFX</c> along its
-/// arc and its <c>impactPFX</c> where it lands (<see cref="ProjectileFlight"/>; in the shipped data the catapult stone's
-/// <c>BoulderFly</c> and <c>BoulderHit</c>).</description></item>
+/// arc and, for a catapult stone, its <c>impactPFX</c> and <c>impactSound</c> where it lands (<see cref="ProjectileFlight"/>; in
+/// the shipped data the catapult stone's <c>BoulderFly</c>, <c>BoulderHit</c> and <c>catapult impact</c>).</description></item>
 /// <item><description>The building buffs of <c>Building::Update</c> S 006abcf0 (<see cref="BuildingBuffs"/>), tested after each
 /// record against the owners' modifier tables.</description></item>
 /// </list>
@@ -263,7 +263,8 @@ public sealed class SceneEffects
     void OnLaunch(ProjectileAdded p, int tick)
     {
         projectileLooks ??= ProjectileLooks.Parse(renderer.Context.Document(ProjectileLooks.File));
-        if (projectileLooks.Of(p.ProjectileType) is not { } look || (look.FlightEffect is null && look.ImpactEffect is null)) return;
+        if (projectileLooks.Of(p.ProjectileType) is not { } look
+            || look.FlightEffect is null && look.ImpactEffect is null && look.ImpactSound is null) return;
         var start = SourcePoint(p);
         var flight = flights[p.Id.Value] = new Flight { Added = p, Look = look, Start = start };
         if (look.FlightEffect is null || Particles is not { } particles) return;
@@ -273,13 +274,31 @@ public sealed class SceneEffects
         particles.Follow(flight.Trail, now => path.At((float)(now - launched)));
     }
 
-    // Projectile::OnImpact: the impact effect (impactPFX) once at the target point, then the flight effect is released
+    // Scene::OnShipFxEnded S 0067f340 (callback +0x9c): only a catapult stone (the logic projectile's type +0x10 = 1) gets
+    // Projectile::OnImpact S 006a3af0, the impact effect (impactPFX) once at the target point and the impact sound
+    // (impactSound) there, then the flight effect is released; the other types are removed at once
     void OnImpact(ProjectileEnded p)
     {
         if (!flights.Remove(p.Id.Value, out var f)) return;
-        if (f.Look.ImpactEffect is { } impact) Particles?.OneShot(impact, TargetPoint(f.Added, f.Start));
+        if (f.Added.ProjectileType == (int)ProjectileType.CatapultStone)
+        {
+            var at = TargetPoint(f.Added, f.Start);
+            if (f.Look.ImpactEffect is { } impact) Particles?.OneShot(impact, at);
+            if (Sounds is { } sounds) sounds.Play(sounds.IdOf(f.Look.ImpactSound), at);
+        }
         Particles?.Stop(f.Trail, immediate: true);
     }
+
+    /// <summary>
+    /// The projectiles' impact sounds; the renderer's mod set through the run's audio unless set before.
+    /// </summary>
+    public Audio.WorldSounds? Sounds
+    {
+        get => worldSounds ??= Audio.WorldSounds.Of(renderer.Context);
+        set => worldSounds = value;
+    }
+
+    Audio.WorldSounds? worldSounds;
 
     // where the projectile leaves: the source building's box centre or the shooter's position, else its own fine position
     // [inferred: the original takes its owner's launch matrix, which the remake does not draw yet]

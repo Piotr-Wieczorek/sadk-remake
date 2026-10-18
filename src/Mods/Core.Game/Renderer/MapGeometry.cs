@@ -138,6 +138,34 @@ public sealed class MapGeometry
     }
 
     /// <summary>
+    /// The plane normal of the full-resolution terrain triangle under a Godot (x, z), in Godot's axes, turned up; null outside
+    /// the map. <c>TerrainGrid::SampleHeightAndNormal</c> S 00687e60 returns it as its normal out: the cross product of the
+    /// triangle's three vertices, normalised. A point on an edge takes the first triangle found containing it
+    /// [inferred: <c>FindTriangleAt</c>'s tie rule on shared edges is not ported; both planes meet there].
+    /// </summary>
+    public Vector3? PlaneNormalAt(float x, float z)
+    {
+        foreach (var (a, b, c) in TerrainTriangles(x, z, x, z))
+        {
+            if (!Contains(a, b, c, x, z)) continue;
+            var n = (b - a).Cross(c - a);
+            float l = n.Length();
+            if (l <= 0) continue;
+            n /= l;
+            return n.Y < 0 ? -n : n;
+        }
+        return null;
+    }
+
+    static bool Contains(Vector3 a, Vector3 b, Vector3 c, float x, float z)
+    {
+        static float Side(Vector3 p, Vector3 q, float x, float z) => (q.X - p.X) * (z - p.Z) - (q.Z - p.Z) * (x - p.X);
+        float d0 = Side(a, b, x, z), d1 = Side(b, c, x, z), d2 = Side(c, a, x, z);
+        bool neg = d0 < 0 || d1 < 0 || d2 < 0, pos = d0 > 0 || d1 > 0 || d2 > 0;
+        return !(neg && pos);
+    }
+
+    /// <summary>
     /// The terrain's height at a Godot (x, z), clamped to the map: the drawn surface (<see cref="HeightMode"/>).
     /// </summary>
     public float HeightAt(float x, float z) => Surface.HeightAt(x, z, HeightMode);

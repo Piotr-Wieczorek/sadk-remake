@@ -66,10 +66,11 @@ public sealed class BuildingVisual
     public int StageCount { get; init; }
 
     /// <summary>
-    /// The <c>GROUND</c> mesh as triangles in model space (positions and texture coordinates, three per triangle), or
-    /// null; laid on the terrain per building (<see cref="GroundDecal"/>).
+    /// The <c>GROUND</c> mesh as triangles in model space (positions, texture coordinates and normals, three per triangle),
+    /// or null; laid on the terrain per building (<see cref="GroundDecal"/>). A mesh without normals has (0, 1, 0), as
+    /// <c>TriangleList::AddMeshTransformed</c> S 0076e530 takes <c>g_DefaultMeshNormal</c> (S 00882864).
     /// </summary>
-    public (Vector3[] Positions, Vector2[] Uvs)? Ground { get; init; }
+    public (Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals)? Ground { get; init; }
 
     public Material? DecalMaterial { get; init; }
 
@@ -272,7 +273,7 @@ public sealed class BuildingVisuals
             if (frame is not null) bounds = bounds.Merge(frame.GetAabb());
         }
 
-        (Vector3[], Vector2[])? ground = null;
+        (Vector3[], Vector2[], Vector3[])? ground = null;
         Material? decal = null;
         if (DecalMeshes.Read(model, GroundMesh) is { } g)
         {
@@ -287,7 +288,7 @@ public sealed class BuildingVisuals
                     mat.SetShaderParameter("albedo_tex", tex);
                     return mat;
                 });
-                ground = (g.Positions, g.Uvs);
+                ground = (g.Positions, g.Uvs, g.Normals);
             }
         }
 

@@ -1,4 +1,5 @@
 using Sadk.Engine.Simulation;
+using Sadk.Engine.Text;
 
 namespace Core.Game.Rendering.Messages;
 
@@ -99,10 +100,12 @@ public sealed class MessageStore
 
     /// <summary>
     /// Takes a posted message: refreshes a matching one when the post asks for it, leaves a matching one alone for a post
-    /// <see cref="MessagePosted.UnlessPending"/>, else appends a new one.
+    /// <see cref="MessagePosted.UnlessPending"/>, else appends a new one. A post with <see cref="MessagePosted.TextFormat"/> is
+    /// added with the composed text (<see cref="ComposedText"/>) as its key and no argument.
     /// </summary>
     public PlayerMessage Post(MessagePosted m)
     {
+        if (m.TextFormat is not null) m = m with { MessageKey = ComposedText(m), Args = Array.Empty<string>(), TextFormat = null };
         var arg = m.Args.Count > 0 ? m.Args[0] : "";
         if ((m.Refresh || m.UnlessPending) && FindNear(m) is { } found)
         {
@@ -116,6 +119,15 @@ public sealed class MessageStore
         Added?.Invoke(msg);
         return msg;
     }
+
+    /// <summary>
+    /// The text of a post with <see cref="MessagePosted.TextFormat"/>: the format with the key's text in the local language
+    /// (<c>Localization::GetTextCStr</c>, <see cref="Locale.FetchMap"/>) and the arguments, as the original's stringstream builds
+    /// it (S 00535b90 for the <c>!DEFEAT</c> letter).
+    /// </summary>
+    public static string ComposedText(MessagePosted m) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, m.TextFormat ?? "{0}",
+            new object[] { Locale.FetchMap(m.MessageKey) }.Concat(m.Args).ToArray());
 
     /// <summary>
     /// <c>Messages::FindMatchingWithArg</c> S 005c1e40 for a post: the first listed message, oldest first, of the post's type,

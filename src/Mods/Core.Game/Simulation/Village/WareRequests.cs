@@ -199,6 +199,14 @@ public sealed class WareRequests : IWareRequests
     /// <see cref="CancelRequest"/> of its good (which takes that element, the first open one of its good); with one
     /// <c>NeedSystem::ReleaseAssignedPackage</c> S 00651980 (its need open again, the element emptied through the unlink, the
     /// package a free package), so the next round cancels it.
+    /// <para>
+    /// The fallback for an assigned element whose package no need serves guards an unreachable state: [known] an element's
+    /// package and the need's <c>servingPackage</c> are set together (<c>TransportLink_LinkPackageToOrder</c> S 0053c8c0 from
+    /// <c>DispatchPackageFromBuilding</c> S 00651770 and <c>NeedSystem::Update</c> at 006522b6) and cleared together (the callers
+    /// of <c>TransportLink_UnlinkPackageFromOrder</c> S 0053c8f0 find the need by its serving package first), so
+    /// <c>ReleaseAssignedPackage</c> S 00651980 always frees the front element. Not read in full: the bodies of
+    /// <c>DeliverPackage</c> and <c>DiscardAssignedPackage</c> beyond their unlink call sites (00651c57, 00651d82).
+    /// </para>
     /// </summary>
     public void Destroy()
     {

@@ -360,25 +360,89 @@ public sealed partial class MinimapView : Control
         }
     }
 
-    // the camera's view frame on the ground (DrawCameraFrustum S 005f2a50: the frustum's corners cast onto the terrain
-    // [inferred]): the four screen corners' rays cut with the plane at the focus height
+    /// <summary>
+    /// The camera's near and far planes the original's frustum has (<c>nGame::Camera::ResetView</c> S 007867c0: 1 and 500;
+    /// renderer.md §8.1); the remake's own camera may reach farther with the fog.
+    /// </summary>
+    const float NearPlane = 1f, FarPlane = 500f;
+
+    // the camera's view frame on the minimap, in the widget's pixels (MiniMap::DrawCameraFrustum S 005f2a50 [known]): the
+    // frustum's corners 0, 1, 7, 6 (Frustum::ComputeCorners S 004d51b0: left-bottom-near, right-bottom-near,
+    // right-top-far, left-top-far), each cast from the camera position onto the ground (GroundRay.HitApprox,
+    // Terrain_RayHitGroundApprox S 0068a610; a miss keeps the corner); the near pair always takes the result, the far pair only
+    // when it lies nearer to the camera than the far corner; when all four miss there is no frame. A point goes to the map's
+    // (u, v) = ((x − originX) / extentX, 1 − (z − originZ) / extentZ) in the original's axes (Map_GetWorldExtentX S 00686f80:
+    // (vertices − 1) × step), then to the widget (TextureToViewCoords S 005f13f0 is the identity for the shape's mapping
+    // "0 0 1 1")
     Vector2[] ViewFrame()
     {
         if (!IsInstanceValid(eye) || !eye.IsInsideTree()) return Array.Empty<Vector2>();
+        var g = shown.Geometry;
         var vp = eye.GetViewport().GetVisibleRect().Size;
-        float h = camera.Focus.Y;
-        var result = new Vector2[4];
-        int i = 0;
-        foreach (var s in new[] { Vector2.Zero, new Vector2(vp.X, 0), vp, new Vector2(0, vp.Y) })
+        var camGodot = eye.GlobalPosition;
+        var cam = new Vector3(camGodot.X, camGodot.Y, -camGodot.Z);
+        var screen = new[] { new Vector2(0, vp.Y), vp, new Vector2(vp.X, 0), Vector2.Zero };
+        var corners = new Vector3[4];
+        int misses = 0;
+        for (int k = 0; k < 4; k++)
         {
-            var o = eye.ProjectRayOrigin(s);
-            var d = eye.ProjectRayNormal(s);
-            // a ray at or above the horizon is cut far away along its ground direction
-            float t = d.Y < -1e-3f ? (h - o.Y) / d.Y : 2000f;
-            var p = o + d * Math.Min(t, 2000f);
-            result[i++] = ToUv(p.X, p.Z) * Size;
+            var c = eye.ProjectPosition(screen[k], k < 2 ? NearPlane : FarPlane);
+            var corner = new Vector3(c.X, c.Y, -c.Z);
+            var point = corner;
+            // Ray::SetFromPoints(camera, corner)
+            if (GroundRay.HitApprox(g, cam, corner - cam, ref point) < 0) misses++;
+            if (k < 2 || (cam - point).LengthSquared() < (cam - corner).LengthSquared()) corner = point;
+            corners[k] = corner;
+        }
+        if (misses == 4) return Array.Empty<Vector2>();
+        float extentX = (g.Map.VertexWidth - 1) * g.StepX, extentZ = (g.Map.VertexHeight - 1) * g.StepZ;
+        var result = new Vector2[4];
+        for (int k = 0; k < 4; k++)
+        {
+            var uv = new Vector2((corners[k].X - g.OriginX) / extentX, 1 - (corners[k].Z - g.OriginZ) / extentZ);
+            result[k] = uv * Size;
         }
         return result;
+    }
+
+    /// <summary>
+    /// <c>Math_IntersectLineCircle2D</c> S 005f23f0: the parameters where <c>p + t·d</c> meets the circle, <c>t1 = (√D − b) / 2a</c>
+    /// and <c>t2 = (−b − √D) / 2a</c>; false when <c>|a|</c> is below 1.1920929e-07 or the line misses.
+    /// </summary>
+    public static bool IntersectLineCircle(Vector2 p, Vector2 d, Vector2 centre, float radius, out float t1, out float t2)
+    {
+        t1 = t2 = 0;
+        float a = d.X * d.X + d.Y * d.Y;
+        float b = ((p.Y - centre.Y) * d.Y + (p.X - centre.X) * d.X) * 2f;
+        float c = (p.X * p.X + p.Y * p.Y + centre.Y * centre.Y + centre.X * centre.X) - (centre.Y * p.Y + p.X * centre.X) * 2f
+                  - radius * radius;
+        if (!(1.1920929e-07f <= MathF.Abs(a)) || !(0f <= b * b - a * 4f * c)) return false;
+        float sq = (float)Math.Sqrt(b * b - a * 4f * c);
+        t1 = (sq - b) / (a + a);
+        t2 = (-b - sq) / (a + a);
+        return true;
+    }
+
+    /// <summary>
+    /// One edge of the view frame clipped to the round minimap as <c>DrawCameraFrustum</c> S 005f2a50 clips it: a circle around
+    /// the widget's centre with half its width as the radius; an end outside moves to <c>t1</c>, a start outside to <c>t2</c>
+    /// (<see cref="IntersectLineCircle"/>), and the edge is dropped when the line misses or that parameter lies outside 0..1.
+    /// Null for a dropped edge.
+    /// </summary>
+    public static (Vector2 A, Vector2 B)? ClipToCircle(Vector2 start, Vector2 end, Vector2 size)
+    {
+        var centre = size * 0.5f;
+        float radius = size.X * 0.5f, r2 = radius * radius;
+        bool endOut = r2 < (end - centre).LengthSquared();
+        bool startOut = r2 < (start - centre).LengthSquared();
+        if (!endOut && !startOut) return (start, end);
+        var d = end - start;
+        if (!IntersectLineCircle(start, d, centre, radius, out float t1, out float t2)) return null;
+        if (endOut && !(t1 <= 1f && 0f <= t1)) return null;
+        if (startOut && !(t2 <= 1f && 0f <= t2)) return null;
+        var a = startOut ? start + d * t2 : start;
+        var b = endOut ? start + d * t1 : end;
+        return (a, b);
     }
 
     sealed partial class SymbolLayer : Control
@@ -392,10 +456,11 @@ public sealed partial class MinimapView : Control
             var f = owner.frame;
             if (f.Length == 4)
             {
-                // the frame stays inside the widget's rectangle (the original clips the trapezoid)
-                var clip = new Rect2(Vector2.Zero, owner.Size);
+                // each edge clipped to the round picture and drawn in white with the shape's alpha (the layout's shape has no
+                // colour: 1), its ends truncated to whole pixels (__ftol2) as UIRenderer::DrawLine2D S 004e1cb0 takes them
                 for (int k = 0; k < 4; k++)
-                    if (Clip(f[k], f[(k + 1) % 4], clip) is { } seg) DrawLine(seg.A, seg.B, Colors.White, 1f);
+                    if (ClipToCircle(f[k], f[(k + 1) & 3], owner.Size) is { } seg)
+                        DrawLine(new Vector2((int)seg.A.X, (int)seg.A.Y), new Vector2((int)seg.B.X, (int)seg.B.Y), Colors.White, 1f);
             }
             foreach (var s in owner.Symbols.Symbols)
             {
@@ -404,21 +469,6 @@ public sealed partial class MinimapView : Control
                 var at = owner.CellToLocal(new MapPos((int)s.X, (int)s.Y));
                 DrawTextureRectRegion(tex, new Rect2(at - new Vector2(d.W, d.H) / 2, new Vector2(d.W, d.H)), new Rect2(d.X, d.Y, d.W, d.H));
             }
-        }
-
-        // Liang-Barsky against the rectangle
-        static (Vector2 A, Vector2 B)? Clip(Vector2 a, Vector2 b, Rect2 r)
-        {
-            float t0 = 0, t1 = 1;
-            var d = b - a;
-            foreach (var (p, q) in new[] { (-d.X, a.X - r.Position.X), (d.X, r.End.X - a.X), (-d.Y, a.Y - r.Position.Y), (d.Y, r.End.Y - a.Y) })
-            {
-                if (p == 0) { if (q < 0) return null; continue; }
-                float t = q / p;
-                if (p < 0) { if (t > t1) return null; if (t > t0) t0 = t; }
-                else { if (t < t0) return null; if (t < t1) t1 = t; }
-            }
-            return (a + d * t0, a + d * t1);
         }
     }
 }
