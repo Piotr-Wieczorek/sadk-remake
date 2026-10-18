@@ -60,24 +60,73 @@ public sealed class BmFont
 
     /// <summary>
     /// The glyphs as the original computes them from the file (<c>ParseCharLine</c> S 004e28b0), padding and spacing
-    /// applied the original's way, so that a font written with these glyphs and zero padding draws the same.
+    /// applied the original's way, so that a font written with these glyphs and zero padding draws the same: the
+    /// rectangle grows by the padding on every side (the width by down + up, the height by left + right, as coded; the
+    /// shipped paddings are equal on all sides), the offsets move by it, and <c>BuildGlyphQuads</c> S 004e2c60 draws that
+    /// whole rectangle (formats-inventory.md §3.6, ui-toolkit.md §3.1).
     /// </summary>
     public IEnumerable<BmGlyph> EffectiveGlyphs() => Glyphs.Select(g => new BmGlyph(g.Id,
         g.X - Padding[3], g.Y - Padding[0], g.Width + Padding[2] + Padding[0], g.Height + Padding[3] + Padding[1],
         g.XOffset - Padding[3], g.YOffset - Padding[0], g.XAdvance + Spacing[0]));
 
     /// <summary>
+    /// How far the glyph rectangles of <see cref="EffectiveGlyphs"/> reach past the edges of the page
+    /// (<c>scaleW</c> × <c>scaleH</c>, the size the original's texture coordinates are divided by, <c>ParseCommonLine</c>
+    /// S 004e2770), in texels; 0 when every one lies inside. The padding moves a glyph at the page's edge partly outside
+    /// it: in the shipped fonts by up to their padding, e.g. <c>Subline_Garamond</c>'s <c>e</c> at x 0 starts at x −2.
+    /// </summary>
+    public int PageOverhang()
+    {
+        int m = 0;
+        foreach (var g in EffectiveGlyphs())
+        {
+            if (g.Width <= 0 || g.Height <= 0) continue;
+            m = Math.Max(m, Math.Max(Math.Max(-g.X, -g.Y), Math.Max(g.X + g.Width - ScaleW, g.Y + g.Height - ScaleH)));
+        }
+        return m;
+    }
+
+    /// <summary>
+    /// The page with a border of <paramref name="margin"/> texels on every side holding what the original samples
+    /// there: its font pass addresses the page with <c>Wrap</c> (<c>gfx/fx_20/ui_shader.fx</c>, pass <c>RenderFont</c>:
+    /// <c>addressU[0] = Wrap</c>, <c>addressV[0] = Wrap</c>, linear filtering; drawn by <c>UIRenderer::DrawGlyphQuads</c>
+    /// S 004e1350), so a glyph rectangle reaching past an edge continues on the opposite side. A reader that clamps
+    /// (Godot's <c>draw_rect_region</c> repeats the edge texels) draws such glyphs as the original does from the bordered
+    /// page with the coordinates moved by the margin (<see cref="WriteConverted"/>); with the plain page it draws the edge
+    /// texels where the original draws the transparent ones of the opposite edge.
+    /// </summary>
+    /// <param name="page">the page's texels, row 0 the top row (<c>TgaImage.Argb</c>)</param>
+    /// <param name="width">its width</param>
+    /// <param name="height">its height</param>
+    /// <param name="margin">the border (<see cref="PageOverhang"/>)</param>
+    public static uint[] WrapBorder(ReadOnlySpan<uint> page, int width, int height, int margin)
+    {
+        int w = width + 2 * margin, h = height + 2 * margin;
+        var r = new uint[w * h];
+        for (int y = 0; y < h; y++)
+        {
+            int sy = ((y - margin) % height + height) % height;
+            for (int x = 0; x < w; x++)
+                r[y * w + x] = page[sy * width + ((x - margin) % width + width) % width];
+        }
+        return r;
+    }
+
+    /// <summary>
     /// The converted form (assets.md §6.1): glyph ids from Windows-1252 bytes to Unicode code points, the
     /// original's glyph arithmetic applied (padding and spacing then 0), one <c>page</c> line naming the given file.
+    /// With a <paramref name="pageMargin"/> the page is the one <see cref="WrapBorder"/> made: every glyph rectangle moves
+    /// by the margin and the page's size grows by twice it.
     /// </summary>
-    public string WriteConverted(string pageFile)
+    public string WriteConverted(string pageFile, int pageMargin = 0)
     {
         var w = new StringBuilder();
         var inv = CultureInfo.InvariantCulture;
         w.Append(inv, $"info face=\"{Face}\" size={Size} bold={(Bold ? 1 : 0)} italic={(Italic ? 1 : 0)} charset=\"\" unicode=1 stretchH=100 smooth=1 aa=1 padding=0,0,0,0 spacing=0,0\n");
-        w.Append(inv, $"common lineHeight={LineHeight} base={Base} scaleW={ScaleW} scaleH={ScaleH} pages=1 packed=0\n");
+        w.Append(inv, $"common lineHeight={LineHeight} base={Base} scaleW={ScaleW + 2 * pageMargin} scaleH={ScaleH + 2 * pageMargin} pages=1 packed=0\n");
         w.Append(inv, $"page id=0 file=\"{pageFile}\"\n");
-        var glyphs = EffectiveGlyphs().Select(g => g with { Id = Unicode(g.Id) }).OrderBy(g => g.Id).ToList();
+        var glyphs = EffectiveGlyphs().Select(g => g with { Id = Unicode(g.Id), X = g.X + pageMargin, Y = g.Y + pageMargin })
+            .OrderBy(g => g.Id).ToList();
         w.Append(inv, $"chars count={glyphs.Count}\n");
         foreach (var g in glyphs)
             w.Append(inv, $"char id={g.Id} x={g.X} y={g.Y} width={g.Width} height={g.Height} xoffset={g.XOffset} yoffset={g.YOffset} xadvance={g.XAdvance} page=0 chnl=15\n");
