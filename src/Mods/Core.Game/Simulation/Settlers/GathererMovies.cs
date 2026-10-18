@@ -77,11 +77,11 @@ public sealed class GathererMovies
 
     /// <summary>
     /// <c>LeaveBuilding::Store</c> S 00776e30 as the checksum writes it: its <c>LeaveBuildingFromIdle</c> (S 0077e490: the
-    /// fine walk keeps nothing, then its step, here the idle walk's leg), then its own step.
+    /// fine walk keeps nothing, then its step, <see cref="IdleWalk.Step"/>), then its own step.
     /// </summary>
     internal static void Write(ChecksumWriter w, LeaveBuilding leave, IdleWalk fromIdle)
     {
-        w.Int32(fromIdle.Leg);
+        w.Int32(fromIdle.Step);
         w.Int32(leave.CurrentStep);
     }
 }

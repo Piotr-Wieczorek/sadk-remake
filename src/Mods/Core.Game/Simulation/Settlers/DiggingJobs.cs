@@ -291,7 +291,7 @@ public sealed partial class GoDigging : MoviePackage
         w.Int32(DigCell.Y);
         w.Int32(Search.Result.X);
         w.Int32(Search.Result.Y);
-        w.Int32(leaveFromIdle?.Leg ?? 0);
+        w.Int32(leaveFromIdle?.Step ?? 0);
         w.Int32(LeaveBuilding.CurrentStep);
         w.Int32(DigsRemaining);
         w.Int32(CurrentStep);

@@ -183,7 +183,8 @@ public sealed partial class TransportSystem
 
     /// <summary>
     /// <c>NTransport::System::PutDownCarriedPackage(settler)</c> S 0064d590, the drop's hand-over: a carrier with a live
-    /// reservation takes the partner off the flag (else the reservation is dropped, and a flag that cannot accept the package
+    /// reservation takes the partner off the flag he stands on (<see cref="DetachFromFlag"/> with that flag, even when the
+    /// partner lies elsewhere; else the reservation is dropped, and a flag that cannot accept the package
     /// keeps it in his hands); the package leaves his hands and the partner, if any, becomes the carried package. On a flag
     /// (a builder only with his site set) the package is attached if it is not yet, registered as a free package when it has
     /// no target, and placed (<see cref="OnPlacedOnFlag"/>); with no flag it is destroyed.
@@ -199,7 +200,9 @@ public sealed partial class TransportSystem
             {
                 if (flag is not null && CanSwap(p, partner, flag))
                 {
-                    if (partner.FlagRef is { } pf) DetachFromFlag(partner, pf);
+                    // TransportLink_DetachPackageFromFlag(partner, the carrier's flag), whichever flag the partner lies on: the
+                    // flag's ticket −1, the partner's ticket and blocked count 0, its flag reference cleared
+                    DetachFromFlag(partner, flag);
                     swapped = true;
                 }
                 else UnlinkReserved(c);

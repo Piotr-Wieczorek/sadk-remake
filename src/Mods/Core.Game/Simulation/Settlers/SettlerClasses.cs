@@ -265,7 +265,9 @@ public sealed partial class Constructor : Settler
             jobs.Update(this);
             return;
         }
-        ConstructionShip = EntityId.None;
+        // Constructor::Update S 0065ea20 without a site: a valid ship reference unlinked (NavyLink_UnlinkShipConstructor
+        // S 0053c360, the ship's side too), then home
+        if (ConstructionShip.IsValid) System.UnlinkShipConstructor(this);
         StopAndSetState3();
     }
 

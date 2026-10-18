@@ -26,6 +26,7 @@ public sealed partial class SettlerSystem
         ConstructorJobs = systems.OfType<IConstructorJobs>().FirstOrDefault();
         SpecialistJobs = systems.OfType<ISpecialistJobs>().FirstOrDefault();
         SoldierJobs = systems.OfType<ISoldierJobs>().FirstOrDefault();
+        Ships = systems.OfType<ISettlerShips>().FirstOrDefault();
     }
 
     /// <summary>
@@ -58,6 +59,11 @@ public sealed partial class SettlerSystem
     public IConstructorJobs? ConstructorJobs { get; private set; }
     public ISpecialistJobs? SpecialistJobs { get; private set; }
     public ISoldierJobs? SoldierJobs { get; private set; }
+
+    /// <summary>
+    /// The navy's builder links (<see cref="ISettlerShips"/>); null without a navy.
+    /// </summary>
+    public ISettlerShips? Ships { get; private set; }
 
     /// <summary>
     /// The flag queue of the street net, null without one.

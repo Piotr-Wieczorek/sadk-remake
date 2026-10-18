@@ -121,12 +121,27 @@ public sealed partial class SettlerSystem : SimSystem
         return true;
     }
 
-    // the destructors (S 006568b0 and the class dtors): a carrier's own (Carrier::dtor S 0065afb0, the carrier jobs), then the
-    // carried package discarded; the other links are released by their owners
+    /// <summary>
+    /// <c>NavyLink_UnlinkShipConstructor</c> S 0053c360 through the navy (<see cref="ISettlerShips"/>); without a navy only the
+    /// builder's reference is cleared.
+    /// </summary>
+    internal void UnlinkShipConstructor(Constructor builder)
+    {
+        if (Ships is { } ships) ships.UnlinkShipConstructor(builder);
+        else builder.ConstructionShip = EntityId.None;
+    }
+
+    // the destructors (S 006568b0 and the class dtors): a carrier's own (Carrier::dtor S 0065afb0, the carrier jobs), a
+    // builder's ship link (Constructor::dtor S 0065e600), then the
+    // carried package discarded and the home reference unlinked (Settler_UnlinkHomeBuilding S 0053bf80); the other links are
+    // released by their owners
     void Destroy(Settler s, RemoveReason reason, EntityId into)
     {
         if (s is Carrier carrier) CarrierJobs?.Destroyed(carrier);
+        // Constructor::dtor S 0065e600: the ship link (the site link is the village's, Workplaces below)
+        if (s is Constructor { ConstructionShip.IsValid: true } builder) UnlinkShipConstructor(builder);
         if (s.Package.IsValid) Transport?.DiscardPackage(s);
+        Homes?.UnlinkHome(s);
         Workplaces?.SettlerDestroyed(s);
         // the ship link (+0xf8), then SettlerMovement::Destruct S 00657050: the flag queue and the cargo
         FlagQueue?.SettlerDestroyed(s.Movement);

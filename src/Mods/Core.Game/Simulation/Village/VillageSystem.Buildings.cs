@@ -132,13 +132,15 @@ public sealed partial class VillageSystem : IEntityProvider
     /// original's section tags are left out, the remake's checksum is its own form); then the remains in ascending id and the
     /// settler orders in vector order.
     /// <list type="number">
-    /// <item><description>unique, position; ticker; depot (byte +8, input stock, output stock, requests); workers (count,
+    /// <item><description>unique, position; ticker; depot (byte +8, input stock, output stock, requests, the returning packages
+    /// <see cref="Building.ReturningPackages"/>; the depot's settler references are not hashed yet); workers (count,
     /// the valid slots); deposit and animal references; construction (remainingA, remainingB, builder, site stock, type,
     /// aborted); production (enabled, running);</description></item>
     /// <item><description>reserved +0x38, <c>variantKey</c>, the entrance flag; settler spawn (cooldown, regeneration timer);
     /// field connection; territory updater; order container (the order ids); <c>initialInputsRequested</c>;</description></item>
     /// <item><description>military (<see cref="WriteMilitary"/>, with the catapult); good flags; the two search counters; upgrade
-    /// (<see cref="WriteUpgradeChecksum"/>); hit points; the soldier training of a <c>casern</c> type
+    /// (<see cref="WriteUpgradeChecksum"/>); the ordering component's home settlers (<see cref="Building.HomeSettlers"/>,
+    /// <c>BuildingOrderingComp</c> +4 through S 00563c00); hit points; the soldier training of a <c>casern</c> type
     /// (<see cref="SoldierTraining.WriteChecksum"/>); for working mode 9 the sacrifice component and the research reference
     /// (<see cref="Building.WriteSacrificeChecksum"/>); the outside mark.</description></item>
     /// </list>
@@ -163,6 +165,8 @@ public sealed partial class VillageSystem : IEntityProvider
                 Logic.GoodOrder.WriteId(w, r.Good);
                 w.Int64(r.Package.Value);
             }
+            w.Int32(b.ReturningPackages.Count);
+            foreach (var id in b.ReturningPackages) w.Int64(id.Value);
             w.Int32(b.WorkerCount);
             foreach (var s in b.WorkerSlots)
                 if (s.IsValid) w.Int64(s.Value);
@@ -197,6 +201,8 @@ public sealed partial class VillageSystem : IEntityProvider
             w.Int32(b.TickCounter);
             w.Int32(b.ResourceSearchCounter);
             WriteUpgradeChecksum(b, w);
+            w.Int32(b.HomeSettlers.Count);
+            foreach (var id in b.HomeSettlers) w.Int64(id.Value);
             w.Int32(b.Hitpoints);
             if (b.Definition.Military.Casern) b.Training?.WriteChecksum(w);
             if (b.Definition.Production.WorkingMode == BuildingWorkingMode.Sacrifice) b.WriteSacrificeChecksum(w);
