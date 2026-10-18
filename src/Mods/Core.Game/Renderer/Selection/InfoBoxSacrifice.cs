@@ -230,10 +230,15 @@ public sealed partial class InfoBoxView
                 foreach (var item in list.Items)
                     if (item.Label is { } l) l.Text = "";
         }
-        if (s.Title is { } title && headlineLabel is not null)
+        // the running box is one object for the whole game (MenuSelection's box per kind, SetSelectionKind S 00616f40) whose
+        // headline only Update S 00636d80 writes, in three cases; otherwise (a spent site, state 0) it keeps the text written last,
+        // in any earlier showing, at first the layout's (Show S 00631a50, UpdateDescription S 00636950 and UpdateHelpText
+        // S 006316e0 leave it); the remake builds the box anew on each showing, so the text written last is kept here
+        if (s.Title is { } title) runningHeadline = title;
+        if (runningHeadline is { } kept && headlineLabel is not null && headlineLabel.Text != kept)
         {
-            headlineLabel.Text = title;
-            Headline = title;
+            headlineLabel.Text = kept;
+            Headline = kept;
         }
         if (members.GetValueOrDefault("time") is UiNode time)
         {
@@ -267,6 +272,9 @@ public sealed partial class InfoBoxView
     }
 
     const string ProgressStartedMeta = "sacrifice_progress";
+
+    // the running box's headline written last (null: the layout's text still stands)
+    string? runningHeadline;
 
     void SetSacrificeButton(UiSacrificeButton button, SacrificeButtonLook look)
     {

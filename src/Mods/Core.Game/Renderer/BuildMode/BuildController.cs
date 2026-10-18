@@ -480,6 +480,23 @@ public sealed partial class BuildController : Node
     }
 
     /// <summary>
+    /// A building made the selection from outside the world (<c>SacrificePanel::OnItemClicked</c> S 00624bd0, after
+    /// <c>Selection::ResetHandles</c> and <c>Selection::SelectBuilding</c>): <c>MenuSelection::ResetAndRefresh(1)</c> S 00617db0 resets
+    /// the menu selection (<c>ResetSelection</c> S 00615d10, the mode stays) and in mode 1 refreshes it from the building with the
+    /// action panel at <paramref name="cursor"/> (<c>RefreshFromGameSelection</c> S 00617800); then, in every mode, the menu
+    /// selection's cell becomes <paramref name="cell"/> (building <c>+0x20</c>/<c>+0x24</c>). In modes 2 and 3 the original keeps
+    /// the building in the game's selection, which the remake does not hold apart from the menu selection [inferred: nothing
+    /// reads it there]; the build menu's own state of mode 2 is left as it is.
+    /// </summary>
+    public void SelectBuilding(EntityId building, MapPos cell, Vector2 cursor)
+    {
+        clickScreen = cursor;
+        selection.Reset();
+        if (selection.Mode == 1) selection.RefreshFrom(new SelectionTarget(GameSelection.Building, building), refreshPanel: true);
+        selection.SetCell(cell);
+    }
+
+    /// <summary>
     /// A right click on the world (<c>HandleRightClick</c> S 00617bc0).
     /// </summary>
     public void RightClick()

@@ -35,7 +35,7 @@ public sealed partial class UiSacrificeButton : UiButton
     TextureRect? icon, frame;
     UiAlphaFan? fan, researchFan;
     Control? questionMark;
-    float questionMarkAlpha = 1f;
+    float questionMarkAlpha = Hud.Sacrifices.SacrificeButtonDefaults.QuestionMarkAlpha;
 
     /// <summary>
     /// The look shown, null before the first <see cref="Set"/>.
@@ -92,7 +92,8 @@ public sealed partial class UiSacrificeButton : UiButton
             questionMark = ui.Build(qm, this, Size, "picture");
             questionMark.Visible = false;
         }
-        questionMarkAlpha = e.Float("questionmarkalpha", 1f);
+        // LoadFromXml S 0062f310 reads it into +0xd90 over the constructor's 0.5 (S 0062f9c0)
+        questionMarkAlpha = e.Float("questionmarkalpha", Hud.Sacrifices.SacrificeButtonDefaults.QuestionMarkAlpha);
         frame = new TextureRect
         {
             Name = "Frame", ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
@@ -111,12 +112,17 @@ public sealed partial class UiSacrificeButton : UiButton
         Look = look;
         if (icon is not null) icon.Texture = picture;
         TooltipText = look.Name;
+        Disabled = !look.Enabled;
         if (questionMark is not null)
         {
+            // S 0062f71f: shown at the button's questionmarkalpha (the picture's alpha, +0x140); a shape draws its disabled colour
+            // while its owner or an ancestor is disabled (UiSprite_RenderToOwnerRect S 004aa310: +0xe4 and IsFlagE4SetInHierarchy
+            // S 0042e330), and the question mark's shape keeps Shape::ctor's 0.4666667 (S 004aa5a0; SetSacrifice changes only the
+            // button's own shape), so on a disabled button the question mark is greyed like the icon
             questionMark.Visible = look.QuestionMark;
-            questionMark.Modulate = new Color(1, 1, 1, questionMarkAlpha);
+            var c = look.Enabled ? Colors.White : DisabledColour;
+            questionMark.Modulate = new Color(c.R, c.G, c.B, questionMarkAlpha);
         }
-        Disabled = !look.Enabled;
         if (researchFan is not null)
         {
             researchFan.Visible = look.ResearchFan is not null;
