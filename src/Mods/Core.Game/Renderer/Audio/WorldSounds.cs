@@ -124,11 +124,7 @@ public sealed class WorldSounds
 
     /// <summary>
     /// <c>TreeInstance::StartFalling</c> S 006dd050: the tree's fall sound at the tree's position (the translation of its world
-    /// matrix, no source).
-    /// <para>
-    /// [TODO] S 006dd050: no caller yet. The remake's trees do not fall on master; fix/facing builds the fall
-    /// (<c>DepositGrowth.FallStarted</c>), whose event is where this is called.
-    /// </para>
+    /// matrix, no source); the match plays it at <c>DepositGrowth.FallStarted</c>, the one place a fall starts.
     /// </summary>
     public void TreeFalls(Vector3 tree) => Play(TreeFall, tree);
 }

@@ -1,0 +1,7 @@
+<Mod id="refined" version="0.1.0">
+  <Title>Refined mode</Title>
+  <Description>The remake's fixes of the original's simulation bugs (docs/remake/mods.md §9.4): a match with this mod is in refined mode, without it in compatibility mode, lockstep with the original. It changes the simulation, so every player of a match needs it. So far: the blessing of the fields of the Egyptians doubles their own grain.</Description>
+  <Dependencies>
+    <Requires id="core.game"/>
+  </Dependencies>
+</Mod>

@@ -328,7 +328,7 @@ public sealed class SceneEffects
             int owner = s.Owner;
             var def = s.Def;
             bool military = VillageSystem.IsHeadquartersType(def) || def.Military.Catapult || def.Military.SoldierLimit != 0 && s.Zone >= 0;
-            var inputs = new BuffInputs(t => view.Effective(owner, t), t => view.Flag(owner, t), military);
+            var inputs = new BuffInputs(t => view.Effective(owner, t), t => view.Flag(owner, t), military, g => view.DoublesProduct(owner, g));
             for (int i = 0; i < s.Buffs.Length; i++)
             {
                 var buff = (BuildingBuff)i;

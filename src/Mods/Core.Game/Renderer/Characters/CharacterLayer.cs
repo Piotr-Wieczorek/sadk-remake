@@ -350,15 +350,16 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     public bool Sample(long id, int tick, CharacterPose pose) => Sample(id, tick, pose, false);
 
     /// <summary>
-    /// <see cref="Sample(long, int, CharacterPose)"/>; with <paramref name="snap"/> the pose holds at once: the previous sample
-    /// is the new one too (a figure turned without turning, the movement's <c>+0x108</c>).
+    /// <see cref="Sample(long, int, CharacterPose)"/>; with <paramref name="snap"/> the heading holds at once: the previous
+    /// sample takes the new heading, the position still moves over the tick (a figure turned without turning: the movement's
+    /// <c>+0x108</c> sets both yaws of the interpolated pair, <c>UpdateFacing</c> S 006c48c0).
     /// </summary>
     public bool Sample(long id, int tick, CharacterPose pose, bool snap)
     {
         if (!records.TryGetValue(id, out var r)) return false;
         if (tick != r.SampleTick) r.Previous = r.Current;
         r.Current = OnGround(r.Spec, pose);
-        if (snap) r.Previous = r.Current;
+        if (snap) r.Previous = r.Previous with { Heading = r.Current.Heading };
         r.SampleTick = tick;
         r.Still = false;
         if (r.Node is { } n) n.SampleTick = tick;

@@ -73,6 +73,8 @@ public sealed partial class SacrificeSystem : ISacrificesView
 
     int ISacrificesView.Flag(int player, int type) => Modifiers(player).Flag((SacrificeEffectType)type);
 
+    bool ISacrificesView.DoublesProduct(int player, RegistryEntry good) => Modifiers(player).DoublesProduct(good);
+
     bool ISacrificesView.Paused => Paused;
 
     IReadOnlyList<EntityId> ISacrificesView.SacrificeBuildings =>

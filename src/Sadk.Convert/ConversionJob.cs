@@ -65,7 +65,7 @@ public static class JobKinds
         ["image"] = 1,
         ["model"] = 1,
         ["sound"] = 1,
-        ["font"] = 1,
+        ["font"] = 2,   // 2: pages with the wrapped border for glyphs past the edge (BmFont.WrapBorder)
         ["text"] = 1,
         ["effect"] = 1,
         ["xml"] = 1,
