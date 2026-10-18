@@ -12,17 +12,46 @@ namespace Core.Game.Rendering.Selection;
 /// garbles the flags): the definition and its name (the tooltip, a text key, and the icon's key), whether the button is enabled,
 /// whether the question mark shows, and the fans.
 /// <list type="bullet">
-/// <item><description>Enabled when the sacrifice can be ordered (<c>CheckCanOrder</c> = 0), its research can start
-/// (<c>GetResearchState</c> = 0) or it is cooling down (the dependences' test that comes first in the original has no case in
-/// this build: no definition has building dependences).</description></item>
+/// <item><description>Enabled (disassembly 0062f756..0062f7b6) when the button cannot take the focus, else when the sacrifice
+/// can be ordered (<c>CheckCanOrder</c> = 0), else when its research can start (<c>GetResearchState</c> = 0), else, when the
+/// definition's dependency list (<c>SacrificeProperty +0x8c</c>, S 005565a0) is not empty, as
+/// <c>SacrificeDependencies::IsSet</c> answers, else when it is cooling down. [TODO] S 0062f4e0: the dependency branch is not
+/// built (the remake's <c>SacrificeDef</c> has no dependency list and the views no <c>SacrificeDependencies</c>; the shipped
+/// definitions have none, so they take the cool-down branch).</description></item>
 /// <item><description>The question mark when it needs research, is not researched and its research does not run here.</description></item>
 /// <item><description>The research fan with the research's progress while its research runs at this building; else the fan
-/// with the cool-down's progress while it cools down and the button is enabled; else, while the site's sacrifice runs, the fan
-/// with the running sacrifice's progress, reversed.</description></item>
+/// with the cool-down's progress (<see cref="Cooldown"/>) while it cools down and the button and every ancestor are enabled
+/// (<c>this->enabled</c> after <c>SetEnabled</c>, <c>IsFlagE4SetInHierarchy</c> S 0042e330 on the parent); else, while the
+/// site's sacrifice runs, the fan with the running sacrifice's progress (<see cref="Running"/>), reversed.
+/// <see cref="Fan"/> / <see cref="FanReverse"/> are that choice for a button whose ancestors are enabled; the button decides
+/// with its own hierarchy (<see cref="UiSacrificeButton.Set"/>).</description></item>
 /// </list>
 /// </summary>
 public sealed record SacrificeButtonLook(RegistryEntry Definition, string Name, bool Enabled, bool QuestionMark, float? ResearchFan, float? Fan,
-    bool FanReverse);
+    bool FanReverse)
+{
+    /// <summary>
+    /// The cool-down's progress while the sacrifice cools down (<c>SacrificeRegenerations_GetProgress</c>), else null.
+    /// </summary>
+    public float? Cooldown { get; init; }
+
+    /// <summary>
+    /// The progress of the site's running sacrifice while the site's state is 1, else null.
+    /// </summary>
+    public float? Running { get; init; }
+
+    /// <summary>
+    /// The second fan for a button whose own and ancestors' enabled state is <paramref name="enabledInHierarchy"/> (S 0062f4e0):
+    /// none while the research fan shows; the cool-down when enabled; else the running sacrifice, reversed.
+    /// </summary>
+    public (float? Progress, bool Reverse) FanFor(bool enabledInHierarchy)
+    {
+        if (ResearchFan is not null) return (null, false);
+        if (Cooldown is { } c && enabledInHierarchy) return (c, false);
+        if (Running is { } r) return (r, true);
+        return (null, false);
+    }
+}
 
 /// <summary>
 /// What the sacrifice boxes show (ingame-ui.md §3.6): the select box's two rows of offers (<c>InfoBoxSacrificeSelect::Update</c>
@@ -167,18 +196,14 @@ public static class InfoBoxSacrifice
             if (cd == def) cooldown = progress;
         bool enabled = canOrder || canStartResearch || cooldown is not null;
         float? researchFan = researchingThis ? research!.Value.Progress : null;
-        float? fan = null;
-        bool reverse = false;
-        if (!researchingThis)
+        float? runningProgress = siteState == 1 && view.RunningOf(owner).FirstOrDefault(s => s.Building == b.Id) is { } running ? running.Progress : null;
+        var look = new SacrificeButtonLook(def, d.Name, enabled, needsResearch && !researched && !researchingThis, researchFan, null, false)
         {
-            if (cooldown is { } c && enabled) fan = c;
-            else if (siteState == 1 && view.RunningOf(owner).FirstOrDefault(s => s.Building == b.Id) is { } running)
-            {
-                fan = running.Progress;
-                reverse = true;
-            }
-        }
-        return new SacrificeButtonLook(def, d.Name, enabled, needsResearch && !researched && !researchingThis, researchFan, fan, reverse);
+            Cooldown = cooldown,
+            Running = runningProgress,
+        };
+        var (fan, reverse) = look.FanFor(enabled);
+        return look with { Fan = fan, FanReverse = reverse };
     }
 }
 
@@ -189,8 +214,12 @@ public sealed partial class InfoBoxView
     /// The members of the sacrifice boxes: the select box's are all created by the layout (<c>controltype</c>; its constructor
     /// S 00637258 makes none, the buttons are bound by name, S 006375f0); the running box's constructor S 006369e0 makes
     /// <c>contSacrifice</c>, <c>sacrifice</c>, <c>arrow</c> (under <c>contSacrifice</c>), <c>contGoods</c>, <c>goods</c>,
-    /// <c>contDesc</c>, <c>descLong</c> (under <c>contDesc</c>), <c>time</c> and <c>progress</c> [inferred: the parents of
-    /// <c>sacrifice</c> and <c>goods</c>, created through a virtual call, from their deployments: inside their containers].
+    /// <c>contDesc</c>, <c>descLong</c> (under <c>contDesc</c>), <c>time</c> and <c>progress</c> (under <c>time</c>) [known,
+    /// disassembly of S 006369e0]: <c>sacrifice</c> through its vtbl+8 (<c>SacrificeButton::Create</c> S 0062f8e0) under
+    /// <c>contSacrifice</c> (00636c36); <c>goods</c> through vtbl+0x84 (<c>GoodList::InitWithItemCount</c> S 0064ab20, 3 items)
+    /// under <c>contGoods</c> (00636cad); <c>time</c> on the box (00636d2a); <c>progress</c> through the ProgressBar's vtbl+8
+    /// (<c>ProgressBar::InitAndAttachToParent</c> S 004bd220) with the parent <c>time</c> (00636d2f..00636d38), so its deployment
+    /// is relative to the time label.
     /// </summary>
     static IReadOnlyList<BoxMember>? SacrificeMembers(int kind) => kind switch
     {
@@ -202,7 +231,7 @@ public sealed partial class InfoBoxView
         {
             new("contSacrifice", "picture", null), new("sacrifice", UiSacrificeButton.Kind, "contSacrifice"), new("arrow", "picture", "contSacrifice"),
             new("contGoods", "picture", null), new("goods", GoodListKind, "contGoods", Items: InfoBoxSacrifice.RunningCostButtons), new("contDesc", "picture", null),
-            new("descLong", "label", "contDesc"), new("time", "label", null), new("progress", "progressbar", null),
+            new("descLong", "label", "contDesc"), new("time", "label", null), new("progress", "progressbar", "time"),
         },
         _ => null,
     };

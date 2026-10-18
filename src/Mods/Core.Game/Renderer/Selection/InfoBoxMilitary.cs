@@ -212,9 +212,13 @@ public sealed partial class InfoBoxView
     /// The members of the military box (<c>InfoBoxTerritoryBuilding::ctor</c> S 0063a050, read from the disassembly: each
     /// member's parent is the argument of its <c>Create</c>; <c>settlerList</c> is made with 12 buttons under
     /// <c>contSoldiers</c>) and of the barracks box (<c>InfoBoxCasern::ctor</c> S 0063aec0; every button loads the shared
-    /// element <c>buttons</c> first and every container <c>containers</c>, <c>BindChildControls</c> S 0063a8c0; the company
-    /// buttons lie in <c>contCompany</c>, the cost buttons in <c>contCosts</c>, <c>upgrade</c> in <c>contUpgrade</c> [inferred
-    /// from their deployments, the creating calls are virtual]).
+    /// element <c>buttons</c> first and every container <c>containers</c>, <c>BindChildControls</c> S 0063a8c0). The barracks
+    /// box's parents [known] (disassembly of S 0063aec0): the six company GoodButtons are created through vtbl+8
+    /// (<c>GoodButton::Create</c> S 00630370) under <c>contCompany</c> (0063b1bf..0063b258); <c>costStd</c>, <c>costBow</c>,
+    /// <c>costBoth0</c>, <c>costBoth1</c> through the PictureButton's vtbl+0x90 under <c>contCosts</c> (0063b344, 0063b3a3,
+    /// 0063b402, 0063b461); <c>upgrade</c> through vtbl+0x90 under <c>contUpgrade</c> (0063b555).
+    /// <para>[TODO] S 0063aec0: those five cost and upgrade buttons are plain PictureButtons (kind 0xc), not GoodButtons as built
+    /// here; a sixth PictureButton (+0xc7f0, 0063b074) is constructed but never created or bound.</para>
     /// </summary>
     static IReadOnlyList<BoxMember>? MilitaryMembers(int kind) => kind switch
     {

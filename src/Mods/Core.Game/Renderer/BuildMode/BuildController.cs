@@ -201,8 +201,10 @@ public sealed partial class BuildController : Node
         ui.AddChild(box);
         if (selectionLayout.Panel is { } panelLayout)
         {
-            panel = new ActionPanelView(panelLayout, selection, rc.Texture, b => intents.Emit("core.game.action", ("button", b)),
+            panel = new ActionPanelView(panelLayout, selection, rc.Texture, b => intents.Emit("core.game.action", ("button", b), ("click", true)),
                 new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture));
+            // the panel's right press returns 0 (S 005f06f0): the in-game screen's right click runs next (S 005eab40 → S 00617bc0)
+            panel.RightClickPassed += RightClick;
             ui.AddChild(panel);
         }
         selection.Changed += SyncSelection;
@@ -494,15 +496,15 @@ public sealed partial class BuildController : Node
     /// <c>Selection::ResetHandles</c> and <c>Selection::SelectBuilding</c>): <c>MenuSelection::ResetAndRefresh(1)</c> S 00617db0 resets
     /// the menu selection (<c>ResetSelection</c> S 00615d10, the mode stays) and in mode 1 refreshes it from the building with the
     /// action panel at <paramref name="cursor"/> (<c>RefreshFromGameSelection</c> S 00617800); then, in every mode, the menu
-    /// selection's cell becomes <paramref name="cell"/> (building <c>+0x20</c>/<c>+0x24</c>). In modes 2 and 3 the original keeps
-    /// the building in the game's selection, which the remake does not hold apart from the menu selection [inferred: nothing
-    /// reads it there]; the build menu's own state of mode 2 is left as it is.
+    /// selection's cell becomes <paramref name="cell"/> (building <c>+0x20</c>/<c>+0x24</c>). The game's selection holds the
+    /// building in every mode (<see cref="MenuSelection.GameTarget"/>), for its later readers; the build menu's own state of
+    /// mode 2 is left as it is.
     /// </summary>
     public void SelectBuilding(EntityId building, MapPos cell, Vector2 cursor)
     {
         clickScreen = cursor;
-        selection.Reset();
-        if (selection.Mode == 1) selection.RefreshFrom(new SelectionTarget(GameSelection.Building, building), refreshPanel: true);
+        selection.SelectGame(new SelectionTarget(GameSelection.Building, building));
+        selection.ResetAndRefresh(refreshPanel: true);
         selection.SetCell(cell);
     }
 
