@@ -90,9 +90,12 @@ public static class ThemeVariations
 
     /// <summary>
     /// <c>Label</c>: the original's <c>Body_Arial</c>, the font of every widget's text that names none
-    /// (<c>Object::InitAndAttachToParent</c> S 004a56d0): the theme's plain font at the size and line pitch of the language
-    /// folder's <c>Body_Arial.fnt</c> (<see cref="UiFonts"/>), or that bitmap font itself with the <c>Original</c> interface
-    /// font.
+    /// (<c>Object::InitAndAttachToParent</c> S 004a56d0): the theme's plain font, emboldened, 12 px, in the mean colour of the
+    /// original glyphs' body (197, 179, 108 of <c>Body_Arial_00.tga</c>) with a black shadow one pixel down and right, as the
+    /// original's bitmap glyphs (Arial 13 drawn bold, gold, with a dark edge) look; the size makes the theme's plain font as
+    /// wide as the original's strings (measured on the settings panel's goods tab: 146 px for <c>!Good is delivered to:</c>).
+    /// The line pitch is the language folder's <c>Body_Arial.fnt</c>'s (<see cref="UiFonts"/>). With the <c>Original</c>
+    /// interface font, that bitmap font itself.
     /// </summary>
     public const string BodyArial = "BodyArial";
 
