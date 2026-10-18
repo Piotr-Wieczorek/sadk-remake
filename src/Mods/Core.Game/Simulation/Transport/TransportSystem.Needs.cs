@@ -399,8 +399,7 @@ public sealed partial class TransportSystem
     /// <c>GoodOrderIndex_SelectOrderForNode</c> S 00652e00: of the entry's needs whose target flag is in the node's goods
     /// network, by category: 2 the highest <c>(now − stamp) − 10 × stock of the good in the building</c> (S 00651330), 1 the
     /// oldest, 0 the goods distribution when the owner has a group for the good (S 00652b70), else the oldest; the first on a
-    /// tie. The chosen need's stamp becomes the current tick. By the refined rules every building that needs a grouped good is
-    /// an entry of the good's group first (<see cref="JoinGroup"/>).
+    /// tie. The chosen need's stamp becomes the current tick.
     /// </summary>
     NeedGood? SelectOrderForNode(int player, NeedBucket<NeedGood> bucket, Flag node)
     {
@@ -414,7 +413,6 @@ public sealed partial class TransportSystem
             if (group is null) chosen = SelectOldest(bucket, node);
             else
             {
-                if (World.Refined) JoinGroup(player, bucket, group);
                 foreach (var e in group.Entries) e.Used = true;
                 chosen = SelectByArrangement(player, bucket, group, node);
                 foreach (var e in group.Entries) e.Used = false;
@@ -470,33 +468,29 @@ public sealed partial class TransportSystem
     // runs) has work left, and the type is no ship site (S 00652b70 reads it in both loops)
     static bool IsSite(Building b) => b.EffectiveConstruction.IsUnderConstruction && b.Definition.Size != ShipSiteSize;
 
+    IGroupMembershipRule? groupMembership;
+
     /// <summary>
-    /// The refined rules' fix of the goods distribution (the remake's docs/known-bugs.md, second table): every need of the bucket
-    /// whose building's distribution id (its type, the default type for a site, as <see cref="SelectByArrangement"/> reads it)
-    /// has no entry in the good's group makes it one (<see cref="ArrangementGroup.AddEntry"/>, with the type's default weight
-    /// <c>bp_setArrangementValue</c>, at least 0.001), appended in the bucket's order and kept as the group's state. The
-    /// original's groups hold only the types whose product slot 0 lists the good (<c>GoodArrangement::InitFromTribe</c>
-    /// S 005c1370), so a building that needs a grouped good for another reason is never picked: an olympic flame
-    /// (<c>sacrificeGoodOlympicFlame</c> lists six goods) ordered a sacrifice that costs milk never receives it. The faithful
-    /// rules keep that (nothing joins).
+    /// The match's rule <c>transport.groupMembership</c> (<see cref="IGroupMembershipRule"/>, docs/remake/mods.md §14), taken from
+    /// the world's rule set once: whether a need's type without an entry joins a distribution group (core.game's: never, as
+    /// the original, <see cref="Rules.OriginalGroupMembership"/>).
     /// </summary>
-    void JoinGroup(int player, NeedBucket<NeedGood> bucket, ArrangementGroup group)
+    public IGroupMembershipRule GroupMembership => groupMembership ??= World.Rules.Get<IGroupMembershipRule>();
+
+    // a need's distribution type without an entry in the group (SelectByArrangement's ReleaseId found none): the rule decides
+    // whether the type joins; an entry added here is released (AddEntry leaves it unused) and kept. No type (-1): nothing.
+    void Admit(int player, RegistryEntry good, int typeId, bool site, ArrangementGroup group)
     {
-        int? defaultType = null;
-        foreach (var n in bucket.Needs)
-        {
-            if (n.Building is not { } b) continue;
-            int id = IsSite(b) ? defaultType ??= DefaultBuildingType(player) : b.TypeId;
-            if (id == -1 || group.Entries.Exists(e => e.BuildingType == id)) continue;
-            float weight = World.Registry!.TryGetByOriginalId(BaseKinds.Building, id, out var type) && type.Definition is BuildingDef d
-                ? d.Production.ArrangementValue : -1f;
-            group.AddEntry(id, weight);
-        }
+        if (typeId == -1 || !World.Registry!.TryGetByOriginalId(BaseKinds.Building, typeId, out var type)) return;
+        if (GroupMembership.Admit(new GroupMembershipQuery(player, good, type, site)) is { } weight) group.AddEntry(typeId, weight);
     }
 
     /// <summary>
     /// <c>GoodOrderBucket_SelectByArrangement</c> S 00652b70 (the group's entries all marked used by the caller): every need at
-    /// the node releases its building type (the default type for a site); then up to one round per group entry
+    /// the node releases its building type (the default type for a site; <c>ArrangementBase::ReleaseId</c> S 005c3220). A type
+    /// without an entry is asked to the rule <c>transport.groupMembership</c> (<see cref="GroupMembership"/>; the original's
+    /// does nothing there, so the need is never picked): a weight it answers appends the type as an entry
+    /// (<see cref="ArrangementGroup.AddEntry"/>, released, kept as the group's state). Then up to one round per group entry
     /// (<c>ArrangementBase::PickNext</c> S 005c30c0) the oldest need at the node whose building is of the picked type, or a site
     /// when the default type is picked; a round that saw no need at the node ends the search.
     /// </summary>
@@ -507,12 +501,15 @@ public sealed partial class TransportSystem
         {
             if (n.Building is not { } b || !AtNode(n, node)) continue;
             int id = IsSite(b) ? defaultType : b.TypeId;
+            bool entry = false;
             foreach (var e in group.Entries)
                 if (e.BuildingType == id)
                 {
                     e.Used = false;
+                    entry = true;
                     break;
                 }
+            if (!entry) Admit(player, bucket.Good, id, IsSite(b), group);
         }
         NeedGood? best = null;
         uint bestStamp = 0;

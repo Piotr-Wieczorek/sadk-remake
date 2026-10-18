@@ -328,9 +328,7 @@ and their addresses. Gaps that run through many elements:
 - `src/Sadk.Game/Screens/OptionsScreen.cs` (`engine.options`): language, graphics, shadows, quality, window and mods
   tabs, in place of `menuoptions.xml`; the game shell's install, conversion, differences, message and mods screens
   (`src/Sadk.Game/Screens/`).
-- `FreeGame/FreeGamePanel.cs`: the god-mode combo `GodMode` and the rules combo `Rules` (the match's faithful or refined
-  rules, `MatchSetup.Rules`) added under `GameSettingsPanel` (template `MatchmakingCombobox`, 128 × 18, with a `Descriptor`
-  label as `FogOfWar`; `GodMode` in the right column at y 202, `Rules` in the middle column at y 202; placement `[inferred]`).
+- `FreeGame/FreeGamePanel.cs`: the god-mode combo `GodMode` added under `GameSettingsPanel` (placement `[inferred]`).
 - `MatchMode.cs`: the `Back` button at `cbMenu`'s place, shown only without `menuingame.xml`; the debug panel
   (`SimDebug.cs`, `debug=true`).
 - `Selection/ActionPanelView.cs`: the destroy confirmation as a Godot box instead of the layout's `messagebox`.
@@ -1051,7 +1049,7 @@ The free-game set-up `nMenu::FreeGamePanel` S 005e6e30 (frontend-screens.md §2.
 | `Dialog/PlayerSetupPanel/PlayerFive/PlayerPreview` | built | `Panels/UiWidgets.cs` |  | drawn empty, as the original [inferred]: the template shape has no texture and the free game never sets one (only the lobby UpdatePlayerRow S 00454db8 reads PlayerPreview) |
 | `Dialog/PlayerSetupPanel/PlayerSix` | built | `FreeGame/FreeGamePanel.cs` | S 005e6f50, S 005e7830 | one player row (container; its members have their own rows) |
 | `Dialog/PlayerSetupPanel/PlayerSix/PlayerPreview` | built | `Panels/UiWidgets.cs` |  | drawn empty, as the original [inferred]: the template shape has no texture and the free game never sets one (only the lobby UpdatePlayerRow S 00454db8 reads PlayerPreview) |
-| `Dialog/GameSettingsPanel` | built | `FreeGame/FreeGamePanel.cs` | S 005e8820 | gets the remake-own GodMode and Rules combos added to a copy of the layout |
+| `Dialog/GameSettingsPanel` | built | `FreeGame/FreeGamePanel.cs` | S 005e8820 | gets the remake-own GodMode combo added to a copy of the layout |
 | `Dialog/GameSettingsPanel/MapPreviewFrame` | built | `FreeGame/FreeGamePanel.cs` | S 005e8820 |  |
 | `Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview` | partial | `FreeGame/FreeGamePanel.cs` | S 005e7220 | fill as UpdateMapPreviewImage (the package picture in place of the .bmp search, frontend-screens.md §3.4); the layout clipping="true" is not honoured (UiBuilder ignores clipping) |
 | `Dialog/GameSettingsPanel/MapPreviewFrame/MapPreview/t_start` | built | `FreeGame/FreeGamePanel.cs` | S 005e7cc0 | local template of start0..7 |

@@ -22,25 +22,21 @@ public sealed class CornBlessingTests(ITestOutputHelper output)
     /// the units of the farm's product the farmer holds in his hands until the next reaping (the carried package and the
     /// extra packages made at the flag).
     /// </summary>
-    Harvests? Farm(string tribeKey, string? blessing, int harvests, bool refined = false)
+    Harvests? Farm(string tribeKey, string? blessing, int harvests, SimulationCatalog? catalog = null)
     {
         if (!MatchKit.Available) return null;
         foreach (var name in MatchKit.FreeGameMaps)
-            if (Farm(name, tribeKey, blessing, harvests, refined) is { } h) return h;
+            if (Farm(name, tribeKey, blessing, harvests, catalog) is { } h) return h;
         Assert.Fail($"no map has room for a {tribeKey} farm next to the castle of slot 0");
         return null;
     }
 
-    Harvests? Farm(string mapName, string tribeKey, string? blessing, int harvests, bool refined)
+    Harvests? Farm(string mapName, string tribeKey, string? blessing, int harvests, SimulationCatalog? catalog)
     {
         var map = MatchKit.Map(mapName);
         int tribeId = MatchKit.Registry.Get(BaseKinds.Tribe, tribeKey).OriginalId!.Value;
-        var setup = MatchKit.Setup(map, (i, s) => i == 0 ? s with { Tribe = tribeId } : s) with
-        {
-            GodPlayers = new[] { 0 }, Rules = refined ? RulesMode.Refined : RulesMode.Faithful,
-        };
-        var world = MatchKit.Build(map, setup);
-        Assert.Equal(refined, world.Refined);
+        var setup = MatchKit.Setup(map, (i, s) => i == 0 ? s with { Tribe = tribeId } : s) with { GodPlayers = new[] { 0 } };
+        var world = MatchKit.Build(map, setup, catalog);
         world.TakeEvents();
         var village = world.System<VillageSystem>();
         var net = world.System<StreetNetSystem>();
@@ -97,7 +93,7 @@ public sealed class CornBlessingTests(ITestOutputHelper output)
         }
         var units = perHarvest.Take(harvests).ToList();
         output.WriteLine($"{mapName}: {tribeKey} {type.Key} at {farm.Cell}, product {product.Key} {def.Production.Product.Amount}, " +
-                         $"blessing {blessing ?? "none"}{(refined ? " (refined)" : "")}: first reaping at {reaping}, units per harvest {string.Join(", ", units)}; " +
+                         $"blessing {blessing ?? "none"}, rules {world.Rules.Find("production.productAmount")}: first reaping at {reaping}, units per harvest {string.Join(", ", units)}; " +
                          $"flag 12 = {world.System<SacrificeSystem>().CornDoublingFlag(0)}, output stock {farm.OutputStock.TotalUnits}");
         return new Harvests(product.Key, units, reaping);
     }
@@ -132,12 +128,12 @@ public sealed class CornBlessingTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The faithful rules as the original: a harvest of the Bavarians' farm (<c>corn</c> 2) puts down 2
+    /// core.game's rule <c>production.productAmount</c> as the original: a harvest of the Bavarians' farm (<c>corn</c> 2) puts down 2
     /// units, 4 under <c>sacrifice_nilflood</c>; the Egyptians' farm (<c>egyptCorn</c> 1) puts down 1 with or without
     /// <c>sacrifice_nilfloodEgypt</c>, since the original doubles only the literal <c>corn</c> (S 00661c50).
     /// </summary>
     [Fact]
-    public void TheFaithfulRulesDoubleOnlyCorn()
+    public void TheOriginalRuleDoublesOnlyCorn()
     {
         if (Farm("bavarians", null, 3) is not { } bavarians) return;
         Assert.Equal(new[] { 2, 2, 2 }, bavarians.PerHarvest);
@@ -147,16 +143,20 @@ public sealed class CornBlessingTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The refined rules (<see cref="MatchSetup.Rules"/>): the blessing doubles every farm's product
-    /// (<c>ProductionRules.DoublesProduct</c>), so the Bavarians' still doubles <c>corn</c> and the Egyptians' now doubles
-    /// <c>egyptCorn</c>; without a blessing nothing changes.
+    /// The refined mod (<c>{core.game, refined}</c>, its rule <c>Refined.FieldBlessingOfEveryFarm</c>): the blessing doubles every
+    /// farm's product, so the Bavarians' still doubles <c>corn</c> and the Egyptians' now doubles <c>egyptCorn</c>; without a
+    /// blessing nothing changes. With its setting <c>refined.fieldBlessing</c> off the rule is the original's again.
     /// </summary>
     [Fact]
-    public void TheRefinedRulesDoubleEachTribesGrain()
+    public void TheRefinedModDoublesEachTribesGrain()
     {
-        if (Farm("bavarians", "sacrifice_nilflood", 3, refined: true) is not { } bavarians) return;
+        var refined = MatchKit.Available ? MatchKit.RefinedCatalog() : null;
+        if (Farm("bavarians", "sacrifice_nilflood", 3, refined) is not { } bavarians) return;
         Assert.Equal(new[] { 4, 4, 4 }, bavarians.PerHarvest);
-        Assert.Equal(new[] { 1, 1, 1 }, Farm("egyptians", null, 3, refined: true)!.PerHarvest);
-        Assert.Equal(new[] { 2, 2, 2 }, Farm("egyptians", "sacrifice_nilfloodEgypt", 3, refined: true)!.PerHarvest);
+        Assert.Equal(new[] { 1, 1, 1 }, Farm("egyptians", null, 3, refined)!.PerHarvest);
+        Assert.Equal(new[] { 2, 2, 2 }, Farm("egyptians", "sacrifice_nilfloodEgypt", 3, refined)!.PerHarvest);
+        var off = MatchKit.RefinedCatalog(("fieldBlessing", "false"));
+        Assert.Equal(new[] { 1, 1, 1 }, Farm("egyptians", "sacrifice_nilfloodEgypt", 3, off)!.PerHarvest);
+        Assert.Equal(new[] { 4, 4, 4 }, Farm("bavarians", "sacrifice_nilflood", 3, off)!.PerHarvest);
     }
 }

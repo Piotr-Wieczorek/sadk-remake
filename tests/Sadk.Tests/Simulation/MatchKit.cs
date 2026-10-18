@@ -93,6 +93,20 @@ static class MatchKit
     public static SimulationCatalog Catalog(params SimulationSource[] extra) => SimKit.Catalog(new[] { SimKit.CoreGame }.Concat(extra).ToArray());
 
     /// <summary>
+    /// The simulation of <c>{core.game, refined}</c> (the refined mod, src/Mods/Refined, mods.md §9.4) with refined's settings
+    /// as the profile would give them (<c>("fieldBlessing", "false")</c>); unnamed ones at their defaults (on).
+    /// </summary>
+    public static SimulationCatalog RefinedCatalog(params (string Name, string Value)[] settings)
+    {
+        var values = new Sadk.Engine.Mods.ModSettings();
+        values.Declare("refined", new global::Refined.RefinedSettings());
+        values.SetValues(settings.Select(s => ($"refined.{s.Name}", s.Value)));
+        var c = SimulationCatalog.Build(new[] { SimKit.CoreGame, SimKit.Refined }, values);
+        Assert.Empty(c.Errors);
+        return c;
+    }
+
+    /// <summary>
     /// The setup of a free game on a map with the map's own slots (the shipped maps: a local human in slot 0, computers in
     /// the other start positions).
     /// </summary>

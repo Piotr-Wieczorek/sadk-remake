@@ -88,6 +88,42 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// The refined mod as the game loads it (compiled, after core.game, mods.md §9.4, §14): a simulation mod of the match set whose
+    /// rules wrap core.game's; its startup settings from the profile switch each fix (here the grouped goods off), and the
+    /// set unloads clean.
+    /// </summary>
+    [Fact]
+    public void TheRefinedModWrapsCoreGamesRulesBySettings()
+    {
+        if (Conversion() is not { } conversion) return;
+        kit.CodeMod("core.game", "Core.Game.Simulation");
+        kit.CodeMod("refined", "Refined", extra: "<Dependencies><Requires id=\"core.game\"/></Dependencies>");
+        var set = LoadRefined(conversion);
+        var result = set.Unload();
+        Assert.True(result.Clean, $"still loaded: {string.Join(", ", result.StillLoaded)}");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    ModSet LoadRefined(string conversion)
+    {
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "refined", "core.game" });
+        Assert.Empty(errors);
+        Assert.Equal(new[] { "core.game", "refined" }, order.Select(m => m.Id));
+        Assert.True(order[1].ChangesSimulation);
+        var host = new ModHost
+        {
+            Vfs = Install(conversion), AssetLoaders = new AssetLoaders(), Log = _ => { },
+            SettingValues = new[] { ("refined.groupedGoods", "false") },
+        };
+        var set = ModSet.Load(host, order);
+        Assert.Equal(new[] { ("refined.fieldBlessing", "True"), ("refined.groupedGoods", "False") }, set.Settings.Startup());
+        Assert.Equal(new[] { "core.game", "refined" }, set.MatchSet.Select(m => m.Id));
+        Assert.Equal("production.productAmount=core.game:Core.Game.Rules.OriginalProductAmount>refined:Refined.FieldBlessingOfEveryFarm;" +
+                     "transport.groupMembership=core.game:Core.Game.Rules.OriginalGroupMembership", set.Simulation!.Rules.Fingerprint);
+        return set;
+    }
+
     [Fact]
     public void ACSharpModAddsATribeAndChangesABaseTribe()
     {

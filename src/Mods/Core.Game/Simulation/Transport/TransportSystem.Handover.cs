@@ -284,21 +284,25 @@ public sealed partial class TransportSystem
     /// <summary>
     /// The end of <c>PutDownPackage</c>'s drop (S 0077a8e0, streets-transport.md §3.9 "Extra units of a worker's product"): for
     /// a worker holding nothing whose workplace type works in mode 1, 2, 3 or 7 (mining, farming, fishing, hunting), the
-    /// workplace's product slot 0 with the corn doubling (<c>GetEntryWithModifiers</c> S 00661c50: doubled under the owner's
-    /// sacrifice flag 12, <see cref="IVillageSacrifices.CornDoublingFlag"/>, by the match's rules:
-    /// <see cref="Core.Game.Village.Kernels.ProductionRules.DoublesProduct"/>); with the owner's flag on his cell, <c>count − 1</c>
+    /// workplace's product slot 0 as <c>GetEntryWithModifiers</c> S 00661c50 gives it (the rule <c>production.productAmount</c>,
+    /// <see cref="VillageSystem.ProductAmount"/>, with the owner's sacrifice flag 12, <see cref="IVillageSacrifices.CornDoublingFlag"/>);
+    /// with the owner's flag on his cell, <c>count − 1</c>
     /// more packages of the good are made in his hands one after another, each put down when the flag test passes on the first
     /// or the second try, else discarded. Before the flag is looked for, the whole count goes to the worker's owner's
     /// statistics (<c>Statistics::AddGoodAmount</c>).
     /// </summary>
+    // the match's rule production.productAmount (docs/remake/mods.md §14), taken once
+    IProductAmountRule? productAmount;
+
     public void OnPutDownFinished(Settler s)
     {
         if (s is not Worker w || w.Package.IsValid) return;
         if (Village.BuildingById(w.WorkplaceBuilding) is not { } b) return;
         if (b.Definition.Production.WorkingMode is not (BuildingWorkingMode.Mining or BuildingWorkingMode.Farming
             or BuildingWorkingMode.Fishing or BuildingWorkingMode.Hunting)) return;
-        if (Core.Game.Village.Kernels.ProductionRules.ProductOutput(b.Definition, b.Definition.Production.Product,
-            World.Systems.OfType<IVillageSacrifices>().FirstOrDefault()?.CornDoublingFlag(b.Owner) ?? 0, World.Refined) is not { } output) return;
+        if (Core.Game.Village.Kernels.ProductionRules.ProductOutput(b.Definition, 0, b.Owner,
+            World.Systems.OfType<IVillageSacrifices>().FirstOrDefault()?.CornDoublingFlag(b.Owner) ?? 0,
+            productAmount ??= World.Rules.Get<IProductAmountRule>()) is not { } output) return;
         if (World.TryGetSystem<StatisticsSystem>(out var statistics)) statistics.AddGoodAmount(w.Owner, output.Good, output.Amount);
         if (OwnFlagAt(w, w.Cell) is not { } flag) return;
         for (int i = 1; i < output.Amount; i++)

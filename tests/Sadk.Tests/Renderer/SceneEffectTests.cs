@@ -101,7 +101,8 @@ public sealed class SceneEffectTests
     {
         var e = effective ?? Enumerable.Repeat(1f, 15).ToArray();
         var f = flags ?? new int[15];
-        return new BuffInputs(t => e[t], t => f[t], military, refined);
+        return new BuffInputs(t => e[t], t => f[t], military, 0,
+            refined ? new global::Refined.FieldBlessingOfEveryFarm(Core.Game.Rules.OriginalProductAmount.Instance) : null);
     }
 
     [Fact]
@@ -151,7 +152,8 @@ public sealed class SceneEffectTests
 
     /// <summary>
     /// The farm buff of an Egyptian farm (<c>egyptCorn</c>, working mode 2) follows the match's rules: the original's literal
-    /// corn test (S 00661c6f) never doubles its product, so the faithful buff never runs; the refined rules double it.
+    /// corn test (S 00661c6f) never doubles its product, so the buff never runs by core.game's rule; the refined mod's rule
+    /// (<c>production.productAmount</c> wrapped by <c>Refined.FieldBlessingOfEveryFarm</c>) doubles it.
     /// </summary>
     [Fact]
     public void AnEgyptianFarmShowsTheDoublingOnlyByTheRefinedRules()

@@ -160,10 +160,6 @@ public sealed class FreeGameTests
         var p = IntentParams.Create<Core.Game.Rendering.MatchParams>(intent);
         Assert.Equal((0, 2, true, true, "core.mainmenu.main"), (p.Resources, p.Win, p.Reveal, p.Loading, p.Back));
         Assert.Equal(setup.Map, p.Map);
-        // the remake's rules option: the original's by default, refined as the match's refined=true
-        Assert.False(p.Refined);
-        setup.Rules = 1;
-        Assert.True(IntentParams.Create<Core.Game.Rendering.MatchParams>(setup.ToIntent("core.mainmenu.main")).Refined);
         // the match mode's setup from the intent: the rows' slots, names left to the map
         var loaded = MatchKit.Map(p.Map!);
         var built = MatchSetups.ForMap(loaded, MatchKit.Registry, p.Slots);

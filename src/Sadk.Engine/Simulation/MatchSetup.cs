@@ -14,28 +14,6 @@ public enum SlotKind : byte
 }
 
 /// <summary>
-/// The rules a match is simulated by (docs/remake/mods.md §9.4): the original's, bug for bug (compatibility mode: lockstep
-/// with the original's clients and replays of its numbers), or the remake's refined rules, which fix the original's
-/// simulation bugs (the second table of the remake's docs/known-bugs.md). Part of the match's setup, so every machine of a
-/// match, every replay and every save of it runs by the same rules; the checksums differ between the two
-/// (<see cref="World.ComputeChecksum"/>), so peers of different rules never desynchronise silently. Simulation code asks
-/// <see cref="World.Refined"/>; a branch that differs keeps the original's behaviour as the faithful branch, marked with the
-/// original's address.
-/// </summary>
-public enum RulesMode : byte
-{
-    /// <summary>
-    /// The original's rules (the default; an original save and every setup without the field).
-    /// </summary>
-    Faithful = 0,
-
-    /// <summary>
-    /// The remake's rules with the original's simulation bugs fixed.
-    /// </summary>
-    Refined = 1,
-}
-
-/// <summary>
 /// One player slot of the setup, as the original's descriptor carries it (<c>MapInfo +0x48..+0xe8</c>, players-victory.md
 /// §2.4): kind, tribe (the tribe entry's original id, −1 none), colour index 0..7, team (−1 none), computer level 0..2 and
 /// name. The defaults are <c>MapInfo::Reset</c>'s (S 0052b8d0; the colour is the slot index there).
@@ -141,12 +119,6 @@ public sealed record MatchSetup
     public IReadOnlyList<int> GodPlayers { get; init; } = Array.Empty<int>();
 
     /// <summary>
-    /// The rules the match is simulated by (<see cref="RulesMode"/>): the free-game panel's remake-own <c>Rules</c> option, the
-    /// match's <c>refined</c> parameter, the headless <c>--refined</c>. Faithful by default.
-    /// </summary>
-    public RulesMode Rules { get; init; }
-
-    /// <summary>
     /// Eight closed slots as <c>MapInfo::Reset</c> leaves them: colour = slot index.
     /// </summary>
     public static IReadOnlyList<MatchSlot> DefaultSlots { get; } = Enumerable.Range(0, 8).Select(i => new MatchSlot(Colour: i)).ToArray();
@@ -159,7 +131,7 @@ public sealed record MatchSetup
     /// <summary>
     /// The version of <see cref="Write"/>'s form.
     /// </summary>
-    public static int FormatVersion => 5;
+    public static int FormatVersion => 4;
 
     public void Write(SimBinaryWriter w)
     {
@@ -191,15 +163,13 @@ public sealed record MatchSetup
         w.Bool(Network);
         w.VarUInt((ulong)GodPlayers.Count);
         foreach (var p in GodPlayers) w.VarInt(p);
-        w.Byte((byte)Rules);
     }
 
     /// <summary>
     /// Reads a setup written in <c>version</c>'s form (1: seed, net tick length and players only; 2: without
-    /// <see cref="Network"/>, an offline session; 3: without <see cref="GodPlayers"/>, none; 4: without <see cref="Rules"/>,
-    /// faithful).
+    /// <see cref="Network"/>, an offline session; 3: without <see cref="GodPlayers"/>, none).
     /// </summary>
-    public static MatchSetup Read(SimBinaryReader r, int version = 5)
+    public static MatchSetup Read(SimBinaryReader r, int version = 4)
     {
         uint seed = r.UInt32();
         int length = (int)r.VarInt();
@@ -221,12 +191,10 @@ public sealed record MatchSetup
         bool network = version >= 3 && r.Bool();
         var gods = version >= 4 ? new int[r.Count()] : Array.Empty<int>();
         for (int i = 0; i < gods.Length; i++) gods[i] = (int)r.VarInt();
-        var rules = version >= 5 ? (RulesMode)r.Byte() : RulesMode.Faithful;
-        if (rules is not (RulesMode.Faithful or RulesMode.Refined)) throw new InvalidDataException($"a setup with the unknown rules {(byte)rules}");
         return setup with
         {
             Map = map, MapType = mapType, StartResources = resources, RevealMap = reveal, WinCondition = win, GameSeed = gameSeed,
-            Slots = slots, Network = network, GodPlayers = gods, Rules = rules,
+            Slots = slots, Network = network, GodPlayers = gods,
         };
     }
 
@@ -234,7 +202,7 @@ public sealed record MatchSetup
         other is not null && RandomSeed == other.RandomSeed && NetTickLength == other.NetTickLength && Players.SequenceEqual(other.Players)
         && Equals(Map, other.Map) && MapType == other.MapType && StartResources == other.StartResources && RevealMap == other.RevealMap
         && WinCondition == other.WinCondition && GameSeed == other.GameSeed && Slots.SequenceEqual(other.Slots) && Network == other.Network
-        && GodPlayers.SequenceEqual(other.GodPlayers) && Rules == other.Rules;
+        && GodPlayers.SequenceEqual(other.GodPlayers);
 
     public override int GetHashCode() => HashCode.Combine(RandomSeed, NetTickLength, Players.Count, Map, MapType, Slots.Count);
 }

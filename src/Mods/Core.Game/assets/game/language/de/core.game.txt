@@ -36,6 +36,3 @@
 !core.game.freegame.godmode	GOTTMODUS (REMAKE)
 !core.game.freegame.godmode.off	Aus
 !core.game.freegame.godmode.on	An
-!core.game.freegame.rules	REGELN (REMAKE)
-!core.game.freegame.rules.faithful	Original
-!core.game.freegame.rules.refined	Verbessert

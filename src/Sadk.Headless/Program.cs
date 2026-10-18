@@ -13,20 +13,23 @@ namespace Sadk.Headless;
 /// check   [--install=...] [--out=...]      the start check alone
 /// verify  [--install=...] [--out=...]      loads every converted asset through the virtual file system
 /// compare <folder a> <folder b>            compares two conversions output by output (determinism)
-/// validate-mods [--install=...] [--out=...] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]
+/// validate-mods [--install=...] [--out=...] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>] [--setting=<name>=<value>;...]
 ///     loads a mod set like the game (without client code): load order, patch report, settings, data stage,
-///     registry checksum, the intent table (declarations, listeners, routes; ids of mods whose client code is not
+///     registry checksum, the game rules with their layers, the intent table (declarations, listeners, routes; ids of mods whose client code is not
 ///     loaded are not checked); then unloads it and checks that every mod's code was released (mods.md §11)
 /// reference --install=<original> --name=<id> [--drm-free=<exe>] --out=<file.json.gz>
 ///     the fingerprint of an unmodified installation (every file's hash), for Sadk.Convert/Reference
-/// replay --log=<file.sadkreplay> [--ticks=<n>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...]
-///     builds the log's world with the mod set it names (or --enable's) and, for a world from a map, the map its setup names
+/// replay --log=<file.sadkreplay> [--ticks=<n>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...] [--setting=...]
+///     builds the log's world with the mod set it names (or --enable's; a warning when its game rules differ from the log's) and, for a world from a map, the map its setup names
 ///     (refused when the map's bytes differ), runs its commands at their ticks for n ticks (by default as many as the logged
 ///     session ran), compares every net tick's checksum with the log's and prints the checksum at the end (sim-boundary.md
 ///     §2, §4); exit code 1 when a checksum differs
-/// world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--god[=<slots>]] [--refined] [--commands=<file>] [--ticks=<n>]
+/// world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--god[=<slots>]] [--commands=<file>] [--ticks=<n>]
 ///       [--log=<file.sadkreplay>] [--save=<file.aav>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...]
-///     builds the world of a free game on a map package with the mod set (core.game unless --enable names others): the
+///       [--setting=<name>=<value>;...]
+///     builds the world of a free game on a map package with the mod set (core.game unless --enable names others, e.g.
+///     --enable=core.game,refined for the remake's fixes of the original's simulation bugs; --setting gives the mods' settings
+///     values as the profile would, --setting=refined.fieldBlessing=false): the
 ///     map's own slots, changed by --slots (human:bavarians,computer:egyptians::2,closed); prints the map, the unique id
 ///     counter, the entities by kind, the players, the build's warnings, the checksum that opens net tick 0 and the hash of
 ///     the whole state; --commands runs a scripted session (one command per line: tick, command id, fields as JSON), with
@@ -34,8 +37,7 @@ namespace Sadk.Headless;
 ///     summary cover those ticks too; each player message says whether the message list adds it or refreshes a listed one,
 ///     and the summary counts both per key); --log writes the session, which replay runs again; --save writes the world at the
 ///     end as a save (the original's .aav container); --god makes the local human a god (the remake's debug god mode:
-///     buildings placed complete, depots full, the map seen), --god=0,2 the named slots; --refined runs the match by the
-///     remake's refined rules instead of the original's (MatchSetup.Rules)
+///     buildings placed complete, depots full, the map seen), --god=0,2 the named slots
 /// world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>]
 ///     builds the world from a save instead of a map and runs on as above (a script's commands from the save's tick on)
 /// world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]
@@ -85,9 +87,9 @@ static partial class Program
     {
         Console.Error.WriteLine("usage: Sadk.Headless convert|check|verify [--install=<game folder>] [--out=<folder>] [--full] [--jobs=<n>]");
         Console.Error.WriteLine("       Sadk.Headless compare <conversion a> <conversion b>");
-        Console.Error.WriteLine("       Sadk.Headless validate-mods [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]");
+        Console.Error.WriteLine("       Sadk.Headless validate-mods [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>] [--setting=<name>=<value>;...]");
         Console.Error.WriteLine("       Sadk.Headless replay --log=<file.sadkreplay> [--ticks=<n>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]");
-        Console.Error.WriteLine("       Sadk.Headless world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--god[=<slots>]] [--refined] [--ticks=<n>] [--log=<file>]");
+        Console.Error.WriteLine("       Sadk.Headless world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--god[=<slots>]] [--enable=<id>,<id>] [--setting=<name>=<value>;...] [--ticks=<n>] [--log=<file>]");
         return 2;
     }
 
@@ -206,7 +208,7 @@ static partial class Program
         vfs.Mount(new DirectoryLayer("install", Path.Combine(output, "data")));
         var loaders = new AssetLoaders();
         CoreLoaders.Register(loaders);
-        var host = new Sadk.Engine.Mods.ModHost { Vfs = vfs, AssetLoaders = loaders, Log = Console.WriteLine };
+        var host = new Sadk.Engine.Mods.ModHost { Vfs = vfs, AssetLoaders = loaders, Log = Console.WriteLine, SettingValues = SettingValues(opts) };
         Sadk.Engine.Mods.ModSet set;
         try { set = Sadk.Engine.Mods.ModSet.Load(host, order); }
         catch (Sadk.Engine.Mods.ModLoadException e)
@@ -238,6 +240,7 @@ static partial class Program
         foreach (var kind in set.Registry.Kinds) Console.WriteLine($"registry {kind.Name,-15} {kind.Entries.Count,4} entries");
         foreach (var w in set.Registry.Warnings.Take(10)) Console.WriteLine($"registry warning: {w}");
         Console.WriteLine($"registry checksum: {(set.Registry.Checksum.Length > 0 ? set.Registry.Checksum : "(none)")}");
+        foreach (var rule in set.Simulation!.Rules.Rules) Console.WriteLine($"rule {rule}");
         foreach (var line in set.Intents!.Describe()) Console.WriteLine($"intents: {line}");
         foreach (var c in set.Simulation!.Commands.Types) Console.WriteLine($"command {c} [{c.Owner}]");
         Console.WriteLine($"systems: {string.Join(", ", set.Simulation.Systems.Select(s => s.Id))}");
@@ -263,7 +266,7 @@ static partial class Program
         vfs.Mount(new DirectoryLayer("install", Path.Combine(output, "data")));
         var loaders = new AssetLoaders();
         CoreLoaders.Register(loaders);
-        var host = new Sadk.Engine.Mods.ModHost { Vfs = vfs, AssetLoaders = loaders, Log = _ => { } };
+        var host = new Sadk.Engine.Mods.ModHost { Vfs = vfs, AssetLoaders = loaders, Log = _ => { }, SettingValues = SettingValues(opts) };
         try { return (Sadk.Engine.Mods.ModSet.Load(host, order), vfs); }
         catch (Sadk.Engine.Mods.ModLoadException e)
         {
@@ -279,7 +282,7 @@ static partial class Program
         var data = File.ReadAllBytes(path);
         var header = Sadk.Session.CommandLog.ReadHeader(data);
         Console.WriteLine($"log {path}: mods {string.Join(", ", header.Mods.Select(m => $"{m.Id} {m.Version}"))}, players {string.Join(",", header.Setup.Players)}" +
-                          (header.Setup.Map is { } m ? $", map {m.Path}" : "") + $", {header.Setup.Rules.ToString().ToLowerInvariant()} rules");
+                          (header.Setup.Map is { } m ? $", map {m.Path}" : ""));
         var (_, output) = Locate(opts);
         // the log's simulation mods, unless --enable names others
         var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : header.Mods.Select(m => m.Id).ToArray();
@@ -302,6 +305,8 @@ static partial class Program
         catch (InvalidDataException e) { Console.WriteLine($"error: {e.Message}"); return 1; }
         if (log.RegistryChecksum.Length > 0 && log.RegistryChecksum != set.Registry.Checksum)
             Console.WriteLine($"warning: the log's registry checksum {log.RegistryChecksum[..Math.Min(16, log.RegistryChecksum.Length)]}… differs from this mod set's {set.Registry.Checksum[..Math.Min(16, set.Registry.Checksum.Length)]}…");
+        if (log.Rules.Count > 0 && Sadk.Engine.Simulation.RuleSet.FingerprintOf(log.Rules) is var logged && logged != set.Simulation!.Rules.Fingerprint)
+            Console.WriteLine($"warning: the log ran by the rules {logged}; this mod set's are {set.Simulation.Rules.Fingerprint}");
         Sadk.Engine.Simulation.WorldInputs? inputs = null;
         if (log.Setup.Map is { } mapRef)
         {
@@ -348,14 +353,16 @@ static partial class Program
     /// <summary>
     /// The god players of <c>--god</c> (the local human) or <c>--god=&lt;slots&gt;</c> (<see cref="Sadk.Engine.Simulation.MatchSetups.GodPlayers"/>).
     /// </summary>
+    /// <summary>
+    /// The mods' setting values of <c>--setting=&lt;name&gt;=&lt;value&gt;;…</c> (mods.md §6.2), as the game's profile hands them to the
+    /// mod set: <c>--setting=refined.fieldBlessing=false</c>.
+    /// </summary>
+    static IReadOnlyList<(string Name, string Value)> SettingValues(Dictionary<string, string> opts) =>
+        (opts.GetValueOrDefault("setting") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Split('=', 2)).Select(kv => (kv[0].Trim(), kv.Length > 1 ? kv[1].Trim() : "")).ToList();
+
     static IReadOnlyList<int> God(Dictionary<string, string> opts, Sadk.Engine.Simulation.MatchSetup setup) =>
         opts.TryGetValue("god", out var g) ? Sadk.Engine.Simulation.MatchSetups.GodPlayers(g is { Length: > 0 } ? g : "true", setup.Slots) : Array.Empty<int>();
-
-    /// <summary>
-    /// The rules of <c>--refined</c> (<see cref="Sadk.Engine.Simulation.MatchSetup.Rules"/>): refined with it, faithful without.
-    /// </summary>
-    static Sadk.Engine.Simulation.RulesMode Rules(Dictionary<string, string> opts) =>
-        opts.ContainsKey("refined") ? Sadk.Engine.Simulation.RulesMode.Refined : Sadk.Engine.Simulation.RulesMode.Faithful;
 
     /// <summary>
     /// The world's build and its report, in a frame of its own (the mods' code must not outlive it).
@@ -373,7 +380,7 @@ static partial class Program
             {
                 StartResources = Int("resources", 2), RevealMap = opts.ContainsKey("reveal"), WinCondition = Int("win", 0),
             };
-            setup = setup with { GodPlayers = God(opts, setup), Rules = Rules(opts) };
+            setup = setup with { GodPlayers = God(opts, setup) };
         }
         catch (Exception e) when (e is IOException or InvalidDataException or FormatException)
         {
@@ -393,8 +400,8 @@ static partial class Program
         Console.WriteLine($"map {map.Ref.Path}: {map.Map.Info.Name}, {map.Map.Width} × {map.Map.Height} cells, world part {map.Ref.ContentHash[..16]}…, " +
                           $"map type {setup.MapType}" + (map.Script is { } mapScript ? $", map script {mapScript.Name}" : ""));
         if (scriptSource is not null) PrintScriptEvents(-1, built);
-        Console.WriteLine($"built in {buildMs} ms: tick {world.Tick}, unique id counter {world.Ids.Next} (the map stores {map.Map.UidCounter}), " +
-                          $"{world.Rules.ToString().ToLowerInvariant()} rules");
+        Console.WriteLine($"built in {buildMs} ms: tick {world.Tick}, unique id counter {world.Ids.Next} (the map stores {map.Map.UidCounter})");
+        foreach (var rule in world.Rules.Rules) Console.WriteLine($"  rule {rule}");
         foreach (var g in built.OfType<Sadk.Engine.Simulation.EntityAdded>().GroupBy(e => e.Kind.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
             Console.WriteLine($"  {g.Key,-12} {g.Count(),6} added{(g.Any(e => e.Reason != Sadk.Engine.Simulation.AddReason.Loaded) ? $" ({g.Count(e => e.Reason != Sadk.Engine.Simulation.AddReason.Loaded)} new)" : "")}");
         var names = new Dictionary<int, string>();

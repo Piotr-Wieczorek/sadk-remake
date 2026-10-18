@@ -57,7 +57,7 @@ public sealed class LoadOrderTests : IDisposable
         kit.Mod("aaa");
         var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "aaa", "refined", "core.game" });
         Assert.Empty(errors);
-        // the refined rules are a match setting (MatchSetup.Rules), not a mod: a mod named refined is ordered as any other
+        // refined is ordered as any other mod: after what it requires, else by its id
         Assert.Equal(new[] { "aaa", "core.game", "refined" }, order.Select(m => m.Id));
     }
 

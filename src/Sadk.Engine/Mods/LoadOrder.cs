@@ -55,8 +55,8 @@ public static class LoadOrder
         if (errors.Count > 0) return (new List<ModSource>(), errors);
 
         // topological order: required and present optional dependencies first; ties by ordinal id so every machine
-        // computes the same order from the same set. No mod is ordered by its id: the refined rules are a match setting
-        // (MatchSetup.Rules), not a mod (mods.md §9.4)
+        // computes the same order from the same set. No mod is ordered by its id, refined neither: a mod that must come after
+        // another (to wrap its game rules, say) names it as a dependency (mods.md §5, §14)
         var before = set.Keys.ToDictionary(id => id, _ => new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
         foreach (var m in set.Values)
         {

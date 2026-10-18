@@ -9,8 +9,8 @@ namespace Core.Game.Logic;
 /// data stage attaches, so a mod can give the rule to another good or take it away.
 /// <list type="bullet">
 /// <item><see cref="DoubledByCornSacrifice"/>: <c>corn</c> 0x17626a03 in <c>SacrificePlayerTableRef::GetEntryWithModifiers</c>
-/// S 00661c50 (the compare at S 00661c6f) → S 00663450; read only by the faithful rules (the refined ones double every farm's
-/// products, <c>ProductionRules.DoublesProduct</c>).</item>
+/// S 00661c50 (the compare at S 00661c6f) → S 00663450; read by core.game's rule <c>production.productAmount</c>
+/// (<see cref="Core.Game.Rules.OriginalProductAmount"/>).</item>
 /// <item><see cref="TimedWhileWorked"/>: <c>wood</c> 0xcd6ec133 in <c>NMovie::Working::Start</c> S 0077eda0.</item>
 /// <item><see cref="FreeDepositNeedsNoTimer"/>: <c>wood</c> 0xcd6ec133 and <c>stone</c> 0x55e952d3 in
 /// <c>FreeResourceSearch::IsTarget</c> S 00542a30.</item>
@@ -36,8 +36,8 @@ public sealed class GoodRulesDef : ComponentDef
 
     /// <summary>
     /// A product slot holding this good yields twice its amount while the owner's sacrifice modifier flag 12
-    /// (<c>Effect_CornDoubleProduction</c>) is above 0 (S 00661c50, S 00663450; village-buildings.md §3.7), in a match by the
-    /// faithful rules (<c>ProductionRules.DoublesProduct</c>).
+    /// (<c>Effect_CornDoubleProduction</c>) is above 0 (S 00661c50, S 00663450; village-buildings.md §3.7), by core.game's rule
+    /// <c>production.productAmount</c> (<see cref="Core.Game.Rules.OriginalProductAmount"/>; a mod may replace the rule).
     /// </summary>
     public bool DoubledByCornSacrifice { get => doubledByCornSacrifice; set => Set(ref doubledByCornSacrifice, value); }
 

@@ -95,7 +95,7 @@ public sealed class SceneEffects
     public void Apply(TickRecord record, IWorldView? world)
     {
         foreach (var e in record.Events.Span) Apply(e, record.Tick, world);
-        if (record.Tick >= 0) UpdateBuffs(world?.View<ISacrificesView>(), world?.Refined == true);
+        if (record.Tick >= 0) UpdateBuffs(world?.View<ISacrificesView>(), world?.Rules.TryGet<IProductAmountRule>(out var rule) == true ? rule : null);
     }
 
     void Apply(SimEvent e, int tick, IWorldView? world)
@@ -319,7 +319,7 @@ public sealed class SceneEffects
 
     // ── building buffs (S 006abcf0) ───────────────────────────────────────────────────────────────────────────────────────
 
-    void UpdateBuffs(ISacrificesView? view, bool refined)
+    void UpdateBuffs(ISacrificesView? view, IProductAmountRule? productAmount)
     {
         if (view is null || Particles is not { } particles || Buildings is not { } layer) return;
         foreach (var (id, s) in sites)
@@ -328,7 +328,7 @@ public sealed class SceneEffects
             int owner = s.Owner;
             var def = s.Def;
             bool military = VillageSystem.IsHeadquartersType(def) || def.Military.Catapult || def.Military.SoldierLimit != 0 && s.Zone >= 0;
-            var inputs = new BuffInputs(t => view.Effective(owner, t), t => view.Flag(owner, t), military, refined);
+            var inputs = new BuffInputs(t => view.Effective(owner, t), t => view.Flag(owner, t), military, owner, productAmount);
             for (int i = 0; i < s.Buffs.Length; i++)
             {
                 var buff = (BuildingBuff)i;

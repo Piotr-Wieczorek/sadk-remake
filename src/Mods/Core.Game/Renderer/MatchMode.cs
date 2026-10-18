@@ -14,7 +14,7 @@ using Sadk.Formats.Settings;
 namespace Core.Game.Rendering;
 
 /// <summary>
-/// <c>core.game.match {map?, slots?, resources?, reveal?, win?, refined?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
+/// <c>core.game.match {map?, slots?, resources?, reveal?, win?, back?, x?, z?, yaw?, pitch?, distance?, ticks?, quit?, log?,
 /// stats?, settlers?, place?, replay?, hud?, load?, god?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
 /// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
 /// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
@@ -22,9 +22,7 @@ namespace Core.Game.Rendering;
 /// <para>
 /// <c>map</c> is a package's logical path or name (the first map package when absent); <c>slots</c> changes the map's own
 /// slots (<see cref="MatchSetups.ParseSlots"/>: <c>human:bavarians,computer:egyptians::2</c>); <c>resources</c> is the start
-/// resources 0..3 (2), <c>reveal</c> turns the fog of war off, <c>win</c> is the win condition 0..3. <c>refined=true</c> runs the
-/// match by the remake's refined rules instead of the original's (<see cref="MatchSetup.Rules"/>, the free-game panel's
-/// remake-own <c>Rules</c> option; a save keeps the rules it was played by, so <c>load</c> ignores it). The camera starts over the
+/// resources 0..3 (2), <c>reveal</c> turns the fog of war off, <c>win</c> is the win condition 0..3. The camera starts over the
 /// local player's start position, or at <c>x</c>, <c>z</c>, turned by <c>yaw</c> and tilted by <c>pitch</c> degrees,
 /// <c>distance</c> units away. <c>ticks</c>, <c>quit</c> and <c>log</c> run the match unattended as the debug world does.
 /// <c>settlers</c> (debug) has the local player's start position send that many NPCs, the first NPC profession of the data,
@@ -90,7 +88,7 @@ public sealed class MatchMode : Mode<MatchParams>
 public sealed record MatchParams(string? Map = null, string? Slots = null, int Resources = 2, bool Reveal = false, int Win = 0,
     string? Back = null, float? X = null, float? Z = null, float? Yaw = null, float? Pitch = null, float? Distance = null,
     int Ticks = 0, bool Quit = false, string? Log = null, bool Stats = false, int Settlers = 0, string? Place = null, string? Replay = null,
-    bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null, bool Refined = false);
+    bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null);
 
 /// <summary>
 /// The match's node: the renderer, the engine's orbit camera, the game screen's frame (<see cref="Hud.HudFrame"/> with the
@@ -194,11 +192,7 @@ public sealed partial class MatchView : Node3D
             else
             {
                 loaded = MatchMaps.Load(rc.Vfs, registry, mapPath);
-                var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with
-                {
-                    StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win,
-                    Rules = p.Refined ? RulesMode.Refined : RulesMode.Faithful,
-                };
+                var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win };
                 setup = setup with { GodPlayers = MatchSetups.GodPlayers(p.God, setup.Slots) };
                 // the map's own texts (its quests, briefings and cinematic pages; txt.isValid of the script sees them too)
                 if (ctx.Text is { } texts && rc.Vfs.Find(loaded.Ref.Path) is { } packageEntry)
@@ -590,7 +584,9 @@ public sealed partial class MatchView : Node3D
     void Summarise(LoadedMap loaded, World world, int local)
     {
         summary.Add($"match on {loaded.Ref.Path} ({loaded.Map.Width} × {loaded.Map.Height}), unique id counter {world.Ids.Next}, " +
-                    $"checksum {world.ComputeChecksum():x8}, local player {local}, {world.Rules.ToString().ToLowerInvariant()} rules");
+                    $"checksum {world.ComputeChecksum():x8}, local player {local}");
+        // the game rules a mod changed (docs/remake/mods.md §14): the base game's alone are not listed
+        if (world.Rules.Layered) summary.Add($"rules {world.Rules.Fingerprint}");
         if (world.View<IMapScriptView>() is { HasScript: true } script)
             summary.Add($"map script {loaded.Script?.Name}: {script.ErrorCount} Lua errors in the build" +
                         (script.Reports.Count > 0 ? $"; {string.Join("; ", script.Reports.Take(3))}" : ""));
