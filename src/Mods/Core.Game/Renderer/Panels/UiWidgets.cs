@@ -478,6 +478,9 @@ public partial class UiButton : TextureButton, IUiTipOwner
         if ((colourIdle ?? (text.Colour is { } own ? UiBuilder.Clamped(own) : null)) is { } c) label.SelfModulate = c;
         // the caption's point per style, from the button's size when it is laid out (LayoutCaption runs only from Create
         // S 004b0280 and LoadFromXml S 004afed0)
+        // [TODO] S 004afa10: LayoutCaption also places the widget's own second text (Object +0x3c, Body_Arial) right-aligned
+        // at x 0 and the caption's y; Button::Draw S 004afd10 draws only the caption, that second text only through
+        // Object::Render for style 7, and the remake builds no such text for a button
         var size = Size;
         int style = Style;
         UiBuilder.Anchor(label, screen => TextPlacement.CaptionPoint(size, style, text.Offset, screen), align, text.Wrap);
