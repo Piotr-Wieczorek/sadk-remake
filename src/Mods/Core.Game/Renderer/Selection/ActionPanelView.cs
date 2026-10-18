@@ -85,6 +85,7 @@ public sealed partial class ActionPanelView : Control
     {
         background = new TextureRect { Size = layout.Size, MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize };
         AddChild(background);
+        BuildAttackSlider();
         for (int i = 0; i < 4; i++)
         {
             int index = i;
@@ -108,6 +109,8 @@ public sealed partial class ActionPanelView : Control
             mark.SetAnchorsPreset(LayoutPreset.FullRect);
             b.MouseEntered += () => ring.Visible = !b.Disabled;
             b.MouseExited += () => ring.Visible = false;
+            // RoundIngameButton's click is Button::OnClicked S 004b12d0: uiClick0 first
+            Sadk.Presentation.Audio.UiSounds.Clicks(b);
             b.Pressed += () => press(index + 1);
             AddChild(ring);
             AddChild(b);
@@ -129,6 +132,49 @@ public sealed partial class ActionPanelView : Control
             Callable.From(() => GetParent()?.AddChild(box)).CallDeferred();
         }
         else GD.PrintErr("core.game.select: the action panel has no <messagebox>; actions that need a confirmation cannot be confirmed");
+    }
+
+    Control? attackSlider;
+    UiSlider? attackSliderBar;
+    Label? textL, textR;
+
+    /// <summary>
+    /// The attack slider's widget (<c>&lt;attackslider&gt;</c>), null when the layout has none.
+    /// </summary>
+    public Control? AttackSliderWidget => attackSlider;
+
+    /// <summary>
+    /// The attack slider's <c>slider</c> (a <c>Slider2</c>), null when the layout has none.
+    /// </summary>
+    public UiSlider? AttackSliderBar => attackSliderBar;
+
+    // the attack slider (nMenu::AttackSlider, a picture made by the panel, ingame-ui.md §3.7) from the layout's <attackslider>
+    // with its subtree (container, slider, textL, textR), placed before the buttons as the layout lists it [inferred: the
+    // panel's creation order was not read]; LoadFromXml S 00624ac0 binds the child "slider" (OnSliderChanged S 00624ab0 on its
+    // changes) and updates the labels
+    void BuildAttackSlider()
+    {
+        if (ui is null || layout.AttackSlider is not { } element) return;
+        var e = ui.Templates.Element(element);
+        attackSlider = ui.Build(e, this, layout.Size, "picture");
+        attackSlider.Visible = false;
+        attackSliderBar = attackSlider.FindChild("slider", true, false) as UiSlider;
+        textL = (attackSlider.FindChild("textL", true, false) as UiNode)?.Label;
+        textR = (attackSlider.FindChild("textR", true, false) as UiNode)?.Label;
+        var model = selection.AttackSlider;
+        model.LabelsChanged += WriteAttackLabels;
+        if (attackSliderBar is null) return;
+        attackSliderBar.ValueChanged += model.SetValue;
+        model.Load(attackSliderBar.Value);
+        WriteAttackLabels();
+    }
+
+    // UpdateLabels S 006247a0: each count streamed into its label (operator<<(long))
+    void WriteAttackLabels()
+    {
+        if (selection.AttackSlider.Labels is not { } counts) return;
+        if (textL is not null) textL.Text = counts.Sword.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (textR is not null) textR.Text = counts.Bow.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -217,6 +263,8 @@ public sealed partial class ActionPanelView : Control
             b.TooltipText = available ? GameActions.Tooltips[action]
                 : GameActions.FailureText(layout.FailureTexts, action, code) ?? GameActions.Tooltips[action];
         }
+        // the attack slider shown for kind 6 (SetSelectionKind S 00616f40)
+        if (attackSlider is not null) attackSlider.Visible = selection.AttackSlider.Visible;
         // the picture with as many circles as buttons are shown; no button hides the panel (LayoutVisibleButtons S 005f0df0)
         if (visible != backgroundCount && background is not null)
         {
@@ -239,6 +287,8 @@ public sealed partial class ActionPanelView : Control
         // the cursor entering the world closes the panel (never while confirming): once it was over the panel and left it
         var mouse = GetViewport().GetMousePosition();
         var rect = GetGlobalRect().Grow(12);
+        // the attack slider reaches beyond the panel's picture; it is part of the panel, not the world
+        if (attackSlider is { Visible: true }) rect = rect.Merge(attackSlider.GetGlobalRect());
         if (confirmBox is { Visible: true } && confirmShown) rect = rect.Merge(confirmBox.GetGlobalRect());
         if (rect.HasPoint(mouse)) entered = true;
         else if (entered) CloseUnlessConfirming();

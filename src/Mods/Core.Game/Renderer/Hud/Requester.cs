@@ -128,6 +128,8 @@ public sealed partial class Requester : Control
         if (text is not null) text.Text = type == ExitToDesktop ? "!Exit to desktop?" : "!Exit to title?";
         foreach (var b in new[] { yes, no })
             if (b is not null) b.Disabled = false;
+        // BuildWidgets S 005ffef0 runs Overlapped::OnShow S 0062e750, which sounds uiDialog0
+        Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Dialog);
         Visible = true;
         GetParent()?.MoveChild(this, -1);
     }

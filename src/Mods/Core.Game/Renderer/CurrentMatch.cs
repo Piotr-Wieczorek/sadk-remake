@@ -85,8 +85,9 @@ public sealed partial class CurrentMatch
     public bool Paused => pause.Paused;
 
     /// <summary>
-    /// The pause began (true) or ended (false). The audio pauses and resumes every sound here, as the original's
-    /// <c>Sound_PauseAll</c> S 00569ff0 / <c>Sound_ResumeAll</c> S 0056a020 do (there is no audio yet); the pause panel fades.
+    /// The pause began (true) or ended (false). The match's audio (<c>Audio.MatchAudio</c>) pauses and resumes the effects, the
+    /// emitters and the voice here, as the original's <c>Sound_PauseAll</c> S 00569ff0 / <c>Sound_ResumeAll</c> S 0056a020 do;
+    /// the pause panel fades.
     /// </summary>
     public event Action<bool>? PauseChanged;
 

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The music tables of the base game, a presentation document (Sadk.Presentation.Audio.AudioService.MusicDocument): a mod
+     replaces it or patches an entry. The sounds are named by their registry key (the Lua global sounds.lua creates them under) or their
+     sn_setName name.
+     <Menu>: the menu's tracks (nMenu::System::PlayMusic S 005d9f60 by index; the ids are code constants of
+     nMenu::System::Initialize S 005dda30, here in this order with the index they have there). The main menu plays "main"
+     (nMenu::Main::Activate S 005deee0); "won" and "lost" are never played by the original (sadk-resurrected
+     docs/sim/audio.md §3.6).
+     <Battle>: the record GameMusicState::UpdateBattleMusic S 0078c0e0 forces over the playlist while the local player is
+     involved in a fight (0x41ed5533 in code) and the seconds of simulation time it holds after the last involvement
+     (20.0 at the same place). -->
+<Music>
+  <Menu name="main" index="0" sound="music_main"/>
+  <Menu name="briefing" index="1" sound="music_briefing"/>
+  <Menu name="won" index="2" sound="music_won"/>
+  <Menu name="lost" index="3" sound="music_lost"/>
+  <Menu name="credits" index="4" sound="music_credits"/>
+  <Menu name="lobbyOutside" index="5" sound="music_lobbyOutside"/>
+  <Menu name="lobbyInside" index="6" sound="music_lobbyInside"/>
+  <Battle sound="music_battle" hold="20"/>
+</Music>

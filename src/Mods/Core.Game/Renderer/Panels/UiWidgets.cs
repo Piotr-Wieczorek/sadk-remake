@@ -334,6 +334,8 @@ public partial class UiButton : TextureButton, IUiTipOwner
             AddChild(Icon);
         }
         if (e.Text() is { } text) Caption(ui, e, text);
+        // Button::OnClicked S 004b12d0: every click sounds uiClick0 (before the parent and the observers hear it)
+        Pressed += () => Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
     }
 
     /// <summary>

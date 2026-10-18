@@ -210,6 +210,8 @@ public sealed partial class InfoBoxView : Control
 
         if (ui is not null && Members(content.Kind) is { } table && box.Own is { } own)
             BuildMembers(ui.Templates.Element(own), table, content, size);
+        else if (ui is not null && content.Kind == SelectionKind.Fight && box.Own is { } fight)
+            BuildFight(ui.Templates.Element(fight), size);
     }
 
     // the box's per-frame update: the headline follows the selected object (InfoBox::SetHeadlineFromBuilding S 006312f0 in the
@@ -233,6 +235,8 @@ public sealed partial class InfoBoxView : Control
             TextureNormal = Picture(corner.Normal), TextureHover = Picture(corner.Hover), Size = corner.Size,
             Position = new Vector2(Size.X - corner.Size.X + corner.Offset.X, corner.Offset.Y),
         };
+        // a button's click (Button::OnClicked S 004b12d0): uiClick0 first
+        Sadk.Presentation.Audio.UiSounds.Clicks(b);
         if (pressed is not null) b.Pressed += pressed;
         return b;
     }

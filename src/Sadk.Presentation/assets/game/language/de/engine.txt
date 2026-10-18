@@ -7,6 +7,7 @@
 !engine.options.tab.shadows	Schatten
 !engine.options.tab.quality	Qualität
 !engine.options.tab.window	Fenster
+!engine.options.tab.audio	Ton
 !engine.options.tab.mods	Mods
 !engine.options.back	Zurück
 !engine.options.defaults	Standardwerte
@@ -177,6 +178,21 @@
 !engine.interface.pauseBar.tip	Das Band mit „Pause“, während das Spiel angehalten ist: über die ganze Bildschirmbreite oder in der Größe des Originals (mittig), die auf breiteren Bildschirmen vor den Rändern endet.
 !engine.interface.PauseBar.FullWidth	Ganze Bildschirmbreite
 !engine.interface.PauseBar.Original	Größe des Originals
+!engine.audio	Ton
+!engine.audio.master	Gesamtlautstärke
+!engine.audio.master.tip	Die Lautstärke aller Klänge (die Gesamtlautstärke des Originals).
+!engine.audio.music	Musik
+!engine.audio.music.tip	Die Menümusik, die Musik der Völker und die Kampfmusik. Wie im Original 0,3 zu Beginn.
+!engine.audio.effects	Effekte
+!engine.audio.effects.tip	Die Klänge der Welt: Arbeit, Schritte, Türen, Kämpfe.
+!engine.audio.ambience	Umgebung
+!engine.audio.ambience.tip	Die Klänge der Landschaft (Strand, Wald, Wasser, Wind). Im Original gehören sie zum Effekte-Regler.
+!engine.audio.interface	Oberfläche und Meldungen
+!engine.audio.interface.tip	Klicks, Dialoge und die Meldungstöne der Nachrichtenliste (der Oberflächen-Regler des Originals).
+!engine.audio.voice	Sprache
+!engine.audio.voice.tip	Die gesprochenen Texte der Kampagne. Im Original gehören sie zum Oberflächen-Regler.
+!engine.audio.muteInBackground	Im Hintergrund stumm
+!engine.audio.muteInBackground.tip	Kein Ton, solange das Fenster des Spiels nicht aktiv oder minimiert ist, wie im Original.
 // the game's own screens: finding and converting the installation, the shell without mods, the mods screen
 !engine.quit	Beenden
 !engine.continue	Weiter

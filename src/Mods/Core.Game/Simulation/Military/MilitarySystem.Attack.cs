@@ -378,10 +378,10 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
 
     /// <summary>
     /// <c>Attack::GetAttackAvailability</c> S 005759f0: 7 the attacker is in peace time; the target state 1 → 5, 2 → 1, 3 → 6,
-    /// 4 → 3, 5 → 7; with enemy territory (or a landing harbour) in range (<see cref="IsEnemyTerritoryInRange"/>) 0 when an own
-    /// building can send a soldier, else 8; otherwise the harbour test's reason (from 4): a harbour in range 1, reason 1 → 2,
-    /// 3 → 4, 2 and 4 → 1, any other → 0. −1 for an unknown target. The count is <c>Military_CountAttackersByKind</c> with the
-    /// fraction 1.0, read here as "some own building has an available attacker" [inferred: S 00575fd0 was not read in detail].
+    /// 4 → 3, 5 → 7; with enemy territory (or a landing harbour) in range (<see cref="IsEnemyTerritoryInRange"/>) 0 when
+    /// <c>Military_CountAttackersByKind</c> (S 00575fd0, scale 1.0, no availability test) counts a soldier of either kind, else 8;
+    /// otherwise the harbour test's reason (from 4): a harbour in range 1, reason 1 → 2, 3 → 4, 2 and 4 → 1, any other → 0. −1 for
+    /// an unknown target.
     /// </summary>
     public int Availability(int player, EntityId target)
     {
@@ -397,14 +397,16 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
         }
         if (IsEnemyTerritoryInRange(b, player))
         {
-            foreach (var own in Village.TerritoryBuildings)
-                if (own.Owner == player && AvailableAttackers(b, own, false) > 0) return 0;
-            return 8;
+            var (sword, bow) = CountAttackersByKind(b, player, 1f);
+            return sword + bow != 0 ? 0 : 8;
         }
         var reason = new StrongBox<int>(4);
         if (IsHarbourWithinBuildingRange(b, player, reason)) return 1;
         return reason.Value switch { 1 => 2, 3 => 4, 2 or 4 => 1, _ => 0 };
     }
+
+    int IAttackQueries.AvailableAttackers(EntityId target, EntityId building) =>
+        BuildingById(target) is { } t && BuildingById(building) is { } b ? (int)AvailableAttackers(t, b, false) : 0;
 
     /// <summary>
     /// <c>Military_GetMinAttackerFraction</c> S 00575f00: the minimum of <c>1 / (2n)</c> over the player's territory buildings
@@ -424,15 +426,31 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     }
 
     /// <summary>
-    /// <c>Military_CountAttackersByKind</c> S 00575fd0.
+    /// <c>Military_CountAttackersByKind(target, player, persistent = false, scale, counts, checkAvailability)</c> S 00575fd0: with
+    /// <paramref name="checkAvailability"/> nothing (0, 0) unless <see cref="Availability"/> is 0; else, over the village's
+    /// territory buildings in list order, each of the player's adds <c>(int)(GetAvailableAttackers × scale + 0.5)</c> to the count
+    /// of its soldier kind (<c>Military+0x68</c>). [inferred: the decompilation hides the expression handed to <c>__ftol2</c>; it
+    /// is taken to be <c>DispatchAttackers</c>' (S 00576320, the 0.5 of S 007d4a90), so the attack slider shows what the attack
+    /// sends. With the scale 1.0 of <see cref="Availability"/> the rounding makes no difference.]
     /// </summary>
-    public int CountAttackers(int player, EntityId target, int kind)
+    public (int Sword, int Bow) CountAttackersByKind(int player, EntityId target, float scale, bool checkAvailability)
     {
-        if (BuildingById(target) is not { } b) return 0;
-        int n = 0;
+        if (BuildingById(target) is not { } b) return (0, 0);
+        if (checkAvailability && Availability(player, target) != 0) return (0, 0);
+        return CountAttackersByKind(b, player, scale);
+    }
+
+    (int Sword, int Bow) CountAttackersByKind(Building target, int player, float scale)
+    {
+        var counts = new int[2];
         foreach (var own in Village.TerritoryBuildings)
-            if (own.Owner == player && own.SoldierKind == kind) n += (int)AvailableAttackers(b, own, false);
-        return n;
+            if (own.Owner == player)
+            {
+                int kind = own.SoldierKind;
+                int n = (int)(AvailableAttackers(target, own, false) * (double)scale + 0.5);
+                if (kind is 0 or 1) counts[kind] += n;
+            }
+        return (counts[0], counts[1]);
     }
 
     // ── capture (military.md §3.8) ─────────────────────────────────────────────────────────────────────────────────────

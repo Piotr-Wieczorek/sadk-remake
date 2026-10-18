@@ -268,6 +268,9 @@ public sealed partial class InfoBoxView
             case SelectionKind.BuildingDefault or SelectionKind.BuildingDefaultScholar:
                 SetWorker("worker", content.Worker);
                 break;
+            case SelectionKind.Fight:
+                RefreshFight(content);
+                break;
             default:
                 RefreshMilitary(content);
                 RefreshSacrifice(content);

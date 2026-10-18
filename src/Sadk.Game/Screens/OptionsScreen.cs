@@ -13,7 +13,7 @@ namespace Sadk.Game.Screens;
 /// <summary>
 /// <c>engine.options {tab?}</c>: the options screen, an overlay of the game's own over any mode (the main menu's
 /// "Settings", the map view's "Options"). Its tabs: the language, the graphics, the shadows, the quality settings, the
-/// window, and the mods' user settings (docs/remake/mods.md §6.2). Changes apply at once, as in the viewer, and the game
+/// window, the sound volumes, and the mods' user settings (docs/remake/mods.md §6.2). Changes apply at once, as in the viewer, and the game
 /// keeps them in the game folder's <c>settings.xml</c> (the mods' in their profile); "Defaults" puts the shown tab back.
 /// </summary>
 public sealed class OptionsOverlay : Overlay
@@ -34,7 +34,7 @@ public sealed partial class OptionsScreen : Control
     /// <summary>
     /// The tabs in order: their names (the <c>tab</c> parameter, the text key <c>!engine.options.tab.&lt;name&gt;</c>).
     /// </summary>
-    public static IReadOnlyList<string> Tabs { get; } = new[] { "language", "graphics", "shadows", "quality", "window", "mods" };
+    public static IReadOnlyList<string> Tabs { get; } = new[] { "language", "graphics", "shadows", "quality", "window", "audio", "mods" };
 
     readonly IntentEmitter intents = null!;
     readonly Action close = null!;
@@ -70,6 +70,8 @@ public sealed partial class OptionsScreen : Control
         AddTab("shadows", new SettingsForm(RenderSettings.Current, tab: "shadows"));
         AddTab("quality", new SettingsForm(RenderSettings.Current, tab: "quality"));
         AddTab("window", BuildWindow());
+        // the volumes (the original's sound sliders of menuoptions.xml and the remake's own; AudioSettings)
+        AddTab("audio", new SettingsForm(AudioSettings.Current));
         AddTab("mods", BuildMods());
 
         var bottom = new HBoxContainer();
@@ -328,6 +330,10 @@ public sealed partial class OptionsScreen : Control
             case "window":
                 SettingsSchema.Of<WindowSettings>().Reset(WindowSettings.Current);
                 WindowSettings.Current.NotifyChanged();
+                break;
+            case "audio":
+                SettingsSchema.Of<AudioSettings>().Reset(AudioSettings.Current);
+                AudioSettings.Current.NotifyChanged();
                 break;
             case "mods":
                 if (GameMods.Current?.Settings is { } settings)

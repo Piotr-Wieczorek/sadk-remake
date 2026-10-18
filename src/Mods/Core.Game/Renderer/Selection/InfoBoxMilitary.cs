@@ -339,7 +339,7 @@ public sealed partial class MenuSelection
                 return commands is not null && commands.TryGetByOriginal(action >= GameActions.CasernEnableUpgrading ? 0x20019u : 0x20018u, out _)
                     ? (true, 0) : (false, -1);
             default:
-                return null;
+                return AttackAvailability(action);
         }
     }
 
@@ -387,7 +387,7 @@ public sealed partial class MenuSelection
                 SendOriginal(0x20019, Target.Id);
                 return true;
             default:
-                return false;
+                return ExecuteAttack(action);
         }
     }
 }
