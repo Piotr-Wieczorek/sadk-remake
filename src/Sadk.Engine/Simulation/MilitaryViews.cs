@@ -227,6 +227,13 @@ public interface IMilitaryBuildingView
     /// The catapult's aim cell, (−1, −1) for none.
     /// </summary>
     MapPos CatapultAim { get; }
+
+    /// <summary>
+    /// The catapult's fire stamp (<c>NVillage::Catapult +0x18</c>): the game time of its shot, written by <c>Catapult::Fire</c>
+    /// S 005678b0 and set back to 0 when the shot's animation has run out (<c>NMovie::ShootCatapult::Update</c> S 0077eb00); above
+    /// 0 while a shot runs, which <c>CatapultBuilding::Update</c> S 006d6000 reads for the throw and its sound.
+    /// </summary>
+    float CatapultFireStamp { get; }
 }
 
 /// <summary>

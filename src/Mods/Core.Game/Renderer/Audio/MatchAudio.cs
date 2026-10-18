@@ -72,6 +72,38 @@ public sealed partial class MatchAudio : Node
     /// </summary>
     public GameMusicState? Music => music;
 
+    /// <summary>
+    /// The ambient emitters of the map's <c>Logic Ambients</c> records (audio.md §3.10): <c>Ambients::PostLoad</c> S 005366f0 hands
+    /// every record to the <c>nGame::Sound</c> observer, whose <c>Sound_AddEmitterAtCell</c> S 0078c320 adds an emitter of the
+    /// record's sound at the cell's centre (<c>TerrainGrid::CellToWorldPos</c>) with <c>y = 0</c>, in record order.
+    /// </summary>
+    /// <param name="ambients">the records <c>{sound property id, cell}</c></param>
+    /// <param name="cellCentre">a cell's centre in the world (its height is dropped)</param>
+    public static IEnumerable<(int Sound, Vector3 At)> AmbientEmitters(IEnumerable<Sadk.Formats.Map.Ambient> ambients,
+        Func<Sadk.Formats.Map.Cell, Vector3> cellCentre) =>
+        ambients.Select(a => (a.Type, cellCentre(a.Cell) with { Y = 0f }));
+
+    /// <summary>
+    /// The map's ambient emitters join the engine's audio once the match's world is shown (<see cref="AmbientEmitters"/>). The
+    /// remake keeps no ambient list of its own in the simulation or its saves: a match and a loaded save both take the map's
+    /// records [inferred: the original saves the list, but nothing in a match changes it; <c>Ambients::Add</c> S 00536f40 is
+    /// called by the map editor and a debug tool only]. <see cref="Close"/> removes them (<c>Ambients::Clear</c> S 00536a70).
+    /// </summary>
+    public void PlaceAmbients(IEnumerable<Sadk.Formats.Map.Ambient> ambients, Func<Sadk.Formats.Map.Cell, Vector3> cellCentre)
+    {
+        if (audio is null || closed) return;
+        foreach (var (sound, at) in AmbientEmitters(ambients, cellCentre))
+        {
+            audio.AddEmitter(sound, at);
+            Ambients++;
+        }
+    }
+
+    /// <summary>
+    /// The ambient emitters placed.
+    /// </summary>
+    public int Ambients { get; private set; }
+
     void Paused(bool paused)
     {
         if (paused) audio?.PauseAll();

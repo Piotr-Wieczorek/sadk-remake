@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The world's fixed sounds of the base game, a presentation document (Core.Game.Rendering.Audio.WorldSounds.File): a mod
+     replaces it or patches an entry. Each <Trigger> names the sound a trigger of the presentation plays, by its registry key
+     (the Lua global sounds.lua creates it under) or its sn_setName name; a trigger without an entry plays nothing. The
+     original has these as code constants (sadk-resurrected docs/sim/audio.md §3.9):
+     doorOpen     0xe29ef893  Building::TriggerWorkCycle S 006aa640 (the door opens)
+     doorClose    0x9c700243  Building::PlayStateAnimation S 006aa3b0 state 1 (the door closes, from Building::Update S 006abcf0)
+     collapse     0xc5243073  Building::StartDemolition S 006ab840
+     steps        0x80d14ee3  CCharacter::UpdateFootstepSound S 006904f0
+     catapultShot 0x8489cc23  CatapultBuilding::Update S 006d6000 (a shot begins)
+     treeFall     0x01c27b83  TreeInstance::StartFalling S 006dd050 -->
+<WorldSounds>
+  <Trigger name="doorOpen" sound="sound_dooropen"/>
+  <Trigger name="doorClose" sound="sound_doorclose"/>
+  <Trigger name="collapse" sound="sound_building_collapsed"/>
+  <Trigger name="steps" sound="sound_steps"/>
+  <Trigger name="catapultShot" sound="sound_catapult_shoot"/>
+  <Trigger name="treeFall" sound="sound_treefall"/>
+</WorldSounds>

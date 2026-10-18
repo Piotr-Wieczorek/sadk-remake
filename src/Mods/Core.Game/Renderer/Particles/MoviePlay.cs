@@ -12,8 +12,9 @@ namespace Core.Game.Rendering.Particles;
 /// S 00690bd0 (every frame) and <c>Ship::UpdateVisuals</c> S 006a5cc0 call it; the building owners
 /// (<c>Building::Update</c> S 006abcf0, the sacrifice building's S 006acd90 / S 006ace00) only run <c>EffectList::Update</c>
 /// S 006c6d20, so there the effect stays where it started. A play without an owner node is a character's or a ship's, placed
-/// in world space by <see cref="Place"/>: it follows (<see cref="Follows"/>). Sounds are the audio layer's
-/// (sadk-resurrected docs/sim/audio.md) and are not played here.
+/// in world space by <see cref="Place"/>: it follows (<see cref="Follows"/>). A keyframe's sound starts with it at the
+/// element's world position and follows it (the element is the sound's source, <c>EffectMovieElement::GetSoundPositionAndVelocity</c>
+/// S 006c6910) until the keyframe stops (<c>EffectMovieElement::Stop</c> S 006c6790: <c>RemoveSource</c>).
 /// <para>
 /// [TODO] S 006c6da0: the original also turns the emitter to the link's rotation (<c>Quaternion::FromMatrix44</c>); the
 /// remake's placing function gives a position only.
@@ -29,6 +30,7 @@ public sealed class MoviePlay
         StartTime = startTime;
         States = new MovieFxState[movie.Keyframes.Count];
         Emitters = new EffectEmitter?[movie.Keyframes.Count];
+        Sounds = new MovieSound?[movie.Keyframes.Count];
         Present = new bool[movie.Keyframes.Count];
         Array.Fill(Present, true);
     }
@@ -76,4 +78,49 @@ public sealed class MoviePlay
     /// Every keyframe has left the list (<c>EffectList</c> count 0): the owner drops the list.
     /// </summary>
     public bool Done => !Present.Any(p => p);
+
+    /// <summary>
+    /// Each keyframe's sound source while its element plays one.
+    /// </summary>
+    public MovieSound?[] Sounds { get; }
+}
+
+/// <summary>
+/// The sound of a movie keyframe (<c>EffectMovieElement +0x44</c> sound id): its element's world position is the sound's
+/// (<c>GetWorldPosition</c>, the owner's transform with the link's), the last one kept once the owner is gone.
+/// </summary>
+public sealed class MovieSound : Sadk.Presentation.Audio.ISoundSource
+{
+    readonly MoviePlay play;
+    readonly string? link;
+    Vector3 last;
+
+    internal MovieSound(MoviePlay play, string? link, int sound)
+    {
+        this.play = play;
+        this.link = link;
+        Sound = sound;
+        last = Where() ?? Vector3.Zero;
+    }
+
+    /// <summary>
+    /// The record id (<c>FindSoundIdByName</c> of the keyframe's <c>sound</c>), −1 when no sound has that name.
+    /// </summary>
+    public int Sound { get; }
+
+    public Vector3 SoundPosition
+    {
+        get
+        {
+            if (Where() is { } p) last = p;
+            return last;
+        }
+    }
+
+    Vector3? Where()
+    {
+        if (play.Owner is not { } owner) return play.Place(link);
+        if (!GodotObject.IsInstanceValid(owner) || !owner.IsInsideTree()) return null;
+        return owner.GlobalTransform * play.Place(link);
+    }
 }

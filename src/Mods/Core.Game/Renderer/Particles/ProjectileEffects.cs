@@ -5,9 +5,11 @@ namespace Core.Game.Rendering.Particles;
 
 /// <summary>
 /// One <c>&lt;Projectile name mesh rotation flightPFX impactPFX impactSound&gt;</c> of <c>game/settings/projectiles.xml</c> (a
-/// presentation document; the remake reads only the effect names here).
+/// presentation document; the remake reads the effect names and the impact sound here, <c>ProjectileTable::LoadProjectilesXml</c>
+/// S 006a4440): <c>impactSound</c> is a sound's <c>sn_setName</c> name, found with <c>FindSoundIdByName</c> (−1 without the
+/// attribute).
 /// </summary>
-public sealed record ProjectileLook(string Name, string? FlightEffect, string? ImpactEffect);
+public sealed record ProjectileLook(string Name, string? FlightEffect, string? ImpactEffect, string? ImpactSound = null);
 
 /// <summary>
 /// The projectiles' looks by the simulation's projectile type (0 arrow, 1 catapult stone, 2 bolt, 3 sling stone):
@@ -38,7 +40,8 @@ public sealed class ProjectileLooks
         var looks = new ProjectileLooks();
         if (doc?.Root is not { } root) return looks;
         foreach (var p in root.Elements("Projectile"))
-            looks.records.Add(new ProjectileLook(p.Attribute("name")?.Value ?? "", Text(p, "flightPFX"), Text(p, "impactPFX")));
+            looks.records.Add(new ProjectileLook(p.Attribute("name")?.Value ?? "", Text(p, "flightPFX"), Text(p, "impactPFX"),
+                p.Attribute("impactSound")?.Value));
         return looks;
     }
 
