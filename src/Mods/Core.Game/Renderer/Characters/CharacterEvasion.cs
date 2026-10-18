@@ -1,3 +1,4 @@
+using Core.Game.Rendering.Streets;
 using Godot;
 using Sadk.Engine.Simulation;
 
@@ -46,6 +47,17 @@ public sealed class CharacterEvasion
         public CharacterPose Pose;
         public bool Moving, Fine;
         public long SampleStreet = -1;
+        public MotionSample Last;
+        // the step's hex direction of this tick (StepTileToTile: none when the step has no direction)
+        public byte StepHeading;
+        // CharacterMovement +0x10 spline (with its cells), +0x18 splineStartSeg, +0x1c splineEndSeg
+        public RouteSpline? Spline;
+        public IReadOnlyList<MapPos>? SplineCells;
+        public uint StartSeg, EndSeg;
+        // CharacterMovement +0x120 heightOffset (the target), +0x124 heightPrev, +0x128 heightCur
+        public float Height, HeightPrev, HeightCur;
+        // ResetPositionInterpolation S 006c4870 is due: the next pose holds its position over the tick
+        public bool SnapPosition;
         // CharacterMovement +0x4c logicPos; the offset UpdateLogic added
         public Vector3 LogicPos, Baked;
         // the yaw (+0xe4 .. +0x108, CharacterTurn) and whether this tick's step set its target (StepTileToTile: a step with a
@@ -74,6 +86,8 @@ public sealed class CharacterEvasion
     readonly CharacterLayer layer;
     readonly Dictionary<long, Walker> walkers = new();
     readonly Dictionary<long, List<Entry>> streets = new();
+    // the drawn streets' cells and splines (StreetSet::AddStreetFromRoute S 0069f570, CStreet::BuildSpline S 006cd320)
+    readonly Dictionary<long, (IReadOnlyList<MapPos> Cells, RouteSpline Spline)> drawnStreets = new();
     readonly Dictionary<CharacterLook, float> radii = new();
     readonly List<Walker> pathChanged = new();
     readonly List<bool> active = new();
@@ -96,6 +110,26 @@ public sealed class CharacterEvasion
 
     /// <inheritdoc cref="Frustum"/>
     public Func<long, Aabb?>? StreetBounds { get; set; }
+
+    /// <summary>
+    /// The map's geometry: the world positions of the cells the route splines run through (<c>TerrainGrid::CellToWorldPos</c>)
+    /// and the sea level of the water streets' splines; null: no splines, every step is straight.
+    /// </summary>
+    public MapGeometry? Geometry { get; set; }
+
+    /// <summary>
+    /// The street in object layer 2 of a cell (<c>NNet::System::GetStreetAtPos</c> S 00665100: the cell in the map, the
+    /// layer's reference valid), −1 for none; the match mode reads the world's map view. Null: the street of the motion
+    /// sample's walk is taken.
+    /// </summary>
+    public Func<MapPos, long>? StreetAt { get; set; }
+
+    /// <summary>
+    /// The rough path a figure's settler walks (<see cref="WalkPath"/>), as the original's render movement reads it from the
+    /// logic movement; the match mode reads the world. Null: no route spline of a free walk is built, and a street walk's
+    /// spline has no segment range (its steps are straight).
+    /// </summary>
+    public Func<long, WalkPath?>? Paths { get; set; }
 
     /// <summary>
     /// How many pairs set offsets (the original's statistic, <c>g 0088d510</c>).
@@ -129,8 +163,9 @@ public sealed class CharacterEvasion
     {
         var record = layer.Get(id);
         var w = new Walker(id) { Radius = RadiusOf(record), Pose = pose, LogicPos = pose.Position, Turn = InitialTurn(pose.Heading), Sent = pose };
-        // [TODO] S 006c5540: the constructor raises a logic position below the sea level to it; the feed's first pose is not
-        // clamped
+        // the constructor raises a logic position at or below the sea level to it (TerrainGrid::GetSeaLevelHeight); the drawn
+        // pose is the ground's all the same (the frames snap it to the terrain)
+        if (Geometry is { } g && w.LogicPos.Y <= g.WaterY) w.LogicPos = w.LogicPos with { Y = g.WaterY };
         walkers[id] = w;
     }
 
@@ -146,8 +181,9 @@ public sealed class CharacterEvasion
 
     /// <summary>
     /// A figure's motion sample of the tick: whether its step runs, whether it walks fine, and the street of a street walk
-    /// (the street of its path: <see cref="MotionSample.Street"/>). A running step between two positions turns the figure
-    /// toward the step's hex direction (<c>CharacterMovement::StepTileToTile</c> S 006c4bf0: the target is
+    /// (the street of its path: <see cref="MotionSample.Street"/>). The step itself is made in the figure's logic update
+    /// (<see cref="Tick"/>): along its route spline when it has one (<c>CharacterMovement::StepAlongSpline</c> S 006c4d90),
+    /// else straight, turning the figure toward the step's hex direction (<c>StepTileToTile</c> S 006c4bf0: the target is
     /// <see cref="CharacterTurn.HexYaw"/> of <c>MapPos::GetHexDirectionTo</c>, the sample's <see cref="MotionSample.Heading"/>;
     /// a step without a direction leaves the target), after what the render logic set in the tick (the original's step
     /// runs after it, <c>CCharacter::UpdateLogic</c> S 006909f0).
@@ -158,10 +194,43 @@ public sealed class CharacterEvasion
         w.Moving = m.Moving;
         w.Fine = (m.Flags & MotionFlags.FineMode) != 0;
         w.SampleStreet = m.Street.IsValid ? m.Street.Value : -1;
+        w.Last = m;
         w.StepTurned = m.Moving && m.From != m.To;
-        if (w.StepTurned) w.Turn.Target = CharacterTurn.HexYaw(m.Heading);
-        // [TODO] S 006c4d90: on a street's route spline the original faces along the spline's tangent (StepAlongSpline,
-        //        Math_YawFromDirection); the feed has no spline, so a street walk turns by its steps' hex directions
+        w.StepHeading = m.Heading;
+    }
+
+    /// <summary>
+    /// A street was attached (<c>StreetAdded</c>, the scene's callback → <c>StreetSet::AddStreetFromRoute</c> S 0069f570): a
+    /// street of two cells or more is drawn, and its drawn street keeps a route spline through the cells' world positions
+    /// (<c>CStreet::ctor</c> S 006cd480 → <c>BuildSpline</c> S 006cd320 → <c>RouteSpline::ctor</c> S 006d7a80), held at the
+    /// sea level for a water street (type 2). The figures walking it follow that spline (<see cref="Tick"/>).
+    /// </summary>
+    public void StreetAdded(StreetAdded street)
+    {
+        if (Geometry is not { } g || street.Path.Count < 2 || street.StreetType == StreetType.Sea) return;
+        var cells = street.Path.ToArray();
+        bool water = street.StreetType == StreetType.Water;
+        var points = cells.Select(c => water ? g.CellCenter(c) with { Y = g.WaterY } : g.CellCenter(c)).ToArray();
+        drawnStreets[street.Id.Value] = (cells, new RouteSpline(points, points.Select(_ => Vector3.Up).ToArray()));
+    }
+
+    /// <summary>
+    /// The movement's height target (<c>CharacterMovement +0x120</c>, the death sink of <c>CharacterSettler::Update</c>
+    /// S 006c7640); the next logic update hands it to the frames (<c>heightPrev ← heightCur ← heightOffset</c>).
+    /// </summary>
+    public void SetHeight(long id, float height)
+    {
+        if (walkers.TryGetValue(id, out var w)) w.Height = height;
+    }
+
+    /// <summary>
+    /// <c>CharacterMovement::ResetPositionInterpolation</c> S 006c4870, which <c>CCharacter::UpdateLogic</c> S 006909f0 calls
+    /// after the movement's logic update when the figure stops being aboard a ship: the position of the tick is not glided
+    /// to (<c>posPrev = posTarget</c>).
+    /// </summary>
+    public void SnapPosition(long id)
+    {
+        if (walkers.TryGetValue(id, out var w)) w.SnapPosition = true;
     }
 
     // ── the yaw ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -253,9 +322,20 @@ public sealed class CharacterEvasion
     /// </summary>
     public void StreetRemoved(long street)
     {
+        // Scene::OnStreetRemoved S 0067f160: the drawn street goes
+        drawnStreets.Remove(street);
         if (!streets.TryGetValue(street, out var list)) return;
-        foreach (var e in list.ToArray()) Assign(e.Walker, -1);
-        // [TODO] S 00690650: the render logic's notification (virtual +0x1c with the route) is not followed
+        foreach (var e in list.ToArray())
+        {
+            // CharacterMovement::SetPath(false) S 006c5160: the spline is let go, no new one
+            var w = e.Walker;
+            w.Spline = null;
+            w.SplineCells = null;
+            w.StartSeg = w.EndSeg = 0;
+            Assign(w, -1);
+        }
+        // [TODO] S 00690650: the render logic's notification (virtual +0x1c with the route) is not followed: its only
+        //        override is the carrier's boat (CharacterCarrier, S 006c9250), which is not built
     }
 
     // CCharacter::SetVisible S 006919b0: the entry's active flag follows; a figure that becomes active resolves its street
@@ -289,7 +369,7 @@ public sealed class CharacterEvasion
         foreach (var w in pathChanged) SetPath(w);
         pathChanged.Clear();
         float seconds = (float)(layer.Clock?.Invoke().TickInterval ?? 0.0);
-        foreach (var w in walkers.Values) UpdateLogic(w, seconds);
+        foreach (var w in walkers.Values) UpdateLogic(w, seconds, Paths);
         // the pass runs when a model cache animated something (S 00692a30: the sum of CModelCache::Update S 006ad380 > 0);
         // without a drawn figure no entry is active, so no pair would be resolved anyway
         var planes = streets.Count > 0 ? Frustum?.Invoke() : null;
@@ -308,28 +388,38 @@ public sealed class CharacterEvasion
                 Show(w, layer.Get(w.Id)?.Drawn ?? false);
             }
         foreach (var w in walkers.Values)
-            if (w.Dirty || Drawn(w) != w.Sent) Send(w, tick);
+            if (w.Dirty || w.SnapPosition || Drawn(w) != w.Sent) Send(w, tick);
         lastTick = tick;
     }
 
     /// <summary>
-    /// <c>CharacterMovement::UpdateLogic</c> S 006c4f40 for one figure, its lateral part and its yaw: the target becomes the
-    /// interpolation's end (<c>lateralPrev ← lateralCur ← lateralOffset</c>); while the step runs, the logic position is the
-    /// step's position plus the offset along the figure's +x of the last facing (only while the offset is at least 0.2 either
-    /// way), and the offset shrinks by <c>0.75 × seconds per tick</c> toward 0 (it may pass 0), or becomes 0 below 0.2;
-    /// standing, both are kept (the original draws a standing figure at its logic position: <c>posTarget = logicPos</c>).
-    /// The yaw's target is wrapped standing, or moving when the step set it (<c>WrapYaw</c> S 006c4a40 from the standing branch
-    /// and from <c>StepTileToTile</c>), and the yaw turns toward it (<c>UpdateFacing</c> S 006c48c0, <see cref="CharacterTurn"/>),
-    /// after the offset took the figure's side from the yaw of the tick before.
+    /// <c>CharacterMovement::UpdateLogic</c> S 006c4f40 for one figure, its height, lateral, step and yaw parts: the height and
+    /// the lateral targets become the interpolations' ends (<c>heightPrev ← heightCur ← heightOffset</c>, <c>lateralPrev ←
+    /// lateralCur ← lateralOffset</c>); while the step runs, the step's position (<see cref="StepAlongSpline"/> on a route
+    /// spline, else the feed's straight one, <c>StepTileToTile</c> S 006c4bf0) plus the offset along the figure's +x of the
+    /// last facing (only while the offset is at least 0.2 either way) is the logic position, and the offset shrinks by
+    /// <c>0.75 × seconds per tick</c> toward 0 (it may pass 0), or becomes 0 below 0.2; standing, both are kept (the original
+    /// draws a standing figure at its logic position: <c>posTarget = logicPos</c>). The yaw's target is wrapped standing, or
+    /// moving when the step set it (<c>WrapYaw</c> S 006c4a40 from the standing branch and from both steps), and the yaw turns
+    /// toward it (<c>UpdateFacing</c> S 006c48c0, <see cref="CharacterTurn"/>), after the offset took the figure's side from
+    /// the yaw of the tick before.
     /// </summary>
-    static void UpdateLogic(Walker w, float seconds)
+    static void UpdateLogic(Walker w, float seconds, Func<long, WalkPath?>? paths)
     {
+        w.HeightPrev = w.HeightCur;
+        w.HeightCur = w.Height;
         w.LateralPrev = w.LateralCur;
         w.LateralCur = w.Lateral;
+        bool turned = false;
         if (w.Moving)
         {
-            // [TODO] S 006c4bf0 / S 006c4d90: the step position follows the street's route spline in the original
-            // (StepAlongSpline); the feed's pose is the straight line between the step's vertices (StepTileToTile)
+            if (w.Spline is { } spline && paths?.Invoke(w.Id) is { } path && StepAlongSpline(w, spline, path)) turned = true;
+            else if (w.StepTurned)
+            {
+                // StepTileToTile S 006c4bf0: a step with a hex direction sets the target
+                w.Turn.Target = CharacterTurn.HexYaw(w.StepHeading);
+                turned = true;
+            }
             w.LogicPos = w.Pose.Position;
             // the rotation matrix of the last UpdateFacing (+0xa4), turned before this tick's
             float next = NextLateral(w.Lateral, seconds, out bool offset);
@@ -338,10 +428,70 @@ public sealed class CharacterEvasion
             w.Lateral = next;
             // [TODO] S 006c4f40: the speed effect flag (+0x136, the sacrifice-raised settler speed) is not followed here
         }
-        if (!w.Moving || w.StepTurned) w.Turn.Wrap();
+        if (!w.Moving || turned) w.Turn.Wrap();
         w.StepTurned = false;
         // CharacterMovement::UpdateFacing S 006c48c0 ends every update: the yaw turns, the forward of the new yaw
         w.Turn.Update();
+    }
+
+    /// <summary>
+    /// <c>CharacterMovement::StepAlongSpline</c> S 006c4d90: the step's place on the route spline from the logic path's
+    /// count and index (<c>SettlerMovement +0x44</c> picks the street path's cells <c>+0x90</c> and index <c>+0x84</c>, else
+    /// the free path's <c>+0x58</c> and <c>+0x68</c>): with <c>splineStartSeg &lt; splineEndSeg</c> (unsigned) the segment
+    /// <c>start − index − 2 + count</c> at the progress, forward; else the segment <c>end + index</c> at <c>1 − progress</c>,
+    /// backward (the tangent negated). The position becomes the step's (<c>posTarget</c>), the yaw target the yaw of the
+    /// tangent (<c>Math_YawFromDirection</c> S 006eece0), wrapped by the caller. False (the straight step instead) for a
+    /// segment beyond the spline, which the original never reaches (it would read past its cells) [deviation: no such case
+    /// in the original's flow]. The flag <c>+0x135</c> (near either end of the spline) is not kept: its only reader is the
+    /// carrier's boat (<c>CharacterCarrier::Update</c> S 006c9250), which is not built.
+    /// </summary>
+    static bool StepAlongSpline(Walker w, RouteSpline spline, WalkPath path)
+    {
+        if (SplineStep(spline, w.StartSeg, w.EndSeg, path, w.Last.Progress) is not { } step) return false;
+        w.Pose = w.Pose with { Position = step.Position };
+        w.Turn.Target = step.Yaw;
+        return true;
+    }
+
+    /// <summary>
+    /// The arithmetic of <c>StepAlongSpline</c> S 006c4d90 (see <see cref="StepAlongSpline"/>): the step's position on the
+    /// spline and the yaw of its tangent, forward or backward by the segment range; null for a segment beyond the spline.
+    /// </summary>
+    public static (Vector3 Position, float Yaw)? SplineStep(RouteSpline spline, uint startSeg, uint endSeg, WalkPath path, float progress)
+    {
+        var (segment, t, sign) = SplineSegment(startSeg, endSeg, path, progress);
+        if (segment >= (uint)spline.Count) return null;
+        var (position, tangent) = spline.PositionAndTangent((int)segment, t);
+        // Godot to the original's axes: z negated
+        return (position, CharacterTurn.YawFromDirection(sign * tangent.X, sign * tangent.Y, -(sign * tangent.Z)));
+    }
+
+    /// <summary>
+    /// The segment of <c>StepAlongSpline</c> S 006c4d90, its parameter and the tangent's sign: forward (start below end,
+    /// unsigned) <c>start − index − 2 + count</c> at the progress, else <c>end + index</c> at <c>1 − progress</c>, backward.
+    /// </summary>
+    public static (uint Segment, float T, float Sign) SplineSegment(uint startSeg, uint endSeg, WalkPath path, float progress) =>
+        startSeg < endSeg
+            ? (unchecked(startSeg - (uint)path.Index - 2 + (uint)path.Cells.Count), progress, 1f)
+            : (unchecked(endSeg + (uint)path.Index), 1f - progress, -1f);
+
+    /// <summary>
+    /// The segment range <c>CharacterMovement::SetPath</c> S 006c5160 finds for a spline and the walked path: both ends start
+    /// at the spline's count; over the spline's cells in order, a cell equal to the path's first cell (its back, the start)
+    /// sets the start, else one equal to its last cell (its front, the target) sets the end, a later hit replacing an earlier
+    /// one.
+    /// </summary>
+    public static (uint Start, uint End) SegmentRange(IReadOnlyList<MapPos> splineCells, IReadOnlyList<MapPos> pathCells)
+    {
+        var first = pathCells[^1];
+        var last = pathCells[0];
+        uint start = (uint)splineCells.Count, end = start;
+        for (int seg = 0; seg < splineCells.Count; seg++)
+        {
+            if (splineCells[seg] == first) start = (uint)seg;
+            else if (splineCells[seg] == last) end = (uint)seg;
+        }
+        return (start, end);
     }
 
     /// <summary>
@@ -360,24 +510,82 @@ public sealed class CharacterEvasion
     // what the layer draws: standing, at the logic position (the step's end and the offset added last); the offset that
     // the frames interpolate is the one taken over this tick
     static CharacterPose Drawn(Walker w) =>
-        new(w.Moving ? w.Pose.Position : w.Pose.Position + w.Baked, w.Turn.Current, w.LateralCur);
+        new(w.Moving ? w.Pose.Position : w.Pose.Position + w.Baked, w.Turn.Current, w.LateralCur, w.HeightCur);
 
     void Send(Walker w, int tick)
     {
         var pose = Drawn(w);
-        // a snapped yaw is not turned over the tick (the pair holds one yaw)
-        layer.Sample(w.Id, tick, pose, w.Turn.Holds);
+        // a snapped yaw is not turned over the tick (the pair holds one yaw); a collapsed position interpolation holds the
+        // position
+        layer.Sample(w.Id, tick, pose, w.Turn.Holds, w.SnapPosition);
+        w.SnapPosition = false;
         w.Sent = pose;
         w.Dirty = false;
     }
 
-    // CCharacter::SetPath S 006905e0 with CharacterMovement::SetPath S 006c5160: the street of a street walk that is not a
-    // fine walk (the logic street at either step cell, StreetSet::FindStreetByLogicStreet), none otherwise; a change moves
-    // the figure to that street's list
+    /// <summary>
+    /// <c>CCharacter::SetPath(true)</c> S 006905e0 with <c>CharacterMovement::SetPath</c> S 006c5160, from the logic state the
+    /// record ends with:
+    /// <list type="number">
+    /// <item><description>the old spline goes; without a fine walk on (<c>+0xd4</c>), on a street walk (path mode 2) the
+    /// drawn street of the street in object layer 2 at the step's cell, else at its target cell
+    /// (<c>GetStreetAtEitherPos</c> S 00665160, <c>StreetSet::FindStreetByLogicStreet</c> S 0069ee30) gives the route
+    /// (<c>+0x00</c>, the street the figure is registered on) and its spline, the vector being the street's cells; on a free
+    /// walk whose step runs the vector is the free path's cells;</description></item>
+    /// <item><description>no spline but a vector of more than two cells: a spline of its own through them;</description></item>
+    /// <item><description>without a spline the segment range is <c>0 .. count − 1</c> of the vector (unused: the steps are
+    /// straight); with one and a running step both ends start at the spline's count and the path's first cell (its back)
+    /// and last cell (its front) are looked for among the spline's cells in order, a cell equal to the first one never
+    /// being tested against the last one, a later hit replacing an earlier one;</description></item>
+    /// <item><description>a changed route moves the figure to that street's list (<c>AssignStreetSlot</c>).</description></item>
+    /// </list>
+    /// The original then collapses the position's interpolation onto the logic position, which the figure's logic update of
+    /// the same tick starts the step from anyway.
+    /// </summary>
     void SetPath(Walker w)
     {
-        long street = !w.Fine && w.SampleStreet >= 0 ? w.SampleStreet : -1;
-        if (street != w.Street) Assign(w, street);
+        w.Spline = null;
+        w.SplineCells = null;
+        w.StartSeg = w.EndSeg = 0;
+        long route = -1;
+        var m = w.Last;
+        if (!w.Fine)
+        {
+            IReadOnlyList<MapPos>? vector = null;
+            WalkPath? path = null;
+            if (w.SampleStreet >= 0)
+            {
+                // every logic street of two cells or more is drawn (AddStreetFromRoute S 0069f570), so the route is the street;
+                // its spline is known once the feed handed the street over (StreetAdded)
+                long street = StreetAtEither(m, w.SampleStreet);
+                route = street;
+                if (street >= 0 && drawnStreets.TryGetValue(street, out var drawn))
+                {
+                    vector = drawn.Cells;
+                    w.Spline = drawn.Spline;
+                    w.SplineCells = drawn.Cells;
+                }
+            }
+            else if (m.Moving && (path = Paths?.Invoke(w.Id)) is { } free) vector = free.Cells.ToArray();
+            if (w.Spline is null && vector is { Count: > 2 } && Geometry is { } g)
+            {
+                var points = vector.Select(c => g.CellCenter(c)).ToArray();
+                w.Spline = new RouteSpline(points, points.Select(_ => Vector3.Up).ToArray());
+                w.SplineCells = vector;
+            }
+            if (w.Spline is not null && w.SplineCells is { } cells && m.Moving && (path ?? Paths?.Invoke(w.Id)) is { Cells.Count: > 0 } walked)
+                (w.StartSeg, w.EndSeg) = SegmentRange(cells, walked.Cells);
+        }
+        if (route != w.Street) Assign(w, route);
+    }
+
+    // NNet::System::GetStreetAtEitherPos S 00665160 at the rough step's cell and its target cell (movement +0x28, +0x30);
+    // without the map's layer, the street of the sample's walk
+    long StreetAtEither(MotionSample m, long sampleStreet)
+    {
+        if (StreetAt is not { } at) return sampleStreet;
+        long street = at(HexGrid.CellOfVertex(m.From));
+        return street >= 0 ? street : at(HexGrid.CellOfVertex(m.To));
     }
 
     // CCharacterMgr::AssignStreetSlot S 00693200: out of the old list (the last entry fills the gap), into the new one at its
@@ -604,3 +812,11 @@ public sealed class CharacterEvasion
         return true;
     }
 }
+
+/// <summary>
+/// The rough path a settler walks, as the original's render movement reads it (<c>CharacterMovement::SetPath</c> S 006c5160,
+/// <c>StepAlongSpline</c> S 006c4d90): the cells of the path its mode selects (<c>SettlerMovement +0x44</c>: the street path's
+/// <c>+0x90</c> in street mode, else the free path's <c>+0x58</c>), in the order the logic keeps them (reversed: the target
+/// first, the start last), and the index of the step's target cell in them (<c>+0x84</c>, <c>+0x68</c>).
+/// </summary>
+public readonly record struct WalkPath(IReadOnlyList<MapPos> Cells, int Index);

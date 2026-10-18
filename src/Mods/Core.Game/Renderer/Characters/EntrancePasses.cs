@@ -54,6 +54,8 @@ public sealed class EntrancePasses
         // the last motion sample and the path's street spline (CharacterMovement +0x00, set by SetPath S 006c5160)
         public MotionSample Last;
         public bool PathChanged, OnSpline;
+        // CharacterSettler +0x29 (bInsideBuilding)
+        public bool Inside;
     }
 
     readonly Dictionary<long, Walker> walkers = new();
@@ -65,6 +67,13 @@ public sealed class EntrancePasses
     /// The buildings' doors (the building layer); null: no door opens.
     /// </summary>
     public IBuildingEntrances? Buildings { get; set; }
+
+    /// <summary>
+    /// <c>NSettlers::Soldier::IsPresentInBuilding(true)</c> S 00658f90 of a soldier (its home building's reference valid, its
+    /// movement not busy, its cell the building's entrance cell; the fight ignored), as the match mode reads it from the
+    /// logic soldier; null: false.
+    /// </summary>
+    public Func<long, bool>? SoldierInBuilding { get; set; }
 
     /// <summary>
     /// The door triggers made (each moves a door's close time out; the first of a cycle opens it).
@@ -94,12 +103,20 @@ public sealed class EntrancePasses
                 case EntityRemoved r when r.Kind == EntityKind.Building:
                     if (entrances.Remove(r.Id.Value, out var cell) && byEntrance.TryGetValue(cell, out long there) && there == r.Id.Value)
                         byEntrance.Remove(cell);
+                    // Scene::OnBuildingRemoved S 00681560 → CCharacterMgr::OnBuildingRemoved S 00692f70 → CharacterSettler::
+                    // OnBuildingRemoved S 006c7040 for every figure: the target goes and the inside flag with it
+                    foreach (var w in walkers.Values)
+                        if (w.Target == r.Id.Value)
+                        {
+                            w.Target = -1;
+                            w.Inside = false;
+                        }
                     break;
                 case EntityAdded a when a.Kind == EntityKind.Settler:
                     if (ClassOf((a.Type?.Definition as GoodDef)?.SettlerType ?? SettlerType.None) is { } c)
                         walkers[a.Id.Value] = new Walker
                         {
-                            Class = c, Last = new MotionSample(a.Id, a.FinePos, a.FinePos, -1f, EntityId.None, 0, MotionFlags.None),
+                            Class = c, Last = new MotionSample(a.Id, a.FinePos, a.FinePos, -1f, EntityId.None, 0, MotionFlags.None) { Cell = a.Cell },
                         };
                     break;
                 case EntityRemoved r when r.Kind == EntityKind.Settler:
@@ -126,7 +143,7 @@ public sealed class EntrancePasses
             if (w.PathChanged)
             {
                 // CharacterMovement::SetPath S 006c5160: a street spline only for a rough walk on a street path (the street the
-                // street set draws) [inferred: every logic street is drawn]
+                // street set draws: StreetSet::AddStreetFromRoute S 0069f570 draws every logic street of two cells or more)
                 w.OnSpline = w.Last.Street.IsValid && (w.Last.Flags & MotionFlags.FineMode) == 0;
                 w.PathChanged = false;
             }
@@ -134,6 +151,41 @@ public sealed class EntrancePasses
             if (w.State == SettlerStates.Dead) continue;
             Update(id, w);
         }
+    }
+
+    /// <summary>
+    /// The inside flag of a figure after the tick (<c>CharacterSettler +0x29</c>), which the original updates every frame
+    /// from the logic state of the tick (<c>UpdateAttachedItem</c>, the logic's virtual <c>+0x0c</c> from
+    /// <c>CCharacter::Update</c> S 00690bd0); <paramref name="requestedType"/> is the slot type the figure plays
+    /// (<c>CharacterAnimation +0x54</c>). By class:
+    /// <list type="bullet">
+    /// <item><description>every figure, <c>UpdateInsideBuildingFlag</c> S 006c7590: cleared while a step runs (progress
+    /// <c>&gt;= 0</c>); standing, a set flag is kept unless a fine walk is on (<c>SettlerMovement +0xd4</c>, then cleared); an
+    /// unset one becomes "the logic cell (<c>+0x128</c>) is the target building's entrance cell (<c>Building +0xf8</c>) and no
+    /// fine walk", without a target it stays;</description></item>
+    /// <item><description>a soldier, <c>CharacterSoldier::UpdateAttachedItem</c> S 006c7b50: when the flag is set, or it stands
+    /// and plays type 0, the flag becomes <see cref="SoldierInBuilding"/>;</description></item>
+    /// <item><description>a carrier, <c>CharacterCarrier::UpdateAttachedItem</c> S 006c8ee0: always cleared.</description></item>
+    /// </list>
+    /// False for a settler this class does not follow.
+    /// </summary>
+    public bool UpdateInside(long settler, int requestedType)
+    {
+        if (!walkers.TryGetValue(settler, out var w)) return false;
+        var m = w.Last;
+        bool fine = (m.Flags & MotionFlags.FineMode) != 0;
+        // the x87 test FCOMP 0.0 / TEST AH,0x41 / JNP: a progress of 0 or more clears the flag
+        if (m.Progress >= 0f) w.Inside = false;
+        else if (w.Inside)
+        {
+            if (fine) w.Inside = false;
+        }
+        else if (w.Target != -1 && entrances.TryGetValue(w.Target, out var entrance)) w.Inside = m.Cell == entrance && !fine;
+        else if (w.Target != -1) w.Inside = false;
+        if (w.Class == Logic.Soldier && (w.Inside || !(m.Progress >= 0f) && requestedType == 0))
+            w.Inside = SoldierInBuilding?.Invoke(settler) ?? false;
+        if (w.Class == Logic.Carrier) w.Inside = false;
+        return w.Inside;
     }
 
     // CharacterSettler::Update S 006c7640, the target and door part (the facing and the death sink are the settler feed's)
