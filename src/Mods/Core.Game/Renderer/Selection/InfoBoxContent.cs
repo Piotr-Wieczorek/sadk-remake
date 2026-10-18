@@ -23,7 +23,9 @@ public sealed record ProductSlot(RegistryEntry Good, string IconName, float Prog
 /// <item><description>production and mine (<c>InfoBoxProduction::Update</c> S 00635c50): the input list with its visible slots,
 /// the worker, the products, the productivity and whether the input column is left out;</description></item>
 /// <item><description>store (<c>InfoBoxDepot::Update</c> S 00633b60): the tribe's wares with their stock, the collection flags;</description></item>
-/// <item><description>other buildings (<c>InfoBoxBuildingDefault::Update</c> S 00631d80): the worker.</description></item>
+/// <item><description>other buildings (<c>InfoBoxBuildingDefault::Update</c> S 00631d80): the worker;</description></item>
+/// <item><description>ship and ship route (<c>InfoBoxShip::Update</c> S 0063c100, <c>InfoBoxShipRoute::Update</c> S 0063cb70):
+/// <see cref="Ship"/>.</description></item>
 /// </list>
 /// </summary>
 public sealed record InfoBoxContent(int Kind, string Headline, string? Help, BuildingDef? Building, float? Progress,
@@ -100,6 +102,11 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     public FightBoxContent? Fight { get; init; }
 
     /// <summary>
+    /// The ship box's and the ship-route box's content (<see cref="InfoBoxShips"/>), null for the other kinds.
+    /// </summary>
+    public ShipBoxContent? Ship { get; init; }
+
+    /// <summary>
     /// The content of the box of <paramref name="kind"/> for the selected object; <paramref name="boxHeadline"/> is the
     /// layout's headline of that box (empty when the layout gives none); <paramref name="local"/> is the local player (the fight
     /// box shows its name).
@@ -137,6 +144,7 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
                 _ => content,
             };
         }
+        if (kind is SelectionKind.Ship or SelectionKind.ShipRoute) return InfoBoxShips.Content(world, kind, target, headline, local);
         return new InfoBoxContent(kind, headline, help, null, null, goods);
     }
 
@@ -455,7 +463,9 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     /// presentation read of core.game's village (<see cref="VillageSystem.SiteShip"/>).
     /// <para>[TODO] S 006397e0: the box's second branch, a selected ship under construction (game selection kind 5: the progress
     /// of the ship at <c>selection+0x88</c>, the tribe's builder, and the material list of the site the ship's builder works for,
-    /// hidden without one) is not built: the remake picks no ships (<see cref="SelectionRules.Pick"/>).</para>
+    /// hidden without one) is not built. A click never reaches it: a ship on its slipway selects its site
+    /// (<c>MenuSelection_MakeUniqueFromState</c> S 00615a10, <see cref="SelectionRules.Resolve"/>) and a ship's selection kind is 1
+    /// or −1 (S 006156a0), never this box's 4.</para>
     /// </summary>
     public static float ConstructionProgress(IWorldView world, IBuildingView b)
     {

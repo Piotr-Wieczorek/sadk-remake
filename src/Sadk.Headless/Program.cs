@@ -34,8 +34,9 @@ namespace Sadk.Headless;
 ///     summary cover those ticks too; each player message says whether the message list adds it or refreshes a listed one,
 ///     and the summary counts both per key); --log writes the session, which replay runs again; --save writes the world at the
 ///     end as a save (the original's .aav container); --god makes the local human a god (the remake's debug god mode:
-///     buildings placed complete, depots full, the map seen), --god=0,2 the named slots
-/// world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>]
+///     buildings placed complete, depots full, the map seen), --god=0,2 the named slots; --navy prints the sea routes and the
+///     ships at the end
+/// world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>] [--navy]
 ///     builds the world from a save instead of a map and runs on as above (a script's commands from the save's tick on)
 /// world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]
 ///     the save and load check: saves at each tick, loads, saves again (bytes equal?) and runs to the end tick, comparing the
@@ -487,6 +488,7 @@ static partial class Program
             }
         }
         else if (scripted) PrintScriptSummary(world);
+        if (opts.ContainsKey("navy")) PrintNavy(world);
         if (opts.GetValueOrDefault("log") is { Length: > 0 } path)
         {
             host.FinishLog().Write(path, set.Simulation!.Commands);

@@ -19,9 +19,11 @@ namespace Core.Game.Rendering.Selection;
 /// <item><description><c>core.game.confirm {yes}</c>: the confirmation answered.</description></item>
 /// <item><description><c>core.game.uiscript {file}</c>: these intents at their ticks
 /// (<see cref="BuildMode.BuildController.RunScript"/>).</description></item>
-/// <item><description><c>core.game.pointer {x, y, up, settler, sx, sy, widget}</c>: moves the mouse onto a cell's point (raised
-/// by <c>up</c>), onto the first drawn own settler of a type, onto a screen point or onto the centre of the first shown widget
-/// of a name (<see cref="PointerParams"/>), for the tooltips in unattended runs;</description></item>
+/// <item><description><c>core.game.pointer {x, y, up, settler, sx, sy, widget, ship, route, end, click}</c>: moves the mouse onto
+/// a cell's point (raised by <c>up</c>), onto the first drawn own settler of a type, onto a screen point, onto the centre of
+/// the first shown widget of a name, onto a ship or onto a sea route's buoy (<see cref="PointerParams"/>), for the tooltips in
+/// unattended runs; with <c>click</c> it then clicks there with the left button through the viewport's input, as a player's
+/// click arrives;</description></item>
 /// <item><description><c>core.game.hover {x, y}</c>: the street preview follows this cell instead of the cursor (−1 the
 /// cursor again).</description></item>
 /// <item><description><c>core.game.infoboxtab {page}</c>: a click on the info box's tab button <c>page</c> (the store's
@@ -97,6 +99,7 @@ public sealed class SelectionHandlers
     void Pointer(PointerParams p)
     {
         if (match.Build is not { } b) return;
+        Vector2? at;
         if (p.Widget.Length > 0)
         {
             // the first shown widget of the name (a layout member's name, or a build menu button's building key)
@@ -105,29 +108,49 @@ public sealed class SelectionHandlers
                 var centre = c.GetGlobalRect().GetCenter();
                 b.GetViewport().WarpMouse(centre);
                 GD.Print($"core.game.pointer: widget {p.Widget} at {centre}");
+                at = centre;
             }
-            else GD.Print($"core.game.pointer: no shown widget {p.Widget}");
-            return;
+            else
+            {
+                GD.Print($"core.game.pointer: no shown widget {p.Widget}");
+                return;
+            }
         }
-        if (p.Sx >= 0 && p.Sy >= 0)
+        else if (p.Sx >= 0 && p.Sy >= 0)
         {
-            b.GetViewport().WarpMouse(new Vector2(p.Sx, p.Sy));
+            at = new Vector2(p.Sx, p.Sy);
+            b.GetViewport().WarpMouse(at.Value);
             GD.Print($"core.game.pointer: screen ({p.Sx}, {p.Sy})");
-            return;
         }
-        SettlerType? type = Enum.TryParse<SettlerType>(p.Settler, true, out var t) ? t : null;
-        var at = b.PointAt(p.X >= 0 && p.Y >= 0 ? new MapPos(p.X, p.Y) : MapPos.None, p.Up, type);
-        GD.Print($"core.game.pointer: ({p.X}, {p.Y}) up {p.Up} settler {p.Settler}: {(at is { } s ? s.ToString() : "nothing on the screen")}");
+        else if (p.Ship.Length > 0)
+        {
+            at = b.PointAtShip(p.Ship);
+            GD.Print($"core.game.pointer: ship {p.Ship}: {(at is { } s ? s.ToString() : "nothing on the screen")}");
+        }
+        else if (p.Route >= 0)
+        {
+            at = b.PointAtBuoy(new EntityId(p.Route), p.End);
+            GD.Print($"core.game.pointer: buoy {p.End} of route {p.Route}: {(at is { } s ? s.ToString() : "nothing on the screen")}");
+        }
+        else
+        {
+            SettlerType? type = Enum.TryParse<SettlerType>(p.Settler, true, out var t) ? t : null;
+            at = b.PointAt(p.X >= 0 && p.Y >= 0 ? new MapPos(p.X, p.Y) : MapPos.None, p.Up, type);
+            GD.Print($"core.game.pointer: ({p.X}, {p.Y}) up {p.Up} settler {p.Settler}: {(at is { } s ? s.ToString() : "nothing on the screen")}");
+        }
+        if (p.Click && at is { } point) b.MouseClick(point);
     }
 }
 
 /// <summary>
 /// Where <c>core.game.pointer</c> puts the mouse: a cell's point raised by <c>Up</c> world units, the first drawn own settler of
 /// the type <c>Settler</c> (<c>worker</c>, <c>constructor</c>, <c>carrier</c>, <c>soldier</c>, <c>specialist</c>), a point of the
-/// screen (<c>Sx</c>, <c>Sy</c> in the window's pixels: a widget's tooltip), or the centre of the first shown control named
-/// <c>Widget</c>.
+/// screen (<c>Sx</c>, <c>Sy</c> in the window's pixels: a widget's tooltip), the centre of the first shown control named
+/// <c>Widget</c>, the ship <c>Ship</c> (its id, or <c>own</c> for the local player's first ship) or the buoy <c>End</c> (0 the
+/// path's first cell, 1 its last) of the sea route <c>Route</c>; <c>Click</c> clicks there.
 /// </summary>
-public sealed record PointerParams(int X = -1, int Y = -1, float Up = 0, string Settler = "", float Sx = -1, float Sy = -1, string Widget = "");
+public sealed record PointerParams(int X = -1, int Y = -1, float Up = 0, string Settler = "", float Sx = -1, float Sy = -1, string Widget = "",
+    string Ship = "", long Route = -1, int End = 0, bool Click = false);
 
 /// <summary>
 /// A tab page of the info box.

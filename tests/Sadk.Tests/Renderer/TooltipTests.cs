@@ -155,9 +155,9 @@ public sealed class TooltipTests
         Assert.False(HoverPicks.RayHitsSphere(new Vector3(0, 1, -5), Vector3.Forward, Vector3.Up, 0.8f));
         Assert.False(HoverPicks.RayHitsSphere(new Vector3(1, 1, -5), Vector3.Back, Vector3.Up, 0.8f));
         var box = new Aabb(new Vector3(-1, 0, -1), new Vector3(2, 3, 2));
-        Assert.True(HoverPicks.RayHitsBox(new Vector3(0, 10, 0), Vector3.Down, box));
-        Assert.False(HoverPicks.RayHitsBox(new Vector3(0, 10, 0), Vector3.Up, box));
-        Assert.False(HoverPicks.RayHitsBox(new Vector3(2, 10, 0), Vector3.Down, box));
+        Assert.True(WorldPicks.RayHitsBox(new Vector3(0, 10, 0), Vector3.Down, box));
+        Assert.False(WorldPicks.RayHitsBox(new Vector3(0, 10, 0), Vector3.Up, box));
+        Assert.False(WorldPicks.RayHitsBox(new Vector3(2, 10, 0), Vector3.Down, box));
         Assert.Equal(0.8f, HoverPicks.SphereShare);
         Assert.Equal(0.66f, HoverPicks.DonkeyShare);
     }

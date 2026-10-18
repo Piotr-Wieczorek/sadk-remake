@@ -46,7 +46,7 @@ test with its path.
 
 | File | Built | Partial | Missing | Dev-only | Unused |
 |---|---|---|---|---|---|
-| `menuingame.xml` | 168 | 93 | 33 | 1 | 12 |
+| `menuingame.xml` | 186 | 104 | 4 | 1 | 12 |
 | `menuIngameSettings.xml` | 43 | 11 | 0 | 0 | 1 |
 | `menuStatistics.xml` | 11 | 14 | 18 | 0 | 0 |
 | `menugameend.xml` | 2 | 4 | 1 | 0 | 2 |
@@ -69,7 +69,7 @@ test with its path.
 | `cursors.xml` | 0 | 0 | 4 | 0 | 0 |
 | `campaigns.xml` | 0 | 0 | 1 | 0 | 0 |
 | the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **377** | **167** | **493** | **1** | **147** |
+| **all** | **395** | **178** | **464** | **1** | **147** |
 
 ### Missing, in the order a player meets them
 
@@ -81,21 +81,19 @@ Most visible first: what every player sees in every session, then every match, t
    nothing of the layout (banner, the three panels, mission tiles, credits, hover help).
 3. **The options panel** (`menuoptions.xml`, all 88 elements): `btOptions`, the key O and `cbMenu` Options open the
    remake's own `engine.options` screen instead (its Sound tab holds the volumes of `barAudio`, `AudioSettings`).
-4. **The ship and ship-route boxes** (`selection/infoboxShip`, `selection/infoboxShipRoute`, 29 elements): ships are never
-    selected.
-5. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
+4. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
     `graphInventory/*`, `playerInfo*`, `contPlayerInfo/*`, `contInventory`, `textGoods`, the tech-tree pictures;
     `iconconfig.xml` `GoodColors`, `progressbarSmallGreen/Red`).
-6. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
-7. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
+5. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
+6. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
     `campaigns.xml`, the main menu's campaign panel (scope: campaign).
-8. **The logo sequence** (`menusplash_dev.xml`, 16).
-9. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
+7. **The logo sequence** (`menusplash_dev.xml`, 16).
+8. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
     info dialog (`menunetinfo.xml`, 48) (scope: multiplayer).
-10. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
+9. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
     atlas cells), `templates.xml` `overlaySettler` (no settler overlay is ever made), `menugameend.xml` `close` (hidden by
     the layout).
-11. **The lobby** (32 files, scope: lobby): the remake has no lobby.
+10. **The lobby** (32 files, scope: lobby): the remake has no lobby.
 
 ### Partial, by what is missing
 
@@ -169,7 +167,7 @@ and their addresses. Gaps that run through many elements:
 - `selection/infoboxCasern/upgrade`: icon, have/need text, tooltip filled; parent [inferred] from its deployment: the creating call is virtual and not read
 - `selection/infoboxTerritoryBuilding/headline`: text = building type name as S 0063a4b0 sets it; missing: the box own headline text attributes (pos 35 19, align) loaded over the frame by InfoBox::LoadFromXml S 00631310 are ignored: SelectionLayout takes place and font from the frame only
 - `selection/infoboxTerritoryBuilding/settlerList`: 12 buttons, garrison and open orders, capacity; item grid [inferred]: GoodList::LayoutItems S 00649370 not read
-- `selection/infoboxConstruction`: kind 4 icon, tooltip, bar, text, materials (12 slots), builder ported; the progress of a ship-building site from its ship; ResetAndRefresh S 00617db0 when the effective construction has no work left and no upgrade runs; missing: the selection-kind-5 branch of S 006397e0 (a selected ship under construction; the remake picks no ships); the original also reads textInProgress and verticalBar, which the layout lacks
+- `selection/infoboxConstruction`: kind 4 icon, tooltip, bar, text, materials (12 slots), builder ported; the progress of a ship-building site from its ship; ResetAndRefresh S 00617db0 when the effective construction has no work left and no upgrade runs; missing: the selection-kind-5 branch of S 006397e0 (a selected ship under construction; no click reaches it: a ship on its slipway selects its site, S 00615a10); the original also reads textInProgress and verticalBar, which the layout lacks
 - `selection/infoboxConstruction/textProgress`: %.0f%% of the progress; the rounding of %.0f is [inferred] (half away from zero) in InfoBoxContent.Percent
 - `selection/infoboxFlag/listGoods`: 12 buttons, one per package lying on the flag, no counts; the order within a stack and which stack a package in hand belongs to are [inferred] (FlagGoods)
 - `selection/infoboxSacrificeSelect/cont0/sacrifice_0_0` (in progress: selection3): icon, enabled, question mark, fans and click (0x20024 / 0x20027) built; [inferred] in UiSacrificeButton: frame draw order, alphafan default texture, fan radius; rich tooltip tipSacrifice not built
@@ -199,6 +197,17 @@ and their addresses. Gaps that run through many elements:
 - `selection/infoboxDepot`: goods tab and castle soldier tab (shown for a type that is a store, a barracks and a territory building, S 00633b60) built; a click on any good button sends 0x2001E (S 00632e40); missing: see tab (page fade) and goods ([inferred] +N)
 - `selection/infoboxDepot/tab`: UiTabs from the layout (count, pictures, defaultTab); missing: the page fade over fadetime 0.3 (S 004bad00)
 - `selection/infoboxDepot/goods`: 22 buttons (InitWithItemCount(0x16), S 00633460), cleared and written from the first free one (append), the empty ones drawn empty; tribe wares with stock, +N, accept-flag arrow, the second carrier's good with the store's carriers; click sends 0x2001E; the +N (NeedGoods::CountRequestedByAssignment) is [inferred]: not read
+- `selection/infoboxShipRoute`: kind 0 (a sea route whose harbour A or B is the local player's, S 006156a0; a buoy hit by the ray, S 00787b00, or a ship on the route, S 00615a10); ctor S 0063d280 (parents from its disassembly), BindChildControls S 0063c8a0 (the three widths), Update S 0063cb70 (the local player's first ship on the route: its name, state, picture and the transport, sea attack or expedition part with the box's width; !NO SHIP without one) and the help text S 0063d1f0 ported; missing: the frame's move-in/out and zoom (see infoboxes), the tab page fade (see tabControl), the good buttons' click (see the lists)
+- `selection/infoboxShipRoute/tabControl`: two pages, shown for the transport part, hidden otherwise; missing: the page fade over fadetime 0.3 (S 004bad00)
+- `selection/infoboxShipRoute/expGoods`: 3 buttons under expCont, no counts: the packages aboard, then the expedition's requests (served with the arrow, open "not available"; SetFromGoodRefsAndPendingGoods S 00649900); missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
+- `selection/infoboxShipRoute/expSettler`: under expCont: the first open order's settler type "not available", else the first unit (moving while not aboard), else cleared; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
+- `selection/infoboxShipRoute/itemContainer`: 14 buttons on page 0, counting: the goods aboard per good (SetFromGoodObjects S 0064ab50, SetFromGoodCountMap S 00649e80); missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
+- `selection/infoboxShipRoute/settlerContainer`: 14 buttons on page 1, counting: the cargo's settlers aboard per type (SetFromSettlers S 0064ae80 with onlyAboard); missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
+- `selection/infoboxShipRoute/militarySoldiers`: 6 buttons under militaryCont, counting: the mission's soldiers aboard per type; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
+- `selection/infoboxShip`: kind 1 (the local player's ship hit by the ray, S 00787a30, S 006156a0, without a route or slipway, S 00615a10; no actions); ctor S 0063c360, BindChildControls S 0063c090, Update S 0063c100 (name, the cargo's goods and settlers, the tab control shown) and the help text S 0063c4e0 ported; missing: the frame's move-in/out and zoom (see infoboxes), the tab page fade, the good buttons' click (see the lists)
+- `selection/infoboxShip/tabControl`: two pages, shown every update; missing: the page fade over fadetime 0.3 (S 004bad00)
+- `selection/infoboxShip/itemContainer`: 20 buttons on page 0, counting: the goods aboard per good; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
+- `selection/infoboxShip/settlerContainer`: 20 buttons on page 1, counting: the cargo's settlers aboard per type; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
 - `selection/infoboxCatapult`: ctor S 00632500 (parents from its disassembly), LoadFromXml S 00632060 and Update S 006329f0 ported: headline, health bar and percent, stones, worker, target picture, ResetAndRefresh S 00617db0 when the type is no catapult; missing: see target ([inferred] drawing of the bound picture) and the frame's move-in/out and zoom (see infoboxes)
 - `selection/infoboxCatapult/target`: the building on the target cell (Catapult+0x08, FindBuildingAtOrNearest S 00558890) drawn once into a 128 × 128 SubViewport (RenderObjectPreview S 0068cae0, the selection picture's camera rule) when it changes; out of the map the layout's picture again; how Shape::BindTexture S 004a86d0 draws the bound picture inside the border=16 nine-slice is [inferred]
 - `selection/infoboxMine`: kind 0xf (mines whose owner needs food); S 00635c50 as the production box (headline every frame, percent, bar, no-entry switch, either-group inputs, sort, worker, product fans and product1); missing: the products' rich tooltips (TooltipCache kind 2)
@@ -429,35 +438,35 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `selection/infoboxes/headline` | built | `Selection/SelectionLayout.cs`, `Selection/InfoBoxView.cs` | S 00631310, S 00631820, S 006312f0 | frame label: place, font, colour, upper case, align; text set per box (layout text or SetHeadlineFromBuilding S 006312f0); per-box overrides are on the box headline rows |
 | `selection/infoboxes/closeButton` | partial | `Selection/InfoBoxView.cs`, `BuildMode/BuildMenuView.cs` | S 00631310, S 00631a50 | resets the selection, hotkey 27 as ui_cancel; the click sound uiClick0 (Button::OnClicked S 004b12d0); the box right click reset is [inferred] in the code |
 | `selection/infoboxes/helpButton` | partial | `Selection/InfoBoxView.cs`, `BuildMode/BuildMenuView.cs`, `Selection/InfoBoxContent.cs` | S 00631a50, S 00631310, S 006316e0, S 00634a90, S 00638a20 | the building boxes: the info-box building tip (kind 4, tipInfoboxBuilding) of the selected type (InfoBox::UpdateHelpText S 006316e0); the flag box and the build menu show their help texts; missing: InfoBoxCreateBuilding::UpdateHelpText S 00634a90 and InfoBoxFlag::UpdateHelpText S 00638a20 not compared with the remake's texts |
-| `selection/infoboxShipRoute` | missing |  | S 0063cb70, S 006167b0 | ship boxes not built: ships and ship routes are never selected (SelectionRules.Pick/Compute have no ship case) |
-| `selection/infoboxShipRoute/headline` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/picShip` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/textShip` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/textState` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/tabControl` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/tabControl/tab0` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/tabControl/tab1` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/tabControl/tabButton0` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/tabControl/tabButton1` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/expCont` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/expGoods` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/expSettler` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/expTextBuildGoods` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/expTextSettlers` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/itemContainer` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/settlerContainer` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/militaryCont` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/militaryCont/crew` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/militarySoldiers` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShip` | missing |  | S 0063c100, S 006167b0 | ship boxes not built: ships and ship routes are never selected (SelectionRules.Pick/Compute have no ship case) |
-| `selection/infoboxShip/headline` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/tabControl` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/tabControl/tabButton0` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/tabControl/tabButton1` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/tabControl/tab0` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/tabControl/tab1` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/itemContainer` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/settlerContainer` | missing |  | S 0063c100 | member of the missing ship box |
+| `selection/infoboxShipRoute` | partial | `Selection/InfoBoxView.cs`, `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxShip.cs`, `Selection/SelectionRules.cs`, `Selection/MenuSelection.cs`, `Selection/WorldPicks.cs` | S 0063d280, S 0063c8a0, S 0063cb70, S 0063d1f0, S 006167b0, S 00787b00 | kind 0 (a sea route whose harbour A or B is the local player's, S 006156a0; a buoy hit by the ray, S 00787b00, or a ship on the route, S 00615a10); ctor S 0063d280 (parents from its disassembly), BindChildControls S 0063c8a0 (the three widths), Update S 0063cb70 (the local player's first ship on the route: its name, state, picture and the transport, sea attack or expedition part with the box's width; !NO SHIP without one) and the help text S 0063d1f0 ported; missing: the frame's move-in/out and zoom (see infoboxes), the tab page fade (see tabControl), the good buttons' click (see the lists) |
+| `selection/infoboxShipRoute/headline` | built | `Selection/InfoBoxShip.cs` | S 0063cb70 | the shown ship's name key (NNavy::Ship::GetNameKey S 005bb8b0), !NO SHIP without a ship of the local player |
+| `selection/infoboxShipRoute/picShip` | built | `Selection/InfoBoxShip.cs`, `Selection/InfoBoxCatapult.cs`, `Selection/WorldPicks.cs` | S 0063d280, S 0063cb70, S 0068cb60 | the ship drawn once into a 128 × 128 SubViewport when the ship changes (RenderShipPreview S 0068cb60: its world box with the swell, the selection picture's camera rule), the cache reset when the box opens (S 0063c570); hidden without a ship |
+| `selection/infoboxShipRoute/textShip` | built | `Selection/InfoBoxShip.cs` | S 0063d280 | label under picShip; no code writes it (the layout's !SHIP) |
+| `selection/infoboxShipRoute/textState` | built | `Selection/InfoBoxShip.cs` | S 0063d280, S 0063cb70 | label under picShip: !LOADING / !UNLOADING lying still in the ship states 2 / 3, empty lying still otherwise, !EXPEDITION / !TRANSPORT moving |
+| `selection/infoboxShipRoute/tabControl` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063d280, S 0063cb70, S 004bad00 | two pages, shown for the transport part, hidden otherwise; missing: the page fade over fadetime 0.3 (S 004bad00) |
+| `selection/infoboxShipRoute/tabControl/tab0` | built | `Panels/UiWidgets.cs`, `Selection/InfoBoxShip.cs` | S 0063d280 | holds itemContainer |
+| `selection/infoboxShipRoute/tabControl/tab1` | built | `Panels/UiWidgets.cs`, `Selection/InfoBoxShip.cs` | S 0063d280 | holds settlerContainer |
+| `selection/infoboxShipRoute/tabControl/tabButton0` | built | `Panels/UiWidgets.cs` | S 0063d280 | the click sound uiClick0 (Button::OnClicked S 004b12d0) |
+| `selection/infoboxShipRoute/tabControl/tabButton1` | built | `Panels/UiWidgets.cs` | S 0063d280 | the click sound uiClick0 (Button::OnClicked S 004b12d0) |
+| `selection/infoboxShipRoute/expCont` | built | `Selection/InfoBoxShip.cs` | S 0063d280, S 0063cb70 | the expedition part, shown while the ship's expedition is active |
+| `selection/infoboxShipRoute/expGoods` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063d280, S 0063cb70, S 00649900 | 3 buttons under expCont, no counts: the packages aboard, then the expedition's requests (served with the arrow, open "not available"; SetFromGoodRefsAndPendingGoods S 00649900); missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
+| `selection/infoboxShipRoute/expSettler` | partial | `Selection/InfoBoxShip.cs` | S 0063d280, S 0063cb70 | under expCont: the first open order's settler type "not available", else the first unit (moving while not aboard), else cleared; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
+| `selection/infoboxShipRoute/expTextBuildGoods` | built | `Selection/InfoBoxShip.cs` | S 0063d280 | label under expCont; no code writes it |
+| `selection/infoboxShipRoute/expTextSettlers` | built | `Selection/InfoBoxShip.cs` | S 0063d280 | label under expCont; no code writes it |
+| `selection/infoboxShipRoute/itemContainer` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063d280, S 0063cb70, S 0064ab50 | 14 buttons on page 0, counting: the goods aboard per good (SetFromGoodObjects S 0064ab50, SetFromGoodCountMap S 00649e80); missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
+| `selection/infoboxShipRoute/settlerContainer` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063d280, S 0063cb70, S 0064ae80 | 14 buttons on page 1, counting: the cargo's settlers aboard per type (SetFromSettlers S 0064ae80 with onlyAboard); missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
+| `selection/infoboxShipRoute/militaryCont` | built | `Selection/InfoBoxShip.cs` | S 0063d280, S 0063cb70 | the sea attack part, shown while the ship's military mission is active |
+| `selection/infoboxShipRoute/militaryCont/crew` | built | `Panels/UiWidgets.cs` | S 0063d280 | label of militaryCont's layout |
+| `selection/infoboxShipRoute/militarySoldiers` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063d280, S 0063cb70, S 0064ae80 | 6 buttons under militaryCont, counting: the mission's soldiers aboard per type; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
+| `selection/infoboxShip` | partial | `Selection/InfoBoxView.cs`, `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxShip.cs`, `Selection/SelectionRules.cs`, `Selection/MenuSelection.cs`, `Selection/WorldPicks.cs` | S 0063c360, S 0063c090, S 0063c100, S 0063c4e0, S 006167b0, S 00787a30 | kind 1 (the local player's ship hit by the ray, S 00787a30, S 006156a0, without a route or slipway, S 00615a10; no actions); ctor S 0063c360, BindChildControls S 0063c090, Update S 0063c100 (name, the cargo's goods and settlers, the tab control shown) and the help text S 0063c4e0 ported; missing: the frame's move-in/out and zoom (see infoboxes), the tab page fade, the good buttons' click (see the lists) |
+| `selection/infoboxShip/headline` | built | `Selection/InfoBoxShip.cs` | S 0063c100 | the ship's name key (NNavy::Ship::GetNameKey S 005bb8b0) |
+| `selection/infoboxShip/tabControl` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063c360, S 0063c100, S 004bad00 | two pages, shown every update; missing: the page fade over fadetime 0.3 (S 004bad00) |
+| `selection/infoboxShip/tabControl/tabButton0` | built | `Panels/UiWidgets.cs` | S 0063c360 | the click sound uiClick0 (Button::OnClicked S 004b12d0) |
+| `selection/infoboxShip/tabControl/tabButton1` | built | `Panels/UiWidgets.cs` | S 0063c360 | the click sound uiClick0 (Button::OnClicked S 004b12d0) |
+| `selection/infoboxShip/tabControl/tab0` | built | `Panels/UiWidgets.cs`, `Selection/InfoBoxShip.cs` | S 0063c360 | holds itemContainer |
+| `selection/infoboxShip/tabControl/tab1` | built | `Panels/UiWidgets.cs`, `Selection/InfoBoxShip.cs` | S 0063c360 | holds settlerContainer |
+| `selection/infoboxShip/itemContainer` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063c360, S 0063c100, S 0064ab50 | 20 buttons on page 0, counting: the goods aboard per good; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
+| `selection/infoboxShip/settlerContainer` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063c360, S 0063c100, S 0064ae80 | 20 buttons on page 1, counting: the cargo's settlers aboard per type; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
 | `selection/infoboxCasern` | partial | `Selection/InfoBoxView.cs`, `Selection/InfoBoxMilitary.cs`, `Selection/SelectionRules.cs` | S 0063aec0, S 0063a8c0, S 0063b590, S 0063abc0 | BindChildControls S 0063a8c0 complete; Update S 0063b590 complete except SetHeadlineFromBuilding (see headline); the 4th-level overflow write of the original is guarded |
 | `selection/infoboxCasern/headline` | built | `Selection/SelectionLayout.cs`, `Selection/InfoBoxView.cs`, `Selection/InfoBoxContent.cs` | S 0063aec0, S 0063a8c0, S 0063b590, S 006312f0 | S 0063b590 writes the building's type name every frame (SetHeadlineFromBuilding S 006312f0); the layout's !CASERN shows for no frame |
 | `selection/infoboxCasern/buttons` | built | `Selection/InfoBoxMilitary.cs` | S 0063a8c0 | shared style element loaded into every button before its own |
@@ -496,7 +505,7 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `selection/infoboxTerritoryBuilding/textNumSoldiers` | built | `Selection/InfoBoxMilitary.cs`, `Selection/InfoBoxMembers.cs` | S 0063a050, S 00639d30, S 0063a4b0 | left empty as the original does (format never written) |
 | `selection/infoboxTerritoryBuilding/health` | built | `Selection/InfoBoxMilitary.cs`, `Selection/InfoBoxMembers.cs` | S 0063a050, S 00639d30, S 0063a4b0 | hit point ratio |
 | `selection/infoboxTerritoryBuilding/textHealth` | built | `Selection/InfoBoxMilitary.cs`, `Selection/InfoBoxMembers.cs` | S 0063a050, S 00639d30, S 0063a4b0 | %.0f%% |
-| `selection/infoboxConstruction` | partial | `Selection/InfoBoxView.cs`, `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxContent.cs` | S 00639210, S 006397e0 | kind 4 icon, tooltip, bar, text, materials (12 slots), builder ported; the progress of a ship-building site from its ship; ResetAndRefresh S 00617db0 when the effective construction has no work left and no upgrade runs; missing: the selection-kind-5 branch of S 006397e0 (a selected ship under construction; the remake picks no ships); the original also reads textInProgress and verticalBar, which the layout lacks |
+| `selection/infoboxConstruction` | partial | `Selection/InfoBoxView.cs`, `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxContent.cs` | S 00639210, S 006397e0 | kind 4 icon, tooltip, bar, text, materials (12 slots), builder ported; the progress of a ship-building site from its ship; ResetAndRefresh S 00617db0 when the effective construction has no work left and no upgrade runs; missing: the selection-kind-5 branch of S 006397e0 (a selected ship under construction; no click reaches it: a ship on its slipway selects its site, S 00615a10); the original also reads textInProgress and verticalBar, which the layout lacks |
 | `selection/infoboxConstruction/headline` | built | `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxContent.cs` | S 00639210, S 006397e0 |  |
 | `selection/infoboxConstruction/picBuilding` | built | `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxContent.cs` | S 00639210, S 006397e0 | building icon; the building tip (kind 0, tipBuilding, S 006397e0) through the tip host |
 | `selection/infoboxConstruction/separator` | built | `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxContent.cs` | S 00639210, S 006397e0 |  |
@@ -1365,7 +1374,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `good_Bow_Sergeant/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `good_Bow_Officer/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `good_Bow_General/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
-| `goodList/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml (15); templates `goodListItems`, `goodListJobs`; 6 game user(s) not built yet: menuingame.xml `selection/infoboxShipRoute/expGoods`, menuingame.xml `selection/infoboxShipRoute/itemContainer`, menuingame.xml `selection/infoboxShipRoute/settlerContainer` … |
+| `goodList/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml (15); templates `goodListItems`, `goodListJobs`; every game user built or partial |
 | `greenGoodArrow/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `goodIngameButton` |
 | `goodNotAvailable/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `goodIngameButton` |
 | `goodMoving/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `goodIngameButton` |
@@ -1380,11 +1389,11 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `bigTriRight/*` | missing |  |  | users: lobbySetStackDialog.xml `Dialog/LabelStack/editWager/stackInc`; scope: lobby |
 | `goodListItems/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `goodListJobs/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `selection/infoboxTerritoryBuilding/settlerList` |
-| `goodIngameButton/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (11); menuingame.xml (7); templates `goodList`; 1 game user(s) not built yet: menuingame.xml `selection/infoboxShipRoute/expSettler` |
+| `goodIngameButton/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (11); menuingame.xml (7); templates `goodList`; every game user built or partial |
 | `goodPic/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml (4) |
 | `goodFlashIcon/*` | partial | `Panels/UiFlash.cs` | S 00637c00, S 0064b760, S 0064b7b0, S 0064b740, S 0064b880 | nMenu::Flash: Create defaults, minScale / maxScale / scalePerFrame, StartPulse, the per-frame shrink and hide; [inferred]: its first child taken as the picture's shape with the flash's size; users: menuingame.xml `selection/infoboxFight/flash0`, `flash1` |
 | `btTactic/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `selection/infoboxFight/tactic` (built, always hidden by the box); `selection/infoboxTerritoryBuilding/defTactic` is unused |
-| `container/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (5); menuStatistics.xml (4); menufreegame.xml (3); menuingame.xml (21); lobbyBrowseGameDialog.xml `Dialog/containerJoin`; lobbyMiniGameMatchMakingDialog.xml (6); lobbySetupGameDialog.xml (3); templates `containerBlack`; 8 game user(s) not built yet: menuStatistics.xml `contPlayerInfo`, menuStatistics.xml `contInventory`, menuStatistics.xml `contGraphInventory` … |
+| `container/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (5); menuStatistics.xml (4); menufreegame.xml (3); menuingame.xml (21); lobbyBrowseGameDialog.xml `Dialog/containerJoin`; lobbyMiniGameMatchMakingDialog.xml (6); lobbySetupGameDialog.xml (3); templates `containerBlack`; 6 game user(s) not built yet: menuStatistics.xml `contPlayerInfo`, menuStatistics.xml `contInventory`, menuStatistics.xml `contGraphInventory` … |
 | `containerBlack/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (5); menufreegame.xml `PlayerSetupTemplate`; menufreegame.xml `Dialog/GameSettingsPanel/MapPreviewFrame`; lobbyBrowseGameDialog.xml (3); lobbySetupGameDialog.xml `PlayerSetupTemplate`; lobbySetupGameDialog.xml `Dialog/GameSettingsPanel/MapPreviewFrame` |
 | `infoboxContainerText/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `selection/infoboxDepot/textSoldiers0`; menuingame.xml `selection/infoboxDepot/textSoldiers1` |
 | `progressbar/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml (5); templates `overlayBuilding`, `progressbarBlue`, `progressbarGreen`, `progressbarRed` |
@@ -1403,7 +1412,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `slider_snap/*` | missing |  |  | users: menuoptions.xml `t_sliderVolume`; menuoptions.xml `barInput/inputBase/sScrollSpeed` |
 | `tabBox/*` | built | `BuildMode/BuildMenuLayout.cs` |  | users: templates `tabControl` |
 | `tabButton/*` | built | `BuildMode/BuildMenuLayout.cs` |  | users: templates `tabControl` |
-| `tabControl/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml `tab`; menuStatistics.xml `tab`; menuingame.xml (4); 2 game user(s) not built yet: menuingame.xml `selection/infoboxShipRoute/tabControl`, menuingame.xml `selection/infoboxShip/tabControl` |
+| `tabControl/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml `tab`; menuStatistics.xml `tab`; menuingame.xml (4); every game user built or partial |
 | `ov_bar/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding`, `overlayFight` |
 | `ov_ship/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
 | `ov_swords/*` | built | `InfoMaps/FightOverlayView.cs` | S 0063e450, S 0063e190 | users: templates `overlayBuilding`, `overlayFight`; built in the fight overlay; overlayBuilding/swords has no controltype and no code loads it |
