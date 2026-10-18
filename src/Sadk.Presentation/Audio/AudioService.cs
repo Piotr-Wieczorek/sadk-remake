@@ -300,20 +300,23 @@ public sealed class MenuMusic
 
     /// <summary>
     /// <c>nMenu::System::PlayMusic</c> S 005d9f60: nothing when the track already plays; else, with no game screen open, the music
-    /// stops and the track plays (<c>PlayMusicGroup</c>), with one open it is forced over the playlist.
+    /// stops, the playlist is reset (<see cref="Stop"/>) and the track plays (<c>PlayMusicGroup</c>), with one open it is forced
+    /// over the playlist.
     /// </summary>
     public void Play(string name)
     {
         if (name == Current) return;
-        Current = name;
         int id = IdOf(name);
         if (GameScreenOpen)
         {
             if (id != -1) audio.Playlist.SetForcedGroup(id);
+            Current = name;
             return;
         }
-        audio.System.StopMusic();
+        // nMenu::System::StopMusic: the music stopped and the playlist reset, then the track
+        Stop();
         if (id != -1) audio.System.PlayMusicGroup(id);
+        Current = name;
     }
 
     /// <summary>
