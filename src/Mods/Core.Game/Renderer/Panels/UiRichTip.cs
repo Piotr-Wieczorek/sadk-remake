@@ -32,7 +32,10 @@ public static class RichTipKinds
 /// (<c>Tooltip::Open</c> S 006464c0: <c>tipBuilding</c>, <c>tipSacrifice</c>, <c>tipGood</c>, <c>tipSoldier</c>,
 /// <c>tipInfoboxBuilding</c>), with the helpers its <c>ShowFor</c> functions fill it with: texts by member name, the good slots
 /// (<see cref="FillGoodSlots"/>) and the two-colour label lines (<see cref="LabelValue"/>). The tip host places and fades it
-/// (<see cref="UiTipHost"/>; <c>Open</c>'s linear fade-in is replaced at once by <c>Tip::Update</c>'s eased one).
+/// (<see cref="UiTipHost"/>). [known] <c>Tooltip::Open</c> S 006464c0 returns when the popup is attached, else attaches it to
+/// the root, applies the kind's template (0 <c>tipBuilding</c>, 1 <c>tipSacrifice</c>, 2 <c>tipGood</c>, 3 <c>tipSoldier</c>,
+/// 4 <c>tipInfoboxBuilding</c>), turns its focus off and starts a linear <c>FadeIn(0.2)</c>, which <c>Tip::Update</c> S 004b5a70
+/// replaces at once (<c>ClearAnimations</c> S 004a23a0, then the eased <c>FadeIn(0.2)</c> from 0).
 /// </summary>
 public partial class UiRichTip : Control, IUiTipPopup
 {
@@ -110,8 +113,11 @@ public partial class UiRichTip : Control, IUiTipPopup
     /// <summary>
     /// <c>Tooltip::FillGoodSlots</c> S 00646830 over <c>Tooltip::ApplyGoodSlots</c> S 006465e0: the members
     /// <c>&lt;prefix&gt;0 .. &lt;prefix&gt;N−1</c> show the goods in order: each slot is shown with the good's icon of
-    /// <c>iconconfig.xml</c> (without one it keeps the template's picture, the whole texture, mapping <c>0 0 1024 1024</c>) and its
-    /// amount in <c>goodnum</c>; the slots past the list are hidden.
+    /// <c>iconconfig.xml</c>; without one only the slot's mapping is set to <c>0 0 1024 1024</c> (pixels) and its texture is left
+    /// as it is; its amount in <c>goodnum</c> (<c>Text::SetTextInt</c>); the slots past the list are hidden.
+    /// A deviation: the original's popup is one object per kind (<c>TooltipCache_GetOrCreate</c> S 0062bfd0), so an iconless slot
+    /// keeps the previous good's icon texture at that mapping; the remake makes a new popup each time, whose slot has the
+    /// template's texture (<c>t_good</c>: <c>ui_ingame</c>, <c>0 0 1024 1024</c>).
     /// </summary>
     public void FillGoodSlots(IReadOnlyList<GoodAmount> goods, int slotCount, string prefix, Func<GoodDef, Texture2D?> icon)
     {
@@ -124,8 +130,12 @@ public partial class UiRichTip : Control, IUiTipPopup
                 continue;
             }
             slot.Visible = true;
-            if (slot.ShapeNode is TextureRect picture && goods[i].Good?.Entry?.Definition is GoodDef good && icon(good) is { } texture)
-                picture.Texture = texture;
+            if (slot.ShapeNode is TextureRect picture)
+            {
+                if (goods[i].Good?.Entry?.Definition is GoodDef good && icon(good) is { } texture) picture.Texture = texture;
+                else if (picture.Texture is AtlasTexture { Atlas: { } atlas })
+                    picture.Texture = UiBuilder.Atlas(atlas, new Rect2(0, 0, 1024, 1024));
+            }
             if (Find(slot, AmountMember) is UiNode { Label: { } amount })
                 amount.Text = goods[i].Amount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
@@ -134,9 +144,11 @@ public partial class UiRichTip : Control, IUiTipPopup
     static Control? Find(Control root, string name) => root.FindChild(name, true, false) as Control;
 
     /// <summary>
-    /// A two-colour line in a text block (<c>nMenu_Tooltip_FormatLabelValue</c> S 00646e90: the label in the label colour, a
-    /// space, the value in white; the texts already localised as the caller wants them), wrapped in the block's size, in the
-    /// font of the block's element (<paramref name="font"/>, else the layout's <c>&lt;text font&gt;</c>).
+    /// A two-colour line in a text block ([known] <c>nMenu_Tooltip_FormatLabelValue</c> S 00646e90: <c>&lt;r g b a&gt;</c> label
+    /// <c>' '</c> <c>&lt;r g b a&gt;</c> value, the colours the floats at 008809a0 (0.8, 0.8, 0.7, 1) and 008809b0 (white); the texts
+    /// already localised as the caller wants them), wrapped in the block's size, in the font of the block's element
+    /// (<paramref name="font"/>, else the layout's <c>&lt;text font&gt;</c>). [inferred: laid out by a Godot rich text; how
+    /// <c>nUi::TextBlock</c> (S 004b7ae0) parses the tags, wraps and spaces the lines was not compared]
     /// </summary>
     public RichTextLabel? LabelValue(string member, string label, string value, string? font = null)
     {

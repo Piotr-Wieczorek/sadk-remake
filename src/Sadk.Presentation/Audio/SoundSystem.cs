@@ -15,7 +15,7 @@ namespace Sadk.Presentation.Audio;
 /// original's <c>SetCategoryVolume</c> S 00569f80 is a bus volume here.
 /// </para>
 /// </summary>
-public sealed class SoundSystem
+public sealed class SoundSystem : IEffectSounds
 {
     readonly ISoundOutput output;
     readonly Random random;
@@ -125,12 +125,27 @@ public sealed class SoundSystem
         int channel = output.PlayEntry(entry, AudioBuses.OfType(record.Type));
         if (channel == -1) return;
         Effects.Add(channel, source, record);
-        // a fixed place once (Set3DAttributes); a source is polled every frame (Set3DTracking) and, here, at once
+        // a fixed place once (Set3DAttributes); a source is polled every frame and placed at once: [known] SoundManager::
+        // Set3DTracking S 005c6b30 asks the source (ActiveChannels::GetChannelPositionAndVelocity S 0056dca0) and calls
+        // FSOUND_3D_SetAttributes when it registers the channel
         output.SetPosition(channel, source?.SoundPosition ?? position);
         output.SetGain(channel, AudioMath.EffectGain(record, Ducked));
         output.SetPaused(channel, false);
         NoteStarted("3d", id, entry);
     }
+
+    /// <inheritdoc/>
+    public int IdOfSound(string keyOrName)
+    {
+        int id = Library.FindIdByKey(keyOrName);
+        return id != -1 ? id : Library.FindIdByName(keyOrName);
+    }
+
+    /// <inheritdoc/>
+    public int IdOf(string name) => Library.FindIdByName(name);
+
+    /// <inheritdoc/>
+    public SoundRecord? Record(int id) => Library.Get(id);
 
     /// <summary>
     /// <c>SoundSystem::StopSourceSound</c> S 00569f10: stops the first effect of this record that follows this source (a timed

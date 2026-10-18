@@ -78,7 +78,11 @@ public class SacrificeDef : Def
     public int ResearchDuration { get => researchDuration; set => Set(ref researchDuration, value); }
 
     /// <summary>
-    /// <c>sf_setRegenerationDelay</c>: ticks before the sacrifice can be ordered again [inferred]; default 1.
+    /// <c>sf_setRegenerationDelay</c>: [known] simulation ticks counted from the end of the sacrifice
+    /// (<c>RemoveSacrifice</c> S 006620a0 → <c>SacrificeRegenerations_Add</c> S 00662860 stores the tick, per owner and
+    /// definition); while <c>(u32)(tick − endTick) &lt; (u32)delay</c> the owner can neither order (<c>CheckCanOrder</c>
+    /// S 00561240, code 7) nor start (<c>CheckCanStart</c> S 00560f20) that definition at any building; the entry goes in
+    /// <c>SacrificeRegenerations_RemoveExpired</c> S 00662720 each tick. Default 1 (ctor S 005567e0).
     /// </summary>
     public int RegenerationDelay { get => regenerationDelay; set => Set(ref regenerationDelay, value); }
 

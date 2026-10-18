@@ -57,7 +57,10 @@ public sealed partial class VillageSystem : ISettlerWorkplaces
     /// <c>Settler_LinkDestinationReference</c> S 0053bf50: the settler's home reference (<c>+0xd8</c>), the store it walks into,
     /// set, and the settler appended to the building's home settlers (<c>ReferencesSettler::Add</c> on
     /// <c>BuildingOrderingComp+0x04</c>, <see cref="Building.HomeSettlers"/>). A previous home keeps its entry, as in the original
-    /// (the reference is overwritten, not unlinked).
+    /// (the reference is overwritten, not unlinked). [known] The only caller is <c>VillageOrder_LinkSettlerToDestination</c>
+    /// S 00561e20, in its category-3 branch (<c>VillageOrder_GetCategory</c> S 005686a0: a target building not under construction
+    /// with def+0x54, the depot flag, or def+0xf1 and a soldier good); nothing else writes settler+0xd8 but the reference's load
+    /// and clear.
     /// </summary>
     void SetDestination(EntityId settler, EntityId building)
     {
@@ -81,7 +84,11 @@ public sealed partial class VillageSystem : ISettlerWorkplaces
     /// <c>BuildingOrderingComp::Destroy</c> S 00563c10 (from <c>Building::dtor</c> S 0055ce70): while the building has home
     /// settlers, the last one is unlinked (<see cref="UnlinkHomeBuilding"/>), so every settler walking to the torn-down store
     /// loses its home reference and <see cref="MoveToHome"/> takes the no-home branch. An id whose settler no longer exists is
-    /// erased as well (the original resolves only live references).
+    /// erased as well, a guard for an unreachable state: [known] home links are made only by <c>Settler_LinkDestinationReference</c>
+    /// S 0053bf50 ← <c>VillageOrder_LinkSettlerToDestination</c> S 00561e20 ← <c>AssignOrderToSettler</c> S 00562580 (from
+    /// <c>OrderSystem::Update</c> S 005626c0 with a freshly spawned settler, S 005624f0, or from
+    /// <c>Soldier::TryCompleteOrderAtCurrentPos</c> S 0065a340 only when the home is invalid, S 00777700), so a settler never holds
+    /// two home links; with <c>Settler::dtor</c> S 006568b0 and this destroy, home lists never hold dead settlers.
     /// </summary>
     void ReleaseHomeSettlers(Building b)
     {
@@ -95,7 +102,8 @@ public sealed partial class VillageSystem : ISettlerWorkplaces
     /// <summary>
     /// The home half of <c>NSettlers::Settler::dtor</c> S 006568b0 (after the carried package's discard): a valid home reference
     /// is unlinked from its building (<see cref="UnlinkHomeBuilding"/>). A building that no longer exists leaves only the
-    /// reference to clear.
+    /// reference to clear, a guard for an unreachable state: [known] <c>BuildingOrderingComp::Destroy</c> S 00563c10 unlinks every
+    /// listed settler (<c>Settler_UnlinkHomeBuilding</c> S 0053bf80 clears +0xd8), so no home reference outlives its building.
     /// </summary>
     public void UnlinkHome(Settler settler)
     {

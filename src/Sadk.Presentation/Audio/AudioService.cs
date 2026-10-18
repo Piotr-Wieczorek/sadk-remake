@@ -25,7 +25,7 @@ namespace Sadk.Presentation.Audio;
 /// AudioService.Current?.Play3D("opening Door", buildingPosition);
 /// ]]></code>
 /// </summary>
-public sealed partial class AudioService : Node
+public sealed partial class AudioService : Node, IEffectSounds
 {
     /// <summary>
     /// The presentation document with the music tables (menu music by name, the battle loop): <c>audio/music.xml</c>, which
@@ -186,6 +186,9 @@ public sealed partial class AudioService : Node
         int id = System.Library.FindIdByKey(keyOrName);
         return id != -1 ? id : IdOf(keyOrName);
     }
+
+    /// <inheritdoc/>
+    public SoundRecord? Record(int id) => System.Library.Get(id);
 
     /// <summary>
     /// An interface sound by name (<c>UiResourceManager::PlaySoundByName</c> S 00494180): <c>uiClick0</c>, <c>uiMessage0</c>, ...

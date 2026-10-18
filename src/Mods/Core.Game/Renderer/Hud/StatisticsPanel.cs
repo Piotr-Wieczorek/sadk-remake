@@ -81,12 +81,21 @@ public static class StatisticsCurves
 /// <para>
 /// Not yet: the player rows, the inventory, buildings and tech tree tabs (their frames are drawn, empty), the curves'
 /// ribbon shader (a <c>Line2D</c> with the line texture of the <c>graph</c> template, as wide as the original's ribbon
-/// at the layouts' reference height); the curve colours are the players' colours of <c>menu.cfg</c>, where the original
-/// reads a table of its own (S 0087f8c8, <c>Table_0087f8c8_GetEntryForPlayer</c> S 0060ee20) [inferred: same colours].
+/// at the layouts' reference height). The curve colours are the interface's player colours ([known]
+/// <c>StatsGraphPlayers::RefreshGraphs</c> S 00642fe0 at 0064335e → <c>Table_0087f8c8_GetEntryForPlayer</c> S 0060ee20: the
+/// table S 0087f8c8 at the player's colour index, filled from <c>iconconfig.xml &lt;PlayerColors&gt;</c> by
+/// <c>IconConfig::LoadFromXml</c> S 00611320; <see cref="UiPlayerColours"/>), alpha included, not the world's colours of
+/// <c>menu.cfg</c> (S 0087ead8).
 /// </para>
 /// </summary>
 public sealed partial class StatisticsPanel : Control
 {
+    /// <summary>
+    /// A curve's colour: the interface table at the player's colour index (S 0060ee20); white while the index is not known.
+    /// </summary>
+    public static Color CurveColour(IReadOnlyList<Color> table, int colourIndex) =>
+        colourIndex >= 0 && colourIndex < table.Count ? table[colourIndex] : Colors.White;
+
     public const string LayoutFile = "game/ui/layout/menuStatistics.xml";
 
     /// <summary>
@@ -97,6 +106,7 @@ public sealed partial class StatisticsPanel : Control
     readonly ISimHost host = null!;
     readonly int local;
     readonly PlayerColours colours = null!;
+    readonly Color[] uiColours = UiPlayerColours.ImageDefaults.ToArray();
     readonly List<Line2D> curves = new();
     readonly List<Label> timeLabels = new();
     readonly List<Label> valueLabels = new();
@@ -113,13 +123,15 @@ public sealed partial class StatisticsPanel : Control
     /// <param name="layout">the panel's layout (<see cref="LayoutFile"/>)</param>
     /// <param name="host">the tick driver whose world is read</param>
     /// <param name="local">the viewing player</param>
-    /// <param name="colours">the players' colours</param>
-    public StatisticsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, PlayerColours colours)
+    /// <param name="colours">the players' colour indices</param>
+    /// <param name="iconConfig"><c>iconconfig.xml</c>, whose <c>PlayerColors</c> colour the curves</param>
+    public StatisticsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, PlayerColours colours, XDocument? iconConfig)
     {
         Name = "Statistics";
         this.host = host;
         this.local = local;
         this.colours = colours;
+        uiColours = UiPlayerColours.Read(iconConfig);
         Visible = false;
         MouseFilter = MouseFilterEnum.Stop;
         if (layout?.Root is not { } root)
@@ -293,7 +305,7 @@ public sealed partial class StatisticsPanel : Control
             var points = StatisticsCurves.Smooth(StatisticsCurves.Points(series, yMax), strength, iterations);
             var line = curves[i];
             line.Points = points.Select(pt => StatisticsCurves.Place(pt, series.Count, range, plot.Size)).ToArray();
-            line.DefaultColor = colours.Of(i);
+            line.DefaultColor = CurveColour(uiColours, colours.IndexOf(i));
         }
         int value = Math.Max(max, 0);
         if (valueLabels.Count == 2)

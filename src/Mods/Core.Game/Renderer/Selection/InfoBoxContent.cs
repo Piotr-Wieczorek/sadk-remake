@@ -111,7 +111,9 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
         string headline = boxHeadline;
         if (target.Kind == GameSelection.Flag && world.TryGet<IFlagView>(target.Id, out var flag))
         {
-            // InfoBoxFlag S 00638b10: the goods lying at the flag; the help text of a flag or of a harbour flag
+            // InfoBoxFlag S 00638b10: the goods lying at the flag; the help text of a harbour flag or of a flag
+            // [known] InfoBoxFlag::UpdateHelpText S 00638a20: the selected flag's harbour unique (+0x17c, its high dword) negative →
+            // !Infobox_Flag_Help, else !Infobox_Harbor_Help, through InfoBox::SetHelpText S 006314d0
             help = flag.Harbour.IsValid ? "!Infobox_Harbor_Help" : "!Infobox_Flag_Help";
             var stacks = new List<FlagStackView>();
             if (world.View<IStreetNetView>() is { } net && net.StacksOf(target.Id, stacks))
@@ -158,30 +160,18 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     /// packages in order, one entry per package that lies on the flag (<c>placedOnFlag</c>, package +0x70; a package a
     /// carrier has already taken in hand stays in its stack until it is detached, and is left out): the good, amount 1, the
     /// package as the unit the button focuses. The flag box shows no counts (<c>InfoBoxFlag::ctor</c> S 00638850 clears
-    /// <c>aggregate</c>), so three planks are three plank icons. The views give a stack's good and size, not its packages: a
-    /// stack's entries take the placed packages of its good on the flag in id order [inferred: the order within a stack, and
-    /// which of two stacks of one good a package that is in hand belongs to, are not in the views].
+    /// <c>aggregate</c>), so three planks are three plank icons. The list is not sorted: <c>SetEntries</c> S 00649100 sorts only
+    /// with <c>GoodList+0x1ac</c> set, which the constructor clears (00649543) and the flag box's <c>listGoods</c> (template
+    /// <c>goodList</c>) does not set, so the order is stacks 0..5, then push order [known] S 0064a9b0.
     /// </summary>
     public static List<GoodSlot> FlagGoods(IWorldView world, EntityId flag)
     {
         var list = new List<GoodSlot>();
         var stacks = new List<FlagStackView>();
-        if (!world.TryGet<IFlagView>(flag, out var f) || world.View<IStreetNetView>() is not { } net || !net.StacksOf(flag, stacks)) return list;
-        if (!stacks.Any(s => s.Good is not null && s.Count > 0)) return list;
-        var ids = new List<EntityId>();
-        world.Query(EntityKind.Package, new GridRect(f.Cell.X, f.Cell.Y, f.Cell.X, f.Cell.Y), ids);
-        var placed = new Dictionary<RegistryEntry, Queue<EntityId>>();
-        foreach (var id in ids)
-            if (world.TryGet<IPackageView>(id, out var p) && p.Flag == flag && p.PlacedOnFlag)
-            {
-                if (!placed.TryGetValue(p.Good, out var q)) placed[p.Good] = q = new Queue<EntityId>();
-                q.Enqueue(id);
-            }
+        if (world.View<IStreetNetView>() is not { } net || !net.StacksOf(flag, stacks)) return list;
         foreach (var s in stacks)
-        {
-            if (s.Good is not { } good || !placed.TryGetValue(good, out var q)) continue;
-            for (int i = 0; i < s.Count && q.Count > 0; i++) list.Add(new GoodSlot(good, Amount: 1, Unit: q.Dequeue()));
-        }
+            foreach (var id in s.Packages)
+                if (world.TryGet<IPackageView>(id, out var p) && p.PlacedOnFlag) list.Add(new GoodSlot(p.Good, Amount: 1, Unit: id));
         return list;
     }
 
@@ -346,17 +336,23 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     }
 
     /// <summary>
-    /// The entries in the order of <see cref="CompareEntries"/>; entries that compare equal keep their order [inferred: the
-    /// original sorts with the CRT's <c>qsort</c>, which is not stable; equal entries differ only in the unit their button
-    /// focuses].
+    /// The entries as <c>GoodList::SetEntries</c> S 00649100 sorts them: the CRT's <c>_qsort</c> S 006f7130 (element size 0x38)
+    /// with <see cref="CompareEntries"/>, ported as <see cref="CrtQsort"/>, so entries that compare equal (they differ only in
+    /// the unit their button focuses) end in the original's order, not in their input order [known].
     /// </summary>
-    public static List<GoodSlot> SortEntries(IEnumerable<GoodSlot> entries) =>
-        entries.Select((e, i) => (e, i)).OrderBy(x => x.e, Comparer<GoodSlot>.Create(CompareEntries)).ThenBy(x => x.i).Select(x => x.e).ToList();
+    public static List<GoodSlot> SortEntries(IEnumerable<GoodSlot> entries)
+    {
+        var list = entries.ToList();
+        CrtQsort.Sort(list, CompareEntries);
+        return list;
+    }
 
     /// <summary>
     /// The store box (S 00633b60; <c>GoodList::SetFromGoodIdVector</c> S 0064a150 with type filter 0): every good of the owner's
     /// tribe (<c>tp_addGood</c> order) of type <c>Ware</c>, with its count in the store's output stock and, after a <c>+</c>, its
-    /// requests that a package serves [inferred: <c>NeedGoods::CountRequestedByAssignment</c> was not read]; the arrow shows the
+    /// requests that a package serves [known: <c>NeedGoods::CountRequestedByAssignment(needGoods, good, true)</c> S 0064e280,
+    /// called from S 0064a150 with the store's <c>NeedGoods</c> (stock +0x44, S 00633b60), counts the requests of the good whose
+    /// package reference +0x18/+0x1c is valid (high dword above −1)]; the arrow shows the
     /// collection flag. The tribe's special good (the first cost of the second carrier, <c>GetSecondCarrierFirstCostGoodId</c>)
     /// counts the store's settlers of the second carrier's type after its <c>+</c> instead.
     /// </summary>
@@ -471,8 +467,12 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     public static float ProgressOf(float remainingA, float remainingB) => ((1f - remainingA) + (1f - remainingB)) * 0.5f;
 
     /// <summary>
-    /// The construction's progress as the box writes it (S 006397e0: <c>"%.0f%%"</c> of progress × 100, rounded [inferred:
-    /// half away from zero, as the CRT's <c>printf</c> of the time]).
+    /// The construction's progress as the box writes it [known]: S 006397e0 multiplies the float progress by the double 100.0
+    /// (007d8ff0) and formats it with <c>vsprintf_s(buf, 0x20, "%.0f%%")</c> (<c>Str_Format32</c> S 0062fda0); the VS2005 CRT's
+    /// <c>__fptostr</c> S 00710d2c rounds up when the next digit is 5 or more, half away from zero on these non-negative values.
+    /// The x87 runs at 24-bit precision in a match (<c>Fpu_SetDefaultControlWord</c> S 0057b9b0 sets <c>_PC_24</c> every in-game
+    /// frame, <c>FrameTick_InGame</c> S 004018e0; the device is created with <c>D3DCREATE_FPU_PRESERVE</c>, S 004d5bf0), so the
+    /// product is the float product widened to double.
     /// </summary>
     public static string Percent(float progress) =>
         Math.Round((double)(progress * 100f), MidpointRounding.AwayFromZero).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";

@@ -112,7 +112,7 @@ public sealed class GameQuery
     }
 
     /// <summary>
-    /// <c>GameQueryHelper::SumOwnBuildingWeightAround(building)</c> S 005327f0 (disassembly read 2026-10-18; ai-player.md §3.13):
+    /// <c>GameQueryHelper::SumOwnBuildingWeightAround(building)</c> S 005327f0 ([known]: disassembly S 005328a4..005328bd; ai-player.md §3.13):
     /// the defensive weight the attack execution orders its candidates by (<c>AttackExecution::Update</c> S 005a0dd0, not built
     /// yet). The original's spiral of rings 0..10 around the building's anchor (the walk of <see cref="HexGrid.Spiral(MapPos, int)"/>,
     /// each cell once with its ring as the counter), for every in-map cell whose building lookup

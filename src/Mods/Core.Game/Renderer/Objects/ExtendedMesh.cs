@@ -29,14 +29,24 @@ public sealed record ExtendedVariant(Vector3[] Positions, int[] Indices, Vector3
 /// is seeded with the mesh object's address plus <c>i</c> (<c>SetSeed</c> S 006ec2a0), <c>r = NextUnitFloat · 3.0</c>,
 /// <c>a = NextUnitFloat · 2π</c> (S 006ec410, the float 6.2831855 at S 00882840); the variant's vertices are copied, their
 /// position scaled per axis and moved by <c>(cos a · r, 0, sin a · r)</c> in the original's model axes (Godot's z is its
-/// negation). The address is a heap address, so the original's layout differs from run to run; here the seeds are
-/// <see cref="PositionSeedBase"/> + <c>i</c> [inferred: any base gives a layout of the original's kind].</description></item>
+/// negation). The seed is the object's address plus <c>i</c> [known: S 006dd8e0 at 006dd960, <c>LEA ECX, [EDI + ESI]</c>, then
+/// <c>SetSeed</c> on S 0088e118]. The address is a heap address, so the original's layout differs from run to run; here the
+/// seeds are <see cref="PositionSeedBase"/> + <c>i</c> [runtime-only: the original's base is the <c>ExtendedMeshData</c> heap
+/// address]. Not every base gives a layout of the original's kind: <c>SetSeed</c> sets bits of a seed with fewer than 8 set
+/// bits (and clears bits of one with more than 24), so for a small base distinct seeds merge (base 0: the seeds 0..299 give
+/// only 277 distinct generators); the base is chosen so that every seed has 8..24 set bits, as a heap address
+/// has.</description></item>
 /// <item><description><c>ExtendedMeshData::BuildInstancedIndices</c> S 006ddce0: per sub-instance the variant's
 /// <c>indicesPerVariant</c> indices from its subset's first index, each plus <c>i · verticesPerVariant</c>.</description></item>
 /// </list>
 /// The original writes the cluster once per instance slot of a batch and puts the slot (and three bytes of the vertex's
 /// place in the model's box, which <c>weed_shader.fx</c>, the only shader of an extended element, never reads) into the
-/// vertex's <c>BLENDINDICES</c>; here Godot's instancing draws the copies. Presentation only, no simulation state.
+/// vertex's <c>BLENDINDICES</c> [known: S 006dd8e0 writes byte 0 = the copy index and bytes 1..3 = the box-relative x, y, z;
+/// S 006b7d70 declares the element as a <c>D3DCOLOR</c>; <c>shared.inc</c>'s instance shaders read only <c>indices.x</c>
+/// after <c>D3DCOLORtoUBYTE4</c>, which is byte 0]; here Godot's instancing draws the copies. The original culls an instance
+/// with the bounds of the unscattered mesh [known: <c>ExtendedMeshData::Load</c> S 006dddc0 takes the box before the scatter
+/// and never updates it; <c>InstanceMeshRenderer::LoadMesh</c> S 006b9690 makes the bounding radius its diagonal]; Godot
+/// culls the cluster by its own, scattered box (the remake's). Presentation only, no simulation state.
 /// </summary>
 public static class ExtendedMesh
 {
@@ -61,10 +71,11 @@ public static class ExtendedMesh
     public static uint VariantSeed => 0x5432ACE0;
 
     /// <summary>
-    /// The base of the per-sub-instance seeds: the original's is the mesh object's heap address [inferred: not
-    /// reproducible, see the type].
+    /// The base of the per-sub-instance seeds: the original's is the mesh object's heap address [runtime-only, see the type];
+    /// a heap-like, 8-aligned address whose seeds <c>base + i</c> (<c>i</c> &lt; 300) all have 8..24 set bits in their low 31
+    /// bits (11..18), so the bit balancing of <c>SetSeed</c> S 006ec2a0 leaves each as it is and no two merge.
     /// </summary>
-    public static uint PositionSeedBase => 0;
+    public static uint PositionSeedBase => 0x0A3B4C50;
 
     // Math_Random_NextUnitFloat S 006ec410: (next % 1000001) / 1000000, rounded to float
     static float NextUnit(ParkMiller rng) => (float)((rng.Next() % 1000001) / 1000000.0);

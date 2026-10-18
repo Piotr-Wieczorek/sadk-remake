@@ -26,27 +26,60 @@ public static class WaterMesher
     /// </summary>
     public static SortedDictionary<int, List<WaterRect>> Blocks(MapGeometry g, int regionBlocks)
     {
-        var m = g.Map;
-        int W = m.Width, H = m.Height;
-        regionBlocks = Math.Max(1, regionBlocks);
-        int regionsX = (W + 4 * regionBlocks - 1) / (4 * regionBlocks);
         var result = new SortedDictionary<int, List<WaterRect>>();
-        for (int by = 0; by * 4 < H; by++)
-            for (int bx = 0; bx * 4 < W; bx++)
+        var (columns, rows) = BlockCount(g);
+        for (int by = 0; by < rows; by++)
+            for (int bx = 0; bx < columns; bx++)
             {
-                int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, W - 1), y1 = Math.Min(y0 + 4, H - 1);
-                int vx0 = 4 * x0, vx1 = Math.Min(4 * x1 + 2, m.VertexWidth - 1), vy0 = 4 * y0, vy1 = Math.Min(4 * y1, m.VertexHeight - 1);
-                int min = int.MaxValue;
-                for (int vy = vy0; vy <= vy1; vy++)
-                    for (int vx = vx0; vx <= vx1; vx++) min = Math.Min(min, m.HeightAt(vx, vy));
-                if (min > g.SeaLevel) continue;
-                float minX = g.D3DX(vx0, 0), maxX = x1 == W - 1 ? g.D3DX(4 * (W - 1) + 2, 0) : g.D3DX(4 * x1, 0);
-                float z0 = -g.D3DZ(vy0), z1 = -g.D3DZ(vy1);
-                int region = by / regionBlocks * regionsX + bx / regionBlocks;
+                if (Block(g, bx, by) is not { } rect) continue;
+                int region = RegionOf(g, bx, by, regionBlocks);
                 if (!result.TryGetValue(region, out var list)) result[region] = list = new List<WaterRect>();
-                list.Add(new WaterRect(minX, Math.Min(z0, z1), maxX, Math.Max(z0, z1)));
+                list.Add(rect);
             }
         return result;
+    }
+
+    /// <summary>
+    /// The 4 × 4 cell blocks across and down.
+    /// </summary>
+    public static (int Columns, int Rows) BlockCount(MapGeometry g) => ((g.Map.Width + 3) / 4, (g.Map.Height + 3) / 4);
+
+    /// <summary>
+    /// The region of a block (<see cref="Blocks"/>).
+    /// </summary>
+    public static int RegionOf(MapGeometry g, int bx, int by, int regionBlocks)
+    {
+        regionBlocks = Math.Max(1, regionBlocks);
+        int regionsX = (g.Map.Width + 4 * regionBlocks - 1) / (4 * regionBlocks);
+        return by / regionBlocks * regionsX + bx / regionBlocks;
+    }
+
+    /// <summary>
+    /// The grid vertices a block's water depends on: its cells' sample vertices and the fine vertices between them.
+    /// </summary>
+    public static (int X0, int Y0, int X1, int Y1) BlockVertices(MapGeometry g, int bx, int by)
+    {
+        var m = g.Map;
+        int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, m.Width - 1), y1 = Math.Min(y0 + 4, m.Height - 1);
+        return (4 * x0, 4 * y0, Math.Min(4 * x1 + 2, m.VertexWidth - 1), Math.Min(4 * y1, m.VertexHeight - 1));
+    }
+
+    /// <summary>
+    /// One block's water quad, or null when its lowest vertex lies above the water level.
+    /// </summary>
+    public static WaterRect? Block(MapGeometry g, int bx, int by)
+    {
+        var m = g.Map;
+        int W = m.Width;
+        int x1 = Math.Min(bx * 4 + 4, W - 1);
+        var (vx0, vy0, vx1, vy1) = BlockVertices(g, bx, by);
+        int min = int.MaxValue;
+        for (int vy = vy0; vy <= vy1; vy++)
+            for (int vx = vx0; vx <= vx1; vx++) min = Math.Min(min, m.HeightAt(vx, vy));
+        if (min > g.SeaLevel) return null;
+        float minX = g.D3DX(vx0, 0), maxX = x1 == W - 1 ? g.D3DX(4 * (W - 1) + 2, 0) : g.D3DX(4 * x1, 0);
+        float z0 = -g.D3DZ(vy0), z1 = -g.D3DZ(vy1);
+        return new WaterRect(minX, Math.Min(z0, z1), maxX, Math.Max(z0, z1));
     }
 
     /// <summary>
@@ -84,10 +117,20 @@ public static class WaterMesher
     /// </summary>
     public static float[] ElevationOverlay(MapGeometry g)
     {
+        var blue = new float[(2 * g.Map.Width + 1) * g.Map.Height];
+        ElevationOverlay(g, blue, 0, g.Map.Height - 1);
+        return blue;
+    }
+
+    /// <summary>
+    /// Rows <c>y0</c> .. <c>y1</c> of the overlay (<see cref="ElevationOverlay(MapGeometry)"/>) into <c>blue</c>: the rows of
+    /// the cells whose sample vertices changed.
+    /// </summary>
+    public static void ElevationOverlay(MapGeometry g, float[] blue, int y0, int y1)
+    {
         var m = g.Map;
         int W = m.Width, H = m.Height, tw = 2 * W + 1;
-        var blue = new float[tw * H];
-        for (int y = 0; y < H; y++)
+        for (int y = Math.Max(0, y0); y <= Math.Min(H - 1, y1); y++)
             for (int t = 0; t < tw; t++)
             {
                 int x = Math.Clamp(((y & 1) != 0 ? t - 1 : t) / 2, 0, W - 1);
@@ -95,7 +138,6 @@ public static class WaterMesher
                 float h = m.HeightAt(vx, vy);
                 blue[y * tw + t] = 1 - Math.Clamp((h - g.SeaLevel) / (float)(g.DeepWaterLevel - g.SeaLevel), 0, 1);
             }
-        return blue;
     }
 
     /// <summary>

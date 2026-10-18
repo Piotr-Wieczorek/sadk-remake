@@ -88,8 +88,14 @@ public sealed class TerrainSurface
     /// rectangle carries a margin of 16 vertices, S 00672df0), the stored normals and, once made, the smooth normals as far as
     /// the samples reach (<see cref="Reach"/>), on workers. Returns the rectangle of grid vertices around which the surface may
     /// have changed: the changed samples' rectangle grown by <see cref="Reach"/> and one more vertex (a point depends on its
-    /// fine triangle's corners), clamped to the grid; empty (<c>X0 &gt; X1</c>) when no sample changed. Not safe while another
-    /// thread reads the surface; a reader that ran during the update is to be run again over the returned rectangle.
+    /// fine triangle's corners), clamped to the grid; empty (<c>X0 &gt; X1</c>) when no sample changed.
+    /// <para>
+    /// Runs on the main thread while workers may read the surface: the samples and both normal arrays are written in place,
+    /// and readers take no lock (the smooth normals' lock only guards their first computation), so a reader during the
+    /// update may see a mix of old and new values inside the returned rectangle and nowhere else. Every such reader is to
+    /// be run again over it and its result dropped: the terrain's batches and levels built ahead and its normal patches are
+    /// versioned by the changes they overlap (<see cref="TerrainRebuilds"/>), a building's decal is laid again.
+    /// </para>
     /// </summary>
     public (int X0, int Y0, int X1, int Y1) UpdateHeights(int[] mapHeights, int x0, int y0, int x1, int y1)
     {

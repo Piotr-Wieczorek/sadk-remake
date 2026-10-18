@@ -114,15 +114,17 @@ public sealed partial class InfoBoxView
         for (int side = 0; side < 2; side++)
         {
             if (Add($"invisible{side}", side == 0 ? "invisibleL" : "invisibleR", body!, size, "picture") is not { } half) continue;
-            // the tactic buttons' parents are not in the decompilation (a virtual create, S 00637d60) [inferred: the side's picture];
-            // every update hides them
+            // the tactic button under the side's picture [known]: S 00637d60 creates tacticButtons[side] (+0xdb0 + side × 0x500)
+            // through vtbl+0x90 with the parent invisiblePics[side] (+0x17b0 + side × 0x288), 00637f85..00637f9a; every update
+            // hides them
             if (Add($"tactic{side}", "tactic", half, half.Size, "picturebutton") is { } tactic) tactic.Visible = false;
             if (Add($"container{side}", "container", half, half.Size, "picture") is { } container)
                 for (int kind = 0; kind < 2; kind++)
                 {
                     if (Add($"soldier{side}{kind}", $"soldier{kind}", container, container.Size, "button") is not { } soldier) continue;
-                    // a flash's parent is not in the decompilation either [inferred: its soldier button, on which the template's
-                    // centred deployment puts it]
+                    // the flash under its soldier button [known]: S 00637d60 attaches flash[2 × side + k] through Flash vtbl+8
+                    // (Flash::InitAndAttachToParent S 0064b760 → Picture::Create(…, parent)) to soldier[2 × side + k]
+                    // (00638051..0063806b, 006380db..006380e5)
                     Add($"flash{side}{kind}", $"flash{kind}", soldier, soldier.Size, UiFlash.Kind);
                 }
             Add($"name{side}", "name", half, half.Size, "label");
@@ -176,8 +178,11 @@ public sealed partial class InfoBoxView
 
     // InfoBoxFight::PulseSoldierCount S 00638180: the flash started, the counter's running animations dropped and a scaler from
     // 1.4 to 1.0 over 0.5 s (easing 1) started on it: AnimationScaler::Start S 004d25e0 keeps the deployment's position and size
-    // and ApplyScale S 004d2390 resizes it about its centre (size = base × s, position = base + size × (1 − s) / 2); the caption,
-    // laid out at the button's centre, stays where it is [inferred: the caption's layout during the scaling was not read]
+    // and ApplyScale S 004d2390 resizes it about its centre (size = base × s, position = base + size × (1 − s) / 2). The caption
+    // keeps its offset from the button's top left corner, so it moves with that corner [known]: it is the button's own Text
+    // (+0x254), placed only by Button::LayoutCaption S 004afa10 (callers Create 004b056f and LoadFromXml 004b025e, not the
+    // scaler), and Text::Draw S 004b43c0 draws it at the owner's absolute position + its pos + offset, unscaled; here the label
+    // keeps the place UiButton gave it (top-left anchored, re-placed only when its text resizes it)
     void PulseSoldierCount(int side, int kind, UiButton button)
     {
         var flash = members.GetValueOrDefault($"flash{side}{kind}") as UiFlash;
@@ -185,19 +190,17 @@ public sealed partial class InfoBoxView
         if (pulses.Remove(button, out var running) && running.IsValid()) running.Kill();
         if (!button.HasMeta(PulseBaseMeta)) button.SetMeta(PulseBaseMeta, new Rect2(button.Position, button.Size));
         var b = (Rect2)button.GetMeta(PulseBaseMeta);
-        var caption = button.Label;
-        var captionBase = caption?.Position ?? Vector2.Zero;
-        if (caption is not null && !caption.HasMeta(PulseBaseMeta)) caption.SetMeta(PulseBaseMeta, captionBase);
-        if (caption is not null) captionBase = (Vector2)caption.GetMeta(PulseBaseMeta);
         void Apply(float t)
         {
             float s = InfoBoxFight.PulseFrom + (InfoBoxFight.PulseTo - InfoBoxFight.PulseFrom) * InfoBoxFight.Smoother(t);
             var size = b.Size * s;
             button.Size = size;
             button.Position = b.Position + b.Size * (1f - s) * 0.5f;
-            if (caption is not null) caption.Position = captionBase + (size - b.Size) * 0.5f;
-            // the flash stays centred on its button [inferred]
-            if (flash is not null) flash.Position = (size - flash.Size) * 0.5f;
+            // the flash re-centres on the scaled button at every step [known]: Deployment::SetSize S 004bca30 (notify) →
+            // Object::NotifySizeChanged S 004a0720 → each child's vtbl+0x60 (the flash: Object::RefreshLayout 004a17e0) →
+            // Deployment::Relayout S 004bc870 → ApplyAlignment S 004bc0b0, relPos = (parent size − size) / 2 + offset; the template
+            // goodFlashIcon centres both axes with no offset
+            flash?.Realign();
         }
         Apply(0f);
         var tween = button.CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);

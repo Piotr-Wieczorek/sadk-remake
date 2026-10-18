@@ -50,12 +50,19 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
-    /// <c>Player::Deactivate</c> S 005839a0 [inferred: the modules' bytes cleared; the body was not re-read for them].
+    /// <c>Player::Deactivate</c> S 005839a0 [known], the economy calls in the original's order after
+    /// <c>ResourceSystem::Deactivate</c>: DestructionSystem and NeedCreation <c>Generic_ClearByte08</c> S 0058c1d0 (active byte);
+    /// LockSmith S 0058d0b0 (need Unique −1, inactive); FoodArrangement and GoodsArrangement S 0058c1d0; ProductionControl
+    /// S 0058b9a0 (cursor −1, second carrier id invalidated, inactive).
     /// </summary>
     partial void DeactivateEconomy()
     {
         Destruction.Deactivate();
-        LockSmith.Active = false;
+        NeedCreation.Active = false;
+        LockSmith.Deactivate();
+        FoodArrangement.Deactivate();
+        GoodsArrangement.Deactivate();
+        ProductionControl.Deactivate();
     }
 
     partial void UpdateDestruction(uint t) => Destruction.Update(t);

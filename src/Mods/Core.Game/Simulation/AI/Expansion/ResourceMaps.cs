@@ -54,9 +54,12 @@ public sealed class ResourceMapElements
     /// <summary>
     /// <c>ResourceMapElements::GetAmount(resource, area, kind)</c> S 0059c240 (read 2026-10-16): the amounts of the entries of the
     /// resource whose kind is <c>kind</c> (any kind for 0) and whose area is <c>area</c>; for kind 1 and the resource the original
-    /// names by id (<c>fish</c> 0x4012e5a3; here a good with <see cref="GoodRulesDef.GroundResourceOnWater"/> [inferred]) an entry
-    /// counts when the continent of its area (a water body) has <c>area</c> as a neighbour (<c>NMap::Continent::HasNeighbour</c>
-    /// S 00677120 [inferred from the name]); an area off the continent list (a fault in the original) does not count.
+    /// names by id (<c>fish</c> 0x4012e5a3; [known] S 0059c240: the literal test, carried as
+    /// <see cref="GoodRulesDef.GroundResourceOnWater"/>, which <c>GoodRulesDef.AttachOriginalRules</c> attaches to exactly that id)
+    /// an entry counts when the continent of its area (a water body) has <c>area</c> as a neighbour ([known]
+    /// <c>NMap::Continent::HasNeighbour</c> S 00677120: membership of the id in the continent's neighbour list +0x20, filled by
+    /// <c>AddNeighbour</c> S 00677420 from <c>FloodFillContinent</c> S 00678d70, i.e. the map's continent neighbour list); an area
+    /// off the continent list (a fault in the original: <c>_invalid_parameter_noinfo</c>) does not count.
     /// </summary>
     public int GetAmount(ComputerPlayerSystem ai, int resourceId, int area, int kind)
     {
@@ -204,8 +207,9 @@ public sealed class ResourceMap
     /// S 0053ec20) gives kind 2 with the good of its deposit type and the number of stages of its deposit chain
     /// (<c>Properties_DepositProperty_CountChainStages</c> S 00532480: 1 + the <c>nextDeposit</c> links); without one the map's
     /// resource table gives kind 1 (amount 1000 stored as 7), skipping a cell without a resource and the goods the original
-    /// skips by id (<c>water</c> 0xa9676263; here the goods with <see cref="GoodRulesDef.FoundOnBuildableGround"/> [inferred]: the
-    /// resource a scholar finds on any buildable ground is no located resource). Each element carries the continent of its cell.
+    /// skips by id ([known] S 00587e90: the literal <c>water</c> 0xa9676263, carried as
+    /// <see cref="GoodRulesDef.FoundOnBuildableGround"/>, attached to exactly that id: the resource a scholar finds on any buildable
+    /// ground is no located resource). Each element carries the continent of its cell.
     /// <para>
     /// A deposit type without a good gives resource −1 (the original reads the id of a null property and would fault). A
     /// cyclic deposit chain, an endless loop in the original, is cut after 1000 links.
@@ -255,8 +259,8 @@ public sealed class ResourceMap
     /// <summary>
     /// <c>NAI::ResourceMap::HasKind1ResourceInRadius(pos, radius)</c> S 00587600: any map-table element (kind 1) in the square
     /// of ±<c>radius</c> resource cells around <c>pos</c> (x outer) whose resource is not the one the original excludes by id
-    /// (<c>fish</c> 0x4012e5a3; here the goods with <see cref="GoodRulesDef.GroundResourceOnWater"/> [inferred]: a ground
-    /// resource on water does not count for a site on land).
+    /// ([known] S 00587600: the literal <c>fish</c> 0x4012e5a3, carried as <see cref="GoodRulesDef.GroundResourceOnWater"/>,
+    /// attached to exactly that id: a ground resource on water does not count for a site on land).
     /// </summary>
     public bool HasKind1ResourceInRadius(ComputerPlayerSystem ai, GridPos pos, int radius)
     {

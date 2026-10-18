@@ -20,9 +20,15 @@ namespace Core.Game.Rendering.Selection;
 /// catapult target yet.)</description></item>
 /// <item><description><c>SelectionMarker::UpdateDecal</c> S 006b0d00: a building's marker lies at the centre of its render
 /// instance's box with the larger of the box's x and z sizes (<c>Bounds_GetCenterAndMaxXZExtent</c> S 006b0bc0); the size is
-/// the side of the projected square (<c>DecalProjector::BuildVertices</c> S 004efe20: <c>u = dot(p − c, U) / width + 0.5</c>);
-/// it turns by <c>time × 0.025132744</c> (2π / 250) about the up axis, and is laid on the terrain 0.3 along the ground's
-/// normal (<c>CLandscape::ProjectDecal</c> S 0068aad0).</description></item>
+/// the side of the projected square; it turns by <c>time × 0.025132744</c> (2π / 250) about the up axis, the time being the
+/// simulation's accumulated seconds (<see cref="TurnPerSecond"/>), and is laid on the terrain 0.3 along the ground's normal
+/// (<c>CLandscape::ProjectDecal</c> S 0068aad0).</description></item>
+/// <item><description>The projection frame [known]: <c>DecalProjector::SetOrientation</c> S 004efb60 with the normal
+/// (0, 1, 0) and the start axis (1, 0, 0) turns the axis by <c>SetRotationY</c> S 004efa20, so U = (cos θ, 0, −sin θ), and
+/// takes V = U × N = (sin θ, 0, cos θ) (disassembly 004efc70..004efcb6); <c>DecalProjector::BuildVertices</c> S 004efe20
+/// writes u = dot(p − c, U) / size + 0.5 and v = 1 − (dot(p − c, V) / size + 0.5) (<see cref="Uv"/>). The footprint is the
+/// turned square, the projected triangles clipped to the projector's side planes (<c>GetClipPlanes</c> S 004f0390), which are
+/// the lines u = 0, u = 1, v = 0, v = 1.</description></item>
 /// </list>
 /// </summary>
 public static class SelectionRingRules
@@ -38,9 +44,32 @@ public static class SelectionRingRules
     public const float NormalOffset = 0.3f;
 
     /// <summary>
-    /// The turn per unit of the renderer's time (S 006b0d00: 0.025132744 = 2π / 250) [inferred: the time is in seconds].
+    /// The turn per second of the simulation's accumulated time (S 006b0d00: <c>*(float*)(timeInfo + 4) × 0.025132744</c>,
+    /// 2π / 250, or 0 without a time) [known]: <c>CMapRenderer::UpdateSelectionMarkers</c> S 00689500 passes
+    /// <c>CMapRenderer +0x50</c>, which <c>CMapRenderer::Update</c> S 006888f0 sets to the scene's <c>gameTime</c>
+    /// (<c>Scene::Update</c> S 006805e0, <c>Scene +0x48</c>), so the time is <c>Scene +0x4c</c>, which
+    /// <c>Scene::UpdateDetailFlagsAndTime</c> S 0067f6b0 sets to <c>NLogic::System::accumulatedTime</c>: simulation seconds,
+    /// scaled by the game speed, standing while the simulation stands, pulled back with it at a lockstep stall, the phase the
+    /// absolute game time (not the time since the marker appeared).
     /// </summary>
-    public const double TurnPerSecond = 0.025132744;
+    public const float TurnPerSecond = 0.025132744f;
+
+    /// <summary>
+    /// The marker's turn at a simulation time (<see cref="TurnPerSecond"/>), as the float product the original computes.
+    /// </summary>
+    public static float Angle(double accumulatedTime) => (float)accumulatedTime * TurnPerSecond;
+
+    /// <summary>
+    /// The texture coordinates of a ground point at the offset (dx, dz) from the marker's centre for a turn θ and a size
+    /// (<c>DecalProjector::BuildVertices</c> S 004efe20 with U = (cos θ, 0, −sin θ), V = (sin θ, 0, cos θ)):
+    /// u = (dx cos θ − dz sin θ) / size + 0.5, v = 0.5 − (dx sin θ + dz cos θ) / size; the point is drawn only where both lie
+    /// in 0..1.
+    /// </summary>
+    public static Vector2 Uv(float dx, float dz, float theta, float size)
+    {
+        float c = MathF.Cos(theta), s = MathF.Sin(theta);
+        return new Vector2((dx * c - dz * s) / size + 0.5f, 0.5f - (dx * s + dz * c) / size);
+    }
 
     /// <summary>
     /// The marker of a building: the centre of its box and the larger of its x and z sizes.
@@ -56,8 +85,10 @@ public static class SelectionRingRules
 /// <summary>
 /// The selection marker on the ground (<c>ai::render::SelectionMarker</c>): the square of the marker's texture laid on the
 /// terrain under the selected flag, street cell, building or chosen cell (<see cref="SelectionRingRules"/>), turning
-/// slowly. The square is laid on the drawn terrain once per selection (<see cref="GroundDecal"/>); the turn is a shader
-/// uniform.
+/// slowly. A square that holds the marker's square at every turn (side × √2) is laid on the drawn terrain once per selection
+/// (<see cref="GroundDecal"/>) with the offsets from the centre over the size as its texture coordinates; the shader turns them
+/// (<see cref="SelectionRingRules.Uv"/>, the turn a uniform) and draws only where they fall in the marker's square, which is
+/// the original's clipped turned square.
 /// </summary>
 public sealed partial class SelectionRing : MeshInstance3D
 {
@@ -78,9 +109,15 @@ public sealed partial class SelectionRing : MeshInstance3D
     readonly Dictionary<int, ShaderMaterial> materials = new();
     Shader? shader;
     (Vector3 Centre, float Size, int Style)? shown;
-    double time;
 
     public SelectionRing() { }
+
+    /// <summary>
+    /// The simulation's accumulated seconds (<c>SimClock.Now</c>, the original's <c>accumulatedTime</c>) the turn follows; null:
+    /// no turn (S 006b0d00 without a time: 0).
+    /// [TODO] S 0067f6b0: while the flag that function tests is set, the scene's time is the HiResTimer's running sum instead.
+    /// </summary>
+    public Func<double>? SimTime { get; set; }
 
     /// <param name="renderer">the map renderer (the terrain, the buildings' boxes, the map objects)</param>
     /// <param name="selection">the selection marked</param>
@@ -141,14 +178,16 @@ public sealed partial class SelectionRing : MeshInstance3D
         var chain = TerrainLodChain.For(renderer.Settings.TerrainDetail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
         var mode = chain.Mode;
         var surface = g.Surface;
-        float h = size / 2;
+        // the square that holds the turned square at every turn: half its side is size × √2 / 2; its coordinates are the offsets
+        // from the centre over the size, which the shader turns into the projector's u and v
+        float h = size * MathF.Sqrt(2f) / 2;
+        float r = h / size;
         var a = new Vector3(centre.X - h, 0, centre.Z - h);
         var b = new Vector3(centre.X + h, 0, centre.Z - h);
         var c = new Vector3(centre.X + h, 0, centre.Z + h);
         var d = new Vector3(centre.X - h, 0, centre.Z + h);
-        // u along x, v along z [inferred: the original's axes are U = x turned, V = up × U; the ring is round]
-        var geometry = GroundDecal.Build(new[] { a, b, c, a, c, d },
-            new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 0), new Vector2(1, 1), new Vector2(0, 1) },
+        Vector2 ua = new(-r, -r), ub = new(r, -r), uc = new(r, r), ud = new(-r, r);
+        var geometry = GroundDecal.Build(new[] { a, b, c, a, c, d }, new[] { ua, ub, uc, ua, uc, ud },
             new DecalGround(g.TerrainTriangles, (x, z) => surface.HeightAt(x, z, mode),
                 (x, z) => { var n = surface.NormalAt(x, z, mode); return new Vector3(n.X, n.Y, n.Z); }, Math.Max(1, chain.Resolutions[0] / 4)));
         if (geometry.TriangleCount == 0) { Visible = false; return; }
@@ -178,7 +217,8 @@ public sealed partial class SelectionRing : MeshInstance3D
     public override void _Process(double delta)
     {
         if (!Visible || MaterialOverride is not ShaderMaterial m) return;
-        time += delta;
-        m.SetShaderParameter("angle", (float)(time * SelectionRingRules.TurnPerSecond % (2 * Math.PI)));
+        // the float product of S 006b0d00, taken modulo 2π only for the uniform
+        float angle = SimTime is { } now ? SelectionRingRules.Angle(now()) : 0f;
+        m.SetShaderParameter("angle", (float)(angle % (2 * Math.PI)));
     }
 }

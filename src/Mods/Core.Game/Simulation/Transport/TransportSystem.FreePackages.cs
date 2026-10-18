@@ -99,8 +99,11 @@ public sealed partial class TransportSystem
     /// registration order, is unlinked (<see cref="UnlinkReturningPackage"/>: its target cleared) and its return building
     /// cleared; the entry stays registered, so the next <see cref="UpdateFreePackages"/> sends it to another storehouse.
     /// <para>
-    /// The original loops until the list is empty; a list entry that no free package returns with would hang it. The remake
-    /// stops after a pass that released nothing and drops such entries (an inconsistent state the original never reaches).
+    /// The original loops until the list is empty, and that loop always terminates: [known] returning-list entries are made only
+    /// by <c>PackageNeedTarget_AssignBuilding</c> S 0064fd80 (<c>TransportLink_LinkReturningPackage</c> S 0053c920, with the
+    /// target's building id set in the same call) and always removed together with that id (S 00650120,
+    /// <c>PackageNeedSystem::RemovePackage</c> S 006505d0, <c>Clear</c> S 00650aa0, <c>Update</c> at 0065095d). The remake's stop
+    /// after a pass that released nothing is a guard for that unreachable state.
     /// </para>
     /// </summary>
     public void ReleaseReturningPackages(Building b)

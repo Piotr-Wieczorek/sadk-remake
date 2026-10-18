@@ -133,9 +133,11 @@ public sealed partial class NeedsConstruction : IOrderOwner
 
     /// <summary>
     /// <c>NeedsConstruction::GetAverageProductivity</c> S 00592fa0: the mean productivity statistic of the buildings of the
-    /// player's productions of the good; 1.0 without one. A building without a statistic counts 0 [inferred].
+    /// player's productions of the good; 1.0 without one. [known] A production whose building has no statistic entry adds −1.0:
+    /// <c>NLogic::Statistics::GetProductivity</c> S 005373b0 answers a miss with the float at S 007d5438 (−1.0f), a hit with the
+    /// entry's float (+0x28).
     /// </summary>
-    float AverageProductivity(int good)
+    public float AverageProductivity(int good)
     {
         float count = 0f, sum = 0f;
         var stats = player.World.TryGetSystem<StatisticsSystem>(out var s) ? s : null;
@@ -143,7 +145,7 @@ public sealed partial class NeedsConstruction : IOrderOwner
         {
             if (p.GoodId != good) continue;
             count += 1.0f;
-            float v = 0f;
+            float v = -1.0f;
             if (stats is not null && p.Building is { } b && stats.Productivity.TryGet((ulong)b.Id.Value, out float pv)) v = pv;
             sum = v + sum;
         }

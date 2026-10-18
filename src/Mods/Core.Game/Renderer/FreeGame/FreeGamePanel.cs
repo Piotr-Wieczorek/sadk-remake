@@ -115,8 +115,9 @@ public sealed partial class FreeGamePanel : Control
     /// The remake's own option, not the original's: the local player's god mode (<see cref="FreeGameSetup.GodMode"/>, the match's
     /// <c>god</c>), a combo of the options' kind, built as <c>FogOfWar</c> is (template <c>MatchmakingCombobox</c>, 128 × 18,
     /// right-aligned 16 in, with a <c>Descriptor</c> label) and placed in the next slot of their column: the original's three
-    /// options stand 48 apart at y 58, 106 and 154 of <c>GameSettingsPanel</c> (232 high), so this one at 202 [inferred: no
-    /// original element or code places it]. Its label marks it as the remake's own.
+    /// options stand 48 apart at y 58, 106 and 154 of <c>GameSettingsPanel</c> (232 high), so this one at 202 ([known: data]
+    /// <c>menufreegame.xml</c> <c>GameSettingsPanel</c> 460 × 232, options at −16 58 / 106 / 154, 128 × 18; y 202 is the remake's
+    /// own placement, the original has no such element). Its label marks it as the remake's own.
     /// </summary>
     public static XElement GodModeElement() => new("GodMode",
         new XAttribute("controltype", "comboboxnew"), new XAttribute("template", "MatchmakingCombobox"), new XAttribute("size", "2"),
