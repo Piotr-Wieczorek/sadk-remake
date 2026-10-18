@@ -161,6 +161,32 @@ public sealed class EnvironmentAndWaterTests
     }
 
     [Fact]
+    public void AHeightChangeRecomputedOverItsRowsAndBlocksEqualsTheWholeMap()
+    {
+        // the water layer takes a height change over the overlay's rows and the blocks it touches only (renderer.md §11)
+        var g = Map((4, 0, -1550), (2, 4, -3000));
+        var blue = WaterMesher.ElevationOverlay(g);
+        var (columns, rows) = WaterMesher.BlockCount(g);
+        var before = Enumerable.Range(0, columns * rows).Select(i => WaterMesher.Block(g, i % columns, i / columns)).ToArray();
+        // a pond dug at vertices 18 .. 21, 17 .. 20
+        for (int vy = 17; vy <= 20; vy++)
+            for (int vx = 18; vx <= 21; vx++) g.Map.Heights[vy * g.Map.VertexWidth + vx] = -2000;
+        WaterMesher.ElevationOverlay(g, blue, 17 / 4, (20 + 3) / 4);
+        Assert.Equal(WaterMesher.ElevationOverlay(g), blue);
+        var after = Enumerable.Range(0, columns * rows).Select(i => WaterMesher.Block(g, i % columns, i / columns)).ToArray();
+        var changed = Enumerable.Range(0, before.Length).Where(i => before[i] != after[i]).ToList();
+        // only blocks whose vertices hold the pond got water ((1, 1), and (0, 1), whose last column is vertex 18), and the whole
+        // map's lists have them in their regions
+        Assert.Contains(1 * columns + 1, changed);
+        foreach (int i in changed)
+        {
+            var (vx0, vy0, vx1, vy1) = WaterMesher.BlockVertices(g, i % columns, i / columns);
+            Assert.True(vx0 <= 21 && vx1 >= 18 && vy0 <= 20 && vy1 >= 17, $"block {i}");
+            Assert.Contains(after[i]!.Value, WaterMesher.Blocks(g, 1)[WaterMesher.RegionOf(g, i % columns, i / columns, 1)]);
+        }
+    }
+
+    [Fact]
     public void TheMirrorDrawsWhatTheSettingsReflect()
     {
         var s = new RenderSettings { ReflectObjects = false, ReflectionShadows = false };

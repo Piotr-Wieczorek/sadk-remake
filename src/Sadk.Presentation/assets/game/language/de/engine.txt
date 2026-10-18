@@ -44,6 +44,8 @@
 !engine.graphics.Fog.curve.tip	Weich: der Nebel setzt sanft ein und schließt sanft (Godots Nebelkurve). Linear: er wächst gleichmäßig mit der Tiefe, wie im Original.
 !engine.graphics.Terrain.detail	Geländedetail
 !engine.graphics.Terrain.detail.tip	Original zeichnet den flachen Boden des Originals mit seinen drei Detailstufen, hart umgeschaltet. Die anderen formen den Boden zwischen den Höhenpunkten glatt und blenden die Stufen ineinander über; Mittel, Hoch und Sehr hoch zeichnen nahe der Kamera 4, 9 und 16 Mal so viele Dreiecke.
+!engine.graphics.Terrain.lod	Geländestufen
+!engine.graphics.Terrain.lod.tip	Nach Entfernung wählt die Detailstufen des Bodens wie das Original: ein hoher, schmaler Fels verliert seine Höhe, wo sein Stück Boden gröber wird, und wächst wieder, wenn die Kamera näher kommt. Form halten lässt jedes Stück Boden so fein, wie seine Form auf diese Entfernung braucht, so sehen Felsen von überall gleich aus; zerklüftete Karten zeichnen mehr Dreiecke.
 !engine.graphics.Sky.style	Himmel
 !engine.graphics.Sky.style.tip	Kuppel: die Himmelskuppel des Originals über der Kamera. Wolkenschicht: der Himmel des Remakes, bis zum Horizont.
 !engine.graphics.Light.perPixel	Licht pro Pixel
@@ -125,6 +127,8 @@
 !engine.graphics.TerrainDetail.Moderate	Mittel
 !engine.graphics.TerrainDetail.High	Hoch
 !engine.graphics.TerrainDetail.VeryHigh	Sehr hoch
+!engine.graphics.TerrainLodMode.Distance	Nach Entfernung (Original)
+!engine.graphics.TerrainLodMode.Shape	Form halten
 !engine.graphics.CharacterLodMode.Original	Original
 !engine.graphics.CharacterLodMode.Refined	Godots Stufen
 !engine.graphics.SkyStyle.Clouds	Wolkenschicht

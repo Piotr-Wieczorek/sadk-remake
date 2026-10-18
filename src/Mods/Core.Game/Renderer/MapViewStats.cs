@@ -5,7 +5,8 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// The map view's statistics (<c>core.game.mapview?stats=true</c>; renderer.md §20): after three seconds to settle, every
-/// two seconds of real time one log line with the averages since the last: frames per second, the main view's and the
+/// two seconds of real time one log line with the averages since the last: frames per second, the longest frame (real
+/// time), the longest process step and the terrain's longest main-thread share of a frame (rebuild stutter), the main view's and the
 /// mirror's CPU and GPU render time as Godot measures them (<c>ViewportSetMeasureRenderTime</c>), draw calls, primitives
 /// and objects of the frame, and the map objects' visibility (renderer.md §4.7): in batches against those with a
 /// notifier, in view, changes and batch uploads per frame, the milliseconds per frame their bookkeeping took, and the
@@ -22,6 +23,8 @@ public sealed partial class MapViewStats : Node
     double mainCpu, mainGpu, mirrorCpu, mirrorGpu, draws, primitives, objects, changes, uploads, bookkeeping, missed, mirrorMissed;
     int missedMost, mirrorMissedMost;
     double terrainRebuilds, terrainMs, terrainBuilt;
+    // the longest frame of the window (real time), the longest process step and the terrain's longest main-thread share
+    double worstFrame, worstProcess, worstTerrain;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -51,6 +54,9 @@ public sealed partial class MapViewStats : Node
         if (clock < Settle) return;
         terrainRebuilds += tc.Rebuilds;
         terrainMs += tc.Milliseconds;
+        worstFrame = Math.Max(worstFrame, real * 1000);
+        worstProcess = Math.Max(worstProcess, Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000);
+        worstTerrain = Math.Max(worstTerrain, tc.Milliseconds);
         terrainBuilt += tc.Built;
         var main = GetViewport().GetViewportRid();
         var mirror = renderer.Environment.Mirror.GetViewportRid();
@@ -82,7 +88,8 @@ public sealed partial class MapViewStats : Node
         double n = frames;
         var (withVisual, inView, inBatches) = layer?.Visibility() ?? default;
         var c = System.Globalization.CultureInfo.InvariantCulture;
-        GD.Print(string.Create(c, $"STATS t={clock:0.0}s fps={n / window:0.0} main cpu={mainCpu / n:0.00}ms gpu={mainGpu / n:0.00}ms")
+        GD.Print(string.Create(c, $"STATS t={clock:0.0}s fps={n / window:0.0} worst frame={worstFrame:0.0}ms process={worstProcess:0.0}ms terrain={worstTerrain:0.00}ms")
+                 + string.Create(c, $" main cpu={mainCpu / n:0.00}ms gpu={mainGpu / n:0.00}ms")
                  + string.Create(c, $" mirror cpu={mirrorCpu / n:0.00}ms gpu={mirrorGpu / n:0.00}ms draws={draws / n:0} primitives={primitives / n:0}")
                  + string.Create(c, $" instances={objects / n:0} | map objects in batches={inBatches}/{withVisual} in view={inView}")
                  + string.Create(c, $" changes/frame={changes / n:0.0} uploads/frame={uploads / n:0.0} bookkeeping={bookkeeping / n:0.000}ms/frame")
@@ -92,6 +99,7 @@ public sealed partial class MapViewStats : Node
         window = mainCpu = mainGpu = mirrorCpu = mirrorGpu = draws = primitives = objects = changes = uploads = bookkeeping = 0;
         missed = mirrorMissed = 0;
         terrainRebuilds = terrainMs = terrainBuilt = 0;
+        worstFrame = worstProcess = worstTerrain = 0;
     }
 
     // the terrain's levels (renderer.md §10.3): blocks per level, what is drawn, the vertex buffers, and per frame the
