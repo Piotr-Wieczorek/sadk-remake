@@ -157,6 +157,12 @@ public sealed record BuildingState
     public bool UnderConstruction => Frame < 1 || Build < 1;
 
     /// <summary>
+    /// A catapult's shot runs: the logic catapult's fire stamp (<c>+0x18</c>) is above 0 (<c>CatapultBuilding::Update</c>
+    /// S 006d6000 plays the shot's sound when it turns true).
+    /// </summary>
+    public bool CatapultFiring { get; init; }
+
+    /// <summary>
     /// The construction phases from the simulation's remaining fractions (the construction site's <c>RemainingA</c>,
     /// the main phase, and <c>RemainingB</c>, the frame phase; both 1 at the start, 0 when done):
     /// <code><![CDATA[

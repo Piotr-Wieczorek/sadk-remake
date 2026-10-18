@@ -59,9 +59,12 @@ public sealed partial class GodModeSystem : SimSystem, IVillageBatchEditing
     /// A god's buildings are placed in batch editing, except a ship-building site (size flag <c>SizeShip</c> 0x10, the flag the
     /// village's and the constructor's own rules test, <see cref="VillageSystem.ShipSiteSize"/>): its construction is the ship's,
     /// which only a constructor arriving at the site creates (<c>Constructor::UpdateShipConstruction</c> S 0065e770, navy.md
-    /// §3.3). Batch editing would complete the site at once (<c>Construction::StartWithType</c> S 0055efa0), so no constructor
-    /// would come and the site would stand finished without a ship; built normally, its materials come from the god's full
-    /// depots and the ship rises on the slipway [the remake's own: the original's debug tool completes the site].
+    /// §3.3). Batch editing would complete the site at once, so no constructor would come and the site would stand finished
+    /// without a ship: [known] <c>Building::ctor_Place</c> S 0055d980 / <c>Construction::StartWithType</c> S 0055efa0 call
+    /// <c>Construction::Complete</c> S 0055ef00 with no ship case, which with no ship yet (shipRef invalid) sets both remaining
+    /// values to 0; <c>Construction::Update</c> S 0055ea90 then never orders a builder (<c>RequestBuilder</c> S 0055e970), and the
+    /// ship is created only by S 0065e770 through <c>FindShipPlacement</c> S 005b4370. Built normally, its materials come from
+    /// the god's full depots and the ship rises on the slipway (the remake's own exception, accepted by the maintainer).
     /// </summary>
     bool IVillageBatchEditing.IsBatchEditing(int owner, BuildingDef type) => IsGod(owner) && type.Size != VillageSystem.ShipSiteSize;
 

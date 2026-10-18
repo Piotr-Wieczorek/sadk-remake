@@ -51,6 +51,7 @@ public sealed class UiBuilder
             "slider2" => new UiSlider(),
             "tabcontrol" => new UiTabs(),
             "progressbar" => new UiProgress(),
+            "sliderex" => new UiSliderEx(),
             _ => new UiNode(),
         };
         c.Name = e.Attr("name") ?? e.Name;
@@ -60,6 +61,8 @@ public sealed class UiBuilder
         c.Visible = e.Bool("visible", true);
         c.MouseFilter = Control.MouseFilterEnum.Ignore;
         c.SetMeta(LayoutMeta, e.Name);
+        // <focus canReceiveFocus> (Focus::LoadFromXml; true from Focus::ctor S 004c1c30): whether the widget takes the hover
+        if (!e.Child("focus").Bool("canReceiveFocus", true)) c.SetMeta(FocusMeta, false);
         parent.AddChild(c);
         switch (c)
         {
@@ -88,6 +91,16 @@ public sealed class UiBuilder
     /// The meta key under which a built control keeps its element's name.
     /// </summary>
     public const string LayoutMeta = "ui_element";
+
+    /// <summary>
+    /// The meta key set to false on a widget whose layout turns <c>canReceiveFocus</c> off.
+    /// </summary>
+    public const string FocusMeta = "ui_focus";
+
+    /// <summary>
+    /// The widget can take the hover (<c>Focus +0x18</c>).
+    /// </summary>
+    public static bool CanReceiveFocus(Control c) => !c.HasMeta(FocusMeta) || c.GetMeta(FocusMeta).AsBool();
 
     /// <summary>
     /// Widget kinds a screen builds itself (a lower-case <c>controltype</c> → a new control implementing
@@ -223,17 +236,19 @@ public sealed class UiBuilder
     /// below that top in either interface font. With <paramref name="wrap"/> (<c>wrapSize</c>, <c>BuildTextInBox</c>
     /// S 004e3270) the lines wrap at its width, the first line is the one centred on the point, the next follow one line pitch
     /// apart, and the lines whose top lies below the point plus the box's height are left out.
-    /// The original aligns a wrapped text by the width of its whole string, which only <c>left</c> survives; a centred or
-    /// right-aligned wrapped text is laid out in a box of the wrap width centred or right of the point, its lines aligned
-    /// in it [inferred: the remake's reading of a case the shipped layouts barely use].
+    /// A centred or right-aligned wrapped text: [known] <c>BuildTextInBox</c> S 004e3270 stores the width of the whole string
+    /// on one line (<c>GetTextWidth</c> S 004e2620, font +0x2444), and <c>BuildGlyphQuads</c> S 004e2c60 computes the start x once
+    /// as the point less that width × the scale × 0.5 (centre, flag 8) or × 1 (right, flag 0x10), saves it (004e2d03) and starts
+    /// every wrapped line there (004e2dbd): all lines are left-aligned at that x (<see cref="WrappedStartX"/>). Presentation only.
     /// The text is placed again when its size, its text's size, its theme or the viewport's size changes; the returned action
     /// places it again on demand.
     /// </summary>
     public static Action Anchor(Label label, Func<Vector2I, Vector2I> point, string align, Vector2? wrap = null)
     {
-        label.HorizontalAlignment = align switch { "center" => HorizontalAlignment.Center, "right" => HorizontalAlignment.Right, _ => HorizontalAlignment.Left };
         label.VerticalAlignment = VerticalAlignment.Top;
         bool wrapped = wrap is { X: > 0 };
+        label.HorizontalAlignment = wrapped ? HorizontalAlignment.Left
+            : align switch { "center" => HorizontalAlignment.Center, "right" => HorizontalAlignment.Right, _ => HorizontalAlignment.Left };
         if (wrapped)
         {
             label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -256,7 +271,9 @@ public sealed class UiBuilder
             // (before its theme reached it) would keep that larger box; a single line is as large as its text
             if (!wrapped && label.Size != label.GetCombinedMinimumSize()) label.Size = label.GetCombinedMinimumSize();
             var at = point(ScreenOf(label));
-            int x = TextPlacement.LineLeft(at.X, label.Size.X, align);
+            // a wrapped text's lines all start where its whole string would start on one line (WrappedStartX)
+            float whole = wrapped && font is not null ? font.GetStringSize(label.Text, HorizontalAlignment.Left, -1, size).X : label.Size.X;
+            int x = TextPlacement.LineLeft(at.X, whole, align);
             // a stylebox's top margin would push the line down: the label starts that much higher
             float margin = label.GetThemeStylebox("normal")?.GetMargin(Side.Top) ?? 0f;
             label.Position = new Vector2(x, TextPlacement.LabelTop(at.Y, ascent, descent) - margin);
@@ -303,6 +320,17 @@ public sealed class UiBuilder
         var size = c.IsInsideTree() ? c.GetViewportRect().Size : new Vector2(1024, 768);
         return new Vector2I(Math.Max(1, (int)size.X), Math.Max(1, (int)size.Y));
     }
+
+    /// <summary>
+    /// The x every line of a wrapped text starts at (<c>BuildGlyphQuads</c> S 004e2c60, 004e2c90-004e2cc7): the point, less half
+    /// (centre) or all (right) of the whole string's single-line width.
+    /// </summary>
+    public static float WrappedStartX(float at, string align, float wholeWidth) => align switch
+    {
+        "center" => at - wholeWidth * 0.5f,
+        "right" => at - wholeWidth,
+        _ => at,
+    };
 }
 
 /// <summary>
@@ -384,8 +412,15 @@ public partial class UiButton : TextureButton, IUiTipOwner
         }
         if (e.Text() is { } text) Caption(ui, e, text);
         // Button::OnClicked S 004b12d0: every click sounds uiClick0 (before the parent and the observers hear it)
-        Pressed += () => Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
+        Pressed += () => { if (ClickSound) Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click); };
     }
+
+    /// <summary>
+    /// Whether a click plays <c>uiClick0</c> (<c>Button::OnClicked</c> S 004b12d0, the primary vtable's slot 34); false for a
+    /// class whose slot 34 is empty, e.g. the sacrifice bar's incoming row (<c>SacrificePanelButtonAntiBuff</c>, vtable 007f3414:
+    /// S 005657b0).
+    /// </summary>
+    public bool ClickSound { get; set; } = true;
 
     /// <summary>
     /// The button's style (<c>type</c>; 12 when the layout gives none, <c>Button::LoadFromXml</c> S 004b01a1), which decides its
@@ -660,9 +695,11 @@ public sealed partial class UiGoodButton : UiButton
 
 /// <summary>
 /// A good list (<c>nMenu::GoodList</c>, template <c>goodList</c>; S 006494d0, S 0064b2bd, S 00649100): good buttons from the member
-/// <c>items</c>, item <c>k</c> at <c>(itemsOffsetX + (k mod itemsPerLine) · itemsSpreadX, itemsOffsetY + (k div itemsPerLine) ·
-/// itemsSpreadY)</c> [inferred: the layout of the statistics list, S 00644a50; <c>GoodList::LayoutItems</c> S 00649370 was not
-/// read]; <c>collapse</c> shows the counts (default on, a box's constructor may switch it off first), <c>sort</c> sorts the
+/// <c>items</c> (<c>GoodList::LoadFromXml</c> S 0064b270: <c>count</c> sets the number first, then every button loads
+/// <c>items</c> and, with <c>itemsPerLine</c> below 1, also its own member <c>item&lt;i&gt;</c>). [known] <c>GoodList::LayoutItems</c>
+/// S 00649370: with <c>itemsPerLine</c> above 0, item <c>k</c> at <c>(itemsOffsetX + (k mod itemsPerLine) · itemsSpreadX,
+/// itemsOffsetY + (k div itemsPerLine) · itemsSpreadY)</c>; below 1 nothing is placed and each button keeps its own layout
+/// place. <c>collapse</c> shows the counts (default on, a box's constructor may switch it off first), <c>sort</c> sorts the
 /// entries, <c>count</c> sets the number of buttons.
 /// </summary>
 public sealed partial class UiGoodList : Control
@@ -718,14 +755,27 @@ public sealed partial class UiGoodList : Control
         list.spread = new Vector2(e.Int("itemsSpreadX", 0), e.Int("itemsSpreadY", 0));
         list.perLine = e.Int("itemsPerLine", 0);
         parent.AddChild(list);
-        list.SetCount(e.Int("count", count));
+        list.Resize(e.Int("count", count));
+        list.LayoutItems();
         return list;
     }
 
     /// <summary>
-    /// The number of buttons.
+    /// The number of buttons (<c>GoodList::SetItemCount</c> S 00649630), laid out again when <paramref name="layout"/>.
     /// </summary>
-    public void SetCount(int n)
+    /// <param name="n">the number of buttons</param>
+    /// <param name="layout">run <c>LayoutItems</c> after (the original's <c>doLayout</c>)</param>
+    public void SetCount(int n, bool layout = true)
+    {
+        if (items.Count == n) return;
+        Resize(n);
+        if (layout) LayoutItems();
+    }
+
+    // the buttons made from the member items (and item<k> when itemsPerLine is below 1). A deviation: SetItemCount S 00649630
+    // makes the buttons it adds after the load as bare GoodButtons (ctor + InitAndAttachToParent, no XML); the remake builds
+    // every button from the layout, so a list that grows later shows its buttons as laid out
+    void Resize(int n)
     {
         if (ui is null || element is null) return;
         var template = element.Child("items");
@@ -737,13 +787,33 @@ public sealed partial class UiGoodList : Control
         while (items.Count < n)
         {
             int k = items.Count;
-            var b = (UiGoodButton)ui.Build(template, this, Size, "goodbutton");
+            var own = element.Child($"item{k}");
+            var e = perLine < 1 && own.Exists ? template.Then(own) : template;
+            var b = (UiGoodButton)ui.Build(e, this, Size, "goodbutton");
             b.Name = $"item{k}";
             b.EmptyIcon = emptyIcon;
-            int line = perLine > 0 ? k / perLine : 0, col = perLine > 0 ? k % perLine : k;
-            b.Position = offset + new Vector2(col * spread.X, line * spread.Y);
             b.Pressed += () => Clicked?.Invoke(k);
             items.Add(b);
+        }
+    }
+
+    /// <summary>
+    /// <c>GoodList::LayoutItems</c> S 00649370: the grid by <c>itemsPerLine</c> (nothing below 1).
+    /// </summary>
+    public void LayoutItems()
+    {
+        if (perLine < 1) return;
+        var at = offset;
+        int col = 0;
+        foreach (var b in items)
+        {
+            b.Position = at;
+            if (++col == perLine)
+            {
+                at = new Vector2(offset.X, at.Y + spread.Y);
+                col = 0;
+            }
+            else at = new Vector2(at.X + spread.X, at.Y);
         }
     }
 
@@ -777,7 +847,8 @@ public sealed partial class UiGoodList : Control
 
 /// <summary>
 /// A slider (<c>nUi::Slider2</c>, template <c>slider</c>; ui-toolkit.md §3.8), horizontal (the class's orientation 1, which
-/// every shipped slider has [inferred: the factory's call of <c>Init</c> S 004d0040 was not read]): its track (the shape), the
+/// every XML slider has: [known] <c>nUi::Factory::CreateObject</c> S 004c28a0 calls <c>Slider2::Init</c> S 004d0040 (vtbl+0x88)
+/// with snapCount 0 and orientation 1 at 004c2a6b, and <c>Slider2::LoadFromXml</c> S 004d04b0 reads no orientation): its track (the shape), the
 /// <c>throttle</c> moved along the track for the value 0..1, the <c>leftUp</c> and <c>rightDown</c> buttons, and with
 /// <c>useText</c> the value label <c>text</c>.
 /// <list type="bullet">
@@ -948,13 +1019,16 @@ public sealed partial class UiSlider : Control
             var (start, end) = TrackNow;
             throttle.Position = new Vector2(start + value * (end - start), throttle.Position.Y);
         }
-        if (useText && valueText is not null) valueText.Text = Printf(textFormat, (textMax - textMin) * value + textMin);
+        // UpdateValueText S 004cfdf0: the number computed in single precision (FSTP float), widened to a double for the formatter
+        if (useText && valueText is not null) valueText.Text = Printf(textFormat, (float)((textMax - textMin) * value + textMin));
     }
 
     /// <summary>
-    /// The value text's C format of one number (<c>UpdateValueText</c> S 004cfdf0 hands it to <c>snprintf</c>): <c>%%</c>
-    /// and <c>%f</c> with an optional precision (the shipped <c>%.0f%%</c>); any other conversion stays as written
-    /// [inferred: no shipped layout uses one].
+    /// The value text's C format of one number ([known] <c>UpdateValueText</c> S 004cfdf0 hands it with one double to the CRT
+    /// formatter S 006f6ab6 into 128 bytes, then <c>Text::SetText</c> S 004b3fe0 without localisation): <c>%%</c> and <c>%f</c> with
+    /// an optional precision, the only shipped format being <c>%.0f%%</c> (<c>menuoptions.xml</c>).
+    /// [TODO] S 004cfdf0: the CRT's other conversions (flags, width, %e/%g/%d, the 127-character cut) are written out literally
+    /// here; and whether "F" rounds a midpoint such as 12.5 as the game's MSVC 2005 runtime does needs a test against the game.
     /// </summary>
     public static string Printf(string format, double v)
     {
@@ -1106,7 +1180,8 @@ public sealed partial class UiTabs : Control
 /// width set to value × its layout width (the bar's picture is drawn over that width, not cut) and the tip moved to its layout
 /// x plus that width. A bar that was never written therefore shows its layout: the whole bar, the tip at its layout place.
 /// The original keeps the full width as a fraction of the screen and rescales it when the viewport changes
-/// (<c>ApplyViewportToStates</c> S 004bd1e0) as it does every deployment [inferred: so that it keeps its pixels]; the remake
+/// (<c>ApplyViewportToStates</c> S 004bd1e0) as it does every deployment, so that it keeps its pixels ([known] <c>Root::OnViewportChanged</c> S 004914a0 /
+/// <c>CGraphicDevice::UpdateViewport</c> S 004d6650: scale = old ÷ new per axis, applied to screen fractions by S 004aabb0); the remake
 /// keeps it in pixels.
 /// </para>
 /// </summary>

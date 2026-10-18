@@ -6,8 +6,13 @@ namespace Sadk.Presentation.Audio;
 /// <summary>
 /// The mixer on Godot (the original's <c>ai::audio::SoundManager</c> over FMOD 3, audio.md §2.2): a channel is an
 /// <see cref="AudioStreamPlayer3D"/> for a positional entry, an <see cref="AudioStreamPlayer"/> otherwise, taken from a pool,
-/// on its bus. At most 32 channels play at once (<c>FSOUND_Init(44100, 32, 0)</c> in <c>Sound_Init</c> S 0056b310); with all of
-/// them busy a new one is refused [inferred: FMOD's <c>FSOUND_FREE</c> rule for a full mixer was not read].
+/// on its bus. At most 32 channels play at once (<c>FSOUND_Init(44100, 32, 0)</c> in <c>Sound_Init</c> S 0056b310). Every play
+/// asks for <c>FSOUND_FREE</c> (−1: <c>PlayEntry</c> at 005c758b / 005c75ba, <c>PlayOneShotSample</c> at 005c74b9), and the game
+/// feeds FMOD what it chooses a channel by: each non-stream sample's default priority (<c>SetEntryPriority</c> S 005c6820,
+/// <c>FSOUND_Sample_SetDefaults</c> with <c>sn_setPriority</c>, from S 0056b190) and reserved channels
+/// (<c>Sound_SetReserved</c> S 005c6710). [TODO] fmod.dll <c>FSOUND_PlaySoundEx</c>: its channel choice for a full mixer
+/// (priority and reserved) is in fmod.dll, which the Ghidra project does not hold; until it is read, a new sound is refused
+/// here when all 32 are busy.
 /// <para>
 /// Files load on their first play through the asset cache (assets.md §6.1, performance.md: the original decodes every sample at
 /// its start); Ogg Vorbis is decoded while it plays, so the music streams. A looping entry plays a copy of the stream with its

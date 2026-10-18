@@ -217,7 +217,9 @@ public sealed class ResourceMapAdds
 
     /// <summary>
     /// <c>NAI::ResourceMapAdds::Store</c> S 0058f130: initialized, the count, per element the claim's Unique and its flag
-    /// (<c>ResourceMapAddsElement::Store</c> S 0058ec60; +0x18, written 0 by every writer found [inferred]).
+    /// (<c>ResourceMapAddsElement::Store</c> S 0058ec60; [known] +0x18 is a byte that is always 0: the fill templates of
+    /// <c>Initialize</c> (S 005901ab) and <c>Load</c> (S 00590243) write 0, <c>ClaimCell</c> S 0058f030 and <c>UnclaimCell</c>
+    /// S 0058efc0 never touch it, and the element's <c>Load</c> S 0058eca0 only restores the stored byte).
     /// </summary>
     internal void Write(ChecksumWriter w)
     {

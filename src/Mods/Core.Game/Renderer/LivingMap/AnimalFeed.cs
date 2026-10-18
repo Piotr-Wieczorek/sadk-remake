@@ -6,18 +6,26 @@ using Sadk.Engine.Simulation;
 namespace Core.Game.Rendering.LivingMap;
 
 /// <summary>
-/// The animals of a running world on the character layer (sim-boundary.md §5, §6.2; rendering.md §3.12, <c>S2CG</c> animal
-/// manager S 006ce2c0 [inferred]): an animal's <see cref="EntityAdded"/> adds a character of the family
+/// The animals of a running world on the character layer (sim-boundary.md §5, §6.2; rendering.md §3.12; [known]
+/// <c>S2CG::AnimalMgr</c>: <c>CreateAnimal</c> S 0069af90, <c>UpdateLogic</c> S 0069ad10, which ticks every animal's
+/// <c>S2CG::Animal::UpdateLogic</c> S 006ce2c0; <c>Animal::ctor</c> S 006ce090): an animal's <see cref="EntityAdded"/> adds a character of the family
 /// <see cref="CharacterFamily.Animal"/> whose type is the animal type's <c>gfxName</c> (the element of <c>animals.xml</c>), its
 /// <see cref="EntityRemoved"/> takes it away; after each frame's ticks every animal's <see cref="MotionSample"/> that changed
 /// becomes a pose sample (the world position between its step's two cells by the step's progress). An animal turns toward
 /// the hex direction of a step between two cells (<see cref="CharacterTurn.HexYaw"/>, target wrapped,
 /// <c>NormalizeTargetHeading</c> S 006cdee0) by at most <see cref="CharacterTurn.Step"/> per tick
 /// (<c>Animal::StepHeading</c> S 006cde40, every tick, standing too), from the yaw 0 of its constructor (S 006ce090).
-/// The clip follows the motion: <c>Walk</c> while a step runs, a standing animal one of <c>Stand1</c>, <c>Stand2</c> drawn from
-/// a presentation stream of its own (the original's animal manager seeds a private generator with 0x5432ACE0), and
-/// <c>Dying</c> once when it starts to die (state 5, <see cref="EntityStateChanged"/>). The original then sinks a dead animal
-/// at 0.4 units per second; not built yet.
+/// The clip follows the motion (clip table S 008818d0: <c>Stand1</c>, <c>Stand2</c>, <c>Walk</c>, <c>Dying</c>): a new animal
+/// stands in <c>Stand1</c> with no draw (the constructor); <c>Walk</c> starts when a step runs (the logic's progress
+/// <c>+0x4c</c> is 0 or more, also when the step's two cells are the same: then the target heading stays); on the edge from
+/// walking to standing (progress below 0) one of <c>Stand1</c>, <c>Stand2</c> is drawn (<c>NextInRange(0, 1)</c>, index
+/// <c>r != 0</c>) from the presentation's idle generator, which, as the original's function static
+/// (S 0088decc, made on first use with the seed 0x5432ACE0), lives as long as the process and is shared by every animal;
+/// <c>Dying</c> plays once when the logic state becomes 5, 7, 8 or 9 (<see cref="EntityStateChanged"/>).
+/// <para>
+/// [TODO] S 006ce2c0: once <c>Dying</c> has finished the original sinks the dead animal (<c>+0xd8 −= dt × 0.4</c>, the float
+/// at S 007e7820); the character layer has no vertical offset for it yet.
+/// </para>
 /// </summary>
 public sealed class AnimalFeed
 {
@@ -31,8 +39,16 @@ public sealed class AnimalFeed
     }
 
     readonly Dictionary<EntityId, Fed> animals = new();
-    // the presentation's own stream for the idle choice; never the world's generator
-    readonly SimRandom idles = new(SimRandom.DefaultSeed);
+
+    /// <summary>
+    /// The seed of the idle generator (<c>Animal::UpdateLogic</c> S 006ce2c0: <c>ctor_WithSeed(0x5432ace0)</c> at S 006ce4b4).
+    /// </summary>
+    public const uint IdleSeed = 0x5432ACE0;
+
+    // the presentation's own stream for the idle choice, never the world's generator: one for the process, made on first use
+    // (the function static S 0088decc)
+    static SimRandom? idles;
+    static readonly object idleLock = new();
 
     /// <summary>
     /// The animals fed now.
@@ -57,13 +73,15 @@ public sealed class AnimalFeed
                     Last = new MotionSample(a.Id, a.FinePos, a.FinePos, -1, EntityId.None, 0, MotionFlags.None),
                     Turn = CharacterTurn.At(0f), Tick = tick,
                 };
-                Stand(layer, a.Id, tick);
+                // Animal::ctor S 006ce090: animIds[0] with no draw
+                layer.Play(a.Id.Value, new ClipRequest("Stand1", tick, false));
                 break;
             }
             case EntityRemoved r when r.Kind == EntityKind.Animal:
                 if (animals.Remove(r.Id)) layer.Remove(r.Id.Value);
                 break;
-            case EntityStateChanged s when animals.TryGetValue(s.Entity, out var fed) && s.State == 5 && !fed.Dead:
+            // S 006ce2c0: the logic state +0x88 is 5, 7, 8 or 9
+            case EntityStateChanged s when animals.TryGetValue(s.Entity, out var fed) && s.State is 5 or 7 or 8 or 9 && !fed.Dead:
                 fed.Dead = true;
                 layer.Play(s.Entity.Value, new ClipRequest("Dying", tick, true));
                 break;
@@ -87,11 +105,13 @@ public sealed class AnimalFeed
             fed.Tick = tick;
             var from = World(geometry, m.From);
             var to = World(geometry, m.To);
-            bool walking = m.Progress >= 0 && m.From != m.To;
-            var position = walking ? from.Lerp(to, Math.Clamp(m.Progress, 0f, 1f)) : from;
-            // Animal::UpdateLogic S 006ce2c0: a step between two cells sets the target (GetHexDirectionTo of the cells, the
-            // sample's heading; the yaw table); the heading steps in every tick of a living animal, a dying one keeps it
-            if (walking)
+            // Animal::UpdateLogic S 006ce2c0: standing when the progress is below 0 (or not a number); walking otherwise, also
+            // between a cell and itself (direction 8), at cell + (next − cell) × progress, unclamped
+            bool walking = m.Progress >= 0;
+            var position = walking ? from + (to - from) * m.Progress : from;
+            // a step between two cells sets the target (GetHexDirectionTo of the cells, the sample's heading; the yaw table);
+            // the heading steps in every tick of a living animal, a dying one keeps it
+            if (walking && m.From != m.To)
             {
                 fed.Turn.Target = CharacterTurn.HexYaw(m.Heading);
                 fed.Turn.Wrap();
@@ -115,8 +135,13 @@ public sealed class AnimalFeed
     // steps would change nothing
     const int MaxSteps = 8;
 
-    void Stand(CharacterLayer layer, EntityId id, int tick) =>
-        layer.Play(id.Value, new ClipRequest(idles.Next(2) == 0 ? "Stand1" : "Stand2", tick, false));
+    // the walk-to-stand edge: animIds[NextInRange(0, 1) != 0]
+    static void Stand(CharacterLayer layer, EntityId id, int tick)
+    {
+        uint r;
+        lock (idleLock) r = (idles ??= new SimRandom(IdleSeed)).Next(2);
+        layer.Play(id.Value, new ClipRequest(r == 0 ? "Stand1" : "Stand2", tick, false));
+    }
 
     static Vector3 World(MapGeometry g, FinePos v) => g.Vertex(v.X, v.Y);
 

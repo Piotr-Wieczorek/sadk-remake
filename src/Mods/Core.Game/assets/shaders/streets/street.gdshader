@@ -3,8 +3,10 @@ shader_type spatial;
 // §3.6, §3.8, §3.15): depth test without depth write, blended (srcAlpha, 1 - srcAlpha); the light vector into the strip's
 // tangent space, N from the normal map (sampler 1), then the common pixel formula
 //     rgb = (ambient + lightColor * saturate(N . -L) * shadow) * tex.rgb,   a = tex.a
-// The original pulls streets toward the camera by shifting the near plane (depthBias 0.1, the CVar "Street/DepthBias");
-// here the vertex moves depth_bias units toward the eye. The mesh is built in world space (StreetMesher.cs); TANGENT is the
+// The original pulls streets toward the camera by shifting the near plane from 1.0 to 1.1 (depthBias 0.1, the CVar
+// "Street/DepthBias"; S 006c3ab0, S 004d9e10: about 3.4 units at 40); here the vertex moves depth_bias units toward the eye,
+// the remake's own 0.1: a full pull would cover what Godot draws before the transparent streets (the original draws the
+// streets first, S 0067eb20, without z write, so nothing later is covered). The mesh is built in world space (StreetMesher.cs); TANGENT is the
 // strip's side vector (u), the binormal runs along the street (v) [inferred: the normal map's channel convention].
 render_mode blend_mix, depth_draw_never, cull_disabled;
 #include "vfs://shaders/sadk/globals.gdshaderinc"

@@ -51,7 +51,11 @@ public class BuildingDef : Def
     public Ref<RemainsDef>? Remains { get => remains; set => Set(ref remains, value); }
 
     /// <summary>
-    /// <c>bp_setGfxBreeding</c>: show breeding animals [inferred].
+    /// <c>bp_setGfxBreeding</c> (<c>BuildingProperty+0xf3</c>, ctor default false): [known] presentation only; its one reader
+    /// picks the render class <c>S2CG::FarmBuilding</c> (<c>S2CG::BuildingRenderer::AddBuilding</c> S 006a2bf0, test at 006a2ea6;
+    /// <c>FarmBuilding::ctor</c> S 006d59e0), which shows the gfx definition's <c>&lt;Production&gt;</c> models: numModels skinned
+    /// instances on the bone links, the idle animation at a random time offset (the shipped data puts the animals there).
+    /// Working mode 9 (sacrifice) and the catapult flag are tested before it.
     /// </summary>
     [Presentation]
     public bool GfxBreeding { get => gfxBreeding; set => Set(ref gfxBreeding, value); }
@@ -166,7 +170,11 @@ public class ProductionSection : DefSection
     public float ArrangementValue { get => arrangementValue; set => Set(ref arrangementValue, value); }
 
     /// <summary>
-    /// <c>bp_setArrangementLocked</c>: distribution weight not user-adjustable [inferred].
+    /// <c>bp_setArrangementLocked</c> (<c>BuildingProperty+0xf2</c>, ctor default false): [known] UI only. A locked building type
+    /// gets no row (icon and slider) in the goods-distribution panel (<c>GoodArrangementGroup::IsEntryUnlocked</c> S 005c0fd0 ←
+    /// <c>GoodArrangementPanel::ShowGoodDistribution</c> S 006413c0) and does not count towards the "more than one adjustable
+    /// consumer" rule that shows a ware-group button (<c>CountUnlockedEntries</c> S 005c1000 ←
+    /// <c>RefreshWaregroupButtons</c> S 006410e0). Its weight stays in the distribution; no simulation code reads it.
     /// </summary>
     public bool ArrangementLocked { get => arrangementLocked; set => Set(ref arrangementLocked, value); }
 }

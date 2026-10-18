@@ -200,15 +200,19 @@ public static class HoverPicks
 
     /// <summary>
     /// <c>PickVisibleEntityAtMouse</c> S 00787cc0 over <c>Pick_MapObjectAtScreenPos</c> S 0068c920: the first building, in the
-    /// layer's order, whose box the ray meets, kept only when its anchor cell is explored by its owner (the original tests
-    /// the owner's exploration, not the local player's). The original then tests the model itself (the object's slot
-    /// <c>+0x24</c>) and counts the hit only when the first object hit is a building [inferred: the remake tests the boxes of
-    /// the buildings alone].
+    /// layer's order, whose box the ray meets, kept only when its anchor cell is explored by its owner
+    /// (<c>NMap::Exploration::IsExplored</c> S 00542b10 with the building's owner, not the local player). The original walks the
+    /// map objects of kinds 6 (building) and 8 (ship route), tests the box and then the model, stops at the first hit, and
+    /// keeps it only when it is of kind 6 and its vslot +4 returns 0; the remake tests the buildings' boxes alone (the TODO
+    /// below).
     /// </summary>
     public static EntityId Building(BuildingLayer layer, IWorldView world, Vector3 origin, Vector3 dir)
     {
-        // [TODO] S 0068c920: the original walks every map object of kinds 6 and 8 in its layer's order, tests the model after
-        // the box (slot +0x24), and the caller drops a first hit that is not a building (kind 8); only buildings' boxes here
+        // [TODO] S 0068c920 / S 00787cc0: the original walks the map objects of kinds 6 (building) and 8 (ship route) in the
+        // object renderer's order, tests the box then the model (vslot +0x24), stops at the first hit, and the caller keeps it
+        // only when it is kind 6 and its vslot +4 returns 0; here only the buildings' boxes are tested (no model ray test, no
+        // ship-route markers as occluders, no vslot +4 check, whose meaning is still to be read from the kind-6 object's
+        // vtable)
         foreach (var node in layer.Nodes)
         {
             if (layer.WorldBounds(node.Entity) is not { } box || !RayHitsBox(origin, dir, box)) continue;
@@ -318,8 +322,9 @@ public sealed partial class WorldTooltip : Control
         else Close();
     }
 
-    // Tip::SetDescriptionAndShowNow S 004b6030: a new description, or none shown, closes what is shown and (no mouse button held)
-    // opens the provider's popup
+    // [known] Tip::SetDescriptionAndShowNow S 004b6030: a new description (SetDescription S 004b5c50 is true only on a changed
+    // text), or none shown, closes what is shown and (no mouse button held) opens the provider's popup with the eased fade from 0;
+    // the same text keeps the shown tip. Its shown state (2) is separate from Tip::Update's state 1
     void ShowNow(string text, bool down, Vector2 mouse)
     {
         bool changed = text != description;

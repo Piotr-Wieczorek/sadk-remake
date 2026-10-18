@@ -108,7 +108,8 @@ public sealed class Fight : IFightView
     MapPos IFightView.GatheringCell(int slot) => Gathering[slot];
 
     /// <summary>
-    /// <c>Fight::IsActive</c> S 00571090: not (countdown running and no target), and a side list or the ship list is not empty.
+    /// <c>Fight::IsActive</c> S 00571090 [known]: not (countdown +0x24 running and no target +0x3c), and a side list (+0x78/+0x7c)
+    /// or the ship list (+0xc0) is not empty.
     /// </summary>
     public bool IsActive(MilitarySystem m) => Active;
 
@@ -167,12 +168,13 @@ public sealed class FightSoldierList
     public int GatheringSlot { get; internal set; } = -1;
 
     /// <summary>
-    /// <c>+0x1c</c>: the current soldiers per kind.
+    /// <c>+0x1c</c>: the current soldiers per kind ([known] <c>FightSoldierList::Add</c> S 00576710; the fight box
+    /// <c>InfoBoxFight::Update</c> S 006382e0 reads +0x1c/+0x20 of both sides).
     /// </summary>
     public int[] CountByKind { get; } = new int[2];
 
     /// <summary>
-    /// <c>+0x24</c>: the soldiers ever added per kind (never decremented).
+    /// <c>+0x24</c>: the soldiers ever added per kind (never decremented; [known] S 00576710).
     /// </summary>
     public int[] EverAddedByKind { get; } = new int[2];
 

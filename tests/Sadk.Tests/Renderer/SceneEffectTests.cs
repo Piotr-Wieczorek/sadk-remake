@@ -190,7 +190,8 @@ public sealed class SceneEffectTests
         var looks = ProjectileLooks.Parse(doc);
         // AddProjectile S 006a3d90: 0 → record 1, 1 → record 0, 2 → record 3, 3 → record 2
         Assert.Equal(new[] { "Arrow", "CatapultStone", "Bolt", "SlingStone" }, Enumerable.Range(0, 4).Select(t => looks.Of(t)!.Name));
-        Assert.Equal(new ProjectileLook("CatapultStone", "BoulderFly", "BoulderHit"), looks.Of(1));
+        // the stone's impact sound by its sn_setName name (LoadProjectilesXml S 006a4440: FindSoundIdByName)
+        Assert.Equal(new ProjectileLook("CatapultStone", "BoulderFly", "BoulderHit", "catapult impact"), looks.Of(1));
         Assert.Equal(new ProjectileLook("Arrow", null, null), looks.Of(0));
         Assert.Null(looks.Of(4));
     }

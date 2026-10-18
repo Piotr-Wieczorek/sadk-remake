@@ -174,6 +174,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             // the yaw is the movement's (the step's hex direction, CharacterEvasion.Motion)
             f.Pose = new CharacterPose(from.Lerp(to, Mathf.Clamp(m.Progress, 0f, 1f)), f.Pose.Heading);
             f.Moving = m.Moving;
+            layer.SetMoving(m.Id.Value, m.Moving);
             Evasion.Motion(m.Id.Value, m);
             Evasion.Sample(m.Id.Value, tick, f.Pose);
             Animate(m.Id.Value, f, tick);

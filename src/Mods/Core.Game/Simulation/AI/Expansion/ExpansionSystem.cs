@@ -46,11 +46,17 @@ public sealed class ExpansionSystem
     }
 
     /// <summary>
-    /// <c>ExpansionSystem::Deactivate</c> (from <c>Player::Deactivate</c> S 005839a0) [inferred: inactive, the expedition too].
+    /// <c>ExpansionSystem::Deactivate</c> S 00590bf0 [known] (from <c>Player::Deactivate</c> S 005839a0, after
+    /// <c>MilitarySystem::Deactivate</c>), in this order: a set current target's kind 0 and a set candidate's kind 0 (only the
+    /// kind: <c>Generic_SetMode04_0</c> S 00774b90, guarded by kind != 0; position and time stay), the expedition inactive
+    /// (S 0058c1d0), no source (+0x34 = 0), inactive.
     /// </summary>
     internal void Deactivate()
     {
+        if (Current.Kind != 0) Current.Kind = 0;
+        if (Candidate.Kind != 0) Candidate.Kind = 0;
         Expedition.Active = false;
+        Source = 0;
         Active = false;
     }
 

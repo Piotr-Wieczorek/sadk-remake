@@ -63,7 +63,10 @@ public sealed class BmFont
     /// applied the original's way, so that a font written with these glyphs and zero padding draws the same: the
     /// rectangle grows by the padding on every side (the width by down + up, the height by left + right, as coded; the
     /// shipped paddings are equal on all sides), the offsets move by it, and <c>BuildGlyphQuads</c> S 004e2c60 draws that
-    /// whole rectangle (formats-inventory.md §3.6, ui-toolkit.md §3.1).
+    /// whole rectangle (formats-inventory.md §3.6, ui-toolkit.md §3.1). [known] <c>ParseCharLine</c> S 004e28b0 (called by
+    /// <c>LoadFromFnt</c> S 004e3860) pads again as here: <c>Subline_Garamond.fnt</c> (padding 2,2,2,2, spacing 1,1) has
+    /// <c>n</c> at x 126 y 155 w 12 h 12 xoffset −2 yoffset 4 xadvance 7, in memory x 124 y 153 w 16 h 16 xoffset −4 yoffset 2
+    /// xadvance 8; so these glyphs equal the original's in-memory ones.
     /// </summary>
     public IEnumerable<BmGlyph> EffectiveGlyphs() => Glyphs.Select(g => new BmGlyph(g.Id,
         g.X - Padding[3], g.Y - Padding[0], g.Width + Padding[2] + Padding[0], g.Height + Padding[3] + Padding[1],

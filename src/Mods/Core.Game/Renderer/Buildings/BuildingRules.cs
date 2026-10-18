@@ -3,8 +3,9 @@ namespace Core.Game.Rendering.Buildings;
 /// <summary>
 /// The colour-map variation slots of the building renderer (sadk-resurrected docs/sim/rendering.md §3.9 "Colour
 /// variation"): each building takes a 1-based slot of the renderer's instance pool when it is added; a removed building's
-/// slot goes to a free list, and a new building takes the slot freed last, else a new one at the end (S 006a2bf0,
-/// S 006a17a0; LIFO [inferred]). So an upgrade's completion, a removal followed by an addition in the same tick, keeps the
+/// slot goes to a free list, and a new building takes the slot freed last, else a new one at the end [known: LIFO, 1-based:
+/// <c>RemoveBuildingInstance</c> S 006a17a0 calls <c>HandlePool_Free</c> S 0076b180, which pushes the handle on top of the free
+/// stack; <c>AddBuilding</c> S 006a2bf0 pops the top, else appends <c>count + 1</c>]. So an upgrade's completion, a removal followed by an addition in the same tick, keeps the
 /// slot and the variation. The slot follows the session's creation order and is no logic value.
 /// </summary>
 public sealed class VariationSlots

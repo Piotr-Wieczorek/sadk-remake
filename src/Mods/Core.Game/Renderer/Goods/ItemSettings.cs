@@ -119,11 +119,13 @@ public sealed class ItemSettings
         {
             if (index > count)
             {
-                // the original writes past its table of count + 1 layouts
+                // the original writes past its table of count + 1 layouts (ItemPileLayoutTable::LoadXml S 006d0eb0); a known
+                // divergence: the remake leaves those children out
                 s.Problems.Add($"{Path}: <StackLayouts> has more children than count=\"{count}\": {e.Name.LocalName} {index} left out");
                 break;
             }
-            // offsets not given stay zero [inferred: ItemPileSlotOffsets_ctor was not read]
+            // offsets not given stay zero [known]: ItemPileSlotOffsets_ctor S 006d0c70 zeroes all six vec3 offsets (FLDZ, then
+            // FST/FSTP over +0x00..+0x44), vector-constructed for every one of the count + 1 layouts (S 006d0eb0)
             var offsets = new Vector3[SlotsPerStack];
             int next = 0;
             foreach (var a in e.Attributes())
@@ -132,6 +134,8 @@ public sealed class ItemSettings
                 if (name.StartsWith("offset", StringComparison.Ordinal))
                 {
                     var f = a.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Float).ToArray();
+                    // a known divergence: the original does not bound the slot pointer, so a seventh offset writes into the next
+                    // layout's slot 0, or past the table for the last layout (S 006d0eb0); the remake leaves it out
                     if (next >= SlotsPerStack) { s.Problems.Add($"{Path}: layout {index}: more than six offsets, {name} left out"); continue; }
                     offsets[next++] = new Vector3(f.ElementAtOrDefault(0) ?? 0, f.ElementAtOrDefault(1) ?? 0, f.ElementAtOrDefault(2) ?? 0);
                 }
@@ -140,7 +144,8 @@ public sealed class ItemSettings
             s.layouts.Add(offsets);
             index++;
         }
-        // layouts the count announces without a child: zero offsets, as the table's constructor leaves them [inferred]
+        // layouts the count announces without a child: zero offsets, as the table's constructor leaves them [known:
+        // ItemPileSlotOffsets_ctor S 006d0c70, vector-constructed for all count + 1 entries in S 006d0eb0]
         while (s.layouts.Count < count + 1) s.layouts.Add(new Vector3[SlotsPerStack]);
         return s;
     }
