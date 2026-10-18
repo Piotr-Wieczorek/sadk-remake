@@ -126,6 +126,25 @@ public sealed partial class MenuSelection
     }
 
     /// <summary>
+    /// <c>RefreshFromGameSelection(refreshPanel, focusCell = 0)</c> S 00617800 after the game's selection was given an object
+    /// directly rather than picked at a cell (<c>SacrificePanel::OnItemClicked</c> S 00624bd0: <c>Selection::SelectBuilding</c>):
+    /// the object becomes the target, the selection picture follows it, and its kind is set (<c>MenuSelection_ComputeSelectionKind</c>
+    /// S 006156a0), with the action panel when <paramref name="refreshPanel"/>. The cell is left as it is.
+    /// </summary>
+    public void RefreshFrom(SelectionTarget target, bool refreshPanel)
+    {
+        Target = target;
+        PreviewRequested?.Invoke(Target);
+        SetKind(Target.IsNone ? SelectionKind.None : SelectionRules.Compute(world(), Local, Target), refreshPanel);
+    }
+
+    /// <summary>
+    /// Sets the menu selection's cell (<c>+0x8c</c>/<c>+0x90</c>) without selecting anything (<c>SacrificePanel::OnItemClicked</c>
+    /// S 00624bd0 writes it after the refresh).
+    /// </summary>
+    public void SetCell(MapPos c) => Cell = c;
+
+    /// <summary>
     /// <c>SelectCell</c> S 00617770: the cell becomes the menu selection's cell and gets the cell box, 0x12 (street) in street
     /// placement, else 0x13 (create flag).
     /// </summary>

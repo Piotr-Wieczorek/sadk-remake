@@ -213,10 +213,11 @@ public sealed partial class InfoBoxView : Control
     }
 
     // the box's per-frame update: the headline follows the selected object (InfoBox::SetHeadlineFromBuilding S 006312f0 in the
-    // building boxes' updates, InfoBoxContent.HeadlineFromBuilding), then the members
+    // building boxes' updates, InfoBoxContent.HeadlineFromBuilding), then the members; the running sacrifice box writes its own
+    // headline (InfoBoxSacrificeRunning::Update S 00636d80, RefreshSacrifice) and keeps it otherwise
     void Refresh(InfoBoxContent content)
     {
-        if (headlineLabel is not null && content.Headline != Headline)
+        if (headlineLabel is not null && content.Headline != Headline && content.Kind != SelectionKind.SacrificeRunning)
         {
             headlineLabel.Text = content.Headline;
             Headline = content.Headline;

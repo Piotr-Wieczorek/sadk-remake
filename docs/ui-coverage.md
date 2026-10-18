@@ -46,7 +46,7 @@ test with its path.
 
 | File | Built | Partial | Missing | Dev-only | Unused |
 |---|---|---|---|---|---|
-| `menuingame.xml` | 143 | 99 | 52 | 1 | 12 |
+| `menuingame.xml` | 144 | 100 | 50 | 1 | 12 |
 | `menuIngameSettings.xml` | 37 | 17 | 0 | 0 | 1 |
 | `menuStatistics.xml` | 7 | 18 | 18 | 0 | 0 |
 | `menugameend.xml` | 1 | 5 | 1 | 0 | 2 |
@@ -62,14 +62,14 @@ test with its path.
 | `menusplash_dev.xml` | 0 | 0 | 16 | 0 | 0 |
 | `menusplash.xml` | 0 | 0 | 0 | 0 | 8 |
 | `menucampaign.xml` | 0 | 0 | 0 | 0 | 1 |
-| `templates.xml` | 72 | 8 | 93 | 0 | 115 |
+| `templates.xml` | 73 | 8 | 92 | 0 | 115 |
 | `iconconfig.xml` | 1 | 6 | 2 | 0 | 2 |
 | `goodinfosets.xml` | 1 | 0 | 0 | 0 | 0 |
 | `mapSymbols.xml` | 1 | 0 | 0 | 0 | 0 |
 | `cursors.xml` | 0 | 0 | 4 | 0 | 0 |
 | `campaigns.xml` | 0 | 0 | 1 | 0 | 0 |
 | the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **320** | **188** | **530** | **1** | **146** |
+| **all** | **322** | **189** | **527** | **1** | **146** |
 
 ### Missing, in the order a player meets them
 
@@ -79,29 +79,27 @@ Most visible first: what every player sees in every session, then every match, t
 1. **The mouse cursors** (`cursors.xml` `cursor0..3`): the remake shows the system cursor.
 2. **The main menu** (`menumain.xml`, all 69 elements): the remake's `Core.MainMenu` is a menu of its own that reads
    nothing of the layout (banner, the three panels, mission tiles, credits, hover help).
-3. **The sacrifice bar** (`menuingame.xml` `sacrificePanel`, its `buff` / `antibuff` with `progressbarSmall`) and the
-   **sacrifice flash** (`sacrificestartedeffect`) (in progress: sacrificehud).
-4. **The options panel** (`menuoptions.xml`, all 88 elements): `btOptions`, the key O and `cbMenu` Options open the
+3. **The options panel** (`menuoptions.xml`, all 88 elements): `btOptions`, the key O and `cbMenu` Options open the
    remake's own `engine.options` screen instead.
-5. **Soldier and fight overlays** (`templates.xml` `overlaySoldier`, `overlayFight`, `clock` with `ov_clock0..7`,
+4. **Soldier and fight overlays** (`templates.xml` `overlaySoldier`, `overlayFight`, `clock` with `ov_clock0..7`,
    `ov_swords`, `progressbarSmallest*`; `menuingame.xml` `overlayPanel` partial) (in progress: overlays2).
-6. **The fight box and the attack slider** (`selection/infoboxFight` and its 11 members, `selection/actionbuttonpanel/attackslider`
+5. **The fight box and the attack slider** (`selection/infoboxFight` and its 11 members, `selection/actionbuttonpanel/attackslider`
    and its 4 members; `iconconfig.xml` `Tactic`, `btTactic`, `goodFlashIcon`): kind 7 is never computed, action 11 has no
    soldier fraction.
-7. **The ship and ship-route boxes** (`selection/infoboxShip`, `selection/infoboxShipRoute`, 29 elements): ships are never
+6. **The ship and ship-route boxes** (`selection/infoboxShip`, `selection/infoboxShipRoute`, 29 elements): ships are never
     selected.
-8. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
+7. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
     `graphInventory/*`, `playerInfo*`, `contPlayerInfo/*`, `contInventory`, `textGoods`, the tech-tree pictures;
     `iconconfig.xml` `GoodColors`, `progressbarSmallGreen/Red`).
-9. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
-10. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
+8. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
+9. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
     `campaigns.xml`, the main menu's campaign panel (scope: campaign).
-11. **The logo sequence** (`menusplash_dev.xml`, 16).
-12. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
+10. **The logo sequence** (`menusplash_dev.xml`, 16).
+11. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
     info dialog (`menunetinfo.xml`, 48) (scope: multiplayer).
-13. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
+12. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
     atlas cells), `menugameend.xml` `close` (hidden by the layout).
-14. **The lobby** (32 files, scope: lobby): the remake has no lobby.
+13. **The lobby** (32 files, scope: lobby): the remake has no lobby.
 
 ### Partial, by what is missing
 
@@ -125,10 +123,11 @@ and their addresses. Gaps that run through many elements:
 
 **menuingame.xml**
 
-- `t_sacrificebutton` (in progress: sacrificehud): local template of the temple box sacrifice buttons (selection/infoboxSacrificeSelect/cont0..1/sacrifice_*_*, infoboxSacrificeRunning/sacrifice), applied by UiSacrificeButton there; not used by the sacrifice bar. Missing from SetSacrifice S 0062f4e0: the tooltip kind 1 (TooltipCache_GetOrCreate(1), the tipSacrifice popup; the remake shows the name only); the state frames drawn over the icon are [inferred]
-- `t_sacrificebutton/alphafanResearch` (in progress: sacrificehud): research fan with its timed texture and questionmarkalpha; the show / progress conditions of SetSacrifice S 0062f4e0 are register-garbled in the decompile, so the remake's look (InfoBoxSacrifice) could not be confirmed branch by branch
-- `t_sacrificebutton/alphafan` (in progress: sacrificehud): fan texture taken as the code default timedGoodButton (AlphaFanPicture::Create S 004cdc00) [inferred: the button constructor was not read]
-- `t_sacrificebutton/questionmark` (in progress: sacrificehud): shown at questionmarkalpha when the sacrifice needs research, is not regenerating and its research is not running (S 0062f4e0); the conditions are partly register-garbled in the decompile, not confirmed against InfoBoxSacrifice
+- `t_sacrificebutton`: local template of the temple box sacrifice buttons (selection/infoboxSacrificeSelect/cont0..1/sacrifice_*_*, infoboxSacrificeRunning/sacrifice), applied by UiSacrificeButton there; not used by the sacrifice bar. SetSacrifice S 0062f4e0 with its tooltip kind 1 (SacrificeTip) built; the state frames (mapping_cursorover, mapping_cursoroverandpressed) drawn over the icon are [inferred]: how ApplyGoodIcon S 0060f3f0 and the button's state mappings combine was not read
+- `t_sacrificebutton/alphafanResearch`: research fan with its timed texture at the button's questionmarkalpha, drawn with a white vertex colour (no disabled colour, BuildFanVertices S 004cd4a0); shown while the research of this sacrifice runs at this building (S 00561210 / S 0065fb80); the progress branch of SetSacrifice is register-garbled in the decompile and was not compared instruction by instruction
+- `t_sacrificebutton/alphafan`: the constructor (S 0062f9c0: AlphaFanPicture::ctor S 004ce490) sets no texture, so the code default timedGoodButton (AlphaFanPicture::Create S 004cdc00) is drawn; the cool-down / running-sacrifice branches of SetSacrifice are register-garbled in the decompile and were not compared instruction by instruction
+- `sacrificePanel/*`: the sacrifice bar top right (own and incoming sacrifices), the click selecting the site (OnItemClicked S 00624bd0); missing: the incoming row's TooltipSacrifice (kind 1, S 006269b0 / S 00647740: the definition's name stands in); [inferred]: a fresh button's bar and fans start hidden, and in placement modes 2/3 the click only resets the menu selection (the remake keeps no game selection apart from it)
+- `sacrificestartedeffect`: full-screen frame shown at alpha 1 and faded out linearly over 1.1 s when a sacrifice of or against the local player starts (Game::OnSacrificeStarted S 005eae20) or Lua menu.showSacrificeEffect (S 005d9550); [inferred]: it does not play for the sacrifices a load starts again
 - `selectionPicture` (in progress: selection3): render of the selected building or flag, else noSelectionTexture; when the original redraws it is [inferred] (no writer of MenuSelection +0x2c / +0x49 found); SetupHud S 005ed700 sets its canReceiveFocus, so the picture takes the hover and clicks over it do not reach the world, while UiBuilder makes it mouse-transparent
 - `btBack`: drawn disabled; cycling the selection to the previous / next object of the type and re-centring (enabled only while a building is selected) is missing
 - `btForward`: drawn disabled; cycling the selection to the previous / next object of the type and re-centring (enabled only while a building is selected) is missing
@@ -396,10 +395,10 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `t_sacrificebutton` | partial (in progress: sacrificehud) | `Selection/UiSacrificeButton.cs`, `Selection/InfoBoxSacrifice.cs` | S 0062f4e0 | local template of the temple box sacrifice buttons (selection/infoboxSacrificeSelect/cont0..1/sacrifice_*_*, infoboxSacrificeRunning/sacrifice), applied by UiSacrificeButton there; not used by the sacrifice bar. Missing from SetSacrifice S 0062f4e0: the tooltip kind 1 (TooltipCache_GetOrCreate(1), the tipSacrifice popup; the remake shows the name only); the state frames drawn over the icon are [inferred] |
-| `t_sacrificebutton/alphafanResearch` | partial (in progress: sacrificehud) | `Selection/UiSacrificeButton.cs`, `Selection/InfoBoxSacrifice.cs` | S 0062f4e0 | research fan with its timed texture and questionmarkalpha; the show / progress conditions of SetSacrifice S 0062f4e0 are register-garbled in the decompile, so the remake's look (InfoBoxSacrifice) could not be confirmed branch by branch |
-| `t_sacrificebutton/alphafan` | partial (in progress: sacrificehud) | `Selection/UiSacrificeButton.cs` | S 0062f4e0 | fan texture taken as the code default timedGoodButton (AlphaFanPicture::Create S 004cdc00) [inferred: the button constructor was not read] |
-| `t_sacrificebutton/questionmark` | partial (in progress: sacrificehud) | `Selection/UiSacrificeButton.cs`, `Selection/InfoBoxSacrifice.cs` | S 0062f4e0 | shown at questionmarkalpha when the sacrifice needs research, is not regenerating and its research is not running (S 0062f4e0); the conditions are partly register-garbled in the decompile, not confirmed against InfoBoxSacrifice |
+| `t_sacrificebutton` | partial | `Selection/UiSacrificeButton.cs`, `Selection/InfoBoxSacrifice.cs`, `Selection/SacrificeTip.cs` | S 0062f4e0, S 0062f9c0, S 0062f8e0, S 0062f310 | local template of the temple box sacrifice buttons (selection/infoboxSacrificeSelect/cont0..1/sacrifice_*_*, infoboxSacrificeRunning/sacrifice), applied by UiSacrificeButton there; not used by the sacrifice bar. SetSacrifice S 0062f4e0 with its tooltip kind 1 (SacrificeTip) built; the state frames (mapping_cursorover, mapping_cursoroverandpressed) drawn over the icon are [inferred]: how ApplyGoodIcon S 0060f3f0 and the button's state mappings combine was not read |
+| `t_sacrificebutton/alphafanResearch` | partial | `Selection/UiSacrificeButton.cs`, `Selection/InfoBoxSacrifice.cs` | S 0062f4e0, S 004cdb80, S 004cd4a0 | research fan with its timed texture at the button's questionmarkalpha, drawn with a white vertex colour (no disabled colour, BuildFanVertices S 004cd4a0); shown while the research of this sacrifice runs at this building (S 00561210 / S 0065fb80); the progress branch of SetSacrifice is register-garbled in the decompile and was not compared instruction by instruction |
+| `t_sacrificebutton/alphafan` | partial | `Selection/UiSacrificeButton.cs` | S 0062f4e0, S 0062f9c0 | the constructor (S 0062f9c0: AlphaFanPicture::ctor S 004ce490) sets no texture, so the code default timedGoodButton (AlphaFanPicture::Create S 004cdc00) is drawn; the cool-down / running-sacrifice branches of SetSacrifice are register-garbled in the decompile and were not compared instruction by instruction |
+| `t_sacrificebutton/questionmark` | built | `Selection/UiSacrificeButton.cs`, `Selection/InfoBoxSacrifice.cs` | S 0062f4e0, S 0062f310, S 0062f8e0, S 004aa310 | shown when the sacrifice needs research (S 00556510), is not researched (S 00662660) and its research does not run at this building (S 00561210 / S 0065fb80); attached last, over the icon (S 0062f8e0); alpha questionmarkalpha (LoadFromXml S 0062f310, default 0.5 S 0062f9c0); on a disabled button drawn in the shape's default disabled colour 0.467 (UiSprite_RenderToOwnerRect S 004aa310, Shape::ctor S 004aa5a0) |
 | `chat` | missing |  | S 004ade70, S 005ec340, S 005ef320 | nUi::ChatSystem made in code (Game +0xcc88) and configured by this node (template LobbyChat); offline it is also the input line of the typed cheats (ingame-ui.md §8); the remake has no chat |
 | `selectionPicBG` | built | `Hud/HudFrame.cs` | S 005ed700 | masked picture |
 | `selectionPicture` | partial (in progress: selection3) | `Hud/HudFrame.cs`, `Hud/SelectionPreview.cs` | S 00615990, S 0068cae0, S 00681300 | render of the selected building or flag, else noSelectionTexture; when the original redraws it is [inferred] (no writer of MenuSelection +0x2c / +0x49 found); SetupHud S 005ed700 sets its canReceiveFocus, so the picture takes the hover and clicks over it do not reach the world, while UiBuilder makes it mouse-transparent |
@@ -432,7 +431,7 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `goodInfoPanel/goodInfo1` | built | `Hud/GoodsBar.cs` | S 00628720 | places of the four entries; the preset good attributes are replaced by the tribe's set as in the original |
 | `goodInfoPanel/goodInfo2` | built | `Hud/GoodsBar.cs` | S 00628720 | places of the four entries; the preset good attributes are replaced by the tribe's set as in the original |
 | `goodInfoPanel/goodInfo3` | built | `Hud/GoodsBar.cs` | S 00628720 | places of the four entries; the preset good attributes are replaced by the tribe's set as in the original |
-| `sacrificePanel/*` | missing (in progress: sacrificehud) |  | S 006264d0, S 00625300, S 00625d90 | the sacrifice bar top right (own and incoming sacrifices) |
+| `sacrificePanel/*` | partial | `Hud/Sacrifices/SacrificeBar.cs`, `Hud/Sacrifices/SacrificeBarModel.cs`, `Hud/Sacrifices/HudFrame.Sacrifices.cs`, `BuildMode/BuildController.cs` | S 006264d0, S 00625300, S 00625d90, S 006269b0, S 006265d0, S 00624bd0 | the sacrifice bar top right (own and incoming sacrifices), the click selecting the site (OnItemClicked S 00624bd0); missing: the incoming row's TooltipSacrifice (kind 1, S 006269b0 / S 00647740: the definition's name stands in); [inferred]: a fresh button's bar and fans start hidden, and in placement modes 2/3 the click only resets the menu selection (the remake keeps no game selection apart from it) |
 | `selection` | partial | `Selection/SelectionLayout.cs`, `Selection/InfoBoxView.cs`, `Hud/HudFrame.cs`, `Selection/SelectionRules.cs`, `Selection/MenuSelection.cs` | S 006164f0, S 006167b0, S 00616f40, S 00617db0 | noSelectionTexture/Mapping and the box elements read; the boxes' ResetAndRefresh S 00617db0 (construction finished, territory upgrade begun, catapult and production type checks) ported in MenuSelection; missing: S 006164f0 renderMarker not read (ring always drawn); S 00616f40 the menu.allowActions override (HasActionOverride / GetActionOverride) not built, kind 0xe action 27 when the catapult target is outside the map not built (always 26), kind 6 attack slider binding not built |
 | `selection/actionbuttonpanel` | partial | `Selection/SelectionLayout.cs`, `Selection/ActionPanelView.cs`, `Selection/ActionPanelRules.cs` | S 005f04e0, S 005f0510, S 005f05c0, S 005f0880, S 005f0df0, S 005f0770, S 005f0720, S 005f06f0 | PositionAtCursor S 005f0880, LayoutVisibleButtons S 005f0df0, Open S 005f04e0 (0.2 s linear fade-in), CloseUnlessConfirming S 005f0510 (0.2 s linear fade-out), OnKeyDown S 005f0770 (every key), OnMouseButton2Down S 005f0720 (a middle click on it), OnMouseButton1Down S 005f06f0 (a right click on it: the confirmation's fade-out and ResetSelection S 00615d10) ported; missing: OnChildClicked S 005f0550 (a click on a button fades the panel before the button acts) not compared with the remake's order; [inferred] the right click does not reach the world behind the panel (the original returns 0) |
 | `selection/actionbuttonpanel/attackslider` | missing |  | S 006247a0, S 00624700 | attack slider of kind 6 not built; action 11 has no slider value |
@@ -673,7 +672,7 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `pause` | partial | `PausePanel.cs`, `CurrentMatch.cs` | S 005ea9b0, S 005ecaf0 | fades 1.0 s in and out (smootherstep), the dim, the band and the text together (SetOpacity S 004a0630, recursive), brought to front, hover and focus released; missing from SetPaused S 005ea9b0: Sound_PauseAll / Sound_ResumeAll (the remake has no audio) |
 | `pause/bar` | built | `PausePanel.cs` | S 005ea9b0, S 005ecaf0 | the band, as wide as the setting pauseBar says: the whole screen (FullWidth, the default, the remake's) or the layout's 2048 × 43 centred (Original) |
 | `pause/bar/text` | built | `PausePanel.cs` | S 005ecaf0, S 004b1d90, S 004b43c0 | !Pause pulsing between 0.7 and 1.0 once a second (AnimationAlphaPulse attached by Game::LoadFromXml S 005ecaf0); its alpha is the panel's fade × the pulse (Label::SetAlpha S 004b1d90 writes the text colour's alpha, Text::Draw S 004b43c0 multiplies it with the opacity) |
-| `sacrificestartedeffect` | missing (in progress: sacrificehud) |  | S 005ecaf0 | full-screen frame shown at alpha 1 and faded out over 1.1 s when a sacrifice concerning the local player starts (ingame-ui.md §3.4) |
+| `sacrificestartedeffect` | partial | `Hud/Sacrifices/SacrificeStartedEffect.cs`, `MatchMode.cs` | S 005eae20, S 005eb2e0, S 005d9550 | full-screen frame shown at alpha 1 and faded out linearly over 1.1 s when a sacrifice of or against the local player starts (Game::OnSacrificeStarted S 005eae20) or Lua menu.showSacrificeEffect (S 005d9550); [inferred]: it does not play for the sacrifices a load starts again |
 | `sacrificetargetpanel` | built | Hud/SacrificeTargetPanel.cs, Hud/HudFrame.cs, MatchMode.cs | S 00627210, S 00626ea0, S 00626c20, S 00626d60 | opened by action 22 of a sacrifice aimed at other players: one entry per active, listed, enemy player still playing, in its colour; the column centred on the cursor; a click sends 0x20026 and fades out; Esc fades out |
 | `sacrificetargetpanel/entry` | built | Hud/SacrificeTargetPanel.cs | S 00627210, S 00626ea0 | cloned per target: the player's name in the player's colour (Subline_Garamond), stacked from the top |
 | `messages` | partial | `Messages/MessageListView.cs`, `Messages/MessageStore.cs` | S 005f86a0, S 005f8fa0, S 005f75a0, S 005f8b90, S 005f73e0, S 005c1900, S 005c2520 | rows made in code as in the original, filters, scroll index, alpha, clicks, expiry, pulse, the list saved with the game and restored on load; missing: the sounds uiRemove and uiMessage0 / uiMessage1 (only logged: no audio), and the hovered flag (+0x42e9, set over a slot or a scroll button by Messages::Update S 005f86a0) that keeps the world hover tooltip off (Game::Update S 005efea0) |
@@ -1415,7 +1414,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `progressbarRed/*` | built | `InfoMaps/BuildingOverlayView.cs` | S 0063f550 | applied by name in code: OverlayBuilding::InitAndAttachToParent |
 | `progressbarGreen/*` | built | `InfoMaps/BuildingOverlayView.cs` | S 0063f550 | applied by name in code: OverlayBuilding::InitAndAttachToParent |
 | `progressbarBlue/*` | partial | Panels/UiElement.cs (through its users) | S 0063f550 | applied by name in code: OverlayBuilding::InitAndAttachToParent; users: menuingame.xml `selection/infoboxProduction/productivity`; the remake applies it only through its layout users, not by name as the original does |
-| `progressbarSmall/*` | missing (in progress: sacrificehud) |  |  | users: menuingame.xml `sacrificePanel/buff/progress`; menuingame.xml `sacrificePanel/antibuff/progress`; templates `progressbarSmallBlue`, `progressbarSmallGreen`, `progressbarSmallRed` |
+| `progressbarSmall/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `sacrificePanel/buff/progress`; menuingame.xml `sacrificePanel/antibuff/progress`; templates `progressbarSmallBlue`, `progressbarSmallGreen`, `progressbarSmallRed` |
 | `progressbarSmallRed/*` | missing |  |  | users: menuStatistics.xml `building/m_progress1` |
 | `progressbarSmallGreen/*` | missing |  |  | users: menuStatistics.xml `building/m_progress0` |
 | `progressbarSmallBlue/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |

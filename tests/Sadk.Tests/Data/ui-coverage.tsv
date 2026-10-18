@@ -2,10 +2,10 @@
 # tests/Sadk.Tests/Renderer/UiCoverageTests.cs. Columns (tab separated): layout file, element path (X/* = the element
 # and its subtree, * = the whole file), status (built, partial, missing, dev-only, unused), the agent building it now.
 # Change a status here and in the document together.
-menuingame.xml	t_sacrificebutton	partial	sacrificehud
-menuingame.xml	t_sacrificebutton/alphafanResearch	partial	sacrificehud
-menuingame.xml	t_sacrificebutton/alphafan	partial	sacrificehud
-menuingame.xml	t_sacrificebutton/questionmark	partial	sacrificehud
+menuingame.xml	t_sacrificebutton	partial
+menuingame.xml	t_sacrificebutton/alphafanResearch	partial
+menuingame.xml	t_sacrificebutton/alphafan	partial
+menuingame.xml	t_sacrificebutton/questionmark	built
 menuingame.xml	chat	missing
 menuingame.xml	selectionPicBG	built
 menuingame.xml	selectionPicture	partial	selection3
@@ -38,7 +38,7 @@ menuingame.xml	goodInfoPanel/goodInfo0	built
 menuingame.xml	goodInfoPanel/goodInfo1	built
 menuingame.xml	goodInfoPanel/goodInfo2	built
 menuingame.xml	goodInfoPanel/goodInfo3	built
-menuingame.xml	sacrificePanel/*	missing	sacrificehud
+menuingame.xml	sacrificePanel/*	partial
 menuingame.xml	selection	partial
 menuingame.xml	selection/actionbuttonpanel	partial
 menuingame.xml	selection/actionbuttonpanel/attackslider	missing
@@ -279,7 +279,7 @@ menuingame.xml	overlayPanel/overlay	unused
 menuingame.xml	pause	partial
 menuingame.xml	pause/bar	built
 menuingame.xml	pause/bar/text	built
-menuingame.xml	sacrificestartedeffect	missing	sacrificehud
+menuingame.xml	sacrificestartedeffect	partial
 menuingame.xml	sacrificetargetpanel	built
 menuingame.xml	sacrificetargetpanel/entry	built
 menuingame.xml	messages	partial
@@ -905,7 +905,7 @@ templates.xml	progressbar/*	built
 templates.xml	progressbarRed/*	built
 templates.xml	progressbarGreen/*	built
 templates.xml	progressbarBlue/*	partial
-templates.xml	progressbarSmall/*	missing	sacrificehud
+templates.xml	progressbarSmall/*	built
 templates.xml	progressbarSmallRed/*	missing
 templates.xml	progressbarSmallGreen/*	missing
 templates.xml	progressbarSmallBlue/*	unused
