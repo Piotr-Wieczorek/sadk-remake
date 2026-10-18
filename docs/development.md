@@ -43,7 +43,12 @@ folder. It then converts the installation into its user folder (`%APPDATA%\sadk-
 `~/.local/share/sadk-remake` on Linux): `converted/<install id>/` holds `data/` (the bottom layer of the virtual file
 system), `maps/` (map packages, `.sadkmap`), `conversion.json` (sources and outputs) and `report.md` (what was
 converted, skipped, rewritten or failed). Later starts compare the installation with the record and convert only what
-changed (milliseconds when nothing did).
+changed (milliseconds when nothing did). Each kind of job has a version (`JobKinds.Versions` in
+`src/Sadk.Convert/ConversionJob.cs`), raised whenever that kind's output changes; the next start then converts that
+kind's jobs again and nothing else, so a converted folder never needs a manual reconversion. Fonts are at version 2: a
+glyph whose padded rectangle reaches past its page's edge reads the opposite edge in the original (its font passes in
+`ui_shader.fx` wrap), so the converted page carries a border holding what that wrap reads (`BmFont.WrapBorder`), and the
+glyph positions and `scaleW`/`scaleH` move by the border's width.
 
 The development menu has an **asset browser** (every asset of the file system by kind, loaded and shown) and **Check
 all assets**, which loads every asset with the game's own loaders and every map package as a mounted layer, and
@@ -89,6 +94,10 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 ```
 
 `--shot-count=<n> --shot-every=<seconds>` with `--shot-after` takes a sequence instead (`match_00.png`, `match_01.png`, ...).
+`--shot-after` counts from the program's start, not from the match's: a shot 4 to 6 s in lands at the match start, before
+the map objects and the info overlays (which fade in over 0.2 s) are there, so a match from a loaded save needs 15 to 20 s.
+`--trace-audio` logs every sound and music track started; Godot's own `--audio-driver Dummy` (before the `--`) runs the
+audio without a sound device, as on the build machine.
 
 In the match a left click selects as the original's `MenuSelection` does (sadk-resurrected `docs/sim/ingame-ui.md` §3.5-§3.7):
 an own flag, a building on or next to the cell, an own street; its info box opens at the bottom and the action panel at the
@@ -97,8 +106,11 @@ the build menu. "Build street" on a flag starts street placement: each click ext
 preview follows the cursor (the planned street, the hovered extension pale, a part a click would cut back red), a click on a
 flag finishes it, a second click on the last waypoint gives the create-flag button for a free end, a right click cancels
 (0x20007). Unattended, the intents `core.game.select {x, y}`, `.action {button, confirm}`, `.street {x, y}`, `.cancel`,
-`.hover {x, y}` drive it, and `core.game.uiscript {file}` emits intents at ticks (`<tick> <intent>` per line; commands sent
-before the first ticks are dropped):
+`.hover {x, y}` drive it, `core.game.infoboxtab {page}` clicks the open info box's tab button (the store's soldier tab is
+page 1), `core.game.pointer {x, y, up, settler, sx, sy, widget}` moves the mouse onto a cell's point (raised by `up`), the
+first drawn own settler of a type, a screen point or the centre of the first shown control of a name (`widget`: a layout
+member's name or a build menu button's building key), so that the tips open in a shot, and `core.game.uiscript {file}`
+emits intents at ticks (`<tick> <intent>` per line; commands sent before the first ticks are dropped):
 
 ```
 printf '30 core.game.street?x=46&y=55\n32 core.game.select?x=51&y=59\n' > street.txt
@@ -127,7 +139,9 @@ local player a god, `god=0,2` the players of those slots; the free-game panel ha
 the fog of war, and the headless `world` takes `--god` or `--god=<slots>`. A god's buildings are placed complete in the tick
 of the placement, through the original's batch-editing branch (`Building::ctor_Place` S 0055d980, `Construction::StartWithType`
 S 0055efa0: the worker inside, a military building's first soldier at its door, the territory at once; an upgrade completes
-in the next tick); its castle and stores are topped up every tick, before the village, to 100 of each good of the tribe's two
+in the next tick). Ship sites (size 0x10) are the exception: they are built normally, the constructor making the ship on the
+slipway from the god's full stores, because the batch branch would leave them finished without a constructor, so no ship
+would ever be made (the original's debug tool does that); its castle and stores are topped up every tick, before the village, to 100 of each good of the tribe's two
 lists without the groups (the original's `ItsLikeAJackpot` cheat, `Cheat_FillStoreWithGoods` S 005eba50, made continuous),
 soldiers of every level in the castle, so the transport, the production and the garrisons work as for any player (connect
 buildings by streets); it sees the whole map (`WhatCanEyeSee`, S 005ec340). The gods are part of the setup
@@ -139,6 +153,20 @@ save's extension part), and a network match has none (the command is refused the
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
     --quit "--emit=core.game.match?map=MP_2P_steinfjord&god=true&place=woodCutter" --shot-after=40 --shot=god.png
 ```
+
+**Fonts.** The interface font setting (`InterfaceSettings.Font`) is Vector by default: one style per font of the original
+in `src/Sadk.Presentation/assets/ui/theme.tres` (so a mod can restyle them), drawn as multichannel signed distance fields.
+The Garamond roles use Instrument Serif; `Body_Arial` and `small_no_alias_white` use Liberation Sans Regular, `Mini_Silk`
+Liberation Mono Bold (Liberation 2.1.5, bundled in `src/Sadk.Presentation/assets/fonts/liberation/` under the SIL Open Font
+License 1.1, `OFL.txt` beside them); each with the original glyphs' size, advance, colours, outline and shadow, and the line
+box of the bitmap font (`UiFonts.LineBox`). `Original` draws the converted bitmap fonts instead. `ThemeFileTests` checks that
+every layout font has its own style and that the bundled fonts carry their licence.
+
+**Sound.** The audio runs on Godot's buses Master, Music, Ambience, Effects, Interface and Voice (`AudioBuses`; mods can route
+sound types to other buses or add buses). The options screen's "Sound" tab has six sliders (`AudioSettings`, the game folder's
+`settings.xml`): master, music (0.3 by default, as the original), effects, ambience, interface and notifications (the clicks,
+dialogs and the message list's sounds) and voice, plus the mute when the window loses focus (on by default). Ambience and voice
+are the remake's own splits of the original's `effectVol` and `interfaceVol`.
 
 The characters (GPU-skinned settlers, oxen, animals, ships; sadk-resurrected `docs/remake/renderer.md` §9) have a mode of
 their own without a simulation, `core.game.charactergallery`: every settler type of a tribe in a grid playing a clip, the
