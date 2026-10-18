@@ -133,19 +133,20 @@ public interface IFightView : IEntityView
 
     /// <summary>
     /// <c>+0x24</c>: the ticks until the fight starts (<c>mi_setWaitForTacticTime</c>); 0 once the defenders were dispatched
-    /// (<c>Military_IsField24Zero</c> S 00570700, which the fight box tests before it shows the defenders).
+    /// ([known] <c>Military_IsField24Zero</c> S 00570700: fight+0x24 == 0, which <c>InfoBoxFight::Update</c> S 006382e0 tests
+    /// before it shows the defenders).
     /// </summary>
     int StartCountdown { get; }
 
     /// <summary>
-    /// <c>Fight::IsActive</c> S 00571090: not (start countdown running and no target), and a side list or the ship list is not
-    /// empty.
+    /// <c>Fight::IsActive</c> S 00571090 [known]: not (start countdown running and no target), and a side list or the ship list
+    /// is not empty.
     /// </summary>
     bool Active { get; }
 
     /// <summary>
     /// <c>FightSoldierList+0x1c/+0x20</c> of a side (0 attackers, 1 defenders): its soldiers of a kind (0 sword, 1 bow), the
-    /// counts the fight box shows.
+    /// counts the fight box shows ([known] <c>FightSoldierList::Add</c> S 00576710, <c>InfoBoxFight::Update</c> S 006382e0).
     /// </summary>
     int CountByKind(int side, int kind);
 }
@@ -226,6 +227,13 @@ public interface IMilitaryBuildingView
     /// The catapult's aim cell, (−1, −1) for none.
     /// </summary>
     MapPos CatapultAim { get; }
+
+    /// <summary>
+    /// The catapult's fire stamp (<c>NVillage::Catapult +0x18</c>): the game time of its shot, written by <c>Catapult::Fire</c>
+    /// S 005678b0 and set back to 0 when the shot's animation has run out (<c>NMovie::ShootCatapult::Update</c> S 0077eb00); above
+    /// 0 while a shot runs, which <c>CatapultBuilding::Update</c> S 006d6000 reads for the throw and its sound.
+    /// </summary>
+    float CatapultFireStamp { get; }
 }
 
 /// <summary>
@@ -242,7 +250,7 @@ public interface IAttackQueries
     /// <summary>
     /// <c>NMilitary::Attack::GetAvailableAttackers(target, building, persistent = false)</c> S 00575dc0: the soldiers one territory
     /// building could send against the target at the full fraction (its available soldiers times the reach, truncated; 0 when
-    /// it cannot provide attackers, is bound to another fight or cannot reach the target).
+    /// it cannot provide attackers, is bound to another fight or cannot reach the target; [known] S 00575dc0).
     /// </summary>
     int AvailableAttackers(EntityId target, EntityId building);
 

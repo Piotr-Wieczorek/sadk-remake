@@ -53,6 +53,8 @@ public sealed class SelectionHandlers
     {
         if (match.Build is not { } b) return;
         int action = b.Selection.Press(p.Button - 1);
+        // a mouse click: after the action, Button::OnClicked S 004b12d0's sound and the panel's OnChildClicked S 005f0550
+        if (p.Click) b.Panel?.OnChildClicked();
         if (p.Confirm && b.Selection.PendingConfirmation != 0) b.Selection.Confirm(true);
         GD.Print($"core.game.action: button {p.Button}: action {action}, mode {b.Selection.Mode}");
     }
@@ -163,9 +165,11 @@ public sealed record TabParams(int Page = 0);
 public sealed record CellParams(int X = -1, int Y = -1);
 
 /// <summary>
-/// An action button (1..4) and whether a confirmation it opens is answered yes.
+/// An action button (1..4), whether a confirmation it opens is answered yes, and whether it came from a mouse click on the
+/// panel's button (then the click sound and the panel's fade follow the action, <c>ActionButton::OnClick</c> S 006243c0) rather
+/// than from a hotkey or a script.
 /// </summary>
-public sealed record ActionParams(int Button, bool Confirm = false);
+public sealed record ActionParams(int Button, bool Confirm = false, bool Click = false);
 
 /// <summary>
 /// An interface script file.

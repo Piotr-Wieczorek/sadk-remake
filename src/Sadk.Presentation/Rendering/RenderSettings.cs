@@ -102,6 +102,24 @@ public enum TerrainDetail
 }
 
 /// <summary>
+/// How the terrain chooses a block's level of detail (renderer.md §10.3): <c>&lt;Terrain lod&gt;</c> in settings.xml.
+/// </summary>
+public enum TerrainLodMode
+{
+    /// <summary>
+    /// By distance alone, the original's bands (rendering.md §3.3): a tall, narrow formation loses its height where its
+    /// block turns coarser. The default.
+    /// </summary>
+    Distance,
+
+    /// <summary>
+    /// Each block's bands reach as far as its coarser level would take away more than a few pixels of height, so rocks keep
+    /// their shape at every distance (the remake's own; more triangles where the ground is rugged).
+    /// </summary>
+    Shape,
+}
+
+/// <summary>
 /// How the building layer switches the LOD parts (renderer.md §13, §19): <c>&lt;Buildings lod&gt;</c> in settings.xml.
 /// </summary>
 public enum BuildingLodMode
@@ -364,6 +382,13 @@ public sealed class RenderSettings : SettingsSection
     public TerrainDetail TerrainDetail { get; set; } = TerrainDetail.Low;
 
     /// <summary>
+    /// How the terrain's levels of detail are chosen: by distance as the original, or keeping the ground's shape; changing it
+    /// builds the terrain again.
+    /// </summary>
+    [Setting("Terrain", "lod")]
+    public TerrainLodMode TerrainLod { get; set; } = TerrainLodMode.Distance;
+
+    /// <summary>
     /// The sky.
     /// </summary>
     [Setting("Sky", "style")]
@@ -436,6 +461,14 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Shadows", "enabled", Tab = "shadows")]
     public bool Shadows { get; set; } = true;
+
+    /// <summary>
+    /// The original's shadow quality level 0..6 (<c>round(slider × 6)</c>, S 0067f6b0), which decides which map parts cast
+    /// shadows (<see cref="ShadowCasters"/>, S 0067f420). 6 (the slider at full) by default. The territory border posts
+    /// follow it (from 5).
+    /// </summary>
+    [Setting("Shadows", "quality", Min = 0, Max = ShadowCasters.MaxLevel, Step = 1, Tab = "shadows")]
+    public int ShadowQuality { get; set; } = ShadowCasters.MaxLevel;
 
     /// <summary>
     /// The side of the directional shadow atlas in pixels, shared by the cascades (a light preset close to the

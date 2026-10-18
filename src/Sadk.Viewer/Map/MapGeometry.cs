@@ -105,5 +105,73 @@ public sealed class MapGeometry
         return best;
     }
 
+    /// <summary>
+    /// <c>Camera_GetGroundFocusPoint</c> S 0068ce50 in the original's frame (Godot z negated): the screen-centre ray
+    /// (<c>Camera_BuildScreenCenterRay</c> S 0068cdc0: the eye and the normalised direction) meets the ground by
+    /// <c>Terrain_RayHitGroundApprox</c> S 0068a610; when that returns t &lt; 0 or t &gt; 1000 (double 007d3e58) the point
+    /// 1000 along the ray stands in. With <c>d</c> the horizontal distance eye–point (<c>dy</c> is 0), the focus is
+    /// <c>(60 hit + d eye) / (60 + d)</c> per x and z (60.0 at 007dc9c8), the sum times the float reciprocal.
+    /// </summary>
+    /// <param name="eye">the camera position, original frame</param>
+    /// <param name="dir">the normalised screen-centre direction, original frame</param>
+    public (float X, float Z) GroundFocus(Vector3 eye, Vector3 dir)
+    {
+        float t = RayHitGroundApprox(eye, dir, out var hit);
+        if (t < 0f || t > 1000f) hit = new Vector3(eye.X + dir.X * 1000f, eye.Y + dir.Y * 1000f, eye.Z + dir.Z * 1000f);
+        float o0 = hit.X * 60f, o1 = hit.Z * 60f;
+        float dx = eye.X - hit.X, dz = eye.Z - hit.Z;
+        float d2 = (float)((double)dx * dx + (double)dz * dz);
+        float d = MathF.Sqrt(d2);
+        float inv = 1f / (float)(d + 60.0);
+        return ((float)((double)eye.X * d + o0) * inv, (float)((double)eye.Z * d + o1) * inv);
+    }
+
+    /// <summary>
+    /// <c>Terrain_RayHitGroundApprox</c> S 0068a610: -1 for a ray that does not point down (<c>dir.y &gt; 0</c>); otherwise
+    /// the hit with the plane y = 0, lifted to the height of the nearest terrain vertex
+    /// (<c>TerrainGrid::FindNearestVertex</c> S 00687570, 3D distance over the 3 x 3 vertices around the rounded position;
+    /// 0 when none lies on the map); returns the distance eye–hit.
+    /// </summary>
+    float RayHitGroundApprox(Vector3 o, Vector3 dir, out Vector3 hit)
+    {
+        hit = default;
+        if (0f < dir.Y) return -1f;
+        float k = -o.Y / dir.Y;
+        var p = new Vector3(o.X + dir.X * k, o.Y + dir.Y * k, o.Z + dir.Z * k);
+        float y = 0f;
+        if (NearestVertex(p) is var (vx, vy)) y = Map.HeightAt(vx, vy) * HeightScale;
+        hit = new Vector3(p.X, y, p.Z);
+        float ex = hit.X - o.X, ey = hit.Y - o.Y, ez = hit.Z - o.Z;
+        return MathF.Sqrt(ex * ex + ey * ey + ez * ez);
+    }
+
+    /// <summary>
+    /// <c>TerrainGrid::FindNearestVertex</c> S 00687570 (original frame): row <c>round(2((z − originZ)/stepZ + 0.5) − 0.5) &gt;&gt; 1</c>,
+    /// column likewise with the odd rows' half step, then the nearest (3D, squared, strict &lt;) of the 3 x 3 vertices around
+    /// them that lie on the map; null when none does. Rounding is x87's (to nearest even).
+    /// </summary>
+    (int, int)? NearestVertex(Vector3 w)
+    {
+        float fz = (w.Z - OriginZ) * (1f / StepZ) + 0.5f;
+        int row = (int)MathF.Round(fz + fz - 0.5f) >> 1;
+        float fx = w.X - OriginX;
+        fx = (row & 1) == 0 ? fx * (1f / StepX) + 0.5f : (1f / StepX) * (fx - StepX * 0.5f) + 0.5f;
+        fx += fx;
+        (int, int)? best = null;
+        float bestD = float.MaxValue;
+        for (int dy = -1; dy < 2; dy++)
+            for (int dx = -1; dx < 2; dx++)
+            {
+                int vx = ((int)MathF.Round(fx - 0.5f) >> 1) + dx, vy = row + dy;
+                if (vx < 0 || vy < 0 || vx >= Map.VertexWidth || vy >= Map.VertexHeight) continue;
+                float x = vx * StepX + OriginX;
+                if ((vy & 1) != 0) x = StepX * 0.5f + x;
+                float hy = Map.HeightAt(vx, vy) * HeightScale - w.Y, hz = vy * StepZ + OriginZ - w.Z;
+                float d = hz * hz + hy * hy + (x - w.X) * (x - w.X);
+                if (d < bestD) { best = (vx, vy); bestD = d; }
+            }
+        return best;
+    }
+
     static float Lerp(float a, float b, float t) => a + (b - a) * t;
 }

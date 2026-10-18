@@ -93,8 +93,10 @@ public sealed record SetDistributionWeight(int Good, int Entry, float Weight) : 
 /// <summary>
 /// <c>0x20020 GE_Good_ResetModifier</c> (payload +0x10: the good id; <c>HandleCommand_20020</c> S 00781f20): every entry of
 /// the sender's group for the good back to its building type's default weight
-/// (<see cref="ArrangementGroup.ResetToDefaults"/>). The original's interface never sends it, so its event class is not
-/// seen; the executor reads only +0x10, which makes it an <c>Event1Integer</c> [inferred].
+/// (<see cref="ArrangementGroup.ResetToDefaults"/>). [known] No sender in this build: the immediate 0x20020 appears only in
+/// <c>NComm_InitEventTypeNameMap</c> (S 00423366). The executor S 00781f20 reads only the sender slot and +0x10, and the receiver
+/// decodes an event by its class tag, so the remake sends it as an <c>Event1Integer</c>, which the original accepts; the
+/// original's own class choice does not exist in the binary.
 /// </summary>
 [GameCommand("core.game.distributionreset", Original = 0x20020)]
 public sealed record ResetDistribution(int Good) : IGameCommand

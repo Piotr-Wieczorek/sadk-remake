@@ -46,7 +46,7 @@ test with its path.
 
 | File | Built | Partial | Missing | Dev-only | Unused |
 |---|---|---|---|---|---|
-| `menuingame.xml` | 186 | 104 | 4 | 1 | 12 |
+| `menuingame.xml` | 187 | 103 | 4 | 1 | 12 |
 | `menuIngameSettings.xml` | 43 | 11 | 0 | 0 | 1 |
 | `menuStatistics.xml` | 11 | 14 | 18 | 0 | 0 |
 | `menugameend.xml` | 2 | 4 | 1 | 0 | 2 |
@@ -62,14 +62,14 @@ test with its path.
 | `menusplash_dev.xml` | 0 | 0 | 16 | 0 | 0 |
 | `menusplash.xml` | 0 | 0 | 0 | 0 | 8 |
 | `menucampaign.xml` | 0 | 0 | 0 | 0 | 1 |
-| `templates.xml` | 88 | 9 | 76 | 0 | 115 |
+| `templates.xml` | 89 | 9 | 75 | 0 | 115 |
 | `iconconfig.xml` | 1 | 6 | 1 | 0 | 3 |
 | `goodinfosets.xml` | 1 | 0 | 0 | 0 | 0 |
 | `mapSymbols.xml` | 1 | 0 | 0 | 0 | 0 |
 | `cursors.xml` | 0 | 0 | 4 | 0 | 0 |
 | `campaigns.xml` | 0 | 0 | 1 | 0 | 0 |
 | the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **395** | **178** | **464** | **1** | **147** |
+| **all** | **397** | **177** | **463** | **1** | **147** |
 
 ### Missing, in the order a player meets them
 
@@ -221,9 +221,8 @@ and their addresses. Gaps that run through many elements:
 - `messages/up`: one step per click: the original repeats every 0.05 s while the button is held (Messages::Update S 005f86a0); the code tooltips !Scroll up. / !Scroll down. (S 005f8fa0) are missing; whether the layout place or the code place (10, 35) / (10, 60) holds is [TODO] (ingame-ui.md §3.8.5)
 - `messages/down`: one step per click: the original repeats every 0.05 s while the button is held (Messages::Update S 005f86a0); the code tooltips !Scroll up. / !Scroll down. (S 005f8fa0) are missing; whether the layout place or the code place (10, 35) / (10, 60) holds is [TODO] (ingame-ui.md §3.8.5)
 - `questlog`: shown and hidden by btQuests, Esc closes; Difficulty<N> of Player +0xec; missing: the reader of questsXOffset (+0x2ec0) was not found
-- `questlog/descslider`: the ChatScrollbar art at its place, disabled with its throttle hidden as the layout says; the description does not scroll; [inferred] the bar's behaviour (nUi::ScrollBar not read)
-- `questlog/questlist`: RebuildList: header items (!MAIN QUESTS / !SUB QUESTS, Subline_Garamond, not selectable) where the kind changes and a questitemtemplate clone per visible quest, main quests first then by start tick, stacked by their heights; missing: the slider's enable rule at the end of RebuildList
-- `questlog/questlist/slider`: the ChatScrollbar art at its place, scrolling the list; [inferred] the scrolling rules (nUi::ScrollBar not read); always enabled
+- `questlog/descslider`: a SliderEx (Panels/UiSliderEx.cs: SnapCount 1 from ChatScrollbar, disabled by the layout); its <throttle visible="false"> does not name the member Throttle (FindChild S 006e7980 is case-sensitive), so the throttle shows at the top; missing: the description's scrolling (S 005ea3b0); [inferred] whether a press on the throttle picture reaches the slider
+- `questlog/questlist/slider`: a SliderEx (Panels/UiSliderEx.cs: SetValue S 004b92f0, SetCount S 004b9350, StepValue S 004b9270, the arrows S 004b9640, the wheel S 004b93a0, the held press S 004b9400 / S 004b9890, the throttle S 004b9a40 / S 004b9bb0) stepping the list by rows, enabled by RebuildList; [inferred] whether a press on the throttle picture reaches the slider
 
 **menuIngameSettings.xml**
 
@@ -237,7 +236,7 @@ and their addresses. Gaps that run through many elements:
 - `contSettings/contDiplomacyBright/contDiplomacy/t_empty`: local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0)
 - `contSettings/contDiplomacyBright/contDiplomacy/t_avatar`: local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0)
 - `contSettings/contDiplomacyBright/contDiplomacy/contPlayers/*`: rows player0..5 bound by MilitaryPanel::LoadFromXml S 00641d00 and filled every frame (S 00641a60): lbEmpty, or the ally or the enemy shape, the name (Player_GetDisplayName S 00645da0) in the player's UI colour (iconconfig.xml PlayerColors, S 00611320) and !FRIENDLY / !ENEMY in their colours, for an active, listed, spotted player (UpdatePlayerRow S 00641ab0); missing: the avatar's 3D in-game render (Avatar::SetupForPlayer S 0060eac0; the widget stays empty)
-- `contGoodSpreading/container/building0/*`: the six pairs nested building0..5, filled on a group click (HandleWaregroupClick S 00641570, ShowGoodDistribution S 006413c0): the building's icon of the local tribe with its name as the tip, the slider set to the entry's weight without notifying and given the entry's index, the pairs after the last shown hidden; slider0..5 send 0x2001F at once (OnSliderValueChanged S 006412f0); static labels buildingname0 (empty: no class fills it, no string in the image), tl, tm, tr; [inferred] a new panel hides the pairs until a group is clicked (the original leaves the layout's pictures); the byte +0x100 S 006413c0 sets on each shown building picture is not identified
+- `contGoodSpreading/container/building0/*`: the six pairs nested building0..5, filled on a group click (HandleWaregroupClick S 00641570, ShowGoodDistribution S 006413c0): the building's icon of the local tribe with its name as the tip, the slider set to the entry's weight without notifying and given the entry's index, the pairs after the last shown hidden; slider0..5 send 0x2001F at once (OnSliderValueChanged S 006412f0); static labels buildingname0 (empty: no class fills it, no string in the image), tl, tm, tr; a new panel chooses the first group at once (GoodArrangementPanel::LoadFromXml S 006415f0 → HandleWaregroupClick(waregroupButton0)); the byte +0x100 S 006413c0 sets on each shown building picture is not identified
 
 **menuStatistics.xml**
 
@@ -273,8 +272,8 @@ and their addresses. Gaps that run through many elements:
 
 - `btLoad`: caption textLoad or textSave; Confirm S 0060d000, Enter: the load mode loads the marked save (the match mode with load=), the save mode saves under the edit line's name (GameFile_Save S 005aa260, the name made safe) or, when a listed save has that name in any case, asks !Overwrite file? under !Save; missing from GameFile_Save: the busy cursor and UserProfile::SetLastSaveName; the click sound uiClick0
 - `btDelete`: the message box (action 1) !Remove this file? / !Delete file; Yes deletes the marked save and reads the list again (S 0060d5b0, Update S 0060dd7d); the click sound uiClick0 (Button::OnClicked S 004b12d0); missing: the hotkey d (D moves the engine's camera)
-- `listbox`: the *.aav saves without the extension, read at every opening and after a delete (a deviation: the original reads them only when the panel is made and after a delete, Update S 0060dd7d); a row click writes its name into the edit line (OnButtonClick S 0060d4a0); [inferred] ordinal name order (the original's FindFirstFileA order); missing: the hotkeys 0..9 of the first ten rows
-- `listbox/slider`: Godot's scroll bar of UiList stands in for sliderV
+- `listbox`: the *.aav saves without the extension, read at every opening and after a delete (a deviation: the original reads them only when the panel is made and after a delete, Update S 0060dd7d); a row click writes its name into the edit line (OnButtonClick S 0060d4a0); the FindFirstFileA order (S 006e4310, no sort) taken as NTFS's case-insensitive name order; missing: the hotkeys 0..9 of the first ten rows
+- `listbox/slider`: a SliderEx of template sliderV (Panels/UiSliderEx.cs) stepping the list by rows (ListBox2 S 004b8880 / S 004b8590); [inferred] whether a press on the throttle picture reaches the slider
 
 **menurequester.xml**
 
@@ -303,8 +302,8 @@ and their addresses. Gaps that run through many elements:
 
 **menuselectmapdialog.xml**
 
-- `Dialog/MapList`: rows, colours, selection and double click built; user maps (type 3, own colour, listed after the install maps, S 00615370) are not listed apart; the area width from the container member is [inferred]; scrolling is Godot pixel scrolling, not the ListBox2 row steps and wheel rule (ui-toolkit.md §3.10); the click sound uiClick0 (Button::OnClicked S 004b12d0)
-- `Dialog/MapList/slider`: Godot scroll bar in place of the layout slider (template sliderV): not its look or place
+- `Dialog/MapList`: rows, colours, selection and double click built; user maps (type 3, own colour, listed after the install maps, S 00615370) are not listed apart; a ListBox2 (Panels/UiList: rows stacked by their heights, clipped to the list by clipping="true", rows outside hidden, the slider's row steps and the wheel); the click sound uiClick0 (Button::OnClicked S 004b12d0)
+- `Dialog/MapList/slider`: a SliderEx of template sliderV (Panels/UiSliderEx.cs) at the layout's place, stepping the list by rows; [inferred] whether a press on the throttle picture reaches the slider
 - `Dialog/OkayButton`: the remake disables it until a row is selected; the original leaves it enabled after RefreshMapList (S 00615370) and only a selection change sets it (S 00612e70); Enter (its hotkey) closes the remake dialog without a valid row where the original OK does nothing (S 00614ac0); the click sound uiClick0 (Button::OnClicked S 004b12d0)
 - `Dialog/text`: built and shows nothing; the remake marks its reading [inferred] and frontend-screens.md §3.5 leaves open whether the original draws it
 
@@ -314,11 +313,11 @@ and their addresses. Gaps that run through many elements:
 - `graph/*`: applied by name in code: StatsGraphPlayers::LoadFromXml, StatsGraphInventory::CreateGraph; users: menuStatistics.xml (9); the remake applies it only through its layout users, not by name as the original does; 1 game user(s) not built yet: menuStatistics.xml `graphInventory/graph`
 - `NormalDialog_BigButton/*`: applied for menurequester.xml yes / no and the message boxes; other users not built yet
 - `ChatScrollbar/*`: applied for the quest log's slider and descslider; the chat's bars not built
+- `sliderV/*`: applied as the SliderEx of the built list boxes (menuLoadSave.xml `listbox/slider`, menuselectmapdialog.xml `Dialog/MapList/slider`); the lobby users not built; [inferred] whether a press on the throttle picture reaches the slider
 - `tipDefault/*`: the default popup of every widget tip and of the world tip (TipListenerDefault::CreatePopup S 004c5e30: text wrapped at 200 px, border, minsize, the text block centred with its offset); the widget tips' Tip::Update S 004b5a70 and UiHoverTooltip_Cancel S 004b5a20 run in the tip host in place of Godot's tooltips (0.07 s still hover, 0.2 s eased fades, closed by a mouse button and by leaving); [inferred] the widget whose tip shows is the hovered control or its first ancestor with a tip (Godot's tooltip walk; nUi's hover flag was not compared); the world tip and the widget tips use two popup objects where the original shares one
 - `tipGood/*`: TooltipGood::ShowFor S 00647d20 ported: lbGoodName, !Produced by: and the local tribe's producers (Economy_CollectProducerBuildings S 00534d00) in lbBuildingName, the good's costs in good0..3; users: good buttons (GoodButton::SetEntry S 00630530, kind 2), goods bar (S 00645e90), production box products (S 00635c50), the castle's company buttons; [inferred] the text block (a TextBlock) is laid out by a Godot rich text wrapped in its box; TextBlock's own line layout was not read
 - `tipSacrifice/*`: TooltipSacrifice::ShowFor S 00647740 ported (name, description, costs, durations); users: the temple box's sacrifice buttons; the sacrifice bar's buttons do not use it yet (SacrificeBar, S 006269b0); [inferred] the text block (a TextBlock) is laid out by a Godot rich text wrapped in its box; TextBlock's own line layout was not read
 - `messagebox/*`: applied by MessageBox2::LoadFromXml S 0062cd50 for the action panel's confirmation (UiMessageBox); [inferred] the frame's border 128 on a 200 px high box (how the original draws a border above half the size was not read); users: menuLoadSave.xml and menugameend.xml `messagebox` have their own rows
-- `goodFlashIcon/*`: nMenu::Flash: Create defaults, minScale / maxScale / scalePerFrame, StartPulse, the per-frame shrink and hide; [inferred]: its first child taken as the picture's shape with the flash's size; users: menuingame.xml `selection/infoboxFight/flash0`, `flash1`
 
 **iconconfig.xml**
 
@@ -377,7 +376,7 @@ said):
 
 ### menuingame.xml
 
-The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game::LoadFromXml` S 005ecaf0 loads its members by name, `Game::SetupHud` S 005ed700 attaches them on entering a match (ingame-ui.md §3.4). 157 built, 85 partial, 52 missing, 1 dev-only, 12 unused.
+The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game::LoadFromXml` S 005ecaf0 loads its members by name, `Game::SetupHud` S 005ed700 attaches them on entering a match (ingame-ui.md §3.4). 158 built, 84 partial, 52 missing, 1 dev-only, 12 unused.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
@@ -672,10 +671,10 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `questlog/lbQuests` | built | `Hud/HudFrame.cs`, `Hud/QuestLog.cs` |  | static labels from the layout |
 | `questlog/lbStatus` | built | `Hud/HudFrame.cs`, `Hud/QuestLog.cs` |  | static labels from the layout |
 | `questlog/lbDesc` | built | `Hud/HudFrame.cs`, `Hud/QuestLog.cs` |  | static labels from the layout |
-| `questlog/descslider` | partial | Hud/UiScrollBar.cs, Hud/QuestLog.cs | S 005ea3e0 | the ChatScrollbar art at its place, disabled with its throttle hidden as the layout says; the description does not scroll; [inferred] the bar's behaviour (nUi::ScrollBar not read) |
+| `questlog/descslider` | partial | Panels/UiSliderEx.cs, Hud/QuestLog.cs | S 005ea3e0 | a SliderEx (Panels/UiSliderEx.cs: SnapCount 1 from ChatScrollbar, disabled by the layout); its <throttle visible="false"> does not name the member Throttle (FindChild S 006e7980 is case-sensitive), so the throttle shows at the top; missing: the description's scrolling (S 005ea3b0); [inferred] whether a press on the throttle picture reaches the slider |
 | `questlog/closeButton` | built | Hud/QuestLog.cs | S 005eb850 | closes the log; hotkey Esc (27) |
-| `questlog/questlist` | partial | Hud/QuestLog.cs | S 005ea100, S 004b8880 | RebuildList: header items (!MAIN QUESTS / !SUB QUESTS, Subline_Garamond, not selectable) where the kind changes and a questitemtemplate clone per visible quest, main quests first then by start tick, stacked by their heights; missing: the slider's enable rule at the end of RebuildList |
-| `questlog/questlist/slider` | partial | Hud/UiScrollBar.cs, Hud/QuestLog.cs | S 005ea100 | the ChatScrollbar art at its place, scrolling the list; [inferred] the scrolling rules (nUi::ScrollBar not read); always enabled |
+| `questlog/questlist` | built | Hud/QuestLog.cs, Panels/UiChoices.cs | S 005ea100, S 004b8880 | a ListBox2 (Panels/UiList: LayoutItems S 004b8880, Update S 004b8590, the wheel S 004b80e0 / S 004aed50); RebuildList S 005ea100 only on Show S 005ea3a0 and at load: header items (!MAIN QUESTS / !SUB QUESTS, Subline_Garamond, not selectable) wherever the raw kind changes, a questitemtemplate clone per visible quest in the MSVC sort's order (S 005e9bc0: kind 0 first, then the unsigned start tick), the slider enabled while the list has a count; QuestLog::Update S 005e9ef0 refills the listed rows every frame (S 005e9e80, S 005e9c90) |
+| `questlog/questlist/slider` | partial | Panels/UiSliderEx.cs, Hud/QuestLog.cs | S 005ea100 | a SliderEx (Panels/UiSliderEx.cs: SetValue S 004b92f0, SetCount S 004b9350, StepValue S 004b9270, the arrows S 004b9640, the wheel S 004b93a0, the held press S 004b9400 / S 004b9890, the throttle S 004b9a40 / S 004b9bb0) stepping the list by rows, enabled by RebuildList; [inferred] whether a press on the throttle picture reaches the slider |
 | `questlog/questitemtemplate` | built | Hud/QuestLog.cs | S 005e9c90, S 005e9f40 | a check button per quest (normal ui_menus 10 10 11 11, hover, marked), the title red / green / white, the finished or failed icon; a click marks it and shows <title>_desc |
 | `questlog/questitemtemplate/name` | built | `Hud/QuestLog.cs` | S 005e9c90 | localised title, red failed / green finished / else white (QuestLog_FillQuestItem S 005e9c90, checked whole) |
 | `questlog/questitemtemplate/iconFinished` | built | `Hud/QuestLog.cs` | S 005e9c90 | placed by constants in code equal to the element's deployment (right, -3, y 2), not read from it |
@@ -749,7 +748,7 @@ The in-game settings panel `nMenu::IngameSettingsPanel` (`btSettings`, key L; in
 | `contGoodSpreading/container/waregroup9` | built | `Panels/IngameSettingsPanel.cs` | S 006413c0, S 00641570 | groups with more than one unlocked entry, marked on click; the good tip (kind 2, tipGood) through the tip host (GoodButton::SetEntry S 00630530) |
 | `contGoodSpreading/container/separator` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  |  |
 | `contGoodSpreading/container/t2` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  | static label in Body_Arial (the vector interface font draws it in Liberation Sans after the original's gold-edged, shadowed Arial glyphs: theme BodyArial) |
-| `contGoodSpreading/container/building0/*` | partial | `Panels/IngameSettingsPanel.cs` | S 00641570, S 006413c0, S 006412f0 | the six pairs nested building0..5, filled on a group click (HandleWaregroupClick S 00641570, ShowGoodDistribution S 006413c0): the building's icon of the local tribe with its name as the tip, the slider set to the entry's weight without notifying and given the entry's index, the pairs after the last shown hidden; slider0..5 send 0x2001F at once (OnSliderValueChanged S 006412f0); static labels buildingname0 (empty: no class fills it, no string in the image), tl, tm, tr; [inferred] a new panel hides the pairs until a group is clicked (the original leaves the layout's pictures); the byte +0x100 S 006413c0 sets on each shown building picture is not identified |
+| `contGoodSpreading/container/building0/*` | partial | `Panels/IngameSettingsPanel.cs` | S 00641570, S 006413c0, S 006412f0 | the six pairs nested building0..5, filled on a group click (HandleWaregroupClick S 00641570, ShowGoodDistribution S 006413c0): the building's icon of the local tribe with its name as the tip, the slider set to the entry's weight without notifying and given the entry's index, the pairs after the last shown hidden; slider0..5 send 0x2001F at once (OnSliderValueChanged S 006412f0); static labels buildingname0 (empty: no class fills it, no string in the image), tl, tm, tr; a new panel chooses the first group at once (GoodArrangementPanel::LoadFromXml S 006415f0 → HandleWaregroupClick(waregroupButton0)); the byte +0x100 S 006413c0 sets on each shown building picture is not identified |
 
 ### menuStatistics.xml
 
@@ -845,8 +844,8 @@ The load / save panel `nMenu::LoadSavePanel` S 0060ce40 (`cbMenu` Save and Load,
 | `closeButton` | built | Hud/LoadSavePanel.cs | S 0060d4a0 | fades the panel out; hotkey Esc |
 | `btLoad` | partial | Hud/LoadSavePanel.cs, MatchMode.cs | S 0060e0e0, S 0060d000, S 0060d5b0, S 005aa260 | caption textLoad or textSave; Confirm S 0060d000, Enter: the load mode loads the marked save (the match mode with load=), the save mode saves under the edit line's name (GameFile_Save S 005aa260, the name made safe) or, when a listed save has that name in any case, asks !Overwrite file? under !Save; missing from GameFile_Save: the busy cursor and UserProfile::SetLastSaveName; the click sound uiClick0 |
 | `btDelete` | partial | Hud/LoadSavePanel.cs | S 0060d4a0, S 0060d5b0 | the message box (action 1) !Remove this file? / !Delete file; Yes deletes the marked save and reads the list again (S 0060d5b0, Update S 0060dd7d); missing: the hotkey d (D moves the engine's camera); the click sound uiClick0 |
-| `listbox` | partial | Hud/LoadSavePanel.cs, Panels/UiChoices.cs | S 0060da50, S 0060dd7d, S 0060d4a0 | the *.aav saves without the extension, read at every opening and after a delete (a deviation: the original reads them only when the panel is made and after a delete, Update S 0060dd7d); a row click writes its name into the edit line (OnButtonClick S 0060d4a0); [inferred] ordinal name order (the original's FindFirstFileA order); missing: the hotkeys 0..9 of the first ten rows |
-| `listbox/slider` | partial | Panels/UiChoices.cs | S 0060e0e0 | Godot's scroll bar of UiList stands in for sliderV |
+| `listbox` | partial | Hud/LoadSavePanel.cs, Panels/UiChoices.cs | S 0060da50, S 0060dd7d, S 0060d4a0 | the *.aav saves without the extension, read at every opening and after a delete (a deviation: the original reads them only when the panel is made and after a delete, Update S 0060dd7d); a row click writes its name into the edit line (OnButtonClick S 0060d4a0); the FindFirstFileA order (S 006e4310, no sort) taken as NTFS's case-insensitive name order; missing: the hotkeys 0..9 of the first ten rows |
+| `listbox/slider` | partial | Panels/UiChoices.cs | S 0060e0e0 | a SliderEx of template sliderV (Panels/UiSliderEx.cs) stepping the list by rows (ListBox2 S 004b8880 / S 004b8590); [inferred] whether a press on the throttle picture reaches the slider |
 | `edit` | built | Hud/LoadSavePanel.cs, Panels/UiEdit.cs | S 0060e0e0, S 0060dd90, S 0049e4a0, S 0049ebd0, S 0049f100, S 0049f530, S 0049ad00, S 0049af70 | a single-line EditEx (Panels/UiEdit.cs: ui_menus 79 799 241 18, Body_Arial, padding 4 1 4 2, caret, selection, scrolling, the character and key rules): hidden in the load mode, shown in the save mode with the default name made when the panel is made (SaveGame_BuildDefaultSaveName S 0060dd90); the focus sound uiClick0 (EditEx::OnMouseButton0Down S 0049b7b0) |
 | `messagebox` | built | Hud/LoadSavePanel.cs, Panels/UiMessageBox.cs | S 0060ce40, S 0060d4a0, S 0060d5b0 | both questions: !Remove this file? under !Delete file (action 1) and !Overwrite file? under !Save (action 0; a deviation: the original's Confirm S 0060d000 leaves the action as it was, so a yes after a delete question deleted the marked save); its first button acts by the action (S 0060d5b0); missing: the buttons' click sound |
 
@@ -1094,8 +1093,8 @@ The map chooser `nMenu::SelectMapDialog` S 00614410 (frontend-screens.md §2.3, 
 | `Dialog` | built | `FreeGame/SelectMapDialog.cs` | S 00614410, S 00615430 | the chooser frame inside the free-game panel |
 | `Dialog/closeButton` | built | `FreeGame/SelectMapDialog.cs` | S 00614ac0 | closes without a choice (hotkey Esc); the click sound uiClick0 (Button::OnClicked S 004b12d0) |
 | `Dialog/title` | built | `FreeGame/SelectMapDialog.cs` |  |  |
-| `Dialog/MapList` | partial | `FreeGame/SelectMapDialog.cs`, `Panels/UiChoices.cs` | S 00615370, S 00614ec0, S 00612e70, S 00614b50 | rows, colours, selection and double click built; user maps (type 3, own colour, listed after the install maps, S 00615370) are not listed apart; the area width from the container member is [inferred]; scrolling is Godot pixel scrolling, not the ListBox2 row steps and wheel rule (ui-toolkit.md §3.10); the click sound uiClick0 (Button::OnClicked S 004b12d0) |
-| `Dialog/MapList/slider` | partial | `Panels/UiChoices.cs` | S 004b94c0 | Godot scroll bar in place of the layout slider (template sliderV): not its look or place |
+| `Dialog/MapList` | partial | `FreeGame/SelectMapDialog.cs`, `Panels/UiChoices.cs` | S 00615370, S 00614ec0, S 00612e70, S 00614b50 | rows, colours, selection and double click built; user maps (type 3, own colour, listed after the install maps, S 00615370) are not listed apart; a ListBox2 (Panels/UiList: rows stacked by their heights, clipped to the list by clipping="true", rows outside hidden, the slider's row steps and the wheel); the click sound uiClick0 (Button::OnClicked S 004b12d0) |
+| `Dialog/MapList/slider` | partial | `Panels/UiChoices.cs` | S 004b94c0 | a SliderEx of template sliderV (Panels/UiSliderEx.cs) at the layout's place, stepping the list by rows; [inferred] whether a press on the throttle picture reaches the slider |
 | `Dialog/OkayButton` | partial | `FreeGame/SelectMapDialog.cs` | S 00612e70, S 00614ac0, S 00615370 | the remake disables it until a row is selected; the original leaves it enabled after RefreshMapList (S 00615370) and only a selection change sets it (S 00612e70); Enter (its hotkey) closes the remake dialog without a valid row where the original OK does nothing (S 00614ac0); the click sound uiClick0 (Button::OnClicked S 004b12d0) |
 | `Dialog/AbortButton` | built | `FreeGame/SelectMapDialog.cs` | S 00614ac0 | the click sound uiClick0 (Button::OnClicked S 004b12d0) |
 | `Dialog/text` | partial | `FreeGame/SelectMapDialog.cs` |  | built and shows nothing; the remake marks its reading [inferred] and frontend-screens.md §3.5 leaves open whether the original draws it |
@@ -1245,7 +1244,7 @@ Not loaded by the image (frontend-screens.md §1). 1 unused.
 
 ### templates.xml
 
-The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) and the ones code applies by name; one entry per template, covering its subtree. A template is `built` when the remake applies it (through `Panels/UiElement.cs` for the users it builds, or by name where the original applies it by name); the users' behaviour is in their own rows, and the notes count the game users the remake does not build yet. 72 built, 8 partial, 93 missing, 115 unused.
+The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) and the ones code applies by name; one entry per template, covering its subtree. A template is `built` when the remake applies it (through `Panels/UiElement.cs` for the users it builds, or by name where the original applies it by name); the users' behaviour is in their own rows, and the notes count the game users the remake does not build yet. 73 built, 8 partial, 92 missing, 115 unused.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
@@ -1391,7 +1390,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `goodListJobs/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `selection/infoboxTerritoryBuilding/settlerList` |
 | `goodIngameButton/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (11); menuingame.xml (7); templates `goodList`; every game user built or partial |
 | `goodPic/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml (4) |
-| `goodFlashIcon/*` | partial | `Panels/UiFlash.cs` | S 00637c00, S 0064b760, S 0064b7b0, S 0064b740, S 0064b880 | nMenu::Flash: Create defaults, minScale / maxScale / scalePerFrame, StartPulse, the per-frame shrink and hide; [inferred]: its first child taken as the picture's shape with the flash's size; users: menuingame.xml `selection/infoboxFight/flash0`, `flash1` |
+| `goodFlashIcon/*` | built | `Panels/UiFlash.cs` | S 00637c00, S 0064b760, S 0064b7b0, S 0064b740, S 0064b880 | nMenu::Flash: Create defaults, minScale / maxScale / scalePerFrame, StartPulse, the per-frame shrink and hide; the flash resizes itself and is aligned again by its own alignx / aligny (S 004bc0b0); users: menuingame.xml `selection/infoboxFight/flash0`, `flash1` |
 | `btTactic/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `selection/infoboxFight/tactic` (built, always hidden by the box); `selection/infoboxTerritoryBuilding/defTactic` is unused |
 | `container/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (5); menuStatistics.xml (4); menufreegame.xml (3); menuingame.xml (21); lobbyBrowseGameDialog.xml `Dialog/containerJoin`; lobbyMiniGameMatchMakingDialog.xml (6); lobbySetupGameDialog.xml (3); templates `containerBlack`; 6 game user(s) not built yet: menuStatistics.xml `contPlayerInfo`, menuStatistics.xml `contInventory`, menuStatistics.xml `contGraphInventory` … |
 | `containerBlack/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (5); menufreegame.xml `PlayerSetupTemplate`; menufreegame.xml `Dialog/GameSettingsPanel/MapPreviewFrame`; lobbyBrowseGameDialog.xml (3); lobbySetupGameDialog.xml `PlayerSetupTemplate`; lobbySetupGameDialog.xml `Dialog/GameSettingsPanel/MapPreviewFrame` |
@@ -1458,7 +1457,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `t_freegamebuttoniconstar/*` | built | Panels/UiElement.cs (through its users) | S 007bed70 | applied by name in code: g_FreeGameButtonIconNames (team icons of the free-game panel); users: menufreegame.xml `PlayerSetupTemplate/PlayerTeam/team5` |
 | `t_freegamebuttoniconcross/*` | built | Panels/UiElement.cs (through its users) | S 007bed70 | applied by name in code: g_FreeGameButtonIconNames (team icons of the free-game panel); users: menufreegame.xml `PlayerSetupTemplate/PlayerTeam/team6` |
 | `t_freegamebuttoniconnone/*` | missing |  | S 007bed70 | applied by name in code: g_FreeGameButtonIconNames (team icons of the free-game panel) |
-| `sliderV/*` | missing |  |  | users: menuLoadSave.xml `listbox/slider`; menuingame.xml `cutsceneDebug/slider`; menuselectmapdialog.xml `Dialog/MapList/slider`; lobbyBrowseGameDialog.xml `Dialog/containerJoin/GameListContainer/GameList/slider`; lobbyFriendIgnoreListDialog.xml `Dialog/Tabs/tab0/FriendList/slider`; lobbyFriendIgnoreListDialog.xml `Dialog/Tabs/tab1/IgnoreList/slider`; lobbyHallOfFameDialog.xml `Dialog/Slider`; lobbyMailboxDialog.xml `Dialog/Tabs/tab1/Inbox/slider`; lobbyMiniGameMatchMakingDialog.xml `Dialog/Tabs/tab0/containerGameType/ListBox_GameType/slider`; lobbySelectAvatarDialog.xml `Dialog/AvatarStuff/AvatarList/slider`; lobbySelectMapDialog.xml `Dialog/MapList/slider`; lobbySelectVillageServerDialog.xml `Dialog/ServerList/slider`; not applied: the map chooser's list scrolls with Godot's scroll bar instead (FreeGame/SelectMapDialog.cs) |
+| `sliderV/*` | partial | Panels/UiSliderEx.cs | S 004b94c0 | users: menuLoadSave.xml `listbox/slider`; menuingame.xml `cutsceneDebug/slider`; menuselectmapdialog.xml `Dialog/MapList/slider`; lobbyBrowseGameDialog.xml `Dialog/containerJoin/GameListContainer/GameList/slider`; lobbyFriendIgnoreListDialog.xml `Dialog/Tabs/tab0/FriendList/slider`; lobbyFriendIgnoreListDialog.xml `Dialog/Tabs/tab1/IgnoreList/slider`; lobbyHallOfFameDialog.xml `Dialog/Slider`; lobbyMailboxDialog.xml `Dialog/Tabs/tab1/Inbox/slider`; lobbyMiniGameMatchMakingDialog.xml `Dialog/Tabs/tab0/containerGameType/ListBox_GameType/slider`; lobbySelectAvatarDialog.xml `Dialog/AvatarStuff/AvatarList/slider`; lobbySelectMapDialog.xml `Dialog/MapList/slider`; lobbySelectVillageServerDialog.xml `Dialog/ServerList/slider`; applied as the SliderEx of the built list boxes (Panels/UiSliderEx.cs) |
 | `sliderF/*` | missing |  |  | users: lobbyMiniGameMatchMakingDialog.xml `Dialog/Tabs/tab2/containerJoinInnerList/gamelist/slider`; scope: lobby |
 | `messagebox/*` | partial | `Panels/UiMessageBox.cs` | S 0062cd50, S 0062c610, S 0062c0d0, S 0062c150, S 0062c290 | applied by MessageBox2::LoadFromXml S 0062cd50 for the action panel's confirmation (UiMessageBox); [inferred] the frame's border 128 on a 200 px high box (how the original draws a border above half the size was not read); users: menuLoadSave.xml and menugameend.xml `messagebox` have their own rows |
 | `chat/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
@@ -1512,7 +1511,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `MiniButton/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `ChatButtonActive/*` | missing |  | S 004acdd0 | applied by name in code: ChatSystem::UpdateLayout: the active channel button |
 | `ChatButton/*` | missing |  |  | users: templates `LobbyChat`, `chat` |
-| `ChatScrollbar/*` | partial | Hud/UiScrollBar.cs |  | applied for the quest log's slider and descslider; the chat's bars not built |
+| `ChatScrollbar/*` | partial | Panels/UiSliderEx.cs |  | applied for the quest log's slider and descslider; the chat's bars not built |
 | `ChatInput/*` | missing |  |  | users: templates `LobbyChat` |
 | `ChatMinimize/*` | missing |  |  | users: templates `LobbyChat` |
 | `ChatMaximize/*` | missing |  |  | users: templates `LobbyChat` |

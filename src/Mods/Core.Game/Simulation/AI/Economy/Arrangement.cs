@@ -31,6 +31,11 @@ public sealed class FoodArrangement
     }
 
     /// <summary>
+    /// <c>Generic_ClearByte08</c> S 0058c1d0 from <c>Player::Deactivate</c> S 005839a0: only the active byte.
+    /// </summary>
+    internal void Deactivate() => Active = false;
+
+    /// <summary>
     /// <c>FoodArrangement::Update</c> S 0058ced0: the group of the first input of the stone mine's product; the stone mine's entry
     /// = 1.0 while the player's stock of its product is below 5, else 0.5; then every other entry of the group whose type is a
     /// mine (<c>size</c> 8, working mode 6) gets the weight of <see cref="UpdateProducerPriority"/> for its slot-0 product. The
@@ -160,6 +165,12 @@ public sealed class GoodsArrangement
         }
         Active = true;
     }
+
+    /// <summary>
+    /// <c>Generic_ClearByte08</c> S 0058c1d0 from <c>Player::Deactivate</c> S 005839a0: only the active byte (the cached goods
+    /// stay until the next <see cref="Activate"/>).
+    /// </summary>
+    internal void Deactivate() => Active = false;
 
     /// <summary>
     /// <c>GoodsArrangement::Update</c> S 0058cb70: step 0 balance the depots, step 1 clear the three flags everywhere, steps 2

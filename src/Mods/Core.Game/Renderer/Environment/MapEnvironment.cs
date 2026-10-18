@@ -4,8 +4,8 @@ using Sadk.Formats.Settings;
 namespace Core.Game.Rendering;
 
 /// <summary>
-/// The environment's values at one point: the map's default and its local spheres blended (MapEnvData::Update
-/// S 006ae700 [inferred]). Colours are the original's, in gamma space.
+/// The environment's values at one point: the map's default and its local spheres blended (<c>MapEnvData::Update</c>
+/// S 006ae700 [known]). Colours are the original's, in gamma space.
 /// </summary>
 public readonly record struct EnvValues(Vector3 Background, Vector3 Ambient, Vector3 LightColor, float ShadowIntensity,
     float FogStart, float FogEnd);
@@ -17,47 +17,113 @@ public readonly record struct EnvValues(Vector3 Background, Vector3 Ambient, Vec
 public static class MapEnvironment
 {
     /// <summary>
-    /// The environment at a ground point in the original's axes (x, z = Godot's x, −z): a sphere weighs 1 inside its
-    /// inner radius, falling linearly to 0 at the outer one, by 2D distance; the weights are divided by the number of
-    /// spheres that have any; the map's default fills the rest up to 1. The centres are read as the original's world
-    /// x, z [inferred]. A value the data does not have counts as zero (no fog when the fog's end is 0).
+    /// The environment at a point in the original's axes (x, z = Godot's x, −z), <c>MapEnvData::Update</c> S 006ae700 [known]:
+    /// for each sphere (centre <c>+0x34</c>, <c>+0x38</c>: the original's world x, z) the squared 2D distance <c>dsq</c> (a float)
+    /// is compared with the squared radii: below <c>inner²</c> the weight is 1; above <c>outer²</c> it is 0 and the sphere does
+    /// not count; otherwise <c>1 − (√dsq − inner) / (outer − inner)</c>, and the sphere counts even when that is 0 (at
+    /// <c>outer²</c>). With any sphere counted, every weight is multiplied by <c>(float)(1 / count)</c>; sphere 0 is assigned
+    /// (<c>w0 × sphere0</c>), the others are added (<c>EnvData::AddWeighted</c> S 006ae170), the weights summed as floats, and the
+    /// map's default is added with <c>1 − sum</c> only when <c>1 &gt; sum</c>. With none counted the default applies alone. A value
+    /// the data does not have counts as zero (no fog when the fog's end is 0).
+    /// <para>
+    /// One deliberate deviation (presentation only): where <c>outer == inner</c> and <c>dsq == inner²</c> exactly, the original
+    /// divides 0 by 0 and lights that frame with NaN; the remake gives the weight 1 (the limit from inside).
+    /// </para>
     /// </summary>
     public static EnvValues Blend(EnvData env, float x, float z)
     {
         var weights = new float[env.Spheres.Count];
-        int n = 0;
+        int count = 0;
         for (int k = 0; k < weights.Length; k++)
         {
             var sp = env.Spheres[k];
-            float dist = MathF.Sqrt((x - sp.CentreX) * (x - sp.CentreX) + (z - sp.CentreZ) * (z - sp.CentreZ));
-            weights[k] = dist <= sp.Inner ? 1f : dist >= sp.Outer ? 0f : 1 - (dist - sp.Inner) / Math.Max(sp.Outer - sp.Inner, 1e-6f);
-            if (weights[k] > 0) n++;
-        }
-        Vector3 bg = default, amb = default, light = default;
-        float shadow = 0, fog0 = 0, fog1 = 0, sum = 0;
-        void Add(EnvData v, float w)
-        {
-            bg += w * V(v.Background);
-            amb += w * V(v.Ambient);
-            light += w * V(v.LightColor);
-            shadow += w * ((float?)v.ShadowIntensity ?? 0);
-            float[]? fog = v.Fog;
-            if (fog is { Length: >= 2 })
+            float dx = sp.CentreX - x, dz = sp.CentreZ - z;
+            float outer2 = sp.Outer * sp.Outer;
+            float dsq = (float)((double)dz * dz + (double)dx * dx);
+            float inner2 = sp.Inner * sp.Inner;
+            if (inner2 > dsq)
             {
-                fog0 += w * fog[0];
-                fog1 += w * fog[1];
+                weights[k] = 1;
+                count++;
+            }
+            else if (outer2 < dsq) weights[k] = 0;
+            else
+            {
+                float d = (float)Math.Sqrt(dsq);
+                double span = (double)sp.Outer - sp.Inner;
+                weights[k] = span == 0 ? 1f : (float)(1.0 - ((double)d - sp.Inner) / span);
+                count++;
             }
         }
+        if (count == 0) return Values(env);
+        float inv = (float)(1.0 / count);
+        var b = new float[12];
+        float sum = 0;
         for (int k = 0; k < weights.Length; k++)
-            if (weights[k] > 0)
-            {
-                float w = weights[k] / n;
-                Add(env.Spheres[k].Env, w);
-                sum += w;
-            }
-        if (sum < 1) Add(env, 1 - sum);
-        return new EnvValues(bg, amb, light, shadow, fog0, fog1);
+        {
+            float w = inv * weights[k];
+            var v = Raw(env.Spheres[k].Env);
+            for (int i = 0; i < 12; i++) b[i] = k == 0 ? w * v[i] : (float)((double)v[i] * w + b[i]);
+            sum = w + sum;
+        }
+        if (1 > sum)
+        {
+            float w = 1 - sum;
+            var v = Raw(env);
+            for (int i = 0; i < 12; i++) b[i] = (float)((double)v[i] * w + b[i]);
+        }
+        return From(b);
     }
 
-    static Vector3 V(float[]? c) => c is { Length: >= 3 } ? new Vector3(c[0], c[1], c[2]) : Vector3.Zero;
+    static EnvValues Values(EnvData env) => From(Raw(env));
+
+    static float[] Raw(EnvData v)
+    {
+        var r = new float[12];
+        Put(r, 0, v.Background);
+        Put(r, 3, v.Ambient);
+        Put(r, 6, v.LightColor);
+        r[9] = v.ShadowIntensity;
+        if (v.Fog is { Length: >= 2 } fog)
+        {
+            r[10] = fog[0];
+            r[11] = fog[1];
+        }
+        return r;
+    }
+
+    static void Put(float[] r, int at, float[]? c)
+    {
+        if (c is { Length: >= 3 }) { r[at] = c[0]; r[at + 1] = c[1]; r[at + 2] = c[2]; }
+    }
+
+    static EnvValues From(float[] b) => new(new Vector3(b[0], b[1], b[2]), new Vector3(b[3], b[4], b[5]), new Vector3(b[6], b[7], b[8]),
+        b[9], b[10], b[11]);
+
+    /// <summary>
+    /// The point the environment is blended at, <c>Camera_GetGroundFocusPoint</c> S 0068ce50 [known], in the original's axes:
+    /// the screen centre's ray (<paramref name="origin"/> the camera, <paramref name="direction"/> normalised;
+    /// <c>Camera_BuildScreenCenterRay</c> S 0068cdc0) hits the ground (<see cref="GroundRay.HitApprox"/>); when it misses or the
+    /// hit lies farther than 1000 the point 1000 along the ray is taken. With <c>d</c> the horizontal distance from the camera
+    /// to that point, the result is <c>(60·hit + d·camera) / (60 + d)</c> in x and z, rounded to floats as the original stores
+    /// them.
+    /// </summary>
+    public static (float X, float Z) FocusPoint(MapGeometry g, Vector3 origin, Vector3 direction)
+    {
+        var hit = Vector3.Zero;
+        float t = GroundRay.HitApprox(g, origin, direction, ref hit);
+        if (t < 0 || t > 1000)
+        {
+            var far = new Vector3(direction.X * 1000f, direction.Y * 1000f, direction.Z * 1000f);
+            hit = new Vector3(origin.X + far.X, origin.Y + far.Y, origin.Z + far.Z);
+        }
+        float ox = (float)(hit.X * 60.0), oz = (float)(60.0 * hit.Z);
+        float ddx = origin.X - hit.X, ddz = origin.Z - hit.Z;
+        float d = (float)Math.Sqrt((float)((double)ddx * ddx + (double)ddz * ddz));
+        float den = (float)(60.0 + d);
+        float inv = (float)(1.0 / den);
+        float sx = (float)((double)origin.X * d + ox);
+        float sz = (float)(oz + (double)origin.Z * d);
+        return ((float)((double)inv * sx), (float)((double)inv * sz));
+    }
 }

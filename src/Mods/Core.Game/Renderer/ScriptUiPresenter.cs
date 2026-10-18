@@ -33,12 +33,21 @@ public sealed class ScriptUiPresenter
     }
 
     /// <summary>
-    /// The message type the script's texts are posted with: the type of the quest messages (7) for pages, 8 for letters, the
-    /// type of the original's other letter, <c>!DEFEAT</c> [inferred: the original's letter and page screens are not built].
+    /// The message type pages are posted with: the type of the quest messages (7). A remake stand-in, not the original's
+    /// behaviour: the original's pages are no messages.
+    /// [TODO] S 005daa30: <c>menu.addTutorialPage</c> adds a page (key and key + "_desc") to the tutorial panel
+    /// (<c>Tutorial::AddPage</c>, the screen's +0xb32c) and shows the newest page when the panel is hidden.
+    /// [TODO] S 005dd5e0: <c>menu.openBookDialog</c> opens game screen 2 (the book) with the page.
+    /// [TODO] the cinematic screen's pages.
     /// </summary>
     public static int PageMessageType => 7;
 
-    /// <inheritdoc cref="PageMessageType"/>
+    /// <summary>
+    /// The message type letters are posted with: [known] <c>menu.createLetter</c> S 005da720 →
+    /// <c>PlayerMessages_SendLetterToPlayer</c> S 005c05b0 → <c>Messages::AddWithText2(8, text, "")</c>, type 8 with the script's
+    /// text as given (the type of the original's other letter, <c>!DEFEAT</c>). Open: the original addresses the letter to the
+    /// active screen's player (+0xfff4), not necessarily the local one (quests-sacrifices-stats.md open item 5).
+    /// </summary>
     public static int LetterMessageType => 8;
 
     /// <summary>

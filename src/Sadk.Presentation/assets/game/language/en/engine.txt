@@ -43,8 +43,11 @@
 !engine.graphics.Fog.mode.tip	Follows the zoom: the map's own fog up to the original's farthest zoom, moved outward beyond it. Fixed: the map's fog at every zoom, as in the original. Off: no fog.
 !engine.graphics.Fog.curve	Fog curve
 !engine.graphics.Fog.curve.tip	Smooth: the fog sets in and closes softly (Godot's fog curve). Linear: it grows evenly with the depth, as in the original.
+!engine.graphics.Terrain	Terrain
 !engine.graphics.Terrain.detail	Terrain detail
 !engine.graphics.Terrain.detail.tip	Faithful draws the original's flat ground with its three levels of detail, switched hard. The others shape the ground smoothly between the height samples and blend the levels into each other; Moderate, High and Very High draw 4, 9 and 16 times the triangles near the camera.
+!engine.graphics.Terrain.lod	Terrain levels
+!engine.graphics.Terrain.lod.tip	By distance chooses the ground's levels of detail as the original does: a tall, narrow rock loses its height where its part of the ground turns coarser, and grows back as the camera comes closer. Keep shape keeps every part of the ground as fine as its shape needs at that distance, so rocks look the same from everywhere; rugged maps draw more triangles.
 !engine.graphics.Sky.style	Sky
 !engine.graphics.Sky.style.tip	Dome: the original's sky dome over the camera. Cloud layer: the remake's sky, reaching the horizon.
 !engine.graphics.Light.perPixel	Per-pixel light
@@ -73,6 +76,8 @@
 !engine.graphics.Shadows	Shadows
 !engine.graphics.Shadows.enabled	Shadows
 !engine.graphics.Shadows.mapSize	Shadow map size
+!engine.graphics.Shadows.quality	Quality (original)
+!engine.graphics.Shadows.quality.tip	The original's shadow level 0 to 6: the border posts cast shadows from level 5.
 !engine.graphics.Shadows.splits	Cascades
 !engine.graphics.Shadows.filter	Edge filter
 !engine.graphics.Shadows.range	Range (× zoom)
@@ -126,6 +131,8 @@
 !engine.graphics.TerrainDetail.Moderate	Moderate
 !engine.graphics.TerrainDetail.High	High
 !engine.graphics.TerrainDetail.VeryHigh	Very high
+!engine.graphics.TerrainLodMode.Distance	By distance (original)
+!engine.graphics.TerrainLodMode.Shape	Keep shape
 !engine.graphics.CharacterLodMode.Original	Original
 !engine.graphics.CharacterLodMode.Refined	Godot's levels
 !engine.graphics.SkyStyle.Clouds	Cloud layer

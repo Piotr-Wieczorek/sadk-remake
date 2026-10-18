@@ -280,8 +280,9 @@ public sealed partial class WorldTooltip : Control
         else Close();
     }
 
-    // Tip::SetDescriptionAndShowNow S 004b6030: a new description, or none shown, closes what is shown and (no mouse button held)
-    // opens the provider's popup
+    // [known] Tip::SetDescriptionAndShowNow S 004b6030: a new description (SetDescription S 004b5c50 is true only on a changed
+    // text), or none shown, closes what is shown and (no mouse button held) opens the provider's popup with the eased fade from 0;
+    // the same text keeps the shown tip. Its shown state (2) is separate from Tip::Update's state 1
     void ShowNow(string text, bool down, Vector2 mouse)
     {
         bool changed = text != description;

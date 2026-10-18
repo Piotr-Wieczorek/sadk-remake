@@ -370,8 +370,62 @@ public sealed class BuildingsTests
         var four = GroundDecal.Build(tris, uvs, FlatGround(2));
         Assert.Equal(one.TriangleCount * 4, four.TriangleCount);
         Assert.Equal(Area(one), Area(four), 4);
-        var none = GroundDecal.Clip(new List<Vector2> { new(5, 5), new(6, 5), new(5, 6) }, new Vector3(0, 0, 0), new Vector3(1, 0, 0), new Vector3(0, 0, 1));
+        // a triangle wholly outside the terrain triangle's edge planes is removed (ClipByPlanes S 006ed6e0)
+        var planes = new DecalPlane[3];
+        GroundDecal.EdgePlanes(new Vector3(0, 0, 0), new Vector3(1, 0, 0), new Vector3(0, 0, 1), Vector3.Up, Vector3.Up, Vector3.Up, planes);
+        var none = new List<DecalTriangle> { new() { P0 = new(5, 0, 5), P1 = new(6, 0, 5), P2 = new(5, 0, 6) } };
+        GroundDecal.ClipByPlanes(none, planes);
         Assert.Empty(none);
+    }
+
+    [Fact]
+    public void ADecalKeepsItsMeshsNormalTurnedButNotRenormalisedAndInterpolatedByTheClip()
+    {
+        // GroundDecalMesh::Build S 006da2a0: the GROUND mesh's own normal (S 0076e530), not the terrain's
+        var tris = new[] { new Vector3(0.25f, 0, 0.25f), new Vector3(1.75f, 0, 0.25f), new Vector3(0.25f, 0, 1.75f) };
+        var uvs = new Vector2[3];
+        var normals = new[] { new Vector3(0, 2, 0), new Vector3(2, 0, 0), new Vector3(0, 0, 2) };
+        var g = GroundDecal.Build(tris, uvs, FlatGround(), normals);
+        Assert.True(g.TriangleCount > 1);
+        for (int i = 0; i < g.Positions.Length; i++)
+        {
+            // the barycentric weights of the vertex in the source triangle give its normal (linear along every clip)
+            var p = g.Positions[i];
+            float wb = (p.X - 0.25f) / 1.5f, wc = (p.Z - 0.25f) / 1.5f, wa = 1 - wb - wc;
+            var expected = normals[0] * wa + normals[1] * wb + normals[2] * wc;
+            Assert.Equal(expected.X, g.Normals[i].X, 4);
+            Assert.Equal(expected.Y, g.Normals[i].Y, 4);
+            Assert.Equal(expected.Z, g.Normals[i].Z, 4);
+        }
+        // without mesh normals (the selection ring) the ground's normal
+        Assert.All(GroundDecal.Build(tris, uvs, FlatGround()).Normals, n => Assert.Equal(Vector3.Up, n));
+    }
+
+    [Fact]
+    public void TheClipKeepsVerticesWithinItsToleranceAndClampsTheSecondFactorToZero()
+    {
+        // ClipByPlanes S 006ed6e0: in front when the distance is >= -1e-4 (float S 007fcd00); the plane x = 0, front x > 0
+        var plane = new[] { new DecalPlane(new Vector3(1, 0, 0), 0) };
+        var inside = new List<DecalTriangle> { new() { P0 = new(-0.00005f, 0, 0), P1 = new(1, 0, 0), P2 = new(1, 0, 1) } };
+        GroundDecal.ClipByPlanes(inside, plane);
+        Assert.Single(inside);
+        Assert.Equal(-0.00005f, inside[0].P0.X);
+        // one vertex just within the tolerance in front, two behind: t = d(f) / (d(f) - d(b)) < 0 gives 0 for both, so both
+        // behind vertices move onto the front one
+        var thin = new List<DecalTriangle> { new() { P0 = new(-0.00005f, 0, 0), P1 = new(-1, 0, 0), P2 = new(-1, 0, 1) } };
+        GroundDecal.ClipByPlanes(thin, plane);
+        Assert.Single(thin);
+        Assert.Equal(thin[0].P0, thin[0].P1);
+        Assert.Equal(thin[0].P0, thin[0].P2);
+        // two in front: the triangle keeps them with the first clip point in the behind slot, and a second triangle
+        // (slots f0, f1, b = f1, c1, c0) follows it
+        var two = new List<DecalTriangle> { new() { P0 = new(1, 0, 0), P1 = new(1, 0, 1), P2 = new(-1, 0, 0) } };
+        GroundDecal.ClipByPlanes(two, plane);
+        Assert.Equal(2, two.Count);
+        Assert.Equal(new Vector3(0, 0, 0), two[0].P2);
+        Assert.Equal(new Vector3(1, 0, 1), two[1].P0);
+        Assert.Equal(new Vector3(0, 0, 0.5f), two[1].P1);
+        Assert.Equal(new Vector3(0, 0, 0), two[1].P2);
     }
 
     // ── model data ──────────────────────────────────────────────────────────────────────────────────────────────

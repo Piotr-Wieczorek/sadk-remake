@@ -11,9 +11,13 @@ namespace Core.Game.Rendering.Borders;
 /// border posts of every player (<see cref="TerritoryBorders"/>), the land posts with the <c>limes</c> model and the water
 /// posts with the <c>buoy</c> model (<c>BorderMgr::ctor</c> S 006b3290), one instance per post without rotation or scale,
 /// tinted with the owner's colour (<c>Render_GetPlayerColorOrWhite</c> S 006d8d00, <see cref="MapData.Players"/>). Drawn as
-/// one MultiMesh per region and set, the owner's colour per instance (INSTANCE_CUSTOM), on the objects' render layer,
-/// casting shadows [inferred: <c>BorderMgr::RenderWithEffect</c> S 006b2d80 draws the sets with another effect, read as the
-/// shadow pass].
+/// one MultiMesh per region and set, the owner's colour per instance (INSTANCE_CUSTOM), on the objects' render layer.
+/// The posts cast shadows only from shadow quality level 5 (<see cref="ShadowCasters.Borders"/>) [known]:
+/// <c>BorderMgr::RenderWithEffect</c> S 006b2d80 draws both sets into the shadow map, called only by
+/// <c>CMapRenderer::RenderWithExternalEffect</c> S 006884a0 (the <c>IShadowCaster</c> face, called by
+/// <c>ShadowManager::RenderCasters</c> S 0069e2a0) when bit 0x20 is in the shadow mask that
+/// <c>Scene::RenderShadowMapPass</c> S 006810b0 copies in, and <c>Scene::ApplyShadowQuality</c> S 0067f420 sets that bit only
+/// from level 5 (0x3FF; 8 at level 2, 0xC at 3 and 4).
 /// <para>
 /// The original clears and rebuilds every player's list on every territory change (slot 3 of <c>NMap::CallbackReceiver</c>,
 /// S 0067f010, S 006883c0). The remake rebuilds only the regions a change touches: <c>MapChanged(Territory, rect)</c>, and
@@ -68,6 +72,7 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
     int regionBlocks = 1, regionsX, regionsY;
     int rebuilt;
     double rebuildMs;
+    bool castShadows;
 
     public string Name => "core.game.borders";
 
@@ -94,6 +99,8 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
         sets[1] = Load((string?)doc?.Attribute("water") ?? OriginalWater, WaterShader);
         colours = m.Players;
         if (colours is not null) colours.Changed += ColourChanged;
+        castShadows = ShadowCasters.Casts(r.Settings.ShadowQuality, ShadowCasters.Borders);
+        r.Settings.Changed += SettingsChanged;
         for (int y = 0; y < regionsY; y++)
             for (int x = 0; x < regionsX; x++) dirty.Add((x, y));
     }
@@ -102,6 +109,7 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
     {
         if (colours is not null) colours.Changed -= ColourChanged;
         colours = null;
+        if (renderer is not null) renderer.Settings.Changed -= SettingsChanged;
         foreach (var b in batches.Values) Free(b);
         batches.Clear();
         dirty.Clear();
@@ -114,6 +122,18 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
         map = null;
         renderer = null;
     }
+
+    // the shadow quality level decides whether the posts are drawn into the shadow map (S 0067f420, S 006884a0)
+    void SettingsChanged()
+    {
+        if (renderer is null) return;
+        bool casts = ShadowCasters.Casts(renderer.Settings.ShadowQuality, ShadowCasters.Borders);
+        if (casts == castShadows) return;
+        castShadows = casts;
+        foreach (var b in batches.Values) RenderingServer.InstanceGeometrySetCastShadowsSetting(b.Instance, CastSetting);
+    }
+
+    RenderingServer.ShadowCastingSetting CastSetting => castShadows ? RenderingServer.ShadowCastingSetting.On : RenderingServer.ShadowCastingSetting.Off;
 
     void ColourChanged(int player)
     {
@@ -182,7 +202,7 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
                 RenderingServer.MultimeshSetMesh(b.Multimesh, set.Mesh);
                 b.Instance = RenderingServer.InstanceCreate2(b.Multimesh, scenario);
                 RenderingServer.InstanceSetLayerMask(b.Instance, RenderLayers.Objects);
-                RenderingServer.InstanceGeometrySetCastShadowsSetting(b.Instance, RenderingServer.ShadowCastingSetting.On);
+                RenderingServer.InstanceGeometrySetCastShadowsSetting(b.Instance, CastSetting);
                 batches[key] = b;
             }
             var list = posts[s];

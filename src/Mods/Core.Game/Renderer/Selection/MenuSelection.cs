@@ -130,10 +130,10 @@ public sealed partial class MenuSelection
     {
         Cell = c;
         var w = world();
-        SceneTarget = SelectionRules.Pick(w, Local, c, hits, drawn);
-        Target = SelectionRules.Resolve(w, SceneTarget);
-        PreviewRequested?.Invoke(Target);
-        SetKind(Target.IsNone ? SelectionKind.None : SelectionRules.Compute(w, Local, Target), refreshPanel: true);
+        // Cursor::SelectAtCursor S 00788370: the game's selection reset (Selection::ResetHandles S 00535040) and given the object
+        // picked, then RefreshFromGameSelection takes it as the target
+        GameTarget = SelectionRules.Pick(w, Local, c, hits, drawn);
+        RefreshFromGame(refreshPanel: true);
         return !Target.IsNone || Kind != SelectionKind.None;
     }
 
@@ -150,8 +150,40 @@ public sealed partial class MenuSelection
     /// </summary>
     public void RefreshFrom(SelectionTarget target, bool refreshPanel)
     {
-        SceneTarget = target;
-        Target = SelectionRules.Resolve(world(), target);
+        GameTarget = target;
+        RefreshFromGame(refreshPanel);
+    }
+
+    /// <summary>
+    /// The game's own selection (<c>ai::game::Selection</c>, <c>g_pGameSystem->selection</c>: its kind and object reference), held
+    /// apart from the menu selection's <see cref="Target"/>: <c>ResetSelection</c> S 00615d10 and <c>MenuSelection::Cancel</c>
+    /// S 006162e0 leave it; <c>Cursor::SelectAtCursor</c> S 00788370 (a left click in mode 1) and
+    /// <c>SacrificePanel::OnItemClicked</c> S 00624bd0 (in every mode, <see cref="SelectGame"/>) replace it. Its readers:
+    /// <c>RefreshFromGameSelection</c> S 00617800 (<see cref="ResetAndRefresh"/>), <c>SendStartAttack</c> S 00781a00,
+    /// <c>SendToggleGoodFlag</c> S 00781720 and <c>InfoBox::UpdateHelpText</c> S 006316e0.
+    /// </summary>
+    public SelectionTarget GameTarget { get; private set; } = SelectionTarget.None;
+
+    /// <summary>
+    /// <c>Selection::ResetHandles</c> S 00535040 then <c>Selection::SelectBuilding</c> S 005351b0 (kind 1, the building's
+    /// reference): the game's selection becomes <paramref name="target"/>; the menu selection is not touched.
+    /// </summary>
+    public void SelectGame(SelectionTarget target) => GameTarget = target;
+
+    /// <summary>
+    /// <c>RefreshFromGameSelection(refreshPanel, focusCell = 0)</c> S 00617800: the game's selection (<see cref="GameTarget"/>)
+    /// becomes the target (an object that no longer exists gives none and kind −1), the selection picture follows it and its kind
+    /// is set, with the panel when <paramref name="refreshPanel"/>.
+    /// </summary>
+    public void RefreshFromGame(bool refreshPanel)
+    {
+        // PushSelectionToScene S 00615bb0 marks the game's selection before MenuSelection_MakeUniqueFromState S 00615a10 resolves
+        // a ship on a route to the route, one on its slipway to its site, and makes that the game's selection
+        SceneTarget = GameTarget;
+        GameTarget = SelectionRules.Resolve(world(), GameTarget);
+        var target = GameTarget;
+        if (target.IsNone || !Exists(target)) target = SelectionTarget.None;
+        Target = target;
         PreviewRequested?.Invoke(Target);
         SetKind(Target.IsNone ? SelectionKind.None : SelectionRules.Compute(world(), Local, Target), refreshPanel);
     }
@@ -302,21 +334,15 @@ public sealed partial class MenuSelection
     /// <summary>
     /// <c>MenuSelection::ResetAndRefresh</c> S 00617db0: <see cref="Reset"/> (<c>ResetSelection</c> S 00615d10), then in mode 1
     /// <c>RefreshFromGameSelection(refreshPanel, focusCell = 0)</c> S 00617800: the game's selection, which the reset leaves
-    /// alone (<c>ai::game::Selection</c>; the remake keeps it in <see cref="Target"/>), becomes the target again, the selection
+    /// alone (<c>ai::game::Selection</c>, <see cref="GameTarget"/>), becomes the target again, the selection
     /// picture follows it and its kind is set (<c>SetSelectionKind</c>), with the panel when <paramref name="refreshPanel"/>.
     /// The cell stays −1.
     /// </summary>
     public void ResetAndRefresh(bool refreshPanel)
     {
-        var kept = Target;
         Reset();
         if (Mode != 1) return;
-        // RefreshFromGameSelection: an invalid unique gives no target and kind −1
-        if (kept.IsNone || !Exists(kept)) kept = SelectionTarget.None;
-        SceneTarget = kept;
-        Target = SelectionRules.Resolve(world(), kept);
-        PreviewRequested?.Invoke(Target);
-        SetKind(Target.IsNone ? SelectionKind.None : SelectionRules.Compute(world(), Local, Target), refreshPanel);
+        RefreshFromGame(refreshPanel);
     }
 
     /// <summary>
@@ -529,8 +555,9 @@ public sealed partial class MenuSelection
     /// </summary>
     public void ToggleGoodFlag(Sadk.Engine.Registry.RegistryEntry good)
     {
-        if (Target.Kind != GameSelection.Building || good.OriginalId is not { } id || id == 0 || id == -1) return;
-        Send(new Core.Game.ToggleGoodFlag(Target.Id.Value, id));
+        // SendToggleGoodFlag reads the game's selection (GameTarget)
+        if (GameTarget.Kind != GameSelection.Building || good.OriginalId is not { } id || id == 0 || id == -1) return;
+        Send(new Core.Game.ToggleGoodFlag(GameTarget.Id.Value, id));
     }
 
     /// <summary>
@@ -555,17 +582,19 @@ public sealed partial class MenuSelection
     /// </summary>
     (bool Available, int Code) RouteAvailability(int action)
     {
-        if (Target.Kind != GameSelection.ShipRoute || world().View<INavyQueries>() is not { } navy) return (false, -1);
+        // the game's selection's route (gameSelection->shipRoute)
+        var route = GameTarget;
+        if (route.Kind != GameSelection.ShipRoute || world().View<INavyQueries>() is not { } navy) return (false, -1);
         switch (action)
         {
             case GameActions.ShipRouteStartExpedition:
-                int assign = navy.AssignShipBlockReason(Target.Id, Local);
+                int assign = navy.AssignShipBlockReason(route.Id, Local);
                 return (assign == 0, assign);
             case GameActions.ShipRouteStopExpedition:
-                bool active = navy.HasActivePlayerExpedition(Target.Id, Local);
+                bool active = navy.HasActivePlayerExpedition(route.Id, Local);
                 return (active, active ? 0 : 1);
             default:
-                int found = navy.FoundColonyBlockReason(Target.Id, Local);
+                int found = navy.FoundColonyBlockReason(route.Id, Local);
                 return (found == 0, found);
         }
     }
@@ -578,8 +607,8 @@ public sealed partial class MenuSelection
     /// </summary>
     void ExecuteRoute(int action)
     {
-        if (Target.Kind != GameSelection.ShipRoute || !Target.Id.IsValid) return;
-        long route = Target.Id.Value;
+        if (GameTarget.Kind != GameSelection.ShipRoute || !GameTarget.Id.IsValid) return;
+        long route = GameTarget.Id.Value;
         Send(action switch
         {
             GameActions.ShipRouteStartExpedition => new AssignShipToRoute(route, Local),

@@ -74,6 +74,14 @@ public sealed record MessagePosted(int Player, string MessageKey, int Type, MapP
     /// compared too (<c>Messages::FindMatchingWithArg</c> S 005c1e40).
     /// </summary>
     public bool MatchKeyOnly { get; init; }
+
+    /// <summary>
+    /// A text the original composes before it adds the message (a composite format: <c>{0}</c> the key's text in the local
+    /// language, <c>{1}</c>.. the <see cref="Args"/>), null for a plain key. The message then keeps the composed string as its text
+    /// with no argument, as the original stores it (<c>NPlayer::Messages::Store</c> S 005c1900); e.g. the <c>!DEFEAT</c> letter of
+    /// <c>VictoryConditions::CheckPlayerEliminated</c> S 00535b90, <c>"{0}: {1} ({2})"</c>.
+    /// </summary>
+    public string? TextFormat { get; init; }
 }
 
 /// <summary>

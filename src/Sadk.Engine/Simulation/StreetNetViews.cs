@@ -101,9 +101,17 @@ public interface IStreetView : IEntityView
 public readonly record struct FlagLinkView(EntityId Other, EntityId Street);
 
 /// <summary>
-/// One of a flag's six package stacks: the good it holds (null when empty) and how many.
+/// One of a flag's six package stacks: the good it holds (null when empty), how many, and its packages in push order (the
+/// stack's <c>PackageContainer</c> vector, <c>PackageStack::Push</c> S 006713a0; a package a carrier has taken in hand stays
+/// in it until it is detached).
 /// </summary>
-public readonly record struct FlagStackView(RegistryEntry? Good, int Count, int Capacity);
+public readonly record struct FlagStackView(RegistryEntry? Good, int Count, int Capacity)
+{
+    /// <summary>
+    /// The stack's packages in push order.
+    /// </summary>
+    public IReadOnlyList<EntityId> Packages { get; init; } = Array.Empty<EntityId>();
+}
 
 /// <summary>
 /// The street net of a world as the presentation reads it (sim-boundary.md §6.1; streets-transport.md §2): flags and streets
@@ -154,7 +162,42 @@ public interface IStreetNetQueries
     /// to <paramref name="to"/>, with the original's step costs and tie-breaks. Writes the found cells (the path's last cell
     /// first, <paramref name="to"/> last) and returns true, or false when there is no route.
     /// </summary>
-    bool PreviewStreet(int player, StreetType type, IReadOnlyList<MapPos> path, MapPos to, List<MapPos> cells);
+    bool PreviewStreet(int player, StreetType type, IReadOnlyList<MapPos> path, MapPos to, List<MapPos> cells) =>
+        PreviewStreet(player, type, path, to, cells, EntityId.None);
+
+    /// <summary>
+    /// <see cref="PreviewStreet(int, StreetType, IReadOnlyList{MapPos}, MapPos, List{MapPos})"/> with the street whose cells the
+    /// search may cross (the points planner's reference street, <c>StreetConstructorPoints +0x28/+0x2c</c>, which
+    /// <c>StreetBuildMode::RebuildPath</c> S 0078b510 sets to the player's street under construction).
+    /// </summary>
+    bool PreviewStreet(int player, StreetType type, IReadOnlyList<MapPos> path, MapPos to, List<MapPos> cells, EntityId street);
+
+    /// <summary>
+    /// <c>GameQuery::CanStreetPassCell(cell, player, type, street)</c> S 0052fb10.
+    /// </summary>
+    bool CanStreetPassCell(MapPos cell, int player, StreetType type, EntityId street);
+
+    /// <summary>
+    /// <c>GameQuery::CanStreetStepTo(from, to, player, pathSoFar = null, street)</c> S 0052f5c0.
+    /// </summary>
+    bool CanStreetStepTo(MapPos from, MapPos to, int player, EntityId street);
+
+    /// <summary>
+    /// <c>GameQuery::IsPlayerUnlinkedShoreFlagAt(cell, player)</c> S 0052daa0: the cell is on the map, the player has a flag
+    /// there (<c>NNet::System::FindFlagAt</c>) and it may start a water street (<c>Flag::CanConnectWaterStreet</c>).
+    /// </summary>
+    bool IsPlayerUnlinkedShoreFlagAt(int player, MapPos cell);
+
+    /// <summary>
+    /// The street the player's planner is building while its construction is active (<c>StreetPlanner::IsConstructionActive</c>
+    /// S 00663780, then <c>FindStreet</c>), <see cref="EntityId.None"/> otherwise.
+    /// </summary>
+    EntityId ConstructionStreetOf(int player);
+
+    /// <summary>
+    /// <c>StreetPlanner::IsPathValid</c> S 00663900 of the player's planner.
+    /// </summary>
+    bool IsPlannerPathValid(int player);
 
     /// <summary>
     /// <c>GameQuery::CanCompleteStreet</c> S 005300e0 for a path of cells.

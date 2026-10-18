@@ -157,8 +157,11 @@ public sealed partial class InfoBoxView
         _ => null,
     };
 
-    // Shape::BindTexture S 004a86d0 maps the whole picture; the nine-slice keeps its border [inferred: how the original's
-    // border draws a bound texture was not read]
+    // Shape::BindTexture S 004a86d0 maps the whole picture (mapping +0x18 = 0, 0, width, height; size +0x3c/+0x44) and keeps the
+    // borders (+0x80..+0x8c) and the stretch byte (+0x90); UiSprite_RenderToOwnerRect S 004aa310 → Shape::DrawSliced S 004a8f70
+    // then draws the bound picture's corners at their source size and its edges and centre tiled (the layout's <target><shape>
+    // has border 16 and no stretch) [known]. [TODO] S 004a8f70: the last partial tile squeezes the whole source tile into the
+    // remaining width; Godot's TileFit only approximates it
     static void SetShapeTexture(Control shape, Texture2D? picture)
     {
         if (shape is TextureRect r) r.Texture = picture;

@@ -5,8 +5,8 @@ using Sadk.Engine.Simulation;
 namespace Core.Game;
 
 /// <summary>
-/// Step 16: computer players (<c>NAI::System::Tick</c> S 00581a30; ai-player.md). Its post-load runs after the resources', as
-/// in <c>NLogic::System::PostLoad</c>. A new game's computer slots are activated through <see cref="INewPlayerHandler"/>
+/// Step 16: computer players (<c>NAI::System::Tick</c> S 00581a30; ai-player.md). For a new game its grids are sized and filled
+/// right before the players are created (<c>Game_LoadWorldFromDescriptor</c> S 005ac770). A new game's computer slots are activated through <see cref="INewPlayerHandler"/>
 /// (<c>NAI::System::ActivatePlayer</c>); the AI's own id allocations (an AI cell per new building at a new coarse position,
 /// needs, productions) come with it.
 /// <para>
@@ -15,7 +15,7 @@ namespace Core.Game;
 /// </para>
 /// </summary>
 [SimSystem("core.game.ai", After = "core.game.statistics")]
-[BuildOrder(WorldBuildPhase.PostLoad, After = "core.game.resources")]
+[BuildOrder(WorldBuildPhase.NewGame, Before = "core.game.players")]
 public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler, IVillageAi, IMilitaryAi
 {
     AiPlayer[] players = Array.Empty<AiPlayer>();

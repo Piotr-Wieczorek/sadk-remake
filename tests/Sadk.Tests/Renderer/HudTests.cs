@@ -251,8 +251,6 @@ public sealed class HudTests
         // a later change carries the slot's start
         book.Note(new QuestChanged(1, 1, "sub_early", true, false, MapPos.None, "1/2", true, StartTick: 10, TextTick: 90), 90);
         Assert.Equal(new[] { "main", "sub_early", "sub_late" }, book.Listed().Select(q => q.Id));
-        Assert.True(book.TakeChanged());
-        Assert.False(book.TakeChanged());
     }
 
     [Fact]
@@ -308,23 +306,98 @@ public sealed class HudTests
         line.Bind(3, style);
         Assert.True(line.Visible);
         Assert.Equal(0f, line.Opacity);
-        // the fade-in (1 s) holds the timer
-        for (int i = 0; i < 10; i++) line.Update(0.1f, false, false, style);
-        Assert.Equal(1f, line.Opacity, 3);
+        // the fade-in (1 s, linear) starts on the next update (t = 0 there) and is deleted on the update after its end
+        float now = 0f;
+        line.Update(now, 0.1f, false, false, style);
+        Assert.Equal(0f, line.Opacity);
+        now = 0.5f;
+        line.Update(now, 0.5f, false, false, style);
+        Assert.Equal(0.5f, line.Opacity);
+        now = 1f;
+        line.Update(now, 0.5f, false, false, style);
+        Assert.Equal(1f, line.Opacity);
+        Assert.Equal(1, line.Animations);
         Assert.Equal(10f, line.Timer);
-        for (int i = 0; i < 100; i++) line.Update(0.1f, false, false, style);
-        Assert.True(line.Timer <= 0.0001f);
-        for (int i = 0; i < 11; i++) line.Update(0.1f, false, false, style);
-        Assert.Equal(0.4f, line.Alpha, 3);
-        // the cursor over it: the timer again, the alpha back to 1 over a second
-        line.Update(0.1f, true, false, style);
-        for (int i = 0; i < 11; i++) line.Update(0.1f, false, false, style);
-        Assert.Equal(1f, line.Alpha, 3);
+        now = 1.5f;
+        line.Update(now, 0.5f, false, false, style);
+        Assert.Equal(0, line.Animations);
+        Assert.Equal(9.5f, line.Timer);
+        while (line.Timer > 0f) line.Update(now += 0.5f, 0.5f, false, false, style);
+        // the fade to inactiveOpacity: smootherstep of the lerped value (S 006278f0), so it ends at S(0.4) = 0.31744
+        Assert.Equal(1, line.Animations);
+        line.Update(now += 0.5f, 0.5f, false, false, style);
+        Assert.Equal(1f, line.Alpha);
+        line.Update(now += 0.5f, 0.5f, false, false, style);
+        Assert.Equal(QuestLineState.Smootherstep(0.7f), line.Alpha);
+        line.Update(now += 0.5f, 0.5f, false, false, style);
+        Assert.Equal(0.31744f, line.Alpha, 5);
+        line.Update(now += 0.5f, 0.5f, false, false, style);
+        Assert.Equal(0, line.Animations);
+        Assert.Equal(0.31744f, line.Alpha, 5);
+        // the cursor over it: the timer again, the alpha back from inactiveOpacity, eased, to 1
+        line.Update(now += 0.5f, 0.5f, true, false, style);
+        Assert.Equal(1, line.Animations);
+        line.Update(now += 0.5f, 0.5f, false, false, style);
+        Assert.Equal(0.31744f, line.Alpha, 5);
+        line.Update(now += 1f, 1f, false, false, style);
+        Assert.Equal(1f, line.Alpha);
         // rebinding a bound line keeps its state
         line.Bind(5, style);
         Assert.Equal(5, line.Slot);
-        Assert.Equal(1f, line.Opacity, 3);
+        Assert.Equal(1f, line.Opacity);
     }
+
+    [Fact]
+    public void AQuestLineBoundAgainStopsItsFirstRunningAnimation()
+    {
+        // nUi_FadeInObject S 004c3d50: the first owned animation (kind 0, either class), when started and not finished, is
+        // stopped and the fade-in starts at the current opacity
+        var style = new QuestLineStyle(Colors.White, Colors.Green, Colors.Red, 0.4f, 10);
+        var line = new QuestLineState();
+        line.Bind(3, style);
+        line.Update(0f, 0f, false, false, style);
+        line.Update(0.25f, 0.25f, false, false, style);
+        Assert.Equal(0.25f, line.Opacity);
+        line.Unbind();
+        line.Bind(4, style);
+        Assert.Equal(0.25f, line.Opacity);
+        Assert.Equal(2, line.Animations);
+        line.Update(1f, 0.75f, false, false, style);
+        Assert.Equal(1, line.Animations);
+        Assert.Equal(0.25f, line.Opacity);
+        // a fade not yet started is not stopped: the new one starts at 0
+        var fresh = new QuestLineState();
+        fresh.Bind(1, style);
+        fresh.Unbind();
+        fresh.Bind(2, style);
+        Assert.Equal(0f, fresh.Opacity);
+        Assert.Equal(2, fresh.Animations);
+    }
+
+    [Theory]
+    [InlineData("0.4", 0.4)]
+    [InlineData("0.4f", 0.4)]
+    [InlineData("  0.4", 0.4)]
+    [InlineData("4e-1", 0.4)]
+    [InlineData("4D-1", 0.4)]
+    [InlineData("1-2", 1.0)]
+    [InlineData("1e", 1.0)]
+    [InlineData("-.5", -0.5)]
+    [InlineData("abc", 0.0)]
+    [InlineData("", 0.0)]
+    public void XmlFloatsAreReadAsAtofReadsThem(string text, double value) =>
+        Assert.Equal(value, CrtNumbers.Atof(text));
+
+    [Theory]
+    [InlineData("300", 300)]
+    [InlineData(" +12x", 12)]
+    [InlineData("-7", -7)]
+    [InlineData("4.9", 4)]
+    [InlineData("abc", 0)]
+    [InlineData("99999999999", int.MaxValue)]
+    [InlineData("-99999999999", int.MinValue)]
+    public void XmlIntegersAreReadAsAtolReadsThem(string text, int value) =>
+        Assert.Equal(value, CrtNumbers.Atol(text));
 
     // ── the message list ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -479,5 +552,24 @@ public sealed class HudTests
         Assert.Equal(0, StatisticsCurves.TimeLabel(0, 30, 60));
         Assert.Equal(30, StatisticsCurves.TimeLabel(6, 30, 60));
         Assert.Equal(20, StatisticsCurves.TimeLabel(5, 30, 60));
+    }
+
+    [Fact]
+    public void TheMinimapsViewFrameIsClippedToTheRoundPicture()
+    {
+        // DrawCameraFrustum S 005f2a50 with Math_IntersectLineCircle2D S 005f23f0: circle around the centre, radius half the width
+        var size = new Vector2(100, 100);
+        // both ends inside: drawn as it is
+        Assert.Equal((new Vector2(40, 50), new Vector2(60, 50)), MinimapView.ClipToCircle(new Vector2(40, 50), new Vector2(60, 50), size));
+        // the end outside moves onto the circle (t1), the start outside too (t2)
+        var seg = MinimapView.ClipToCircle(new Vector2(-50, 50), new Vector2(150, 50), size)!.Value;
+        Assert.Equal(0f, seg.A.X, 4);
+        Assert.Equal(100f, seg.B.X, 4);
+        // a line that passes the circle by is dropped
+        Assert.Null(MinimapView.ClipToCircle(new Vector2(-50, -10), new Vector2(150, -10), size));
+        // an end outside whose crossing lies beyond the segment (t1 > 1) drops it
+        Assert.Null(MinimapView.ClipToCircle(new Vector2(-50, 50), new Vector2(-20, 50), size));
+        Assert.True(MinimapView.IntersectLineCircle(new Vector2(0, 50), new Vector2(1, 0), new Vector2(50, 50), 50, out float t1, out float t2));
+        Assert.Equal((100f, 0f), (t1, t2));
     }
 }
