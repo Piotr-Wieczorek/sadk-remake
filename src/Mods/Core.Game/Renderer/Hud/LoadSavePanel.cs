@@ -337,14 +337,17 @@ public sealed partial class LoadSavePanel : Control
     {
         // the message box answers its own keys while it is shown
         if (!Visible || box is { Visible: true }) return;
+        // the hotkeys click their buttons (HandleHotkey S 0049ffc0): closeButton 27, btLoad 13; uiClick0 first
         if (e.IsActionPressed("ui_cancel"))
         {
             GetViewport().SetInputAsHandled();
+            Sadk.Presentation.Audio.UiSounds.HotkeyClick(FindChild("closeButton", true, false) as BaseButton);
             Close();
         }
         else if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Enter or Key.KpEnter })
         {
             GetViewport().SetInputAsHandled();
+            Sadk.Presentation.Audio.UiSounds.HotkeyClick(FindChild("btLoad", true, false) as BaseButton);
             Confirm();
         }
     }

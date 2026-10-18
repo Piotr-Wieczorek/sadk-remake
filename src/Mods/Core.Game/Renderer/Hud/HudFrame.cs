@@ -531,23 +531,34 @@ public sealed partial class HudFrame : Control
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
+        // the hotkeys click their buttons while they are shown and enabled (HandleHotkey S 0049ffc0): uiClick0 first
         if (e.IsActionPressed(StatisticsAction))
         {
             GetViewport().SetInputAsHandled();
+            HotkeyClick("btStatistics");
             statisticsKey?.Invoke();
         }
         else if (e.IsActionPressed(OptionsAction) && widgets.GetValueOrDefault("btOptions") is BaseButton { Disabled: false })
         {
             GetViewport().SetInputAsHandled();
+            HotkeyClick("btOptions");
             optionsKey?.Invoke();
         }
         else if (e.IsActionPressed(QuestsAction) && widgets.GetValueOrDefault("btQuests") is BaseButton { Disabled: false } quests
                  && quests.IsVisibleInTree())
         {
             GetViewport().SetInputAsHandled();
+            HotkeyClick("btQuests");
             ToggleQuestLog();
         }
     }
+
+    /// <summary>
+    /// A HUD button's hotkey (<c>nUi::Object::HandleHotkey</c> S 0049ffc0): the button of that layout name clicks (uiClick0) while
+    /// it is shown and enabled; true when it did. The keys that only some of the original's buttons answer to call it before
+    /// their action.
+    /// </summary>
+    public bool HotkeyClick(string name) => Sadk.Presentation.Audio.UiSounds.HotkeyClick(widgets.GetValueOrDefault(name) as BaseButton);
 
     Action? statisticsKey, optionsKey;
 

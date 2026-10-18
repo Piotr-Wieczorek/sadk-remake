@@ -29,9 +29,8 @@ namespace Core.Game.Rendering.Hud.Sacrifices;
 /// </list>
 /// The icon of a definition (<c>IconConfig::ApplyGoodIconToButton</c> S 0060f120) goes on all four of the button's states, so a
 /// bar button has no hover or pressed look. A click on a button of the sacrifice row selects its building
-/// (<see cref="SelectBuilding"/>); the incoming row's buttons stand for sacrifices, for which no building is found, so their
-/// clicks do nothing [inferred: the antibuff vtable's click slot was not compared; <c>OnItemClicked</c> S 00624bd0 looks the
-/// button's id up as a building].
+/// (<see cref="SelectBuilding"/>); a click on the incoming row's buttons does nothing and makes no sound
+/// (<c>SacrificePanelButtonAntiBuff</c>'s click slot, vtable 007f3414 +0x88, is the empty function S 005657b0).
 /// </summary>
 public sealed partial class SacrificeBar : Control
 {
@@ -81,6 +80,8 @@ public sealed partial class SacrificeBar : Control
         Layout = SacrificeBarLayout.From(e);
         sacrifices = Buttons(e.Child("buff"), "buff");
         incoming = Buttons(e.Child("antibuff"), "antibuff");
+        // SacrificePanelButtonAntiBuff's click slot (vtable 007f3414 +0x88) is the empty S 005657b0: no sound, nothing done
+        foreach (var item in incoming) item.Root.ClickSound = false;
         foreach (var item in sacrifices)
             item.Root.Pressed += () =>
             {

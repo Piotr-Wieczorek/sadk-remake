@@ -195,7 +195,7 @@ public sealed partial class InfoBoxView : Control
         headline.Position = box.HeadlinePos;
         headline.Resized += () => headline.Position = new Vector2(box.HeadlinePos.X, box.HeadlinePos.Y - headline.Size.Y / 2);
         body.AddChild(headline);
-        body.AddChild(Corner(box, box.Close, () => CloseRequested?.Invoke()));
+        body.AddChild(closeButton = Corner(box, box.Close, () => CloseRequested?.Invoke()));
         var help = Corner(box, box.Help, null);
         help.Name = "helpButton";
         help.TooltipText = content.Help ?? "";
@@ -255,8 +255,13 @@ public sealed partial class InfoBoxView : Control
     {
         if (!Visible || !e.IsActionPressed("ui_cancel")) return;
         GetViewport().SetInputAsHandled();
+        // closeButton's hotkey 27 clicks it (HandleHotkey S 0049ffc0): uiClick0 first
+        Sadk.Presentation.Audio.UiSounds.HotkeyClick(closeButton);
         CloseRequested?.Invoke();
     }
+
+    // the box's close button (closeButton), null before the box is built
+    TextureButton? closeButton;
 
     AtlasTexture? Picture(UiPicture? p) =>
         p is not null && texture(p.Texture) is { } atlas ? new AtlasTexture { Atlas = atlas, Region = p.Region, FilterClip = true } : null;

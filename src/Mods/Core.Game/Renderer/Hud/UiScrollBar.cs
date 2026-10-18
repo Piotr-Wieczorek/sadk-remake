@@ -38,10 +38,15 @@ public sealed partial class UiScrollBar : Control
         parent.AddChild(this);
         ui.Shape(this, e.Child("shape"), e);
         Enabled = e.Bool("enabled", true) && target is not null;
-        if (Member(ui, e, "Decrease") is { } up) up.Pressed += () => ScrollBy(-Step);
-        if (Member(ui, e, "Increase") is { } down) down.Pressed += () => ScrollBy(Step);
+        if (Member(ui, e, "Decrease") is { } up) Arrow(up, -1);
+        if (Member(ui, e, "Increase") is { } down) Arrow(down, 1);
         throttle = Member(ui, e, "Throttle");
-        if (throttle is not null) throttle.GuiInput += Drag;
+        if (throttle is not null)
+        {
+            // SliderEx's throttle is a nUi::Picture (+0x260, LoadFromXml S 004b95a0), not a button: it makes no sound
+            throttle.ClickSound = false;
+            throttle.GuiInput += Drag;
+        }
         if (target is null) return;
         target.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;
         target.GetVScrollBar().Changed += Place;
@@ -67,6 +72,18 @@ public sealed partial class UiScrollBar : Control
         var lower = e.Child(name.ToLowerInvariant());
         if (lower.Exists && !lower.Bool("visible", true)) b.Visible = false;
         return b;
+    }
+
+    // the arrows are PictureButtons under the bar: a disabled bar disables them (IsFlagE4SetInHierarchy in
+    // Button::OnMouseButton0Up S 004aecf0), so their click sounds only while the bar takes input
+    void Arrow(UiButton button, int direction)
+    {
+        button.ClickSound = false;
+        button.Pressed += () =>
+        {
+            if (Enabled && target is not null) Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
+            ScrollBy(direction * Step);
+        };
     }
 
     void ScrollBy(float pixels)

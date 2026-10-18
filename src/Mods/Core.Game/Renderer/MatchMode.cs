@@ -137,8 +137,8 @@ public sealed partial class MatchView : Node3D
     PanelContainer? debugBox;
     bool showDebug;
     float tickSeconds = 0.1f;
-    // the match's audio: listener, game speed, pause, music (Audio/MatchAudio.cs)
-    Audio.MatchAudio? audio;
+    // the match's audio, the engine's (Sadk.Presentation.Audio.MatchAudio): listener, game speed, pause, music
+    Sadk.Presentation.Audio.MatchAudio? audio;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -318,9 +318,10 @@ public sealed partial class MatchView : Node3D
         effects = new Particles.SceneEffects(renderer, map.Geometry, local, tickSeconds);
         // the game screen's audio, after the world is built (GameMusic_Init at the end of BuildWorld S 00784d40)
         var geometry = map.Geometry;
-        audio = new Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, host, match, renderer.Camera,
+        audio = new Sadk.Presentation.Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, host, renderer.Camera,
             (x, z) => geometry.HeightAt(x, z), local);
         AddChild(audio);
+        match.PauseChanged += audio.SetPaused;
         debugSettlers = p.Settlers;
         debugPlace = p.Place;
         simWorld = world;
@@ -630,7 +631,11 @@ public sealed partial class MatchView : Node3D
         match.GameEnd = null;
         if (host is not null) match.End(host);
         // after the pause ended with the game screen (its sounds resumed): the playlist reset, the emitters gone
-        audio?.Close();
+        if (audio is not null)
+        {
+            match.PauseChanged -= audio.SetPaused;
+            audio.Close();
+        }
         animals.Clear();
         renderer.Clear();
         map?.Dispose();

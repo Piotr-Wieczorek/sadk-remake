@@ -232,6 +232,8 @@ public sealed partial class QuestLogPanel : Control
     {
         if (!panel.Visible || !e.IsActionPressed("ui_cancel")) return;
         GetViewport().SetInputAsHandled();
+        // closeButton's hotkey 27 clicks it (HandleHotkey S 0049ffc0): uiClick0 first
+        Sadk.Presentation.Audio.UiSounds.HotkeyClick(panel.FindChild("closeButton", true, false) as BaseButton);
         Close();
     }
 

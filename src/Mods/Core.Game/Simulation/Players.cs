@@ -689,7 +689,7 @@ public interface INewPlayerHandler
 /// <see cref="WorldBuildPhase.NewGame"/> phase; a world without a map activates the setup's <see cref="MatchSetup.Players"/>.
 /// </summary>
 [SimSystem("core.game.players", After = "core.game.streetplanners")]
-public sealed partial class PlayerTable : SimSystem, IPlayersView
+public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContactsView
 {
     /// <summary>
     /// The simulation's player slots (<c>NLogic::System::ctor</c> S 00528360: street planners, player table and victory
@@ -722,6 +722,12 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView
     public IMilitarySettingsView MilitaryOf(int index) => players[index].Military;
 
     public IPlayerView PlayerOf(int index) => players[index];
+
+    int IPlayerContactsView.Slots => SlotCount;
+
+    RegistryEntry? IPlayerContactsView.TribeOf(int slot) => IsSlot(slot) ? players[slot].Tribe : null;
+
+    bool IPlayerContactsView.HasSpotted(int slot, int other) => IsSlot(slot) && IsSlot(other) && players[slot].HasSpotted(other);
 
     /// <summary>
     /// The active players in slot order.

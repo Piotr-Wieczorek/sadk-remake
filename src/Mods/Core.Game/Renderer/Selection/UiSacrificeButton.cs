@@ -69,6 +69,8 @@ public sealed partial class UiSacrificeButton : UiButton
     internal override void Setup(UiBuilder ui, UiElement e)
     {
         base.Setup(ui, e);
+        // SacrificeButton::OnClicked S 0062f390 orders or researches without Button::OnClicked: no click sound
+        ClickSound = false;
         // the state pictures go on top of the icon [inferred: the order of the shape and the state mapping in Button::Draw was not
         // read; under the opaque icon the frames could not be seen]
         hoverFrame = TextureHover == TextureNormal ? null : TextureHover;

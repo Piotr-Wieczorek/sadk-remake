@@ -160,7 +160,10 @@ public sealed partial class SimDebugView : PanelContainer
         {
             if (!e.IsActionPressed(action)) continue;
             GetViewport().SetInputAsHandled();
-            if (match.TakesKey(action)) intents.Emit(intent);
+            if (!match.TakesKey(action)) return;
+            // btSpeed's hotkey v clicks it while it is shown and enabled (HandleHotkey S 0049ffc0); the pause is no button
+            if (action == CurrentMatch.SpeedAction) match.Hud?.HotkeyClick("btSpeed");
+            intents.Emit(intent);
             return;
         }
     }

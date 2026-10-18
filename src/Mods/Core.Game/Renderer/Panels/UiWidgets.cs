@@ -41,10 +41,19 @@ public sealed class UiBuilder
     /// Builds the widget of <paramref name="e"/> as a <paramref name="kind"/> (its <c>controltype</c> when null) under
     /// <paramref name="parent"/>, whose size the deployment is resolved against.
     /// </summary>
-    public Control Build(UiElement e, Control parent, Vector2 parentSize, string? kind = null)
+    public Control Build(UiElement e, Control parent, Vector2 parentSize, string? kind = null) => Make(e, parent, parentSize, kind, null);
+
+    /// <summary>
+    /// Builds the widget of <paramref name="e"/> as a <typeparamref name="T"/> whatever its <c>controltype</c> (a screen that
+    /// draws one element with a widget of its own, such as the statistics' <c>filter</c> combo box), set up as
+    /// <see cref="Build"/> sets up its kind.
+    /// </summary>
+    public T Build<T>(UiElement e, Control parent, Vector2 parentSize) where T : Control, new() => (T)Make(e, parent, parentSize, null, new T());
+
+    Control Make(UiElement e, Control parent, Vector2 parentSize, string? kind, Control? made)
     {
         kind ??= e.ControlType;
-        Control c = kind is not null && Kinds.TryGetValue(kind, out var make) ? make() : kind switch
+        Control c = made ?? (kind is not null && Kinds.TryGetValue(kind, out var make) ? make() : kind switch
         {
             "button" or "picturebutton" or "roundingamebutton" => new UiButton(),
             "goodbutton" => new UiGoodButton(),
@@ -52,7 +61,7 @@ public sealed class UiBuilder
             "tabcontrol" => new UiTabs(),
             "progressbar" => new UiProgress(),
             _ => new UiNode(),
-        };
+        });
         c.Name = e.Attr("name") ?? e.Name;
         var r = e.Rect(parentSize, Screen);
         c.Position = r.Position;
@@ -335,8 +344,19 @@ public partial class UiButton : TextureButton, IUiTipOwner
         }
         if (e.Text() is { } text) Caption(ui, e, text);
         // Button::OnClicked S 004b12d0: every click sounds uiClick0 (before the parent and the observers hear it)
-        Pressed += () => Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
+        Pressed += () =>
+        {
+            if (ClickSound) Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
+        };
     }
+
+    /// <summary>
+    /// A click sounds <c>uiClick0</c> (<c>Button::OnClicked</c> S 004b12d0). False for the button kinds whose click slot (vtable
+    /// +0x88) does not reach <c>Button::OnClicked</c>: the temple's sacrifice button (<c>SacrificeButton::OnClicked</c>
+    /// S 0062f390), the sacrifice bar's incoming row (<c>SacrificePanelButtonAntiBuff</c>, an empty slot S 005657b0), a scroll
+    /// bar's throttle (a <c>nUi::Picture</c> in <c>SliderEx</c> +0x260, S 004b95a0).
+    /// </summary>
+    public bool ClickSound { get; set; } = true;
 
     /// <summary>
     /// The button's style (<c>type</c>; 12 when the layout gives none, <c>Button::LoadFromXml</c> S 004b01a1), which decides its
