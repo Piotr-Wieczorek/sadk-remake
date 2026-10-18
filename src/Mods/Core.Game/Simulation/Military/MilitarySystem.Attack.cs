@@ -209,6 +209,21 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     }
 
     /// <summary>
+    /// The soldiers a building sends for a fraction (<c>DispatchAttackers</c> S 005763a2, <c>DispatchDefenders</c> S 005764b1,
+    /// <c>Military_CountAttackersByKind</c> S 00576060): <c>FILD available; FMUL float fraction; FADD double 0.5</c> (S 007d4a90)
+    /// and <c>__ftol2_sse</c> S 006f2af0 (truncation). The x87 runs at 24-bit precision (<see cref="Logic.X87Single"/>), so the product
+    /// and the sum are each rounded to a float: <c>(int)(float)((float)(available · fraction) + 0.5f)</c>. Computing in double
+    /// differs, e.g. 6 soldiers at the fraction 0x3f6aaaaa (just below 11/12): the product rounds to 5.5, the original sends 6
+    /// where the exact 5.4999998 + 0.5 would give 5.
+    /// </summary>
+    public static int ScaledAttackerCount(float available, float fraction)
+    {
+        float product = available * fraction;
+        float sum = product + 0.5f;
+        return (int)sum;
+    }
+
+    /// <summary>
     /// <c>NVillage::Military::GetAttackTargetState</c> S 0055fd90: 1 under construction, 5 owner in peace time, 4 already a
     /// target, 3 unoccupied (not a headquarters, with a soldier limit), 2 its own zone B is not near, else 0.
     /// </summary>
@@ -225,7 +240,7 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     /// <summary>
     /// <c>NMilitary::Attack::StartAttack(attacker, target, fraction)</c> S 00576500: the fight made and bound, the owner's defence
     /// fraction copied into the target, the attackers dispatched with <c>g_bSeaAttackDispatch</c> set (<c>DispatchAttackers</c>
-    /// S 00576320: <c>trunc(available × fraction + 0.5)</c> per territory building of the attacker in list order, by sea when
+    /// S 00576320: <see cref="ScaledAttackerCount"/> of the available soldiers and the fraction per territory building of the attacker in list order, by sea when
     /// <see cref="ShouldAttackBySea"/>, else overland), <c>!You are under attack!</c> to the defender.
     /// </summary>
     public Fight StartAttack(int attacker, Building target, float fraction)
@@ -239,7 +254,7 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
             foreach (var b in Village.TerritoryBuildings.ToArray())
             {
                 if (b.Owner != attacker) continue;
-                int n = (int)(AvailableAttackers(target, b, true) * (double)fraction + 0.5);
+                int n = ScaledAttackerCount(AvailableAttackers(target, b, true), fraction);
                 if (n <= 0) continue;
                 if (ShouldAttackBySea(b, target)) SendSoldiersBySea(f, b, target, n);
                 else SendSoldiers(f, b, n);
@@ -268,7 +283,7 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
 
     /// <summary>
     /// <c>Attack::DispatchDefenders</c> S 00576400: the target's own garrison completely, every other territory building of the
-    /// defender <c>trunc(available × fraction + 0.5)</c>, overland.
+    /// defender <see cref="ScaledAttackerCount"/> of its available soldiers and the fraction, overland.
     /// </summary>
     void DispatchDefenders(Fight f, float fraction)
     {
@@ -279,7 +294,7 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
             if (b == target) SendSoldiers(f, b, int.MaxValue);
             else if (b.Owner == defender)
             {
-                int n = (int)(AvailableAttackers(target, b, true) * (double)fraction + 0.5);
+                int n = ScaledAttackerCount(AvailableAttackers(target, b, true), fraction);
                 if (n > 0) SendSoldiers(f, b, n);
             }
         }
@@ -428,10 +443,10 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     /// <summary>
     /// <c>Military_CountAttackersByKind(target, player, persistent = false, scale, counts, checkAvailability)</c> S 00575fd0: with
     /// <paramref name="checkAvailability"/> nothing (0, 0) unless <see cref="Availability"/> is 0; else, over the village's
-    /// territory buildings in list order, each of the player's adds <c>(int)(GetAvailableAttackers × scale + 0.5)</c> to the count
-    /// of its soldier kind (<c>Military+0x68</c>). [inferred: the decompilation hides the expression handed to <c>__ftol2</c>; it
-    /// is taken to be <c>DispatchAttackers</c>' (S 00576320, the 0.5 of S 007d4a90), so the attack slider shows what the attack
-    /// sends. With the scale 1.0 of <see cref="Availability"/> the rounding makes no difference.]
+    /// territory buildings in list order, each of the player's adds <see cref="ScaledAttackerCount"/> of its
+    /// <c>GetAvailableAttackers</c> and the scale to the count of its soldier kind (<c>Military+0x68</c>; S 0057605c..0057607c,
+    /// the same x87 sequence as <c>DispatchAttackers</c>, so the attack slider shows what the attack sends). The original does not
+    /// clear the counts (its callers zero them) and indexes them by the kind unchecked; the remake counts kinds 0 and 1 only.
     /// </summary>
     public (int Sword, int Bow) CountAttackersByKind(int player, EntityId target, float scale, bool checkAvailability)
     {
@@ -447,7 +462,7 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
             if (own.Owner == player)
             {
                 int kind = own.SoldierKind;
-                int n = (int)(AvailableAttackers(target, own, false) * (double)scale + 0.5);
+                int n = ScaledAttackerCount(AvailableAttackers(target, own, false), scale);
                 if (kind is 0 or 1) counts[kind] += n;
             }
         return (counts[0], counts[1]);

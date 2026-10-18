@@ -2,17 +2,14 @@
 
 | Bug | Notes |
 |---|---|
-| Harbour flags are broken | Their path circle is missing. |
-| Building-place icons are drawn as 3D quads in the world | They are hidden by water, rocks and plants (depth-tested), overlap each other and grow huge up close (maintainer's screenshot "broken rendering for building hints"). Check how the original draws its info-map icons (`rendering.md` §3.14; the cursor's icon is a UI sprite). |
+| Building-place icons grow huge and overlap up close | The draw order is the original's (after the whole map and water, before the particles, far to near per terrain block), and nearer plants and rocks cover icons in the original too: its icons are world-sized, depth-tested quads (`RenderBuildPlacementOverlay` S 00688c40). They grow only because the remake's free camera comes much closer (minimum distance 5, pitch down to 2°) than the original's (within about 84 units at a fixed tilt range). Decision pending: the original camera's limits, or a setting that caps the icons' size on screen. |
 | Workers and builders are sometimes wrongly rotated | Reported second-hand, not confirmed yet. |
-| A click on a sacrifice in the top-right bar does nothing | It should select the sacrifice site. |
-| The "Fahne" hover tooltip is oddly offset at the castle | Only at the castle's flag; other flags look right. |
+| A click on a sacrifice in the top-right bar does nothing | It should select the sacrifice site. Not reproducible: the click (now a port of `SacrificePanel::OnItemClicked` S 00624bd0) selects the site through the intent and through real mouse events, at 1600×900 and 1920×1080, for ordered, researching and ready sites. Needs the maintainer's click again, with what was on screen (window size, open panels). |
 | Region mesh rebuilds stutter | They run synchronously in the frame; they should be async. |
 | Terrain meshes are not always the same | Seen most on tall, narrow rock formations. The mesher gives identical blocks for identical input, built in sequence or in parallel. Open races: meshes built from half-updated heights are shown (`TerrainLayer.Apply`), and workers read the smooth normals without the lock. |
-| Inventories hide their empty slots | A rule of the original: every inventory shows all its slots, empty ones included (e.g. a construction site's 6 × 2 good slots). |
-| No sound effects at all | Every sound is missing. The presentation audit lists the original's trigger sites (backlog P13). |
+| Inventories outside the info boxes may hide their empty slots | A rule of the original: every inventory shows all its slots, empty ones included. The info boxes do (each list has its constructor's button count, e.g. a construction site's 6 × 2); the other inventories are unchecked. |
+| No sound effects in the world | The interface sounds, the music (menu theme, tribe playlist, battle loop) and pause work; the world's effects (footsteps, doors, collapse, catapult, projectiles, effect movies, falling trees, animation `<Sound>` events, ambient emitters) are in progress (sadk-resurrected `docs/sim/audio.md` §3.9 lists their trigger sites). |
 | Doors never open or close in a match | An animation: the door trigger S 006c7510; `BuildingFeed.Door/Work` only run in the gallery (backlog P7). |
-| Attacking does not work | No attack slider and the "begin attack" button can't be clicked. The UI coverage inventory lists `actionbuttonpanel/attackslider`, `selection/infoboxFight` and `btTactic` as missing. |
 
 ## Bugs of the original that the refined mode fixes
 
