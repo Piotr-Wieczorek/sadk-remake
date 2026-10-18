@@ -105,6 +105,8 @@ public sealed partial class GameEndDialog : Control
             continueButton.Disabled = !won;
             continueButton.Modulate = won ? Colors.White : new Color(0.5f, 0.5f, 0.5f, 1f);
         }
+        // GameEnded::OnShow S 0061ff20 runs Overlapped::OnShow S 0062e750, which sounds uiDialog0 (on a victory and a defeat)
+        Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Dialog);
         Visible = true;
         Modulate = new Color(1, 1, 1, 0);
         CreateTween().TweenProperty(this, "modulate:a", 1f, FadeSeconds);

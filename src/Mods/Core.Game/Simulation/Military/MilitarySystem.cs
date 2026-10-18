@@ -18,7 +18,7 @@ namespace Core.Game;
 /// </list>
 /// </summary>
 [SimSystem("core.game.military", After = "core.game.doodads")]
-public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityProvider
+public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityProvider, IFightListView
 {
     readonly List<Projectile> projectiles = new();
     readonly List<Fight> fights = new();
@@ -66,6 +66,23 @@ public sealed partial class MilitarySystem : SimSystem, ISoldierJobs, IEntityPro
     /// The fights in creation order.
     /// </summary>
     public IReadOnlyList<Fight> Fights => fights;
+
+    /// <summary>
+    /// <c>FightList::IsPlayerInvolved</c> S 00573ad0, over the fights in list order: the player is a fight's attacker, or the owner
+    /// of its target building while the target reference is valid, or the owner of the first soldier of its second side
+    /// (<c>+0x7c</c>, the defenders). Reads only.
+    /// </summary>
+    public bool IsPlayerInvolved(int player)
+    {
+        foreach (var f in fights)
+        {
+            if (f.AttackerPlayer == player) return true;
+            if (f.Target.IsValid && World.TryGet<IBuildingView>(f.Target, out var target) && target.Owner == player) return true;
+            if (f.Sides[1].Soldiers.Count > 0 && World.TryGet<IEntityView>(f.Sides[1].Soldiers[0], out var soldier) && soldier.Owner == player)
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// The fight groups in creation order.

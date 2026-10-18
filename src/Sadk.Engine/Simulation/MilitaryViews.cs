@@ -130,6 +130,37 @@ public interface IFightView : IEntityView
     /// <c>+0xb8</c>: the fight is ending (<c>Military_GetFlagB8</c> S 00570890).
     /// </summary>
     bool Ending { get; }
+
+    /// <summary>
+    /// <c>+0x24</c>: the ticks until the fight starts (<c>mi_setWaitForTacticTime</c>); 0 once the defenders were dispatched
+    /// (<c>Military_IsField24Zero</c> S 00570700, which the fight box tests before it shows the defenders).
+    /// </summary>
+    int StartCountdown { get; }
+
+    /// <summary>
+    /// <c>Fight::IsActive</c> S 00571090: not (start countdown running and no target), and a side list or the ship list is not
+    /// empty.
+    /// </summary>
+    bool Active { get; }
+
+    /// <summary>
+    /// <c>FightSoldierList+0x1c/+0x20</c> of a side (0 attackers, 1 defenders): its soldiers of a kind (0 sword, 1 bow), the
+    /// counts the fight box shows.
+    /// </summary>
+    int CountByKind(int side, int kind);
+}
+
+/// <summary>
+/// What the presentation reads of the fight list as a whole (<c>ai::military::FightList</c>).
+/// </summary>
+public interface IFightListView
+{
+    /// <summary>
+    /// <c>FightList::IsPlayerInvolved</c> S 00573ad0: the player attacks in a fight, owns a fight's target building, or owns the
+    /// first soldier of a fight's defending side (the battle music's condition, <c>GameMusicState::UpdateBattleMusic</c>
+    /// S 0078c0e0).
+    /// </summary>
+    bool IsPlayerInvolved(int player);
 }
 
 /// <summary>
@@ -209,14 +240,24 @@ public interface IAttackQueries
     int Availability(int player, EntityId target);
 
     /// <summary>
+    /// <c>NMilitary::Attack::GetAvailableAttackers(target, building, persistent = false)</c> S 00575dc0: the soldiers one territory
+    /// building could send against the target at the full fraction (its available soldiers times the reach, truncated; 0 when
+    /// it cannot provide attackers, is bound to another fight or cannot reach the target).
+    /// </summary>
+    int AvailableAttackers(EntityId target, EntityId building);
+
+    /// <summary>
     /// <c>Military_GetMinAttackerFraction</c> S 00575f00: the lowest fraction the attack slider may send.
     /// </summary>
     float MinAttackerFraction(int player, EntityId target);
 
     /// <summary>
-    /// <c>Military_CountAttackersByKind</c> S 00575fd0: the soldiers of a kind the player could send against the target.
+    /// <c>Military_CountAttackersByKind(target, player, persistent = false, scale, out counts, checkAvailability)</c> S 00575fd0:
+    /// with <paramref name="checkAvailability"/> nothing unless <see cref="Availability"/> is 0; else, over the player's territory
+    /// buildings in the village's list order, each building's available attackers scaled by <paramref name="scale"/> added to
+    /// the count of the building's soldier kind (sword, bow).
     /// </summary>
-    int CountAttackers(int player, EntityId target, int kind);
+    (int Sword, int Bow) CountAttackersByKind(int player, EntityId target, float scale, bool checkAvailability);
 }
 
 /// <summary>

@@ -321,13 +321,12 @@ public sealed partial class IngameSettingsPanel : Control
     }
 
     /// <summary>
-    /// <c>CancelSlotDrag</c> S 00620c90: the drag widget hidden and reset (the sound <c>uiCancel</c> unless silent; there is no
-    /// audio yet).
+    /// <c>CancelSlotDrag</c> S 00620c90: the drag widget hidden and reset (the sound <c>uiCancel</c> while a slot was picked,
+    /// unless silent).
     /// </summary>
     void CancelDrag(bool silent)
     {
-        // [TODO] S 00620c90: the sound uiCancel (the remake has no UI audio); logged instead
-        if (!silent && picked >= 0) GD.Print("core.game.settings: sound uiCancel");
+        if (!silent && picked >= 0) Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Cancel);
         picked = -1;
         if (drag is not null) drag.Visible = false;
     }

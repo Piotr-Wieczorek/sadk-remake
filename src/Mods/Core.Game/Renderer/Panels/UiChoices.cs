@@ -188,6 +188,8 @@ public sealed partial class UiCombo : Control, IUiWidget
     {
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true })
         {
+            // the header is the combo box's button: its click sounds uiClick0 (Button::OnClicked S 004b12d0)
+            Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
             Toggle();
             AcceptEvent();
         }
