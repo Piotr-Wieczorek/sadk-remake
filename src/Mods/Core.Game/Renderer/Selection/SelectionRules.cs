@@ -154,8 +154,10 @@ public static class SelectionRules
     }
 
     /// <summary>
-    /// The building rows of the table: territory buildings first (enemy: 6, or 7 in an active fight; own: 4 while an upgrade
-    /// runs, else 3 when no construction is pending), then every other building of the local player by its type's flags.
+    /// The building rows of the table: territory buildings first (an enemy's (<c>Player::IsEnemyOf</c> S 005be280 of the local
+    /// player towards the owner): 7 when the building's fight is active (<c>Fight::IsActive</c> S 00571090) and led by the local
+    /// player, else 6; another player's: none; own: 4 while an upgrade runs, else 3 when no construction is pending), then every
+    /// other building of the local player by its type's flags.
     /// </summary>
     public static int BuildingKind(IWorldView world, int local, IBuildingView b)
     {
@@ -163,8 +165,8 @@ public static class SelectionRules
         bool own = b.Owner == local;
         if (def is { Military.TerritoryBuilding: true })
         {
-            // an enemy is an owner that is not the local player (the fight test of kind 7 needs the military views)
-            if (!own && b.Owner >= 0) return SelectionKind.Attack;
+            if (IsEnemy(world, local, b.Owner))
+                return ActiveFightOf(world, b.Id) is { } fight && fight.AttackerPlayer == local ? SelectionKind.Fight : SelectionKind.Attack;
             if (!own) return SelectionKind.None;
             if (!def.Depot && b.Upgrading) return SelectionKind.Construction;
             if (!def.Depot && !b.UnderConstruction) return SelectionKind.TerritoryBuilding;
@@ -186,6 +188,22 @@ public static class SelectionRules
         if (def.Depot) return SelectionKind.Depot;
         return def.Production.WorkingMode == BuildingWorkingMode.Scholar ? SelectionKind.BuildingDefaultScholar : SelectionKind.BuildingDefault;
     }
+
+    /// <summary>
+    /// <c>Player::IsEnemyOf</c> S 005be280 of the local player towards <paramref name="owner"/> (another index and another team,
+    /// or no team); false when either is no player of the table.
+    /// </summary>
+    public static bool IsEnemy(IWorldView world, int local, int owner) =>
+        PlayerTable.IsSlot(local) && PlayerTable.IsSlot(owner) && world.View<IPlayersView>() is { } players
+        && Panels.DiplomacyRules.IsEnemy(players.PlayerOf(owner), players.PlayerOf(local));
+
+    /// <summary>
+    /// The fight a building is the target of (<c>Military+0x70</c>) when it is active (<c>Fight::IsActive</c> S 00571090), else
+    /// null.
+    /// </summary>
+    public static IFightView? ActiveFightOf(IWorldView world, EntityId building) =>
+        world.TryGet<IMilitaryBuildingView>(building, out var m) && m.UnderAttackBy.IsValid
+        && world.TryGet<IFightView>(m.UnderAttackBy, out var f) && f.Active ? f : null;
 
     /// <summary>
     /// <c>Building::GetDestroyBlockReason</c> S 0055cd40 (game-commands.md §3.4 0x20003) as far as the views hold it: 1 a

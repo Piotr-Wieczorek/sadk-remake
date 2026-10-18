@@ -67,6 +67,12 @@ public sealed record ActionPanelLayout(Vector2 Size, UiPicture? Picture, Vector2
     /// template has none.
     /// </summary>
     public UiPicture? Marked { get; init; }
+
+    /// <summary>
+    /// The attack slider's element (<c>&lt;actionbuttonpanel&gt;&lt;attackslider&gt;</c>, loaded by <c>AttackSlider::LoadFromXml</c>
+    /// S 00624ac0); null when the layout has none.
+    /// </summary>
+    public XElement? AttackSlider { get; init; }
 }
 
 /// <summary>
@@ -158,6 +164,7 @@ public sealed class SelectionLayout
             BuildMenuLayout.Pair(icons, "spacing") ?? Vector2.Zero, green, red, highlightSize, failures)
         {
             MessageBox = panel.Element("messagebox"),
+            AttackSlider = panel.Element("attackslider"),
             Marked = BuildMenuLayout.Region((string?)round?.Element("shape")?.Attribute("texture"), (string?)round?.Attribute("mapping_marked")),
         };
     }

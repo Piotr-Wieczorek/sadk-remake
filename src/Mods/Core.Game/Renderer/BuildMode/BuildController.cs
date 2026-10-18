@@ -787,7 +787,7 @@ public sealed partial class BuildController : Node
             return;
         }
         var layout = selectionLayout.Box(SelectionKind.BoxElement(kind));
-        box.Show(layout, InfoBoxContent.For(host.World, kind, selection.Target, layout?.Headline ?? ""));
+        box.Show(layout, InfoBoxContent.For(host.World, kind, selection.Target, layout?.Headline ?? "", local));
     }
 
     // street placement: the preview for the cursor's cell (UpdatePreview, only when the cell changed) and the placement

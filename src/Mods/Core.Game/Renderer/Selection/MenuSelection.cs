@@ -165,11 +165,14 @@ public sealed partial class MenuSelection
     }
 
     /// <summary>
-    /// <c>SetSelectionKind</c> S 00616f40: the four actions of the kind; the box changes with the kind; with
+    /// <c>SetSelectionKind</c> S 00616f40: the attack slider hidden, the four actions of the kind (kind 6 binds the attack slider
+    /// to the selected building, updates its labels and shows it); the box changes with the kind; with
     /// <paramref name="refreshPanel"/> the panel opens.
     /// </summary>
     public void SetKind(int kind, bool refreshPanel)
     {
+        AttackSlider.Hide();
+        if (kind == SelectionKind.Attack) AttackSlider.Bind(Target.Kind == GameSelection.Building ? Target.Id : EntityId.None);
         Kind = kind;
         IBuildingView? target = null;
         if (Target.Kind == GameSelection.Building && world().TryGet<IBuildingView>(Target.Id, out var t)) target = t;
@@ -306,6 +309,8 @@ public sealed partial class MenuSelection
     /// <item><description>territory building (<c>InfoBoxTerritoryBuilding::Update</c> S 0063a4b0): an upgrade runs (the construction
     /// box takes over);</description></item>
     /// <item><description>catapult (<c>InfoBoxCatapult::Update</c> S 006329f0): the type is no catapult (property <c>+0xb0</c>);</description></item>
+    /// <item><description>fight (<c>InfoBoxFight::Update</c> S 006382e0): the building's fight is gone or no longer active
+    /// (<see cref="FightBoxKeepsTarget"/>);</description></item>
     /// <item><description>production and mine (<c>InfoBoxProduction::Update</c> S 00635c50): the type has no product
     /// (<c>HasGoods(0)</c>) and no planted deposit (<c>PropertyKeyD4_GetField3C</c> −1).</description></item>
     /// </list>
@@ -319,6 +324,7 @@ public sealed partial class MenuSelection
         {
             SelectionKind.Construction => b.Upgrading || b.RemainingA > 0f || b.RemainingB > 0f,
             SelectionKind.TerritoryBuilding => !b.Upgrading,
+            SelectionKind.Fight => FightBoxKeepsTarget(),
             SelectionKind.Catapult => def is { Military.Catapult: true },
             SelectionKind.Production or SelectionKind.ProductionPlain or SelectionKind.Mine => def is null
                 || def.Production.Product.Good is { IsResolved: true }
