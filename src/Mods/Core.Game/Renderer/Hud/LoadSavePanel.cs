@@ -21,8 +21,10 @@ namespace Core.Game.Rendering.Hud;
 /// (<c>messagebox</c>, template <c>messagebox</c>, <see cref="UiMessageBox"/>).</item>
 /// <item>The list (<c>RefreshFileList</c> S 0060da50): every file <c>*.aav</c> of the save folder by its name without the
 /// extension, in the order the folder gives them (the original's <c>FindFirstFileA</c> scan, name order on NTFS: ordinal name
-/// order here [inferred]). It is read at every opening of the panel and after a delete. A deviation: the original reads
-/// it only when the panel is made and after a delete (the list-dirty flag +0x2e8, <c>Update</c> S 0060dd7d), so a save
+/// order here [inferred]). It is read at every opening of the panel and after a delete. A deviation: [known] the original
+/// reads it only when the panel is made from its XML (<c>LoadSavePanel::LoadFromXml</c> S 0060e0e0, call at 0060e2ff, reached
+/// only through vtable 007f0f7c) and after a delete (<c>Update</c> S 0060dd30, call at 0060dd7d, only while the list-dirty flag
+/// +0x2e8 that <c>OnMessageBoxResult</c> S 0060d5b0 sets after <c>DeleteFileA</c> is set); nothing on show refreshes it, so a save
 /// made later is missing from a load panel made earlier; the remake fixes that slip outright (the maintainer, 2026-10-18).
 /// </item>
 /// <item>A click on a row (<c>OnButtonClick</c> S 0060d4a0, any button but <c>btLoad</c> and <c>btDelete</c>) marks it and
@@ -37,8 +39,9 @@ namespace Core.Game.Rendering.Hud;
 /// <item>The box's answer (<c>OnMessageBoxResult</c> S 0060d5b0): only its first button acts, by the box's action
 /// (<c>MessageBox2</c> +0x28, 0 when made, <c>Object::ctor</c> S 004a3cc0; <see cref="LoadSaveQuestions"/>): 0 fades the
 /// panel out and saves under the edit line's text, 1 deletes the marked row's file <c>&lt;save folder&gt;&lt;name&gt;.aav</c>
-/// (nothing without one) and the list is read again. A deviation: the overwrite question sets the action to 0. The
-/// original's <c>Confirm</c> S 0060d000 leaves it as it was, so after a delete question on the same panel a yes to the
+/// (nothing without one) and the list is read again. A deviation: the overwrite question sets the action to 0. [known] The
+/// original's <c>Confirm</c> S 0060d000 shows the box (<c>MessageBox2::Show</c> S 0062c0d0 resets only the result) without
+/// writing +0x28, which <c>OnButtonClick</c> S 0060d4a0 set to 1, so after a delete question on the same panel a yes to the
 /// overwrite question deletes the marked save and saves nothing; the remake fixes that slip outright (the maintainer,
 /// 2026-10-18).</item>
 /// </list>
@@ -197,7 +200,8 @@ public sealed partial class LoadSavePanel : Control
             Close();
             return;
         }
-        // a deviation (Update S 0060dd7d reads the list only when the panel is made and after a delete): the list is read at
+        // a deviation ([known] RefreshFileList S 0060da50 runs only from LoadFromXml S 0060e0e0 and, after a delete, from
+        // Update S 0060dd30): the list is read at
         // every opening, so the saves made since the panel was made are in it
         Refill();
         if (!made)

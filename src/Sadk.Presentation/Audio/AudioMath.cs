@@ -87,9 +87,10 @@ public static class AudioMath
     /// The emitter volume target, <c>UpdateChannelVolume</c> S 0056bab0: full within <c>distance2D</c> of the listener
     /// (horizontally), fading linearly to nothing at twice that (no lower clamp), times a fade over 80 units of height, times the
     /// record's volume, truncated. A NaN (the listener at <c>−FLT_MAX</c> of a channel fading out, step 4 of
-    /// <c>SoundEmitterManager::Update</c> S 0056d2e0) gives 0: the original's <c>__ftol2_sse</c> S 006f2af0 gives −2147483648 on a
-    /// processor with SSE2, which never frees the channel (audio.md §3.4); the remake takes the branch without SSE2, a fix of a
-    /// presentation-only bug.
+    /// <c>SoundEmitterManager::Update</c> S 0056d2e0) gives 0. [known] The original's <c>__ftol2_sse</c> S 006f2af0 gives
+    /// −2147483648 (<c>CVTTSD2SI</c>) when the CRT found SSE2 (<c>[0x00898044] != 0</c>), so the channel is never freed (the stop
+    /// needs both results 0); without SSE2 <c>__ftol2</c> S 006f2b26 returns 0 (audio.md §3.4). The remake takes the result
+    /// without SSE2, a fix of a presentation-only bug.
     /// </summary>
     public static float EmitterTarget(float distance2D, int volume, Vector3 listener, Vector3 emitter)
     {
@@ -123,7 +124,10 @@ public static class AudioMath
 
     /// <summary>
     /// An effect's channel gain, <c>SoundChannelEntry_ApplyVolume</c> S 0056d8d0: the record's volume, a quarter of it for a
-    /// <c>Sound</c> record while ducked (the category is the bus's).
+    /// <c>Sound</c> record while ducked (the category is the bus's). [known] The original truncates once, after the category:
+    /// <c>ftol(volume × (category[type] × 0.25 when type 3 and ducked))</c>, the factor stored as float, 0.25 the double at
+    /// 007e5df8. The remake truncates <c>volume × 0.25</c> and multiplies the category on the bus: a documented
+    /// presentation-only deviation of less than one step in 255.
     /// </summary>
     public static float EffectGain(SoundRecord record, bool ducked) =>
         Trunc(record.Volume * (ducked && record.Type == Sadk.Engine.Content.SoundType.Sound ? Duck : 1f)) / VolumeSteps;

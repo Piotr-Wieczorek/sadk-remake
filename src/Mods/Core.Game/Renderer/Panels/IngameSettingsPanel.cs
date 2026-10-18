@@ -321,8 +321,10 @@ public sealed partial class IngameSettingsPanel : Control
     }
 
     /// <summary>
-    /// <c>CancelSlotDrag</c> S 00620c90: the drag widget hidden and reset (the sound <c>uiCancel</c> while a slot was picked,
-    /// unless silent).
+    /// <c>CancelSlotDrag</c> S 00620c90 (its only caller the right click, <c>OnMouseButton1Down</c> S 00620d60): [known] the sound
+    /// <c>uiCancel</c> whenever a slot was picked (<c>+0x28 != −1</c>), the drag widget hidden, <c>+0x28</c> and <c>+0x2c</c> reset to
+    /// −1; it has no silent variant. <paramref name="silent"/> stands for the panel's other reset paths, which do not go
+    /// through S 00620c90 and play nothing.
     /// </summary>
     void CancelDrag(bool silent)
     {
