@@ -30,10 +30,10 @@ namespace Core.Game.Rendering.Hud.Sacrifices;
 /// The icon of a definition (<c>IconConfig::ApplyGoodIconToButton</c> S 0060f120) goes on all four of the button's states, so a
 /// bar button has no hover or pressed look. A click on a button of the sacrifice row selects its building
 /// (<see cref="SelectBuilding"/>); a click on an incoming-row button does nothing at all, without the click sound [known]: the
-/// antibuff buttons' primary vtable 007f3414 differs from the normal <c>SacrificePanelButton</c>'s 007f77ec only in slot 34
-/// (+0x88), <c>Button::OnClicked</c> S 004b12d0 there and the empty S 005657b0 here, so no <c>uiClick0</c>, no parent
-/// <c>OnChildClicked</c> (<c>SacrificePanel::OnItemClicked</c> S 00624bd0 is never reached), no click observers and no Lua
-/// <c>_isClicked</c> event.
+/// antibuff buttons' (<c>SacrificePanelButtonAntiBuff</c>) primary vtable 007f3414 differs from the normal
+/// <c>SacrificePanelButton</c>'s 007f77ec only in slot 34 (+0x88), <c>nUi::Button::OnClicked</c> S 004b12d0 there and the empty
+/// S 005657b0 here, so no <c>uiClick0</c>, no parent <c>OnChildClicked</c> (<c>SacrificePanel::OnItemClicked</c> S 00624bd0 is
+/// never reached), no click observers and no Lua <c>&lt;name&gt;_isClicked</c> event.
 /// </summary>
 public sealed partial class SacrificeBar : Control
 {
@@ -107,12 +107,13 @@ public sealed partial class SacrificeBar : Control
             var item = new Item { Root = root };
             // the bar and both fans start visible, as built (Object::ctor S 004a3cc0 sets visible; ProgressBar::ctor S 004bd280,
             // AlphaFanPicture::ctor S 004ce490 / Create S 004cdbe0 and SacrificePanelButton::ctor S 00645b70 / Create S 00645c20 /
-            // LoadFromXml S 00645a20 never hide them, and the layout's buff / antibuff give them no visible attribute), at
-            // progress 0
+            // LoadFromXml S 00645a20 never hide them, and the layout's buff / antibuff give them no visible attribute). The bar is
+            // not written: its value is 0 from ProgressBar::ctor S 004bd280, but its fill (UpdateFill S 004bd580) is applied only
+            // by SacrificePanelButton::SetProgress S 00645b50 from UpdateSacrificeButtons (S 0062556c), so a fresh bar shows its
+            // layout; the fans at progress 0 (AlphaFanPicture::ctor S 004ce490)
             if (member.Child("progress") is { Exists: true } progress && ui.Build(progress, root, root.Size, "progressbar") is UiProgress bar)
             {
                 bar.Visible = true;
-                bar.Value = 0;
                 item.Progress = bar;
             }
             item.Regen = UiAlphaFan.Build(ui, member.Child("alphafanRegen"), root, UiSacrificeButton.DefaultFanTexture);
@@ -129,9 +130,13 @@ public sealed partial class SacrificeBar : Control
         return list;
     }
 
-    // a button with its members; a button keeps its bar's and fans' visibility, progress and tooltip where the frame leaves them
-    // (UpdateSacrificeButtons S 00625300: an ordered site whose CheckCanStart code is not 3, 5, 6 or 7 only shows and places the
-    // button, its text "")
+    // a button with its members. [known] A fresh button's bar and both fans are visible: Object::ctor S 004a3cc0 sets visible,
+    // the layout has no "visible" attribute, and the load's UpdateSacrificeButtons hides only the button (Object::Hide S 004a1130;
+    // OnParentHidden S 004a11c0 leaves the children's flags). A button keeps its bar's and fans' visibility, progress and tooltip
+    // where the frame leaves them: the codes 1, 2, 4, 8 of an ordered site (state 3) only show and place the button, its text ""
+    // (UpdateSacrificeButtons S 00625300 → 00625bd8); 4 cannot occur in state 3 (CheckCanStart S 00560f20 returns 4 only for
+    // state 0). Whether a button first shows a site with code 1, 2 or 8 is runtime-only; then the original draws the bar as laid
+    // out and the fans at progress 0, as here.
     sealed class Item
     {
         public required UiButton Root;

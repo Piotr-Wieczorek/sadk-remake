@@ -42,4 +42,9 @@ public sealed class PlayerColours
     /// S 006d8d00 gives white without players).
     /// </summary>
     public Color Of(int player) => player is >= 0 and < 8 && colourIndex[player] >= 0 ? palette(colourIndex[player]) : Colors.White;
+
+    /// <summary>
+    /// A player's colour index (<c>Player +4</c>), −1 when it is not known.
+    /// </summary>
+    public int IndexOf(int player) => player is >= 0 and < 8 ? colourIndex[player] : -1;
 }

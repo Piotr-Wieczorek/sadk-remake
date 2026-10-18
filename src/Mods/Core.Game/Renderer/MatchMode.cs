@@ -373,7 +373,8 @@ public sealed partial class MatchView : Node3D
             list.GoTo += FocusCell;
             list.Symbol += (type, cell) => minimap.Symbols.Add(type, cell.X, cell.Y);
             frame.AttachMessages(list);
-            frame.AttachStatistics(new Hud.StatisticsPanel(panelUi, rc.Document(Hud.StatisticsPanel.LayoutFile), host, local, colours));
+            frame.AttachStatistics(new Hud.StatisticsPanel(panelUi, rc.Document(Hud.StatisticsPanel.LayoutFile), host, local, colours,
+                rc.Document(BuildMode.BuildingIcons.File)));
             // the top right bar: the goods bar and the drop-downs cbMessages and cbMenu, which takes the back button's place
             frame.AttachTopBar(panelUi, Hud.GoodSets.Read(rc.Document(Hud.GoodSets.File)),
                 Hud.SmallGoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), local, entry => frame.MenuChosen(entry, intents));
@@ -455,8 +456,10 @@ public sealed partial class MatchView : Node3D
             if (record.Tick >= 0) minimap?.Note(e);
         }
         scriptUi?.Apply(record.Events.Span);
-        // the sacrifice effect; not for the build's record (a load's restarted sacrifices) [inferred: whether the game screen
-        // already listens when a save is loaded was not read]
+        // the sacrifice effect; not for the build's record (a load's restarted sacrifices): [known] Game::OnSacrificeStarted
+        // S 005eae20 returns while Game+0xfff4 localPlayerEntry is null; the ctor S 005ee5d0 and OnLeave S 005eb030 null it, and
+        // OnEnter S 005eed00 sets it only after BuildWorld S 00784d40, inside which a load's PostLoad (GameFile_FinishLoad
+        // S 005aa1b0 → S 0065f540) raises the sacrifices' start. The minimap still hears it (S 005eb2e0 forwards to it first).
         if (record.Tick >= 0) frame?.SacrificeEffect?.Apply(record.Events.Span);
         var characters = renderer.Layer<CharacterLayer>();
         foreach (var e in record.Events.Span)

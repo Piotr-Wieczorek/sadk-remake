@@ -9,16 +9,18 @@ namespace Core.Game.Rendering.Panels;
 /// <item><description><c>Create</c> S 0064b760: <c>minScale</c> 0, <c>maxScale</c> 1, the pulse 0, <c>scalePerFrame</c> 0.99
 /// (the double S 007dee78).</description></item>
 /// <item><description><c>LoadFromXml</c> S 0064b7b0: the picture's attributes, then <c>scalePerFrame</c>, <c>minScale</c>,
-/// <c>maxScale</c>; the size of its front deployment kept as the base size.</description></item>
+/// <c>maxScale</c>; the flash's own layout size kept as its base size.</description></item>
 /// <item><description><c>StartPulse</c> S 0064b740: shown, the pulse 1.</description></item>
 /// <item><description><c>Update</c> S 0064b880, every frame while shown: scale = (<c>maxScale</c> − <c>minScale</c>) × pulse +
-/// <c>minScale</c>; below 0.0001 the flash hides; its front deployment takes scale × the base size
-/// (<c>Deployment::SetSize</c> S 004bca30) and is aligned again in the parent by its own <c>alignx</c> / <c>aligny</c> and
-/// offset (<c>Deployment::ApplyAlignment</c> S 004bc0b0); then pulse ×= <c>scalePerFrame</c>. The decay is per drawn frame,
-/// as in the original (presentation only).</description></item>
+/// <c>minScale</c>; below 0.0001 the flash hides; the flash itself takes scale × the base size
+/// (<c>Deployment::SetSize</c> S 004bca30) and is aligned again in its parent by its own <c>alignx</c> / <c>aligny</c> and
+/// offset (<c>Deployment::ApplyAlignment</c> S 004bc0b0, <see cref="Align"/>); then pulse ×= <c>scalePerFrame</c>. The decay
+/// is per drawn frame, as in the original (presentation only).</description></item>
 /// </list>
-/// The list both read (<c>Object +0x128</c>) is the widget's deployment stack, whose front is its own deployment
-/// (<c>Object::GetFrontDeployment</c> S 00446cf0), so the flash resizes itself and its picture fills it [known].
+/// [known] The list both read (S 0064b807: <c>[this + 0x124]</c> on the loader's face, the object's <c>+0x12c</c>) is the
+/// widget's deployment list, whose front is its own deployment (<c>Object::GetFrontDeployment</c> S 00446cf0; the same list
+/// <c>Object::LoadFromXml</c> S 004a76c0 fills), so the flash's bounds grow with it (1.5 × 62 × 54 for <c>goodFlashIcon</c>)
+/// and its picture fills it as any picture's does.
 /// </summary>
 public sealed partial class UiFlash : Control, IUiWidget
 {
@@ -61,7 +63,7 @@ public sealed partial class UiFlash : Control, IUiWidget
         MouseFilter = MouseFilterEnum.Ignore;
         shape = ui.Shape(this, e.Child("shape"), e);
         // the picture fills the flash (UiSprite_RenderToOwnerRect S 004aa310 draws the shape in the owner's rectangle)
-        if (shape is not null) shape.SetAnchorsPreset(LayoutPreset.FullRect);
+        if (shape is not null) shape.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         baseSize = Size;
         alignX = e.DeploymentAttr("alignx");
         alignY = e.DeploymentAttr("aligny");
@@ -85,6 +87,22 @@ public sealed partial class UiFlash : Control, IUiWidget
     public override void _Process(double delta) => Step();
 
     /// <summary>
+    /// One axis of <c>Deployment::ApplyAlignment</c> S 004bc0b0 by the layout's word: left (top) the offset, <c>center</c>
+    /// (parent − own) × 0.5 + offset, right (bottom) parent − own + offset; any other word or none keeps the place.
+    /// <c>Deployment::LoadFromXml</c> S 004bcb80 reads <c>alignx</c> as none/left/center/right and <c>aligny</c> as
+    /// none/top/center/bottom (codes 0..3, <c>__stricmp</c>, so without regard to case); <paramref name="vertical"/> picks the
+    /// axis's words.
+    /// </summary>
+    public static float Align(string? align, float current, float parent, float own, float offset, bool vertical = false)
+    {
+        bool Is(string word) => string.Equals(align, word, System.StringComparison.OrdinalIgnoreCase);
+        if (Is(vertical ? "top" : "left")) return offset;
+        if (Is("center")) return (parent - own) * 0.5f + offset;
+        if (Is(vertical ? "bottom" : "right")) return parent - own + offset;
+        return current;
+    }
+
+    /// <summary>
     /// One frame of <c>Update</c> S 0064b880.
     /// </summary>
     public void Step()
@@ -99,29 +117,14 @@ public sealed partial class UiFlash : Control, IUiWidget
     }
 
     /// <summary>
-    /// <c>Deployment::ApplyAlignment</c> S 004bc0b0 with the flash's own alignment, against its parent's current size: per axis
-    /// left/top the offset, centre (parent − own) × 0.5 + offset, right/bottom parent − own + offset; an axis without an
-    /// alignment keeps its position. The parent's resize runs it too (<c>Object::NotifySizeChanged</c> S 004a0720 → the child's
+    /// <c>Deployment::ApplyAlignment</c> S 004bc0b0 with the flash's own alignment and offset (<see cref="Align"/>), against its
+    /// parent's current size (1 × 1 without a parent). The parent's resize runs it too (<c>Object::NotifySizeChanged</c> S 004a0720 → the child's
     /// <c>RefreshLayout</c> → <c>Deployment::Relayout</c> S 004bc870).
     /// </summary>
     public void Realign()
     {
+        // no parent: the parent size 1.0 (ApplyAlignment S 004bc0b0)
         var parent = GetParent() is Control p ? p.Size : Vector2.One;
-        var pos = Position;
-        float x = alignX switch
-        {
-            "left" => offset.X,
-            "center" => (parent.X - Size.X) * 0.5f + offset.X,
-            "right" => parent.X - Size.X + offset.X,
-            _ => pos.X,
-        };
-        float y = alignY switch
-        {
-            "top" => offset.Y,
-            "center" => (parent.Y - Size.Y) * 0.5f + offset.Y,
-            "bottom" => parent.Y - Size.Y + offset.Y,
-            _ => pos.Y,
-        };
-        Position = new Vector2(x, y);
+        Position = new Vector2(Align(alignX, Position.X, parent.X, Size.X, offset.X), Align(alignY, Position.Y, parent.Y, Size.Y, offset.Y, vertical: true));
     }
 }

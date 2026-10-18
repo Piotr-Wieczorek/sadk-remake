@@ -53,8 +53,8 @@ public sealed class MenuPanelTests
         try
         {
             foreach (var n in new[] { "b.aav", "a.aav", "c.sav", "B2.aav" }) File.WriteAllText(Path.Combine(dir, n), "");
-            // *.aav without the extension (S 0060da50); a .sav is not listed
-            Assert.Equal(new[] { "B2", "a", "b" }, LoadSavePanel.List(dir));
+            // *.aav without the extension (S 0060da50); a .sav is not listed; NTFS's case-insensitive name order
+            Assert.Equal(new[] { "a", "b", "B2" }, LoadSavePanel.List(dir));
             Assert.Empty(LoadSavePanel.List(Path.Combine(dir, "missing")));
         }
         finally { Directory.Delete(dir, true); }

@@ -136,7 +136,7 @@ public static class BuildMenuModel
     /// <summary>
     /// The help text key of the menu's help button by its filter [known]: <c>InfoBoxCreateBuilding::UpdateHelpText</c> S 00634a90
     /// tests the box's filter <c>+0x1638</c>, the cell build flags that <c>MenuSelection::BeginBuildPlacement</c> S 006176d0
-    /// stores (0 from the constructor): bit 0x10 first gives <c>!Infobox_Anchor_Help</c>, else bit 0x08 <c>!Infobox_Mine_Help</c>,
+    /// stores (0 from the constructor): bit 0x10 first gives <c>!Infobox_Anchor_Help</c> (the harbour help), else bit 0x08 <c>!Infobox_Mine_Help</c>,
     /// else <c>!Infobox_CreateBuilding_Help</c>, each through <c>InfoBox::SetHelpText</c> S 006314d0; executable constants.
     /// </summary>
     public static string HelpKey(uint filter) =>

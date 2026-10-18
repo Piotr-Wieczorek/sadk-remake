@@ -20,11 +20,13 @@ namespace Core.Game.Rendering.Hud;
 /// <c>SaveGame_BuildDefaultSaveName</c> S 0060dd90, the time of the panel's making); the panel's own message box
 /// (<c>messagebox</c>, template <c>messagebox</c>, <see cref="UiMessageBox"/>).</item>
 /// <item>The list (<c>RefreshFileList</c> S 0060da50): every file <c>*.aav</c> of the save folder by its name without the
-/// extension, in the order the folder gives them (the original's <c>FindFirstFileA</c> scan, name order on NTFS: ordinal name
-/// order here [inferred]). It is read at every opening of the panel and after a delete. A deviation: [known] the original
-/// reads it only when the panel is made from its XML (<c>LoadSavePanel::LoadFromXml</c> S 0060e0e0, call at 0060e2ff, reached
-/// only through vtable 007f0f7c) and after a delete (<c>Update</c> S 0060dd30, call at 0060dd7d, only while the list-dirty flag
-/// +0x2e8 that <c>OnMessageBoxResult</c> S 0060d5b0 sets after <c>DeleteFileA</c> is set); nothing on show refreshes it, so a save
+/// extension, in the order the folder gives them ([known] S 0060da50 / <c>FindFilesInDirectory</c> S 006e4310: no sort, the
+/// <c>FindFirstFileA</c> / <c>FindNextFileA</c> order. That order exists only at run time, on the user's volume; NTFS gives
+/// its names in the case-insensitive order of its upcase table, which the remake's <c>OrdinalIgnoreCase</c> approximates).
+/// It is read at every opening of the panel and after a delete. A deviation: [known] the original reads it only when the
+/// panel is made from its XML (<c>LoadSavePanel::LoadFromXml</c> S 0060e0e0, call at 0060e2ff, reached only through vtable
+/// 007f0f7c) and after a delete (<c>Update</c> S 0060dd30, call at 0060dd7d, only while the list-dirty flag +0x2e8 that
+/// <c>OnMessageBoxResult</c> S 0060d5b0 sets after <c>DeleteFileA</c> is set); nothing on show refreshes it, so a save
 /// made later is missing from a load panel made earlier; the remake fixes that slip outright (the maintainer, 2026-10-18).
 /// </item>
 /// <item>A click on a row (<c>OnButtonClick</c> S 0060d4a0, any button but <c>btLoad</c> and <c>btDelete</c>) marks it and
@@ -182,11 +184,12 @@ public sealed partial class LoadSavePanel : Control
     public event Action<string>? SaveRequested;
 
     /// <summary>
-    /// The save names of a folder as the panel lists them: the files <c>*.aav</c> without their extension, by name.
+    /// The save names of a folder as the panel lists them: the files <c>*.aav</c> without their extension, by name without
+    /// regard to case (NTFS's enumeration order, which the original takes unsorted, S 0060da50).
     /// </summary>
     public static IReadOnlyList<string> List(string folder) => Directory.Exists(folder)
         ? Directory.GetFiles(folder, "*" + SaveGame.FileExtension).Select(Path.GetFileNameWithoutExtension).OfType<string>()
-            .OrderBy(n => n, StringComparer.Ordinal).ToList()
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ThenBy(n => n, StringComparer.Ordinal).ToList()
         : Array.Empty<string>();
 
     /// <summary>
@@ -289,7 +292,9 @@ public sealed partial class LoadSavePanel : Control
 
     void Save(string name)
     {
-        // GameFile_Save writes the save while the panel fades out (S 0060d000, S 0060d5b0)
+        // GameFile_Save writes the save while the panel fades out (S 0060d000, S 0060d5b0). Complete: Confirm's call of
+        // nMenu_GetActiveScreenField_ffe8 S 00780d10 only forms GameFile_Save's unused this (ECX = result + 0x618, overwritten
+        // at S 005aa2a0 before it is read)
         Close();
         SaveRequested?.Invoke(name);
     }

@@ -295,7 +295,7 @@ menuingame.xml	questlog/lbStatus	built
 menuingame.xml	questlog/lbDesc	built
 menuingame.xml	questlog/descslider	partial
 menuingame.xml	questlog/closeButton	built
-menuingame.xml	questlog/questlist	partial
+menuingame.xml	questlog/questlist	built
 menuingame.xml	questlog/questlist/slider	partial
 menuingame.xml	questlog/questitemtemplate	built
 menuingame.xml	questlog/questitemtemplate/name	built
@@ -896,7 +896,7 @@ templates.xml	goodListItems/*	unused
 templates.xml	goodListJobs/*	built
 templates.xml	goodIngameButton/*	built
 templates.xml	goodPic/*	built
-templates.xml	goodFlashIcon/*	partial
+templates.xml	goodFlashIcon/*	built
 templates.xml	btTactic/*	built
 templates.xml	container/*	built
 templates.xml	containerBlack/*	built
@@ -963,7 +963,7 @@ templates.xml	t_freegamebuttoniconpik/*	built
 templates.xml	t_freegamebuttoniconstar/*	built
 templates.xml	t_freegamebuttoniconcross/*	built
 templates.xml	t_freegamebuttoniconnone/*	missing
-templates.xml	sliderV/*	missing
+templates.xml	sliderV/*	partial
 templates.xml	sliderF/*	missing
 templates.xml	messagebox/*	partial
 templates.xml	chat/*	unused
