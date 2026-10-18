@@ -95,10 +95,16 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     public CatapultBoxContent? Catapult { get; init; }
 
     /// <summary>
-    /// The content of the box of <paramref name="kind"/> for the selected object; <paramref name="boxHeadline"/> is the
-    /// layout's headline of that box (empty when the layout gives none).
+    /// The fight box's content (<see cref="InfoBoxFight"/>), null for the other kinds.
     /// </summary>
-    public static InfoBoxContent For(IWorldView world, int kind, SelectionTarget target, string boxHeadline)
+    public FightBoxContent? Fight { get; init; }
+
+    /// <summary>
+    /// The content of the box of <paramref name="kind"/> for the selected object; <paramref name="boxHeadline"/> is the
+    /// layout's headline of that box (empty when the layout gives none); <paramref name="local"/> is the local player (the fight
+    /// box shows its name).
+    /// </summary>
+    public static InfoBoxContent For(IWorldView world, int kind, SelectionTarget target, string boxHeadline, int local = -1)
     {
         var goods = new List<(RegistryEntry, int)>();
         string? help = null;
@@ -127,6 +133,7 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
                 SelectionKind.BuildingDefault or SelectionKind.BuildingDefaultScholar => content with { Worker = WorkerOf(world, b) },
                 SelectionKind.TerritoryBuilding or SelectionKind.Casern => InfoBoxMilitary.Content(world, b, content),
                 SelectionKind.SacrificeSelect or SelectionKind.SacrificeRunning => InfoBoxSacrifice.Content(world, b, content),
+                SelectionKind.Fight => InfoBoxFight.Content(world, b, content, local),
                 _ => content,
             };
         }

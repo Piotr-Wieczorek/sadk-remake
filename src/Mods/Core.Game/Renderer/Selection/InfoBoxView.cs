@@ -210,6 +210,8 @@ public sealed partial class InfoBoxView : Control
 
         if (ui is not null && Members(content.Kind) is { } table && box.Own is { } own)
             BuildMembers(ui.Templates.Element(own), table, content, size);
+        else if (ui is not null && content.Kind == SelectionKind.Fight && box.Own is { } fight)
+            BuildFight(ui.Templates.Element(fight), size);
     }
 
     // the box's per-frame update: the headline follows the selected object (InfoBox::SetHeadlineFromBuilding S 006312f0 in the

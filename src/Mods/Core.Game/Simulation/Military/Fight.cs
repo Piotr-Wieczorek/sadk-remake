@@ -110,8 +110,15 @@ public sealed class Fight : IFightView
     /// <summary>
     /// <c>Fight::IsActive</c> S 00571090: not (countdown running and no target), and a side list or the ship list is not empty.
     /// </summary>
-    public bool IsActive(MilitarySystem m) =>
+    public bool IsActive(MilitarySystem m) => Active;
+
+    /// <summary>
+    /// <c>Fight::IsActive</c> S 00571090 (<see cref="IsActive"/>).
+    /// </summary>
+    public bool Active =>
         !(StartCountdown != 0 && !Target.IsValid) && (Sides[0].Soldiers.Count > 0 || Sides[1].Soldiers.Count > 0 || Ships.Count > 0);
+
+    int IFightView.CountByKind(int side, int kind) => Sides[side].CountByKind[kind];
 
     /// <summary>
     /// <c>Fight::StoreUntagged</c> S 00570fb0: the global id counter, attacker, assignDirty, start countdown, target, target cell,

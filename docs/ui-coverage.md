@@ -46,7 +46,7 @@ test with its path.
 
 | File | Built | Partial | Missing | Dev-only | Unused |
 |---|---|---|---|---|---|
-| `menuingame.xml` | 158 | 86 | 50 | 1 | 12 |
+| `menuingame.xml` | 168 | 93 | 33 | 1 | 12 |
 | `menuIngameSettings.xml` | 43 | 11 | 0 | 0 | 1 |
 | `menuStatistics.xml` | 11 | 14 | 18 | 0 | 0 |
 | `menugameend.xml` | 2 | 4 | 1 | 0 | 2 |
@@ -62,14 +62,14 @@ test with its path.
 | `menusplash_dev.xml` | 0 | 0 | 16 | 0 | 0 |
 | `menusplash.xml` | 0 | 0 | 0 | 0 | 8 |
 | `menucampaign.xml` | 0 | 0 | 0 | 0 | 1 |
-| `templates.xml` | 87 | 8 | 78 | 0 | 115 |
-| `iconconfig.xml` | 1 | 6 | 2 | 0 | 2 |
+| `templates.xml` | 88 | 9 | 76 | 0 | 115 |
+| `iconconfig.xml` | 1 | 6 | 1 | 0 | 3 |
 | `goodinfosets.xml` | 1 | 0 | 0 | 0 | 0 |
 | `mapSymbols.xml` | 1 | 0 | 0 | 0 | 0 |
 | `cursors.xml` | 0 | 0 | 4 | 0 | 0 |
 | `campaigns.xml` | 0 | 0 | 1 | 0 | 0 |
 | the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **366** | **159** | **513** | **1** | **146** |
+| **all** | **377** | **167** | **493** | **1** | **147** |
 
 ### Missing, in the order a player meets them
 
@@ -81,24 +81,21 @@ Most visible first: what every player sees in every session, then every match, t
    nothing of the layout (banner, the three panels, mission tiles, credits, hover help).
 3. **The options panel** (`menuoptions.xml`, all 88 elements): `btOptions`, the key O and `cbMenu` Options open the
    remake's own `engine.options` screen instead (its Sound tab holds the volumes of `barAudio`, `AudioSettings`).
-4. **The fight box and the attack slider** (`selection/infoboxFight` and its 11 members, `selection/actionbuttonpanel/attackslider`
-   and its 4 members; `iconconfig.xml` `Tactic`, `btTactic`, `goodFlashIcon`): kind 7 is never computed, action 11 has no
-   soldier fraction.
-5. **The ship and ship-route boxes** (`selection/infoboxShip`, `selection/infoboxShipRoute`, 29 elements): ships are never
+4. **The ship and ship-route boxes** (`selection/infoboxShip`, `selection/infoboxShipRoute`, 29 elements): ships are never
     selected.
-6. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
+5. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
     `graphInventory/*`, `playerInfo*`, `contPlayerInfo/*`, `contInventory`, `textGoods`, the tech-tree pictures;
     `iconconfig.xml` `GoodColors`, `progressbarSmallGreen/Red`).
-7. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
-8. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
+6. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
+7. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
     `campaigns.xml`, the main menu's campaign panel (scope: campaign).
-9. **The logo sequence** (`menusplash_dev.xml`, 16).
-10. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
+8. **The logo sequence** (`menusplash_dev.xml`, 16).
+9. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
     info dialog (`menunetinfo.xml`, 48) (scope: multiplayer).
-11. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
+10. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
     atlas cells), `templates.xml` `overlaySettler` (no settler overlay is ever made), `menugameend.xml` `close` (hidden by
     the layout).
-12. **The lobby** (32 files, scope: lobby): the remake has no lobby.
+11. **The lobby** (32 files, scope: lobby): the remake has no lobby.
 
 ### Partial, by what is missing
 
@@ -141,13 +138,20 @@ and their addresses. Gaps that run through many elements:
 - `questInfo/*`: the seven lines bound in start order (quests filled more than 10 ticks ago), right-aligned Body_Arial, the progress coloured around its slash, the fade-in on binding and the fade to inactiveOpacity after inactiveDelay s, all while not paused; [inferred] the fades linear, the XML numbers read by their numeric prefix ("0.4f"); an eighth quest is left out (the original's checked line index ends the program)
 - `cbMessages`: nUi::DropDownMenu: the seven filters (user data 1..7, all marked), rows at the box's x 0, a row click notifies and closes, a key-down closes, a click beside closes; missing: the upward shift of a list below the screen (S 004b29c0), the "opened" observers (S 004b38b0); [inferred] the click beside the list is taken
 - `cbMenu`: OnMenuComboSelected S 005eb310: Save and Load toggle the save and the load panel (each made at its first opening, the other one hidden at once), Options opens engine.options (the OptionsPanel of menuoptions.xml is not built) and hides both panels, Main Menu and Quit hide both panels and open the requester (types 2 / 1); a DropDownMenu as cbMessages
-- `selection`: noSelectionTexture/Mapping and the box elements read; the boxes' ResetAndRefresh S 00617db0 (construction finished, territory upgrade begun, catapult and production type checks) ported in MenuSelection; missing: S 006164f0 renderMarker not read (ring always drawn); S 00616f40 the menu.allowActions override (HasActionOverride / GetActionOverride) not built, kind 0xe action 27 when the catapult target is outside the map not built (always 26), kind 6 attack slider binding not built
+- `selection`: noSelectionTexture/Mapping and the box elements read; the boxes' ResetAndRefresh S 00617db0 (construction finished, territory upgrade begun, catapult and production type checks) ported in MenuSelection; missing: S 006164f0 renderMarker not read (ring always drawn); S 00616f40 the menu.allowActions override (HasActionOverride / GetActionOverride) not built, kind 0xe action 27 when the catapult target is outside the map not built (always 26); kind 6 binds the attack slider (Selection/AttackSlider.cs)
 - `selection/actionbuttonpanel`: PositionAtCursor S 005f0880, LayoutVisibleButtons S 005f0df0, Open S 005f04e0 (0.2 s linear fade-in), CloseUnlessConfirming S 005f0510 (0.2 s linear fade-out), OnKeyDown S 005f0770 (every key), OnMouseButton2Down S 005f0720 (a middle click on it), OnMouseButton1Down S 005f06f0 (a right click on it: the confirmation's fade-out and ResetSelection S 00615d10) ported; missing: OnChildClicked S 005f0550 (a click on a button fades the panel before the button acts) not compared with the remake's order; [inferred] the right click does not reach the world behind the panel (the original returns 0)
 - `selection/actionbuttonpanel/messagebox`: the confirmation built from the element and its template messagebox (UiMessageBox: title, text, Yes / No by mode 1, centred under the HUD root, ShowExecuteConfirmation S 005f0c80); [inferred] the frame's border 128 on a 200 px high box
 - `selection/actionbuttonpanel/btAction1`: SetAction S 00623600, SetAvailability S 00623470 (an unavailable button is disabled and marked with roundingamebutton's mapping_marked, its disabled colour white; the marked picture drawn over the icon [inferred]), OnClick S 006243c0 (confirmation set S 005f05c0), Update S 00624430 ported; the tip is the original's default popup; the click sound uiClick0 (Button::OnClicked S 004b12d0)
 - `selection/actionbuttonpanel/btAction2`: SetAction S 00623600, SetAvailability S 00623470 (an unavailable button is disabled and marked with roundingamebutton's mapping_marked, its disabled colour white; the marked picture drawn over the icon [inferred]), OnClick S 006243c0 (confirmation set S 005f05c0), Update S 00624430 ported; the tip is the original's default popup; the click sound uiClick0 (Button::OnClicked S 004b12d0)
 - `selection/actionbuttonpanel/btAction3`: SetAction S 00623600, SetAvailability S 00623470 (an unavailable button is disabled and marked with roundingamebutton's mapping_marked, its disabled colour white; the marked picture drawn over the icon [inferred]), OnClick S 006243c0 (confirmation set S 005f05c0), Update S 00624430 ported; the tip is the original's default popup; the click sound uiClick0 (Button::OnClicked S 004b12d0)
 - `selection/actionbuttonpanel/btAction4`: SetAction S 00623600, SetAvailability S 00623470 (an unavailable button is disabled and marked with roundingamebutton's mapping_marked, its disabled colour white; the marked picture drawn over the icon [inferred]), OnClick S 006243c0 (confirmation set S 005f05c0), Update S 00624430 ported; the tip is the original's default popup; the click sound uiClick0 (Button::OnClicked S 004b12d0)
+- `selection/actionbuttonpanel/attackslider`: built from the element with its subtree (UiBuilder), hidden by every SetSelectionKind and bound, labelled and shown for kind 6; LoadFromXml S 00624ac0 binds slider and updates the labels, OnSliderChanged S 00624ab0 on every change; ExecuteAttack S 00624700 sends 0x2000D with max(GetMinAttackerFraction S 00575f00, value) and ResetAndRefresh(0); [inferred]: its place before the buttons in the drawing order (the panel's creation order not read) and the count formula of Military_CountAttackersByKind S 00575fd0 (the decompile hides the expression handed to __ftol2; taken as DispatchAttackers' (int)(n × f + 0.5))
+- `selection/infoboxFight`: kind 7 (enemy territory building whose active fight the local player leads, S 006156a0); ctor, binding, Show, Update and PulseSoldierCount ported; closes with ResetAndRefresh(0) once the fight is gone or inactive; missing: the frame's move-in/out and zoom (see infoboxes)
+- `selection/infoboxFight/tactic`: two btTactic picture buttons, hidden by every Update S 006382e0; their parent is [inferred] (a virtual create in S 00637d60): the side's picture
+- `selection/infoboxFight/soldier0`: swordsmen of each side (FightSoldierList+0x1c), the defenders "?" while the start countdown runs (S 00570700); a changed count pulses (scaler 1.4 to 1.0, 0.5 s, easing 1, S 00638180, S 004d24d0); [inferred]: the caption stays in place while the button scales
+- `selection/infoboxFight/soldier1`: bowmen of each side (FightSoldierList+0x20), as soldier0
+- `selection/infoboxFight/flash0`: goodFlashIcon started by PulseSoldierCount S 00638180; parent [inferred] (a virtual create in S 00637d60): its soldier button, centred on it
+- `selection/infoboxFight/flash1`: as flash0
 - `selection/infoboxes`: shared frame: size, offset, nine-patch, fadeInTime, focusedActionButton read; a hidden box (InfoBox::Hide S 00631bc0) fades out over fadeOutTime and ends after moveOutTime behind the next box; missing: the move-in/out mover and the zoom (zoomTime, zoomInAngle, zoomOutAngle)
 - `selection/infoboxes/closeButton`: resets the selection, hotkey 27 as ui_cancel; the click sound uiClick0 (Button::OnClicked S 004b12d0); the box right click reset is [inferred] in the code
 - `selection/infoboxes/helpButton`: the building boxes: the info-box building tip (kind 4, tipInfoboxBuilding) of the selected type (InfoBox::UpdateHelpText S 006316e0); the flag box and the build menu show their help texts; missing: InfoBoxCreateBuilding::UpdateHelpText S 00634a90 and InfoBoxFlag::UpdateHelpText S 00638a20 not compared with the remake's texts
@@ -305,6 +309,7 @@ and their addresses. Gaps that run through many elements:
 - `tipGood/*`: TooltipGood::ShowFor S 00647d20 ported: lbGoodName, !Produced by: and the local tribe's producers (Economy_CollectProducerBuildings S 00534d00) in lbBuildingName, the good's costs in good0..3; users: good buttons (GoodButton::SetEntry S 00630530, kind 2), goods bar (S 00645e90), production box products (S 00635c50), the castle's company buttons; [inferred] the text block (a TextBlock) is laid out by a Godot rich text wrapped in its box; TextBlock's own line layout was not read
 - `tipSacrifice/*`: TooltipSacrifice::ShowFor S 00647740 ported (name, description, costs, durations); users: the temple box's sacrifice buttons; the sacrifice bar's buttons do not use it yet (SacrificeBar, S 006269b0); [inferred] the text block (a TextBlock) is laid out by a Godot rich text wrapped in its box; TextBlock's own line layout was not read
 - `messagebox/*`: applied by MessageBox2::LoadFromXml S 0062cd50 for the action panel's confirmation (UiMessageBox); [inferred] the frame's border 128 on a 200 px high box (how the original draws a border above half the size was not read); users: menuLoadSave.xml and menugameend.xml `messagebox` have their own rows
+- `goodFlashIcon/*`: nMenu::Flash: Create defaults, minScale / maxScale / scalePerFrame, StartPulse, the per-frame shrink and hide; [inferred]: its first child taken as the picture's shape with the flash's size; users: menuingame.xml `selection/infoboxFight/flash0`, `flash1`
 
 **iconconfig.xml**
 
@@ -404,13 +409,13 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `goodInfoPanel/goodInfo2` | built | `Hud/GoodsBar.cs` | S 00628720 | places of the four entries; the preset good attributes are replaced by the tribe's set as in the original |
 | `goodInfoPanel/goodInfo3` | built | `Hud/GoodsBar.cs` | S 00628720 | places of the four entries; the preset good attributes are replaced by the tribe's set as in the original |
 | `sacrificePanel/*` | partial | `Hud/Sacrifices/SacrificeBar.cs`, `Hud/Sacrifices/SacrificeBarModel.cs`, `Hud/Sacrifices/HudFrame.Sacrifices.cs`, `BuildMode/BuildController.cs` | S 006264d0, S 00625300, S 00625d90, S 006269b0, S 006265d0, S 00624bd0 | the sacrifice bar top right (own and incoming sacrifices), the click selecting the site (OnItemClicked S 00624bd0); missing: the incoming row's TooltipSacrifice (kind 1, S 006269b0 / S 00647740: the definition's name stands in); [inferred]: a fresh button's bar and fans start hidden, and in placement modes 2/3 the click only resets the menu selection (the remake keeps no game selection apart from it) |
-| `selection` | partial | `Selection/SelectionLayout.cs`, `Selection/InfoBoxView.cs`, `Hud/HudFrame.cs`, `Selection/SelectionRules.cs`, `Selection/MenuSelection.cs` | S 006164f0, S 006167b0, S 00616f40, S 00617db0 | noSelectionTexture/Mapping and the box elements read; the boxes' ResetAndRefresh S 00617db0 (construction finished, territory upgrade begun, catapult and production type checks) ported in MenuSelection; missing: S 006164f0 renderMarker not read (ring always drawn); S 00616f40 the menu.allowActions override (HasActionOverride / GetActionOverride) not built, kind 0xe action 27 when the catapult target is outside the map not built (always 26), kind 6 attack slider binding not built |
+| `selection` | partial | `Selection/SelectionLayout.cs`, `Selection/InfoBoxView.cs`, `Hud/HudFrame.cs`, `Selection/SelectionRules.cs`, `Selection/MenuSelection.cs` | S 006164f0, S 006167b0, S 00616f40, S 00617db0 | noSelectionTexture/Mapping and the box elements read; the boxes' ResetAndRefresh S 00617db0 (construction finished, territory upgrade begun, catapult and production type checks) ported in MenuSelection; missing: S 006164f0 renderMarker not read (ring always drawn); S 00616f40 the menu.allowActions override (HasActionOverride / GetActionOverride) not built, kind 0xe action 27 when the catapult target is outside the map not built (always 26); kind 6 binds the attack slider (Selection/AttackSlider.cs) |
 | `selection/actionbuttonpanel` | partial | `Selection/SelectionLayout.cs`, `Selection/ActionPanelView.cs`, `Selection/ActionPanelRules.cs` | S 005f04e0, S 005f0510, S 005f05c0, S 005f0880, S 005f0df0, S 005f0770, S 005f0720, S 005f06f0 | PositionAtCursor S 005f0880, LayoutVisibleButtons S 005f0df0, Open S 005f04e0 (0.2 s linear fade-in), CloseUnlessConfirming S 005f0510 (0.2 s linear fade-out), OnKeyDown S 005f0770 (every key), OnMouseButton2Down S 005f0720 (a middle click on it), OnMouseButton1Down S 005f06f0 (a right click on it: the confirmation's fade-out and ResetSelection S 00615d10) ported; missing: OnChildClicked S 005f0550 (a click on a button fades the panel before the button acts) not compared with the remake's order; [inferred] the right click does not reach the world behind the panel (the original returns 0) |
-| `selection/actionbuttonpanel/attackslider` | missing |  | S 006247a0, S 00624700 | attack slider of kind 6 not built; action 11 has no slider value |
-| `selection/actionbuttonpanel/attackslider/container` | missing |  | S 006247a0, S 00624700 | part of the attack slider |
-| `selection/actionbuttonpanel/attackslider/container/slider` | missing |  | S 006247a0, S 00624700 | part of the attack slider |
-| `selection/actionbuttonpanel/attackslider/container/textL` | missing |  | S 006247a0, S 00624700 | part of the attack slider |
-| `selection/actionbuttonpanel/attackslider/container/textR` | missing |  | S 006247a0, S 00624700 | part of the attack slider |
+| `selection/actionbuttonpanel/attackslider` | partial | `Selection/AttackSlider.cs`, `Selection/ActionPanelView.cs`, `Selection/SelectionLayout.cs` | S 005ebd30, S 00624ac0, S 00624ab0, S 006247a0, S 00624700, S 00616f40 | built from the element with its subtree (UiBuilder), hidden by every SetSelectionKind and bound, labelled and shown for kind 6; LoadFromXml S 00624ac0 binds slider and updates the labels, OnSliderChanged S 00624ab0 on every change; ExecuteAttack S 00624700 sends 0x2000D with max(GetMinAttackerFraction S 00575f00, value) and ResetAndRefresh(0); [inferred]: its place before the buttons in the drawing order (the panel's creation order not read) and the count formula of Military_CountAttackersByKind S 00575fd0 (the decompile hides the expression handed to __ftol2; taken as DispatchAttackers' (int)(n × f + 0.5)) |
+| `selection/actionbuttonpanel/attackslider/container` | built | `Selection/AttackSlider.cs`, `Selection/ActionPanelView.cs`, `Selection/SelectionLayout.cs` | S 005ebd30, S 00624ac0, S 00624ab0, S 006247a0, S 00624700, S 00616f40 | picture of the slider's subtree |
+| `selection/actionbuttonpanel/attackslider/container/slider` | built | `Panels/UiWidgets.cs`, `Selection/AttackSlider.cs`, `Selection/ActionPanelView.cs`, `Selection/SelectionLayout.cs` | S 005ebd30, S 00624ac0, S 00624ab0, S 006247a0, S 00624700, S 00616f40, S 004d0200 | the Slider2 port (UiSlider), value 0.5 from the layout kept across selections (nothing resets it); its changes update the labels |
+| `selection/actionbuttonpanel/attackslider/container/textL` | built | `Selection/AttackSlider.cs`, `Selection/ActionPanelView.cs`, `Selection/SelectionLayout.cs` | S 006247a0 | the swordsmen Military_CountAttackersByKind S 00575fd0 counts at max(minimum, value) with the availability test; written only by UpdateLabels (kind 6, slider change, load), never per frame |
+| `selection/actionbuttonpanel/attackslider/container/textR` | built | `Selection/AttackSlider.cs`, `Selection/ActionPanelView.cs`, `Selection/SelectionLayout.cs` | S 006247a0 | the bowmen, as textL |
 | `selection/actionbuttonpanel/messagebox` | partial | `Selection/ActionPanelView.cs`, `Panels/UiMessageBox.cs` | S 005f0c80, S 0062cd50, S 0062c0d0 | the confirmation built from the element and its template messagebox (UiMessageBox: title, text, Yes / No by mode 1, centred under the HUD root, ShowExecuteConfirmation S 005f0c80); [inferred] the frame's border 128 on a 200 px high box |
 | `selection/actionbuttonpanel/btAction1` | partial | `Selection/SelectionLayout.cs`, `Selection/ActionPanelView.cs`, `Selection/GameActions.cs` | S 00623600, S 00623470, S 006243c0, S 00624430, S 00623730 | SetAction S 00623600, SetAvailability S 00623470 (an unavailable button is disabled and marked with roundingamebutton's mapping_marked, its disabled colour white; the marked picture drawn over the icon [inferred]), OnClick S 006243c0 (confirmation set S 005f05c0), Update S 00624430 ported; the tip is the original's default popup; the click sound uiClick0 (Button::OnClicked S 004b12d0) |
 | `selection/actionbuttonpanel/btAction2` | partial | `Selection/SelectionLayout.cs`, `Selection/ActionPanelView.cs`, `Selection/GameActions.cs` | S 00623600, S 00623470, S 006243c0, S 00624430, S 00623730 | SetAction S 00623600, SetAvailability S 00623470 (an unavailable button is disabled and marked with roundingamebutton's mapping_marked, its disabled colour white; the marked picture drawn over the icon [inferred]), OnClick S 006243c0 (confirmation set S 005f05c0), Update S 00624430 ported; the tip is the original's default popup; the click sound uiClick0 (Button::OnClicked S 004b12d0) |
@@ -509,18 +514,18 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `selection/infoboxFlag/contGoods` | built | `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxContent.cs` | S 00638850, S 00638b10 |  |
 | `selection/infoboxFlag/textGoods` | built | `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxContent.cs` | S 00638850, S 00638b10 |  |
 | `selection/infoboxFlag/listGoods` | partial | `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxContent.cs`, `Panels/UiWidgets.cs` | S 00638850, S 00638b10, S 0064a9b0 | 12 buttons, one per package lying on the flag, no counts; the order within a stack and which stack a package in hand belongs to are [inferred] (FlagGoods) |
-| `selection/infoboxFight` | missing |  | S 00637d60, S 00637a10, S 006382e0 | kind 7 is never computed (SelectionRules.BuildingKind has no fight test); the box is not built |
-| `selection/infoboxFight/headline` | missing |  | S 00637d60, S 00637a10, S 006382e0 | read by BindChildControls S 00637a10; box missing |
-| `selection/infoboxFight/invisibleL` | missing |  | S 00637d60, S 00637a10, S 006382e0 | read by BindChildControls S 00637a10; box missing |
-| `selection/infoboxFight/invisibleR` | missing |  | S 00637d60, S 00637a10, S 006382e0 | read by BindChildControls S 00637a10; box missing |
-| `selection/infoboxFight/name` | missing |  | S 00637d60, S 00637a10, S 006382e0 | read by BindChildControls S 00637a10; box missing |
-| `selection/infoboxFight/textVS` | missing |  | S 00637d60, S 00637a10, S 006382e0 | read by BindChildControls S 00637a10; box missing |
-| `selection/infoboxFight/tactic` | missing |  | S 00637d60, S 00637a10, S 006382e0 | read by BindChildControls S 00637a10; box missing |
-| `selection/infoboxFight/container` | missing |  | S 00637d60, S 00637a10, S 006382e0 | read by BindChildControls S 00637a10; box missing |
-| `selection/infoboxFight/soldier0` | missing |  | S 00637d60, S 00637a10, S 006382e0 | read by BindChildControls S 00637a10; box missing |
-| `selection/infoboxFight/soldier1` | missing |  | S 00637d60, S 00637a10, S 006382e0 | read by BindChildControls S 00637a10; box missing |
-| `selection/infoboxFight/flash0` | missing |  | S 00637d60, S 00637a10, S 006382e0 | read by BindChildControls S 00637a10; box missing |
-| `selection/infoboxFight/flash1` | missing |  | S 00637d60, S 00637a10, S 006382e0 | read by BindChildControls S 00637a10; box missing |
+| `selection/infoboxFight` | partial | `Selection/InfoBoxFight.cs`, `Selection/InfoBoxView.cs`, `Selection/InfoBoxContent.cs`, `Selection/SelectionRules.cs`, `Selection/MenuSelection.cs` | S 00637d60, S 00637a10, S 00637cc0, S 006382e0, S 00638180, S 006156a0 | kind 7 (enemy territory building whose active fight the local player leads, S 006156a0); ctor, binding, Show, Update and PulseSoldierCount ported; closes with ResetAndRefresh(0) once the fight is gone or inactive; missing: the frame's move-in/out and zoom (see infoboxes) |
+| `selection/infoboxFight/headline` | built | `Selection/SelectionLayout.cs`, `Selection/InfoBoxView.cs` | S 00631310 | the layout's !FIGHT OVERVIEW; the fight box writes no headline |
+| `selection/infoboxFight/invisibleL` | built | `Selection/InfoBoxFight.cs`, `Selection/InfoBoxView.cs`, `Selection/InfoBoxContent.cs` | S 00637d60, S 00637a10, S 00637cc0, S 006382e0, S 00638180 | left side's picture (docked left), parent of its container and name |
+| `selection/infoboxFight/invisibleR` | built | `Selection/InfoBoxFight.cs`, `Selection/InfoBoxView.cs`, `Selection/InfoBoxContent.cs` | S 00637d60, S 00637a10, S 00637cc0, S 006382e0, S 00638180 | right side's picture (docked right) |
+| `selection/infoboxFight/name` | built | `Selection/InfoBoxFight.cs`, `Selection/InfoBoxView.cs`, `Selection/InfoBoxContent.cs` | S 00637d60, S 00637a10, S 00637cc0, S 006382e0, S 00638180 | loaded by both sides: the local player's display name (Show S 00637cc0, Player_GetDisplayName S 00645da0) and the fight's defender (Update S 006382e0) |
+| `selection/infoboxFight/textVS` | built | `Selection/InfoBoxFight.cs`, `Selection/InfoBoxView.cs`, `Selection/InfoBoxContent.cs` | S 00637d60, S 00637a10, S 00637cc0, S 006382e0, S 00638180 | !versus on the box |
+| `selection/infoboxFight/tactic` | partial | `Selection/InfoBoxFight.cs`, `Selection/InfoBoxView.cs`, `Selection/InfoBoxContent.cs` | S 00637d60, S 00637a10, S 00637cc0, S 006382e0, S 00638180 | two btTactic picture buttons, hidden by every Update S 006382e0; their parent is [inferred] (a virtual create in S 00637d60): the side's picture |
+| `selection/infoboxFight/container` | built | `Selection/InfoBoxFight.cs`, `Selection/InfoBoxView.cs`, `Selection/InfoBoxContent.cs` | S 00637d60, S 00637a10, S 00637cc0, S 006382e0, S 00638180 | loaded by both sides, under the side's picture, parent of the soldier buttons |
+| `selection/infoboxFight/soldier0` | partial | `Selection/InfoBoxFight.cs`, `Selection/InfoBoxView.cs`, `Selection/InfoBoxContent.cs` | S 00637d60, S 00637a10, S 00637cc0, S 006382e0, S 00638180 | swordsmen of each side (FightSoldierList+0x1c), the defenders "?" while the start countdown runs (S 00570700); a changed count pulses (scaler 1.4 to 1.0, 0.5 s, easing 1, S 00638180, S 004d24d0); [inferred]: the caption stays in place while the button scales |
+| `selection/infoboxFight/soldier1` | partial | `Selection/InfoBoxFight.cs`, `Selection/InfoBoxView.cs`, `Selection/InfoBoxContent.cs` | S 00637d60, S 00637a10, S 00637cc0, S 006382e0, S 00638180 | bowmen of each side (FightSoldierList+0x20), as soldier0 |
+| `selection/infoboxFight/flash0` | partial | `Selection/InfoBoxFight.cs`, `Selection/InfoBoxView.cs`, `Selection/InfoBoxContent.cs`, `Panels/UiFlash.cs` | S 00637d60, S 00637a10, S 00637cc0, S 006382e0, S 00638180 | goodFlashIcon started by PulseSoldierCount S 00638180; parent [inferred] (a virtual create in S 00637d60): its soldier button, centred on it |
+| `selection/infoboxFight/flash1` | partial | `Selection/InfoBoxFight.cs`, `Selection/InfoBoxView.cs`, `Selection/InfoBoxContent.cs`, `Panels/UiFlash.cs` | S 00637d60, S 00637a10, S 00637cc0, S 006382e0, S 00638180 | as flash0 |
 | `selection/infoboxSacrificeSelect` | built | `Selection/InfoBoxView.cs`, `Selection/InfoBoxSacrifice.cs` | S 00637258, S 006375f0, S 00637340 | kind 8; two rows by research duration, 8 each |
 | `selection/infoboxSacrificeSelect/headline` | built | `Selection/SelectionLayout.cs`, `Selection/InfoBoxView.cs` | S 00637258, S 006375f0, S 00637340 |  |
 | `selection/infoboxSacrificeSelect/t_headline` | built | `Panels/UiElement.cs` | S 00637258, S 006375f0, S 00637340 | local template of cont0/head and cont1/head, resolved through the ancestor scope |
@@ -1377,8 +1382,8 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `goodListJobs/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `selection/infoboxTerritoryBuilding/settlerList` |
 | `goodIngameButton/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (11); menuingame.xml (7); templates `goodList`; 1 game user(s) not built yet: menuingame.xml `selection/infoboxShipRoute/expSettler` |
 | `goodPic/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml (4) |
-| `goodFlashIcon/*` | missing |  |  | users: menuingame.xml `selection/infoboxFight/flash0`; menuingame.xml `selection/infoboxFight/flash1` |
-| `btTactic/*` | missing |  |  | users: menuingame.xml `selection/infoboxTerritoryBuilding/defTactic`; menuingame.xml `selection/infoboxFight/tactic` |
+| `goodFlashIcon/*` | partial | `Panels/UiFlash.cs` | S 00637c00, S 0064b760, S 0064b7b0, S 0064b740, S 0064b880 | nMenu::Flash: Create defaults, minScale / maxScale / scalePerFrame, StartPulse, the per-frame shrink and hide; [inferred]: its first child taken as the picture's shape with the flash's size; users: menuingame.xml `selection/infoboxFight/flash0`, `flash1` |
+| `btTactic/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `selection/infoboxFight/tactic` (built, always hidden by the box); `selection/infoboxTerritoryBuilding/defTactic` is unused |
 | `container/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (5); menuStatistics.xml (4); menufreegame.xml (3); menuingame.xml (21); lobbyBrowseGameDialog.xml `Dialog/containerJoin`; lobbyMiniGameMatchMakingDialog.xml (6); lobbySetupGameDialog.xml (3); templates `containerBlack`; 8 game user(s) not built yet: menuStatistics.xml `contPlayerInfo`, menuStatistics.xml `contInventory`, menuStatistics.xml `contGraphInventory` … |
 | `containerBlack/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (5); menufreegame.xml `PlayerSetupTemplate`; menufreegame.xml `Dialog/GameSettingsPanel/MapPreviewFrame`; lobbyBrowseGameDialog.xml (3); lobbySetupGameDialog.xml `PlayerSetupTemplate`; lobbySetupGameDialog.xml `Dialog/GameSettingsPanel/MapPreviewFrame` |
 | `infoboxContainerText/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `selection/infoboxDepot/textSoldiers0`; menuingame.xml `selection/infoboxDepot/textSoldiers1` |
@@ -1535,7 +1540,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `Goods/*` | partial | `Selection/InfoBoxView.cs`, `Panels/UiWidgets.cs` | S 00611320, S 0060f4f0 | large good icons, EmptyGood, ForesterTree (texture, pos, size as UiIcon_ReadDescFromXml S 0060f4f0); the remake looks the child up ignoring case [inferred]; the original XmlDoc::FindChild S 006e7980 compares exactly (case-sensitive, same length) |
 | `SmallGoods/*` | partial | `Hud/GoodsBar.cs` | S 00611320 | goods bar icons; the remake looks the child up ignoring case [inferred]; the original XmlDoc::FindChild S 006e7980 compares exactly (case-sensitive, same length) |
 | `SmallRedGoods/*` | partial | `InfoMaps/InfoOverlayPanel.cs` | S 00611320 | missing-goods icons of the productivity overlay; the remake looks the child up ignoring case [inferred]; the original XmlDoc::FindChild S 006e7980 compares exactly (case-sensitive, same length) |
-| `Tactic/*` | missing |  | S 00611320 | tactic0..2: the icons of the military boxes tactic buttons (defTactic, tactic), which the remake does not build |
+| `Tactic/*` | unused |  | S 00611320 | tactic0..2 are read into IconConfig (tacticIcon0..2) by S 00611320, but no code reads those fields: only the IconConfig ctor S 00612b50, dtor S 00612990 and LoadFromXml name them [known: search of the decompilation cache] |
 | `BorderDist/*` | built | `Selection/InfoBoxMilitary.cs`, `Selection/InfoBoxView.cs` | S 00611320 | dist0..2 by exact name, as the original |
 | `Good_NotAvailable/*` | unused |  |  | no string Good_NotAvailable in the image (string search); settles the [TODO] of ingame-ui.md §6 |
 | `Good_MovingToConstructionSite/*` | unused |  |  | no string Good_MovingToConstructionSite in the image (string search); settles the [TODO] of ingame-ui.md §6 |
