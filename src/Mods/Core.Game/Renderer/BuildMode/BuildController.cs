@@ -186,6 +186,11 @@ public sealed partial class BuildController : Node
         box = new InfoBoxView(selectionLayout, icons, GoodIcons.Read(rc.Document(BuildingIcons.File)), rc.Texture, fadeIn,
             new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture));
         box.Selection = selection;
+        box.Renderer = renderer;
+        // the frame's out times (InfoBox::LoadFromXml; the shipped 0.2 / 0.3)
+        var frame = layoutDoc?.Root?.Element("selection")?.Element("infoboxes");
+        box.FadeOutTime = LayoutSeconds(frame, "fadeOutTime");
+        box.MoveOutTime = LayoutSeconds(frame, "moveOutTime");
         box.CloseRequested += () => selection.Reset();
         box.GoodClicked += good => selection.ToggleGoodFlag(good);
         ui.AddChild(box);
@@ -745,6 +750,10 @@ public sealed partial class BuildController : Node
         if (selection.Kind is not (SelectionKind.CreateFlag or SelectionKind.Street or SelectionKind.CreateBuilding) && selection.Mode != 3)
             MarkCell(MapPos.None, Neutral);
     }
+
+    // a time attribute of the layout, 0 when it has none [inferred: the box constructor's default was not read]
+    static float LayoutSeconds(System.Xml.Linq.XElement? e, string name) =>
+        float.TryParse((string?)e?.Attribute(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0f;
 
     void RefreshBox()
     {
