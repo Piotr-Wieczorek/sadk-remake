@@ -166,7 +166,8 @@ public sealed partial class ResourceSystem
     /// <summary>
     /// The sowing of <c>NMovie::Working::Update</c> S 0077ebf0, working mode 0 (and mode 2 on a deposit that is not available):
     /// when the type has underground patterns, <b>one draw</b> picks one (<c>rnd % count</c>) and it becomes the pattern of the
-    /// deposit's cell; then the growth starts at the type's start size (<c>ResetAmountFromProperty</c>, "deposit shown").
+    /// deposit's cell (the original's pick is a signed <c>IDIV</c>, S 0077ec58 / S 0077ecbf; <c>LogicRandom_Next</c> never
+    /// exceeds 0x7ffffffe, so the unsigned modulo here gives the same index); then the growth starts at the type's start size (<c>ResetAmountFromProperty</c>, "deposit shown").
     /// </summary>
     public void Sow(Deposit d)
     {
@@ -185,13 +186,81 @@ public sealed partial class ResourceSystem
     /// bits 0x10 (mining: <c>forMining</c>), 0x200 (buildable: <c>forBuilding</c> and neither <c>forMining</c> nor
     /// <c>blocked</c>) and 0x20000 (ship ground: <c>forShip</c> and neither <c>forBuilding</c> nor <c>blocked</c>) are refreshed
     /// where their pattern flag differs; a bit that changes empties the cell's ground resource. Then the pattern change is
-    /// announced and the construction flags around the cell invalidated. [inferred: that sowing does not defer]
+    /// announced and the construction flags around the cell invalidated. [known: <c>NMovie::Working::Update</c> S 0077ebf0 pushes
+    /// deferNotify = 0 (S 0077ec6c, S 0077ecd3) to S 00674360, which then calls <c>NotifyCellRectChanged(cell, cell)</c> and
+    /// <c>MapUpdateBatch::InvalidateConstructionAroundCell</c> S 00532400 (radius 4)]
     /// </summary>
     public void SetCellPattern(MapPos cell, int pattern)
     {
+        if (!ApplyCellPattern(cell, pattern)) return;
+        var map = Map;
+        World.Emit(new MapChanged(MapLayer.Patterns, new GridRect(cell.X, cell.Y, cell.X, cell.Y)));
+        World.MapBatch.InvalidateConstructionAround(cell, map.Width, map.Height);
+    }
+
+    /// <summary>
+    /// <c>MapModifier::SetCellPattern(cell, pattern, deferNotify = 1)</c> S 00674360: the pattern and its bits as in
+    /// <see cref="SetCellPattern(MapPos, int)"/>, but no announcement and no construction invalidation; a changed cell only grows
+    /// the modifier's cell dirty rectangle (<c>MapRect::ExpandToPoint</c> S 00676550 on +0x2c), which
+    /// <see cref="ExchangePatternInRect"/> flushes.
+    /// </summary>
+    void SetCellPatternDeferred(MapPos cell, int pattern, ref GridRect dirty)
+    {
+        if (ApplyCellPattern(cell, pattern)) dirty = dirty.Include(cell);
+    }
+
+    /// <summary>
+    /// <c>MapModifier::ExchangePatternInRect(x0, y0, x1, y1, from, to, noFlush = 0)</c> S 00674470 (from
+    /// <c>logic.map_exchangePatternType</c> S 005b00e0): x outer, y inner over the inclusive rectangle, every cell of pattern
+    /// <paramref name="from"/> gets <paramref name="to"/> deferred (<see cref="SetCellPatternDeferred"/>, S 006744af pushes 1);
+    /// then <c>MapModifier_FlushDirtyRects</c> S 006730e0, cell half: one pattern announcement for the unexpanded dirty
+    /// rectangle (<c>NotifyCellRectChanged</c> S 00677d20), the rectangle grown by its own corners moved by −4 on both axes
+    /// (<see cref="PatternFlushRect"/>), the construction flags of exactly that rectangle recomputed at once
+    /// (<c>ConstructionMap::RecomputeRect</c> S 00675880, whatever the map-update batch's nesting), the rectangle reset. No
+    /// doodad check: the deferred path never touches the map-update batch.
+    /// <para>[TODO] S 006730e0: the elevation half (a pending elevation dirty rectangle +0x3c inflated by 16, announced, the cliff
+    /// markers S 0067be50 and the construction flags of its cells recomputed) is not run here; the remake's elevation edits flush
+    /// at the close of their map-update bracket (<see cref="MapSystem.HeightsChanged"/>).</para>
+    /// </summary>
+    public void ExchangePatternInRect(int x0, int y0, int x1, int y1, int from, int to)
+    {
+        var map = Map;
+        var dirty = GridRect.Empty;
+        for (int x = x0; x <= x1; x++)
+            for (int y = y0; y <= y1; y++)
+            {
+                var c = new MapPos(x, y);
+                if (map.PatternAt(c) == from) SetCellPatternDeferred(c, to, ref dirty);
+            }
+        if (dirty.IsEmpty) return;
+        World.Emit(new MapChanged(MapLayer.Patterns, dirty));
+        map.RecomputeConstruction(PatternFlushRect(dirty, map.Width, map.Height));
+    }
+
+    /// <summary>
+    /// The construction rectangle of <c>MapModifier_FlushDirtyRects</c> S 006730e0 for a cell dirty rectangle (disassembly
+    /// S 006732c4..00673327): all four bounds minus 4 (<c>SUB EAX/ECX/EBP/EBX, 4</c>), each clamped to the map, and the two
+    /// corners (min − 4) and (max − 4) added to the rectangle (<c>ExpandToPoint</c>). The result is
+    /// <c>[minX − 4 .. maxX] × [minY − 4 .. maxY]</c> clamped: the original never reaches the four cells beyond the maximum
+    /// (presumably meant as + 4; a fault of the original that changes simulation state, kept).
+    /// </summary>
+    public static GridRect PatternFlushRect(GridRect dirty, int width, int height)
+    {
+        if (dirty.IsEmpty) return dirty;
+        int Cx(int v) => Math.Min(Math.Max(v, 0), width - 1);
+        int Cy(int v) => Math.Min(Math.Max(v, 0), height - 1);
+        return dirty.Include(Cx(dirty.X0 - 4), Cy(dirty.Y0 - 4)).Include(Cx(dirty.X1 - 4), Cy(dirty.Y1 - 4));
+    }
+
+    /// <summary>
+    /// The common part of both <c>SetCellPattern</c> paths (S 00674360): false when the cell already has the pattern; else the
+    /// bits refreshed and the pattern stored.
+    /// </summary>
+    bool ApplyCellPattern(MapPos cell, int pattern)
+    {
         var map = Map;
         int old = map.PatternAt(cell);
-        if (old == pattern) return;
+        if (old == pattern) return false;
         var o = PatternOf(old);
         var n = PatternOf(pattern);
         if (o.Blocked != n.Blocked)
@@ -203,8 +272,7 @@ public sealed partial class ResourceSystem
         if (o.ForMining != n.ForMining) Refresh(map, cell, GridBits.Mining, n.ForMining);
         if (o.ForBuilding != n.ForBuilding) Refresh(map, cell, GridBits.Buildable, n.ForBuilding && !n.ForMining && !n.Blocked);
         if (o.ForShip != n.ForShip) Refresh(map, cell, GridBits.ShipGround, n.ForShip && !n.ForBuilding && !n.Blocked);
-        World.Emit(new MapChanged(MapLayer.Patterns, new GridRect(cell.X, cell.Y, cell.X, cell.Y)));
-        World.MapBatch.InvalidateConstructionAround(cell, map.Width, map.Height);
+        return true;
     }
 
     PatternDef PatternOf(int id) =>

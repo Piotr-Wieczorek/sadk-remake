@@ -15,7 +15,8 @@ public sealed class LockSmith
     public bool Active { get; internal set; }
 
     /// <summary>
-    /// +0x10: the Unique of its tool need, set once and never cleared (none until the first shortage).
+    /// +0x10: the Unique of its tool need (value at +0x18/+0x1c), set at the first shortage and kept while the player is active;
+    /// <see cref="Deactivate"/> resets it.
     /// </summary>
     public EntityId NeedId { get; private set; } = EntityId.None;
 
@@ -23,6 +24,17 @@ public sealed class LockSmith
     /// The tool stock below which the need is made and the producer kept on (constant 0x14 of S 0058d130).
     /// </summary>
     public const int ToolStockLimit = 20;
+
+    /// <summary>
+    /// <c>LockSmith::ResetUnique18_Deactivate</c> S 0058d0b0 (from <c>Player::Deactivate</c> S 005839a0): the need's Unique
+    /// (+0x18/+0x1c) set to −1, the active byte cleared. The need itself is removed by <c>Player::Deactivate</c> with the
+    /// player's other needs.
+    /// </summary>
+    internal void Deactivate()
+    {
+        NeedId = EntityId.None;
+        Active = false;
+    }
 
     /// <summary>
     /// S 0058d130 (every 337 ticks; nothing while need creation is at stage 1). With the tool stock (the player's first stock)

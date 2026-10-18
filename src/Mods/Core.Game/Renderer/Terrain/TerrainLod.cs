@@ -1,4 +1,5 @@
 using System.Numerics;
+using Sadk.Formats.Map;
 
 namespace Core.Game.Rendering.Terrain;
 
@@ -171,6 +172,7 @@ public sealed class TerrainLodSelector
 {
     readonly TerrainBlockGrid grid;
     readonly TerrainLodChain chain;
+    readonly TerrainLodScales? scales;
     readonly int[] levels;
     readonly int[] stitch;
 
@@ -184,10 +186,15 @@ public sealed class TerrainLodSelector
     /// </summary>
     public IReadOnlyList<int> Stitch => stitch;
 
-    public TerrainLodSelector(TerrainBlockGrid grid, TerrainLodChain chain)
+    /// <param name="grid">the blocks</param>
+    /// <param name="chain">the levels</param>
+    /// <param name="scales">with the setting <c>Terrain lod="Shape"</c>: how far each block's bands reach beyond the chain's
+    /// (<see cref="TerrainLodScales"/>); null: the chain's bands, as the original</param>
+    public TerrainLodSelector(TerrainBlockGrid grid, TerrainLodChain chain, TerrainLodScales? scales = null)
     {
         this.grid = grid;
         this.chain = chain;
+        this.scales = scales;
         levels = new int[grid.Count];
         stitch = new int[grid.Count];
         Array.Fill(levels, chain.Count - 1);
@@ -203,20 +210,32 @@ public sealed class TerrainLodSelector
         for (int b = 0; b < levels.Length; b++)
         {
             int l;
-            if (chain.Faithful) l = chain.OriginalLevel(Vector2.Distance(grid.Centres[b], eye));
+            if (chain.Faithful)
+            {
+                float d = Vector2.Distance(grid.Centres[b], eye);
+                if (scales is null) l = chain.OriginalLevel(d);
+                else
+                {
+                    // the original's rule with the block's own band ends (OriginalLevel: level 0 below 0.5 L, 1 below 1.5 L)
+                    l = 0;
+                    while (l < last && chain.LodDistance > 0 && d >= chain.BandEnds[l] * scales.Scale(b, l)) l++;
+                }
+            }
             else
             {
                 float d = grid.NearestDistance(b, eye);
                 l = levels[b];
-                while (l < last && d >= chain.BandEnds[l] + TerrainLodChain.Hysteresis) l++;
-                while (l > 0 && d < chain.BandEnds[l - 1]) l--;
+                while (l < last && d >= chain.BandEnds[l] * Band(b, l) + TerrainLodChain.Hysteresis) l++;
+                while (l > 0 && d < chain.BandEnds[l - 1] * Band(b, l - 1)) l--;
             }
             if (l != levels[b]) { levels[b] = l; changed = true; }
         }
-        if (!chain.Faithful)
+        if (!chain.Faithful || scales is not null)
         {
             // neighbours within one level: a coarse block next to a fine one is drawn one level finer; its vertices beyond
-            // that level's end are blended fully into the next one, so it still shows its own level's shape
+            // that level's end are blended fully into the next one, so it still shows its own level's shape. The faithful
+            // levels by shape too: a rock's block may stay fine far out, and the original's stitching closes only a step of
+            // one level (rendering.md §3.3)
             for (bool again = true; again;)
             {
                 again = false;
@@ -241,5 +260,196 @@ public sealed class TerrainLodSelector
             if (mask != stitch[b]) { stitch[b] = mask; changed = true; }
         }
         return changed;
+    }
+
+    // a refined block's band scale: the largest of its vertices' (its own and its neighbours', which share its edges), so the
+    // block keeps a level while any of its vertices still blends within it
+    float Band(int b, int level) => scales?.SelectionScale(b, level) ?? 1;
+}
+
+/// <summary>
+/// The setting <c>&lt;Terrain lod="Shape"&gt;</c> (the remake's own; renderer.md §10.3): the levels keep the terrain's shape.
+/// The original chooses a block's level by distance alone (rendering.md §3.3), so a block whose coarser level loses a tall,
+/// narrow formation (a rock needle a few fine vertices wide; the shipped maps have blocks losing 5 to 13 units at their first
+/// change, sp05_icebound and C09 among them) shows it at full height near the camera and without it beyond the band's end;
+/// the shape changes as the camera moves. Here every block's band
+/// ends where the height its coarser level loses stays below <see cref="Tolerance"/> on screen:
+/// <c>end = max(chain end, error / Tolerance)</c>, as a scale of the chain's end per block and level. Blocks whose coarser
+/// level loses little keep the original's bands.
+/// <para>
+/// The error of a level is the largest height difference between its vertices and the next coarser level's triangles there
+/// (what the switch, or the refined settings' blend, takes away), for the levels up to the fine grid; the denser levels are
+/// subdivisions of the smooth surface and keep the chain's bands. A vertex blends with the largest scale of the blocks that
+/// hold it (<see cref="VertexScale"/>), so the blocks sharing an edge move it alike.
+/// </para>
+/// </summary>
+public sealed class TerrainLodScales
+{
+    /// <summary>
+    /// The height a level change may take away, as an angle seen from the selection point: 0.01 rad, about 20 pixels on a
+    /// 1920-pixel-wide picture at the camera's 50° [the remake's own], the pop the original's first band shows for a block
+    /// losing 1.36 units. A block losing up to that keeps the original's first band (135.8 units at the top preset), one
+    /// losing 6 units (a rock needle) stays at the fine grid up to 600 units. On the shipped maps 4 to 40 % of the blocks
+    /// lose more than 1.36 units at their first change, 0 to 11 % more than 2.7.
+    /// </summary>
+    public const float Tolerance = 0.01f;
+
+    readonly TerrainMesher mesher;
+    readonly TerrainLodChain chain;
+    readonly float[] errors, scales, selection;
+    readonly int levels;
+
+    public TerrainLodScales(TerrainMesher mesher, TerrainLodChain chain)
+    {
+        this.mesher = mesher;
+        this.chain = chain;
+        levels = chain.Count;
+        int n = mesher.Grid.Count * levels;
+        errors = new float[n];
+        scales = new float[n];
+        selection = new float[n];
+        Array.Fill(scales, 1f);
+        Array.Fill(selection, 1f);
+        var all = Enumerable.Range(0, mesher.Grid.Count).ToArray();
+        Parallel.For(0, all.Length, b => Measure(b));
+        for (int b = 0; b < all.Length; b++) Select(b);
+    }
+
+    /// <summary>
+    /// The largest height difference between a block's level and the next coarser level (0 for the last level and the
+    /// levels finer than the fine grid).
+    /// </summary>
+    public float Error(int block, int level) => errors[block * levels + level];
+
+    /// <summary>
+    /// How far beyond the chain's end a block's level reaches (1: the chain's end).
+    /// </summary>
+    public float Scale(int block, int level) => scales[block * levels + level];
+
+    /// <summary>
+    /// The largest <see cref="Scale"/> of a block and its eight neighbours: the scale its vertices blend with at most.
+    /// </summary>
+    public float SelectionScale(int block, int level) => selection[block * levels + level];
+
+    /// <summary>
+    /// The ground of these blocks changed: their errors are measured again. Returns the blocks whose vertices blend
+    /// differently now (a block whose scale changed and its eight neighbours), to be rebuilt with them.
+    /// </summary>
+    public IReadOnlyCollection<int> Update(IEnumerable<int> blocks)
+    {
+        var grid = mesher.Grid;
+        var changed = new HashSet<int>();
+        foreach (int b in blocks)
+        {
+            var before = scales.AsSpan(b * levels, levels).ToArray();
+            Measure(b);
+            if (!before.AsSpan().SequenceEqual(scales.AsSpan(b * levels, levels))) changed.Add(b);
+        }
+        var again = new HashSet<int>();
+        foreach (int b in changed)
+            foreach (int n in Around(grid, b)) again.Add(n);
+        foreach (int b in again) Select(b);
+        return again;
+    }
+
+    /// <summary>
+    /// The scale a vertex of a level blends with: the largest of the blocks that hold every cell it lies between (a vertex
+    /// inside a block: that block; on a block edge: both blocks; at a block corner: up to four). <c>cells</c> are the cell
+    /// triangle's corners, <c>weights</c> the vertex's barycentric weights on them.
+    /// </summary>
+    public float VertexScale(ReadOnlySpan<Cell> cells, ReadOnlySpan<float> weights, int level)
+    {
+        float best = 1;
+        // the blocks of the first cell with a weight, kept when they hold every other such cell too
+        int first = -1;
+        for (int k = 0; k < cells.Length; k++) if (weights[k] > 1e-5f) { first = k; break; }
+        if (first < 0) return 1;
+        foreach (int b in BlocksOf(cells[first]))
+        {
+            bool all = true;
+            for (int k = 0; k < cells.Length && all; k++)
+                if (k != first && weights[k] > 1e-5f && !Holds(b, cells[k])) all = false;
+            if (all) best = MathF.Max(best, scales[b * levels + level]);
+        }
+        return best;
+    }
+
+    // the blocks whose cell rectangles (shared corners included) hold a cell
+    IEnumerable<int> BlocksOf(Cell c)
+    {
+        var grid = mesher.Grid;
+        for (int by = Math.Max(0, c.Y / 4 - 1); by <= Math.Min(grid.Rows - 1, c.Y / 4); by++)
+            for (int bx = Math.Max(0, c.X / 4 - 1); bx <= Math.Min(grid.Columns - 1, c.X / 4); bx++)
+            {
+                int b = by * grid.Columns + bx;
+                if (Holds(b, c)) yield return b;
+            }
+    }
+
+    bool Holds(int block, Cell c)
+    {
+        var (x0, y0, x1, y1) = mesher.CellRect(block);
+        return c.X >= x0 && c.X <= x1 && c.Y >= y0 && c.Y <= y1;
+    }
+
+    static IEnumerable<int> Around(TerrainBlockGrid grid, int b)
+    {
+        int bx = b % grid.Columns, by = b / grid.Columns;
+        for (int y = Math.Max(0, by - 1); y <= Math.Min(grid.Rows - 1, by + 1); y++)
+            for (int x = Math.Max(0, bx - 1); x <= Math.Min(grid.Columns - 1, bx + 1); x++)
+                yield return y * grid.Columns + x;
+    }
+
+    void Select(int b)
+    {
+        for (int l = 0; l < levels; l++)
+        {
+            float m = 1;
+            foreach (int n in Around(mesher.Grid, b)) m = MathF.Max(m, scales[n * levels + l]);
+            selection[b * levels + l] = m;
+        }
+    }
+
+    // a block's errors and scales per level: its cell triangles' lattice points at the level against the next coarser
+    // level's triangle there (the flat interpolation the refined settings blend toward and the switch shows)
+    void Measure(int b)
+    {
+        var (x0, y0, x1, y1) = mesher.CellRect(b);
+        var surface = mesher.Surface;
+        for (int l = 0; l < levels; l++)
+        {
+            int n = chain.Resolutions[l];
+            float e = 0;
+            if (n <= 4 && l + 1 < levels)
+            {
+                int nc = chain.Resolutions[l + 1];
+                for (int y = y0; y < y1; y++)
+                    for (int x = x0; x < x1; x++)
+                        for (int t = 0; t < 2; t++)
+                        {
+                            var c = TerrainMesher.Triangle(x, y, t);
+                            Vector2 a = TerrainMesher.Corner(c[0]), ab = TerrainMesher.Corner(c[1]) - a, ac = TerrainMesher.Corner(c[2]) - a;
+                            for (int j = 0; j <= n; j++)
+                                for (int i = 0; i <= n - j; i++)
+                                {
+                                    float h = surface.At(a + ab * ((float)i / n) + ac * ((float)j / n), SurfaceMode.Flat).Height;
+                                    e = MathF.Max(e, MathF.Abs(h - Coarser(surface, a, ab, ac, (float)i * nc / n, (float)j * nc / n, nc)));
+                                }
+                        }
+            }
+            errors[b * levels + l] = e;
+            scales[b * levels + l] = chain.BandEnds[l] >= TerrainLodChain.Never ? 1 : MathF.Max(1, e / (Tolerance * chain.BandEnds[l]));
+        }
+    }
+
+    // the coarser level's flat triangle at lattice coordinates (ci, cj) of resolution nc
+    static float Coarser(TerrainSurface surface, Vector2 a, Vector2 ab, Vector2 ac, float ci, float cj, int nc)
+    {
+        int i0 = (int)MathF.Floor(ci + 1e-4f), j0 = (int)MathF.Floor(cj + 1e-4f);
+        float fi = Math.Max(0, ci - i0), fj = Math.Max(0, cj - j0);
+        float H(int i, int j) => surface.At(a + ab * ((float)i / nc) + ac * ((float)j / nc), SurfaceMode.Flat).Height;
+        if (fi + fj <= 1 + 1e-4f)
+            return (1 - fi - fj) * H(i0, j0) + (fi > 1e-5f ? fi * H(i0 + 1, j0) : 0) + (fj > 1e-5f ? fj * H(i0, j0 + 1) : 0);
+        return (fi + fj - 1) * H(i0 + 1, j0 + 1) + (1 - fi) * H(i0, j0 + 1) + (1 - fj) * H(i0 + 1, j0);
     }
 }

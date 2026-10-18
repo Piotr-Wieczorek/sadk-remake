@@ -275,7 +275,10 @@ public sealed partial class NavySystem : IVillageNavy, ISettlerShips
 
     /// <summary>
     /// <see cref="ISettlerShips.UnlinkShipConstructor"/>: the builder's ship, when it still exists, loses its constructor
-    /// reference (the original resolves the reference without a test); the builder's reference is cleared.
+    /// reference; the builder's reference is cleared. The original (<c>NavyLink_UnlinkShipConstructor</c> S 0053c360) resolves the
+    /// reference without a test, and the null test here guards an unreachable state: [known] a ship's
+    /// <c>NNavy::Construction::dtor</c> S 005ba590 unlinks its constructor (S 0053c360), so a builder's ship reference never
+    /// outlives the ship (mirrored in <c>NavySystem.Ships.cs</c>).
     /// </summary>
     public void UnlinkShipConstructor(Constructor builder)
     {

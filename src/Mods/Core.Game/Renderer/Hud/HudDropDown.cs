@@ -19,8 +19,10 @@ namespace Core.Game.Rendering.Hud;
 /// (<see cref="Checks"/>) marks its entries: a click flips the entry's mark, and every entry's text is white when marked, else
 /// (0.8, 0.8, 0.8) (<c>Messages::OnFilterButtonToggled</c> S 005f8e80).
 /// <para>
-/// [inferred] the click beside the list: the original returns it unhandled after closing (with the input captured by the box),
-/// the remake takes it.
+/// The click beside the list: the original closes the list and returns 0 ([known] <c>DropDownMenu::DispatchMouseDown</c>
+/// S 004b2790); <c>Open</c> S 004b2690 captured the input, so <c>Root::HandleInputEvent</c> S 0049141a gives the click to the box
+/// alone, and <c>CApplicationEx::HandleWindowMessage</c> S 00401f30 discards Root's result and feeds <c>GameAction</c> regardless.
+/// The remake takes it (a stated deviation).
 /// </para>
 /// </summary>
 public sealed partial class HudDropDown : Control

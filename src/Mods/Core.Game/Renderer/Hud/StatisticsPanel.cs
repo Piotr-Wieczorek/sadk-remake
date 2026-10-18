@@ -73,20 +73,29 @@ public static class StatisticsCurves
 /// <summary>
 /// The statistics panel (<c>menuStatistics.xml</c>, <c>nMenu::StatisticPanel</c>; ingame-ui.md §3.8.1, hud-panels.md §3.1):
 /// built from its layout (frame, close button, the four tabs), with tab 0's player graph: <c>contGraphPlayers</c> with the
-/// time slider <c>timeScaling</c> and the category chooser <c>filter</c> (a Godot option button over the layout's place,
-/// its eight entries <c>string0..7</c>), <c>graphPlayers</c> with the seven time labels and the two value labels, and one
+/// time slider <c>timeScaling</c> and the category chooser <c>filter</c> (the layout's <c>ComboBoxNew</c>, a
+/// <see cref="UiCombo"/> whose header and rows click as the original's buttons do; its eight entries <c>string0..7</c>), <c>graphPlayers</c> with the seven time labels and the two value labels, and one
 /// curve per player that is active and spotted by the local player (the own player always), in the player's colour, from
 /// the series of the chosen category (<see cref="StatisticsCurves"/>). It redraws when it opens, when the category or the
 /// range changes, and on <see cref="StatisticsSampled"/> while shown.
 /// <para>
 /// Not yet: the player rows, the inventory, buildings and tech tree tabs (their frames are drawn, empty), the curves'
 /// ribbon shader (a <c>Line2D</c> with the line texture of the <c>graph</c> template, as wide as the original's ribbon
-/// at the layouts' reference height); the curve colours are the players' colours of <c>menu.cfg</c>, where the original
-/// reads a table of its own (S 0087f8c8, <c>Table_0087f8c8_GetEntryForPlayer</c> S 0060ee20) [inferred: same colours].
+/// at the layouts' reference height). The curve colours are the interface's player colours ([known]
+/// <c>StatsGraphPlayers::RefreshGraphs</c> S 00642fe0 at 0064335e → <c>Table_0087f8c8_GetEntryForPlayer</c> S 0060ee20: the
+/// table S 0087f8c8 at the player's colour index, filled from <c>iconconfig.xml &lt;PlayerColors&gt;</c> by
+/// <c>IconConfig::LoadFromXml</c> S 00611320; <see cref="UiPlayerColours"/>), alpha included, not the world's colours of
+/// <c>menu.cfg</c> (S 0087ead8).
 /// </para>
 /// </summary>
 public sealed partial class StatisticsPanel : Control
 {
+    /// <summary>
+    /// A curve's colour: the interface table at the player's colour index (S 0060ee20); white while the index is not known.
+    /// </summary>
+    public static Color CurveColour(IReadOnlyList<Color> table, int colourIndex) =>
+        colourIndex >= 0 && colourIndex < table.Count ? table[colourIndex] : Colors.White;
+
     public const string LayoutFile = "game/ui/layout/menuStatistics.xml";
 
     /// <summary>
@@ -97,11 +106,12 @@ public sealed partial class StatisticsPanel : Control
     readonly ISimHost host = null!;
     readonly int local;
     readonly PlayerColours colours = null!;
+    readonly Color[] uiColours = UiPlayerColours.ImageDefaults.ToArray();
     readonly List<Line2D> curves = new();
     readonly List<Label> timeLabels = new();
     readonly List<Label> valueLabels = new();
     Control? plot;
-    OptionButton? filter;
+    UiCombo? filter;
     float strength = 0.2f, thickness = 0.009f;
     int iterations = 5;
     int category, range = 60;
@@ -113,13 +123,15 @@ public sealed partial class StatisticsPanel : Control
     /// <param name="layout">the panel's layout (<see cref="LayoutFile"/>)</param>
     /// <param name="host">the tick driver whose world is read</param>
     /// <param name="local">the viewing player</param>
-    /// <param name="colours">the players' colours</param>
-    public StatisticsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, PlayerColours colours)
+    /// <param name="colours">the players' colour indices</param>
+    /// <param name="iconConfig"><c>iconconfig.xml</c>, whose <c>PlayerColors</c> colour the curves</param>
+    public StatisticsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, PlayerColours colours, XDocument? iconConfig)
     {
         Name = "Statistics";
         this.host = host;
         this.local = local;
         this.colours = colours;
+        uiColours = UiPlayerColours.Read(iconConfig);
         Visible = false;
         MouseFilter = MouseFilterEnum.Stop;
         if (layout?.Root is not { } root)
@@ -198,19 +210,20 @@ public sealed partial class StatisticsPanel : Control
                 range = StatisticsCurves.TimeRange(v);
                 dirty = true;
             };
-        if (cont.FindChild("filter", true, false) is Control place)
+        // filter is a ComboBoxNew (template comboboxSettings): the generic build made a plain node of it, which the combo box
+        // takes the place of
+        if (cont.FindChild("filter", true, false) is Control place && place.GetParent() is Control holder)
         {
-            var e = contElement.Child("filter");
-            filter = new OptionButton { Name = "filterChoice", FocusMode = FocusModeEnum.None };
-            filter.SetAnchorsPreset(LayoutPreset.FullRect);
-            for (int i = 0; i < e.Int("size", StatisticsCurves.Series); i++) filter.AddItem(e.Attr($"string{i}") ?? $"{i}", i);
-            filter.ItemSelected += index =>
+            holder.RemoveChild(place);
+            place.QueueFree();
+            var combo = filter = ui.Build<UiCombo>(contElement.Child("filter"), holder, holder.Size);
+            combo.PopupLayer = this;
+            combo.ItemSelected += index =>
             {
-                category = (int)index;
+                category = index;
                 foreach (var c in curves) c.ClearPoints();
                 dirty = true;
             };
-            place.AddChild(filter);
         }
     }
 
@@ -262,7 +275,7 @@ public sealed partial class StatisticsPanel : Control
     {
         if (series < 0 || series >= StatisticsCurves.Series) return;
         category = series;
-        filter?.Select(series);
+        if (filter is not null) filter.Selected = series;
         dirty = true;
     }
 
@@ -293,7 +306,7 @@ public sealed partial class StatisticsPanel : Control
             var points = StatisticsCurves.Smooth(StatisticsCurves.Points(series, yMax), strength, iterations);
             var line = curves[i];
             line.Points = points.Select(pt => StatisticsCurves.Place(pt, series.Count, range, plot.Size)).ToArray();
-            line.DefaultColor = colours.Of(i);
+            line.DefaultColor = CurveColour(uiColours, colours.IndexOf(i));
         }
         int value = Math.Max(max, 0);
         if (valueLabels.Count == 2)
@@ -325,6 +338,8 @@ public sealed partial class StatisticsPanel : Control
         if (Visible && e.IsActionPressed("ui_cancel"))
         {
             GetViewport().SetInputAsHandled();
+            // closeButton's hotkey 27 clicks it (HandleHotkey S 0049ffc0): uiClick0 first
+            Sadk.Presentation.Audio.UiSounds.HotkeyClick(FindChild("closeButton", true, false) as BaseButton);
             Close();
         }
     }

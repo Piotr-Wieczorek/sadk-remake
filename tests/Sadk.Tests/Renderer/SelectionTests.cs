@@ -414,6 +414,8 @@ public sealed class SelectionTests
         var stacks = new List<FlagStackView>();
         Assert.True(s.World.View<IStreetNetView>()!.StacksOf(target.Id, stacks));
         Assert.Equal(stacks.SelectMany(t => Enumerable.Repeat(t.Good, t.Count)), list.Select(e => e.Good));
+        // each stack's packages in push order, unsorted (sort flag +0x1ac clear, S 00649543)
+        Assert.Equal(stacks.SelectMany(t => t.Packages), list.Select(e => e.Unit));
         Assert.Equal(3, list.Count(e => e.Good == goods[0]));
         // the box: contGoods, the caption and the list on it, 12 buttons, counts off (InfoBoxFlag::ctor S 00638850)
         var members = InfoBoxView.Members(SelectionKind.Flag)!;
@@ -503,6 +505,18 @@ public sealed class SelectionTests
         Assert.Equal(2, SelectionRingRules.Style(enemy: true));
         Assert.Equal(4, SelectionRingRules.CellSize);
         Assert.Equal(2 * Math.PI / 250, SelectionRingRules.TurnPerSecond, 8);
+        // the turn follows the simulation's accumulated seconds: 125 s is half a turn
+        Assert.Equal(MathF.PI, SelectionRingRules.Angle(125.0), 4);
+        // the projector's frame (S 004efb60, S 004efe20): unturned, u grows along +x and v toward −z
+        Assert.Equal(new Vector2(0.5f, 0f), SelectionRingRules.Uv(0, 2, 0, 4));
+        Assert.Equal(new Vector2(1f, 0.5f), SelectionRingRules.Uv(2, 0, 0, 4));
+        // a quarter turn: U = (0, 0, −1), V = (1, 0, 0)
+        var q = SelectionRingRules.Uv(0, 2, MathF.PI / 2, 4);
+        Assert.Equal(0f, q.X, 5);
+        Assert.Equal(0.5f, q.Y, 5);
+        var r = SelectionRingRules.Uv(2, 0, MathF.PI / 2, 4);
+        Assert.Equal(0.5f, r.X, 5);
+        Assert.Equal(0f, r.Y, 5);
         // the styles index decals.xml: 1 the green ring, 2 the enemy's
         var decals = Converted(SelectionRing.DecalsFile);
         if (decals is null) return;

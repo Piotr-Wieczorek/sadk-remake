@@ -31,6 +31,18 @@ public sealed class ExtendedMeshTests
     }
 
     [Fact]
+    public void TheSeedBaseGivesEverySubInstanceAGeneratorOfItsOwn()
+    {
+        // SetSeed S 006ec2a0 balances seeds with fewer than 8 or more than 24 set bits: base 0 merges 23 of the 300 seeds,
+        // the heap-like base none
+        Assert.Equal(277, Enumerable.Range(0, 300).Select(i => Sadk.Engine.Simulation.SimRandom.BalanceSeed((uint)i)).Distinct().Count());
+        Assert.Equal(300, Enumerable.Range(0, 300)
+            .Select(i => Sadk.Engine.Simulation.SimRandom.BalanceSeed(ExtendedMesh.PositionSeedBase + (uint)i)).Distinct().Count());
+        Assert.All(Enumerable.Range(0, 300), i =>
+            Assert.InRange(System.Numerics.BitOperations.PopCount((ExtendedMesh.PositionSeedBase + (uint)i) & 0x7FFFFFFF), 8, 24));
+    }
+
+    [Fact]
     public void EachCopyIsMovedWithinTheScatterRadiusByItsOwnSeed()
     {
         var layout = ExtendedMesh.Layout(6, 300, 3f, 0x5432ACE0, 0);

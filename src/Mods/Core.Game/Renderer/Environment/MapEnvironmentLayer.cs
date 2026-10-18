@@ -4,7 +4,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// The environment of a shown map (docs/remake/renderer.md §11): the map's light direction and skydome, and every frame
-/// its environment and spheres blended at the camera's focus, handed to the engine's environment
+/// its environment and spheres blended at the original's environment point (S 0068ce50), handed to the engine's environment
 /// (<see cref="WorldRenderer.Environment"/>, which applies light, fog, sky, sun and mirror).
 /// <para>
 /// Without an environment (the map has none and <c>local_enviroment.xml</c> gives no complete default) the map is drawn
@@ -72,17 +72,33 @@ public sealed class MapEnvironmentLayer : IMapLayer
     }
 
     /// <summary>
-    /// The frame's light and fog: the map's environment and spheres blended at the focus, with the original's shadow
-    /// factor (<see cref="EnvironmentMath.ShadowFactor"/>).
+    /// The frame's light and fog: the map's environment and spheres blended at the original's environment point
+    /// (<see cref="BlendPoint"/>), with the original's shadow factor (<see cref="EnvironmentMath.ShadowFactor"/>).
     /// </summary>
     public void Frame(double delta)
     {
         if (renderer is null || map?.Environment is not { } env) return;
-        var focus = renderer.Focus;
-        var v = Current = MapEnvironment.Blend(env, focus.X, -focus.Z);
+        var (x, z) = BlendPoint(renderer, map);
+        var v = Current = MapEnvironment.Blend(env, x, z);
         renderer.Environment.SetLight(new WorldLight(v.LightColor, v.Ambient,
             EnvironmentMath.ShadowFactor(env.Elevation, v.ShadowIntensity, renderer.Settings.ShadowDarkness),
             v.Background, v.FogStart, v.FogEnd));
+    }
+
+    /// <summary>
+    /// The point the spheres are measured from, in the original's x, z: <c>Scene::Update</c> S 006805e0 passes
+    /// <c>Camera_GetGroundFocusPoint</c> S 0068ce50 (<see cref="MapEnvironment.FocusPoint"/>), the screen centre's ground hit
+    /// pulled toward the camera, not the look-at point. Before the camera is in the tree (the first frame of a shown map) the
+    /// look-at point stands in.
+    /// </summary>
+    static (float X, float Z) BlendPoint(MapRenderer r, MapData m)
+    {
+        var cam = r.Camera;
+        if (!cam.IsInsideTree()) return (r.Focus.X, -r.Focus.Z);
+        var centre = cam.GetViewport().GetVisibleRect().Size * 0.5f;
+        var o = cam.ProjectRayOrigin(centre);
+        var d = cam.ProjectRayNormal(centre);
+        return MapEnvironment.FocusPoint(m.Geometry, new Vector3(o.X, o.Y, -o.Z), new Vector3(d.X, d.Y, -d.Z));
     }
 
     public void Report(List<string> lines) => lines.AddRange(report);

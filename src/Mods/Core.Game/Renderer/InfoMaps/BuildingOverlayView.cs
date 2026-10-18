@@ -77,7 +77,9 @@ public sealed class BuildingOverlayLayout
 /// <c>swords</c> (no code loads it and it has no <c>controltype</c>) and the <c>clocksymbol</c>: the factory creates a child
 /// only from a <c>controltype</c> on the child's own element (<c>Factory::CreateChildrenFromXml</c> S 004c21d0 reads the
 /// attribute from the node, before any template is applied), and this one has it only through its template <c>clock</c>,
-/// so the original never creates it; the clock belongs to the fight overlay, whose <c>clocksymbol</c> names the type itself.
+/// so the original never creates it [known: S 004c21d0; <c>OverlayBuilding::LoadFromXml</c> S 0063ef50 binds no clock, nor do
+/// its ctor S 0063e7f0 and <c>InitAndAttachToParent</c> S 0063f550]; the clock belongs to the fight overlay, whose
+/// <c>clocksymbol</c> names the type itself (<c>OverlayFight::LoadFromXml</c> S 0063e450 finds it by name).
 /// </summary>
 public sealed partial class BuildingOverlayView : Control
 {
@@ -187,13 +189,16 @@ public sealed partial class BuildingOverlayView : Control
         Show("bowMen", s.Soldiers);
         if (swordsText is not null) swordsText.Text = s.Swordsmen.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (bowsText is not null) bowsText.Text = s.Bowmen.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        // without the bar the counts move up by its height
+        // without the bar the counts move up by its height [known: UpdateFromBuilding S 006403c0 at 00640bca..00640f35 hides
+        // the bar for a casern (props +0xf1) and moves swordsMen and bowMen up by the bar deployment's height when it is not
+        // visible; every progress-bar template is 129 × 15]
         float up = s.Bar == OverlayBar.None ? (green ?? red)?.Size.Y ?? 0 : 0;
         if (members.GetValueOrDefault("swordsMen") is { } sw) sw.Position = swordsBase - new Vector2(0, up);
         if (members.GetValueOrDefault("bowMen") is { } bw) bw.Position = bowsBase - new Vector2(0, up);
-        // the missing goods (UpdateMissingGoodIcons S 0063fd10): position StartPos, offset StartPos + i · Offset, the layout's
-        // AlignX, in labelBG; x by the alignment (0 none: the position; 1 left: the offset; 2 centre; 3 right: the values
-        // Deployment::LoadFromXml S 004bcb80 stores for the alignx names none, left, center, right), y the position
+        // the missing goods [known] (UpdateMissingGoodIcons S 0063fd10): position StartPos, offset StartPos + i · Offset, the
+        // layout's AlignX, in labelBG (InitAndAttachToParent S 0063f550); x by the alignment (0 none: the position; 1 left: the
+        // offset; 2 centre; 3 right: the values Deployment::LoadFromXml S 004bcb80 stores for the alignx names none, left,
+        // center, right; Deployment::ApplyAlignment S 004bc0b0), y the position (goodIcon has no aligny)
         var (start, step, alignX) = layout.Goods[s.GoodsLayout];
         float parentWidth = goodParent.Size.X;
         for (int i = 0; i < goods.Count; i++)

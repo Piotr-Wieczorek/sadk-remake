@@ -133,7 +133,8 @@ public sealed partial class VillageSystem : IEntityProvider
     /// settler orders in vector order.
     /// <list type="number">
     /// <item><description>unique, position; ticker; depot (byte +8, input stock, output stock, requests, the returning packages
-    /// <see cref="Building.ReturningPackages"/>; the depot's settler references are not hashed yet); workers (count,
+    /// <see cref="Building.ReturningPackages"/>, the settler references <see cref="Building.DepotSettlers"/>, as
+    /// <c>Depot::StoreUntagged</c> S 0055ae70 writes them); workers (count,
     /// the valid slots); deposit and animal references; construction (remainingA, remainingB, builder, site stock, type,
     /// aborted); production (enabled, running);</description></item>
     /// <item><description>reserved +0x38, <c>variantKey</c>, the entrance flag; settler spawn (cooldown, regeneration timer);
@@ -167,6 +168,9 @@ public sealed partial class VillageSystem : IEntityProvider
             }
             w.Int32(b.ReturningPackages.Count);
             foreach (var id in b.ReturningPackages) w.Int64(id.Value);
+            // Depot::StoreUntagged S 0055ae70: the settler references (+0x74) last
+            w.Int32(b.DepotSettlers.Count);
+            foreach (var id in b.DepotSettlers) w.Int64(id.Value);
             w.Int32(b.WorkerCount);
             foreach (var s in b.WorkerSlots)
                 if (s.IsValid) w.Int64(s.Value);

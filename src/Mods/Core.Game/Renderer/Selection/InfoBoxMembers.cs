@@ -48,8 +48,9 @@ public sealed partial class InfoBoxView
     /// 22 buttons. The construction box's (disassembly of S 00639210): <c>iconHammers</c> under <c>progress</c>,
     /// <c>textInProgress</c> under <c>picBuilding</c>, <c>textWorkers</c> and <c>picWorker</c> under <c>contWorkers</c>,
     /// <c>listMaterial</c> with 12 buttons and its counts off and <c>textMaterial</c> under <c>contMaterial</c>, the rest on the
-    /// box. The default box's virtual creates are not read [inferred from its deployment: <c>worker</c> centres in its
-    /// container].
+    /// box. The default box's (disassembly of S 00631ed0) [known]: <c>contWorker</c> on the box (00631ff9), <c>textWorker</c>
+    /// under <c>contWorker</c> (00632023), <c>worker</c> under <c>contWorker</c> through the GoodButton's vtbl+8
+    /// (<c>GoodButton::Create</c> S 00630370, 0063202d).
     /// </summary>
     public static IReadOnlyList<BoxMember>? Members(int kind) => kind switch
     {
@@ -177,7 +178,7 @@ public sealed partial class InfoBoxView
             }
             else c = ui!.Build(e, parent, parentSize, m.Kind);
             if (c is UiGoodButton single) single.EmptyIcon = Picture(goods.Of(GoodIcons.EmptyGood));
-            // the products are AlphaFanPictures made by code (AlphaFanPicture::Create S 004cdc00: the timed texture
+            // the products are AlphaFanPictures made by code (AlphaFanPicture::Create S 004cdbe0: the timed texture
             // timedGoodButton.png, clipping on), their fans inverted by the box's constructor (S 00635710)
             if (m.Name is "product0" or "product1" && UiAlphaFan.Build(ui!, e, c, UiSacrificeButton.DefaultFanTexture) is { } fan)
             {

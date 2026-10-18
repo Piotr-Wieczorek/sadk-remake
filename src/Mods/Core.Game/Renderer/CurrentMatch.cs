@@ -85,7 +85,7 @@ public sealed partial class CurrentMatch
     public bool Paused => pause.Paused;
 
     /// <summary>
-    /// The pause began (true) or ended (false). The match's audio (<c>Audio.MatchAudio</c>) pauses and resumes the effects, the
+    /// The pause began (true) or ended (false). The match's audio (<c>Sadk.Presentation.Audio.MatchAudio</c>) pauses and resumes the effects, the
     /// emitters and the voice here, as the original's <c>Sound_PauseAll</c> S 00569ff0 / <c>Sound_ResumeAll</c> S 0056a020 do;
     /// the pause panel fades.
     /// </summary>

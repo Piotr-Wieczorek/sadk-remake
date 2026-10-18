@@ -144,4 +144,47 @@ public sealed class MilitaryTests(ITestOutputHelper output)
         output.WriteLine($"first strike at {events.First(e => e.Event is StrikeLanded).Tick}, attack failed at " +
                          $"{events.First(e => e.Event is MessagePosted { MessageKey: "!attack failed" }).Tick}");
     }
+
+    /// <summary>
+    /// <c>Fight::ReleaseTargetBuilding</c> S 00571720 from <c>Military::dtor</c> S 005606f0: the target building, still reached
+    /// through the fight's target reference, gives the phase Fighting (<c>GetPhase</c> S 005708a0); with an engageable defender
+    /// left the fight ends after <c>actionsInFightDelayTime / 10</c>, and the target is cleared.
+    /// </summary>
+    [Fact]
+    public void RemovingTheTargetDuringTheFightStartsTheEnding()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        world.TakeEvents();
+        var village = world.System<VillageSystem>();
+        var military = world.System<MilitarySystem>();
+        var guardHouse = world.Registry!.Get(BaseKinds.Building, "guardHouse");
+        Assert.True(world.Execute(new PlaceBuilding(guardHouse.OriginalId!.Value, 52, 56), 0).Accepted);
+        Assert.True(world.Execute(new StartStreet(52, 55, false), 0).Accepted);
+        Assert.True(world.Execute(new ExtendStreet(46, 55), 0).Accepted);
+        void Run(int ticks)
+        {
+            for (int i = 0; i < ticks; i++)
+            {
+                world.BeginTick();
+                world.UpdateSystems();
+                world.TakeEvents();
+            }
+        }
+        Run(1500);
+        var enemyCastle = village.Buildings.First(b => b.Owner == 1);
+        Assert.True(world.Execute(new StartAttack(enemyCastle.Id.Value, 1f), 0).Accepted);
+        var fight = Assert.Single(military.Fights);
+        bool Engageable() => fight.Sides[1].Soldiers.Any(id => military.SoldierById(id) is { } s && !s.FightState.LeftFight);
+        for (int t = 0; t < 400 && !(military.PhaseOf(fight) == FightPhase.Fighting && Engageable()); t++) Run(1);
+        Assert.Equal(FightPhase.Fighting, military.PhaseOf(fight));
+        Assert.True(Engageable());
+        Assert.False(fight.Ending);
+        output.WriteLine($"fighting at tick {world.Tick}, defenders {fight.Sides[1].Soldiers.Count}");
+
+        village.RemoveBuilding(enemyCastle, false);
+        Assert.True(fight.Ending);
+        Assert.Equal(military.Config.ActionsInFightDelayTime / 10, fight.EndCountdown);
+        Assert.False(fight.Target.IsValid);
+    }
 }

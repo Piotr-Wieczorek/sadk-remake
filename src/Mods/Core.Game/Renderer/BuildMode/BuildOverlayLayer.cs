@@ -20,15 +20,28 @@ namespace Core.Game.Rendering.BuildMode;
 /// block whose icons all went never shows the picture it had before.
 /// <para>
 /// The order is the original's: <c>RenderBuildPlacementOverlay</c> S 00688c40 hands <c>AddCellsInRect</c> S 006b36d0 the
-/// visible terrain blocks (<c>TerrainCell</c>, 4 × 4 cells, S 00881e7c) from the last of the visible list to the first,
-/// and that list is collected nearest child first (<c>GridQuadTree::CullNode</c> S 006db220,
-/// <c>SelectNearestChild</c> S 006dad30), so the blocks come from far to near; inside a block the rows go up in y and each
-/// row up in x. One MultiMesh per block lets Godot's back-to-front sort of transparent instances give the blocks' order;
-/// the instances keep the cells' order. The icons test the depth of the drawn scene without writing it
-/// (<c>infomap_shader.fx</c> technique Default: <c>ZEnable</c>, <c>ZFunc LessEqual</c>, no <c>ZWriteEnable</c>), and they are
-/// drawn after the whole map, water and blended terrain included, and before the particles
-/// (<c>Scene::RenderPostFxAndOverlay</c> S 00680a00, <see cref="DrawOrder.BuildOverlay"/>): a plant or a rock nearer to the
-/// camera covers an icon, water and the terrain's blend layers never do. The quads have the world size of
+/// visible terrain blocks (<c>TerrainCell</c>, 4 × 4 cells, S 00881e7c) from the last of the visible list to the first
+/// [known]; inside a block the rows go up in y and each row up in x, the player's flag cells only (<c>+0x50</c>), the excluded
+/// cell skipped, and the quads are flushed in batches of 50 (<c>FlushQuads</c> S 006b3530 once 50 are queued). The visible list
+/// is the reversed quadtree collection order, which is only roughly far to near [known]: <c>GridQuadTree::CullNode</c>
+/// S 006db220 visits the nearest child first by squared centre distance (<c>SelectNearestChild</c> S 006dad30) and the rest by
+/// the table at S 007fc1b8 (nearest 0: 0, 1, 2, 3; 1: 1, 0, 3, 2; 2: 2, 0, 3, 1; 3: 3, 1, 2, 0), and a subtree wholly inside the
+/// frustum goes to <c>CollectVisible</c> S 006daff0 with the nearest-child bits it last stored, which may be stale. The remake
+/// has one MultiMesh per block and lets Godot's back-to-front sort of transparent instances order the blocks by distance; the
+/// instances keep the cells' order. Where the quadtree order and the distance disagree, the blocks draw in another order: a
+/// presentation deviation that shows only where icons of two blocks overlap (they write no depth). The icons test the depth
+/// of the drawn scene without writing it [known: <c>infomap_shader.fx</c> technique Default: <c>ZEnable</c>,
+/// <c>ZFunc LessEqual</c>, no <c>ZWriteEnable</c>, alpha blending, <c>Cullmode CW</c>], and they are drawn after the whole map,
+/// water and blended terrain included, and before the particles [known: <c>Scene::RenderPostFxAndOverlay</c> S 00680a00 draws
+/// it after the map passes or the post-processor's combine, so it is never blurred; <see cref="DrawOrder.BuildOverlay"/>]: a
+/// plant or a rock nearer to the camera covers an icon, water and the terrain's blend layers never do [known: every pass of
+/// <c>water_shader.fx</c> has <c>ZWriteEnable False</c>].
+/// <para>
+/// Not ported: the shader level 0 path of <c>FlushQuads</c> S 006b3530, one quad at a time with a billboard matrix through
+/// <c>infomap_shader.fx</c> technique <c>ffp</c> (<c>ColorOp</c>/<c>AlphaOp SelectArg1 Texture</c>): it draws the icons without
+/// the overlay colour, so without tint and without the alpha fade, a different picture; the remake has no fixed-function
+/// tier.
+/// </para> The quads have the world size of
 /// <c>&lt;Landscape iconSize&gt;</c> (3 units in the shipped <c>graphics.xml</c>) at any distance.
 /// </para>
 /// <para>

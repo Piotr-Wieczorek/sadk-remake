@@ -328,7 +328,8 @@ public sealed class VoiceOverPlayer
             if (Path.Length == 0 || Paused) return;
             if (Delay > 0f) { Delay -= dt; return; }
             Channel = output.PlayFile(Path, AudioBuses.Voice);
-            // the original tries again every frame (S 0056e070); a file that does not load is given up here
+            // [known] the original leaves the path set and the channel −1, so it tries again every frame (S 0056e070); a file
+            // that does not load is given up here (a presentation-only deviation)
             if (Channel == -1) { Stop(); return; }
             // VoiceOverPlayer_ApplyVolume S 0056df80: trunc(category 2 × 255), the category being the bus's
             output.SetGain(Channel, 1f);

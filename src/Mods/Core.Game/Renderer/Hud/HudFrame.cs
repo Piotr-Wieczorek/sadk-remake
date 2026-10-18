@@ -414,8 +414,10 @@ public sealed partial class HudFrame : Control
     /// Attaches the quest log (<c>questlog</c>, hidden) and enables <c>btQuests</c> right of the minimap, which shows or hides it
     /// (<c>Game::OnButtonClick</c> S 005eb850). <c>btQuests</c> is the border's own child and <c>btOptions</c>, attached to the
     /// border later by S 005ed700, lies at the same place (128, 199); the original shows the <c>!</c> of <c>btQuests</c> there
-    /// (the maintainer's screenshots), so it is drawn above <c>btOptions</c> [inferred: the render walk's child order was not
-    /// read].
+    /// (the maintainer's screenshots): it is drawn above <c>btOptions</c> ([known] <c>Object::RenderRecursive</c> S 004a1370 draws the
+    /// children in vector order; <c>InitAndAttachToParent</c> S 004a56d0 + <c>SortChildren</c> S 004a0550 / S 0049fe40 sort them by
+    /// the attach-time zOrder; <c>Game::OnEnter</c> S 005eed00 runs <c>SetupHud</c> S 005ed700, which attaches <c>btOptions</c>,
+    /// before the XML load creates <c>btQuests</c>).
     /// </summary>
     /// <param name="ui">builds the log</param>
     /// <param name="book">the quest slots</param>
@@ -531,23 +533,34 @@ public sealed partial class HudFrame : Control
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
+        // the hotkeys click their buttons while they are shown and enabled (HandleHotkey S 0049ffc0): uiClick0 first
         if (e.IsActionPressed(StatisticsAction))
         {
             GetViewport().SetInputAsHandled();
+            HotkeyClick("btStatistics");
             statisticsKey?.Invoke();
         }
         else if (e.IsActionPressed(OptionsAction) && widgets.GetValueOrDefault("btOptions") is BaseButton { Disabled: false })
         {
             GetViewport().SetInputAsHandled();
+            HotkeyClick("btOptions");
             optionsKey?.Invoke();
         }
         else if (e.IsActionPressed(QuestsAction) && widgets.GetValueOrDefault("btQuests") is BaseButton { Disabled: false } quests
                  && quests.IsVisibleInTree())
         {
             GetViewport().SetInputAsHandled();
+            HotkeyClick("btQuests");
             ToggleQuestLog();
         }
     }
+
+    /// <summary>
+    /// A HUD button's hotkey (<c>nUi::Object::HandleHotkey</c> S 0049ffc0): the button of that layout name clicks (uiClick0) while
+    /// it is shown and enabled; true when it did. The keys that only some of the original's buttons answer to call it before
+    /// their action.
+    /// </summary>
+    public bool HotkeyClick(string name) => Sadk.Presentation.Audio.UiSounds.HotkeyClick(widgets.GetValueOrDefault(name) as BaseButton);
 
     Action? statisticsKey, optionsKey;
 
