@@ -397,8 +397,11 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
 
     /// <summary>
     /// The building's yaw (<c>Building +0x28</c>, which <c>CharacterWorker::UpdateWorkplaceWork</c> S 006c88c0 gives the worker's
-    /// figure): its heading in degrees (<c>BuildingDesc heading</c> or the spawn's) as a <c>RotationY</c> angle in radians
-    /// [inferred: +0x28 is that angle]; null for no such building.
+    /// figure, into <c>CharacterMovement +0xe8</c>): its heading in degrees as a <c>RotationY</c> angle in radians [known:
+    /// <c>S2CG::Building::ctor</c> S 006ac810 stores <c>(float)((float)π / 180.0 × heading)</c>, the int heading being
+    /// <c>BuildingDesc.heading</c> passed by <c>BuildingRenderer::AddBuilding</c> S 006a2bf0; the x87 product may differ from
+    /// <c>DegToRad</c> by about one ulp, presentation only]; null for no such building. The original always takes the
+    /// descriptor's heading; a heading per spawn is the remake's own.
     /// </summary>
     public float? Yaw(long id) => records.TryGetValue(id, out var r) ? Mathf.DegToRad(r.Node.Heading) : null;
 
@@ -445,7 +448,10 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         return r;
     }
 
-    // the type's descriptor name: <tribe name>_<gfx name> (rendering.md §3.9 [inferred]); a miss is reported once
+    // the type's descriptor name [known]: the placement tribe's TribeProperty name (ResourceDb_GetNameCStr S 00687340 on
+    // building +0x34), "_", BuildingProperty.gfxName (+0x20, bp_setGfxName S 0054d160), compared exactly
+    // (BuildingRenderer::AddBuilding S 006a2bf0; ruins the same with the remains' gfx name, AddRuin S 006a19b0); a miss
+    // leaves the building undrawn and is reported once
     string? DescriptorName(string kind, string key, string tribeKey)
     {
         var registry = map!.Registry;
@@ -814,7 +820,10 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         }
     }
 
-    // the clip stops: its events go, and their emitters fade out [inferred: the event attachments end with the slot's clip]
+    // the clip stops: its events go, and their emitters fade out [known]: Building::Update S 006abcf0 (and
+    // PlayOneShotAnimation S 006aa6f0 before a restart) calls AnimatedVisual::RemoveAnimation S 006d8500, which deletes the
+    // clip's event attachments; the ParticleEvent dtor S 006b0250 calls Particles::Stop(true) S 00696400 (emission stops,
+    // the emitter fades out). Events already ended were stopped before, so the dtor's Stop changes nothing for them.
     void EndClipParticles(Record r)
     {
         var particles = Particles;
@@ -931,6 +940,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         var surface = g.Surface;
         var toWorld = r.Node.Transform;
         var world = ground.Positions.Select(p => toWorld * p).ToArray();
+        // the mesh's normals turned by the world matrix's 3 × 3, not renormalised (TriangleList::AddMeshTransformed S 0076e530)
+        var normals = ground.Normals.Select(n => toWorld.Basis * n).ToArray();
         var uvs = ground.Uvs;
         r.DecalVisual = v;
         r.DecalJob = Task.Run(() =>
@@ -940,7 +951,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
                 g.TerrainTriangles,
                 (x, z) => surface.HeightAt(x, z, mode),
                 (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
-                k));
+                k), normals);
             Interlocked.Add(ref decalTicks, System.Diagnostics.Stopwatch.GetTimestamp() - start);
             return geometry;
         });

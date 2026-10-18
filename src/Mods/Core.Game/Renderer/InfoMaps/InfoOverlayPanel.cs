@@ -297,7 +297,9 @@ public sealed partial class InfoOverlayPanel : Control
             }
             var p = camera.UnprojectPosition(e.Anchor);
             bool show = layers[e.Category] && InfoMapRules.OnScreen(p, viewport, !camera.IsPositionBehind(e.Anchor));
-            // Overlay::SetWorldPosition S 0063d870: placed every frame; a hidden overlay with no fade running fades in from 0
+            // [known] Overlay::SetWorldPosition S 0063d870 (disassembly 0063d9b2..0063da40): placed every frame, centred on its anchor; a
+            // hidden overlay with no fade running ([+0x13c] == 0) and an enabled layer (OverlayPanel::IsLayerEnabled S 0061fae0)
+            // fades in from 0
             // (FadeIn → nUi_FadeInObject S 004c3d50), a shown one with no fade running fades out, 0.2 s, linear; a running fade
             // finishes first. The fade advances after the placement (nUi::Object::Update)
             e.View.Position = InfoMapRules.Corner(p, e.View.Size, e.Lift, viewport.Y);
@@ -323,7 +325,8 @@ public sealed partial class InfoOverlayPanel : Control
         }
     }
 
-    // the overlay's Hide (vtbl +0x28, nUi::Object::Hide S 004a1130): hidden at once; it stops no animation, so a running fade
+    // the overlay's Hide [known] (vtbl +0x28 of the overlay vtables 007f68bc, 007f6a1c, 007f6b44, 007f6cc4 =
+    // nUi::Object::Hide S 004a1130, which never touches the owned animations +0x134/+0x13c): hidden at once; a running fade
     // goes on (on the hidden overlay) and keeps a new one from starting until it ends (SetWorldPosition S 0063d870 tests the
     // owned animations' count)
     static void Hide(Entry e) => e.View.Visible = false;
@@ -337,7 +340,7 @@ public sealed partial class InfoOverlayPanel : Control
             if (e.Alpha == to)
             {
                 e.Fade = null;
-                // the fade-out (nUi_FadeOutObject S 004c3c30: from 1 to 0) ends with the overlay hidden: AnimationAlphaFade::Stop
+                // [known] the fade-out (nUi_FadeOutObject S 004c3c30: from 1 to 0) ends with the overlay hidden: AnimationAlphaFade::Stop
                 // S 004d22c0 calls the target's Hide when the fade's target alpha is 0 (and sets the opacity back to 1, which
                 // the next fade-in, starting from 0 with no fade running, replaces)
                 if (to == 0) e.View.Visible = false;

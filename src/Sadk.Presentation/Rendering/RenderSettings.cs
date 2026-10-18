@@ -438,6 +438,14 @@ public sealed class RenderSettings : SettingsSection
     public bool Shadows { get; set; } = true;
 
     /// <summary>
+    /// The original's shadow quality level 0..6 (<c>round(slider × 6)</c>, S 0067f6b0), which decides which map parts cast
+    /// shadows (<see cref="ShadowCasters"/>, S 0067f420). 6 (the slider at full) by default. The territory border posts
+    /// follow it (from 5).
+    /// </summary>
+    [Setting("Shadows", "quality", Min = 0, Max = ShadowCasters.MaxLevel, Step = 1, Tab = "shadows")]
+    public int ShadowQuality { get; set; } = ShadowCasters.MaxLevel;
+
+    /// <summary>
     /// The side of the directional shadow atlas in pixels, shared by the cascades (a light preset close to the
     /// original's single map of at most 2048 × 2048, renderer.md §8.4).
     /// </summary>

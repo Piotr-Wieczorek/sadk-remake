@@ -38,8 +38,10 @@ public static class InfoMapRules
     public static int BuildingCategory(BuildingDef b) => b.Military.Casern || b.Health > 0 ? Military : Productivity;
 
     /// <summary>
-    /// The label's colour by productivity in percent (<c>OverlayBuilding::UpdateFromBuilding</c> S 006403c0): above 66
-    /// <c>textColGreen</c>, above 33 <c>textColOrange</c>, else <c>textColRed</c>.
+    /// The label's colour by productivity in percent [known] (<c>OverlayBuilding::UpdateFromBuilding</c> S 006403c0,
+    /// 00640f89..00640fe4: the floats 66.0 at S 007f6f7c and 33.0 at S 007f6f78, strict): above 66 <c>textColGreen</c>, above 33
+    /// <c>textColOrange</c>, else <c>textColRed</c>; only the label is coloured, no percent shows (the text of
+    /// <c>textProductivity</c>, a child of the hidden progress bar, S 0063f550, is set only for construction and hit points).
     /// </summary>
     public static Color LabelColour(int percent, Color green, Color orange, Color red) => percent > 66 ? green : percent > 33 ? orange : red;
 
@@ -132,7 +134,8 @@ public static class InfoMapRules
             }
             else
             {
-                // Statistics::GetProductivity S 005373b0 · 100; a building without an entry answers −1 (red); strict comparisons
+                // [known] Statistics::GetProductivity S 005373b0 (the float at item +0x28) · 100.0; a building without an entry
+                // answers −1 (red); strict comparisons
                 float v = (b.Productivity ?? -1f) * 100f;
                 s.Label = v > 66 ? LabelTint.Green : v > 33 ? LabelTint.Orange : LabelTint.Red;
                 s.LabelRgbOnly = true;

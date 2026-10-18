@@ -94,12 +94,13 @@ public sealed partial class InfoBoxView : Control
     }
 
     /// <summary>
-    /// The frame's <c>fadeOutTime</c> (<c>InfoBox+0x4dc</c>).
+    /// The frame's <c>fadeOutTime</c> (<c>InfoBox +0x4d4</c>, 0.2 s by the constructor S 00631820).
     /// </summary>
     public float FadeOutTime { get; set; }
 
     /// <summary>
-    /// The frame's <c>moveOutTime</c> (<c>InfoBox+0x4d4</c>): how long the hidden box lasts (its mover ends it).
+    /// The frame's <c>moveOutTime</c> (<c>InfoBox +0x4dc</c>, 0.3 s by the constructor S 00631820): how long the hidden box lasts
+    /// (its mover ends it).
     /// </summary>
     public float MoveOutTime { get; set; }
 

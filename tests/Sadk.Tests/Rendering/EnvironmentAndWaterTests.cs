@@ -48,6 +48,39 @@ public sealed class EnvironmentAndWaterTests
     }
 
     [Fact]
+    public void ASphereExactlyAtItsOuterRadiusCountsWithWeightZero()
+    {
+        // MapEnvData::Update S 006ae700: dsq == outer² takes the square-root branch, weight 0, and counts
+        var env = Env(0);
+        env.Spheres.Add((0, 0, 1, 5, Env(1)));          // (3, 4) lies at 5 = its outer radius
+        env.Spheres.Add((3, 4, 1, 2, Env(0.5f)));       // the point lies in its inner radius
+        var b = MapEnvironment.Blend(env, 3, 4);
+        // two counted: 0.5 × 0 × 1 + 0.5 × 1 × 0.5 = 0.25, and the default (0) fills the other half
+        Assert.Equal(0.25f, b.Ambient.X, 6);
+        // with the outer sphere one unit farther it does not count: the inner one alone weighs 1
+        env.Spheres[0] = (0, 0, 1, 4.99f, Env(1));
+        Assert.Equal(0.5f, MapEnvironment.Blend(env, 3, 4).Ambient.X, 6);
+    }
+
+    [Fact]
+    public void TheEnvironmentPointIsTheScreenCentresGroundHitPulledTowardTheCamera()
+    {
+        // Camera_GetGroundFocusPoint S 0068ce50: (60·hit + d·camera) / (60 + d), d the horizontal distance
+        var g = Map();
+        var origin = new Vector3(0, 40, -30);
+        var dir = new Vector3(0, -40, 30).Normalized();
+        var (x, z) = MapEnvironment.FocusPoint(g, origin, dir);
+        // the ray meets y = 0 at (0, 0, 0); the vertex there is at height 0; d = 30
+        Assert.Equal(0f, x, 4);
+        Assert.Equal((60 * 0f + 30 * -30f) / 90f, z, 3);
+        // a ray going up misses: the point 1000 along the ray, then the same pull
+        var up = new Vector3(0, 0.6f, 0.8f);
+        var (_, z2) = MapEnvironment.FocusPoint(g, origin, up);
+        float hz = -30 + 800, d = 800;
+        Assert.Equal((60 * hz + d * -30f) / (60 + d), z2, 2);
+    }
+
+    [Fact]
     public void AMissingValueCountsAsZeroAndAMissingFogIsNoFog()
     {
         var env = Env(1);
