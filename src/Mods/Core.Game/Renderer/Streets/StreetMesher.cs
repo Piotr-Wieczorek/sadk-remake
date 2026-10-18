@@ -274,6 +274,12 @@ public static class StreetMesher
     }
 
     /// <summary>
+    /// The pieces a crossing's fan triangle is split into along each edge (<see cref="Crossing"/>): the remake's own, so that
+    /// the pieces (radius 2.25 / 6 = 0.375 units) are finer than the terrain's vertex step (1.5) and its smooth patches.
+    /// </summary>
+    public static int CrossingPieces => 6;
+
+    /// <summary>
     /// <c>StreetDecal::BuildJunctionFan</c> S 006de590: a hexagon fan of 7 vertices around the flag node's position; corner
     /// <c>k</c> at <c>position + radius · (sin a, 0, cos a)</c> in the original's axes, <c>a</c> = 60°..360°, laid on the
     /// terrain with its normal (S 006d1670, S 006d1310); the centre with the normal up and uv (0.5, 0.5), a corner's uv from
@@ -281,8 +287,19 @@ public static class StreetMesher
     /// A corner whose index is a hex direction holding a water street (bit <c>k</c> of <paramref name="waterDirections"/>,
     /// <c>StreetFlagNode::GetCornerPoint</c> S 006d1310) is not laid on the terrain: it keeps the centre's height; its normal is
     /// left unset there (the caller's local, the previous corner's normal), up here [inferred].
+    /// <para>
+    /// The original's flat fan is seen over the terrain that bulges through it because its pass pulls it toward the camera
+    /// by moving the near plane from 1.0 to 1.1 (<c>StreetRenderer::Render</c> S 006c3ab0, world-objects-rendering.md §3.8):
+    /// at 40 units that is about 3.4 units, while the remake's street shader moves its vertices 0.1 units (a larger pull
+    /// would draw the streets over the settlers, goods and buildings, which Godot draws first). So here each fan triangle
+    /// is split into <paramref name="pieces"/>² triangles: positions, normals and uv interpolated from the fan's seven
+    /// vertices exactly as the original's rasteriser interpolates them, and a point that would lie under the drawn surface
+    /// (<paramref name="heightAt"/>) raised onto it, where the original's pull shows the fan anyway. With
+    /// <paramref name="pieces"/> 1 the mesh is the original's seven vertices and six triangles.
+    /// </para>
     /// </summary>
-    public static StreetMeshData Crossing(Vector3 centre, float radius, Func<float, float, float> heightAt, int waterDirections = 0)
+    public static StreetMeshData Crossing(Vector3 centre, float radius, Func<float, float, float> heightAt, int waterDirections = 0,
+        int pieces = 1)
     {
         var mesh = new StreetMeshData();
         void Add(Vector3 p, Vector3 n, Vector2 uv)
@@ -295,7 +312,13 @@ public static class StreetMesher
             mesh.Tangents.Add(0);
             mesh.Tangents.Add(1);
         }
-        Add(centre, Vector3.Up, new Vector2(0.5f, 0.5f));
+        // the fan's seven vertices: the centre, then corners k = 1..6
+        var fanP = new Vector3[7];
+        var fanN = new Vector3[7];
+        var fanUv = new Vector2[7];
+        fanP[0] = centre;
+        fanN[0] = Vector3.Up;
+        fanUv[0] = new Vector2(0.5f, 0.5f);
         for (int k = 1; k <= 6; k++)
         {
             float a = Mathf.DegToRad(60f * k);
@@ -303,12 +326,51 @@ public static class StreetMesher
             var p = centre + radius * new Vector3(MathF.Sin(a), 0, -MathF.Cos(a));
             bool water = (waterDirections & (1 << (k - 1))) != 0;
             if (!water) p.Y = heightAt(p.X, p.Z);
+            fanP[k] = p;
+            fanN[k] = water ? Vector3.Up : GroundNormal(p.X, p.Z, heightAt);
             // uv from the offset in the original's axes (its z is Godot's -z)
-            var uv = new Vector2((p.X - centre.X) / radius * 0.5f + 0.5f, (-p.Z + centre.Z) / radius * 0.5f + 0.5f);
-            Add(p, water ? Vector3.Up : GroundNormal(p.X, p.Z, heightAt), uv);
+            fanUv[k] = new Vector2((p.X - centre.X) / radius * 0.5f + 0.5f, (-p.Z + centre.Z) / radius * 0.5f + 0.5f);
         }
         int[] tris = { 0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 5, 4, 0, 6, 5, 0, 1, 6 };
-        mesh.Indices.AddRange(tris);
+        int n = Math.Max(1, pieces);
+        if (n == 1)
+        {
+            for (int k = 0; k < 7; k++) Add(fanP[k], fanN[k], fanUv[k]);
+            mesh.Indices.AddRange(tris);
+            return mesh;
+        }
+        for (int t = 0; t < tris.Length; t += 3)
+        {
+            int a = tris[t], b = tris[t + 1], c = tris[t + 2];
+            int baseIndex = mesh.Positions.Count;
+            // the triangle's points at barycentric (i, j) / n from b and c, row i from a toward b, j toward c
+            for (int i = 0; i <= n; i++)
+                for (int j = 0; j <= n - i; j++)
+                {
+                    float wb = i / (float)n, wc = j / (float)n, wa = 1 - wb - wc;
+                    var p = wa * fanP[a] + wb * fanP[b] + wc * fanP[c];
+                    float ground = heightAt(p.X, p.Z);
+                    if (p.Y < ground) p.Y = ground;
+                    var nrm = wa * fanN[a] + wb * fanN[b] + wc * fanN[c];
+                    Add(p, nrm.LengthSquared() > 0 ? nrm.Normalized() : Vector3.Up, wa * fanUv[a] + wb * fanUv[b] + wc * fanUv[c]);
+                }
+            // the index of point (i, j): rows of n + 1 - i points
+            int Index(int i, int j) => baseIndex + i * (n + 1) - i * (i - 1) / 2 + j;
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n - i; j++)
+                {
+                    // the same winding as (a, b, c)
+                    mesh.Indices.Add(Index(i, j));
+                    mesh.Indices.Add(Index(i + 1, j));
+                    mesh.Indices.Add(Index(i, j + 1));
+                    if (j < n - i - 1)
+                    {
+                        mesh.Indices.Add(Index(i + 1, j));
+                        mesh.Indices.Add(Index(i + 1, j + 1));
+                        mesh.Indices.Add(Index(i, j + 1));
+                    }
+                }
+        }
         return mesh;
     }
 
