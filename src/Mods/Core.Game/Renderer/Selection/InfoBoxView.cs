@@ -10,7 +10,8 @@ namespace Core.Game.Rendering.Selection;
 /// centre with the box's own size, its headline, the close button (resets the selection, hotkey Esc) and the help button,
 /// then the kind's content (<see cref="InfoBoxContent"/>): the flag, construction, production, mine, store and default boxes
 /// built from their elements' members (<see cref="Members"/>); the street and create-flag boxes are the frame only. It fades in over the frame's
-/// <c>fadeInTime</c>; the original's move-in and zoom are not reproduced. The create-building box is the build menu's
+/// <c>fadeInTime</c> and fades out over <c>fadeOutTime</c> (<see cref="Hide"/>); the original's move-in, move-out and zoom are not
+/// reproduced. The create-building box is the build menu's
 /// (<see cref="BuildMenuView"/>).
 /// </summary>
 public sealed partial class InfoBoxView : Control
@@ -80,7 +81,9 @@ public sealed partial class InfoBoxView : Control
             Hide();
             return;
         }
-        bool fresh = !Visible || shown != box.Element || builtNoEntry != content.NoEntry;
+        // SetSelectionKind S 00616f40: another kind's box hides the active one (its animation, InfoBox::Hide S 00631bc0) and opens
+        if (Visible && shown != box.Element) Hide();
+        bool fresh = !Visible || builtNoEntry != content.NoEntry;
         if (fresh) Build(box, content);
         Refresh(content);
         if (!fresh) return;
@@ -91,12 +94,66 @@ public sealed partial class InfoBoxView : Control
     }
 
     /// <summary>
-    /// Hides the box (z-order back, the original's fade-out is left out).
+    /// The frame's <c>fadeOutTime</c> (<c>InfoBox+0x4dc</c>).
+    /// </summary>
+    public float FadeOutTime { get; set; }
+
+    /// <summary>
+    /// The frame's <c>moveOutTime</c> (<c>InfoBox+0x4d4</c>): how long the hidden box lasts (its mover ends it).
+    /// </summary>
+    public float MoveOutTime { get; set; }
+
+    /// <summary>
+    /// The box going out, while it fades (null when none).
+    /// </summary>
+    public Control? Closing { get; private set; }
+
+    /// <summary>
+    /// <c>InfoBox::Hide</c> S 00631bc0: the running animations dropped, the box sent behind its siblings (sort key −1, the old one
+    /// kept for the next show), faded out over <c>fadeOutTime</c> and ended (<c>vtbl+0x28</c>, hidden) when its mover stops after
+    /// <c>moveOutTime</c>. The remake moves the shown contents into a closing copy that fades and is freed, so the box can show
+    /// the next kind's contents at once, as the original's separate box objects do.
+    /// <para>[TODO] S 00631bc0: the mover towards the deployment's first position (easing 1) and the zoom-out over
+    /// <c>zoomTime</c> (<c>nUi_AttachScaleOutAnimation</c>) are not built, as the show's move-in and zoom are not.</para>
     /// </summary>
     public new void Hide()
     {
+        if (Visible && body is not null && GetParent() is { } parent && Math.Max(FadeOutTime, MoveOutTime) > 0f)
+        {
+            Closing?.QueueFree();
+            var ghost = new Control
+            {
+                Name = "InfoBoxClosing", MouseFilter = MouseFilterEnum.Ignore, Modulate = Modulate,
+                AnchorLeft = AnchorLeft, AnchorRight = AnchorRight, AnchorTop = AnchorTop, AnchorBottom = AnchorBottom,
+                OffsetLeft = OffsetLeft, OffsetRight = OffsetRight, OffsetTop = OffsetTop, OffsetBottom = OffsetBottom,
+            };
+            parent.AddChild(ghost);
+            // sort key −1: behind the box that opens next [inferred: a lower sort key draws first]
+            parent.MoveChild(ghost, GetIndex());
+            body.Reparent(ghost, false);
+            IgnoreMouse(body);
+            Closing = ghost;
+            var tween = ghost.CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
+            tween.TweenProperty(ghost, "modulate:a", 0f, Math.Max(FadeOutTime, 0.001f));
+            if (MoveOutTime > FadeOutTime) tween.TweenInterval(MoveOutTime - FadeOutTime);
+            tween.TweenCallback(Callable.From(() =>
+            {
+                if (Closing == ghost) Closing = null;
+                ghost.QueueFree();
+            }));
+            body = null;
+            headlineLabel = null;
+            ClearMembers();
+        }
         Visible = false;
         shown = "";
+    }
+
+    static void IgnoreMouse(Control c)
+    {
+        c.MouseFilter = MouseFilterEnum.Ignore;
+        foreach (var child in c.GetChildren())
+            if (child is Control cc) IgnoreMouse(cc);
     }
 
     void Build(InfoBoxLayout box, InfoBoxContent content)
@@ -140,14 +197,33 @@ public sealed partial class InfoBoxView : Control
         body.AddChild(headline);
         body.AddChild(Corner(box, box.Close, () => CloseRequested?.Invoke()));
         var help = Corner(box, box.Help, null);
+        help.Name = "helpButton";
         help.TooltipText = content.Help ?? "";
+        // InfoBox::UpdateHelpText S 006316e0 (the boxes of a selected building): the info-box building tip (TooltipCache kind 4,
+        // set on the help button by InfoBox::LoadFromXml S 00631310) with the building's type as data and its name as description
+        if (content.Building is { } helpBuilding)
+        {
+            UiTips.SetProvider(help, RichTipKinds.InfoboxBuilding, helpBuilding);
+            help.TooltipText = helpBuilding.Name;
+        }
         body.AddChild(help);
 
         if (ui is not null && Members(content.Kind) is { } table && box.Own is { } own)
             BuildMembers(ui.Templates.Element(own), table, content, size);
     }
 
-    void Refresh(InfoBoxContent content) => RefreshMembers(content);
+    // the box's per-frame update: the headline follows the selected object (InfoBox::SetHeadlineFromBuilding S 006312f0 in the
+    // building boxes' updates, InfoBoxContent.HeadlineFromBuilding), then the members; the running sacrifice box writes its own
+    // headline (InfoBoxSacrificeRunning::Update S 00636d80, RefreshSacrifice) and keeps it otherwise
+    void Refresh(InfoBoxContent content)
+    {
+        if (headlineLabel is not null && content.Headline != Headline && content.Kind != SelectionKind.SacrificeRunning)
+        {
+            headlineLabel.Text = content.Headline;
+            Headline = content.Headline;
+        }
+        RefreshMembers(content);
+    }
 
     TextureButton Corner(InfoBoxLayout box, (UiPicture? Normal, UiPicture? Hover, Vector2 Size, Vector2 Offset) corner, Action? pressed)
     {

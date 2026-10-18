@@ -258,8 +258,9 @@ public sealed class StreetBuildMode
     }
 
     /// <summary>
-    /// A street command of the local player was refused (<see cref="CommandResolved"/>): the original's executor of 0x20007 and
-    /// 0x20008 with no street under construction still notifies the mode, which then ends (<c>OnPlannerCommand</c>).
+    /// A street command of the local player was refused (<see cref="CommandResolved"/>; 0x20007 and 0x20008 run for every
+    /// player slot, S 00783eb0 / S 00783f60, so only a sender without one): the mode ends, as <c>OnPlannerCommand</c> ends it
+    /// with no street under construction.
     /// </summary>
     public bool OnRefused(string command)
     {

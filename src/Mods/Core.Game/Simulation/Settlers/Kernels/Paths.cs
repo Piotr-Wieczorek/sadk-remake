@@ -255,18 +255,21 @@ public sealed partial class StreetPath
     }
 
     /// <summary>
-    /// <c>StreetPath::ComputeRoute</c> S 007741e0: not valid; on a planned leg the cells (leg end first), index
-    /// <c>count − 1</c> (the start cell), valid.
+    /// <c>StreetPath::ComputeRoute</c> S 007741e0: not valid; on a planned leg the cells (leg end first) are <b>appended</b> to
+    /// the cells (the street getters S 00669900, S 006699f0, S 00669760 and the segment copy push back; only
+    /// <see cref="ReplanFromCurrentCell"/> and <see cref="Reset"/> empty the vector), index <c>count − 1</c> (the start cell
+    /// of the new leg), valid. A failed plan leaves the cells and the index as they are.
     /// </summary>
     void ComputeRoute(GridCell from, IStreetNetwork net)
     {
         RouteValid = false;
         leg.Clear();
         if (!net.ComputeLeg(from, Target, CurrentStreet, leg)) return;
-        cells.Clear();
         for (int i = leg.Count - 1; i >= 0; i--) cells.Add(leg[i]);
         Index = cells.Count - 1;
         RouteValid = true;
+        // [TODO] S 007741e0: the original's ComputeRoute does not write +0x48, and no direct store of 1 to it was found
+        //        (searched 2026-10-18); it is kept here as the presentation's "path changed" signal (Rough.UpdateStep)
         ReplanPending = true;
     }
 
@@ -325,6 +328,40 @@ public sealed partial class StreetPath
             return;
         }
         ReplanPending = false;
+    }
+
+    /// <summary>
+    /// <c>StreetPath::TruncateAtNextFlag</c> S 00774450 (a carrier put on another street mid-walk,
+    /// <c>Carrier::AssignToStreet</c> S 0065b150): from the index toward the leg end (index 0), the first cell with a flag of
+    /// the owner; the cells beyond it are erased from the front, the index moving with them, so the route ends at that flag.
+    /// Nothing when there is no such flag or the index is negative.
+    /// </summary>
+    public void TruncateAtNextFlag(IStreetNetwork net)
+    {
+        int i = Index;
+        if (i < 0 || i >= cells.Count) return;
+        while (!net.HasOwnFlag(cells[i]))
+            if (--i < 0) return;
+        for (; i > 0; i--)
+        {
+            Index--;
+            cells.RemoveAt(0);
+        }
+    }
+
+    /// <summary>
+    /// <c>StreetPath::TrimBehindPreviousFlag</c> S 00774500: behind the index (toward the leg start), the first cell with a flag
+    /// of the owner; the cells behind it are popped from the back, so the route starts at that flag. Nothing when there is
+    /// none.
+    /// </summary>
+    public void TrimBehindPreviousFlag(IStreetNetwork net)
+    {
+        for (int i = Index + 1; i < cells.Count; i++)
+        {
+            if (!net.HasOwnFlag(cells[i])) continue;
+            while (cells.Count - 1 > i) cells.RemoveAt(cells.Count - 1);
+            return;
+        }
     }
 
     /// <summary>

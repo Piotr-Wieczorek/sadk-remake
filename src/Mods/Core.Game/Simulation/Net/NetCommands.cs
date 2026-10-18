@@ -74,20 +74,20 @@ public sealed record StartStreet(int X, int Y, bool Water) : IGameCommand
 }
 
 /// <summary>
-/// <c>0x20007 GE_Street_CancelConstruction</c> (<c>EventBase</c>; S 00783eb0): the sender's street under construction is
-/// cancelled, state 6. Refused when the planner has none.
+/// <c>0x20007 GE_Street_CancelConstruction</c> (<c>EventBase</c>; S 00783eb0): the sender's street under construction, if any,
+/// is cancelled, state 6. Always executed for a player slot: the local sender's street placement mode is told either way
+/// (<c>StreetBuildMode::OnPlannerCommand</c>, here through <see cref="StreetPlannerChanged"/>; with no street under
+/// construction it ends).
 /// </summary>
 [GameCommand("core.game.cancelstreet", Original = 0x20007)]
 public sealed record CancelStreet() : IGameCommand
 {
-    public CommandResult Validate(CommandContext ctx) =>
-        PlayerTable.IsSlot(ctx.Sender) && ctx.World.System<StreetPlannerSystem>()[ctx.Sender].IsActive
-            ? CommandResult.Ok : CommandResult.Refused("no-street-planned");
+    public CommandResult Validate(CommandContext ctx) => PlayerTable.IsSlot(ctx.Sender) ? CommandResult.Ok : CommandResult.Refused("no-such-player");
 
     public void Execute(CommandContext ctx)
     {
         var planner = ctx.World.System<StreetPlannerSystem>()[ctx.Sender];
-        planner.Cancel();
+        if (planner.IsActive) planner.Cancel();
         ctx.Emit(planner.Changed(0x20007));
     }
 }
@@ -95,25 +95,28 @@ public sealed record CancelStreet() : IGameCommand
 /// <summary>
 /// <c>0x20008 GE_Street_BuildToPosition</c> (<c>Event2Integer</c>: x, y; <c>HandleExtendStreet</c> S 00783f60): on the sender's
 /// planner, a street that can already be completed is built; otherwise it is extended to the cell
-/// (<see cref="StreetPlanner.ExtendTo"/>) and built when it then can be (not after state 1, no route). Refused when the
-/// planner has no street under construction.
+/// (<see cref="StreetPlanner.ExtendTo"/>) and built when it then can be (not after state 1, no route). Always executed for a
+/// player slot: with no street under construction nothing changes, and the local sender's street placement mode is told
+/// either way (<c>StreetBuildMode::RemoveWaypoint</c> on state 1 and <c>OnPlannerCommand</c>, here through
+/// <see cref="StreetPlannerChanged"/>; the event of an inactive planner carries no street, so the mode ends).
 /// </summary>
 [GameCommand("core.game.extendstreet", Original = 0x20008)]
 public sealed record ExtendStreet(int X, int Y) : IGameCommand
 {
-    public CommandResult Validate(CommandContext ctx) =>
-        PlayerTable.IsSlot(ctx.Sender) && ctx.World.System<StreetPlannerSystem>()[ctx.Sender].IsActive
-            ? CommandResult.Ok : CommandResult.Refused("no-street-planned");
+    public CommandResult Validate(CommandContext ctx) => PlayerTable.IsSlot(ctx.Sender) ? CommandResult.Ok : CommandResult.Refused("no-such-player");
 
     public void Execute(CommandContext ctx)
     {
         var planners = ctx.World.System<StreetPlannerSystem>();
         var planner = planners[ctx.Sender];
-        if (planner.CanComplete) planners.BuildPlannedStreet(ctx.Sender);
-        else
+        if (planner.IsActive)
         {
-            planner.ExtendTo(new MapPos(X, Y));
-            if (planner.State != 1 && planner.CanComplete) planners.BuildPlannedStreet(ctx.Sender);
+            if (planner.CanComplete) planners.BuildPlannedStreet(ctx.Sender);
+            else
+            {
+                planner.ExtendTo(new MapPos(X, Y));
+                if (planner.State != 1 && planner.CanComplete) planners.BuildPlannedStreet(ctx.Sender);
+            }
         }
         ctx.Emit(planner.Changed(0x20008));
     }

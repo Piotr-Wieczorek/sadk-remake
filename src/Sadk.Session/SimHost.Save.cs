@@ -6,21 +6,22 @@ public sealed partial class SimHost
 {
     /// <summary>
     /// The world as a save, between two ticks (docs/remake/sim-boundary.md §9: never mid-tick): the plaintext of
-    /// <see cref="World.Save(LogicClock)"/> with the driver's timing as the logic record's floats (the last frame's scaled
+    /// <see cref="World.Save(LogicClock, IMessageArchive)"/> with the driver's timing as the logic record's floats (the last frame's scaled
     /// delta, the time the next tick is due, the accumulated time; logic-core.md §3.1). Refused while an advance, step or flush
     /// runs. Saving changes nothing; commands that were submitted but have not run yet are not in the save (as in the
-    /// original, save-format.md §7).
+    /// original, save-format.md §7). <paramref name="messages"/>: the presentation's message lists (sim-boundary.md §7), none
+    /// for a run without a presentation.
     /// </summary>
-    public byte[] Save()
+    public byte[] Save(IMessageArchive? messages = null)
     {
         if (advancing) throw new InvalidOperationException("a save is written between two ticks, not while the driver advances");
-        return world.Save(CurrentLogicClock);
+        return world.Save(CurrentLogicClock, messages);
     }
 
     /// <summary>
     /// <see cref="Save"/> into a save file (<see cref="SaveGame.WriteFile"/>: the original's container, keyed by the file's name).
     /// </summary>
-    public void SaveFile(string path) => SaveGame.WriteFile(path, Save());
+    public void SaveFile(string path, IMessageArchive? messages = null) => SaveGame.WriteFile(path, Save(messages));
 
     /// <summary>
     /// The driver's timing as the original's logic system keeps it (<c>NLogic::System</c> +0x74, +0x78, +0x7c), in float32 as

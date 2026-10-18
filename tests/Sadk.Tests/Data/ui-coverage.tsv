@@ -2,10 +2,10 @@
 # tests/Sadk.Tests/Renderer/UiCoverageTests.cs. Columns (tab separated): layout file, element path (X/* = the element
 # and its subtree, * = the whole file), status (built, partial, missing, dev-only, unused), the agent building it now.
 # Change a status here and in the document together.
-menuingame.xml	t_sacrificebutton	partial	sacrificehud
-menuingame.xml	t_sacrificebutton/alphafanResearch	partial	sacrificehud
-menuingame.xml	t_sacrificebutton/alphafan	partial	sacrificehud
-menuingame.xml	t_sacrificebutton/questionmark	partial	sacrificehud
+menuingame.xml	t_sacrificebutton	partial
+menuingame.xml	t_sacrificebutton/alphafanResearch	partial
+menuingame.xml	t_sacrificebutton/alphafan	partial
+menuingame.xml	t_sacrificebutton/questionmark	built
 menuingame.xml	chat	missing
 menuingame.xml	selectionPicBG	built
 menuingame.xml	selectionPicture	partial	selection3
@@ -31,14 +31,14 @@ menuingame.xml	cbMessages	partial
 menuingame.xml	cbMenu	partial
 menuingame.xml	goodInfoPanel	built
 menuingame.xml	goodInfoPanel/selector	partial
-menuingame.xml	goodInfoPanel/goodInfo	partial	selection3
+menuingame.xml	goodInfoPanel/goodInfo	built
 menuingame.xml	goodInfoPanel/goodInfo/label	built
-menuingame.xml	goodInfoPanel/goodInfo/picGood	partial	selection3
+menuingame.xml	goodInfoPanel/goodInfo/picGood	built
 menuingame.xml	goodInfoPanel/goodInfo0	built
 menuingame.xml	goodInfoPanel/goodInfo1	built
 menuingame.xml	goodInfoPanel/goodInfo2	built
 menuingame.xml	goodInfoPanel/goodInfo3	built
-menuingame.xml	sacrificePanel/*	missing	sacrificehud
+menuingame.xml	sacrificePanel/*	partial
 menuingame.xml	selection	partial
 menuingame.xml	selection/actionbuttonpanel	partial
 menuingame.xml	selection/actionbuttonpanel/attackslider	missing
@@ -46,7 +46,7 @@ menuingame.xml	selection/actionbuttonpanel/attackslider/container	missing
 menuingame.xml	selection/actionbuttonpanel/attackslider/container/slider	missing
 menuingame.xml	selection/actionbuttonpanel/attackslider/container/textL	missing
 menuingame.xml	selection/actionbuttonpanel/attackslider/container/textR	missing
-menuingame.xml	selection/actionbuttonpanel/messagebox	partial	selection3
+menuingame.xml	selection/actionbuttonpanel/messagebox	partial
 menuingame.xml	selection/actionbuttonpanel/btAction1	partial
 menuingame.xml	selection/actionbuttonpanel/btAction2	partial
 menuingame.xml	selection/actionbuttonpanel/btAction3	partial
@@ -58,7 +58,7 @@ menuingame.xml	selection/t_infoboxhelpbutton	built
 menuingame.xml	selection/infoboxes	partial
 menuingame.xml	selection/infoboxes/headline	built
 menuingame.xml	selection/infoboxes/closeButton	partial
-menuingame.xml	selection/infoboxes/helpButton	partial	selection3
+menuingame.xml	selection/infoboxes/helpButton	partial
 menuingame.xml	selection/infoboxShipRoute	missing
 menuingame.xml	selection/infoboxShipRoute/headline	missing
 menuingame.xml	selection/infoboxShipRoute/picShip	missing
@@ -89,7 +89,7 @@ menuingame.xml	selection/infoboxShip/tabControl/tab1	missing
 menuingame.xml	selection/infoboxShip/itemContainer	missing
 menuingame.xml	selection/infoboxShip/settlerContainer	missing
 menuingame.xml	selection/infoboxCasern	partial
-menuingame.xml	selection/infoboxCasern/headline	partial
+menuingame.xml	selection/infoboxCasern/headline	built
 menuingame.xml	selection/infoboxCasern/buttons	built
 menuingame.xml	selection/infoboxCasern/contCompany	built
 menuingame.xml	selection/infoboxCasern/textCompany	built
@@ -114,7 +114,7 @@ menuingame.xml	selection/infoboxCasern/mappingStd2	unused
 menuingame.xml	selection/infoboxCasern/mappingBow0	unused
 menuingame.xml	selection/infoboxCasern/mappingBow1	unused
 menuingame.xml	selection/infoboxCasern/mappingBow2	unused
-menuingame.xml	selection/infoboxTerritoryBuilding	partial
+menuingame.xml	selection/infoboxTerritoryBuilding	built
 menuingame.xml	selection/infoboxTerritoryBuilding/headline	partial
 menuingame.xml	selection/infoboxTerritoryBuilding/defTactic	unused
 menuingame.xml	selection/infoboxTerritoryBuilding/contSoldiers	built
@@ -132,11 +132,11 @@ menuingame.xml	selection/infoboxConstruction/picBuilding	built
 menuingame.xml	selection/infoboxConstruction/separator	built
 menuingame.xml	selection/infoboxConstruction/contWorkers	built
 menuingame.xml	selection/infoboxConstruction/textWorkers	built
-menuingame.xml	selection/infoboxConstruction/picWorker	partial
+menuingame.xml	selection/infoboxConstruction/picWorker	built
 menuingame.xml	selection/infoboxConstruction/contMaterial	built
 menuingame.xml	selection/infoboxConstruction/textMaterial	built
-menuingame.xml	selection/infoboxConstruction/listMaterial	partial
-menuingame.xml	selection/infoboxConstruction/progress	partial
+menuingame.xml	selection/infoboxConstruction/listMaterial	built
+menuingame.xml	selection/infoboxConstruction/progress	built
 menuingame.xml	selection/infoboxConstruction/iconHammers	built
 menuingame.xml	selection/infoboxConstruction/textProgress	partial
 menuingame.xml	selection/infoboxFlag	built
@@ -201,14 +201,14 @@ menuingame.xml	selection/infoboxProduction/contEntry	built
 menuingame.xml	selection/infoboxProduction/textEntry	built
 menuingame.xml	selection/infoboxProduction/entryGoods	partial
 menuingame.xml	selection/infoboxProduction/contWorker	built
-menuingame.xml	selection/infoboxProduction/worker	partial
+menuingame.xml	selection/infoboxProduction/worker	built
 menuingame.xml	selection/infoboxProduction/textWorker	built
 menuingame.xml	selection/infoboxProduction/contProduct	built
 menuingame.xml	selection/infoboxProduction/product0	partial
 menuingame.xml	selection/infoboxProduction/product1	partial
 menuingame.xml	selection/infoboxProduction/textProduct	built
 menuingame.xml	selection/infoboxProduction/percent	built
-menuingame.xml	selection/infoboxProduction/productivity	partial
+menuingame.xml	selection/infoboxProduction/productivity	built
 menuingame.xml	selection/infoboxProduction/miniIcon	built
 menuingame.xml	selection/infoboxCreateBuilding	partial
 menuingame.xml	selection/infoboxCreateBuilding/headline	built
@@ -229,43 +229,43 @@ menuingame.xml	selection/infoboxDepot/tab	partial
 menuingame.xml	selection/infoboxDepot/tab/tabButton0	partial
 menuingame.xml	selection/infoboxDepot/tab/tabButton1	partial
 menuingame.xml	selection/infoboxDepot/tab/tab0	built
-menuingame.xml	selection/infoboxDepot/tab/tab1	partial
+menuingame.xml	selection/infoboxDepot/tab/tab1	built
 menuingame.xml	selection/infoboxDepot/tab/tab2	unused
 menuingame.xml	selection/infoboxDepot/goods	partial
 menuingame.xml	selection/infoboxDepot/settlers	unused
-menuingame.xml	selection/infoboxDepot/soldiers	missing
-menuingame.xml	selection/infoboxDepot/soldiers0	missing
-menuingame.xml	selection/infoboxDepot/soldiers1	missing
-menuingame.xml	selection/infoboxDepot/textSoldiers0	missing
-menuingame.xml	selection/infoboxDepot/textSoldiers1	missing
+menuingame.xml	selection/infoboxDepot/soldiers	built
+menuingame.xml	selection/infoboxDepot/soldiers0	built
+menuingame.xml	selection/infoboxDepot/soldiers1	built
+menuingame.xml	selection/infoboxDepot/textSoldiers0	built
+menuingame.xml	selection/infoboxDepot/textSoldiers1	built
 menuingame.xml	selection/infoboxCatapult	partial
-menuingame.xml	selection/infoboxCatapult/target	missing
-menuingame.xml	selection/infoboxCatapult/separator	missing
-menuingame.xml	selection/infoboxCatapult/textTarget	missing
-menuingame.xml	selection/infoboxCatapult/textOwner	missing
-menuingame.xml	selection/infoboxCatapult/contStones	missing
-menuingame.xml	selection/infoboxCatapult/textStones	missing
-menuingame.xml	selection/infoboxCatapult/stones	missing
-menuingame.xml	selection/infoboxCatapult/contWorker	missing
-menuingame.xml	selection/infoboxCatapult/worker	missing
-menuingame.xml	selection/infoboxCatapult/textWorker	missing
-menuingame.xml	selection/infoboxCatapult/percent	missing
-menuingame.xml	selection/infoboxCatapult/health	missing
-menuingame.xml	selection/infoboxCatapult/miniIcon	missing
+menuingame.xml	selection/infoboxCatapult/target	partial
+menuingame.xml	selection/infoboxCatapult/separator	built
+menuingame.xml	selection/infoboxCatapult/textTarget	built
+menuingame.xml	selection/infoboxCatapult/textOwner	built
+menuingame.xml	selection/infoboxCatapult/contStones	built
+menuingame.xml	selection/infoboxCatapult/textStones	built
+menuingame.xml	selection/infoboxCatapult/stones	built
+menuingame.xml	selection/infoboxCatapult/contWorker	built
+menuingame.xml	selection/infoboxCatapult/worker	built
+menuingame.xml	selection/infoboxCatapult/textWorker	built
+menuingame.xml	selection/infoboxCatapult/percent	built
+menuingame.xml	selection/infoboxCatapult/health	built
+menuingame.xml	selection/infoboxCatapult/miniIcon	built
 menuingame.xml	selection/infoboxMine	partial
 menuingame.xml	selection/infoboxMine/headline	built
 menuingame.xml	selection/infoboxMine/contEntry	built
 menuingame.xml	selection/infoboxMine/textEntry	built
 menuingame.xml	selection/infoboxMine/entryGoods	partial
 menuingame.xml	selection/infoboxMine/contWorker	built
-menuingame.xml	selection/infoboxMine/worker	partial
+menuingame.xml	selection/infoboxMine/worker	built
 menuingame.xml	selection/infoboxMine/textWorker	built
 menuingame.xml	selection/infoboxMine/contProduct	built
 menuingame.xml	selection/infoboxMine/product0	partial
 menuingame.xml	selection/infoboxMine/product1	partial
 menuingame.xml	selection/infoboxMine/textProduct	built
 menuingame.xml	selection/infoboxMine/percent	built
-menuingame.xml	selection/infoboxMine/productivity	partial
+menuingame.xml	selection/infoboxMine/productivity	built
 menuingame.xml	selection/infoboxMine/miniIcon	built
 menuingame.xml	selection/infoboxBuildingDefault	built
 menuingame.xml	selection/infoboxBuildingDefault/contWorker	built
@@ -273,13 +273,13 @@ menuingame.xml	selection/infoboxBuildingDefault/worker	partial
 menuingame.xml	selection/infoboxBuildingDefault/textWorker	built
 menuingame.xml	selection/infoboxStreet	built
 menuingame.xml	selection/infoboxCreateFlag	built
-menuingame.xml	overlayPanel	partial	overlays2
+menuingame.xml	overlayPanel	partial
 menuingame.xml	overlayPanel/alphaPlane	missing
 menuingame.xml	overlayPanel/overlay	unused
 menuingame.xml	pause	partial
 menuingame.xml	pause/bar	built
 menuingame.xml	pause/bar/text	built
-menuingame.xml	sacrificestartedeffect	missing	sacrificehud
+menuingame.xml	sacrificestartedeffect	partial
 menuingame.xml	sacrificetargetpanel	built
 menuingame.xml	sacrificetargetpanel/entry	built
 menuingame.xml	messages	partial
@@ -351,16 +351,16 @@ menuIngameSettings.xml	contGoodSpreading	built
 menuIngameSettings.xml	contGoodSpreading/headline	built
 menuIngameSettings.xml	contGoodSpreading/container	built
 menuIngameSettings.xml	contGoodSpreading/container/t	built
-menuIngameSettings.xml	contGoodSpreading/container/waregroup0	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup1	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup2	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup3	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup4	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup5	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup6	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup7	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup8	partial	selection3
-menuIngameSettings.xml	contGoodSpreading/container/waregroup9	partial	selection3
+menuIngameSettings.xml	contGoodSpreading/container/waregroup0	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup1	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup2	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup3	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup4	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup5	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup6	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup7	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup8	built
+menuIngameSettings.xml	contGoodSpreading/container/waregroup9	built
 menuIngameSettings.xml	contGoodSpreading/container/separator	built
 menuIngameSettings.xml	contGoodSpreading/container/t2	built
 menuIngameSettings.xml	contGoodSpreading/container/building0/*	partial
@@ -754,7 +754,7 @@ menusplash.xml	text1	unused
 menusplash.xml	text2	unused
 menusplash.xml	video	unused
 menucampaign.xml	*	unused
-templates.xml	clock/*	missing	overlays2
+templates.xml	clock/*	built
 templates.xml	buff/*	built
 templates.xml	buffsmall/*	unused
 templates.xml	buffsmall0/*	unused
@@ -900,19 +900,19 @@ templates.xml	goodFlashIcon/*	missing
 templates.xml	btTactic/*	missing
 templates.xml	container/*	built
 templates.xml	containerBlack/*	built
-templates.xml	infoboxContainerText/*	missing
+templates.xml	infoboxContainerText/*	built
 templates.xml	progressbar/*	built
 templates.xml	progressbarRed/*	built
 templates.xml	progressbarGreen/*	built
 templates.xml	progressbarBlue/*	partial
-templates.xml	progressbarSmall/*	missing	sacrificehud
+templates.xml	progressbarSmall/*	built
 templates.xml	progressbarSmallRed/*	missing
 templates.xml	progressbarSmallGreen/*	missing
 templates.xml	progressbarSmallBlue/*	unused
 templates.xml	progressbarSmallest/*	built
-templates.xml	progressbarSmallestRed/*	missing	overlays2
+templates.xml	progressbarSmallestRed/*	built
 templates.xml	progressbarSmallestGreen/*	built
-templates.xml	progressbarSmallestYellow/*	missing	overlays2
+templates.xml	progressbarSmallestYellow/*	built
 templates.xml	slider/*	built
 templates.xml	slider_snap/*	missing
 templates.xml	tabBox/*	built
@@ -920,41 +920,41 @@ templates.xml	tabButton/*	built
 templates.xml	tabControl/*	built
 templates.xml	ov_bar/*	built
 templates.xml	ov_ship/*	built
-templates.xml	ov_swords/*	missing	overlays2
+templates.xml	ov_swords/*	built
 templates.xml	ov_notshooting/*	built
 templates.xml	ov_idle/*	built
 templates.xml	ov_productionStopped/*	built
 templates.xml	ov_coinsStopped/*	built
 templates.xml	ov_swordsmen/*	built
 templates.xml	ov_bowmen/*	built
-templates.xml	ov_clock0/*	missing	overlays2
-templates.xml	ov_clock1/*	missing	overlays2
-templates.xml	ov_clock2/*	missing	overlays2
-templates.xml	ov_clock3/*	missing	overlays2
-templates.xml	ov_clock4/*	missing	overlays2
-templates.xml	ov_clock5/*	missing	overlays2
-templates.xml	ov_clock6/*	missing	overlays2
-templates.xml	ov_clock7/*	missing	overlays2
+templates.xml	ov_clock0/*	built
+templates.xml	ov_clock1/*	built
+templates.xml	ov_clock2/*	built
+templates.xml	ov_clock3/*	built
+templates.xml	ov_clock4/*	built
+templates.xml	ov_clock5/*	built
+templates.xml	ov_clock6/*	built
+templates.xml	ov_clock7/*	built
 templates.xml	ov_exclamation0/*	missing
 templates.xml	ov_exclamation1/*	missing
 templates.xml	ov_exclamation2/*	missing
 templates.xml	overlayBuilding/*	built
-templates.xml	overlayFight/*	missing	overlays2
+templates.xml	overlayFight/*	built
 templates.xml	overlaySettler/*	missing
-templates.xml	overlaySoldier/*	missing	overlays2
+templates.xml	overlaySoldier/*	built
 templates.xml	separator/*	built
-templates.xml	separatorH/*	missing	selection3
+templates.xml	separatorH/*	built
 templates.xml	slidersubline/*	built
 templates.xml	graph/*	partial
 templates.xml	button/*	built
-templates.xml	tipDefault/*	missing	selection3
-templates.xml	t_good/*	missing	selection3
-templates.xml	t_goodnum/*	missing	selection3
-templates.xml	tipGood/*	missing	selection3
-templates.xml	tipSacrifice/*	missing	selection3
-templates.xml	tipBuilding/*	missing	selection3
-templates.xml	tipInfoboxBuilding/*	missing	selection3
-templates.xml	tipSoldier/*	missing	selection3
+templates.xml	tipDefault/*	partial
+templates.xml	t_good/*	built
+templates.xml	t_goodnum/*	built
+templates.xml	tipGood/*	partial
+templates.xml	tipSacrifice/*	partial
+templates.xml	tipBuilding/*	built
+templates.xml	tipInfoboxBuilding/*	built
+templates.xml	tipSoldier/*	built
 templates.xml	freegamebutton/*	built
 templates.xml	t_freegamebuttoniconcaro/*	built
 templates.xml	t_freegamebuttoniconheart/*	built
@@ -965,7 +965,7 @@ templates.xml	t_freegamebuttoniconcross/*	built
 templates.xml	t_freegamebuttoniconnone/*	missing
 templates.xml	sliderV/*	missing
 templates.xml	sliderF/*	missing
-templates.xml	messagebox/*	missing	selection3
+templates.xml	messagebox/*	partial
 templates.xml	chat/*	unused
 templates.xml	l_quest/*	built
 templates.xml	stackSliderObj/*	missing

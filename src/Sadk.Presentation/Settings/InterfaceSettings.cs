@@ -8,10 +8,13 @@ namespace Sadk.Presentation.Settings;
 public enum InterfaceFont
 {
     /// <summary>
-    /// Instrument Serif (SIL Open Font License; the engine's <c>fonts/instrument-serif/</c>), a condensed vector serif
-    /// close to the original's Garamond LightCondensed, drawn with multichannel signed distance fields so it stays sharp at
-    /// every size, and given the original glyphs' look (emboss, outline, shadow) by <c>ui/text/garamond.gdshader</c>. The
-    /// refined look and the default.
+    /// Vector fonts, one style per font of the original (the UI theme's variations, <see cref="Ui.UiFonts"/>), drawn with
+    /// multichannel signed distance fields so they stay sharp at every size: Instrument Serif (the engine's
+    /// <c>fonts/instrument-serif/</c>) for the original's Garamond LightCondensed roles, given the original glyphs' look
+    /// (emboss, outline, shadow) by <c>ui/text/garamond.gdshader</c>; Liberation Sans (<c>fonts/liberation/</c>, metric
+    /// compatible with the original's Arial) for <c>Body_Arial</c> and <c>small_no_alias_white</c>; Liberation Mono Bold for
+    /// the pixel font <c>Mini_Silk</c>; each with the original glyphs' size, advance, colours, outline and shadow (all SIL
+    /// Open Font License). The refined look and the default.
     /// </summary>
     Vector,
 
@@ -54,7 +57,7 @@ public sealed class InterfaceSettings : SettingsSection
     public static InterfaceSettings Current { get; } = new();
 
     /// <summary>
-    /// The font of headings, menu entries and sublines.
+    /// The fonts of the screens' texts (every font the original's layouts name).
     /// </summary>
     [Setting("font")]
     public InterfaceFont Font { get; set; } = InterfaceFont.Vector;
@@ -73,14 +76,4 @@ public sealed class InterfaceSettings : SettingsSection
     /// </summary>
     [Setting("pauseBar")]
     public PauseBar PauseBar { get; set; } = PauseBar.FullWidth;
-
-    /// <summary>
-    /// The in-game load and save panels with the original's two slips fixed: the save list is read at every opening (the
-    /// original reads it when the panel is made and after a delete, so a save made later is missing from a load panel opened
-    /// before), and a yes to the overwrite question always saves (the original asks the message box's action, which a delete
-    /// question on the same panel left at "delete": the marked save is deleted and nothing is saved). Off: the original's
-    /// behaviour (<c>LoadSavePanel</c> S 0060d000, S 0060d5b0, S 0060dd7d).
-    /// </summary>
-    [Setting("loadSaveFixes")]
-    public bool LoadSavePanelFixes { get; set; }
 }

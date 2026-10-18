@@ -19,11 +19,13 @@ namespace Core.Game.Rendering.Selection;
 /// <item><description><c>core.game.confirm {yes}</c>: the confirmation answered.</description></item>
 /// <item><description><c>core.game.uiscript {file}</c>: these intents at their ticks
 /// (<see cref="BuildMode.BuildController.RunScript"/>).</description></item>
-/// <item><description><c>core.game.pointer {x, y, up, settler, sx, sy}</c>: moves the mouse onto a cell's point (raised by
-/// <c>up</c>), onto the first drawn own settler of a type or onto a screen point (<see cref="PointerParams"/>), for the tooltips
-/// in unattended runs;</description></item>
+/// <item><description><c>core.game.pointer {x, y, up, settler, sx, sy, widget}</c>: moves the mouse onto a cell's point (raised
+/// by <c>up</c>), onto the first drawn own settler of a type, onto a screen point or onto the centre of the first shown widget
+/// of a name (<see cref="PointerParams"/>), for the tooltips in unattended runs;</description></item>
 /// <item><description><c>core.game.hover {x, y}</c>: the street preview follows this cell instead of the cursor (−1 the
 /// cursor again).</description></item>
+/// <item><description><c>core.game.infoboxtab {page}</c>: a click on the info box's tab button <c>page</c> (the store's
+/// soldier tab is page 1), when the box has that button and it is shown.</description></item>
 /// </list>
 /// <code><![CDATA[
 /// "--emit=core.game.match?map=MP_2P_steinfjord;core.game.street?x=46&y=55;core.game.select?x=50&y=55;core.game.hover?x=52&y=58"
@@ -78,6 +80,13 @@ public sealed class SelectionHandlers
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PrintErr($"core.game.uiscript: {p.File}: {e.Message}"); }
     }
 
+    [Handler("core.game.infoboxtab")]
+    void InfoBoxTab(TabParams p)
+    {
+        bool clicked = match.Build?.Box?.ClickTab(p.Page) ?? false;
+        GD.Print($"core.game.infoboxtab: page {p.Page}: {(clicked ? "selected" : "no such shown tab")}");
+    }
+
     [Handler("core.game.hover")]
     void Hover(CellParams p)
     {
@@ -88,6 +97,18 @@ public sealed class SelectionHandlers
     void Pointer(PointerParams p)
     {
         if (match.Build is not { } b) return;
+        if (p.Widget.Length > 0)
+        {
+            // the first shown widget of the name (a layout member's name, or a build menu button's building key)
+            if (b.GetTree().Root.FindChildren(p.Widget, "Control", true, false).OfType<Control>().FirstOrDefault(w => w.IsVisibleInTree()) is { } c)
+            {
+                var centre = c.GetGlobalRect().GetCenter();
+                b.GetViewport().WarpMouse(centre);
+                GD.Print($"core.game.pointer: widget {p.Widget} at {centre}");
+            }
+            else GD.Print($"core.game.pointer: no shown widget {p.Widget}");
+            return;
+        }
         if (p.Sx >= 0 && p.Sy >= 0)
         {
             b.GetViewport().WarpMouse(new Vector2(p.Sx, p.Sy));
@@ -102,10 +123,16 @@ public sealed class SelectionHandlers
 
 /// <summary>
 /// Where <c>core.game.pointer</c> puts the mouse: a cell's point raised by <c>Up</c> world units, the first drawn own settler of
-/// the type <c>Settler</c> (<c>worker</c>, <c>constructor</c>, <c>carrier</c>, <c>soldier</c>, <c>specialist</c>), or a point of the
-/// screen (<c>Sx</c>, <c>Sy</c> in the window's pixels: a widget's tooltip).
+/// the type <c>Settler</c> (<c>worker</c>, <c>constructor</c>, <c>carrier</c>, <c>soldier</c>, <c>specialist</c>), a point of the
+/// screen (<c>Sx</c>, <c>Sy</c> in the window's pixels: a widget's tooltip), or the centre of the first shown control named
+/// <c>Widget</c>.
 /// </summary>
-public sealed record PointerParams(int X = -1, int Y = -1, float Up = 0, string Settler = "", float Sx = -1, float Sy = -1);
+public sealed record PointerParams(int X = -1, int Y = -1, float Up = 0, string Settler = "", float Sx = -1, float Sy = -1, string Widget = "");
+
+/// <summary>
+/// A tab page of the info box.
+/// </summary>
+public sealed record TabParams(int Page = 0);
 
 /// <summary>
 /// A cell of the map.

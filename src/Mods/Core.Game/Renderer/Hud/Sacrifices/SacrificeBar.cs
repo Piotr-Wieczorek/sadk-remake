@@ -125,14 +125,33 @@ public sealed partial class SacrificeBar : Control
     }
 
     /// <summary>
-    /// A left click on the sacrifice row's button <paramref name="index"/> (0..14, the slot), as the mouse gives it, the cursor on
-    /// the button's centre; false when that button is hidden.
+    /// A left click on the sacrifice row's button <paramref name="index"/> (0..14, the slot) as its pressed signal gives it, the
+    /// cursor on the button's centre; false when that button is hidden.
     /// </summary>
     public bool Click(int index)
     {
         if (index < 0 || index >= sacrifices.Length || !sacrifices[index].Root.Visible) return false;
         var item = sacrifices[index];
         if (item.Building.IsValid) BuildingClicked?.Invoke(item.Building, item.Root.GetGlobalRect().GetCenter());
+        return true;
+    }
+
+    /// <summary>
+    /// A left click on the sacrifice row's button <paramref name="index"/> through the viewport's input as the mouse gives it (the
+    /// cursor moved onto the button's centre, a press and a release there): the whole input path, the world's click handling
+    /// included; false when that button is hidden.
+    /// </summary>
+    public bool MouseClick(int index)
+    {
+        if (index < 0 || index >= sacrifices.Length || !sacrifices[index].Root.Visible) return false;
+        var at = sacrifices[index].Root.GetGlobalRect().GetCenter();
+        GetViewport().WarpMouse(at);
+        foreach (bool down in new[] { true, false })
+            GetViewport().PushInput(new InputEventMouseButton
+            {
+                ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at,
+                ButtonMask = down ? MouseButtonMask.Left : 0,
+            });
         return true;
     }
 
@@ -204,37 +223,34 @@ public sealed partial class SacrificeBar : Control
 
     /// <summary>
     /// The click on a sacrifice-row button (<c>SacrificePanel::OnItemClicked</c> S 00624bd0): nothing when no building has the
-    /// button's id; else the building becomes the game's selection (<c>Selection::ResetHandles</c>, <c>SelectBuilding</c>), then
-    /// <c>MenuSelection::ResetAndRefresh(1)</c> S 00617db0 resets the menu selection (<c>ResetSelection</c> S 00615d10, the mode stays)
-    /// and, in mode 1, refreshes it from the game's selection with the action panel (<c>RefreshFromGameSelection</c> S 00617800),
-    /// and the menu selection's cell becomes the building's (<c>+0x8c</c>/<c>+0x90</c> = building <c>+0x20</c>/<c>+0x24</c>). The
-    /// remake's menu selection is its game selection: in mode 1 the build controller's click on the building's own cell selects it
-    /// (a building's anchor cell holds no flag, so the pick gives the building) and sets that cell; the original sets the cell after
-    /// the refresh, which changes no action of a building's kinds. In the placement modes the menu selection is only reset
-    /// [inferred: the remake has no game selection apart from the menu selection to keep the building in].
+    /// button's id (<c>FindBuildingByUnique</c>, any owner); else the building becomes the selection
+    /// (<see cref="BuildController.SelectBuilding"/>: <c>Selection::ResetHandles</c>, <c>SelectBuilding</c>,
+    /// <c>MenuSelection::ResetAndRefresh(1)</c> S 00617db0, then the menu selection's cell set to the building's). The camera does not
+    /// move (<c>RefreshFromGameSelection</c> S 00617800 is called with <c>focusCell</c> 0).
     /// </summary>
     public static void SelectBuilding(BuildController build, IWorldView world, EntityId building, Vector2 cursor)
     {
         if (!world.TryGet<IBuildingView>(building, out var b)) return;
-        build.Selection.Reset();
-        if (build.Selection.Mode == 1) build.Click(b.Cell, cursor);
+        build.SelectBuilding(building, b.Cell, cursor);
+        GD.Print($"core.game.sacrificebar: building {building} at ({b.Cell.X}, {b.Cell.Y}): mode {build.Selection.Mode}, kind {build.Selection.Kind}");
     }
 }
 
 /// <summary>
-/// The constructor's values of a bar button (<c>SacrificePanelButton::ctor</c> S 00645b70).
+/// The constructor's values of a bar button (<c>SacrificePanelButton::ctor</c> S 00645b70) and of a box's sacrifice button
+/// (<c>SacrificeButton::ctor</c> S 0062f9c0).
 /// </summary>
 public static class SacrificeButtonDefaults
 {
     /// <summary>
-    /// <c>questionmarkalpha</c> (+0x11c0) before the layout sets it: 0.5.
+    /// <c>questionmarkalpha</c> (bar button +0x11c0, box button +0xd90) before the layout sets it: 0.5.
     /// </summary>
     public const float QuestionMarkAlpha = 0.5f;
 }
 
 /// <summary>
-/// The bar's intent: <c>core.game.sacrificebar {button}</c> clicks the sacrifice row's button 0..14 (its slot) as the left button
-/// does (the unattended runs).
+/// The bar's intent: <c>core.game.sacrificebar {button, mouse}</c> clicks the sacrifice row's button 0..14 (its slot) as the left
+/// button does (the unattended runs); with <c>mouse=true</c> the click goes through the viewport's input as a real mouse click.
 /// </summary>
 public sealed class SacrificeBarHandlers
 {
@@ -246,12 +262,12 @@ public sealed class SacrificeBarHandlers
     void Click(SacrificeBarParams p)
     {
         if (match.Hud?.Sacrifices is not { } bar) return;
-        bool shown = bar.Click(p.Button);
+        bool shown = p.Mouse ? bar.MouseClick(p.Button) : bar.Click(p.Button);
         GD.Print($"core.game.sacrificebar: button {p.Button}: {(shown ? "clicked" : "hidden")}");
     }
 }
 
 /// <summary>
-/// A button of the bar's sacrifice row (its slot, 0..14).
+/// A button of the bar's sacrifice row (its slot, 0..14); <c>Mouse</c>: through the viewport's input.
 /// </summary>
-public sealed record SacrificeBarParams(int Button = 0);
+public sealed record SacrificeBarParams(int Button = 0, bool Mouse = false);

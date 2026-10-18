@@ -222,7 +222,7 @@ public sealed partial class VillageSystem : ISaveSection
 
     /// <summary>
     /// <c>NVillage::System::PostLoad</c> S 00559cd0: per building in vector order its post-load (the anchor marked in object layer
-    /// 1 and "building added", S 0055c260; the ware requests paired with the transport's needs of the building, which hold the
+    /// 1 and "building added", S 0055c260; the ware requests checked against the transport's needs of the building, which hold the
     /// serving packages) and its category lists (<c>IndexBuilding</c>); every remains object; the order system (the street
     /// orders' target flags, the index rebuilt from the order vector, S 005625c0). Then the presentation's state events: a
     /// paused site, a running upgrade, the production and the training of a finished building.
@@ -280,9 +280,9 @@ public sealed partial class VillageSystem : ISaveSection
     }
 
     /// <summary>
-    /// A building's ware requests and the transport's needs of the building are parallel lists (both appended by
-    /// <c>NeedGoods::AddRequest</c> S 0064eb80 and erased together): the i-th request is the i-th need. A good or a serving
-    /// package that differs, or a count that differs, leaves the rest unpaired with a warning.
+    /// A building's ware requests hold their own package references (<c>NeedGoods::Load</c>); the transport's needs of the
+    /// building are its own record and are not paired with them (<see cref="WareRequest"/>). Checked only: a request whose
+    /// package no need of the building is served by is reported.
     /// </summary>
     static void PairRequests(Building b, Building.LoadLinks links, TransportSystem? transport, SaveLoad load)
     {
@@ -293,19 +293,9 @@ public sealed partial class VillageSystem : ISaveSection
             load.Warn($"building {b.Id}: {requests.Count} ware requests without a transport system");
             return;
         }
-        var needs = transport.NeedsOf(b);
-        if (needs.Count != requests.Count)
-            load.Warn($"building {b.Id}: {requests.Count} ware requests, but the transport holds {needs.Count} needs of it");
-        for (int i = 0; i < requests.Count && i < needs.Count; i++)
-        {
-            var (r, need) = (requests[i], needs[i]);
-            if (!ReferenceEquals(r.Good, need.Good) || (need.Serving?.Id ?? EntityId.None) != links.RequestPackages[i])
-            {
-                load.Warn($"building {b.Id}: ware request {i} ({r.Good.Key}, package {links.RequestPackages[i]}) does not match the transport's need ({need.Good.Key}, package {need.Serving?.Id ?? EntityId.None})");
-                return;
-            }
-            r.Need = need;
-            need.Request = r;
-        }
+        var served = transport.NeedsOf(b).Where(n => n.Serving is not null).Select(n => n.Serving!.Id).ToHashSet();
+        for (int i = 0; i < requests.Count; i++)
+            if (requests[i].Assigned && !served.Contains(requests[i].Package))
+                load.Warn($"building {b.Id}: ware request {i} ({requests[i].Good.Key}) holds package {links.RequestPackages[i]}, which no need of the building is served by");
     }
 }

@@ -59,8 +59,8 @@ public static class HoverTipRules
                 SettlerType.Worker or SettlerType.Constructor or SettlerType.Specialist =>
                     new HoverTip(text((s.Profession?.Definition as GoodDef)?.Name ?? ""), false, EntityId.None),
                 SettlerType.Carrier => new HoverTip(text(Carrier), false, EntityId.None),
-                // [TODO] S 005ef740: an own soldier gets the rich soldier tooltip (provider kind 3, TooltipSoldier::ShowFor
-                // S 00648070, <tipSoldier>, description !Soldier, the settler's unique id as data); not built, so none shows
+                // an own soldier gets the rich soldier tooltip (provider kind 3, TooltipSoldier::ShowFor S 00648070, <tipSoldier>,
+                // description !Soldier, the settler's unique id as data; WorldTooltip)
                 SettlerType.Soldier => new HoverTip("", false, settler),
                 _ => HoverTip.None,
             };
@@ -224,19 +224,31 @@ public static class HoverPicks
 /// <summary>
 /// The world hover tooltip (<c>nMenu::Game::UpdateWorldHoverTooltip</c> S 005ef740 through
 /// <c>UpdateHoverTooltipIfCellVisible</c> S 005efd60, called by <c>nMenu::Game::Update</c> S 005efea0): the HUD's tip, shown
-/// at once (no hover time, <c>Tip::SetDescriptionAndShowNow</c> S 004b6030) in the default popup (<see cref="UiTipPopup"/>),
-/// at the cursor's top right and following it, fading in and out over 0.2 s. Each frame, only while the mouse is over the
-/// world (no widget hovered: the original's HUD root hover flag), no cinematic runs and the cursor cell is in the map and
-/// explored by the local player, the text is made again (<see cref="HoverTipRules"/>): an empty text closes it, a new text
-/// replaces the old one in place. Any mouse button held closes it and keeps it closed; the cursor moving onto a widget
-/// closes it (<c>Tip::Update</c> S 004b5a70). The rich soldier tooltip (<c>tipSoldier</c>) is not built: an own soldier
-/// shows none.
+/// at once (no hover time, <c>Tip::SetDescriptionAndShowNow</c> S 004b6030), at the cursor's top right and following it, fading
+/// in and out over 0.2 s with the easing. Each frame, only while the mouse is over the world (no widget hovered: the original's
+/// HUD root hover flag), no cinematic runs and the cursor cell is in the map and explored by the local player, the text is made
+/// again (<see cref="HoverTipRules"/>). A text shows in the default popup (<see cref="UiTipPopup"/>); a new text closes the
+/// popup and opens it again (its fade-in starts at 0, the popup being the same object, <c>nUi_FadeInObject</c> S 004c3d50); an
+/// empty text closes it (<c>UiHoverTooltip_Cancel</c> S 004b5a20). An own soldier switches the tip to the soldier tip's
+/// provider (<c>Tip::SetProvider</c> S 004b5960 closes what is shown) with the soldier's id as data and the description
+/// <c>!Soldier</c>: the rich soldier tip (<see cref="SoldierTip"/>) opens, and stays as it is while the description does not
+/// change (a second soldier hovered right after the first keeps the first one's tip, as in the original); anything else
+/// switches back to the default popup. Any mouse button held closes it and keeps it closed; the cursor moving onto a widget
+/// closes it (<c>Tip::Update</c> S 004b5a70).
 /// </summary>
 public sealed partial class WorldTooltip : Control
 {
+    /// <summary>
+    /// The description of the soldier tip (S 005ef740).
+    /// </summary>
+    public const string SoldierDescription = "!Soldier";
+
     readonly Func<HoverTip?> probe = null!;
     readonly UiTipPopup popup = new() { Visible = false };
-    bool open;
+    Control? current;
+    bool shown, soldierProvider;
+    string description = "";
+    EntityId data = EntityId.None;
     Vector2 lastMouse = new(float.NaN, float.NaN);
 
     public WorldTooltip() { }
@@ -254,14 +266,14 @@ public sealed partial class WorldTooltip : Control
     }
 
     /// <summary>
-    /// The text shown, empty when closed.
+    /// The text shown in the default popup, or the description of the rich tip shown; empty when closed.
     /// </summary>
-    public string Shown => open ? popup.Text : "";
+    public string Shown => shown ? description : "";
 
     /// <summary>
-    /// The popup (its place and size, for the tests and unattended runs).
+    /// The popup shown (the default popup or the soldier tip), null when closed.
     /// </summary>
-    public UiTipPopup Popup => popup;
+    public Control? Popup => shown ? current : null;
 
     public override void _Process(double delta)
     {
@@ -273,33 +285,72 @@ public sealed partial class WorldTooltip : Control
         lastMouse = mouse;
         bool down = Input.IsMouseButtonPressed(MouseButton.Left) || Input.IsMouseButtonPressed(MouseButton.Right)
             || Input.IsMouseButtonPressed(MouseButton.Middle);
-        if (open && down) Close();
+        if (shown && down) Close();
         if (viewport.GuiGetHoveredControl() is not null)
         {
-            if (open && moved) Close();
+            if (shown && moved) Close();
         }
-        else if (IsVisibleInTree() && probe() is { } tip)
+        else if (IsVisibleInTree() && probe() is { } tip) Update(tip, down, mouse);
+        if (shown && current is { } p) p.Position = UiTips.Place(mouse, p.Size, viewport.GetVisibleRect().Size, UiTipAlign.TopRight).Floor();
+    }
+
+    // the end of UpdateWorldHoverTooltip S 005ef740: the provider, the data and the description
+    void Update(HoverTip tip, bool down, Vector2 mouse)
+    {
+        if (tip.Soldier.IsValid)
         {
-            if (tip.Text.Length == 0) Close();
-            else if (tip.Text != popup.Text || !open)
+            if (!soldierProvider)
             {
-                if (open && down) Close();
-                else if (!down)
-                {
-                    popup.SetText(tip.Text);
-                    if (!open) popup.FadeIn();
-                    open = true;
-                    GD.Print($"core.game.tip: \"{tip.Text}\" at {mouse}");
-                }
+                Close();
+                soldierProvider = true;
             }
+            data = tip.Soldier;
+            ShowNow(Locale.Fetch(SoldierDescription), down, mouse);
+            return;
         }
-        if (open) popup.Position = UiTips.Place(mouse, popup.Size, viewport.GetVisibleRect().Size, UiTipAlign.TopRight).Floor();
+        if (soldierProvider)
+        {
+            data = EntityId.None;
+            Close();
+            soldierProvider = false;
+        }
+        if (tip.Text.Length > 0) ShowNow(tip.Text, down, mouse);
+        else Close();
+    }
+
+    // Tip::SetDescriptionAndShowNow S 004b6030: a new description, or none shown, closes what is shown and (no mouse button held)
+    // opens the provider's popup
+    void ShowNow(string text, bool down, Vector2 mouse)
+    {
+        bool changed = text != description;
+        description = text;
+        if (!changed && shown) return;
+        Close();
+        if (down) return;
+        var p = soldierProvider ? UiTips.Make(RichTipKinds.Soldier, this, data) : popup;
+        if (p is null) return;
+        if (p == popup) popup.SetText(text);
+        else
+        {
+            p.MouseFilter = MouseFilterEnum.Ignore;
+            AddChild(p);
+        }
+        current = p;
+        shown = true;
+        UiTips.ClearAnimations(p);
+        UiTips.FadeIn(p);
+        GD.Print($"core.game.tip: \"{text}\" at {mouse}");
     }
 
     void Close()
     {
-        if (!open) return;
-        open = false;
-        popup.FadeOut();
+        if (!shown || current is not { } p) return;
+        shown = false;
+        current = null;
+        UiTips.ClearAnimations(p);
+        UiTips.FadeOut(p, eased: true, done: p == popup ? null : () =>
+        {
+            if (IsInstanceValid(p)) p.QueueFree();
+        });
     }
 }
