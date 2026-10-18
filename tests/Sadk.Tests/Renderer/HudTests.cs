@@ -480,4 +480,23 @@ public sealed class HudTests
         Assert.Equal(30, StatisticsCurves.TimeLabel(6, 30, 60));
         Assert.Equal(20, StatisticsCurves.TimeLabel(5, 30, 60));
     }
+
+    [Fact]
+    public void TheMinimapsViewFrameIsClippedToTheRoundPicture()
+    {
+        // DrawCameraFrustum S 005f2a50 with Math_IntersectLineCircle2D S 005f23f0: circle around the centre, radius half the width
+        var size = new Vector2(100, 100);
+        // both ends inside: drawn as it is
+        Assert.Equal((new Vector2(40, 50), new Vector2(60, 50)), MinimapView.ClipToCircle(new Vector2(40, 50), new Vector2(60, 50), size));
+        // the end outside moves onto the circle (t1), the start outside too (t2)
+        var seg = MinimapView.ClipToCircle(new Vector2(-50, 50), new Vector2(150, 50), size)!.Value;
+        Assert.Equal(0f, seg.A.X, 4);
+        Assert.Equal(100f, seg.B.X, 4);
+        // a line that passes the circle by is dropped
+        Assert.Null(MinimapView.ClipToCircle(new Vector2(-50, -10), new Vector2(150, -10), size));
+        // an end outside whose crossing lies beyond the segment (t1 > 1) drops it
+        Assert.Null(MinimapView.ClipToCircle(new Vector2(-50, 50), new Vector2(-20, 50), size));
+        Assert.True(MinimapView.IntersectLineCircle(new Vector2(0, 50), new Vector2(1, 0), new Vector2(50, 50), 50, out float t1, out float t2));
+        Assert.Equal((100f, 0f), (t1, t2));
+    }
 }

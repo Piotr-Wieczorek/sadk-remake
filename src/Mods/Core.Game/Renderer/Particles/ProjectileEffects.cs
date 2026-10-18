@@ -12,8 +12,12 @@ public sealed record ProjectileLook(string Name, string? FlightEffect, string? I
 /// <summary>
 /// The projectiles' looks by the simulation's projectile type (0 arrow, 1 catapult stone, 2 bolt, 3 sling stone):
 /// <c>ProjectileTable::AddProjectile</c> S 006a3d90 takes type 0 from the table's record 1, type 1 from record 0, type 2 from
-/// record 3 and type 3 from record 2; the records are the <c>&lt;Projectile&gt;</c> elements in file order [inferred: the shipped
-/// file lists CatapultStone, Arrow, SlingStone, Bolt, which the slot map pairs with the right types].
+/// record 3 and type 3 from record 2; the records are the <c>&lt;Projectile&gt;</c> elements in file order [known:
+/// <c>ProjectileTable::LoadProjectilesXml</c> S 006a4440 appends one record per <c>Projectile</c> child of the root, walking
+/// <c>XmlDoc::GetFirstChild</c> S 006e7870 and the siblings; the <c>name</c> attribute only sets a type index AddProjectile does
+/// not use. The shipped file lists CatapultStone, Arrow, SlingStone, Bolt, which the slot map pairs with the right types].
+/// A missing <c>flightPFX</c> / <c>impactPFX</c> stays empty, which AddProjectile passes as no effect (null here). With fewer than
+/// four records the original reads past its table; the remake gives no look.
 /// </summary>
 public sealed class ProjectileLooks
 {

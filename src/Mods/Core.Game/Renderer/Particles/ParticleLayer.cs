@@ -105,7 +105,11 @@ public sealed class ParticleLayer : IMapLayer
         {
             var m = movies[i];
             if (m.Owner is { } o && !GodotObject.IsInstanceValid(o)) StopMovie(m);
-            else Advance(m, now);
+            else
+            {
+                Advance(m, now);
+                if (m.Follows) FollowLinks(m);
+            }
             if (m.Done) movies.RemoveAt(i);
         }
         for (int i = followers.Count - 1; i >= 0; i--)
@@ -236,6 +240,18 @@ public sealed class ParticleLayer : IMapLayer
                     play.Present[i] = false;
                     break;
             }
+        }
+    }
+
+    // EffectList::UpdateEmitterTransforms S 006c6da0 (a character's or a ship's movie): every element's emitter that is still
+    // attached to it (a running one, or a stopped endless one, which Stop(false) does not let go) moves to its link now
+    static void FollowLinks(MoviePlay play)
+    {
+        for (int i = play.States.Length - 1; i >= 0; i--)
+        {
+            if (!play.Present[i] || play.Emitters[i] is not { } e || !GodotObject.IsInstanceValid(e)) continue;
+            if (play.States[i] == MovieFxState.Stopped && e.Setup?.Lasts is not null) continue;
+            e.Position = play.Place(play.Movie.Keyframes[i].Link);
         }
     }
 
