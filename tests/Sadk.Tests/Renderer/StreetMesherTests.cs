@@ -66,6 +66,50 @@ public sealed class StreetMesherTests
     }
 
     [Fact]
+    public void ASplitCrossingIsTheFanWithItsBuriedPartsRaisedOntoTheGround()
+    {
+        // a hill whose top is at the flag: the fan from the centre (height 1) to the corners (on the slope) runs under the
+        // bulging ground between them, which the original's near-plane pull shows anyway (S 006c3ab0)
+        static float Hill(float x, float z) => 1 - 0.1f * ((x - 10) * (x - 10) + (z - 5) * (z - 5));
+        var centre = new Vector3(10, 1, 5);
+        const int n = 6;
+        var fan = StreetMesher.Crossing(centre, 2.25f, Hill);
+        var split = StreetMesher.Crossing(centre, 2.25f, Hill, pieces: n);
+        Assert.Equal(6 * (n + 1) * (n + 2) / 2, split.Positions.Count);
+        Assert.Equal(6 * n * n * 3, split.Indices.Count);
+        // the fan's corners and centre are among the points, unchanged
+        foreach (var p in fan.Positions) Assert.Contains(split.Positions, q => (q - p).Length() < 1e-4f);
+        // no point under the ground, and points inside the fan's triangles are raised onto it
+        Assert.All(split.Positions, p => Assert.True(p.Y >= Hill(p.X, p.Z) - 1e-5f));
+        Assert.Contains(split.Positions, p => MathF.Abs(p.Y - Hill(p.X, p.Z)) < 1e-5f && new Vector2(p.X - 10, p.Z - 5).Length() is > 0.1f and < 2.2f);
+        // uv is the original's planar mapping, inside the hexagon
+        for (int i = 0; i < split.Positions.Count; i++)
+        {
+            var p = split.Positions[i];
+            Assert.InRange(split.Uvs[i].X - ((p.X - 10) / 2.25f * 0.5f + 0.5f), -1e-4f, 1e-4f);
+            Assert.InRange(split.Uvs[i].Y - ((-p.Z + 5) / 2.25f * 0.5f + 0.5f), -1e-4f, 1e-4f);
+            Assert.True(new Vector2(p.X - 10, p.Z - 5).Length() <= 2.25f + 1e-4f);
+        }
+        // where the fan lies above the ground (a hollow), the split one keeps the fan's own plane
+        static float Hollow(float x, float z) => 0.1f * ((x - 10) * (x - 10) + (z - 5) * (z - 5));
+        var inHollow = StreetMesher.Crossing(new Vector3(10, 0, 5), 2.25f, Hollow, pieces: n);
+        var f = StreetMesher.Crossing(new Vector3(10, 0, 5), 2.25f, Hollow).Positions;
+        float FanHeight(Vector3 p)
+        {
+            // the fan triangle (centre, corner k, corner k + 1) whose xz holds p, and its plane's height there
+            for (int k = 1; k <= 6; k++)
+            {
+                Vector2 a = new(f[0].X, f[0].Z), b = new(f[k].X, f[k].Z), c = new(f[k % 6 + 1].X, f[k % 6 + 1].Z), q = new(p.X, p.Z);
+                float det = (b - a).Cross(c - a);
+                float wb = (q - a).Cross(c - a) / det, wc = (b - a).Cross(q - a) / det;
+                if (wb >= -1e-4f && wc >= -1e-4f && wb + wc <= 1 + 1e-4f) return (1 - wb - wc) * f[0].Y + wb * f[k].Y + wc * f[k % 6 + 1].Y;
+            }
+            throw new InvalidOperationException("outside the fan");
+        }
+        Assert.All(inHollow.Positions, p => Assert.InRange(p.Y - FanHeight(p), -1e-4f, 1e-4f));
+    }
+
+    [Fact]
     public void ACrossingCornerInAWaterStreetsDirectionKeepsTheCentresHeight()
     {
         // StreetFlagNode::GetCornerPoint S 006d1310: corner k is not laid on the terrain when streets[k] is a water street

@@ -1,5 +1,6 @@
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 
 namespace Core.Game.Rendering.Particles;
 
@@ -48,7 +49,10 @@ public enum BuildingBuff : byte
 /// <param name="Effective">the owner's <c>effective[type]</c></param>
 /// <param name="Flag">the owner's <c>flags[type]</c></param>
 /// <param name="ActiveMilitary"><c>Military::IsActiveMilitaryBuilding</c> S 0055fea0</param>
-public readonly record struct BuffInputs(Func<int, float> Effective, Func<int, int> Flag, bool ActiveMilitary);
+/// <param name="Doubles">whether the owner's modifiers double a product of the good
+/// (<see cref="Sadk.Engine.Simulation.ISacrificesView.DoublesProduct"/>); null: the original's test on <c>Flag</c></param>
+public readonly record struct BuffInputs(Func<int, float> Effective, Func<int, int> Flag, bool ActiveMilitary,
+    Func<RegistryEntry, bool>? Doubles = null);
 
 /// <summary>
 /// The buff rules of <c>Building::Update</c> S 006abcf0 (run every frame for a building without a scaffold whose
@@ -120,7 +124,8 @@ public static class BuildingBuffs
                 return (range > 0 ? range + at.Flag((int)SacrificeEffectType.ExpandTerritory) : range) != range;
             case BuildingBuff.Product:
                 if (p.WorkingMode != BuildingWorkingMode.Farming) return null;
-                return ProductionRules.ProductOutput(p.Product, at.Flag((int)SacrificeEffectType.CornDoubleProduction)) is { } o
+                return ProductionRules.ProductOutput(p.Product,
+                           at.Doubles ?? ProductionRules.OriginalDoubling(at.Flag((int)SacrificeEffectType.CornDoubleProduction))) is { } o
                        && o.Amount != p.Product.Amount;
             case BuildingBuff.ProductionTime:
                 if (!hasProduct) return null;

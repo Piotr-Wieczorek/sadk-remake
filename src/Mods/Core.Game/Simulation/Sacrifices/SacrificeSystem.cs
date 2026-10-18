@@ -169,6 +169,9 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     /// </summary>
     public int CornDoublingFlag(int player) => Modifiers(player).Flag(SacrificeEffectType.CornDoubleProduction);
 
+    /// <inheritdoc/>
+    public bool DoublesProduct(int player, RegistryEntry good) => Modifiers(player).DoublesProduct(good);
+
     /// <summary>
     /// <c>flags[7]</c> (<c>Effect_MinerNeedNoFood</c>, S 00663430).
     /// </summary>

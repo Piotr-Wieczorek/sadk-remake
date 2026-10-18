@@ -41,9 +41,23 @@ static class MatchKit
 
     sealed record Loaded(Sadk.Engine.Registry.Registry Registry, VirtualFileSystem Vfs, IReadOnlyList<CreateCall> Creates);
 
-    static readonly Lazy<Loaded?> Shared = new(Load);
+    static readonly Lazy<Loaded?> Shared = new(() => Load(false));
+    static readonly Lazy<Loaded?> SharedRefined = new(() => Load(true));
 
-    static Loaded? Load()
+    /// <summary>
+    /// The refined mod's folder in the repository (<c>src/Mods/Refined</c>, mods.md §9.4).
+    /// </summary>
+    public static string RefinedModFolder
+    {
+        get
+        {
+            var dir = AppContext.BaseDirectory;
+            while (dir is not null && !Directory.Exists(Path.Combine(dir, "src", "Mods", "Refined"))) dir = Path.GetDirectoryName(dir);
+            return Path.Combine(dir ?? throw new DirectoryNotFoundException("src/Mods/Refined"), "src", "Mods", "Refined");
+        }
+    }
+
+    static Loaded? Load(bool refined)
     {
         if (Conversion is not { } conversion) return null;
         var vfs = new VirtualFileSystem();
@@ -53,7 +67,17 @@ static class MatchKit
         var db = new PropertyDatabase(registry, "core.game");
         var library = new PropertiesLibrary();
         library.Attach(db);
-        CoreGameDataStage.Define(db, vfs, new ModLog("core.game", _ => { }), new MoonSharpPropertyHost(library));
+        var host = new MoonSharpPropertyHost(library);
+        CoreGameDataStage.Define(db, vfs, new ModLog("core.game", _ => { }), host);
+        if (refined)
+        {
+            // the refined mod's data-updates.lua after core.game's definitions, as the mod loader runs it (mods.md §6.3)
+            var file = Path.Combine(RefinedModFolder, "data", "data-updates.lua");
+            var converted = Sadk.Formats.Lua.Lua50Converter.Convert(File.ReadAllBytes(file), "refined/data/data-updates.lua");
+            if (!converted.Success) throw new InvalidDataException(string.Join("; ", converted.Errors));
+            host.RunChunk(converted.Output!, "refined/data/data-updates.lua");
+            if (host.Errors.Count > 0) throw new InvalidDataException(string.Join("; ", host.Errors));
+        }
         registry.Freeze();
         return new Loaded(registry, vfs, db.Creates);
     }
@@ -64,9 +88,20 @@ static class MatchKit
     public static bool Available => Shared.Value is not null;
 
     public static Sadk.Engine.Registry.Registry Registry => Shared.Value!.Registry;
+
+    /// <summary>
+    /// The registry of a refined-mode match (<c>{core.game, refined}</c>, mods.md §9.4): core.game's data stage, then the
+    /// refined mod's <c>data/data-updates.lua</c>.
+    /// </summary>
+    public static Sadk.Engine.Registry.Registry RefinedRegistry => SharedRefined.Value!.Registry;
     public static VirtualFileSystem Vfs => Shared.Value!.Vfs;
 
     public static LoadedMap Map(string name) => MatchMaps.Load(Vfs, Registry, name);
+
+    /// <summary>
+    /// A map loaded against the refined registry (<see cref="RefinedRegistry"/>).
+    /// </summary>
+    public static LoadedMap RefinedMap(string name) => MatchMaps.Load(Vfs, RefinedRegistry, name);
 
     /// <summary>
     /// What a match state needs from the mod set, as core.game alone gives it: its match libraries (without texts, so
@@ -114,8 +149,9 @@ static class MatchKit
     public static MatchSetup WithoutComputers(LoadedMap map) =>
         Setup(map, (_, s) => s.Kind == SlotKind.Computer ? s with { Kind = SlotKind.RemoteHuman } : s);
 
-    public static World Build(LoadedMap map, MatchSetup? setup = null, SimulationCatalog? catalog = null) =>
-        new(catalog ?? Catalog(), setup ?? Setup(map), new WorldInputs(Registry, map.Map));
+    public static World Build(LoadedMap map, MatchSetup? setup = null, SimulationCatalog? catalog = null,
+        Sadk.Engine.Registry.Registry? registry = null) =>
+        new(catalog ?? Catalog(), setup ?? Setup(map), new WorldInputs(registry ?? Registry, map.Map));
 
     public static SimHost Host(World world, ICommandTransport? transport = null) =>
         new(world, transport ?? new OfflineTransport(world.Catalog.Commands), SimKit.Options());
