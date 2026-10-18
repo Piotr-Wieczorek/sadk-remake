@@ -52,6 +52,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         public string? KeyA, KeyC;
         // a stack direction handed by the goods layer (CCharacter +0x98 with the latch +0x94 set)
         public float? Facing;
+        // the deposit of the work object a worker of a mining workplace faces (CharacterWorker pWorkObject), null for none
+        public long? WorkObject;
     }
 
     readonly Dictionary<int, (int Colour, RegistryEntry? Tribe)> players = new();
@@ -328,18 +330,14 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         var workplace = Workplace(id, f);
         if (workplace?.Def?.Production.WorkingMode == BuildingWorkingMode.Mining)
         {
-            FaceTowards(id, WorkTarget);
-            // [TODO] S 006c87d0: a tree (the mining good wood, 0xCD6EC133) falls away from the worker once the work has run more
-            //        than 3.0 s (TreeInstance::StartFalling with the negated direction to it; trees falling or fallen, states 3
-            //        and 4, are not taken); the map objects have no falling tree
+            UpdateWorkObject(id, f, tick);
             return;
         }
         if (workplace is ({ } building, { } def) && Workplaces is { } anims && WorkplaceAnimSpeed?.Invoke(id) is { } speed
             && layer.Clock?.Invoke() is { } clock)
         {
-            float elapsedTicks = Math.Min(tick - f.ActionStart, f.ActionTotal);
             float seconds = (float)clock.TickInterval;
-            float elapsed = elapsedTicks * seconds, duration = f.ActionTotal * seconds;
+            float elapsed = WorkElapsed(f, tick, seconds), duration = f.ActionTotal * seconds;
             bool force = def.Military.Catapult && elapsed == 0f;
             if (!anims.IsWorking(building) || force)
             {
@@ -355,11 +353,66 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         FaceTowards(id, WorkTarget);
     }
 
+    // workElapsed of CharacterWorker::Update S 006c8ab0: (total - remaining) of the action timer times the tick length, float
+    static float WorkElapsed(Figure f, int tick, float seconds) => Math.Min(tick - f.ActionStart, f.ActionTotal) * seconds;
+
+    /// <summary>
+    /// A worker of a mining workplace at work (<c>CharacterWorker::Update</c> S 006c8ab0, job kind 1): the work object, the
+    /// drawn object of the job's deposit (<c>FindWorkObject</c> S 006c8650; <see cref="WorkObjects"/>), is kept once found and
+    /// faced every tick. For an object that falls (<see cref="WorkObject.Fells"/>; <c>UpdateFellingObject</c> S 006c87d0) one
+    /// already falling or fallen is not taken, a fallen one is let go, and once the work has run more than 3.0 s the object
+    /// starts to fall in the negated horizontal direction from the figure to it (<c>GetDirectionToObject</c> S 006c8740, from
+    /// the figure's drawn position, movement <c>+0x58</c>); any other is faced however it stands (<c>FaceWorkObject</c>
+    /// S 006c86d0). The original chooses the felling branch by the job's mining good (wood, 0xCD6EC133), here by the object's
+    /// type [deviation: the same objects in the shipped data, open to mods]. Without <see cref="WorkObjects"/> the figure faces
+    /// the deposit's vertex (<see cref="WorkTarget"/>).
+    /// </summary>
+    void UpdateWorkObject(long id, Figure f, int tick)
+    {
+        if (WorkObjects is not { } objects)
+        {
+            FaceTowards(id, WorkTarget);
+            return;
+        }
+        if (f.WorkObject is null && WorkObjectOf?.Invoke(id) is { } deposit && objects.Find(deposit) is { } found
+            && (!found.Fells || found.State == WorkObjectState.Standing))
+            f.WorkObject = deposit;
+        if (f.WorkObject is not { } kept) return;
+        // the deposit went with its object [deviation: the original keeps the instance pointer]
+        if (objects.Find(kept) is not { } work)
+        {
+            f.WorkObject = null;
+            return;
+        }
+        Evasion.FaceTowards(id, work.Position);
+        if (!work.Fells) return;
+        if (work.State == WorkObjectState.Fallen) f.WorkObject = null;
+        else if (work.State != WorkObjectState.Falling && layer.Clock?.Invoke() is { } clock
+                 && WorkElapsed(f, tick, (float)clock.TickInterval) > 3.0f && Evasion.LogicPosition(id) is { } at)
+        {
+            var to = new Vector3(work.Position.X - at.X, 0f, work.Position.Z - at.Z);
+            float length = MathF.Sqrt(to.X * to.X + to.Z * to.Z);
+            // [deviation] the figure on the object's point: the original normalises a zero vector; no fall
+            if (length > 0f) objects.StartFalling(kept, -to / length);
+        }
+    }
+
     /// <summary>
     /// The cell or work object a working worker faces (<see cref="WorkTargets"/>), as the match mode reads it from the logic
     /// worker; null: none.
     /// </summary>
     public Func<long, FinePos?>? WorkTarget { get; set; }
+
+    /// <summary>
+    /// The deposit a worker of a mining workplace works at (<see cref="WorkTargets.DepositOf"/>); null: none.
+    /// </summary>
+    public Func<long, long?>? WorkObjectOf { get; set; }
+
+    /// <summary>
+    /// The map objects the workers work at, which may fall (core.game's deposits); null: the figures face the deposits'
+    /// vertices and nothing falls.
+    /// </summary>
+    public IWorkObjects? WorkObjects { get; set; }
 
     /// <summary>
     /// What a builder faces while it hammers (<see cref="WorkTargets.SiteOf"/>); null: none.
@@ -400,6 +453,9 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         bool running = tick < f.ActionEnd;
         if (f.Worker && running && f.ActionKind is ActionKinds.Work or ActionKinds.AlternativeWork) UpdateWorkerWork(id, f, tick);
         else if (f.Constructor && running && f.ActionKind == ActionKinds.Work) FaceTowards(id, SiteTarget);
+        // CharacterWorker::Update S 006c8ab0 not working: the work object is let go
+        // [TODO] S 006c8ab0: the animated tool is stopped and destroyed, the attached item shown again (no animated items)
+        else if (f.Worker) f.WorkObject = null;
     }
 
     // CharacterMovement::FaceTowards S 006c4b50 with bImmediate false toward a target's world position (TerrainGrid::
@@ -461,4 +517,49 @@ public interface IWorkplaceAnimations
     /// The building's yaw (<c>Building +0x28</c>, the original's <c>RotationY</c> in radians), null for no such building.
     /// </summary>
     float? Yaw(long building);
+}
+
+/// <summary>
+/// The state of a worker's work object (<c>TreeInstance +0xc0</c>): standing (states 1 and 2), falling (3) or fallen (4).
+/// </summary>
+public enum WorkObjectState
+{
+    /// <summary>
+    /// Growing or grown, not felled.
+    /// </summary>
+    Standing,
+
+    /// <summary>
+    /// Falling (state 3).
+    /// </summary>
+    Falling,
+
+    /// <summary>
+    /// Fallen (state 4).
+    /// </summary>
+    Fallen,
+}
+
+/// <summary>
+/// A map object a worker works at, as its render logic reads it: the world position of its instance matrix, whether it is
+/// one that falls when felled (<see cref="Objects.MapObjectVisuals.Fells"/>) and its fall state.
+/// </summary>
+public readonly record struct WorkObject(Vector3 Position, bool Fells, WorkObjectState State);
+
+/// <summary>
+/// The map objects the workers of mining workplaces work at (<c>CharacterWorker::FindWorkObject</c> S 006c8650 looks the
+/// job's deposit up in the map objects layer, <c>MapObjLayer::GetInstanceByUniqueAndType</c>); core.game's deposits.
+/// </summary>
+public interface IWorkObjects
+{
+    /// <summary>
+    /// The drawn object of a deposit, null when there is none.
+    /// </summary>
+    WorkObject? Find(long deposit);
+
+    /// <summary>
+    /// The object starts to fall (<c>TreeInstance::StartFalling</c> S 006dd050) in a horizontal unit direction (Godot's
+    /// axes); false when it cannot.
+    /// </summary>
+    bool StartFalling(long deposit, Vector3 direction);
 }

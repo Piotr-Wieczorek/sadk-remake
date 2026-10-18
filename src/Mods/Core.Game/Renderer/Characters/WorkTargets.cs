@@ -43,6 +43,15 @@ public static class WorkTargets
     }
 
     /// <summary>
+    /// The deposit whose map object a worker of a mining workplace works at (<c>CharacterWorker::FindWorkObject</c> S 006c8650:
+    /// the job's target reference <c>+0x50</c>, here the workplace's linked deposit), null for none or another working mode.
+    /// </summary>
+    public static long? DepositOf(World world, Worker worker) =>
+        world.TryGetSystem<VillageSystem>(out var village) && village.ById(worker.WorkplaceBuilding) is { } b
+        && b.Definition.Production.WorkingMode == Sadk.Engine.Content.BuildingWorkingMode.Mining && b.Deposit.IsValid
+            ? b.Deposit.Value : null;
+
+    /// <summary>
     /// What a builder faces while its action timer kind is 4 (<c>CharacterConstructor::Update</c> S 006c8480; animation-models.md
     /// §3.10), null for nothing: with a valid site (<c>Constructor +0x188</c>, id <c>+0x19c</c>), the ship it builds when its
     /// ship reference is valid (<c>+0x120</c>, id <c>+0x134</c>: the ship movement's cell, <c>NNavy::Movement +0x04</c>), else

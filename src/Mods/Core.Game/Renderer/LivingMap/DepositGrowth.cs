@@ -1,36 +1,71 @@
 using Godot;
+using Core.Game.Rendering.Characters;
 using Core.Game.Rendering.Objects;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.LivingMap;
 
 /// <summary>
-/// The growing and disappearing deposits of a running world on the map objects layer (rendering.md §3.12; sim-boundary.md
-/// §6.2, state the scene samples per tick): a deposit shown with a growth below 1 or announced as disappearing is followed;
-/// once per frame with new ticks its <see cref="IGrowthView"/> is read and its object's transform set from the one it was
-/// placed with:
+/// The growing, falling and disappearing deposits of a running world on the map objects layer (rendering.md §3.12;
+/// sim-boundary.md §6.2, state the scene samples per tick): a deposit shown with a growth below 1 or announced as
+/// disappearing is followed, a felled one falls; once per frame with new ticks its object's transform is set from the one it
+/// was placed with:
 /// <list type="bullet">
 /// <item><description>growth (<c>TreeInstance::UpdateAnimation</c> S 006dcb10, <c>WheatInstance::UpdateAnimation</c> S 006dc590):
 /// the model axes scaled by <c>min(1, w·g)</c> across and <c>min(1, h·g)</c> up, with the factors of the element type in
-/// <c>visuals/map-objects.xml</c> (<see cref="MapObjectVisuals.GrowthOf"/>);</description></item>
+/// <c>visuals/map-objects.xml</c> (<see cref="MapObjectVisuals.GrowthOf"/>), from its <see cref="IGrowthView"/>;</description></item>
+/// <item><description>the fall (<see cref="StartFalling"/>, <see cref="Tick"/>): turned in its model space about the fall
+/// axis by the fall angle (<c>TreeInstance::UpdateAnimation</c> state 3);</description></item>
 /// <item><description>removal (<c>MapObjLayer::AnimateMeshesAndLevelFades</c> S 0068d160): lowered by
-/// <c>depletedTicks / 20</c> of its model's height, so it sinks into the ground over its last 20 updates.</description></item>
+/// <c>depletedTicks / 20</c> of its model's height, so it sinks into the ground over its last 20 updates; a fallen tree
+/// sinks lying (the original lowers the instance's current matrix).</description></item>
 /// </list>
-/// A deposit stops being followed when it is grown and not disappearing, or gone. The original fades each change over
-/// 0.1 s; here the value steps once per tick [presentation only].
+/// A deposit stops being followed when it is grown and not disappearing, or gone; a fall is kept until the deposit goes or
+/// is shown anew. The original fades each change over 0.1 s; here the value steps once per tick [presentation only]
+/// [TODO] renderer.md §7.4: the fall angle in the instance data, turned per frame in the vertex shader.
 /// </summary>
 public sealed class DepositGrowth
 {
+    sealed class Fall
+    {
+        public TreeFall Tree;
+        public bool Dirty = true;
+    }
+
     readonly MapObjectVisuals visuals;
     readonly Dictionary<EntityId, Transform3D?> followed = new();
+    readonly Dictionary<EntityId, Fall> falls = new();
+    // the sink of the followed deposits that fall (their last depletion)
+    readonly Dictionary<EntityId, float> sinks = new();
     readonly List<EntityId> done = new();
 
     public DepositGrowth(MapObjectVisuals visuals) => this.visuals = visuals;
 
     /// <summary>
+    /// The element types' presentation data (<c>visuals/map-objects.xml</c>).
+    /// </summary>
+    public MapObjectVisuals Visuals => visuals;
+
+    /// <summary>
+    /// <c>g_AnimTimeScale</c> S 00884a6c (<c>graphics.xml &lt;Animations globalSpeed&gt;</c>), which slows the start of a fall.
+    /// </summary>
+    public float AnimSpeed { get; set; } = 1f;
+
+    /// <summary>
+    /// A fall started (<see cref="StartFalling"/>): the deposit and the world position of its object. The original plays the
+    /// sound <c>0x1c27b83</c> there (<c>SoundSystem::Play3D</c> S 0056a2f0 from <c>TreeInstance::StartFalling</c> S 006dd050).
+    /// </summary>
+    public event Action<EntityId, Vector3>? FallStarted;
+
+    /// <summary>
     /// The deposits followed now.
     /// </summary>
     public int Count => followed.Count;
+
+    /// <summary>
+    /// The deposits felled (falling or fallen).
+    /// </summary>
+    public int Felled => falls.Count;
 
     /// <summary>
     /// One event of a published tick record, after the map objects took it (so a shown deposit's object exists).
@@ -42,6 +77,8 @@ public sealed class DepositGrowth
             case DepositShown s:
                 // shown again (sown anew): a new object with a new placement
                 followed.Remove(s.Id);
+                falls.Remove(s.Id);
+                sinks.Remove(s.Id);
                 if (s.Growth < 1.0f) followed[s.Id] = null;
                 break;
             case DepositDepleted d:
@@ -49,16 +86,58 @@ public sealed class DepositGrowth
                 break;
             case EntityRemoved r when r.Kind == EntityKind.Deposit:
                 followed.Remove(r.Id);
+                falls.Remove(r.Id);
+                sinks.Remove(r.Id);
                 break;
         }
     }
 
     /// <summary>
-    /// Sets the followed deposits' objects from the world's state after a frame's ticks.
+    /// A deposit's object as a worker's render logic reads it (<c>MapObjLayer::GetInstanceByUniqueAndType</c>, the instance
+    /// matrix's translation, its state): null when the map objects layer draws none for it.
+    /// </summary>
+    public WorkObject? Find(EntityId id, ObjectLayer layer, MapData map)
+    {
+        if (layer.Get(new ObjectId(id.Value)) is not { } record) return null;
+        var type = map.Settings.Elements.TryGetValue(record.Element, out var element) ? element.Type : null;
+        var state = falls.TryGetValue(id, out var fall) ? fall.Tree.Fallen ? WorkObjectState.Fallen : WorkObjectState.Falling : WorkObjectState.Standing;
+        return new WorkObject(record.Transform.Origin, visuals.Fells(type), state);
+    }
+
+    /// <summary>
+    /// <c>TreeInstance::StartFalling</c> S 006dd050, the one place a fall starts (<see cref="TreeFall.Start"/>), then
+    /// <see cref="FallStarted"/> at the object (the original's sound). The worker hands the horizontal direction from the
+    /// object to himself (<c>UpdateFellingObject</c> S 006c87d0), in Godot's axes. The object falls from the transform it
+    /// stood with (sinking or not).
+    /// [TODO] S 006dd050: the tree's effect emitter stops looping (<c>+0x124</c>, byte <c>+0xa1</c>); the map objects have
+    /// no emitters.
+    /// </summary>
+    public bool StartFalling(EntityId id, Vector3 direction, ObjectLayer layer)
+    {
+        if (falls.ContainsKey(id) || layer.Get(new ObjectId(id.Value)) is not { } record) return false;
+        var placed = followed.TryGetValue(id, out var basis) && basis is { } b ? b : record.Transform;
+        if (TreeFall.Start(placed, direction, AnimSpeed) is not { } tree) return false;
+        falls[id] = new Fall { Tree = tree };
+        FallStarted?.Invoke(id, record.Transform.Origin);
+        return true;
+    }
+
+    /// <summary>
+    /// The trees' logic tick (<c>TreeInstance::Tick</c> S 006dcf00, before the characters' render logic of the tick,
+    /// <c>Scene::SyncLogicTick</c> S 00680550): every falling one steps (<see cref="TreeFall.Tick"/>).
+    /// </summary>
+    public void Tick(float ticksPerSecond)
+    {
+        foreach (var fall in falls.Values)
+            if (fall.Tree.Tick(ticksPerSecond)) fall.Dirty = true;
+    }
+
+    /// <summary>
+    /// Sets the followed and the falling deposits' objects from the world's state after a frame's ticks.
     /// </summary>
     public void Update(IWorldView world, ObjectLayer layer, MapData map)
     {
-        if (followed.Count == 0) return;
+        if (followed.Count == 0 && falls.Count == 0) return;
         done.Clear();
         foreach (var (id, placed) in followed.ToArray())
         {
@@ -78,14 +157,141 @@ public sealed class DepositGrowth
                 float across = f.Width > 0 ? Math.Min(1f, f.Width * g) : 1f, up = f.Height > 0 ? Math.Min(1f, f.Height * g) : 1f;
                 t = new Transform3D(basis.Basis * Basis.FromScale(new Vector3(across, up, across)), basis.Origin);
             }
+            float sink = 0;
             if (growth.DepletedTicks > 0 && record.Visual is { } v)
+                sink = Math.Min(1f, growth.DepletedTicks / (float)ResourceSystem.RemovalTicks) * v.Bounds.Size.Y * basis.Basis.Scale.Y;
+            if (falls.TryGetValue(id, out var fall))
             {
-                float sink = Math.Min(1f, growth.DepletedTicks / (float)ResourceSystem.RemovalTicks) * v.Bounds.Size.Y * basis.Basis.Scale.Y;
-                t = new Transform3D(t.Basis, t.Origin - new Vector3(0, sink, 0));
+                // a felled one is drawn with its fall below, sunk as far
+                if (!sinks.TryGetValue(id, out float was) || was != sink) fall.Dirty = true;
+                sinks[id] = sink;
             }
-            layer.UpdateObject(oid, t);
+            else
+            {
+                if (sink > 0) t = new Transform3D(t.Basis, t.Origin - new Vector3(0, sink, 0));
+                layer.UpdateObject(oid, t);
+            }
             if (growth.Growth >= 1.0f && growth.DepletedTicks == 0) done.Add(id);
         }
         foreach (var id in done) followed.Remove(id);
+        foreach (var (id, fall) in falls)
+        {
+            if (!fall.Dirty) continue;
+            fall.Dirty = false;
+            var t = fall.Tree.Transform;
+            if (sinks.TryGetValue(id, out float sink) && sink > 0) t = new Transform3D(t.Basis, t.Origin - new Vector3(0, sink, 0));
+            layer.UpdateObject(new ObjectId(id.Value), t);
+        }
+    }
+}
+
+/// <summary>
+/// <see cref="IWorkObjects"/> over the map objects layer and the deposits' falls.
+/// </summary>
+public sealed class DepositWorkObjects(DepositGrowth growth, ObjectLayer layer, MapData map) : IWorkObjects
+{
+    /// <inheritdoc/>
+    public WorkObject? Find(long deposit) => growth.Find(new EntityId(deposit), layer, map);
+
+    /// <inheritdoc/>
+    public bool StartFalling(long deposit, Vector3 direction) => growth.StartFalling(new EntityId(deposit), direction, layer);
+}
+
+/// <summary>
+/// A felled tree (<c>S2CG::TreeInstance</c> states 3 and 4; rendering.md §3.12) [presentation only]: the transform it stood
+/// with (its base matrix), the fall axis in its model space (<c>+0xf8</c>, Godot's axes), the angular speed (<c>+0xe4</c>)
+/// and the angle of the tick before and of this tick (<c>+0xd4</c>, <c>+0xd8</c>).
+/// </summary>
+public struct TreeFall
+{
+    /// <summary>
+    /// The transform the tree stood with.
+    /// </summary>
+    public Transform3D Placed;
+
+    /// <summary>
+    /// The fall axis in the model space (not normalised after the inverse base matrix turned it).
+    /// </summary>
+    public Vector3 Axis;
+
+    /// <summary>
+    /// The angular speed and the angles of the tick before and of this tick, in radians.
+    /// </summary>
+    public float Speed, Previous, Angle;
+
+    /// <summary>
+    /// State 4: fallen.
+    /// </summary>
+    public bool Fallen;
+
+    // S 006dcd94: the float pi (S 007fccfc) / 180.0 * 90.0 in doubles
+    const double FallenAngle = 3.1415927410125732 / 180.0 * 90.0;
+
+    /// <summary>
+    /// <c>TreeInstance::StartFalling</c> S 006dd050: state 3, the angular speed <c>(π/2) / (g_AnimTimeScale · 20)</c>, the
+    /// fall axis (<c>SetFallAxis</c> S 006dcfd0: the direction normalised and turned into the model space by the inverse of
+    /// the base matrix, not normalised again); null for a direction of length 0 [deviation: the original normalises it to
+    /// not-a-number].
+    /// <para>
+    /// The axis is the direction itself, so the tree turns about the line from the worker through it and falls across that
+    /// line, not away from the worker (<c>Matrix44::RotationAxis</c> S 006e8fa0) [as the original].
+    /// </para>
+    /// </summary>
+    public static TreeFall? Start(Transform3D placed, Vector3 direction, float animSpeed)
+    {
+        float length = MathF.Sqrt(direction.X * direction.X + direction.Y * direction.Y + direction.Z * direction.Z);
+        if (length == 0f) return null;
+        float scaled = animSpeed * 20.0f;
+        return new TreeFall { Placed = placed, Axis = placed.Basis.Inverse() * (direction / length), Speed = 1.5707964f / scaled };
+    }
+
+    /// <summary>
+    /// <c>TreeInstance::UpdateFalling</c> S 006dcd40 once per logic tick while falling: the angle grows by the speed over the
+    /// tick's inverse length (<c>timeInfo[3]</c>, 10 per second), the speed by 1.2 (float), and at
+    /// <c>angle ≥ (float)π / 180 · 90</c> it has fallen (state 4). True when it stepped.
+    /// </summary>
+    public bool Tick(float ticksPerSecond)
+    {
+        if (Fallen) return false;
+        float step = Speed / ticksPerSecond;
+        Speed *= 1.2f;
+        Previous = Angle;
+        Angle += step;
+        if (Angle >= FallenAngle) Fallen = true;
+        return true;
+    }
+
+    /// <summary>
+    /// The angle drawn: this tick's while falling; fallen, the matrix is no longer set (<c>UpdateAnimation</c> S 006dcb10
+    /// state 4), so it lies at the angle it was last drawn with, the tick before's [inferred: the last frame of state 3 is
+    /// drawn at the end of its tick].
+    /// </summary>
+    public readonly float Drawn => Fallen ? Previous : Angle;
+
+    /// <summary>
+    /// <c>UpdateAnimation</c> S 006dcb10 state 3: <c>RotationAxis(axis, angle) · base</c>, the model turned before its
+    /// placement.
+    /// </summary>
+    public readonly Transform3D Transform => new(Placed.Basis * Turn(Axis, Drawn), Placed.Origin);
+
+    /// <summary>
+    /// The turn of a fall in the model space (<c>Matrix44::RotationAxis</c> S 006e8fa0 as written, the axis taken as it is),
+    /// in Godot's axes: the original's row-vector matrix transposed and mirrored in z. For a unit axis it is Godot's
+    /// right-handed turn by the angle about the axis.
+    /// </summary>
+    public static Basis Turn(Vector3 axis, float angle)
+    {
+        // the original's axes: z mirrored
+        float x = axis.X, y = axis.Y, z = -axis.Z;
+        float c = MathF.Cos(angle), s = MathF.Sin(angle), t = 1.0f - c;
+        // m[row, column] of S 006e8fa0
+        float m00 = c + t * x * x, m01 = x * y * t - s * z, m02 = s * y + z * x * t;
+        float m10 = x * y * t + s * z, m11 = y * y * t + c, m12 = z * y * t - s * x;
+        float m20 = z * x * t - s * y, m21 = z * y * t + s * x, m22 = z * z * t + c;
+        // a row vector times m is the column map mᵀ; mirrored: C[i, j] = g_i g_j m[j, i] with g = (1, 1, -1)
+        return new Basis(
+            new Vector3(m00, m01, -m02),
+            new Vector3(m10, m11, -m12),
+            new Vector3(-m20, -m21, m22));
     }
 }

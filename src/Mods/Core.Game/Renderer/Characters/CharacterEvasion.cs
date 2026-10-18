@@ -216,6 +216,12 @@ public sealed class CharacterEvasion
     public CharacterTurn? TurnOf(long id) => walkers.TryGetValue(id, out var w) ? w.Turn : null;
 
     /// <summary>
+    /// A figure's logic position (<c>CharacterMovement +0x4c</c>, with the offset its last step took), where a standing figure
+    /// is drawn; null for an unknown one.
+    /// </summary>
+    public Vector3? LogicPosition(long id) => walkers.TryGetValue(id, out var w) ? w.LogicPos : null;
+
+    /// <summary>
     /// The feed's pose of a figure for the tick, in place of <see cref="CharacterLayer.Sample(long, int, CharacterPose)"/>: before this tick's
     /// <see cref="Tick"/> it is handed over there, after it at once with the figure's offset. Its heading is not used: a
     /// known figure is drawn at its own yaw (<see cref="Face"/>, <see cref="FaceTowards"/>, the steps of <see cref="Motion"/>).

@@ -267,6 +267,8 @@ public sealed partial class MatchView : Node3D
         {
             var simHost = host;
             characters.Clock = () => new Characters.CharacterClock(simHost.Clock.Tick, simHost.Clock.Alpha(true), simHost.Clock.TickInterval);
+            // g_AnimTimeScale also slows the start of a tree's fall (TreeInstance::StartFalling S 006dd050)
+            if (characters.Library is { } animLibrary) growth.AnimSpeed = animLibrary.Settings.GlobalSpeed;
             settlers = new Characters.SettlerFeed(characters, map.Geometry);
             // a worker's work drives its workplace's animations while it is not away from it, and turns its figure to the work
             // (CharacterWorker::Update S 006c8ab0 reads the logic worker: Worker::IsAwayFromWorkplace S 0065cd70, the speed
@@ -274,10 +276,13 @@ public sealed partial class MatchView : Node3D
             if (world.TryGetSystem<SettlerSystem>(out var settlerSystem) && world.TryGetSystem<VillageSystem>(out var village))
             {
                 settlers.WorkTarget = id => settlerSystem.ById(new EntityId(id)) is Worker w ? Characters.WorkTargets.Of(world, w) : null;
+                settlers.WorkObjectOf = id => settlerSystem.ById(new EntityId(id)) is Worker w ? Characters.WorkTargets.DepositOf(world, w) : null;
+                // the felled trees fall on the map objects layer (CharacterWorker::UpdateFellingObject S 006c87d0)
+                if (renderer.Layer<ObjectLayer>() is { } workObjects) settlers.WorkObjects = new DepositWorkObjects(growth, workObjects, map);
                 // what the other render logics face (CharacterConstructor::Update S 006c8480, CharacterSettler::Update S 006c7640)
                 settlers.SiteTarget = id => settlerSystem.ById(new EntityId(id)) is Constructor c ? Characters.WorkTargets.SiteOf(world, c) : null;
                 settlers.ShipTarget = id => settlerSystem.ById(new EntityId(id)) is { } s ? Characters.WorkTargets.ShipRideOf(world, s) : null;
-                settlers.LookAt = id => settlerSystem.ById(new EntityId(id))?.LookAt;
+                settlers.LookAt = id => world.TryGet<ISettlerView>(new EntityId(id), out var view) ? view.LookAt : null;
                 if (renderer.Layer<BuildingLayer>() is { } workplaces)
                 {
                     settlers.Workplaces = workplaces;
@@ -463,6 +468,8 @@ public sealed partial class MatchView : Node3D
         }
         // the buildings' door paths, once their entrance flags are there
         streets.Settle(host?.World);
+        // the trees' logic tick runs before the characters' (Scene::SyncLogicTick S 00680550: the map renderer first)
+        if (record.Tick >= 0 && tickSeconds > 0) growth?.Tick(1f / tickSeconds);
         settlers?.Apply(record);
         ships?.Apply(record, host?.World);
         goods?.Apply(record);
@@ -573,7 +580,7 @@ public sealed partial class MatchView : Node3D
         var lines = new List<string>(summary);
         lines.AddRange(renderer.Report());
         lines.Add($"map objects from the simulation: {objects.Count}, buildings: {buildings.Count}, animals: {animals.Count}, " +
-                  $"growing deposits: {growth?.Count ?? 0}");
+                  $"growing deposits: {growth?.Count ?? 0}, felled: {growth?.Felled ?? 0}");
         report.Text = string.Join("\n", lines.Take(22));
     }
 
