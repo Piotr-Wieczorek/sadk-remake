@@ -430,6 +430,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         else EndDoorSounds(r);
         // [TODO] S 006aa320: the hidden test (vftable slot 1) always passes, Building::SetHidden has no known caller
         Sounds?.Play(WorldSounds.DoorOpen, WorldPosition(r));
+        TraceDoor(r, "opens");
         return true;
     }
 
@@ -440,6 +441,13 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     /// </summary>
     public (float Enter, float Leave)? EntranceDistances(long id) =>
         records.TryGetValue(id, out var r) && !r.Visual.Ruin ? (r.Visual.Descriptor.EnterDistance, r.Visual.Descriptor.LeaveDistance) : null;
+
+    // --trace-audio: which building's door moves, and where
+    static void TraceDoor(Record r, string what)
+    {
+        if (Sadk.Presentation.Audio.AudioService.Trace)
+            GD.Print($"buildings: the door of {r.Node.Name} ({r.Node.Descriptor}, cell {r.Node.Cell}) {what} at {WorldPosition(r)}");
+    }
 
     // Building +0x9c worldPos: the node's place (the cell's centre vertex; it sinks while demolished)
     static Vector3 WorldPosition(Record r) => r.Node.IsInsideTree() ? r.Node.GlobalPosition : r.Node.Position;
@@ -681,6 +689,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             else EndDoorSounds(r);
             // [TODO] S 006aa320: the hidden test (vftable slot 1) always passes, Building::SetHidden has no known caller
             Sounds?.Play(WorldSounds.DoorClose, WorldPosition(r));
+            TraceDoor(r, "closes");
         }
         if (r.WorkRunning)
         {
