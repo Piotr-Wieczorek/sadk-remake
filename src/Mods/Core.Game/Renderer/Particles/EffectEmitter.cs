@@ -128,6 +128,19 @@ public sealed partial class EffectEmitter : GpuParticles3D
     void Set(string name, Variant value) => process!.SetShaderParameter(name, value);
 
     /// <summary>
+    /// Places the emitter at a transform in its parent's space (<c>ParticleEmitter::SetPosition</c> S 004f0730 and
+    /// <c>SetRotation</c> S 004f0760): its origin, and its rotation without scale. The process shader turns each particle's
+    /// start offset and velocity by the emitter's rotation of the moment its cycle begins (particles.md §3.3: the draws of
+    /// <c>Particle::Update</c> S 004f16c0 go through <c>R(q)</c>), so a turn later on leaves the particles in flight alone.
+    /// </summary>
+    public void TurnTo(Transform3D at) => Transform = new Transform3D(RotationOf(at.Basis), at.Origin);
+
+    /// <summary>
+    /// The rotation of a basis without its scale; the identity for a degenerate one.
+    /// </summary>
+    public static Basis RotationOf(Basis b) => MathF.Abs(b.Determinant()) > 1e-12f ? b.Orthonormalized() : Basis.Identity;
+
+    /// <summary>
     /// Once in the tree: the volume pass's box at the emitter's place (VOLUME_MIN, VOLUME_EX, RenderAll S 004dfdc0, from the
     /// setup's box instead of the frame's).
     /// </summary>

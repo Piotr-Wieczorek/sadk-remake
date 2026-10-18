@@ -307,6 +307,61 @@ public sealed class VillageTests
     }
 
     [Fact]
+    public void TheRuinReachesTheBuildingLayerWithTheDeadBuildingsTypeAndGoesWithItsRemains()
+    {
+        // Scene::OnRemainsAdded S 0067f210 → BuildingRenderer::AddRuin S 006a19b0: the ruin is drawn by the remains type and the
+        // variant's tribe, its decal by the dead building's type; it goes when the remains burn out
+        var run = Make();
+        var b = run.Place("bakeryNow", new MapPos(12, 12));
+        var feed = new Core.Game.Rendering.Buildings.SimulationBuildings(_ => Godot.Colors.White);
+        var sink = new RuinSink();
+        using var connection = feed.Connect(sink);
+        foreach (var e in run.World.TakeEvents()) feed.Apply(e);
+        Assert.True(run.World.Execute(new DestroyBuilding(b.Id.Value), 0).Accepted);
+        foreach (var e in run.World.TakeEvents()) feed.Apply(e);
+        var remains = Assert.Single(run.Village.AllRemains);
+        var ruin = Assert.Single(sink.Ruins);
+        Assert.Equal((remains.Id.Value, remains.Type!.Key, b.Tribe!.Key, new Cell(12, 12), "bakeryNow"),
+            (ruin.Id, ruin.Remains, ruin.Tribe, ruin.Cell, ruin.Building));
+        Assert.Contains($"remove {b.Id.Value} Demolish", sink.Calls);
+        // a source connected later hands the ruin over too
+        var late = new RuinSink();
+        using (feed.Connect(late)) Assert.Single(late.Ruins);
+        using var again = feed.Connect(sink);
+        for (int i = 0; i < 50; i++)
+        {
+            run.Tick();
+            foreach (var e in run.World.TakeEvents()) feed.Apply(e);
+        }
+        Assert.Empty(run.Village.AllRemains);
+        Assert.Equal($"remove {remains.Id.Value} Vanish", sink.Calls[^1]);
+    }
+
+    sealed class RuinSink : Core.Game.Rendering.Buildings.IBuildingSink
+    {
+        public List<Core.Game.Rendering.Buildings.RemainsSpawn> Ruins { get; } = new();
+        public List<string> Calls { get; } = new();
+        public bool Add(Core.Game.Rendering.Buildings.BuildingSpawn spawn) => true;
+
+        public bool AddRemains(Core.Game.Rendering.Buildings.RemainsSpawn spawn)
+        {
+            Ruins.Add(spawn);
+            return true;
+        }
+
+        public bool Update(long id, Core.Game.Rendering.Buildings.BuildingState state) => true;
+
+        public bool Remove(long id, Core.Game.Rendering.Buildings.BuildingExit exit)
+        {
+            Calls.Add($"remove {id} {exit}");
+            return true;
+        }
+
+        public bool Door(long id) => true;
+        public bool Work(long id, float duration, float offset = 0, float speed = 1) => true;
+    }
+
+    [Fact]
     public void DestroyingRefundsTheFirstFrameGoodAndTheCostHalvedSpillsUntilAFullStackAndLeavesRemainsFor50Ticks()
     {
         var run = Make();
@@ -328,6 +383,11 @@ public sealed class VillageTests
         Assert.True(removed.LeavesRemains);
         var remains = Assert.Single(run.Village.AllRemains);
         Assert.Equal((b.Cell, 50), (remains.Cell, remains.BurnTicks));
+        // "remains added" carries what the ruin is drawn by (AddRuin S 006a19b0): the dead building's type and its tribe
+        var added = Assert.Single(events.OfType<RemainsAdded>());
+        Assert.Equal((remains.Id, EntityKind.Remains, "bakeryNow", b.Cell), (added.Id, added.Kind, added.BuildingType?.Key, added.Cell));
+        Assert.Same(b.Tribe, added.Tribe);
+        Assert.NotNull(added.Tribe);
         Assert.True(run.World.System<MapSystem>().HasBits(b.Cell, GridBits.Blocked));
         // the entrance flag holds the packages, so it stays
         Assert.NotNull(run.World.System<StreetNetSystem>().FindFlagAt(0, flagCell));

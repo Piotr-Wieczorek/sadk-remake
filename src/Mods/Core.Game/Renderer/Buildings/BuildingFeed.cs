@@ -44,8 +44,9 @@ public interface IBuildingSink
     bool Add(BuildingSpawn spawn);
 
     /// <summary>
-    /// A remains entity (a ruin) appeared: drawn with its <c>&lt;tribe&gt;_&lt;gfx name&gt;</c> descriptor as the original's
-    /// frame pass draws ruins (rendering.md §3.9).
+    /// A remains entity (a ruin) appeared (<c>BuildingRenderer::AddRuin</c> S 006a19b0): drawn with its
+    /// <c>&lt;tribe&gt;_&lt;gfx name&gt;</c> descriptor as the original's frame pass draws ruins (rendering.md §3.9), with the
+    /// ground decal of the dead building's descriptor.
     /// </summary>
     bool AddRemains(RemainsSpawn spawn);
 
@@ -101,7 +102,10 @@ public sealed record BuildingSpawn(long Id, string Type, string Tribe, int Owner
 /// <param name="Tribe">the registry key of the tribe whose ruin it is</param>
 /// <param name="Cell">its cell</param>
 /// <param name="Heading">its turn in degrees; null for the descriptor's <c>heading</c></param>
-public sealed record RemainsSpawn(long Id, string Remains, string Tribe, Cell Cell, float? Heading = null);
+/// <param name="Building">the registry key of the <c>BuildingDef</c> of the building that left them (the remains object's
+/// <c>+0x08</c>): the ruin lays the ground decal of that type's <c>&lt;tribe&gt;_&lt;gfx name&gt;</c> descriptor
+/// (<c>S2CG::Ruin::ctor</c> S 006d4e00: its mesh's <c>GROUND</c>); null for none</param>
+public sealed record RemainsSpawn(long Id, string Remains, string Tribe, Cell Cell, float? Heading = null, string? Building = null);
 
 /// <summary>
 /// A building's logic state in one tick (rendering.md §3.9, village-buildings.md §2): the two construction phases as

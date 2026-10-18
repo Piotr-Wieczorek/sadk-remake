@@ -480,7 +480,7 @@ public sealed partial class BuildingGallery : Node3D
             {
                 int played = 0;
                 foreach (var b in source.Buildings)
-                    if (l.Node(b.Id) is { } node && particles.Play(movie, node, link => l.LinkPosition(b.Id, link) ?? Vector3.Zero) is not null)
+                    if (l.Node(b.Id) is { } node && particles.Play(movie, node, link => l.LinkTransform(b.Id, link) ?? Transform3D.Identity) is not null)
                         played++;
                 GD.Print($"movie {movie}: on {played} of {source.Buildings.Count} buildings ({particles.Effects?.Movies.All.Count ?? 0} movies known, {particles.Emitters.Count} emitters, {particles.Movies.Count} playing)");
             }

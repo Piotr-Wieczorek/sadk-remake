@@ -14,9 +14,12 @@ namespace Sadk.Presentation.Rendering;
 /// <see cref="RenderSettings.Shadows"/>, which turns off the sun's shadow map as a whole.
 /// </para>
 /// <para>
-/// The level is <see cref="RenderSettings.ShadowQuality"/>. The border posts consult it; the other parts still cast at
-/// every level: <c>// [TODO] S 006884a0: the terrain (0x1), the buoys (0x2), the map objects (0x4) and the buildings (0x8)
-/// should cast only when their bit is in the mask.</c>
+/// The level is <see cref="RenderSettings.ShadowQuality"/>. Every part S 006884a0 draws consults it: the solid terrain
+/// (<see cref="Landscape"/>), the water streets' buoys (<see cref="Buoys"/>), the map objects (<see cref="Objects"/>), the
+/// buildings with everything <c>BuildingRenderer::RenderWithExternalEffect</c> S 006a0cc0 draws (the construction frames,
+/// the ruins, the houses and their animated parts, the military flags: <see cref="Buildings"/>) and the border posts
+/// (<see cref="Borders"/>). The characters, ships, animals and goods are not drawn by S 006884a0; their casting is not
+/// governed by this mask.
 /// </para>
 /// </summary>
 public static class ShadowCasters
@@ -66,4 +69,10 @@ public static class ShadowCasters
     /// Whether a map part (one of the bits above) casts shadows at a level.
     /// </summary>
     public static bool Casts(int level, int part) => (Mask(level) & part) != 0;
+
+    /// <summary>
+    /// <see cref="Casts"/> as a node's setting: on or off.
+    /// </summary>
+    public static Godot.GeometryInstance3D.ShadowCastingSetting CastSetting(int level, int part) =>
+        Casts(level, part) ? Godot.GeometryInstance3D.ShadowCastingSetting.On : Godot.GeometryInstance3D.ShadowCastingSetting.Off;
 }
