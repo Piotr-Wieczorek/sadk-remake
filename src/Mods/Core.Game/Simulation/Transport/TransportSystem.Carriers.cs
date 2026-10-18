@@ -48,8 +48,9 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
     /// <summary>
     /// <c>Carrier::UpdateDropOffAfterSpawn</c> S 0065ad70 with a package in his hands (settlers-jobs.md §3.6.1): state 1, the
     /// owner's flag near his position (<c>FindFlagNearPos</c>), none → home; the flag test passed → <c>LeaveBuilding</c>
-    /// (0x11), else again next tick. 0x11 done: a flag on his cell → <c>Drop</c> (0x19), else home. 0x19: no flag on his cell →
-    /// home; the drop done, still holding a package → <c>Drop</c> again, else home.
+    /// (0x11), else again next tick. 0x11 done: a flag of any owner on his cell (<c>NNet::System::GetFlagAtPos</c> S 006650a0,
+    /// <see cref="StreetNetSystem.FlagAt"/>) → <c>Drop</c> (0x19), else home. 0x19: no flag of any owner on his cell → home;
+    /// the drop done, still holding a package → <c>Drop</c> again, else home.
     /// </summary>
     void ICarrierJobs.UpdateDropOff(Carrier c)
     {
@@ -62,11 +63,11 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
                 return;
             case SettlerStates.CarrierLeaveBuilding:
                 if (!c.OwnLeaveBuilding.Update()) return;
-                if (OwnFlagAt(c, c.Cell) is not null) c.SetStateAndStartMovie(m.Drop, SettlerStates.CarrierPutDown);
+                if (Net.FlagAt(c.Cell) is not null) c.SetStateAndStartMovie(m.Drop, SettlerStates.CarrierPutDown);
                 else c.StopAndSetState3();
                 return;
             case SettlerStates.CarrierPutDown:
-                if (OwnFlagAt(c, c.Cell) is null)
+                if (Net.FlagAt(c.Cell) is null)
                 {
                     c.StopAndSetState3();
                     return;
@@ -298,8 +299,10 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
     // ── ISettlerTransport ───────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <c>Transport_DiscardHeldPackage</c> (<c>LeaveMap::Start</c>, the settler destructor): a package in the settler's hands
-    /// is discarded; one he only claimed on a flag is released [inferred from <c>ReleasePackages</c> S 0065aec0].
+    /// <c>Transport_DiscardHeldPackage</c> S 0064ced0 (<c>LeaveMap::Start</c>, the slot unlinks S 0053ca80 / S 0053cb40): with
+    /// a valid package reference (<c>settler +0x30</c>), a package not lying on a flag (<c>package +0x70</c> clear) is discarded
+    /// (<c>NTransport::System::DiscardPackage</c>); one lying on a flag, which he only claimed, is unlinked from him
+    /// (<c>TransportLink_UnlinkCarriedPackage</c>).
     /// </summary>
     void ISettlerTransport.DiscardPackage(Settler settler)
     {
@@ -313,15 +316,24 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
     bool IStreetNetHooks.IsCarryingPackage(EntityId carrier) => SettlerOf(carrier) is { } s && HoldsInHand(s);
 
     /// <summary>
-    /// <c>Carrier::AssignToStreet</c> S 0065b150: <c>notYetOnStreet = 0</c>, the street reference; a carrier on a busy street
-    /// walk has his route cut at the next flag (the trimming of the walked part is not built); the settler movement callback.
+    /// <c>Carrier::AssignToStreet</c> S 0065b150: <c>notYetOnStreet = 0</c>, the street reference of the rough path
+    /// (<c>Rough::AssignStreetRef</c> S 00773b00); a carrier on a busy street walk has his route cancelled
+    /// (<c>SettlerMovement::CancelRoute</c> S 006583d0), and when his logic cell (<c>movement +0x128</c>) lies on the new street's
+    /// path, the route is cut at the next flag ahead (<see cref="StreetPath.TruncateAtNextFlag"/>), trimmed behind the previous
+    /// flag (<see cref="StreetPath.TrimBehindPreviousFlag"/>) and the scene told of the new path (callback slot <c>+0x5c</c>,
+    /// <see cref="SettlerPathChanged"/>), only there.
     /// </summary>
     void IStreetNetHooks.CarrierLinked(Street street, EntityId carrier, int slot)
     {
         if (SettlerOf(carrier) is not Carrier c) return;
         c.NotYetOnStreet = false;
         c.Street = street.Id;
-        if (c.Movement.Rough.Path.Mode == PathMode.Street && c.Movement.IsBusy) c.Movement.CancelRoute();
+        var m = c.Movement;
+        if (m.Rough.Path.Mode != PathMode.Street || !m.IsBusy) return;
+        m.CancelRoute();
+        if (!street.Path.Contains(MapGrid.Of(m.Cell)) || m.Streets is not { } net) return;
+        m.Rough.Path.Street.TruncateAtNextFlag(net);
+        m.Rough.Path.Street.TrimBehindPreviousFlag(net);
         World.Emit(new SettlerPathChanged(c.Id));
     }
 
@@ -337,7 +349,17 @@ public sealed partial class TransportSystem : ICarrierJobs, ISettlerTransport, I
         if (discardPackage) ((ISettlerTransport)this).DiscardPackage(c);
     }
 
-    MapPos? IStreetNetHooks.CarrierCell(EntityId carrier) => SettlerOf(carrier)?.Cell;
+    /// <summary>
+    /// The cell <c>StreetNet_AssignCarrierToSplitStreet</c> S 00664fb0 tests: while a step is under way (the interpolator's
+    /// progress <c>movement +0x04</c> above 0) on a street walk (path mode <c>movement +0x44</c> = 2), the cell he steps to
+    /// (<see cref="RoughMover.RequestedCell"/>, <c>movement +0x28</c>); otherwise the logic cell (<c>movement +0x128</c>).
+    /// </summary>
+    MapPos? IStreetNetHooks.CarrierCell(EntityId carrier)
+    {
+        if (SettlerOf(carrier) is not { } s) return null;
+        var m = s.Movement;
+        return m.Interpolator.Progress > 0f && m.Rough.Path.Mode == PathMode.Street ? MapGrid.Of(m.Rough.RequestedCell) : s.Cell;
+    }
 
     /// <summary>
     /// The packages of a destroyed flag (<c>NNet::Flag::dtor</c> S 0066a8d0): while its stacks are not empty, the first package

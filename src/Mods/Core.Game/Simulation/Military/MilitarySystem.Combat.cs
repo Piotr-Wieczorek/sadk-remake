@@ -425,13 +425,25 @@ public sealed partial class MilitarySystem
     }
 
     /// <summary>
+    /// <c>Soldier::GetHitDamage</c> S 00658f20 (<c>SacrificeModifiers::GetSoldierHitDamage</c> S 00663610): the good's hit damage
+    /// times its owner's damage bonus, + 0.5, truncated.
+    /// </summary>
+    public int HitDamageOf(Soldier s) => (int)((s.SoldierGood?.HitDamage ?? 0) * (double)(Sacrifices?.SoldierDamageFactor(s.Player) ?? 1f) + 0.5);
+
+    /// <summary>
+    /// <c>Soldier::GetArmor</c> S 00658f00 (<c>SacrificeModifiers::GetArmorForProperty</c> S 00663370): the good's armour times its
+    /// owner's armour bonus, + 0.5, truncated.
+    /// </summary>
+    public int ArmorOf(Soldier s) => (int)((s.SoldierGood?.Armor ?? 0) * (double)(Sacrifices?.SoldierArmorFactor(s.Player) ?? 1f) + 0.5);
+
+    /// <summary>
     /// <c>Fight::ComputeSoldierStrikeValue</c> S 005721a0: <c>trunc(f32(base × m) + 0.99)</c>, <c>base</c> the hit damage times the
     /// owner's damage bonus (+0.5, truncated; S 00658f20), <c>m</c> the group multiplier of a sword soldier in a group, else 1.
     /// </summary>
     public int StrikeValue(Fight f, Soldier s)
     {
         var good = s.SoldierGood!;
-        int baseValue = (int)(good.HitDamage * (double)(Sacrifices?.SoldierDamageFactor(s.Player) ?? 1f) + 0.5);
+        int baseValue = HitDamageOf(s);
         float m = 1f;
         if (GroupContaining(f, SideOf(f, s), s) is { } g)
         {
@@ -487,7 +499,7 @@ public sealed partial class MilitarySystem
     /// </summary>
     public int TakeDamage(Soldier victim, int attackerPlayer, int value)
     {
-        int armor = (int)((victim.SoldierGood?.Armor ?? 0) * (double)(Sacrifices?.SoldierArmorFactor(victim.Player) ?? 1f) + 0.5);
+        int armor = ArmorOf(victim);
         int net = value - armor;
         if (net < 1) net = 1;
         victim.Damage(net);

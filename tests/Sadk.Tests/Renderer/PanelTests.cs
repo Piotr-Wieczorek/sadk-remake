@@ -305,7 +305,7 @@ public sealed class PanelTests
         var def = (BuildingDef)type.Definition!;
         var b = village.PlaceBuilding(world.System<PlayerTable>()[0], type, new MapPos(30, 30));
         var content = InfoBoxContent.For(world, SelectionKind.Production, new SelectionTarget(GameSelection.Building, b.Id), "");
-        var inputs = InfoBoxContent.InputList(def.Production.Product.Good!.Entry!.Definition as GoodDef);
+        var inputs = InfoBoxContent.ProductInputs((GoodDef)def.Production.Product.Good!.Entry!.Definition!);
         Assert.Equal(def.Production.StockLimit * inputs.Count, content.ListSlots);
         Assert.Equal(def.Production.Product.Good!.Entry, content.Product0!.Good);
         Assert.Equal(def.Production.Worker?.Entry, content.Worker?.Good);

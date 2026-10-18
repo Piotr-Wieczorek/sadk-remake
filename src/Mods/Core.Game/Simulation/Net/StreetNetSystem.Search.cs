@@ -79,7 +79,9 @@ public sealed partial class StreetNetSystem
     /// flag. Same flag at both ends: kind 0 (both on the same street), 1 (only the start on a street: to the flag), 2 (only
     /// the end: to the cell); both on the flag: no route. Otherwise a kind-1 search without the carrier penalty, the
     /// current street preferred (cost 1): kind 1 (start on a street) or 3 (start on a flag), next = the following flag.
-    /// [inferred] the dropping of a redundant first or last flag when an end lies on a street between two path flags.
+    /// An end on a street drops its flag when the street's other flag is the next one of the route (S 007735b0 on the
+    /// target-first flag vector: the start flag popped from the back when element <c>n−2</c> is the start street's end flag
+    /// <c>+0x58</c>; the target flag erased from the front when the size is above 1 and element 1 is the end street's end flag).
     /// </summary>
     StreetRoutePlan Plan(int player, MapPos from, MapPos to, long currentStreet)
     {

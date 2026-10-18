@@ -69,13 +69,7 @@ public interface ITransportVillage
 
     /// <summary>
     /// <c>NVillage::Depot::CollectGoods(package)</c> S 0055aca0: a delivered unit taken in (a site's stock, a workshop's input,
-    /// a store's stock) and the building's request for it removed (<see cref="TransportSystem.CancelRequest"/>).
+    /// a store's stock) and one request for it cancelled (<see cref="WareRequests.CancelRequest"/>).
     /// </summary>
     void CollectGoods(Building b, RegistryEntry good);
-
-    /// <summary>
-    /// A package is on its way for a request (<c>TransportLink_LinkPackageToOrder</c> S 0053c8c0 links it into the
-    /// building's <c>NeedGoods</c> element): the village marks its request (<see cref="NeedGood.Request"/>) as served.
-    /// </summary>
-    void RequestServed(NeedGood need) { }
 }

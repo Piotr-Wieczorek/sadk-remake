@@ -28,11 +28,11 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
     // the scots' type with the working mode (and the name, when given) placed at the first cell around the castle where
     // `fits` holds and a land street runs from the castle's flag to its flag
     static Session? Open(BuildingWorkingMode mode, Func<World, BuildingDef, MapPos, bool> fits, string? name = null,
-        string mapName = "MP_2P_steinfjord")
+        string mapName = "MP_2P_steinfjord", bool god = false)
     {
         if (!MatchKit.Available) return null;
         var map = MatchKit.Map(mapName);
-        var world = MatchKit.Build(map);
+        var world = MatchKit.Build(map, MatchKit.Setup(map) with { GodPlayers = god ? new[] { 0 } : Array.Empty<int>() });
         world.TakeEvents();
         var village = world.System<VillageSystem>();
         var net = world.System<StreetNetSystem>();
@@ -205,6 +205,103 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         Report(s, "hunter");
         Assert.True(Delivered(s));
         Assert.Contains(s.Events, e => e is EntityRemoved { Kind.Name: "animal" });   // the carcass disappears after the pickup
+    }
+
+    // the first tick at whose end the worker is in the work state 0x1d: a start that fails sets 0x1d and then rest (0x23)
+    // in the same tick (Settler::SetStateAndStartMovie, then RestOrIdleOutside), so the last state of a tick counts
+    static int HuntStart(Session s)
+    {
+        var last = new SortedDictionary<int, int>();
+        for (int i = 0; i < s.Events.Count; i++)
+            if (s.Events[i] is EntityStateChanged c && c.Entity == s.Worker) last[s.Ticks[i]] = c.State;
+        foreach (var (tick, state) in last)
+            if (state == VillageSystem.WorkState) return tick;
+        return -1;
+    }
+
+    /// <summary>
+    /// The hunter's start (the maintainer: "it took forever for him to start"): the worker arrives (<c>Worker::Update</c>
+    /// S 0065d7f0 state 4: <c>lastWorkTick</c> stamped, <c>ChooseNextWork</c> S 0065d660), whose <c>GoHunting</c> starts with
+    /// <c>LookForAnimal::Start</c> S 00778e40: true only while the building holds an animal, which only the building's search links
+    /// (<c>UpdateHuntTargetSearch</c> S 0055c050: first in the 51st finished update, then every 51 ticks). Without one the start
+    /// fails and <c>RestOrIdleOutside</c> S 0065d3b0 rests (state 0x23; no idle walk, the work tick was just stamped) for the
+    /// type's <c>restTime</c> (<c>Rest::Start</c> S 0077b6d0: 1500 ticks for the hunting lodges, scaled by the sacrifice factor),
+    /// then tries again. So a hunter who arrives before his lodge's first search waits 1500 ticks (150 s at speed 1).
+    /// </summary>
+    [Fact]
+    public void AHunterWhoArrivesBeforeHisLodgesFirstSearchRestsHisRestTime()
+    {
+        if (MatchKit.FreeGameMaps.Select(m => Open(BuildingWorkingMode.Hunting, (w, d, c) => w.System<ResourceSystem>().FindNearestHuntableAnimal(0,
+                w.System<PlayerTable>()[0].Tribe, c, d.Production.WorkingRadius) is not null, null, m)).FirstOrDefault(x => x is not null) is not { } s)
+        {
+            output.WriteLine("no huntable animal within a hunter's radius of a free place near the castle");
+            return;
+        }
+        int linked = -1;
+        Run(s, 8000, x =>
+        {
+            if (linked < 0 && x.Site.Animal.IsValid) linked = x.World.Tick;
+            return HuntStart(x) >= 0;
+        });
+        int completed = s.TickOf(e => e is BuildingCompleted c && c.Id == s.Site.Id);
+        // the arrival: the first state the worker takes after GoToWorkingPlace (4)
+        int arrival = -1, arrivalState = -1;
+        bool walking = false;
+        for (int i = 0; i < s.Events.Count; i++)
+            if (s.Events[i] is EntityStateChanged c && c.Entity == s.Worker)
+            {
+                if (c.State == SettlerStates.GoToWorkingPlace) walking = true;
+                else if (walking && arrival < 0) arrival = s.Ticks[i];
+                if (arrival >= 0 && s.Ticks[i] == arrival) arrivalState = c.State;     // the tick's last state
+            }
+        int hunt = HuntStart(s);
+        int rest = s.Site.Definition.Production.RestTime;
+        Report(s, "hunter");
+        output.WriteLine($"{s.MapName} {s.Type.Key} at {s.Site.Cell}: completed {completed}, first search {completed + 51}, animal linked {linked}, " +
+                         $"worker arrived {arrival} (state 0x{arrivalState:x2}), first hunt {hunt}: {hunt - arrival} ticks after the arrival; rest time {rest}");
+        Assert.True(arrival > 0 && hunt > 0 && linked > 0);
+        Assert.True(linked > completed, "the lodge links an animal only once finished");
+        if (linked <= arrival) Assert.Equal(arrival, hunt);
+        else
+        {
+            // no animal at the arrival: the rest of restTime ticks, then the retry finds the linked one
+            Assert.Equal(VillageSystem.RestState, arrivalState);
+            Assert.Equal(arrival + rest, hunt);
+        }
+    }
+
+    /// <summary>
+    /// A god's hunter (the maintainer plays with god mode): the lodge is complete at its placement with its worker inside
+    /// (<c>Building::ctor_Place</c> S 0055d980, batch branch: <c>Workers::SpawnWorker</c> S 0055b6a0 → state 0x23 with the rest
+    /// counter 0), so <c>ChooseNextWork</c> runs in the first update, long before the lodge's first search (its 51st update):
+    /// <c>LookForAnimal::Start</c> S 00778e40 fails and the worker rests the type's whole <c>restTime</c> (1500 ticks, S 0077b6d0)
+    /// before he looks again. The original's rule, measured.
+    /// </summary>
+    [Fact]
+    public void AGodsHunterRestsHisRestTimeBeforeTheFirstHunt()
+    {
+        if (MatchKit.FreeGameMaps.Select(m => Open(BuildingWorkingMode.Hunting, (w, d, c) => w.System<ResourceSystem>().FindNearestHuntableAnimal(0,
+                w.System<PlayerTable>()[0].Tribe, c, d.Production.WorkingRadius) is not null, null, m, god: true)).FirstOrDefault(x => x is not null) is not { } s)
+        {
+            output.WriteLine("no huntable animal within a hunter's radius of a free place near the castle");
+            return;
+        }
+        int placed = s.World.Tick, linked = -1;
+        Assert.False(s.Site.UnderConstruction);
+        Run(s, 3000, x =>
+        {
+            if (linked < 0 && x.Site.Animal.IsValid) linked = x.World.Tick;
+            return HuntStart(x) >= 0;
+        });
+        int hunt = HuntStart(s);
+        int rest = s.Site.Definition.Production.RestTime;
+        Report(s, "god's hunter");
+        output.WriteLine($"placed after tick {placed}, animal linked {linked}, first hunt {hunt}: {hunt - placed} ticks; rest time {rest}");
+        // the failed start in the first update (0x1d, then rest 0x23 in the same tick)
+        Assert.Contains(s.Events.Select((e, i) => (e, i)), p => p.e is EntityStateChanged { State: VillageSystem.RestState } c && c.Entity == s.Worker
+            && s.Ticks[p.i] == placed + 1);
+        Assert.Equal(placed + 51, linked);                  // the 51st update of the finished lodge
+        Assert.Equal(placed + 1 + rest, hunt);              // restTime ticks of rest, then the retry finds the animal
     }
 
     [Fact]

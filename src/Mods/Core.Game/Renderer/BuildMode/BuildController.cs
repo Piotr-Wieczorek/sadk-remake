@@ -183,9 +183,19 @@ public sealed partial class BuildController : Node
         // the other info boxes and the action panel (ingame-ui.md §3.6, §3.7)
         selectionLayout = SelectionLayout.Read(layoutDoc, rc.Document(BuildMenuLayout.TemplatesFile));
         foreach (var p in selectionLayout.Problems) GD.PrintErr($"core.game.select: {p}");
-        box = new InfoBoxView(selectionLayout, icons, GoodIcons.Read(rc.Document(BuildingIcons.File)), rc.Texture, fadeIn,
+        var goodIcons = GoodIcons.Read(rc.Document(BuildingIcons.File));
+        box = new InfoBoxView(selectionLayout, icons, goodIcons, rc.Texture, fadeIn,
             new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture));
+        // the rich tips (TooltipCache S 0062bfd0): for the local player's tribe, with the goods' icons of iconconfig.xml
+        var tipUi = new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture);
+        RichTips.Register(tipUi, () => host.World, () => host.World.View<IPlayersView>()?.PlayerOf(local).Tribe?.Definition as TribeDef,
+            good => tipUi.Picture(goodIcons.Of(good.Name)));
         box.Selection = selection;
+        box.Renderer = renderer;
+        // the frame's out times (InfoBox::LoadFromXml; the shipped 0.2 / 0.3)
+        var frame = layoutDoc?.Root?.Element("selection")?.Element("infoboxes");
+        box.FadeOutTime = LayoutSeconds(frame, "fadeOutTime");
+        box.MoveOutTime = LayoutSeconds(frame, "moveOutTime");
         box.CloseRequested += () => selection.Reset();
         box.GoodClicked += good => selection.ToggleGoodFlag(good);
         ui.AddChild(box);
@@ -480,6 +490,23 @@ public sealed partial class BuildController : Node
     }
 
     /// <summary>
+    /// A building made the selection from outside the world (<c>SacrificePanel::OnItemClicked</c> S 00624bd0, after
+    /// <c>Selection::ResetHandles</c> and <c>Selection::SelectBuilding</c>): <c>MenuSelection::ResetAndRefresh(1)</c> S 00617db0 resets
+    /// the menu selection (<c>ResetSelection</c> S 00615d10, the mode stays) and in mode 1 refreshes it from the building with the
+    /// action panel at <paramref name="cursor"/> (<c>RefreshFromGameSelection</c> S 00617800); then, in every mode, the menu
+    /// selection's cell becomes <paramref name="cell"/> (building <c>+0x20</c>/<c>+0x24</c>). In modes 2 and 3 the original keeps
+    /// the building in the game's selection, which the remake does not hold apart from the menu selection [inferred: nothing
+    /// reads it there]; the build menu's own state of mode 2 is left as it is.
+    /// </summary>
+    public void SelectBuilding(EntityId building, MapPos cell, Vector2 cursor)
+    {
+        clickScreen = cursor;
+        selection.Reset();
+        if (selection.Mode == 1) selection.RefreshFrom(new SelectionTarget(GameSelection.Building, building), refreshPanel: true);
+        selection.SetCell(cell);
+    }
+
+    /// <summary>
     /// A right click on the world (<c>HandleRightClick</c> S 00617bc0).
     /// </summary>
     public void RightClick()
@@ -745,6 +772,10 @@ public sealed partial class BuildController : Node
         if (selection.Kind is not (SelectionKind.CreateFlag or SelectionKind.Street or SelectionKind.CreateBuilding) && selection.Mode != 3)
             MarkCell(MapPos.None, Neutral);
     }
+
+    // a time attribute of the layout, 0 when it has none [inferred: the box constructor's default was not read]
+    static float LayoutSeconds(System.Xml.Linq.XElement? e, string name) =>
+        float.TryParse((string?)e?.Attribute(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0f;
 
     void RefreshBox()
     {

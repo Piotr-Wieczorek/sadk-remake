@@ -18,9 +18,9 @@ public sealed partial class WorkerMovies
     {
         ProduceGood = new ProduceGood(worker, village);
         Rest = new Rest(worker, village);
-        IdleOutside = new IdleWalk(worker, () => village.IdlePosition(worker, 0), () => village.IdlePosition(worker, 1), false,
+        IdleOutside = IdleWalk.Outside(worker, () => village.IdlePosition(worker, 0), () => village.IdlePosition(worker, 1),
             () => worker.LookAt = village.WorkplaceFlagCell(worker));
-        ReturnFromIdle = new IdleWalk(worker, () => village.IdlePosition(worker, 0), () => village.WorkCellCentre(worker), true, null);
+        ReturnFromIdle = IdleWalk.Return(worker, () => village.IdlePosition(worker, 0), () => village.WorkCellCentre(worker));
         if (carry is not null)
             BringGoodOut = new BringGoodOut(worker, carry, worker.System.Buildings, village, HandlingTimes.From(worker.System.Config), worker.LeaveBuilding);
         if (carry is not null) Gatherers = new GathererMovies(worker, village, carry);
@@ -60,24 +60,52 @@ public sealed partial class WorkerMovies
 }
 
 /// <summary>
-/// A two-leg fine walk of the idle movies (settlers-jobs.md §3.5.4, §3.5.5): <c>IdleOutside</c> (S 0077ae80, S 0077aec0:
-/// idle position 0, idle position 1, then the look-at set to the workplace's flag), <c>ReturnFromIdle</c> (S 0077d3d0,
-/// S 0077d420: look-at cleared, idle position 0, the fine centre of the work cell) and <c>LeaveBuildingFromIdle</c> (the same
-/// start, S 0077e510: idle position 0, the fine centre of the cell one step in direction 1 from the building). Each leg starts
-/// when the movement is idle.
+/// A two-leg fine walk of the idle movies (settlers-jobs.md §3.5.4, §3.5.5), a <c>NMovie::Package</c> of one
+/// <c>MoveToFinePosition</c> whose step (<c>+0x08</c>, 0 from the constructor) names the leg:
+/// <list type="bullet">
+/// <item><c>IdleOutside</c> (S 0077ae80, S 0077aec0): step 1 to idle position 0, step 0x16 to idle position 1, then the
+/// look-at set to the workplace's flag; the start of leg 2 returns false (no finished test in that call);</item>
+/// <item><c>ReturnFromIdle</c> (S 0077d3d0, S 0077d420): look-at cleared, step 0x16 to idle position 0, step 0x0c to the fine
+/// centre of the work cell;</item>
+/// <item><c>LeaveBuildingFromIdle</c> (the same start, S 0077e510): step 0x16 to idle position 0, step 1 to the fine centre of
+/// the cell one step in direction 1 from the building.</item>
+/// </list>
+/// A leg ends when the sub-movie is finished (the movement not busy). <c>ReturnFromIdle</c> and <c>LeaveBuildingFromIdle</c>
+/// fall through to the sub-movie's finished test in the call that starts leg 2, so a walker already on the second point
+/// finishes in that tick. Any other step returns false.
 /// </summary>
-public sealed partial class IdleWalk(SettlerCore owner, Func<FinePoint> first, Func<FinePoint> second, bool clearLookAt, Action? atEnd) : Movie(owner)
+public sealed partial class IdleWalk(SettlerCore owner, int firstStep, int secondStep, bool finishOnSecondStart,
+    Func<FinePoint> first, Func<FinePoint> second, bool clearLookAt, Action? atEnd) : Movie(owner)
 {
     /// <summary>
-    /// The leg: 1 walking to the first point, 2 to the second, 3 done.
+    /// <c>IdleOutside</c>: steps 1 and 0x16, no finished test when leg 2 starts.
     /// </summary>
-    public int Leg { get; private set; }
+    public static IdleWalk Outside(SettlerCore owner, Func<FinePoint> first, Func<FinePoint> second, Action atEnd) =>
+        new(owner, 1, 0x16, false, first, second, false, atEnd);
+
+    /// <summary>
+    /// <c>ReturnFromIdle</c>: steps 0x16 and 0x0c.
+    /// </summary>
+    public static IdleWalk Return(SettlerCore owner, Func<FinePoint> first, Func<FinePoint> second) =>
+        new(owner, 0x16, 0x0c, true, first, second, true, null);
+
+    /// <summary>
+    /// <c>LeaveBuildingFromIdle</c>: steps 0x16 and 1.
+    /// </summary>
+    public static IdleWalk LeaveFrom(SettlerCore owner, Func<FinePoint> first, Func<FinePoint> second) =>
+        new(owner, 0x16, 1, true, first, second, true, null);
+
+    /// <summary>
+    /// <c>Package+0x08</c> <c>currentStep</c>: 0 before the start, then the first or the second leg's step; saved and hashed
+    /// (<c>NMovie::Package::Store</c> S 0077dee0).
+    /// </summary>
+    public int Step { get; private set; }
 
     /// <inheritdoc/>
     public override bool Start()
     {
         if (clearLookAt && Owner is Settler s) s.ClearLookAt();
-        Leg = 1;
+        Step = firstStep;
         Owner.Movement.MoveToFinePos(first());
         return true;
     }
@@ -85,14 +113,18 @@ public sealed partial class IdleWalk(SettlerCore owner, Func<FinePoint> first, F
     /// <inheritdoc/>
     public override bool Update()
     {
-        if (Owner.Movement.IsBusy) return false;
-        if (Leg == 1)
+        if (Step == firstStep)
         {
-            Leg = 2;
-            Owner.Movement.MoveToFinePos(second());
-            return false;
+            if (!Owner.Movement.IsBusy)
+            {
+                Step = secondStep;
+                Owner.Movement.MoveToFinePos(second());
+            }
+            if (!finishOnSecondStart) return false;
+            if (Step != secondStep) return false;
         }
-        Leg = 3;
+        else if (Step != secondStep) return false;
+        if (Owner.Movement.IsBusy) return false;
         atEnd?.Invoke();
         return true;
     }
@@ -149,15 +181,16 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
 
     /// <summary>
     /// <c>Building_GetIdleFinePosition(workplace, i)</c> S 0052ddb0: the fine centre of the cell one step in direction 1 from
-    /// the anchor plus the truncated idle offset <c>i</c> of the variant's tribe (<c>bp_setIdlePosition</c>); a missing offset
-    /// adds nothing.
+    /// the anchor plus the truncated idle offset <c>i</c> of the owner player's current tribe (<c>building +8 → player +0x44</c>,
+    /// <c>BuildingProperty::GetIdlePosition</c> S 00553340, <c>bp_setIdlePosition</c>), not the building's variant tribe; a
+    /// missing offset adds nothing.
     /// </summary>
     public FinePoint IdlePosition(Worker worker, int i)
     {
         var grid = worker.Movement.World.Grid;
         if (WorkplaceOf(worker) is not { } b) return grid.CenterOf(worker.Movement.Cell);
         var centre = grid.CenterOf(MapGrid.Of(HexGrid.Step(b.Cell, 1)));
-        if (b.Tribe?.Definition is TribeDef tribe && b.Definition.Construction.IdlePositions.TryGetValue(tribe, out var positions) && i < positions.Count)
+        if (OwnerTribeDef(b) is { } tribe && b.Definition.Construction.IdlePositions.TryGetValue(tribe, out var positions) && i < positions.Count)
             return new FinePoint(centre.X + (int)positions[i].X, centre.Y + (int)positions[i].Y);
         return centre;
     }
@@ -179,8 +212,8 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
     /// direction 1 from the building.
     /// </summary>
     public Movie CreateLeaveFromIdle(Worker worker) =>
-        new IdleWalk(worker, () => IdlePosition(worker, 0),
-            () => worker.Movement.World.Grid.CenterOf(MapGrid.Of(WorkplaceOf(worker) is { } b ? HexGrid.Step(b.Cell, 1) : worker.Cell)), true, null);
+        IdleWalk.LeaveFrom(worker, () => IdlePosition(worker, 0),
+            () => worker.Movement.World.Grid.CenterOf(MapGrid.Of(WorkplaceOf(worker) is { } b ? HexGrid.Step(b.Cell, 1) : worker.Cell)));
 
     /// <summary>
     /// <c>Worker::ChooseNextWork</c> S 0065d660: (1) a depot ware goes out first (<c>TryStartBringGoodOut</c> S 0065cc40: the
@@ -383,8 +416,8 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
         // ProduceGood and SearchCatapultTarget write nothing; CatapultAttack its step (rotate and shoot write nothing)
         w.Int32(m?.CatapultAttack?.CurrentStep ?? 0);
         WriteGatherersAfterCatapult(m?.Gatherers, w);
-        w.Int32(m?.IdleOutside.Leg ?? 0);
-        w.Int32(m?.ReturnFromIdle.Leg ?? 0);
+        w.Int32(m?.IdleOutside.Step ?? 0);
+        w.Int32(m?.ReturnFromIdle.Step ?? 0);
         w.Int32(m?.Rest.TicksLeft ?? 0);
         if (m?.Gatherers is { } g) g.GoDigging.Write(w);
         else WriteFreshDigging(w);

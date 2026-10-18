@@ -1,3 +1,4 @@
+using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
@@ -70,8 +71,8 @@ public interface IVillageSacrifices
 public interface IVillageBatchEditing
 {
     /// <summary>
-    /// Whether a building of the owner is placed and started as in batch editing: complete at once, occupied by its first
-    /// settler.
+    /// Whether a building of the type, placed or started for the owner, is placed and started as in batch editing: complete at
+    /// once, occupied by its first settler.
     /// </summary>
-    bool IsBatchEditing(int owner);
+    bool IsBatchEditing(int owner, BuildingDef type);
 }

@@ -42,4 +42,6 @@ public sealed class OneHome : SimSystem, ISettlerHomes
     public bool CanAcceptSettler(MapPos cell, Settler settler) => Home.Found && cell == Home.Anchor;
 
     public void OnSettlerEntered(EntityId building, Settler settler) => Entered.Add((building, settler.Id));
+
+    public void UnlinkHome(Settler settler) => settler.Home = EntityId.None;
 }

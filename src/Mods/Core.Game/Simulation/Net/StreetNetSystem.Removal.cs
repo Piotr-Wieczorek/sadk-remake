@@ -176,8 +176,8 @@ public sealed partial class StreetNetSystem
             }
     }
 
-    // the good whose rules name it the street carrier (good_helper in the original), the first in registry order; none
-    // until core.game's data stage attaches the rule (GoodRulesDef), so streets order no first carrier yet
+    // the good whose rules name it the street carrier (good_helper in the original, GoodRulesDef.StreetCarrier attached by
+    // core.game's data stage, Logic/GoodRules.cs), the first in registry order; none when no good carries the rule
     RegistryEntry? StreetCarrierGood()
     {
         if (streetCarrierLooked) return streetCarrierGood;

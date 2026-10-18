@@ -79,6 +79,13 @@ public interface ISettlerHomes
     /// or a soldier as its own good with its hit points) to the building.
     /// </summary>
     void OnSettlerEntered(EntityId building, Settler settler);
+
+    /// <summary>
+    /// The home half of <c>NSettlers::Settler::dtor</c> S 006568b0: a valid home reference (<c>+0xd8</c>) unlinked from its
+    /// building (<c>Settler_UnlinkHomeBuilding</c> S 0053bf80: the reference cleared, the settler erased from the building's
+    /// home settlers).
+    /// </summary>
+    void UnlinkHome(Settler settler);
 }
 
 /// <summary>
@@ -139,6 +146,19 @@ public interface ISettlerTransport
     /// in the settler's hands is discarded; the transport clears it with <see cref="Settler.SetPackage"/>.
     /// </summary>
     void DiscardPackage(Settler settler);
+}
+
+/// <summary>
+/// The navy's side of a builder (<c>NSettlers::Constructor</c>): the link to the ship it builds.
+/// </summary>
+public interface ISettlerShips
+{
+    /// <summary>
+    /// <c>NavyLink_UnlinkShipConstructor(ship, constructor)</c> S 0053c360, for a builder whose ship reference
+    /// (<c>+0x120</c>) is valid (<c>Constructor::Update</c> S 0065ea20 without a site, <c>Constructor::dtor</c> S 0065e600): the
+    /// ship construction's constructor reference and the builder's ship reference cleared.
+    /// </summary>
+    void UnlinkShipConstructor(Constructor builder);
 }
 
 /// <summary>

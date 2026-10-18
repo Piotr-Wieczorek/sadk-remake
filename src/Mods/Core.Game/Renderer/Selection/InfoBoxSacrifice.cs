@@ -84,6 +84,12 @@ public static class InfoBoxSacrifice
     public const int PerRow = 8;
 
     /// <summary>
+    /// The running box's cost buttons (<c>InitWithItemCount(3, contGoods)</c>, S 006369e0 at 00636cab), all shown: the costs on
+    /// the first ones, the rest drawn empty.
+    /// </summary>
+    public const int RunningCostButtons = 3;
+
+    /// <summary>
     /// The largest remaining time the running box writes as <c>m:ss</c> (S 0063702a: <c>0x186a0</c> ticks); beyond it <c>-</c>
     /// and a full bar.
     /// </summary>
@@ -195,7 +201,7 @@ public sealed partial class InfoBoxView
         SelectionKind.SacrificeRunning => new BoxMember[]
         {
             new("contSacrifice", "picture", null), new("sacrifice", UiSacrificeButton.Kind, "contSacrifice"), new("arrow", "picture", "contSacrifice"),
-            new("contGoods", "picture", null), new("goods", GoodListKind, "contGoods"), new("contDesc", "picture", null),
+            new("contGoods", "picture", null), new("goods", GoodListKind, "contGoods", Items: InfoBoxSacrifice.RunningCostButtons), new("contDesc", "picture", null),
             new("descLong", "label", "contDesc"), new("time", "label", null), new("progress", "progressbar", null),
         },
         _ => null,
@@ -225,15 +231,22 @@ public sealed partial class InfoBoxView
         {
             // the running box's constructor leaves the list's counts on (the layout gives no collapse)
             list.ShowCounts = true;
-            SetList("goods", s.Costs, -1);
+            // its 3 buttons all shown, the costs on them and the rest drawn empty (GoodList::SetFromGoodPairs into SetEntries
+            // S 00649100)
+            SetFixedEntries("goods", s.Costs);
             if (s.BlankCounts)
                 foreach (var item in list.Items)
                     if (item.Label is { } l) l.Text = "";
         }
-        if (s.Title is { } title && headlineLabel is not null)
+        // the running box is one object for the whole game (MenuSelection's box per kind, SetSelectionKind S 00616f40) whose
+        // headline only Update S 00636d80 writes, in three cases; otherwise (a spent site, state 0) it keeps the text written last,
+        // in any earlier showing, at first the layout's (Show S 00631a50, UpdateDescription S 00636950 and UpdateHelpText
+        // S 006316e0 leave it); the remake builds the box anew on each showing, so the text written last is kept here
+        if (s.Title is { } title) runningHeadline = title;
+        if (runningHeadline is { } kept && headlineLabel is not null && headlineLabel.Text != kept)
         {
-            headlineLabel.Text = title;
-            Headline = title;
+            headlineLabel.Text = kept;
+            Headline = kept;
         }
         if (members.GetValueOrDefault("time") is UiNode time)
         {
@@ -267,6 +280,9 @@ public sealed partial class InfoBoxView
     }
 
     const string ProgressStartedMeta = "sacrifice_progress";
+
+    // the running box's headline written last (null: the layout's text still stands)
+    string? runningHeadline;
 
     void SetSacrificeButton(UiSacrificeButton button, SacrificeButtonLook look)
     {

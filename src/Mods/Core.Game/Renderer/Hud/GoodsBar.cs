@@ -261,9 +261,11 @@ public sealed partial class GoodsBar : Control
             e.Good = GoodSets.Resolve(tribe, set.Goods[k]);
             if (e.Good is not { Definition: GoodDef g } || e.Icon?.GetParent() is not Control pic) continue;
             // the good's icon (the original applies it every frame; it does not change), the picture hidden when
-            // iconconfig.xml has none; the good's name as tooltip
+            // iconconfig.xml has none; the good tip (GoodInfo::SetupGoodTooltip S 00645e90: TooltipCache kind 2, the good as data,
+            // its name as description)
             e.Icon.Texture = ui.Picture(icons.Of(g.Name));
             pic.Visible = e.Icon.Texture is not null;
+            UiTips.SetProvider(pic, RichTipKinds.Good, g);
             pic.TooltipText = g.Name;
         }
     }

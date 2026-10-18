@@ -73,7 +73,7 @@ public sealed partial class MessageListView : Control
         {
             int slot = i;
             var at = FirstRow + new Vector2(0, i * RowStep);
-            var icon = new TextureButton
+            var icon = new UiTipButton
             {
                 Name = $"slot{i}", Position = at, Size = new Vector2(IconSize, IconSize), IgnoreTextureSize = true,
                 StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None, Visible = false,
@@ -93,6 +93,12 @@ public sealed partial class MessageListView : Control
         last = Button(ui, e, "last", () => model.Last());
         store.Added += Pulse;
         store.Refreshed += m => { if (scaleOnRefresh) Pulse(m); };
+        // a loaded list is no new message: no symbol, no sound (Messages::Load S 005c2520 bypasses the listener)
+        store.Restored += () =>
+        {
+            lastCount = store.Count;
+            dirty = true;
+        };
     }
 
     /// <summary>
