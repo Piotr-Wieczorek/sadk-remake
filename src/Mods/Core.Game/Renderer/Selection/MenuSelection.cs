@@ -1,3 +1,4 @@
+using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.Selection;
@@ -271,8 +272,59 @@ public sealed partial class MenuSelection
                 Cancel(false);
         }
         if (!Target.IsNone && !Exists(Target)) Reset();
+        else if (Mode == 1 && !BoxKeepsTarget()) ResetAndRefresh(refreshPanel: false);
         RefreshSacrificeKind();
         if (Street is { Ended: true }) Street = null;
+    }
+
+    /// <summary>
+    /// <c>MenuSelection::ResetAndRefresh</c> S 00617db0: <see cref="Reset"/> (<c>ResetSelection</c> S 00615d10), then in mode 1
+    /// <c>RefreshFromGameSelection(refreshPanel, focusCell = 0)</c> S 00617800: the game's selection, which the reset leaves
+    /// alone (<c>ai::game::Selection</c>; the remake keeps it in <see cref="Target"/>), becomes the target again, the selection
+    /// picture follows it and its kind is set (<c>SetSelectionKind</c>), with the panel when <paramref name="refreshPanel"/>.
+    /// The cell stays −1.
+    /// </summary>
+    public void ResetAndRefresh(bool refreshPanel)
+    {
+        var kept = Target;
+        Reset();
+        if (Mode != 1) return;
+        // RefreshFromGameSelection: an invalid unique gives no target and kind −1
+        if (kept.IsNone || !Exists(kept)) kept = SelectionTarget.None;
+        Target = kept;
+        PreviewRequested?.Invoke(Target);
+        SetKind(Target.IsNone ? SelectionKind.None : SelectionRules.Compute(world(), Local, Target), refreshPanel);
+    }
+
+    /// <summary>
+    /// The building boxes' per-frame updates close their box with <see cref="ResetAndRefresh"/>(0) when the selected building no
+    /// longer fits it, so the box of its new kind opens:
+    /// <list type="bullet">
+    /// <item><description>construction (<c>InfoBoxConstruction::Update</c> S 006397e0): the effective construction
+    /// (<c>Building::GetConstruction</c> S 0055bf90, the upgrade's while one runs) has no work left and no upgrade runs
+    /// (<c>Building+0x104 → +8</c>): the site is finished, or an upgrade ended;</description></item>
+    /// <item><description>territory building (<c>InfoBoxTerritoryBuilding::Update</c> S 0063a4b0): an upgrade runs (the construction
+    /// box takes over);</description></item>
+    /// <item><description>catapult (<c>InfoBoxCatapult::Update</c> S 006329f0): the type is no catapult (property <c>+0xb0</c>);</description></item>
+    /// <item><description>production and mine (<c>InfoBoxProduction::Update</c> S 00635c50): the type has no product
+    /// (<c>HasGoods(0)</c>) and no planted deposit (<c>PropertyKeyD4_GetField3C</c> −1).</description></item>
+    /// </list>
+    /// A gone target is <see cref="Update"/>'s own test (the boxes' invalid-selection branch). True when the box stays.
+    /// </summary>
+    bool BoxKeepsTarget()
+    {
+        if (Target.Kind != GameSelection.Building || !world().TryGet<IBuildingView>(Target.Id, out var b)) return true;
+        var def = b.Type?.Definition as BuildingDef;
+        return Kind switch
+        {
+            SelectionKind.Construction => b.Upgrading || b.RemainingA > 0f || b.RemainingB > 0f,
+            SelectionKind.TerritoryBuilding => !b.Upgrading,
+            SelectionKind.Catapult => def is { Military.Catapult: true },
+            SelectionKind.Production or SelectionKind.ProductionPlain or SelectionKind.Mine => def is null
+                || def.Production.Product.Good is { IsResolved: true }
+                || def.Production.PlantingDeposit is { IsResolved: true } d && d.Definition.Good is { IsResolved: true },
+            _ => true,
+        };
     }
 
     bool Exists(SelectionTarget t)

@@ -4,6 +4,7 @@ using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
+using Sadk.Presentation.Settings;
 using Sadk.Presentation.Ui;
 
 namespace Core.Game.Rendering;
@@ -141,11 +142,14 @@ public sealed record PausePanelLayout(string? DimTexture, Rect2 DimRegion, strin
 /// <item><description>the text pulses: alpha = 0.7 + 0.3 × (0.5 + 0.5 sin(2π t)), one pulse a second (<c>AnimationAlphaPulse</c>,
 /// min 0.7, max 1.0, rate 1.0, attached by <c>nMenu::Game::LoadFromXml</c> S 005ecaf0; update S 0076353f).</description></item>
 /// </list>
-/// The fade sets the opacity of the panel and all its widgets, and the pulse then sets the text's, every frame (a widget
-/// ticks its own animations before its children's, <c>nUi::Object::Update</c> S 004a3920; opacity is set, not multiplied,
-/// S 004a0630): so the text shows at its pulse while the dim and the band fade. The view keeps the text out of the faded
-/// nodes for that. Its tweens ignore the time scale and run while the tree is paused: the original's interface runs on
-/// wall time.
+/// The fade sets the opacity of the panel and all its widgets (<c>AnimationAlphaFade::Update</c> S 004d2220 →
+/// <c>Object::SetOpacity</c> S 004a0630, recursive, offset +0x140). The pulse does not touch the opacity: it calls the label's
+/// <c>SetAlpha</c> (vtbl +0x40, <c>Label::SetAlpha</c> S 004b1d90), which writes the alpha of the label's text colour, and
+/// <c>Text::Draw</c> S 004b43c0 draws with the owner's opacity × that alpha. So the text fades in and out with the dim and the
+/// band, pulsing on top: text alpha = fade × pulse. The pulse survives the pause's <c>ClearAnimations</c> (S 004a23a0 clears
+/// only the panel's own animations, not its children's). The band is as wide as <see cref="InterfaceSettings.PauseBar"/>
+/// says: the whole screen (default) or the layout's size. Its tweens ignore the time scale and run while the tree is paused:
+/// the original's interface runs on wall time.
 /// </summary>
 public sealed partial class PausePanelView : Control
 {
@@ -164,6 +168,7 @@ public sealed partial class PausePanelView : Control
     readonly TextureRect bar = new() { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore };
     readonly Label text = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
     Tween? fade, pulse;
+    float fadeAlpha, pulseAlpha = 1f;
 
     public PausePanelView() { }
 
@@ -184,22 +189,33 @@ public sealed partial class PausePanelView : Control
         path is not null && texture(path) is { } atlas ? new AtlasTexture { Atlas = atlas, Region = region, FilterClip = true } : null;
 
     /// <summary>
-    /// The dim's and the band's alpha (the faded part).
+    /// The fade's alpha: the opacity of the dim, the band and the text.
     /// </summary>
     public float PanelAlpha
     {
-        get => dim.Modulate.A;
+        get => fadeAlpha;
         set
         {
+            fadeAlpha = value;
             dim.Modulate = new Color(1, 1, 1, value);
             bar.Modulate = new Color(1, 1, 1, value);
+            ApplyTextAlpha();
         }
     }
 
     /// <summary>
-    /// The text's alpha (the pulse).
+    /// The text's alpha: the fade × the pulse (<c>Text::Draw</c> S 004b43c0).
     /// </summary>
     public float TextAlpha => text.Modulate.A;
+
+    /// <summary>
+    /// The band's size on a screen of <paramref name="screen"/> pixels: the layout's (<c>pause/bar</c> deployment
+    /// <c>size</c>), its width the screen's for <see cref="PauseBar.FullWidth"/>.
+    /// </summary>
+    public static Vector2 BarSize(string[] layoutSize, Vector2 screen, PauseBar mode) =>
+        new(mode == PauseBar.FullWidth ? screen.X : PausePanelLayout.Measure(layoutSize[0], screen.X), PausePanelLayout.Measure(layoutSize[1], screen.Y));
+
+    void ApplyTextAlpha() => text.Modulate = new Color(1, 1, 1, fadeAlpha * pulseAlpha);
 
     public override void _Ready()
     {
@@ -214,9 +230,13 @@ public sealed partial class PausePanelView : Control
         pulse.TweenMethod(Callable.From<float>(SetPulse), 0f, 1f, 1.0 / Pulse.Rate);
     }
 
+    public override void _EnterTree() => InterfaceSettings.Current.Changed += Place;
+
+    public override void _ExitTree() => InterfaceSettings.Current.Changed -= Place;
+
     void Place()
     {
-        var size = new Vector2(PausePanelLayout.Measure(layout.BarSize[0], Size.X), PausePanelLayout.Measure(layout.BarSize[1], Size.Y));
+        var size = BarSize(layout.BarSize, Size, InterfaceSettings.Current.PauseBar);
         bar.Size = size;
         bar.Position = (Size - size) * 0.5f;
         text.Size = size;
@@ -225,8 +245,17 @@ public sealed partial class PausePanelView : Control
 
     void SetPulse(float phase)
     {
+        pulseAlpha = PulseAlpha(phase);
+        ApplyTextAlpha();
+    }
+
+    /// <summary>
+    /// The pulse's alpha at <paramref name="phase"/> (0..1 a pulse): min + (max − min)(0.5 + 0.5 sin 2π phase).
+    /// </summary>
+    public static float PulseAlpha(float phase)
+    {
         var (min, max, _) = Pulse;
-        text.Modulate = new Color(1, 1, 1, min + (max - min) * (0.5f + 0.5f * MathF.Sin(2 * MathF.PI * phase)));
+        return min + (max - min) * (0.5f + 0.5f * MathF.Sin(2 * MathF.PI * phase));
     }
 
     static Tween Timed(Tween t) => t.SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);

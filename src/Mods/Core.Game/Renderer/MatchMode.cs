@@ -38,7 +38,8 @@ namespace Core.Game.Rendering;
 /// the selection picture's buttons, the minimap, the message list) is the HUD; <c>debug=true</c> shows the debug panel (the
 /// tick driver's status, speed, pause, log) and the build's report as well. <c>load</c> builds the world from a save (a
 /// <c>.aav</c> path, or a name in the save folder, <see cref="CurrentMatch.SaveFolder"/>) instead of the map; the key F5 saves the
-/// running match there (<see cref="CurrentMatch.SaveAction"/>).
+/// running match there under the default name (<see cref="CurrentMatch.SaveAction"/>), <c>cbMenu</c>'s <c>!Save</c> under a name
+/// typed in the save panel.
 /// <c>god</c> (debug, the remake's own) makes players gods (<see cref="MatchSetup.GodPlayers"/>, core.game's
 /// <c>GodModeSystem</c>: buildings placed complete, depots always full, soldiers of every level, the whole map seen):
 /// <c>god=true</c> the local player, <c>god=0,2</c> the named slots.
@@ -359,8 +360,14 @@ public sealed partial class MatchView : Node3D
                 Hud.SmallGoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), local, entry => frame.MenuChosen(entry, intents));
             if (frame.Menu is not null) back.Visible = false;
             // cbMenu's panels: the load panel (menuLoadSave.xml), the requester of Main Menu and Quit (menurequester.xml)
-            frame.AttachMenuPanels(new Hud.LoadSavePanel(panelUi, rc.Document(Hud.LoadSavePanel.LayoutFile), () => CurrentMatch.SaveFolder),
+            var loadSaveLayout = rc.Document(Hud.LoadSavePanel.LayoutFile);
+            frame.AttachMenuPanels(new Hud.LoadSavePanel(panelUi, loadSaveLayout, () => CurrentMatch.SaveFolder),
+                new Hud.LoadSavePanel(panelUi, loadSaveLayout, () => CurrentMatch.SaveFolder, Hud.LoadSavePanel.SaveMode,
+                    () => CurrentMatch.DefaultSaveText(match.MapName, DateTime.Now)),
                 new Hud.Requester(panelUi, rc.Document(Hud.Requester.LayoutFile)));
+            // the save panel's save: GameFile_Save(0x6e, name) S 005aa260 through the save intent
+            if (frame.SavePanel is { } savePanel)
+                savePanel.SaveRequested += name => intents.Emit(Intent.Of(CurrentMatch.SaveAction, ("name", name)));
             if (frame.LoadPanel is { } loadPanel)
                 loadPanel.LoadRequested += path =>
                 {

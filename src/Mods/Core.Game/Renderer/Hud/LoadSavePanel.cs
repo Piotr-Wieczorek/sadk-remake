@@ -2,28 +2,44 @@ using System.Xml.Linq;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Simulation;
+using Sadk.Presentation.Settings;
 
 namespace Core.Game.Rendering.Hud;
 
 /// <summary>
-/// The load panel (<c>nMenu::LoadSavePanel</c> in mode 0, <c>menuLoadSave.xml</c>; save-format.md §3.7, ingame-ui.md §3.8.8),
-/// opened and closed by <c>cbMenu</c>'s <c>!Load</c> offline (<c>Game::OnMenuComboSelected</c> S 005eb310: the panel made once,
-/// <c>LoadSavePanel::ctor</c> S 0060ce40, faded in over 0.2 s and brought to the front, then faded out or in on each toggle).
+/// The load and the save panel (<c>nMenu::LoadSavePanel</c>, <c>menuLoadSave.xml</c>; save-format.md §3.7, ingame-ui.md
+/// §3.8.8): two panels of the same layout, mode 0 (load) and mode 1 (save), opened and closed by <c>cbMenu</c>'s <c>!Load</c>
+/// and <c>!Save</c> offline (<c>Game::OnMenuComboSelected</c> S 005eb310: each panel made at its first opening,
+/// <c>LoadSavePanel::ctor</c> S 0060ce40, faded in over 0.2 s and brought to the front; then faded out or in on each
+/// toggle).
 /// <list type="bullet">
 /// <item>The layout (<c>LoadFromXml</c> S 0060e0e0): the frame 366 × 442 centred (<c>ui_menus 342 488 366 442</c>),
-/// <c>headline</c> (Head_Garamond) and <c>btLoad</c>'s caption both the root's <c>textLoad</c>, <c>closeButton</c> (Esc),
-/// <c>btLoad</c> (Enter), <c>btDelete</c> (<c>d</c>), the list <c>listbox</c> (<c>listbox2</c>, 281 × 234 at 38, 80;
-/// <see cref="UiList"/>); the edit line <c>edit</c> is hidden in the load mode; the panel's own message box (<c>messagebox</c>,
-/// template <c>messagebox</c>, <see cref="UiMessageBox"/>).</item>
+/// <c>headline</c> (Head_Garamond) and <c>btLoad</c>'s caption both the root's <c>textLoad</c> (load) or <c>textSave</c>
+/// (save), <c>closeButton</c> (Esc), <c>btLoad</c> (Enter), <c>btDelete</c> (<c>d</c>), the list <c>listbox</c>
+/// (<c>listbox2</c>, 281 × 234 at 38, 80; <see cref="UiList"/>); the edit line <c>edit</c> (<see cref="UiEdit"/>) hidden in the
+/// load mode and in the save mode shown with the default name (<see cref="CurrentMatch.DefaultSaveText"/>,
+/// <c>SaveGame_BuildDefaultSaveName</c> S 0060dd90, the time of the panel's making); the panel's own message box
+/// (<c>messagebox</c>, template <c>messagebox</c>, <see cref="UiMessageBox"/>).</item>
 /// <item>The list (<c>RefreshFileList</c> S 0060da50): every file <c>*.aav</c> of the save folder by its name without the
 /// extension, in the order the folder gives them (the original's <c>FindFirstFileA</c> scan, name order on NTFS: ordinal name
-/// order here [inferred]).</item>
-/// <item>Load (<c>btLoad</c>, Enter, a double click; <c>Confirm</c> S 0060d000): the first marked row's name; the panel fades
-/// out and the menu system starts the save (<c>StartPendingMap</c>, save-format.md §3.8): the match mode again with
-/// <c>load=</c>. Nothing without a marked row.</item>
-/// <item>Delete (<c>btDelete</c>; <c>OnButtonClick</c> S 0060d4a0): the message box shown with the text <c>!Remove this
-/// file?</c> and the title <c>!Delete file</c>; its first button (<c>OnMessageBoxResult</c> S 0060d5b0, result 0) deletes the
-/// marked row's file <c>&lt;save folder&gt;&lt;name&gt;.aav</c> and the list is rebuilt (the list-dirty flag +0x2e8).</item>
+/// order here [inferred]). It is read when the panel is made and again only after a delete (the list-dirty flag +0x2e8,
+/// <c>Update</c> S 0060dd7d), so a save made later is missing from a load panel made earlier;
+/// <see cref="InterfaceSettings.LoadSavePanelFixes"/> reads it at every opening.</item>
+/// <item>A click on a row (<c>OnButtonClick</c> S 0060d4a0, any button but <c>btLoad</c> and <c>btDelete</c>) marks it and
+/// writes the marked row's name into the edit line.</item>
+/// <item><c>btLoad</c>, Enter, a double click (<c>Confirm</c> S 0060d000): in the load mode the first marked row's name;
+/// the panel fades out and the menu system starts the save (<c>StartPendingMap</c>, save-format.md §3.8): the match mode
+/// again with <c>load=</c>; nothing without a marked row. In the save mode the edit line's text: when a row has that name
+/// (without regard to case) the message box asks <c>!Overwrite file?</c> under <c>!Save</c>, else the panel fades out
+/// over 0.2 s and the match is saved under the name (<c>GameFile_Save(0x6e, name)</c> S 005aa260).</item>
+/// <item>Delete (<c>btDelete</c>; S 0060d4a0): the message box's action set to 1 and the box shown with <c>!Remove this
+/// file?</c> under <c>!Delete file</c>.</item>
+/// <item>The box's answer (<c>OnMessageBoxResult</c> S 0060d5b0): only its first button acts, by the box's action
+/// (<c>MessageBox2</c> +0x28, 0 when made, <c>Object::ctor</c> S 004a3cc0): 0 fades the panel out and saves under the
+/// edit line's text, 1 deletes the marked row's file <c>&lt;save folder&gt;&lt;name&gt;.aav</c> (nothing without one) and
+/// the list is read again. The overwrite question does not set the action: after a delete question on the same panel, a
+/// yes to the overwrite question deletes the marked save and saves nothing (the original's slip, kept;
+/// <see cref="InterfaceSettings.LoadSavePanelFixes"/> sets the action to 0 for the overwrite question).</item>
 /// </list>
 /// </summary>
 public sealed partial class LoadSavePanel : Control
@@ -34,34 +50,46 @@ public sealed partial class LoadSavePanel : Control
     public const string LayoutFile = "game/ui/layout/menuLoadSave.xml";
 
     /// <summary>
-    /// The fade in and out (S 005eb310, S 0060ce40: 0.2 s).
+    /// The fade in and out (S 005eb310, S 0060ce40, S 0060d000, S 0060d5b0: 0.2 s).
     /// </summary>
     public const float FadeSeconds = 0.2f;
 
-    // the message box's action (MessageBox2 +0x28): 0 overwrite (the save mode), 1 delete
-    const int DeleteAction = 1;
+    /// <summary>
+    /// The panel's modes (<c>LoadSavePanel</c> +0x2c4).
+    /// </summary>
+    public const int LoadMode = 0, SaveMode = 1;
+
+    // the message box's action (MessageBox2 +0x28): 0 overwrite, 1 delete
+    const int OverwriteAction = 0, DeleteAction = 1;
 
     readonly UiList? list;
+    readonly UiEdit? edit;
     readonly UiMessageBox? box;
     readonly List<string> files = new();
     readonly Func<string> folder = null!;
-    int boxAction = -1;
+    readonly Func<string>? defaultName;
+    int boxAction = OverwriteAction;
+    bool made;
     Tween? fade;
 
     public LoadSavePanel() { }
 
-    /// <param name="ui">builds the layout's widgets (the kind <c>listbox2</c> is added to it)</param>
+    /// <param name="ui">builds the layout's widgets (the kinds <c>listbox2</c> and <c>editex</c> are added to it)</param>
     /// <param name="layout">the layout (<see cref="LayoutFile"/>)</param>
     /// <param name="folder">the save folder</param>
-    public LoadSavePanel(UiBuilder ui, XDocument? layout, Func<string> folder)
+    /// <param name="mode"><see cref="LoadMode"/> or <see cref="SaveMode"/></param>
+    /// <param name="defaultName">the save mode's default name, asked when the panel is made</param>
+    public LoadSavePanel(UiBuilder ui, XDocument? layout, Func<string> folder, int mode = LoadMode, Func<string>? defaultName = null)
     {
         this.folder = folder;
-        Name = "LoadSavePanel";
+        this.defaultName = defaultName;
+        Mode = mode;
+        Name = mode == SaveMode ? "SavePanel" : "LoadPanel";
         Visible = false;
         MouseFilter = MouseFilterEnum.Ignore;
         if (layout?.Root is not { } rootXml)
         {
-            GD.PrintErr($"core.game: {LayoutFile} missing; no load panel");
+            GD.PrintErr($"core.game: {LayoutFile} missing; no load or save panel");
             return;
         }
         var root = ui.Templates.Element(rootXml);
@@ -83,23 +111,30 @@ public sealed partial class LoadSavePanel : Control
         };
         ui.Shape(frame, root.Child("shape"), root);
         ui.Kinds.TryAdd("listbox2", () => new UiList());
-        foreach (var child in root.Created())
-        {
-            // the edit line is hidden in the load mode (S 0060e0e0: editBox vtbl+0x28)
-            if (child.ControlType == "editex") continue;
-            ui.Build(child, frame, rect.Size);
-        }
-        string caption = root.Attr("textLoad") ?? "";
+        ui.Kinds.TryAdd("editex", () => new UiEdit());
+        foreach (var child in root.Created()) ui.Build(child, frame, rect.Size);
+        string caption = root.Attr(mode == SaveMode ? "textSave" : "textLoad") ?? "";
         if (frame.FindChild("headline", false, false) is UiNode { Label: { } headline }) headline.Text = caption;
         if (frame.FindChild("btLoad", false, false) is UiButton load)
         {
             if (load.Label is { } l) l.Text = caption;
-            load.Pressed += Load;
+            load.Pressed += Confirm;
         }
         if (frame.FindChild("closeButton", false, false) is BaseButton close) close.Pressed += Close;
         if (frame.FindChild("btDelete", false, false) is BaseButton delete) delete.Pressed += AskDelete;
         list = frame.FindChild("listbox", false, false) as UiList;
-        if (list is not null) list.RowActivated += _ => Load();
+        edit = frame.FindChild("edit", false, false) as UiEdit;
+        // the edit line: hidden in the load mode (vtbl+0x28), shown in the save mode (vtbl+0x24) (S 0060e0e0)
+        if (edit is not null) edit.Visible = mode == SaveMode;
+        if (list is not null)
+        {
+            list.RowActivated += _ => Confirm();
+            // OnButtonClick S 0060d4a0: a click on another button (a row) writes the marked row's name into the edit line
+            list.RowSelected += row =>
+            {
+                if (edit is not null && row >= 0 && row < files.Count) edit.Text = files[row];
+            };
+        }
         // the panel's own message box over the frame (S 0060ce40 makes it, S 0060e0e0 loads it from the child messagebox)
         var boxElement = root.Child("messagebox");
         if (boxElement.Exists)
@@ -111,9 +146,19 @@ public sealed partial class LoadSavePanel : Control
     }
 
     /// <summary>
+    /// <see cref="LoadMode"/> or <see cref="SaveMode"/>.
+    /// </summary>
+    public int Mode { get; }
+
+    /// <summary>
     /// The names listed.
     /// </summary>
     public IReadOnlyList<string> Files => files;
+
+    /// <summary>
+    /// The edit line (the save mode's name).
+    /// </summary>
+    public UiEdit? Edit => edit;
 
     /// <summary>
     /// The panel's message box.
@@ -121,9 +166,19 @@ public sealed partial class LoadSavePanel : Control
     public UiMessageBox? MessageBox => box;
 
     /// <summary>
+    /// The message box's action (0 overwrite, 1 delete).
+    /// </summary>
+    public int BoxAction => boxAction;
+
+    /// <summary>
     /// The player chose a save to load: its path.
     /// </summary>
     public event Action<string>? LoadRequested;
+
+    /// <summary>
+    /// The player saves the match: the name (as typed; <c>GameFile_Save</c> makes it safe).
+    /// </summary>
+    public event Action<string>? SaveRequested;
 
     /// <summary>
     /// The save names of a folder as the panel lists them: the files <c>*.aav</c> without their extension, by name.
@@ -134,18 +189,50 @@ public sealed partial class LoadSavePanel : Control
         : Array.Empty<string>();
 
     /// <summary>
-    /// <c>cbMenu</c>'s <c>!Load</c>: shown with a fresh list, or faded out when shown.
+    /// <c>cbMenu</c>'s <c>!Load</c> or <c>!Save</c>: made and faded in at the first opening (the list read, the save mode's
+    /// default name in the edit line), then faded out when shown, else faded in.
     /// </summary>
     public void Toggle()
     {
-        if (Visible) { Close(); return; }
-        Refill();
-        Visible = true;
-        Modulate = new Color(1, 1, 1, 0);
+        if (!made)
+        {
+            made = true;
+            Refill();
+            if (Mode == SaveMode && edit is not null && defaultName is not null) edit.Text = defaultName();
+            GetParent()?.MoveChild(this, -1);
+            FadeTo(1f);
+            return;
+        }
+        if (Visible)
+        {
+            Close();
+            return;
+        }
+        if (InterfaceSettings.Current.LoadSavePanelFixes) Refill();
+        FadeTo(1f);
+    }
+
+    void FadeTo(float alpha)
+    {
+        if (alpha > 0f && !Visible)
+        {
+            Visible = true;
+            Modulate = new Color(1, 1, 1, 0);
+        }
         fade?.Kill();
         fade = CreateTween();
-        fade.TweenProperty(this, "modulate:a", 1f, FadeSeconds);
-        GetParent()?.MoveChild(this, -1);
+        fade.TweenProperty(this, "modulate:a", alpha, FadeSeconds);
+        if (alpha <= 0f) fade.TweenCallback(Callable.From(() => Visible = false));
+    }
+
+    /// <summary>
+    /// The panel hidden at once (vtbl+0x28: another <c>cbMenu</c> entry hides it, S 005eb310).
+    /// </summary>
+    public void HideNow()
+    {
+        fade?.Kill();
+        box?.Close();
+        Visible = false;
     }
 
     void Refill()
@@ -164,14 +251,47 @@ public sealed partial class LoadSavePanel : Control
     public void Select(int row) => list?.Select(row);
 
     /// <summary>
-    /// <c>btLoad</c> (Enter): the marked save loaded.
+    /// <c>btLoad</c> (Enter): <c>Confirm</c> S 0060d000 of the panel's mode.
     /// </summary>
-    public void Load()
+    public void Confirm()
     {
-        if (!Visible || list is null || list.Selected < 0 || list.Selected >= files.Count) return;
+        if (!Visible) return;
+        if (Mode == SaveMode)
+        {
+            ConfirmSave();
+            return;
+        }
+        if (list is null || list.Selected < 0 || list.Selected >= files.Count) return;
         var path = Path.Combine(folder(), files[list.Selected] + SaveGame.FileExtension);
         Close();
         LoadRequested?.Invoke(path);
+    }
+
+    /// <summary>
+    /// <c>btLoad</c> (Enter) in the load mode.
+    /// </summary>
+    public void Load() => Confirm();
+
+    void ConfirmSave()
+    {
+        var name = edit?.Text ?? "";
+        if (files.Any(f => string.Equals(f, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (box is null) return;
+            if (InterfaceSettings.Current.LoadSavePanelFixes) boxAction = OverwriteAction;
+            box.Text = "!Overwrite file?";
+            box.Title = "!Save";
+            box.Open();
+            return;
+        }
+        Save(name);
+    }
+
+    void Save(string name)
+    {
+        // GameFile_Save writes the save while the panel fades out (S 0060d000, S 0060d5b0)
+        Close();
+        SaveRequested?.Invoke(name);
     }
 
     /// <summary>
@@ -187,11 +307,16 @@ public sealed partial class LoadSavePanel : Control
         box.Open();
     }
 
-    // OnMessageBoxResult S 0060d5b0: only the first button (result 0, yes/ok) acts
+    // OnMessageBoxResult S 0060d5b0: only the first button (result 0, yes/ok) acts, by the box's action
     void Answered(UiMessageBoxResult result)
     {
-        if (result != UiMessageBoxResult.YesOrOk || boxAction != DeleteAction || list is null) return;
-        if (list.Selected < 0 || list.Selected >= files.Count) return;
+        if (result != UiMessageBoxResult.YesOrOk) return;
+        if (boxAction == OverwriteAction)
+        {
+            Save(edit?.Text ?? "");
+            return;
+        }
+        if (boxAction != DeleteAction || list is null || list.Selected < 0 || list.Selected >= files.Count) return;
         var path = Path.Combine(folder(), files[list.Selected] + SaveGame.FileExtension);
         try { File.Delete(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PrintErr($"core.game: {path}: {e.Message}"); }
@@ -205,10 +330,7 @@ public sealed partial class LoadSavePanel : Control
     {
         if (!Visible) return;
         box?.Close();
-        fade?.Kill();
-        fade = CreateTween();
-        fade.TweenProperty(this, "modulate:a", 0f, FadeSeconds);
-        fade.TweenCallback(Callable.From(() => Visible = false));
+        FadeTo(0f);
     }
 
     public override void _UnhandledKeyInput(InputEvent e)
@@ -223,7 +345,7 @@ public sealed partial class LoadSavePanel : Control
         else if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Enter or Key.KpEnter })
         {
             GetViewport().SetInputAsHandled();
-            Load();
+            Confirm();
         }
     }
 }

@@ -29,29 +29,51 @@ public sealed partial class CurrentMatch
     public static string SaveFolder => Path.Combine(UserData.Root, "saves");
 
     /// <summary>
-    /// The original's default save name (<c>SaveGame_BuildDefaultSaveName</c> S 0060dd90): the local time as
-    /// <c>YYYY-MM-DD hh-mm-ss</c> and the map's name, with each of <c>* / : &lt; &gt; ? \</c> replaced by <c>_</c> as
-    /// <c>GameFile_Save</c> S 005aa260 does.
+    /// The original's default save name (<c>SaveGame_BuildDefaultSaveName</c> S 0060dd90, the save panel's edit line): the
+    /// local time as <c>YYYY-MM-DD hh-mm-ss</c> (each field after the year two digits) and the map's name as given (the
+    /// caller translates it: the original passes it through the text tables).
     /// </summary>
-    public static string DefaultSaveName(string mapName, DateTime now)
+    public static string DefaultSaveText(string mapName, DateTime now) => $"{now:yyyy-MM-dd HH-mm-ss} {mapName}";
+
+    /// <summary>
+    /// The default save name as written (<see cref="DefaultSaveText"/>, made safe by <see cref="SafeSaveName"/> as
+    /// <c>GameFile_Save</c> S 005aa260 does).
+    /// </summary>
+    public static string DefaultSaveName(string mapName, DateTime now) => SafeSaveName(DefaultSaveText(mapName, now));
+
+    /// <summary>
+    /// A save's name as <c>GameFile_Save</c> S 005aa260 writes it: each of <c>* / : &lt; &gt; ? \</c> replaced by <c>_</c>.
+    /// </summary>
+    public static string SafeSaveName(string name)
     {
-        var name = $"{now:yyyy-MM-dd HH-mm-ss} {mapName}";
         foreach (char c in "*/:<>?\\") name = name.Replace(c, '_');
         return name;
     }
 
     /// <summary>
-    /// Writes the running match into the save folder under the default name, between two ticks (the handler runs from the
-    /// input, outside the tick driver's advance; docs/remake/sim-boundary.md §9). Also while paused.
+    /// The map's name of the running match, translated (a text key in the original's maps), which the default save name ends
+    /// in (S 0060dd90).
+    /// </summary>
+    public string MapName => Host is SimHost host && host.World.TryGetSystem<MapSystem>(out var ms) ? TranslationServer.Translate(ms.Info.Name).ToString() : "match";
+
+    /// <summary>
+    /// Writes the running match into the save folder, between two ticks (the handler runs from the input, outside the tick
+    /// driver's advance; docs/remake/sim-boundary.md §9), also while paused: under <see cref="SaveParams.Name"/> made safe
+    /// (<see cref="SafeSaveName"/>; the save panel's, <c>GameFile_Save(0x6e, name)</c> S 005aa260), or under the default name
+    /// (the remake's save key).
+    /// <para>
+    /// [TODO] S 005aa260: the busy cursor while writing and <c>UserProfile::SetLastSaveName</c> (offline and as the host)
+    /// are not built (the remake has neither the cursor pictures nor a user profile).
+    /// </para>
     /// </summary>
     [Handler("core.game.save")]
-    void SaveMatch()
+    void SaveMatch(SaveParams p)
     {
         if (Host is not SimHost host) return;
         try
         {
-            var map = host.World.TryGetSystem<MapSystem>(out var ms) ? ms.Info.Name : "match";
-            var path = Path.Combine(SaveFolder, DefaultSaveName(map, DateTime.Now) + SaveGame.FileExtension);
+            var name = p.Name is null ? DefaultSaveName(MapName, DateTime.Now) : SafeSaveName(p.Name);
+            var path = Path.Combine(SaveFolder, name + SaveGame.FileExtension);
             host.SaveFile(path);
             GD.Print($"core.game.save: tick {host.World.Tick} saved to {path}");
         }
@@ -61,3 +83,8 @@ public sealed partial class CurrentMatch
         }
     }
 }
+
+/// <summary>
+/// The save's name (null: the default name; an empty name is written as it is, as the original's save panel does).
+/// </summary>
+public sealed record SaveParams(string? Name = null);

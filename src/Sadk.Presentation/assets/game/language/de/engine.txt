@@ -173,6 +173,12 @@
 !engine.interface.InterfaceFont.Original	Die des Originals (Bitmap)
 !engine.interface.smartCursor	Intelligenter Cursor
 !engine.interface.smartCursor.tip	Öffnet sich ein Menü, springt der Mauszeiger auf seine Schaltfläche (das Aktionsmenü auf die vorgesehene, eine Rückfrage auf die erste), wie die Option des Originals.
+!engine.interface.pauseBar	Pause-Band
+!engine.interface.pauseBar.tip	Das Band mit „Pause“, während das Spiel angehalten ist: über die ganze Bildschirmbreite oder in der Größe des Originals (mittig), die auf breiteren Bildschirmen vor den Rändern endet.
+!engine.interface.PauseBar.FullWidth	Ganze Bildschirmbreite
+!engine.interface.PauseBar.Original	Größe des Originals
+!engine.interface.loadSaveFixes	Lade- und Speicherfenster verbessert
+!engine.interface.loadSaveFixes.tip	Die Liste der Spielstände wird bei jedem Öffnen gelesen, und Überschreiben speichert immer. Im Original wird die Liste einmal je Spiel gelesen (ein später gespeicherter Stand fehlt), und nach einer Löschfrage löscht ein Ja auf die Überschreibfrage stattdessen den markierten Spielstand.
 // the game's own screens: finding and converting the installation, the shell without mods, the mods screen
 !engine.quit	Beenden
 !engine.continue	Weiter

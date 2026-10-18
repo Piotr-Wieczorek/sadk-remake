@@ -39,7 +39,9 @@ public enum GaramondRole
 /// A text of the original's layouts takes the font they name with <see cref="StyleLayout"/>: the Garamond roles above, or
 /// a plain role (<see cref="ThemeVariations.BodyArial"/>, <see cref="ThemeVariations.MiniSilk"/>,
 /// <see cref="ThemeVariations.SmallNoAliasWhite"/>), the theme's plain font at the size of the original's bitmap font (its
-/// <c>.fnt</c> in the language folder), or that bitmap font with <see cref="InterfaceFont.Original"/>. Every role's wrapped
+/// <c>.fnt</c> in the language folder; a theme file may set its own size, colours and font, as the core theme does for
+/// <see cref="ThemeVariations.BodyArial"/> after the original's gold, bold, shadowed <c>Body_Arial</c> glyphs), or that bitmap
+/// font with <see cref="InterfaceFont.Original"/> (white and without a shadow, the glyphs carrying both). Every role's wrapped
 /// lines step by its bitmap font's <c>lineHeight</c>, as the original's boxed text does.
 /// </para>
 /// </summary>
@@ -208,6 +210,10 @@ public static class UiFonts
             {
                 theme.SetFont("font", variation, plain);
                 theme.SetFontSize("font_size", variation, plain.FixedSize);
+                // the bitmap glyphs carry their colour and shadow (Body_Arial's gold and dark edge); the text's colour multiplies
+                // them as the original's vertex colour does (Text::Draw S 004b43c0)
+                theme.SetColor("font_color", variation, Colors.White);
+                theme.SetColor("font_shadow_color", variation, Colors.Transparent);
             }
             else if (!theme.HasFontSize("font_size", variation) && plain.FixedSize > 0)
                 theme.SetFontSize("font_size", variation, plain.FixedSize);

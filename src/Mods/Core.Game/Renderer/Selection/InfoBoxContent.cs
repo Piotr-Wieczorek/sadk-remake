@@ -76,6 +76,25 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     public IReadOnlyDictionary<RegistryEntry, bool> Flags { get; init; } = new Dictionary<RegistryEntry, bool>();
 
     /// <summary>
+    /// The castle's soldier tab (S 00633b60): shown only for a type that is a store, a barracks and a territory building
+    /// (property bytes <c>+0x54</c>, <c>+0xf1</c>, <c>+0xf5</c>).
+    /// </summary>
+    public bool SoldiersTab { get; init; }
+
+    /// <summary>
+    /// The castle's soldier lists <c>soldiers0</c> (sword) and <c>soldiers1</c> (bow), one entry per level of the tribe
+    /// (<c>SoldierLevelRange</c> ascending): the soldier good, its count in the store plus the castle's soldiers of that level and
+    /// kind that are in it (<c>Soldiers::CountSoldiersOfLevelAndKind</c> S 00566380, fights ignored), and after a <c>+</c> the
+    /// settlers of that good the building references (<c>ReferencesSettler::CountByPropertyId</c>); empty when the tab is hidden.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<GoodSlot>> DepotSoldiers { get; init; } = Array.Empty<IReadOnlyList<GoodSlot>>();
+
+    /// <summary>
+    /// The catapult box's content (<see cref="InfoBoxCatapult"/>), null for the other kinds.
+    /// </summary>
+    public CatapultBoxContent? Catapult { get; init; }
+
+    /// <summary>
     /// The content of the box of <paramref name="kind"/> for the selected object; <paramref name="boxHeadline"/> is the
     /// layout's headline of that box (empty when the layout gives none).
     /// </summary>
@@ -97,18 +116,15 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
         else if (target.Kind == GameSelection.Building && world.TryGet<IBuildingView>(target.Id, out var b))
         {
             var building = b.Type?.Definition as BuildingDef;
-            if (headline.Length == 0 && building is not null) headline = building.Name;
+            if (building is not null && (HeadlineFromBuilding(kind) || headline.Length == 0)) headline = building.Name;
             var content = new InfoBoxContent(kind, headline, help, building, null, goods);
             return kind switch
             {
-                // InfoBoxConstruction reads the effective construction (S 0055bf90): the upgrade's while one runs
-                SelectionKind.Construction => Construction(world, b, content with
-                {
-                    Progress = b.Upgrading ? ProgressOf(b.UpgradeRemainingA, b.UpgradeRemainingB) : ProgressOf(b.RemainingA, b.RemainingB),
-                }),
+                SelectionKind.Construction => Construction(world, b, content with { Progress = ConstructionProgress(world, b) }),
                 SelectionKind.Production or SelectionKind.ProductionPlain or SelectionKind.Mine => Production(world, b, content),
                 SelectionKind.Depot => Depot(world, b, content),
-                SelectionKind.BuildingDefault or SelectionKind.BuildingDefaultScholar => content with { Worker = WorkerOf(b) },
+                SelectionKind.Catapult => InfoBoxCatapult.Content(world, b, content),
+                SelectionKind.BuildingDefault or SelectionKind.BuildingDefaultScholar => content with { Worker = WorkerOf(world, b) },
                 SelectionKind.TerritoryBuilding or SelectionKind.Casern => InfoBoxMilitary.Content(world, b, content),
                 SelectionKind.SacrificeSelect or SelectionKind.SacrificeRunning => InfoBoxSacrifice.Content(world, b, content),
                 _ => content,
@@ -116,6 +132,19 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
         }
         return new InfoBoxContent(kind, headline, help, null, null, goods);
     }
+
+    /// <summary>
+    /// The boxes whose per-frame update writes the selected building's type name into the headline
+    /// (<c>InfoBox::SetHeadlineFromBuilding</c> S 006312f0, called by the updates of BuildingDefault S 00631d80, Catapult S 006329f0,
+    /// Depot S 00633b60, Production S 00635c50, TerritoryBuilding S 0063a4b0 and Casern S 0063b590): their headline is the
+    /// building's name whatever the layout gives (the barracks' <c>!CASERN</c> is overwritten in the first frame), and it follows
+    /// the selection when another building of the same kind is selected, since the box stays (<c>SetSelectionKind</c> S 00616f40
+    /// initialises a box only when the kind's box changes). The other boxes keep the layout's headline, a building's name when
+    /// the layout gives none.
+    /// </summary>
+    public static bool HeadlineFromBuilding(int kind) => kind is SelectionKind.BuildingDefault or SelectionKind.BuildingDefaultScholar
+        or SelectionKind.Catapult or SelectionKind.Depot or SelectionKind.Production or SelectionKind.ProductionPlain or SelectionKind.Mine
+        or SelectionKind.TerritoryBuilding or SelectionKind.Casern;
 
     /// <summary>
     /// The flag box's good list (<c>GoodList::SetFromFlagGoods</c> S 0064a9b0): the flag's six stacks in order, each stack's
@@ -154,7 +183,9 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     /// <c>SetFromCountMapAndPendingGoods</c> S 0064a3b0): one entry per unit in the site's stock, in good order, amount 1; then
     /// one per open request of the building, in filing order: on its way (a package serves it) amount 1 with the arrow, else
     /// amount 0 marked "not available". The worker button shows the tribe's builder (<c>TribeProperty+0xc0</c>,
-    /// <c>tp_setConstructor</c>).
+    /// <c>tp_setConstructor</c>), maximum 1: with the effective construction's builder (<c>builderRef</c>, <c>+0x30</c>) amount 1,
+    /// the builder as the unit, its slot 9 as "moving" and slot 10 as "working" (disassembly 00639a0f..00639ac7); without one
+    /// amount 0 and "not available".
     /// </summary>
     static InfoBoxContent Construction(IWorldView world, IBuildingView b, InfoBoxContent content)
     {
@@ -162,18 +193,22 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
         foreach (var (good, n) in b.SiteStock)
             for (int i = 0; i < n; i++) list.Add(new GoodSlot(good, Amount: 1));
         AddRequests(b, list, null);
-        GoodSlot? builder = TribeOf(world, b)?.Constructor?.Entry is { } c ? new GoodSlot(c) : null;
+        GoodSlot? builder = null;
+        if (TribeOf(world, b)?.Constructor?.Entry is { } c)
+            builder = world.TryGet<Building>(b.Id, out var site) && site.Builder.IsValid ? SettlerSlot(world, c, site.Builder)
+                : new GoodSlot(c, Amount: 0, Max: 1, NotAvailable: true);
         return content with { List = list, Worker = builder };
     }
 
     /// <summary>
-    /// The production box (S 00635c50). The productivity is the statistic's value (the percent text truncates it, the bar takes
-    /// it as is). The input list holds the units of the input and output stock (merged in good order) and the open requests,
-    /// both kept to the goods of the product's cost list when it has one (a cost good of type 3, <c>EitherGroup</c>, stands for
-    /// its own cost list as often as its amount); the list is sorted [inferred: by good order; <c>nMenu_GoodList_CompareEntries</c>
-    /// S 00648d10 was not read] and shows <c>stockLimit</c> × the cost entries. Product 0 is the product (its fan full: the work
-    /// cycle's progress is not in the views) or, for a planter, the planted deposit's good with the <c>ForesterTree</c> icon;
-    /// product 1 the second product.
+    /// The production box (<c>InfoBoxProduction::Update</c> S 00635c50). The productivity is the statistic's value (the percent
+    /// text truncates it, the bar takes it as is). The input list (<c>GoodList::SetFromCountMapAndPendingGoods</c> S 0064a3b0)
+    /// holds one unit per good of the input and output stock (merged in good order) and the open requests, both kept to the goods
+    /// of the product's inputs (<see cref="ProductInputs"/>, <see cref="LacksGood"/>) when it has any; the list sorts its entries
+    /// (the constructor S 00635710 sets <c>sort</c>, <see cref="CompareEntries"/>) and shows <c>stockLimit</c> × the inputs' entries
+    /// of its 12 buttons. Product 0 is the product or, for a planter, the planted deposit's good with the <c>ForesterTree</c> icon
+    /// (its fan full); product 1 the product again when slot 0 makes more than one unit (<c>GetGoods(0)→amount &gt; 1</c>), else the
+    /// second product; both fans show <see cref="ProductProgress"/>.
     /// </summary>
     static InfoBoxContent Production(IWorldView world, IBuildingView b, InfoBoxContent content)
     {
@@ -182,26 +217,42 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
         float productivity = world.View<IStatisticsView>() is { } stats && stats.TryGetProductivity(b.Id, out var v) ? v : -1f;
         bool minesWithoutFood = def.Size == 8 && (int)p.WorkingMode == 6
             && world.View<IPlayersView>()?.PlayerOf(b.Owner) is { MinesNeedFood: false };
-        var costs = InputList(p.Product.Good?.Entry?.Definition as GoodDef);
-        var filter = costs.Count > 0 ? new HashSet<RegistryEntry>(costs.Select(c => c.Good)) : null;
+        // the inputs exist only for a building with a product (HasGoods(0)); an empty list filters nothing
+        var inputs = p.Product.Good?.Entry is { Definition: GoodDef product } ? ProductInputs(product) : new List<(RegistryEntry? Good, int Amount)>();
         var list = new List<GoodSlot>();
         var stock = new SortedDictionary<RegistryEntry, int>(GoodOrder.Instance);
         foreach (var (good, n) in b.InputStock.Concat(b.OutputStock)) stock[good] = stock.GetValueOrDefault(good) + n;
         foreach (var (good, n) in stock)
-            if (filter is null || filter.Contains(good))
+            if (inputs.Count == 0 || !LacksGood(good, inputs))
                 for (int i = 0; i < n; i++) list.Add(new GoodSlot(good, Amount: 1));
-        AddRequests(b, list, filter);
-        var sorted = list.Select((e, i) => (e, i)).OrderBy(x => x.e.Good!, GoodOrder.Instance).ThenBy(x => x.i).Select(x => x.e).ToList();
+        foreach (var r in b.Requests)
+            if (inputs.Count == 0 || !LacksGood(r.Good, inputs))
+                list.Add(r.OnTheWay ? new GoodSlot(r.Good, Amount: 1, Arrow: true, Unit: r.Package) : new GoodSlot(r.Good, NotAvailable: true));
+        float progress = ProductProgress(world, b, def);
         ProductSlot? product0 = null, product1 = null;
-        if (p.Product.Good?.Entry is { Definition: GoodDef pd } pe) product0 = new ProductSlot(pe, pd.Name, 1f);
+        if (p.Product.Good?.Entry is { Definition: GoodDef pd } pe) product0 = new ProductSlot(pe, pd.Name, progress);
         else if (p.PlantingDeposit?.Entry?.Definition is DepositDef { Good.Entry: { Definition: GoodDef } de })
             product0 = new ProductSlot(de, ForesterTreeIcon, 1f);
-        if (p.SecondProduct.Good?.Entry is { Definition: GoodDef sd } se) product1 = new ProductSlot(se, sd.Name, 1f);
+        if (p.Product.Good?.Entry is { Definition: GoodDef again } ae && p.Product.Amount > 1) product1 = new ProductSlot(ae, again.Name, progress);
+        else if (p.SecondProduct.Good?.Entry is { Definition: GoodDef sd } se) product1 = new ProductSlot(se, sd.Name, progress);
         return content with
         {
-            List = sorted, ListSlots = p.StockLimit * costs.Count, Worker = WorkerOf(b), Product0 = product0, Product1 = product1,
+            List = SortEntries(list), ListSlots = p.StockLimit * inputs.Count, Worker = WorkerOf(world, b), Product0 = product0, Product1 = product1,
             Productivity = productivity, NoEntry = p.StockLimit < 1 || minesWithoutFood,
         };
+    }
+
+    /// <summary>
+    /// The product fans' progress (S 00635c50): 1, or while the type makes goods and is no catapult
+    /// (<c>Production::ProducesGoods</c> S 00565550) and its first worker is in a work cycle (<c>Production::IsWorkerInWorkCycle</c>
+    /// S 00565740: <c>Worker::IsInWorkCycle</c> S 0065c7d0) that worker's <see cref="Worker.WorkProgress"/>
+    /// (<c>Production::GetWorkProgress</c> S 00565770). A presentation read of core.game's settler (no engine view carries it).
+    /// </summary>
+    public static float ProductProgress(IWorldView world, IBuildingView b, BuildingDef def)
+    {
+        if (def.Production.Product.Good?.Entry is null || def.Military.Catapult) return 1f;
+        if (b.WorkerCount <= 0 || b.Workers.Count == 0 || !world.TryGet<Worker>(b.Workers[0], out var worker) || !worker.IsInWorkCycle) return 1f;
+        return worker.WorkProgress;
     }
 
     /// <summary>
@@ -210,26 +261,90 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     public const string ForesterTreeIcon = "ForesterTree";
 
     /// <summary>
-    /// A product's cost list as the production box filters by it: each entry, a good of type 3 replaced by its own cost list
-    /// once per unit of its amount (S 00635c50).
+    /// The product's inputs as the production box builds them (S 00635c50): a copy of the product's cost list
+    /// (<c>GoodAmountList_Assign</c> S 0052a530), then for each index in turn an entry whose good is of type 3 (<c>EitherGroup</c>)
+    /// is taken out (<c>GoodAmountList_RemoveAmount</c> S 005525b0: its amount subtracted from the first entry of that good, an
+    /// entry at 0 replaced by the last one) and the group's own cost list added as often as its amount
+    /// (<c>GoodAmountList_AddList</c> S 00552bb0 → <c>AddAmount</c> S 00552aa0: an entry of the same good grows, else one is
+    /// appended). The index goes on after a removal, so the entry moved into its place is not looked at. Bavarian gold:
+    /// <c>Food Bav Gold</c> × 2 of {pretzel 1, ham 1} gives {pretzel 2, ham 2}, two entries.
     /// </summary>
-    public static List<(RegistryEntry Good, int Amount)> InputList(GoodDef? product)
+    public static List<(RegistryEntry? Good, int Amount)> ProductInputs(GoodDef product)
     {
-        var list = new List<(RegistryEntry, int)>();
-        if (product is null) return list;
-        foreach (var c in product.Costs)
+        var list = product.Costs.Select(c => (Good: c.Good?.Entry, c.Amount)).ToList();
+        for (int i = 0; i < list.Count; i++)
         {
-            if (c.Good?.Entry is not { } entry) continue;
-            if (entry.Definition is GoodDef { Type: GoodType.EitherGroup } group)
-            {
-                for (int i = 0; i < c.Amount; i++)
-                    foreach (var inner in group.Costs)
-                        if (inner.Good?.Entry is { } e) list.Add((e, inner.Amount));
-            }
-            else list.Add((entry, c.Amount));
+            var (good, amount) = list[i];
+            if (good?.Definition is not GoodDef { Type: GoodType.EitherGroup } group) continue;
+            RemoveAmount(list, good, amount);
+            for (int k = 0; k < amount; k++)
+                foreach (var inner in group.Costs) AddAmount(list, inner.Good?.Entry, inner.Amount);
         }
         return list;
     }
+
+    // GoodAmountList_RemoveAmount S 005525b0: the first entry of the good loses the count; at exactly 0 the last entry takes its place
+    static void RemoveAmount(List<(RegistryEntry? Good, int Amount)> list, RegistryEntry good, int count)
+    {
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i].Good != good) continue;
+            int left = list[i].Amount - count;
+            list[i] = (good, left);
+            if (left == 0)
+            {
+                list[i] = list[^1];
+                list.RemoveAt(list.Count - 1);
+            }
+            return;
+        }
+    }
+
+    // GoodAmountList_AddAmount S 00552aa0: an entry of the same good (not −1) grows, else the pair is appended
+    static void AddAmount(List<(RegistryEntry? Good, int Amount)> list, RegistryEntry? good, int count)
+    {
+        for (int i = 0; i < list.Count; i++)
+            if (good is not null && list[i].Good == good)
+            {
+                list[i] = (good, list[i].Amount + count);
+                return;
+            }
+        list.Add((good, count));
+    }
+
+    /// <summary>
+    /// <c>GoodAmountList_LacksGood</c> S 00649050, the filter of <c>SetFromCountMapAndPendingGoods</c>: true when the list holds no
+    /// positive amount of the good (<c>GoodAmountList_HasPositiveAmount</c> S 005523e0); when the list's first entry is a group
+    /// (type 2 or 3), the group's own cost list is searched instead; an empty list lacks every good.
+    /// </summary>
+    public static bool LacksGood(RegistryEntry good, IReadOnlyList<(RegistryEntry? Good, int Amount)> list)
+    {
+        if (list.Count == 0) return true;
+        if (list[0].Good?.Definition is GoodDef { Type: GoodType.WareGroup or GoodType.EitherGroup } group)
+            return !group.Costs.Any(c => c.Good?.Entry == good && c.Amount > 0);
+        return !list.Any(e => e.Good == good && e.Amount > 0);
+    }
+
+    /// <summary>
+    /// <c>nMenu_GoodList_CompareEntries</c> S 00648d10, the order <c>GoodList::SetEntries</c> S 00649100 sorts by: the good's id
+    /// (signed, <see cref="GoodOrder"/>), then the amount (a "not available" entry, amount 0, before the units), then the arrow
+    /// (a unit in stock before one on its way).
+    /// </summary>
+    public static int CompareEntries(GoodSlot a, GoodSlot b)
+    {
+        int c = GoodOrder.Instance.Compare(a.Good, b.Good);
+        if (c != 0) return c;
+        if (a.Amount != b.Amount) return a.Amount < b.Amount ? -1 : 1;
+        return a.Arrow == b.Arrow ? 0 : a.Arrow ? 1 : -1;
+    }
+
+    /// <summary>
+    /// The entries in the order of <see cref="CompareEntries"/>; entries that compare equal keep their order [inferred: the
+    /// original sorts with the CRT's <c>qsort</c>, which is not stable; equal entries differ only in the unit their button
+    /// focuses].
+    /// </summary>
+    public static List<GoodSlot> SortEntries(IEnumerable<GoodSlot> entries) =>
+        entries.Select((e, i) => (e, i)).OrderBy(x => x.e, Comparer<GoodSlot>.Create(CompareEntries)).ThenBy(x => x.i).Select(x => x.e).ToList();
 
     /// <summary>
     /// The store box (S 00633b60; <c>GoodList::SetFromGoodIdVector</c> S 0064a150 with type filter 0): every good of the owner's
@@ -254,7 +369,42 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
                 extra = b.DepotSettlers.Count(id => world.TryGet<ISettlerView>(id, out var s) && s.Type == second);
             list.Add(new GoodSlot(good, Amount: stock.GetValueOrDefault(good), Extra: extra));
         }
-        return content with { List = list, Flags = b.GoodFlags.ToDictionary(kv => kv.Key, kv => kv.Value) };
+        content = content with { List = list, Flags = b.GoodFlags.ToDictionary(kv => kv.Key, kv => kv.Value) };
+        if (content.Building is not { Depot: true, Military: { Casern: true, TerritoryBuilding: true } }) return content;
+        return content with { SoldiersTab = true, DepotSoldiers = CastleSoldiers(world, b) };
+    }
+
+    /// <summary>
+    /// The castle's two soldier lists (S 00633b60, <see cref="DepotSoldiers"/>): for kind 0 and 1, per level of
+    /// <c>SoldierLevelRange(tribe, kind, ascending)</c> the soldier good of <c>MilitaryConfig::GetSoldierId</c>. A presentation read
+    /// of core.game's garrison (<see cref="MilitarySystem.IsPresentInBuilding"/>, <see cref="MilitarySystem.LevelOf"/>).
+    /// </summary>
+    static IReadOnlyList<IReadOnlyList<GoodSlot>> CastleSoldiers(IWorldView world, IBuildingView b)
+    {
+        var lists = new List<IReadOnlyList<GoodSlot>>();
+        var military = world.View<MilitarySystem>();
+        var owner = world.View<IPlayersView>()?.PlayerOf(b.Owner).Tribe;
+        var stock = b.OutputStock.ToDictionary(kv => kv.Key, kv => kv.Value);
+        world.TryGet<Building>(b.Id, out var building);
+        for (int kind = 0; kind < 2; kind++)
+        {
+            var entries = new List<GoodSlot>();
+            if (military is not null && owner is not null)
+                foreach (int level in SoldierTable.LevelRange(military.Config, owner, kind, true))
+                {
+                    var good = SoldierTable.GetSoldier(military.Config, owner, kind, level)?.Entry;
+                    int present = 0;
+                    if (building is not null)
+                        foreach (var id in building.Military.Garrison)
+                            if (military.SoldierById(id) is { } s && military.IsPresentInBuilding(s, true)
+                                && (int?)(s.Profession.Definition as GoodDef)?.Soldier.SoldierType == kind && military.LevelOf(s) == level)
+                                present++;
+                    int referenced = good is null ? 0 : b.DepotSettlers.Count(id => world.TryGet<IEntityView>(id, out var e) && e.Type == good);
+                    entries.Add(new GoodSlot(good, Amount: (good is null ? 0 : stock.GetValueOrDefault(good)) + present, Extra: referenced));
+                }
+            lists.Add(entries);
+        }
+        return lists;
     }
 
     // the building's open requests (the depot's NeedGoods +0x44), in filing order, kept to the filter's goods
@@ -268,24 +418,50 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
     }
 
     /// <summary>
-    /// <c>GoodButton::SetFromBuildingWorker</c> S 006308b0: the type's worker (<c>BuildingProperty+0x90</c>), amount 1 with a
-    /// worker, else 0 and marked "not available"; the unit is the first worker.
+    /// <c>GoodButton::SetFromBuildingWorker</c> S 006308b0: the type's worker (<c>BuildingProperty+0x90</c>), maximum 1; with a
+    /// worker amount 1, the first worker as the unit, "moving" from its slot 9 (<see cref="Settler.HasNotArrived"/>) and "working"
+    /// from its slot 10 (<see cref="Settler.IsInWorkCycle"/>); without one amount 0 and marked "not available". The button shows
+    /// no count (<c>SetEntry(…, false)</c>).
     /// </summary>
-    static GoodSlot? WorkerOf(IBuildingView b)
+    internal static GoodSlot? WorkerOf(IWorldView world, IBuildingView b)
     {
         if ((b.Type?.Definition as BuildingDef)?.Production.Worker?.Entry is not { } worker) return null;
-        bool has = b.WorkerCount > 0;
-        var unit = has && b.Workers.Count > 0 ? b.Workers[0] : EntityId.None;
-        return new GoodSlot(worker, Amount: has ? 1 : 0, NotAvailable: !has, Unit: unit);
+        if (b.WorkerCount < 1 || b.Workers.Count == 0) return new GoodSlot(worker, Amount: 0, Max: 1, NotAvailable: true);
+        return SettlerSlot(world, worker, b.Workers[0]);
+    }
+
+    // a present settler on a worker button: amount 1 of 1, its unit, moving (slot 9) and working (slot 10) as the original's
+    // virtual calls give them (a presentation read of core.game's settler)
+    static GoodSlot SettlerSlot(IWorldView world, Sadk.Engine.Registry.RegistryEntry good, EntityId id)
+    {
+        world.TryGet<Settler>(id, out var s);
+        return new GoodSlot(good, Amount: 1, Max: 1, Moving: s?.HasNotArrived ?? false, Working: s?.IsInWorkCycle ?? false, Unit: id);
     }
 
     static TribeDef? TribeOf(IWorldView world, IBuildingView b) => world.View<IPlayersView>()?.PlayerOf(b.Owner).Tribe?.Definition as TribeDef;
 
     /// <summary>
-    /// The construction box's progress (<c>InfoBoxConstruction</c> S 006397e0): <c>((1 − a) + (1 − b)) / 2</c> of the two
-    /// remaining fractions.
+    /// The construction box's progress (<c>InfoBoxConstruction::Update</c> S 006397e0) of the effective construction
+    /// (<c>Building::GetConstruction</c> S 0055bf90: the upgrade's while one runs): of a ship-building site whose construction
+    /// references a ship (<c>shipRef</c>, <c>Construction +0x50</c>) the ship's two remaining values (<c>(1 − ship+0x4c) +
+    /// (1 − ship+0x48)</c>), else the construction's own (<c>(1 − remainingB) + (1 − remainingA)</c>), halved. The ship is a
+    /// presentation read of core.game's village (<see cref="VillageSystem.SiteShip"/>).
+    /// <para>[TODO] S 006397e0: the box's second branch, a selected ship under construction (game selection kind 5: the progress
+    /// of the ship at <c>selection+0x88</c>, the tribe's builder, and the material list of the site the ship's builder works for,
+    /// hidden without one) is not built: the remake picks no ships (<see cref="SelectionRules.Pick"/>).</para>
     /// </summary>
-    public static float ProgressOf(float remainingA, float remainingB) => ((1f - remainingA) + (1f - remainingB)) / 2f;
+    public static float ConstructionProgress(IWorldView world, IBuildingView b)
+    {
+        if (b.Upgrading) return ProgressOf(b.UpgradeRemainingB, b.UpgradeRemainingA);
+        if (world.TryGet<Building>(b.Id, out var site) && world.View<VillageSystem>()?.SiteShip(site) is { } ship)
+            return ProgressOf(ship.RemainingFrame, ship.RemainingMain);
+        return ProgressOf(b.RemainingB, b.RemainingA);
+    }
+
+    /// <summary>
+    /// <c>((1 − a) + (1 − b)) × 0.5</c> of two remaining fractions (S 006397e0).
+    /// </summary>
+    public static float ProgressOf(float remainingA, float remainingB) => ((1f - remainingA) + (1f - remainingB)) * 0.5f;
 
     /// <summary>
     /// The construction's progress as the box writes it (S 006397e0: <c>"%.0f%%"</c> of progress × 100, rounded [inferred:

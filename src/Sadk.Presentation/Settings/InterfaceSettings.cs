@@ -24,6 +24,24 @@ public enum InterfaceFont
 }
 
 /// <summary>
+/// How wide the pause panel's band is drawn (<c>pause/bar</c> of <c>menuingame.xml</c>).
+/// </summary>
+public enum PauseBar
+{
+    /// <summary>
+    /// Across the whole screen, at the layout's height: the band reaches both edges on any screen. The default (the
+    /// maintainer's choice).
+    /// </summary>
+    FullWidth,
+
+    /// <summary>
+    /// The layout's size (<c>2048 43</c> in pixels), centred: on a screen wider than that the band stops short of the
+    /// edges, as in the original.
+    /// </summary>
+    Original,
+}
+
+/// <summary>
 /// The interface's settings (<c>&lt;Interface&gt;</c> of the game folder's <c>settings.xml</c>). A change rebuilds the UI theme,
 /// so every screen follows at once.
 /// </summary>
@@ -49,4 +67,20 @@ public sealed class InterfaceSettings : SettingsSection
     /// </summary>
     [Setting("smartCursor")]
     public bool SmartCursor { get; set; } = true;
+
+    /// <summary>
+    /// The pause panel's band: across the whole screen (default) or at the layout's size as in the original.
+    /// </summary>
+    [Setting("pauseBar")]
+    public PauseBar PauseBar { get; set; } = PauseBar.FullWidth;
+
+    /// <summary>
+    /// The in-game load and save panels with the original's two slips fixed: the save list is read at every opening (the
+    /// original reads it when the panel is made and after a delete, so a save made later is missing from a load panel opened
+    /// before), and a yes to the overwrite question always saves (the original asks the message box's action, which a delete
+    /// question on the same panel left at "delete": the marked save is deleted and nothing is saved). Off: the original's
+    /// behaviour (<c>LoadSavePanel</c> S 0060d000, S 0060d5b0, S 0060dd7d).
+    /// </summary>
+    [Setting("loadSaveFixes")]
+    public bool LoadSavePanelFixes { get; set; }
 }

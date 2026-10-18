@@ -24,6 +24,8 @@ namespace Core.Game.Rendering.Selection;
 /// in unattended runs;</description></item>
 /// <item><description><c>core.game.hover {x, y}</c>: the street preview follows this cell instead of the cursor (−1 the
 /// cursor again).</description></item>
+/// <item><description><c>core.game.infoboxtab {page}</c>: a click on the info box's tab button <c>page</c> (the store's
+/// soldier tab is page 1), when the box has that button and it is shown.</description></item>
 /// </list>
 /// <code><![CDATA[
 /// "--emit=core.game.match?map=MP_2P_steinfjord;core.game.street?x=46&y=55;core.game.select?x=50&y=55;core.game.hover?x=52&y=58"
@@ -78,6 +80,13 @@ public sealed class SelectionHandlers
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PrintErr($"core.game.uiscript: {p.File}: {e.Message}"); }
     }
 
+    [Handler("core.game.infoboxtab")]
+    void InfoBoxTab(TabParams p)
+    {
+        bool clicked = match.Build?.Box?.ClickTab(p.Page) ?? false;
+        GD.Print($"core.game.infoboxtab: page {p.Page}: {(clicked ? "selected" : "no such shown tab")}");
+    }
+
     [Handler("core.game.hover")]
     void Hover(CellParams p)
     {
@@ -106,6 +115,11 @@ public sealed class SelectionHandlers
 /// screen (<c>Sx</c>, <c>Sy</c> in the window's pixels: a widget's tooltip).
 /// </summary>
 public sealed record PointerParams(int X = -1, int Y = -1, float Up = 0, string Settler = "", float Sx = -1, float Sy = -1);
+
+/// <summary>
+/// A tab page of the info box.
+/// </summary>
+public sealed record TabParams(int Page = 0);
 
 /// <summary>
 /// A cell of the map.
