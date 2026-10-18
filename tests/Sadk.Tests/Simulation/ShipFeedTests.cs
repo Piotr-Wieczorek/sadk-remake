@@ -88,9 +88,13 @@ public sealed class ShipFeedTests
         var (_, _, pose) = target.Samples.Last(s => s.Id == id);
         Assert.Equal(WaterY, pose.Position.Y);
         var m = ship.Movement;
-        var from = Vertex(m.Cell.SampleVertex) with { Y = WaterY };
-        var to = Vertex(m.Next.SampleVertex) with { Y = WaterY };
-        Assert.Equal(CharacterPose.HeadingTowards(from, to) + ShipFeed.YawOffset, pose.Heading, 4);
+        // the yaw turns toward the step's hex direction (the yaw table) by at most 0.43982297 per tick, and is drawn a quarter
+        // turn further
+        var turn = feed.TurnOf(id)!.Value;
+        Assert.Equal(CharacterTurn.HexYaw(HexGrid.DirectionTo(m.Cell, m.Next)), turn.Target, 5);
+        Assert.Equal(turn.Current + ShipFeed.YawOffset, pose.Heading, 5);
+        Assert.True(MathF.Abs(turn.Current - turn.Previous) <= CharacterTurn.Step);
+
         // docked: idle again with the swell of rest
         for (int i = 0; i < 3000 && ship.State != ShipStates.WaitForPassengers; i++) Step(world, feed);
         Assert.Equal("idle", feed.ClipOf(id));

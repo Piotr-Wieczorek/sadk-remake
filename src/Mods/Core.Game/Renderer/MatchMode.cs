@@ -274,6 +274,10 @@ public sealed partial class MatchView : Node3D
             if (world.TryGetSystem<SettlerSystem>(out var settlerSystem) && world.TryGetSystem<VillageSystem>(out var village))
             {
                 settlers.WorkTarget = id => settlerSystem.ById(new EntityId(id)) is Worker w ? Characters.WorkTargets.Of(world, w) : null;
+                // what the other render logics face (CharacterConstructor::Update S 006c8480, CharacterSettler::Update S 006c7640)
+                settlers.SiteTarget = id => settlerSystem.ById(new EntityId(id)) is Constructor c ? Characters.WorkTargets.SiteOf(world, c) : null;
+                settlers.ShipTarget = id => settlerSystem.ById(new EntityId(id)) is { } s ? Characters.WorkTargets.ShipRideOf(world, s) : null;
+                settlers.LookAt = id => settlerSystem.ById(new EntityId(id))?.LookAt;
                 if (renderer.Layer<BuildingLayer>() is { } workplaces)
                 {
                     settlers.Workplaces = workplaces;

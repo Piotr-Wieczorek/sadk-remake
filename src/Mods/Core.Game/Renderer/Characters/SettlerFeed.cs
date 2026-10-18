@@ -14,8 +14,10 @@ namespace Core.Game.Rendering.Characters;
 /// <item><c>EntityAdded</c> of a settler → <see cref="CharacterLayer.Add"/> with the settler definition named
 /// <c>&lt;tribe name&gt;_&lt;profession name&gt;</c> (animation-models.md §6.1: the tribe's <c>tp_setName</c>, the good's
 /// <c>gp_setName</c>), the owner's colour and tribe from <c>PlayerAdded</c>, its first pose at its vertex;</item>
-/// <item>a motion sample → <see cref="CharacterLayer.Sample(long, int, CharacterPose)"/>: the point between the step's two vertices at the progress,
-/// turned toward the step;</item>
+/// <item>a motion sample → <see cref="CharacterLayer.Sample(long, int, CharacterPose)"/>: the point between the step's two vertices at the progress;
+/// the yaw is the movement's (<see cref="CharacterEvasion"/>, <see cref="CharacterTurn"/>): a new figure snaps to a random hex
+/// direction, a step turns it toward the step's hex direction, the render logic toward what it faces
+/// (<see cref="UpdateRenderLogic"/>), by at most 0.43982297 rad per tick;</item>
 /// <item><c>ActionTimerStarted</c> → the action's slot type until the timer runs out (a timer of <c>t</c> ticks started in tick
 /// <c>N</c> runs out in tick <c>N + ceil(t)</c>, settlers-jobs.md §2.5), otherwise stand or walk
 /// (<see cref="AnimationChoice"/>), played through <see cref="CharacterLayer.PlayType"/> when the type changes;</item>
@@ -43,12 +45,12 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         public string? Item;
         // the profession (the settler's good) and whether its render logic is a CharacterWorker's (key C, the work triggers)
         public GoodDef? Profession;
-        public bool Worker;
+        public bool Worker, Constructor;
         // the good of its attached item (InitAttachedItem S 006c7850), null for none
         public string? Attached;
         // the selection keys A and C the clip was chosen with (SetSelectionKeys S 006c60a0 compares them)
         public string? KeyA, KeyC;
-        // a stack direction handed by the goods layer, not used yet (CCharacter +0x98 with +0x94 set)
+        // a stack direction handed by the goods layer (CCharacter +0x98 with the latch +0x94 set)
         public float? Facing;
     }
 
@@ -58,6 +60,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     readonly Dictionary<long, long> workplaces = new();
     // the buildings' types, for key C and the workplace's flags (BuildingAdded, BuildingRemoved)
     readonly Dictionary<long, BuildingDef?> buildings = new();
+    // the moving state of the figures that have a motion sample in the record being applied
+    readonly Dictionary<long, bool> movingNow = new();
 
     /// <summary>
     /// Whether <c>items.xml</c> has an item type for a good name (<c>ItemTypes_HasTypeForGood</c> S 0069c660: the good's name
@@ -95,16 +99,19 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     public int Count => figures.Count;
 
     /// <summary>
-    /// One published record: the work of the workers whose work runs on (<see cref="UpdateWorkerWork"/>), its events, then
-    /// its motion samples, then the actions that ran out.
+    /// One published record: every figure's render logic (<see cref="UpdateRenderLogic"/>: what it faces, the work of the
+    /// workers whose work runs on), its events, then its motion samples, then the actions that ran out; the figures' movement
+    /// (their offsets and yaws) last.
     /// </summary>
     public void Apply(TickRecord record)
     {
         int tick = record.Tick;
-        // CharacterWorker::Update S 006c8ab0 runs in the logic tick before the type of the tick is chosen: a work that runs on
-        // drives its workplace with the clip the figure plays (a work started in this tick does so from its event below)
-        foreach (var (id, f) in figures)
-            if (f.ActionKind is ActionKinds.Work or ActionKinds.AlternativeWork && tick < f.ActionEnd) UpdateWorkerWork(id, f, tick);
+        movingNow.Clear();
+        foreach (var m in record.Motion.Span) movingNow[m.Id.Value] = m.Moving;
+        // the render logic (the logic object's virtual +0x08, CCharacter::UpdateLogic S 006909f0) runs in the logic tick
+        // before the type of the tick is chosen: a work that runs on drives its workplace with the clip the figure plays (a
+        // work started in this tick does so from its event below)
+        foreach (var (id, f) in figures) UpdateRenderLogic(id, f, tick);
         foreach (var e in record.Events.Span)
             switch (e)
             {
@@ -152,7 +159,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
                     f.ActionTotal = t.TotalTicks;
                     // the work's first tick: its workplace starts with the clip the figure played before [inferred: a looping
                     // stand or walk, which has no time left, so no door is opened in this tick]
-                    if (t.Kind is ActionKinds.Work or ActionKinds.AlternativeWork) UpdateWorkerWork(t.Entity.Value, f, tick, doors: false);
+                    if (t.Kind is ActionKinds.Work or ActionKinds.AlternativeWork && f.Worker) UpdateWorkerWork(t.Entity.Value, f, tick, doors: false);
+                    if (t.Kind == ActionKinds.Work && f.Constructor) FaceTowards(t.Entity.Value, SiteTarget);
                     Animate(t.Entity.Value, f, tick);
                     break;
             }
@@ -161,8 +169,8 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             if (!figures.TryGetValue(m.Id.Value, out var f)) continue;
             var from = Vertex(m.From);
             var to = Vertex(m.To);
-            float heading = m.From != m.To ? CharacterPose.HeadingTowards(from, to) : f.Pose.Heading;
-            f.Pose = new CharacterPose(from.Lerp(to, Mathf.Clamp(m.Progress, 0f, 1f)), heading);
+            // the yaw is the movement's (the step's hex direction, CharacterEvasion.Motion)
+            f.Pose = new CharacterPose(from.Lerp(to, Mathf.Clamp(m.Progress, 0f, 1f)), f.Pose.Heading);
             f.Moving = m.Moving;
             Evasion.Motion(m.Id.Value, m);
             Evasion.Sample(m.Id.Value, tick, f.Pose);
@@ -184,6 +192,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         var f = new Figure
         {
             Pose = new CharacterPose(Vertex(a.FinePos), 0f), Profession = good, Worker = good?.SettlerType == SettlerType.Worker,
+            Constructor = good?.SettlerType == SettlerType.Constructor,
             Attached = AttachedItemOf(good, DrawsItem),
         };
         if (!layer.Add(a.Id.Value, SpecOf(good, tribe, colour), tick, f.Pose)) return;
@@ -229,9 +238,9 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// with the flag <c>+0x94</c>, written by <c>Item::OnAddedToPile</c> S 006d0bd0, <c>OnRemovedFromPile</c> S 006d0c20 and
     /// <c>UpdateCarrierAttachment</c> S 006d09b0), the original's yaw in radians. It is kept, a later one replacing it, until the
     /// settler plays slot type 7 or 8 (the put-down and pick-up clips): <c>CCharacter::UpdateLogic</c> S 006909f0 then clears the
-    /// flag and copies the direction into its movement's yaw (<c>CharacterMovement +0xe8</c>, the angle its matrix is turned by
-    /// [inferred: the reader of +0xe8 was not followed]), so the carrier faces the stack he puts the good on or takes it from.
-    /// A settler already playing one of the two turns at once.
+    /// flag and copies the direction into its movement's yaw target (<c>CharacterMovement +0xe8</c>, the snap flag <c>+0x108</c>
+    /// cleared), toward which <c>UpdateFacing</c> S 006c48c0 turns it, so the carrier turns to the stack he puts the good on or
+    /// takes it from. A settler already playing one of the two takes it as its target at once.
     /// </summary>
     public void Face(long id, float heading, int tick)
     {
@@ -240,13 +249,12 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
         if (f.Type is 7 or 8) Turn(id, f, tick);
     }
 
-    // the handed direction becomes the heading (the turn spans the tick, as every sample's)
+    // the handed direction becomes the yaw target, unsnapped (the figure turns toward it from its next logic update on)
     void Turn(long id, Figure f, int tick)
     {
         if (f.Facing is not { } heading) return;
         f.Facing = null;
-        f.Pose = f.Pose with { Heading = heading };
-        Evasion.Sample(id, tick, f.Pose);
+        Evasion.Face(id, heading, snap: false);
     }
 
     // CCharacter::UpdateLogic S 006909f0 and SetAnimationType S 006c64c0: the slot type of the action (CharacterAnimation::
@@ -316,12 +324,11 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// </summary>
     void UpdateWorkerWork(long id, Figure f, int tick, bool doors = true)
     {
-        // [TODO] S 006c8ab0: the base update CharacterSettler::Update S 006c7640 (the look-at cell, the door passes, the death
-        //        sink) is not ported; bWorking (+0x2b) and bBuildingCycleTriggered are not kept (their readers are not ported)
+        // [TODO] S 006c8ab0: bWorking (+0x2b) and bBuildingCycleTriggered are not kept (their readers are not ported)
         var workplace = Workplace(id, f);
         if (workplace?.Def?.Production.WorkingMode == BuildingWorkingMode.Mining)
         {
-            FaceTowards(id, f, tick);
+            FaceTowards(id, WorkTarget);
             // [TODO] S 006c87d0: a tree (the mining good wood, 0xCD6EC133) falls away from the worker once the work has run more
             //        than 3.0 s (TreeInstance::StartFalling with the negated direction to it; trees falling or fallen, states 3
             //        and 4, are not taken); the map objects have no falling tree
@@ -338,14 +345,14 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             {
                 anims.Work(building, duration, elapsed, speed);
                 // the movement's yaw becomes the building's, snapped (CharacterMovement +0xe8, +0x108 = 1)
-                if (anims.Yaw(building) is { } yaw) Turn(id, f, tick, yaw, snap: true);
+                if (anims.Yaw(building) is { } yaw) Evasion.Face(id, yaw, snap: true);
                 // [TODO] S 006c88c0: the entrance's world position is stored (CharacterWorker +0x50, workVector; no reader found)
             }
             if (doors && layer.ClipHasTimeLeft(id) && layer.Get(id) is { Visual: { } v } r
                 && AnimationChoice.HasOverride(v.Animations, v.Slots, f.Type, def.Name, r.Spec.Profession, r.Spec.TribeId))
                 anims.Door(building);
         }
-        FaceTowards(id, f, tick);
+        FaceTowards(id, WorkTarget);
     }
 
     /// <summary>
@@ -354,23 +361,52 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     /// </summary>
     public Func<long, FinePos?>? WorkTarget { get; set; }
 
-    // CharacterMovement::FaceTowards S 006c4b50 with bImmediate false: the yaw toward the point; the turn spans the tick, as
-    // every sample's [TODO] S 006c48c0: CharacterMovement::UpdateFacing turns toward the target yaw at its own rate
-    void FaceTowards(long id, Figure f, int tick)
+    /// <summary>
+    /// What a builder faces while it hammers (<see cref="WorkTargets.SiteOf"/>); null: none.
+    /// </summary>
+    public Func<long, FinePos?>? SiteTarget { get; set; }
+
+    /// <summary>
+    /// The ship a settler waits for and faces (<see cref="WorkTargets.ShipRideOf"/>); null: none.
+    /// </summary>
+    public Func<long, FinePos?>? ShipTarget { get; set; }
+
+    /// <summary>
+    /// The settler's look-at cell (<see cref="ISettlerView.LookAt"/>, <c>Settler +0x70</c>); null or
+    /// <see cref="MapPos.None"/>: none.
+    /// </summary>
+    public Func<long, MapPos?>? LookAt { get; set; }
+
+    /// <summary>
+    /// The render logic of one figure in a tick (the logic object's virtual <c>+0x08</c>): the base part of every settler
+    /// figure (<c>CharacterSettler::Update</c> S 006c7640: while it does not move, it faces the ship it waits for
+    /// (<c>UpdateShipRideFacing</c> S 006c7140), then its look-at cell when there is one), then a worker's work while its
+    /// action timer kind is 4 or 5 (<c>CharacterWorker::Update</c> S 006c8ab0, <see cref="UpdateWorkerWork"/>) and a builder's
+    /// site while the kind is 4 (<c>CharacterConstructor::Update</c> S 006c8480). Each sets the movement's yaw target, so the
+    /// later one wins; a running step's direction comes after them all (<see cref="CharacterEvasion.Motion"/>).
+    /// </summary>
+    void UpdateRenderLogic(long id, Figure f, int tick)
     {
-        if (WorkTarget?.Invoke(id) is not { } target) return;
-        var to = Vertex(target);
-        if (to.X == f.Pose.Position.X && to.Z == f.Pose.Position.Z) return;
-        Turn(id, f, tick, CharacterPose.HeadingTowards(f.Pose.Position, to));
+        // CharacterMovement::IsMoving S 006c4770: progress >= 0 after the tick, as the record's sample says
+        bool moving = movingNow.TryGetValue(id, out bool m) ? m : f.Moving;
+        if (!moving)
+        {
+            FaceTowards(id, ShipTarget);
+            if (LookAt?.Invoke(id) is { X: not -1 } cell) Evasion.FaceTowards(id, Vertex(HexGrid.SampleVertex(cell)));
+        }
+        // [TODO] S 006c7640: the target building's refresh (virtual +0x34 while no route spline), the door passes
+        //        (UpdateBuildingEntrancePass S 006c7510) and the death sink (state 5: 0.35 units per second into the
+        //        movement's +0x120 once the death clip has run out) are not ported
+        bool running = tick < f.ActionEnd;
+        if (f.Worker && running && f.ActionKind is ActionKinds.Work or ActionKinds.AlternativeWork) UpdateWorkerWork(id, f, tick);
+        else if (f.Constructor && running && f.ActionKind == ActionKinds.Work) FaceTowards(id, SiteTarget);
     }
 
-    // a new heading for a figure that stands, sampled when it changed: turning over the tick, or at once (snap, the movement's
-    // +0x108)
-    void Turn(long id, Figure f, int tick, float heading, bool snap = false)
+    // CharacterMovement::FaceTowards S 006c4b50 with bImmediate false toward a target's world position (TerrainGrid::
+    // CellToWorldPos of a cell is its sample vertex)
+    void FaceTowards(long id, Func<long, FinePos?>? target)
     {
-        if (f.Pose.Heading == heading) return;
-        f.Pose = f.Pose with { Heading = heading };
-        layer.Sample(id, tick, f.Pose, snap);
+        if (target?.Invoke(id) is { } at) Evasion.FaceTowards(id, Vertex(at));
     }
 
     Vector3 Vertex(FinePos p) => geometry.Vertex(p.X, p.Y);
