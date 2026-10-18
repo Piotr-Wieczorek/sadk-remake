@@ -328,34 +328,48 @@ public sealed class HudTests
 
     // ── the message list ──────────────────────────────────────────────────────────────────────────────────────────
 
-    static MessagePosted Post(string key, int type, int x = -1, int y = -1, string? arg = null, bool refresh = false) =>
-        new(0, key, type, new MapPos(x, y)) { Args = arg is null ? Array.Empty<string>() : new[] { arg }, Refresh = refresh };
+    static MessagePosted Post(string key, int type, int x = -1, int y = -1, string? arg = null, bool refresh = false, int distance = 1) =>
+        new(0, key, type, new MapPos(x, y)) { Args = arg is null ? Array.Empty<string>() : new[] { arg }, Refresh = refresh, RefreshDistance = distance };
+
+    // the posters as the simulation emits them: a geologist's find (S 0077b2f0, refreshed within 7 cells) and a blocked flag
+    // (S 0064dae0 → PlayerMessages_SendOrRefreshToPlayer S 005c0270: an empty argument, refreshed on the same cell)
+    static MessagePosted Found(int x, int y, string good) =>
+        Post("!Found Resource", 2, x, y, good, refresh: true, distance: Core.Game.GoDigging.FoundResourceMessageDistance);
+
+    static MessagePosted Blocked(int x, int y) => Post("!flag blocked", 3, x, y, "", refresh: true);
 
     [Fact]
     public void MessagesAreListedOldestFirstAndARefreshResetsTheMatch()
     {
         var store = new MessageStore();
         store.Post(Post("!Building constructed", 7, 51, 60, "WoodcutterHut"));
-        store.Post(Post("!flag blocked", 3, 46, 55));
-        store.Post(Post("!Found Resource", 2, 40, 40, "Stone", refresh: true));
+        store.Post(Blocked(46, 55));
+        store.Post(Found(40, 40, "Stone"));
         Assert.Equal(new[] { "!Building constructed", "!flag blocked", "!Found Resource" }, store.Messages.Select(m => m.Key));
         Assert.Equal(new[] { 7, 3, 2 }, store.Messages.Select(m => m.Type));
         store.Tick(100f);
-        // the same key, argument and cell: only the time is reset (S 005c0270); another cell or no refresh adds one
-        var again = store.Post(Post("!Found Resource", 2, 40, 40, "Stone", refresh: true));
+        // a find of the same good within hex distance 6 only resets the time (S 005c1e40 with maxDist 7); the message keeps its cell
+        var again = store.Post(Found(46, 40, "Stone"));
         Assert.Same(store.Messages[2], again);
+        Assert.Equal(new MapPos(40, 40), again.Cell);
         Assert.Equal(MessageStore.Lifetime, again.TimeRemaining);
         Assert.Equal(500f, store.Messages[0].TimeRemaining);
-        store.Post(Post("!Found Resource", 2, 41, 40, "Stone", refresh: true));
-        store.Post(Post("!flag blocked", 3, 46, 55));
-        Assert.Equal(5, store.Count);
-        // the time runs out: removed at ≤ 0
+        // the flag still blocked: the same row again (distance 1 = the same cell)
+        Assert.Same(store.Messages[1], store.Post(Blocked(46, 55)));
+        Assert.Equal(MessageStore.Lifetime, store.Messages[1].TimeRemaining);
+        // 7 cells away, another good, or another flag: new rows
+        store.Post(Found(47, 40, "Stone"));
+        store.Post(Found(41, 40, "IronOre"));
+        store.Post(Blocked(47, 55));
+        Assert.Equal(6, store.Count);
+        // the time runs out: removed at ≤ 0 (the first, never refreshed)
         store.Tick(500f);
         Assert.True(store.RemoveExpired());
-        Assert.Equal(new[] { "!Found Resource", "!Found Resource", "!flag blocked" }, store.Messages.Select(m => m.Key));
+        Assert.Equal(new[] { "!flag blocked", "!Found Resource", "!Found Resource", "!Found Resource", "!flag blocked" },
+            store.Messages.Select(m => m.Key));
         Assert.False(store.RemoveExpired());
         Assert.True(store.Remove(store.Messages[0].Id));
-        Assert.Equal(2, store.Count);
+        Assert.Equal(4, store.Count);
     }
 
     [Fact]

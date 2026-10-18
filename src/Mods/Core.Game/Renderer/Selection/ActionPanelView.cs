@@ -12,13 +12,17 @@ namespace Core.Game.Rendering.Selection;
 /// (<see cref="ActionPanelRules"/>). The picture is the strip with as many circles as buttons are shown, and the panel hides
 /// when none is (<c>LayoutVisibleButtons</c> S 005f0df0). Each button shows its action's icon from the
 /// <c>&lt;actionbuttons&gt;</c> table, its tooltip (<see cref="GameActions.Tooltips"/>) or, when unavailable, the failure
-/// text of its code; an unavailable button is disabled and dimmed. The highlight ring under the cursor is red or green by
-/// action. Hotkeys 1..4 press the buttons (through <c>core.game.action</c>). An action that needs a confirmation opens the panel's
+/// text of its code; an unavailable button is disabled and marked (<c>ActionButton::SetAvailability</c> S 00623470: the
+/// <c>mapping_marked</c> picture of <c>roundingamebutton</c> over its icon, its disabled colour white, so the icon is not
+/// dimmed). The highlight ring under the cursor is red or green by action. Hotkeys 1..4 press the buttons (through <c>core.game.action</c>). An action that needs a confirmation opens the panel's
 /// message box (<see cref="UiMessageBox"/> of the layout's <c>messagebox</c>, centred on the HUD: title <c>!Execute Action</c>,
 /// text <c>!Are you sure you want to execute this action?</c>, mode Yes / No; <c>ShowExecuteConfirmation</c> S 005f0c80).
 /// <para>
-/// It closes (fade 0.2 s) on any key, a middle click and when the cursor leaves it into the world, never while the
-/// confirmation is open (ingame-ui.md §3.7).
+/// It fades in over 0.2 s when it opens (<c>Open</c> S 005f04e0) and closes with a 0.2 s fade (both linear) on any key
+/// (<c>OnKeyDown</c> S 005f0770; the key still goes on, so the hotkeys 1..4 press their buttons as well), a middle click on it
+/// (<c>OnMouseButton2Down</c> S 005f0720) and when the cursor leaves it into the world, never while the confirmation is open
+/// and unanswered (<c>CloseUnlessConfirming</c> S 005f0510; ingame-ui.md §3.7). A right click on it fades the confirmation
+/// out and resets the selection (<c>OnMouseButton1Down</c> S 005f06f0, <c>MenuSelection::ResetSelection</c> S 00615d10).
 /// </para>
 /// </summary>
 public sealed partial class ActionPanelView : Control
@@ -34,12 +38,13 @@ public sealed partial class ActionPanelView : Control
     readonly Action<int> press = null!;
     readonly TextureButton[] buttons = new TextureButton[4];
     readonly TextureRect[] rings = new TextureRect[4];
+    readonly TextureRect[] marks = new TextureRect[4];
     readonly int[] shownAction = new int[4];
     TextureRect? background;
     int backgroundCount = -1;
     readonly UiBuilder? ui;
     UiMessageBox? confirmBox;
-    bool entered, confirmShown;
+    bool entered, confirmShown, closing;
 
     public ActionPanelView() { }
 
@@ -93,13 +98,23 @@ public sealed partial class ActionPanelView : Control
                 Position = layout.ButtonPos[i], Size = layout.ButtonSize, IgnoreTextureSize = true,
                 StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None,
             };
+            // the marked picture of an unavailable button, drawn over its icon [inferred: Button::Draw's order of the shape's state
+            // picture and the background icon was not read; under the opaque icon the dark disc could not be seen]
+            var mark = new TextureRect
+            {
+                Name = "Marked", Texture = Picture(layout.Marked), Size = layout.ButtonSize, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore, Visible = false,
+            };
+            mark.SetAnchorsPreset(LayoutPreset.FullRect);
             b.MouseEntered += () => ring.Visible = !b.Disabled;
             b.MouseExited += () => ring.Visible = false;
             b.Pressed += () => press(index + 1);
             AddChild(ring);
             AddChild(b);
+            b.AddChild(mark);
             buttons[i] = b;
             rings[i] = ring;
+            marks[i] = mark;
         }
         // the message box stands under the panel's parent, the HUD root (ActionButtonPanel::Create S 005f06ca)
         if (ui is not null && layout.MessageBox is { } element)
@@ -132,14 +147,15 @@ public sealed partial class ActionPanelView : Control
         var view = GetViewportRect().Size;
         var pos = screen - layout.Size / 2;
         Position = new Vector2(Math.Clamp(pos.X, 0, Math.Max(0, view.X - layout.Size.X)), Math.Clamp(pos.Y, 0, Math.Max(0, view.Y - layout.Size.Y)));
+        // Open S 005f04e0: the running fade stopped (a fade-out too), then a linear fade-in from 0
+        UiTips.ClearAnimations(this);
+        closing = false;
         Visible = true;
         entered = false;
         Refresh();
         if (!Visible) return;
         GD.Print($"core.game.select: action panel centred on {screen}, at {Position}");
-        Modulate = new Color(1, 1, 1, 0);
-        var tween = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
-        tween.TweenProperty(this, "modulate:a", 1f, FadeSeconds);
+        UiTips.FadeIn(this, eased: false);
         if (ActionPanelRules.WarpTarget(layout, focus, InterfaceSettings.Current.SmartCursor) is { } at) Warp(at);
     }
 
@@ -152,12 +168,19 @@ public sealed partial class ActionPanelView : Control
     }
 
     /// <summary>
-    /// Closes the panel unless a confirmation waits for its answer.
+    /// The panel is fading out.
+    /// </summary>
+    public bool Closing => closing;
+
+    /// <summary>
+    /// <c>CloseUnlessConfirming</c> S 005f0510: the panel fades out over 0.2 s (linear) unless a confirmation waits for its answer.
     /// </summary>
     public void CloseUnlessConfirming()
     {
-        if (!Visible || Confirming) return;
-        Visible = false;
+        if (!Visible || Confirming || closing) return;
+        closing = true;
+        UiTips.ClearAnimations(this);
+        UiTips.FadeOut(this, eased: false, done: () => closing = false);
     }
 
     /// <summary>
@@ -187,8 +210,10 @@ public sealed partial class ActionPanelView : Control
                 b.TextureDisabled = icon;
                 rings[i].Texture = Picture(GameActions.IsRed(action) ? layout.HighlightRed : layout.HighlightGreen);
             }
+            // SetAvailability S 00623470: enabled or not, marked when not, the disabled colour white
             b.Disabled = !available;
-            b.Modulate = available ? Colors.White : new Color(0.45f, 0.45f, 0.45f, 0.85f);
+            b.Modulate = Colors.White;
+            marks[i].Visible = !available;
             b.TooltipText = available ? GameActions.Tooltips[action]
                 : GameActions.FailureText(layout.FailureTexts, action, code) ?? GameActions.Tooltips[action];
         }
@@ -222,19 +247,22 @@ public sealed partial class ActionPanelView : Control
     public override void _Input(InputEvent e)
     {
         if (!Visible) return;
-        // any key or a middle click closes the panel (unless confirming); the key still goes on (S 005f0770)
-        if (e is InputEventKey { Pressed: true, Echo: false } k && k.PhysicalKeycode is not (Key.Key1 or Key.Key2 or Key.Key3 or Key.Key4))
-            CloseUnlessConfirming();
-        else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Middle, Pressed: true }) CloseUnlessConfirming();
+        // any key closes the panel (unless confirming); the key still goes on, the hotkeys 1..4 too (OnKeyDown S 005f0770)
+        if (e is InputEventKey { Pressed: true, Echo: false }) CloseUnlessConfirming();
     }
 
     public override void _GuiInput(InputEvent e)
     {
-        // a right click on the panel cancels the selection (S 005f06f0)
+        // a middle click on the panel closes it (OnMouseButton2Down S 005f0720)
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Middle, Pressed: true }) CloseUnlessConfirming();
+        // a right click on the panel fades the confirmation out and resets the selection, no sound and the mode kept
+        // (OnMouseButton1Down S 005f06f0) [inferred: the original returns 0 (not handled); the remake keeps the click from the
+        // world behind the panel]
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true })
         {
             AcceptEvent();
-            selection.Cancel(silent: false);
+            confirmBox?.Close();
+            selection.Reset();
         }
     }
 

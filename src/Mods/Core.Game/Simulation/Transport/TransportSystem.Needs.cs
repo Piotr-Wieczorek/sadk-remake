@@ -95,9 +95,9 @@ public sealed partial class TransportSystem
     /// <c>NeedGoods::AddRequest(good)</c> S 0064eb80 with <c>NeedSystem::CreateNeed</c> S 00652420: one need for one unit,
     /// stamped with the current tick, appended to the needs, to the building's list and to the open index. Draws no id.
     /// </summary>
-    public NeedGood AddRequest(Building b, RegistryEntry good, object? request = null)
+    public NeedGood AddRequest(Building b, RegistryEntry good)
     {
-        var n = new NeedGood(b, EntityId.None, good, World.Tick) { Request = request };
+        var n = new NeedGood(b, EntityId.None, good, World.Tick);
         needs.Add(n);
         if (!needsOf.TryGetValue(b.Id, out var list)) needsOf[b.Id] = list = new();
         list.Add(n);
@@ -106,22 +106,54 @@ public sealed partial class TransportSystem
     }
 
     /// <summary>
-    /// <c>NeedGoods::CancelRequest(good)</c> S 0064e3a0: the first open request of the good goes; when every one is served,
-    /// the last one with a package, whose package becomes a free package. False when there is none.
+    /// <c>NeedSystem::RemoveUnassignedNeed(target, good)</c> S 00651a30: the first need of the needs vector that has no serving
+    /// package, is the building's and is of the good leaves the open index and is erased (stable). False when there is none.
     /// </summary>
-    public bool CancelRequest(Building b, RegistryEntry good)
+    public bool RemoveUnassignedNeed(Building b, RegistryEntry good)
     {
-        if (!needsOf.TryGetValue(b.Id, out var list)) return false;
-        var n = list.FirstOrDefault(x => ReferenceEquals(x.Good, good) && x.Serving is null)
-                ?? list.LastOrDefault(x => ReferenceEquals(x.Good, good) && x.Serving is not null);
-        if (n is null) return false;
-        RemoveRequest(n);
+        foreach (var n in needs)
+            if (n.Serving is null && ReferenceEquals(n.Building, b) && ReferenceEquals(n.Good, good))
+            {
+                RemoveRequest(n);
+                return true;
+            }
+        return false;
+    }
+
+    /// <summary>
+    /// <c>NeedSystem::ReleasePackageAndRemoveNeed(target, package)</c> S 00651b00: the first need served by the package
+    /// unlinks it from its order (<see cref="UnlinkFromOrder"/>), clears its serving package and enters the open index again;
+    /// then <see cref="RemoveUnassignedNeed"/> of the building and that need's good (the first unserved one, not necessarily
+    /// the one just released); then the package becomes a free package (<c>PackageNeedSystem::AddPackage</c> S 00651180).
+    /// Nothing when no need is served by the package.
+    /// </summary>
+    public void ReleasePackageAndRemoveNeed(Building b, EntityId package)
+    {
+        if (PackageById(package) is not { } p || !servedBy.TryGetValue(p, out var n)) return;
+        UnlinkFromOrder(p, n);
+        n.Serving = null;
+        servedBy.Remove(p);
+        Open(n);
+        RemoveUnassignedNeed(b, n.Good);
+        if (!IsFree(p)) AddFreePackage(p);
+    }
+
+    /// <summary>
+    /// <c>NeedSystem::ReleaseAssignedPackage(_, package)</c> S 00651980: the first need served by the package unlinks it from
+    /// its order, clears its serving package and enters the open index again; the package becomes a free package. False when no
+    /// need is served by it.
+    /// </summary>
+    public bool ReleaseAssignedPackage(EntityId package)
+    {
+        if (PackageById(package) is not { } p || !servedBy.TryGetValue(p, out var n)) return false;
+        ReleaseServing(n);
+        Open(n);
         return true;
     }
 
     /// <summary>
-    /// One request removed (cancelled, cleared, the building gone): an open need leaves the index, a served one releases its
-    /// package to the free packages; the need is erased (stable).
+    /// One need removed (the building's through <see cref="RemoveUnassignedNeed"/>, a ship's through its own requests): an open
+    /// need leaves the index, a served one releases its package to the free packages; the need is erased (stable).
     /// </summary>
     public void RemoveRequest(NeedGood n)
     {
@@ -129,15 +161,6 @@ public sealed partial class TransportSystem
         if (n.Serving is not null) ReleaseServing(n);
         needs.Remove(n);
         if (needsOf.TryGetValue(n.Building?.Id ?? n.Ship, out var list)) list.Remove(n);
-    }
-
-    /// <summary>
-    /// <c>NeedGoods::ClearAll</c>: every request of the building, the last first.
-    /// </summary>
-    public void ClearRequests(Building b)
-    {
-        if (!needsOf.TryGetValue(b.Id, out var list)) return;
-        for (int i = list.Count - 1; i >= 0; i--) RemoveRequest(list[i]);
     }
 
     void Open(NeedGood n)
@@ -153,29 +176,52 @@ public sealed partial class TransportSystem
         n.IndexedCategory = -1;
     }
 
-    // the serving package let go: its target cleared, the need open again, the package a free package
+    // the serving package let go (the body of ReleaseAssignedPackage S 00651980 without the index): unlinked from its order,
+    // the need's serving package cleared, the package a free package; the caller puts the need back into the open index
     void ReleaseServing(NeedGood n)
     {
         var p = n.Serving!;
+        UnlinkFromOrder(p, n);
         n.Serving = null;
         servedBy.Remove(p);
-        ClearTarget(p);
         if (!IsFree(p)) AddFreePackage(p);
     }
 
     /// <summary>
-    /// <c>TransportLink_LinkPackageToOrder</c> S 0053c8c0, "take pkg": a free package unregistered
-    /// (<c>PackageNeedSystem::RemovePackage(pkg, destroy = false)</c> S 006505d0), the target set to the need's building or
-    /// ship, the need served by it and taken out of the open index. The route follows from the 3-tick revalidation.
+    /// <c>TransportLink_LinkPackageToOrder(package, order)</c> S 0053c8c0: the package's target set to the need's building or
+    /// ship (<c>TransportTarget::Set</c>), then <c>NeedGoods::LinkPackage</c> S 0064e800 of the order's owner: the package goes
+    /// to the building's first request element of its good that has none (<see cref="WareRequests.LinkPackage"/>). A ship's
+    /// requests are the navy's (<see cref="NeedGood.Ship"/>).
+    /// </summary>
+    void LinkToOrder(Package p, NeedGood n)
+    {
+        SetTarget(p, n.Building, n.Ship);
+        n.Building?.Requests.LinkPackage(p);
+    }
+
+    /// <summary>
+    /// <c>TransportLink_UnlinkPackageFromOrder(package, order)</c>: the package's target cleared (<c>TransportTarget::Clear</c>
+    /// S 0064eee0), then <c>NeedGoods::UnlinkPackage</c> S 0064e880 of the order's owner: the element holding the package is
+    /// open again.
+    /// </summary>
+    void UnlinkFromOrder(Package p, NeedGood n)
+    {
+        ClearTarget(p);
+        n.Building?.Requests.UnlinkPackage(p.Id);
+    }
+
+    /// <summary>
+    /// The package given to a need (<c>NeedSystem::Update</c> S 00652170 and <c>DispatchPackageFromBuilding</c> S 00651770): a
+    /// free package unregistered (<c>PackageNeedSystem::UnregisterPackage</c> S 00650990), <see cref="LinkToOrder"/>, the need
+    /// served by it and taken out of the open index. The route follows from the 3-tick revalidation.
     /// </summary>
     void AssignToNeed(Package p, NeedGood n)
     {
         if (IsFree(p)) UnregisterFree(p);
-        SetTarget(p, n.Building, n.Ship);
+        LinkToOrder(p, n);
         n.Serving = p;
         servedBy[p] = n;
         if (n.IndexedCategory >= 0) Close(n);
-        Village.RequestServed(n);
     }
 
     // ── the dispatcher (§3.11) ──────────────────────────────────────────────────────────────────────────────────────
@@ -208,10 +254,7 @@ public sealed partial class TransportSystem
             else if (p.PlacedOnFlag && n.Building is not null && p.FlagRef is { } f && ReferenceEquals(f, TargetFlagOf(n))) deliveries.Add(n);
         }
         for (int i = releases.Count - 1; i >= 0; i--)
-        {
-            ReleaseServing(releases[i]);
-            Open(releases[i]);
-        }
+            if (releases[i].Serving is { } p) ReleaseAssignedPackage(p.Id);
         for (int i = deliveries.Count - 1; i >= 0; i--)
             if (deliveries[i].Serving is { } p) DeliverPackage(p);
     }
@@ -278,18 +321,20 @@ public sealed partial class TransportSystem
     /// <c>BuildingList_FindNearestConnectedWithGood</c> S 00557da0 over the depot list: finished buildings whose entrance flag
     /// is in the goods network of <paramref name="from"/>, whose output stock has the good and (unless
     /// <paramref name="ignoreGoodFlags"/>) whose good flag for it is off; the smallest kind-0 path cost from
-    /// <paramref name="from"/>, the earlier on a tie.
+    /// <paramref name="from"/>, the earlier on a tie. The original keeps a building on <c>cost &lt; best || best == −1</c> from
+    /// <c>best = −1</c>, so the −2 "no connection" of <c>GetFlagPathCost</c> S 00667f30 (the path search failed although the
+    /// net continents match) wins over every reachable building.
     /// </summary>
     public Building? NearestConnectedSupplier(Flag from, RegistryEntry good, bool ignoreGoodFlags)
     {
         Building? best = null;
-        int bestCost = int.MaxValue;
+        int bestCost = -1;
         foreach (var b in Village.Depots)
         {
             if (b.Construction.IsUnderConstruction || EntranceFlagOf(b) is not { } e || e.NetContinent(0) != from.NetContinent(0)) continue;
             if (!b.OutputStock.HasGood(good) || (!ignoreGoodFlags && Village.IsGoodFlagEnabled(b, good))) continue;
             int cost = Net.GetFlagPathCost(from, e, 0);
-            if (cost >= 0 && cost < bestCost)
+            if (cost < bestCost || bestCost == -1)
             {
                 best = b;
                 bestCost = cost;
@@ -301,17 +346,17 @@ public sealed partial class TransportSystem
     /// <summary>
     /// <c>BuildingList_FindNearestConnected(list, flag, kind)</c> S 00557ef0 over the depot list: the finished building whose
     /// entrance flag is in the net continent of the kind of <paramref name="from"/> with the smallest path cost of that kind,
-    /// the earlier on a tie.
+    /// the earlier on a tie; the −2 "no connection" cost wins as in <see cref="NearestConnectedSupplier"/>.
     /// </summary>
     public Building? NearestConnectedDepot(Flag from, int netKind)
     {
         Building? best = null;
-        int bestCost = int.MaxValue;
+        int bestCost = -1;
         foreach (var b in Village.Depots)
         {
             if (b.Construction.IsUnderConstruction || EntranceFlagOf(b) is not { } e || e.NetContinent(netKind) != from.NetContinent(netKind)) continue;
             int cost = Net.GetFlagPathCost(from, e, netKind);
-            if (cost >= 0 && cost < bestCost)
+            if (cost < bestCost || bestCost == -1)
             {
                 best = b;
                 bestCost = cost;
@@ -484,7 +529,7 @@ public sealed partial class TransportSystem
         {
             UnlinkCarrierOf(p);
             var b = n.Building;
-            ClearTarget(p);
+            UnlinkFromOrder(p, n);
             n.Serving = null;
             servedBy.Remove(p);
             Open(n);
@@ -510,7 +555,7 @@ public sealed partial class TransportSystem
         if (servedBy.TryGetValue(p, out var n))
         {
             UnlinkCarrierOf(p);
-            ClearTarget(p);
+            UnlinkFromOrder(p, n);
             n.Serving = null;
             servedBy.Remove(p);
             Open(n);

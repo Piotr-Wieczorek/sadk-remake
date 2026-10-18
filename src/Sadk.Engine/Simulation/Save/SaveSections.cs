@@ -41,7 +41,7 @@ public sealed class SaveSectionAttribute : Attribute
 /// <summary>
 /// A system's part of a save (save-format.md §2.1: the original's <c>Store</c>, <c>Load</c> and <c>PostLoad</c> slots). The
 /// world writes the sections in the order of <see cref="SaveSectionAttribute"/> and reads them back in the same order into a
-/// world built from the save's map part (<see cref="World.Save(Stream, LogicClock)"/>, <see cref="SaveGame"/>).
+/// world built from the save's map part (<see cref="World.Save(Stream, LogicClock, IMessageArchive)"/>, <see cref="SaveGame"/>).
 /// <para>
 /// The contract, binding for every implementation:
 /// </para>

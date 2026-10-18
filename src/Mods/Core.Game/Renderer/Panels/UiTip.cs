@@ -52,6 +52,16 @@ public sealed record UiTipLayout(UiElement Picture, UiElement TextBlock, Vector2
     public Vector2 SizeFor(Vector2 text) => new(MathF.Max(MinSize.X, text.X + 2 * Border.X), MathF.Max(MinSize.Y, text.Y + 2 * Border.Y));
 
     /// <summary>
+    /// The text block's place and size on the frame for a text of <paramref name="text"/> pixels (S 004c5e30): the text's size
+    /// plus one pixel, centred on the frame (<see cref="SizeFor"/>) and moved by <see cref="TextOffset"/>, on whole pixels.
+    /// </summary>
+    public Rect2 TextRect(Vector2 text)
+    {
+        var block = text + Vector2.One;
+        return new Rect2(((SizeFor(text) - block) / 2 + TextOffset).Floor(), block);
+    }
+
+    /// <summary>
     /// Reads the template from <c>templates.xml</c>; null when the file has none.
     /// </summary>
     public static UiTipLayout? Read(XDocument? templates, UiTemplates resolver)
@@ -65,7 +75,8 @@ public sealed record UiTipLayout(UiElement Picture, UiElement TextBlock, Vector2
 
 /// <summary>
 /// The rules of a tip (<c>nUi::Tip</c>, ingame-ui.md §3.2.2; read in the binary): the hover time before it opens, its fades,
-/// where it stands, and the layout and pictures every popup is built with.
+/// where it stands, the layout and pictures every default popup is built with, and the open registry of the rich popups
+/// (<c>TooltipCache</c>).
 /// </summary>
 public static class UiTips
 {
@@ -79,6 +90,11 @@ public static class UiTips
     /// S 004b5a20: 0.2 s, with the easing on).
     /// </summary>
     public const float FadeSeconds = 0.2f;
+
+    /// <summary>
+    /// The kind of the default popup (<c>nUi::TipListenerDefault</c>, template <c>tipDefault</c>).
+    /// </summary>
+    public const string DefaultKind = UiTipLayout.Template;
 
     /// <summary>
     /// The default popup's layout and the builder that draws its frame: set by the first <see cref="UiBuilder"/> made with a
@@ -126,6 +142,402 @@ public static class UiTips
     /// The meta key under which a built widget keeps its tip's alignment (<see cref="UiTipAlign"/> as an int).
     /// </summary>
     public const string AlignMeta = "ui_tip_align";
+
+    /// <summary>
+    /// A widget's tip alignment (<see cref="AlignMeta"/>; top right without one).
+    /// </summary>
+    public static UiTipAlign AlignOf(Control owner) =>
+        owner.HasMeta(AlignMeta) ? (UiTipAlign)owner.GetMeta(AlignMeta).AsInt32() : UiTipAlign.TopRight;
+
+    // the rich popups by kind (TooltipCache_GetOrCreate S 0062bfd0 over Tooltip::CreateByKind S 0062bc70), and each widget's
+    // provider and data (nUi::Tip +0x50 and +0x40)
+    static readonly Dictionary<string, Func<Control, object?, Control?>> providers = new(StringComparer.Ordinal);
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, ProviderUse> uses = new();
+
+    sealed class ProviderUse(string kind, object? data)
+    {
+        public readonly string Kind = kind;
+        public readonly object? Data = data;
+    }
+
+    /// <summary>
+    /// Registers (or replaces) the popup maker of a rich tip kind: given the widget and its data, the filled popup, or null when
+    /// there is nothing to show (the original's <c>ShowFor</c> returning 0, e.g. the soldier tip of a settler that is gone).
+    /// The base game registers the original's kinds by their template names (<c>tipBuilding</c>, <c>tipSacrifice</c>,
+    /// <c>tipGood</c>, <c>tipSoldier</c>, <c>tipInfoboxBuilding</c>; <c>Tooltip::Open</c> S 006464c0); a mod adds its own kinds
+    /// or replaces these.
+    /// </summary>
+    public static void RegisterProvider(string kind, Func<Control, object?, Control?> make) => providers[kind] = make;
+
+    /// <summary>
+    /// Removes a rich tip kind; widgets that use it show their text in the default popup.
+    /// </summary>
+    public static bool UnregisterProvider(string kind) => providers.Remove(kind);
+
+    /// <summary>
+    /// Whether a rich tip kind is registered.
+    /// </summary>
+    public static bool HasProvider(string kind) => providers.ContainsKey(kind);
+
+    /// <summary>
+    /// Gives a widget a rich tip (<c>Tip::SetProvider</c> S 004b5960 with the shared popup of the kind, and the data at
+    /// <c>Tip +0x40</c>). A shown tip of the widget closes when the kind changes (<see cref="UiTipHost"/>); new data alone
+    /// changes nothing shown.
+    /// </summary>
+    public static void SetProvider(Control owner, string kind, object? data)
+    {
+        bool changed = !uses.TryGetValue(owner, out var old) || old.Kind != kind;
+        uses.AddOrUpdate(owner, new ProviderUse(kind, data));
+        if (changed) UiTipHost.ProviderChanged(owner);
+    }
+
+    /// <summary>
+    /// Takes the rich tip from a widget (the default provider again, <c>Tip::SetProvider</c>): it shows its text in the default
+    /// popup; a shown rich tip closes.
+    /// </summary>
+    public static void ClearProvider(Control owner)
+    {
+        if (uses.Remove(owner)) UiTipHost.ProviderChanged(owner);
+    }
+
+    /// <summary>
+    /// The rich tip kind and data a widget has, or null.
+    /// </summary>
+    public static (string Kind, object? Data)? ProviderOf(Control owner) => uses.TryGetValue(owner, out var u) ? (u.Kind, u.Data) : null;
+
+    /// <summary>
+    /// The popup of a widget's rich tip; null when it has none, its kind is not registered or the provider shows nothing.
+    /// </summary>
+    public static Control? MakeRich(Control owner) =>
+        uses.TryGetValue(owner, out var u) && providers.TryGetValue(u.Kind, out var make) ? make(owner, u.Data) : null;
+
+    /// <summary>
+    /// Makes a popup of a kind directly (the world tooltip's soldier tip); null as <see cref="MakeRich"/>.
+    /// </summary>
+    public static Control? Make(string kind, Control owner, object? data) => providers.TryGetValue(kind, out var make) ? make(owner, data) : null;
+
+    // the fade of each popup (nUi::Object +0x134 ownedAnimations: one alpha fade at a time)
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Tween> fades = new();
+
+    /// <summary>
+    /// <c>nUi::Object::ClearAnimations</c> S 004a23a0: the running fade stops where it is.
+    /// </summary>
+    public static void ClearAnimations(Control c)
+    {
+        if (fades.TryGetValue(c, out var t))
+        {
+            if (t.IsValid()) t.Kill();
+            fades.Remove(c);
+        }
+    }
+
+    /// <summary>
+    /// <c>nUi_FadeInObject</c> S 004c3d50: shows the control and fades it to opaque over <see cref="FadeSeconds"/>, from its
+    /// current alpha when a fade still runs, else from 0; <paramref name="eased"/> is the smootherstep.
+    /// </summary>
+    public static void FadeIn(Control c, bool eased = true)
+    {
+        bool running = fades.TryGetValue(c, out var t) && t.IsValid() && t.IsRunning();
+        float from = running ? c.Modulate.A : 0f;
+        ClearAnimations(c);
+        c.Visible = true;
+        Fade(c, from, 1f, eased, hideAtEnd: false);
+    }
+
+    /// <summary>
+    /// <c>nUi_FadeOutObject</c> S 004c3c30: fades a shown control from its alpha (1, or where a running fade stands) to 0 over
+    /// <see cref="FadeSeconds"/>, then hides it and calls <paramref name="done"/>; nothing when it is hidden.
+    /// </summary>
+    public static void FadeOut(Control c, bool eased = true, Action? done = null)
+    {
+        if (!c.Visible) return;
+        bool running = fades.TryGetValue(c, out var t) && t.IsValid() && t.IsRunning();
+        float from = running ? c.Modulate.A : 1f;
+        ClearAnimations(c);
+        Fade(c, from, 0f, eased, hideAtEnd: true, done);
+    }
+
+    static void Fade(Control c, float from, float to, bool eased, bool hideAtEnd, Action? done = null)
+    {
+        c.Modulate = new Color(c.Modulate, from);
+        if (!c.IsInsideTree())
+        {
+            c.Modulate = new Color(c.Modulate, to);
+            if (hideAtEnd) c.Visible = false;
+            done?.Invoke();
+            return;
+        }
+        var t = c.CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
+        fades.AddOrUpdate(c, t);
+        t.TweenMethod(Callable.From<float>(a => c.Modulate = new Color(c.Modulate, from + (to - from) * (eased ? Smootherstep(a) : a))), 0f, 1f, FadeSeconds);
+        t.TweenCallback(Callable.From(() =>
+        {
+            if (hideAtEnd) c.Visible = false;
+            done?.Invoke();
+        }));
+    }
+}
+
+/// <summary>
+/// A widget whose tip the remake's tip host shows (<see cref="UiTipHost"/>, the original's <c>nUi::Tip</c> of every widget):
+/// its text (<see cref="Control.TooltipText"/>, a text key) or its rich tip (<see cref="UiTips.SetProvider"/>). Such a widget
+/// keeps Godot's own tooltip off (its <c>_GetTooltip</c> gives nothing).
+/// </summary>
+public interface IUiTipOwner
+{
+    /// <summary>
+    /// The popup for the tip (the provider's <c>vtbl[0]</c>): the rich tip when the widget has one, else its text in the default
+    /// popup; null when there is nothing to show.
+    /// </summary>
+    Control? MakeTip();
+}
+
+/// <summary>
+/// A popup that a tip shows, named by its kind: the original keeps one popup object per kind (the default popup,
+/// <c>TipListenerDefault::CreateInstance</c> S 004c6490, and one per rich kind, <c>TooltipCache_GetOrCreate</c> S 0062bfd0), so a
+/// popup of a kind that opens ends the one of the same kind still fading out.
+/// </summary>
+public interface IUiTipPopup
+{
+    /// <summary>
+    /// The popup's kind (its template's name).
+    /// </summary>
+    string Kind { get; }
+}
+
+/// <summary>
+/// One widget tip's state machine (<c>Tip::Update</c> S 004b5a70, read in the binary; ingame-ui.md §3.2.2): the hover time grows
+/// with the frame time while the owner is hovered and the cursor still, and falls to 0 otherwise; above
+/// <see cref="UiTips.HoverSeconds"/>, while it is not shown and no mouse button is held, the popup is made and opens; while shown it
+/// follows the cursor; any mouse button held closes it, and so does the cursor moving while the owner is not hovered. A
+/// mouse button released over the still owner opens it again (the hover time stays). <see cref="Cancel"/> is
+/// <c>UiHoverTooltip_Cancel</c> S 004b5a20. A tip without text and data does nothing; <c>&lt;tip hidden="true"&gt;</c> (state 3) is
+/// a widget without a tip (<see cref="UiElement.Tip"/>).
+/// </summary>
+public sealed class UiTipState
+{
+    /// <summary>
+    /// The hover time (<c>Tip +0x30</c>).
+    /// </summary>
+    public float HoverTime { get; private set; }
+
+    /// <summary>
+    /// The popup is shown (state 1).
+    /// </summary>
+    public bool Shown { get; private set; }
+
+    /// <summary>
+    /// One frame of <c>Tip::Update</c>: <paramref name="active"/> is a tip with text or data, <paramref name="moved"/> the cursor's
+    /// move this frame (<c>Cursor::GetMoveDelta</c>), <paramref name="buttonDown"/> any of the three mouse buttons held
+    /// (<c>Ui_IsAnyMouseButtonDown</c> S 004b5450). <paramref name="open"/> makes, places and fades in the popup (false: the
+    /// provider gave none); <paramref name="place"/> puts it at the cursor; <paramref name="close"/> fades it out.
+    /// </summary>
+    public void Update(bool active, bool hovered, bool moved, bool buttonDown, float dt, Func<bool> open, Action place, Action close)
+    {
+        if (!active) return;
+        HoverTime = !hovered || moved ? 0f : HoverTime + dt;
+        if (HoverTime > UiTips.HoverSeconds && !Shown && !buttonDown && open()) Shown = true;
+        if (Shown) place();
+        if (Shown && buttonDown)
+        {
+            close();
+            Shown = false;
+        }
+        if (Shown && moved && !hovered)
+        {
+            close();
+            Shown = false;
+        }
+    }
+
+    /// <summary>
+    /// The popup closed without the hover time (<c>Tip::SetProvider</c> S 004b5960 with another provider, <c>Tip::HidePopup</c>
+    /// S 004b5910).
+    /// </summary>
+    public void Release(Action close)
+    {
+        if (!Shown) return;
+        close();
+        Shown = false;
+    }
+
+    /// <summary>
+    /// <c>UiHoverTooltip_Cancel</c> S 004b5a20 (the widgets' mouse-leave): the hover time 0, a shown popup closed.
+    /// </summary>
+    public void Cancel(Action close)
+    {
+        HoverTime = 0f;
+        if (!Shown) return;
+        close();
+        Shown = false;
+    }
+}
+
+/// <summary>
+/// The widgets' tips (<c>nUi::Tip</c>, ingame-ui.md §3.2.2) in place of Godot's tooltips: each frame the widget under the cursor
+/// that has a tip (<see cref="IUiTipOwner"/>; from the hovered control up to the first that stops the mouse, as Godot looks for
+/// a tooltip) runs <see cref="UiTipState"/>; the popup stands in the corner of the cursor its <c>&lt;tip align&gt;</c> names and
+/// fades in and out over 0.2 s with the easing. The cursor leaving the widget, the widget leaving the tree or getting another
+/// provider closes the shown popup with its fade (<c>UiHoverTooltip_Cancel</c> S 004b5a20). One popup of a kind at a time
+/// (<see cref="IUiTipPopup"/>). One host per window, made by the first <see cref="UiBuilder"/> (<see cref="Ensure"/>).
+/// </summary>
+public sealed partial class UiTipHost : CanvasLayer
+{
+    /// <summary>
+    /// The host's name under the root window.
+    /// </summary>
+    public const string NodeName = "UiTipHost";
+
+    static UiTipHost? current;
+    static bool pending;
+    readonly Control root = new() { Name = "Tips", MouseFilter = Control.MouseFilterEnum.Ignore };
+    readonly Dictionary<string, Control> live = new(StringComparer.Ordinal);
+    readonly UiTipState state = new();
+    Control? owner, popup;
+    UiTipAlign align;
+    Vector2 lastMouse = new(float.NaN, float.NaN);
+
+    public UiTipHost()
+    {
+        Name = NodeName;
+        Layer = 120;
+        ProcessMode = ProcessModeEnum.Always;
+        root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        AddChild(root);
+    }
+
+    /// <summary>
+    /// The widget whose tip is followed (the one under the cursor), null when none.
+    /// </summary>
+    public Control? TipOwner => owner;
+
+    /// <summary>
+    /// The popup shown, null when none.
+    /// </summary>
+    public Control? Popup => state.Shown ? popup : null;
+
+    /// <summary>
+    /// The host of the running game, null before it is in the tree.
+    /// </summary>
+    public static UiTipHost? Current => current is not null && IsInstanceValid(current) ? current : null;
+
+    /// <summary>
+    /// Puts a host under the root window when there is none (deferred: it may be called while the tree is busy).
+    /// </summary>
+    public static void Ensure()
+    {
+        if (Current is not null || pending || Engine.GetMainLoop() is not SceneTree tree) return;
+        pending = true;
+        var host = new UiTipHost();
+        tree.Root.CallDeferred(Node.MethodName.AddChild, host);
+    }
+
+    public override void _EnterTree()
+    {
+        current = this;
+        pending = false;
+    }
+
+    public override void _ExitTree()
+    {
+        if (current == this) current = null;
+    }
+
+    // Tip::SetProvider S 004b5960: a shown popup closes (the hover time stays, so a still cursor opens the new one at once)
+    internal static void ProviderChanged(Control owner)
+    {
+        if (Current is { } h && h.owner == owner) h.state.Release(h.Close);
+    }
+
+    public override void _Process(double delta)
+    {
+        var viewport = GetViewport();
+        var mouse = viewport.GetMousePosition();
+        bool moved = mouse != lastMouse;
+        lastMouse = mouse;
+        bool down = Input.IsMouseButtonPressed(MouseButton.Left) || Input.IsMouseButtonPressed(MouseButton.Right)
+            || Input.IsMouseButtonPressed(MouseButton.Middle);
+        var hovered = OwnerAt(viewport.GuiGetHoveredControl());
+        if (owner is not null && (!IsInstanceValid(owner) || !owner.IsVisibleInTree()))
+        {
+            // Tip::HidePopup S 004b5910: the owner detached
+            state.Cancel(Close);
+            owner = null;
+        }
+        if (hovered != owner)
+        {
+            if (owner is not null) state.Cancel(Close);
+            owner = hovered;
+        }
+        if (owner is null) return;
+        state.Update(Active(owner), true, moved, down, (float)delta, Open, () => Place(mouse), Close);
+    }
+
+    // Viewport::_gui_get_tooltip's walk: from the hovered control up, stopping at a control that stops the mouse or stands on
+    // top (the original keeps one tip per widget, on the widget the cursor is over)
+    static Control? OwnerAt(Control? c)
+    {
+        while (c is not null)
+        {
+            if (c is IUiTipOwner && Active(c)) return c;
+            if (c.MouseFilter == Control.MouseFilterEnum.Stop || c.TopLevel) return null;
+            c = c.GetParentControl();
+        }
+        return null;
+    }
+
+    static bool Active(Control c) => c.TooltipText.Length > 0 || UiTips.ProviderOf(c) is not null;
+
+    bool Open()
+    {
+        if (owner is not IUiTipOwner o || o.MakeTip() is not { } made) return false;
+        string kind = made is IUiTipPopup p ? p.Kind : UiTips.DefaultKind;
+        // the shared popup of the kind is reused: one still fading out ends now
+        if (live.TryGetValue(kind, out var old) && IsInstanceValid(old) && old != made) old.QueueFree();
+        live[kind] = made;
+        popup = made;
+        align = UiTips.AlignOf(owner);
+        Ignore(made);
+        root.AddChild(made);
+        Place(lastMouse);
+        UiTips.ClearAnimations(made);
+        UiTips.FadeIn(made);
+        GD.Print($"core.game.tip: {kind} of {owner.Name} \"{owner.TooltipText}\" at {made.Position}, {made.Size}");
+        return true;
+    }
+
+    void Place(Vector2 mouse)
+    {
+        if (popup is null || !IsInstanceValid(popup)) return;
+        popup.Position = UiTips.Place(mouse, popup.Size, GetViewport().GetVisibleRect().Size, align).Floor();
+    }
+
+    void Close()
+    {
+        if (popup is not { } p || !IsInstanceValid(p)) return;
+        popup = null;
+        UiTips.ClearAnimations(p);
+        UiTips.FadeOut(p, eased: true, done: () =>
+        {
+            if (!IsInstanceValid(p)) return;
+            foreach (var (k, v) in live)
+                if (v == p)
+                {
+                    live.Remove(k);
+                    break;
+                }
+            p.QueueFree();
+        });
+    }
+
+    // a popup never takes the mouse (its focus off, canReceiveFocus = false in Tip::Update)
+    static void Ignore(Control c)
+    {
+        c.MouseFilter = Control.MouseFilterEnum.Ignore;
+        c.FocusMode = Control.FocusModeEnum.None;
+        foreach (var child in c.GetChildren())
+            if (child is Control cc) Ignore(cc);
+    }
 }
 
 /// <summary>
@@ -134,11 +546,10 @@ public static class UiTips
 /// <c>border</c>; the text block stands centred on the frame, moved by its offset (−3, −3). Without a template it is the text
 /// alone in the tip font (<c>Subline_Garamond</c>).
 /// </summary>
-public partial class UiTipPopup : Control
+public partial class UiTipPopup : Control, IUiTipPopup
 {
     Control? frame;
     Label label = null!;
-    Tween? fade;
 
     public UiTipPopup()
     {
@@ -158,9 +569,21 @@ public partial class UiTipPopup : Control
     }
 
     /// <summary>
+    /// A popup with a text (already localised).
+    /// </summary>
+    public UiTipPopup(string text) : this() => SetText(text);
+
+    public string Kind => UiTips.DefaultKind;
+
+    /// <summary>
     /// The text shown.
     /// </summary>
     public string Text => label.Text;
+
+    /// <summary>
+    /// The text block (its place and size, for the tests and unattended runs).
+    /// </summary>
+    public Control TextBlock => label;
 
     /// <summary>
     /// Sets the text (already localised) and sizes the popup to it.
@@ -171,7 +594,8 @@ public partial class UiTipPopup : Control
         if (IsInsideTree()) Layout();
     }
 
-    public override void _EnterTree() => Layout();
+    // laid out once its label is in the tree too (the label's wrapped height follows its width only then)
+    public override void _Ready() => Layout();
 
     // CreatePopup S 004c5e30: the text measured in a block 200 px wide, the frame from it, the text centred with its offset
     void Layout()
@@ -187,117 +611,37 @@ public partial class UiTipPopup : Control
         var box = layout?.SizeFor(text) ?? text;
         CustomMinimumSize = box;
         Size = box;
-        // the text block: the text's size plus one pixel, centred on the frame and moved by its offset (S 004c5e30)
-        var block = text + Vector2.One;
-        label.Size = block;
-        label.CustomMinimumSize = new Vector2(block.X, 0);
-        label.Position = ((box - block) / 2 + (layout?.TextOffset ?? Vector2.Zero)).Floor();
+        // the text block: the text's size plus one pixel, centred on the frame and moved by its offset (S 004c5e30). The label
+        // is one node for every text the popup shows: its minimum width goes first (a Control never shrinks below it, so a
+        // shorter text would keep the longer one's width and stand off centre), then its width alone (the wrapped label's
+        // minimum height follows its width), then its height.
+        var rect = layout?.TextRect(text) ?? new Rect2(Vector2.Zero, text + Vector2.One);
+        label.CustomMinimumSize = new Vector2(rect.Size.X, 0);
+        label.Size = new Vector2(rect.Size.X, 0);
+        label.Size = rect.Size;
+        label.Position = rect.Position;
     }
 
     /// <summary>
-    /// Fades the popup in over <see cref="UiTips.FadeSeconds"/> from its current alpha when a fade was running, else from 0
-    /// (<c>nUi_FadeInObject</c> S 004c3d50), and shows it.
+    /// Fades the popup in (<see cref="UiTips.FadeIn"/>, eased).
     /// </summary>
-    public void FadeIn()
-    {
-        bool running = fade is { } f && f.IsValid() && f.IsRunning();
-        float from = running ? Modulate.A : 0f;
-        fade?.Kill();
-        Visible = true;
-        Fade(from, 1f, hideAtEnd: false);
-    }
+    public void FadeIn() => UiTips.FadeIn(this);
 
     /// <summary>
-    /// Fades the popup out over <see cref="UiTips.FadeSeconds"/> from its current alpha, then hides it
-    /// (<c>nUi_FadeOutObject</c> S 004c3c30); nothing when it is hidden.
+    /// Fades the popup out and hides it (<see cref="UiTips.FadeOut"/>, eased); nothing when it is hidden.
     /// </summary>
-    public void FadeOut()
-    {
-        if (!Visible) return;
-        fade?.Kill();
-        Fade(Modulate.A, 0f, hideAtEnd: true);
-    }
-
-    void Fade(float from, float to, bool hideAtEnd)
-    {
-        Modulate = new Color(1, 1, 1, from);
-        if (!IsInsideTree())
-        {
-            Modulate = new Color(1, 1, 1, to);
-            if (hideAtEnd) Visible = false;
-            return;
-        }
-        var t = fade = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
-        t.TweenMethod(Callable.From<float>(a => Modulate = new Color(1, 1, 1, from + (to - from) * UiTips.Smootherstep(a))), 0f, 1f, UiTips.FadeSeconds);
-        if (hideAtEnd) t.TweenCallback(Callable.From(() => Visible = false));
-    }
+    public void FadeOut() => UiTips.FadeOut(this);
 }
 
 /// <summary>
-/// A widget's tip as Godot shows it (<see cref="Control._MakeCustomTooltip"/>), drawn as the original's default popup
-/// (<see cref="UiTipWindow"/>).
+/// A picture button of the remake's own panels whose tip is the original's (<see cref="UiBuilder.TipFor"/>), as every widget
+/// of the layouts has it.
 /// </summary>
-public sealed partial class UiWidgetTip : UiTipPopup
+public partial class UiTipButton : TextureButton, IUiTipOwner
 {
-    readonly UiTipAlign align;
+    public UiTipButton() => UiTipHost.Ensure();
 
-    public UiWidgetTip() { }
+    public virtual Control? MakeTip() => UiBuilder.TipFor(this, TooltipText);
 
-    /// <param name="text">the tip's text (localised by Godot's translation when it is a key)</param>
-    /// <param name="align">the corner of the cursor it stands in</param>
-    public UiWidgetTip(string text, UiTipAlign align)
-    {
-        this.align = align;
-        SetText(TranslationServer.Translate(text));
-    }
-
-    public override void _Ready()
-    {
-        UiTipWindow.Attach(this);
-        FadeIn();
-        UiTipWindow.Follow(this, align);
-    }
-
-    // [TODO] S 004b5a20 / S 004b5a70: the tip's fade-out (0.2 s) on leaving the widget or a mouse button is not drawn: Godot frees
-    // its tooltip window at once
-    public override void _Process(double delta) => UiTipWindow.Follow(this, align);
-}
-
-/// <summary>
-/// The window Godot shows a widget's custom tooltip in, made the original's popup (<c>nUi::Tip</c>, ingame-ui.md §3.2.2): the
-/// tooltip panel draws nothing (its <c>panel</c> style is emptied: the content draws the template's own frame), and the window
-/// follows the cursor in the tip's corner (<see cref="UiTipAlign"/>), as <c>Tip::Update</c> S 004b5a70 places the popup every
-/// frame (<c>UiTip_PlacePopupAtCursor</c> S 004b54b0). The hover time is Godot's <c>gui/timers/tooltip_delay_sec</c>; the
-/// fade-out is not drawn (Godot frees the panel at once).
-/// </summary>
-public static class UiTipWindow
-{
-    /// <summary>
-    /// Empties the style of the tooltip panel that holds <paramref name="content"/> (call it when the content is ready).
-    /// </summary>
-    public static void Attach(Control content)
-    {
-        if (content.GetParent() is PopupPanel panel) panel.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
-    }
-
-    /// <summary>
-    /// Puts the tooltip window that holds <paramref name="content"/> at the cursor of its widget's viewport (the panel is a
-    /// child of the widget).
-    /// </summary>
-    public static void Follow(Control content, UiTipAlign align)
-    {
-        if (content.GetParent() is not Window window || window.GetParent() is not Control owner || !owner.IsInsideTree()) return;
-        var viewport = owner.GetViewport();
-        var at = UiTips.Place(viewport.GetMousePosition(), content.Size, viewport.GetVisibleRect().Size, align);
-        window.Position = new Vector2I((int)at.X, (int)at.Y);
-    }
-}
-
-/// <summary>
-/// A picture button of the remake's own panels whose tip is the original's default popup (<see cref="UiBuilder.TipFor"/>), as
-/// every widget of the layouts has it.
-/// </summary>
-public partial class UiTipButton : TextureButton
-{
-    public override GodotObject _MakeCustomTooltip(string forText) => UiBuilder.TipFor(this, forText);
+    public override string _GetTooltip(Vector2 atPosition) => "";
 }

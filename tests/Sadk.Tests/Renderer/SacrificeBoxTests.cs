@@ -228,6 +228,59 @@ public sealed class SacrificeBoxTests
         Assert.Equal((site.Id.Value, 1), (start.Building, start.Target));
     }
 
+    [Fact]
+    public void TheBarsClickSelectsTheSiteFromTheGameSelectionAndSetsItsCell()
+    {
+        // SacrificePanel::OnItemClicked S 00624bd0: ResetAndRefresh(1) S 00617db0 = ResetSelection, then in mode 1
+        // RefreshFromGameSelection(1, 0) S 00617800 with the building, then the cell = building +0x20/+0x24
+        if (Open() is not { } s) return;
+        var site = PlaceSite(s.World);
+        var castle = s.World.System<VillageSystem>().Buildings.First(b => b.Owner == 0);
+        s.Selection.SelectAt(castle.Cell);
+        int panels = 0, closed = 0;
+        s.Selection.PanelRequested += () => panels++;
+        s.Selection.PanelClosed += () => closed++;
+        s.Selection.Reset();
+        Assert.Equal(MapPos.None, s.Selection.Cell);
+        s.Selection.RefreshFrom(new SelectionTarget(GameSelection.Building, site.Id), refreshPanel: true);
+        s.Selection.SetCell(site.Cell);
+        Assert.Equal((1, 1), (closed, panels));
+        Assert.Equal(new SelectionTarget(GameSelection.Building, site.Id), s.Selection.Target);
+        Assert.Equal(SelectionKind.SacrificeSelect, s.Selection.Kind);
+        Assert.Equal(site.Cell, s.Selection.Cell);
+        Assert.Equal(new[] { 4, GameActions.SacrificeAbortSacrifice, GameActions.SacrificeStart, GameActions.SacrificeAbortResearch },
+            s.Selection.Actions);
+    }
+
+    [Fact]
+    public void ASpentSiteLeavesTheRunningBoxHeadlineAsItWas()
+    {
+        // InfoBoxSacrificeRunning::Update S 00636d80 writes the headline only when CanStart (S 00561040), state 1 (S 005352e0) or
+        // state 3 (S 00560c10); a spent site (state 0, an order cancelled or a sacrifice ended, until its output stock is empty)
+        // writes none, so the box keeps the text written last (the layout's "xxx" before any)
+        if (Open() is not { } s) return;
+        var site = PlaceSite(s.World);
+        s.Selection.SelectAt(site.Cell);
+        var look = Box(s, site).Row0.First(l => l.Enabled && ((SacrificeDef)l.Definition.Definition).Target == SacrificeTarget.Owner);
+        s.Selection.SacrificeButtonClicked(look.Definition);
+        s.Selection.Update();
+        Assert.Equal(SelectionKind.SacrificeRunning, s.Selection.Kind);
+        Assert.Equal("!PREPARING SACRIFICE", Box(s, site).Title);
+        var def = (SacrificeDef)look.Definition.Definition;
+        var good = def.Costs[0].Good!.Entry!;
+        site.InputStock.AddEntry(good, 1);
+        s.World.System<SacrificeSystem>().CancelOrder(site);
+        Assert.Equal(VillageSacrifice.Spent, site.Sacrifice.State);
+        Assert.Equal(1, site.OutputStock.GetCount(good));
+        s.Selection.Update();
+        Assert.Equal(SelectionKind.SacrificeRunning, s.Selection.Kind);
+        var spent = Box(s, site);
+        Assert.Null(spent.Title);
+        Assert.Null(spent.Time);
+        Assert.False(spent.BlankCounts);
+        Assert.Equal(1, spent.Costs.First(c => c.Good == good).Amount);
+    }
+
     // ── the original's numbers ───────────────────────────────────────────────────────────────────────────────────
 
     [Fact]

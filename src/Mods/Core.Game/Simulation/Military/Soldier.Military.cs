@@ -142,6 +142,8 @@ public sealed partial class Soldier : ISoldierView
     int ISoldierView.Level => Military?.LevelOf(this) ?? -1;
     int ISoldierView.LifePoints => HitPoints;
     float ISoldierView.LifeRatio => MaxHealth <= 0 ? 1f : (float)HitPoints / MaxHealth;
+    int ISoldierView.Armor => Military?.ArmorOf(this) ?? SoldierGood?.Armor ?? 0;
+    int ISoldierView.HitDamage => Military?.HitDamageOf(this) ?? SoldierGood?.HitDamage ?? 0;
     bool ISoldierView.InFight => FightState.InFight;
     EntityId ISoldierView.Opponent => FightState.Opponent;
     EntityId ISoldierView.Home => Building;

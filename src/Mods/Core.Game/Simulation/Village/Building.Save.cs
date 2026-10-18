@@ -24,8 +24,8 @@ public sealed partial class Building
     /// §7: not saved by the original).
     /// </para>
     /// <para>
-    /// Not kept by the remake and written empty: the depot's returning packages (<c>Returning Good System</c>), the ordering
-    /// component's settler references and the projectile references; a ship-building site's ship reference is the navy's.
+    /// Not kept by the remake and written empty: the projectile references; a ship-building site's ship reference is the
+    /// navy's.
     /// </para>
     /// </summary>
     internal void Save(SaveWriter w)
@@ -76,7 +76,7 @@ public sealed partial class Building
         if (d.Depot || d.Military.Casern)
         {
             w.Section("Village Ordering", 0);                   // BuildingOrderingComp::Store S 00563b90
-            SaveIds(w, "Settlers Container", Array.Empty<EntityId>());
+            SaveIds(w, "Settlers Container", HomeSettlers);
         }
         w.Section("Village Hitpoints", 0);                      // Hitpoints::Save S 0055b7d0
         w.Int32(Hitpoints);
@@ -119,7 +119,7 @@ public sealed partial class Building
             w.Entry(r.Good);
             w.Unique(r.Package);
         }
-        SaveIds(w, "Returning Good System", Array.Empty<EntityId>());
+        SaveIds(w, "Returning Good System", ReturningPackages);
         SaveIds(w, "Settlers Container", DepotSettlers);
     }
 
@@ -334,7 +334,8 @@ public sealed partial class Building
         if (d.Depot || d.Military.Casern)
         {
             r.Section("Village Ordering", 0);
-            if (LoadIds(r, "Settlers Container").Count > 0) throw r.Fail("the ordering component holds settlers, which the remake does not keep");
+            HomeSettlers.Clear();
+            HomeSettlers.AddRange(LoadIds(r, "Settlers Container"));
         }
         r.Section("Village Hitpoints", 0);
         Hitpoints = r.Int32();
@@ -372,16 +373,15 @@ public sealed partial class Building
         OutputStock.LoadFrom(r);
         r.Section("Transport Need Goods", 0);
         int n = r.Count(24);
-        var transport = Requests.Transport;
-        Requests.Transport = null;
         for (int i = 0; i < n; i++)
         {
             var good = r.Entry(BaseKinds.Good) ?? throw r.Fail("a ware request without a good");
-            Requests.AddRequest(good);
-            links.RequestPackages.Add(r.Unique());
+            var package = r.Unique();
+            Requests.AddLoaded(good, package);
+            links.RequestPackages.Add(package);
         }
-        Requests.Transport = transport;
-        if (LoadIds(r, "Returning Good System").Count > 0) throw r.Fail("returning packages, which the remake does not keep");
+        ReturningPackages.Clear();
+        ReturningPackages.AddRange(LoadIds(r, "Returning Good System"));
         DepotSettlers.Clear();
         if (v == 0) r.Bool();
         else if (v > 1) DepotSettlers.AddRange(LoadIds(r, "Settlers Container"));
