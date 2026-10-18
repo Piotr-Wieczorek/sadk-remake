@@ -125,7 +125,7 @@ public sealed class BuildingVisuals
     /// <summary>
     /// The ground decal's mesh in the type's <c>mesh</c> file (rendering.md §3.9).
     /// </summary>
-    public const string GroundMesh = "GROUND";
+    public const string GroundMesh = DecalMeshes.GroundMesh;
 
     /// <summary>
     /// The military flag's bone (<c>BuildingDesc +0xbc</c>).
@@ -274,11 +274,10 @@ public sealed class BuildingVisuals
 
         (Vector3[], Vector2[])? ground = null;
         Material? decal = null;
-        if (model.FindMesh(GroundMesh) is { } g && g.VertexCount > 0)
+        if (DecalMeshes.Read(model, GroundMesh) is { } g)
         {
-            var prim = g.Primitives.FirstOrDefault(p => p.Indices.Length > 0);
-            var path = prim?.Material?.Texture(SadkTextureUsage.DiffuseColor)?.Path ?? prim?.Material?.Textures.FirstOrDefault()?.Path;
-            if (prim is null || path is null) Report($"{name}: its GROUND mesh has no texture: no ground decal");
+            var path = g.Texture;
+            if (path is null) Report($"{name}: its GROUND mesh has no texture: no ground decal");
             else if (rc.Texture(path) is not { } tex) Report($"{name}: decal texture {path} missing: no ground decal");
             else if (Shader(looks.DecalShader) is { } shader)
             {
@@ -288,16 +287,7 @@ public sealed class BuildingVisuals
                     mat.SetShaderParameter("albedo_tex", tex);
                     return mat;
                 });
-                var uv0 = g.TexCoords.Count > 0 ? g.TexCoords[0] : new System.Numerics.Vector2[g.VertexCount];
-                var pos = new List<Vector3>();
-                var uvs = new List<Vector2>();
-                foreach (var p in g.Primitives)
-                    foreach (var i in p.Indices)
-                    {
-                        pos.Add(V(g.Positions[i]));
-                        uvs.Add(new Vector2(uv0[i].X, uv0[i].Y));
-                    }
-                ground = (pos.ToArray(), uvs.ToArray());
+                ground = (g.Positions, g.Uvs);
             }
         }
 

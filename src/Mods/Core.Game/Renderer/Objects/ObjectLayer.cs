@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using Core.Game.Rendering.Buildings;
 using Sadk.Engine.Content;
+using Sadk.Engine.Simulation;
 using Godot;
 
 namespace Core.Game.Rendering.Objects;
@@ -62,8 +64,11 @@ public sealed class MapObjectRecord
 /// Changes reach the GPU once per frame, batch by batch. Every drawn object has a Godot visibility notifier (the
 /// rendering server's, as objects have no node each): out of view of every camera its slots leave its batches, so it is
 /// not drawn at all, and they return when it comes back (§4.7). Everything about how an element is drawn comes from data:
-/// <c>map_objects.xml</c>, <c>shaders/fx-map.xml</c> and <c>visuals/map-objects.xml</c>. Animals are characters and come
-/// with the GPU skinning (renderer.md §9); they are not drawn here.
+/// <c>map_objects.xml</c>, <c>shaders/fx-map.xml</c> and <c>visuals/map-objects.xml</c>. An object whose element type has a
+/// ground decal there (<see cref="MapObjectVisuals.GroundDecalOf"/>: the harbour places' plots, <c>Harborplace</c>
+/// S 006db7a0) gets it laid on the terrain under it, drawn with the buildings' ground decals whether the object has a mesh
+/// or not (<see cref="HouseDecalSet{TKey}"/>). Animals are characters and come with the GPU skinning (renderer.md §9);
+/// they are not drawn here.
 /// </summary>
 public sealed class ObjectLayer : IMapLayer, IMapChangeListener
 {
@@ -80,6 +85,10 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     IMapObjectSource? source;
     ObjectVisuals? visuals;
     MapObjectVisuals? objectVisuals;
+    // the ground decals of the objects whose type has one, and the terrain block each owner is attached to
+    HouseDecalSet<ObjectId>? decals;
+    readonly Dictionary<ObjectId, (int X, int Y)> decalBlocks = new();
+    readonly List<string> decalLog = new();
     int regionBlocks = 1;
     bool blendedFoliage, useVisibility;
     // the terrain surface the objects were placed on (the terrain layer sets it from the terrain detail)
@@ -131,6 +140,9 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         Root = new Node3D { Name = "Objects" };
         renderer.AddChild(Root);
         lightTravel = LightTravel();
+        // the decals take the buildings' decal shader: the original draws them in the same HouseDecalRenderer
+        decals = new HouseDecalSet<ObjectId>(rc, map, Root, BuildingLooks.Parse(rc.Document("visuals/buildings.xml")).DecalShader,
+            renderer.Settings.TerrainDetail, decalLog.Add);
 
         var registry = map.Registry;
         string? Gfx<T>(string kind, int id, Func<T, string> gfx) where T : class =>
@@ -163,7 +175,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         var basis = new Basis(Vector3.Up, -o.Yaw) * Basis.FromScale(new Vector3(o.ScaleX, o.ScaleY, o.ScaleZ));
         // an owned object (a flag) carries its owner's colour in COLOR (S 00682ca0: Player::GetColorEntry)
         Color? colour = request.Owner >= 0 && source is not null ? source.ColourOf(request.Owner) : null;
-        AddObject(o.Id, o.Element, new Transform3D(basis, new Vector3(o.X, o.Y, o.Z)), $"{o.List} {o.Index}", colour);
+        AddObject(o.Id, o.Element, new Transform3D(basis, new Vector3(o.X, o.Y, o.Z)), $"{o.List} {o.Index}", colour,
+            new FinePos(request.Vx, request.Vy));
     }
 
     void Take(ObjectId id)
@@ -181,6 +194,10 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         }
         placer = null;
         placed = 0;
+        decals?.Clear();
+        decals = null;
+        decalBlocks.Clear();
+        decalLog.Clear();
         foreach (var r in records.Values) FreeNotifier(r);
         unplaced.Clear();
         unsettled.Clear();
@@ -212,6 +229,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         PlaceNotifiers(scenario);
         SettleViews();
         SortBlended(-renderer.Camera.GlobalTransform.Basis.Z);
+        decals?.Finish();
         foreach (var b in batches.Values)
             if (b.Flush(scenario)) uploads++;
         if (regionsDirty) RefreshRegions();
@@ -225,6 +243,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         if (renderer is null || map is null) return;
         // a new reflection mode swaps the reflecting materials' shaders
         visuals?.ApplyReflections(renderer.Settings.Reflections);
+        // another terrain detail draws another surface: the decals are laid on it again
+        decals?.SetDetail(renderer.Settings.TerrainDetail);
         if (renderer.Settings.BlendedFoliage == blendedFoliage && Math.Max(1, renderer.Settings.RegionBlocks) == regionBlocks
             && renderer.Settings.ObjectVisibility == useVisibility && map.Geometry.HeightMode == heightMode) return;
         var (r, m) = (renderer, map);
@@ -248,7 +268,13 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         if (Missing.Count > 0)
             lines.Add("  not drawn: " + string.Join(", ", Missing.OrderByDescending(k => k.Value).ThenBy(k => k.Key, StringComparer.Ordinal)
                 .Select(k => $"{k.Key} ×{k.Value}")));
+        if (decals is not null)
+        {
+            var (laid, ms) = decals.Laid;
+            lines.Add($"  ground decals: {decals.Count} objects with one, {laid} laid in {ms:0.0} ms");
+        }
         foreach (var l in Log) lines.Add("  " + l);
+        foreach (var l in decalLog) lines.Add("  " + l);
     }
 
     /// <summary>
@@ -298,27 +324,88 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     /// <summary>
     /// Heights changed (renderer.md §10.1): every object standing in a changed rectangle takes the ground's height at its
     /// position again, raised to the water for <c>alignOnWater</c> as when it was placed (the original updates its objects'
-    /// ground height on the height callback, slot 0, S 006882e0). Objects move only up or down; their draws stay.
+    /// ground height on the height callback, slot 0, S 006882e0). Objects move only up or down; their draws stay. Every
+    /// ground decal of an object attached to a terrain block the change touches is laid again at the object's matrix
+    /// (<c>CTerrainCellMgr::UpdateCellHeightsInRegion</c> S 006b7220 calls slot 5 of each object of those blocks,
+    /// <c>Harborplace::UpdateGroundHeight</c> S 006db8d0 takes the ground's height and adds its decal again).
     /// </summary>
     public void MapChanged(IReadOnlyList<MapChange> changes)
     {
         if (map is null) return;
         var g = map.Geometry;
-        var boxes = changes.Where(c => c.Layer == Sadk.Engine.Simulation.MapLayer.Heights).Select(c => g.VertexBox(c.Rect)).ToList();
+        var heights = changes.Where(c => c.Layer == Sadk.Engine.Simulation.MapLayer.Heights).ToList();
+        var boxes = heights.Select(c => g.VertexBox(c.Rect)).ToList();
         if (boxes.Count == 0) return;
+        try
+        {
+            relayDecals = false;
+            MoveToGround(boxes, g);
+        }
+        finally { relayDecals = true; }
+        RelayDecals(heights);
+    }
+
+    // with the decals laid again by MapChanged for whole blocks, a move there does not lay them again
+    bool relayDecals = true;
+
+    void MoveToGround(List<(float X0, float Z0, float X1, float Z1)> boxes, MapGeometry g)
+    {
         List<(ObjectId, Transform3D)>? moved = null;
         foreach (var r in records.Values)
         {
             var o = r.Transform.Origin;
             if (!boxes.Any(b => o.X >= b.X0 && o.X <= b.X1 && o.Z >= b.Z0 && o.Z <= b.Z1)) continue;
             float y = g.HeightAt(o.X, o.Z);
-            if (map.Settings.Elements.TryGetValue(r.Element, out var e) && e.AlignOnWater && y <= g.WaterY) y = g.WaterY;
+            if (map!.Settings.Elements.TryGetValue(r.Element, out var e) && e.AlignOnWater && y <= g.WaterY) y = g.WaterY;
             if (MathF.Abs(y - o.Y) < 1e-6f) continue;
             (moved ??= new()).Add((r.Id, new Transform3D(r.Transform.Basis, new Vector3(o.X, y, o.Z))));
         }
         if (moved is null) return;
         foreach (var (id, t) in moved) UpdateObject(id, t);
         Regrounded += moved.Count;
+    }
+
+    // UpdateCellHeightsInRegion S 006b7220: the elevation rectangle's corners to map cells (MapPos::SetFromFinePos
+    // S 00675160), those to terrain blocks (cell / 4, DAT_00881e7c = DAT_00881e80 = 4), every block of that range
+    // inclusive; each decal owner attached to one of them lays its decal again
+    void RelayDecals(List<MapChange> heights)
+    {
+        if (decals is null || decalBlocks.Count == 0) return;
+        var blocks = heights.Select(c =>
+        {
+            var lo = HexGrid.CellOfVertex(new FinePos(c.Rect.X0, c.Rect.Y0));
+            var hi = HexGrid.CellOfVertex(new FinePos(c.Rect.X1, c.Rect.Y1));
+            return (X0: lo.X / BlockCells, Y0: lo.Y / BlockCells, X1: hi.X / BlockCells, Y1: hi.Y / BlockCells);
+        }).ToList();
+        foreach (var (id, b) in decalBlocks)
+            if (blocks.Any(r => b.X >= r.X0 && b.X <= r.X1 && b.Y >= r.Y0 && b.Y <= r.Y1) && records.TryGetValue(id, out var rec))
+                decals.Relay(id, rec.Transform);
+    }
+
+    /// <summary>
+    /// The map cells per terrain block along each axis (<c>DAT_00881e7c</c>, <c>DAT_00881e80</c>, both 4 in the image;
+    /// <c>CTerrainCellMgr::CreateTerrainCells</c> S 006b73b0).
+    /// </summary>
+    public const int BlockCells = 4;
+
+    // the terrain block an object is attached to: InstanceMeshRenderer::AddInstance S 006b90a0 hands its listener (the
+    // terrain cell manager, CTerrainCellMgr::AddObject S 007fad9c slot 0 = S 006b7070) the cell of
+    // InstanceMesh::GetClampedMapCell S 006db650, its vertex as a map cell clamped to the map, and the manager keeps the
+    // object in the block cell / 4; without a vertex, the cell under the object's position
+    (int X, int Y) BlockOf(FinePos? vertex, Vector3 origin)
+    {
+        var m = map!.Map;
+        MapPos cell;
+        if (vertex is { } v) cell = HexGrid.CellOfVertex(v);
+        else
+        {
+            var g = map.Geometry;
+            int vy = (int)MathF.Round((-origin.Z - g.OriginZ) / g.StepZ);
+            int vx = (int)MathF.Round((origin.X - g.OriginX - ((vy & 1) != 0 ? g.StepX / 2 : 0)) / g.StepX);
+            cell = HexGrid.CellOfVertex(new FinePos(vx, vy));
+        }
+        int cx = Math.Clamp(cell.X, 0, m.Width - 1), cy = Math.Clamp(cell.Y, 0, m.Height - 1);
+        return (cx / BlockCells, cy / BlockCells);
     }
 
     /// <summary>
@@ -330,9 +417,12 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     /// Adds an object drawn by a landscape element. False when no map is shown, the id is taken or the element cannot
     /// be drawn (the reason is in <see cref="Log"/>, the element counted in <see cref="Missing"/>). An element with
     /// <c>meshType="none"</c> gets a render object without batch slots. A new object is drawn until its notifier has
-    /// answered (renderer.md §4.7).
+    /// answered (renderer.md §4.7). When the element's type has a ground decal, the object gets it at its transform;
+    /// <paramref name="vertex"/>, the vertex the object was placed at, decides which terrain block's height changes lay
+    /// it again (without it, the cell under the object's position).
     /// </summary>
-    public bool AddObject(ObjectId id, string element, Transform3D transform, string source = "", Color? colour = null)
+    public bool AddObject(ObjectId id, string element, Transform3D transform, string source = "", Color? colour = null,
+        FinePos? vertex = null)
     {
         if (map is null || visuals is null || records.ContainsKey(id)) return false;
         bool none = map.Settings.Elements.TryGetValue(element, out var e) && e.MeshNone;
@@ -351,6 +441,9 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         if (colour is { } c) r.Colour = c;
         records[id] = r;
         Place(r, transform);
+        // Harborplace::ctor S 006db7a0: the decal is added with the instance, at its world matrix, mesh or not
+        if (objectVisuals?.GroundDecalOf(e?.Type) is { } decal && decals?.Add(id, decal, transform) == true)
+            decalBlocks[id] = BlockOf(vertex, transform.Origin);
         return true;
     }
 
@@ -362,6 +455,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         if (!records.Remove(id, out var r)) return false;
         Leave(r);
         FreeNotifier(r);
+        // Harborplace::dtor S 006db700: the decal goes with the instance
+        if (decals?.Remove(id) == true) decalBlocks.Remove(id);
         Release(id);
         regionsDirty = true;
         return true;
@@ -390,6 +485,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
             if (r.Visual?.Fx.Mirror == true) mirrorDirty = true;
         }
         if (inspected.TryGetValue(id, out var node)) PutNode(node, r);
+        // a moved object's decal follows it (Harborplace::UpdateGroundHeight S 006db8d0 lays it again at the new matrix)
+        if (relayDecals) decals?.Relay(id, transform);
         return true;
     }
 

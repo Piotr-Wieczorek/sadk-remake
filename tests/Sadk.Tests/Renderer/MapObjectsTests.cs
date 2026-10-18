@@ -110,6 +110,21 @@ public sealed class MapObjectsTests
         Assert.Equal("RouteBuoy", patched.Fixed("seaRouteEnd")!.Element);
     }
 
+    [Fact]
+    public void TheHarbourPlaceHasTheOriginalsGroundDecal()
+    {
+        // Harborplace::ctor S 006db7a0 adds "[data]/buildings/Harbour_decal.KEX" (S 007fc234) for object kind 9, type "harbor"
+        var shipped = MapObjectVisuals.Parse(XDocument.Load(Path.Combine(CoreGameAssets, "visuals", "map-objects.xml")));
+        Assert.Equal("[data]/buildings/Harbour_decal.KEX", shipped.GroundDecalOf("harbor"));
+        foreach (var type in new[] { "flag", "tree", "stone", "wheatField", "gate", "routeBuoy" })
+            Assert.Null(shipped.GroundDecalOf(type));
+        Assert.Null(shipped.GroundDecalOf(null));
+        // a mod's document gives any type one
+        var modded = MapObjectVisuals.Parse(XDocument.Parse("<MapObjectVisuals><Type id=\"gate\" kind=\"mapobject.gate\" groundDecal=\"mods/x/plot.glb\"/></MapObjectVisuals>"));
+        Assert.Equal("mods/x/plot.glb", modded.GroundDecalOf("gate"));
+        Assert.Null(modded.GroundDecalOf("harbor"));
+    }
+
     // ── Placement (renderer.md §12) ─────────────────────────────────────────────────────────────────────────
 
     static LandscapeElement Element(string name, bool meshNone = false) => new()

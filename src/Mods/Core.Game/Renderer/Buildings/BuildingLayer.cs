@@ -924,26 +924,9 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         r.DecalJob = null;
         r.DecalVisual = null;
         if (v.Ground is not { } ground || v.DecalMaterial is null || map is null || renderer is null) return;
-        var g = map.Geometry;
-        var chain = TerrainLodChain.For(decalDetail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
-        int k = Math.Max(1, chain.Resolutions[0] / 4);
-        var mode = chain.Mode;
-        var surface = g.Surface;
-        var toWorld = r.Node.Transform;
-        var world = ground.Positions.Select(p => toWorld * p).ToArray();
-        var uvs = ground.Uvs;
         r.DecalVisual = v;
-        r.DecalJob = Task.Run(() =>
-        {
-            long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            var geometry = GroundDecal.Build(world, uvs, new DecalGround(
-                g.TerrainTriangles,
-                (x, z) => surface.HeightAt(x, z, mode),
-                (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
-                k));
-            Interlocked.Add(ref decalTicks, System.Diagnostics.Stopwatch.GetTimestamp() - start);
-            return geometry;
-        });
+        r.DecalJob = DecalMeshes.LayOnWorker(map, decalDetail, ground.Positions, ground.Uvs, r.Node.Transform,
+            t => Interlocked.Add(ref decalTicks, t));
         pendingDecals.Add(r);
     }
 
@@ -964,22 +947,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             r.DecalJob = null;
             if (job.IsFaulted) { Report($"{v.Descriptor.Name}: ground decal: {job.Exception?.InnerException?.Message}"); continue; }
             decals++;
-            var geometry = job.Result;
             Free(ref r.Decal);
-            if (geometry.TriangleCount == 0) continue;
-            var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = geometry.Positions;
-            arrays[(int)Mesh.ArrayType.Normal] = geometry.Normals;
-            arrays[(int)Mesh.ArrayType.TexUV] = geometry.Uvs;
-            var mesh = new ArrayMesh { ResourceName = $"{v.Descriptor.Name}:decal" };
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            mesh.SurfaceSetMaterial(0, v.DecalMaterial);
-            var mi = new MeshInstance3D
-            {
-                Name = "Decal", Mesh = mesh, Layers = RenderLayers.Objects, TopLevel = true,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            };
+            if (DecalMeshes.Node(job.Result, v.DecalMaterial!, $"{v.Descriptor.Name}:decal") is not { } mi) continue;
             r.Node.AddChild(mi);
             r.Decal = mi;
         }
