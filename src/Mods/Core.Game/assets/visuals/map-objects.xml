@@ -6,11 +6,14 @@
      growthWidth, growthHeight: how a deposit of that type grows (rendering.md §3.12: TreeInstance::UpdateAnimation
      S 006dcb10 scales a tree (min(1, 3g), g, min(1, 3g)) by its growth g, WheatInstance::UpdateAnimation S 006dc590 a
      field's height by g): the model axis scales min(1, w·g) across and min(1, h·g) up; a type without them stands full.
+     fells: a deposit of that type falls when a worker of a mining workplace works at it (TreeInstance::StartFalling
+     S 006dd050 from CharacterWorker::UpdateFellingObject S 006c87d0; the original decides by the workplace's good, wood,
+     and only its tree instances can fall).
      <Fixed id element streetShift>: replaces one of the elements the original's code names itself (the constants of
      MapObjectVisuals.Original: seaRouteEnd "RouteBuoy" S 00683040, harbor "z_harbor_00" S 00682ec0, shifted off the
      street). -->
 <MapObjectVisuals>
-  <Type id="tree" kind="mapobject.tree" growthWidth="3" growthHeight="1"/>
+  <Type id="tree" kind="mapobject.tree" growthWidth="3" growthHeight="1" fells="true"/>
   <Type id="stone" kind="mapobject.stone"/>
   <Type id="wheatField" kind="mapobject.wheat" growthHeight="1"/>
   <Type id="gate" kind="mapobject.gate"/>

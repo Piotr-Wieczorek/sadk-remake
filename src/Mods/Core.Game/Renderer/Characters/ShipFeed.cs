@@ -113,8 +113,10 @@ public sealed class ShipSwell
 /// <c>PlayerAdded</c>, on its cell's vertex at the water level;</item>
 /// <item>a motion sample → <see cref="ICharacterTarget.Sample"/>: the point between the step's two vertices at the progress,
 /// at the water level (<c>Ship::UpdateVisuals</c> S 006a5cc0 puts the ship on <c>TerrainGrid::GetSeaLevelHeight</c>
-/// S 00687050), turned toward the step plus a quarter turn (the yaw of <c>UpdateVisuals</c> is the hex direction's yaw
-/// + π/2, S 006a5e12);</item>
+/// S 00687050), turned by its yaw plus a quarter turn (<c>UpdateVisuals</c> S 006a5e12); the yaw (0 from the constructor
+/// S 006a51e0) turns toward the hex direction of a step between two cells (<see cref="CharacterTurn.HexYaw"/>, wrapped by
+/// <c>NormalizeYawAngles</c> S 006a4f50) by at most <see cref="CharacterTurn.Step"/> every tick
+/// (<c>StepYawTowardTarget</c> S 006a4eb0 from <c>Ship::Update</c> S 006a54c0);</item>
 /// <item>the clip (<c>Ship::Update</c> S 006a54c0): <c>move</c> while under way, else <c>sink</c> (once, held) in the ship
 /// states 6 and 7, else <c>idle</c>; a change of clip starts the new one at the tick;</item>
 /// <item>the swell (<c>UpdateVisuals</c>): the instance value 1 at rest, 2 under way, read by
@@ -141,6 +143,9 @@ public sealed class ShipFeed
     sealed class Hull
     {
         public CharacterPose Pose;
+        // the yaw (S2CG::Ship +0x5c .. +0x68) and whether the record brought a new position
+        public CharacterTurn Turn = CharacterTurn.At(0f);
+        public bool Placed;
         public string Type = "";
         public string Clip = "";
         public float Swell = -1;
@@ -205,6 +210,11 @@ public sealed class ShipFeed
     /// The swell phase a ship started with (NaN for an unknown ship).
     /// </summary>
     public float PhaseOf(long id) => hulls.TryGetValue(id, out var h) ? h.Phase : float.NaN;
+
+    /// <summary>
+    /// A ship's yaw (without the quarter turn of the drawing), null for an unknown one.
+    /// </summary>
+    public CharacterTurn? TurnOf(long id) => hulls.TryGetValue(id, out var h) ? h.Turn : null;
 
     /// <summary>
     /// Whether a known ship is on the slipway.
@@ -276,12 +286,28 @@ public sealed class ShipFeed
             if (!hulls.TryGetValue(m.Id.Value, out var h)) continue;
             var from = Water(m.From);
             var to = Water(m.To);
-            float heading = m.From != m.To ? CharacterPose.HeadingTowards(from, to) + YawOffset : h.Pose.Heading;
-            h.Pose = new CharacterPose(from.Lerp(to, Mathf.Clamp(m.Progress, 0f, 1f)), heading);
+            h.Pose = h.Pose with { Position = from.Lerp(to, Mathf.Clamp(m.Progress, 0f, 1f)) };
             h.Moving = m.Moving;
-            layer.Sample(m.Id.Value, tick, h.Pose);
+            h.Placed = true;
+            // Ship::Update S 006a54c0: a step between two cells sets the yaw target (GetHexDirectionTo, the yaw table)
+            if (m.Moving && m.From != m.To)
+            {
+                h.Turn.Target = CharacterTurn.HexYaw(m.Heading);
+                h.Turn.Wrap();
+            }
         }
-        foreach (var (id, h) in hulls) Animate(id, h, tick, world);
+        foreach (var (id, h) in hulls)
+        {
+            // every ship's yaw steps every tick (StepYawTowardTarget S 006a4eb0)
+            bool turned = h.Turn.Update();
+            if (h.Placed || turned)
+            {
+                h.Pose = h.Pose with { Heading = h.Turn.Current + YawOffset };
+                layer.Sample(id, tick, h.Pose);
+                h.Placed = false;
+            }
+            Animate(id, h, tick, world);
+        }
     }
 
     void Add(EntityAdded a, int tick, IWorldView? world)

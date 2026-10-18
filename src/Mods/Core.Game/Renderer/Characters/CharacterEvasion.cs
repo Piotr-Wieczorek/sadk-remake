@@ -46,9 +46,13 @@ public sealed class CharacterEvasion
         public CharacterPose Pose;
         public bool Moving, Fine;
         public long SampleStreet = -1;
-        // CharacterMovement +0x4c logicPos; +0xa4 rotationMatrix's yaw (the last UpdateFacing); the offset UpdateLogic added
+        // CharacterMovement +0x4c logicPos; the offset UpdateLogic added
         public Vector3 LogicPos, Baked;
-        public float Facing;
+        // the yaw (+0xe4 .. +0x108, CharacterTurn) and whether this tick's step set its target (StepTileToTile: a step with a
+        // direction); the rotation matrix +0xa4 and the forward +0xec are those of Turn.Current
+        public CharacterTurn Turn;
+        public bool StepTurned;
+        public float Facing => Turn.Current;
         // CharacterMovement +0x10c lateralOffset (the target), +0x110 lateralPrev, +0x114 lateralCur
         public float Lateral, LateralPrev, LateralCur;
         // CCharacter +0x0c visible (with movement +0x04, the fog), false until the manager's first frame after the creation
@@ -124,7 +128,7 @@ public sealed class CharacterEvasion
     public void Add(long id, CharacterPose pose)
     {
         var record = layer.Get(id);
-        var w = new Walker(id) { Radius = RadiusOf(record), Pose = pose, LogicPos = pose.Position, Facing = pose.Heading, Sent = pose };
+        var w = new Walker(id) { Radius = RadiusOf(record), Pose = pose, LogicPos = pose.Position, Turn = InitialTurn(pose.Heading), Sent = pose };
         // [TODO] S 006c5540: the constructor raises a logic position below the sea level to it; the feed's first pose is not
         // clamped
         walkers[id] = w;
@@ -142,7 +146,11 @@ public sealed class CharacterEvasion
 
     /// <summary>
     /// A figure's motion sample of the tick: whether its step runs, whether it walks fine, and the street of a street walk
-    /// (the street of its path: <see cref="MotionSample.Street"/>).
+    /// (the street of its path: <see cref="MotionSample.Street"/>). A running step between two positions turns the figure
+    /// toward the step's hex direction (<c>CharacterMovement::StepTileToTile</c> S 006c4bf0: the target is
+    /// <see cref="CharacterTurn.HexYaw"/> of <c>MapPos::GetHexDirectionTo</c>, the sample's <see cref="MotionSample.Heading"/>;
+    /// a step without a direction leaves the target), after what the render logic set in the tick (the original's step
+    /// runs after it, <c>CCharacter::UpdateLogic</c> S 006909f0).
     /// </summary>
     public void Motion(long id, MotionSample m)
     {
@@ -150,11 +158,73 @@ public sealed class CharacterEvasion
         w.Moving = m.Moving;
         w.Fine = (m.Flags & MotionFlags.FineMode) != 0;
         w.SampleStreet = m.Street.IsValid ? m.Street.Value : -1;
+        w.StepTurned = m.Moving && m.From != m.To;
+        if (w.StepTurned) w.Turn.Target = CharacterTurn.HexYaw(m.Heading);
+        // [TODO] S 006c4d90: on a street's route spline the original faces along the spline's tangent (StepAlongSpline,
+        //        Math_YawFromDirection); the feed has no spline, so a street walk turns by its steps' hex directions
+    }
+
+    // ── the yaw ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    // RandomizeInitialFacing S 006c53f0 draws from a generator of its own, a function static seeded with 0x7c0 once per
+    // process (ctor_WithSeed S 006ec4a0, SetSeed S 006ec2a0), for every figure the process creates
+    static readonly Sadk.Engine.Simulation.SimRandom InitialFacings = new(0x7c0);
+
+    /// <summary>
+    /// The yaw of a new figure (<c>CharacterMovement::ctor</c> S 006c5540 → <c>RandomizeInitialFacing</c> S 006c53f0): drawn
+    /// at <paramref name="drawn"/> (yaw 0 in the original, which draws the figure unturned until its first logic update), its
+    /// target a random hex direction (<c>RandomGenerator::NextInRange(0, 5)</c> S 006ec3a0) taken at once by the first update
+    /// (the snap flag). The constructor has no spline yet, so the original's other branch (toward an end of the spline) is
+    /// never taken.
+    /// </summary>
+    public static CharacterTurn InitialTurn(float drawn)
+    {
+        var turn = CharacterTurn.At(drawn);
+        turn.Target = CharacterTurn.HexYaw((int)(InitialFacings.Next() % 6));
+        turn.Snap = true;
+        return turn;
     }
 
     /// <summary>
+    /// The movement's yaw target is written (<c>CharacterMovement +0xe8</c>) with its snap flag (<c>+0x108</c>): the stack
+    /// direction of a put-down or pick-up (<c>CCharacter::UpdateLogic</c> S 006909f0, no snap), the workplace's yaw
+    /// (<c>CharacterWorker::UpdateWorkplaceWork</c> S 006c88c0, snapped). The figure turns at its next logic update.
+    /// </summary>
+    public void Face(long id, float yaw, bool snap)
+    {
+        if (!walkers.TryGetValue(id, out var w)) return;
+        w.Turn.Target = yaw;
+        w.Turn.Snap = snap;
+    }
+
+    /// <summary>
+    /// <c>CharacterMovement::FaceTowards(point, false)</c> S 006c4b50: the target is the yaw from the figure's logic position
+    /// (<c>+0x4c</c>, with the offset its last step took) toward the world point (<see cref="CharacterTurn.Towards"/>), the
+    /// snap flag cleared. False for an unknown figure or the point it stands on (no target).
+    /// </summary>
+    public bool FaceTowards(long id, Vector3 point)
+    {
+        if (!walkers.TryGetValue(id, out var w) || CharacterTurn.Towards(w.LogicPos, point) is not { } yaw) return false;
+        w.Turn.Target = yaw;
+        w.Turn.Snap = false;
+        return true;
+    }
+
+    /// <summary>
+    /// A figure's turning state (its yaw drawn this tick is <see cref="CharacterTurn.Current"/>); null for an unknown one.
+    /// </summary>
+    public CharacterTurn? TurnOf(long id) => walkers.TryGetValue(id, out var w) ? w.Turn : null;
+
+    /// <summary>
+    /// A figure's logic position (<c>CharacterMovement +0x4c</c>, with the offset its last step took), where a standing figure
+    /// is drawn; null for an unknown one.
+    /// </summary>
+    public Vector3? LogicPosition(long id) => walkers.TryGetValue(id, out var w) ? w.LogicPos : null;
+
+    /// <summary>
     /// The feed's pose of a figure for the tick, in place of <see cref="CharacterLayer.Sample(long, int, CharacterPose)"/>: before this tick's
-    /// <see cref="Tick"/> it is handed over there, after it at once with the figure's offset.
+    /// <see cref="Tick"/> it is handed over there, after it at once with the figure's offset. Its heading is not used: a
+    /// known figure is drawn at its own yaw (<see cref="Face"/>, <see cref="FaceTowards"/>, the steps of <see cref="Motion"/>).
     /// </summary>
     public void Sample(long id, int tick, CharacterPose pose)
     {
@@ -243,11 +313,14 @@ public sealed class CharacterEvasion
     }
 
     /// <summary>
-    /// The lateral part of <c>CharacterMovement::UpdateLogic</c> S 006c4f40 for one figure: the target becomes the
+    /// <c>CharacterMovement::UpdateLogic</c> S 006c4f40 for one figure, its lateral part and its yaw: the target becomes the
     /// interpolation's end (<c>lateralPrev ← lateralCur ← lateralOffset</c>); while the step runs, the logic position is the
     /// step's position plus the offset along the figure's +x of the last facing (only while the offset is at least 0.2 either
     /// way), and the offset shrinks by <c>0.75 × seconds per tick</c> toward 0 (it may pass 0), or becomes 0 below 0.2;
     /// standing, both are kept (the original draws a standing figure at its logic position: <c>posTarget = logicPos</c>).
+    /// The yaw's target is wrapped standing, or moving when the step set it (<c>WrapYaw</c> S 006c4a40 from the standing branch
+    /// and from <c>StepTileToTile</c>), and the yaw turns toward it (<c>UpdateFacing</c> S 006c48c0, <see cref="CharacterTurn"/>),
+    /// after the offset took the figure's side from the yaw of the tick before.
     /// </summary>
     static void UpdateLogic(Walker w, float seconds)
     {
@@ -265,10 +338,10 @@ public sealed class CharacterEvasion
             w.Lateral = next;
             // [TODO] S 006c4f40: the speed effect flag (+0x136, the sacrifice-raised settler speed) is not followed here
         }
-        // CharacterMovement::UpdateFacing S 006c48c0 ends every update: the forward of the new yaw
-        // [TODO] S 006c48c0: the original turns the yaw toward its target by at most 0.43982297 per tick; the feed's heading
-        // turns at once
-        w.Facing = w.Pose.Heading;
+        if (!w.Moving || w.StepTurned) w.Turn.Wrap();
+        w.StepTurned = false;
+        // CharacterMovement::UpdateFacing S 006c48c0 ends every update: the yaw turns, the forward of the new yaw
+        w.Turn.Update();
     }
 
     /// <summary>
@@ -287,12 +360,13 @@ public sealed class CharacterEvasion
     // what the layer draws: standing, at the logic position (the step's end and the offset added last); the offset that
     // the frames interpolate is the one taken over this tick
     static CharacterPose Drawn(Walker w) =>
-        new(w.Moving ? w.Pose.Position : w.Pose.Position + w.Baked, w.Pose.Heading, w.LateralCur);
+        new(w.Moving ? w.Pose.Position : w.Pose.Position + w.Baked, w.Turn.Current, w.LateralCur);
 
     void Send(Walker w, int tick)
     {
         var pose = Drawn(w);
-        layer.Sample(w.Id, tick, pose);
+        // a snapped yaw is not turned over the tick (the pair holds one yaw)
+        layer.Sample(w.Id, tick, pose, w.Turn.Holds);
         w.Sent = pose;
         w.Dirty = false;
     }
