@@ -43,6 +43,7 @@
 !engine.graphics.Fog.mode.tip	Folgt dem Zoom: der Nebel der Karte bis zum weitesten Zoom des Originals, darüber hinaus weiter hinausgeschoben. Fest: der Nebel der Karte bei jedem Zoom, wie im Original. Aus: kein Nebel.
 !engine.graphics.Fog.curve	Nebelverlauf
 !engine.graphics.Fog.curve.tip	Weich: der Nebel setzt sanft ein und schließt sanft (Godots Nebelkurve). Linear: er wächst gleichmäßig mit der Tiefe, wie im Original.
+!engine.graphics.Terrain	Gelände
 !engine.graphics.Terrain.detail	Geländedetail
 !engine.graphics.Terrain.detail.tip	Original zeichnet den flachen Boden des Originals mit seinen drei Detailstufen, hart umgeschaltet. Die anderen formen den Boden zwischen den Höhenpunkten glatt und blenden die Stufen ineinander über; Mittel, Hoch und Sehr hoch zeichnen nahe der Kamera 4, 9 und 16 Mal so viele Dreiecke.
 !engine.graphics.Terrain.lod	Geländestufen

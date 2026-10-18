@@ -123,13 +123,16 @@ public class TerrainRebuildTests
         Assert.True(differing.Count == 0, $"{differing.Count} of {sync.Count} region meshes differ from a synchronous build, e.g. {string.Join(", ", differing.Take(5))}");
     }
 
-    // a crater: the rectangle of vertices lowered, the surface told, the blocks marked
+    // a crater: the rectangle of vertices lowered, the surface told, the blocks marked (with Terrain lod="Shape" also the
+    // blocks whose bands changed, as TerrainLayer.MapChanged marks them)
     static void Dig(S2mMap map, TerrainMesher mesher, TerrainRebuilds rebuilds, int x0, int y0, int x1, int y1, int by)
     {
         for (int vy = y0; vy <= y1; vy++)
             for (int vx = x0; vx <= x1; vx++) map.Heights[vy * map.VertexWidth + vx] -= by;
         var r = mesher.Surface.UpdateHeights(map.Heights, x0, y0, x1, y1);
-        rebuilds.Changed(mesher.BlocksTouching(r.X0, r.Y0, r.X1, r.Y1).ToList());
+        var touched = mesher.BlocksTouching(r.X0, r.Y0, r.X1, r.Y1).ToList();
+        if (mesher.Scales is { } scales) touched = touched.Union(scales.Update(touched)).ToList();
+        rebuilds.Changed(touched);
     }
 
     [Theory]
@@ -179,14 +182,18 @@ public class TerrainRebuildTests
     }
 
     [Theory]
-    [InlineData(TerrainDetail.Faithful)]
-    [InlineData(TerrainDetail.Low)]
-    [InlineData(TerrainDetail.VeryHigh)]
-    public void TheAsyncRebuildsGiveTheMeshesOfASynchronousBuild(TerrainDetail detail)
+    [InlineData(TerrainDetail.Faithful, false)]
+    [InlineData(TerrainDetail.Low, false)]
+    [InlineData(TerrainDetail.VeryHigh, false)]
+    [InlineData(TerrainDetail.Faithful, true)]
+    [InlineData(TerrainDetail.Low, true)]
+    public void TheAsyncRebuildsGiveTheMeshesOfASynchronousBuild(TerrainDetail detail, bool shape)
     {
         var map = Map(40, 40, Hills);
         var mesher = Mesher(map);
         var chain = Chain(detail);
+        // Terrain lod="Shape": the bands per block, measured again where the ground changes
+        if (shape) mesher.Scales = new TerrainLodScales(mesher, chain);
         var rebuilds = new TerrainRebuilds(mesher, chain, 4, new TaskTerrainWorkers());
         var drawn = new Drawn();
         var grid = mesher.Grid;
@@ -215,7 +222,9 @@ public class TerrainRebuildTests
         }
         Assert.True(rebuilds.Idle);
         rebuilds.Close();
-        AssertDrawnEqualsSynchronous(drawn, Mesher(map), chain, rebuilds.Shown, 4);
+        var fresh = Mesher(map);
+        if (shape) fresh.Scales = new TerrainLodScales(fresh, chain);
+        AssertDrawnEqualsSynchronous(drawn, fresh, chain, rebuilds.Shown, 4);
     }
 
     // flat ground with one needle 8 units high on a fine vertex that the coarser levels skip

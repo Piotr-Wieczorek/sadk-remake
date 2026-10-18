@@ -43,6 +43,7 @@
 !engine.graphics.Fog.mode.tip	Follows the zoom: the map's own fog up to the original's farthest zoom, moved outward beyond it. Fixed: the map's fog at every zoom, as in the original. Off: no fog.
 !engine.graphics.Fog.curve	Fog curve
 !engine.graphics.Fog.curve.tip	Smooth: the fog sets in and closes softly (Godot's fog curve). Linear: it grows evenly with the depth, as in the original.
+!engine.graphics.Terrain	Terrain
 !engine.graphics.Terrain.detail	Terrain detail
 !engine.graphics.Terrain.detail.tip	Faithful draws the original's flat ground with its three levels of detail, switched hard. The others shape the ground smoothly between the height samples and blend the levels into each other; Moderate, High and Very High draw 4, 9 and 16 times the triangles near the camera.
 !engine.graphics.Terrain.lod	Terrain levels
