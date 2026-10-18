@@ -32,7 +32,7 @@ namespace Sadk.Game;
 /// checks every asset and ends the game with the result); <c>--press=&lt;button text&gt;[;...]</c> then presses those buttons one
 /// after the other, as the player would (each must be visible; the text or its start; a check box is ticked or
 /// unticked); <c>--trace-intents</c> logs every intent and the mods' intent
-/// table; <c>--quit</c> ends right after the start unless <c>--emit</c> or a picture is asked for; <c>--shot=&lt;png file&gt;</c> saves a
+/// table; <c>--trace-audio</c> logs every sound started; <c>--quit</c> ends right after the start unless <c>--emit</c> or a picture is asked for; <c>--shot=&lt;png file&gt;</c> saves a
 /// picture of the window once the intents have settled (then quits with <c>--quit</c>); with <c>--shot-after=&lt;seconds&gt;</c> the
 /// picture is taken after that time whatever shows (the next frame drawn after it), and the game ends;
 /// <c>--shot-count=&lt;n&gt;</c> with <c>--shot-every=&lt;seconds&gt;</c> takes a sequence of <c>n</c> pictures from then on, numbered
@@ -78,6 +78,7 @@ public partial class Boot : Node
         settings.Bind(RenderSettings.Current);
         settings.Bind(InputSettings.Current);
         settings.Bind(InterfaceSettings.Current);
+        settings.Bind(AudioSettings.Current);
         foreach (var p in settings.Problems) GD.PrintErr(p);
         WindowSettings.Current.Apply();
         WindowSettings.Current.Changed += () =>
@@ -87,6 +88,8 @@ public partial class Boot : Node
         };
         RenderSettings.Current.Changed += SettingsChanged;
         InputSettings.Current.Changed += SettingsChanged;
+        // the volumes apply at once (the audio node follows the section) and are kept
+        AudioSettings.Current.Changed += SettingsChanged;
         // a new interface font: the UI theme made again, every screen follows
         InterfaceSettings.Current.Changed += () =>
         {
@@ -100,6 +103,9 @@ public partial class Boot : Node
         Sadk.Presentation.Rendering.CameraActions.Declare();
         var world = new Node { Name = "World", ProcessMode = ProcessModeEnum.Pausable };
         AddChild(world);
+        // the audio of the whole run (docs/sim/audio.md): its buses, the volumes, the mod set's sounds once it is loaded
+        Sadk.Presentation.Audio.AudioService.Trace = Args.ContainsKey("trace-audio");
+        AddChild(new Sadk.Presentation.Audio.AudioService());
         var layer = new CanvasLayer { Name = "Modes" };
         AddChild(layer);
         screens = UiTheme.Root("Screens");

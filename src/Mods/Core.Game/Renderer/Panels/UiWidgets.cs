@@ -26,6 +26,8 @@ public sealed class UiBuilder
         this.texture = texture;
         // the default tip popup comes from the same templates (UiTips.Default); the latest builder's pictures are used
         if (UiTipLayout.Read(templates, Templates) is { } tip) UiTips.Default = (this, tip);
+        // the widgets' tips are shown by the tip host (in place of Godot's tooltips)
+        UiTipHost.Ensure();
     }
 
     public UiTemplates Templates { get; }
@@ -193,15 +195,17 @@ public sealed class UiBuilder
     }
 
     /// <summary>
-    /// A widget's tooltip (<c>&lt;tip description&gt;</c>) as the original's default popup (<see cref="UiWidgetTip"/>: the frame of
-    /// <c>templates.xml &lt;tipDefault&gt;</c>, its text block's font <c>Subline_Garamond</c>, centred), in the corner of the
-    /// cursor that the widget's <c>&lt;tip align&gt;</c> names (<see cref="UiTips.AlignMeta"/>; top right without one).
+    /// A widget's tip popup: its rich tip when it has one (<see cref="UiTips.SetProvider"/>), else its text
+    /// (<c>&lt;tip description&gt;</c>, a text key, localised) in the original's default popup (<see cref="UiTipPopup"/>: the frame
+    /// of <c>templates.xml &lt;tipDefault&gt;</c>, its text block's font <c>Subline_Garamond</c>, centred); null when it has
+    /// neither. <see cref="UiTipHost"/> places it in the corner of the cursor that the widget's <c>&lt;tip align&gt;</c> names.
     /// </summary>
-    public static Control TipFor(Control owner, string text) =>
-        new UiWidgetTip(text, owner.HasMeta(UiTips.AlignMeta) ? (UiTipAlign)owner.GetMeta(UiTips.AlignMeta).AsInt32() : UiTipAlign.TopRight)
-        {
-            Theme = UiTheme.Current,
-        };
+    public static Control? TipFor(Control owner, string text)
+    {
+        if (UiTips.ProviderOf(owner) is not null) return UiTips.MakeRich(owner);
+        if (text.Length == 0) return null;
+        return new UiTipPopup(TranslationServer.Translate(text)) { Theme = UiTheme.Current };
+    }
 
     /// <summary>
     /// A text colour as the original draws it: the four floats go into a vertex colour of one byte each, so values above 1
@@ -255,7 +259,7 @@ public sealed class UiBuilder
 /// <summary>
 /// A picture, label or container of a layout: a plain control with its shape and text (<see cref="UiBuilder"/>).
 /// </summary>
-public sealed partial class UiNode : Control
+public sealed partial class UiNode : Control, IUiTipOwner
 {
     /// <summary>
     /// The text label, when the widget has a text.
@@ -267,7 +271,9 @@ public sealed partial class UiNode : Control
     /// </summary>
     public Control? ShapeNode => GetNodeOrNull<Control>("Shape");
 
-    public override GodotObject _MakeCustomTooltip(string forText) => UiBuilder.TipFor(this, forText);
+    public Control? MakeTip() => UiBuilder.TipFor(this, TooltipText);
+
+    public override string _GetTooltip(Vector2 atPosition) => "";
 }
 
 /// <summary>
@@ -276,7 +282,7 @@ public sealed partial class UiNode : Control
 /// <c>mapping_marked</c> on the shape's texture, the <c>&lt;background&gt;</c> drawn over it (the icon), and its text centred.
 /// <see cref="Marked"/> shows the marked picture.
 /// </summary>
-public partial class UiButton : TextureButton
+public partial class UiButton : TextureButton, IUiTipOwner
 {
     Texture2D? normal, marked;
     bool isMarked;
@@ -296,7 +302,12 @@ public partial class UiButton : TextureButton
     /// </summary>
     public Texture2D? DefaultIcon { get; private set; }
 
-    public override GodotObject _MakeCustomTooltip(string forText) => UiBuilder.TipFor(this, forText);
+    /// <summary>
+    /// The button's tip popup (<see cref="UiBuilder.TipFor"/>); a button kind with its own popup overrides it.
+    /// </summary>
+    public virtual Control? MakeTip() => UiBuilder.TipFor(this, TooltipText);
+
+    public override string _GetTooltip(Vector2 atPosition) => "";
 
     internal virtual void Setup(UiBuilder ui, UiElement e)
     {
@@ -323,6 +334,8 @@ public partial class UiButton : TextureButton
             AddChild(Icon);
         }
         if (e.Text() is { } text) Caption(ui, e, text);
+        // Button::OnClicked S 004b12d0: every click sounds uiClick0 (before the parent and the observers hear it)
+        Pressed += () => Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
     }
 
     /// <summary>
@@ -452,6 +465,18 @@ public readonly record struct GoodSlot(Sadk.Engine.Registry.RegistryEntry? Good,
     public float Progress { get; init; } = -1f;
 
     /// <summary>
+    /// The kind of the button's rich tip (entry <c>+0x30 tooltipKind</c>): the good tip (<c>GoodListEntry::Init</c> S 0062fdc0,
+    /// kind 2), the soldier tip for an entry made from a settler (<c>InitFromSettler</c> S 0062fed0, kind 3, with <see cref="Unit"/>
+    /// as its data).
+    /// </summary>
+    public string TipKind { get; init; } = RichTipKinds.Good;
+
+    /// <summary>
+    /// The rich tip's data (<c>GoodButton::SetEntry</c> S 00630530): the unit for a soldier tip with a valid unit, else the good.
+    /// </summary>
+    public object? TipData => TipKind == RichTipKinds.Soldier && Unit.IsValid ? Unit : Good;
+
+    /// <summary>
     /// The count text of <c>GoodButton::SetEntry</c> S 00630530 when the list shows counts: <c>amount/max</c> with a maximum,
     /// else <c>amount+extra</c> (a signed extra keeps its own sign) with an extra, else <c>amount</c>; and its colour: full
     /// (green) when the amount reaches the maximum, empty (red) below it or when nothing is there, normal otherwise.
@@ -524,7 +549,8 @@ public sealed partial class UiGoodButton : UiButton
 
     /// <summary>
     /// <c>GoodButton::SetEntry</c> S 00630530: the count (when <paramref name="showCount"/>) or no text, the indicators (the arrow
-    /// hides "not available"), the tooltip (the good's name) and the icon.
+    /// hides "not available"), the tip (the entry's rich tip, <see cref="GoodSlot.TipKind"/>, with the good's name as its
+    /// description) and the icon.
     /// </summary>
     public void Set(GoodSlot entry, bool showCount, Texture2D? icon, string? tooltip)
     {
@@ -547,6 +573,7 @@ public sealed partial class UiGoodButton : UiButton
         Show("fighting", entry.Fighting);
         Show("health", entry.Progress >= 0f);
         if (entry.Progress >= 0f && indicators.GetValueOrDefault("health") is UiProgress bar) bar.Value = entry.Progress;
+        UiTips.SetProvider(this, entry.TipKind, entry.TipData);
         TooltipText = tooltip ?? "";
         if (Icon is not null) Icon.Texture = icon ?? DefaultIcon;
     }
@@ -557,13 +584,15 @@ public sealed partial class UiGoodButton : UiButton
     public void SetArrow(bool on) => Show("arrow", on);
 
     /// <summary>
-    /// An empty button: no good, no text, no indicators, the layout's own picture.
+    /// An empty button (<c>GoodButton::Clear</c> S 006309b0): no good, no text, no indicators, no tip (the default provider with
+    /// an empty description), the empty picture.
     /// </summary>
     public void Clear()
     {
         Entry = null;
         if (Label is not null) Label.Text = "";
         foreach (var c in indicators.Values) c.Visible = false;
+        UiTips.ClearProvider(this);
         TooltipText = "";
         if (Icon is not null) Icon.Texture = EmptyIcon ?? DefaultIcon;
     }

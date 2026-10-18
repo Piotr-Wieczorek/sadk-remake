@@ -28,6 +28,18 @@ public interface ISoldierView : IEntityView
     float LifeRatio { get; }
 
     /// <summary>
+    /// The armour with its owner's sacrifice bonus (<c>Soldier::GetArmor</c> S 00658f00: the good's <c>armor</c> × the factor,
+    /// + 0.5, truncated; what a hit is reduced by).
+    /// </summary>
+    int Armor { get; }
+
+    /// <summary>
+    /// The hit damage with its owner's sacrifice bonus (<c>Soldier::GetHitDamage</c> S 00658f20: the good's <c>hitDamage</c> × the
+    /// factor, + 0.5, truncated).
+    /// </summary>
+    int HitDamage { get; }
+
+    /// <summary>
     /// <c>SoldierFightState+0x101 inFight</c>.
     /// </summary>
     bool InFight { get; }
@@ -118,6 +130,19 @@ public interface IFightView : IEntityView
     /// <c>+0xb8</c>: the fight is ending (<c>Military_GetFlagB8</c> S 00570890).
     /// </summary>
     bool Ending { get; }
+}
+
+/// <summary>
+/// What the presentation reads of the fight list as a whole (<c>ai::military::FightList</c>).
+/// </summary>
+public interface IFightListView
+{
+    /// <summary>
+    /// <c>FightList::IsPlayerInvolved</c> S 00573ad0: the player attacks in a fight, owns a fight's target building, or owns the
+    /// first soldier of a fight's defending side (the battle music's condition, <c>GameMusicState::UpdateBattleMusic</c>
+    /// S 0078c0e0).
+    /// </summary>
+    bool IsPlayerInvolved(int player);
 }
 
 /// <summary>

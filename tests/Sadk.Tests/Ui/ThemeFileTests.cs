@@ -92,4 +92,39 @@ public sealed partial class ThemeFileTests
             }
         Assert.Empty(missing);
     }
+
+    [Theory]
+    [InlineData("Head_Garamond")]
+    [InlineData("Chapter_Garamond")]
+    [InlineData("Subline_Garamond")]
+    [InlineData("Body_Arial")]
+    [InlineData("small_no_alias_white")]
+    [InlineData("Mini_Silk")]
+    public void EveryFontOfTheLayoutsHasItsOwnVectorStyle(string font)
+    {
+        // the vector interface font draws each of the original's fonts in a style of its own (UiFonts): its variation names
+        // a font, a size and a colour, and the font file is one of the engine's
+        var variation = Sadk.Presentation.Ui.UiFonts.LayoutVariation(font);
+        Assert.NotNull(variation);
+        var text = File.ReadAllText(EngineTheme);
+        Assert.Matches($"(?m)^{variation}/fonts/font = SubResource\\(", text);
+        Assert.Matches($"(?m)^{variation}/font_sizes/font_size = \\d+$", text);
+        Assert.Matches($"(?m)^{variation}/colors/(font_color|garamond_body) = Color\\(", text);
+    }
+
+    [Fact]
+    public void TheEngineThemesFontsAreTheEnginesFiles()
+    {
+        var fonts = ExtResource().Matches(File.ReadAllText(EngineTheme)).Select(m => m.Groups[1].Value)
+            .Where(p => p.StartsWith("vfs://fonts/", StringComparison.Ordinal)).ToList();
+        Assert.True(fonts.Count >= 3, string.Join(", ", fonts));
+        var assets = Path.Combine(Src, "Sadk.Presentation", "assets");
+        foreach (var f in fonts)
+        {
+            var file = Path.Combine(assets, f["vfs://".Length..]);
+            Assert.True(File.Exists(file), file);
+            // every bundled font carries its licence next to it
+            Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(file)!, "OFL.txt")), file);
+        }
+    }
 }

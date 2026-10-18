@@ -108,7 +108,6 @@ public sealed partial class UiEdit : Control, IUiWidget
         if (e.Attr("maxLength") is not null) maxLength = e.Int("maxLength", -1) is var m && m >= 1 ? m : -1;
         // [TODO] S 0049ebd0: multiline, breakonedge (word wrap) and the VScroll slider are not built (single-line only)
         // [TODO] S 0049ebd0: autohide (shown only while focused) is not built
-        // [TODO] S 0049b7b0: the sound uiClick0 when the focus changes (the remake has no UI audio)
         UiFonts.StyleLayout(label, e.Attr("font"));
         area.Position = padding.Position;
         area.Size = new Vector2(Math.Max(0, Size.X - padding.Position.X - padding.Size.X), Math.Max(0, Size.Y - padding.Position.Y - padding.Size.Y));
@@ -397,7 +396,10 @@ public sealed partial class UiEdit : Control, IUiWidget
                 }
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press:
                 {
+                    // OnMouseButton0Down S 0049b7b0: the focus taken, and the click sound when it moved here
+                    bool focusChanged = !HasFocus();
                     GrabFocus();
+                    if (focusChanged) Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
                     var inArea = new Rect2(padding.Position, area.Size).HasPoint(press.Position);
                     if (inArea)
                     {

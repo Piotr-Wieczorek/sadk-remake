@@ -183,8 +183,13 @@ public sealed partial class BuildController : Node
         // the other info boxes and the action panel (ingame-ui.md §3.6, §3.7)
         selectionLayout = SelectionLayout.Read(layoutDoc, rc.Document(BuildMenuLayout.TemplatesFile));
         foreach (var p in selectionLayout.Problems) GD.PrintErr($"core.game.select: {p}");
-        box = new InfoBoxView(selectionLayout, icons, GoodIcons.Read(rc.Document(BuildingIcons.File)), rc.Texture, fadeIn,
+        var goodIcons = GoodIcons.Read(rc.Document(BuildingIcons.File));
+        box = new InfoBoxView(selectionLayout, icons, goodIcons, rc.Texture, fadeIn,
             new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture));
+        // the rich tips (TooltipCache S 0062bfd0): for the local player's tribe, with the goods' icons of iconconfig.xml
+        var tipUi = new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture);
+        RichTips.Register(tipUi, () => host.World, () => host.World.View<IPlayersView>()?.PlayerOf(local).Tribe?.Definition as TribeDef,
+            good => tipUi.Picture(goodIcons.Of(good.Name)));
         box.Selection = selection;
         box.Renderer = renderer;
         // the frame's out times (InfoBox::LoadFromXml; the shipped 0.2 / 0.3)
@@ -208,7 +213,7 @@ public sealed partial class BuildController : Node
         // the world hover tooltip, over every HUD widget (UpdateWorldHoverTooltip S 005ef740)
         tooltip = new WorldTooltip(HoverProbe);
         ui.AddChild(tooltip);
-        selection.Sound += s => GD.Print($"core.game.select: sound {s}");
+        selection.Sound += Sadk.Presentation.Audio.UiSounds.Play;
         // the pictures that stand on the world, under every HUD widget: the game cursor's cell marker (drawn while the world
         // renders, S 007885e0), then the info maps' overlays (the overlay panel, the first panel SetupHud S 005ed700 makes)
         worldUi.SetAnchorsPreset(Control.LayoutPreset.FullRect);
@@ -482,6 +487,23 @@ public sealed partial class BuildController : Node
             // SelectCell S 00617770: the create-flag box (0x13); the cell's marker is the selection ring's (SelectionRing)
             selection.SelectCell(c);
         }
+    }
+
+    /// <summary>
+    /// A building made the selection from outside the world (<c>SacrificePanel::OnItemClicked</c> S 00624bd0, after
+    /// <c>Selection::ResetHandles</c> and <c>Selection::SelectBuilding</c>): <c>MenuSelection::ResetAndRefresh(1)</c> S 00617db0 resets
+    /// the menu selection (<c>ResetSelection</c> S 00615d10, the mode stays) and in mode 1 refreshes it from the building with the
+    /// action panel at <paramref name="cursor"/> (<c>RefreshFromGameSelection</c> S 00617800); then, in every mode, the menu
+    /// selection's cell becomes <paramref name="cell"/> (building <c>+0x20</c>/<c>+0x24</c>). In modes 2 and 3 the original keeps
+    /// the building in the game's selection, which the remake does not hold apart from the menu selection [inferred: nothing
+    /// reads it there]; the build menu's own state of mode 2 is left as it is.
+    /// </summary>
+    public void SelectBuilding(EntityId building, MapPos cell, Vector2 cursor)
+    {
+        clickScreen = cursor;
+        selection.Reset();
+        if (selection.Mode == 1) selection.RefreshFrom(new SelectionTarget(GameSelection.Building, building), refreshPanel: true);
+        selection.SetCell(cell);
     }
 
     /// <summary>

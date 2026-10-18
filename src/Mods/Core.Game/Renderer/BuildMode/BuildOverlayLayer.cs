@@ -11,9 +11,22 @@ namespace Core.Game.Rendering.BuildMode;
 /// <c>ConstructionMapRenderer</c> draws it (camera-facing quads of <c>&lt;Landscape iconSize&gt;</c> at <c>iconOffset</c>, the
 /// icon chosen by <see cref="ConstructionIcons.IconIndex"/>, <c>infomap_shader.fx</c>), but built once and kept: the original
 /// asks every visible cell's flags every frame (S 006b36d0); the layer asks a cell again only when its region was marked
-/// (<see cref="Refresh"/>, from the simulation's <c>MapChanged(ConstructionFlags)</c>). Each region of 16 × 16 cells is one
-/// rendering-server MultiMesh (renderer.md §4.3) with one instance per cell that has an icon: its origin the cell's point
-/// on the drawn terrain surface (<see cref="MapGeometry.HeightAt"/>), <c>INSTANCE_CUSTOM.x</c> the icon's table entry.
+/// (<see cref="Refresh"/>, from the simulation's <c>MapChanged(ConstructionFlags)</c>). Each terrain block of 4 × 4 cells is
+/// one rendering-server MultiMesh with one instance per cell that has an icon: its origin the cell's point on the drawn
+/// terrain surface (<see cref="MapGeometry.HeightAt"/>), <c>INSTANCE_CUSTOM.x</c> the icon's table entry.
+/// <para>
+/// The order is the original's: <c>RenderBuildPlacementOverlay</c> S 00688c40 hands <c>AddCellsInRect</c> S 006b36d0 the
+/// visible terrain blocks (<c>TerrainCell</c>, 4 × 4 cells, S 00881e7c) from the last of the visible list to the first,
+/// and that list is collected nearest child first (<c>GridQuadTree::CullNode</c> S 006db220,
+/// <c>SelectNearestChild</c> S 006dad30), so the blocks come from far to near; inside a block the rows go up in y and each
+/// row up in x. One MultiMesh per block lets Godot's back-to-front sort of transparent instances give the blocks' order;
+/// the instances keep the cells' order. The icons test the depth of the drawn scene without writing it
+/// (<c>infomap_shader.fx</c> technique Default: <c>ZEnable</c>, <c>ZFunc LessEqual</c>, no <c>ZWriteEnable</c>), and they are
+/// drawn after the whole map, water and blended terrain included, and before the particles
+/// (<c>Scene::RenderPostFxAndOverlay</c> S 00680a00, <see cref="DrawOrder.BuildOverlay"/>): a plant or a rock nearer to the
+/// camera covers an icon, water and the terrain's blend layers never do. The quads have the world size of
+/// <c>&lt;Landscape iconSize&gt;</c> (3 units in the shipped <c>graphics.xml</c>) at any distance.
+/// </para>
 /// <para>
 /// The cell under the cursor gets no icon here (the original passes its cursor to the overlay and skips that cell,
 /// <see cref="Excluded"/>): the game cursor draws that cell's icon itself, highlighted and larger, in and out of info-map mode
@@ -24,9 +37,10 @@ namespace Core.Game.Rendering.BuildMode;
 public sealed class BuildOverlayLayer : IMapLayer
 {
     /// <summary>
-    /// Cells per region side (renderer.md §4.3).
+    /// Cells per block side: the original's terrain block (<c>TerrainCell</c>, 4 × 4 cells, S 00881e7c and S 00881e80), the
+    /// unit <c>AddCellsInRect</c> S 006b36d0 walks.
     /// </summary>
-    public const int RegionCells = 16;
+    public const int RegionCells = 4;
 
     /// <summary>
     /// The layer's shader, an asset of core.game.
@@ -129,6 +143,8 @@ public sealed class BuildOverlayLayer : IMapLayer
             var o = ConstructionIcons.Origin / ConstructionIcons.AtlasSize;
             float d = ConstructionIcons.IconPixels / ConstructionIcons.AtlasSize;
             material.SetShaderParameter("icon_rect", new Vector4(o.X, o.Y, d, d));
+            // after every map pass, before the particles (S 00680a00)
+            material.RenderPriority = DrawOrder.BuildOverlay;
             RenderingServer.MeshSurfaceSetMaterial(mesh, 0, material.GetRid());
         }
     }

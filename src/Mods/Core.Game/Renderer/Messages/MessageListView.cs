@@ -16,8 +16,10 @@ namespace Core.Game.Rendering.Messages;
 /// A row (<c>SetupSlot</c> S 005f75a0): the type's icon (<see cref="MessageTypes.Icon"/>), the text
 /// <c>title</c> or <c>title (argument)</c>, both looked up in the text tables, white, or grey (200, 200, 200) once read; its
 /// opacity falls with the message's time (<see cref="MessageListModel.RowAlpha"/>). A left click marks the message read and
-/// moves the camera to its cell (<c>FocusOnCell</c>); a right click deletes it (sound <c>uiRemove</c>). A new message
-/// (<c>PollNewMessages</c> S 005f73e0) puts its minimap symbol at its cell and pulses its row's icon (scale <c>scaleMax</c> → 1
+/// moves the camera to its cell (<c>FocusOnCell</c>; the row's icon sounds <c>uiClick1</c> on the release); a right click deletes it
+/// (sound <c>uiRemove</c>). A new message
+/// (<c>PollNewMessages</c> S 005f73e0, while the list is shown, not for a restored list) sounds <c>uiMessage1</c> (type 1) or
+/// <c>uiMessage0</c>, puts its minimap symbol at its cell and pulses its row's icon (scale <c>scaleMax</c> → 1
 /// over <c>scaleTime</c> about its centre, S 005f8c30; the text appears at once); every 1.0 s the expired messages go
 /// (S 005f86a0).
 /// </para>
@@ -42,6 +44,8 @@ public sealed partial class MessageListView : Control
     readonly Func<string, Texture2D?> texture = null!;
     readonly List<(TextureButton Icon, Label Text)> rows = new();
     readonly long[] rowIds = new long[8];
+    // the icons' click latch (nUi::Object +0x119)
+    readonly bool[] latched = new bool[8];
     readonly float alphaMin = 0.4f, scaleMax = 6f, scaleTime = 0.5f;
     readonly bool scaleOnRefresh;
     UiButton? up, down, last;
@@ -73,7 +77,7 @@ public sealed partial class MessageListView : Control
         {
             int slot = i;
             var at = FirstRow + new Vector2(0, i * RowStep);
-            var icon = new TextureButton
+            var icon = new UiTipButton
             {
                 Name = $"slot{i}", Position = at, Size = new Vector2(IconSize, IconSize), IgnoreTextureSize = true,
                 StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None, Visible = false,
@@ -131,6 +135,17 @@ public sealed partial class MessageListView : Control
 
     void RowInput(int slot, InputEvent ev)
     {
+        // a row is an nUi::Icon (Icon::Create in S 005f8fa0): the left button's release after a press on it sounds uiClick1
+        // (Icon::OnMouseButton0Up S 004ce980 → PlayClickSound S 004cf3a0)
+        if (ev is InputEventMouseButton { ButtonIndex: MouseButton.Left } lb && slot < latched.Length)
+        {
+            if (lb.Pressed) latched[slot] = true;
+            else if (latched[slot])
+            {
+                latched[slot] = false;
+                Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.IconClick);
+            }
+        }
         if (ev is not InputEventMouseButton { Pressed: true } mb || slot >= rows.Count || !rows[slot].Icon.Visible) return;
         long id = rowIds[slot];
         var msg = store.Messages.FirstOrDefault(m => m.Id == id);
@@ -145,7 +160,7 @@ public sealed partial class MessageListView : Control
         else if (mb.ButtonIndex == MouseButton.Right)
         {
             store.Remove(id);
-            GD.Print("core.game.messages: sound uiRemove");
+            Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Remove);
             dirty = true;
             AcceptEvent();
         }
@@ -212,8 +227,9 @@ public sealed partial class MessageListView : Control
         // new messages: the newest decides the symbol and the sound, once per poll
         if (store.Count > lastCount && IsVisibleInTree() && store.Messages[^1] is { } newest)
         {
+            // the notification: uiMessage1 for type 1, else uiMessage0 (GUI records, on the interface bus)
+            Sadk.Presentation.Audio.UiSounds.Play(MessageTypes.Sound(newest.Type));
             if (newest.HasCell) Symbol?.Invoke(MessageTypes.Symbol(newest.Type), newest.Cell);
-            GD.Print($"core.game.messages: sound {MessageTypes.Sound(newest.Type)}");
             dirty = true;
         }
         if (store.Count != lastCount) dirty = true;

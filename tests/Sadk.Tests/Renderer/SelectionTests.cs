@@ -594,6 +594,8 @@ public sealed class SelectionTests
         Assert.Equal("!FlagCreateFailure_InvalidPosition", GameActions.FailureText(p.FailureTexts, GameActions.FlagCreate, 0));
         Assert.NotNull(p.HighlightGreen);
         Assert.NotNull(p.HighlightRed);
+        // an unavailable button's marked picture: roundingamebutton's mapping_marked on its shape's texture (S 00623470)
+        Assert.Equal(new UiPicture("game/gfx/ui_ingame.dds", new Rect2(530, 284, 44, 45)), p.Marked);
         // every box element a kind names is in the layout
         foreach (var kind in Enumerable.Range(0, 0x14))
             if (SelectionKind.BoxElement(kind) is { } element) Assert.True(l.Box(element) is not null, element);

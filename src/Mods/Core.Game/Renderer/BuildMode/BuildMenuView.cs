@@ -1,4 +1,5 @@
 using Godot;
+using Core.Game.Rendering.Panels;
 using Sadk.Presentation.Ui;
 
 namespace Core.Game.Rendering.BuildMode;
@@ -24,7 +25,7 @@ public sealed partial class BuildMenuView : Control
     readonly BuildingIcons icons = null!;
     readonly Func<string, Texture2D?> texture = null!;
     readonly Label headline = new() { MouseFilter = MouseFilterEnum.Ignore };
-    readonly TextureButton help = new() { IgnoreTextureSize = true, StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None };
+    readonly UiTipButton help = new() { IgnoreTextureSize = true, StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None };
     readonly List<(TextureButton Button, Label Caption)> tabs = new();
     readonly List<Control> pages = new();
     readonly List<(BuildMenuEntry Entry, BaseButton Button, TextureRect Marked)> buttons = new();
@@ -127,6 +128,8 @@ public sealed partial class BuildMenuView : Control
             label.SetAnchorsPreset(LayoutPreset.FullRect);
             button.AddChild(label);
             int index = i;
+            // Button::OnClicked S 004b12d0: uiClick0 first
+            Sadk.Presentation.Audio.UiSounds.Clicks(button);
             button.Pressed += () => SelectTab(index);
             tabRoot.AddChild(button);
             tabs.Add((button, label));
@@ -222,13 +225,16 @@ public sealed partial class BuildMenuView : Control
             StretchMode = TextureRect.StretchModeEnum.Scale, Visible = false, MouseFilter = MouseFilterEnum.Ignore,
         };
         holder.AddChild(marked);
-        var button = new TextureButton
+        var button = new UiTipButton
         {
+            Name = e.Entry.Key,
             Size = layout.ItemsSize, IgnoreTextureSize = true, StretchMode = TextureButton.StretchModeEnum.Scale,
             TextureNormal = Picture(icons.Of(e.Building)), Disabled = !e.Enabled, FocusMode = FocusModeEnum.None,
             // the building's name, a key of the original's text tables (the tooltip of kind 0, S 0064b610)
             TooltipText = e.Building.Name,
         };
+        // BuildingButton::CreateForBuilding S 0064b610: the building tip (TooltipCache kind 0) with the type as data
+        UiTips.SetProvider(button, RichTipKinds.Building, e.Building);
         // a disabled widget draws with its shape's disabledColor, by default 0.4667 grey, alpha 1 (nUi::Shape, ingame-ui.md
         // §2.4, S 004aa700); the buildingButton element sets none
         if (!e.Enabled) button.SelfModulate = DisabledColour;
@@ -239,6 +245,7 @@ public sealed partial class BuildMenuView : Control
         };
         button.MouseEntered += () => hover.Visible = !button.Disabled;
         button.MouseExited += () => hover.Visible = false;
+        Sadk.Presentation.Audio.UiSounds.Clicks(button);
         button.Pressed += () => Chosen?.Invoke(e);
         holder.AddChild(button);
         holder.AddChild(hover);
@@ -254,6 +261,7 @@ public sealed partial class BuildMenuView : Control
             TextureNormal = Picture(corner.Normal), TextureHover = Picture(corner.Hover), FocusMode = FocusModeEnum.None,
         };
         Place(b, corner.Size, corner.Offset);
+        Sadk.Presentation.Audio.UiSounds.Clicks(b);
         b.Pressed += pressed;
         return b;
     }

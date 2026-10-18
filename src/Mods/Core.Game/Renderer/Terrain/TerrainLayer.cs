@@ -754,8 +754,9 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         {
             blend = Make("blend");
             blend.SetShaderParameter("mask_tex", mask);
-            // the blend layers in record order (rendering.md §3.3 draw order); the offset centres Godot's priority range
-            blend.RenderPriority = Math.Clamp(r.Order - 64, -128, 127);
+            // the blend layers in record order (rendering.md §3.3 draw order); the offset centres Godot's priority range, the
+            // top stays below the build overlay and the particles (DrawOrder)
+            blend.RenderPriority = Math.Clamp(r.Order - 64, -128, DrawOrder.MapMax);
         }
         mm = (solid, blend);
         materials[mapPatternId] = mm;
