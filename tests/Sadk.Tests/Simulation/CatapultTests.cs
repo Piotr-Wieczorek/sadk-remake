@@ -169,8 +169,20 @@ public sealed class CatapultTests(ITestOutputHelper output)
             else Assert.InRange(before - after, 9, 10);           // a regeneration step (+1) may fall in the same tick
             hits++;
         }
-        Assert.Contains(m.Events, e => e.Event is MessagePosted { MessageKey: "!Building destroyed by Catapult", Player: 1 });
-        Assert.Contains(m.Events, e => e.Event is MessagePosted { MessageKey: "!Enemy Building destroyed by Catapult", Player: 0 });
+        // Building::OnCatapultHit S 0055e080: the hit message (type 1, the hit type's name) to the owner at the projectile's source
+        // cell, posted or refreshed with distance 1 (FindNearWithArgForPlayer + Timer_ResetTo600AndRegister): one row per catapult
+        var hitPosts = m.Events.Select(e => e.Event).OfType<MessagePosted>().Where(p => p.MessageKey == "!Building hit by Catapult").ToList();
+        Assert.Equal(launches.Count, hitPosts.Count);
+        Assert.All(hitPosts, p => Assert.Equal((1, 1, cat0.Cell, guard1.Definition.Name, true, 1),
+            (p.Player, p.Type, p.Cell, p.Args.Single(), p.Refresh, p.RefreshDistance)));
+        var store = new Core.Game.Rendering.Messages.MessageStore();
+        foreach (var p in hitPosts) store.Post(p);
+        Assert.Equal(1, store.Count);
+        // the destroyed message to the owner at the source cell, the enemy message to the attacker at the hit building's anchor
+        var destroyed = m.Events.Select(e => e.Event).OfType<MessagePosted>().Single(p => p.MessageKey == "!Building destroyed by Catapult");
+        Assert.Equal((1, cat0.Cell, guard1.Definition.Name, false), (destroyed.Player, destroyed.Cell, destroyed.Args.Single(), destroyed.Refresh));
+        var enemy = m.Events.Select(e => e.Event).OfType<MessagePosted>().Single(p => p.MessageKey == "!Enemy Building destroyed by Catapult");
+        Assert.Equal((0, guard1.Cell, guard1.Definition.Name, false), (enemy.Player, enemy.Cell, enemy.Args.Single(), enemy.Refresh));
         var removed = m.Events.Select(e => e.Event).OfType<BuildingRemoved>().Single(r => r.Id == guard1.Id);
         Assert.Equal(RemoveReason.Destroyed, removed.Reason);
         Assert.Equal(launches.Count, hits);

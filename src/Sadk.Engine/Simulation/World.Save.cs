@@ -66,9 +66,24 @@ public sealed partial class World
     /// random generator, every <see cref="SavePart.Logic"/> section), the remake part with the extensions and the footer
     /// (<see cref="SaveGame"/>). The plaintext, without the container (<see cref="SaveGame.WriteFile"/>). Only between two
     /// ticks; it changes nothing. <paramref name="clock"/> is the tick driver's timing, stored in the logic record as the
-    /// original stores its own (only when the next tick fires in real time depends on it).
+    /// original stores its own (only when the next tick fires in real time depends on it). <paramref name="messages"/> is the
+    /// save adapter of the presentation's message lists (sim-boundary.md §7), read only while the save is written
+    /// (<see cref="SavingMessages"/>).
     /// </summary>
-    public byte[] Save(LogicClock clock)
+    public byte[] Save(LogicClock clock, IMessageArchive? messages = null)
+    {
+        SavingMessages = messages;
+        try { return SaveParts(clock); }
+        finally { SavingMessages = null; }
+    }
+
+    /// <summary>
+    /// The message lists of the save being written (<see cref="Save(LogicClock, IMessageArchive)"/>), null otherwise and while
+    /// no presentation gave any. Read by the player table's section only; the simulation's ticks never see it.
+    /// </summary>
+    public IMessageArchive? SavingMessages { get; private set; }
+
+    byte[] SaveParts(LogicClock clock)
     {
         var w = new SaveWriter(0x40000);
         w.Bytes(S2mWriter.Write(ExportMapPart(clock)));
@@ -86,9 +101,9 @@ public sealed partial class World
     }
 
     /// <summary>
-    /// <see cref="Save(LogicClock)"/> into a stream.
+    /// <see cref="Save(LogicClock, IMessageArchive)"/> into a stream.
     /// </summary>
-    public void Save(Stream stream, LogicClock clock) => stream.Write(Save(clock));
+    public void Save(Stream stream, LogicClock clock, IMessageArchive? messages = null) => stream.Write(Save(clock, messages));
 
     /// <summary>
     /// The map part's record: the logic system's record (<c>NLogic::System::Save</c> S 005275c0: the next unique id,

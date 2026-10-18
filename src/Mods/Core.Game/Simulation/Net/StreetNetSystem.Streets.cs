@@ -34,8 +34,8 @@ public sealed partial class StreetNetSystem
     {
         hooks = World.Systems.OfType<IStreetNetHooks>().ToArray();
         finder = new FlagPathFinder<Flag, Street>(p => flagsByPlayer[p]);
-        // NNet::System::InitPathFinder S 00663d10 creates the finder and marks the continent index in use [inferred: the
-        // initialised byte is set by the same initialisation]
+        // NNet::System::InitPathFinder S 00663d10 creates the finder, sets the initialised byte (+0x04 = 1), clears +0x1cc and
+        // marks the continent index in use (NetContinentIds +4 = 1)
         Initialised = true;
         NetContinents.InUse = true;
     }
@@ -288,6 +288,8 @@ public sealed partial class StreetNetSystem
             RegisterFlag(end);
         }
         LinkFlags(start, end, street);
+        // [TODO] S 006662f0: under batch editing (BatchEditing) the original then calls Street::SpawnCarrier (the street gets
+        //        its carrier at once); the editor is not built, so the branch is not ported
     }
 
     // MapUpdateBatch::RemoveObstructedDoodadsAtCell S 00532280 and InvalidateConstructionAroundCell S 00532400
@@ -322,13 +324,15 @@ public sealed partial class StreetNetSystem
 
     /// <summary>
     /// <c>NNet::Street::dtor</c> S 00669210, in order: "removed" when attached and not a sea street; the first carrier, then
-    /// the second unlinked with their packages discarded (batch editing: the settlers are removed, not built); both flags
+    /// the second unlinked with their packages discarded (batch editing removes the settlers instead: a <c>[TODO]</c>); both flags
     /// unlinked when the start flag reference is valid; off the map (not a sea street); every pending order removed; the
     /// ship route unlinked (<see cref="IStreetNetHooks.SeaStreetRemoved"/>).
     /// </summary>
     void DestroyStreet(Street street)
     {
         if (street.StreetType != StreetType.Sea && street.Attached) World.Emit(street.Removed(RemoveReason.Removed));
+        // [TODO] S 00669210: under batch editing (BatchEditing) the original removes both carriers from the game
+        //        (NSettlers::System::RemoveSettler S 00654c20) instead of unlinking them; the editor is not built
         if (street.Carrier.IsValid) UnlinkCarrier(street, 1, discardPackage: true);
         if (street.SecondCarrier.IsValid) UnlinkCarrier(street, 2, discardPackage: true);
         if (street.Start is { } a) UnlinkFlags(a, street.End!, street);

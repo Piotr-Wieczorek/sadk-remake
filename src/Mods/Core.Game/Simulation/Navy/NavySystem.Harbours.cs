@@ -200,7 +200,7 @@ public sealed partial class NavySystem
     /// (<c>ShipPlacementSearch::IsGoal</c> S 005bbd10) is a shore cell on the origin's continent with a ring cell that is water at the
     /// player's coast: the shore cell and that water cell. Water (−1, −1) when none.
     /// </summary>
-    internal (MapPos Water, MapPos Shore) FindShipPlacement(MapPos origin, int radius, int player)
+    public (MapPos Water, MapPos Shore) FindShipPlacement(MapPos origin, int radius, int player)
     {
         var search = new ShipPlacementSearch(this, origin, radius, player);
         Flood.Run(MapGrid.Of(origin), search);

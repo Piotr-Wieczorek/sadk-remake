@@ -155,7 +155,7 @@ public sealed partial class ConstructShip : MoviePackage
 }
 
 // The ship-building site (navy.md §3.3; Constructor::UpdateShipConstruction S 0065e770, read 2026-10-16).
-public sealed partial class NavySystem : IVillageNavy
+public sealed partial class NavySystem : IVillageNavy, ISettlerShips
 {
     readonly Dictionary<EntityId, ConstructShip> shipMovies = new();
 
@@ -245,9 +245,7 @@ public sealed partial class NavySystem : IVillageNavy
                 var ship = ShipById(builder.ConstructionShip);
                 if (ship is not null)
                 {
-                    // NavyLink_UnlinkShipConstructor
-                    ship.Constructor = EntityId.None;
-                    builder.ConstructionShip = EntityId.None;
+                    UnlinkShipConstructor(ship, builder);
                     if (ship.Finished)
                     {
                         ship.Shipyard = EntityId.None;
@@ -266,6 +264,24 @@ public sealed partial class NavySystem : IVillageNavy
     /// The builder's state while <see cref="ConstructShip"/> runs (0x1c).
     /// </summary>
     public const int ShipConstructionState = 0x1c;
+
+    // NavyLink_UnlinkShipConstructor S 0053c360: the ship construction's constructor reference (+8) and the builder's ship
+    // reference (+0x120) cleared
+    static void UnlinkShipConstructor(Ship s, Constructor builder)
+    {
+        s.Constructor = EntityId.None;
+        builder.ConstructionShip = EntityId.None;
+    }
+
+    /// <summary>
+    /// <see cref="ISettlerShips.UnlinkShipConstructor"/>: the builder's ship, when it still exists, loses its constructor
+    /// reference (the original resolves the reference without a test); the builder's reference is cleared.
+    /// </summary>
+    public void UnlinkShipConstructor(Constructor builder)
+    {
+        if (ShipById(builder.ConstructionShip) is { } s) UnlinkShipConstructor(s, builder);
+        else builder.ConstructionShip = EntityId.None;
+    }
 
     // NavyLink_LinkShipConstructor: the ship's constructor reference and the builder's ship reference (+0x120)
     static void LinkShipConstructor(Ship s, Constructor builder)

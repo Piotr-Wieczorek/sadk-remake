@@ -64,6 +64,12 @@ public sealed partial class CurrentMatch
     public Hud.HudFrame? Hud { get; internal set; }
 
     /// <summary>
+    /// The save adapter of the match's message list (sim-boundary.md §7): what a save writes into the local player's
+    /// <c>Messages</c> record; null outside a match.
+    /// </summary>
+    public Messages.LocalMessageArchive? MessageArchive { get; internal set; }
+
+    /// <summary>
     /// The match's end-of-game dialogs (<c>menuGameEnd.xml</c>); null outside a match.
     /// </summary>
     public Hud.GameEndDialog? GameEnd { get; internal set; }

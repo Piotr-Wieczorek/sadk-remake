@@ -29,16 +29,17 @@ public sealed partial class VillageSystem
     bool batchEditingResolved;
 
     /// <summary>
-    /// The batch-editing query (<see cref="IVillageBatchEditing"/>) for the owner: false without a system that answers it.
+    /// The batch-editing query (<see cref="IVillageBatchEditing"/>) for the owner and the type: false without a system that
+    /// answers it.
     /// </summary>
-    bool IsBatchEditing(int owner)
+    bool IsBatchEditing(int owner, BuildingDef type)
     {
         if (!batchEditingResolved)
         {
             batchEditingResolved = true;
             batchEditing = World.Systems.OfType<IVillageBatchEditing>().FirstOrDefault();
         }
-        return batchEditing?.IsBatchEditing(owner) == true;
+        return batchEditing?.IsBatchEditing(owner, type) == true;
     }
 
     /// <summary>
@@ -109,7 +110,7 @@ public sealed partial class VillageSystem
         foreach (var c in Footprint.Cells(cell, d.Size))
             if (map.InMap(c)) map.SetBits(c, GridBits.Building);
         BeginBulldozing(b, type, map);
-        if (IsBatchEditing(owner.Index)) PlaceBatchEdited(b, owner, map);
+        if (IsBatchEditing(owner.Index, d)) PlaceBatchEdited(b, owner, map);
         else ActivateIfOccupied(b, map);
         SwitchOffHeadquartersTraining(b);
         if (map.InMap(cell)) map.SetObject(cell, CellLayer.Building, b.Id);
@@ -223,7 +224,7 @@ public sealed partial class VillageSystem
         if (b.Upgrade.Active) b.Upgrade.SiteTypeEntry = type;
         else b.ConstructionType = type;
         var d = (BuildingDef)type.Definition;
-        if (d.Construction.ConstructionTime > 0 && !IsBatchEditing(b.Owner)) RequestMaterials(b, d);
+        if (d.Construction.ConstructionTime > 0 && !IsBatchEditing(b.Owner, d)) RequestMaterials(b, d);
         else CompleteConstruction(b);
     }
 

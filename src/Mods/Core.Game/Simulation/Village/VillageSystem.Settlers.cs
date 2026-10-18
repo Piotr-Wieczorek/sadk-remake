@@ -54,11 +54,54 @@ public sealed partial class VillageSystem : ISettlerWorkplaces
     }
 
     /// <summary>
-    /// <c>Settler_LinkDestinationReference</c> S 0053bf50: the settler's home reference (<c>+0xd8</c>), the store it walks into.
+    /// <c>Settler_LinkDestinationReference</c> S 0053bf50: the settler's home reference (<c>+0xd8</c>), the store it walks into,
+    /// set, and the settler appended to the building's home settlers (<c>ReferencesSettler::Add</c> on
+    /// <c>BuildingOrderingComp+0x04</c>, <see cref="Building.HomeSettlers"/>). A previous home keeps its entry, as in the original
+    /// (the reference is overwritten, not unlinked).
     /// </summary>
     void SetDestination(EntityId settler, EntityId building)
     {
-        if (SettlerSys?.ById(settler) is { } s) s.Home = building;
+        if (SettlerSys?.ById(settler) is not { } s || ById(building) is not { } b) return;
+        s.Home = building;
+        b.HomeSettlers.Add(settler);
+    }
+
+    /// <summary>
+    /// <c>Settler_UnlinkHomeBuilding(settler, building)</c> S 0053bf80: the settler's home reference cleared
+    /// (<c>NLogicReference_ClearIds</c> on <c>+0xd8</c>) and the first entry of the settler erased from the building's home
+    /// settlers (<c>AiReferences_RemoveByUniqueId</c>).
+    /// </summary>
+    static void UnlinkHomeBuilding(Settler? settler, EntityId settlerId, Building b)
+    {
+        if (settler is not null) settler.Home = EntityId.None;
+        b.HomeSettlers.Remove(settlerId);
+    }
+
+    /// <summary>
+    /// <c>BuildingOrderingComp::Destroy</c> S 00563c10 (from <c>Building::dtor</c> S 0055ce70): while the building has home
+    /// settlers, the last one is unlinked (<see cref="UnlinkHomeBuilding"/>), so every settler walking to the torn-down store
+    /// loses its home reference and <see cref="MoveToHome"/> takes the no-home branch. An id whose settler no longer exists is
+    /// erased as well (the original resolves only live references).
+    /// </summary>
+    void ReleaseHomeSettlers(Building b)
+    {
+        while (b.HomeSettlers.Count > 0)
+        {
+            var id = b.HomeSettlers[^1];
+            UnlinkHomeBuilding(SettlerSys?.ById(id), id, b);
+        }
+    }
+
+    /// <summary>
+    /// The home half of <c>NSettlers::Settler::dtor</c> S 006568b0 (after the carried package's discard): a valid home reference
+    /// is unlinked from its building (<see cref="UnlinkHomeBuilding"/>). A building that no longer exists leaves only the
+    /// reference to clear.
+    /// </summary>
+    public void UnlinkHome(Settler settler)
+    {
+        if (!settler.Home.IsValid) return;
+        if (ById(settler.Home) is { } b) UnlinkHomeBuilding(settler, settler.Id, b);
+        else settler.Home = EntityId.None;
     }
 
     /// <summary>

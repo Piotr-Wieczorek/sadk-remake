@@ -312,8 +312,11 @@ public sealed class StreetNetTests
         if (Open() is not { } s) return;
         var castle = s.Castle;
         var to = Targets(s, castle, 6).First();
-        Assert.False(s.Run(new CancelStreet()).Accepted);
-        Assert.False(s.Run(new ExtendStreet(to.X, to.Y)).Accepted);
+        // with no street under construction both run (S 00783eb0, S 00783f60) and change nothing
+        Assert.True(s.Run(new CancelStreet()).Accepted);
+        Assert.True(s.Run(new ExtendStreet(to.X, to.Y)).Accepted);
+        Assert.False(s.Planners[0].IsActive);
+        Assert.DoesNotContain(s.Net.Streets(0), x => !x.Attached);
         Assert.True(s.Run(new StartStreet(castle.Cell.X, castle.Cell.Y, false)).Accepted);
         Assert.True(s.Run(new ExtendStreet(to.X, to.Y)).Accepted);
         var planned = s.Planners[0].Street!;
@@ -422,5 +425,40 @@ public sealed class StreetNetTests
         uint a = ScriptedSession(), b = ScriptedSession();
         Assert.Equal(a, b);
         Assert.NotEqual(0u, a);
+    }
+
+    /// <summary>
+    /// <c>Flag::GetRemoveBlockReason</c> S 00669f70: a building that is the target of a fight (<c>Military+0x70</c>) blocks its
+    /// flag's removal with reason 3 (the tooltip <c>Action_Flag_Destroy_3</c>), tested before the building's other reasons; the
+    /// command 0x20005 is refused. The attack session of SaveLoadTests (a guard house, its street, the attack at tick 1400).
+    /// </summary>
+    [Fact]
+    public void ABuildingUnderAttackBlocksItsFlagsRemovalWithReasonThree()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var host = MatchKit.Host(world);
+        var military = world.System<MilitarySystem>();
+        var village = world.System<VillageSystem>();
+        Building? target = null;
+        while (world.Tick < 2600 && target is null)
+        {
+            if (world.Tick == 0) host.Submit(new PlaceBuilding(317093379, 52, 56), force: true);
+            if (world.Tick == 1)
+            {
+                host.Submit(new StartStreet(52, 55, false), force: true);
+                host.Submit(new ExtendStreet(46, 55), force: true);
+            }
+            if (world.Tick == 1400) host.Submit(new StartAttack(69627, 1f), force: true);
+            host.Step(1);
+            target = military.Fights.Select(f => village.ById(f.Target)).FirstOrDefault(b => b is not null);
+        }
+        Assert.NotNull(target);
+        Assert.True(target!.Fight.IsValid);
+        var net = world.System<StreetNetSystem>();
+        var flag = net.FlagById(target.EntranceFlag)!;
+        Assert.Equal(3, net.RemoveBlockReason(flag));
+        Assert.Equal(CommandResult.Refused("flag-blocked"), world.Execute(new CoreRemoveFlag(flag.Id.Value), target.Owner));
+        Assert.Same(flag, net.FlagById(flag.Id));
     }
 }

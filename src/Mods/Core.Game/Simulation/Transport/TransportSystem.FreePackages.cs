@@ -38,17 +38,17 @@ public sealed partial class TransportSystem
 
     /// <summary>
     /// <c>PackageNeedSystem::UnregisterPackage</c> S 00650990 → <c>RemovePackage(pkg, destroy = false)</c> S 006505d0 →
-    /// <c>EraseTarget</c> S 00650430: a return building unlinked (the package's target with it), the entry erased from its
-    /// good's vector and the registration vector (both stable), and for a package lying on a flag with a carrier reference
-    /// that carrier's claim, or his exchange reservation, dropped.
+    /// <c>EraseTarget</c> S 00650430: a return building unlinked (<see cref="UnlinkReturningPackage"/>, the package's target
+    /// with it) and cleared, the entry erased from its good's vector and the registration vector (both stable), and for a
+    /// package lying on a flag with a carrier reference that carrier's claim, or his exchange reservation, dropped.
     /// </summary>
     internal void UnregisterFree(Package p)
     {
         if (!freeOf.Remove(p, out var e)) return;
-        if (e.ReturnBuilding is not null)
+        if (e.ReturnBuilding is { } rb)
         {
+            UnlinkReturningPackage(p, rb);
             e.ReturnBuilding = null;
-            ClearTarget(p);
         }
         freeByGood[p.Good].Remove(e);
         free.Remove(e);
@@ -56,15 +56,83 @@ public sealed partial class TransportSystem
     }
 
     /// <summary>
+    /// <c>TransportLink_LinkReturningPackage(package, building)</c> S 0053c920: the package's target set to the building
+    /// (<c>TransportTarget::Set</c> S 0064edb0), the package appended to the building's returning packages
+    /// (<c>ReturningGoodSystem::AddPackage</c> S 0055f8a0, <see cref="Building.ReturningPackages"/>).
+    /// </summary>
+    void LinkReturningPackage(Package p, Building b)
+    {
+        SetTarget(p, b, EntityId.None);
+        b.ReturningPackages.Add(p.Id);
+    }
+
+    /// <summary>
+    /// <c>TransportLink_UnlinkReturningPackage(package, building)</c> S 0053c950: the package's target cleared
+    /// (<c>TransportTarget::Clear</c> S 0064eee0), the first entry of the package erased from the building's returning packages
+    /// (<c>ReturningGoodSystem::RemovePackage</c> S 0055f3e0).
+    /// </summary>
+    void UnlinkReturningPackage(Package p, Building b)
+    {
+        ClearTarget(p);
+        b.ReturningPackages.Remove(p.Id);
+    }
+
+    /// <summary>
+    /// <c>PackageNeedTarget_AssignBuilding(target, building, destCell)</c> S 0064fd80: <see cref="LinkReturningPackage"/>, the
+    /// entry's return building set, the next hop from <paramref name="from"/> (<c>RecomputeNextHop</c> S 0064f470); then a
+    /// carrier reference of the package that is a street carrier with an exchange reservation drops that reservation, whichever
+    /// package it holds (<c>TransportLink_UnlinkReservedPackage</c>).
+    /// </summary>
+    void AssignReturnBuilding(FreePackage e, Building b, MapPos from)
+    {
+        var p = e.Package;
+        LinkReturningPackage(p, b);
+        e.ReturnBuilding = b;
+        SetNextHop(p, from);
+        if (SettlerOf(p.Carrier) is Carrier c && c.ReservedPackage.IsValid) UnlinkReserved(c);
+    }
+
+    /// <summary>
+    /// <c>ReturningGoodSystem::dtor</c> S 0055f330, run by <c>Depot::dtor</c> S 0055af70 between the depot's settler references
+    /// and its requests (<c>Building::dtor</c> S 0055ce70): while the building has returning packages,
+    /// <c>PackageNeedSystem::ReleaseTargetsOfBuilding</c> S 00650120: every free package whose return building it is, in
+    /// registration order, is unlinked (<see cref="UnlinkReturningPackage"/>: its target cleared) and its return building
+    /// cleared; the entry stays registered, so the next <see cref="UpdateFreePackages"/> sends it to another storehouse.
+    /// <para>
+    /// The original loops until the list is empty; a list entry that no free package returns with would hang it. The remake
+    /// stops after a pass that released nothing and drops such entries (an inconsistent state the original never reaches).
+    /// </para>
+    /// </summary>
+    public void ReleaseReturningPackages(Building b)
+    {
+        while (b.ReturningPackages.Count > 0)
+        {
+            int before = b.ReturningPackages.Count;
+            foreach (var e in free)
+                if (e.ReturnBuilding is { } rb && rb.Id == b.Id)
+                {
+                    UnlinkReturningPackage(e.Package, rb);
+                    e.ReturnBuilding = null;
+                }
+            if (b.ReturningPackages.Count == before) b.ReturningPackages.Clear();
+        }
+    }
+
+    /// <summary>
     /// <c>PackageNeedSystem::Update</c> S 006506a0, every 5th tick, the free packages in registration order:
     /// <list type="bullet">
-    /// <item>with a return building: without a carrier and without a next waypoint the assignment is dropped;</item>
-    /// <item>without one, lying on a flag: the nearest connected finished building of the depot list by kind-0 path cost
-    /// (<see cref="NearestConnectedDepot"/>); when its entrance flag is the package's flag the unit goes into its stock and
-    /// the package is destroyed, else the building is assigned (target, next hop) and a carrier's exchange reservation of it
-    /// dropped;</item>
-    /// <item>without one, in a carrier's hands: the nearest building from the flag the carrier heads for, assigned only when
-    /// the next hop toward it lies on his street.</item>
+    /// <item>with a return building: without a carrier and without a next waypoint it is unlinked
+    /// (<see cref="UnlinkReturningPackage"/>) and cleared;</item>
+    /// <item>without one, lying on a flag (flag reference valid and <c>placedOnFlag</c>): the nearest connected finished
+    /// building of the depot list by kind-0 path cost (<see cref="NearestConnectedDepot"/>); when its entrance flag is the
+    /// package's flag the unit goes into its stock and the entry is erased with the package destroyed (<c>EraseTarget</c>
+    /// S 00650430 with <c>destroy</c>), else the building is assigned from the flag's cell
+    /// (<see cref="AssignReturnBuilding"/>);</item>
+    /// <item>otherwise, with a carrier reference (any settler) whose movement has a next flag (<c>SettlerMovement+0x140</c>):
+    /// the owner's flag there, the nearest connected building from it, and the next hop from that flag toward the building's
+    /// flag; on the street of the settler's movement (<c>+0xa0</c>, cached at <c>+0xb8</c>) the building is assigned from that
+    /// flag, else the hop from the street's other end (the start flag <c>+0x38</c> when the heading flag is the end flag
+    /// <c>+0x58</c>, else the end flag) is tried and, when on the street, assigned from that end.</item>
     /// </list>
     /// </summary>
     void UpdateFreePackages()
@@ -73,52 +141,48 @@ public sealed partial class TransportSystem
         {
             var e = free[i];
             var p = e.Package;
-            if (e.ReturnBuilding is not null)
+            if (e.ReturnBuilding is { } rb)
             {
                 if (!p.Carrier.IsValid && !p.HasNextWaypoint)
                 {
+                    UnlinkReturningPackage(p, rb);
                     e.ReturnBuilding = null;
-                    ClearTarget(p);
                 }
             }
-            else if (p.PlacedOnFlag)
+            else if (p.FlagRef is { } flag && p.PlacedOnFlag)
             {
-                if (p.FlagRef is { } flag && NearestConnectedDepot(flag, 0) is { } b)
+                if (NearestConnectedDepot(flag, 0) is { } b)
                 {
-                    if (ReferenceEquals(EntranceFlagOf(b), flag))
+                    if (b.EntranceFlag == flag.Id)
                     {
-                        UnregisterFree(p);
                         Village.AddToStock(b, p.Good);
+                        UnregisterFree(p);
                         RemovePackage(p);
                         continue;
                     }
-                    e.ReturnBuilding = b;
-                    SetTarget(p, b, EntityId.None);
-                    SetNextHop(p, flag.Cell);
-                    if (SettlerOf(p.Carrier) is Carrier c && c.ReservedPackage == p.Id) UnlinkReserved(c);
+                    AssignReturnBuilding(e, b, flag.Cell);
                 }
             }
-            else if (SettlerOf(p.Carrier) is Carrier c && Net.FindStreet(c.Street) is { Start: { } a, End: { } z } street)
-                AssignInHand(e, c, street, a, z);
+            else if (SettlerOf(p.Carrier) is { } s) AssignInHand(e, s);
             i++;
         }
     }
 
-    // the in-hand case of S 006506a0 [inferred: the flag the carrier heads for is his route target; the hop is stored as the
-    // package's next waypoint]
-    void AssignInHand(FreePackage e, Carrier c, Street street, Flag a, Flag z)
+    // the in-hand branch of S 006506a0 (see UpdateFreePackages); the original dereferences the movement's street without a
+    // test, the remake skips a settler whose movement has none
+    void AssignInHand(FreePackage e, Settler s)
     {
-        var heading = Net.FindFlagAt(c.Player, MapGrid.Of(c.Movement.RouteTarget));
-        if (heading is null || NearestConnectedDepot(heading, 0) is not { } b || EntranceFlagOf(b) is not { } target) return;
-        var hop = Net.GetNextHopFlagCell(heading, target, 0, true);
-        if (!street.Path.Contains(hop))
+        var next = s.Movement.NextFlag;
+        if (next.X == -1) return;
+        if (Net.FindFlagAt(s.Player, MapGrid.Of(next)) is not { } heading || NearestConnectedDepot(heading, 0) is not { } b) return;
+        if (Net.FlagById(b.EntranceFlag) is not { } target || Net.FindStreet(new EntityId(s.Movement.Rough.Path.Street.CurrentStreet)) is not { } street) return;
+        if (street.Path.Contains(Net.GetNextHopFlagCell(heading, target, 0, true)))
         {
-            var far = ReferenceEquals(heading, a) ? z : a;
-            hop = Net.GetNextHopFlagCell(far, target, 0, true);
-            if (!street.Path.Contains(hop)) return;
+            AssignReturnBuilding(e, b, heading.Cell);
+            return;
         }
-        e.ReturnBuilding = b;
-        SetTarget(e.Package, b, EntityId.None);
-        SetNextWaypoint(e.Package, hop);
+        var far = street.End is { } end && end.Cell == heading.Cell ? street.Start : street.End;
+        if (far is null) return;
+        if (street.Path.Contains(Net.GetNextHopFlagCell(far, target, 0, true))) AssignReturnBuilding(e, b, far.Cell);
     }
 }

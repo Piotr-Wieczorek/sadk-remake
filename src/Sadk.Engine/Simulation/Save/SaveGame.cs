@@ -182,7 +182,7 @@ public sealed class SaveGame
     }
 
     /// <summary>
-    /// The remake part and the footer for a world's save (<see cref="World.Save(Stream, LogicClock)"/>).
+    /// The remake part and the footer for a world's save (<see cref="World.Save(Stream, LogicClock, IMessageArchive)"/>).
     /// </summary>
     internal static void WriteRemakePart(SaveWriter w, World world, IReadOnlyList<(string Id, byte[] Bytes)> extensions)
     {

@@ -183,12 +183,6 @@ public sealed class NeedGood
     /// </summary>
     public int IndexedCategory { get; internal set; } = -1;
 
-    /// <summary>
-    /// The village's handle of the request this need mirrors (the <c>NeedGoods</c> element); null when the transport made the
-    /// need on its own.
-    /// </summary>
-    public object? Request { get; set; }
-
     public override string ToString() => $"need of {Building?.Id.ToString() ?? Ship.ToString()} for {Good.Key}, stamp {Stamp}{(Serving is { } p ? $", served by {p.Id}" : "")}";
 }
 
