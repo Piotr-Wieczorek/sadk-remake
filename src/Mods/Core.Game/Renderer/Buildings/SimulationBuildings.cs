@@ -18,6 +18,8 @@ public sealed class SimulationBuildings : IBuildingSource
 {
     readonly Dictionary<long, (BuildingSpawn Spawn, BuildingState State)> current = new();
     readonly HashSet<long> flagged = new();
+    // the catapults (bp_setCatapult: the renderer makes them CatapultBuildings, BuildingRenderer::AddBuilding S 006a2bf0)
+    readonly HashSet<long> catapults = new();
     readonly List<long> order = new();
     readonly int[] colourIndex = Enumerable.Range(0, 8).ToArray();
     readonly Func<int, Color> palette;
@@ -50,17 +52,23 @@ public sealed class SimulationBuildings : IBuildingSource
                 current[a.Id.Value] = (spawn, state);
                 if (a.Type?.Definition is Sadk.Engine.Content.BuildingDef def && BuildingRules.HasMilitaryFlag(def)) flagged.Add(a.Id.Value);
                 else flagged.Remove(a.Id.Value);
+                if (a.Type?.Definition is Sadk.Engine.Content.BuildingDef { Military.Catapult: true }) catapults.Add(a.Id.Value);
+                else catapults.Remove(a.Id.Value);
                 sink?.Add(spawn);
                 break;
             }
             case EntityRemoved r when r.Kind == EntityKind.Building:
                 if (current.Remove(r.Id.Value)) order.Remove(r.Id.Value);
                 flagged.Remove(r.Id.Value);
+                catapults.Remove(r.Id.Value);
                 sink?.Remove(r.Id.Value, r.LeavesRemains ? BuildingExit.Demolish : BuildingExit.Vanish);
                 break;
             case ConstructionChanged c when current.TryGetValue(c.Id.Value, out var b):
             {
-                var state = BuildingState.FromRemaining(c.RemainingA, c.RemainingB) with { Health = b.State.Health, Flag = b.State.Flag };
+                var state = BuildingState.FromRemaining(c.RemainingA, c.RemainingB) with
+                {
+                    Health = b.State.Health, Flag = b.State.Flag, CatapultFiring = b.State.CatapultFiring,
+                };
                 current[c.Id.Value] = (b.Spawn, state);
                 sink?.Update(c.Id.Value, state);
                 break;
@@ -68,7 +76,9 @@ public sealed class SimulationBuildings : IBuildingSource
             case BuildingCompleted c when current.TryGetValue(c.Id.Value, out var b):
             {
                 // an upgrade's construction completes the same way: the building keeps the upgrade until its type changes
-                var state = b.State.Upgrade is null ? BuildingState.Finished with { Health = b.State.Health, Flag = b.State.Flag } : b.State with { Frame = 1, Build = 1 };
+                var state = b.State.Upgrade is null
+                    ? BuildingState.Finished with { Health = b.State.Health, Flag = b.State.Flag, CatapultFiring = b.State.CatapultFiring }
+                    : b.State with { Frame = 1, Build = 1 };
                 current[c.Id.Value] = (b.Spawn, state);
                 sink?.Update(c.Id.Value, state);
                 break;
@@ -96,8 +106,8 @@ public sealed class SimulationBuildings : IBuildingSource
 
     /// <summary>
     /// After a frame's ticks: the military flags of the buildings that have one (<see cref="BuildingRules.HasMilitaryFlag"/>), read
-    /// from the world's views as the original's flag renderer reads the logic each frame (<c>DrawFlags</c> S 006d2820); a
-    /// changed flag goes to the layer.
+    /// from the world's views as the original's flag renderer reads the logic each frame (<c>DrawFlags</c> S 006d2820), and the
+    /// catapults' running shots (<see cref="BuildingState.CatapultFiring"/>); a changed state goes to the layer.
     /// </summary>
     public void Sample(IWorldView world)
     {
@@ -107,6 +117,17 @@ public sealed class SimulationBuildings : IBuildingSource
             var flag = BuildingRules.FlagOf(world, new EntityId(id));
             if (flag == b.State.Flag) continue;
             var state = b.State with { Flag = flag };
+            current[id] = (b.Spawn, state);
+            sink?.Update(id, state);
+        }
+        // the catapults' shots: CatapultBuilding::Update S 006d6000 reads the logic catapult's fire stamp every tick
+        // [inferred: sampled once per frame after its ticks; a shot lasts the shoot movie's ticks, so none is missed]
+        foreach (long id in catapults)
+        {
+            if (!current.TryGetValue(id, out var b)) continue;
+            bool firing = world.TryGet<IMilitaryBuildingView>(new EntityId(id), out var m) && m.CatapultFireStamp > 0f;
+            if (firing == b.State.CatapultFiring) continue;
+            var state = b.State with { CatapultFiring = firing };
             current[id] = (b.Spawn, state);
             sink?.Update(id, state);
         }

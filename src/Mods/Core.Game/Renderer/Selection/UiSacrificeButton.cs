@@ -26,7 +26,7 @@ public sealed partial class UiSacrificeButton : UiButton
     public static Color DisabledColour => new(0.4666667f, 0.4666667f, 0.4666667f, 1f);
 
     /// <summary>
-    /// The default timed texture of a fan made by code (<c>AlphaFanPicture::Create</c> S 004cdc00: <c>timedGoodButton.png</c>,
+    /// The default timed texture of a fan made by code (<c>AlphaFanPicture::Create</c> S 004cdbe0: <c>timedGoodButton.png</c>,
     /// the constructor's mapping <c>0 0 128 128</c>, S 004ce490).
     /// </summary>
     public const string DefaultFanTexture = "game/gfx/timedgoodbutton.png";
@@ -71,8 +71,11 @@ public sealed partial class UiSacrificeButton : UiButton
         base.Setup(ui, e);
         // SacrificeButton::OnClicked S 0062f390 orders or researches without Button::OnClicked: no click sound
         ClickSound = false;
-        // the state pictures go on top of the icon [inferred: the order of the shape and the state mapping in Button::Draw was not
-        // read; under the opaque icon the frames could not be seen]
+        // the state pictures go on top of the icon [known]: PictureButton draw S 004b3a60 renders the picture shape (+0x468, the
+        // icon) and then Button::Draw S 004afd10 the button shape (+0x198) whose mapping Button::UpdateMapping S 004af080 sets per
+        // state (style 0xc: marked > pressed > hovered > normal); the children (the fans and the question mark, made with the button
+        // as their parent by SacrificeButton::Create S 0062f8e0) are drawn after the button's own Draw (Object::RenderRecursive
+        // S 004a1370), so they lie over the frame
         hoverFrame = TextureHover == TextureNormal ? null : TextureHover;
         pressedFrame = TexturePressed == TextureHover ? null : TexturePressed;
         TextureNormal = TextureHover = TexturePressed = null;
@@ -84,8 +87,17 @@ public sealed partial class UiSacrificeButton : UiButton
         icon.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(icon);
         MoveChild(icon, 0);
-        // the fans: alphafan (made by code with the default timed texture [inferred: the button's constructor was not read]),
-        // alphafanResearch with its own timed texture; both centred over the button
+        frame = new TextureRect
+        {
+            Name = "Frame", ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        frame.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(frame);
+        MoveChild(frame, 1);
+        // the fans [known]: alphafan (AlphaFanPicture::Create S 004cdbe0, called by SacrificeButton::Create S 0062f8e0, sets
+        // timedGoodButton.png; the ctor's mapping 0 0 128 128 S 004ce490; LoadFromXml S 004cd370 keeps it without a timedtexture
+        // attribute), alphafanResearch with its own timed texture; both over the button
         fan = UiAlphaFan.Build(ui, e.Child("alphafan"), this, DefaultFanTexture);
         researchFan = UiAlphaFan.Build(ui, e.Child("alphafanResearch"), this, DefaultFanTexture);
         var qm = e.Child("questionmark");
@@ -96,13 +108,6 @@ public sealed partial class UiSacrificeButton : UiButton
         }
         // LoadFromXml S 0062f310 reads it into +0xd90 over the constructor's 0.5 (S 0062f9c0)
         questionMarkAlpha = e.Float("questionmarkalpha", Hud.Sacrifices.SacrificeButtonDefaults.QuestionMarkAlpha);
-        frame = new TextureRect
-        {
-            Name = "Frame", ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        frame.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(frame);
     }
 
     /// <summary>
@@ -133,11 +138,22 @@ public sealed partial class UiSacrificeButton : UiButton
         }
         if (fan is not null)
         {
-            fan.Visible = look.Fan is not null;
-            fan.Progress = look.Fan ?? 0;
-            fan.Reverse = look.FanReverse;
+            // the cool-down fan only while the button and every ancestor are enabled (S 0062f4e0, IsFlagE4SetInHierarchy S 0042e330)
+            var (progress, reverse) = look.FanFor(EnabledInHierarchy(this));
+            fan.Visible = progress is not null;
+            fan.Progress = progress ?? 0;
+            fan.Reverse = reverse;
         }
         if (icon is not null) icon.SelfModulate = look.Enabled || FanShown ? Colors.White : DisabledColour;
+    }
+
+    // the button and its ancestors enabled (Object +0xe4; IsFlagE4SetInHierarchy S 0042e330): the remake's widgets carry an
+    // enabled state only as a button's Disabled
+    static bool EnabledInHierarchy(Control c)
+    {
+        for (Node? n = c; n is not null; n = n.GetParent())
+            if (n is BaseButton { Disabled: true }) return false;
+        return true;
     }
 
     public override void _Process(double delta)
@@ -211,9 +227,12 @@ public sealed partial class UiAlphaFan : Control
     }
 
     /// <summary>
-    /// Builds the fan of the member <paramref name="e"/> over <paramref name="parent"/> (its whole rectangle [inferred: the
-    /// members give only <c>anchor="center"</c>]); without a <c>timedtexture</c> it takes <paramref name="defaultTexture"/> with the
-    /// constructor's mapping <c>0 0 128 128</c>. Null when the layout has no such member.
+    /// Builds the fan of the member <paramref name="e"/> over <paramref name="parent"/>: its whole rectangle, following the
+    /// parent's resizes [known]: <c>anchor="center"</c> is dock 5 (Center = Fill) in <c>Deployment::LoadFromXml</c> S 004bcb80, and
+    /// <c>Deployment::ApplyDock</c> S 004bc570 case 5 gives the deployment's offset as the position and the parent's width and
+    /// height as the size, again on every parent resize (<c>Relayout</c> S 004bc870). Without a <c>timedtexture</c> it takes
+    /// <paramref name="defaultTexture"/> with the constructor's mapping <c>0 0 128 128</c>. Null when the layout has no such member.
+    /// [TODO] S 004bcb80: the member's other deployment attributes (offset, size, pos) are not applied; the shipped layouts give none.
     /// </summary>
     public static UiAlphaFan? Build(UiBuilder ui, UiElement e, Control parent, string defaultTexture)
     {
@@ -272,7 +291,11 @@ public sealed partial class UiAlphaFan : Control
         if (end <= start) return;
         var dirs = Directions(start, end);
         var centre = Size / 2;
-        // the radius covers the corners [inferred: the radius term of S 004cd4a0 is not resolved in the decompile]; the widget clips
+        // the radius is max(width, height) in pixels from the widget's centre (position + 0.5 × size) [known: S 004cd4a0,
+        // disassembly 004cd5c1..004cd5de]; the widget clips (AlphaFanPicture::Create S 004cdbe0 sets +0x120)
+        // [TODO] S 004cd4a0: the texture coordinates per unit direction are (half the mapping)/(half the texture size) on each axis
+        // (004cd79e..004cd7ef), tied to max(width, height); the linear Uv below equals it only for a square widget; the pixel
+        // offsets 0087c50c / 0087c510 and the sine table are not compared here
         float r = Mathf.Max(Size.X, Size.Y);
         var tex = texture.GetSize();
         Vector2 Uv(Vector2 p) => (region.Position + p / Size * region.Size) / tex;

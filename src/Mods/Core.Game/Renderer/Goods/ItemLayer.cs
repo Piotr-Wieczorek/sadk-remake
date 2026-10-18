@@ -78,6 +78,13 @@ public sealed class ItemRecord
 
     // a character's attached item while an override item is in its hands (SetOverrideItem S 006c7460: +0x14 cleared)
     internal bool Overridden;
+
+    // a character's own attached item (InitAttachedItem S 006c7850; its record's +0x58 = 1, so Item::Update S 006d0720 skips
+    // it): its visibility (+0x14) is set only by the events of ItemLayer.Attached, not every frame
+    internal bool Attached;
+
+    // the figure's visibility (CCharacter +0xc) as the item last saw it, for an attached item
+    internal bool FigureVisible;
 }
 
 /// <summary>
@@ -519,6 +526,11 @@ public sealed partial class ItemLayer : IMapLayer
                 var t = Transform3D.Identity;
                 bool shown = Characters is not null && Characters.TryAttachment(r.Character, r.Bone, out t);
                 if (shown) SetWorld(r, t);
+                if (r.Attached)
+                {
+                    FigureVisibilityChanged(r, FigureDrawn(r));
+                    continue;
+                }
                 if (shown == r.Hidden)
                 {
                     r.Hidden = !shown;

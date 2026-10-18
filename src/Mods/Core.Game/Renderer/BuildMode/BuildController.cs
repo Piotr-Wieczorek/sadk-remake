@@ -171,8 +171,8 @@ public sealed partial class BuildController : Node
         var rc = renderer.Context;
         var layoutDoc = rc.Document(BuildMenuLayout.LayoutFile);
         var layout = BuildMenuLayout.Read(layoutDoc, rc.Document(BuildMenuLayout.TemplatesFile));
-        float fadeIn = float.TryParse((string?)layoutDoc?.Root?.Element("selection")?.Element("infoboxes")?.Attribute("fadeInTime"),
-            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : 0;
+        var frame = layoutDoc?.Root?.Element("selection")?.Element("infoboxes");
+        float fadeIn = LayoutSeconds(frame, "fadeInTime", InfoBoxFadeTime);
         var icons = BuildingIcons.Read(rc.Document(BuildingIcons.File));
         foreach (var p in layout.Problems) GD.PrintErr($"core.game.build: {p}");
         if (icons.Count == 0) GD.PrintErr($"core.game.build: {BuildingIcons.File} has no <Buildings>; the menu's buttons have no icons");
@@ -192,17 +192,18 @@ public sealed partial class BuildController : Node
             good => tipUi.Picture(goodIcons.Of(good.Name)));
         box.Selection = selection;
         box.Renderer = renderer;
-        // the frame's out times (InfoBox::LoadFromXml; the shipped 0.2 / 0.3)
-        var frame = layoutDoc?.Root?.Element("selection")?.Element("infoboxes");
-        box.FadeOutTime = LayoutSeconds(frame, "fadeOutTime");
-        box.MoveOutTime = LayoutSeconds(frame, "moveOutTime");
+        // the frame's out times (InfoBox::LoadFromXml S 00631310; the shipped 0.2 / 0.3, the constructor's too)
+        box.FadeOutTime = LayoutSeconds(frame, "fadeOutTime", InfoBoxFadeTime);
+        box.MoveOutTime = LayoutSeconds(frame, "moveOutTime", InfoBoxMoveTime);
         box.CloseRequested += () => selection.Reset();
         box.GoodClicked += good => selection.ToggleGoodFlag(good);
         ui.AddChild(box);
         if (selectionLayout.Panel is { } panelLayout)
         {
-            panel = new ActionPanelView(panelLayout, selection, rc.Texture, b => intents.Emit("core.game.action", ("button", b)),
+            panel = new ActionPanelView(panelLayout, selection, rc.Texture, b => intents.Emit("core.game.action", ("button", b), ("click", true)),
                 new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture));
+            // the panel's right press returns 0 (S 005f06f0): the in-game screen's right click runs next (S 005eab40 → S 00617bc0)
+            panel.RightClickPassed += RightClick;
             ui.AddChild(panel);
         }
         selection.Changed += SyncSelection;
@@ -215,7 +216,11 @@ public sealed partial class BuildController : Node
         ui.AddChild(tooltip);
         selection.Sound += Sadk.Presentation.Audio.UiSounds.Play;
         // the pictures that stand on the world, under every HUD widget: the game cursor's cell marker (drawn while the world
-        // renders, S 007885e0), then the info maps' overlays (the overlay panel, the first panel SetupHud S 005ed700 makes)
+        // renders, S 007885e0), then the info maps' overlays [known: SetupHud S 005ed700 attaches the overlay panel to the HUD
+        // root before every visible HUD widget, only the hidden debug icons precede it (005ee0c4); InitAndAttachToParent
+        // S 004a56d0 gives zOrder = the attach index, RenderRecursive S 004a1370 draws the children in that order, no shipped
+        // layout has a zorder; the overlays join the panel when made (S 0061f980, S 0061f770, S 0061f830), so they draw in
+        // creation order]
         worldUi.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         ui.AddChild(worldUi);
         ui.MoveChild(worldUi, 0);
@@ -494,15 +499,19 @@ public sealed partial class BuildController : Node
     /// <c>Selection::ResetHandles</c> and <c>Selection::SelectBuilding</c>): <c>MenuSelection::ResetAndRefresh(1)</c> S 00617db0 resets
     /// the menu selection (<c>ResetSelection</c> S 00615d10, the mode stays) and in mode 1 refreshes it from the building with the
     /// action panel at <paramref name="cursor"/> (<c>RefreshFromGameSelection</c> S 00617800); then, in every mode, the menu
-    /// selection's cell becomes <paramref name="cell"/> (building <c>+0x20</c>/<c>+0x24</c>). In modes 2 and 3 the original keeps
-    /// the building in the game's selection, which the remake does not hold apart from the menu selection [inferred: nothing
-    /// reads it there]; the build menu's own state of mode 2 is left as it is.
+    /// selection's cell becomes <paramref name="cell"/> (building <c>+0x20</c>/<c>+0x24</c>). The game's selection
+    /// (<c>ai::game::Selection</c>, <c>Selection::SelectBuilding</c> S 005351b0) holds the building in every mode
+    /// (<see cref="MenuSelection.GameTarget"/>), for its later readers; the build menu's own state of mode 2 is left as it is.
     /// </summary>
     public void SelectBuilding(EntityId building, MapPos cell, Vector2 cursor)
     {
+        // [TODO] S 005eb850: two readers of the game selection (MenuSelection.GameTarget) are not built: btBack/btForward
+        // (nMenu::Game::OnButtonClick -> Selection::CycleSameTypeBuilding S 00535300 / S 005354c0, then
+        // RefreshFromGameSelection(0, 1) S 00617800; HudFrame draws them disabled) and NVillage::System::RemoveBuilding
+        // S 00559e00 (S 005350e0, S 00535220).
         clickScreen = cursor;
-        selection.Reset();
-        if (selection.Mode == 1) selection.RefreshFrom(new SelectionTarget(GameSelection.Building, building), refreshPanel: true);
+        selection.SelectGame(new SelectionTarget(GameSelection.Building, building));
+        selection.ResetAndRefresh(refreshPanel: true);
         selection.SetCell(cell);
     }
 
@@ -782,9 +791,33 @@ public sealed partial class BuildController : Node
             MarkCell(MapPos.None, Neutral);
     }
 
-    // a time attribute of the layout, 0 when it has none [inferred: the box constructor's default was not read]
-    static float LayoutSeconds(System.Xml.Linq.XElement? e, string name) =>
-        float.TryParse((string?)e?.Attribute(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0f;
+    /// <summary>
+    /// The info box's default <c>fadeInTime</c> and <c>fadeOutTime</c>: 0.2 s (<c>InfoBox::ctor</c> S 00631820 stores the float
+    /// at S 007d7090 into <c>+0x4d0</c> and <c>+0x4d4</c>).
+    /// </summary>
+    public const float InfoBoxFadeTime = 0.2f;
+
+    /// <summary>
+    /// The info box's default <c>moveInTime</c>, <c>moveOutTime</c> and <c>zoomTime</c>: 0.3 s (<c>InfoBox::ctor</c> S 00631820 stores
+    /// the float at S 007e2a70 into <c>+0x4c4</c>, <c>+0x4d8</c> and <c>+0x4dc</c>).
+    /// </summary>
+    public const float InfoBoxMoveTime = 0.3f;
+
+    /// <summary>
+    /// A time attribute of the layout [known]: <c>XmlDoc::GetAttrFloat</c> S 006e7bd0 keeps the field (the constructor's
+    /// <paramref name="fallback"/>) when the attribute is absent and otherwise stores <c>(float)atof(value)</c>.
+    /// </summary>
+    public static float LayoutSeconds(System.Xml.Linq.XElement? e, string name, float fallback) =>
+        e?.Attribute(name) is { } a ? (float)Atof(a.Value) : fallback;
+
+    /// <summary>
+    /// The C runtime's <c>atof</c>: leading white space, then the longest decimal number prefix; 0 when there is none.
+    /// </summary>
+    public static double Atof(string s)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(s, @"^[ \t\n\v\f\r]*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)");
+        return m.Success ? double.Parse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture) : 0;
+    }
 
     void RefreshBox()
     {

@@ -364,7 +364,11 @@ public sealed partial class NavySystem : IMilitaryNavy
         switch (s.MilitaryState)
         {
             case 0:
-                // the original sails to the result unchecked; without an own end the ship stays (inferred guard)
+                // [known] S 005ba250 case 0 is unchecked: GetEndHarborOwnedBy S 005b6970 returns null when no end is the owner's (and
+                // reads a null route), and MoveToHarbor S 005b97f0 dereferences it (harbor+0x18, FindDockingPositionOf), so the original
+                // crashes. It can happen: a harbour exit (UnlinkMovementsOfPlayer S 005b70a0 -> NavyLink_UnlinkMovementRoute S 0053c3f0)
+                // takes the ship off its route without finishing the mission. Refined deviation of a crash (compatibility mode cannot
+                // reproduce it): the ship stays where it is.
                 if (route is not null && EndHarbourOwnedBy(route, s.Owner) is { } own) MoveToHarbour(s, own);
                 s.MilitaryState = 1;
                 return false;
@@ -377,7 +381,11 @@ public sealed partial class NavySystem : IMilitaryNavy
                 return false;
             case 3:
             {
-                // the original reads the fight unchecked; without one the mission returns (inferred guard)
+                // [known] the fight read (S 005ba250, Generic_GetDword18 of +0x20, then +0x1c) is unchecked but cannot be reached while
+                // the mission is active: the Fight dtor unlinks it through NavyLink_UnlinkMilitaryFight S 0053c160 -> Military::Finish
+                // S 005ba190 (here: DeleteFight -> FightDeleted -> UnlinkMilitaryFight -> FinishMilitary). A null route here (harbour
+                // exit, S 005b70a0 / S 0053c3f0) is a crash in the original; the remake goes to 7 (refined deviation of a crash). The
+                // original goes to 7 only when the defender owns no route end.
                 var fight = Military?.FightById(s.MilitaryFight);
                 if (route is not null && fight is not null && EndHarbourOwnedBy(route, fight.DefenderPlayer) is { } enemy)
                 {

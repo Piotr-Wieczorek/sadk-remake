@@ -13,8 +13,10 @@ namespace Core.Game.Rendering.BuildMode;
 /// button is hidden and the shown tabs are packed from the first tab's place (S 00634db0, S 004ba3f0).
 /// <para>
 /// A click on an enabled button raises <see cref="Chosen"/>; the close button, Esc (the close button's hotkey 27) and a
-/// right click on the box raise <see cref="CloseRequested"/> (the box's right click leaves the build placement, S 00634040
-/// [inferred]). The box takes the clicks on it, so they never reach the world. It fades in over the frame's
+/// right click on the box raise <see cref="CloseRequested"/> [known]: <c>InfoBoxCreateBuilding::OnMouseButton1Down</c>
+/// S 00634040 sets the menu selection's mode to 1 (<c>MenuSelection::SetMode</c> S 00615650), then
+/// <c>InfoBox::OnMouseButton1Down</c> S 00631450 resets it (<c>ResetSelection</c> S 00615d10) and consumes the click (returns 1).
+/// The box takes the clicks on it, so they never reach the world. It fades in over the frame's
 /// <c>fadeInTime</c>; the original's move-in and zoom (<c>moveInTime</c>, <c>zoomTime</c>, <c>zoomInAngle</c>) are not
 /// reproduced.
 /// </para>

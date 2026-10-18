@@ -438,7 +438,7 @@ public partial class MapViewer : Node3D
         water = scene.BuildWater(preset, mapEnv, terrain.Texture);
         water.Visible = showWater.ButtonPressed;
         (water.Mesh?.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("mirror_tex", reflView.GetTexture());
-        var border = scene.BuildBorder(water);
+        var border = scene.BuildBorder();
         world.AddChild(border);
         SetLayers(border, LayerBorder);            // like the original's reflection view, the mirror leaves it out
         SetLayers(water, LayerWater);
@@ -585,22 +585,41 @@ public partial class MapViewer : Node3D
     }
 
     /// <summary>
-    /// The environment at the camera's ground focus, with the map's local environment spheres
-    /// (MapEnvData::Update S 006ae700 [inferred]: weight 1 inside the inner radius, falling linearly to 0 at the outer
-    /// one, by 2D distance; the weights divided by the number of spheres that have any; the map default fills the
-    /// rest up to 1). The sphere centres are taken as world x, z of the original [inferred], then the light, ambient,
-    /// shadow and fog of the result are applied (MapEnvData::ApplyToDevice S 006ae3a0).
+    /// The environment at the camera's ground focus (<c>MapEnvData::Update</c> S 006ae700, focus from
+    /// <c>Camera_GetGroundFocusPoint</c> S 0068ce50 as <c>Scene::Update</c> S 006805e0 passes it; <see cref="MapGeometry.GroundFocus"/>).
+    /// Per sphere <c>d2 = (cx − fx)² + (cz − fz)²</c> as float: below <c>inner²</c> weight 1, up to <c>outer²</c>
+    /// <c>1 − (sqrt d2 − inner) / (outer − inner)</c> (a sphere at exactly the outer radius counts with weight 0; inner = outer
+    /// gives 0/0 there, as in the original), beyond it 0 and not counted. The centres are the record's floats at +0x34/+0x38,
+    /// world x and z (<c>MapEnvData::LoadBin</c> S 006aea80). Each weight times the float <c>1 / count</c>, summed in float; the
+    /// map default fills <c>1 − sum</c> when the sum is below 1 (<c>EnvData::AddWeighted</c> S 006ae170); no sphere counted, the
+    /// default alone. Then the light, ambient, shadow and fog of the result are applied (<c>MapEnvData::ApplyToDevice</c>
+    /// S 006ae3a0).
     /// </summary>
     void UpdateLight()
     {
         if (mapEnv is not { } e) return;
         float fx = target.X, fz = -target.Z;
-        var weights = e.Spheres.Select(sp =>
+        if (geo is not null)
         {
-            float dist = MathF.Sqrt((fx - sp.CentreX) * (fx - sp.CentreX) + (fz - sp.CentreZ) * (fz - sp.CentreZ));
-            return dist <= sp.Inner ? 1f : dist >= sp.Outer ? 0f : 1 - (dist - sp.Inner) / Math.Max(sp.Outer - sp.Inner, 1e-6f);
-        }).ToList();
-        int n = weights.Count(w => w > 0);
+            var c = GetViewport().GetVisibleRect().Size / 2;
+            var eye = camera.ProjectRayOrigin(c); var dir = camera.ProjectRayNormal(c);
+            (fx, fz) = geo.GroundFocus(new Vector3(eye.X, eye.Y, -eye.Z), new Vector3(dir.X, dir.Y, -dir.Z));
+        }
+        var weights = new float[e.Spheres.Count];
+        int n = 0;
+        for (int k = 0; k < weights.Length; k++)
+        {
+            var sp = e.Spheres[k];
+            float ax = sp.CentreX - fx, az = sp.CentreZ - fz;
+            float d2 = ax * ax + az * az;
+            if (sp.Inner * sp.Inner <= d2)
+            {
+                if (d2 > sp.Outer * sp.Outer) continue;
+                weights[k] = 1f - (MathF.Sqrt(d2) - sp.Inner) / (sp.Outer - sp.Inner);
+            }
+            else weights[k] = 1f;
+            n++;
+        }
         float sum = 0;
         float[] bg = new float[3], amb = new float[3], light = new float[3], fog = new float[2];
         float shadow = 0;
@@ -609,9 +628,13 @@ public partial class MapViewer : Node3D
             for (int k = 0; k < 3; k++) { bg[k] += w * v.Background[k]; amb[k] += w * v.Ambient[k]; light[k] += w * v.LightColor[k]; }
             fog[0] += w * v.Fog[0]; fog[1] += w * v.Fog[1]; shadow += w * v.ShadowIntensity;
         }
-        for (int k = 0; k < weights.Count; k++)
-            if (weights[k] > 0) { float w = weights[k] / n; Add(e.Spheres[k].Env, w); sum += w; }
-        if (sum < 1) Add(e, 1 - sum);
+        if (n > 0)
+        {
+            float r = 1f / n;
+            for (int k = 0; k < weights.Length; k++) { float w = r * weights[k]; Add(e.Spheres[k].Env, w); sum += w; }
+            if (sum < 1) Add(e, 1 - sum);
+        }
+        else Add(e, 1);
         Vector3 V(float[] c) => new(c[0], c[1], c[2]);
         var dD3D = MapScene.LightDirectionD3D(e);
         // darkness scales how much direct light the shadow takes away (1 = the map's own strength)

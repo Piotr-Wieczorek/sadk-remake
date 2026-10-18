@@ -80,6 +80,28 @@ public sealed partial class MatchAudio : Node
     public GameMusicState? Music => music;
 
     /// <summary>
+    /// The world's ambient emitters join the engine's audio once the match's world is shown (<c>Ambients::PostLoad</c>
+    /// S 005366f0 hands every record to the <c>nGame::Sound</c> observer, whose <c>Sound_AddEmitterAtCell</c> S 0078c320 adds
+    /// an emitter of the record's sound at the place, in record order). The game hands them over as data (in core.game the
+    /// map's <c>Logic Ambients</c> records); <see cref="Close"/> removes them (<c>Ambients::Clear</c> S 00536a70).
+    /// </summary>
+    /// <param name="emitters">each emitter's sound record id and place</param>
+    public void PlaceEmitters(IEnumerable<(int Sound, Vector3 At)> emitters)
+    {
+        if (Closed) return;
+        foreach (var (sound, at) in emitters)
+        {
+            audio!.AddEmitter(sound, at);
+            Emitters++;
+        }
+    }
+
+    /// <summary>
+    /// The ambient emitters placed.
+    /// </summary>
+    public int Emitters { get; private set; }
+
+    /// <summary>
     /// The match's audio is closed (<see cref="Close"/>), or there is none.
     /// </summary>
     public bool Closed => closed || audio is null;

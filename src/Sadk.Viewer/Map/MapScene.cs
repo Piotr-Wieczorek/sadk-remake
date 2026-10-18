@@ -86,113 +86,104 @@ public sealed class MapScene
     }
 
     /// <summary>
-    /// The map border skirt (rendering.md §3.5, S 006a7fa0 [inferred]): for every edge block a segment reaching 200
-    /// units beyond the map edge at the block's lowest edge height, drawn as flat black ground, with a wall down to it
-    /// from the terrain's edge; the water continues over it. Returns the ground; <c>water</c> gets the outer water.
+    /// The map border skirt as the original builds and draws it (rendering.md §3.5).
+    /// <para>
+    /// <c>WorldRenderer::BuildMapBorderSegments</c> S 006a7fa0: one height <c>h</c> for the whole map, the lowest
+    /// <c>GetCellHeight</c> over the cells of all four edges (<c>ComputeMapEdgeExtents</c> S 006a77d0, from FLT_MAX); one
+    /// segment per edge block of the terrain cell grid (4 x 4 cells, <c>CreateTerrainCells</c> S 006b73b0, block bounds of
+    /// <c>TerrainCell::Init</c> S 006b61f0) plus the four corners, each an AABB pushed 200 units (double 007e2a78) beyond the
+    /// map edge, its x/z widened by multiples of <c>Map_GetDoubleTileStepX</c> S 00686fd0 (2 x the vertex step): corner 9
+    /// (top-left) <c>(minX − 200, minZ − 200)..(minX + s, minZ + s)</c>; top blocks 1 <c>(minX, minZ − 200)..(maxX, minZ + s)</c>;
+    /// corner 3 <c>(maxX − s, minZ − 200)..(maxX + 200, minZ + s)</c>; corner 0xc <c>(minX − 200, maxZ + 200 − s)..(minX + s,
+    /// maxZ)</c> (as coded: its z range is inverted); bottom blocks 4 <c>(minX, maxZ − s)..(maxX, maxZ + 200)</c>; corner 6
+    /// <c>(maxX − s, maxZ − s)..(maxX + 200, maxZ + 200 + s)</c>; left blocks 8 <c>(minX − 200, minZ)..(minX + 3s, maxZ)</c>
+    /// (3.0 at 007e5358); right blocks 2 <c>(maxX − 4s, minZ)..(maxX + 200, maxZ)</c> (4.0 at 007e5b38).
+    /// </para>
+    /// <para>
+    /// <c>WorldRenderer::RenderMapBorder</c> S 006a7400 draws them with the effect pass <c>RenderMapBorderGround</c>
+    /// (<c>WorldRenderer+0x54</c>, set in <c>CreateGraphicResources</c> S 006a8a20): fixed function, colour = TFactor 0
+    /// (black), no blending, no depth writes, culling off (water_shader.fx). Pass 1, every segment: a quad
+    /// (<c>EmitWaterQuad</c> S 006a6a40: corner 0 <c>(minX, maxZ)</c>, 1 <c>(maxX − s, maxZ)</c>, 2 <c>(minX, minZ)</c>,
+    /// 3 <c>(maxX − s, minZ)</c>, triangles 0-3-1 and 3-0-2) whose corners stand at <c>h</c>, the outer side at sea level − 1
+    /// (double 007d8a08): flag 1 corners 2, 3, else flag 4 corners 0, 1; then flag 2 corners 1, 3, else flag 8 corners 0, 2.
+    /// Pass 2, the segments pass 1 found in the frustum: the same quad flat at sea level. No water is drawn beyond the map:
+    /// <c>CMapRenderer::RenderObjectsAndWater</c> S 006889d0 adds water quads only for the visible landscape cells
+    /// (<c>AddWaterTileQuad</c> S 006a7de0). Godot's culling stands in for the frustum test, so pass 2 covers every segment.
+    /// </para>
     /// </summary>
-    public MeshInstance3D BuildBorder(MeshInstance3D water)
+    public MeshInstance3D BuildBorder()
     {
-        const float reach = 200;
-        int vw = m.VertexWidth, vh = m.VertexHeight;
-        var pos = new List<Vector3>(); var idx = new List<int>();
-        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
-        {
-            int k = pos.Count; pos.Add(a); pos.Add(b); pos.Add(c); pos.Add(d);
-            idx.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3, k, k + 2, k + 1, k, k + 3, k + 2 });   // both sides
-        }
-        // one side: the edge vertices in order, the outward direction
-        // Riser between two ground heights along the line from an edge point outward.
-        void Riser(Vector3 at, Vector3 outward, float h0, float h1)
-        {
-            if (MathF.Abs(h0 - h1) < 1e-4f) return;
-            var a = new Vector3(at.X, h0, at.Z); var b = new Vector3(at.X, h1, at.Z);
-            Quad(a, a + outward * reach, b + outward * reach, b);
-        }
-        // One side: per 16-vertex block the wall down to the block's lowest height and the ground from there outward;
-        // the ground follows the edge's zigzag, and risers close the steps between blocks. Returns the end blocks'
-        // heights for the corners.
-        (float First, float Last) Side(IList<(int vx, int vy)> edge, Vector3 outward)
-        {
-            float first = 0, prev = float.NaN;
-            for (int i0 = 0; i0 + 1 < edge.Count; i0 += 16)
-            {
-                int i1 = Math.Min(i0 + 16, edge.Count - 1);
-                float h = float.MaxValue;
-                for (int i = i0; i <= i1; i++) h = MathF.Min(h, m.HeightAt(edge[i].vx, edge[i].vy) * g.HeightScale);
-                for (int i = i0; i < i1; i++)
-                {
-                    var a = g.Vertex(edge[i].vx, edge[i].vy); var b = g.Vertex(edge[i + 1].vx, edge[i + 1].vy);
-                    var ah = new Vector3(a.X, h, a.Z); var bh = new Vector3(b.X, h, b.Z);
-                    Quad(a, b, bh, ah);
-                    Quad(ah, bh, bh + outward * reach, ah + outward * reach);
-                }
-                if (i0 == 0) first = h; else Riser(g.Vertex(edge[i0].vx, edge[i0].vy), outward, prev, h);
-                prev = h;
-            }
-            return (first, prev);
-        }
-        // A corner square at the lower of the two neighbouring end blocks, with risers to both.
-        void Corner((int vx, int vy) cv, Vector3 outA, float hA, Vector3 outB, float hB)
-        {
-            var c = g.Vertex(cv.vx, cv.vy);
-            float h = MathF.Min(hA, hB);
-            var p = new Vector3(c.X, h, c.Z);
-            Quad(p, p + outA * reach, p + (outA + outB) * reach, p + outB * reach);
-            Riser(c, outA, hB, h);       // along side A's outward line the neighbour is side B's end block
-            Riser(c, outB, hA, h);
-        }
-        // The terrain's boundary: the outermost cells' sample points, joined along the patch subdivision (TerrainBuilder),
-        // so it zigzags at cell scale on the west and east sides and ends at row 4(H-1), short of the height grid's edge.
         int W = m.Width, H = m.Height;
-        (int, int) Along(int u0, int u1, int row0, int j) { float u = u0 + (u1 - u0) * j / 4f; int row = row0 + j; return ((int)MathF.Round(u - 0.5f * (row & 1)), row); }
-        var left = new List<(int, int)>(); var right = new List<(int, int)>();
-        for (int y = 0; y + 1 < H; y++)
-            for (int jj = y == 0 ? 0 : 1; jj <= 4; jj++)
-            {
-                left.Add(Along(2 * (y & 1), 2 * ((y + 1) & 1), 4 * y, jj));
-                right.Add(Along(4 * (W - 1) + 2 * (y & 1), 4 * (W - 1) + 2 * ((y + 1) & 1), 4 * y, jj));
-            }
-        int lastRow = 4 * (H - 1), shiftLast = 2 * ((H - 1) & 1);
-        var top = Enumerable.Range(0, 4 * (W - 1) + 1).Select(x => (x, 0)).ToList();
-        var bottom = Enumerable.Range(shiftLast, 4 * (W - 1) + 1).Select(x => (x, lastRow)).ToList();
-        Vector3 north = new(0, 0, 1), south = new(0, 0, -1), west = new(-1, 0, 0), east = new(1, 0, 0);
-        var t = Side(top, north); var bo = Side(bottom, south);
-        var l = Side(left, west); var r = Side(right, east);
-        // corners: top-left joins the top side's first block and the left side's first, and so on
-        Corner(left[0], west, l.First, north, t.First);
-        Corner(right[0], east, r.First, north, t.Last);
-        Corner(left[^1], west, l.Last, south, bo.First);
-        Corner(right[^1], east, r.Last, south, bo.Last);
-        var mesh = new ArrayMesh();
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = pos.ToArray();
-        arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        mesh.SurfaceSetMaterial(0, new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Black });
-
-        // the water over the skirt: a frame around the map at the water height
-        if (water.Mesh is ArrayMesh wm && wm.GetSurfaceCount() > 0)
+        float s = 2 * g.StepX, sea = g.WaterY, outer = sea - 1f;
+        // ComputeMapEdgeExtents S 006a77d0: the lowest cell height over the edge cells (x = 0 and W − 1 per row, y = 0 and
+        // H − 1 per column)
+        float h = float.MaxValue;
+        float CellHeight(int x, int y) { var (vx, vy) = S2mMap.CellVertex(x, y); return m.HeightAt(vx, vy) * g.HeightScale; }
+        for (int y = 0; y < H; y++) { h = MathF.Min(h, CellHeight(0, y)); h = MathF.Min(h, CellHeight(W - 1, y)); }
+        for (int x = 0; x < W; x++) { h = MathF.Min(h, CellHeight(x, 0)); h = MathF.Min(h, CellHeight(x, H - 1)); }
+        // The cell grid's block bounds in the original's x/z (TerrainCell::Init S 006b61f0)
+        int bw = (W - 1 + 4) / 4, bh = (H - 1 + 4) / 4;
+        (float MinX, float MinZ, float MaxX, float MaxZ) Block(int bx, int by)
         {
-            float x0 = g.OriginX, x1 = g.D3DX(4 * (m.Width - 1) + 2, 0), z0 = -g.D3DZ(0), z1 = -g.D3DZ(4 * (m.Height - 1)), y = g.WaterY;
-            var wp = new List<Vector3>(); var wi = new List<int>();
-            void WaterQuad(float ax, float az, float bx, float bz)
+            int x0 = 4 * bx, y0 = 4 * by, x1 = x0 + 4, y1 = y0 + 4, ox = 0, oy = 0;
+            if (y1 >= H) { oy = y1 - H + 1; y1 = H - 1; }
+            if (x1 >= W) { ox = x1 - W + 1; x1 = W - 1; }
+            float minX = g.D3DX(4 * x0 + 2 * (y0 & 1), 0), minZ = g.D3DZ(4 * y0);
+            float maxX = g.D3DX(4 * x1 + 2 * (y1 & 1), 0), maxZ = g.D3DZ(4 * y1);
+            if ((y1 & 1) == 0) maxX = s + maxX;
+            maxX = ox * g.StepX + maxX;
+            maxZ = g.StepZ * oy + maxZ;
+            return (minX, minZ, maxX, maxZ);
+        }
+        var segs = new List<(float X0, float Z0, float X1, float Z1, int Flags)>();
+        var b = Block(0, 0);
+        segs.Add((b.MinX - 200, b.MinZ - 200, s + b.MinX, s + b.MinZ, 9));
+        for (int i = 0; i < bw; i++) { b = Block(i, 0); segs.Add((b.MinX, b.MinZ - 200, b.MaxX, s + b.MinZ, 1)); }
+        b = Block(bw - 1, 0);
+        segs.Add((b.MaxX - s, b.MinZ - 200, b.MaxX + 200, s + b.MinZ, 3));
+        b = Block(0, bh - 1);
+        segs.Add((b.MinX - 200, b.MaxZ + 200 - s, s + b.MinX, b.MaxZ, 0xc));
+        for (int i = 0; i < bw; i++) { b = Block(i, bh - 1); segs.Add((b.MinX, b.MaxZ - s, b.MaxX, b.MaxZ + 200, 4)); }
+        b = Block(bw - 1, bh - 1);
+        segs.Add((b.MaxX - s, b.MaxZ - s, b.MaxX + 200, s + (b.MaxZ + 200), 6));
+        for (int j = 0; j < bh; j++) { b = Block(0, j); segs.Add((b.MinX - 200, b.MinZ, s * 3 + b.MinX, b.MaxZ, 8)); }
+        for (int j = 0; j < bh; j++) { b = Block(bw - 1, j); segs.Add((b.MaxX - s * 4, b.MinZ, b.MaxX + 200, b.MaxZ, 2)); }
+
+        // EmitWaterQuad S 006a6a40; Godot's z is the original's negated
+        void Quad(List<Vector3> pos, (float X0, float Z0, float X1, float Z1, int) q, float h0, float h1, float h2, float h3)
+        {
+            float x1 = q.X1 - s;
+            var c0 = new Vector3(q.X0, h0, -q.Z1); var c1 = new Vector3(x1, h1, -q.Z1);
+            var c2 = new Vector3(q.X0, h2, -q.Z0); var c3 = new Vector3(x1, h3, -q.Z0);
+            pos.Add(c0); pos.Add(c3); pos.Add(c1); pos.Add(c3); pos.Add(c0); pos.Add(c2);
+        }
+        var ground = new List<Vector3>(); var flat = new List<Vector3>();
+        foreach (var q in segs)
+        {
+            float h0 = h, h1 = h, h2 = h, h3 = h;
+            if ((q.Flags & 1) != 0) { h2 = outer; h3 = outer; }
+            else if ((q.Flags & 4) != 0) { h0 = outer; h1 = outer; }
+            if ((q.Flags & 2) != 0) { h1 = outer; h3 = outer; }
+            else if ((q.Flags & 8) != 0) { h0 = outer; h2 = outer; }
+            Quad(ground, q, h0, h1, h2, h3);
+            Quad(flat, q, sea, sea, sea, sea);
+        }
+        var mesh = new ArrayMesh();
+        int priority = 0;
+        foreach (var list in new[] { ground, flat })
+        {
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = list.ToArray();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            // RenderMapBorderGround: black, opaque, no depth writes, after the terrain and before the water (water
+            // RenderPriority 10); the transparent queue gives the "after the terrain" order, priority the pass order
+            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, new StandardMaterial3D
             {
-                int k = wp.Count;
-                wp.Add(new(ax, y, az)); wp.Add(new(bx, y, az)); wp.Add(new(bx, y, bz)); wp.Add(new(ax, y, bz));
-                wi.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
-            }
-            WaterQuad(x0 - reach, z0, x1 + reach, z0 + reach); WaterQuad(x0 - reach, z1 - reach, x1 + reach, z1);
-            WaterQuad(x0 - reach, z1, x0, z0); WaterQuad(x1, z1, x1 + reach, z0);
-            var wa = new Godot.Collections.Array();
-            wa.Resize((int)Mesh.ArrayType.Max);
-            wa[(int)Mesh.ArrayType.Vertex] = wp.ToArray();
-            wa[(int)Mesh.ArrayType.Normal] = wp.Select(_ => Vector3.Up).ToArray();
-            wa[(int)Mesh.ArrayType.Index] = wi.ToArray();
-            wm.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, wa);
-            wm.SurfaceSetMaterial(wm.GetSurfaceCount() - 1, wm.SurfaceGetMaterial(0));
-            // the frame's inner edge: beyond it the water shader draws the border water (water.gdshader)
-            (wm.SurfaceGetMaterial(0) as ShaderMaterial)?.SetShaderParameter("map_rect", new Vector4(x0, x1, z1, z0));
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Black,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha, DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled, RenderPriority = priority++,
+            });
         }
         return new MeshInstance3D { Name = "Border", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
@@ -218,8 +209,11 @@ public sealed class MapScene
     }
 
     /// <summary>
-    /// Unit Z rotated by yaw = heading and pitch = elevation (MapEnvData::ApplyToDevice S 006ae3a0 with
-    /// Matrix44::RotationYawPitchRoll; D3DX convention [inferred]): the direction the light travels.
+    /// Unit Z rotated by yaw = heading and pitch = |elevation| (<c>MapEnvData::ApplyToDevice</c> S 006ae3a0, degrees times the
+    /// float 0.017453292): row 2 of <c>Matrix44::RotationYawPitchRoll</c> S 006e90c0 in the D3DX layout (m8 = cos p sin y,
+    /// m9 = −sin p, m10 = cos p cos y), passed unchanged as the <c>D3DLIGHT_DIRECTIONAL</c> direction
+    /// (<c>SetDirectionalLight</c> S 004d5340): the direction the light travels. The original rounds sin and cos to float;
+    /// <c>Mathf.DegToRad</c> may differ in the last ulp (presentation only).
     /// </summary>
     public static Vector3 LightDirectionD3D(EnvData env)
     {

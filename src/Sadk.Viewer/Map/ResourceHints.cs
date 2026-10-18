@@ -12,9 +12,16 @@ namespace Sadk.Viewer.Map;
 /// CLandscape::ctor S 0068ad40). Now and then one random cell with a resource in a visible terrain block plays the
 /// one-shot effect <c>Resource_&lt;good&gt;</c>.
 /// <para>
-/// The viewer has no fog of war, so every block counts as revealed and every cell as explored. The original takes
-/// the blocks in the order of its terrain culling (a quadtree walk, nearer child first, with a horizon occlusion
-/// test); here they are the blocks in the view frustum, nearest first [inferred order].
+/// The viewer has no fog of war, so every block counts as revealed and every cell as explored. The original walks
+/// <c>CLandscape::visibleCells</c> in list order, drawing two numbers per block (x, then y) from the shared generator, so the
+/// draw sequence and the candidate indices depend on that order. The list comes from <c>CTerrainCellMgr::CullCells</c>
+/// S 006b6e20 → <c>GridQuadTree::Cull</c> S 006db440 (occlusion on while <c>planes[0x11] &gt; −0.2</c>, a cell budget) →
+/// <c>CullNode</c> S 006db220: a depth-first walk; a node inside the frustum and not hidden by
+/// <c>HorizonOcclusionBuffer::IsAabbOccluded</c> is collected whole (<c>CollectVisible</c>), a partly visible one recurses into
+/// its four children in the order of the table at 007fc1b8 indexed by <c>(flags &gt;&gt; 1) &amp; 3</c> (set by
+/// <c>SelectNearestChild</c>); horizon-occluded blocks are not in the list at all.
+/// [TODO] S 006db220: that walk (with the horizon buffer, S 006dac90 family) is not ported; here the blocks in the view
+/// frustum are taken nearest first, occluded ones included.
 /// </para>
 /// </summary>
 public sealed class ResourceHints

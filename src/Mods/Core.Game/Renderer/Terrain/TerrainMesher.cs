@@ -156,6 +156,21 @@ public sealed class TerrainMesher
     /// </summary>
     public TerrainBlockGrid Grid { get; }
 
+    /// <summary>
+    /// With the setting <c>Terrain lod="Shape"</c>: how far each block's bands reach, so the refined levels' vertices blend
+    /// over their blocks' own distances (<see cref="TerrainLodScales.VertexScale"/>); null: the chain's distances.
+    /// </summary>
+    public TerrainLodScales? Scales { get; set; }
+
+    /// <summary>
+    /// A block's cells: x0 .. x1, y0 .. y1 inclusive (the last ones are the next block's first).
+    /// </summary>
+    public (int X0, int Y0, int X1, int Y1) CellRect(int block)
+    {
+        var b = blocks[block];
+        return (b.X0, b.Y0, b.X1, b.Y1);
+    }
+
     /// <param name="map">the map</param>
     /// <param name="scaling"><c>graphics.xml &lt;Map scaling&gt;</c>: step x, height scale, step z</param>
     /// <param name="patternOf">the pattern a map pattern id draws with (by the registry's gfx name), or null</param>
@@ -267,6 +282,15 @@ public sealed class TerrainMesher
     /// A cell's sample vertex in grid space (<see cref="TerrainSurface"/>).
     /// </summary>
     public static Vector2 Corner(Cell c) => new(4 * c.X + 2 * (c.Y & 1), 4 * c.Y);
+
+    /// <summary>
+    /// The cell whose sample vertex a grid-space point is (the inverse of <see cref="Corner"/>).
+    /// </summary>
+    public static Cell CellAt(Vector2 corner)
+    {
+        int y = (int)MathF.Round(corner.Y / 4);
+        return new Cell((int)MathF.Round((corner.X - 2 * (y & 1)) / 4), y);
+    }
 
     sealed class PatternPatches
     {
@@ -418,7 +442,7 @@ public sealed class TerrainMesher
                 parts.Add(part);
                 var shared = blend ? null : new Dictionary<long, int>();
                 foreach (var (tri, blendCell, oneCorner) in tris)
-                    AddTriangle(part, partIndex, tri, blendCell, oneCorner, n, coarser ? nc : 0, blends, morph, chain.Mode, bp, shared, cache, border);
+                    AddTriangle(part, partIndex, tri, blendCell, oneCorner, n, coarser ? nc : 0, blends, morph, level, chain.Mode, bp, shared, cache, border);
             }
         return new TerrainBlockMesh { Block = block, Level = level, Resolution = n, Parts = parts, Border = border };
     }
@@ -435,7 +459,7 @@ public sealed class TerrainMesher
     }
 
     void AddTriangle(Part part, int partIndex, Cell[] c, Cell? blendCell, bool oneCorner, int n, int nc, bool blends,
-        (float Start, float End) morph, SurfaceMode mode, BlockPatches bp, Dictionary<long, int>? shared,
+        (float Start, float End) morph, int level, SurfaceMode mode, BlockPatches bp, Dictionary<long, int>? shared,
         Dictionary<long, (float, Vector3)> cache, List<BorderVertex> border)
     {
         Vector2 a = Corner(c[0]), b = Corner(c[1]), cc = Corner(c[2]);
@@ -459,6 +483,8 @@ public sealed class TerrainMesher
         }
         var local = new int[(n + 1) * (n + 2) / 2];
         int L(int i, int j) => j * (2 * n + 3 - j) / 2 + i;
+        // a lattice point's weights on the triangle's corners (the blocks holding it set its blend distances)
+        Span<float> weights = stackalloc float[3];
         for (int j = 0; j <= n; j++)
             for (int i = 0; i <= n - j; i++)
             {
@@ -482,8 +508,14 @@ public sealed class TerrainMesher
                 if (blends)
                 {
                     var (mp, mn) = nc > 0 ? Coarser(i, j, n, nc, Point, mode, cache) : (pos, nrm);
-                    part.Morph.Add(new Vector4(mp, nc > 0 ? morph.Start : TerrainLodChain.Never));
-                    part.MorphNormal.Add(new Vector4(mn, nc > 0 ? morph.End : TerrainLodChain.Never));
+                    float sc = 1;
+                    if (nc > 0 && Scales is { } scales)
+                    {
+                        weights[0] = (float)(n - i - j) / n; weights[1] = (float)i / n; weights[2] = (float)j / n;
+                        sc = scales.VertexScale(c, weights, level);
+                    }
+                    part.Morph.Add(new Vector4(mp, nc > 0 ? morph.Start * sc : TerrainLodChain.Never));
+                    part.MorphNormal.Add(new Vector4(mn, nc > 0 ? morph.End * sc : TerrainLodChain.Never));
                 }
                 local[L(i, j)] = index;
                 shared?.Add(key, index);
@@ -600,7 +632,10 @@ public sealed class TerrainMesher
             var c1 = At((float)(s0 + 1) / nc);
             c0 = (Vector3.Lerp(c0.P, c1.P, f), Vector3.Lerp(c0.N, c1.N, f));
         }
-        return (pos, n, new Vector4(c0.P, morph.Start), new Vector4(c0.N, morph.End));
+        // the blend distances the blocks holding this point give it (the same in both blocks of the edge)
+        float sc = Scales is { } scales
+            ? scales.VertexScale(stackalloc Cell[] { CellAt(p0), CellAt(p1) }, stackalloc float[] { 1 - t, t }, level) : 1;
+        return (pos, n, new Vector4(c0.P, morph.Start * sc), new Vector4(c0.N, morph.End * sc));
     }
 
     // ── Regions ─────────────────────────────────────────────────────────────────────────────────────────────────

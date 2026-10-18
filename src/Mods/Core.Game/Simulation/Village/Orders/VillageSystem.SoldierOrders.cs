@@ -216,18 +216,11 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>OrderSystem::GetSupplyStatus</c> S 00562820 as the military asks it: 0 a supplier exists, 1 nothing reachable (the
-    /// building's flag in no walking net with a barracks or depot); the "some building reachable" answer 2 is folded into 0.
+    /// <c>OrderSystem::GetSupplyStatus</c> S 00562820 as the military asks it (<c>Military::Update</c> S 005609b0 at 00560b61): the
+    /// owner, the good, the cell one step in direction 1 from the building's cell (<c>MapPos_StepDir1</c> S 0052d8e0, the door
+    /// flag's cell); see <see cref="GetSupplyStatus(int, RegistryEntry, MapPos)"/>.
     /// </summary>
-    internal int GetSupplyStatus(Building b, RegistryEntry good)
-    {
-        if (EntranceFlagOf(b) is not { } flag) return 1;
-        var supplier = IsSoldierGood(good) ? FindSoldierSupplier(b.Owner, good, flag.Cell, 0) : FindSupplierBuilding(b.Owner, good, flag.Cell, 0);
-        if (supplier is not null) return 0;
-        foreach (var other in IsSoldierGood(good) ? casernBuildings : depotBuildings)
-            if (other.Owner == b.Owner && EntranceFlagOf(other) is { } of && of.NetContinent(1) == flag.NetContinent(1)) return 2;
-        return 1;
-    }
+    internal int GetSupplyStatus(Building b, RegistryEntry good) => GetSupplyStatus(b.Owner, good, HexGrid.Step(b.Cell, 1));
 
     /// <summary>
     /// <c>OrderIterator</c>'s choice for categories 1 and 2 (<c>VillageOrderBucket_SelectLeastLoadedSoldierOrder</c> S 00569290):

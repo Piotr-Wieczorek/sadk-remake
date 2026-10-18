@@ -164,7 +164,10 @@ public sealed class SoundLibrary
                     var path = resolve(reference);
                     if (path is null)
                     {
-                        // the original appends −1 (a later play is an out-of-range access); here nothing plays
+                        // [known] SoundManager::LoadSound S 005c7250 returns −1 when FMOD cannot open the file, and S 0056b190
+                        // appends it (passing −1 on to SetEntryMinMaxDistance / SetEntryPriority too); a later play is an
+                        // out-of-range access. Here nothing plays. This covers names that do not resolve; a file that resolves
+                        // but does not decode also gives −1 in the original, here it fails when it first plays.
                         problems.Add($"{r.Key} ({r.Id:x8}): {reference} not found");
                         group[i] = -1;
                         continue;

@@ -6,7 +6,11 @@ namespace Core.Game;
 /// Step 3: the eight street planners (<c>NLogic::System::streetPlanners[8]</c>, game-commands.md §2.6): each tick, right after
 /// the commands, a planner whose street under construction is no longer valid (<see cref="StreetPlanner.IsPathValid"/>) is
 /// cancelled (<c>StreetPlanner::CancelConstruction</c> S 00663740; S 00527070). The planners belong to the logic system in
-/// the original and are not saved [inferred: a load cancels them, S 005273d0].
+/// the original and are not saved: [known] <c>NLogic::System::Save</c> S 005275c0 and <c>GameFile_SaveLogic</c> S 005a9ec0
+/// store no planner state, and <c>NLogic::System::PostLoad</c> S 005273d0 cancels every planner with an active construction
+/// (S 00663740), then <c>StreetPlanner::Stop</c> S 006638c0 (search freed, inactive) and <c>Start</c> S 00663790 (a fresh A*
+/// search, the street constructor bound). The remake's load builds a new world, so its planners start with fresh searches
+/// (the Stop/Start); <see cref="PostLoad"/> does the cancel.
 /// </summary>
 [SimSystem("core.game.streetplanners")]
 public sealed partial class StreetPlannerSystem : SimSystem

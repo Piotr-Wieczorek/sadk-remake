@@ -117,6 +117,18 @@ public sealed partial class UiCombo : Control, IUiWidget
 
     bool enabled = true;
 
+    /// <summary>
+    /// The caption's x in a button of <paramref name="type"/> and <paramref name="width"/> (<c>LayoutCaption</c> S 004afa10): 32
+    /// pixels for the types 4 and 5, else half the width.
+    /// </summary>
+    public static float CaptionX(int type, float width) => type is 4 or 5 ? 32f : width * 0.5f;
+
+    /// <summary>
+    /// The width the chosen entry is fitted to (<c>SetSelectedIndex</c> S 004cb350, 004cb3a4-004cb45d): each term truncated
+    /// on its own.
+    /// </summary>
+    public static int FitWidth(float box, float button, float captionX) => (int)box - (int)button - (int)captionX;
+
     public void Setup(UiBuilder builder, UiElement e)
     {
         ui = builder;
@@ -128,7 +140,13 @@ public sealed partial class UiCombo : Control, IUiWidget
         // the chosen entry is the header button's caption (SetSelectedIndex S 004cb350 sets the button's text): in the font the
         // button names (the layouts' Body_Arial), at the caption's point (LayoutCaption S 004afa10: the button's centre, 0.001
         // of the screen height higher, then the text's offset; comboboxSettings: 7.5 from the box's left), fitted to the box's
-        // width less the button's and less the caption's x in the button [inferred: Text +0x26c read as that x]
+        // width less the button's and less the caption's x in the button. [known] SetSelectedIndex S 004cb350 fits to
+        // ftol(box w) − ftol(button w) − ftol(button +0x26c), and +0x26c is the caption Text's pos.x (button +0x254 + 0x18), which
+        // LayoutCaption S 004afa10 sets to half the button's width (Deployment::GetHalfSize S 004bbe50), or 32 pixels for the
+        // button types 4 and 5 (004afb87, 32.0 @007df104); the button's type is its "type" attribute, 12 when absent
+        // (Button::LoadFromXml S 004afed0)
+        // [TODO] S 004afa10: the other types' caption changes (types 1, 2, 3, 6: y and text style) are not ported; no shipped
+        // combo box button has a type
         var font = button.Attr("font") ?? e.Child("item").Child("text").Attr("font");
         text = new Label
         {
@@ -138,9 +156,10 @@ public sealed partial class UiCombo : Control, IUiWidget
         AddChild(text);
         var br = button.Rect(Size, builder.Screen);
         var caption = button.Text();
-        var centre = br.Position + br.Size / 2 - new Vector2(0, 0.001f * builder.Screen.Y);
+        float captionX = CaptionX(button.Int("type", 12), br.Size.X);
+        var centre = br.Position + new Vector2(captionX, br.Size.Y / 2 - 0.001f * builder.Screen.Y);
         UiBuilder.Anchor(text, centre + (caption?.Offset ?? Vector2.Zero), caption?.Align ?? "left");
-        fitWidth = (int)Size.X - (int)br.Size.X - (int)(br.Size.X / 2);
+        fitWidth = FitWidth(Size.X, br.Size.X, captionX);
         text.ThemeChanged += Fit;
         if (button.Exists)
         {
@@ -250,22 +269,53 @@ public sealed partial class UiCombo : Control, IUiWidget
 }
 
 /// <summary>
-/// A list box of a layout (<c>listbox2</c>; ingame-ui.md §3.1.9): one row per entry built from the member <c>item</c> (its
-/// pictures, its <c>&lt;background&gt;</c> and a left-aligned text in the entry's colour), stacked with <c>itemSpacing</c>, in a
-/// clipped area that scrolls. A click selects a row (its marked picture), a double click activates it. The area is the
-/// list's width less the slider's and its full height [inferred: the member <c>container</c> (241 × 200 in the map
-/// chooser) is narrower than the list; the remake takes its width]; the scroll bar is Godot's in place of the member
-/// <c>slider</c> (template <c>sliderV</c>).
+/// A list box of a layout (<c>nUi::ListBox2</c>, <c>listbox2</c>; ingame-ui.md §3.1.9), as <c>ListBox2::LoadFromXml</c> S 004b8c00
+/// reads it: its shape, the member <c>container</c> (the rows' parent: only its x counts, its height becomes the rows' summed
+/// height), the row template <c>item</c>, the member <c>slider</c> (<see cref="UiSliderEx"/>; the list's index slider exists
+/// without it too) and <c>itemSpacing</c>.
+/// <list type="bullet">
+/// <item>Rows (<c>LayoutItems</c> S 004b8880, after every add) stand one under the other by their own heights, each at its own
+/// x; the slider's count follows (<see cref="ListBox2Rules.Count"/>). Nothing is laid out for an empty list.</item>
+/// <item>Every frame (<c>ListBox2::Update</c> S 004b8590) the container moves to <see cref="ListBox2Rules.ScrollY"/> and each row
+/// is shown or hidden by <see cref="ListBox2Rules.Shown"/>.</item>
+/// <item>The list cuts its rows to its own rectangle only with <c>clipping="true"</c> (<c>Object::ApplyClipRect</c> S 004a58a0);
+/// the container's size cuts nothing.</item>
+/// <item>The wheel over the list or one of its rows steps the slider (<c>ListBox2::OnMouseWheel</c> S 004b80e0,
+/// <c>Button::OnMouseWheel</c> S 004aed50).</item>
+/// </list>
+/// A click selects a row (its marked picture), a double click activates it.
 /// </summary>
 public sealed partial class UiList : Control, IUiWidget
 {
+    readonly List<Control> items = new();
     readonly List<UiButton> rows = new();
     UiBuilder? ui;
     UiElement? element;
-    VBoxContainer? box;
+    Control? container;
+    float itemSpacing;
     int selected = -1;
 
     public IReadOnlyList<UiButton> Rows => rows;
+
+    /// <summary>
+    /// The list's rows in order (text rows and rows added by <see cref="AddItem"/>).
+    /// </summary>
+    public IReadOnlyList<Control> Items => items;
+
+    /// <summary>
+    /// The list's index slider (<c>ListBox2 +0x930</c>).
+    /// </summary>
+    public SliderExState Scroll { get; private set; } = new();
+
+    /// <summary>
+    /// The member <c>slider</c>, when the layout has one.
+    /// </summary>
+    public UiSliderEx? Slider { get; private set; }
+
+    /// <summary>
+    /// The owner runs <see cref="Step"/> itself (in the original's order of its own update); else the list does every frame.
+    /// </summary>
+    public bool StepsByOwner { get; set; }
 
     /// <summary>
     /// The selected row, −1 none.
@@ -287,42 +337,42 @@ public sealed partial class UiList : Control, IUiWidget
         ui = builder;
         element = e;
         MouseFilter = MouseFilterEnum.Pass;
-        ClipContents = true;
+        ClipContents = e.Bool("clipping", false);
         builder.Shape(this, e.Child("shape"), e);
-        var container = e.Child("container");
-        float width = container.Exists ? container.Rect(Size, builder.Screen).Size.X : Size.X;
-        var scroll = new ScrollContainer
+        var c = e.Child("container");
+        var cr = c.Exists ? c.Rect(Size, builder.Screen) : new Rect2(Vector2.Zero, Size);
+        container = new Control { Name = "container", Position = cr.Position, Size = new Vector2(cr.Size.X, 0), MouseFilter = MouseFilterEnum.Ignore };
+        AddChild(container);
+        // GetAttrFloat (atof) S 006e7bd0
+        itemSpacing = e.Attr("itemSpacing") is { } sp ? (float)CrtNumbers.Atof(sp) : 0f;
+        if (e.Child("slider") is { Exists: true } s && builder.Build(s, this, Size, "sliderex") is UiSliderEx slider)
         {
-            Name = "Scroll", Position = Vector2.Zero, Size = new Vector2(Math.Max(width, 1) + 14, Size.Y),
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-        };
-        AddChild(scroll);
-        box = new VBoxContainer { Name = "Rows", CustomMinimumSize = new Vector2(width, 0) };
-        box.AddThemeConstantOverride("separation", e.Int("itemSpacing", 0));
-        scroll.AddChild(box);
+            Slider = slider;
+            Scroll = slider.State;
+        }
     }
 
     /// <summary>
-    /// Removes every row.
+    /// Removes every row (<c>ClearItems</c> S 004b84d0: the slider is left as it is).
     /// </summary>
     public void Clear()
     {
-        foreach (var r in rows) r.QueueFree();
+        foreach (var r in items) r.QueueFree();
+        items.Clear();
         rows.Clear();
         selected = -1;
     }
 
     /// <summary>
-    /// Adds a row showing <paramref name="text"/> in <paramref name="colour"/>.
+    /// Adds a row of the list's template showing <paramref name="text"/> in <paramref name="colour"/>
+    /// (<c>AddTextItem</c> S 004b90a0).
     /// </summary>
     public UiButton Add(string text, Color colour)
     {
-        if (ui is null || element is null || box is null) throw new InvalidOperationException("the list is not set up");
+        if (ui is null || element is null || container is null) throw new InvalidOperationException("the list is not set up");
         int index = rows.Count;
-        var row = (UiButton)ui.Build(element.Child("item"), box, Size, "button");
+        var row = (UiButton)ui.Build(element.Child("item"), container, Size, "button");
         row.Name = $"row{index}";
-        row.Visible = true;
-        row.CustomMinimumSize = row.Size;
         // the row's background under its pictures, so the hover and marked pictures show over it
         if (row.Icon is not null) row.Icon.ShowBehindParent = true;
         var label = row.Label ?? UiCombo.Fallback(row);
@@ -335,7 +385,77 @@ public sealed partial class UiList : Control, IUiWidget
             if (ev is InputEventMouseButton { ButtonIndex: MouseButton.Left, DoubleClick: true }) RowActivated?.Invoke(index);
         };
         rows.Add(row);
+        Append(row);
         return row;
+    }
+
+    /// <summary>
+    /// Adds a row made by the owner (<c>AddItem</c> S 004b9070: parented to the container, laid out).
+    /// </summary>
+    public void AddItem(Control row)
+    {
+        if (container is null) throw new InvalidOperationException("the list is not set up");
+        if (row.GetParent() is { } p) p.RemoveChild(row);
+        container.AddChild(row);
+        Append(row);
+    }
+
+    void Append(Control row)
+    {
+        items.Add(row);
+        // Button::OnMouseWheel S 004aed50: the wheel over a row scrolls its list
+        row.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } w)
+            {
+                Scroll.StepValue(w.ButtonIndex == MouseButton.WheelDown ? 1 : -1, notify: true);
+                row.AcceptEvent();
+            }
+        };
+        Layout();
+    }
+
+    /// <summary>
+    /// <c>LayoutItems</c> S 004b8880.
+    /// </summary>
+    public void Layout()
+    {
+        if (items.Count == 0 || container is null) return;
+        float total = 0f;
+        foreach (var r in items)
+        {
+            r.Position = new Vector2(r.Position.X, total);
+            total += r.Size.Y;
+        }
+        container.Size = new Vector2(container.Size.X, total);
+        Scroll.SetCount(ListBox2Rules.Count(total, Size.Y, items[0].Size.Y));
+    }
+
+    /// <summary>
+    /// <c>ListBox2::Update</c> S 004b8590: the container scrolled by the slider, the rows outside the list hidden.
+    /// </summary>
+    public void Step()
+    {
+        if (container is null) return;
+        if (items.Count > 0)
+            container.Position = new Vector2(container.Position.X,
+                ListBox2Rules.ScrollY(Scroll.Value, Scroll.Count, itemSpacing, items[0].Size.Y, ui?.Screen.Y ?? 768f));
+        foreach (var r in items) r.Visible = ListBox2Rules.Shown(container.Position.Y + r.Position.Y, r.Size.Y, Size.Y);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!StepsByOwner) Step();
+    }
+
+    public override void _GuiInput(InputEvent ev)
+    {
+        // ListBox2::OnMouseWheel S 004b80e0
+        if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } w)
+        {
+            Scroll.StepValue(w.ButtonIndex == MouseButton.WheelDown ? 1 : -1, notify: true);
+            AcceptEvent();
+        }
     }
 
     /// <summary>

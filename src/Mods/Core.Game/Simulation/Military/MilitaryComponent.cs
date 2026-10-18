@@ -168,6 +168,7 @@ public sealed partial class Building : IMilitaryBuildingView, ISoldierTrainingVi
     EntityId IMilitaryBuildingView.UnderAttackBy => Fight;
     int IMilitaryBuildingView.CatapultDirection => Military.Catapult.Direction;
     MapPos IMilitaryBuildingView.CatapultAim => Military.Catapult.Aim;
+    float IMilitaryBuildingView.CatapultFireStamp => Military.Catapult.LastFireStamp;
 }
 
 public sealed partial class Building

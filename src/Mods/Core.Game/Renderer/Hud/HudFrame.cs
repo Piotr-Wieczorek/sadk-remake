@@ -414,8 +414,10 @@ public sealed partial class HudFrame : Control
     /// Attaches the quest log (<c>questlog</c>, hidden) and enables <c>btQuests</c> right of the minimap, which shows or hides it
     /// (<c>Game::OnButtonClick</c> S 005eb850). <c>btQuests</c> is the border's own child and <c>btOptions</c>, attached to the
     /// border later by S 005ed700, lies at the same place (128, 199); the original shows the <c>!</c> of <c>btQuests</c> there
-    /// (the maintainer's screenshots), so it is drawn above <c>btOptions</c> [inferred: the render walk's child order was not
-    /// read].
+    /// (the maintainer's screenshots): it is drawn above <c>btOptions</c> ([known] <c>Object::RenderRecursive</c> S 004a1370 draws the
+    /// children in vector order; <c>InitAndAttachToParent</c> S 004a56d0 + <c>SortChildren</c> S 004a0550 / S 0049fe40 sort them by
+    /// the attach-time zOrder; <c>Game::OnEnter</c> S 005eed00 runs <c>SetupHud</c> S 005ed700, which attaches <c>btOptions</c>,
+    /// before the XML load creates <c>btQuests</c>).
     /// </summary>
     /// <param name="ui">builds the log</param>
     /// <param name="book">the quest slots</param>

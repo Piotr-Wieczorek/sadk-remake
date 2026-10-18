@@ -67,12 +67,13 @@ public static class GoodSets
 /// <summary>
 /// The small goods icons of <c>iconconfig.xml &lt;SmallGoods&gt;</c> (32 × 32 in <c>ui_ingame3</c>; <c>IconConfig +0x28</c>, filled by
 /// <c>IconConfig::LoadFromXml</c> S 00611320 for every good by its name with spaces made <c>_</c>), the pictures of the goods
-/// bar (<c>GoodInfo::Refresh</c> S 006460d0 reads that map). Looked up ignoring case as <see cref="Selection.GoodIcons"/> does
-/// [inferred].
+/// bar (<c>GoodInfo::Refresh</c> S 006460d0 reads that map; a good without one hides its picture). Looked up by the exact,
+/// case-sensitive name ([known] S 00611320 with <c>XmlDoc::FindChild</c> S 006e7980: a byte compare (S 00408080) of equal
+/// lengths; unlike the building section, the goods' names are not lowercased), the first element of that name.
 /// </summary>
 public sealed class SmallGoodIcons
 {
-    readonly Dictionary<string, UiPicture> icons = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, UiPicture> icons = new(StringComparer.Ordinal);
 
     public int Count => icons.Count;
 
@@ -104,7 +105,8 @@ public sealed class SmallGoodIcons
 /// <item><description><c>delta</c>, starting at 0: for the tribe's tool good (<c>TribeProperty +0xbc</c>) −1 per open settler order of the
 /// player whose settler good costs that good (<c>OrderSystem</c> list, <c>GoodAmountList_HasPositiveAmount</c>); −1 per need of
 /// the player for the good whose target is no building or a building that is not a depot (the transport's need list, the
-/// target property's <c>+0x54</c> [inferred from hud-panels.md: the depot flag]); +1 per building of the player whose product
+/// target property's <c>+0x54</c>, the depot flag; [known] S 00533c40, disassembly 00533d7b-00533da2: the building reference
+/// invalid (a ship need), or <c>BuildingProperty +0x54</c> == 0, written only by <c>bp_setDepot</c> S 0054d320); +1 per building of the player whose product
 /// slot 0 is the good and whose first worker is in a work cycle (<c>Worker::IsInWorkCycle</c> S 0065c7d0, the worker's
 /// virtual slot +0x28, ai-player.md).</description></item>
 /// </list>
