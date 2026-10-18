@@ -65,7 +65,9 @@ public sealed class FontConversionTests
                 Assert.Equal((original.ScaleW, original.ScaleH), (page.Width, page.Height));
                 var converted = BmFont.Parse(Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(root, "data", fnt))));
                 var png = PngTestDecoder.Decode(File.ReadAllBytes(Path.Combine(root, "data", Path.ChangeExtension(tga, ".png"))));
-                Assert.Equal(6, png.ColorType);   // RGBA, as the 32-bit pages
+                // RGBA for the 32-bit pages, RGB for the 24-bit one (title_00.tga)
+                Assert.Equal(page.PixelDepth == 32 ? 6 : 2, png.ColorType);
+                int channels = png.ColorType == 6 ? 4 : 3;
                 int margin = (png.Width - page.Width) / 2;
                 Assert.Equal((page.Width + 2 * margin, page.Height + 2 * margin), (png.Width, png.Height));
                 Assert.Equal((png.Width, png.Height), (converted.ScaleW, converted.ScaleH));
@@ -89,8 +91,8 @@ public sealed class FontConversionTests
                         for (int i = 0; i < o.Width; i++)
                         {
                             uint argb = page[((o.X + i) % page.Width + page.Width) % page.Width, ((o.Y + j) % page.Height + page.Height) % page.Height];
-                            int k = ((c.Y + j) * png.Width + c.X + i) * 4;
-                            var got = (png.Samples[k + 3], png.Samples[k], png.Samples[k + 1], png.Samples[k + 2]);
+                            int k = ((c.Y + j) * png.Width + c.X + i) * channels;
+                            var got = (channels == 4 ? png.Samples[k + 3] : (byte)255, png.Samples[k], png.Samples[k + 1], png.Samples[k + 2]);
                             Assert.True(got == ((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb), $"{at}: texel {i},{j}");
                         }
                 }
