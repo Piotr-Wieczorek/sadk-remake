@@ -86,8 +86,8 @@ public sealed class StreetMesherTests
         for (int i = 0; i < split.Positions.Count; i++)
         {
             var p = split.Positions[i];
-            Assert.Equal((p.X - 10) / 2.25f * 0.5f + 0.5f, split.Uvs[i].X, 4);
-            Assert.Equal((-p.Z + 5) / 2.25f * 0.5f + 0.5f, split.Uvs[i].Y, 4);
+            Assert.InRange(split.Uvs[i].X - ((p.X - 10) / 2.25f * 0.5f + 0.5f), -1e-4f, 1e-4f);
+            Assert.InRange(split.Uvs[i].Y - ((-p.Z + 5) / 2.25f * 0.5f + 0.5f), -1e-4f, 1e-4f);
             Assert.True(new Vector2(p.X - 10, p.Z - 5).Length() <= 2.25f + 1e-4f);
         }
         // where the fan lies above the ground (a hollow), the split one keeps the fan's own plane
@@ -106,7 +106,7 @@ public sealed class StreetMesherTests
             }
             throw new InvalidOperationException("outside the fan");
         }
-        Assert.All(inHollow.Positions, p => Assert.Equal(FanHeight(p), p.Y, 3));
+        Assert.All(inHollow.Positions, p => Assert.InRange(p.Y - FanHeight(p), -1e-4f, 1e-4f));
     }
 
     [Fact]
