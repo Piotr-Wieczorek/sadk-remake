@@ -183,8 +183,13 @@ public sealed partial class BuildController : Node
         // the other info boxes and the action panel (ingame-ui.md §3.6, §3.7)
         selectionLayout = SelectionLayout.Read(layoutDoc, rc.Document(BuildMenuLayout.TemplatesFile));
         foreach (var p in selectionLayout.Problems) GD.PrintErr($"core.game.select: {p}");
-        box = new InfoBoxView(selectionLayout, icons, GoodIcons.Read(rc.Document(BuildingIcons.File)), rc.Texture, fadeIn,
+        var goodIcons = GoodIcons.Read(rc.Document(BuildingIcons.File));
+        box = new InfoBoxView(selectionLayout, icons, goodIcons, rc.Texture, fadeIn,
             new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture));
+        // the rich tips (TooltipCache S 0062bfd0): for the local player's tribe, with the goods' icons of iconconfig.xml
+        var tipUi = new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture);
+        RichTips.Register(tipUi, () => host.World, () => host.World.View<IPlayersView>()?.PlayerOf(local).Tribe?.Definition as TribeDef,
+            good => tipUi.Picture(goodIcons.Of(good.Name)));
         box.Selection = selection;
         box.CloseRequested += () => selection.Reset();
         box.GoodClicked += good => selection.ToggleGoodFlag(good);

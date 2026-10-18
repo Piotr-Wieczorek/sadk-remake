@@ -53,8 +53,8 @@ public sealed partial class UiSacrificeButton : UiButton
     /// </summary>
     public Func<Sadk.Engine.Content.SacrificeDef, Control?>? TipMaker { get; set; }
 
-    public override GodotObject _MakeCustomTooltip(string forText) =>
-        Look?.Definition.Definition is Sadk.Engine.Content.SacrificeDef def && TipMaker?.Invoke(def) is { } tip ? tip : base._MakeCustomTooltip(forText);
+    public override Control? MakeTip() =>
+        Look?.Definition.Definition is Sadk.Engine.Content.SacrificeDef def && TipMaker?.Invoke(def) is { } tip ? tip : base.MakeTip();
 
     /// <summary>
     /// The research fan or the other fan shows.

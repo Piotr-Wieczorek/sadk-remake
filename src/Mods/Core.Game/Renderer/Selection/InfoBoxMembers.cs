@@ -164,6 +164,8 @@ public sealed partial class InfoBoxView
                 if (members.GetValueOrDefault("picBuilding") is UiNode pic && content.Building is { } def)
                 {
                     SetPicture(pic, Picture(icons.Of(def)));
+                    // the building tip (TooltipCache kind 0) with the type as data, its name as description
+                    UiTips.SetProvider(pic, RichTipKinds.Building, def);
                     pic.TooltipText = def.Name;
                     pic.MouseFilter = MouseFilterEnum.Pass;
                 }
@@ -265,6 +267,8 @@ public sealed partial class InfoBoxView
         if (members.GetValueOrDefault(name) is not UiNode pic) return;
         if (product is null) return;
         SetPicture(pic, Picture(goods.Of(product.IconName)));
+        // the good tip (TooltipCache kind 2, S 00635c50) with the good as data, its name as description
+        UiTips.SetProvider(pic, RichTipKinds.Good, product.Good);
         pic.TooltipText = (product.Good.Definition as GoodDef)?.Name ?? product.Good.Key ?? "";
         pic.MouseFilter = MouseFilterEnum.Pass;
     }

@@ -28,6 +28,18 @@ public interface ISoldierView : IEntityView
     float LifeRatio { get; }
 
     /// <summary>
+    /// The armour with its owner's sacrifice bonus (<c>Soldier::GetArmor</c> S 00658f00: the good's <c>armor</c> × the factor,
+    /// + 0.5, truncated; what a hit is reduced by).
+    /// </summary>
+    int Armor { get; }
+
+    /// <summary>
+    /// The hit damage with its owner's sacrifice bonus (<c>Soldier::GetHitDamage</c> S 00658f20: the good's <c>hitDamage</c> × the
+    /// factor, + 0.5, truncated).
+    /// </summary>
+    int HitDamage { get; }
+
+    /// <summary>
     /// <c>SoldierFightState+0x101 inFight</c>.
     /// </summary>
     bool InFight { get; }

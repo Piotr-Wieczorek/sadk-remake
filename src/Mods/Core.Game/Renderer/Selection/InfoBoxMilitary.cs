@@ -117,7 +117,7 @@ public static class InfoBoxMilitary
             if (world.TryGet<ISoldierView>(id, out var s))
                 soldiers.Add(new GoodSlot(s.Type, Amount: 1, Max: 1, Moving: s.NotArrived, Unit: id)
                 {
-                    Fighting = s.Fighting, Upgrading = s.PairedSoldier.IsValid, Progress = s.LifeRatio,
+                    Fighting = s.Fighting, Upgrading = s.PairedSoldier.IsValid, Progress = s.LifeRatio, TipKind = RichTipKinds.Soldier,
                 });
         foreach (var good in m.OpenOrders) soldiers.Add(new GoodSlot(good, Amount: 0, Max: 1, NotAvailable: true));
         return new MilitaryBoxContent

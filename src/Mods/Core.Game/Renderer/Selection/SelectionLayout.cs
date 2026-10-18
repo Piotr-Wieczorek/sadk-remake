@@ -60,6 +60,13 @@ public sealed record ActionPanelLayout(Vector2 Size, UiPicture? Picture, Vector2
     /// panel and created under the panel's parent, <c>ActionButtonPanel::Create</c> S 005f06ca); null when the layout has none.
     /// </summary>
     public XElement? MessageBox { get; init; }
+
+    /// <summary>
+    /// The picture of a marked button (<c>roundingamebutton</c>'s <c>mapping_marked</c> on its shape's texture), which an
+    /// unavailable action button shows (<c>ActionButton::SetAvailability</c> S 00623470: <c>Button::SetMarked</c>); null when the
+    /// template has none.
+    /// </summary>
+    public UiPicture? Marked { get; init; }
 }
 
 /// <summary>
@@ -151,6 +158,7 @@ public sealed class SelectionLayout
             BuildMenuLayout.Pair(icons, "spacing") ?? Vector2.Zero, green, red, highlightSize, failures)
         {
             MessageBox = panel.Element("messagebox"),
+            Marked = BuildMenuLayout.Region((string?)round?.Element("shape")?.Attribute("texture"), (string?)round?.Attribute("mapping_marked")),
         };
     }
 
