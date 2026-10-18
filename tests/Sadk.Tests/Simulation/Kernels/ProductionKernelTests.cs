@@ -46,7 +46,7 @@ public class ProductionKernelTests
         Assert.Equal(0, input.TotalUnits);
         Assert.Equal(new[] { c.Flour, c.Corn }, requests.Filed);   // bread costs flour 1, corn 1 (Goods.lua)
 
-        var delivered = ProductionRules.Finish(c.Bakery, state, output, doubles: null);
+        var delivered = ProductionRules.Finish(c.Bakery, state, output, cornDoublingFlag: 0, refined: false);
         Assert.False(state.CycleRunning);
         Assert.Equal(new[] { (c.Bread, 1) }, delivered);
         Assert.Equal(1, output.GetCount(c.Bread));
@@ -60,14 +60,53 @@ public class ProductionKernelTests
         Assert.Equal(83f, ProductionRules.Duration(c.Farm, 0.75f));                   // Farming
     }
 
+    /// <summary>
+    /// <c>GetEntryWithModifiers</c> S 00661c50 by the faithful rules: a slot holding the literal <c>corn</c> (the compare at
+    /// S 00661c6f, <see cref="GoodRulesDef.DoubledByCornSacrifice"/>) doubles under flag 12, whatever building makes it; an
+    /// Egyptian farm's <c>egyptCorn</c> never does.
+    /// </summary>
     [Fact]
-    public void ATaggedProductIsDoubledUnderTheCornSacrifice()
+    public void TheFaithfulRulesDoubleOnlyTheLiteralCorn()
     {
         var farm = c.Farm.Production.Product;
-        Assert.Equal((c.Corn, 1), ProductionRules.ProductOutput(farm, ProductionRules.OriginalDoubling(0)));
-        Assert.Equal((c.Corn, 2), ProductionRules.ProductOutput(farm, ProductionRules.OriginalDoubling(1)));
-        Assert.Equal((c.EgyptCorn, 3), ProductionRules.ProductOutput(new GoodAmount(R(c.EgyptCorn), 3), ProductionRules.OriginalDoubling(1)));
-        Assert.Null(ProductionRules.ProductOutput(new GoodAmount(null, 1), ProductionRules.OriginalDoubling(1)));
+        Assert.Equal((c.Corn, 1), ProductionRules.ProductOutput(c.Farm, farm, 0, refined: false));
+        Assert.Equal((c.Corn, 2), ProductionRules.ProductOutput(c.Farm, farm, 1, refined: false));
+        Assert.Equal((c.EgyptCorn, 3), ProductionRules.ProductOutput(EgyptFarm, EgyptFarm.Production.Product, 1, refined: false));
+        Assert.Equal((c.Corn, 4), ProductionRules.ProductOutput(c.Mill, new GoodAmount(R(c.Corn), 2), 1, refined: false));
+        Assert.Null(ProductionRules.ProductOutput(c.Farm, new GoodAmount(null, 1), 1, refined: false));
+        // DeliverProducts S 00565990 reads both slots through the same test
+        var output = new Stock();
+        Assert.Equal(new[] { (c.Corn, 2) }, ProductionRules.DeliverProducts(c.Farm, output, 1, refined: false));
+        Assert.Equal(new[] { (c.EgyptCorn, 3) }, ProductionRules.DeliverProducts(EgyptFarm, output, 1, refined: false));
+    }
+
+    /// <summary>
+    /// The refined rules: every product slot of a farming building (working mode 2) doubles under flag 12, the Egyptians'
+    /// <c>egyptCorn</c> farm included; corn from a building of another mode does not; without the flag nothing does.
+    /// </summary>
+    [Fact]
+    public void TheRefinedRulesDoubleEveryFarmsProduct()
+    {
+        Assert.Equal((c.Corn, 1), ProductionRules.ProductOutput(c.Farm, c.Farm.Production.Product, 0, refined: true));
+        Assert.Equal((c.Corn, 2), ProductionRules.ProductOutput(c.Farm, c.Farm.Production.Product, 1, refined: true));
+        Assert.Equal((c.EgyptCorn, 3), ProductionRules.ProductOutput(EgyptFarm, EgyptFarm.Production.Product, 0, refined: true));
+        Assert.Equal((c.EgyptCorn, 6), ProductionRules.ProductOutput(EgyptFarm, EgyptFarm.Production.Product, 1, refined: true));
+        Assert.Equal((c.Corn, 2), ProductionRules.ProductOutput(c.Mill, new GoodAmount(R(c.Corn), 2), 1, refined: true));
+        var output = new Stock();
+        Assert.Equal(new[] { (c.EgyptCorn, 6) }, ProductionRules.DeliverProducts(EgyptFarm, output, 1, refined: true));
+        Assert.Equal(6, output.GetCount(c.EgyptCorn));
+    }
+
+    // an Egyptian farm as the data has it (farmClay: egyptCorn, working mode 2), its amount 3 to tell the numbers apart
+    BuildingDef EgyptFarm
+    {
+        get
+        {
+            var b = new BuildingDef();
+            b.Production.Product = new GoodAmount(R(c.EgyptCorn), 3);
+            b.Production.WorkingMode = BuildingWorkingMode.Farming;
+            return b;
+        }
     }
 
     [Fact]

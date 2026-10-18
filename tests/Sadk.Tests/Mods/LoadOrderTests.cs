@@ -49,7 +49,7 @@ public sealed class LoadOrderTests : IDisposable
     }
 
     [Fact]
-    public void NoModIsForcedInAndRefinedComesBeforeTheOthers()
+    public void NoModIsForcedInAndNoIdIsOrderedSpecially()
     {
         Assert.Empty(LoadOrder.Resolve(kit.Catalog(), Array.Empty<string>()).Order);
         kit.Mod("core.game");
@@ -57,7 +57,8 @@ public sealed class LoadOrderTests : IDisposable
         kit.Mod("aaa");
         var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "aaa", "refined", "core.game" });
         Assert.Empty(errors);
-        Assert.Equal(new[] { "core.game", "refined", "aaa" }, order.Select(m => m.Id));
+        // the refined rules are a match setting (MatchSetup.Rules), not a mod: a mod named refined is ordered as any other
+        Assert.Equal(new[] { "aaa", "core.game", "refined" }, order.Select(m => m.Id));
     }
 
     [Fact]

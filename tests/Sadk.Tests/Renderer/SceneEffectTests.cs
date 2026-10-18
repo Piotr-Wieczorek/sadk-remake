@@ -97,11 +97,11 @@ public sealed class SceneEffectTests
 
     // ── the building buffs ────────────────────────────────────────────────────────────────────────────────────────
 
-    static BuffInputs Table(float[]? effective = null, int[]? flags = null, bool military = false)
+    static BuffInputs Table(float[]? effective = null, int[]? flags = null, bool military = false, bool refined = false)
     {
         var e = effective ?? Enumerable.Repeat(1f, 15).ToArray();
         var f = flags ?? new int[15];
-        return new BuffInputs(t => e[t], t => f[t], military);
+        return new BuffInputs(t => e[t], t => f[t], military, refined);
     }
 
     [Fact]
@@ -147,6 +147,25 @@ public sealed class SceneEffectTests
         flags[12] = 1;
         Assert.Equal(true, BuildingBuffs.Runs(BuildingBuff.Product, c.Farm, Table(flags: flags)));
         Assert.Null(BuildingBuffs.Runs(BuildingBuff.Product, c.Bakery, Table(flags: flags)));       // working mode 6
+    }
+
+    /// <summary>
+    /// The farm buff of an Egyptian farm (<c>egyptCorn</c>, working mode 2) follows the match's rules: the original's literal
+    /// corn test (S 00661c6f) never doubles its product, so the faithful buff never runs; the refined rules double it.
+    /// </summary>
+    [Fact]
+    public void AnEgyptianFarmShowsTheDoublingOnlyByTheRefinedRules()
+    {
+        var c = new KernelContent();
+        var farm = new Sadk.Engine.Content.BuildingDef();
+        farm.Production.Product = new Sadk.Engine.Content.GoodAmount(KernelContent.R(c.EgyptCorn), 1);
+        farm.Production.WorkingMode = Sadk.Engine.Content.BuildingWorkingMode.Farming;
+        var flags = new int[15];
+        flags[12] = 1;
+        Assert.Equal(false, BuildingBuffs.Runs(BuildingBuff.Product, farm, Table(flags: flags)));
+        Assert.Equal(true, BuildingBuffs.Runs(BuildingBuff.Product, farm, Table(flags: flags, refined: true)));
+        Assert.Equal(true, BuildingBuffs.Runs(BuildingBuff.Product, c.Farm, Table(flags: flags, refined: true)));
+        Assert.Equal(false, BuildingBuffs.Runs(BuildingBuff.Product, farm, Table(refined: true)));
     }
 
     [Fact]

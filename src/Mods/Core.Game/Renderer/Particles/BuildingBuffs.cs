@@ -1,6 +1,5 @@
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
-using Sadk.Engine.Registry;
 
 namespace Core.Game.Rendering.Particles;
 
@@ -49,10 +48,9 @@ public enum BuildingBuff : byte
 /// <param name="Effective">the owner's <c>effective[type]</c></param>
 /// <param name="Flag">the owner's <c>flags[type]</c></param>
 /// <param name="ActiveMilitary"><c>Military::IsActiveMilitaryBuilding</c> S 0055fea0</param>
-/// <param name="Doubles">whether the owner's modifiers double a product of the good
-/// (<see cref="Sadk.Engine.Simulation.ISacrificesView.DoublesProduct"/>); null: the original's test on <c>Flag</c></param>
-public readonly record struct BuffInputs(Func<int, float> Effective, Func<int, int> Flag, bool ActiveMilitary,
-    Func<RegistryEntry, bool>? Doubles = null);
+/// <param name="Refined">the match runs by the refined rules (<see cref="Sadk.Engine.Simulation.IWorldView.Refined"/>), which
+/// decide what the corn doubling doubles (<see cref="ProductionRules.DoublesProduct"/>)</param>
+public readonly record struct BuffInputs(Func<int, float> Effective, Func<int, int> Flag, bool ActiveMilitary, bool Refined = false);
 
 /// <summary>
 /// The buff rules of <c>Building::Update</c> S 006abcf0 (run every frame for a building without a scaffold whose
@@ -99,7 +97,7 @@ public static class BuildingBuffs
     /// (S 006634d0: <c>territoryRange + flags[14]</c> for a type with <c>territoryRange &gt; 0</c>) differs from
     /// <c>territoryRange</c>.</description></item>
     /// <item><description><see cref="BuildingBuff.Product"/>: working mode 2; runs while <c>GetEntryWithModifiers</c> of product
-    /// slot 0 (S 00661c50, the corn doubling) differs from the slot.</description></item>
+    /// slot 0 (S 00661c50, the corn doubling by the match's rules) differs from the slot.</description></item>
     /// <item><description><see cref="BuildingBuff.ProductionTime"/>: a type with a product in slot 0 (<c>HasGoods(0)</c>); runs while
     /// <c>GetProductionTime</c> (S 00663390) differs from <c>productionTime</c>.</description></item>
     /// <item><description><see cref="BuildingBuff.WorkerPause"/>: a type with a product in slot 0; runs while <c>restTime</c> is below
@@ -124,8 +122,7 @@ public static class BuildingBuffs
                 return (range > 0 ? range + at.Flag((int)SacrificeEffectType.ExpandTerritory) : range) != range;
             case BuildingBuff.Product:
                 if (p.WorkingMode != BuildingWorkingMode.Farming) return null;
-                return ProductionRules.ProductOutput(p.Product,
-                           at.Doubles ?? ProductionRules.OriginalDoubling(at.Flag((int)SacrificeEffectType.CornDoubleProduction))) is { } o
+                return ProductionRules.ProductOutput(def, p.Product, at.Flag((int)SacrificeEffectType.CornDoubleProduction), at.Refined) is { } o
                        && o.Amount != p.Product.Amount;
             case BuildingBuff.ProductionTime:
                 if (!hasProduct) return null;

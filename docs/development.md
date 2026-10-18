@@ -126,7 +126,7 @@ tribe, team, colour, start position) with the original's rules. Start emits `cor
 `loading=true`, which shows the original's loading panel (`menuLoading.xml`) while the world is built; the back button and
 the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit" leaves once the statistics close) return to the main menu.
 Unattended, `core.game.freegame {map?}` opens it and `.map {map}`, `.row {row, type, tribe, team, colour, hq}`,
-`.options {resources, win, fog, god}`, `.choosemap {row, ok}` and `.start` work its controls:
+`.options {resources, win, fog, god, rules}`, `.choosemap {row, ok}` and `.start` work its controls:
 
 ```
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
@@ -152,6 +152,24 @@ save's extension part), and a network match has none (the command is refused the
 ```
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
     --quit "--emit=core.game.match?map=MP_2P_steinfjord&god=true&place=woodCutter" --shot-after=40 --shot=god.png
+```
+
+**Faithful and refined rules** (`MatchSetup.Rules`, sadk-resurrected `docs/remake/mods.md` §9.4): a match runs by the
+original's rules (faithful, the default: bug for bug, lockstep with the original) or by the remake's refined rules, which fix
+the original's simulation bugs (the second table of `docs/known-bugs.md`). The rules are a match setting, not a mod: the
+free-game panel has the remake's own option "RULES (REMAKE)" (Original / Refined) beside the god mode, `core.game.match`
+takes `refined=true`, the headless `world` takes `--refined` (its report and the match's debug report name the rules).
+They are part of the setup, so command logs (format 5) and saves keep them (a save loads by the rules it was played by; an
+original save and every older setup are faithful), and they enter the checksum and the state hash only when refined, so a
+faithful match hashes as before and peers of different rules differ from the first net tick on. Simulation code asks
+`World.Refined` (the presentation `IWorldView.Refined`); a branch that differs keeps the original's behaviour as its
+faithful branch, marked with the original's address, and mods ask the same query:
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
+    --quit "--emit=core.game.match?map=MP_2P_steinfjord&refined=true&ticks=200&quit=true"
+dotnet run --no-build --project src/Sadk.Headless -- world --install=$HOME/sadk_game --conversion=$HOME/.local/share/sadk-remake/converted \
+    --game-folder=src/Sadk.Game --map=MP_2P_steinfjord --refined --ticks=1000
 ```
 
 **Fonts.** The interface font setting (`InterfaceSettings.Font`) is Vector by default: one style per font of the original

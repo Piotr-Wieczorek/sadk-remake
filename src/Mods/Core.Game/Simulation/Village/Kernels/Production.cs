@@ -196,24 +196,41 @@ public static class ProductionRules
     }
 
     /// <summary>
-    /// <c>GetEntryWithModifiers</c> S 00661c50 / S 00663450: the <c>{good, amount}</c> of a product slot, the amount doubled when
-    /// <c>doubles</c> answers true for the good (the owner's sacrifice modifiers, <see cref="SacrificeModifiers.DoublesProduct"/>;
-    /// in the original: flag 12 above 0 and the literal <c>corn</c>). Null for an empty slot; a null <c>doubles</c> doubles nothing.
+    /// The doubling test of <c>SacrificePlayerTableRef::GetEntryWithModifiers</c> S 00661c50 → <c>ApplyAmountDoubling</c>
+    /// S 00663450 (effect 12 <c>CornDoubleProduction</c>, the blessing of the fields; quests-sacrifices-stats.md §3.2.5): whether
+    /// a product slot of a building of <paramref name="type"/> holding <paramref name="good"/> yields twice its amount, with
+    /// the owner's sacrifice modifier flag 12 (<c>flags[12] &gt; 0</c>, S 00663450).
+    /// <list type="bullet">
+    /// <item><description>Faithful (the original): the slot's good is compared with the literal good id <c>0x17626a03</c>
+    /// (<c>corn</c>, <c>CMP [EAX],0x17626a03</c> at S 00661c6f), in the remake the good rule
+    /// <see cref="GoodRulesDef.DoubledByCornSacrifice"/> core.game attaches to that id. Egyptian farms make <c>egyptCorn</c>,
+    /// so their blessing (<c>sacrifice_nilfloodEgypt</c>) doubles nothing.</description></item>
+    /// <item><description>Refined (<see cref="Sadk.Engine.Simulation.World.Refined"/>): every product slot of a building whose
+    /// type works in the farming mode (<see cref="BuildingWorkingMode.Farming"/>, <c>BuildingProperty+0x80 == 2</c>), whatever
+    /// its good: the buildings the original's own presentation of the effect marks (the farm buff of
+    /// <c>S2CG::Building::Update</c> S 006abcf0 tests working mode 2 and product slot 0), each tribe's grain farm in the shipped
+    /// data (<c>farm</c>, <c>farmBav</c>: <c>corn</c>; <c>farmClay</c>: <c>egyptCorn</c>).</description></item>
+    /// </list>
     /// </summary>
-    public static (RegistryEntry Good, int Amount)? ProductOutput(GoodAmount slot, Func<RegistryEntry, bool>? doubles)
+    public static bool DoublesProduct(BuildingDef type, RegistryEntry good, int cornDoublingFlag, bool refined)
     {
-        if (GoodLists.GoodOf(slot) is not { } good) return null;
-        bool doubled = doubles?.Invoke(good) == true;
-        return (good, doubled ? slot.Amount * 2 : slot.Amount);
+        if (cornDoublingFlag <= 0) return false;
+        if (refined) return type.Production.WorkingMode == BuildingWorkingMode.Farming;
+        // faithful: the original's literal corn (S 00661c6f)
+        return GoodRulesDef.Of(good)?.DoubledByCornSacrifice == true;
     }
 
     /// <summary>
-    /// The original's doubling test alone (S 00663450): flag 12 (<c>Effect_CornDoubleProduction</c>) above 0 and the good carries
-    /// <see cref="GoodRulesDef.DoubledByCornSacrifice"/>. For a reader that has only the flag; the simulation asks the modifier
-    /// table (<see cref="SacrificeModifiers.DoublesProduct"/>), which also knows a sacrifice's own goods (<see cref="DoubledGoodsDef"/>).
+    /// <c>GetEntryWithModifiers</c> S 00661c50 / S 00663450: the <c>{good, amount}</c> of a product slot of a building of
+    /// <paramref name="type"/>, the amount doubled when <see cref="DoublesProduct"/> answers true (<c>GoodAmount::Set</c>
+    /// S 00552c10 with <c>amount × 2</c>). Null for an empty slot.
     /// </summary>
-    public static Func<RegistryEntry, bool> OriginalDoubling(int cornDoublingFlag) =>
-        good => cornDoublingFlag > 0 && GoodRulesDef.Of(good)?.DoubledByCornSacrifice == true;
+    public static (RegistryEntry Good, int Amount)? ProductOutput(BuildingDef type, GoodAmount slot, int cornDoublingFlag, bool refined)
+    {
+        if (GoodLists.GoodOf(slot) is not { } good) return null;
+        bool doubled = DoublesProduct(type, good, cornDoublingFlag, refined);
+        return (good, doubled ? slot.Amount * 2 : slot.Amount);
+    }
 
     /// <summary>
     /// <c>DeliverProducts</c> S 00565990 without the statistics calls: for product slots 0 and 1 that are set,
@@ -221,11 +238,12 @@ public static class ProductionRules
     /// (<see cref="ProductivityTable.RegisterEvent"/>) and adds each delivered amount to the player's good statistics.
     /// Returns what was added, in slot order.
     /// </summary>
-    public static IReadOnlyList<(RegistryEntry Good, int Amount)> DeliverProducts(BuildingDef type, Stock output, Func<RegistryEntry, bool>? doubles)
+    public static IReadOnlyList<(RegistryEntry Good, int Amount)> DeliverProducts(BuildingDef type, Stock output, int cornDoublingFlag,
+        bool refined)
     {
         var delivered = new List<(RegistryEntry, int)>(2);
         foreach (var slot in new[] { type.Production.Product, type.Production.SecondProduct })
-            if (ProductOutput(slot, doubles) is { } p)
+            if (ProductOutput(type, slot, cornDoublingFlag, refined) is { } p)
             {
                 output.AddEntry(p.Good, p.Amount);
                 delivered.Add(p);
@@ -239,11 +257,11 @@ public static class ProductionRules
     /// (<see cref="MineRules.ConsumeAnyResourceAtCell"/>) and delivers only when that answers true (otherwise the caller
     /// drops the link); pass <c>deliver = false</c> then.
     /// </summary>
-    public static IReadOnlyList<(RegistryEntry Good, int Amount)> Finish(BuildingDef type, ProductionState state, Stock output,
-        Func<RegistryEntry, bool>? doubles, bool deliver = true)
+    public static IReadOnlyList<(RegistryEntry Good, int Amount)> Finish(BuildingDef type, ProductionState state, Stock output, int cornDoublingFlag,
+        bool refined, bool deliver = true)
     {
         ThrowIfCasern(type);
-        var delivered = deliver ? DeliverProducts(type, output, doubles) : Array.Empty<(RegistryEntry, int)>();
+        var delivered = deliver ? DeliverProducts(type, output, cornDoublingFlag, refined) : Array.Empty<(RegistryEntry, int)>();
         state.CycleRunning = false;
         return delivered;
     }

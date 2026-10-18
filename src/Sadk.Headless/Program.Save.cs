@@ -22,7 +22,7 @@ static partial class Program
         long ms = clock.ElapsedMilliseconds;
         var host = new SimHost(world, new OfflineTransport(set.Simulation!.Commands), SimHostOptions.For(set) with { Fences = true });
         var built = host.Flush().Records.SelectMany(r => r.Events.ToArray()).ToList();
-        Console.WriteLine($"{save}; loaded in {ms} ms: tick {world.Tick}, unique id counter {world.Ids.Next}");
+        Console.WriteLine($"{save}; loaded in {ms} ms: tick {world.Tick}, unique id counter {world.Ids.Next}, {world.Rules.ToString().ToLowerInvariant()} rules");
         foreach (var g in built.OfType<EntityAdded>().GroupBy(e => e.Kind.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
             Console.WriteLine($"  {g.Key,-12} {g.Count(),6} added");
         foreach (var w in world.BuildWarnings) Console.WriteLine($"  warning: {w}");
@@ -59,7 +59,7 @@ static partial class Program
         {
             StartResources = Int("resources", 2), RevealMap = opts.ContainsKey("reveal"), WinCondition = Int("win", 0),
         };
-        setup = setup with { GodPlayers = God(opts, setup) };
+        setup = setup with { GodPlayers = God(opts, setup), Rules = Rules(opts) };
         var saveTicks = opts["roundtrip"].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).Order().ToArray();
         int end = Int("ticks", saveTicks.Length > 0 ? saveTicks[^1] + 2000 : 2000);
         var commands = opts.GetValueOrDefault("commands") is { Length: > 0 } script ? ReadScript(script, set) : new();

@@ -11,11 +11,13 @@
 | No sound effects in the world | The interface sounds, the music (menu theme, tribe playlist, battle loop) and pause work; the world's effects (footsteps, doors, collapse, catapult, projectiles, effect movies, falling trees, animation `<Sound>` events, ambient emitters) are in progress (sadk-resurrected `docs/sim/audio.md` §3.9 lists their trigger sites). |
 | Doors never open or close in a match | An animation: the door trigger S 006c7510; `BuildingFeed.Door/Work` only run in the gallery (backlog P7). |
 
-## Bugs of the original that the refined mode fixes
+## Bugs of the original that the refined rules fix
 
-Compatibility mode keeps these as the original has them; the refined mode fixes them (behind its switch).
+The faithful rules (the default) keep these as the original has them; the refined rules fix them. The rules are a match
+setting (`MatchSetup.Rules`: the free-game panel's "RULES (REMAKE)", `core.game.match?refined=true`, headless `--refined`;
+`docs/development.md`).
 
 | Bug | Notes |
 |---|---|
-| The Egyptian "Blessing of the bountiful fields" (`sacrifice_nilfloodEgypt`) does nothing (maintainer) | The original doubles only a product slot holding the literal good id `17626a03` (`corn`, test at S 00661c6f in `GetEntryWithModifiers` S 00661c50, `ApplyAmountDoubling` S 00663450); Egyptian farms produce `egyptCorn`. The Bavarian blessing works (2 corn become 4 per harvest). Compatibility mode reproduces this; the `refined` mod names the doubled goods per sacrifice (`sf_addDoubledGood`), so the Egyptian blessing doubles `egyptCorn`. |
-| An olympic flame offered a sacrifice with grouped costs never becomes ready | Sacrifice sites receive grouped goods only as entries of the groups `GoodArrangement::InitFromTribe` S 005c1370 builds from product slot 0; the flame's `sacrificeGoodOlympicFlame` lists only wood, coinBav, oxen, goat, gold and halberd (`SelectByArrangement` S 00652b70). Not fixed in the refined mode yet. |
+| The Egyptian "Blessing of the bountiful fields" (`sacrifice_nilfloodEgypt`) does nothing (maintainer) | The original doubles only a product slot holding the literal good id `17626a03` (`corn`, test at S 00661c6f in `GetEntryWithModifiers` S 00661c50, `ApplyAmountDoubling` S 00663450); Egyptian farms produce `egyptCorn`. The Bavarian blessing works (2 corn become 4 per harvest). Fixed in the refined rules (`ProductionRules.DoublesProduct`): the effect doubles every product slot of a farming building (working mode 2, the buildings the original's own farm buff marks, `S2CG::Building::Update` S 006abcf0), so the Egyptian blessing doubles `egyptCorn` (1 → 2 per harvest); the faithful rules keep the literal corn test. |
+| An olympic flame offered a sacrifice with grouped costs never becomes ready | Sacrifice sites receive grouped goods only as entries of the groups `GoodArrangement::InitFromTribe` S 005c1370 builds from product slot 0; the flame's `sacrificeGoodOlympicFlame` lists only wood, coinBav, oxen, goat, gold and halberd (`SelectByArrangement` S 00652b70). Fixed in the refined rules (`TransportSystem.JoinGroup`): a building that needs a grouped good becomes an entry of the good's group (`ArrangementBase::AddEntry` S 005c38a0 with its type's default weight), so the flame receives its milk; the faithful rules keep the original's groups. |

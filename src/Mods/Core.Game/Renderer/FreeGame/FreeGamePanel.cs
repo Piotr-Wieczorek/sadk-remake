@@ -17,7 +17,8 @@ namespace Core.Game.Rendering.FreeGame;
 /// (the remake has no profile name yet, so it shows <c>!Player</c> as the original does for an empty one).
 /// </para>
 /// <para>
-/// Added: the remake's debug option <c>GodMode</c> (<see cref="GodModeElement"/>), which the original's layout does not have.
+/// Added: the remake's debug option <c>GodMode</c> (<see cref="GodModeElement"/>) and the match's rules <c>Rules</c>
+/// (<see cref="RulesElement"/>), which the original's layout does not have.
 /// </para>
 /// </summary>
 public sealed partial class FreeGamePanel : Control
@@ -62,7 +63,7 @@ public sealed partial class FreeGamePanel : Control
     readonly Row[] rows = Enumerable.Range(0, FreeGameSetup.Rows).Select(_ => new Row()).ToArray();
     Control? dialog, preview;
     Label? mapName, mapSize, maxPlayer;
-    UiCombo? resources, win, fog, god;
+    UiCombo? resources, win, fog, god, rules;
     UiButton? ready;
     readonly Label?[] markers = new Label?[8];
     Vector2 previewSize;
@@ -97,7 +98,7 @@ public sealed partial class FreeGamePanel : Control
         {
             // the layout is the asset cache's: the remake's option goes into a copy
             layout = new XDocument(layout);
-            layout.Root!.Element("Dialog")?.Element("GameSettingsPanel")?.Add(GodModeElement());
+            layout.Root!.Element("Dialog")?.Element("GameSettingsPanel")?.Add(GodModeElement(), RulesElement());
         }
         if (layout?.Root is not { } root)
         {
@@ -123,6 +124,21 @@ public sealed partial class FreeGamePanel : Control
         new XElement("deployment", new XAttribute("alignx", "right"), new XAttribute("aligny", "top"), new XAttribute("offset", "-16 202"),
             new XAttribute("size", "128 18")),
         new XElement("description", new XAttribute("template", "Descriptor"), new XAttribute("content", "!core.game.freegame.godmode")));
+
+    /// <summary>
+    /// The remake's own option, not the original's: the rules the match is simulated by (<see cref="FreeGameSetup.Rules"/>,
+    /// <see cref="MatchSetup.Rules"/>; the match's <c>refined</c>), 0 the original's, 1 the remake's refined rules. A combo of the
+    /// options' kind built as <c>FogOfWar</c> is (template <c>MatchmakingCombobox</c>, 128 × 18, a <c>Descriptor</c> label), placed
+    /// in the next slot of the middle column: <c>MapName</c>, <c>MapSize</c> and <c>MaxPlayer</c> stand there 48 apart at y 64,
+    /// 112 and 160 (centred, 128 wide), the combos of the right column 6 above their labels' rows, so this one at y 202, beside
+    /// <see cref="GodModeElement"/> [inferred: no original element or code places it]. Its label marks it as the remake's own.
+    /// </summary>
+    public static XElement RulesElement() => new("Rules",
+        new XAttribute("controltype", "comboboxnew"), new XAttribute("template", "MatchmakingCombobox"), new XAttribute("size", "2"),
+        new XAttribute("string0", "!core.game.freegame.rules.faithful"), new XAttribute("string1", "!core.game.freegame.rules.refined"),
+        new XElement("deployment", new XAttribute("alignx", "center"), new XAttribute("aligny", "top"), new XAttribute("offset", "0 202"),
+            new XAttribute("size", "128 18")),
+        new XElement("description", new XAttribute("template", "Descriptor"), new XAttribute("content", "!core.game.freegame.rules")));
 
     /// <summary>
     /// The map chooser, a dialog inside the panel (<c>BindWidgets</c> creates it on the widget <c>Dialog</c>).
@@ -160,7 +176,7 @@ public sealed partial class FreeGamePanel : Control
         var dialogElement = root.Child("Dialog");
         var settings = dialogElement.Child("GameSettingsPanel");
         // the descriptions above the three labels and the three combo boxes (template Descriptor)
-        foreach (var name in new[] { "MapName", "MapSize", "MaxPlayer", "StartResources", "WinCondition", "FogOfWar", "GodMode" })
+        foreach (var name in new[] { "MapName", "MapSize", "MaxPlayer", "StartResources", "WinCondition", "FogOfWar", "GodMode", "Rules" })
             if (Find(name) is { } c && settings.Child(name).Child("description") is { Exists: true } d)
             {
                 var label = UiBuilder.Text(c, new UiText(d.Attr("content") ?? "", d.Attr("font"), BuildMode.BuildMenuLayout.Colour(d.Attr("color")),
@@ -175,10 +191,12 @@ public sealed partial class FreeGamePanel : Control
         win = Find("WinCondition") as UiCombo;
         fog = Find("FogOfWar") as UiCombo;
         god = Find("GodMode") as UiCombo;
+        rules = Find("Rules") as UiCombo;
         if (resources is not null) resources.ItemSelected += i => Change(() => setup.StartResources = i);
         if (win is not null) win.ItemSelected += i => Change(() => setup.WinCondition = i);
         if (fog is not null) fog.ItemSelected += i => Change(() => setup.FogOfWar = i);
         if (god is not null) god.ItemSelected += i => Change(() => setup.GodMode = i);
+        if (rules is not null) rules.ItemSelected += i => Change(() => setup.Rules = i);
         preview = Find("MapPreview");
         var mapping = UiElement.Numbers(settings.Child("MapPreviewFrame").Child("MapPreview").Child("shape").Attr("mapping"));
         if (mapping.Length == 4) previewMapping = new Rect2(mapping[0], mapping[1], mapping[2], mapping[3]);
@@ -194,12 +212,12 @@ public sealed partial class FreeGamePanel : Control
         ready = Find("ReadyButton") as UiButton;
         if (ready is not null) ready.Pressed += Start;
         for (int r = 0; r < rows.Length; r++) BindRow(r);
-        foreach (var c in new[] { resources, win, fog, god }.Concat(rows.SelectMany(x => new[] { x.Type, x.Tribe })))
+        foreach (var c in new[] { resources, win, fog, god, rules }.Concat(rows.SelectMany(x => new[] { x.Type, x.Tribe })))
             if (c is not null) c.PopupLayer = this;
         if (bodySize is { } size)
         {
             PlainTexts(this, size);
-            foreach (var c in new[] { resources, win, fog, god }.Concat(rows.SelectMany(x => new[] { x.Type, x.Tribe })))
+            foreach (var c in new[] { resources, win, fog, god, rules }.Concat(rows.SelectMany(x => new[] { x.Type, x.Tribe })))
                 if (c is not null) c.FontSize = size;
         }
     }
@@ -312,6 +330,7 @@ public sealed partial class FreeGamePanel : Control
         if (win is not null) win.Selected = setup.WinCondition;
         if (fog is not null) fog.Selected = setup.FogOfWar;
         if (god is not null) god.Selected = setup.GodMode;
+        if (rules is not null) rules.Selected = setup.Rules;
         PlaceMarkers();
         if (ready is not null)
         {
@@ -398,14 +417,15 @@ public sealed partial class FreeGamePanel : Control
     }
 
     /// <summary>
-    /// The three options and the remake's god mode through their combo boxes (−1 leaves one).
+    /// The three options, the remake's god mode and its rules through their combo boxes (−1 leaves one).
     /// </summary>
-    public void ChangeOptions(int startResources, int winCondition, int fogOfWar, int godMode = -1)
+    public void ChangeOptions(int startResources, int winCondition, int fogOfWar, int godMode = -1, int rulesEntry = -1)
     {
         if (startResources >= 0) resources?.Choose(startResources);
         if (winCondition >= 0) win?.Choose(winCondition);
         if (fogOfWar >= 0) fog?.Choose(fogOfWar);
         if (godMode >= 0) god?.Choose(godMode);
+        if (rulesEntry >= 0) rules?.Choose(rulesEntry);
     }
 
     public override void _UnhandledKeyInput(InputEvent e)

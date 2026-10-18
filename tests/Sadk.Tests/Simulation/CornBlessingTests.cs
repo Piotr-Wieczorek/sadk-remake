@@ -33,11 +33,14 @@ public sealed class CornBlessingTests(ITestOutputHelper output)
 
     Harvests? Farm(string mapName, string tribeKey, string? blessing, int harvests, bool refined)
     {
-        var registry = refined ? MatchKit.RefinedRegistry : MatchKit.Registry;
-        var map = refined ? MatchKit.RefinedMap(mapName) : MatchKit.Map(mapName);
-        int tribeId = registry.Get(BaseKinds.Tribe, tribeKey).OriginalId!.Value;
-        var setup = MatchKit.Setup(map, (i, s) => i == 0 ? s with { Tribe = tribeId } : s) with { GodPlayers = new[] { 0 } };
-        var world = MatchKit.Build(map, setup, registry: registry);
+        var map = MatchKit.Map(mapName);
+        int tribeId = MatchKit.Registry.Get(BaseKinds.Tribe, tribeKey).OriginalId!.Value;
+        var setup = MatchKit.Setup(map, (i, s) => i == 0 ? s with { Tribe = tribeId } : s) with
+        {
+            GodPlayers = new[] { 0 }, Rules = refined ? RulesMode.Refined : RulesMode.Faithful,
+        };
+        var world = MatchKit.Build(map, setup);
+        Assert.Equal(refined, world.Refined);
         world.TakeEvents();
         var village = world.System<VillageSystem>();
         var net = world.System<StreetNetSystem>();
@@ -129,12 +132,12 @@ public sealed class CornBlessingTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Compatibility mode (<c>{core.game}</c>) as the original: a harvest of the Bavarians' farm (<c>corn</c> 2) puts down 2
+    /// The faithful rules as the original: a harvest of the Bavarians' farm (<c>corn</c> 2) puts down 2
     /// units, 4 under <c>sacrifice_nilflood</c>; the Egyptians' farm (<c>egyptCorn</c> 1) puts down 1 with or without
     /// <c>sacrifice_nilfloodEgypt</c>, since the original doubles only the literal <c>corn</c> (S 00661c50).
     /// </summary>
     [Fact]
-    public void CompatibilityModeDoublesOnlyCorn()
+    public void TheFaithfulRulesDoubleOnlyCorn()
     {
         if (Farm("bavarians", null, 3) is not { } bavarians) return;
         Assert.Equal(new[] { 2, 2, 2 }, bavarians.PerHarvest);
@@ -144,11 +147,12 @@ public sealed class CornBlessingTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Refined mode (<c>{core.game, refined}</c>, mods.md §9.4): the refined mod names each blessing's grain
-    /// (<c>sf_addDoubledGood</c>), so the Bavarians' still doubles <c>corn</c> and the Egyptians' now doubles <c>egyptCorn</c>.
+    /// The refined rules (<see cref="MatchSetup.Rules"/>): the blessing doubles every farm's product
+    /// (<c>ProductionRules.DoublesProduct</c>), so the Bavarians' still doubles <c>corn</c> and the Egyptians' now doubles
+    /// <c>egyptCorn</c>; without a blessing nothing changes.
     /// </summary>
     [Fact]
-    public void RefinedModeDoublesEachTribesGrain()
+    public void TheRefinedRulesDoubleEachTribesGrain()
     {
         if (Farm("bavarians", "sacrifice_nilflood", 3, refined: true) is not { } bavarians) return;
         Assert.Equal(new[] { 4, 4, 4 }, bavarians.PerHarvest);

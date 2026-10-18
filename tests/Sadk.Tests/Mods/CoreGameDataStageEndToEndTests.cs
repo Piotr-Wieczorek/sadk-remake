@@ -74,45 +74,6 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
         Assert.True(set.Unload().Clean);
     }
 
-    /// <summary>
-    /// The refined mod of the repository (<c>src/Mods/Refined</c>, a data-only mod, mods.md §9.4) through the mod loader after
-    /// core.game: ordered right after core.game, counted as a simulation mod, and its <c>data-updates.lua</c> gives each blessing
-    /// of the fields the grain of its tribe (<see cref="DoubledGoodsDef"/>), which changes the registry checksum; without it
-    /// no sacrifice has the component.
-    /// </summary>
-    [Fact]
-    public void TheRefinedModNamesTheGrainEachBlessingDoubles()
-    {
-        if (Conversion() is not { } conversion) return;
-        var coreGame = new ModSource
-        {
-            Manifest = new ModManifest { Id = "core.game", Version = new SemVer(0, 1, 0) },
-            Origin = ModOrigin.BuiltIn, Location = Path.Combine(kit.Root, "core.game"), BuiltInEntryTypes = new[] { typeof(Core.Game.CoreGameMod) },
-        };
-        var catalog = ModCatalog.Scan(new[] { coreGame }, kit.ModsFolder, new[] { Simulation.MatchKit.RefinedModFolder });
-        var refined = catalog.Find("refined");
-        Assert.NotNull(refined);
-        Assert.Equal(ModOrigin.Development, refined.Origin);
-        Assert.True(refined.ChangesSimulation);
-        static string Doubled(Sadk.Engine.Registry.Registry r, string key) =>
-            DoubledGoodsDef.Of(r.Get<SacrificeDef>(BaseKinds.Sacrifice, key)) is { } d ? string.Join(",", d.Goods.Select(g => g.Entry!.Key)) : "-";
-        var (order, errors) = LoadOrder.Resolve(catalog, new[] { "refined", "core.game" });
-        Assert.Empty(errors);
-        Assert.Equal(new[] { "core.game", "refined" }, order.Select(m => m.Id));
-        var set = ModSet.Load(kit.Host(Install(conversion), new AssetLoaders()), order);
-        Assert.Equal("corn", Doubled(set.Registry, "sacrifice_nilflood"));
-        Assert.Equal("egyptCorn", Doubled(set.Registry, "sacrifice_nilfloodEgypt"));
-        Assert.Equal(2, set.Registry.Entries(BaseKinds.Sacrifice).Count(e => DoubledGoodsDef.Of((SacrificeDef)e.Definition) is not null));
-        var refinedChecksum = set.Registry.Checksum;
-        Assert.True(set.Unload().Clean);
-        (order, errors) = LoadOrder.Resolve(catalog, new[] { "core.game" });
-        Assert.Empty(errors);
-        set = ModSet.Load(kit.Host(Install(conversion), new AssetLoaders()), order);
-        Assert.All(set.Registry.Entries(BaseKinds.Sacrifice), e => Assert.Null(DoubledGoodsDef.Of((SacrificeDef)e.Definition)));
-        Assert.NotEqual(refinedChecksum, set.Registry.Checksum);
-        Assert.True(set.Unload().Clean);
-    }
-
     [Fact]
     public void TheCompiledCoreGameLoadsAndUnloadsLikeAnyMod()
     {

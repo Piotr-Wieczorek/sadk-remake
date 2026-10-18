@@ -17,6 +17,17 @@ public interface IWorldView
     ISessionView Session { get; }
 
     /// <summary>
+    /// The rules the match is simulated by (<see cref="MatchSetup.Rules"/>); the presentation reads them where it shows a
+    /// simulation rule (the farm's sacrifice buff, <c>S2CG::Building::Update</c> S 006abcf0).
+    /// </summary>
+    RulesMode Rules { get; }
+
+    /// <summary>
+    /// The match runs by the remake's refined rules (<see cref="RulesMode.Refined"/>).
+    /// </summary>
+    bool Refined => Rules == RulesMode.Refined;
+
+    /// <summary>
     /// The map's grids; null for a world without a map system.
     /// </summary>
     IMapView? Map { get; }
@@ -99,6 +110,18 @@ public sealed partial class World : IWorldView
 
     public SimulationCatalog Catalog { get; }
     public MatchSetup Setup { get; }
+
+    /// <summary>
+    /// The rules the match is simulated by: the setup's (<see cref="MatchSetup.Rules"/>), fixed for the world's life.
+    /// </summary>
+    public RulesMode Rules => Setup.Rules;
+
+    /// <summary>
+    /// The one query of the simulation's rule branches (docs/remake/mods.md §9.4): true when the match runs by the remake's
+    /// refined rules, false for the original's. A branch that differs keeps the original's behaviour as the faithful branch,
+    /// marked with the original's address; mods ask the same.
+    /// </summary>
+    public bool Refined => Setup.Rules == RulesMode.Refined;
 
     /// <summary>
     /// The registry the world's types come from; null for a world built without one (a world without a map may).
@@ -309,7 +332,7 @@ public sealed partial class World : IWorldView
 
     /// <summary>
     /// The default checksum of the state (sim-boundary.md §4.1, a hook of the tick driver): the tick, the random
-    /// generator, the session values, every system in tick order, the unique id counter, as a CRC-32
+    /// generator, the session values, the rules when refined, every system in tick order, the unique id counter, as a CRC-32
     /// (<see cref="ChecksumWriter"/>). Like the original's (logic-core.md §3.6) it leaves out what the systems leave out of
     /// <see cref="SimSystem.WriteChecksum"/>: the map, the resources, the doodads.
     /// </summary>
@@ -319,6 +342,7 @@ public sealed partial class World : IWorldView
         w.Int32(Tick);
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
+        WriteRules(w);
         foreach (var s in systems) s.WriteChecksum(w);
         Ids.WriteChecksum(w);
         return w.Value;
@@ -335,8 +359,17 @@ public sealed partial class World : IWorldView
         w.Int32(Tick);
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
+        WriteRules(w);
         foreach (var s in systems) s.WriteState(w);
         Ids.WriteChecksum(w);
         return w.Value;
+    }
+
+    // the rules enter the checksum and the state hash only when refined: a faithful match keeps the original's coverage
+    // (logic-core.md §3.6, the original has no such field), a refined one differs from it from the first net tick on, so
+    // peers of different rules are told apart at once (docs/remake/mods.md §9.4)
+    void WriteRules(ChecksumWriter w)
+    {
+        if (Rules != RulesMode.Faithful) w.Byte((byte)Rules);
     }
 }

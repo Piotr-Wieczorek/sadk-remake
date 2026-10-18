@@ -35,7 +35,8 @@ public sealed record CommandLogHeader(MatchSetup Setup, string RegistryChecksum,
 /// <para>
 /// File form (<c>.sadkreplay</c>), in the simulation's binary form (<see cref="SimBinaryWriter"/>): the magic
 /// <c>SADKCLOG</c> and a format version (u16; 2 since the setup carries the map and the slots, 3 since it carries the network
-/// flag, 4 since it carries the god players; 1 to 3 are still read, their setups as offline sessions without gods); a header
+/// flag, 4 since it carries the god players, 5 since it carries the rules; 1 to 4 are still read, their setups as offline
+/// sessions without gods as far as they lack the fields, all of them faithful); a header
 /// block (registry checksum, mods as id and version, the setup); the
 /// end (last tick, checksum at the end); the command table (id, version and field signature of every command used, so a
 /// command that changed incompatibly is noticed); the commands (tick, phase, sender, table index, fields as a block); the
@@ -49,7 +50,7 @@ public sealed class CommandLog
     /// <summary>
     /// The version of the file form this code writes.
     /// </summary>
-    public static ushort FormatVersion => 4;
+    public static ushort FormatVersion => 5;
 
     public CommandLog(MatchSetup setup) => Setup = setup;
 

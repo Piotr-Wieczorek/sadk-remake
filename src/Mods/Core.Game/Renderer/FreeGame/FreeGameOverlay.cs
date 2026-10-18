@@ -15,7 +15,7 @@ namespace Core.Game.Rendering.FreeGame;
 /// <c>back</c> as the match's way back; Leave closes the panel.
 /// <para>
 /// Unattended, the handlers <c>core.game.freegame.map {map}</c>, <c>.row {row, type, tribe, team, colour, hq}</c>,
-/// <c>.options {resources, win, fog, god}</c>, <c>.choosemap {row, ok}</c> and <c>.start</c> work the panel's controls:
+/// <c>.options {resources, win, fog, god, rules}</c>, <c>.choosemap {row, ok}</c> and <c>.start</c> work the panel's controls:
 /// </para>
 /// <code><![CDATA[
 /// --emit=core.game.freegame;core.game.freegame.choosemap?row=7;core.game.freegame.row?row=1&type=3&tribe=2&team=1
@@ -144,10 +144,10 @@ public sealed class FreeGameHandlers
     }
 
     /// <summary>
-    /// The three options and the remake's god mode (−1 leaves one).
+    /// The three options, the remake's god mode and its rules (−1 leaves one).
     /// </summary>
     [Handler("core.game.freegame.options")]
-    void Options(FreeGameOptionParams p) => screen.Panel?.ChangeOptions(p.Resources, p.Win, p.Fog, p.God);
+    void Options(FreeGameOptionParams p) => screen.Panel?.ChangeOptions(p.Resources, p.Win, p.Fog, p.God, p.Rules);
 
     /// <summary>
     /// Opens the map chooser; selects a row, and with <c>ok</c> confirms it.
@@ -184,9 +184,10 @@ public sealed record FreeGameMapParams(string Map);
 public sealed record FreeGameRowParams(int Row, int Type = -1, int Tribe = -1, int Team = 0, int Colour = 0, int Hq = 0);
 
 /// <summary>
-/// The options' entries (−1 leaves one): start resources, win condition, fog of war, and the remake's god mode (0 off, 1 on).
+/// The options' entries (−1 leaves one): start resources, win condition, fog of war, the remake's god mode (0 off, 1 on) and
+/// the remake's rules (0 the original's, 1 refined).
 /// </summary>
-public sealed record FreeGameOptionParams(int Resources = -1, int Win = -1, int Fog = -1, int God = -1);
+public sealed record FreeGameOptionParams(int Resources = -1, int Win = -1, int Fog = -1, int God = -1, int Rules = -1);
 
 /// <summary>
 /// The chooser's row to select (−1 none) and whether to confirm it.

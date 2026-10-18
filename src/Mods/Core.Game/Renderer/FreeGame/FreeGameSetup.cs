@@ -96,6 +96,13 @@ public sealed class FreeGameSetup
     public int GodMode { get; set; }
 
     /// <summary>
+    /// The remake's own option, not the original's (<see cref="FreeGamePanel.RulesElement"/>): the rules the match is simulated
+    /// by, 0 the original's (faithful), 1 the remake's refined rules (<see cref="MatchSetup.Rules"/>, the match's
+    /// <c>refined=true</c>). Kept when the map changes, as the other options.
+    /// </summary>
+    public int Rules { get; set; }
+
+    /// <summary>
     /// The descriptor's slot <paramref name="index"/> as the rows show it (before the start re-indexes them).
     /// </summary>
     public MatchSlot Slot(int index) => slots[index];
@@ -275,12 +282,12 @@ public sealed class FreeGameSetup
 
     /// <summary>
     /// The start: <c>core.game.match</c> with the chosen map, the slots of <see cref="Slots"/>, the start resources, the
-    /// win condition and the fog option (disabled reveals the map), the remake's god mode, <paramref name="back"/> as the way
-    /// back, and the loading panel while the world is built.
+    /// win condition and the fog option (disabled reveals the map), the remake's god mode and rules, <paramref name="back"/> as
+    /// the way back, and the loading panel while the world is built.
     /// </summary>
     public Intent ToIntent(string back, bool activeOnly = false) => Intent.Of("core.game.match",
         ("map", Map ?? ""), ("slots", SlotSpec(activeOnly)), ("resources", StartResources), ("win", WinCondition),
-        ("reveal", FogOfWar == 1), ("god", GodMode == 1 ? "true" : "false"), ("back", back), ("loading", true));
+        ("reveal", FogOfWar == 1), ("god", GodMode == 1 ? "true" : "false"), ("refined", Rules == 1), ("back", back), ("loading", true));
 
     /// <summary>
     /// A start marker's place in a preview of <paramref name="previewWidth"/> × <paramref name="previewHeight"/>
