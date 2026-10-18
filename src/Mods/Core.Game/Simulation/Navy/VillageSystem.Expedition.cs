@@ -22,17 +22,19 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>OrderSystem::GetSupplyStatus(player, good, pos)</c> S 00562820 at a position (the expedition's harbour flag): 0 a supplier
-    /// of the good is reachable; 2 none, but a barracks (a soldier good) or a depot of the player shares the position flag's walking
-    /// net; 1 nothing. [inferred: the building form above reads the same lists from the building's flag]
+    /// <c>OrderSystem::GetSupplyStatus(player, good, pos)</c> S 00562820 at a position (the expedition's harbour flag cell,
+    /// <c>Expedition::GatherCargo</c> S 005b8470; the military's door cell, <c>Military::Update</c> S 005609b0): 0 a supplier of the
+    /// good is reachable (<c>OrderSystem_FindSupplierBuilding</c> S 00562280, soldier goods through the barracks); otherwise 2 when
+    /// <c>FindNearestReachable_ListDef54_AnyDist</c> S 005586d0 finds a building, 1 when not. [known] S 00562820 -> S 005586d0 ->
+    /// S 00557fe0 mode 0 -> S 00557ef0: always the depot list (def+0x54), for soldier goods too; the player's own flag on the
+    /// position (none: 1), then any finished depot (both remaining construction values &lt;= 0) whose flag is in that flag's
+    /// layer-1 net component; no owner test beyond that.
     /// </summary>
-    internal int GetSupplyStatus(int player, RegistryEntry good, Flag at)
+    public int GetSupplyStatus(int player, RegistryEntry good, MapPos pos)
     {
-        var supplier = IsSoldierGood(good) ? FindSoldierSupplier(player, good, at.Cell, 0) : FindSupplierBuilding(player, good, at.Cell, 0);
+        var supplier = IsSoldierGood(good) ? FindSoldierSupplier(player, good, pos, 0) : FindSupplierBuilding(player, good, pos, 0);
         if (supplier is not null) return 0;
-        foreach (var other in IsSoldierGood(good) ? casernBuildings : depotBuildings)
-            if (other.Owner == player && EntranceFlagOf(other) is { } of && of.NetContinent(1) == at.NetContinent(1)) return 2;
-        return 1;
+        return FindNearest(player, pos, HomeList.Depot, -2, HomeSearch.Connected).Id.IsValid ? 2 : 1;
     }
 
     /// <summary>

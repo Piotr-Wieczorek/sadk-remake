@@ -239,9 +239,14 @@ public sealed partial class GoDigging : MoviePackage
     /// long as each lies within 6 cells of the first find's message (a refresh keeps the message's cell) and that message is
     /// still listed; the message list is the presentation's (<see cref="MessagePosted"/>), so this changes no simulation state.
     /// <para>
-    /// Deviations: a good without a sign list, or an amount below its list's first threshold (the original passes doodad id −1
-    /// on), gets no sign [the original's unchecked map find and its <c>AddDoodadAtFinePos</c> S 00544e00 with an unknown
-    /// property are inferred to crash].
+    /// Deviations (refined, of a crash): a good without a sign list, or an amount below its list's first threshold, gets no sign.
+    /// [known] No sign list: <c>SignDoodadTable::GetDoodadId</c> S 00556d70 reaches <c>end()</c> and calls
+    /// <c>_invalid_parameter_noinfo</c> S 006f2702 → <c>_invalid_parameter</c> S 006f26de → <c>__invoke_watson</c> (no handler
+    /// is installed: only the CRT init <c>__initp_heap_handler</c> at 006f25dc writes 0088f5c0), so the process terminates. An
+    /// amount below the first threshold: <c>Props_SignDoodadList_LookupByAmount</c> S 00556cb0 gives −1, which goes through
+    /// <c>AddDoodadAtCell</c> S 00545150 → <c>AddDoodadAtFinePos</c> S 00544e00 → <c>Object::ctor_AtFinePos</c> S 00545370 into
+    /// <c>PropertiesDb::GetDoodadProperty</c> S 00547620: the same termination, since the shipped doodad table
+    /// (<c>doodads.lua</c>) has no id −1 (<c>ffffffff</c>).
     /// </para>
     /// </summary>
     void PlaceResourceSignAndNotify()
@@ -269,7 +274,7 @@ public sealed partial class GoDigging : MoviePackage
             });
     }
 
-    // a good without a sign list is fatal in the original; here it gets no sign
+    // a good without a sign list terminates the original (S 00556d70 -> _invalid_parameter_noinfo); here it gets no sign
     static bool HasSigns(SignTableDef table, GoodDef? good) =>
         table.Goods.Any(l => ReferenceEquals(l.Good?.Entry?.Definition, good));
 

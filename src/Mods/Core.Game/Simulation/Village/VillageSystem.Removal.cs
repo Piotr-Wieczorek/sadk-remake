@@ -101,7 +101,12 @@ public sealed partial class VillageSystem
     /// <para>
     /// The military's part (<see cref="MilitarySystem.BuildingRemoved"/>: the projectile links, which the original unlinks before the
     /// computer players are told, and <c>Military::dtor</c> S 005606f0, which the original runs after the territory updater's
-    /// destructor) runs before the components here; it only unlinks, so the order is not observable [inferred].
+    /// destructor) runs before the components here. The move is not observable: [known] none of the component destructors between
+    /// them reads military, fight, garrison or projectile state (<c>Building::dtor</c> S 0055ce70; <c>Depot::dtor</c> S 0055af70,
+    /// <c>Construction::dtor</c> S 0055e8c0, <c>ReleaseAllWorkers</c> S 0055b620, <c>TerritoryUpdater::dtor</c> S 00565270, which
+    /// reads only the property's territory range; <c>NAI::Player::OnBuildingRemoved</c> S 005836d0), and <c>Military::dtor</c>
+    /// S 005606f0 reads none of theirs. The fight's phase there is evaluated with the building being removed, which the original
+    /// still reaches through the fight's target reference (<see cref="MilitarySystem.BuildingRemoved"/>).
     /// </para>
     /// </summary>
     void DestroyComponents(Building b, MapSystem map, bool leavesRemains)

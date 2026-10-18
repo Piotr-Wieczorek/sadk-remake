@@ -237,6 +237,27 @@ public sealed class MovementTests
         // the next leg starts in the tick the first one ends: no tick is lost between legs
     }
 
+    /// <summary>
+    /// <c>StreetPath+0x48</c> is only ever written 0 (<c>StreetPath::ctor</c> S 00774950, <c>ReplanFromCurrentCell</c>
+    /// S 007746a0 at 00774764; <c>ComputeRoute</c> S 007741e0 does not touch it), so <c>Rough::UpdateStep</c> S 00773cd0 returns
+    /// false for every street step (00773d37), the replan at the middle flag included.
+    /// </summary>
+    [Fact]
+    public void AStreetStepNeverReportsANewPathNotEvenAtAReplan()
+    {
+        var (w, net, line) = StreetWorld(new[] { 0, 2, 4 }, 5);
+        var s = w.Settler(line[0]);
+        s.Movement.Streets = net;
+        Assert.True(s.Movement.StartStreetMoveTo(line[4]));
+        for (int t = 0; t < 10_000 && s.Movement.IsBusy; t++)
+        {
+            s.UpdateBody();
+            Assert.False(s.Movement.Rough.Path.Street.ReplanPending);
+        }
+        Assert.Equal(line[4], s.Movement.Cell);
+        Assert.Equal(new[] { (line[0], line[2]), (line[2], line[4]) }, net.Legs);
+    }
+
     [Fact]
     public void AStreetWalkToTheCellItStandsOnIsTrueAndClearsTheRoute()
     {
