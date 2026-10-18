@@ -100,7 +100,7 @@ public sealed class SelectionHandlers
         if (p.Widget.Length > 0)
         {
             // the first shown widget of the name (a layout member's name, or a build menu button's building key)
-            if (b.GetTree().Root.FindChild(p.Widget, true, false) is Control { } c && c.IsVisibleInTree())
+            if (b.GetTree().Root.FindChildren(p.Widget, "Control", true, false).OfType<Control>().FirstOrDefault(w => w.IsVisibleInTree()) is { } c)
             {
                 var centre = c.GetGlobalRect().GetCenter();
                 b.GetViewport().WarpMouse(centre);
