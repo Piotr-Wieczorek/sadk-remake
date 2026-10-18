@@ -72,6 +72,8 @@ public sealed class MainMenuMode : Mode
     {
         view = new MainMenuView { Menu = mod, Intents = Intents };
         mod.Changed += view.Rebuild;
+        // nMenu::Main::Activate S 005deee0: the main theme (menu track 0 of the music document)
+        Sadk.Presentation.Audio.AudioService.Current?.MenuMusic.Play("main");
         return view;
     }
 
@@ -128,7 +130,8 @@ public partial class MainMenuView : Control
         foreach (var c in entries.GetChildren()) { entries.RemoveChild(c); c.QueueFree(); }
         foreach (var item in Menu.Items)
         {
-            var b = UiFonts.Button(item.Text, GaramondRole.Chapter, MainMenuTheme.Button);
+            // the original's menu buttons click (nUi::Button::OnClicked S 004b12d0)
+            var b = Sadk.Presentation.Audio.UiSounds.Clicks(UiFonts.Button(item.Text, GaramondRole.Chapter, MainMenuTheme.Button));
             b.CustomMinimumSize = new Vector2(320, 44);
             var intent = Intent.Parse(item.Params is { Length: > 0 } p ? $"{item.Emit}?{p}" : item.Emit);
             b.Pressed += () => Intents.Emit(intent);

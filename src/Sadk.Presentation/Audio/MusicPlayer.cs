@@ -1,0 +1,341 @@
+namespace Sadk.Presentation.Audio;
+
+/// <summary>
+/// <c>ai::audio::MusicPlayer</c> (<c>SoundSystem +0x58</c>; audio.md §3.6): the music channels, streamed, on the music bus. The
+/// current track rises from silence to its record's volume and every other falls to silence, each at 256 volume steps per
+/// second of real time, so every change of track is a cross-fade of about one second; a silent or ended channel stops.
+/// </summary>
+public sealed class MusicPlayer
+{
+    readonly SoundSystem owner;
+    readonly ISoundOutput output;
+    // +0x08: channel → {channel, soundId, target, current}, in channel order
+    readonly SortedDictionary<int, MusicChannel> channels = new();
+
+    internal MusicPlayer(SoundSystem owner, ISoundOutput output)
+    {
+        this.owner = owner;
+        this.output = output;
+    }
+
+    /// <summary>
+    /// <c>MusicChannel</c> (S 0056f480).
+    /// </summary>
+    public sealed class MusicChannel
+    {
+        public int Channel { get; init; }
+        public int SoundId { get; init; }
+        public float Target { get; internal set; }
+        public float Current { get; internal set; }
+    }
+
+    /// <summary>
+    /// <c>+0x04</c>: the sound id of the current track, −1 for none.
+    /// </summary>
+    public int CurrentSoundId { get; internal set; } = -1;
+
+    /// <summary>
+    /// The music channels, by channel.
+    /// </summary>
+    public IReadOnlyCollection<MusicChannel> Channels => channels.Values;
+
+    /// <summary>
+    /// <c>MusicPlayer::Play</c> S 0056f480: a track already on a channel becomes the current one again (no restart); otherwise it
+    /// starts silent and becomes the current one.
+    /// </summary>
+    internal void Play(int soundId)
+    {
+        if (channels.Values.Any(c => c.SoundId == soundId))
+        {
+            CurrentSoundId = soundId;
+            return;
+        }
+        int channel = output.PlayEntry(soundId, AudioBuses.Music);
+        if (channel == -1) return;
+        channels[channel] = new MusicChannel { Channel = channel, SoundId = soundId };
+        output.SetGain(channel, 0f);
+        output.SetPaused(channel, false);
+        CurrentSoundId = soundId;
+        owner.NoteStarted("music", owner.Library.RecordOfEntry(soundId)?.Id ?? -1, soundId);
+    }
+
+    /// <summary>
+    /// <c>MusicPlayer::Update</c> S 0056f1f0: each channel's fade; a channel whose target and volume are both 0, or that ended,
+    /// stops.
+    /// </summary>
+    internal void Update(float dt)
+    {
+        foreach (var c in channels.Values.ToList())
+        {
+            UpdateChannelVolume(c, dt);
+            if ((AudioMath.Trunc(c.Current) == 0 && AudioMath.Trunc(c.Target) == 0) || !output.IsPlaying(c.Channel))
+            {
+                output.Stop(c.Channel);
+                channels.Remove(c.Channel);
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>MusicPlayer::UpdateChannelVolume</c> S 0056ec40.
+    /// </summary>
+    void UpdateChannelVolume(MusicChannel c, float dt)
+    {
+        int volume = owner.Library.RecordOfEntry(c.SoundId)?.Volume ?? 0;
+        c.Target = AudioMath.MusicTarget(c.SoundId == CurrentSoundId, volume, owner.Ducked);
+        c.Current = AudioMath.Ramp(c.Current, c.Target, AudioMath.MusicRamp, dt);
+        output.SetGain(c.Channel, AudioMath.MusicGain(c.Current));
+    }
+
+    /// <summary>
+    /// <c>SoundMusicPlayer_ApplyVolumeAll</c>: the gains again, without advancing the fades.
+    /// </summary>
+    internal void ApplyVolumeAll()
+    {
+        foreach (var c in channels.Values) UpdateChannelVolume(c, 0f);
+    }
+
+    internal void StopAll()
+    {
+        foreach (var c in channels.Values) output.Stop(c.Channel);
+        channels.Clear();
+        CurrentSoundId = -1;
+    }
+}
+
+/// <summary>
+/// <c>ai::audio::SoundPlaylist</c> (0x34, S 0056eb30; audio.md §3.6): in a match, a melody track of a random tribe, then a
+/// percussion track of the same tribe, without end, each next track starting 2 s before the current one ends, cross-faded by
+/// the music player. A forced group (a briefing, the battle loop) stops the rotation while it lasts.
+/// </summary>
+public sealed class SoundPlaylist
+{
+    /// <summary>
+    /// The next track starts this long before the current one ends (2.0, S 0056e190).
+    /// </summary>
+    public const float Overlap = 2f;
+
+    readonly SoundSystem owner;
+    readonly ISoundOutput output;
+    // map A (melodies) and map B (percussion): tribe → record ids, ascending tribe
+    readonly SortedDictionary<int, List<int>> melodies = new(), percussion = new();
+
+    internal SoundPlaylist(SoundSystem owner, ISoundOutput output)
+    {
+        this.owner = owner;
+        this.output = output;
+    }
+
+    /// <summary>
+    /// <c>+0x04</c>: set by <c>Sound_Init</c>; not read by <c>Update</c>.
+    /// </summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// <c>+0x08</c>: seconds since the start.
+    /// </summary>
+    public float Elapsed { get; private set; }
+
+    /// <summary>
+    /// <c>+0x0c</c>: when the next track is picked.
+    /// </summary>
+    public float NextStartTime { get; private set; }
+
+    /// <summary>
+    /// <c>+0x10</c>: the next pick is a melody (map A).
+    /// </summary>
+    public bool PickNewGroup { get; private set; } = true;
+
+    /// <summary>
+    /// <c>+0x14</c>: the tribe of the last melody, −1.
+    /// </summary>
+    public int CurrentGroup { get; private set; } = -1;
+
+    /// <summary>
+    /// <c>+0x30</c>: the record forced over the playlist, −1 when the playlist runs.
+    /// </summary>
+    public int ForcedGroup { get; private set; } = -1;
+
+    /// <summary>
+    /// The melody records per tribe.
+    /// </summary>
+    public IReadOnlyDictionary<int, List<int>> Melodies => melodies;
+
+    /// <summary>
+    /// The percussion records per tribe.
+    /// </summary>
+    public IReadOnlyDictionary<int, List<int>> Percussion => percussion;
+
+    /// <summary>
+    /// <c>SoundPlaylist::AddTrack</c> S 0056ebf0: a music record into its tribe's group, of percussion or of melodies; the same
+    /// record twice is listed twice.
+    /// </summary>
+    public void AddTrack(int id)
+    {
+        if (owner.Library.Get(id) is not { } r) return;
+        var map = r.Percussion ? percussion : melodies;
+        if (!map.TryGetValue(r.MusicTribe, out var list)) map[r.MusicTribe] = list = new List<int>();
+        list.Add(id);
+    }
+
+    /// <summary>
+    /// <c>SoundPlaylist::SetForcedGroup</c> S 0056e150: a record plays over the playlist (once, when it is not already forced).
+    /// </summary>
+    public void SetForcedGroup(int id)
+    {
+        if (ForcedGroup == id) return;
+        ForcedGroup = id;
+        owner.PlayMusicGroup(id);
+    }
+
+    /// <summary>
+    /// <c>SoundPlaylist::ClearForcedGroup</c> S 0056e170: the playlist picks its next track at the next update; the forced one
+    /// fades out.
+    /// </summary>
+    public void ClearForcedGroup()
+    {
+        if (ForcedGroup == -1) return;
+        ForcedGroup = -1;
+        NextStartTime = Elapsed;
+    }
+
+    /// <summary>
+    /// <c>SoundPlaylist_Reset</c> S 0056e680: both maps cleared, the next pick at once and a melody, no group, nothing forced,
+    /// the music stopped.
+    /// </summary>
+    public void Reset()
+    {
+        melodies.Clear();
+        percussion.Clear();
+        NextStartTime = Elapsed;
+        PickNewGroup = true;
+        CurrentGroup = -1;
+        ForcedGroup = -1;
+        owner.StopMusic();
+    }
+
+    /// <summary>
+    /// <c>SoundPlaylist::Update</c> S 0056e190.
+    /// </summary>
+    internal void Update(float dt)
+    {
+        Elapsed += dt;
+        if (ForcedGroup != -1 || Elapsed <= NextStartTime) return;
+        if (PickNewGroup)
+        {
+            if (melodies.Count == 0) return;
+            var (tribe, group) = melodies.ElementAt(owner.Draw(melodies.Count));
+            Start(group);
+            CurrentGroup = tribe;
+            PickNewGroup = false;
+            return;
+        }
+        if (percussion.TryGetValue(CurrentGroup, out var beat)) Start(beat);
+        PickNewGroup = true;
+    }
+
+    void Start(List<int> group)
+    {
+        int id = group[owner.Draw(group.Count)];
+        int entry = owner.PickRandomVariant(id);
+        owner.PlayMusic(entry);
+        NextStartTime = output.Duration(entry) + Elapsed - Overlap;
+    }
+}
+
+/// <summary>
+/// <c>ai::audio::VoiceOverPlayer</c> (0x2c, <c>SoundSystem +0xa0</c>; audio.md §3.8): one spoken file at a time, started 0.2 s
+/// after it is asked for, at full gain on the voice bus (the original's category 2, shared with the interface; a bus of its
+/// own here), paused with the game.
+/// </summary>
+public sealed class VoiceOverPlayer
+{
+    /// <summary>
+    /// The start delay (0.2 s, <c>VoiceOverPlayer::Play</c> S 0056e100).
+    /// </summary>
+    public const float StartDelay = 0.2f;
+
+    readonly SoundSystem owner;
+    readonly ISoundOutput output;
+
+    internal VoiceOverPlayer(SoundSystem owner, ISoundOutput output)
+    {
+        this.owner = owner;
+        this.output = output;
+    }
+
+    /// <summary>
+    /// <c>+0x04</c>: the file waiting or playing; empty when idle.
+    /// </summary>
+    public string Path { get; private set; } = "";
+
+    /// <summary>
+    /// <c>+0x20</c>.
+    /// </summary>
+    public float Delay { get; private set; }
+
+    /// <summary>
+    /// <c>+0x24</c>.
+    /// </summary>
+    public bool Paused { get; private set; }
+
+    /// <summary>
+    /// <c>+0x28</c>: −1 while idle.
+    /// </summary>
+    public int Channel { get; private set; } = -1;
+
+    /// <summary>
+    /// <c>VoiceOverPlayer::Play</c> S 0056e100: the current voice stops; this one starts after the delay.
+    /// </summary>
+    /// <param name="path">the voice file's logical path (<c>Menu_PlayVoiceOver</c> S 005db000 makes
+    /// <c>voices\&lt;name&gt;.ogg</c> in the language folder)</param>
+    public void Play(string path)
+    {
+        if (!owner.Enabled) return;
+        Stop();
+        Path = path;
+        Delay = StartDelay;
+    }
+
+    /// <summary>
+    /// <c>VoiceOverPlayer::Stop</c> S 0056e030.
+    /// </summary>
+    public void Stop()
+    {
+        if (Channel != -1) output.Stop(Channel);
+        Channel = -1;
+        Path = "";
+        Delay = 0;
+    }
+
+    /// <summary>
+    /// <c>VoiceOverPlayer::SetPaused</c>.
+    /// </summary>
+    internal void SetPaused(bool on)
+    {
+        Paused = on;
+        if (Channel != -1) output.SetPaused(Channel, on);
+    }
+
+    /// <summary>
+    /// <c>VoiceOverPlayer::Update</c> S 0056e070: idle with a file and not paused, the delay runs down and the file starts; a
+    /// voice that ended stops.
+    /// </summary>
+    internal void Update(float dt)
+    {
+        if (Channel == -1)
+        {
+            if (Path.Length == 0 || Paused) return;
+            if (Delay > 0f) { Delay -= dt; return; }
+            Channel = output.PlayFile(Path, AudioBuses.Voice);
+            // the original tries again every frame (S 0056e070); a file that does not load is given up here
+            if (Channel == -1) { Stop(); return; }
+            // VoiceOverPlayer_ApplyVolume S 0056df80: trunc(category 2 × 255), the category being the bus's
+            output.SetGain(Channel, 1f);
+            output.SetPaused(Channel, false);
+            owner.NoteStarted("voice", -1, -1);
+            return;
+        }
+        if (!output.IsPlaying(Channel)) Stop();
+    }
+}

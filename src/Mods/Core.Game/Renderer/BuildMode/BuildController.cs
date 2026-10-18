@@ -208,7 +208,7 @@ public sealed partial class BuildController : Node
         // the world hover tooltip, over every HUD widget (UpdateWorldHoverTooltip S 005ef740)
         tooltip = new WorldTooltip(HoverProbe);
         ui.AddChild(tooltip);
-        selection.Sound += s => GD.Print($"core.game.select: sound {s}");
+        selection.Sound += Sadk.Presentation.Audio.UiSounds.Play;
         // the pictures that stand on the world, under every HUD widget: the game cursor's cell marker (drawn while the world
         // renders, S 007885e0), then the info maps' overlays (the overlay panel, the first panel SetupHud S 005ed700 makes)
         worldUi.SetAnchorsPreset(Control.LayoutPreset.FullRect);

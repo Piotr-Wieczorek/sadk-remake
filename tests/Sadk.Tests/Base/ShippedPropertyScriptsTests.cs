@@ -59,6 +59,11 @@ public sealed class ShippedPropertyScriptsTests
 
     static T Get<T>(Run r, string kind, string key) where T : Def => r.Registry.Get<T>(kind, key);
 
+    /// <summary>
+    /// The frozen registry of the shipped property scripts, for other tests (the audio's sound table).
+    /// </summary>
+    internal static Sadk.Engine.Registry.Registry FrozenRegistry() => Shared.Value.Registry;
+
     static Ref<TribeDef> Tribe(string key) => Ref<TribeDef>.ByKey(key);
 
     [InstallationFact]

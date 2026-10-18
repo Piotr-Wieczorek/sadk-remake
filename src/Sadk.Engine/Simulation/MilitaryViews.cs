@@ -121,6 +121,19 @@ public interface IFightView : IEntityView
 }
 
 /// <summary>
+/// What the presentation reads of the fight list as a whole (<c>ai::military::FightList</c>).
+/// </summary>
+public interface IFightListView
+{
+    /// <summary>
+    /// <c>FightList::IsPlayerInvolved</c> S 00573ad0: the player attacks in a fight, owns a fight's target building, or owns the
+    /// first soldier of a fight's defending side (the battle music's condition, <c>GameMusicState::UpdateBattleMusic</c>
+    /// S 0078c0e0).
+    /// </summary>
+    bool IsPlayerInvolved(int player);
+}
+
+/// <summary>
 /// What the presentation reads of a building's military part (<c>NVillage::Military</c>, military.md §2.4) and its catapult.
 /// </summary>
 public interface IMilitaryBuildingView
