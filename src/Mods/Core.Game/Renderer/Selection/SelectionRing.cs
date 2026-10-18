@@ -175,7 +175,7 @@ public sealed partial class SelectionRing : MeshInstance3D
     {
         if (Material(style) is not { } material) { Visible = false; return; }
         var g = map.Geometry;
-        var chain = TerrainLodChain.For(renderer.Settings.TerrainDetail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
+        var chain = TerrainLodChain.For(renderer.Settings.TerrainDetail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ, renderer.Settings.GroundDetail);
         var mode = chain.Mode;
         var surface = g.Surface;
         // the square that holds the turned square at every turn: half its side is size × √2 / 2; its coordinates are the offsets

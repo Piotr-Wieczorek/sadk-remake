@@ -486,12 +486,14 @@ public sealed class SelectionTests
     }
 
     [Fact]
-    public void SmartCursorIsAnInterfaceSettingOnByDefault()
+    public void SmartCursorIsACoreGameUserSettingOnByDefault()
     {
-        var schema = Sadk.Engine.Settings.SettingsSchema.Of<Sadk.Presentation.Settings.InterfaceSettings>();
-        var setting = schema.Settings.Single(x => x.Attribute == "smartCursor");
-        Assert.Equal(true, setting.Default);
-        Assert.True(new Sadk.Presentation.Settings.InterfaceSettings().SmartCursor);
+        var settings = new Sadk.Engine.Mods.ModSettings();
+        Core.Game.Rendering.CoreGameSettings.DeclareAll(settings);
+        var d = settings.Find(Core.Game.Rendering.CoreGameSettings.SmartCursorName)!;
+        Assert.Equal(Sadk.Engine.Mods.SettingScope.User, d.Scope);
+        Assert.Equal(true, d.Default);
+        Assert.True(Core.Game.Rendering.CoreGameSettings.SmartCursor);
     }
 
     [Fact]

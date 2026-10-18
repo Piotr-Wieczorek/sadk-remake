@@ -27,24 +27,6 @@ public enum InterfaceFont
 }
 
 /// <summary>
-/// How wide the pause panel's band is drawn (<c>pause/bar</c> of <c>menuingame.xml</c>).
-/// </summary>
-public enum PauseBar
-{
-    /// <summary>
-    /// Across the whole screen, at the layout's height: the band reaches both edges on any screen. The default (the
-    /// maintainer's choice).
-    /// </summary>
-    FullWidth,
-
-    /// <summary>
-    /// The layout's size (<c>2048 43</c> in pixels), centred: on a screen wider than that the band stops short of the
-    /// edges, as in the original.
-    /// </summary>
-    Original,
-}
-
-/// <summary>
 /// The interface's settings (<c>&lt;Interface&gt;</c> of the game folder's <c>settings.xml</c>). A change rebuilds the UI theme,
 /// so every screen follows at once.
 /// </summary>
@@ -61,19 +43,4 @@ public sealed class InterfaceSettings : SettingsSection
     /// </summary>
     [Setting("font")]
     public InterfaceFont Font { get; set; } = InterfaceFont.Vector;
-
-    /// <summary>
-    /// The original's "smart cursor" (<c>menuoptions.xml cSmartCursor</c>, <c>UserProfile +0x31</c>): a menu that opens puts
-    /// the mouse on its button (the action panel on its box's <c>focusedActionButton</c>, <c>PositionAtCursor</c> S 005f0880; a
-    /// message box on its first button, <c>MessageBox2::Show</c> S 0062c0d0). On by default
-    /// (<c>UserProfile_ResetSettingsDefaults</c> S 00579c00).
-    /// </summary>
-    [Setting("smartCursor")]
-    public bool SmartCursor { get; set; } = true;
-
-    /// <summary>
-    /// The pause panel's band: across the whole screen (default) or at the layout's size as in the original.
-    /// </summary>
-    [Setting("pauseBar")]
-    public PauseBar PauseBar { get; set; } = PauseBar.FullWidth;
 }

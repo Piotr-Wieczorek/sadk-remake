@@ -37,6 +37,17 @@ public static class RenderLayers
     public const uint MirrorSun = 1u << 7;
 
     /// <summary>
+    /// The buildings' houses and frames (the original's map layer 0x8; their ground decals and military flags stay
+    /// <see cref="Objects"/>, its layers 0x100 and 0x200): the mirror draws them from its detail level 2 on.
+    /// </summary>
+    public const uint Buildings = 1u << 8;
+
+    /// <summary>
+    /// The characters (the original's scene pass 0x008): the mirror draws them from its detail level 3 on.
+    /// </summary>
+    public const uint Characters = 1u << 9;
+
+    /// <summary>
     /// A marker only the mirror camera has in its cull mask: shaders tell the mirror pass by it
     /// (<c>sadk_is_mirror_pass</c> in <c>shaders/sadk/mirror.gdshaderinc</c>, renderer.md §8.3).
     /// </summary>

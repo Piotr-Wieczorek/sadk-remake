@@ -50,7 +50,7 @@ sealed class BuildingParts
             var part = visual.Parts[i];
             var mi = new MeshInstance3D
             {
-                Name = i == 0 ? (visual.Ruin ? "Ruin" : "House") : $"LOD{i - 1}", Mesh = part.Mesh, Layers = RenderLayers.Objects,
+                Name = i == 0 ? (visual.Ruin ? "Ruin" : "House") : $"LOD{i - 1}", Mesh = part.Mesh, Layers = RenderLayers.Buildings,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.On, Visible = i == 0,
             };
             Container.AddChild(mi);

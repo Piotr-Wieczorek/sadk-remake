@@ -235,7 +235,7 @@ public sealed partial class UiMessageBox : Control
         Modulate = new Color(1, 1, 1, 0);
         fade = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
         fade.TweenProperty(this, "modulate:a", 1f, Math.Max(fadeIn, 0.001f));
-        if (InterfaceSettings.Current.SmartCursor && buttons.Count > 0)
+        if (CoreGameSettings.SmartCursor && buttons.Count > 0)
             Callable.From(() =>
             {
                 if (buttons.Count > 0 && buttons[0].IsVisibleInTree()) GetViewport().WarpMouse(buttons[0].GetGlobalRect().GetCenter());

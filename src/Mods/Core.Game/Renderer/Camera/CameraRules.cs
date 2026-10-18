@@ -1,0 +1,435 @@
+using Godot;
+
+namespace Core.Game.Rendering.Camera;
+
+/// <summary>
+/// The ground the original's match camera stands on, in the original's left-handed world (Y up, the map's z not negated):
+/// <c>ai::map::TerrainGrid</c> as <c>nGame::Camera</c> uses it.
+/// </summary>
+public interface ICameraTerrain
+{
+    /// <summary>
+    /// The map's vertex columns and rows (<c>g_MapVertexWidth</c>, <c>g_MapVertexHeight</c>).
+    /// </summary>
+    int VertexWidth { get; }
+
+    int VertexHeight { get; }
+
+    /// <summary>
+    /// <c>TerrainGrid::FindNearestVertex</c> S 00687570: the vertex nearest to the point in three dimensions among the 3 × 3 around
+    /// the row and column the point falls in.
+    /// </summary>
+    (int X, int Y) NearestVertex(Vector3 p);
+
+    /// <summary>
+    /// The ground's height under a point (<c>TerrainGrid::SampleHeightAndNormal</c> S 00687e60; the remake's drawn surface).
+    /// </summary>
+    float GroundHeight(float x, float z);
+
+    /// <summary>
+    /// The water level in world units (<c>TerrainGrid::GetSeaLevelHeight</c> S 00687050: sea level × height scale).
+    /// </summary>
+    float SeaLevelHeight { get; }
+}
+
+/// <summary>
+/// The input the camera reads in a frame (camera-input-cutscenes.md §2.7, §3.9): the mouse in pixels and its movement since
+/// the previous frame in fractions of the window, the window's size and focus, the held arrow keys, the middle and right
+/// buttons held on the game screen, the frame's seconds and the user profile's options.
+/// </summary>
+public struct CameraInput
+{
+    public float Dt;
+    public Vector2 Mouse;
+    public Vector2 MouseDelta;
+    public Vector2 Screen;
+    public bool Foreground;
+    public bool MouseKnown;
+    public bool Up, Down, Left, Right;
+    public bool Middle, RightButton;
+    public float ScrollSpeed;
+    public bool BorderScrolling, InvertScrolling, InvertLook;
+}
+
+/// <summary>
+/// What the camera asks of the mouse cursor in a frame: hidden or shown, and put back to where it was (the middle-button drag
+/// and the look-around keep the pointer still, <c>Cursor::RestorePreviousPositionClamped</c> S 00492880).
+/// </summary>
+public readonly record struct CursorRequest(bool? Show, bool Restore);
+
+/// <summary>
+/// The original's match camera <c>nGame::Camera</c> (camera-input-cutscenes.md §2.1, §3.1 to §3.5), its state and per-frame
+/// rules without Godot, in the original's world (left-handed, Y up). The modes the shipped game enters: standard (0) and
+/// look-around (1); free flight (2, the cheat <c>ThatsANiceView</c>), the screensaver (3), frozen (4) and the scripted
+/// cutscene (5) are not built [TODO] S 00786ae0, S 00786140: no remake code enters them yet.
+/// <para>
+/// The smoothing factors are per frame, as the original's (0.245 for the turn, 0.4 / 0.9 for the view direction, 0.3 for the
+/// eye's z), so the camera settles faster at higher frame rates, as the original's does. Presentation only.
+/// </para>
+/// </summary>
+public sealed class CameraRules
+{
+    public enum CameraMode { Standard = 0, LookAround = 1 }
+
+    readonly ICameraTerrain terrain;
+
+    public CameraRules(ICameraTerrain terrain)
+    {
+        this.terrain = terrain;
+        // the constructor S 007876e0 and Activate S 007868f0
+        ResetView();
+    }
+
+    public CameraMode Mode { get; private set; }
+
+    /// <summary>
+    /// <c>+0x18</c>: the zoom step asked for, 0 .. <see cref="ZoomMax"/>, whole numbers.
+    /// </summary>
+    public float ZoomTarget { get; set; }
+
+    /// <summary>
+    /// <c>+0x20</c>: the zoom eased towards the target.
+    /// </summary>
+    public float ZoomCurrent { get; set; }
+
+    /// <summary>
+    /// <c>+0x1c</c>: 4.0 (constructor S 007876e0, constant S 007d6980).
+    /// </summary>
+    public float ZoomMax { get; set; } = 4f;
+
+    /// <summary>
+    /// <c>+0x24</c>, <c>+0x28</c>: the turn's target (−1.5, 0, +1.5 radians) and current value.
+    /// </summary>
+    public float YawTarget { get; set; }
+
+    public float YawCurrent { get; set; }
+
+    /// <summary>
+    /// <c>+0x2c</c>: 70; the eye distance per zoom unit is 0.3 of it.
+    /// </summary>
+    public float DistanceScale { get; set; } = 70f;
+
+    /// <summary>
+    /// <c>+0x30</c>: the focus height last taken, −1 for none.
+    /// </summary>
+    public float CachedFocusHeight { get; private set; } = -1f;
+
+    public Vector3 Focus;
+    public Vector3 MoveDir;
+    public Vector3 LookDirTarget;
+    public Vector3 Eye;
+    public Vector3 LookDir;
+    public Vector3 SavedLookDir;
+
+    /// <summary>
+    /// <c>+0xac</c>: the slower direction smoothing (0.4 instead of 0.9).
+    /// </summary>
+    public bool SlowLookSmoothing { get; private set; }
+
+    /// <summary>
+    /// <c>ResetView(0)</c> S 007867c0 without its <c>FocusOnLocalPlayerBuilding</c> (the caller focuses afterwards).
+    /// </summary>
+    public void ResetView()
+    {
+        Mode = CameraMode.Standard;
+        LookDirTarget = MoveDir = LookDir = new Vector3(0, -1, 1);
+        Focus = Eye = new Vector3(0, 10, -10);
+        ZoomTarget = ZoomCurrent = 3f;
+        YawTarget = YawCurrent = 0f;
+    }
+
+    static Vector3 Normalized(Vector3 v)
+    {
+        float l = MathF.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
+        return l > 0 ? new Vector3(v.X / l, v.Y / l, v.Z / l) : v;
+    }
+
+    /// <summary>
+    /// <c>Camera_SampleTerrainHeight</c> S 007852b0: the ground's height under the point, 0 when its nearest vertex is on the map's
+    /// outermost rows or columns or outside.
+    /// </summary>
+    public float SampleTerrainHeight(Vector3 p)
+    {
+        var (vx, vy) = terrain.NearestVertex(p);
+        if (vx > 0 && vy > 0 && vx < terrain.VertexWidth - 1 && vy < terrain.VertexHeight - 1) return terrain.GroundHeight(p.X, p.Z);
+        return 0f;
+    }
+
+    /// <summary>
+    /// <c>SetFocusPointClamped</c> S 007851c0: inside the map's interior the point is taken; else x where the column is inside,
+    /// z where the row is, y when either is.
+    /// </summary>
+    public void SetFocusClamped(Vector3 p)
+    {
+        var (vx, vy) = terrain.NearestVertex(p);
+        int w = terrain.VertexWidth, h = terrain.VertexHeight;
+        if (vx > 0 && vy > 0 && vx < w - 1 && vy < h - 1)
+        {
+            Focus = p;
+            return;
+        }
+        bool xIn = vx > 0 && vx < w - 1;
+        if (xIn) Focus.X = p.X;
+        if (vy > 0 && vy < h - 1)
+        {
+            Focus.Z = p.Z;
+            Focus.Y = p.Y;
+            return;
+        }
+        if (xIn) Focus.Y = p.Y;
+    }
+
+    /// <summary>
+    /// <c>MoveForward</c> S 00785460: along the move direction (y dropped when <paramref name="flatten"/>), twice the distance, from
+    /// the focus or the eye.
+    /// </summary>
+    public void MoveForward(float d, bool flatten, bool fromEye)
+    {
+        var dir = MoveDir;
+        if (flatten) dir.Y = 0;
+        dir = Normalized(dir);
+        float twice = d + d;
+        var b = fromEye ? Eye : Focus;
+        SetFocusClamped(new Vector3(twice * dir.X + b.X, twice * dir.Y + b.Y, twice * dir.Z + b.Z));
+        if (fromEye) Eye = Focus;
+    }
+
+    /// <summary>
+    /// <c>Strafe</c> S 00785530: sideways to the flat move direction, twice the distance; positive is right for a view along +z.
+    /// </summary>
+    public void Strafe(float d, bool fromEye)
+    {
+        var f = Normalized(new Vector3(MoveDir.X, 0, MoveDir.Z));
+        float k = (d + d) * -1f;
+        float ox = k * f.Z * -1f, oy = k * f.Y, oz = k * f.X;
+        var b = fromEye ? Eye : Focus;
+        SetFocusClamped(new Vector3(b.X + ox, b.Y + oy, b.Z + oz));
+        if (fromEye) Eye = Focus;
+    }
+
+    /// <summary>
+    /// <c>RotateLook</c> S 00785350: the view direction turned by <c>−10 · yaw</c> radians about y and tilted by <c>6 · pitch</c>
+    /// (its y limited to ±0.9), normalised.
+    /// </summary>
+    public void RotateLook(float yaw, float pitch)
+    {
+        float a = yaw * 10f * -1f;
+        float c = MathF.Cos(a), s = MathF.Sin(a);
+        var t = LookDirTarget;
+        float z = s * t.X + c * t.Z;
+        float x = t.X * c - s * t.Z;
+        float y = pitch * 10f * 0.6f + t.Y;
+        if (y > 0.9f) y = 0.9f;
+        else if (y < -0.9f) y = -0.9f;
+        LookDirTarget = Normalized(new Vector3(x, y, z));
+    }
+
+    /// <summary>
+    /// <c>FocusOnCell</c> S 00785fe0 / <c>FocusOnVertex</c> S 00786060 for the cell's or vertex's world position: the focus 18 before
+    /// it in z, no turn, the move direction straight, then one view solve.
+    /// </summary>
+    public void FocusOn(Vector3 world)
+    {
+        Focus = new Vector3(world.X, world.Y, world.Z - 18f);
+        YawCurrent = YawTarget = 0f;
+        MoveDir = Normalized(new Vector3(0, -1, 1));
+        UpdateStandardView(false, 0.3f);
+    }
+
+    /// <summary>
+    /// <c>ResetToStandardMode</c> S 00784eb0.
+    /// </summary>
+    public void ResetToStandardMode()
+    {
+        LookDirTarget = new Vector3(0, -1, 1);
+        Mode = CameraMode.Standard;
+        CachedFocusHeight = -1f;
+    }
+
+    /// <summary>
+    /// <c>OnWheelUp</c> S 00786960 (standard mode): a step nearer.
+    /// </summary>
+    public void WheelUp()
+    {
+        if (Mode == CameraMode.Standard && ZoomTarget > 0f)
+        {
+            SlowLookSmoothing = false;
+            ZoomTarget -= 1f;
+        }
+    }
+
+    /// <summary>
+    /// <c>OnWheelDown</c> S 00786a10 (standard mode): a step farther, up to <see cref="ZoomMax"/>.
+    /// </summary>
+    public void WheelDown()
+    {
+        if (Mode == CameraMode.Standard && ZoomTarget < ZoomMax)
+        {
+            SlowLookSmoothing = false;
+            ZoomTarget += 1f;
+        }
+    }
+
+    /// <summary>
+    /// Delete (<c>HandleKeyDown</c> S 00787790, key 0x2e): the turn to +1.5, or back to 0 from −1.5.
+    /// </summary>
+    public void TurnDelete() => YawTarget = YawTarget == -1.5f ? 0f : 1.5f;
+
+    /// <summary>
+    /// Insert (key 0x2d): the turn to −1.5, or back to 0 from +1.5.
+    /// </summary>
+    public void TurnInsert() => YawTarget = YawTarget == 1.5f ? 0f : -1.5f;
+
+    /// <summary>
+    /// <c>Camera::Update</c> S 00787530: the zoom eased (<c>(target − current) · dt · 3</c>, never past the target), then the mode's
+    /// handler. Returns what the cursor should do.
+    /// </summary>
+    public CursorRequest Update(in CameraInput input)
+    {
+        if (ZoomCurrent != ZoomTarget)
+        {
+            float diff = ZoomTarget - ZoomCurrent;
+            float step = diff * input.Dt * 3f;
+            if (MathF.Abs(diff) < MathF.Abs(step)) step = diff;
+            ZoomCurrent += step;
+        }
+        return Mode == CameraMode.Standard ? UpdateStandardMode(input) : UpdateLookAroundMode(input);
+    }
+
+    /// <summary>
+    /// The scroll step of a frame: <c>s · 5 · s · 5 · min(25 dt, 1)</c> (S 00786e70).
+    /// </summary>
+    public static float ScrollStep(float scrollSpeed, float dt)
+    {
+        float f = dt * 25f;
+        if (1f < f) f = 1f;
+        return (float)((double)scrollSpeed * 5.0 * scrollSpeed * 5.0 * f);
+    }
+
+    /// <summary>
+    /// <c>UpdateStandardMode</c> S 00786e70: the screen's edges (with border scrolling, while the window has the focus), the arrow
+    /// keys, the middle-button drag, the right button entering the look-around mode, else the view solve.
+    /// </summary>
+    CursorRequest UpdateStandardMode(in CameraInput i)
+    {
+        SlowLookSmoothing = true;
+        float v = ScrollStep(i.ScrollSpeed, i.Dt);
+        if (i.BorderScrolling && i.Foreground && i.MouseKnown)
+        {
+            if (i.Mouse.X <= 1f) Strafe(-v, false);
+            if (i.Screen.X - 1f <= i.Mouse.X) Strafe(v, false);
+            if (i.Mouse.Y <= 1f) MoveForward(v, true, false);
+            if (i.Screen.Y - 1f <= i.Mouse.Y) MoveForward(-v, true, false);
+        }
+        if (i.Up) MoveForward(v, true, false);
+        if (i.Down) MoveForward(-v, true, false);
+        if (i.Left) Strafe(-v, false);
+        if (i.Right) Strafe(v, false);
+        var cursor = new CursorRequest(true, false);
+        if (i.Middle)
+        {
+            float k = (float)((double)i.ScrollSpeed * 10.0 * i.ScrollSpeed * 10.0);
+            float dx = k * i.MouseDelta.X, dy = k * i.MouseDelta.Y;
+            if (dx != 0f || dy != 0f)
+            {
+                if (!i.InvertScrolling)
+                {
+                    MoveForward(-dy * 40f, true, false);
+                    Strafe(dx * 40f, false);
+                }
+                else
+                {
+                    MoveForward(dy * 40f, true, false);
+                    Strafe(-dx * 40f, false);
+                }
+            }
+            cursor = new CursorRequest(false, true);
+        }
+        if (i.RightButton)
+        {
+            Mode = CameraMode.LookAround;
+            SavedLookDir = LookDirTarget;
+            LookDirTarget = MoveDir;
+            return cursor;
+        }
+        UpdateStandardView(false, 0.3f);
+        return cursor;
+    }
+
+    /// <summary>
+    /// <c>UpdateLookAroundMode</c> S 00787310: back to the standard mode when the right button is up; else (only for a frame of at
+    /// most 0.25 s) the arrow keys move the eye over the ground, the mouse turns the view (its y inverted with the option), the
+    /// view direction follows without smoothing and the eye stays above the ground and the water.
+    /// </summary>
+    CursorRequest UpdateLookAroundMode(in CameraInput i)
+    {
+        if (!i.RightButton)
+        {
+            Mode = CameraMode.Standard;
+            LookDirTarget = SavedLookDir;
+            return new CursorRequest(true, false);
+        }
+        if (!(i.Dt * 25f <= 6.25f)) return new CursorRequest(null, false);
+        float v = (float)((double)i.ScrollSpeed * 5.0 * i.ScrollSpeed * 5.0 * i.Dt * 25.0);
+        if (i.Up) MoveForward(v, true, true);
+        if (i.Down) MoveForward(-v, true, true);
+        if (i.Left) Strafe(-v, true);
+        if (i.Right) Strafe(v, true);
+        float dy = i.InvertLook ? -i.MouseDelta.Y : i.MouseDelta.Y;
+        RotateLook(i.MouseDelta.X, dy);
+        LookDir = MoveDir = LookDirTarget;
+        float min = SampleTerrainHeight(Eye);
+        float water = terrain.SeaLevelHeight;
+        if (min < water + 5f) min = water + 5f;
+        if (Eye.Y < min) Eye.Y = min;
+        return new CursorRequest(false, true);
+    }
+
+    /// <summary>
+    /// <c>UpdateStandardView</c> S 00785c10: the focus height (five samples ±10 averaged, at least the water + 5, plus 5, taken
+    /// only when 10 or more from the last), the tilt by the zoom step (−0.5, −0.6, −0.8), the turn eased by 0.245, the view
+    /// direction smoothed by 0.4 or 0.9, the eye behind the focus along the direction with its y × 1.4 at
+    /// <c>zoom · 0.3 · 70</c>, only its z blended with the last frame's by <paramref name="eyeLerp"/>, and lifted to the ground + 10
+    /// (at least the water + 5).
+    /// </summary>
+    public void UpdateStandardView(bool keepOrientation, float eyeLerp)
+    {
+        var f = Focus;
+        float h0 = SampleTerrainHeight(f);
+        float h1 = SampleTerrainHeight(new Vector3(f.X + 10f, f.Y, f.Z));
+        float h2 = SampleTerrainHeight(new Vector3(f.X - 10f, f.Y, f.Z));
+        float h3 = SampleTerrainHeight(new Vector3(f.X, f.Y, f.Z + 10f));
+        float h4 = SampleTerrainHeight(new Vector3(f.X, f.Y, f.Z - 10f));
+        float height = (h1 + h0 + h2 + h3 + h4) / 5f;
+        float water = terrain.SeaLevelHeight;
+        if (height < water + 5f) height = water + 5f;
+        float wanted = height + 5f;
+        if (CachedFocusHeight < 0f || 10f <= MathF.Abs(CachedFocusHeight - wanted)) CachedFocusHeight = wanted;
+        else wanted = CachedFocusHeight;
+        Focus.Y = wanted;
+        Vector3 dir;
+        if (keepOrientation) dir = MoveDir;
+        else
+        {
+            int zoom = (int)ZoomTarget;
+            LookDirTarget.Y = zoom == 0 ? -0.5f : zoom == 1 ? -0.6f : -0.8f;
+            LookDirTarget = Normalized(LookDirTarget);
+            YawCurrent = (YawTarget - YawCurrent) * 0.245f + YawCurrent;
+            float c = MathF.Cos(YawCurrent), s = MathF.Sin(YawCurrent);
+            MoveDir = Normalized(new Vector3(c * LookDirTarget.X - s * LookDirTarget.Z, LookDirTarget.Y, c * LookDirTarget.Z + LookDirTarget.X * s));
+            float k = SlowLookSmoothing ? 0.4f : 0.9f;
+            LookDir = Normalized(new Vector3(LookDir.X + (MoveDir.X - LookDir.X) * k, LookDir.Y + (MoveDir.Y - LookDir.Y) * k,
+                LookDir.Z + k * (MoveDir.Z - LookDir.Z)));
+            dir = LookDir;
+        }
+        var d = Normalized(new Vector3(dir.X, dir.Y * 1.4f, dir.Z));
+        float oldZ = Eye.Z;
+        // ComputeEyeFromFocus S 00785040
+        float dist = ZoomCurrent * 0.3f, neg = -DistanceScale;
+        Eye = new Vector3(neg * dist * d.X + Focus.X, Focus.Y + d.Y * dist * neg, Focus.Z + neg * dist * d.Z);
+        Eye.Z = (oldZ - Eye.Z) * eyeLerp + Eye.Z;
+        float min = SampleTerrainHeight(Eye) + 10f;
+        if (min < water + 5f) min = water + 5f;
+        if (Eye.Y < min) Eye.Y = min;
+    }
+}

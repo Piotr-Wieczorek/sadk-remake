@@ -166,8 +166,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
 
     /// <summary>
     /// The original's <c>objectDetails</c> of the quality preset the distance switch follows: 0, 0.25, 0.5, 0.75 or 1 for
-    /// the presets 0 to 4 (S 00695860); 0 by default, the lowest preset, where part 1 starts at 66.7 units with the shipped
-    /// values.
+    /// the presets 0 to 4 (S 00695860); <see cref="RenderSettings.ObjectDetails"/> when a map is shown (0 by default, the lowest
+    /// preset, where part 1 starts at 66.7 units with the shipped values).
     /// </summary>
     public float ObjectDetails
     {
@@ -236,6 +236,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         fireStream = new ParticleRandom(BuildingRules.FireStreamSeed);
         decalDetail = renderer.Settings.TerrainDetail;
         lodMode = settingLod = renderer.Settings.BuildingLod;
+        // the distance switch's preset value (the options panel's cObjectDetails, RenderSettings.ObjectDetails)
+        objectDetails = Math.Clamp(renderer.Settings.ObjectDetails, 0, 1);
         Root = new Node3D { Name = "Buildings" };
         renderer.Animated.AddChild(Root);
         lightTravel = LightTravel();
@@ -303,6 +305,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     {
         if (renderer is null || map is null) return;
         if (renderer.Settings.BuildingLod != settingLod) LodMode = settingLod = renderer.Settings.BuildingLod;
+        if (Math.Clamp(renderer.Settings.ObjectDetails, 0, 1) != objectDetails) ObjectDetails = renderer.Settings.ObjectDetails;
         foreach (var r in records.Values) ApplyFog(r);
         // the terrain detail changes the drawn surface: the decals are laid again (the buildings stand on sample
         // vertices, which every surface passes through)
@@ -539,7 +542,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         if (v.Frame is null) return null;
         var mi = new MeshInstance3D
         {
-            Name = name, Mesh = v.Frame, Layers = RenderLayers.Objects, Visible = false,
+            Name = name, Mesh = v.Frame, Layers = RenderLayers.Buildings, Visible = false,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.On,
         };
         holder.AddChild(mi);
@@ -1069,7 +1072,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         r.DecalVisual = null;
         if (v.Ground is not { } ground || v.DecalMaterial is null || map is null || renderer is null) return;
         var g = map.Geometry;
-        var chain = TerrainLodChain.For(decalDetail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
+        var chain = TerrainLodChain.For(decalDetail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ, renderer.Settings.GroundDetail);
         int k = Math.Max(1, chain.Resolutions[0] / 4);
         var mode = chain.Mode;
         var surface = g.Surface;

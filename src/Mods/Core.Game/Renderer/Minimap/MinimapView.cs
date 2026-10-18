@@ -39,7 +39,7 @@ public sealed partial class MinimapView : Control
     readonly MapData shown = null!;
     readonly int local;
     readonly PlayerColours colours = null!;
-    readonly OrbitCamera camera = null!;
+    readonly Action<Vector3> focus = null!;
     readonly Camera3D eye = null!;
     readonly RenderContext rc = null!;
     readonly MinimapColours objectColours = null!;
@@ -70,11 +70,11 @@ public sealed partial class MinimapView : Control
     /// <param name="world">the world whose map, buildings and chests are drawn</param>
     /// <param name="local">the local player (exploration)</param>
     /// <param name="colours">the players' colours</param>
-    /// <param name="camera">the camera the clicks move</param>
+    /// <param name="focus">moves the match camera to a ground point (Godot's x and z): the original's <c>FocusOnVertex</c></param>
     /// <param name="eye">the camera the view frame is taken from</param>
     /// <param name="symbols">the symbol definitions</param>
     public MinimapView(UiBuilder ui, UiElement e, RenderContext rc, MapData shown, World world, int local, PlayerColours colours,
-                       OrbitCamera camera, Camera3D eye, MinimapSymbols symbols)
+                       Action<Vector3> focus, Camera3D eye, MinimapSymbols symbols)
     {
         Name = "miniMap";
         this.rc = rc;
@@ -82,7 +82,7 @@ public sealed partial class MinimapView : Control
         this.world = world;
         this.local = local;
         this.colours = colours;
-        this.camera = camera;
+        this.focus = focus;
         this.eye = eye;
         Symbols = symbols;
         map = world.Map!;
@@ -321,8 +321,7 @@ public sealed partial class MinimapView : Control
     {
         var uv = new Vector2(Math.Clamp(local.X / Size.X, 0f, 1f), Math.Clamp(local.Y / Size.Y, 0f, 1f));
         var p = FromUv(uv);
-        camera.Focus = new Vector3(p.X, 0, p.Y);
-        camera.Apply();
+        focus(new Vector3(p.X, 0, p.Y));
     }
 
     public override void _GuiInput(InputEvent e)

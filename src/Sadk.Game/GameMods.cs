@@ -73,6 +73,8 @@ public static class GameMods
             // the set's sounds: the registry's records, the files of the layers, the music tables
             Sadk.Presentation.Audio.AudioService.Current?.Use(GameAssets.Vfs, GameAssets.Cache, Current.Registry, Current.Documents);
             Intents.Use(Current.Intents!, Current);
+            // a user setting changed while the mods run (the options panel's mods group) is kept in the profile
+            Current.Settings.Changed += KeepSetting;
             if (Intents.Trace) foreach (var line in Current.Intents!.Describe()) GD.Print("  " + line);
             return Array.Empty<string>();
         }
@@ -90,6 +92,7 @@ public static class GameMods
     public static UnloadResult Unload()
     {
         if (Current is null) return new UnloadResult(Array.Empty<string>());
+        Current.Settings.Changed -= KeepSetting;
         Intents.Release();
         // the sounds stop before their files and records go
         Sadk.Presentation.Audio.AudioService.Current?.Release();
@@ -103,6 +106,16 @@ public static class GameMods
             if (!Lingering.Contains(id)) Lingering.Add(id);
         if (!result.Clean) GD.PrintErr($"mods still loaded after unloading (restart to remove them): {string.Join(", ", result.StillLoaded)}");
         return result;
+    }
+
+    /// <summary>
+    /// Keeps a mod's user setting the player changed (<see cref="ModSettings.Set"/>) in the profile.
+    /// </summary>
+    static void KeepSetting(string name)
+    {
+        if (Current?.Settings is not { } settings) return;
+        Profile.SetSettingValue(name, ModSettings.Format(settings.Value(name)));
+        if (!Profile.TrySave()) GD.PrintErr($"cannot write {Profile.Path}");
     }
 
     /// <summary>

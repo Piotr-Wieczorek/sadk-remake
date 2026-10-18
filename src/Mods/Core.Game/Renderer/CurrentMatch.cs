@@ -103,6 +103,12 @@ public sealed partial class CurrentMatch
     {
         if (Host != host) return;
         if (pause.Paused) SetPaused(false);
+        if (optionsStop)
+        {
+            // the options panel's stop ends with the match (the destructor runs with the game screen's)
+            optionsStop = false;
+            ((SceneTree)Godot.Engine.GetMainLoop()).Paused = false;
+        }
         Host = null;
     }
 
@@ -151,6 +157,38 @@ public sealed partial class CurrentMatch
         tree.Paused = false;
         PresentationClock.SetGameSpeed(scale);
         PauseChanged?.Invoke(false);
+    }
+
+    // the options panel holds the match (OptionsPanel::ctor S 005e62f0) and whether the tree was paused before it
+    bool optionsStop, pausedBeforeOptions;
+
+    /// <summary>
+    /// The options panel stops an offline match while it exists (<c>OptionsPanel::ctor</c> S 005e62f0: when the user profile is
+    /// set up and the session is in no network role 1..4, the game speed is kept and set to 0, so no tick becomes due): the
+    /// remake stops the scene tree and with it the tick driver's time, as the pause does but without the pause panel, its sounds'
+    /// pause and its hover reset (those belong to <c>SetPaused</c> S 005ea9b0, not to the options). Nothing in a network session,
+    /// and nothing outside a match. A pause and its end meanwhile behave as the original's: the end gives back the speed kept by
+    /// the pause, at least 1 (<see cref="LocalPause.Resume"/>), so the match runs on under the panel.
+    /// </summary>
+    public void StopForOptions()
+    {
+        if (optionsStop || Host is not { Local: true }) return;
+        var tree = (SceneTree)Godot.Engine.GetMainLoop();
+        pausedBeforeOptions = tree.Paused;
+        optionsStop = true;
+        tree.Paused = true;
+    }
+
+    /// <summary>
+    /// The panel is freed (<c>OptionsPanel::dtor</c> S 005e61b0): the kept game speed comes back, so the match runs again unless
+    /// it was paused before or is paused now.
+    /// </summary>
+    public void ResumeAfterOptions()
+    {
+        if (!optionsStop) return;
+        optionsStop = false;
+        if (pausedBeforeOptions || pause.Paused || Host is null) return;
+        ((SceneTree)Godot.Engine.GetMainLoop()).Paused = false;
     }
 
     /// <summary>

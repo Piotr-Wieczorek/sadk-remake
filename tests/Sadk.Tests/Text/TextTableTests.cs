@@ -34,6 +34,10 @@ public sealed partial class TextTableTests
     [GeneratedRegex("\\$\"(![a-z][a-z.]*\\.[A-Za-z0-9_.]*)\\{")]
     private static partial Regex InterpolatedPrefix();
 
+    // an input action's name ("core.game.pause", the start of $"core.game.action{button}"), whose label is !<name>
+    [GeneratedRegex("\\$?\"((?:engine|core\\.[a-z]+)\\.[a-z][a-z0-9_.]*)[\"{]")]
+    private static partial Regex ActionName();
+
     [GeneratedRegex("<!--.*?-->", RegexOptions.Singleline)]
     private static partial Regex XmlComment();
 
@@ -52,7 +56,13 @@ public sealed partial class TextTableTests
     /// The keys the sources name: string literals, and the fixed starts of interpolated keys (<c>$"!engine.mods.ModOrigin.{origin}"</c>).
     /// Comments do not count.
     /// </summary>
-    static (HashSet<string> Literals, HashSet<string> Prefixes) Used(string root)
+    static (HashSet<string> Literals, HashSet<string> Prefixes) Used(string root) => Used(root, new HashSet<string>(StringComparer.Ordinal));
+
+    /// <summary>
+    /// The keys the sources name, and in <paramref name="actions"/> the labels of the input actions they name (the options panel's
+    /// key bindings show <c>!&lt;action&gt;</c>).
+    /// </summary>
+    static (HashSet<string> Literals, HashSet<string> Prefixes) Used(string root, HashSet<string> actions)
     {
         var literals = new HashSet<string>(StringComparer.Ordinal);
         var prefixes = new HashSet<string>(StringComparer.Ordinal);
@@ -69,6 +79,10 @@ public sealed partial class TextTableTests
                 else continue;
                 foreach (Match m in Literal().Matches(text)) literals.Add(m.Groups[1].Value);
                 foreach (Match m in InterpolatedPrefix().Matches(text)) prefixes.Add(m.Groups[1].Value);
+                if (file.EndsWith(".cs", StringComparison.Ordinal))
+                    foreach (Match m in ActionName().Matches(text))
+                        if (m.Value.EndsWith('{')) prefixes.Add("!" + m.Groups[1].Value);
+                        else actions.Add("!" + m.Groups[1].Value);
             }
         return (literals, prefixes);
     }
@@ -79,7 +93,7 @@ public sealed partial class TextTableTests
     static HashSet<string> SettingKeys()
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var t in new[] { typeof(RenderSettings), typeof(WindowSettings), typeof(InterfaceSettings), typeof(AudioSettings) })
+        foreach (var t in new[] { typeof(RenderSettings), typeof(WindowSettings), typeof(InterfaceSettings), typeof(AudioSettings), typeof(NetworkSettings) })
         {
             var schema = SettingsSchema.Of(t);
             foreach (var s in schema.Settings)
@@ -90,6 +104,14 @@ public sealed partial class TextTableTests
                 if (s.Choices is { } choices) keys.UnionWith(choices.Select(s.ChoiceKey));
             }
         }
+        // the mods' declared user settings the options panel lists: !<name> and !<name>.<choice> (core.game's)
+        var mods = new ModSettings();
+        Core.Game.Rendering.CoreGameSettings.DeclareAll(mods);
+        foreach (var d in mods.Declarations)
+        {
+            keys.Add("!" + d.Name);
+            if (d.Choices is { } c) keys.UnionWith(c.Select(x => $"!{d.Name}.{x}"));
+        }
         return keys;
     }
 
@@ -99,7 +121,8 @@ public sealed partial class TextTableTests
         var root = Root();
         var (literals, _) = Used(root);
         // a settings section's text prefix starts its keys and is no key itself
-        literals.ExceptWith(new[] { typeof(RenderSettings), typeof(WindowSettings), typeof(InputSettings), typeof(InterfaceSettings), typeof(AudioSettings) }
+        literals.ExceptWith(new[] { typeof(RenderSettings), typeof(WindowSettings), typeof(InputSettings), typeof(InterfaceSettings), typeof(AudioSettings),
+                                    typeof(NetworkSettings) }
             .Select(t => t.GetCustomAttributes(typeof(SettingsSectionAttribute), false).Cast<SettingsSectionAttribute>().Single().TextPrefix));
         // keys built from values: one per value
         var built = Enum.GetNames<ModOrigin>().Select(o => $"!engine.mods.ModOrigin.{o}");
@@ -118,8 +141,10 @@ public sealed partial class TextTableTests
     public void EveryKeyOfATableIsUsed()
     {
         var root = Root();
-        var (literals, prefixes) = Used(root);
+        var actions = new HashSet<string>(StringComparer.Ordinal);
+        var (literals, prefixes) = Used(root, actions);
         var settings = SettingKeys();
+        settings.UnionWith(actions);
         bool IsUsed(string key) =>
             literals.Contains(key) || settings.Contains(key) || prefixes.Any(p => key.StartsWith(p, StringComparison.Ordinal))
             || key.EndsWith(".tip", StringComparison.Ordinal) && IsUsedBase(key[..^4]);
