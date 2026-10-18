@@ -169,8 +169,8 @@
 !engine.window.VSync.Mailbox	Mailbox
 !engine.interface	Oberfläche
 !engine.interface.font	Schrift
-!engine.interface.font.tip	Die Schrift der Überschriften und Menüeinträge. Instrument Serif ist eine Vektorschrift, scharf in jeder Größe und Fenstergröße, im Stil des Originals gezeichnet; die des Originals sind seine Bitmap-Schriften in den Größen, für die sie gemacht wurden.
-!engine.interface.InterfaceFont.Vector	Instrument Serif (Vektor)
+!engine.interface.font.tip	Die Schriften der Texte. Die Vektorschriften (Instrument Serif für die Garamond des Originals, Liberation Sans für seine Arial, Liberation Mono für seine kleine Pixelschrift) bleiben in jeder Größe und Fenstergröße scharf und sind im Aussehen der Schriften des Originals gezeichnet; die des Originals sind seine Bitmap-Schriften in den Größen, für die sie gemacht wurden.
+!engine.interface.InterfaceFont.Vector	Vektorschriften im Stil des Originals
 !engine.interface.InterfaceFont.Original	Die des Originals (Bitmap)
 !engine.interface.smartCursor	Intelligenter Cursor
 !engine.interface.smartCursor.tip	Öffnet sich ein Menü, springt der Mauszeiger auf seine Schaltfläche (das Aktionsmenü auf die vorgesehene, eine Rückfrage auf die erste), wie die Option des Originals.
@@ -178,8 +178,6 @@
 !engine.interface.pauseBar.tip	Das Band mit „Pause“, während das Spiel angehalten ist: über die ganze Bildschirmbreite oder in der Größe des Originals (mittig), die auf breiteren Bildschirmen vor den Rändern endet.
 !engine.interface.PauseBar.FullWidth	Ganze Bildschirmbreite
 !engine.interface.PauseBar.Original	Größe des Originals
-!engine.interface.loadSaveFixes	Lade- und Speicherfenster verbessert
-!engine.interface.loadSaveFixes.tip	Die Liste der Spielstände wird bei jedem Öffnen gelesen, und Überschreiben speichert immer. Im Original wird die Liste einmal je Spiel gelesen (ein später gespeicherter Stand fehlt), und nach einer Löschfrage löscht ein Ja auf die Überschreibfrage stattdessen den markierten Spielstand.
 !engine.audio	Ton
 !engine.audio.master	Gesamtlautstärke
 !engine.audio.master.tip	Die Lautstärke aller Klänge (die Gesamtlautstärke des Originals).

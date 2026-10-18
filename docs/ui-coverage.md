@@ -62,14 +62,14 @@ test with its path.
 | `menusplash_dev.xml` | 0 | 0 | 16 | 0 | 0 |
 | `menusplash.xml` | 0 | 0 | 0 | 0 | 8 |
 | `menucampaign.xml` | 0 | 0 | 0 | 0 | 1 |
-| `templates.xml` | 73 | 8 | 92 | 0 | 115 |
+| `templates.xml` | 87 | 8 | 78 | 0 | 115 |
 | `iconconfig.xml` | 1 | 6 | 2 | 0 | 2 |
 | `goodinfosets.xml` | 1 | 0 | 0 | 0 | 0 |
 | `mapSymbols.xml` | 1 | 0 | 0 | 0 | 0 |
 | `cursors.xml` | 0 | 0 | 4 | 0 | 0 |
 | `campaigns.xml` | 0 | 0 | 1 | 0 | 0 |
 | the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **352** | **159** | **527** | **1** | **146** |
+| **all** | **366** | **159** | **513** | **1** | **146** |
 
 ### Missing, in the order a player meets them
 
@@ -81,25 +81,24 @@ Most visible first: what every player sees in every session, then every match, t
    nothing of the layout (banner, the three panels, mission tiles, credits, hover help).
 3. **The options panel** (`menuoptions.xml`, all 88 elements): `btOptions`, the key O and `cbMenu` Options open the
    remake's own `engine.options` screen instead (its Sound tab holds the volumes of `barAudio`, `AudioSettings`).
-4. **Soldier and fight overlays** (`templates.xml` `overlaySoldier`, `overlayFight`, `clock` with `ov_clock0..7`,
-   `ov_swords`, `progressbarSmallest*`; `menuingame.xml` `overlayPanel` partial) (in progress: overlays2).
-5. **The fight box and the attack slider** (`selection/infoboxFight` and its 11 members, `selection/actionbuttonpanel/attackslider`
+4. **The fight box and the attack slider** (`selection/infoboxFight` and its 11 members, `selection/actionbuttonpanel/attackslider`
    and its 4 members; `iconconfig.xml` `Tactic`, `btTactic`, `goodFlashIcon`): kind 7 is never computed, action 11 has no
    soldier fraction.
-6. **The ship and ship-route boxes** (`selection/infoboxShip`, `selection/infoboxShipRoute`, 29 elements): ships are never
+5. **The ship and ship-route boxes** (`selection/infoboxShip`, `selection/infoboxShipRoute`, 29 elements): ships are never
     selected.
-7. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
+6. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
     `graphInventory/*`, `playerInfo*`, `contPlayerInfo/*`, `contInventory`, `textGoods`, the tech-tree pictures;
     `iconconfig.xml` `GoodColors`, `progressbarSmallGreen/Red`).
-8. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
-9. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
+7. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
+8. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
     `campaigns.xml`, the main menu's campaign panel (scope: campaign).
-10. **The logo sequence** (`menusplash_dev.xml`, 16).
-11. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
+9. **The logo sequence** (`menusplash_dev.xml`, 16).
+10. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
     info dialog (`menunetinfo.xml`, 48) (scope: multiplayer).
-12. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
-    atlas cells), `menugameend.xml` `close` (hidden by the layout).
-13. **The lobby** (32 files, scope: lobby): the remake has no lobby.
+11. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
+    atlas cells), `templates.xml` `overlaySettler` (no settler overlay is ever made), `menugameend.xml` `close` (hidden by
+    the layout).
+12. **The lobby** (32 files, scope: lobby): the remake has no lobby.
 
 ### Partial, by what is missing
 
@@ -203,8 +202,8 @@ and their addresses. Gaps that run through many elements:
 - `selection/infoboxMine/product0`: AlphaFanPicture (timedGoodButton.png, fan inverted) with the product's icon and name; progress per S 00635c50; a lone product centred; missing: the rich tooltip (TooltipCache kind 2)
 - `selection/infoboxMine/product1`: the product again when slot 0 makes more than one unit, else the second product, else hidden; missing: the rich tooltip (TooltipCache kind 2)
 - `selection/infoboxBuildingDefault/worker`: worker filled; parent [inferred] from its deployment: the creating call is virtual and not read
-- `overlayPanel` (in progress: overlays2): building overlays built; soldier overlays (S 0061f770) and fight overlays (S 0061f830) missing
-- `messages`: rows made in code as in the original, filters, scroll index, alpha, clicks, expiry, pulse, the list saved with the game and restored on load; the sounds uiMessage1 (type 1) / uiMessage0 of a new message (PollNewMessages S 005f73e0), uiRemove of a right click, uiClick1 of a row icon's left click (Icon::OnMouseButton0Up S 004ce980); missing: the hovered flag (+0x42e9, set over a slot or a scroll button by Messages::Update S 005f86a0) that keeps the world hover tooltip off (Game::Update S 005efea0)
+- `overlayPanel`: building, soldier and fight overlays, layers and fades built; [inferred] the panel's place under every HUD widget and the overlays' draw order (creation order)
+- `messages`: rows made in code as in the original, filters, scroll index, alpha, clicks, expiry, pulse, the list saved with the game and restored on load (`Messages::Store` S 005c1900, `Load` S 005c2520); the sounds uiMessage1 (type 1) / uiMessage0 of a new message (PollNewMessages S 005f73e0), uiRemove of a right click, uiClick1 of a row icon's left click (Icon::OnMouseButton0Up S 004ce980); missing: the hovered flag (+0x42e9, set over a slot or a scroll button by Messages::Update S 005f86a0) that keeps the world hover tooltip off (Game::Update S 005efea0)
 - `messages/last`: jumps to the newest and sticks; hidden in the shipped layout; its code tooltip !Jump to last one. (InitAndAttachToParent S 005f8fa0) is missing
 - `messages/up`: one step per click: the original repeats every 0.05 s while the button is held (Messages::Update S 005f86a0); the code tooltips !Scroll up. / !Scroll down. (S 005f8fa0) are missing; whether the layout place or the code place (10, 35) / (10, 60) holds is [TODO] (ingame-ui.md §3.8.5)
 - `messages/down`: one step per click: the original repeats every 0.05 s while the button is held (Messages::Update S 005f86a0); the code tooltips !Scroll up. / !Scroll down. (S 005f8fa0) are missing; whether the layout place or the code place (10, 35) / (10, 60) holds is [TODO] (ingame-ui.md §3.8.5)
@@ -259,9 +258,9 @@ and their addresses. Gaps that run through many elements:
 
 **menuLoadSave.xml**
 
-- `btLoad`: caption textLoad or textSave; Confirm S 0060d000, Enter: the load mode loads the marked save (the match mode with load=), the save mode saves under the edit line's name (GameFile_Save S 005aa260, the name made safe) or, when a listed save has that name in any case, asks !Overwrite file? under !Save; the click sound uiClick0 (Button::OnClicked S 004b12d0); missing from GameFile_Save: the busy cursor and UserProfile::SetLastSaveName
+- `btLoad`: caption textLoad or textSave; Confirm S 0060d000, Enter: the load mode loads the marked save (the match mode with load=), the save mode saves under the edit line's name (GameFile_Save S 005aa260, the name made safe) or, when a listed save has that name in any case, asks !Overwrite file? under !Save; missing from GameFile_Save: the busy cursor and UserProfile::SetLastSaveName; the click sound uiClick0
 - `btDelete`: the message box (action 1) !Remove this file? / !Delete file; Yes deletes the marked save and reads the list again (S 0060d5b0, Update S 0060dd7d); the click sound uiClick0 (Button::OnClicked S 004b12d0); missing: the hotkey d (D moves the engine's camera)
-- `listbox`: the *.aav saves without the extension, read when the panel is made and after a delete (the setting loadSaveFixes reads them at every opening); a row click writes its name into the edit line (OnButtonClick S 0060d4a0); [inferred] ordinal name order (the original's FindFirstFileA order); missing: the hotkeys 0..9 of the first ten rows
+- `listbox`: the *.aav saves without the extension, read at every opening and after a delete (a deviation: the original reads them only when the panel is made and after a delete, Update S 0060dd7d); a row click writes its name into the edit line (OnButtonClick S 0060d4a0); [inferred] ordinal name order (the original's FindFirstFileA order); missing: the hotkeys 0..9 of the first ten rows
 - `listbox/slider`: Godot's scroll bar of UiList stands in for sliderV
 
 **menurequester.xml**
@@ -639,7 +638,7 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `selection/infoboxBuildingDefault/textWorker` | built | `Selection/InfoBoxMembers.cs` | S 00631ed0, S 00631d80 |  |
 | `selection/infoboxStreet` | built | `Selection/SelectionLayout.cs`, `Selection/InfoBoxView.cs`, `Selection/ActionPanelRules.cs` | S 006167b0 | frame only, as the original; focusedActionButton read |
 | `selection/infoboxCreateFlag` | built | `Selection/SelectionLayout.cs`, `Selection/InfoBoxView.cs`, `Selection/ActionPanelRules.cs` | S 006167b0 | frame only, as the original; focusedActionButton read |
-| `overlayPanel` | partial (in progress: overlays2) | `InfoMaps/InfoOverlayPanel.cs`, `InfoMaps/BuildingOverlayView.cs` | S 0061fc60, S 0061f980, S 0063d870 | building overlays built; soldier overlays (S 0061f770) and fight overlays (S 0061f830) missing |
+| `overlayPanel` | partial | `InfoMaps/InfoOverlayPanel.cs`, `InfoMaps/BuildingOverlayView.cs`, `InfoMaps/SoldierOverlayView.cs`, `InfoMaps/FightOverlayView.cs` | S 0061fc60, S 0061f980, S 0061f770, S 0061f830, S 0063d870 | building, soldier and fight overlays, layers and fades built; [inferred] the panel's place under every HUD widget and the overlays' draw order (creation order) |
 | `overlayPanel/alphaPlane` | missing |  | S 0061fc60, S 0061f920 | left out on purpose: the shipped node has no shape, so it draws nothing in the original either |
 | `overlayPanel/overlay` | unused |  |  | no class reads a child named overlay (the only string overlay in the image is read by AnimGraph::ParseXml S 0050fe30), no controltype, and templates.xml has no template overlay |
 | `pause` | built | `PausePanel.cs`, `CurrentMatch.cs`, `Audio/MatchAudio.cs` | S 005ea9b0, S 005ecaf0 | fades 1.0 s in and out (smootherstep), the dim, the band and the text together (SetOpacity S 004a0630, recursive), brought to front, hover and focus released; Sound_PauseAll / Sound_ResumeAll of SetPaused S 005ea9b0 (effects, emitters and voice pause, music and interface sounds play on; Audio/MatchAudio.cs) |
@@ -691,9 +690,9 @@ The in-game settings panel `nMenu::IngameSettingsPanel` (`btSettings`, key L; in
 | `tab/tab1/contGoodPriority/headline` | built | `Panels/IngameSettingsPanel.cs` | S 00620460 | static frame and headline |
 | `tab/tab1/contGoodPriority/container` | built | `Panels/IngameSettingsPanel.cs` | S 00620460 | static frame and headline |
 | `tab/tab1/contGoodPriority/container/container` | built | `Panels/IngameSettingsPanel.cs` | S 00620460 | static frame and headline |
-| `tab/tab1/contGoodPriority/container/container/slots/*` | built | `Panels/IngameSettingsPanel.cs` | S 00620460 | the 19 rank slots goodprioslot0..18 of the local copy (not-used picture, name tooltip; RefreshGoodSlots S 00620460), pick-up and drop (OnButtonClick S 00620970, CommitSlotDrag S 00620580, right click S 00620d60), their local template t_slot, and dragslot following the cursor (Update S 00620c70). The sound uiCancel of CancelSlotDrag S 00620c90. |
-| `tab/tab1/contGoodPriority/container/hp` | built | `Panels/IngameSettingsPanel.cs` |  | static labels in Body_Arial (the vector interface font draws it after the original's gold, bold, shadowed glyphs: theme BodyArial) |
-| `tab/tab1/contGoodPriority/container/lp` | built | `Panels/IngameSettingsPanel.cs` |  | static labels in Body_Arial (the vector interface font draws it after the original's gold, bold, shadowed glyphs: theme BodyArial) |
+| `tab/tab1/contGoodPriority/container/container/slots/*` | built | `Panels/IngameSettingsPanel.cs` | S 00620460 | the 19 rank slots goodprioslot0..18 of the local copy (not-used picture, name tooltip; RefreshGoodSlots S 00620460), pick-up and drop (OnButtonClick S 00620970, CommitSlotDrag S 00620580, right click S 00620d60), their local template t_slot, and dragslot following the cursor (Update S 00620c70); the sound uiCancel of CancelSlotDrag S 00620c90 |
+| `tab/tab1/contGoodPriority/container/hp` | built | `Panels/IngameSettingsPanel.cs` |  | static labels in Body_Arial (the vector interface font draws it in Liberation Sans after the original's gold-edged, shadowed Arial glyphs: theme BodyArial) |
+| `tab/tab1/contGoodPriority/container/lp` | built | `Panels/IngameSettingsPanel.cs` |  | static labels in Body_Arial (the vector interface font draws it in Liberation Sans after the original's gold-edged, shadowed Arial glyphs: theme BodyArial) |
 | `tab/tab1/btConfirm` | built | `Panels/IngameSettingsPanel.cs` | S 00620970, S 0060e390 | sends 0x20013, 0x20014, 0x20015, 0x20021, 0x20011 in that order (OnButtonClick S 00620970), then the panel fades out over 0.2 s (S 0060e390); the click sound uiClick0 (Button::OnClicked S 004b12d0) |
 | `tab/tabButton0` | built | `Panels/UiWidgets.cs` |  | the click sound uiClick0 (Button::OnClicked S 004b12d0) |
 | `tab/tabButton1` | built | `Panels/UiWidgets.cs` |  | the click sound uiClick0 (Button::OnClicked S 004b12d0) |
@@ -723,7 +722,7 @@ The in-game settings panel `nMenu::IngameSettingsPanel` (`btSettings`, key L; in
 | `contGoodSpreading` | built | `Panels/IngameSettingsPanel.cs` | S 00621480, S 006410e0, S 006413c0 | on tab page 1 (GoodArrangementPanel) |
 | `contGoodSpreading/headline` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  |  |
 | `contGoodSpreading/container` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  |  |
-| `contGoodSpreading/container/t` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  | static label in Body_Arial (the vector interface font draws it after the original's gold, bold, shadowed glyphs: theme BodyArial) |
+| `contGoodSpreading/container/t` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  | static label in Body_Arial (the vector interface font draws it in Liberation Sans after the original's gold-edged, shadowed Arial glyphs: theme BodyArial) |
 | `contGoodSpreading/container/waregroup0` | built | `Panels/IngameSettingsPanel.cs` | S 006413c0, S 00641570 | groups with more than one unlocked entry, marked on click; the good tip (kind 2, tipGood) through the tip host (GoodButton::SetEntry S 00630530) |
 | `contGoodSpreading/container/waregroup1` | built | `Panels/IngameSettingsPanel.cs` | S 006413c0, S 00641570 | groups with more than one unlocked entry, marked on click; the good tip (kind 2, tipGood) through the tip host (GoodButton::SetEntry S 00630530) |
 | `contGoodSpreading/container/waregroup2` | built | `Panels/IngameSettingsPanel.cs` | S 006413c0, S 00641570 | groups with more than one unlocked entry, marked on click; the good tip (kind 2, tipGood) through the tip host (GoodButton::SetEntry S 00630530) |
@@ -735,7 +734,7 @@ The in-game settings panel `nMenu::IngameSettingsPanel` (`btSettings`, key L; in
 | `contGoodSpreading/container/waregroup8` | built | `Panels/IngameSettingsPanel.cs` | S 006413c0, S 00641570 | groups with more than one unlocked entry, marked on click; the good tip (kind 2, tipGood) through the tip host (GoodButton::SetEntry S 00630530) |
 | `contGoodSpreading/container/waregroup9` | built | `Panels/IngameSettingsPanel.cs` | S 006413c0, S 00641570 | groups with more than one unlocked entry, marked on click; the good tip (kind 2, tipGood) through the tip host (GoodButton::SetEntry S 00630530) |
 | `contGoodSpreading/container/separator` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  |  |
-| `contGoodSpreading/container/t2` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  | static label in Body_Arial (the vector interface font draws it after the original's gold, bold, shadowed glyphs: theme BodyArial) |
+| `contGoodSpreading/container/t2` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  | static label in Body_Arial (the vector interface font draws it in Liberation Sans after the original's gold-edged, shadowed Arial glyphs: theme BodyArial) |
 | `contGoodSpreading/container/building0/*` | partial | `Panels/IngameSettingsPanel.cs` | S 00641570, S 006413c0, S 006412f0 | the six pairs nested building0..5, filled on a group click (HandleWaregroupClick S 00641570, ShowGoodDistribution S 006413c0): the building's icon of the local tribe with its name as the tip, the slider set to the entry's weight without notifying and given the entry's index, the pairs after the last shown hidden; slider0..5 send 0x2001F at once (OnSliderValueChanged S 006412f0); static labels buildingname0 (empty: no class fills it, no string in the image), tl, tm, tr; [inferred] a new panel hides the pairs until a group is clicked (the original leaves the layout's pictures); the byte +0x100 S 006413c0 sets on each shown building picture is not identified |
 
 ### menuStatistics.xml
@@ -830,12 +829,12 @@ The load / save panel `nMenu::LoadSavePanel` S 0060ce40 (`cbMenu` Save and Load,
 |---|---|---|---|---|
 | `headline` | built | Hud/LoadSavePanel.cs | S 0060e0e0 | textLoad in the load mode, textSave in the save mode (S 0060e0e0) |
 | `closeButton` | built | Hud/LoadSavePanel.cs | S 0060d4a0 | fades the panel out; hotkey Esc |
-| `btLoad` | partial | Hud/LoadSavePanel.cs, MatchMode.cs | S 0060e0e0, S 0060d000, S 0060d5b0, S 005aa260 | caption textLoad or textSave; Confirm S 0060d000, Enter: the load mode loads the marked save (the match mode with load=), the save mode saves under the edit line's name (GameFile_Save S 005aa260, the name made safe) or, when a listed save has that name in any case, asks !Overwrite file? under !Save; the click sound uiClick0 (Button::OnClicked S 004b12d0); missing from GameFile_Save: the busy cursor and UserProfile::SetLastSaveName |
-| `btDelete` | partial | Hud/LoadSavePanel.cs | S 0060d4a0, S 0060d5b0 | the message box (action 1) !Remove this file? / !Delete file; Yes deletes the marked save and reads the list again (S 0060d5b0, Update S 0060dd7d); the click sound uiClick0 (Button::OnClicked S 004b12d0); missing: the hotkey d (D moves the engine's camera) |
-| `listbox` | partial | Hud/LoadSavePanel.cs, Panels/UiChoices.cs | S 0060da50, S 0060dd7d, S 0060d4a0 | the *.aav saves without the extension, read when the panel is made and after a delete (the setting loadSaveFixes reads them at every opening); a row click writes its name into the edit line (OnButtonClick S 0060d4a0); [inferred] ordinal name order (the original's FindFirstFileA order); missing: the hotkeys 0..9 of the first ten rows |
+| `btLoad` | partial | Hud/LoadSavePanel.cs, MatchMode.cs | S 0060e0e0, S 0060d000, S 0060d5b0, S 005aa260 | caption textLoad or textSave; Confirm S 0060d000, Enter: the load mode loads the marked save (the match mode with load=), the save mode saves under the edit line's name (GameFile_Save S 005aa260, the name made safe) or, when a listed save has that name in any case, asks !Overwrite file? under !Save; missing from GameFile_Save: the busy cursor and UserProfile::SetLastSaveName; the click sound uiClick0 |
+| `btDelete` | partial | Hud/LoadSavePanel.cs | S 0060d4a0, S 0060d5b0 | the message box (action 1) !Remove this file? / !Delete file; Yes deletes the marked save and reads the list again (S 0060d5b0, Update S 0060dd7d); missing: the hotkey d (D moves the engine's camera); the click sound uiClick0 |
+| `listbox` | partial | Hud/LoadSavePanel.cs, Panels/UiChoices.cs | S 0060da50, S 0060dd7d, S 0060d4a0 | the *.aav saves without the extension, read at every opening and after a delete (a deviation: the original reads them only when the panel is made and after a delete, Update S 0060dd7d); a row click writes its name into the edit line (OnButtonClick S 0060d4a0); [inferred] ordinal name order (the original's FindFirstFileA order); missing: the hotkeys 0..9 of the first ten rows |
 | `listbox/slider` | partial | Panels/UiChoices.cs | S 0060e0e0 | Godot's scroll bar of UiList stands in for sliderV |
-| `edit` | built | Hud/LoadSavePanel.cs, Panels/UiEdit.cs | S 0060e0e0, S 0060dd90, S 0049e4a0, S 0049ebd0, S 0049f100, S 0049f530, S 0049ad00, S 0049af70 | a single-line EditEx (Panels/UiEdit.cs: ui_menus 79 799 241 18, Body_Arial, padding 4 1 4 2, caret, selection, scrolling, the character and key rules): hidden in the load mode, shown in the save mode with the default name made when the panel is made (SaveGame_BuildDefaultSaveName S 0060dd90); the focus sound uiClick0 when the focus moves here (EditEx::OnMouseButton0Down S 0049b7b0) |
-| `messagebox` | built | Hud/LoadSavePanel.cs, Panels/UiMessageBox.cs | S 0060ce40, S 0060d4a0, S 0060d5b0 | both questions: !Remove this file? under !Delete file (action 1) and !Overwrite file? under !Save (the action left as it was, 0 when made; S 0060d000); its first button acts by the action (S 0060d5b0), the slip of a delete question before the overwrite kept unless loadSaveFixes; the buttons' click sound uiClick0 (Button::OnClicked S 004b12d0) |
+| `edit` | built | Hud/LoadSavePanel.cs, Panels/UiEdit.cs | S 0060e0e0, S 0060dd90, S 0049e4a0, S 0049ebd0, S 0049f100, S 0049f530, S 0049ad00, S 0049af70 | a single-line EditEx (Panels/UiEdit.cs: ui_menus 79 799 241 18, Body_Arial, padding 4 1 4 2, caret, selection, scrolling, the character and key rules): hidden in the load mode, shown in the save mode with the default name made when the panel is made (SaveGame_BuildDefaultSaveName S 0060dd90); the focus sound uiClick0 (EditEx::OnMouseButton0Down S 0049b7b0) |
+| `messagebox` | built | Hud/LoadSavePanel.cs, Panels/UiMessageBox.cs | S 0060ce40, S 0060d4a0, S 0060d5b0 | both questions: !Remove this file? under !Delete file (action 1) and !Overwrite file? under !Save (action 0; a deviation: the original's Confirm S 0060d000 leaves the action as it was, so a yes after a delete question deleted the marked save); its first button acts by the action (S 0060d5b0); missing: the buttons' click sound |
 
 ### menurequester.xml
 
@@ -1236,7 +1235,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `clock/*` | missing (in progress: overlays2) |  |  | users: templates `overlayBuilding`, `overlayFight`; overlayBuilding/clocksymbol: hud-panels.md §3.6.1 says [inferred] it stays static; the remake leaves it out. [TODO] whether the factory takes controltype="picture" through this template (then the original draws a static clock on building overlays) |
+| `clock/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50, S 0062f010, S 0062f070, S 0062ecd0 | users: templates `overlayBuilding`, `overlayFight`; the fight overlay's clock (frames pic0..7, the counting number); overlayBuilding/clocksymbol is never created: it has controltype only through this template, and Factory::CreateChildrenFromXml S 004c21d0 reads controltype from the child's own element |
 | `buff/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `t_sacrificebutton` |
 | `buffsmall/*` | unused |  |  | users: templates `buffsmall0`, `buffsmall1`, `buffsmall10`, `buffsmall11` …; no user that the image applies, no string in the image [known: string search] |
 | `buffsmall0/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
@@ -1392,9 +1391,9 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `progressbarSmallGreen/*` | missing |  |  | users: menuStatistics.xml `building/m_progress0` |
 | `progressbarSmallBlue/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `progressbarSmallest/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `progressbarSmallestGreen`, `progressbarSmallestRed`, `progressbarSmallestYellow` |
-| `progressbarSmallestRed/*` | missing (in progress: overlays2) |  |  | users: templates `overlaySoldier` |
+| `progressbarSmallestRed/*` | built | `InfoMaps/SoldierOverlayView.cs` | S 0063dcb0, S 0063dd30 | users: templates `overlaySoldier` |
 | `progressbarSmallestGreen/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `goodIngameButton`, `overlaySoldier` |
-| `progressbarSmallestYellow/*` | missing (in progress: overlays2) |  |  | users: templates `overlaySoldier` |
+| `progressbarSmallestYellow/*` | built | `InfoMaps/SoldierOverlayView.cs` | S 0063dcb0, S 0063dd30 | users: templates `overlaySoldier` |
 | `slider/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (7); menuStatistics.xml `contGraphPlayers/timeScaling`; menuStatistics.xml `contGraphInventory/timeScaling`; templates `slider_snap`; 1 game user(s) not built yet: menuStatistics.xml `contGraphInventory/timeScaling` |
 | `slider_snap/*` | missing |  |  | users: menuoptions.xml `t_sliderVolume`; menuoptions.xml `barInput/inputBase/sScrollSpeed` |
 | `tabBox/*` | built | `BuildMode/BuildMenuLayout.cs` |  | users: templates `tabControl` |
@@ -1402,28 +1401,28 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `tabControl/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml `tab`; menuStatistics.xml `tab`; menuingame.xml (4); 2 game user(s) not built yet: menuingame.xml `selection/infoboxShipRoute/tabControl`, menuingame.xml `selection/infoboxShip/tabControl` |
 | `ov_bar/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding`, `overlayFight` |
 | `ov_ship/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
-| `ov_swords/*` | missing (in progress: overlays2) |  |  | users: templates `overlayBuilding`, `overlayFight` |
+| `ov_swords/*` | built | `InfoMaps/FightOverlayView.cs` | S 0063e450, S 0063e190 | users: templates `overlayBuilding`, `overlayFight`; built in the fight overlay; overlayBuilding/swords has no controltype and no code loads it |
 | `ov_notshooting/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
 | `ov_idle/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
 | `ov_productionStopped/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
 | `ov_coinsStopped/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
 | `ov_swordsmen/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
 | `ov_bowmen/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
-| `ov_clock0/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock1/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock2/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock3/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock4/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock5/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock6/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock7/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
+| `ov_clock0/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock1/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock2/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock3/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock4/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock5/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock6/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock7/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
 | `ov_exclamation0/*` | missing |  |  | users: templates `overlayBuilding`; member exclamation0 of overlayBuilding: created and never shown, its atlas cell is empty (hud-panels.md §3.6.1); the remake leaves it out |
 | `ov_exclamation1/*` | missing |  |  | users: templates `overlayBuilding`; member exclamation1 of overlayBuilding: created and never shown, its atlas cell is empty (hud-panels.md §3.6.1); the remake leaves it out |
 | `ov_exclamation2/*` | missing |  |  | users: templates `overlayBuilding`; member exclamation2 of overlayBuilding: created and never shown, its atlas cell is empty (hud-panels.md §3.6.1); the remake leaves it out |
 | `overlayBuilding/*` | built | `InfoMaps/BuildingOverlayView.cs` | S 0061fc60, S 0063f550 | applied by name in code: OverlayPanel::LoadFromXml, OverlayBuilding::InitAndAttachToParent; members exclamation0..2, swords, clocksymbol left out (never shown or not referenced by S 006403c0, hud-panels.md §3.6.1); the overlay's fill and behaviour are classified at menuingame.xml overlayPanel |
-| `overlayFight/*` | missing (in progress: overlays2) |  | S 0063e3b0 | applied by name in code: OverlayFight::InitAndAttachToParent |
-| `overlaySettler/*` | missing |  | S 0061fc60, S 0064bb50 | applied by name in code: OverlayPanel::LoadFromXml, OverlaySettler::InitAndAttachToParent |
-| `overlaySoldier/*` | missing (in progress: overlays2) |  | S 0061fc60, S 0063e030 | applied by name in code: OverlayPanel::LoadFromXml, OverlaySoldier::InitAndAttachToParent |
+| `overlayFight/*` | built | `InfoMaps/FightOverlayView.cs`, `InfoMaps/InfoOverlayPanel.cs` | S 0061f830, S 0063e3b0, S 0063e450, S 0063e190, S 0063e310 | applied by name in code: OverlayFight::InitAndAttachToParent; label, swords and clock bound by name, filled by UpdateDisplay, placed on the fight cell |
+| `overlaySettler/*` | missing |  | S 0061fc60, S 0064bb50 | applied by name in code: OverlayPanel::LoadFromXml, OverlaySettler::InitAndAttachToParent; never applied in the original: no settler overlay exists (the only caller of OverlaySettler's constructor S 0064b960 is OverlaySoldier's S 0063de90, which sets kind 3, and OverlaySoldier::InitAndAttachToParent S 0063e030 skips OverlaySettler's) |
+| `overlaySoldier/*` | built | `InfoMaps/SoldierOverlayView.cs`, `InfoMaps/InfoOverlayPanel.cs` | S 0061fc60, S 0063e030, S 0063dcb0, S 0063dd30, S 0064ba40 | applied by name in code: OverlayPanel::LoadFromXml, OverlaySoldier::InitAndAttachToParent; health bars by ratio, the owner's colour dot, placed on the character's top |
 | `separator/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml `contSettings/contSpreadingBright/contSpreading/separatorL`; menuIngameSettings.xml `contSettings/contSpreadingBright/contSpreading/separatorR`; menuingame.xml (3), `selection/infoboxCatapult/separator` |
 | `separatorH/*` | built | `Panels/UiElement.cs`, `Panels/UiRichTip.cs` |  | applied through the users the remake builds: the rich tips |
 | `slidersubline/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (18) |

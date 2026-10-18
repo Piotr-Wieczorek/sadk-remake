@@ -100,7 +100,8 @@ public sealed class ParticleEffects
             Report($"effect {name}: pass {setup.Pass} has no shader in visuals/particles.xml");
             return null;
         }
-        var m = new ShaderMaterial { Shader = shader, ResourceName = name };
+        // the particles come after the whole map and the build overlay (RenderPostFxAndOverlay S 00680a00, DrawOrder)
+        var m = new ShaderMaterial { Shader = shader, ResourceName = name, RenderPriority = DrawOrder.Particles };
         m.SetShaderParameter("atlas", atlas);
         m.SetShaderParameter("atlas_raw", atlas);
         m.SetShaderParameter("sphere_normal", sphereNormal ?? atlas);

@@ -277,6 +277,7 @@ public sealed partial class InfoOverlayPanel : Control
                     if (characterTop?.Invoke(id) is not { } top)
                     {
                         Hide(e);
+                        Advance(e, delta);
                         continue;
                     }
                     e.Anchor = top;
@@ -286,6 +287,7 @@ public sealed partial class InfoOverlayPanel : Control
                     if (!w.TryGet<IFightView>(id, out var f) || f.Cell == MapPos.None || !f.Target.IsValid)
                     {
                         Hide(e);
+                        Advance(e, delta);
                         continue;
                     }
                     e.Anchor = CellPoint(f.Cell);
@@ -309,18 +311,7 @@ public sealed partial class InfoOverlayPanel : Control
                 }
                 else if (!show && e.View.Visible) e.Fade = 0;
             }
-            if (e.Fade is { } to)
-            {
-                e.Alpha = Mathf.MoveToward(e.Alpha, to, (float)delta / InfoMapRules.FadeSeconds);
-                if (e.Alpha == to)
-                {
-                    e.Fade = null;
-                    // the fade-out (nUi_FadeOutObject S 004c3c30: from 1 to 0, its flag +0x2c set) ends with the overlay hidden
-                    // [inferred: +0x2c read as "hide at the end"; AnimationAlphaFade's end was not read]
-                    if (to == 0) e.View.Visible = false;
-                }
-            }
-            e.View.Modulate = new Color(1, 1, 1, e.Alpha);
+            Advance(e, delta);
             // the content is refreshed while the overlay shows (S 00641030, S 0063de50, S 0063e2d0)
             if (!e.View.Visible) continue;
             switch (e.View)
@@ -332,13 +323,27 @@ public sealed partial class InfoOverlayPanel : Control
         }
     }
 
-    // the overlay's Hide (vtbl +0x28): hidden at once [inferred: a running fade is dropped with it]
-    static void Hide(Entry e)
+    // the overlay's Hide (vtbl +0x28, nUi::Object::Hide S 004a1130): hidden at once; it stops no animation, so a running fade
+    // goes on (on the hidden overlay) and keeps a new one from starting until it ends (SetWorldPosition S 0063d870 tests the
+    // owned animations' count)
+    static void Hide(Entry e) => e.View.Visible = false;
+
+    // the running fade's step (AnimationAlphaFade::Update S 004d2220, linear: the overlays fade without easing)
+    static void Advance(Entry e, double delta)
     {
-        e.Fade = null;
-        e.Alpha = 0;
-        e.View.Visible = false;
-        e.View.Modulate = new Color(1, 1, 1, 0);
+        if (e.Fade is { } to)
+        {
+            e.Alpha = Mathf.MoveToward(e.Alpha, to, (float)delta / InfoMapRules.FadeSeconds);
+            if (e.Alpha == to)
+            {
+                e.Fade = null;
+                // the fade-out (nUi_FadeOutObject S 004c3c30: from 1 to 0) ends with the overlay hidden: AnimationAlphaFade::Stop
+                // S 004d22c0 calls the target's Hide when the fade's target alpha is 0 (and sets the opacity back to 1, which
+                // the next fade-in, starting from 0 with no fade running, replaces)
+                if (to == 0) e.View.Visible = false;
+            }
+        }
+        e.View.Modulate = new Color(1, 1, 1, e.Alpha);
     }
 
     // OverlaySoldier::UpdateHealthAndColor S 0063dd30: the life points over the soldier good's health, the owner's colour
