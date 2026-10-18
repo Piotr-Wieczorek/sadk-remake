@@ -150,7 +150,7 @@ public sealed class SelectionHandlers
 /// path's first cell, 1 its last) of the sea route <c>Route</c>; <c>Click</c> clicks there.
 /// </summary>
 public sealed record PointerParams(int X = -1, int Y = -1, float Up = 0, string Settler = "", float Sx = -1, float Sy = -1, string Widget = "",
-    string Ship = "", long Route = -1, int End = 0, bool Click = false);
+    string Ship = "", int Route = -1, int End = 0, bool Click = false);
 
 /// <summary>
 /// A tab page of the info box.
