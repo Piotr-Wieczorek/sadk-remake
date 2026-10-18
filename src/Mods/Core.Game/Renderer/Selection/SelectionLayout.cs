@@ -45,6 +45,14 @@ public sealed record InfoBoxLayout(string Element, Vector2 Size, Vector2 Offset,
     /// The headline's font as the layout names it (<c>&lt;infoboxes&gt;&lt;headline&gt;&lt;text font&gt;</c>: <c>Chapter_Garamond</c>).
     /// </summary>
     public string? HeadlineFontName { get; init; }
+
+    /// <summary>
+    /// The headline's alignment and offset as the layout gives them (<c>&lt;infoboxes&gt;&lt;headline&gt;&lt;text align offset&gt;</c>;
+    /// <c>Text::LoadFromXml</c> S 004b46d0: a widget's text is centred and has no offset when its layout names none).
+    /// </summary>
+    public string HeadlineAlign { get; init; } = "center";
+
+    public Vector2 HeadlineOffset { get; init; }
 }
 
 /// <summary>
@@ -120,6 +128,8 @@ public sealed class SelectionLayout
                 close, help, Int((string?)box.Attribute("focusedActionButton")) ?? frameFocus, box)
             {
                 HeadlineFontName = (string?)head?.Attribute("font"),
+                HeadlineAlign = ((string?)head?.Attribute("align"))?.ToLowerInvariant() ?? "center",
+                HeadlineOffset = BuildMenuLayout.Pair(head, "offset") ?? Vector2.Zero,
             };
         }
         l.Panel = ReadPanel(selection, templates, l.Problems);

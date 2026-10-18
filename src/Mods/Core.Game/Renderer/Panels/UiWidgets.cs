@@ -172,7 +172,7 @@ public sealed class UiBuilder
     /// <summary>
     /// The widget's text: a label in the text's font (<see cref="UiFonts.StyleLayout"/>: a Garamond role or a plain role;
     /// <c>Body_Arial</c> when the text names none), colour and case. A label widget's text stands at its <c>pos</c> +
-    /// <c>offset</c> (<see cref="Anchor"/>); <paramref name="centred"/> fills the control and centres the text in it, moved by
+    /// <c>offset</c> (<see cref="Anchor(Label, Vector2, Vector2, string, Vector2?)"/>); <paramref name="centred"/> fills the control and centres the text in it, moved by
     /// the offset (the rows of the remake's own lists).
     /// </summary>
     public static Label Text(Control c, UiText text, bool centred)
@@ -190,7 +190,7 @@ public sealed class UiBuilder
             return label;
         }
         c.AddChild(label);
-        Anchor(label, text.Pos + text.Offset, text.Align, text.Wrap);
+        Anchor(label, screen => TextPlacement.Point(text.Pos, text.Offset, screen), text.Align, text.Wrap);
         return label;
     }
 
@@ -214,18 +214,25 @@ public sealed class UiBuilder
     public static Color Clamped(Color c) => new(Math.Clamp(c.R, 0f, 1f), Math.Clamp(c.G, 0f, 1f), Math.Clamp(c.B, 0f, 1f), Math.Clamp(c.A, 0f, 1f));
 
     /// <summary>
-    /// Keeps a text at its point as <c>Text::Draw</c> S 004b43c0 draws it (ui-toolkit.md §3.1): aligned left, centred or right
-    /// on <paramref name="at"/> (<c>left</c>, <c>center</c>, <c>right</c>) and always centred vertically on it, on whole pixels
-    /// (the glyph builder truncates the pen, <c>BuildGlyphQuads</c> S 004e2c60). With <paramref name="wrap"/> (<c>wrapSize</c>,
-    /// <c>BuildTextInBox</c> S 004e3270) the lines wrap at its width, the first line is the one centred on the point, the next
-    /// follow one line pitch apart, and the lines whose top lies below the point plus the box's height are left out.
+    /// Keeps a text at its point as <c>Text::Draw</c> S 004b43c0 draws it (ui-toolkit.md §3.1, <see cref="TextPlacement"/>): the
+    /// point in whole pixels from the screen's size (<paramref name="point"/>, e.g. <see cref="TextPlacement.Point"/> or
+    /// <see cref="TextPlacement.CaptionPoint"/>, given the size of the label's viewport), the line aligned left, centred or
+    /// right on it (<c>left</c>, <c>center</c>, <c>right</c>, <see cref="TextPlacement.LineLeft"/>) and always centred
+    /// vertically on it: the line's top is the point less half the font's <c>lineHeight</c>, truncated
+    /// (<see cref="TextPlacement.LabelTop"/>, <c>BuildGlyphQuads</c> S 004e2c60), so its baseline lies the font's <c>base</c>
+    /// below that top in either interface font. With <paramref name="wrap"/> (<c>wrapSize</c>, <c>BuildTextInBox</c>
+    /// S 004e3270) the lines wrap at its width, the first line is the one centred on the point, the next follow one line pitch
+    /// apart, and the lines whose top lies below the point plus the box's height are left out.
     /// The original aligns a wrapped text by the width of its whole string, which only <c>left</c> survives; a centred or
     /// right-aligned wrapped text is laid out in a box of the wrap width centred or right of the point, its lines aligned
     /// in it [inferred: the remake's reading of a case the shipped layouts barely use].
+    /// The text is placed again when its size, its text's size, its theme or the viewport's size changes; the returned action
+    /// places it again on demand.
     /// </summary>
-    public static void Anchor(Label label, Vector2 at, string align, Vector2? wrap = null)
+    public static Action Anchor(Label label, Func<Vector2I, Vector2I> point, string align, Vector2? wrap = null)
     {
         label.HorizontalAlignment = align switch { "center" => HorizontalAlignment.Center, "right" => HorizontalAlignment.Right, _ => HorizontalAlignment.Left };
+        label.VerticalAlignment = VerticalAlignment.Top;
         bool wrapped = wrap is { X: > 0 };
         if (wrapped)
         {
@@ -233,26 +240,68 @@ public sealed class UiBuilder
             label.CustomMinimumSize = new Vector2(wrap!.Value.X, 0);
             label.Size = new Vector2(wrap.Value.X, 0);
         }
-        float FirstLine()
-        {
-            var font = label.GetThemeFont("font");
-            return font is null ? label.Size.Y : font.GetHeight(label.GetThemeFontSize("font_size"));
-        }
         void Place()
         {
+            var font = label.GetThemeFont("font");
+            int size = label.GetThemeFontSize("font_size");
+            // the line box of the label's font: a bitmap font's base and lineHeight, a vector font's from UiFonts.LineBox
+            float ascent = font?.GetAscent(size) ?? 0f, descent = font?.GetDescent(size) ?? label.Size.Y;
             if (wrapped && wrap!.Value.Y > 0)
             {
-                float pitch = FirstLine() + label.GetThemeConstant("line_spacing");
+                float pitch = ascent + descent + label.GetThemeConstant("line_spacing");
                 int lines = (int)MathF.Floor(wrap.Value.Y / Math.Max(1f, pitch) + 0.5f) + 1;
                 if (label.MaxLinesVisible != lines) label.MaxLinesVisible = lines;
             }
-            float x = align switch { "center" => at.X - label.Size.X / 2, "right" => at.X - label.Size.X, _ => at.X };
-            float y = at.Y - (wrapped ? FirstLine() : label.Size.Y) / 2;
-            label.Position = new Vector2(MathF.Floor(x), MathF.Floor(y));
+            // a Control never shrinks to a smaller minimum size by itself: a label measured once with the fallback font
+            // (before its theme reached it) would keep that larger box; a single line is as large as its text
+            if (!wrapped && label.Size != label.GetCombinedMinimumSize()) label.Size = label.GetCombinedMinimumSize();
+            var at = point(ScreenOf(label));
+            int x = TextPlacement.LineLeft(at.X, label.Size.X, align);
+            // a stylebox's top margin would push the line down: the label starts that much higher
+            float margin = label.GetThemeStylebox("normal")?.GetMargin(Side.Top) ?? 0f;
+            label.Position = new Vector2(x, TextPlacement.LabelTop(at.Y, ascent, descent) - margin);
+        }
+        Viewport? viewport = null;
+        void Watch()
+        {
+            if (viewport is not null || !label.IsInsideTree()) return;
+            viewport = label.GetViewport();
+            viewport.SizeChanged += Place;
         }
         label.Resized += Place;
+        label.MinimumSizeChanged += Place;
         label.ThemeChanged += Place;
+        label.TreeEntered += () =>
+        {
+            Watch();
+            Place();
+        };
+        label.TreeExiting += () =>
+        {
+            if (viewport is not null) viewport.SizeChanged -= Place;
+            viewport = null;
+        };
+        Watch();
         Place();
+        return Place;
+    }
+
+    /// <summary>
+    /// <see cref="Anchor(Label, Func{Vector2I, Vector2I}, string, Vector2?)"/> at a point of the layout in pixels (a text's
+    /// <c>pos</c> and <c>offset</c>, <see cref="TextPlacement.Point"/>).
+    /// </summary>
+    public static Action Anchor(Label label, Vector2 pos, Vector2 offset, string align, Vector2? wrap = null) =>
+        Anchor(label, screen => TextPlacement.Point(pos, offset, screen), align, wrap);
+
+    /// <summary>
+    /// The screen a text's place is a fraction of (<c>Gfx_GetScreenWidth</c> / <c>Gfx_GetScreenHeight</c> in
+    /// <c>Text::Draw</c> S 004b43c0): the size of the control's viewport, the layouts' reference screen (<see cref="Screen"/>'s
+    /// default, 1024 × 768) while it is in none.
+    /// </summary>
+    public static Vector2I ScreenOf(Control c)
+    {
+        var size = c.IsInsideTree() ? c.GetViewportRect().Size : new Vector2(1024, 768);
+        return new Vector2I(Math.Max(1, (int)size.X), Math.Max(1, (int)size.Y));
     }
 }
 
@@ -354,7 +403,8 @@ public partial class UiButton : TextureButton, IUiTipOwner
     /// at the button's centre, 0.001 of the screen height higher, then moves it by the style (styles 1 to 3 and 7 to 11:
     /// <c>Subline_Garamond</c>, 1 pixel down; 4 and 5: <c>Subline_Garamond</c> left-aligned at x = 32, 4 pixels down; 0 and
     /// the other numbers: <c>Body_Arial</c>, 0.002 of the screen height up; 12: no change); the text's <c>offset</c> applies
-    /// on top (its <c>pos</c> is replaced). <c>Draw</c> S 004afd10 colours it (229, 209, 196) idle and white while hovered or
+    /// on top (its <c>pos</c> is replaced), in the original's arithmetic (<see cref="TextPlacement.CaptionPoint"/>, the screen
+    /// being the viewport's size). <c>Draw</c> S 004afd10 colours it (229, 209, 196) idle and white while hovered or
     /// pressed, style 4 grey 0.75 and white, style 12 in the text's colour; style 6 draws no caption. Style 12 draws in the
     /// button's <c>font</c>, while hovered or pressed in its <c>font_cursorover</c> (the <c>font</c> when it names none),
     /// else in the text's font, else <c>Body_Arial</c>.
@@ -365,20 +415,17 @@ public partial class UiButton : TextureButton, IUiTipOwner
         var label = new Label { Name = "Text", Text = text.Content, MouseFilter = MouseFilterEnum.Ignore, Uppercase = text.Upper, Visible = Style != 6 };
         AddChild(label);
         Label = label;
-        float screenH = ui.Screen.Y;
-        var at = new Vector2(Size.X / 2, Size.Y / 2 - 0.001f * screenH);
         string align = text.Align;
         var standard = new Color(229 / 255f, 209 / 255f, 196 / 255f);
         switch (Style)
         {
             case 1 or 2 or 3 or 7 or 8 or 9 or 10 or 11:
                 fontIdle = fontActive = "Subline_Garamond";
-                at.Y += 1;
                 (colourIdle, colourActive) = (standard, Colors.White);
                 break;
             case 4 or 5:
                 fontIdle = fontActive = "Subline_Garamond";
-                at = new Vector2(32, at.Y + 4);
+                // SetAlignment(4) on the caption
                 align = "left";
                 (colourIdle, colourActive) = (Style == 4 ? new Color(0.75f, 0.75f, 0.75f) : standard, Colors.White);
                 break;
@@ -388,14 +435,17 @@ public partial class UiButton : TextureButton, IUiTipOwner
                 break;
             default:
                 fontIdle = fontActive = UiFonts.DefaultLayoutFont;
-                at.Y -= 0.002f * screenH;
                 (colourIdle, colourActive) = (standard, Colors.White);
                 break;
         }
         UiFonts.StyleLayout(label, fontIdle);
         // style 12 keeps the text's colour (and what code sets later, a good button's count colours)
         if ((colourIdle ?? (text.Colour is { } own ? UiBuilder.Clamped(own) : null)) is { } c) label.SelfModulate = c;
-        UiBuilder.Anchor(label, at + text.Offset, align, text.Wrap);
+        // the caption's point per style, from the button's size when it is laid out (LayoutCaption runs only from Create
+        // S 004b0280 and LoadFromXml S 004afed0)
+        var size = Size;
+        int style = Style;
+        UiBuilder.Anchor(label, screen => TextPlacement.CaptionPoint(size, style, text.Offset, screen), align, text.Wrap);
         void Lit() => SetCaptionState(GetDrawMode() is DrawMode.Hover or DrawMode.Pressed or DrawMode.HoverPressed);
         MouseEntered += Lit;
         MouseExited += Lit;

@@ -138,8 +138,12 @@ public sealed partial class UiCombo : Control, IUiWidget
         AddChild(text);
         var br = button.Rect(Size, builder.Screen);
         var caption = button.Text();
-        var centre = br.Position + br.Size / 2 - new Vector2(0, 0.001f * builder.Screen.Y);
-        UiBuilder.Anchor(text, centre + (caption?.Offset ?? Vector2.Zero), caption?.Align ?? "left");
+        // the header button's caption (its style: the button's type, 12 when it gives none, Button::LoadFromXml S 004b01a1)
+        // at the button's place in the box
+        int style = button.Int("type", 12);
+        var offset = caption?.Offset ?? Vector2.Zero;
+        UiBuilder.Anchor(text, screen => TextPlacement.Point(br.Position, Vector2.Zero, screen) + TextPlacement.CaptionPoint(br.Size, style, offset, screen),
+            caption?.Align ?? "left");
         fitWidth = (int)Size.X - (int)br.Size.X - (int)(br.Size.X / 2);
         text.ThemeChanged += Fit;
         if (button.Exists)

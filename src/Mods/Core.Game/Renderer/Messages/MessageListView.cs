@@ -89,7 +89,7 @@ public sealed partial class MessageListView : Control
             UiFonts.Style(label, GaramondRole.Subline);
             AddChild(label);
             // left-aligned (Label::CreateWithText S 004b2040 sets the alignment 4), centred vertically on its point
-            UiBuilder.Anchor(label, at + LabelOffset, "left");
+            UiBuilder.Anchor(label, at, LabelOffset, "left");
             rows.Add((icon, label));
         }
         up = Button(ui, e, "up", () => model.ScrollUp());
