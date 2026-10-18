@@ -30,7 +30,7 @@ public class TerrainDeterminismTests
     {
         var grass = new TerrainPattern { Name = "grass", Rank = 0 };
         var rock = new TerrainPattern { Name = "rock", Rank = 1 };
-        return new TerrainMesher(m, Scaling, id => id == 1 ? grass : id == 2 ? rock : null, p => p);
+        return new TerrainMesher(m, Scaling, TerrainMesher.BuildRecords(new (int, string?)[] { (1, "grass"), (2, "rock") }, new[] { grass, rock }));
     }
 
     static string Digest(TerrainBlockMesh b)

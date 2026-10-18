@@ -24,6 +24,7 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalsGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalRectGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 1, 1));
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
+        RenderGlobals.Declare(Terrain.TerrainLayer.FineLevelsGlobal, RenderingServer.GlobalShaderParameterType.Int, 0);
         // the player colour table of the characters' shaders (renderer.md §7.3, §9)
         RenderGlobals.Declare(Characters.CharacterLayer.PlayerColoursGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         // the fog of war's textures and switch (renderer.md §4.5), read by every world shader through fow/fow.gdshaderinc
@@ -62,6 +63,7 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalsGlobal);
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalRectGlobal);
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalOnGlobal);
+        RenderGlobals.Remove(Terrain.TerrainLayer.FineLevelsGlobal);
         RenderGlobals.Remove(Characters.CharacterLayer.PlayerColoursGlobal);
         foreach (var (name, _, _) in FogOfWar.FogOfWarLayer.Globals) RenderGlobals.Remove(name);
     }

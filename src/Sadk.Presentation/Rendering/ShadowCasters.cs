@@ -14,8 +14,8 @@ namespace Sadk.Presentation.Rendering;
 /// <see cref="RenderSettings.Shadows"/>, which turns off the sun's shadow map as a whole.
 /// </para>
 /// <para>
-/// The level is <see cref="RenderSettings.ShadowQuality"/>. The border posts consult it; the other parts still cast at
-/// every level: <c>// [TODO] S 006884a0: the terrain (0x1), the buoys (0x2), the map objects (0x4) and the buildings (0x8)
+/// The level is <see cref="RenderSettings.ShadowQuality"/>. The border posts and the terrain consult it; the other parts
+/// still cast at every level: <c>// [TODO] S 006884a0: the buoys (0x2), the map objects (0x4) and the buildings (0x8)
 /// should cast only when their bit is in the mask.</c>
 /// </para>
 /// </summary>
