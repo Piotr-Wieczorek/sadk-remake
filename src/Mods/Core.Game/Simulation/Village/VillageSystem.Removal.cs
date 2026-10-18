@@ -219,9 +219,10 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// The ship the building's construction references (<c>Construction +0x50</c>, a ship-building site while its ship is being
-    /// built; the navy's <see cref="IVillageNavy.SiteShip"/>), null without one.
+    /// built; the navy's <see cref="IVillageNavy.SiteShip"/>), null without one. The construction info box reads it for its
+    /// progress (<c>InfoBoxConstruction::Update</c> S 006397e0).
     /// </summary>
-    (float RemainingMain, float RemainingFrame)? SiteShip(Building b) => World.Systems.OfType<IVillageNavy>().FirstOrDefault()?.SiteShip(b);
+    public (float RemainingMain, float RemainingFrame)? SiteShip(Building b) => World.Systems.OfType<IVillageNavy>().FirstOrDefault()?.SiteShip(b);
 
     /// <summary>
     /// <c>SettlerSpawn::ReleaseAllStockedSettlers</c> S 00564f40: the spawn busy, <c>FillDefaultSettlers</c> S 005646e0 (the

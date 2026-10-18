@@ -2,6 +2,7 @@ using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.Selection;
 
@@ -16,6 +17,12 @@ public readonly record struct BoxMember(string Name, string Kind, string? Parent
     /// The shared element the box loads the member from before its own (null: none).
     /// </summary>
     public string? Style { get; init; }
+
+    /// <summary>
+    /// A good list's counts before the layout's <c>collapse</c> (<c>aggregate</c>, +0x1ad): on from <c>GoodList::ctor</c>
+    /// S 006494d0 unless the box's constructor switches it off.
+    /// </summary>
+    public bool Counts { get; init; }
 }
 
 // The boxes' members, built from the box's element with templates.xml (ingame-ui.md §3.1.2 step 3) and refreshed from the
@@ -32,11 +39,17 @@ public sealed partial class InfoBoxView
     /// (<c>InfoBoxFlag::ctor</c> S 00638850: <c>contGoods</c> on the box, <c>textGoods</c> and <c>listGoods</c> on
     /// <c>contGoods</c>, the list made with 12 buttons by <c>GoodList::InitWithItemCount</c> S 0064ab20 and its counts switched
     /// off; <c>InfoBoxConstruction::ctor</c> S 00639210, <c>InfoBoxProduction::ctor</c> S 00635710, <c>InfoBoxDepot::ctor</c>
-    /// S 00633460, <c>InfoBoxBuildingDefault::ctor</c> S 00631ed0). The parents of the members created through a virtual call
-    /// (the progress bars, the good lists, the worker buttons, the products, the store's goods list) are not in the decompiled
-    /// calls [inferred from their deployments: <c>productivity</c> aligned right at <c>pos 0 -7</c> lies left of the percent
-    /// text only under <c>percent</c>; <c>entryGoods</c>, <c>worker</c>, <c>product0/1</c> and <c>picWorker</c> centre in their
-    /// containers; the store's goods lie on its first tab page].
+    /// S 00633460, <c>InfoBoxBuildingDefault::ctor</c> S 00631ed0). The production box's parents are read from the disassembly of
+    /// its constructor (the argument of each <c>Create</c> and virtual create): <c>entryGoods</c> with 12 buttons, counts off and
+    /// sorting on under <c>contEntry</c>, <c>worker</c> under <c>contWorker</c>, <c>product0/1</c> (<c>AlphaFanPicture</c>s, their
+    /// fans inverted) under <c>contProduct</c>, <c>productivity</c> under <c>percent</c>, <c>miniIcon</c> under it. The store's
+    /// (S 00633460): <c>goods</c> on tab page 0, <c>soldiers0/1</c> with 3 buttons each and their counts on page 1 (each loads
+    /// the shared <c>soldiers</c> first, <c>LoadFromXml</c> S 00632d50), <c>textSoldiers0/1</c> under their lists, <c>goods</c> with
+    /// 22 buttons. The construction box's (disassembly of S 00639210): <c>iconHammers</c> under <c>progress</c>,
+    /// <c>textInProgress</c> under <c>picBuilding</c>, <c>textWorkers</c> and <c>picWorker</c> under <c>contWorkers</c>,
+    /// <c>listMaterial</c> with 12 buttons and its counts off and <c>textMaterial</c> under <c>contMaterial</c>, the rest on the
+    /// box. The default box's virtual creates are not read [inferred from its deployment: <c>worker</c> centres in its
+    /// container].
     /// </summary>
     public static IReadOnlyList<BoxMember>? Members(int kind) => kind switch
     {
@@ -50,23 +63,53 @@ public sealed partial class InfoBoxView
             new("picBuilding", "picture", null), new("separator", "picture", null), new("textInProgress", "label", "picBuilding"),
             new("verticalBar", "picture", null), new("contWorkers", "picture", null), new("textWorkers", "label", "contWorkers"),
             new("picWorker", "goodbutton", "contWorkers"), new("contMaterial", "picture", null),
-            new("listMaterial", GoodListKind, "contMaterial"), new("textMaterial", "label", "contMaterial"),
+            new("listMaterial", GoodListKind, "contMaterial", Items: ConstructionMaterialButtons), new("textMaterial", "label", "contMaterial"),
         },
         SelectionKind.Production or SelectionKind.ProductionPlain or SelectionKind.Mine => new BoxMember[]
         {
-            new("contEntry", "picture", null), new("textEntry", "label", "contEntry"), new("entryGoods", GoodListKind, "contEntry"),
+            new("contEntry", "picture", null), new("textEntry", "label", "contEntry"),
+            new("entryGoods", GoodListKind, "contEntry", Items: ProductionInputButtons),
             new("contWorker", "picture", null), new("textWorker", "label", "contWorker"), new("worker", "goodbutton", "contWorker"),
             new("contProduct", "picture", null), new("textProduct", "label", "contProduct"), new("product0", "picture", "contProduct"),
             new("product1", "picture", "contProduct"), new("percent", "label", null), new("productivity", "progressbar", "percent"),
             new("miniIcon", "picture", "productivity"),
         },
-        SelectionKind.Depot => new BoxMember[] { new("tab", "tabcontrol", null), new("goods", GoodListKind, "tab:0") },
+        SelectionKind.Depot => new BoxMember[]
+        {
+            new("tab", "tabcontrol", null), new("goods", GoodListKind, "tab:0", Items: DepotGoodButtons),
+            new("soldiers0", GoodListKind, "tab:1", Items: CastleSoldierButtons) { Style = "soldiers", Counts = true },
+            new("soldiers1", GoodListKind, "tab:1", Items: CastleSoldierButtons) { Style = "soldiers", Counts = true },
+            new("textSoldiers0", "label", "soldiers0"), new("textSoldiers1", "label", "soldiers1"),
+        },
         SelectionKind.BuildingDefault or SelectionKind.BuildingDefaultScholar => new BoxMember[]
         {
             new("contWorker", "picture", null), new("worker", "goodbutton", "contWorker"), new("textWorker", "label", "contWorker"),
         },
-        _ => MilitaryMembers(kind) ?? SacrificeMembers(kind),
+        _ => MilitaryMembers(kind) ?? CatapultMembers(kind) ?? SacrificeMembers(kind),
     };
+
+    /// <summary>
+    /// The construction box's material buttons (<c>InitWithItemCount(12, contMaterial)</c>, S 00639210 at 0063974b): 6 × 2 with
+    /// the layout's <c>itemsPerLine="6"</c>, all of them shown, the empty ones cleared (<c>GoodList::SetEntries</c> S 00649100).
+    /// </summary>
+    public const int ConstructionMaterialButtons = 12;
+
+    /// <summary>
+    /// The store's ware buttons (<c>InitWithItemCount(0x16, page 0)</c>, S 00633460): 11 × 2 with the layout's
+    /// <c>itemsPerLine="11"</c>; the update clears them (<c>GoodList::ClearItems</c> S 00648f90) and writes the wares from the first
+    /// free one (<c>append="true"</c>), so the buttons beyond the tribe's wares show empty.
+    /// </summary>
+    public const int DepotGoodButtons = 0x16;
+
+    /// <summary>
+    /// The production box's input buttons (<c>InitWithItemCount(12, contEntry)</c>, S 00635710).
+    /// </summary>
+    public const int ProductionInputButtons = 12;
+
+    /// <summary>
+    /// The buttons of each castle soldier list (<c>InitWithItemCount(3, page 1)</c>, S 00633460).
+    /// </summary>
+    public const int CastleSoldierButtons = 3;
 
     /// <summary>
     /// The width of the production box without its input column (<c>InfoBoxProduction::LoadFromXml</c> S 00635312: the box's
@@ -76,6 +119,7 @@ public sealed partial class InfoBoxView
         width - (box.Child("contWorker").DeploymentPair("pos")?.X ?? 0) + (box.Child("contEntry").DeploymentPair("pos")?.X ?? 0);
 
     readonly Dictionary<string, Control> members = new(StringComparer.Ordinal);
+    readonly Dictionary<string, UiAlphaFan> fans = new(StringComparer.Ordinal);
     UiElement? element;
     int membersKind = SelectionKind.None;
     string listKey = "";
@@ -93,6 +137,10 @@ public sealed partial class InfoBoxView
     void ClearMembers()
     {
         members.Clear();
+        fans.Clear();
+        soldierKeys[0] = soldierKeys[1] = "";
+        previewTarget = EntityId.None;
+        targetPicture = null;
         element = null;
         membersKind = SelectionKind.None;
         listKey = "";
@@ -122,13 +170,20 @@ public sealed partial class InfoBoxView
             {
                 // the boxes' constructors switch the counts off before the layout (S 00639210, S 00635710); the store's
                 // list shows them by its collapse="true"
-                var list = UiGoodList.Build(ui!, e, parent, parentSize, showCounts: false, count: m.Items);
+                var list = UiGoodList.Build(ui!, e, parent, parentSize, showCounts: m.Counts, count: m.Items);
                 list.EmptyIcon = Picture(goods.Of(GoodIcons.EmptyGood));
                 list.Clicked += k => OnListClicked(list, k);
                 c = list;
             }
             else c = ui!.Build(e, parent, parentSize, m.Kind);
             if (c is UiGoodButton single) single.EmptyIcon = Picture(goods.Of(GoodIcons.EmptyGood));
+            // the products are AlphaFanPictures made by code (AlphaFanPicture::Create S 004cdc00: the timed texture
+            // timedGoodButton.png, clipping on), their fans inverted by the box's constructor (S 00635710)
+            if (m.Name is "product0" or "product1" && UiAlphaFan.Build(ui!, e, c, UiSacrificeButton.DefaultFanTexture) is { } fan)
+            {
+                fan.Invert = true;
+                fans[m.Name] = fan;
+            }
             if (m.Name == "percent" && content.NoEntry && element.Attr("noEntryPercentPos") is not null)
             {
                 // the production box without inputs moves its percent text (noEntryPercentPos, noEntryPercentOffset)
@@ -156,7 +211,7 @@ public sealed partial class InfoBoxView
         {
             case SelectionKind.Flag:
                 // InfoBoxFlag::Update S 00638b10: a package per button while the 12 buttons last, no counts
-                SetFixedList("listGoods", content.List);
+                SetFixedEntries("listGoods", content.List);
                 break;
             case SelectionKind.Construction:
             {
@@ -174,7 +229,7 @@ public sealed partial class InfoBoxView
                     if (members.GetValueOrDefault("progress") is UiProgress bar) bar.Value = progress;
                     if (members.GetValueOrDefault("textProgress") is UiNode { Label: { } text }) text.Text = InfoBoxContent.Percent(progress);
                 }
-                SetList("listMaterial", content.List, -1);
+                SetFixedEntries("listMaterial", content.List);
                 SetWorker("picWorker", content.Worker);
                 break;
             }
@@ -186,7 +241,7 @@ public sealed partial class InfoBoxView
                     if (members.GetValueOrDefault("percent") is UiNode { Label: { } text }) text.Text = InfoBoxContent.ProductivityPercent(p);
                     if (members.GetValueOrDefault("productivity") is UiProgress bar) bar.Value = p * 100f * 0.01f;
                 }
-                SetList("entryGoods", content.List, content.ListSlots);
+                SetSlots("entryGoods", content.List, content.ListSlots);
                 SetProduct("product0", content.Product0);
                 SetProduct("product1", content.Product1);
                 // a lone product sits in the middle (its offset reset to 0); with a second one it keeps its layout offset
@@ -201,12 +256,14 @@ public sealed partial class InfoBoxView
                 break;
             }
             case SelectionKind.Depot:
-                SetList("goods", content.List, -1);
+                SetFixedEntries("goods", content.List);
                 if (members.GetValueOrDefault("goods") is UiGoodList goods)
                     foreach (var b in goods.Items)
                         if (b.Entry?.Good is { } g) b.SetArrow(content.Flags.TryGetValue(g, out var on) && on);
-                // the soldiers' tab is not built: its button stays hidden (S 00633b60 hides it for stores that are not castles)
-                if (members.GetValueOrDefault("tab") is UiTabs tabs && tabs.Buttons.Count > 1) tabs.Buttons[1].Visible = false;
+                RefreshCastleSoldiers(content);
+                break;
+            case SelectionKind.Catapult:
+                RefreshCatapult(content);
                 break;
             case SelectionKind.BuildingDefault or SelectionKind.BuildingDefaultScholar:
                 SetWorker("worker", content.Worker);
@@ -218,19 +275,30 @@ public sealed partial class InfoBoxView
         }
     }
 
-    void SetList(string name, IReadOnlyList<GoodSlot> entries, int visible)
+    // a list whose buttons stay as its constructor or layout made them, written in full when the entries change
+    // (GoodList::SetEntries S 00649100: entry i on button i while buttons last, the entries beyond them not shown, the buttons
+    // beyond the entries cleared and drawn empty): every box's list shows all its slots, the empty ones included
+    void SetFixedEntries(string name, IReadOnlyList<GoodSlot> entries)
     {
         if (members.GetValueOrDefault(name) is not UiGoodList list) return;
-        var key = name + "|" + visible + "|" + string.Join(",", entries.Select(e => $"{e.Good?.Key}:{e.Amount}:{e.Extra}:{e.Arrow}:{e.NotAvailable}"));
+        var key = name + "|" + string.Join(",", entries.Select(e => $"{e.Good?.Key}:{e.Amount}:{e.Extra}:{e.Arrow}:{e.NotAvailable}:{e.Unit.Value}"));
         if (key == listKey) return;
         listKey = key;
-        int count = Math.Max(entries.Count, visible);
-        if (list.Items.Count != count) list.SetCount(count);
         list.SetEntries(entries, Look);
-        // the production box shows the first stockLimit × inputs slots and hides the rest (S 00635c50), then fits the list to
-        // them and centres it again in its container
-        for (int i = 0; i < list.Items.Count; i++) list.Items[i].Visible = visible < 0 || i < visible;
-        if (visible >= 0 && list.GetParent() is Control parent && element?.Child(name) is { Exists: true } e)
+    }
+
+    // the production box's inputs (S 00635c50): the entries on the list's 12 buttons (GoodList::SetEntries S 00649100), the first
+    // stockLimit × inputs buttons shown and the others hidden, then the list fitted to them (Object::FitToChildrenBounds) and
+    // placed by its deployment again
+    void SetSlots(string name, IReadOnlyList<GoodSlot> entries, int visible)
+    {
+        if (members.GetValueOrDefault(name) is not UiGoodList list) return;
+        var key = name + "|" + visible + "|" + string.Join(",", entries.Select(e => $"{e.Good?.Key}:{e.Amount}:{e.Extra}:{e.Arrow}:{e.NotAvailable}:{e.Unit.Value}"));
+        if (key == listKey) return;
+        listKey = key;
+        list.SetEntries(entries, Look);
+        for (int i = 0; i < list.Items.Count; i++) list.Items[i].Visible = i < visible;
+        if (list.GetParent() is Control parent && element?.Child(name) is { Exists: true } e)
         {
             var bounds = list.VisibleBounds();
             var r = UiElement.Resolve(e.DeploymentPair("pos") ?? Vector2.Zero, e.DeploymentPair("offset") ?? Vector2.Zero, bounds.End,
@@ -240,15 +308,45 @@ public sealed partial class InfoBoxView
         }
     }
 
-    // a list whose buttons stay as its constructor made them (GoodList::SetEntries S 00649100: the entries beyond them are
-    // not shown, the buttons beyond the entries are cleared)
-    void SetFixedList(string name, IReadOnlyList<GoodSlot> entries)
+    readonly string[] soldierKeys = { "", "" };
+
+    // InfoBoxDepot::Update S 00633b60, the castle's part: tab button 1 shown for a castle and its two soldier lists written
+    // (GoodList::SetEntries, then GoodButton::UpdateArrowFromGoodFlags S 0062fd30 on every button); for any other store the
+    // button hidden and page 0 chosen when another page is active
+    void RefreshCastleSoldiers(InfoBoxContent content)
     {
-        if (members.GetValueOrDefault(name) is not UiGoodList list) return;
-        var key = name + "|" + string.Join(",", entries.Select(e => $"{e.Good?.Key}:{e.Unit.Value}"));
-        if (key == listKey) return;
-        listKey = key;
-        list.SetEntries(entries, Look);
+        if (members.GetValueOrDefault("tab") is not UiTabs tabs || tabs.Buttons.Count < 2) return;
+        if (!content.SoldiersTab)
+        {
+            tabs.Buttons[1].Visible = false;
+            if (tabs.Active > 0) tabs.Select(0, notify: false);
+            return;
+        }
+        tabs.Buttons[1].Visible = true;
+        for (int kind = 0; kind < 2 && kind < content.DepotSoldiers.Count; kind++)
+        {
+            if (members.GetValueOrDefault($"soldiers{kind}") is not UiGoodList list) continue;
+            var entries = content.DepotSoldiers[kind];
+            var key = string.Join(",", entries.Select(e => $"{e.Good?.Key}:{e.Amount}:{e.Extra}"));
+            if (key != soldierKeys[kind])
+            {
+                soldierKeys[kind] = key;
+                list.SetEntries(entries, Look);
+            }
+            foreach (var b in list.Items)
+                b.SetArrow(b.Entry?.Good is { } g && content.Flags.TryGetValue(g, out var on) && on);
+        }
+    }
+
+    /// <summary>
+    /// A click on the box's tab button <paramref name="page"/> (<c>TabControl</c>'s own click): false when the box has no tabs or
+    /// the button is hidden.
+    /// </summary>
+    public bool ClickTab(int page)
+    {
+        if (members.GetValueOrDefault("tab") is not UiTabs tabs || page < 0 || page >= tabs.Buttons.Count || !tabs.Buttons[page].Visible) return false;
+        tabs.Select(page);
+        return true;
     }
 
     void SetWorker(string name, GoodSlot? worker)
@@ -262,6 +360,8 @@ public sealed partial class InfoBoxView
         else b.Clear();
     }
 
+    // a product picture (S 00635c50): the good's icon (IconConfig::ApplyGoodIconToChild198) or the forester tree icon, the good's
+    // name as tooltip, the fan's progress (AlphaFanPicture::SetProgress S 004cca10, clamped to 0..1)
     void SetProduct(string name, ProductSlot? product)
     {
         if (members.GetValueOrDefault(name) is not UiNode pic) return;
@@ -271,7 +371,17 @@ public sealed partial class InfoBoxView
         UiTips.SetProvider(pic, RichTipKinds.Good, product.Good);
         pic.TooltipText = (product.Good.Definition as GoodDef)?.Name ?? product.Good.Key ?? "";
         pic.MouseFilter = MouseFilterEnum.Pass;
+        if (fans.GetValueOrDefault(name) is { } fan)
+        {
+            fan.Visible = true;
+            fan.Progress = product.Progress;
+        }
     }
+
+    /// <summary>
+    /// A product's fan (the <c>AlphaFanPicture</c> part of <c>product0</c> / <c>product1</c>), null when the box shows none.
+    /// </summary>
+    public UiAlphaFan? ProductFan(string name) => fans.GetValueOrDefault(name);
 
     (Texture2D? Icon, string? Tip) Look(GoodSlot slot)
     {

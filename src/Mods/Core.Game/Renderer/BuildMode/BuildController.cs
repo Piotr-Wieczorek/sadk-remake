@@ -191,6 +191,11 @@ public sealed partial class BuildController : Node
         RichTips.Register(tipUi, () => host.World, () => host.World.View<IPlayersView>()?.PlayerOf(local).Tribe?.Definition as TribeDef,
             good => tipUi.Picture(goodIcons.Of(good.Name)));
         box.Selection = selection;
+        box.Renderer = renderer;
+        // the frame's out times (InfoBox::LoadFromXml; the shipped 0.2 / 0.3)
+        var frame = layoutDoc?.Root?.Element("selection")?.Element("infoboxes");
+        box.FadeOutTime = LayoutSeconds(frame, "fadeOutTime");
+        box.MoveOutTime = LayoutSeconds(frame, "moveOutTime");
         box.CloseRequested += () => selection.Reset();
         box.GoodClicked += good => selection.ToggleGoodFlag(good);
         ui.AddChild(box);
@@ -750,6 +755,10 @@ public sealed partial class BuildController : Node
         if (selection.Kind is not (SelectionKind.CreateFlag or SelectionKind.Street or SelectionKind.CreateBuilding) && selection.Mode != 3)
             MarkCell(MapPos.None, Neutral);
     }
+
+    // a time attribute of the layout, 0 when it has none [inferred: the box constructor's default was not read]
+    static float LayoutSeconds(System.Xml.Linq.XElement? e, string name) =>
+        float.TryParse((string?)e?.Attribute(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0f;
 
     void RefreshBox()
     {
