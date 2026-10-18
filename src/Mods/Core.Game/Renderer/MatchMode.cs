@@ -227,6 +227,7 @@ public sealed partial class MatchView : Node3D
         scriptUi = new ScriptUiPresenter(messages, c => scriptHost.Submit(c).Queued, local);
         tickSeconds = (float)host.Clock.TickInterval;
         match.Begin(host);
+        match.MessageArchive = new Messages.LocalMessageArchive(messages, local);
         Summarise(loaded, world, local);
         // the players' colours for flags and borders, known before their events reach the renderer
         colours = new PlayerColours(PlayerPalette(rc));
@@ -430,6 +431,7 @@ public sealed partial class MatchView : Node3D
         foreach (var e in record.Events.Span)
         {
             if (e is MessagePosted m && m.Player == localPlayer) messages.Post(m);
+            if (e is MessagesLoaded ml && ml.Player == localPlayer) messages.Restore(ml.Messages);
             if (e is StatisticsSampled ss && frame?.Statistics is { } statistics) statistics.Note(ss);
             if (e is QuestChanged q) quests.Note(q, record.Tick);
             if (record.Tick >= 0) minimap?.Note(e);
@@ -605,6 +607,7 @@ public sealed partial class MatchView : Node3D
         }
         build?.Close();
         match.Settings = null;
+        match.MessageArchive = null;
         match.Hud = null;
         match.GameEnd = null;
         if (host is not null) match.End(host);

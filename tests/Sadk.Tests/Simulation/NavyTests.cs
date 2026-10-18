@@ -1,6 +1,7 @@
 using Core.Game;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
+using Xunit.Abstractions;
 
 namespace Sadk.Tests.Simulation;
 
@@ -9,7 +10,7 @@ namespace Sadk.Tests.Simulation;
 /// linked to the flag their territory owner gets, the stored route segments, the ship-building arithmetic, ships anchoring and
 /// taking up ferry service with their sea street, movement timing, determinism.
 /// </summary>
-public sealed class NavyTests
+public sealed class NavyTests(ITestOutputHelper output)
 {
     const string Map = "MP_6P_ship_ahoi";
 
@@ -182,9 +183,24 @@ public sealed class NavyTests
     }
 
     [Fact]
-    public void AShipyardBuildsOneShipAndGoes()
+    public void AShipyardBuildsOneShipAndGoes() => ShipyardBuildsOneShip(god: false);
+
+    /// <summary>
+    /// The maintainer's "ship construction (may be godmode related)": a god's ship-building site was completed at its placement
+    /// (batch editing, <c>Construction::StartWithType</c> S 0055efa0), so no constructor came and no ship was ever made. God mode
+    /// now builds it normally (<see cref="GodModeSystem"/>): the constructor comes, the ship stands on
+    /// <c>FindShipPlacement</c> S 005b4370's water cell, rises on the slipway and the site goes.
+    /// </summary>
+    [Fact]
+    public void AGodsShipyardBuildsItsShipOnTheSlipwayToo() => ShipyardBuildsOneShip(god: true);
+
+    void ShipyardBuildsOneShip(bool god)
     {
-        if (Open() is not var (world, host)) return;
+        if (!MatchKit.Available) return;
+        var loaded = MatchKit.Map(Map);
+        var world = MatchKit.Build(loaded, MatchKit.Setup(loaded) with { GodPlayers = god ? new[] { 0 } : Array.Empty<int>() });
+        world.TakeEvents();
+        var host = new Ticker(world);
         var navy = world.System<NavySystem>();
         var map = world.System<MapSystem>();
         var village = world.System<VillageSystem>();
@@ -207,13 +223,23 @@ public sealed class NavyTests
         var castleFlag = village.Buildings.First(b => b.Owner == 0 && !b.UnderConstruction).Cell;
         Assert.True(world.Execute(new StartStreet(yardFlag.X, yardFlag.Y, false), 0).Accepted);
         Assert.True(world.Execute(new ExtendStreet(net.FlagsOf(0)[0].Cell.X, net.FlagsOf(0)[0].Cell.Y), 0).Accepted);
+        // the site stays a site: its construction is the ship's
+        Assert.True(yard.UnderConstruction);
+        var placement = navy.FindShipPlacement(yard.Cell, yard.Definition.Production.WorkingRadius, 0);
         var messages = new List<MessagePosted>();
         Ship? ship = null;
         float lastFrame = 1f;
         for (int i = 0; i < 12000 && village.ById(yard.Id) is not null; i++)
         {
             messages.AddRange(host.Step(1).OfType<MessagePosted>());
-            ship ??= navy.Ships.FirstOrDefault();
+            if (ship is null && navy.Ships.FirstOrDefault(s => s.Owner == 0) is { } made)
+            {
+                ship = made;
+                // made unfinished on the placement's water cell, hammered at from its shore cell
+                Assert.Equal((placement.Water, placement.Shore), (ship.Cell, ship.BuildCell));
+                Assert.False(ship.Finished);
+                Assert.Equal((1f, 1f), (ship.RemainingFrame, ship.RemainingMain));
+            }
             if (ship is not null)
             {
                 // the frame is consumed first and never grows
@@ -221,13 +247,14 @@ public sealed class NavyTests
                 lastFrame = ship.RemainingFrame;
             }
         }
+        output.WriteLine($"god {god}: site {yard.Cell} (flag {yardFlag}, street to {net.FlagsOf(0)[0].Cell}), ship {ship?.Id} at {ship?.Cell}, finished at tick {world.Tick}");
         Assert.NotNull(ship);
         Assert.Null(village.ById(yard.Id));
         Assert.True(ship!.Finished);
         Assert.True(map.HasBits(ship.BuildCell, GridBits.Shore));
         Assert.True(map.HasBits(ship.Cell, GridBits.Water));
         Assert.Contains(messages, m => m.MessageKey == "!Ship constructed" && m.Player == 0);
-        Assert.Single(navy.Ships);
+        Assert.Single(navy.Ships, s => s.Owner == 0);
     }
 
     [Fact]

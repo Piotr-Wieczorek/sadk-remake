@@ -93,8 +93,10 @@ public sealed partial class VillageSystem
     /// flag's building reference cleared; the anchor's object mark and the blocking (bit 0x1 on the anchor, 0x100 on the
     /// footprint of the blocked size mask, <see cref="Building.BlockingSize"/>) cleared; every order cancelled (last to first);
     /// the computer players told (<c>AIPlayers_NotifyBuildingRemoved</c> S 0053bdf0, <see cref="IVillageAi"/>); then the
-    /// components: the depot's requests cleared, the builder released, the workers released (<c>ReleaseAllWorkers</c>
-    /// S 0055b620), the territory updater's destructor (<see cref="RemoveTerritory"/>: the territory given back), the sacrifice's
+    /// components: the depot's returning packages released (<see cref="TransportSystem.ReleaseReturningPackages"/>) and its
+    /// requests destroyed (<see cref="WareRequests.Destroy"/>), the builder released, the workers released
+    /// (<c>ReleaseAllWorkers</c> S 0055b620), the territory updater's destructor (<see cref="RemoveTerritory"/>: the territory
+    /// given back), the ordering component's home settlers unlinked (<see cref="ReleaseHomeSettlers"/>), the sacrifice's
     /// research reference and component (<see cref="IVillageSacrifices.OnBuildingDestroyed"/>).
     /// <para>
     /// The military's part (<see cref="MilitarySystem.BuildingRemoved"/>: the projectile links, which the original unlinks before the
@@ -122,13 +124,19 @@ public sealed partial class VillageSystem
         CancelAllOrders(b);
         Ai?.BuildingRemoved(b);
         removedAttackers = MilitarySys?.BuildingRemoved(b) ?? new List<EntityId>();
-        b.Requests.ClearAll();
+        // Depot::dtor S 0055af70: the returning packages (ReturningGoodSystem::dtor S 0055f330), then the requests
+        // (NeedGoods::dtor S 0064e900)
+        TransportSys?.ReleaseReturningPackages(b);
+        b.Requests.Destroy();
         ReleaseBuilder(b);
         // NVillage::Construction::dtor S 0055e8c0: a ship-building site erases the ship it still references
         if (b.Definition.Size == ShipSiteSize) World.Systems.OfType<IVillageNavy>().FirstOrDefault()?.ShipSiteRemoved(b);
         foreach (var w in b.WorkerSlots.ToArray())
             if (w.IsValid) UnlinkWorker(b, w);
         RemoveTerritory(b, map);
+        // Building::dtor S 0055ce70 destroys the ordering component (BuildingOrderingComp::Destroy S 00563c10) after the
+        // territory updater, the military and the upgrade
+        ReleaseHomeSettlers(b);
         Sacrifices?.OnBuildingDestroyed(b);
     }
 

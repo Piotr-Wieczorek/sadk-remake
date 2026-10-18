@@ -138,7 +138,8 @@ public sealed partial class Building
     public int DestroyCountdown { get; internal set; } = -1;
 
     /// <summary>
-    /// <c>Military+0x70</c>: the fight this building is the target of; none (fights are not built).
+    /// <c>Military+0x70</c>: the fight this building is the target of (set by <see cref="MilitarySystem"/>'s fights); none
+    /// outside a fight. A valid one blocks the flag's removal (<c>Flag::GetRemoveBlockReason</c> S 00669f70, reason 3).
     /// </summary>
     public EntityId Fight { get; internal set; } = EntityId.None;
 

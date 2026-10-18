@@ -168,6 +168,9 @@ public sealed partial class StreetNetSystem : IEntityProvider
     /// </summary>
     public override void WriteChecksum(ChecksumWriter w)
     {
+        // [TODO] S 00664550: NNet::System::StoreForChecksum writes the initialised byte, the flag count, per flag the owner and
+        //        Flag::Store, the street count, per street the owner and Street::Store, the 16 path-cost caches and
+        //        NetContinentIds::Store; this layout is the remake's own (crossplay checksums cannot match yet)
         foreach (var list in flagsByPlayer)
         {
             w.Int32(list.Count);

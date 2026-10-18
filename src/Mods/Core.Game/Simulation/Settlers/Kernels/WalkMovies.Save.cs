@@ -24,8 +24,8 @@ public sealed partial class LeaveBuilding
 {
     /// <summary>
     /// <c>LeaveBuilding::Store</c> S 00776e30: the tag <c>Movie LeaveBuilding</c> v0, <c>LeaveBuildingFromIdle</c> (the tag
-    /// <c>Movie LeaveBuildingFromIdle</c> v0, S 0077e490: <c>MoveToFinePosition</c>, which stores nothing, and its step: the
-    /// remake's idle walk's leg), the step. A leave without an idle walk (not a worker's) writes the walk as never started.
+    /// <c>Movie LeaveBuildingFromIdle</c> v0, S 0077e490: <c>MoveToFinePosition</c>, which stores nothing, and its step,
+    /// <see cref="IdleWalk.Step"/>), the step. A leave without an idle walk (not a worker's) writes the walk as never started.
     /// </summary>
     public override void Save(SaveWriter w)
     {

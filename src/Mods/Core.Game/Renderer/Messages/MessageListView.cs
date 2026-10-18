@@ -93,6 +93,12 @@ public sealed partial class MessageListView : Control
         last = Button(ui, e, "last", () => model.Last());
         store.Added += Pulse;
         store.Refreshed += m => { if (scaleOnRefresh) Pulse(m); };
+        // a loaded list is no new message: no symbol, no sound (Messages::Load S 005c2520 bypasses the listener)
+        store.Restored += () =>
+        {
+            lastCount = store.Count;
+            dirty = true;
+        };
     }
 
     /// <summary>

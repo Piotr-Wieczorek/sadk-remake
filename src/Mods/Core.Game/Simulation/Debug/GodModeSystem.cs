@@ -55,7 +55,15 @@ public sealed partial class GodModeSystem : SimSystem, IVillageBatchEditing
     /// </summary>
     public IReadOnlyList<int> Gods => Enumerable.Range(0, gods.Length).Where(i => gods[i]).ToArray();
 
-    bool IVillageBatchEditing.IsBatchEditing(int owner) => IsGod(owner);
+    /// <summary>
+    /// A god's buildings are placed in batch editing, except a ship-building site (size flag <c>SizeShip</c> 0x10, the flag the
+    /// village's and the constructor's own rules test, <see cref="VillageSystem.ShipSiteSize"/>): its construction is the ship's,
+    /// which only a constructor arriving at the site creates (<c>Constructor::UpdateShipConstruction</c> S 0065e770, navy.md
+    /// §3.3). Batch editing would complete the site at once (<c>Construction::StartWithType</c> S 0055efa0), so no constructor
+    /// would come and the site would stand finished without a ship; built normally, its materials come from the god's full
+    /// depots and the ship rises on the slipway [the remake's own: the original's debug tool completes the site].
+    /// </summary>
+    bool IVillageBatchEditing.IsBatchEditing(int owner, BuildingDef type) => IsGod(owner) && type.Size != VillageSystem.ShipSiteSize;
 
     /// <summary>
     /// The setup's gods, none in a network match.

@@ -191,11 +191,13 @@ public sealed partial class Player
     /// the update phase; <c>Player ShipNames</c> v0 { u32 next name number }; team; 8 × { spotted, reached, contact cell }; the
     /// mobile stock; state.
     /// <para>
-    /// Deviations: the messages are written as an empty <c>Messages</c> v0 list (the remake's messages are events the
-    /// presentation keeps, sim-boundary.md §7); after <c>state</c> the remake appends its own <see cref="NameIsKey"/> (bool).
+    /// The messages are the presentation's (sim-boundary.md §7): <paramref name="messages"/>, the list the save adapter hands
+    /// over (<see cref="IMessageArchive"/>), else the list the player was loaded with (<see cref="LoadedMessages"/>, empty for a
+    /// new game), written as <c>NPlayer::Messages::Store</c> S 005c1900 writes them (<see cref="SaveMessages"/>). After
+    /// <c>state</c> the remake appends its own <see cref="NameIsKey"/> (bool).
     /// </para>
     /// </summary>
-    public void Save(SaveWriter w)
+    public void Save(SaveWriter w, IReadOnlyList<SavedMessage>? messages = null)
     {
         w.Section("PlayerObject", 1);
         w.Bool(Active);
@@ -207,8 +209,7 @@ public sealed partial class Player
         Priorities.Save(w);
         Arrangement.Save(w);
         Military.Save(w);
-        w.Section("Messages", 0);
-        w.Count(0);
+        SaveMessages(w, messages ?? loadedMessages);
         if (Active) Stock.Save(w);
         w.Int32(UpdatePhase);
         w.Section("Player ShipNames", 0);
@@ -228,8 +229,8 @@ public sealed partial class Player
     /// <summary>
     /// <c>ai::player::Player::Load</c> S 005be500 into a player in its constructor state (<see cref="ResetForLoad"/>): the same
     /// fields; the tribe is resolved from its id only when the player is active; both stocks are read only when it is active;
-    /// <c>state</c> from version 1 (older: 2). The messages are read and dropped (the original drops only the letters, type 8,
-    /// S 005c2520).
+    /// <c>state</c> from version 1 (older: 2). The messages are read into <see cref="LoadedMessages"/> without the letters
+    /// (type 8, S 005c2520), for the presentation (<see cref="MessagesLoaded"/>) and the next save.
     /// </summary>
     public void Load(SaveReader r, SaveLoad load)
     {
@@ -251,7 +252,7 @@ public sealed partial class Player
         Priorities.Load(r);
         Arrangement.Load(r);
         Military.Load(r);
-        SkipMessages(r);
+        LoadMessages(r);
         if (Active) Stock.Load(r, load);
         UpdatePhase = r.Int32();
         r.Section("Player ShipNames", 0);
@@ -269,24 +270,58 @@ public sealed partial class Player
     }
 
     /// <summary>
-    /// <c>NPlayer::Messages::Load</c> S 005c2520: <c>Messages</c> v0, the count, each <c>Message</c> v2 { float time left, cell,
-    /// text, second text, i32 type, i32 read, unique id, argument } (players-victory.md §7 item 7), read and dropped.
+    /// The message list the player was loaded with (letters left out), the list a save writes for a player whose messages no
+    /// presentation keeps; empty for a new game. Presentation state carried through: no tick reads it, the checksum and the
+    /// state hash leave it out.
     /// </summary>
-    static void SkipMessages(SaveReader r)
+    public IReadOnlyList<SavedMessage> LoadedMessages => loadedMessages;
+
+    List<SavedMessage> loadedMessages = new();
+
+    /// <summary>
+    /// <c>NPlayer::Messages::Store</c> S 005c1900: <c>Messages</c> v0, the count, then each message's <c>NPlayer::Message::Store</c>
+    /// S 005c0300: <c>Message</c> v2 { float time left, cell, text, second text, u32 type, u32 read, unique id, argument }.
+    /// </summary>
+    static void SaveMessages(SaveWriter w, IReadOnlyList<SavedMessage> messages)
     {
+        w.Section("Messages", 0);
+        w.Count(messages.Count);
+        foreach (var m in messages)
+        {
+            w.Section("Message", 2);
+            w.Single(m.TimeRemaining);
+            w.Cell(m.Cell);
+            w.String(m.Key);
+            w.String(m.Key2);
+            w.Int32(m.Type);
+            w.Int32(m.Read ? 1 : 0);
+            w.Unique(m.Id);
+            w.String(m.Arg);
+        }
+    }
+
+    /// <summary>
+    /// <c>NPlayer::Messages::Load</c> S 005c2520: the list cleared, <c>Messages</c> v0, the count, each <c>NPlayer::Message::Load</c>
+    /// S 005c03b0 (<c>Message</c> v2 as <see cref="SaveMessages"/> writes it; players-victory.md §7 item 7); a message of type 8
+    /// (a letter) is read and not listed. The original's older versions of <c>Message</c> (v0 without the argument, v1 with
+    /// the logic unique id) are not accepted: the remake reads only saves of the shipped version.
+    /// </summary>
+    void LoadMessages(SaveReader r)
+    {
+        loadedMessages = new List<SavedMessage>();
         r.Section("Messages", 0);
         int n = r.Count(16);
         for (int i = 0; i < n; i++)
         {
             r.Section("Message", 2);
-            r.Single();
-            r.Cell();
-            r.String();
-            r.String();
-            r.Int32();
-            r.Int32();
-            r.Unique();
-            r.String();
+            float time = r.Single();
+            var cell = r.Cell();
+            string key = r.String(), key2 = r.String();
+            int type = r.Int32();
+            bool read = r.Int32() != 0;
+            long id = r.Unique().Value;
+            string arg = r.String();
+            if (type != SavedMessage.LetterType) loadedMessages.Add(new SavedMessage(time, cell, key, key2, type, read, id, arg));
         }
     }
 
@@ -317,5 +352,6 @@ public sealed partial class Player
         Array.Clear(spotted);
         Array.Clear(reached);
         Array.Fill(reachedPos, MapPos.None);
+        loadedMessages = new List<SavedMessage>();
     }
 }
