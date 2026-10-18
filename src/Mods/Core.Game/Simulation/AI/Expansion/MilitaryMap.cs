@@ -108,6 +108,13 @@ public sealed class MilitaryMap
     /// S 0055bf90: an upgrade's while one runs) has work left; a catapult type adds both to the catapult parts. A navy harbour on
     /// the cell (<c>HarborList::FindAtPos</c> S 005b5d20, the first in list order) owned by the slot adds the cell to the harbour
     /// list.
+    /// <para>
+    /// A building counts once, in the block of its anchor (disassembly read 2026-10-18): the lookup with radius 0 reads object
+    /// layer 1 (S 005588e0), and <c>MapModifier::SetBuildingAtCell</c> S 006737d0, the only writer of that layer, is called with
+    /// the building's anchor (+0x20/+0x24) by <c>ctor_Place</c> S 0055d980, <c>ctor_Transfer</c> S 0055d4e0, <c>PostLoad</c>
+    /// S 0055c260 and <c>dtor</c> S 0055ce70. The other cells of a large footprint hold no building there, so a footprint that
+    /// reaches into a neighbouring block adds nothing to it.
+    /// </para>
     /// </summary>
     internal void UpdateCell(ComputerPlayerSystem ai, GridPos pos)
     {
