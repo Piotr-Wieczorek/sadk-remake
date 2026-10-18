@@ -82,11 +82,18 @@ public sealed partial class MilitarySystem
     /// <summary>
     /// <c>Fight::GetPhase</c> S 005708a0.
     /// </summary>
-    public FightPhase PhaseOf(Fight f)
+    public FightPhase PhaseOf(Fight f) => PhaseWith(f, BuildingById(f.Target));
+
+    /// <summary>
+    /// <c>Fight::GetPhase</c> S 005708a0 with the target building given: the original reads the target through its reference's
+    /// cached pointer (<c>Generic_GetDword18</c>), so a building inside its own destructor still counts; the remake has already
+    /// taken it out of the village's index then (<see cref="ReleaseTargetBuilding"/>).
+    /// </summary>
+    static FightPhase PhaseWith(Fight f, Building? target)
     {
         if (f.StartCountdown != 0) return FightPhase.Gathering;
         if (f.Ending) return FightPhase.Ending;
-        if (BuildingById(f.Target) is not { } target) return FightPhase.NoTarget;
+        if (target is null) return FightPhase.NoTarget;
         return target.Owner == f.AttackerPlayer ? FightPhase.TargetCaptured : FightPhase.Fighting;
     }
 
@@ -168,12 +175,15 @@ public sealed partial class MilitarySystem
     }
 
     /// <summary>
-    /// <c>Fight::ReleaseTargetBuilding</c> S 00571720, when the target building goes: in phase Fighting with an engageable
-    /// defender left the fight ends after <c>actionsInFightDelayTime / 10</c>; the target is cleared.
+    /// <c>Fight::ReleaseTargetBuilding</c> S 00571720, when the target building goes (<c>Military::dtor</c> S 005706f0 →
+    /// <c>UnlinkFightFromTargetBuilding</c> S 0053cf80): in phase Fighting (<c>GetPhase</c> S 005708a0, evaluated with the
+    /// building being removed, which the original still reaches through the target reference) with an engageable defender left
+    /// (<c>OpposingSideHasEngageableSoldier(this, 0)</c> S 00571140) the fight ends after <c>actionsInFightDelayTime / 10</c>;
+    /// the target is cleared.
     /// </summary>
-    void ReleaseTargetBuilding(Fight f)
+    void ReleaseTargetBuilding(Fight f, Building target)
     {
-        if (PhaseOf(f) == FightPhase.Fighting && SideHasEngageable(f, 1))
+        if (PhaseWith(f, target) == FightPhase.Fighting && SideHasEngageable(f, 1))
         {
             f.Ending = true;
             f.EndCountdown = Config.ActionsInFightDelayTime / 10;

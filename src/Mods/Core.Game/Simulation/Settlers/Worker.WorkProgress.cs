@@ -18,8 +18,11 @@ public sealed partial class Worker
     /// <item><description>4, 6, 10 (breeding, producing): state 0x1d the <c>ProduceGood</c> progress;</description></item>
     /// <item><description>7 (hunting): state 0x1d <c>GoHunting</c> × 0.75, state 0x20 as above;</description></item>
     /// </list>
-    /// every other mode or state 1.0. A worker without a workplace has no mode and gives 1.0 [inferred: the original reads the
-    /// workplace without a test; the box asks only for a building's own worker].
+    /// every other mode or state 1.0. A worker without a workplace has no mode and gives 1.0, a guard for a case that cannot
+    /// happen: [known] S 0065ce80 reads the workplace unchecked; its only caller chain <c>InfoBoxProduction::Update</c> S 00635c50
+    /// → <c>Production::IsWorkerInWorkCycle</c> S 00565740 (needs <c>HasWorkers</c>) → <c>Production::GetWorkProgress</c>
+    /// S 00565770 passes the building's workers[0], whose workplace <c>VillageLink_LinkWorker</c> S 0053c410 /
+    /// <c>VillageLink_UnlinkWorker</c> S 0053c440 set and clear together with the list entry.
     /// </summary>
     public float WorkProgress
     {

@@ -550,8 +550,10 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     /// </summary>
     internal List<EntityId> BuildingRemoved(Building b)
     {
-        if (FightOf(b) is { } f) ReleaseTargetBuilding(f);
+        if (FightOf(b) is { } f) ReleaseTargetBuilding(f, b);
         for (int slot = 0; slot < 3; slot++) ClearSlot(b, slot);
+        // [TODO] S 005665f0: under batch editing Soldiers::ReleaseAll removes the garrison soldiers (NSettlers::System::RemoveSettler)
+        // instead of unlinking them
         foreach (var id in b.Military.Garrison.ToArray())
             if (SoldierById(id) is { } s) UnlinkSoldier(b, s);
         b.Military.Garrison.Clear();

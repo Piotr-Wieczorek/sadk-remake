@@ -366,7 +366,7 @@ public sealed partial class NavySystem
                 }
                 else if (Phase(s, SupplyReportPeriod) && soldier is not null && flag is not null)
                 {
-                    switch (village!.GetSupplyStatus(s.Owner, soldier, flag))
+                    switch (village!.GetSupplyStatus(s.Owner, soldier, flag.Cell))
                     {
                         case 1:
                             ExpeditionMessage(s, "!Harbor is not Connected", true);
