@@ -70,6 +70,8 @@ public static class GameMods
             // the mods' layers bring text tables and UI themes of their own
             GameText.Reload();
             GameAssets.RebuildTheme();
+            // the set's sounds: the registry's records, the files of the layers, the music tables
+            Sadk.Presentation.Audio.AudioService.Current?.Use(GameAssets.Vfs, GameAssets.Cache, Current.Registry, Current.Documents);
             Intents.Use(Current.Intents!, Current);
             if (Intents.Trace) foreach (var line in Current.Intents!.Describe()) GD.Print("  " + line);
             return Array.Empty<string>();
@@ -89,6 +91,8 @@ public static class GameMods
     {
         if (Current is null) return new UnloadResult(Array.Empty<string>());
         Intents.Release();
+        // the sounds stop before their files and records go
+        Sadk.Presentation.Audio.AudioService.Current?.Release();
         GameAssets.ResourceLoader.Documents = null;
         var result = Current.Unload();
         Current = null;

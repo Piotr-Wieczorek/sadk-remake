@@ -235,6 +235,8 @@ public sealed partial class InfoBoxView : Control
             TextureNormal = Picture(corner.Normal), TextureHover = Picture(corner.Hover), Size = corner.Size,
             Position = new Vector2(Size.X - corner.Size.X + corner.Offset.X, corner.Offset.Y),
         };
+        // a button's click (Button::OnClicked S 004b12d0): uiClick0 first
+        Sadk.Presentation.Audio.UiSounds.Clicks(b);
         if (pressed is not null) b.Pressed += pressed;
         return b;
     }

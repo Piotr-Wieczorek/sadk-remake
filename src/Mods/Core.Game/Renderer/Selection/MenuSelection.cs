@@ -99,7 +99,8 @@ public sealed partial class MenuSelection
     public event Action<SelectionTarget>? PreviewRequested;
 
     /// <summary>
-    /// A sound of the interface (<c>uiClick0</c>, <c>uiCancel</c>); there is no audio yet.
+    /// A sound of the interface (<c>uiClick0</c>, <c>uiCancel</c>), by name; the match plays it on the interface bus
+    /// (<c>UiResourceManager::PlaySoundByName</c> S 00494180).
     /// </summary>
     public event Action<string>? Sound;
 

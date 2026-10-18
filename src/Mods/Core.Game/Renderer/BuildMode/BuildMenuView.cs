@@ -128,6 +128,8 @@ public sealed partial class BuildMenuView : Control
             label.SetAnchorsPreset(LayoutPreset.FullRect);
             button.AddChild(label);
             int index = i;
+            // Button::OnClicked S 004b12d0: uiClick0 first
+            Sadk.Presentation.Audio.UiSounds.Clicks(button);
             button.Pressed += () => SelectTab(index);
             tabRoot.AddChild(button);
             tabs.Add((button, label));
@@ -243,6 +245,7 @@ public sealed partial class BuildMenuView : Control
         };
         button.MouseEntered += () => hover.Visible = !button.Disabled;
         button.MouseExited += () => hover.Visible = false;
+        Sadk.Presentation.Audio.UiSounds.Clicks(button);
         button.Pressed += () => Chosen?.Invoke(e);
         holder.AddChild(button);
         holder.AddChild(hover);
@@ -258,6 +261,7 @@ public sealed partial class BuildMenuView : Control
             TextureNormal = Picture(corner.Normal), TextureHover = Picture(corner.Hover), FocusMode = FocusModeEnum.None,
         };
         Place(b, corner.Size, corner.Offset);
+        Sadk.Presentation.Audio.UiSounds.Clicks(b);
         b.Pressed += pressed;
         return b;
     }

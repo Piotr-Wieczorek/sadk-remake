@@ -109,6 +109,8 @@ public sealed partial class ActionPanelView : Control
             mark.SetAnchorsPreset(LayoutPreset.FullRect);
             b.MouseEntered += () => ring.Visible = !b.Disabled;
             b.MouseExited += () => ring.Visible = false;
+            // RoundIngameButton's click is Button::OnClicked S 004b12d0: uiClick0 first
+            Sadk.Presentation.Audio.UiSounds.Clicks(b);
             b.Pressed += () => press(index + 1);
             AddChild(ring);
             AddChild(b);

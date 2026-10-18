@@ -7,6 +7,7 @@
 !engine.options.tab.shadows	Shadows
 !engine.options.tab.quality	Quality
 !engine.options.tab.window	Window
+!engine.options.tab.audio	Sound
 !engine.options.tab.mods	Mods
 !engine.options.back	Back
 !engine.options.defaults	Defaults
@@ -168,8 +169,8 @@
 !engine.window.VSync.Mailbox	Mailbox
 !engine.interface	Interface
 !engine.interface.font	Font
-!engine.interface.font.tip	The font of headings and menu entries. Instrument Serif is a vector font, sharp at every size and window, drawn in the original's style; the original's are its bitmap fonts at the sizes they were made for.
-!engine.interface.InterfaceFont.Vector	Instrument Serif (vector)
+!engine.interface.font.tip	The fonts of the screens' texts. The vector fonts (Instrument Serif for the original's Garamond, Liberation Sans for its Arial, Liberation Mono for its small pixel font) stay sharp at every size and window and are drawn in the look of the original's fonts; the original's are its bitmap fonts at the sizes they were made for.
+!engine.interface.InterfaceFont.Vector	Vector fonts in the original's look
 !engine.interface.InterfaceFont.Original	The original's (bitmap)
 !engine.interface.smartCursor	Smart cursor
 !engine.interface.smartCursor.tip	When a menu opens the mouse pointer jumps onto its button (the action panel onto its intended one, a question onto the first), as the original's option does.
@@ -177,8 +178,21 @@
 !engine.interface.pauseBar.tip	The band with "Pause" while the game is paused: across the whole screen, or at the original's size (centred), which stops short of the edges on wider screens.
 !engine.interface.PauseBar.FullWidth	Whole screen width
 !engine.interface.PauseBar.Original	The original's size
-!engine.interface.loadSaveFixes	Load and save panel fixes
-!engine.interface.loadSaveFixes.tip	The list of saves is read at every opening, and saving over a save always saves. In the original the list is read once per match (a save made later is missing), and after a delete question a yes to the overwrite question deletes the marked save instead.
+!engine.audio	Sound
+!engine.audio.master	Master volume
+!engine.audio.master.tip	The volume of every sound (the original's master volume).
+!engine.audio.music	Music
+!engine.audio.music.tip	The menu themes, the tribes' music and the battle music. 0.3 by default, as in the original.
+!engine.audio.effects	Effects
+!engine.audio.effects.tip	The sounds of the world: work, steps, doors, fights.
+!engine.audio.ambience	Ambience
+!engine.audio.ambience.tip	The sounds of the landscape (beach, forest, water, wind). The original has them on its effects slider.
+!engine.audio.interface	Interface and notifications
+!engine.audio.interface.tip	Clicks, dialogs and the message list's notification sounds (the original's interface slider).
+!engine.audio.voice	Voice
+!engine.audio.voice.tip	The spoken texts of the campaign. The original has them on its interface slider.
+!engine.audio.muteInBackground	Mute in the background
+!engine.audio.muteInBackground.tip	No sound while the game's window is not active or is minimised, as in the original.
 // the game's own screens: finding and converting the installation, the shell without mods, the mods screen
 !engine.quit	Quit
 !engine.continue	Continue

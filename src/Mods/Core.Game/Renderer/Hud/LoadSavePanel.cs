@@ -2,7 +2,6 @@ using System.Xml.Linq;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Simulation;
-using Sadk.Presentation.Settings;
 
 namespace Core.Game.Rendering.Hud;
 
@@ -22,9 +21,10 @@ namespace Core.Game.Rendering.Hud;
 /// (<c>messagebox</c>, template <c>messagebox</c>, <see cref="UiMessageBox"/>).</item>
 /// <item>The list (<c>RefreshFileList</c> S 0060da50): every file <c>*.aav</c> of the save folder by its name without the
 /// extension, in the order the folder gives them (the original's <c>FindFirstFileA</c> scan, name order on NTFS: ordinal name
-/// order here [inferred]). It is read when the panel is made and again only after a delete (the list-dirty flag +0x2e8,
-/// <c>Update</c> S 0060dd7d), so a save made later is missing from a load panel made earlier;
-/// <see cref="InterfaceSettings.LoadSavePanelFixes"/> reads it at every opening.</item>
+/// order here [inferred]). It is read at every opening of the panel and after a delete. A deviation: the original reads
+/// it only when the panel is made and after a delete (the list-dirty flag +0x2e8, <c>Update</c> S 0060dd7d), so a save
+/// made later is missing from a load panel made earlier; the remake fixes that slip outright (the maintainer, 2026-10-18).
+/// </item>
 /// <item>A click on a row (<c>OnButtonClick</c> S 0060d4a0, any button but <c>btLoad</c> and <c>btDelete</c>) marks it and
 /// writes the marked row's name into the edit line.</item>
 /// <item><c>btLoad</c>, Enter, a double click (<c>Confirm</c> S 0060d000): in the load mode the first marked row's name;
@@ -35,11 +35,12 @@ namespace Core.Game.Rendering.Hud;
 /// <item>Delete (<c>btDelete</c>; S 0060d4a0): the message box's action set to 1 and the box shown with <c>!Remove this
 /// file?</c> under <c>!Delete file</c>.</item>
 /// <item>The box's answer (<c>OnMessageBoxResult</c> S 0060d5b0): only its first button acts, by the box's action
-/// (<c>MessageBox2</c> +0x28, 0 when made, <c>Object::ctor</c> S 004a3cc0): 0 fades the panel out and saves under the
-/// edit line's text, 1 deletes the marked row's file <c>&lt;save folder&gt;&lt;name&gt;.aav</c> (nothing without one) and
-/// the list is read again. The overwrite question does not set the action: after a delete question on the same panel, a
-/// yes to the overwrite question deletes the marked save and saves nothing (the original's slip, kept;
-/// <see cref="InterfaceSettings.LoadSavePanelFixes"/> sets the action to 0 for the overwrite question).</item>
+/// (<c>MessageBox2</c> +0x28, 0 when made, <c>Object::ctor</c> S 004a3cc0; <see cref="LoadSaveQuestions"/>): 0 fades the
+/// panel out and saves under the edit line's text, 1 deletes the marked row's file <c>&lt;save folder&gt;&lt;name&gt;.aav</c>
+/// (nothing without one) and the list is read again. A deviation: the overwrite question sets the action to 0. The
+/// original's <c>Confirm</c> S 0060d000 leaves it as it was, so after a delete question on the same panel a yes to the
+/// overwrite question deletes the marked save and saves nothing; the remake fixes that slip outright (the maintainer,
+/// 2026-10-18).</item>
 /// </list>
 /// </summary>
 public sealed partial class LoadSavePanel : Control
@@ -59,16 +60,13 @@ public sealed partial class LoadSavePanel : Control
     /// </summary>
     public const int LoadMode = 0, SaveMode = 1;
 
-    // the message box's action (MessageBox2 +0x28): 0 overwrite, 1 delete
-    const int OverwriteAction = 0, DeleteAction = 1;
-
     readonly UiList? list;
     readonly UiEdit? edit;
     readonly UiMessageBox? box;
     readonly List<string> files = new();
     readonly Func<string> folder = null!;
     readonly Func<string>? defaultName;
-    int boxAction = OverwriteAction;
+    readonly LoadSaveQuestions questions = new();
     bool made;
     Tween? fade;
 
@@ -166,9 +164,9 @@ public sealed partial class LoadSavePanel : Control
     public UiMessageBox? MessageBox => box;
 
     /// <summary>
-    /// The message box's action (0 overwrite, 1 delete).
+    /// The message box's action (<see cref="LoadSaveQuestion.Overwrite"/> 0, <see cref="LoadSaveQuestion.Delete"/> 1).
     /// </summary>
-    public int BoxAction => boxAction;
+    public int BoxAction => (int)questions.Asked;
 
     /// <summary>
     /// The player chose a save to load: its path.
@@ -189,26 +187,25 @@ public sealed partial class LoadSavePanel : Control
         : Array.Empty<string>();
 
     /// <summary>
-    /// <c>cbMenu</c>'s <c>!Load</c> or <c>!Save</c>: made and faded in at the first opening (the list read, the save mode's
-    /// default name in the edit line), then faded out when shown, else faded in.
+    /// <c>cbMenu</c>'s <c>!Load</c> or <c>!Save</c>: made and faded in at the first opening (the save mode's default name in
+    /// the edit line), then faded out when shown, else faded in; every opening reads the list.
     /// </summary>
     public void Toggle()
     {
-        if (!made)
-        {
-            made = true;
-            Refill();
-            if (Mode == SaveMode && edit is not null && defaultName is not null) edit.Text = defaultName();
-            GetParent()?.MoveChild(this, -1);
-            FadeTo(1f);
-            return;
-        }
-        if (Visible)
+        if (made && Visible)
         {
             Close();
             return;
         }
-        if (InterfaceSettings.Current.LoadSavePanelFixes) Refill();
+        // a deviation (Update S 0060dd7d reads the list only when the panel is made and after a delete): the list is read at
+        // every opening, so the saves made since the panel was made are in it
+        Refill();
+        if (!made)
+        {
+            made = true;
+            if (Mode == SaveMode && edit is not null && defaultName is not null) edit.Text = defaultName();
+            GetParent()?.MoveChild(this, -1);
+        }
         FadeTo(1f);
     }
 
@@ -278,10 +275,9 @@ public sealed partial class LoadSavePanel : Control
         if (files.Any(f => string.Equals(f, name, StringComparison.OrdinalIgnoreCase)))
         {
             if (box is null) return;
-            if (InterfaceSettings.Current.LoadSavePanelFixes) boxAction = OverwriteAction;
-            box.Text = "!Overwrite file?";
-            box.Title = "!Save";
-            box.Open();
+            // a deviation (Confirm S 0060d000 leaves the box's action as the last question set it): the question sets its own
+            // action, so a yes after an earlier delete question saves instead of deleting the marked save
+            Ask(LoadSaveQuestion.Overwrite);
             return;
         }
         Save(name);
@@ -301,9 +297,13 @@ public sealed partial class LoadSavePanel : Control
     {
         // [TODO] S 0049ffc0: btDelete's character hotkey d is not bound (D moves the engine's camera)
         if (!Visible || box is null) return;
-        boxAction = DeleteAction;
-        box.Text = "!Remove this file?";
-        box.Title = "!Delete file";
+        Ask(LoadSaveQuestion.Delete);
+    }
+
+    void Ask(LoadSaveQuestion question)
+    {
+        if (box is null) return;
+        (box.Text, box.Title) = questions.Ask(question);
         box.Open();
     }
 
@@ -311,12 +311,12 @@ public sealed partial class LoadSavePanel : Control
     void Answered(UiMessageBoxResult result)
     {
         if (result != UiMessageBoxResult.YesOrOk) return;
-        if (boxAction == OverwriteAction)
+        if (questions.Asked == LoadSaveQuestion.Overwrite)
         {
             Save(edit?.Text ?? "");
             return;
         }
-        if (boxAction != DeleteAction || list is null || list.Selected < 0 || list.Selected >= files.Count) return;
+        if (questions.Asked != LoadSaveQuestion.Delete || list is null || list.Selected < 0 || list.Selected >= files.Count) return;
         var path = Path.Combine(folder(), files[list.Selected] + SaveGame.FileExtension);
         try { File.Delete(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PrintErr($"core.game: {path}: {e.Message}"); }
@@ -347,5 +347,52 @@ public sealed partial class LoadSavePanel : Control
             GetViewport().SetInputAsHandled();
             Confirm();
         }
+    }
+}
+
+/// <summary>
+/// The questions of the load and save panel's message box (<see cref="LoadSavePanel"/>) by the action a yes takes
+/// (<c>MessageBox2</c> +0x28, <c>OnMessageBoxResult</c> S 0060d5b0).
+/// </summary>
+public enum LoadSaveQuestion
+{
+    /// <summary>
+    /// <c>!Overwrite file?</c> under <c>!Save</c> (<c>Confirm</c> S 0060d000): a yes saves under the edit line's name.
+    /// </summary>
+    Overwrite = 0,
+
+    /// <summary>
+    /// <c>!Remove this file?</c> under <c>!Delete file</c> (<c>OnButtonClick</c> S 0060d4a0 on <c>btDelete</c>): a yes deletes
+    /// the marked save.
+    /// </summary>
+    Delete = 1,
+}
+
+/// <summary>
+/// The question the load and save panel's message box asked last, which decides what its yes does (<c>MessageBox2</c> +0x28,
+/// 0 when the box is made, <c>Object::ctor</c> S 004a3cc0). Every question sets it: a deviation from the original, whose
+/// overwrite question (<c>Confirm</c> S 0060d000) leaves it as an earlier delete question set it, so that a yes deleted the
+/// marked save and saved nothing.
+/// <code><![CDATA[
+/// var questions = new LoadSaveQuestions();
+/// questions.Ask(LoadSaveQuestion.Delete);                     // ("!Remove this file?", "!Delete file")
+/// var (text, title) = questions.Ask(LoadSaveQuestion.Overwrite);
+/// // questions.Asked == LoadSaveQuestion.Overwrite: a yes saves
+/// ]]></code>
+/// </summary>
+public sealed class LoadSaveQuestions
+{
+    /// <summary>
+    /// The question asked last (<see cref="LoadSaveQuestion.Overwrite"/> before any).
+    /// </summary>
+    public LoadSaveQuestion Asked { get; private set; } = LoadSaveQuestion.Overwrite;
+
+    /// <summary>
+    /// Asks a question: it becomes <see cref="Asked"/>; returns the box's text and title (text keys).
+    /// </summary>
+    public (string Text, string Title) Ask(LoadSaveQuestion question)
+    {
+        Asked = question;
+        return question == LoadSaveQuestion.Delete ? ("!Remove this file?", "!Delete file") : ("!Overwrite file?", "!Save");
     }
 }

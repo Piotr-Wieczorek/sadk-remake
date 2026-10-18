@@ -83,4 +83,38 @@ public sealed class SavePanelTests
         }
         finally { Directory.Delete(folder, true); }
     }
+
+    [Fact]
+    public void AYesToTheOverwriteQuestionSavesAfterADeleteQuestion()
+    {
+        // OnMessageBoxResult S 0060d5b0 acts by the box's action, 0 (overwrite) when the box is made
+        var questions = new LoadSaveQuestions();
+        Assert.Equal(LoadSaveQuestion.Overwrite, questions.Asked);
+        Assert.Equal(("!Remove this file?", "!Delete file"), questions.Ask(LoadSaveQuestion.Delete));
+        Assert.Equal(LoadSaveQuestion.Delete, questions.Asked);
+        // the original's Confirm S 0060d000 left the action at delete here (the yes deleted the marked save); the remake's
+        // question sets its own
+        Assert.Equal(("!Overwrite file?", "!Save"), questions.Ask(LoadSaveQuestion.Overwrite));
+        Assert.Equal(LoadSaveQuestion.Overwrite, questions.Asked);
+        Assert.Equal(0, (int)LoadSaveQuestion.Overwrite);
+        Assert.Equal(1, (int)LoadSaveQuestion.Delete);
+    }
+
+    [Fact]
+    public void ASaveMadeAfterAReadIsListedAtTheNextRead()
+    {
+        // the panel reads the list at every opening (the original only when it is made and after a delete, S 0060dd7d)
+        var folder = Path.Combine(Path.GetTempPath(), "sadk-savepanel-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "first.aav"), "");
+            Assert.Equal(new[] { "first" }, LoadSavePanel.List(folder));
+            File.WriteAllText(Path.Combine(folder, "later.aav"), "");
+            Assert.Equal(new[] { "first", "later" }, LoadSavePanel.List(folder));
+            File.Delete(Path.Combine(folder, "first.aav"));
+            Assert.Equal(new[] { "later" }, LoadSavePanel.List(folder));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
 }

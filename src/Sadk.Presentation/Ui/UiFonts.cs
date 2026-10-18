@@ -38,11 +38,21 @@ public enum GaramondRole
 /// <para>
 /// A text of the original's layouts takes the font they name with <see cref="StyleLayout"/>: the Garamond roles above, or
 /// a plain role (<see cref="ThemeVariations.BodyArial"/>, <see cref="ThemeVariations.MiniSilk"/>,
-/// <see cref="ThemeVariations.SmallNoAliasWhite"/>), the theme's plain font at the size of the original's bitmap font (its
-/// <c>.fnt</c> in the language folder; a theme file may set its own size, colours and font, as the core theme does for
-/// <see cref="ThemeVariations.BodyArial"/> after the original's gold, bold, shadowed <c>Body_Arial</c> glyphs), or that bitmap
-/// font with <see cref="InterfaceFont.Original"/> (white and without a shadow, the glyphs carrying both). Every role's wrapped
-/// lines step by its bitmap font's <c>lineHeight</c>, as the original's boxed text does.
+/// <see cref="ThemeVariations.SmallNoAliasWhite"/>): with <see cref="InterfaceFont.Vector"/> the variation's own font, size,
+/// colours, outline and shadow from the theme (the theme's plain font at the bitmap font's size where a theme file sets
+/// none), or with <see cref="InterfaceFont.Original"/> the bitmap font (white, without outline and shadow: the glyphs carry
+/// them). The core theme gives every font of the original its own vector style after its bitmap glyphs: <c>Body_Arial</c>
+/// (Arial 11 px with a gold-brown edge and a dark shadow) as Liberation Sans 11 px, one pixel between glyphs, a cream face, a
+/// gold-brown outline and a dark brown shadow; <c>small_no_alias_white</c> (the same glyphs in grey) the same in white, grey
+/// and dark grey; <c>Mini_Silk</c> (a 5 × 7 pixel font in white with a dark brown edge, seven pixels a glyph) as Liberation
+/// Mono Bold 10 px, one pixel between glyphs, a white face and a dark brown outline. A Godot outline on these
+/// multichannel-distance-field fonts is measured in the field's texels (48 to the em, <c>FontFile.msdf_size</c>), so
+/// <c>outline_size</c> 5 is about one screen pixel at 10 to 11 px.
+/// </para>
+/// <para>
+/// With the vector fonts every role's line box is its bitmap font's (<see cref="LineBox"/>), so a text centred on its point
+/// stands as the original's does, and every role's wrapped lines step by its bitmap font's <c>lineHeight</c>, as the
+/// original's boxed text does.
 /// </para>
 /// </summary>
 public static class UiFonts
@@ -214,9 +224,15 @@ public static class UiFonts
                 // them as the original's vertex colour does (Text::Draw S 004b43c0)
                 theme.SetColor("font_color", variation, Colors.White);
                 theme.SetColor("font_shadow_color", variation, Colors.Transparent);
+                theme.SetConstant("outline_size", variation, 0);
+                theme.SetConstant("shadow_outline_size", variation, 0);
             }
-            else if (!theme.HasFontSize("font_size", variation) && plain.FixedSize > 0)
-                theme.SetFontSize("font_size", variation, plain.FixedSize);
+            else
+            {
+                if (!theme.HasFontSize("font_size", variation) && plain.FixedSize > 0)
+                    theme.SetFontSize("font_size", variation, plain.FixedSize);
+                LineBox(theme, variation, plain);
+            }
             LinePitch(theme, variation, plain);
         }
         foreach (var role in Enum.GetValues<GaramondRole>())
@@ -236,7 +252,11 @@ public static class UiFonts
                 m.SetShaderParameter("enabled", false);
                 continue;
             }
-            if (original is not null) LinePitch(theme, variation, original);
+            if (original is not null)
+            {
+                LineBox(theme, variation, original);
+                LinePitch(theme, variation, original);
+            }
             m.SetShaderParameter("enabled", true);
             m.SetShaderParameter("px_range", (float)GodotLoaders.VectorMsdfPixelRange);
             m.SetShaderParameter("body_color", Item(theme, variation, "garamond_body", new Color(0.643f, 0.333f, 0f)));
@@ -251,6 +271,29 @@ public static class UiFonts
             m.SetShaderParameter("bevel_px", Pixels(theme, variation, "garamond_bevel", 160));
             m.SetShaderParameter("shadow_soft_px", Pixels(theme, variation, "garamond_shadow_soft", 150));
         }
+    }
+
+    /// <summary>
+    /// Gives a role's vector font the line box of the original's bitmap font: its ascent the bitmap's <c>base</c> and its
+    /// descent the rest of the bitmap's <c>lineHeight</c>, by <c>spacing_top</c> and <c>spacing_bottom</c> (whole pixels) on a
+    /// copy of the theme's <c>FontVariation</c> (or a variation around its plain font). A text is centred on its point by
+    /// its line's height (<c>Text::Draw</c> S 004b43c0, <see cref="UiFonts"/>), so the vector text's baseline then stands
+    /// where the bitmap font's does (within half a pixel) and a label is as high as the original's line.
+    /// </summary>
+    static void LineBox(Theme theme, string variation, FontFile original)
+    {
+        if (!theme.HasFont("font", variation)) return;
+        int size = theme.HasFontSize("font_size", variation) ? theme.GetFontSize("font_size", variation) : ThemeDB.FallbackFontSize;
+        var drawn = theme.GetFont("font", variation);
+        int top = (int)MathF.Round(original.GetAscent(original.FixedSize) - drawn.GetAscent(size));
+        int bottom = (int)MathF.Round(original.GetDescent(original.FixedSize) - drawn.GetDescent(size));
+        if (top == 0 && bottom == 0) return;
+        // a variation around a variation would draw with the outer one's settings alone (Godot builds its glyph caches from
+        // the base font's data with those), so a theme's variation is copied with the spacing added
+        var boxed = drawn is FontVariation v ? (FontVariation)v.Duplicate() : new FontVariation { BaseFont = drawn };
+        boxed.SpacingTop += top;
+        boxed.SpacingBottom += bottom;
+        theme.SetFont("font", variation, boxed);
     }
 
     /// <summary>
