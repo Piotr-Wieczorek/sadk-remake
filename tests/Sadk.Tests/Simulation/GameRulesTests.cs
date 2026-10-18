@@ -1,91 +1,9 @@
 using Sadk.Engine.Mods;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
+using SimTestTypes;
 
 namespace Sadk.Tests.Simulation;
-
-/// <summary>
-/// A test rule: the answer to a number.
-/// </summary>
-[GameRule("test.answer")]
-public interface IAnswerRule
-{
-    int Answer(int x);
-}
-
-/// <summary>
-/// The base implementation: the number itself.
-/// </summary>
-[Rule]
-public sealed class Identity : IAnswerRule
-{
-    public int Answer(int x) => x;
-}
-
-/// <summary>
-/// A wrapper: one more than below.
-/// </summary>
-[Rule]
-public sealed class PlusOne(IAnswerRule below) : IAnswerRule
-{
-    public int Answer(int x) => below.Answer(x) + 1;
-}
-
-/// <summary>
-/// A wrapper: twice what is below.
-/// </summary>
-[Rule]
-public sealed class Twice(IAnswerRule below) : IAnswerRule
-{
-    public int Answer(int x) => below.Answer(x) * 2;
-}
-
-/// <summary>
-/// A replacement: always 42.
-/// </summary>
-[Rule]
-public sealed class FortyTwo : IAnswerRule
-{
-    public int Answer(int x) => 42;
-}
-
-/// <summary>
-/// A wrapper switched by its mod's startup setting <c>twice</c>.
-/// </summary>
-[Rule(Setting = "twice")]
-public sealed class SwitchedTwice(IAnswerRule below) : IAnswerRule
-{
-    public int Answer(int x) => below.Answer(x) * 2;
-}
-
-/// <summary>
-/// Not a rule: implements no rule interface.
-/// </summary>
-[Rule]
-public sealed class NoContract
-{
-}
-
-/// <summary>
-/// Not a rule: a constructor of another shape.
-/// </summary>
-[Rule]
-public sealed class WrongConstructor(int x) : IAnswerRule
-{
-    public int Answer(int y) => x + y;
-}
-
-/// <summary>
-/// The settings stage of a test mod: <c>twice</c> (bool, startup, on) and <c>later</c> (bool, user).
-/// </summary>
-public sealed class SwitchSettings : ISettingsStage
-{
-    public void Declare(ModSettings settings)
-    {
-        settings.Bool("twice", true, SettingScope.Startup);
-        settings.Bool("later", true, SettingScope.User);
-    }
-}
 
 /// <summary>
 /// The engine's game rules (<see cref="RuleSet"/>, docs/remake/mods.md §14): declared by an interface, implemented by mods,
@@ -112,27 +30,27 @@ public sealed class GameRulesTests
     [Fact]
     public void AModWrapsOrReplacesTheRuleBelowInLoadOrder()
     {
-        var rules = Resolve(null, ("base", new[] { typeof(Identity) }), ("a", new[] { typeof(PlusOne) }), ("b", new[] { typeof(Twice) }));
+        var rules = Resolve(null, ("base", new[] { typeof(AnswerIdentity) }), ("a", new[] { typeof(AnswerPlusOne) }), ("b", new[] { typeof(AnswerTwice) }));
         Assert.Equal(12, rules.Get<IAnswerRule>().Answer(5));                   // (5 + 1) × 2
         var r = rules.Find("test.answer")!;
         Assert.Equal(typeof(IAnswerRule), r.Contract);
-        Assert.Equal(new[] { "base:Sadk.Tests.Simulation.Identity", "a:Sadk.Tests.Simulation.PlusOne", "b:Sadk.Tests.Simulation.Twice" },
+        Assert.Equal(new[] { "base:SimTestTypes.AnswerIdentity", "a:SimTestTypes.AnswerPlusOne", "b:SimTestTypes.AnswerTwice" },
             r.Layers.Select(l => l.ToString()));
         Assert.True(rules.Layered);
         // the other load order, the other result
-        Assert.Equal(11, Resolve(null, ("base", new[] { typeof(Identity) }), ("b", new[] { typeof(Twice) }), ("a", new[] { typeof(PlusOne) }))
+        Assert.Equal(11, Resolve(null, ("base", new[] { typeof(AnswerIdentity) }), ("b", new[] { typeof(AnswerTwice) }), ("a", new[] { typeof(AnswerPlusOne) }))
             .Get<IAnswerRule>().Answer(5));
         // a replacement ends the chain below it; a wrapper above it builds on it
-        var replaced = Resolve(null, ("base", new[] { typeof(Identity) }), ("a", new[] { typeof(PlusOne) }), ("c", new[] { typeof(FortyTwo) }),
-            ("d", new[] { typeof(PlusOne) }));
+        var replaced = Resolve(null, ("base", new[] { typeof(AnswerIdentity) }), ("a", new[] { typeof(AnswerPlusOne) }), ("c", new[] { typeof(AnswerFortyTwo) }),
+            ("d", new[] { typeof(AnswerPlusOne) }));
         Assert.Equal(43, replaced.Get<IAnswerRule>().Answer(5));
-        Assert.Equal("test.answer=c:Sadk.Tests.Simulation.FortyTwo>d:Sadk.Tests.Simulation.PlusOne", replaced.Fingerprint);
-        // within one mod: the classes by full name (PlusOne before Twice)
-        Assert.Equal(12, Resolve(null, ("base", new[] { typeof(Identity) }), ("a", new[] { typeof(Twice), typeof(PlusOne) })).Get<IAnswerRule>().Answer(5));
+        Assert.Equal("test.answer=c:SimTestTypes.AnswerFortyTwo>d:SimTestTypes.AnswerPlusOne", replaced.Fingerprint);
+        // within one mod: the classes by full name (AnswerPlusOne before AnswerTwice)
+        Assert.Equal(12, Resolve(null, ("base", new[] { typeof(AnswerIdentity) }), ("a", new[] { typeof(AnswerTwice), typeof(AnswerPlusOne) })).Get<IAnswerRule>().Answer(5));
         // one implementation: not layered
-        var single = Resolve(null, ("base", new[] { typeof(Identity) }));
+        var single = Resolve(null, ("base", new[] { typeof(AnswerIdentity) }));
         Assert.False(single.Layered);
-        Assert.Equal("test.answer=base:Sadk.Tests.Simulation.Identity", single.Fingerprint);
+        Assert.Equal("test.answer=base:SimTestTypes.AnswerIdentity", single.Fingerprint);
         Assert.False(single.TryGet<IProductAmountRule>(out _));
         Assert.Throws<KeyNotFoundException>(() => single.Get<IProductAmountRule>());
     }
@@ -140,7 +58,7 @@ public sealed class GameRulesTests
     [Fact]
     public void ResolvingTheSameSetTwiceGivesTheSameRules()
     {
-        (string, Type[])[] sources = { ("base", new[] { typeof(Identity) }), ("a", new[] { typeof(Twice), typeof(PlusOne) }) };
+        (string, Type[])[] sources = { ("base", new[] { typeof(AnswerIdentity) }), ("a", new[] { typeof(AnswerTwice), typeof(AnswerPlusOne) }) };
         var a = Resolve(null, sources);
         var b = Resolve(null, sources);
         Assert.Equal(a.Fingerprint, b.Fingerprint);
@@ -152,7 +70,7 @@ public sealed class GameRulesTests
         Assert.Equal(wa.Value, wb.Value);
         Assert.NotEqual(0, wa.Count);
         var w = new ChecksumWriter();
-        Resolve(null, ("base", new[] { typeof(Identity) })).WriteChecksum(w);
+        Resolve(null, ("base", new[] { typeof(AnswerIdentity) })).WriteChecksum(w);
         Assert.Equal(0, w.Count);                                                  // a single layer adds nothing
     }
 
@@ -162,11 +80,11 @@ public sealed class GameRulesTests
         ModSettings Settings(string? twice)
         {
             var s = new ModSettings();
-            s.Declare("m", new SwitchSettings());
+            s.Declare("m", new AnswerSwitchSettings());
             if (twice is not null) s.SetValues(new[] { ("m.twice", twice) });
             return s;
         }
-        (string, Type[])[] sources = { ("base", new[] { typeof(Identity) }), ("m", new[] { typeof(SwitchedTwice) }) };
+        (string, Type[])[] sources = { ("base", new[] { typeof(AnswerIdentity) }), ("m", new[] { typeof(AnswerSwitchedTwice) }) };
         Assert.Equal(10, Resolve(Settings(null), sources).Get<IAnswerRule>().Answer(5));
         Assert.Equal(10, Resolve(Settings("true"), sources).Get<IAnswerRule>().Answer(5));
         var off = Resolve(Settings("false"), sources);
@@ -174,18 +92,18 @@ public sealed class GameRulesTests
         Assert.False(off.Layered);
         // the switch must be a declared bool startup setting of the mod (or named in full)
         Assert.Contains(Errors(null, sources), e => e.Contains("m.twice is no declared bool startup setting"));
-        Assert.Contains(Errors(Settings(null), ("base", new[] { typeof(Identity) }), ("other", new[] { typeof(SwitchedTwice) })),
+        Assert.Contains(Errors(Settings(null), ("base", new[] { typeof(AnswerIdentity) }), ("other", new[] { typeof(AnswerSwitchedTwice) })),
             e => e.Contains("other.twice"));
     }
 
     [Fact]
     public void AWrongImplementationIsAnErrorNamingItsMod()
     {
-        Assert.Contains(Errors(null, ("a", new[] { typeof(PlusOne) })), e => e.Contains("[a]") && e.Contains("no mod before it implements"));
-        Assert.Contains(Errors(null, ("a", new[] { typeof(NoContract) })), e => e.Contains("exactly one rule interface"));
-        Assert.Contains(Errors(null, ("a", new[] { typeof(WrongConstructor) })), e => e.Contains("public constructor"));
+        Assert.Contains(Errors(null, ("a", new[] { typeof(AnswerPlusOne) })), e => e.Contains("[a]") && e.Contains("no mod before it implements"));
+        Assert.Contains(Errors(null, ("a", new[] { typeof(AnswerWithoutContract) })), e => e.Contains("exactly one rule interface"));
+        Assert.Contains(Errors(null, ("a", new[] { typeof(AnswerWrongConstructor) })), e => e.Contains("public constructor"));
         // through the catalog, as the mod loader builds it
-        Assert.Contains(SimulationCatalog.Build(new[] { SimulationSource.Of("a", typeof(PlusOne)) }).Errors, e => e.Contains("test.answer"));
+        Assert.Contains(SimulationCatalog.Build(new[] { SimulationSource.Of("a", typeof(AnswerPlusOne)) }).Errors, e => e.Contains("test.answer"));
     }
 
     // ── core.game's rules and the refined mod's ────────────────────────────────────────────────────────────────────
