@@ -503,8 +503,9 @@ public sealed class StreetConstruction
 
     /// <summary>
     /// <c>StreetConstruction::Store</c> S 005a2280: active; the cursor; the source id (one 64-bit write); retries; the tried
-    /// cells; the map at +0x34 (count, then {int, Unique} per entry: no function of the module inserts into it, so it is
-    /// always empty [inferred from the functions read]); via; the two costs; best variant; strategy step; last target.
+    /// cells; the map at +0x34 (count, then {int, Unique} per entry; [known] only <c>StreetConstruction::Load</c> S 005a3bd0,
+    /// through <c>StdMap_IntUnique_Subscript</c> S 005a2ce0, inserts into it; the ctor S 005a33b0 creates it empty and
+    /// <c>Update</c> S 005a3ed0 clears it, so every save the original writes has count 0); via; the two costs; best variant; strategy step; last target.
     /// </summary>
     internal void Write(ChecksumWriter w)
     {

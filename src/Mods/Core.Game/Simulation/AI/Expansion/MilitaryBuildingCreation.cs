@@ -63,9 +63,18 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
     }
 
     /// <summary>
-    /// S 00599fa0 [inferred: the active byte cleared].
+    /// <c>MilitaryBuildingCreation::Deactivate</c> S 00599fa0 [known], in this order: the ranking cleared
+    /// (<c>MilitaryBuildingRanking::Clear</c> S 005a8220), a pending order invalidated (<c>ConstructionOrder::Invalidate</c>
+    /// S 005a1640, when +0x30 != −1), a remembered target's kind 0 (<c>Generic_SetMode04_0</c> S 00774b90 on +0x3c, when +0x40
+    /// != 0; position and time stay), the active byte cleared.
     /// </summary>
-    internal void Deactivate() => Active = false;
+    internal void Deactivate()
+    {
+        Ranking.Clear();
+        if (Order.IsValid) Order.Invalidate();
+        if (Target.Kind != 0) Target.Kind = 0;
+        Active = false;
+    }
 
     /// <summary>
     /// <c>MilitaryBuildingCreation::Update</c> S 0059abb0 (every 311 ticks): nothing while its order is set; while the cooldown
@@ -414,6 +423,11 @@ public sealed class MilitaryBuildingRanking
     }
 
     /// <summary>
+    /// <c>MilitaryBuildingRanking::Clear</c> S 005a8220: the rank → type map emptied (its tree erased, size 0).
+    /// </summary>
+    internal void Clear() => rankToType.Clear();
+
+    /// <summary>
     /// <c>GetTypeForRank</c> S 005a8250: the type of the first rank ≥ <c>rank</c>, the highest when <c>rank</c> is above them all.
     /// An empty ranking (a fault in the original) gives −1, no request.
     /// </summary>
@@ -435,9 +449,8 @@ public sealed class MilitaryBuildingRanking
     /// logic tick < 18000 (unsigned) and no enemy spotted:                                         r -= 1
     /// rank = max(r, 0) - bias
     /// ]]></code>
-    /// The aggressive depot test reads the nearest reachable own depot and casern-list building
-    /// (<c>FindNearestReachable</c> S 005586d0); here the nearest by hex distance among the finished own ones [inferred: the
-    /// reachability test is left out]. Only the military half's upgrade rule passes <c>aggressive</c>.
+    /// The aggressive store test is <see cref="HasOwnStoreWithin4"/> (the nearest reachable own depot, then casern-list
+    /// building). Only the military half's upgrade rule passes <c>aggressive</c>.
     /// </summary>
     public int ComputeSiteRank(MapPos pos, bool aggressive, int bias)
     {
@@ -468,28 +481,21 @@ public sealed class MilitaryBuildingRanking
         return sum;
     }
 
+    /// <summary>
+    /// The aggressive store test of S 005a8040 [known]: the nearest reachable own depot-list building
+    /// (<c>FindNearestReachable_ListDef54_AnyDist</c> S 005586d0 = <c>BuildingList_FindNearestReachable</c> S 00557fe0 on the
+    /// depot list, limit −2, mode 1, layer 1) within hex distance 4 of its anchor (+0x20); failing that
+    /// <c>HasOwnBuildingWithin4</c> S 005a7f60: the nearest reachable own casern-list building (S 00558700, same arguments)
+    /// with hex distance &lt; 5.
+    /// </summary>
     bool HasOwnStoreWithin4(MapPos pos)
     {
         var village = player.Village;
         int me = player.GamePlayer.Index;
-        Building? Nearest(IReadOnlyList<Building> list)
-        {
-            Building? best = null;
-            int bestDistance = int.MaxValue;
-            foreach (var b in list)
-            {
-                if (b.Owner != me || !b.Finished) continue;
-                int dist = HexGrid.Distance(b.Cell, pos);
-                if (dist < bestDistance)
-                {
-                    best = b;
-                    bestDistance = dist;
-                }
-            }
-            return best;
-        }
-        if (Nearest(village.DepotBuildings) is { } depot && HexGrid.Distance(depot.Cell, pos) <= 4) return true;
-        return Nearest(village.CasernBuildings) is { } casern && HexGrid.Distance(casern.Cell, pos) < 5;
+        var depot = village.FindNearest(me, pos, HomeList.Depot, -2, HomeSearch.ByDistance);
+        if (depot.Found && HexGrid.Distance(pos, depot.Anchor) <= 4) return true;
+        var casern = village.FindNearest(me, pos, HomeList.Casern, -2, HomeSearch.ByDistance);
+        return casern.Found && HexGrid.Distance(pos, casern.Anchor) < 5;
     }
 
     /// <summary>

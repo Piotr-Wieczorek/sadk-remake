@@ -139,19 +139,21 @@ public static class EconomyTribe
         AiData.BuildingsOf(tribe).FirstOrDefault(b => b.Depot && !(b.Military.Casern && b.Military.TerritoryBuilding)) is { } d ? AiData.IdOf(d) : -1;
 
     /// <summary>
-    /// <c>AiTribe_FindProducerWithWorkingMode7</c> S 0059f5f0 [inferred from the name and the doc; not re-read]: the first tribe
-    /// building with a slot-0 product and working mode 7 (the hunter).
+    /// <c>AiTribe_FindProducerWithWorkingMode7</c> S 0059f5f0 [known]: the first tribe building in the
+    /// tribe's building-id order with <c>HasGoods(0)</c> (S 00552f40: slot-0 good id != −1) and working mode (+0x80) 7 (the
+    /// hunter); its id, else −1.
     /// </summary>
     public static int FindHunter(TribeDef tribe) =>
         AiData.BuildingsOf(tribe).FirstOrDefault(b => AiData.HasProduct(b, 0) && b.Production.WorkingMode == BuildingWorkingMode.Hunting) is { } h
             ? AiData.IdOf(h) : -1;
 
     /// <summary>
-    /// <c>AiTribe_GetGoodOfWorkingMode9Building</c> S 0059f670 (ai-player.md §3.15): the slot-0 product of the tribe's first
-    /// working-mode-9 building, −1 without one [inferred from the doc; not re-read].
+    /// <c>AiTribe_GetGoodOfWorkingMode9Building</c> S 0059f670 (ai-player.md §3.15) [known]: the first tribe building (tribe
+    /// building-id order) with working mode (+0x80) 9 returns its slot-0 good id (<c>GetGoods</c> S 00552f30, no amount test;
+    /// −1 = empty slot), −1 without such a building.
     /// </summary>
     public static int SacrificeGood(TribeDef tribe) =>
-        AiData.BuildingsOf(tribe).FirstOrDefault(b => b.Production.WorkingMode == BuildingWorkingMode.Sacrifice) is { } s ? AiData.Product0(s) : -1;
+        AiData.BuildingsOf(tribe).FirstOrDefault(b => b.Production.WorkingMode == BuildingWorkingMode.Sacrifice) is { } s ? AiData.Product(s, 0).Good : -1;
 
     /// <summary>
     /// <c>AiTribe_FindMode6Size8BuildingForResource(resource)</c> S 0059f850: among the tribe's mines (<c>size</c> 8, working
