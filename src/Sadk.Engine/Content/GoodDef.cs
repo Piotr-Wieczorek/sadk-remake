@@ -47,7 +47,9 @@ public class GoodDef : Def
     public bool EnableFields { get => enableFields; set => Set(ref enableFields, value); }
 
     /// <summary>
-    /// <c>gp_setValue</c>; never set by the shipped scripts and not read [inferred].
+    /// <c>gp_setValue</c> (<c>GoodProperty+0x54</c>, ctor default 1.0): [known] written only by <c>SetValue</c> S 00554a20 (from
+    /// <c>gp_setValue</c> S 0054e910), the ctor S 00554da0 and the copy-assign S 0058bdc0; no reader in the typed decompilation
+    /// and no x87/SSE float access to it among the <c>GetGoodProperty</c> users; no shipped script calls it.
     /// </summary>
     public float Value { get => value; set => Set(ref this.value, value); }
 
@@ -58,7 +60,9 @@ public class GoodDef : Def
     public RefMap<TribeDef, int> TransportPriority { get; } = new();
 
     /// <summary>
-    /// <c>gp_setPlantable</c>; not read [inferred].
+    /// <c>gp_setPlantable</c> (<c>GoodProperty+0x70</c>): [known] no reader; written only by <c>gp_setPlantable</c> S 0054e5c0,
+    /// the ctor S 00554da0 (0) and the copy-assign S 0058bdc0 (the <c>+0x70</c> byte test in
+    /// <c>CanPlaceDepositAt_TerrainCheck</c> S 0052e150 is <c>DepositProperty.needForPlantablePattern</c>).
     /// </summary>
     public bool Plantable { get => plantable; set => Set(ref plantable, value); }
 

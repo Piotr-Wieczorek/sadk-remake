@@ -84,8 +84,9 @@ public sealed class SoundEmitterManager
 
     /// <summary>
     /// <c>SoundEmitterManager::RemoveEmitter</c> S 0056d270: the emitter of this record at this place (the last one within the
-    /// squared distance 0.1, <c>FindEmitter</c> S 0056b760) goes, its channel stopped. The original dereferences the end when
-    /// none matches; here nothing happens.
+    /// squared distance 0.1, <c>FindEmitter</c> S 0056b760) goes, its channel stopped. [known] The original has no guard: with
+    /// no match the checked STL's <c>_invalid_parameter_noinfo</c> fires and it still reads and erases the end node; here
+    /// nothing happens (a presentation-only deviation).
     /// </summary>
     public void Remove(int id, Vector3 position)
     {
@@ -149,8 +150,9 @@ public sealed class SoundEmitterManager
             if (AudioMath.Trunc(record.Current) == 0 && AudioMath.Trunc(record.Target) == 0) StopChannel(record.Channel);
             else record.Keep = true;
         }
-        // 5. the nearest sounds play: on their channel, or on a new one while fewer than four played before this step (the
-        // count is read once, S 0056d2e0)
+        // 5. the nearest sounds play: on their channel, or on a new one while fewer than four played before this step ([known]
+        // S 0056d2e0 reads channelCount once after the fade loop and starts new channels while it != 4, so several can start in
+        // one frame)
         int count = channels.Count;
         foreach (var n in nearest)
         {

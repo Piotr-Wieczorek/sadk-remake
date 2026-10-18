@@ -32,21 +32,27 @@ public sealed class TerrainBuilder
     public TerrainBuilder(MapGeometry geometry, GameSettings settings, PropertyScripts props, GameInstall install)
     {
         g = geometry; m = geometry.Map; this.settings = settings; this.install = install;
-        var byName = settings.Patterns.ToDictionary(p => p.Name, StringComparer.Ordinal);
-        // Records: non-alias patterns by rank, then aliases in the order the map first uses them
-        // (CTerrainPatternManager S 006bb3a0; "the map's pattern list" read as first use [inferred]).
-        var used = new List<int>();
-        foreach (var id in m.Patterns) if (!Records.ContainsKey(id)) { Records[id] = new Record { MapPatternId = id }; used.Add(id); }
-        foreach (var r in Records.Values)
+        // Records from every pattern property in ascending id, non-aliases by rank, then the aliases whose target has a
+        // record (CTerrainPatternManager::Init S 006bb3a0, TerrainPatternRecords); Order is the record index.
+        var pa = props.Kinds.TryGetValue("pa", out var k) ? k.Values.Select(r => (r.Id, r.GfxName)) : [];
+        var built = TerrainPatternRecords.Build(pa, settings.Patterns);
+        for (int i = 0; i < built.Count; i++)
         {
-            r.GfxName = props.Get("pa", r.MapPatternId)?.GfxName;
-            if (r.GfxName is null || !byName.TryGetValue(r.GfxName, out var def)) { Log.Add($"pattern {r.MapPatternId:x8} ({r.GfxName ?? "no gfx name"}) has no <Pattern>: not drawn"); continue; }
-            r.Def = def; r.Rank = def.Rank;
-            r.TextureDef = def.Alias is not null && byName.TryGetValue(def.Alias, out var a) ? a : def;
+            var b = built[i];
+            var def = settings.Patterns[b.PatternIndex];
+            Records[b.MapPatternId] = new Record
+            {
+                MapPatternId = b.MapPatternId, Order = i, Def = def, Rank = def.Rank, GfxName = def.Name,
+                TextureDef = b.BaseRecord >= 0 ? settings.Patterns[built[b.BaseRecord].PatternIndex] : def,
+            };
         }
-        int order = 0;
-        foreach (var r in Records.Values.Where(r => r.Def is { Alias: null }).OrderBy(r => r.Rank)) r.Order = order++;
-        foreach (var id in used) if (Records[id].Def is { Alias: not null }) Records[id].Order = order++;
+        foreach (var id in m.Patterns)
+            if (!Records.ContainsKey(id))
+            {
+                var name = props.Get("pa", id)?.GfxName;
+                Records[id] = new Record { MapPatternId = id, GfxName = name };
+                Log.Add($"pattern {id:x8} ({name ?? "no gfx name"}) has no pattern record: not drawn");
+            }
     }
 
     int Rank(int patternId) => Records[patternId].Rank;

@@ -125,7 +125,9 @@ public sealed class SoundSystem
         int channel = output.PlayEntry(entry, AudioBuses.OfType(record.Type));
         if (channel == -1) return;
         Effects.Add(channel, source, record);
-        // a fixed place once (Set3DAttributes); a source is polled every frame (Set3DTracking) and, here, at once
+        // a fixed place once (Set3DAttributes); a source is polled every frame and placed at once: [known] SoundManager::
+        // Set3DTracking S 005c6b30 asks the source (ActiveChannels::GetChannelPositionAndVelocity S 0056dca0) and calls
+        // FSOUND_3D_SetAttributes when it registers the channel
         output.SetPosition(channel, source?.SoundPosition ?? position);
         output.SetGain(channel, AudioMath.EffectGain(record, Ducked));
         output.SetPaused(channel, false);

@@ -67,8 +67,10 @@ public sealed class UiSoundPlayer
 
     /// <summary>
     /// <c>UiSoundPlayer::PruneChannels</c> S 0056f550, each frame: an ended channel is unlisted; a playing one stays listed only
-    /// while its record is a GUI record (the channel itself plays on). The original spins on a playing stream (a music record
-    /// played as an interface sound) until it ends (S 0056f5de); here such a channel stays listed.
+    /// while its record is a GUI record (the channel itself plays on). [known] A playing channel whose
+    /// <c>FindSampleEntryByChannel</c> S 005c6a00 is −1 (a stream: a music record played as an interface sound) is tested again
+    /// without advancing (<c>JZ 0056f590</c> at 0056f5de), so the original's frame spins until the stream ends; here such a
+    /// channel stays listed (a presentation-only deviation).
     /// </summary>
     internal void PruneChannels()
     {
