@@ -32,23 +32,46 @@ public readonly record struct StreetPreview(IReadOnlyList<MapPos> Street, IReadO
 /// never the simulation's caches) and sends the street commands: <see cref="StartStreet"/> (0x20006) with the first accepted
 /// click, <see cref="ExtendStreet"/> (0x20008) with every accepted click, <see cref="CancelStreet"/> (0x20007) when cancelled.
 /// <para>
-/// The original runs two points-only planners: <c>planner0</c> holds the accepted plan (<see cref="Plan"/>, re-planned from the
-/// waypoints after every executed command, <c>OnPlannerCommand</c> S 0078be80), <c>planner1</c> the plan through the waypoints
-/// and the hovered cell (<c>UpdatePreview</c> S 0078bbe0). Here the accepted plan is extended click by click as
-/// <c>planner0</c> does and replaced by the simulation's own path whenever <see cref="StreetPlannerChanged"/> reports it; the
-/// hover plan is the accepted plan extended to the hovered cell [inferred equivalent: the original re-plans the whole
-/// waypoint chain, which gives the same cells while the search is deterministic].
+/// The original runs two points-only planners: <c>planner0</c> holds the accepted plan (<see cref="Plan"/>), extended click by
+/// click (<see cref="HandleClick"/>) and re-planned from the waypoints after every executed street command
+/// (<c>OnPlannerCommand</c> S 0078be80 → <c>RebuildPath</c> S 0078b510); <c>planner1</c> the plan through the waypoints and the
+/// hovered cell, re-planned from scratch whenever the hovered cell changes (<c>UpdatePreview</c> S 0078bbe0 →
+/// <c>RebuildPath</c>). Both re-plans let the searches cross the player's street under construction (the reference street).
 /// </para>
 /// </summary>
 public sealed class StreetBuildMode
 {
+    // a points-only street planner (logic::StreetPlanner over an NNet::StreetConstructorPoints): its path, type, whether its
+    // construction is active, its state (1 no route, 2 committed, 3 extended) and the reference street (points +0x28/+0x2c)
+    sealed class PointsPlanner
+    {
+        public List<MapPos> Path = new();
+        public StreetType Type = StreetType.Land;
+        public bool Active;
+        public int State;
+        public EntityId Reference = EntityId.None;
+
+        // StreetPlanner::CancelConstruction: the points cleared, inactive
+        public void Cancel()
+        {
+            Path = new List<MapPos>();
+            Active = false;
+        }
+
+        // StreetPlanner::BuildStreet(player, start, mode): the construction from the start cell, of the mode's type
+        public void Build(MapPos start, StreetType type)
+        {
+            Path = new List<MapPos> { start };
+            Type = type;
+            Active = true;
+        }
+    }
+
     readonly IWorldView world;
     readonly IStreetNetQueries queries;
     readonly List<MapPos> waypoints = new();
     readonly List<MapPos> cells = new();
-    List<MapPos> plan = new();
-    StreetType type = StreetType.Land;
-    bool planActive;
+    readonly PointsPlanner planner0 = new(), planner1 = new();
     MapPos hovered = MapPos.None;
     StreetPreview preview = StreetPreview.Empty;
 
@@ -71,14 +94,19 @@ public sealed class StreetBuildMode
     public IReadOnlyList<MapPos> Waypoints => waypoints;
 
     /// <summary>
-    /// The accepted plan (<c>points0</c>), empty before the first accepted click.
+    /// The accepted plan (<c>points0</c>), empty while <c>planner0</c> has none.
     /// </summary>
-    public IReadOnlyList<MapPos> Plan => plan;
+    public IReadOnlyList<MapPos> Plan => planner0.Active ? planner0.Path : Array.Empty<MapPos>();
 
     /// <summary>
     /// The plan's street type: water when the first segment was planned as a water street.
     /// </summary>
-    public StreetType Type => type;
+    public StreetType Type => planner0.Type;
+
+    /// <summary>
+    /// The hover plan (<c>points1</c>), empty while <c>planner1</c> has none.
+    /// </summary>
+    public IReadOnlyList<MapPos> HoverPlan => planner1.Active ? planner1.Path : Array.Empty<MapPos>();
 
     /// <summary>
     /// +0x39: cancelled by the player (the mode is gone for the menu selection, <c>MenuSelection::Update</c> S 006163f0).
@@ -104,7 +132,9 @@ public sealed class StreetBuildMode
     /// <c>Unk_Member10_Vslot2ThenVslot5</c> S 0078b180: <c>planner0</c> has a plan and it can be completed now (it ends on a
     /// flag or on a street a flag may split, <c>CanComplete</c> S 00668770).
     /// </summary>
-    public bool PlanCanComplete => planActive && queries.CanCompleteStreet(Player, type, plan);
+    public bool PlanCanComplete => CanComplete(planner0);
+
+    bool CanComplete(PointsPlanner p) => p.Active && queries.CanCompleteStreet(Player, p.Type, p.Path);
 
     /// <summary>
     /// <c>StreetBuildMode::IsValid</c> S 0078b4a0: the start waypoint still holds a flag of the player (and the mode was not
@@ -122,18 +152,19 @@ public sealed class StreetBuildMode
 
     /// <summary>
     /// <c>StreetBuildMode::HandleClick</c> S 0078bed0: the start cell → 3; the last waypoint → 2; otherwise the segment is
-    /// planned (<see cref="PlanSegment"/>): no route → 1. The first accepted segment sends <see cref="StartStreet"/> at the
-    /// start (water when the plan is a water street); a later click on a plan that can already be completed is refused (the
-    /// placement cursor goes off); every accepted click becomes a waypoint and sends <see cref="ExtendStreet"/> with the cell.
+    /// planned on <c>planner0</c> (<see cref="PlanSegment"/>, the full search for the first segment, no reference street): no
+    /// route → 1. The first accepted segment sends <see cref="StartStreet"/> at the start (water when the plan is a water
+    /// street); a later click on a plan that can already be completed is refused (the placement cursor goes off); every
+    /// accepted click becomes a waypoint and sends <see cref="ExtendStreet"/> with the cell.
     /// </summary>
     public StreetClick HandleClick(MapPos cell, ICollection<IGameCommand> send)
     {
         if (cell == waypoints[0]) return StreetClick.Start;
         if (cell == waypoints[^1]) return StreetClick.LastWaypoint;
         bool first = waypoints.Count == 1;
-        int r = PlanSegment(cell, first);
+        int r = PlanSegment(planner0, cell, first, EntityId.None);
         if (r == 1) return StreetClick.Refused;
-        if (first) send.Add(new StartStreet(waypoints[0].X, waypoints[0].Y, type == StreetType.Water));
+        if (first) send.Add(new StartStreet(waypoints[0].X, waypoints[0].Y, planner0.Type == StreetType.Water));
         if (r != 4 || first)
         {
             waypoints.Add(cell);
@@ -147,61 +178,107 @@ public sealed class StreetBuildMode
     }
 
     /// <summary>
-    /// <c>StreetBuildMode::PlanSegment</c> S 0078b220 on <c>planner0</c>. Later segments: 4 when the plan can already be
-    /// completed, else the plan extended to the cell (<see cref="ExtendTo"/>), 1 when that found no route. The first segment
-    /// (full search): a water street is tried when the start flag may take one (<c>IsPlayerUnlinkedShoreFlagAt</c>), a land
-    /// street when the cell lets one pass; with both, the land street wins only when its path is shorter; a water plan that
-    /// finds no route falls back to land. 0 planned, 1 no route. [inferred: the original's pre-tests
-    /// <c>CanStreetStepTo</c> and <c>CanStreetPassCell</c> are folded into the searches, which fail where they fail.]
+    /// <c>StreetBuildMode::PlanSegment</c> S 0078b220 [known]. Without the full search: 4 when the plan can already be
+    /// completed, else the plan extended to the cell (<see cref="ExtendTo"/>), 1 when that found no route, else 0. The full
+    /// search (from the first waypoint): a water street (mode 2) is a candidate when the player's own flag at the start may take
+    /// one (<c>IsPlayerUnlinkedShoreFlagAt</c> S 0052daa0) and <c>CanStreetStepTo(start, cell, player, null, ref)</c> S 0052f5c0
+    /// holds; a land street (mode 0) when <c>CanStreetPassCell(cell, player, 0, ref)</c> S 0052fb10 holds; with both, both are
+    /// planned and the land street wins only when its path is shorter (unsigned, a water plan without a route counting as
+    /// 0xffffffff); with neither → 1. The chosen mode is planned; when it finds no route and it was water, land is tried from
+    /// the first waypoint without the pass test; 0 planned, 1 no route.
     /// </summary>
-    int PlanSegment(MapPos target, bool first)
+    int PlanSegment(PointsPlanner p, MapPos target, bool full, EntityId reference)
     {
-        if (!first)
+        if (!full)
         {
-            if (PlanCanComplete) return 4;
-            return ExtendTo(plan, type, target) ? 0 : 1;
+            if (CanComplete(p)) return 4;
+            ExtendTo(p, target);
+            return p.State == 1 ? 1 : 0;
         }
-        var start = new[] { waypoints[0] };
-        List<MapPos>? water = null, land = null;
-        var flag = world.Map?.ObjectAt(waypoints[0], CellLayer.Flag) ?? EntityId.None;
-        if (flag.IsValid && queries.GetWaterStreetBlockReason(flag) == 0 && Search(StreetType.Water, start, target) is { } w) water = w;
-        if (Search(StreetType.Land, start, target) is { } l) land = l;
-        if (land is not null && (water is null || land.Count < water.Count)) Accept(land, StreetType.Land);
-        else if (water is not null) Accept(water, StreetType.Water);
-        else return 1;
-        return 0;
-    }
-
-    void Accept(List<MapPos> path, StreetType t)
-    {
-        plan = path;
-        type = t;
-        planActive = true;
-    }
-
-    List<MapPos>? Search(StreetType t, IReadOnlyList<MapPos> from, MapPos to)
-    {
-        if (!queries.PreviewStreet(Player, t, from, to, cells)) return null;
-        var path = new List<MapPos>(from);
-        // the route's first cell is the path's last (StreetConstructor::AddPoints skips it, S 006688d0)
-        for (int i = 1; i < cells.Count; i++) path.Add(cells[i]);
-        return path;
+        var start = waypoints[0];
+        int mode = 4;
+        if (queries.IsPlayerUnlinkedShoreFlagAt(Player, start) && queries.CanStreetStepTo(start, target, Player, reference)) mode = 2;
+        if (queries.CanStreetPassCell(target, Player, StreetType.Land, reference))
+        {
+            if (mode != 2) mode = 0;
+            else
+            {
+                p.Build(start, StreetType.Water);
+                ExtendTo(p, target);
+                uint water = p.State != 1 ? (uint)p.Path.Count : uint.MaxValue;
+                p.Cancel();
+                p.Build(start, StreetType.Land);
+                ExtendTo(p, target);
+                if (p.State != 1 && (uint)p.Path.Count < water) mode = 0;
+                p.Cancel();
+            }
+        }
+        if (mode == 4) return 1;
+        p.Build(start, mode == 2 ? StreetType.Water : StreetType.Land);
+        ExtendTo(p, target);
+        if (p.State != 1) return 0;
+        p.Cancel();
+        if (mode == 2)
+        {
+            p.Build(start, StreetType.Land);
+            ExtendTo(p, target);
+            if (p.State != 1) return 0;
+            p.Cancel();
+        }
+        return 1;
     }
 
     // StreetPlanner::ExtendTo S 00663bf0 on a points-only planner: a cell on the path cuts it back there (CommitPathTo, state 2);
-    // otherwise the search from the path's end, the route appended (state 3) or no route (state 1, false)
-    bool ExtendTo(List<MapPos> path, StreetType t, MapPos cell)
+    // otherwise the search from the path's end (crossing the reference street), the route appended (state 3) or no route
+    // (state 1, the path kept)
+    void ExtendTo(PointsPlanner p, MapPos cell)
     {
+        var path = p.Path;
         int at = path.IndexOf(cell);
         if (at >= 0)
         {
             path.RemoveRange(at + 1, path.Count - at - 1);
-            return true;
+            p.State = 2;
+            return;
         }
-        if (path.Count == 0 || Search(t, path, cell) is not { } found) return false;
-        path.Clear();
-        path.AddRange(found);
-        return true;
+        if (path.Count == 0 || !queries.PreviewStreet(Player, p.Type, path, cell, cells, p.Reference))
+        {
+            p.State = 1;
+            return;
+        }
+        // the route's first cell is the path's last (StreetConstructor::AddPoints skips it, S 006688d0)
+        for (int i = 1; i < cells.Count; i++) path.Add(cells[i]);
+        p.State = 3;
+    }
+
+    /// <summary>
+    /// <c>StreetBuildMode::RebuildPath(points, planner, refPlanner)</c> S 0078b510 [known]: the planner's construction
+    /// cancelled; the reference street is the player's street under construction while its planner's construction is active
+    /// (<see cref="IStreetNetQueries.ConstructionStreetOf"/>); then the full search from the first waypoint to waypoint 1, 2, …
+    /// until one is planned (<see cref="PlanSegment"/> ≠ 1), then every later waypoint added by <see cref="ExtendTo"/> while the
+    /// plan cannot be completed.
+    /// </summary>
+    void RebuildPath(PointsPlanner p)
+    {
+        p.Cancel();
+        var reference = queries.ConstructionStreetOf(Player);
+        p.Reference = reference;
+        int i = 0, n = waypoints.Count;
+        int r;
+        do
+        {
+            i++;
+            if (i == n) break;
+            r = PlanSegment(p, waypoints[i], true, reference);
+        }
+        while (r == 1);
+        if (i == n) return;
+        while (true)
+        {
+            i++;
+            if (i == n) break;
+            if (!CanComplete(p)) ExtendTo(p, waypoints[i]);
+        }
     }
 
     /// <summary>
@@ -242,12 +319,12 @@ public sealed class StreetBuildMode
                 return Ended;
             case 0x20008 or 0x20007:
                 if (e.Command == 0x20008 && e.State == 1 && waypoints.Count > 1) waypoints.RemoveAt(waypoints.Count - 1);
-                if (e.Street.IsValid && e.Path.Count > 0)
+                // OnPlannerCommand S 0078be80: the player's planner building a street whose path is still valid → planner0 is
+                // re-planned from the waypoints (RebuildPath, the street as the reference) and the preview refreshed; else the
+                // mode ends
+                if (queries.ConstructionStreetOf(Player).IsValid && queries.IsPlannerPathValid(Player))
                 {
-                    plan = e.Path.ToList();
-                    type = e.StreetType;
-                    planActive = true;
-                    Done = PlanCanComplete;
+                    RebuildPath(planner0);
                     RefreshPreview();
                 }
                 else End();
@@ -284,42 +361,26 @@ public sealed class StreetBuildMode
     }
 
     /// <summary>
-    /// <c>StreetBuildMode::UpdatePreview</c> S 0078bbe0, only when the hovered cell changed: the hover plan (the waypoints and
-    /// the hovered cell), then the two paths compared (<c>CreatePreviewCasters</c> S 0078b890). Returns whether the preview
-    /// changed.
+    /// <c>StreetBuildMode::UpdatePreview</c> S 0078bbe0, only when the hovered cell changed: the preview dropped; the hovered
+    /// cell pushed as a waypoint unless it is the last one; with more than the start, <c>planner1</c> re-planned from scratch
+    /// through all waypoints (<see cref="RebuildPath"/>), the pushed cell taken off again, and, when either planner has a plan,
+    /// the two paths compared (<c>CreatePreviewCasters</c> S 0078b890: variant 2 when the hover plan is shorter than the
+    /// accepted one). Returns whether the preview changed.
     /// </summary>
     public bool UpdatePreview(MapPos cursor)
     {
         if (Ended || cursor == hovered) return false;
         hovered = cursor;
+        preview = new StreetPreview(Array.Empty<MapPos>(), Array.Empty<MapPos>(), false, planner0.Type);
         bool pushed = cursor != waypoints[^1];
-        // with only the start and no hovered cell beyond it there is nothing to plan
-        if (waypoints.Count == 1 && !pushed)
-        {
-            preview = new StreetPreview(Array.Empty<MapPos>(), Array.Empty<MapPos>(), false, type);
-            return true;
-        }
-        List<MapPos> hover;
-        StreetType hoverType = type;
-        if (!planActive)
-        {
-            // the first segment with the full search, as the first click would plan it
-            var start = new[] { waypoints[0] };
-            List<MapPos>? water = null, land = null;
-            var flag = world.Map?.ObjectAt(waypoints[0], CellLayer.Flag) ?? EntityId.None;
-            if (flag.IsValid && queries.GetWaterStreetBlockReason(flag) == 0) water = Search(StreetType.Water, start, cursor);
-            land = Search(StreetType.Land, start, cursor);
-            if (land is not null && (water is null || land.Count < water.Count)) hover = land;
-            else if (water is not null) { hover = water; hoverType = StreetType.Water; }
-            else hover = new List<MapPos>();
-        }
-        else
-        {
-            hover = plan.ToList();
-            // RebuildPath S 0078b510 extends only while the plan cannot be completed
-            if (pushed && !queries.CanCompleteStreet(Player, type, hover)) ExtendTo(hover, type, cursor);
-        }
+        if (pushed) waypoints.Add(cursor);
+        if (waypoints.Count == 1) return true;
+        if (planner1.Active) planner1.Cancel();
+        RebuildPath(planner1);
+        if (pushed && waypoints.Count > 0) waypoints.RemoveAt(waypoints.Count - 1);
+        if (!planner1.Active && !planner0.Active) return true;
         // CreatePreviewCasters: the shorter path as a street, the longer one's tail back to the shorter one's end
+        IReadOnlyList<MapPos> plan = Plan, hover = HoverPlan;
         bool red = hover.Count < plan.Count;
         var shorter = red ? hover : plan;
         var longer = red ? plan : hover;
@@ -330,7 +391,7 @@ public sealed class StreetBuildMode
             tail.Add(longer[i]);
             if (longer[i] == anchor) break;
         }
-        preview = new StreetPreview(shorter.ToArray(), tail, red, red ? type : hoverType);
+        preview = new StreetPreview(shorter.ToArray(), tail, red, red ? planner0.Type : planner1.Type);
         return true;
     }
 }

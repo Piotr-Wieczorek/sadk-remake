@@ -9,14 +9,16 @@ namespace Core.Game.Rendering.Panels;
 /// <item><description><c>Create</c> S 0064b760: <c>minScale</c> 0, <c>maxScale</c> 1, the pulse 0, <c>scalePerFrame</c> 0.99
 /// (the double S 007dee78).</description></item>
 /// <item><description><c>LoadFromXml</c> S 0064b7b0: the picture's attributes, then <c>scalePerFrame</c>, <c>minScale</c>,
-/// <c>maxScale</c>; the base size of its first child kept.</description></item>
+/// <c>maxScale</c>; the size of its front deployment kept as the base size.</description></item>
 /// <item><description><c>StartPulse</c> S 0064b740: shown, the pulse 1.</description></item>
 /// <item><description><c>Update</c> S 0064b880, every frame while shown: scale = (<c>maxScale</c> − <c>minScale</c>) × pulse +
-/// <c>minScale</c>; below 0.0001 the flash hides; its first child takes scale × the base size, aligned again; then pulse ×=
-/// <c>scalePerFrame</c>. The decay is per drawn frame, as in the original (presentation only).</description></item>
+/// <c>minScale</c>; below 0.0001 the flash hides; its front deployment takes scale × the base size
+/// (<c>Deployment::SetSize</c> S 004bca30) and is aligned again in the parent by its own <c>alignx</c> / <c>aligny</c> and
+/// offset (<c>Deployment::ApplyAlignment</c> S 004bc0b0); then pulse ×= <c>scalePerFrame</c>. The decay is per drawn frame,
+/// as in the original (presentation only).</description></item>
 /// </list>
-/// The first child is taken to be the picture's shape with the flash's own size, kept centred in it [inferred: the child list
-/// the loader reads (<c>+0x124</c>) was not resolved further].
+/// The list both read (<c>Object +0x128</c>) is the widget's deployment stack, whose front is its own deployment
+/// (<c>Object::GetFrontDeployment</c> S 00446cf0), so the flash resizes itself and its picture fills it [known].
 /// </summary>
 public sealed partial class UiFlash : Control, IUiWidget
 {
@@ -26,7 +28,8 @@ public sealed partial class UiFlash : Control, IUiWidget
     public const string Kind = "flash";
 
     Control? shape;
-    Vector2 baseSize;
+    Vector2 baseSize, offset;
+    string? alignX, alignY;
 
     /// <summary>
     /// <c>+0x288</c>.
@@ -57,8 +60,12 @@ public sealed partial class UiFlash : Control, IUiWidget
     {
         MouseFilter = MouseFilterEnum.Ignore;
         shape = ui.Shape(this, e.Child("shape"), e);
-        if (shape is not null) shape.SetAnchorsPreset(LayoutPreset.TopLeft);
+        // the picture fills the flash (UiSprite_RenderToOwnerRect S 004aa310 draws the shape in the owner's rectangle)
+        if (shape is not null) shape.SetAnchorsPreset(LayoutPreset.FullRect);
         baseSize = Size;
+        alignX = e.DeploymentAttr("alignx");
+        alignY = e.DeploymentAttr("aligny");
+        offset = e.DeploymentPair("offset") ?? Vector2.Zero;
         ScalePerFrame = e.Float("scalePerFrame", ScalePerFrame);
         MinScale = e.Float("minScale", MinScale);
         MaxScale = e.Float("maxScale", MaxScale);
@@ -86,11 +93,35 @@ public sealed partial class UiFlash : Control, IUiWidget
         float scale = (MaxScale - MinScale) * Pulse + MinScale;
         CurrentScale = scale;
         if (scale < 0.0001f) Visible = false;
-        if (shape is not null)
-        {
-            shape.Size = baseSize * scale;
-            shape.Position = (Size - shape.Size) * 0.5f;
-        }
+        Size = baseSize * scale;
+        Realign();
         Pulse = ScalePerFrame * Pulse;
+    }
+
+    /// <summary>
+    /// <c>Deployment::ApplyAlignment</c> S 004bc0b0 with the flash's own alignment, against its parent's current size: per axis
+    /// left/top the offset, centre (parent − own) × 0.5 + offset, right/bottom parent − own + offset; an axis without an
+    /// alignment keeps its position. The parent's resize runs it too (<c>Object::NotifySizeChanged</c> S 004a0720 → the child's
+    /// <c>RefreshLayout</c> → <c>Deployment::Relayout</c> S 004bc870).
+    /// </summary>
+    public void Realign()
+    {
+        var parent = GetParent() is Control p ? p.Size : Vector2.One;
+        var pos = Position;
+        float x = alignX switch
+        {
+            "left" => offset.X,
+            "center" => (parent.X - Size.X) * 0.5f + offset.X,
+            "right" => parent.X - Size.X + offset.X,
+            _ => pos.X,
+        };
+        float y = alignY switch
+        {
+            "top" => offset.Y,
+            "center" => (parent.Y - Size.Y) * 0.5f + offset.Y,
+            "bottom" => parent.Y - Size.Y + offset.Y,
+            _ => pos.Y,
+        };
+        Position = new Vector2(x, y);
     }
 }

@@ -335,8 +335,15 @@ public partial class UiButton : TextureButton, IUiTipOwner
         }
         if (e.Text() is { } text) Caption(ui, e, text);
         // Button::OnClicked S 004b12d0: every click sounds uiClick0 (before the parent and the observers hear it)
-        Pressed += () => Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
+        Pressed += () => { if (ClickSound) Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click); };
     }
+
+    /// <summary>
+    /// Whether a click plays <c>uiClick0</c> (<c>Button::OnClicked</c> S 004b12d0, the primary vtable's slot 34); false for a
+    /// class whose slot 34 is empty, e.g. the sacrifice bar's incoming row (<c>SacrificePanelButtonAntiBuff</c>, vtable 007f3414:
+    /// S 005657b0).
+    /// </summary>
+    public bool ClickSound { get; set; } = true;
 
     /// <summary>
     /// The button's style (<c>type</c>; 12 when the layout gives none, <c>Button::LoadFromXml</c> S 004b01a1), which decides its

@@ -361,7 +361,9 @@ public sealed partial class MatchView : Node3D
         match.Hud = frame;
         // the selection picture bottom left: the selected object drawn once per selection; its marker on the ground
         frame.AttachSelectionPreview(new Hud.SelectionPreview(renderer, build.Selection));
-        renderer.AddChild(new Selection.SelectionRing(renderer, build.Selection, local));
+        // the marker turns with the simulation's accumulated seconds (SelectionMarker::UpdateDecal S 006b0d00)
+        var ringHost = host;
+        renderer.AddChild(new Selection.SelectionRing(renderer, build.Selection, local) { SimTime = () => ringHost.Clock.Now });
         if (frame.Root is { } gameRoot)
         {
             minimap = new Minimap.MinimapView(panelUi, gameRoot.Child("miniMap"), rc, map, world, local, colours, camera, renderer.Camera,

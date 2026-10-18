@@ -450,11 +450,14 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     /// <paramref name="checkAvailability"/> nothing (0, 0) unless <see cref="Availability"/> is 0; else, over the village's
     /// territory buildings in list order, each of the player's adds <see cref="ScaledAttackerCount"/> of its
     /// <c>GetAvailableAttackers</c> and the scale to the count of its soldier kind (<c>Military+0x68</c>; S 0057605c..0057607c,
-    /// the same x87 sequence as <c>DispatchAttackers</c>, so the attack slider shows what the attack sends). The original does not
-    /// clear the counts (its callers zero them) and indexes them by the kind unchecked (S 0057607c <c>ADD [EBP + ESI*4]</c>,
-    /// ESI = military+0x68); the remake counts kinds 0 and 1 only, a deliberate guard that never differs for the soldier kinds the
-    /// military table defines (<see cref="SoldierTable.Kinds"/>). With a refused availability the original returns without
-    /// touching the caller's counts (here (0, 0), which the callers' zeroed arrays equal). [known] S 00575fd0.
+    /// the same x87 sequence as <c>DispatchAttackers</c>, so the attack slider shows what the attack sends) [known] S 00575fd0: per
+    /// building <c>FILD</c> the count of <c>GetAvailableAttackers</c> S 00575dc0, <c>FMUL float</c> scale, <c>FADD double</c> 0.5
+    /// (S 007d4a90), <c>_ftol2</c> S 006f2af0, added to <c>outCounts[building→military→soldierKind]</c>. With
+    /// <c>checkAvailability</c>, a non-zero <c>GetAttackAvailability</c> S 005759f0 returns at once with the counts untouched,
+    /// and the caller <c>AttackSlider::UpdateLabels</c> S 006247a0 has zeroed them, so (0, 0) is what it shows. The original
+    /// does not clear the counts itself and indexes them by the kind unchecked (S 0057607c <c>ADD [EBP + ESI*4]</c>,
+    /// ESI = military+0x68); the remake counts kinds 0 and 1 only, a guard of its own that never differs for the soldier kinds
+    /// the military table defines (<see cref="SoldierTable.Kinds"/>).
     /// <para>[TODO] S 005a0dd0: every caller passes persistent = 0 today (S 00623f37, S 00623f50, S 0062473f); when the AI's
     /// attack update is ported, the persistent cache must be forwarded to <c>GetAvailableAttackers</c> (S 00575fd0 passes
     /// [ESP+0x20] through) and to <see cref="Availability"/>.</para>

@@ -64,4 +64,20 @@ public static class ActionPanelRules
     /// </summary>
     public static Vector2? WarpTarget(ActionPanelLayout layout, int focus, bool smartCursor) =>
         smartCursor && focus >= 0 && focus < 4 && focus < layout.ButtonPos.Length ? layout.ButtonPos[focus] + layout.ButtonSize / 2 : null;
+
+    /// <summary>
+    /// The state picture an action button's own shape (+0x198) draws over its icon (<c>Button::UpdateMapping</c> S 004af080,
+    /// style 0xc): <c>mapping_marked</c> when marked (an unavailable action, <c>SetAvailability</c> S 00623470), else
+    /// <c>mapping_cursoroverandpressed</c> while the left button is down on it, else <c>mapping_cursorover</c> while hovered,
+    /// else <c>mapping</c>; null where that mapping is empty (the shipped normal and cursor-over mappings are 0 × 0).
+    /// </summary>
+    public static UiPicture? StatePicture(ActionPanelLayout layout, bool marked, bool pressed, bool hovered) =>
+        State(marked, pressed, hovered, layout.Marked, layout.CursorOverAndPressed, layout.CursorOver, layout.Normal);
+
+    /// <summary>
+    /// The order of <see cref="StatePicture"/> over any picture type: marked, then pressed, then hovered, then normal.
+    /// </summary>
+    public static T? State<T>(bool marked, bool pressed, bool hovered, T? markedPicture, T? pressedPicture, T? hoveredPicture, T? normalPicture)
+        where T : class =>
+        marked ? markedPicture : pressed ? pressedPicture : hovered ? hoveredPicture : normalPicture;
 }
