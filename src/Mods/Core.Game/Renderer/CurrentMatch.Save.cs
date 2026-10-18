@@ -60,7 +60,7 @@ public sealed partial class CurrentMatch
     /// Writes the running match into the save folder, between two ticks (the handler runs from the input, outside the tick
     /// driver's advance; docs/remake/sim-boundary.md §9), also while paused: under <see cref="SaveParams.Name"/> made safe
     /// (<see cref="SafeSaveName"/>; the save panel's, <c>GameFile_Save(0x6e, name)</c> S 005aa260), or under the default name
-    /// (the remake's save key).
+    /// (the remake's save key); with the local player's message list (<see cref="MessageArchive"/>, §7).
     /// <para>
     /// [TODO] S 005aa260: the busy cursor while writing and <c>UserProfile::SetLastSaveName</c> (offline and as the host)
     /// are not built (the remake has neither the cursor pictures nor a user profile).
@@ -74,7 +74,7 @@ public sealed partial class CurrentMatch
         {
             var name = p.Name is null ? DefaultSaveName(MapName, DateTime.Now) : SafeSaveName(p.Name);
             var path = Path.Combine(SaveFolder, name + SaveGame.FileExtension);
-            host.SaveFile(path);
+            host.SaveFile(path, MessageArchive);
             GD.Print($"core.game.save: tick {host.World.Tick} saved to {path}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)

@@ -12,7 +12,8 @@ public sealed partial class PlayerTable : ISaveSection
     /// <summary>
     /// <c>PlayerTable::Store</c> S 005bde00: the tag <c>PlayerSystem</c> v0, the neutral player's initialised bool, then per
     /// slot 0..7 −1 for an inactive slot, else the slot index and the player's record (<see cref="Player.Save"/>). The neutral
-    /// player is not written.
+    /// player is not written. Each player's messages come from the save adapter of the save being written
+    /// (<see cref="World.SavingMessages"/>, sim-boundary.md §7).
     /// </summary>
     public void Save(SaveWriter w)
     {
@@ -26,7 +27,7 @@ public sealed partial class PlayerTable : ISaveSection
                 continue;
             }
             w.Int32(i);
-            players[i].Save(w);
+            players[i].Save(w, World.SavingMessages?.MessagesOf(i));
         }
     }
 
@@ -56,11 +57,14 @@ public sealed partial class PlayerTable : ISaveSection
     /// The players a new game announces in its <see cref="WorldBuildPhase.NewGame"/> phase, which a load skips: every active
     /// player in slot order with its loaded name, kind, tribe, colour and team (<see cref="PlayerAdded"/>). The per-player
     /// caches the original rebuilds after a load (the building counts at the player's update phase 1, the lock maps by the map
-    /// script's <c>onLoaded</c>, players-victory.md §7) are not kept by the remake's player.
+    /// script's <c>onLoaded</c>, players-victory.md §7) are not kept by the remake's player. Then each active player's loaded
+    /// message list (<see cref="MessagesLoaded"/>, sim-boundary.md §9), from which the presentation restores its list.
     /// </summary>
     public void PostLoad(SaveLoad load)
     {
         foreach (var p in players)
             if (p.Active) World.Emit(new PlayerAdded(p.Slot, p.Name, p.NameIsKey, p.Kind, p.Tribe, p.ColorIndex, p.Team));
+        foreach (var p in players)
+            if (p.Active) World.Emit(new MessagesLoaded(p.Slot, p.LoadedMessages));
     }
 }

@@ -12,6 +12,12 @@ public sealed class PlayerMessage
 {
     public required long Id { get; init; }
     public required string Key { get; init; }
+
+    /// <summary>
+    /// The second text (<c>+0x40</c>): kept from a loaded save and written back; the remake's posts leave it empty.
+    /// </summary>
+    public string Key2 { get; init; } = "";
+
     public string Arg { get; init; } = "";
     public required int Type { get; init; }
     public MapPos Cell { get; init; } = MapPos.None;
@@ -24,9 +30,6 @@ public sealed class PlayerMessage
     public bool HasCell => !Cell.IsNone && Cell.X >= 0 && Cell.Y >= 0;
 }
 
-// [TODO] S 005c1900 / S 005c2520: the original saves every player's list with the player ("Messages" v0, letters dropped on
-// load; players-victory.md §7 item 7); the remake's save writes the list empty (Player.Save.cs), so after a load every
-// refreshing post (a geologist's find next to an already reported deposit) adds a message again.
 /// <summary>
 /// The local player's message store (<c>NPlayer::Messages</c>, players-victory.md §2.7, §3.9; hud-panels.md §3.5): the
 /// simulation posts <see cref="MessagePosted"/> events and the presentation keeps the list for its local player
@@ -49,6 +52,12 @@ public sealed class PlayerMessage
 /// <para>
 /// The list is the only memory of what was reported: a refreshing post (a geologist's find within 6 cells of a listed
 /// <c>!Found Resource</c> of the same good) adds nothing while the matching message is listed.
+/// </para>
+/// <para>
+/// The original saves every player's list with the player (<c>NPlayer::Messages::Store</c> S 005c1900, <c>Load</c> S 005c2520:
+/// the letters, type 8, left out on load). The remake's save adapter (sim-boundary.md §7, §9) takes the list from
+/// <see cref="Archive"/> and a load gives it back through <see cref="Restore"/>, times and ids included, so a refreshing post
+/// after a load still finds the message it refreshed before.
 /// </para>
 /// </summary>
 public sealed class MessageStore
@@ -82,6 +91,11 @@ public sealed class MessageStore
     /// A message's time was reset by a refresh (the listener's "updated" callback).
     /// </summary>
     public event Action<PlayerMessage>? Refreshed;
+
+    /// <summary>
+    /// The list was replaced by a loaded one (<see cref="Restore"/>).
+    /// </summary>
+    public event Action? Restored;
 
     /// <summary>
     /// Takes a posted message: refreshes a matching one when the post asks for it, leaves a matching one alone for a post
@@ -149,6 +163,45 @@ public sealed class MessageStore
     }
 
     public void Clear() => messages.Clear();
+
+    /// <summary>
+    /// The list as the save keeps it (<c>NPlayer::Message::Store</c> S 005c0300), oldest first.
+    /// </summary>
+    public IReadOnlyList<SavedMessage> Archive() =>
+        messages.Select(m => new SavedMessage(m.TimeRemaining, m.Cell, m.Key, m.Key2, m.Type, m.Read, m.Id, m.Arg)).ToList();
+
+    /// <summary>
+    /// The list replaced by a loaded one (<c>NPlayer::Messages::Load</c> S 005c2520: cleared, then the save's messages in order,
+    /// without the letters, which <see cref="MessagesLoaded"/> already left out); the ids go on after the highest loaded one.
+    /// No <see cref="Added"/>: the original's load pushes the messages into the vector without its listener (no sound, no
+    /// minimap symbol).
+    /// </summary>
+    public void Restore(IEnumerable<SavedMessage> saved)
+    {
+        messages.Clear();
+        foreach (var m in saved)
+        {
+            if (m.Type == SavedMessage.LetterType) continue;
+            var msg = new PlayerMessage
+            {
+                Id = m.Id, Key = m.Key, Key2 = m.Key2, Arg = m.Arg, Type = m.Type, Cell = m.Cell, TimeRemaining = m.TimeRemaining,
+                Read = m.Read,
+            };
+            messages.Add(msg);
+            if (m.Id >= nextId) nextId = m.Id + 1;
+        }
+        Restored?.Invoke();
+    }
+}
+
+/// <summary>
+/// The save adapter of one machine's message list (<see cref="IMessageArchive"/>, sim-boundary.md §7): the local player's
+/// list from its store; every other player's list as the world was loaded with it.
+/// </summary>
+public sealed class LocalMessageArchive(MessageStore store, int localPlayer) : IMessageArchive
+{
+    /// <inheritdoc/>
+    public IReadOnlyList<SavedMessage>? MessagesOf(int player) => player == localPlayer ? store.Archive() : null;
 }
 
 /// <summary>
