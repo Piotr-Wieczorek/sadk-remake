@@ -11,7 +11,7 @@ namespace Core.Game.Rendering.InfoMaps;
 /// (<c>OverlayFight::InitAndAttachToParent</c> S 0063e3b0); <c>LoadFromXml</c> S 0063e450 then binds <c>clockSymbol</c>,
 /// <c>swords</c> and <c>label</c> by name, without regard to case and at any depth (<c>Object::FindObjectByName</c> S 004a7530;
 /// <c>label</c> only when it is a label). The template gives the overlay itself no size, so its top left corner is the point
-/// it is placed at [inferred: the root keeps the size 0 a deployment-less element has].
+/// it is placed at: the size stays the 0 × 0 the <c>nUi::Deployment</c> constructor S 004bc030 starts with.
 /// <para>
 /// <c>UpdateDisplay</c> S 0063e190 fills it: the label the target's localised name while the target reference is valid (else
 /// it keeps its text), the swords shown, the clock with <see cref="InfoMapRules.FightClock"/> or hidden.

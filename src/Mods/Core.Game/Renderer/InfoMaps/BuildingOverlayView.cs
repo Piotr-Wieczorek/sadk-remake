@@ -74,8 +74,10 @@ public sealed class BuildingOverlayLayout
 /// <c>InitAndAttachToParent</c> S 0063f550 hangs them: the bar, the name, the hammers, the five icons and the good icons on
 /// <c>labelBG</c>, the soldier counts on the overlay, so each deployment resolves in that parent. The members the code never
 /// shows or fills are left out: <c>exclamation0..2</c> (their atlas cells in <c>ui_buildings2008.dds</c> are empty),
-/// <c>swords</c> (no code loads it and it has no <c>controltype</c>) and the <c>clocksymbol</c> (no <c>controltype</c> of its
-/// own; the clock belongs to the fight overlay).
+/// <c>swords</c> (no code loads it and it has no <c>controltype</c>) and the <c>clocksymbol</c>: the factory creates a child
+/// only from a <c>controltype</c> on the child's own element (<c>Factory::CreateChildrenFromXml</c> S 004c21d0 reads the
+/// attribute from the node, before any template is applied), and this one has it only through its template <c>clock</c>,
+/// so the original never creates it; the clock belongs to the fight overlay, whose <c>clocksymbol</c> names the type itself.
 /// </summary>
 public sealed partial class BuildingOverlayView : Control
 {
@@ -190,8 +192,8 @@ public sealed partial class BuildingOverlayView : Control
         if (members.GetValueOrDefault("swordsMen") is { } sw) sw.Position = swordsBase - new Vector2(0, up);
         if (members.GetValueOrDefault("bowMen") is { } bw) bw.Position = bowsBase - new Vector2(0, up);
         // the missing goods (UpdateMissingGoodIcons S 0063fd10): position StartPos, offset StartPos + i · Offset, the layout's
-        // AlignX, in labelBG; x by the alignment (0 none: the position; 1 left: the offset; 2 centre; 3 right [inferred: the
-        // alignx names' order]), y the position
+        // AlignX, in labelBG; x by the alignment (0 none: the position; 1 left: the offset; 2 centre; 3 right: the values
+        // Deployment::LoadFromXml S 004bcb80 stores for the alignx names none, left, center, right), y the position
         var (start, step, alignX) = layout.Goods[s.GoodsLayout];
         float parentWidth = goodParent.Size.X;
         for (int i = 0; i < goods.Count; i++)

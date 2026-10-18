@@ -3,7 +3,9 @@ shader_type spatial;
 // docs/sim/rendering.md §3.14): a camera-facing quad per cell, its corners (−s/2, 0), (s/2, 0), (−s/2, s), (s/2, s) plus
 // iconOffset taken along the camera's axes (the original multiplies the corner by the view matrix's rotation), at the
 // cell's world point; z test without z write, no culling of either side, blended srcAlpha / 1 − srcAlpha,
-// result = tex * COLOR (the overlay colour, its alpha the info-map fade). No fog: the shader writes none.
+// result = tex * COLOR (the overlay colour, its alpha the info-map fade). No fog: the shader writes none. Drawn after the
+// whole map and before the particles (Scene::RenderPostFxAndOverlay S 00680a00): the layer gives the material the render
+// priority DrawOrder.BuildOverlay.
 // Per instance: the transform's origin is the cell's point, INSTANCE_CUSTOM.x the icon's table entry (column · 88/1024 +
 // row), which the vertex shader splits as the original's does.
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, skip_vertex_transform, fog_disabled;

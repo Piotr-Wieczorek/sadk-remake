@@ -273,7 +273,7 @@ menuingame.xml	selection/infoboxBuildingDefault/worker	partial
 menuingame.xml	selection/infoboxBuildingDefault/textWorker	built
 menuingame.xml	selection/infoboxStreet	built
 menuingame.xml	selection/infoboxCreateFlag	built
-menuingame.xml	overlayPanel	partial	overlays2
+menuingame.xml	overlayPanel	partial
 menuingame.xml	overlayPanel/alphaPlane	missing
 menuingame.xml	overlayPanel/overlay	unused
 menuingame.xml	pause	partial
@@ -754,7 +754,7 @@ menusplash.xml	text1	unused
 menusplash.xml	text2	unused
 menusplash.xml	video	unused
 menucampaign.xml	*	unused
-templates.xml	clock/*	missing	overlays2
+templates.xml	clock/*	built
 templates.xml	buff/*	built
 templates.xml	buffsmall/*	unused
 templates.xml	buffsmall0/*	unused
@@ -910,9 +910,9 @@ templates.xml	progressbarSmallRed/*	missing
 templates.xml	progressbarSmallGreen/*	missing
 templates.xml	progressbarSmallBlue/*	unused
 templates.xml	progressbarSmallest/*	built
-templates.xml	progressbarSmallestRed/*	missing	overlays2
+templates.xml	progressbarSmallestRed/*	built
 templates.xml	progressbarSmallestGreen/*	built
-templates.xml	progressbarSmallestYellow/*	missing	overlays2
+templates.xml	progressbarSmallestYellow/*	built
 templates.xml	slider/*	built
 templates.xml	slider_snap/*	missing
 templates.xml	tabBox/*	built
@@ -920,28 +920,28 @@ templates.xml	tabButton/*	built
 templates.xml	tabControl/*	built
 templates.xml	ov_bar/*	built
 templates.xml	ov_ship/*	built
-templates.xml	ov_swords/*	missing	overlays2
+templates.xml	ov_swords/*	built
 templates.xml	ov_notshooting/*	built
 templates.xml	ov_idle/*	built
 templates.xml	ov_productionStopped/*	built
 templates.xml	ov_coinsStopped/*	built
 templates.xml	ov_swordsmen/*	built
 templates.xml	ov_bowmen/*	built
-templates.xml	ov_clock0/*	missing	overlays2
-templates.xml	ov_clock1/*	missing	overlays2
-templates.xml	ov_clock2/*	missing	overlays2
-templates.xml	ov_clock3/*	missing	overlays2
-templates.xml	ov_clock4/*	missing	overlays2
-templates.xml	ov_clock5/*	missing	overlays2
-templates.xml	ov_clock6/*	missing	overlays2
-templates.xml	ov_clock7/*	missing	overlays2
+templates.xml	ov_clock0/*	built
+templates.xml	ov_clock1/*	built
+templates.xml	ov_clock2/*	built
+templates.xml	ov_clock3/*	built
+templates.xml	ov_clock4/*	built
+templates.xml	ov_clock5/*	built
+templates.xml	ov_clock6/*	built
+templates.xml	ov_clock7/*	built
 templates.xml	ov_exclamation0/*	missing
 templates.xml	ov_exclamation1/*	missing
 templates.xml	ov_exclamation2/*	missing
 templates.xml	overlayBuilding/*	built
-templates.xml	overlayFight/*	missing	overlays2
+templates.xml	overlayFight/*	built
 templates.xml	overlaySettler/*	missing
-templates.xml	overlaySoldier/*	missing	overlays2
+templates.xml	overlaySoldier/*	built
 templates.xml	separator/*	built
 templates.xml	separatorH/*	missing	selection3
 templates.xml	slidersubline/*	built

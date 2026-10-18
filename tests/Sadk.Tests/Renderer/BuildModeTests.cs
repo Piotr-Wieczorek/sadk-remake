@@ -99,6 +99,18 @@ public sealed class BuildModeTests
     }
 
     [Fact]
+    public void OverlayIsDrawnPerTerrainBlockAfterTheMapAndBeforeTheParticles()
+    {
+        // AddCellsInRect S 006b36d0 walks one terrain block (TerrainCell, 4 × 4 cells, S 00881e7c) at a time
+        Assert.Equal(4, BuildOverlayLayer.RegionCells);
+        // Scene::RenderPostFxAndOverlay S 00680a00: the whole map (terrain blend layers, streets, water), then the overlay,
+        // then the particles (pass 0x100)
+        Assert.True(Core.Game.Rendering.DrawOrder.MapMax < Core.Game.Rendering.DrawOrder.BuildOverlay);
+        Assert.True(Core.Game.Rendering.DrawOrder.BuildOverlay < Core.Game.Rendering.DrawOrder.Particles);
+        Assert.True(Core.Game.Rendering.Streets.StreetLayer.PassPriority + 6 <= Core.Game.Rendering.DrawOrder.MapMax);
+    }
+
+    [Fact]
     public void CursorIconRectIsTakenFromTheProjectedCorners()
     {
         // bottom left (100, 300), bottom right (140, 302), top right (141, 258): x and width from the bottom edge, the height
