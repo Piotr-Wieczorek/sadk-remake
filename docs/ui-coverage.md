@@ -62,14 +62,14 @@ test with its path.
 | `menusplash_dev.xml` | 0 | 0 | 16 | 0 | 0 |
 | `menusplash.xml` | 0 | 0 | 0 | 0 | 8 |
 | `menucampaign.xml` | 0 | 0 | 0 | 0 | 1 |
-| `templates.xml` | 73 | 8 | 92 | 0 | 115 |
+| `templates.xml` | 87 | 8 | 78 | 0 | 115 |
 | `iconconfig.xml` | 1 | 6 | 2 | 0 | 2 |
 | `goodinfosets.xml` | 1 | 0 | 0 | 0 | 0 |
 | `mapSymbols.xml` | 1 | 0 | 0 | 0 | 0 |
 | `cursors.xml` | 0 | 0 | 4 | 0 | 0 |
 | `campaigns.xml` | 0 | 0 | 1 | 0 | 0 |
 | the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **322** | **189** | **527** | **1** | **146** |
+| **all** | **336** | **189** | **513** | **1** | **146** |
 
 ### Missing, in the order a player meets them
 
@@ -81,25 +81,24 @@ Most visible first: what every player sees in every session, then every match, t
    nothing of the layout (banner, the three panels, mission tiles, credits, hover help).
 3. **The options panel** (`menuoptions.xml`, all 88 elements): `btOptions`, the key O and `cbMenu` Options open the
    remake's own `engine.options` screen instead.
-4. **Soldier and fight overlays** (`templates.xml` `overlaySoldier`, `overlayFight`, `clock` with `ov_clock0..7`,
-   `ov_swords`, `progressbarSmallest*`; `menuingame.xml` `overlayPanel` partial) (in progress: overlays2).
-5. **The fight box and the attack slider** (`selection/infoboxFight` and its 11 members, `selection/actionbuttonpanel/attackslider`
+4. **The fight box and the attack slider** (`selection/infoboxFight` and its 11 members, `selection/actionbuttonpanel/attackslider`
    and its 4 members; `iconconfig.xml` `Tactic`, `btTactic`, `goodFlashIcon`): kind 7 is never computed, action 11 has no
    soldier fraction.
-6. **The ship and ship-route boxes** (`selection/infoboxShip`, `selection/infoboxShipRoute`, 29 elements): ships are never
+5. **The ship and ship-route boxes** (`selection/infoboxShip`, `selection/infoboxShipRoute`, 29 elements): ships are never
     selected.
-7. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
+6. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
     `graphInventory/*`, `playerInfo*`, `contPlayerInfo/*`, `contInventory`, `textGoods`, the tech-tree pictures;
     `iconconfig.xml` `GoodColors`, `progressbarSmallGreen/Red`).
-8. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
-9. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
+7. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
+8. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
     `campaigns.xml`, the main menu's campaign panel (scope: campaign).
-10. **The logo sequence** (`menusplash_dev.xml`, 16).
-11. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
+9. **The logo sequence** (`menusplash_dev.xml`, 16).
+10. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
     info dialog (`menunetinfo.xml`, 48) (scope: multiplayer).
-12. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
-    atlas cells), `menugameend.xml` `close` (hidden by the layout).
-13. **The lobby** (32 files, scope: lobby): the remake has no lobby.
+11. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
+    atlas cells), `templates.xml` `overlaySettler` (no settler overlay is ever made), `menugameend.xml` `close` (hidden by
+    the layout).
+12. **The lobby** (32 files, scope: lobby): the remake has no lobby.
 
 ### Partial, by what is missing
 
@@ -213,7 +212,7 @@ and their addresses. Gaps that run through many elements:
 - `selection/infoboxMine/product0`: AlphaFanPicture (timedGoodButton.png, fan inverted) with the product's icon and name; progress per S 00635c50; a lone product centred; missing: the rich tooltip (TooltipCache kind 2)
 - `selection/infoboxMine/product1`: the product again when slot 0 makes more than one unit, else the second product, else hidden; missing: the rich tooltip (TooltipCache kind 2)
 - `selection/infoboxBuildingDefault/worker`: worker filled; parent [inferred] from its deployment: the creating call is virtual and not read
-- `overlayPanel` (in progress: overlays2): building overlays built; soldier overlays (S 0061f770) and fight overlays (S 0061f830) missing
+- `overlayPanel`: building, soldier and fight overlays, layers and fades built; [inferred] the panel's place under every HUD widget and the overlays' draw order (creation order)
 - `pause`: fades 1.0 s in and out (smootherstep), the dim, the band and the text together (SetOpacity S 004a0630, recursive), brought to front, hover and focus released; missing from SetPaused S 005ea9b0: Sound_PauseAll / Sound_ResumeAll (the remake has no audio)
 - `messages`: rows made in code as in the original, filters, scroll index, alpha, clicks, expiry, pulse, the list saved with the game and restored on load (`Messages::Store` S 005c1900, `Load` S 005c2520); missing: the sounds uiRemove and uiMessage0 / uiMessage1 (only logged: no audio), and the hovered flag (+0x42e9, set over a slot or a scroll button by Messages::Update S 005f86a0) that keeps the world hover tooltip off (Game::Update S 005efea0)
 - `messages/last`: jumps to the newest and sticks; hidden in the shipped layout; its code tooltip !Jump to last one. (InitAndAttachToParent S 005f8fa0) is missing
@@ -666,7 +665,7 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `selection/infoboxBuildingDefault/textWorker` | built | `Selection/InfoBoxMembers.cs` | S 00631ed0, S 00631d80 |  |
 | `selection/infoboxStreet` | built | `Selection/SelectionLayout.cs`, `Selection/InfoBoxView.cs`, `Selection/ActionPanelRules.cs` | S 006167b0 | frame only, as the original; focusedActionButton read |
 | `selection/infoboxCreateFlag` | built | `Selection/SelectionLayout.cs`, `Selection/InfoBoxView.cs`, `Selection/ActionPanelRules.cs` | S 006167b0 | frame only, as the original; focusedActionButton read |
-| `overlayPanel` | partial (in progress: overlays2) | `InfoMaps/InfoOverlayPanel.cs`, `InfoMaps/BuildingOverlayView.cs` | S 0061fc60, S 0061f980, S 0063d870 | building overlays built; soldier overlays (S 0061f770) and fight overlays (S 0061f830) missing |
+| `overlayPanel` | partial | `InfoMaps/InfoOverlayPanel.cs`, `InfoMaps/BuildingOverlayView.cs`, `InfoMaps/SoldierOverlayView.cs`, `InfoMaps/FightOverlayView.cs` | S 0061fc60, S 0061f980, S 0061f770, S 0061f830, S 0063d870 | building, soldier and fight overlays, layers and fades built; [inferred] the panel's place under every HUD widget and the overlays' draw order (creation order) |
 | `overlayPanel/alphaPlane` | missing |  | S 0061fc60, S 0061f920 | left out on purpose: the shipped node has no shape, so it draws nothing in the original either |
 | `overlayPanel/overlay` | unused |  |  | no class reads a child named overlay (the only string overlay in the image is read by AnimGraph::ParseXml S 0050fe30), no controltype, and templates.xml has no template overlay |
 | `pause` | partial | `PausePanel.cs`, `CurrentMatch.cs` | S 005ea9b0, S 005ecaf0 | fades 1.0 s in and out (smootherstep), the dim, the band and the text together (SetOpacity S 004a0630, recursive), brought to front, hover and focus released; missing from SetPaused S 005ea9b0: Sound_PauseAll / Sound_ResumeAll (the remake has no audio) |
@@ -1263,7 +1262,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `clock/*` | missing (in progress: overlays2) |  |  | users: templates `overlayBuilding`, `overlayFight`; overlayBuilding/clocksymbol: hud-panels.md §3.6.1 says [inferred] it stays static; the remake leaves it out. [TODO] whether the factory takes controltype="picture" through this template (then the original draws a static clock on building overlays) |
+| `clock/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50, S 0062f010, S 0062f070, S 0062ecd0 | users: templates `overlayBuilding`, `overlayFight`; the fight overlay's clock (frames pic0..7, the counting number); overlayBuilding/clocksymbol is never created: it has controltype only through this template, and Factory::CreateChildrenFromXml S 004c21d0 reads controltype from the child's own element |
 | `buff/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `t_sacrificebutton` |
 | `buffsmall/*` | unused |  |  | users: templates `buffsmall0`, `buffsmall1`, `buffsmall10`, `buffsmall11` …; no user that the image applies, no string in the image [known: string search] |
 | `buffsmall0/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
@@ -1419,9 +1418,9 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `progressbarSmallGreen/*` | missing |  |  | users: menuStatistics.xml `building/m_progress0` |
 | `progressbarSmallBlue/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `progressbarSmallest/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `progressbarSmallestGreen`, `progressbarSmallestRed`, `progressbarSmallestYellow` |
-| `progressbarSmallestRed/*` | missing (in progress: overlays2) |  |  | users: templates `overlaySoldier` |
+| `progressbarSmallestRed/*` | built | `InfoMaps/SoldierOverlayView.cs` | S 0063dcb0, S 0063dd30 | users: templates `overlaySoldier` |
 | `progressbarSmallestGreen/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `goodIngameButton`, `overlaySoldier` |
-| `progressbarSmallestYellow/*` | missing (in progress: overlays2) |  |  | users: templates `overlaySoldier` |
+| `progressbarSmallestYellow/*` | built | `InfoMaps/SoldierOverlayView.cs` | S 0063dcb0, S 0063dd30 | users: templates `overlaySoldier` |
 | `slider/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (7); menuStatistics.xml `contGraphPlayers/timeScaling`; menuStatistics.xml `contGraphInventory/timeScaling`; templates `slider_snap`; 1 game user(s) not built yet: menuStatistics.xml `contGraphInventory/timeScaling` |
 | `slider_snap/*` | missing |  |  | users: menuoptions.xml `t_sliderVolume`; menuoptions.xml `barInput/inputBase/sScrollSpeed` |
 | `tabBox/*` | built | `BuildMode/BuildMenuLayout.cs` |  | users: templates `tabControl` |
@@ -1429,28 +1428,28 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `tabControl/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml `tab`; menuStatistics.xml `tab`; menuingame.xml (4); 2 game user(s) not built yet: menuingame.xml `selection/infoboxShipRoute/tabControl`, menuingame.xml `selection/infoboxShip/tabControl` |
 | `ov_bar/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding`, `overlayFight` |
 | `ov_ship/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
-| `ov_swords/*` | missing (in progress: overlays2) |  |  | users: templates `overlayBuilding`, `overlayFight` |
+| `ov_swords/*` | built | `InfoMaps/FightOverlayView.cs` | S 0063e450, S 0063e190 | users: templates `overlayBuilding`, `overlayFight`; built in the fight overlay; overlayBuilding/swords has no controltype and no code loads it |
 | `ov_notshooting/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
 | `ov_idle/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
 | `ov_productionStopped/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
 | `ov_coinsStopped/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
 | `ov_swordsmen/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
 | `ov_bowmen/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
-| `ov_clock0/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock1/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock2/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock3/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock4/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock5/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock6/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
-| `ov_clock7/*` | missing (in progress: overlays2) |  |  | users: templates `clock` |
+| `ov_clock0/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock1/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock2/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock3/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock4/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock5/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock6/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
+| `ov_clock7/*` | built | `InfoMaps/UiClockSymbol.cs` | S 0062ee50 | users: templates `clock` |
 | `ov_exclamation0/*` | missing |  |  | users: templates `overlayBuilding`; member exclamation0 of overlayBuilding: created and never shown, its atlas cell is empty (hud-panels.md §3.6.1); the remake leaves it out |
 | `ov_exclamation1/*` | missing |  |  | users: templates `overlayBuilding`; member exclamation1 of overlayBuilding: created and never shown, its atlas cell is empty (hud-panels.md §3.6.1); the remake leaves it out |
 | `ov_exclamation2/*` | missing |  |  | users: templates `overlayBuilding`; member exclamation2 of overlayBuilding: created and never shown, its atlas cell is empty (hud-panels.md §3.6.1); the remake leaves it out |
 | `overlayBuilding/*` | built | `InfoMaps/BuildingOverlayView.cs` | S 0061fc60, S 0063f550 | applied by name in code: OverlayPanel::LoadFromXml, OverlayBuilding::InitAndAttachToParent; members exclamation0..2, swords, clocksymbol left out (never shown or not referenced by S 006403c0, hud-panels.md §3.6.1); the overlay's fill and behaviour are classified at menuingame.xml overlayPanel |
-| `overlayFight/*` | missing (in progress: overlays2) |  | S 0063e3b0 | applied by name in code: OverlayFight::InitAndAttachToParent |
-| `overlaySettler/*` | missing |  | S 0061fc60, S 0064bb50 | applied by name in code: OverlayPanel::LoadFromXml, OverlaySettler::InitAndAttachToParent |
-| `overlaySoldier/*` | missing (in progress: overlays2) |  | S 0061fc60, S 0063e030 | applied by name in code: OverlayPanel::LoadFromXml, OverlaySoldier::InitAndAttachToParent |
+| `overlayFight/*` | built | `InfoMaps/FightOverlayView.cs`, `InfoMaps/InfoOverlayPanel.cs` | S 0061f830, S 0063e3b0, S 0063e450, S 0063e190, S 0063e310 | applied by name in code: OverlayFight::InitAndAttachToParent; label, swords and clock bound by name, filled by UpdateDisplay, placed on the fight cell |
+| `overlaySettler/*` | missing |  | S 0061fc60, S 0064bb50 | applied by name in code: OverlayPanel::LoadFromXml, OverlaySettler::InitAndAttachToParent; never applied in the original: no settler overlay exists (the only caller of OverlaySettler's constructor S 0064b960 is OverlaySoldier's S 0063de90, which sets kind 3, and OverlaySoldier::InitAndAttachToParent S 0063e030 skips OverlaySettler's) |
+| `overlaySoldier/*` | built | `InfoMaps/SoldierOverlayView.cs`, `InfoMaps/InfoOverlayPanel.cs` | S 0061fc60, S 0063e030, S 0063dcb0, S 0063dd30, S 0064ba40 | applied by name in code: OverlayPanel::LoadFromXml, OverlaySoldier::InitAndAttachToParent; health bars by ratio, the owner's colour dot, placed on the character's top |
 | `separator/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml `contSettings/contSpreadingBright/contSpreading/separatorL`; menuIngameSettings.xml `contSettings/contSpreadingBright/contSpreading/separatorR`; menuingame.xml (3), `selection/infoboxCatapult/separator` |
 | `separatorH/*` | built | `Panels/UiElement.cs`, `Panels/UiRichTip.cs` |  | applied through the users the remake builds: the rich tips |
 | `slidersubline/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (18) |
