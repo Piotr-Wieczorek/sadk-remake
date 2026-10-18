@@ -30,8 +30,9 @@ namespace Core.Game.Rendering.Hud.Sacrifices;
 /// The icon of a definition (<c>IconConfig::ApplyGoodIconToButton</c> S 0060f120) goes on all four of the button's states, so a
 /// bar button has no hover or pressed look. A click on a button of the sacrifice row selects its building
 /// (<see cref="SelectBuilding"/>); the incoming row's buttons stand for sacrifices, for which no building is found, so their
-/// clicks do nothing [inferred: the antibuff vtable's click slot was not compared; <c>OnItemClicked</c> S 00624bd0 looks the
-/// button's id up as a building].
+/// clicks do nothing at all ([known] the <c>SacrificePanelButtonAntiBuff</c> primary vftable 007f3414 has the empty stub
+/// S 005657b0 in slot 34 (+0x88) where the normal button has <c>nUi::Button::OnClicked</c> S 004b12d0: no 'uiClick0' sound,
+/// no <c>OnItemClicked</c> S 00624bd0, no observers, no <c>&lt;name&gt;_isClicked</c>).
 /// </summary>
 public sealed partial class SacrificeBar : Control
 {
@@ -101,21 +102,29 @@ public sealed partial class SacrificeBar : Control
             root.Visible = false;
             if (root.Label is { } label) label.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
             var item = new Item { Root = root };
+            // the members start visible (Object::ctor S 004a3cc0: visible = true; no "visible" attribute in the layout): the bar
+            // never written (its layout), the fans at progress 0 (AlphaFanPicture::ctor S 004ce490)
             if (member.Child("progress") is { Exists: true } progress && ui.Build(progress, root, root.Size, "progressbar") is UiProgress bar)
             {
-                bar.Visible = false;
+                bar.Visible = true;
                 item.Progress = bar;
             }
             item.Regen = UiAlphaFan.Build(ui, member.Child("alphafanRegen"), root, UiSacrificeButton.DefaultFanTexture);
             item.Research = UiAlphaFan.Build(ui, member.Child("alphafanResearch"), root, UiSacrificeButton.DefaultFanTexture);
+            if (item.Regen is not null) item.Regen.Visible = true;
+            if (item.Research is not null) item.Research.Visible = true;
             if (item.Research is not null) item.Research.Modulate = new Color(1, 1, 1, alpha);
             list[i] = item;
         }
         return list;
     }
 
-    // a button with its members [inferred: a fresh button's bar and fans start hidden; only the codes 1, 2, 4, 8 of an ordered
-    // site leave them as they are, and no button shows such a site before another state]
+    // a button with its members. [known] A fresh button's bar and both fans are visible: Object::ctor S 004a3cc0 sets visible,
+    // the layout has no "visible" attribute, and the load's UpdateSacrificeButtons hides only the button (Object::Hide S 004a1130;
+    // OnParentHidden S 004a11c0 leaves the children's flags). The codes 1, 2, 4, 8 of an ordered site (state 3) leave bar, fans
+    // and tooltip as they are (UpdateSacrificeButtons S 00625300 → 00625bd8); 4 cannot occur in state 3 (CheckCanStart
+    // S 00560f20 returns 4 only for state 0). Whether a button first shows a site with code 1, 2 or 8 is runtime-only; then
+    // the original draws the bar as laid out and the fans at progress 0, as here.
     sealed class Item
     {
         public required UiButton Root;

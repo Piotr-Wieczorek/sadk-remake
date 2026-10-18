@@ -111,7 +111,8 @@ public sealed record InfoBoxContent(int Kind, string Headline, string? Help, Bui
         string headline = boxHeadline;
         if (target.Kind == GameSelection.Flag && world.TryGet<IFlagView>(target.Id, out var flag))
         {
-            // InfoBoxFlag S 00638b10: the goods lying at the flag; the help text of a flag or of a harbour flag
+            // InfoBoxFlag S 00638b10: the goods lying at the flag; the help text of a flag or of a harbour flag ([known]
+            // InfoBoxFlag::UpdateHelpText S 00638a20: flag+0x17c < 0 the flag help, else the harbour help)
             help = flag.Harbour.IsValid ? "!Infobox_Harbor_Help" : "!Infobox_Flag_Help";
             var stacks = new List<FlagStackView>();
             if (world.View<IStreetNetView>() is { } net && net.StacksOf(target.Id, stacks))

@@ -134,8 +134,9 @@ public static class BuildMenuModel
     public static string IconKey(BuildingDef building) => building.Name.ToLowerInvariant().Replace(' ', '_');
 
     /// <summary>
-    /// The help text key of the menu's help button by its filter (ingame-ui.md §3.8.10 [inferred]): the harbour help for a
-    /// harbour plot, the mine help for a mine plot, else the general one; executable constants.
+    /// The help text key of the menu's help button by its filter ([known] <c>InfoBoxCreateBuilding::UpdateHelpText</c> S 00634a90:
+    /// <c>filterFlags +0x1638</c> bit 0x10 the anchor (harbour) help, bit 0x8 the mine help, else the general one; executable
+    /// constants).
     /// </summary>
     public static string HelpKey(uint filter) =>
         (filter & 0x10) != 0 ? "!Infobox_Anchor_Help" : (filter & 0x08) != 0 ? "!Infobox_Mine_Help" : "!Infobox_CreateBuilding_Help";

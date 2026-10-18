@@ -63,6 +63,9 @@ public sealed partial class IngameSettingsPanel : Control
     readonly Control?[] pairs = new Control?[SettingsRules.EntryPairs];
     readonly UiSlider?[] weights = new UiSlider?[SettingsRules.EntryPairs];
     readonly int[] pairEntry = new int[SettingsRules.EntryPairs];
+    // each pair as the layout makes it (shown, picture, tip, slider value): a new panel's pairs, restored at every opening
+    readonly (bool Visible, Texture2D? Picture, string Tip, MouseFilterEnum Filter, float Weight)[] pairLayout =
+        new (bool, Texture2D?, string, MouseFilterEnum, float)[SettingsRules.EntryPairs];
     readonly DiplomacyRow[] rows = Enumerable.Range(0, DiplomacyRules.Rows).Select(_ => new DiplomacyRow()).ToArray();
     readonly Color[] uiColours = UiPlayerColours.ImageDefaults.ToArray();
     UiSlider? near, medium, far, defense;
@@ -74,6 +77,11 @@ public sealed partial class IngameSettingsPanel : Control
     int picked = -1, selectedGroup = -1;
     Tween? fade;
     bool closing;
+
+    /// <summary>
+    /// The panel's open or close fade runs (the original's owned animations, <c>Object +0x13c</c>).
+    /// </summary>
+    public bool Fading => fade is { } f && f.IsValid() && f.IsRunning();
 
     /// <summary>
     /// The members of a diplomacy row <c>player&lt;i&gt;</c> that <c>MilitaryPanel::LoadFromXml</c> S 00641d00 binds, each found
@@ -154,7 +162,8 @@ public sealed partial class IngameSettingsPanel : Control
         foreach (var child in root.Created()) ui.Build(child, this, rect.Size);
         tabs = Find<UiTabs>("tab");
         // OnXmlLoaded S 00621480: the MilitaryPanel is attached to tab0 and loads contSettings, the GoodArrangementPanel loads
-        // contGoodSpreading [inferred: on tab1; the decompile drops the result of the "tab1" lookup]
+        // contGoodSpreading on tab1 ([known] disassembly 0062169e-0062172d: the "tab1" FindObjectByName result kept at
+        // [ESP+0x5c] is the GoodArrangementPanel's parent)
         if (tabs is { Pages.Count: >= 2 })
         {
             ui.Build(root.Child("contSettings"), tabs.Pages[0], tabs.Pages[0].Size, "picture");
@@ -192,6 +201,9 @@ public sealed partial class IngameSettingsPanel : Control
             pairs[i] = Find<Control>($"building{i}");
             weights[i] = Find<UiSlider>($"slider{i}");
             if (weights[i] is { } w) w.ValueChanged += v => WeightChanged(index, v);
+            if (pairs[i] is { } pair)
+                pairLayout[i] = (pair.Visible, pair.GetNodeOrNull<TextureRect>("Shape")?.Texture, pair.TooltipText, pair.MouseFilter,
+                    weights[i]?.Value ?? 0f);
         }
         // MilitaryPanel::LoadFromXml S 00641d00: per row player0..5 its lbEmpty, lbName, lbState (labels), shapeEnemy,
         // shapeAlly and avatar
@@ -353,7 +365,10 @@ public sealed partial class IngameSettingsPanel : Control
 
     /// <summary>
     /// <c>GoodArrangementPanel::RefreshWaregroupButtons</c> S 006410e0: a button per group with more than one unlocked entry,
-    /// the rest hidden; the pairs stay as they are until a group is clicked.
+    /// the rest hidden (their good id 0); then, as <c>GoodArrangementPanel::LoadFromXml</c> S 006415f0 ends (00641a1e-00641a3c),
+    /// <c>HandleWaregroupClick</c> S 00641570 with the first button: the first group is chosen and shown at once. The remake keeps
+    /// one panel, so the pairs first go back to the layout's state of a new panel (<c>OpenIngameSettingsPanel</c> S 005eaf00 makes
+    /// a new one at every opening).
     /// </summary>
     void LoadGroups(Player me)
     {
@@ -369,39 +384,47 @@ public sealed partial class IngameSettingsPanel : Control
             var name = (good?.Definition as GoodDef)?.Name;
             b.Set(new GoodSlot(good), false, name is null ? null : ui.Picture(goods.Of(name)), name);
         }
-        if (selectedGroup < 0) HidePairs();
-    }
-
-    // a new panel: the pairs as the layout has them until a group is clicked [inferred: nothing fills or hides them before
-    // ShowGoodDistribution S 006413c0; the remake hides them, as the original's would show the layout's placeholder pictures]
-    void HidePairs()
-    {
-        foreach (var pair in pairs)
-            if (pair is not null) pair.Visible = false;
+        for (int i = 0; i < pairs.Length; i++)
+        {
+            if (pairs[i] is not { } pair) continue;
+            var l = pairLayout[i];
+            pair.Visible = l.Visible;
+            if (pair.GetNodeOrNull<TextureRect>("Shape") is { } shape) shape.Texture = l.Picture;
+            pair.TooltipText = l.Tip;
+            pair.MouseFilter = l.Filter;
+            weights[i]?.SetValue(l.Weight, notify: false);
+        }
+        SelectGroup(0);
     }
 
     /// <summary>
-    /// <c>HandleWaregroupClick</c> S 00641570: the group's button marked, the others not, its unlocked entries in the pairs
-    /// (<c>ShowGoodDistribution</c> S 006413c0).
+    /// <c>HandleWaregroupClick</c> S 00641570: the button marked, the others not, and the distribution of its good shown
+    /// (<c>ShowGoodDistribution</c> S 006413c0 with the button's good id <c>+0x28</c>, 0 for a hidden button).
     /// </summary>
     public void SelectGroup(int index)
     {
-        if (index < 0 || index >= groups.Count) return;
+        if (index < 0 || index >= groupButtons.Length) return;
         selectedGroup = index;
         for (int i = 0; i < groupButtons.Length; i++)
             if (groupButtons[i] is { } b) b.Marked = i == index;
-        FillPairs();
+        FillPairs(SelectedGood);
     }
 
+    // the marked button's good id (GetSelectedGoodId): −1 when none is marked, 0 for a hidden button
+    int SelectedGood => selectedGroup < 0 ? -1 : selectedGroup < groups.Count ? groups[selectedGroup].GroupId : 0;
+
+    // the local player's first group of a good (the searches of S 006413c0 and S 006412f0 over all its groups)
+    ArrangementGroup? GroupOf(int good) => good < 0 || Me is not { } me ? null : me.Arrangement.Groups.FirstOrDefault(g => g.GroupId == good);
+
     /// <summary>
-    /// <c>ShowGoodDistribution</c> S 006413c0: up to six unlocked entries of the chosen group, each the building's icon of the
-    /// local tribe and its name as the tip, the slider set to the entry's weight without notifying and given the entry's
-    /// index; the pairs after them hidden.
+    /// <c>ShowGoodDistribution</c> S 006413c0: the player's first group of the good (none: the pairs stay as they are), up to six
+    /// unlocked entries of it, each the building's icon of the local tribe and its name as the tip, the slider set to the
+    /// entry's weight without notifying and given the entry's index; the pairs after them hidden.
     /// </summary>
-    void FillPairs()
+    void FillPairs(int good)
     {
-        var entries = selectedGroup >= 0 && host.World is World { Registry: { } registry }
-            ? SettingsRules.Unlocked(groups[selectedGroup], registry).ToList() : new();
+        if (GroupOf(good) is not { } group || host.World is not World { Registry: { } registry }) return;
+        var entries = SettingsRules.Unlocked(group, registry).ToList();
         for (int i = 0; i < pairs.Length; i++)
         {
             if (pairs[i] is not { } pair) continue;
@@ -416,10 +439,11 @@ public sealed partial class IngameSettingsPanel : Control
         }
     }
 
+    // GoodArrangementPanel::OnSliderValueChanged S 006412f0: nothing without a marked button or a group of its good
     void WeightChanged(int pair, float value)
     {
-        if (selectedGroup < 0 || selectedGroup >= groups.Count) return;
-        submit(SettingsRules.Weight(groups[selectedGroup], pairEntry[pair], value));
+        if (GroupOf(SelectedGood) is not { } group) return;
+        submit(SettingsRules.Weight(group, pairEntry[pair], value));
     }
 
     /// <summary>
@@ -497,10 +521,21 @@ public sealed partial class IngameSettingsPanel : Control
         if (e is not InputEventMouseButton { Pressed: true } mb) return;
         if (mb.ButtonIndex == MouseButton.Right)
         {
-            // S 00620d60: a right click drops a picked-up good back; with nothing picked up the panel closes [inferred]
-            AcceptEvent();
-            if (picked >= 0) CancelDrag(silent: false);
-            else Close();
+            // [known] OnMouseButton1Down S 00620d60: a right click drops a picked-up good back (CancelSlotDrag S 00620c90, handled);
+            // with nothing picked up nMenu::Dialog::OnMouseButton1Down S 0060e440: while the panel has an animation (the open or
+            // close fade; the owned-animation count +0x13c) it does not close and returns 0, so the click goes on unhandled;
+            // else Close (vtbl+0x8c = S 0060e390) and handled
+            // [TODO] S 0060e440: the leftover debug dump of the widget tree to C:\test.txt (vtbl+0x3c) is not reproduced
+            if (picked >= 0)
+            {
+                AcceptEvent();
+                CancelDrag(silent: false);
+            }
+            else if (!Fading)
+            {
+                AcceptEvent();
+                Close();
+            }
         }
         else if (mb.ButtonIndex == MouseButton.Left && picked >= 0)
         {
@@ -527,12 +562,17 @@ public sealed partial class IngameSettingsPanel : Control
 
     /// <summary>
     /// <c>btSettings</c> of <c>menuingame.xml</c> (template <c>roundingamebutton</c>, its gear icon) at the right edge of the
-    /// selection picture [inferred: the game screen attaches it to the <c>selectionPicture</c> group, 244 × 244 at the bottom
-    /// left; the group itself is not built yet]; it emits <c>core.game.settings</c>.
+    /// selection picture; it emits <c>core.game.settings</c>. [known] <c>Game::SetupHud</c> S 005ed700 (005ee27d-005ee322)
+    /// creates <c>selectionPicture</c> under the HUD, <c>selectionBorder</c> under <c>selectionPicture</c>, and <c>btBack</c>,
+    /// <c>btForward</c>, <c>btSettings</c> and <c>btStatistics</c> under <c>selectionBorder</c>; here the button's parent is a holder
+    /// of <c>selectionBorder</c>'s rectangle (its deployment <c>anchor="center"</c>, the whole parent) in one of
+    /// <c>selectionPicture</c>'s (244 × 244 at the bottom left). The holders only place; the pictures themselves are not drawn
+    /// by this.
     /// </summary>
     public static Control? HudButton(UiBuilder ui, XDocument? game, Control parent, IntentEmitter intents)
     {
-        if (game?.Root is not { } root || root.Element("btSettings") is not { } bt || root.Element("selectionPicture") is not { } pictureGroup) return null;
+        if (game?.Root is not { } root || root.Element("btSettings") is not { } bt || root.Element("selectionPicture") is not { } pictureGroup
+            || root.Element("selectionBorder") is not { } borderElement) return null;
         var group = ui.Templates.Element(pictureGroup);
         var size = group.DeploymentPair("size") ?? Vector2.Zero;
         var holder = new Control { Name = "SelectionPictureGroup", MouseFilter = MouseFilterEnum.Ignore, Size = size };
@@ -543,7 +583,13 @@ public sealed partial class IngameSettingsPanel : Control
         holder.OffsetTop = -size.Y + offset.Y;
         holder.OffsetBottom = offset.Y;
         parent.AddChild(holder);
-        var button = (UiButton)ui.Build(ui.Templates.Element(bt), holder, size, "roundingamebutton");
+        var borderRect = ui.Templates.Element(borderElement).Rect(size, ui.Screen);
+        var border = new Control
+        {
+            Name = "SelectionBorderGroup", MouseFilter = MouseFilterEnum.Ignore, Position = borderRect.Position, Size = borderRect.Size,
+        };
+        holder.AddChild(border);
+        var button = (UiButton)ui.Build(ui.Templates.Element(bt), border, borderRect.Size, "roundingamebutton");
         button.Pressed += () => intents.Emit(SettingsAction);
         return button;
     }

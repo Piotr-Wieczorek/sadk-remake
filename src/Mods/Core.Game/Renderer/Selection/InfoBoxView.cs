@@ -199,7 +199,7 @@ public sealed partial class InfoBoxView : Control
         var help = Corner(box, box.Help, null);
         help.Name = "helpButton";
         help.TooltipText = content.Help ?? "";
-        // InfoBox::UpdateHelpText S 006316e0 (the boxes of a selected building): the info-box building tip (TooltipCache kind 4,
+        // [known] InfoBox::UpdateHelpText S 006316e0 (the boxes of a selected building): the info-box building tip (TooltipCache kind 4,
         // set on the help button by InfoBox::LoadFromXml S 00631310) with the building's type as data and its name as description
         if (content.Building is { } helpBuilding)
         {
