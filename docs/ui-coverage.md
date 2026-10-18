@@ -46,13 +46,13 @@ test with its path.
 
 | File | Built | Partial | Missing | Dev-only | Unused |
 |---|---|---|---|---|---|
-| `menuingame.xml` | 105 | 109 | 80 | 1 | 12 |
+| `menuingame.xml` | 114 | 110 | 70 | 1 | 12 |
 | `menuIngameSettings.xml` | 27 | 27 | 0 | 0 | 1 |
 | `menuStatistics.xml` | 7 | 18 | 18 | 0 | 0 |
 | `menugameend.xml` | 1 | 5 | 1 | 0 | 2 |
 | `menuLoading.xml` | 8 | 3 | 0 | 0 | 0 |
-| `menuLoadSave.xml` | 0 | 0 | 8 | 0 | 0 |
-| `menurequester.xml` | 0 | 0 | 9 | 0 | 0 |
+| `menuLoadSave.xml` | 2 | 6 | 0 | 0 | 0 |
+| `menurequester.xml` | 4 | 3 | 2 | 0 | 0 |
 | `menucinematic.xml` | 0 | 0 | 12 | 0 | 0 |
 | `menunetinfo.xml` | 0 | 0 | 48 | 0 | 0 |
 | `menumain.xml` | 0 | 0 | 69 | 0 | 2 |
@@ -62,14 +62,14 @@ test with its path.
 | `menusplash_dev.xml` | 0 | 0 | 16 | 0 | 0 |
 | `menusplash.xml` | 0 | 0 | 0 | 0 | 8 |
 | `menucampaign.xml` | 0 | 0 | 0 | 0 | 1 |
-| `templates.xml` | 64 | 2 | 107 | 0 | 115 |
-| `iconconfig.xml` | 1 | 5 | 3 | 0 | 2 |
+| `templates.xml` | 65 | 4 | 104 | 0 | 115 |
+| `iconconfig.xml` | 1 | 6 | 2 | 0 | 2 |
 | `goodinfosets.xml` | 1 | 0 | 0 | 0 | 0 |
 | `mapSymbols.xml` | 1 | 0 | 0 | 0 | 0 |
 | `cursors.xml` | 0 | 0 | 4 | 0 | 0 |
 | `campaigns.xml` | 0 | 0 | 1 | 0 | 0 |
 | the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **258** | **192** | **588** | **1** | **146** |
+| **all** | **274** | **205** | **559** | **1** | **146** |
 
 ### Missing, in the order a player meets them
 
@@ -84,36 +84,29 @@ Most visible first: what every player sees in every session, then every match, t
    (in progress: selection3).
 4. **The sacrifice bar** (`menuingame.xml` `sacrificePanel`, its `buff` / `antibuff` with `progressbarSmall`) and the
    **sacrifice flash** (`sacrificestartedeffect`) (in progress: sacrificehud).
-5. **The options panel** (`menuoptions.xml`, all 88 elements; `btOptions` and `cbMenu` Options are disabled; in progress:
-   questmenus). The remake's own `engine.options` screen stands in, outside the match.
+5. **The options panel** (`menuoptions.xml`, all 88 elements): `btOptions`, the key O and `cbMenu` Options open the
+   remake's own `engine.options` screen instead.
 6. **Soldier and fight overlays** (`templates.xml` `overlaySoldier`, `overlayFight`, `clock` with `ov_clock0..7`,
    `ov_swords`, `progressbarSmallest*`; `menuingame.xml` `overlayPanel` partial) (in progress: overlays2).
 7. **The fight box and the attack slider** (`selection/infoboxFight` and its 11 members, `selection/actionbuttonpanel/attackslider`
    and its 4 members; `iconconfig.xml` `Tactic`, `btTactic`, `goodFlashIcon`): kind 7 is never computed, action 11 has no
    soldier fraction.
-8. **Load, save and the requester** (`menuLoadSave.xml`, `menurequester.xml`; `cbMenu` Load disabled, Save writes at once,
-   Main Menu and Quit leave without asking) (in progress: questmenus).
-9. **The quest lines** (`questInfo`, `l_quest`) (in progress: questmenus); the quest log's `descslider`,
-   `questlist/slider`, `Difficulty0..3`.
-10. **The sacrifice target chooser** (`sacrificetargetpanel`, `entry`) (in progress: questmenus).
-11. **The ship and ship-route boxes** (`selection/infoboxShip`, `selection/infoboxShipRoute`, 29 elements): ships are never
+8. **The ship and ship-route boxes** (`selection/infoboxShip`, `selection/infoboxShipRoute`, 29 elements): ships are never
     selected.
-12. **The catapult box's members** (`selection/infoboxCatapult/*`, 13) and **the depot's castle tab** (`infoboxDepot`
+9. **The catapult box's members** (`selection/infoboxCatapult/*`, 13) and **the depot's castle tab** (`infoboxDepot`
     `soldiers`, `soldiers0/1`, `textSoldiers0/1`, `infoboxContainerText`).
-13. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
+10. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
     `graphInventory/*`, `playerInfo*`, `contPlayerInfo/*`, `contInventory`, `textGoods`, the tech-tree pictures;
     `iconconfig.xml` `GoodColors`, `progressbarSmallGreen/Red`).
-14. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
-15. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
+11. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
+12. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
     `campaigns.xml`, the main menu's campaign panel (scope: campaign).
-16. **The logo sequence** (`menusplash_dev.xml`, 16).
-17. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
+13. **The logo sequence** (`menusplash_dev.xml`, 16).
+14. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
     info dialog (`menunetinfo.xml`, 48) (scope: multiplayer).
-18. **Data not read**: `iconconfig.xml` `PlayerColors` (eight named colour globals in the original, S 00611320; the remake
-    takes the player colours by index from `menu.cfg`).
-19. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
+15. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
     atlas cells), `menugameend.xml` `close` (hidden by the layout).
-20. **The lobby** (32 files, scope: lobby): the remake has no lobby.
+16. **The lobby** (32 files, scope: lobby): the remake has no lobby.
 
 ### Partial, by what is missing
 
@@ -124,8 +117,9 @@ and their addresses. Gaps that run through many elements:
 - **No UI sound**: the remake has no audio, so no button plays `uiClick0` (`Button::OnClicked` S 004b12d0) and the
   messages, pause and dialogs lack `uiRemove`, `uiCancel`, `uiMessage0/1` and the pause of all sounds; 41 elements are
   partial for the click sound, most of them for nothing else.
-- **No dialog and tab fades**: the 0.2 s fade of every dialog (show S 0060e350, close S 0060e390) and the tab control's
-  `fadetime` page fade (S 004bad00) are not ported.
+- **No tab fades, few dialog fades**: the tab control's `fadetime` page fade (S 004bad00) is not ported; the dialogs'
+  0.2 s fades (show S 0060e350, close S 0060e390) are ported for the settings panel, the quest log and the load and save
+  panels, not yet for the statistics panel.
 - **Tooltips**: the code-made popups (`tipGood`, `tipSacrifice`, `tipBuilding`, ...) are plain Godot tooltips with the
   name only (in progress: selection3).
 - **Inferred placement**: members the original creates through virtual `Create` calls take their parent from their
@@ -145,14 +139,15 @@ and their addresses. Gaps that run through many elements:
 - `btSettings`: read in Game::Update S 005efea0 (not while paused, only with the cursor shown); OpenIngameSettingsPanel S 005eaf00 closes an open panel through Dialog Close S 0060e390 (fade out 0.2 s; the remake hides it at once) and otherwise creates a new panel, which Game::Update deletes once hidden (so each opening starts fresh: default tab, no group chosen; the remake keeps one panel)
 - `btStatistics`: ToggleStatisticPanel S 005eb780: hides only when visible and no animation runs, else fades in 0.2 s; the hide is StatisticPanel::OnHide S 006217f0 (fade out 0.2 s); the remake closes at once and does not fade in again during a fade; the hotkey s is not bound in the remake (S moves the camera there)
 - `miniMap` (in progress: checks): missing: wheel zoom and middle-button pan of the source rectangle (S 005f2390, S 005f2130), ship and fight symbols (S 005f5bb0 items 1-3); the map picture is painted from pattern colours (the remake own) where the original renders the scene
-- `miniMapBorder/btQuests` (in progress: questmenus): Game::OnButtonClick S 005eb850 shows the quest log through Panel_ShowIfHidden_BringToFront S 0060e350 (fade in 0.2 s, brought to front) or closes it through S 0060e390 (fade out 0.2 s); the remake toggles its visibility at once; drawn above btOptions at the same place [inferred: the render order was not read]
+- `miniMapBorder/btQuests`: shows or hides the quest log; the hotkey q is the action core.game.quests without a default key (Q turns the engine's camera)
 - `btInfoMap1`: info-map mode; click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio
 - `btInfoMap2`: overlay layers 0 / 1; click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio
 - `btInfoMap3`: overlay layers 0 / 1; click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio
 - `btSpeed`: read in Game::Update S 005efea0 (not while paused, cursor shown, no cinematic camera; the remake has no in-match cinematic); sends 0x20023 with floor(speed) % 3 + 1 (SendCycleGameSpeedCommand S 00782950); checked whole; click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio
-- `btOptions` (in progress: questmenus): drawn disabled: the options panel (menuoptions.xml) is not built
-- `cbMessages`: the seven filters (user data 1..7, all marked) work; but SetupHud S 005ed700 creates cbMessages and cbMenu as nUi::DropDownMenu (DropDownMenu::Create), not ComboBoxNew: a row click notifies and closes the list and any key-down closes it (ui-toolkit.md §3.11); the remake keeps the check list open [inferred]; rows' x [inferred]
-- `cbMenu` (in progress: questmenus): OnMenuComboSelected S 005eb310: Load and Options disabled (panels missing); Save writes the default save at once instead of toggling the save panel (fade 0.2 s); Main Menu and Quit act without closing the panels and without the requester (Requester::Open types 2 / 1, menurequester.xml); a DropDownMenu (S 005ed700), see cbMessages
+- `btOptions`: Game::Update reads its click (not while paused) and opens the options; key O; the remake's options screen (engine.options) stands in for the OptionsPanel of menuoptions.xml; drawn under btQuests at the same place
+- `questInfo/*`: the seven lines bound in start order (quests filled more than 10 ticks ago), right-aligned Body_Arial, the progress coloured around its slash, the fade-in on binding and the fade to inactiveOpacity after inactiveDelay s, all while not paused; [inferred] the fades linear, the XML numbers read by their numeric prefix ("0.4f"); an eighth quest is left out (the original's checked line index ends the program)
+- `cbMessages`: nUi::DropDownMenu: the seven filters (user data 1..7, all marked), rows at the box's x 0, a row click notifies and closes, a key-down closes, a click beside closes; missing: the upward shift of a list below the screen (S 004b29c0), the "opened" observers (S 004b38b0); [inferred] the click beside the list is taken
+- `cbMenu`: OnMenuComboSelected S 005eb310: Save and Load toggle the save and the load panel (each made at its first opening, the other one hidden at once), Options opens engine.options (the OptionsPanel of menuoptions.xml is not built) and hides both panels, Main Menu and Quit hide both panels and open the requester (types 2 / 1); a DropDownMenu as cbMessages
 - `goodInfoPanel/selector`: next good set of the tribe; click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio
 - `goodInfoPanel/goodInfo` (in progress: selection3): shared entry look; stock / trend text and colours built; the tooltip (kind 2, the tipGood popup) is shown as the good's name only
 - `goodInfoPanel/goodInfo/picGood` (in progress: selection3): icon, hidden without one; GoodInfo::Refresh S 006460d0 puts the good tooltip (kind 2, tipGood popup) on this picture through SetupGoodTooltip S 00645e90; the remake shows the good's name only
@@ -235,34 +230,34 @@ and their addresses. Gaps that run through many elements:
 - `selection/infoboxMine/productivity`: bar filled; parent [inferred] from its deployment: the creating call is virtual and not read
 - `selection/infoboxBuildingDefault/worker`: worker filled; parent [inferred] from its deployment: the creating call is virtual and not read
 - `overlayPanel` (in progress: overlays2): building overlays built; soldier overlays (S 0061f770) and fight overlays (S 0061f830) missing
-- `pause`: fades 1.0 s in and out (smootherstep), brought to front, hover and focus released; missing from SetPaused S 005ea9b0: Sound_PauseAll / Sound_ResumeAll (the remake has no audio)
+- `pause`: fades 1.0 s in and out (smootherstep), the dim, the band and the text together (SetOpacity S 004a0630, recursive), brought to front, hover and focus released; missing from SetPaused S 005ea9b0: Sound_PauseAll / Sound_ResumeAll (the remake has no audio)
 - `messages`: rows made in code as in the original, filters, scroll index, alpha, clicks, expiry, pulse; missing: the sounds uiRemove and uiMessage0 / uiMessage1 (only logged: no audio), and the hovered flag (+0x42e9, set over a slot or a scroll button by Messages::Update S 005f86a0) that keeps the world hover tooltip off (Game::Update S 005efea0)
 - `messages/last`: jumps to the newest and sticks; hidden in the shipped layout; its code tooltip !Jump to last one. (InitAndAttachToParent S 005f8fa0) is missing
 - `messages/up`: one step per click: the original repeats every 0.05 s while the button is held (Messages::Update S 005f86a0); the code tooltips !Scroll up. / !Scroll down. (S 005f8fa0) are missing; whether the layout place or the code place (10, 35) / (10, 60) holds is [TODO] (ingame-ui.md §3.8.5)
 - `messages/down`: one step per click: the original repeats every 0.05 s while the button is held (Messages::Update S 005f86a0); the code tooltips !Scroll up. / !Scroll down. (S 005f8fa0) are missing; whether the layout place or the code place (10, 35) / (10, 60) holds is [TODO] (ingame-ui.md §3.8.5)
-- `questlog` (in progress: questmenus): list and description work; a Godot ScrollContainer stands in for the ListBox2; descslider, the list slider and the difficulty picture are not built
-- `questlog/closeButton` (in progress: questmenus): closes the log at once; the dialog close fades it out over 0.2 s (S 0060e390); a right click on the log, which closes an unlocked dialog (Dialog::OnMouseButton1Down S 0060e440), is not handled
-- `questlog/questlist` (in progress: questmenus): a ScrollContainer with Godot rows replaces the ListBox2 (container, item, slider); header rows take the item's height
-- `questlog/questitemtemplate` (in progress: questmenus): rows are Godot toggle buttons of the template's size; its marked and hover mappings are not drawn
+- `questlog`: shown and hidden by btQuests, Esc closes; Difficulty<N> of Player +0xec; missing: the reader of questsXOffset (+0x2ec0) was not found
+- `questlog/descslider`: the ChatScrollbar art at its place, disabled with its throttle hidden as the layout says; the description does not scroll; [inferred] the bar's behaviour (nUi::ScrollBar not read)
+- `questlog/questlist`: RebuildList: header items (!MAIN QUESTS / !SUB QUESTS, Subline_Garamond, not selectable) where the kind changes and a questitemtemplate clone per visible quest, main quests first then by start tick, stacked by their heights; missing: the slider's enable rule at the end of RebuildList
+- `questlog/questlist/slider`: the ChatScrollbar art at its place, scrolling the list; [inferred] the scrolling rules (nUi::ScrollBar not read); always enabled
 
 **menuIngameSettings.xml**
 
-- `closeButton`: closes at once; the original's dialog close fades out over 0.2 s (S 0060e390), and the panel is then deleted and made anew on the next opening (Game::Update S 005efea0)
-- `tab`: UiTabs switches pages at once: the template tabControl has fadetime 0.3, so the original fades the old page out and the new one in (TabControl, ui-toolkit.md §3.12); the original starts each opening on defaultTab (a new panel), the remake keeps the last tab
+- `closeButton`: closes the panel with the dialog close (a linear fade out over 0.2 s, S 0060e390; Esc); each opening starts afresh as the original's new panel does (OpenIngameSettingsPanel S 005eaf00, OnXmlLoaded S 00621480); missing: the click sound uiClick0 (Button::OnClicked S 004b12d0, no UI audio)
+- `tab`: each opening starts on defaultTab (OnXmlLoaded S 00621480); UiTabs switches pages at once where the template tabControl's fadetime 0.3 fades the old page out and the new one in (TabControl, ui-toolkit.md §3.12)
 - `tab/tab1/contGoodPriority/container/container/slots/*`: the 19 rank slots goodprioslot0..18 of the local copy (not-used picture, name tooltip; RefreshGoodSlots S 00620460), pick-up and drop (OnButtonClick S 00620970, CommitSlotDrag S 00620580, right click S 00620d60), their local template t_slot, and dragslot following the cursor (Update S 00620c70). Missing: the sound uiCancel of CancelSlotDrag S 00620c90 (only logged: no audio)
-- `tab/tab1/btConfirm`: sends 0x20013, 0x20014, 0x20015, 0x20021, 0x20011 in that order (OnButtonClick S 00620970); then the original fades the panel out over 0.2 s, the remake hides it at once
+- `tab/tab1/btConfirm`: sends 0x20013, 0x20014, 0x20015, 0x20021, 0x20011 in that order (OnButtonClick S 00620970), then the panel fades out over 0.2 s (S 0060e390); missing: the click sound uiClick0 (no UI audio)
 - `tab/tabButton0`: click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio
 - `tab/tabButton1`: click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio
-- `contSettings/contDiplomacyBright/contDiplomacy/t_shapeAlly`: local template of the diplomacy rows, which are not filled
-- `contSettings/contDiplomacyBright/contDiplomacy/t_shapeEnemy`: local template of the diplomacy rows, which are not filled
-- `contSettings/contDiplomacyBright/contDiplomacy/t_picAlly`: local template of the diplomacy rows, which are not filled
-- `contSettings/contDiplomacyBright/contDiplomacy/t_picEnemy`: local template of the diplomacy rows, which are not filled
-- `contSettings/contDiplomacyBright/contDiplomacy/t_playername`: local template of the diplomacy rows, which are not filled
-- `contSettings/contDiplomacyBright/contDiplomacy/t_playerstate`: local template of the diplomacy rows, which are not filled
-- `contSettings/contDiplomacyBright/contDiplomacy/t_empty`: local template of the diplomacy rows, which are not filled
-- `contSettings/contDiplomacyBright/contDiplomacy/t_avatar`: local template of the diplomacy rows, which are not filled
-- `contSettings/contDiplomacyBright/contDiplomacy/contPlayers/*`: instantiated by UiBuilder and shown with the layout's placeholder content (both shapes, the sample name and state, !Empty); not filled per met player (MilitaryPanel, ingame-ui.md §3.8.2)
-- `contSettings/btConfirm`: sends 0x20013, 0x20014, 0x20015, 0x20021, 0x20011 in that order (OnButtonClick S 00620970); then the original fades the panel out over 0.2 s, the remake hides it at once
+- `contSettings/contDiplomacyBright/contDiplomacy/t_shapeAlly`: local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0)
+- `contSettings/contDiplomacyBright/contDiplomacy/t_shapeEnemy`: local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0)
+- `contSettings/contDiplomacyBright/contDiplomacy/t_picAlly`: local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0)
+- `contSettings/contDiplomacyBright/contDiplomacy/t_picEnemy`: local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0)
+- `contSettings/contDiplomacyBright/contDiplomacy/t_playername`: local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0)
+- `contSettings/contDiplomacyBright/contDiplomacy/t_playerstate`: local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0)
+- `contSettings/contDiplomacyBright/contDiplomacy/t_empty`: local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0)
+- `contSettings/contDiplomacyBright/contDiplomacy/t_avatar`: local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0)
+- `contSettings/contDiplomacyBright/contDiplomacy/contPlayers/*`: rows player0..5 bound by MilitaryPanel::LoadFromXml S 00641d00 and filled every frame (S 00641a60): lbEmpty, or the ally or the enemy shape, the name (Player_GetDisplayName S 00645da0) in the player's UI colour (iconconfig.xml PlayerColors, S 00611320) and !FRIENDLY / !ENEMY in their colours, for an active, listed, spotted player (UpdatePlayerRow S 00641ab0); missing: the avatar's 3D in-game render (Avatar::SetupForPlayer S 0060eac0; the widget stays empty)
+- `contSettings/btConfirm`: sends 0x20013, 0x20014, 0x20015, 0x20021, 0x20011 in that order (OnButtonClick S 00620970), then the panel fades out over 0.2 s (S 0060e390); missing: the click sound uiClick0 (no UI audio)
 - `contGoodSpreading/container/waregroup0` (in progress: selection3): groups with more than one unlocked entry, marked on click; the tooltip (kind 2, tipGood popup) is the good's name only
 - `contGoodSpreading/container/waregroup1` (in progress: selection3): groups with more than one unlocked entry, marked on click; the tooltip (kind 2, tipGood popup) is the good's name only
 - `contGoodSpreading/container/waregroup2` (in progress: selection3): groups with more than one unlocked entry, marked on click; the tooltip (kind 2, tipGood popup) is the good's name only
@@ -273,7 +268,7 @@ and their addresses. Gaps that run through many elements:
 - `contGoodSpreading/container/waregroup7` (in progress: selection3): groups with more than one unlocked entry, marked on click; the tooltip (kind 2, tipGood popup) is the good's name only
 - `contGoodSpreading/container/waregroup8` (in progress: selection3): groups with more than one unlocked entry, marked on click; the tooltip (kind 2, tipGood popup) is the good's name only
 - `contGoodSpreading/container/waregroup9` (in progress: selection3): groups with more than one unlocked entry, marked on click; the tooltip (kind 2, tipGood popup) is the good's name only
-- `contGoodSpreading/container/building0/*`: the six pairs nested building0..5: building icon with name tooltip, hidden when unused, slider at the entry weight (ShowGoodDistribution S 006413c0); slider0..5 send 0x2001F at once (OnSliderValueChanged S 006412f0); static labels buildingname0 (empty: no class fills it, no string in the image), tl, tm, tr. Differs: the original fills the pairs only on a group click (HandleWaregroupClick S 00641570) and sets the slider without notifying; the remake refills them every frame while a group is chosen (for its own reset button)
+- `contGoodSpreading/container/building0/*`: the six pairs nested building0..5, filled on a group click (HandleWaregroupClick S 00641570, ShowGoodDistribution S 006413c0): the building's icon of the local tribe with its name as the tip, the slider set to the entry's weight without notifying and given the entry's index, the pairs after the last shown hidden; slider0..5 send 0x2001F at once (OnSliderValueChanged S 006412f0); static labels buildingname0 (empty: no class fills it, no string in the image), tl, tm, tr; [inferred] a new panel hides the pairs until a group is clicked (the original leaves the layout's pictures); the byte +0x100 S 006413c0 sets on each shown building picture is not identified
 
 **menuStatistics.xml**
 
@@ -310,6 +305,21 @@ and their addresses. Gaps that run through many elements:
 - `glow`: Update S 0062aa00 sets x = (laid-out glow x - redBar x) + bar width; the remake adds the bar x and subtracts half the glow width (3 px to the right); the pulse is a linear 0.8..1.0 triangle, AlphaPulse S 00763510 is 0.8 + 0.2 (0.5 + 0.5 sin(2 pi t)) at 1 Hz; the per-step progress (status keys and weights of the world build, frontend-screens.md §3.9) is not shown: the remake builds in one frame and shows only !Preparing... at 0 and !completed at 1
 - `progressText`: the per-step progress (status keys and weights of the world build, frontend-screens.md §3.9) is not shown: the remake builds in one frame and shows only !Preparing... at 0 and !completed at 1
 
+**menuLoadSave.xml**
+
+- `btLoad`: caption textLoad or textSave; Confirm S 0060d000, Enter: the load mode loads the marked save (the match mode with load=), the save mode saves under the edit line's name (GameFile_Save S 005aa260, the name made safe) or, when a listed save has that name in any case, asks !Overwrite file? under !Save; missing from GameFile_Save: the busy cursor and UserProfile::SetLastSaveName; the click sound uiClick0
+- `btDelete`: the message box (action 1) !Remove this file? / !Delete file; Yes deletes the marked save and reads the list again (S 0060d5b0, Update S 0060dd7d); missing: the hotkey d (D moves the engine's camera); the click sound uiClick0
+- `listbox`: the *.aav saves without the extension, read when the panel is made and after a delete (the setting loadSaveFixes reads them at every opening); a row click writes its name into the edit line (OnButtonClick S 0060d4a0); [inferred] ordinal name order (the original's FindFirstFileA order); missing: the hotkeys 0..9 of the first ten rows
+- `listbox/slider`: Godot's scroll bar of UiList stands in for sliderV
+- `edit`: a single-line EditEx (Panels/UiEdit.cs: ui_menus 79 799 241 18, Body_Arial, padding 4 1 4 2, caret, selection, scrolling, the character and key rules): hidden in the load mode, shown in the save mode with the default name made when the panel is made (SaveGame_BuildDefaultSaveName S 0060dd90); missing: the focus sound uiClick0 (no UI audio)
+- `messagebox`: both questions: !Remove this file? under !Delete file (action 1) and !Overwrite file? under !Save (the action left as it was, 0 when made; S 0060d000); its first button acts by the action (S 0060d5b0), the slip of a delete question before the overwrite kept unless loadSaveFixes; missing: the buttons' click sound
+
+**menurequester.xml**
+
+- `yes`: !Yes, Enter: the buttons disabled, !Finalizing..., type 1 quits, type 2 returns to the main screen; missing: the network branches (EventUserLeave, the referee's GiveUpGame, the logouts), which do not apply offline
+- `no`: !No, Esc: closes; missing: the cursor warp to the camera's cell on closing in the game screen
+- `autosave`: the in-match !Autosave... box is loaded from the layout only while shown, and the layout hides it, so it never shows; not created
+
 **menufreegame.xml**
 
 - `MatchmakingCombobox`: local template of the combo boxes; the combos are partial (see their rows)
@@ -343,6 +353,8 @@ and their addresses. Gaps that run through many elements:
 
 - `progressbarBlue/*`: applied by name in code: OverlayBuilding::InitAndAttachToParent; users: menuingame.xml `selection/infoboxProduction/productivity`; the remake applies it only through its layout users, not by name as the original does
 - `graph/*`: applied by name in code: StatsGraphPlayers::LoadFromXml, StatsGraphInventory::CreateGraph; users: menuStatistics.xml (9); the remake applies it only through its layout users, not by name as the original does; 1 game user(s) not built yet: menuStatistics.xml `graphInventory/graph`
+- `NormalDialog_BigButton/*`: applied for menurequester.xml yes / no and the message boxes; other users not built yet
+- `ChatScrollbar/*`: applied for the quest log's slider and descslider; the chat's bars not built
 
 **iconconfig.xml**
 
@@ -351,6 +363,7 @@ and their addresses. Gaps that run through many elements:
 - `SmallRedGoods/*`: missing-goods icons of the productivity overlay; the remake looks the child up ignoring case [inferred]; the original XmlDoc::FindChild S 006e7980 compares exactly (case-sensitive, same length)
 - `Sacrifices/*`: sacrifice icons (the original stores them in the large good icon map keyed by sacrifice id); the remake looks the child up ignoring case [inferred]; the original XmlDoc::FindChild S 006e7980 compares exactly (case-sensitive, same length)
 - `Buildings/*`: per tribe and building, lower-case name with spaces as _, exact lookup as the original; a building without a child gets the default icon g_DefaultIconDesc (S 0088bb2c) after the print "no building config for ... found" in the original, the remake reports it and shows no icon
+- `PlayerColors/*`: read into UiPlayerColours (the table S 0087f8c8, attributes blue red green yellow white black magenta grey; nUi_Xml_ReadColorAttr S 004c1530) for the settings panel's diplomacy names; the other readers of the table (Table_0087f8c8_GetEntryForPlayer S 0060ee20) were not checked; the remake's other screens take the player colours by index from menu.cfg (PlayerColours.cs)
 
 ### Not in this inventory
 
@@ -400,7 +413,7 @@ said):
 
 ### menuingame.xml
 
-The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game::LoadFromXml` S 005ecaf0 loads its members by name, `Game::SetupHud` S 005ed700 attaches them on entering a match (ingame-ui.md §3.4). 105 built, 109 partial, 80 missing, 1 dev-only, 12 unused.
+The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game::LoadFromXml` S 005ecaf0 loads its members by name, `Game::SetupHud` S 005ed700 attaches them on entering a match (ingame-ui.md §3.4). 114 built, 110 partial, 70 missing, 1 dev-only, 12 unused.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
@@ -430,7 +443,7 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `btOptions` | partial | Hud/HudFrame.cs | S 005efea0, S 005eac90 | Game::Update reads its click (not while paused) and opens the options; key O; the remake's options screen (engine.options) stands in for the OptionsPanel of menuoptions.xml; drawn under btQuests at the same place |
 | `questInfo/*` | partial | Hud/QuestInfo.cs, Hud/HudFrame.cs, MatchMode.cs | S 00627c30, S 00627650, S 00627ee0, S 00627510, S 00627400, S 00627e30, S 004c3d50 | the seven lines bound in start order (quests filled more than 10 ticks ago), right-aligned Body_Arial, the progress coloured around its slash, the fade-in on binding and the fade to inactiveOpacity after inactiveDelay s, all while not paused; [inferred] the fades linear, the XML numbers read by their numeric prefix ("0.4f"); an eighth quest is left out (the original's checked line index ends the program) |
 | `cbMessages` | partial | Hud/HudDropDown.cs, Hud/HudFrame.cs | S 004b3160, S 004b36e0, S 004b29c0, S 004b32a0, S 004b38b0, S 004b2690, S 004b2700, S 004b2770, S 004b2790, S 005f8e80 | nUi::DropDownMenu: the seven filters (user data 1..7, all marked), rows at the box's x 0, a row click notifies and closes, a key-down closes, a click beside closes; missing: the upward shift of a list below the screen (S 004b29c0), the "opened" observers (S 004b38b0); [inferred] the click beside the list is taken |
-| `cbMenu` | partial | Hud/HudDropDown.cs, Hud/HudFrame.cs, MatchMode.cs | S 005ecaf0, S 005eb310 | OnMenuComboSelected: Load toggles the load panel, Options opens engine.options (the OptionsPanel of menuoptions.xml is not built), Main Menu and Quit close the load panel and open the requester (types 2 / 1); Save writes the default save at once (the save panel is not built); a DropDownMenu as cbMessages |
+| `cbMenu` | partial | Hud/HudDropDown.cs, Hud/HudFrame.cs, MatchMode.cs | S 005ecaf0, S 005eb310 | OnMenuComboSelected S 005eb310: Save and Load toggle the save and the load panel (each made at its first opening, the other one hidden at once), Options opens engine.options (the OptionsPanel of menuoptions.xml is not built) and hides both panels, Main Menu and Quit hide both panels and open the requester (types 2 / 1); a DropDownMenu as cbMessages |
 | `goodInfoPanel` | built | `Hud/HudFrame.cs`, `Hud/GoodsBar.cs` | S 006287b0, S 00628720, S 00628780 |  |
 | `goodInfoPanel/selector` | partial | `Hud/GoodsBar.cs` | S 006287b0 | next good set of the tribe; click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio |
 | `goodInfoPanel/goodInfo` | partial (in progress: selection3) | `Hud/GoodsBar.cs` | S 006460d0, S 00645e90 | shared entry look; stock / trend text and colours built; the tooltip (kind 2, the tipGood popup) is shown as the good's name only |
@@ -678,9 +691,9 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `overlayPanel` | partial (in progress: overlays2) | `InfoMaps/InfoOverlayPanel.cs`, `InfoMaps/BuildingOverlayView.cs` | S 0061fc60, S 0061f980, S 0063d870 | building overlays built; soldier overlays (S 0061f770) and fight overlays (S 0061f830) missing |
 | `overlayPanel/alphaPlane` | missing |  | S 0061fc60, S 0061f920 | left out on purpose: the shipped node has no shape, so it draws nothing in the original either |
 | `overlayPanel/overlay` | unused |  |  | no class reads a child named overlay (the only string overlay in the image is read by AnimGraph::ParseXml S 0050fe30), no controltype, and templates.xml has no template overlay |
-| `pause` | partial | `PausePanel.cs`, `CurrentMatch.cs` | S 005ea9b0, S 005ecaf0 | fades 1.0 s in and out (smootherstep), brought to front, hover and focus released; missing from SetPaused S 005ea9b0: Sound_PauseAll / Sound_ResumeAll (the remake has no audio) |
-| `pause/bar` | built | `PausePanel.cs` | S 005ea9b0, S 005ecaf0 | band and pulsing !Pause text |
-| `pause/bar/text` | built | `PausePanel.cs` | S 005ea9b0, S 005ecaf0 | band and pulsing !Pause text |
+| `pause` | partial | `PausePanel.cs`, `CurrentMatch.cs` | S 005ea9b0, S 005ecaf0 | fades 1.0 s in and out (smootherstep), the dim, the band and the text together (SetOpacity S 004a0630, recursive), brought to front, hover and focus released; missing from SetPaused S 005ea9b0: Sound_PauseAll / Sound_ResumeAll (the remake has no audio) |
+| `pause/bar` | built | `PausePanel.cs` | S 005ea9b0, S 005ecaf0 | the band, as wide as the setting pauseBar says: the whole screen (FullWidth, the default, the remake's) or the layout's 2048 × 43 centred (Original) |
+| `pause/bar/text` | built | `PausePanel.cs` | S 005ecaf0, S 004b1d90, S 004b43c0 | !Pause pulsing between 0.7 and 1.0 once a second (AnimationAlphaPulse attached by Game::LoadFromXml S 005ecaf0); its alpha is the panel's fade × the pulse (Label::SetAlpha S 004b1d90 writes the text colour's alpha, Text::Draw S 004b43c0 multiplies it with the opacity) |
 | `sacrificestartedeffect` | missing (in progress: sacrificehud) |  | S 005ecaf0 | full-screen frame shown at alpha 1 and faded out over 1.1 s when a sacrifice concerning the local player starts (ingame-ui.md §3.4) |
 | `sacrificetargetpanel` | built | Hud/SacrificeTargetPanel.cs, Hud/HudFrame.cs, MatchMode.cs | S 00627210, S 00626ea0, S 00626c20, S 00626d60 | opened by action 22 of a sacrifice aimed at other players: one entry per active, listed, enemy player still playing, in its colour; the column centred on the cursor; a click sends 0x20026 and fades out; Esc fades out |
 | `sacrificetargetpanel/entry` | built | Hud/SacrificeTargetPanel.cs | S 00627210, S 00626ea0 | cloned per target: the player's name in the player's colour (Subline_Garamond), stacked from the top |
@@ -719,8 +732,8 @@ The in-game settings panel `nMenu::IngameSettingsPanel` (`btSettings`, key L; in
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
 | `t_slidersublabel` | built | `Panels/UiWidgets.cs` |  | local template of the sliders' min / max labels (through t_slidersublabelmin / max) |
-| `closeButton` | partial | `Panels/IngameSettingsPanel.cs` | S 0060e390, S 0060e440 | closes at once; the original's dialog close fades out over 0.2 s (S 0060e390), and the panel is then deleted and made anew on the next opening (Game::Update S 005efea0) |
-| `tab` | partial | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` | S 00621480, S 004bad00 | UiTabs switches pages at once: the template tabControl has fadetime 0.3, so the original fades the old page out and the new one in (TabControl, ui-toolkit.md §3.12); the original starts each opening on defaultTab (a new panel), the remake keeps the last tab |
+| `closeButton` | partial | `Panels/IngameSettingsPanel.cs` | S 0060e390, S 0060e440, S 005eaf00 | closes the panel with the dialog close (a linear fade out over 0.2 s, S 0060e390; Esc); each opening starts afresh as the original's new panel does (OpenIngameSettingsPanel S 005eaf00, OnXmlLoaded S 00621480); missing: the click sound uiClick0 (Button::OnClicked S 004b12d0, no UI audio) |
+| `tab` | partial | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` | S 00621480, S 004bad00 | each opening starts on defaultTab (OnXmlLoaded S 00621480); UiTabs switches pages at once where the template tabControl's fadetime 0.3 fades the old page out and the new one in (TabControl, ui-toolkit.md §3.12) |
 | `tab/tab0` | built | `Panels/IngameSettingsPanel.cs` | S 00621480 | holds contSettings |
 | `tab/tab1` | built | `Panels/IngameSettingsPanel.cs` | S 00621480 | holds the priority list and contGoodSpreading |
 | `tab/tab1/contGoodPriority` | built | `Panels/IngameSettingsPanel.cs` | S 00620460 | static frame and headline |
@@ -728,9 +741,9 @@ The in-game settings panel `nMenu::IngameSettingsPanel` (`btSettings`, key L; in
 | `tab/tab1/contGoodPriority/container` | built | `Panels/IngameSettingsPanel.cs` | S 00620460 | static frame and headline |
 | `tab/tab1/contGoodPriority/container/container` | built | `Panels/IngameSettingsPanel.cs` | S 00620460 | static frame and headline |
 | `tab/tab1/contGoodPriority/container/container/slots/*` | partial | `Panels/IngameSettingsPanel.cs` | S 00620460 | the 19 rank slots goodprioslot0..18 of the local copy (not-used picture, name tooltip; RefreshGoodSlots S 00620460), pick-up and drop (OnButtonClick S 00620970, CommitSlotDrag S 00620580, right click S 00620d60), their local template t_slot, and dragslot following the cursor (Update S 00620c70). Missing: the sound uiCancel of CancelSlotDrag S 00620c90 (only logged: no audio) |
-| `tab/tab1/contGoodPriority/container/hp` | built | `Panels/IngameSettingsPanel.cs` |  | static labels |
-| `tab/tab1/contGoodPriority/container/lp` | built | `Panels/IngameSettingsPanel.cs` |  | static labels |
-| `tab/tab1/btConfirm` | partial | `Panels/IngameSettingsPanel.cs` | S 00620970 | sends 0x20013, 0x20014, 0x20015, 0x20021, 0x20011 in that order (OnButtonClick S 00620970); then the original fades the panel out over 0.2 s, the remake hides it at once |
+| `tab/tab1/contGoodPriority/container/hp` | built | `Panels/IngameSettingsPanel.cs` |  | static labels in Body_Arial (the vector interface font draws it after the original's gold, bold, shadowed glyphs: theme BodyArial) |
+| `tab/tab1/contGoodPriority/container/lp` | built | `Panels/IngameSettingsPanel.cs` |  | static labels in Body_Arial (the vector interface font draws it after the original's gold, bold, shadowed glyphs: theme BodyArial) |
+| `tab/tab1/btConfirm` | partial | `Panels/IngameSettingsPanel.cs` | S 00620970, S 0060e390 | sends 0x20013, 0x20014, 0x20015, 0x20021, 0x20011 in that order (OnButtonClick S 00620970), then the panel fades out over 0.2 s (S 0060e390); missing: the click sound uiClick0 (no UI audio) |
 | `tab/tabButton0` | partial | `Panels/UiWidgets.cs` |  | click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio |
 | `tab/tabButton1` | partial | `Panels/UiWidgets.cs` |  | click sound uiClick0 (Button::OnClicked S 004b12d0) not played: the remake has no UI audio |
 | `contSettings` | built | `Panels/IngameSettingsPanel.cs` | S 00621480 | on tab page 0; the remake marks this [inferred], OnXmlLoaded S 00621480 attaches the MilitaryPanel to tab0 and loads contSettings into it |
@@ -746,20 +759,20 @@ The in-game settings panel `nMenu::IngameSettingsPanel` (`btSettings`, key L; in
 | `contSettings/contDiplomacyBright` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` | S 00641d00 | frame of the diplomacy view |
 | `contSettings/contDiplomacyBright/contDiplomacy` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` | S 00641d00 | frame of the diplomacy view |
 | `contSettings/contDiplomacyBright/contDiplomacy/headline` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` | S 00641d00 | frame of the diplomacy view |
-| `contSettings/contDiplomacyBright/contDiplomacy/t_shapeAlly` | partial | `Panels/UiWidgets.cs` | S 00641d00 | local template of the diplomacy rows, which are not filled |
-| `contSettings/contDiplomacyBright/contDiplomacy/t_shapeEnemy` | partial | `Panels/UiWidgets.cs` | S 00641d00 | local template of the diplomacy rows, which are not filled |
-| `contSettings/contDiplomacyBright/contDiplomacy/t_picAlly` | partial | `Panels/UiWidgets.cs` | S 00641d00 | local template of the diplomacy rows, which are not filled |
-| `contSettings/contDiplomacyBright/contDiplomacy/t_picEnemy` | partial | `Panels/UiWidgets.cs` | S 00641d00 | local template of the diplomacy rows, which are not filled |
-| `contSettings/contDiplomacyBright/contDiplomacy/t_playername` | partial | `Panels/UiWidgets.cs` | S 00641d00 | local template of the diplomacy rows, which are not filled |
-| `contSettings/contDiplomacyBright/contDiplomacy/t_playerstate` | partial | `Panels/UiWidgets.cs` | S 00641d00 | local template of the diplomacy rows, which are not filled |
-| `contSettings/contDiplomacyBright/contDiplomacy/t_empty` | partial | `Panels/UiWidgets.cs` | S 00641d00 | local template of the diplomacy rows, which are not filled |
-| `contSettings/contDiplomacyBright/contDiplomacy/t_avatar` | partial | `Panels/UiWidgets.cs` | S 00641d00 | local template of the diplomacy rows, which are not filled |
-| `contSettings/contDiplomacyBright/contDiplomacy/contPlayers/*` | partial | `Panels/UiWidgets.cs` | S 00641d00 | instantiated by UiBuilder and shown with the layout's placeholder content (both shapes, the sample name and state, !Empty); not filled per met player (MilitaryPanel, ingame-ui.md §3.8.2) |
-| `contSettings/btConfirm` | partial | `Panels/IngameSettingsPanel.cs` | S 00620970 | sends 0x20013, 0x20014, 0x20015, 0x20021, 0x20011 in that order (OnButtonClick S 00620970); then the original fades the panel out over 0.2 s, the remake hides it at once |
+| `contSettings/contDiplomacyBright/contDiplomacy/t_shapeAlly` | partial | `Panels/IngameSettingsPanel.cs`, `Panels/SettingsModel.cs`, `Panels/UiWidgets.cs` | S 00641d00, S 00641ab0 | local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0) |
+| `contSettings/contDiplomacyBright/contDiplomacy/t_shapeEnemy` | partial | `Panels/IngameSettingsPanel.cs`, `Panels/SettingsModel.cs`, `Panels/UiWidgets.cs` | S 00641d00, S 00641ab0 | local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0) |
+| `contSettings/contDiplomacyBright/contDiplomacy/t_picAlly` | partial | `Panels/IngameSettingsPanel.cs`, `Panels/SettingsModel.cs`, `Panels/UiWidgets.cs` | S 00641d00, S 00641ab0 | local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0) |
+| `contSettings/contDiplomacyBright/contDiplomacy/t_picEnemy` | partial | `Panels/IngameSettingsPanel.cs`, `Panels/SettingsModel.cs`, `Panels/UiWidgets.cs` | S 00641d00, S 00641ab0 | local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0) |
+| `contSettings/contDiplomacyBright/contDiplomacy/t_playername` | partial | `Panels/IngameSettingsPanel.cs`, `Panels/SettingsModel.cs`, `Panels/UiWidgets.cs` | S 00641d00, S 00641ab0 | local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0) |
+| `contSettings/contDiplomacyBright/contDiplomacy/t_playerstate` | partial | `Panels/IngameSettingsPanel.cs`, `Panels/SettingsModel.cs`, `Panels/UiWidgets.cs` | S 00641d00, S 00641ab0 | local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0) |
+| `contSettings/contDiplomacyBright/contDiplomacy/t_empty` | partial | `Panels/IngameSettingsPanel.cs`, `Panels/SettingsModel.cs`, `Panels/UiWidgets.cs` | S 00641d00, S 00641ab0 | local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0) |
+| `contSettings/contDiplomacyBright/contDiplomacy/t_avatar` | partial | `Panels/IngameSettingsPanel.cs`, `Panels/SettingsModel.cs`, `Panels/UiWidgets.cs` | S 00641d00, S 00641ab0 | local template of the diplomacy rows contPlayers/player0..5, filled every frame (MilitaryPanel::UpdatePlayerRow S 00641ab0); missing: the avatar's 3D render (Avatar::SetupForPlayer S 0060eac0) |
+| `contSettings/contDiplomacyBright/contDiplomacy/contPlayers/*` | partial | `Panels/IngameSettingsPanel.cs`, `Panels/SettingsModel.cs`, `Panels/UiWidgets.cs` | S 00641d00, S 00641a60, S 00641ab0, S 00645da0, S 00611320 | rows player0..5 bound by MilitaryPanel::LoadFromXml S 00641d00 and filled every frame (S 00641a60): lbEmpty, or the ally or the enemy shape, the name (Player_GetDisplayName S 00645da0) in the player's UI colour (iconconfig.xml PlayerColors, S 00611320) and !FRIENDLY / !ENEMY in their colours, for an active, listed, spotted player (UpdatePlayerRow S 00641ab0); missing: the avatar's 3D in-game render (Avatar::SetupForPlayer S 0060eac0; the widget stays empty) |
+| `contSettings/btConfirm` | partial | `Panels/IngameSettingsPanel.cs` | S 00620970, S 0060e390 | sends 0x20013, 0x20014, 0x20015, 0x20021, 0x20011 in that order (OnButtonClick S 00620970), then the panel fades out over 0.2 s (S 0060e390); missing: the click sound uiClick0 (no UI audio) |
 | `contGoodSpreading` | built | `Panels/IngameSettingsPanel.cs` | S 00621480, S 006410e0, S 006413c0 | on tab page 1 (GoodArrangementPanel) |
 | `contGoodSpreading/headline` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  |  |
 | `contGoodSpreading/container` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  |  |
-| `contGoodSpreading/container/t` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  |  |
+| `contGoodSpreading/container/t` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  | static label in Body_Arial (the vector interface font draws it after the original's gold, bold, shadowed glyphs: theme BodyArial) |
 | `contGoodSpreading/container/waregroup0` | partial (in progress: selection3) | `Panels/IngameSettingsPanel.cs` | S 006413c0, S 00641570 | groups with more than one unlocked entry, marked on click; the tooltip (kind 2, tipGood popup) is the good's name only |
 | `contGoodSpreading/container/waregroup1` | partial (in progress: selection3) | `Panels/IngameSettingsPanel.cs` | S 006413c0, S 00641570 | groups with more than one unlocked entry, marked on click; the tooltip (kind 2, tipGood popup) is the good's name only |
 | `contGoodSpreading/container/waregroup2` | partial (in progress: selection3) | `Panels/IngameSettingsPanel.cs` | S 006413c0, S 00641570 | groups with more than one unlocked entry, marked on click; the tooltip (kind 2, tipGood popup) is the good's name only |
@@ -771,8 +784,8 @@ The in-game settings panel `nMenu::IngameSettingsPanel` (`btSettings`, key L; in
 | `contGoodSpreading/container/waregroup8` | partial (in progress: selection3) | `Panels/IngameSettingsPanel.cs` | S 006413c0, S 00641570 | groups with more than one unlocked entry, marked on click; the tooltip (kind 2, tipGood popup) is the good's name only |
 | `contGoodSpreading/container/waregroup9` | partial (in progress: selection3) | `Panels/IngameSettingsPanel.cs` | S 006413c0, S 00641570 | groups with more than one unlocked entry, marked on click; the tooltip (kind 2, tipGood popup) is the good's name only |
 | `contGoodSpreading/container/separator` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  |  |
-| `contGoodSpreading/container/t2` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  |  |
-| `contGoodSpreading/container/building0/*` | partial | `Panels/IngameSettingsPanel.cs` | S 006413c0 | the six pairs nested building0..5: building icon with name tooltip, hidden when unused, slider at the entry weight (ShowGoodDistribution S 006413c0); slider0..5 send 0x2001F at once (OnSliderValueChanged S 006412f0); static labels buildingname0 (empty: no class fills it, no string in the image), tl, tm, tr. Differs: the original fills the pairs only on a group click (HandleWaregroupClick S 00641570) and sets the slider without notifying; the remake refills them every frame while a group is chosen (for its own reset button) |
+| `contGoodSpreading/container/t2` | built | `Panels/IngameSettingsPanel.cs`, `Panels/UiWidgets.cs` |  | static label in Body_Arial (the vector interface font draws it after the original's gold, bold, shadowed glyphs: theme BodyArial) |
+| `contGoodSpreading/container/building0/*` | partial | `Panels/IngameSettingsPanel.cs` | S 00641570, S 006413c0, S 006412f0 | the six pairs nested building0..5, filled on a group click (HandleWaregroupClick S 00641570, ShowGoodDistribution S 006413c0): the building's icon of the local tribe with its name as the tip, the slider set to the entry's weight without notifying and given the entry's index, the pairs after the last shown hidden; slider0..5 send 0x2001F at once (OnSliderValueChanged S 006412f0); static labels buildingname0 (empty: no class fills it, no string in the image), tl, tm, tr; [inferred] a new panel hides the pairs until a group is clicked (the original leaves the layout's pictures); the byte +0x100 S 006413c0 sets on each shown building picture is not identified |
 
 ### menuStatistics.xml
 
@@ -860,22 +873,22 @@ The loading panel `nMenu::LoadingPanel` S 0062ae40, created by `Game::OnEnter` S
 
 ### menuLoadSave.xml
 
-The load / save panel `nMenu::LoadSavePanel` S 0060ce40 (`cbMenu` Save and Load, the main menu's Load; frontend-screens.md §2.4, §3.6). 8 missing.
+The load / save panel `nMenu::LoadSavePanel` S 0060ce40 (`cbMenu` Save and Load, the main menu's Load; frontend-screens.md §2.4, §3.6). 2 built, 6 partial.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `headline` | built | Hud/LoadSavePanel.cs | S 0060e0e0 | textLoad |
+| `headline` | built | Hud/LoadSavePanel.cs | S 0060e0e0 | textLoad in the load mode, textSave in the save mode (S 0060e0e0) |
 | `closeButton` | built | Hud/LoadSavePanel.cs | S 0060d4a0 | fades the panel out; hotkey Esc |
-| `btLoad` | partial | Hud/LoadSavePanel.cs, MatchMode.cs | S 0060e0e0, S 0060d000 | caption textLoad; loads the marked save (the match mode with load=), Enter; missing: the save mode (cbMenu Save writes at once) |
-| `btDelete` | partial | Hud/LoadSavePanel.cs | S 0060d4a0, S 0060d5b0 | the message box !Remove this file? / !Delete file, Yes deletes the marked save and rebuilds the list; missing: the hotkey d (D moves the engine's camera) |
-| `listbox` | partial | Hud/LoadSavePanel.cs, Panels/UiChoices.cs | S 0060da50 | the *.aav saves without the extension; [inferred] ordinal name order (the original's FindFirstFileA order); missing: the hotkeys 0..9 of the first ten rows |
+| `btLoad` | partial | Hud/LoadSavePanel.cs, MatchMode.cs | S 0060e0e0, S 0060d000, S 0060d5b0, S 005aa260 | caption textLoad or textSave; Confirm S 0060d000, Enter: the load mode loads the marked save (the match mode with load=), the save mode saves under the edit line's name (GameFile_Save S 005aa260, the name made safe) or, when a listed save has that name in any case, asks !Overwrite file? under !Save; missing from GameFile_Save: the busy cursor and UserProfile::SetLastSaveName; the click sound uiClick0 |
+| `btDelete` | partial | Hud/LoadSavePanel.cs | S 0060d4a0, S 0060d5b0 | the message box (action 1) !Remove this file? / !Delete file; Yes deletes the marked save and reads the list again (S 0060d5b0, Update S 0060dd7d); missing: the hotkey d (D moves the engine's camera); the click sound uiClick0 |
+| `listbox` | partial | Hud/LoadSavePanel.cs, Panels/UiChoices.cs | S 0060da50, S 0060dd7d, S 0060d4a0 | the *.aav saves without the extension, read when the panel is made and after a delete (the setting loadSaveFixes reads them at every opening); a row click writes its name into the edit line (OnButtonClick S 0060d4a0); [inferred] ordinal name order (the original's FindFirstFileA order); missing: the hotkeys 0..9 of the first ten rows |
 | `listbox/slider` | partial | Panels/UiChoices.cs | S 0060e0e0 | Godot's scroll bar of UiList stands in for sliderV |
-| `edit` | partial | Hud/LoadSavePanel.cs | S 0060e0e0 | hidden in the load mode as the original hides it; the save mode (shown, the default name) is not built |
-| `messagebox` | partial | Hud/LoadSavePanel.cs, Panels/UiMessageBox.cs | S 0060ce40, S 0060d4a0, S 0060d5b0 | the delete prompt; the overwrite prompt of the save mode is not built |
+| `edit` | partial | Hud/LoadSavePanel.cs, Panels/UiEdit.cs | S 0060e0e0, S 0060dd90, S 0049e4a0, S 0049ebd0, S 0049f100, S 0049f530, S 0049ad00, S 0049af70 | a single-line EditEx (Panels/UiEdit.cs: ui_menus 79 799 241 18, Body_Arial, padding 4 1 4 2, caret, selection, scrolling, the character and key rules): hidden in the load mode, shown in the save mode with the default name made when the panel is made (SaveGame_BuildDefaultSaveName S 0060dd90); missing: the focus sound uiClick0 (no UI audio) |
+| `messagebox` | partial | Hud/LoadSavePanel.cs, Panels/UiMessageBox.cs | S 0060ce40, S 0060d4a0, S 0060d5b0 | both questions: !Remove this file? under !Delete file (action 1) and !Overwrite file? under !Save (the action left as it was, 0 when made; S 0060d000); its first button acts by the action (S 0060d5b0), the slip of a delete question before the overwrite kept unless loadSaveFixes; missing: the buttons' click sound |
 
 ### menurequester.xml
 
-The requester that asks before `cbMenu` Main Menu and Quit (root element `menuLoadSave`; ingame-ui.md §3.8.8). 9 missing.
+The requester that asks before `cbMenu` Main Menu and Quit (root element `menuLoadSave`; ingame-ui.md §3.8.8). 4 built, 3 partial, 2 missing.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
@@ -1268,7 +1281,7 @@ Not loaded by the image (frontend-screens.md §1). 1 unused.
 
 ### templates.xml
 
-The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) and the ones code applies by name; one entry per template, covering its subtree. A template is `built` when the remake applies it (through `Panels/UiElement.cs` for the users it builds, or by name where the original applies it by name); the users' behaviour is in their own rows, and the notes count the game users the remake does not build yet. 64 built, 2 partial, 107 missing, 115 unused.
+The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) and the ones code applies by name; one entry per template, covering its subtree. A template is `built` when the remake applies it (through `Panels/UiElement.cs` for the users it builds, or by name where the original applies it by name); the users' behaviour is in their own rows, and the notes count the game users the remake does not build yet. 65 built, 4 partial, 104 missing, 115 unused.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
@@ -1565,7 +1578,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 
 ### iconconfig.xml
 
-`IconConfig`, loaded by `Game::LoadFromXml` S 005ecaf0: the icons of goods, buildings, settlers and sacrifices. 1 built, 5 partial, 3 missing, 2 unused.
+`IconConfig`, loaded by `Game::LoadFromXml` S 005ecaf0: the icons of goods, buildings, settlers and sacrifices. 1 built, 6 partial, 2 missing, 2 unused.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
@@ -1579,7 +1592,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `Sacrifices/*` | partial | `Selection/InfoBoxView.cs`, `Selection/UiSacrificeButton.cs` | S 00611320 | sacrifice icons (the original stores them in the large good icon map keyed by sacrifice id); the remake looks the child up ignoring case [inferred]; the original XmlDoc::FindChild S 006e7980 compares exactly (case-sensitive, same length) |
 | `Buildings/*` | partial | `BuildMode/BuildMenuLayout.cs` | S 00611320 | per tribe and building, lower-case name with spaces as _, exact lookup as the original; a building without a child gets the default icon g_DefaultIconDesc (S 0088bb2c) after the print "no building config for ... found" in the original, the remake reports it and shows no icon |
 | `GoodColors/*` | missing |  | S 00611320 | curve colours of the statistics goods list (StatsGoodInfo::SetGoodData S 0064c8e0, CreateGraph S 00642970); the inventory tab is not built |
-| `PlayerColors/*` | missing |  | S 00611320 | not read: the eight named globals g_PlayerColor_Blue .. g_PlayerColor_Grey (attributes blue, red, green, yellow, white, black, magenta, grey); the remake takes the player colours by index from menu.cfg (PlayerColours.cs) |
+| `PlayerColors/*` | partial | `Panels/SettingsModel.cs`, `Panels/IngameSettingsPanel.cs` | S 00611320 | read into UiPlayerColours (the table S 0087f8c8, attributes blue red green yellow white black magenta grey; nUi_Xml_ReadColorAttr S 004c1530) for the settings panel's diplomacy names; the other readers of the table (Table_0087f8c8_GetEntryForPlayer S 0060ee20) were not checked; the remake's other screens take the player colours by index from menu.cfg (PlayerColours.cs) |
 
 ### goodinfosets.xml
 

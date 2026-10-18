@@ -299,6 +299,11 @@ public sealed partial class HudFrame : Control
     public LoadSavePanel? LoadPanel { get; private set; }
 
     /// <summary>
+    /// The save panel of <c>cbMenu</c>'s <c>!Save</c>, once attached.
+    /// </summary>
+    public LoadSavePanel? SavePanel { get; private set; }
+
+    /// <summary>
     /// The requester of <c>cbMenu</c>'s <c>!Main Menu</c> and <c>!Quit</c>, once attached.
     /// </summary>
     public Requester? LeaveRequester { get; private set; }
@@ -306,11 +311,13 @@ public sealed partial class HudFrame : Control
     /// <summary>
     /// Attaches <c>cbMenu</c>'s panels over the frame.
     /// </summary>
-    public void AttachMenuPanels(LoadSavePanel load, Requester requester)
+    public void AttachMenuPanels(LoadSavePanel load, LoadSavePanel save, Requester requester)
     {
         LoadPanel = load;
+        SavePanel = save;
         LeaveRequester = requester;
         AddChild(load);
+        AddChild(save);
         AddChild(requester);
     }
 
@@ -318,13 +325,13 @@ public sealed partial class HudFrame : Control
     /// A <c>cbMenu</c> entry (<c>Game::OnMenuComboSelected</c> S 005eb310, by the entry's user value; offline, where
     /// <c>!Save</c> and <c>!Load</c> stay in the menu):
     /// <list type="bullet">
-    /// <item>0 <c>!Save</c>: the load panel and the options closed; the match saved under the default name
-    /// (<see cref="CurrentMatch.SaveAction"/>; the original toggles its save panel, which the remake does not build yet);</item>
-    /// <item>1 <c>!Load</c>: the options closed, the load panel toggled (<see cref="LoadSavePanel"/>);</item>
-    /// <item>2 <c>!Options</c>: the load panel closed, the options toggled. The original's in-game options are the options panel
+    /// <item>0 <c>!Save</c>: the load panel hidden at once (vtbl+0x28) and the options closed, the save panel toggled
+    /// (<see cref="LoadSavePanel"/> in the save mode);</item>
+    /// <item>1 <c>!Load</c>: the save panel hidden at once and the options closed, the load panel toggled;</item>
+    /// <item>2 <c>!Options</c>: the load and the save panel hidden at once, the options toggled. The original's in-game options are the options panel
     /// of <c>menuoptions.xml</c> (<c>Game::SetOptionsPanelVisible</c> S 005eac90 makes the <c>nMenu::OptionsPanel</c> the main
     /// menu shows as well, faded over 0.2 s); the remake's options screen stands in for it (<c>engine.options</c>);</item>
-    /// <item>3 <c>!Main Menu</c>, 4 <c>!Quit</c>: every panel closed, the requester opened with type 2 or 1
+    /// <item>3 <c>!Main Menu</c>, 4 <c>!Quit</c>: every panel hidden at once, the requester opened with type 2 or 1
     /// (<see cref="Requester"/>).</item>
     /// </list>
     /// </summary>
@@ -333,23 +340,25 @@ public sealed partial class HudFrame : Control
         switch (entry)
         {
             case 0:
-                LoadPanel?.Close();
-                // [TODO] S 005eb310 case 0: the save panel (LoadSavePanel mode 1: the edit line with the default name, the
-                // overwrite question) is not built; the match is saved at once under the default name
-                intents.Emit(CurrentMatch.SaveAction);
+                if (LoadPanel is { Visible: true }) LoadPanel.HideNow();
+                // [TODO] S 005eb310 case 0: the original's options panel is hidden too (not built, see case 2)
+                SavePanel?.Toggle();
                 break;
             case 1:
+                if (SavePanel is { Visible: true }) SavePanel.HideNow();
                 LoadPanel?.Toggle();
                 break;
             case 2:
-                LoadPanel?.Close();
+                if (LoadPanel is { Visible: true }) LoadPanel.HideNow();
+                if (SavePanel is { Visible: true }) SavePanel.HideNow();
                 // [TODO] S 005eac90: the original's in-game OptionsPanel (menuoptions.xml, 27 option controls, written to the user
                 // settings on close) is not built; the remake's options screen stands in
                 intents.Emit("engine.options");
                 break;
             case 3:
             case 4:
-                LoadPanel?.Close();
+                if (LoadPanel is { Visible: true }) LoadPanel.HideNow();
+                if (SavePanel is { Visible: true }) SavePanel.HideNow();
                 LeaveRequester?.Open(entry == 3 ? Requester.ExitToTitle : Requester.ExitToDesktop);
                 break;
         }
@@ -628,14 +637,31 @@ public sealed class HudHandlers
     }
 
     /// <summary>
+    /// <c>core.game.savepanel {row, name, save, delete, answer}</c>: a row of the save panel marked (−1: none; its name goes into
+    /// the edit line), <c>name</c> typed into the emptied edit line character by character (the field's rules apply),
+    /// <c>delete</c> clicks <c>btDelete</c>, <c>answer</c> (≥ 0) presses that button of the panel's message box, <c>save</c>
+    /// clicks <c>btLoad</c> (the save).
+    /// </summary>
+    [Handler("core.game.savepanel")]
+    void SavePanel(SavePanelParams p)
+    {
+        if (match.Hud?.SavePanel is not { } panel) return;
+        if (p.Row >= 0) panel.Select(p.Row);
+        if (p.Name is { } name && panel.Edit is { } edit)
+        {
+            edit.Text = "";
+            foreach (char c in name) edit.Type(c);
+        }
+        if (p.Delete) panel.AskDelete();
+        if (p.Answer >= 0) panel.MessageBox?.Answer(p.Answer);
+        if (p.Save) panel.Confirm();
+        GD.Print($"core.game.savepanel: {(panel.Visible ? "open" : "closed")}, name \"{panel.Edit?.Text}\", box action {panel.BoxAction}, "
+            + $"{panel.Files.Count} saves: {string.Join(", ", panel.Files)}");
+    }
+
+    /// <summary>
     /// <c>core.game.sacrificetarget {player}</c>: an entry of the open target chooser clicked (−1: closed).
     /// </summary>
-    /// <summary>
-    /// <c>core.game.sacrificetarget.open {building}</c> (debug): the target chooser opened for a building as action 22 opens it.
-    /// </summary>
-    [Handler("core.game.sacrificetarget.open")]
-    void OpenSacrificeTarget(BuildingParams p) => match.Hud?.OpenSacrificeTargets(new EntityId(p.Building));
-
     [Handler("core.game.sacrificetarget")]
     void SacrificeTarget(PlayerParams p)
     {
@@ -644,6 +670,12 @@ public sealed class HudHandlers
         if (p.Player < 0) panel.Close();
         else panel.Choose(p.Player);
     }
+
+    /// <summary>
+    /// <c>core.game.sacrificetarget.open {building}</c> (debug): the target chooser opened for a building as action 22 opens it.
+    /// </summary>
+    [Handler("core.game.sacrificetarget.open")]
+    void OpenSacrificeTarget(BuildingParams p) => match.Hud?.OpenSacrificeTargets(new EntityId(p.Building));
 
     [Handler("core.game.minimap")]
     void Minimap(PointParams p)
@@ -681,6 +713,12 @@ public sealed record AnswerParams(bool Yes = false);
 /// A load panel row (−1 none), whether to load it, to click <c>btDelete</c>, and the message box's button to press (−1 none).
 /// </summary>
 public sealed record LoadPanelParams(int Row = -1, bool Load = false, bool Delete = false, int Answer = -1);
+
+/// <summary>
+/// A save panel row (−1 none), a name to type (null: none), whether to save, to click <c>btDelete</c>, and the message box's
+/// button to press (−1 none).
+/// </summary>
+public sealed record SavePanelParams(int Row = -1, string? Name = null, bool Save = false, bool Delete = false, int Answer = -1);
 
 /// <summary>
 /// A player index (−1 none).

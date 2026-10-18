@@ -177,6 +177,8 @@
 !engine.interface.pauseBar.tip	The band with "Pause" while the game is paused: across the whole screen, or at the original's size (centred), which stops short of the edges on wider screens.
 !engine.interface.PauseBar.FullWidth	Whole screen width
 !engine.interface.PauseBar.Original	The original's size
+!engine.interface.loadSaveFixes	Load and save panel fixes
+!engine.interface.loadSaveFixes.tip	The list of saves is read at every opening, and saving over a save always saves. In the original the list is read once per match (a save made later is missing), and after a delete question a yes to the overwrite question deletes the marked save instead.
 // the game's own screens: finding and converting the installation, the shell without mods, the mods screen
 !engine.quit	Quit
 !engine.continue	Continue

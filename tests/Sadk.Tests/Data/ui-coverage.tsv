@@ -1052,7 +1052,7 @@ iconconfig.xml	Good_MovingToConstructionSite/*	unused
 iconconfig.xml	Sacrifices/*	partial
 iconconfig.xml	Buildings/*	partial
 iconconfig.xml	GoodColors/*	missing
-iconconfig.xml	PlayerColors/*	missing
+iconconfig.xml	PlayerColors/*	partial
 goodinfosets.xml	Set/*	built
 mapSymbols.xml	symbol/*	built
 cursors.xml	cursor0/*	missing

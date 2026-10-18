@@ -73,4 +73,14 @@ public sealed class InterfaceSettings : SettingsSection
     /// </summary>
     [Setting("pauseBar")]
     public PauseBar PauseBar { get; set; } = PauseBar.FullWidth;
+
+    /// <summary>
+    /// The in-game load and save panels with the original's two slips fixed: the save list is read at every opening (the
+    /// original reads it when the panel is made and after a delete, so a save made later is missing from a load panel opened
+    /// before), and a yes to the overwrite question always saves (the original asks the message box's action, which a delete
+    /// question on the same panel left at "delete": the marked save is deleted and nothing is saved). Off: the original's
+    /// behaviour (<c>LoadSavePanel</c> S 0060d000, S 0060d5b0, S 0060dd7d).
+    /// </summary>
+    [Setting("loadSaveFixes")]
+    public bool LoadSavePanelFixes { get; set; }
 }
