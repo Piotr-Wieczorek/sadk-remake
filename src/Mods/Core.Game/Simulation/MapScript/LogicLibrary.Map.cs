@@ -52,28 +52,19 @@ public sealed partial class LogicLibrary
     }
 
     /// <summary>
-    /// <c>logic.map_exchangePatternType(x1, y1, x2, y2, from, to)</c> S 005b00e0 → <c>MapModifier::ExchangePatternInRect</c>
-    /// S 00674470: in the bounding rectangle, x outer and y inner, every cell of pattern <c>from</c> gets pattern <c>to</c>
-    /// (<c>SetCellPattern(cell, to, deferred)</c>), then the dirty rectangles are flushed. The remake runs the cells inside a
-    /// map-update bracket, whose close is the flush (construction flags, obstructed doodads) [inferred: the deferred set and the
-    /// flush match the bracket].
+    /// <c>logic.map_exchangePatternType(x1, y1, x2, y2, from, to)</c> S 005b00e0 [known]: both corners in the map, else nothing;
+    /// the bounding rectangle of the two (<c>MapRect::ExpandToPoint</c> twice) handed to
+    /// <c>MapModifier::ExchangePatternInRect(..., noFlush = 0)</c> S 00674470 (<see cref="ResourceSystem.ExchangePatternInRect"/>:
+    /// the cells set deferred, then the modifier's own flush, outside the map-update batch).
     /// </summary>
     [LuaFunction("map_exchangePatternType", Class = BindingClass.Sim)]
     public LuaResult ExchangePatternType(LuaArgs a)
     {
         if (!ValidCell(a.Int(0), a.Int(1)) || !ValidCell(a.Int(2), a.Int(3))) return LuaResult.None;
-        if (Sys<MapSystem>() is not { } map || Sys<ResourceSystem>() is not { } resources) return LuaResult.None;
-        int from = a.Int(4), to = a.Int(5);
+        if (Sys<ResourceSystem>() is not { } resources) return LuaResult.None;
         int x0 = Math.Min(a.Int(0), a.Int(2)), x1 = Math.Max(a.Int(0), a.Int(2));
         int y0 = Math.Min(a.Int(1), a.Int(3)), y1 = Math.Max(a.Int(1), a.Int(3));
-        World.MapBatch.Begin();
-        for (int x = x0; x <= x1; x++)
-            for (int y = y0; y <= y1; y++)
-            {
-                var c = new MapPos(x, y);
-                if (map.PatternAt(c) == from) resources.SetCellPattern(c, to);
-            }
-        World.MapBatch.End();
+        resources.ExchangePatternInRect(x0, y0, x1, y1, a.Int(4), a.Int(5));
         return LuaResult.None;
     }
 

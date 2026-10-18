@@ -85,8 +85,10 @@ public sealed partial class MenuLibrary
     /// player, 0)</c>); then placed, and only when that gave a building: completed; for a type without <c>territoryBuilding</c> its
     /// worker spawned inside (<see cref="VillageSystem.SpawnWorker"/>), else three soldiers of the 5th argument created on
     /// the cell and linked to the garrison (<c>NSettlers::System::CreateSoldier</c> S 00656310, <c>VillageLink_LinkSoldier</c>); then
-    /// the territory updater activated (<c>TerritoryUpdater::Activate</c> S 00565350). The soldiers are left idle outside, as the
-    /// military's own spawn leaves them [inferred: the original's soldier constructor state is not read]. A soldier good the
+    /// the territory updater activated (<c>TerritoryUpdater::Activate</c> S 00565350). [known] The soldiers stay in state 1 (ready,
+    /// nothing started): S 005d9ac0 sets no state, <c>Soldier::ctor</c> S 00658420 calls <c>Settler::ctor</c> S 00656c20 with
+    /// leaveBuilding 0 (state 1) and <c>VillageLink_LinkSoldier</c> S 0053c4c0 only links; only the military's own
+    /// <c>Soldiers::SpawnSoldier</c> S 00566440 calls <c>SetStateInBuilding</c> S 00658770 (0x0c). A soldier good the
     /// registry lacks is a Lua error (the original constructs a soldier of an unknown property).
     /// </summary>
     [LuaFunction("createBuildingWithSettler", Class = BindingClass.Sim)]
@@ -108,7 +110,6 @@ public sealed partial class MenuLibrary
                 var good = Entry(BaseKinds.Good, a.Int(4), "soldier good");
                 if (settlers.CreateSettler(owner.Index, cell, good, false) is not Soldier soldier) continue;
                 military.LinkSoldier(b, soldier);
-                soldier.State = SettlerStates.IdleOutside;
             }
         village.ActivateTerritoryFromScript(b);
         return LuaResult.None;

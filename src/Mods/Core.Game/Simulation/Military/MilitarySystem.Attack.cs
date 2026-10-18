@@ -193,9 +193,11 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     bool CanProvideAttackers(Building b) => !b.Definition.Depot && b.Finished && AllSoldiersOfKind(b, b.SoldierKind);
 
     /// <summary>
-    /// <c>NMilitary::Attack::GetAvailableAttackers(target, building, persistent)</c> S 00575dc0:
-    /// <c>trunc(available × reach)</c>, 0 when the building cannot provide, is bound to another fight, or (not being the target)
-    /// cannot reach the target.
+    /// <c>NMilitary::Attack::GetAvailableAttackers(target, building, persistent)</c> S 00575dc0 [known]:
+    /// <c>trunc((float)n × reach)</c> at 24-bit precision (<c>__ftol2_sse</c>), n the soldiers <c>IsAvailableInBuilding</c>
+    /// S 00659370 counted as a float; 0 when the building cannot provide (S 0055fc60), is bound to a fight (military+0x84 ≥ 0)
+    /// and is not the target, the reach (S 00575320) is not above 0, the result is not above 0, or (not being the target) it
+    /// cannot reach the target (<c>Military_IsTargetReachable(..., allowSea = 1)</c>).
     /// </summary>
     float AvailableAttackers(Building target, Building b, bool persistent)
     {
@@ -210,7 +212,8 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
 
     /// <summary>
     /// The soldiers a building sends for a fraction (<c>DispatchAttackers</c> S 005763a2, <c>DispatchDefenders</c> S 005764b1,
-    /// <c>Military_CountAttackersByKind</c> S 00576060): <c>FILD available; FMUL float fraction; FADD double 0.5</c> (S 007d4a90)
+    /// <c>Military_CountAttackersByKind</c> S 00576060) [known: S 00576060..0057607c]: <c>FILD available; FMUL float fraction;
+    /// FADD double 0.5</c> (S 007d4a90)
     /// and <c>__ftol2_sse</c> S 006f2af0 (truncation). The x87 runs at 24-bit precision (<see cref="Logic.X87Single"/>), so the product
     /// and the sum are each rounded to a float: <c>(int)(float)((float)(available · fraction) + 0.5f)</c>. Computing in double
     /// differs, e.g. 6 soldiers at the fraction 0x3f6aaaaa (just below 11/12): the product rounds to 5.5, the original sends 6
@@ -396,7 +399,8 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     /// 4 → 3, 5 → 7; with enemy territory (or a landing harbour) in range (<see cref="IsEnemyTerritoryInRange"/>) 0 when
     /// <c>Military_CountAttackersByKind</c> (S 00575fd0, scale 1.0, no availability test) counts a soldier of either kind, else 8;
     /// otherwise the harbour test's reason (from 4): a harbour in range 1, reason 1 → 2, 3 → 4, 2 and 4 → 1, any other → 0. −1 for
-    /// an unknown target.
+    /// an unknown target. [known] S 005759f0 (the count branch returns <c>(-(n != 0) &amp; ~7) + 8</c>); the menu calls it with
+    /// persistent = false (S 00623f50), and <c>Military_IsAttackAvailable</c> S 00575b50 is this == 0.
     /// </summary>
     public int Availability(int player, EntityId target)
     {
@@ -424,8 +428,9 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
         BuildingById(target) is { } t && BuildingById(building) is { } b ? (int)AvailableAttackers(t, b, false) : 0;
 
     /// <summary>
-    /// <c>Military_GetMinAttackerFraction</c> S 00575f00: the minimum of <c>1 / (2n)</c> over the player's territory buildings
-    /// with <c>n &gt; 0</c> available soldiers, from 1.0.
+    /// <c>Military_GetMinAttackerFraction</c> S 00575f00 [known]: the minimum of <c>(float)(1 / (2n))</c> over the player's
+    /// territory buildings with <c>n = ftol(available + 0.5) &gt; 0</c> available soldiers (n is an int, so n itself), from 1.0;
+    /// a value replaces the minimum only when it is below it. The attack slider passes persistent = false (S 0062473f).
     /// </summary>
     public float MinAttackerFraction(int player, EntityId target)
     {
@@ -446,7 +451,13 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     /// territory buildings in list order, each of the player's adds <see cref="ScaledAttackerCount"/> of its
     /// <c>GetAvailableAttackers</c> and the scale to the count of its soldier kind (<c>Military+0x68</c>; S 0057605c..0057607c,
     /// the same x87 sequence as <c>DispatchAttackers</c>, so the attack slider shows what the attack sends). The original does not
-    /// clear the counts (its callers zero them) and indexes them by the kind unchecked; the remake counts kinds 0 and 1 only.
+    /// clear the counts (its callers zero them) and indexes them by the kind unchecked (S 0057607c <c>ADD [EBP + ESI*4]</c>,
+    /// ESI = military+0x68); the remake counts kinds 0 and 1 only, a deliberate guard that never differs for the soldier kinds the
+    /// military table defines (<see cref="SoldierTable.Kinds"/>). With a refused availability the original returns without
+    /// touching the caller's counts (here (0, 0), which the callers' zeroed arrays equal). [known] S 00575fd0.
+    /// <para>[TODO] S 005a0dd0: every caller passes persistent = 0 today (S 00623f37, S 00623f50, S 0062473f); when the AI's
+    /// attack update is ported, the persistent cache must be forwarded to <c>GetAvailableAttackers</c> (S 00575fd0 passes
+    /// [ESP+0x20] through) and to <see cref="Availability"/>.</para>
     /// </summary>
     public (int Sword, int Bow) CountAttackersByKind(int player, EntityId target, float scale, bool checkAvailability)
     {

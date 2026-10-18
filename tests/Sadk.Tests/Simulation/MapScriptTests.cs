@@ -432,4 +432,105 @@ public sealed class MapScriptTests
         Assert.Equal(section.Data.Count + 1, other.Script.Data.Count);
         Assert.Equal(section.Quests[8].Id, other.Script.Quests[8].Id);
     }
+    /// <summary>
+    /// <c>menu.createBuildingWithSettler</c> S 005d9ac0 for a territory building: three soldiers created on the cell and linked to
+    /// the garrison, left in state 1 (<c>Settler::ctor</c> S 00656c20 with leaveBuilding 0; nothing in S 005d9ac0 sets a state).
+    /// </summary>
+    [Fact]
+    public void CreateBuildingWithSettlerLeavesTheSoldiersReady()
+    {
+        if (!MatchKit.Available) return;
+        var probe = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var cell = probe.System<StreetNetSystem>().FlagsOf(0)[0].Cell;
+        for (int i = 0; i < 6; i++) cell = HexGrid.Step(cell, 0);
+        var run = new Run(ScriptedWorld($$"""
+            function onStarted() menu.createBuildingWithSettler(0, guardHouseBav, {{cell.X}}, {{cell.Y}}, good_soldierHalberd0) end
+            """));
+        var b = run.World.System<VillageSystem>().BuildingAt(cell);
+        Assert.NotNull(b);
+        var settlers = run.World.System<SettlerSystem>();
+        var soldiers = b!.Military.Garrison.Select(id => settlers.ById(id)).ToList();
+        Assert.Equal(3, soldiers.Count);
+        Assert.All(soldiers, s => Assert.Equal(SettlerStates.Ready, Assert.IsType<Soldier>(s).State));
+    }
+    /// <summary>
+    /// <c>MapModifier_FlushDirtyRects</c> S 006730e0, cell half: the corners moved by −4 on both axes and clamped
+    /// (S 006732c4..00673327), so the rectangle grows only towards the minimum.
+    /// </summary>
+    [Theory]
+    [InlineData(10, 12, 20, 25, 6, 8, 20, 25)]
+    [InlineData(2, 1, 3, 3, 0, 0, 3, 3)]
+    [InlineData(70, 70, 79, 79, 66, 66, 79, 79)]
+    public void ThePatternFlushRectGrowsOnlyTowardsTheMinimum(int x0, int y0, int x1, int y1, int ex0, int ey0, int ex1, int ey1) =>
+        Assert.Equal(new GridRect(ex0, ey0, ex1, ey1), ResourceSystem.PatternFlushRect(new GridRect(x0, y0, x1, y1), 80, 80));
+
+    /// <summary>
+    /// <c>logic.map_exchangePatternType</c> S 005b00e0 → S 00674470: the cells set deferred, then one pattern announcement for the
+    /// changed cells' rectangle and the construction flags of <see cref="ResourceSystem.PatternFlushRect"/> recomputed at once.
+    /// </summary>
+    [Fact]
+    public void ExchangePatternTypeAnnouncesOnceAndRecomputesTheOriginalsRect()
+    {
+        if (!MatchKit.Available) return;
+        var probe = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var map = probe.System<MapSystem>();
+        var centre = probe.System<StreetNetSystem>().FlagsOf(0)[0].Cell;
+        int from = map.PatternAt(centre);
+        int to = -1;
+        for (int x = 0; x < map.Width && to == -1; x++)
+            for (int y = 0; y < map.Height; y++)
+                if (map.PatternAt(new MapPos(x, y)) != from) { to = map.PatternAt(new MapPos(x, y)); break; }
+        Assert.NotEqual(-1, to);
+        var area = new GridRect(centre.X - 3, centre.Y - 3, centre.X + 3, centre.Y + 3);
+        var changed = GridRect.Empty;
+        for (int x = area.X0; x <= area.X1; x++)
+            for (int y = area.Y0; y <= area.Y1; y++)
+                if (map.PatternAt(new MapPos(x, y)) == from) changed = changed.Include(x, y);
+        var run = new Run(ScriptedWorld($$"""
+            function onLogicTick(t)
+                if t == 0 then logic.map_exchangePatternType({{area.X1}}, {{area.Y1}}, {{area.X0}}, {{area.Y0}}, {{from}}, {{to}}) end
+            end
+            """));
+        run.Step(1);
+        var tick0 = run.Events.Where(e => e.Tick == 0).Select(e => e.Event).OfType<MapChanged>().ToList();
+        int patterns = tick0.FindIndex(m => m.Layer == MapLayer.Patterns);
+        Assert.Equal(changed, tick0[patterns].Rect);
+        Assert.Single(tick0, m => m.Layer == MapLayer.Patterns);
+        var flags = tick0.Skip(patterns + 1).Where(m => m.Layer == MapLayer.ConstructionFlags).ToList();
+        Assert.NotEmpty(flags);
+        Assert.Equal(ResourceSystem.PatternFlushRect(changed, map.Width, map.Height), flags[0].Rect);
+        var after = run.World.System<MapSystem>();
+        for (int x = area.X0; x <= area.X1; x++)
+            for (int y = area.Y0; y <= area.Y1; y++)
+                Assert.NotEqual(from, after.PatternAt(new MapPos(x, y)));
+    }
+    /// <summary>
+    /// <c>logic.ai_disable</c> → <c>NAI::Player::Deactivate</c> S 005839a0: the expansion modules (S 00599fa0 ranking cleared,
+    /// order invalidated, target kind 0; S 00590bf0 kinds 0, no source) and the economy modules (need creation, locksmith with
+    /// its need's Unique −1 S 0058d0b0, both arrangements, production control's cursor −1 S 0058b9a0) inactive.
+    /// </summary>
+    [Fact]
+    public void AiDisableResetsTheModulesAsTheOriginal()
+    {
+        if (!MatchKit.Available) return;
+        var run = new Run(ScriptedWorld("""
+            function onLogicTick(t) if t == 40 then logic.ai_disable(1) end end
+            """));
+        var ai = run.World.System<ComputerPlayerSystem>().AiPlayers[1];
+        Assert.True(ai.Active);
+        Assert.NotEmpty(ai.MilitaryCreation.Ranking.Types);
+        Assert.NotEqual(-1, ai.ProductionControl.Cursor);
+        run.Step(41);
+        Assert.False(ai.Active);
+        Assert.Empty(ai.MilitaryCreation.Ranking.Types);
+        Assert.False(ai.MilitaryCreation.Order.IsValid);
+        Assert.Equal(0, ai.MilitaryCreation.Target.Kind);
+        Assert.False(ai.MilitaryCreation.Active);
+        Assert.Equal((0, 0, 0), (ai.Expansion.Current.Kind, ai.Expansion.Candidate.Kind, ai.Expansion.Source));
+        Assert.False(ai.Expansion.Expedition.Active || ai.Expansion.Active);
+        Assert.False(ai.Destruction.Active || ai.NeedCreation.Active || ai.LockSmith.Active);
+        Assert.False(ai.LockSmith.NeedId.IsValid);
+        Assert.False(ai.FoodArrangement.Active || ai.GoodsArrangement.Active || ai.ProductionControl.Active);
+        Assert.Equal(-1, ai.ProductionControl.Cursor);
+    }
 }

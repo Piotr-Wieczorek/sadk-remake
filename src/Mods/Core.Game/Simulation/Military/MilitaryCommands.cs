@@ -9,6 +9,9 @@ namespace Core.Game;
 /// <summary>
 /// <c>0x2000D GE_Military_StartAttack</c> (<c>EventInt64_1Integer</c>: the target building, the fraction as f32 bits;
 /// <c>HandleStartAttack</c> S 00782cb0): when the target exists and is no fight's target, <see cref="MilitarySystem.StartAttack"/>.
+/// [known] <c>nGame::System::SendStartAttack</c> S 00781a00 sends it for the game selection's building (kind Building, a valid
+/// id); <c>AttackSlider::ExecuteAttack</c> S 00624700 passes <c>max(MinAttackerFraction, slider+0x23c)</c> as raw f32 bits;
+/// S 00782cb0 reads +0x18 as a float.
 /// </summary>
 [GameCommand("core.game.attack", Original = 0x2000D)]
 public sealed record StartAttack(long Building, float Fraction) : IGameCommand
@@ -29,7 +32,8 @@ public sealed record StartAttack(long Building, float Fraction) : IGameCommand
 
 /// <summary>
 /// <c>0x2000E GE_Military_CancelAttack</c> (<c>EventInt64</c>; <c>HandleCancelAttack</c> S 00782bf0): honoured when the target has a
-/// fight led by the sender in phase Fighting (<see cref="MilitarySystem.RequestCancel"/>).
+/// fight led by the sender (fight+0x18) in phase Fighting (<c>Military_IsField8A0Zero</c> S 00570d10;
+/// <see cref="MilitarySystem.RequestCancel"/>). [known] S 00782bf0.
 /// </summary>
 [GameCommand("core.game.retreat", Original = 0x2000E)]
 public sealed record Retreat(long Building) : IGameCommand

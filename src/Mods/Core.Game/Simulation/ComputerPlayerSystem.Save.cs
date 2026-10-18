@@ -79,7 +79,8 @@ public sealed partial class ComputerPlayerSystem : ISaveSection
 
     /// <summary>
     /// <c>NAI::System::Load</c> S 005821f0 for version 2, without a computer player: the records are read and dropped (the
-    /// remake rebuilds nothing of them). A save with an active computer player cannot be read until the AI is built.
+    /// remake rebuilds nothing of them; [TODO] S 005821f0: the military maps and the resource maps are not restored), the cell
+    /// data sized after the players as there. A save with an active computer player cannot be read until the AI is built.
     /// </summary>
     public void Load(SaveReader r, SaveLoad load)
     {
@@ -93,6 +94,7 @@ public sealed partial class ComputerPlayerSystem : ISaveSection
             r.Int32();
             if (table?.IsActive(i) == true) SkipMilitaryMap(r);
         }
+        if (World.TryGetSystem<MapSystem>(out _)) ResizeCellData();
         r.UInt32();
         r.Section("Ai ResourceMap", 1);
         r.Bool();

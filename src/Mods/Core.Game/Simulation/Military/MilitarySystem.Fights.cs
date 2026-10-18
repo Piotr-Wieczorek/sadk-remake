@@ -80,7 +80,9 @@ public sealed partial class MilitarySystem
     }
 
     /// <summary>
-    /// <c>Fight::GetPhase</c> S 005708a0.
+    /// <c>Fight::GetPhase</c> S 005708a0 [known]: start countdown running → Gathering; ending → Ending; no valid target →
+    /// NoTarget; target owned by the attacker → TargetCaptured; else Fighting (0, which <c>Military_IsField8A0Zero</c> S 00570d10
+    /// tests).
     /// </summary>
     public FightPhase PhaseOf(Fight f) => PhaseWith(f, BuildingById(f.Target));
 
@@ -165,7 +167,8 @@ public sealed partial class MilitarySystem
     }
 
     /// <summary>
-    /// <c>Military_RequestCancel</c> S 00570900 (retreat 0x2000E): ending, <c>endCountdown = actionsInFightDelayTime</c>.
+    /// <c>Military_RequestCancel</c> S 00570900 (retreat 0x2000E) [known]: fight+0xb4 = properties+0x5c → +0x118
+    /// (<c>actionsInFightDelayTime</c>), fight+0xb8 (ending) = 1.
     /// </summary>
     public void RequestCancel(Fight f)
     {

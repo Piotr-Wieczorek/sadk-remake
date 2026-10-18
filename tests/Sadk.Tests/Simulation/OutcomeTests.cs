@@ -484,6 +484,11 @@ public sealed class OutcomeTests
         var letter = Assert.Single(run.Events.Select(e => e.Event).OfType<MessagePosted>(), m => m.MessageKey == "!DEFEAT");
         Assert.Equal((0, 8), (letter.Player, letter.Type));
         Assert.Equal(new[] { "p1", "1" }, letter.Args);
+        // S 00535b90: GetTextCStr("!DEFEAT") + ": " + name + " (" + index + ")", stored as the message's text with no argument
+        Assert.Equal(VictorySystem.DefeatLetterFormat, letter.TextFormat);
+        var listed = new Core.Game.Rendering.Messages.MessageStore().Post(letter);
+        Assert.Equal($"{Sadk.Engine.Text.Locale.FetchMap("!DEFEAT")}: p1 (1)", listed.Key);
+        Assert.Equal(("", 8), (listed.Arg, listed.Type));
         // offline the original writes no letter (network mode 0, S 004083d0), also when the map stores a kind-3 slot (C01, C04)
         var offline = Make(players: 2, win: 0);
         offline.Tick();

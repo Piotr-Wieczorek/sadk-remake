@@ -34,6 +34,18 @@ public sealed class ProductionControl
     int plantedGood = -1, fishingProduct = -1;
 
     /// <summary>
+    /// <c>ProductionControl::Reset0C_Release20_Deactivate</c> S 0058b9a0 (from <c>Player::Deactivate</c> S 005839a0): the cursor
+    /// (+0x0c) = −1; when the second carrier's id (+0x20) is set, <c>PropertyId::Invalidate</c> S 00556ca0 sets only that id to
+    /// −1 (the copied property's other fields stay until <see cref="RefreshTribeGoods"/>); the active byte cleared.
+    /// </summary>
+    internal void Deactivate()
+    {
+        Cursor = -1;
+        secondCarrierId = -1;
+        Active = false;
+    }
+
+    /// <summary>
     /// <c>ProductionControl::Activate</c> S 0058c000: the cursor on the tribe's first good, active, the tribe goods cached
     /// (<see cref="RefreshTribeGoods"/>). The original reads the first good of an empty list unchecked; here −1.
     /// </summary>
