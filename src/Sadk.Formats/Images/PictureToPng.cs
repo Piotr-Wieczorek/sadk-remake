@@ -2,7 +2,8 @@ namespace Sadk.Formats.Images;
 
 /// <summary>
 /// One-call conversions of the installation's plain pictures to PNG (docs/remake/assets.md §6.1): top-left origin,
-/// the texels exact. Used by the image job, the map job (previews) and the font job (font pages).
+/// the texels exact. Used by the image job and the map job (previews); the font job writes its pages itself, with a
+/// border (<c>BmFont.WrapBorder</c>).
 /// </summary>
 public static class PictureToPng
 {

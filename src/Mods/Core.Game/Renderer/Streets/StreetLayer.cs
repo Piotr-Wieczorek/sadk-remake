@@ -161,6 +161,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     StreetGfx? gfx;
     IStreetSource? source;
     IDisposable? connection;
+    // the terrain surface the meshes lie on (MapGeometry.HeightMode when they were built)
+    Terrain.SurfaceMode heightMode;
 
     public string Name => "core.game.streets";
 
@@ -214,6 +216,7 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
         this.map = map;
         var rc = renderer.Context;
         gfx = map.Settings.Street;
+        heightMode = map.Geometry.HeightMode;
         Root = new Node3D { Name = "Streets" };
         renderer.AddChild(Root);
         if (gfx is null || gfx.NumSegments < 1 || gfx.Width <= 0)
@@ -381,8 +384,21 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
         }
     }
 
+    /// <summary>
+    /// The door paths follow their buildings' hidden state; another terrain surface (the terrain detail's
+    /// <see cref="MapGeometry.HeightMode"/>, which the terrain layer sets before this layer's turn) lays every street, crossing
+    /// and door path on it again.
+    /// </summary>
     public void ApplySettings()
     {
+        if (map is not null && map.Geometry.HeightMode != heightMode)
+        {
+            heightMode = map.Geometry.HeightMode;
+            foreach (var r in streets.Values) Rebuild(r);
+            foreach (var (cell, node) in nodes)
+                if (node.Streets.Count > 0) RebuildCrossing(cell, node);
+            foreach (var d in doors.Values.Concat(leavingDoors)) RebuildDoor(d);
+        }
         foreach (var d in doors.Values) ApplyHidden(d);
         foreach (var d in leavingDoors) ApplyHidden(d);
     }
@@ -594,7 +610,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     {
         if (map is null || Root is null || gfx is null) return;
         var g = map.Geometry;
-        var data = StreetMesher.Crossing(g.CellCenter(cell), gfx.CrossingRadius, g.HeightAt, WaterDirections(cell, node));
+        var data = StreetMesher.Crossing(g.CellCenter(cell), gfx.CrossingRadius, g.HeightAt, WaterDirections(cell, node),
+            StreetMesher.CrossingPieces);
         node.Node = Place(node.Node, $"Crossing {cell}", data, materials[node.Kind1 ? 3 : 2]);
     }
 
