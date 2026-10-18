@@ -97,6 +97,23 @@ public partial class PropertiesLibrary
     }
 
     /// <summary>
+    /// <c>sf_addDoubledGood(sacrifice, good)</c>, the remake's own (no original binding): the good joins the goods the sacrifice's
+    /// own <c>CornDoubleProduction</c> effect doubles (<see cref="DoubledGoodsDef"/>; the original doubles only the literal
+    /// <c>corn</c>, S 00663450). The first call gives the sacrifice the component, from then on it doubles only the goods
+    /// named; a good named twice is kept once. The good must exist.
+    /// </summary>
+    [LuaFunction("sf_addDoubledGood", Class = BindingClass.Data)]
+    public LuaResult SfAddDoubledGood(LuaArgs a)
+    {
+        var s = Sacrifice(a);
+        var good = RefArg<GoodDef>(BaseKinds.Good, a, 1);
+        var doubled = DoubledGoodsDef.Of(s);
+        if (doubled is null) s.Add(doubled = new DoubledGoodsDef());
+        if (!doubled.Goods.Any(g => g.SameTarget(good))) doubled.Goods.Add(good);
+        return Nothing;
+    }
+
+    /// <summary>
     /// S 0054f6f0.
     /// </summary>
     [LuaFunction("sf_setAbortable", Class = BindingClass.Data)]

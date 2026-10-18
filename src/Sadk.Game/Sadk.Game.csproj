@@ -16,6 +16,7 @@
     <ProjectReference Include="../Mods/Core.Game/Simulation/Core.Game.Simulation.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Core.Game/Renderer/Core.Game.Renderer.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Core.MainMenu/Core.MainMenu.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/Refined/Refined.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Tools.AssetBrowser/Tools.AssetBrowser.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

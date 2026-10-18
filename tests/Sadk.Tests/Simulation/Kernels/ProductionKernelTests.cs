@@ -46,7 +46,7 @@ public class ProductionKernelTests
         Assert.Equal(0, input.TotalUnits);
         Assert.Equal(new[] { c.Flour, c.Corn }, requests.Filed);   // bread costs flour 1, corn 1 (Goods.lua)
 
-        var delivered = ProductionRules.Finish(c.Bakery, state, output, cornDoublingFlag: 0);
+        var delivered = ProductionRules.Finish(c.Bakery, state, output, doubles: null);
         Assert.False(state.CycleRunning);
         Assert.Equal(new[] { (c.Bread, 1) }, delivered);
         Assert.Equal(1, output.GetCount(c.Bread));
@@ -64,10 +64,10 @@ public class ProductionKernelTests
     public void ATaggedProductIsDoubledUnderTheCornSacrifice()
     {
         var farm = c.Farm.Production.Product;
-        Assert.Equal((c.Corn, 1), ProductionRules.ProductOutput(farm, 0));
-        Assert.Equal((c.Corn, 2), ProductionRules.ProductOutput(farm, 1));
-        Assert.Equal((c.EgyptCorn, 3), ProductionRules.ProductOutput(new GoodAmount(R(c.EgyptCorn), 3), 1));
-        Assert.Null(ProductionRules.ProductOutput(new GoodAmount(null, 1), 1));
+        Assert.Equal((c.Corn, 1), ProductionRules.ProductOutput(farm, ProductionRules.OriginalDoubling(0)));
+        Assert.Equal((c.Corn, 2), ProductionRules.ProductOutput(farm, ProductionRules.OriginalDoubling(1)));
+        Assert.Equal((c.EgyptCorn, 3), ProductionRules.ProductOutput(new GoodAmount(R(c.EgyptCorn), 3), ProductionRules.OriginalDoubling(1)));
+        Assert.Null(ProductionRules.ProductOutput(new GoodAmount(null, 1), ProductionRules.OriginalDoubling(1)));
     }
 
     [Fact]

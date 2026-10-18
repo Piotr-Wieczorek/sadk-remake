@@ -196,6 +196,14 @@ public interface ISacrificesView
     int Flag(int player, int type);
 
     /// <summary>
+    /// Whether a product slot of the player's buildings holding the good yields twice its amount while flag 12
+    /// (<c>CornDoubleProduction</c>) is set (<c>GetEntryWithModifiers</c> S 00661c50, read by the building's buff effect,
+    /// <c>S2CG::Building::Update</c> S 006abcf0): the goods the running effect doubles, the sacrifice's <c>DoubledGoodsDef</c> or
+    /// the original's rule. False by default.
+    /// </summary>
+    bool DoublesProduct(int player, RegistryEntry good) => false;
+
+    /// <summary>
     /// The sacrifice system is paused (<c>NSacrifice::System +0x05</c>, set while a cinematic plays,
     /// <c>PauseForCinematic</c> S 0065f550): the HUD's sacrifice bar then shows <c>!paused</c> instead of a running sacrifice's
     /// time (<c>SacrificePanel::UpdateSacrificeButtons</c> S 0062596d).
