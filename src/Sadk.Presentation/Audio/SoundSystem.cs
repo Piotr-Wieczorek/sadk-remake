@@ -15,7 +15,7 @@ namespace Sadk.Presentation.Audio;
 /// original's <c>SetCategoryVolume</c> S 00569f80 is a bus volume here.
 /// </para>
 /// </summary>
-public sealed class SoundSystem
+public sealed class SoundSystem : IEffectSounds
 {
     readonly ISoundOutput output;
     readonly Random random;
@@ -131,6 +131,19 @@ public sealed class SoundSystem
         output.SetPaused(channel, false);
         NoteStarted("3d", id, entry);
     }
+
+    /// <inheritdoc/>
+    public int IdOfSound(string keyOrName)
+    {
+        int id = Library.FindIdByKey(keyOrName);
+        return id != -1 ? id : Library.FindIdByName(keyOrName);
+    }
+
+    /// <inheritdoc/>
+    public int IdOf(string name) => Library.FindIdByName(name);
+
+    /// <inheritdoc/>
+    public SoundRecord? Record(int id) => Library.Get(id);
 
     /// <summary>
     /// <c>SoundSystem::StopSourceSound</c> S 00569f10: stops the first effect of this record that follows this source (a timed

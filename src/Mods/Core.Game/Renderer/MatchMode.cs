@@ -116,6 +116,7 @@ public sealed partial class MatchView : Node3D
     MapChangeRelay? mapChanges;
     World? simWorld;
     Characters.SettlerFeed? settlers;
+    Characters.EntrancePasses? doors;
     Characters.ShipFeed? ships;
     Goods.GoodsFeed? goods;
     // the scene's effect callbacks: sacrifice movies, strikes, building buffs (particles.md §3.13)
@@ -260,7 +261,14 @@ public sealed partial class MatchView : Node3D
         renderer.Show(map);
         // the world's map changes reach the shown map and its layers (renderer.md §10.1, §15.2)
         mapChanges = new MapChangeRelay(renderer, view);
-        if (renderer.Layer<BuildingLayer>() is { } layer) layer.Source = buildings;
+        if (renderer.Layer<BuildingLayer>() is { } layer)
+        {
+            layer.Source = buildings;
+            // the doors run on the logic clock (timeInfo[0]), and the settlers passing the entrances open them (S 006c7510)
+            var doorClock = host;
+            layer.LogicTime = () => doorClock.Clock.NextTickTime;
+            doors = new Characters.EntrancePasses { Buildings = layer };
+        }
         if (renderer.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = streets;
         growth = new DepositGrowth(MapObjectVisuals.Parse(rc.Document("visuals/map-objects.xml")));
         if (renderer.Layer<Characters.CharacterLayer>() is { } characters)
@@ -312,6 +320,8 @@ public sealed partial class MatchView : Node3D
         audio = new Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, host, match, renderer.Camera,
             (x, z) => geometry.HeightAt(x, z), local);
         AddChild(audio);
+        // the map's ambient emitters (Ambients::PostLoad S 005366f0 → Sound_AddEmitterAtCell S 0078c320)
+        audio.PlaceAmbients(loaded.Map.Ambients, c => geometry.CellCenter(c));
         debugSettlers = p.Settlers;
         debugPlace = p.Place;
         simWorld = world;
@@ -459,6 +469,7 @@ public sealed partial class MatchView : Node3D
         }
         // the buildings' door paths, once their entrance flags are there
         streets.Settle(host?.World);
+        doors?.Apply(record);
         settlers?.Apply(record);
         ships?.Apply(record, host?.World);
         goods?.Apply(record);

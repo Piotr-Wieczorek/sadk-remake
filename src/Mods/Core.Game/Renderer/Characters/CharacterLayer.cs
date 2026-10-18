@@ -118,6 +118,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     readonly HashSet<string> reported = new(StringComparer.Ordinal);
     // the particle events of the clips playing (ParticleEvent S 006b05e0, S 006b0710)
     readonly CharacterParticles clipParticles = new();
+    // the clips' sound events and the footsteps (SoundEvent S 006b0550, UpdateFootstepSound S 006904f0)
+    readonly CharacterSounds sounds = new();
+    bool ownSounds;
     readonly List<string> log = new();
     MapRenderer? renderer;
     MapData? map;
@@ -165,6 +168,27 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     public int DrawnCount => drawn.Count;
 
     /// <summary>
+    /// The characters' sounds (footsteps, the clips' <c>&lt;Sound&gt;</c> events); the shown map's mod set through the run's audio
+    /// unless set before.
+    /// </summary>
+    public Audio.WorldSounds? Sounds { get; set; }
+
+    /// <summary>
+    /// The footsteps played since the map was shown.
+    /// </summary>
+    public int Footsteps => sounds.Footsteps;
+
+    /// <summary>
+    /// Whether a figure's logic step runs (<c>CharacterMovement::IsMoving</c> S 006c4770: the settler's step progress &gt;= 0):
+    /// a figure the feed marks steps with its footstep sound while it walks (<c>CCharacter::UpdateFootstepSound</c> S 006904f0);
+    /// one never marked (an animal, a ship) makes none.
+    /// </summary>
+    public void SetMoving(long id, bool moving)
+    {
+        if (records.ContainsKey(id)) sounds.SetMoving(id, moving);
+    }
+
+    /// <summary>
     /// A character came into view or left it (its slot joined or left its batch; also when it is added or removed): the
     /// original's <c>CCharacter::SetVisible</c> S 006919b0, which <see cref="CharacterEvasion"/> follows.
     /// </summary>
@@ -185,6 +209,11 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         map = m;
         Frames = 0;
         library = CharacterLibrary.Of(r.Context);
+        if (Sounds is null)
+        {
+            Sounds = Audio.WorldSounds.Of(r.Context);
+            ownSounds = true;
+        }
         Ground ??= m.Geometry.HeightAt;
         regionBlocks = Math.Max(1, r.Settings.RegionBlocks);
         useVisibility = r.Settings.ObjectVisibility;
@@ -210,6 +239,12 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         foreach (var r in records.Values.ToList()) Forget(r);
         records.Clear();
         clipParticles.Clear();
+        sounds.Clear();
+        if (ownSounds)
+        {
+            Sounds = null;
+            ownSounds = false;
+        }
         foreach (var b in batches.Values) b.Free();
         batches.Clear();
         drawn.Clear();
@@ -364,6 +399,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         r.Custom = CharacterInstance.Custom(index, clip.Once, r.ClipStart, r.InstanceValue);
         r.Batch?.SetData(id, r.Colour, r.Custom);
         clipParticles.Begin(this, Particles, r, r.Visual?.Animations.Find(clip.Clip));
+        sounds.Begin(this, Sounds, r, r.Visual?.Animations.Find(clip.Clip));
         if (r.Node is { } n)
         {
             n.Clip = clip.Clip;
@@ -563,6 +599,8 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         library.Atlas.Flush();
         upload += Stopwatch.GetTimestamp() - uploadStart;
         clipParticles.Tick(this, Particles, Sadk.Presentation.Rendering.PresentationClock.Current.Game, library.Settings.GlobalSpeed);
+        sounds.Tick(this, Sounds, drawn, eye, Sadk.Presentation.Rendering.PresentationClock.Current.Game,
+            (float)Sadk.Presentation.Rendering.PresentationClock.Current.GameDelta, library.Settings.GlobalSpeed);
         bookkeeping += mid - start;
         Frames++;
     }
@@ -688,6 +726,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     void Forget(CharacterRecord r)
     {
         clipParticles.End(Particles, r.Id);
+        sounds.Remove(r.Id);
         if (r.Drawn) Unslot(r);
         LeaveBatch(r);
         FreeNotifier(r);

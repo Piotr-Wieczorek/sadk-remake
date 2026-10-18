@@ -66,9 +66,22 @@ public sealed class ParticleLayer : IMapLayer
         }
     }
 
+    /// <summary>
+    /// The movies' keyframe sounds (<c>EffectMovieElement::Start</c> S 006c6bc0); the shown map's mod set through the run's audio
+    /// unless set before.
+    /// </summary>
+    public Audio.WorldSounds? Sounds { get; set; }
+
+    bool ownSounds;
+
     public void Show(MapRenderer renderer, MapData map)
     {
         this.renderer = renderer;
+        if (Sounds is null)
+        {
+            Sounds = Audio.WorldSounds.Of(renderer.Context);
+            ownSounds = true;
+        }
         effects = renderer.Context.Shared(() => new ParticleEffects(renderer.Context));
         Root = new Node3D { Name = "Particles" };
         renderer.Animated.AddChild(Root);
@@ -77,7 +90,13 @@ public sealed class ParticleLayer : IMapLayer
 
     public void Clear()
     {
+        foreach (var m in movies.ToList()) StopMovie(m);
         movies.Clear();
+        if (ownSounds)
+        {
+            Sounds = null;
+            ownSounds = false;
+        }
         followers.Clear();
         foreach (var e in live.ToList()) Free(e);
         live.Clear();
@@ -200,10 +219,30 @@ public sealed class ParticleLayer : IMapLayer
         {
             Release(play.Emitters[i]);
             play.Emitters[i] = null;
+            StopSound(play, i);
             play.States[i] = MovieFxState.Stopped;
             play.Present[i] = false;
         }
         movies.Remove(play);
+    }
+
+    // EffectMovieElement::Start S 006c6bc0: the keyframe's sound (FindSoundIdByName) at the element's world position, the element
+    // its source
+    void StartSound(MoviePlay play, int i, EffectMovieFx fx)
+    {
+        if (fx.Sound is not { Length: > 0 } name || Sounds is not { } sounds) return;
+        var source = new MovieSound(play, fx.Link, sounds.IdOf(name));
+        play.Sounds[i] = source;
+        sounds.Play(source.Sound, source.SoundPosition, source);
+    }
+
+    // EffectMovieElement::Stop S 006c6790: with a sound, the element stops being a source (its looping sound stops, a one-shot
+    // plays on where it was)
+    void StopSound(MoviePlay play, int i)
+    {
+        if (play.Sounds[i] is not { } source) return;
+        play.Sounds[i] = null;
+        if (source.Sound != -1) Sounds?.RemoveSource(source);
     }
 
     // EffectList::Update S 006c6d20: every keyframe, last to first
@@ -223,11 +262,13 @@ public sealed class ParticleLayer : IMapLayer
                         var owner = play.Owner is { } o && GodotObject.IsInstanceValid(o) ? o : null;
                         play.Emitters[i] = Start(name, owner, play.Place(fx.Link), now);
                     }
+                    StartSound(play, i, fx);
                     play.States[i] = MovieFxState.Running;
                     break;
                 case MovieFxStep.Stop:
                     // Particles::Stop(false): an effect with maxLoops > 0 is let go to run out; an endless one stays until the
-                    // element is deleted in the next update
+                    // element is deleted in the next update; the element's sound source goes
+                    StopSound(play, i);
                     play.States[i] = MovieFxState.Stopped;
                     break;
                 case MovieFxStep.Remove:

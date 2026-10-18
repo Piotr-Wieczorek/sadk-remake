@@ -164,6 +164,7 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
             float heading = m.From != m.To ? CharacterPose.HeadingTowards(from, to) : f.Pose.Heading;
             f.Pose = new CharacterPose(from.Lerp(to, Mathf.Clamp(m.Progress, 0f, 1f)), heading);
             f.Moving = m.Moving;
+            layer.SetMoving(m.Id.Value, m.Moving);
             Evasion.Motion(m.Id.Value, m);
             Evasion.Sample(m.Id.Value, tick, f.Pose);
             Animate(m.Id.Value, f, tick);
