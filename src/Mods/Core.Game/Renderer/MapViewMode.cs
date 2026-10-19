@@ -94,7 +94,7 @@ public sealed partial class MapView : Node3D
         var back = new Button { Text = "!core.game.mapview.back" };
         back.Pressed += () => intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
         buttons.AddChild(back);
-        // the engine's options screen, over the map (its text is the engine's key)
+        // the options (engine.options, routed to the options panel when core.game is loaded), over the map
         var options = new Button { Text = "!engine.options" };
         options.Pressed += () => intents.Emit(Intent.Parse("engine.options?tab=graphics"));
         buttons.AddChild(options);

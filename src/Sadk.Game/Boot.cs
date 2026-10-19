@@ -80,6 +80,7 @@ public partial class Boot : Node
         settings.Bind(InputSettings.Current);
         settings.Bind(InterfaceSettings.Current);
         settings.Bind(AudioSettings.Current);
+        settings.Bind(NetworkSettings.Current);
         foreach (var p in settings.Problems) GD.PrintErr(p);
         WindowSettings.Current.Apply();
         WindowSettings.Current.Changed += () =>
@@ -91,6 +92,8 @@ public partial class Boot : Node
         InputSettings.Current.Changed += SettingsChanged;
         // the volumes apply at once (the audio node follows the section) and are kept
         AudioSettings.Current.Changed += SettingsChanged;
+        // the network options are read where they are used, and kept
+        NetworkSettings.Current.Changed += SettingsChanged;
         // a new interface font: the UI theme made again, every screen follows
         InterfaceSettings.Current.Changed += () =>
         {

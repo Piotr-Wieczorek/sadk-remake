@@ -172,7 +172,7 @@ public sealed class SettingsPanelTests
         var screen = new Vector2(2560, 1440);
         Assert.Equal(new Vector2(2560, 43), PausePanelView.BarSize(layout.BarSize, screen, PauseBar.FullWidth));
         Assert.Equal(new Vector2(2048, 43), PausePanelView.BarSize(layout.BarSize, screen, PauseBar.Original));
-        Assert.Equal(PauseBar.FullWidth, new InterfaceSettings().PauseBar);
+        Assert.Equal(PauseBar.FullWidth, CoreGameSettings.PauseBand);
     }
 
     [Theory]

@@ -265,6 +265,15 @@ public sealed class Ship : MapEntity, IShipView
 
     MapPos IShipView.BuildCell => BuildCell;
 
+    EntityId IShipView.Route => Movement.Route;
+    EntityId IShipView.Shipyard => Shipyard;
+    bool IShipView.LyingStill => Movement.LyingStill;
+    IReadOnlyList<EntityId> IShipView.Packages => Packages;
+    IReadOnlyList<EntityId> IShipView.CargoSettlers => Settlers;
+    IReadOnlyList<EntityId> IShipView.MilitarySoldiers => MilitarySoldiers;
+    IReadOnlyList<EntityId> IShipView.ExpeditionUnits => ExpeditionUnits;
+    IReadOnlyList<Sadk.Engine.Registry.RegistryEntry> IShipView.ExpeditionOrders => ExpeditionOrders.Select(o => o.Good).ToArray();
+
     bool IShipView.CargoEmpty => CargoEmptyCache;
 
     /// <summary>

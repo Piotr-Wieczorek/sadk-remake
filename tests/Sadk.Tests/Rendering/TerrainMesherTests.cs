@@ -29,8 +29,9 @@ public class TerrainMesherTests
 
     static TerrainMesher Mesher(S2mMap m, params (int Id, TerrainPattern? P)[] patterns)
     {
-        var byId = patterns.ToDictionary(p => p.Id, p => p.P);
-        return new TerrainMesher(m, Scaling, id => byId.GetValueOrDefault(id), p => p);
+        // every id a pattern property, its pattern the one named by its gfx name (CTerrainPatternManager::Init S 006bb3a0)
+        var defs = patterns.Where(p => p.P is not null).Select(p => p.P!).Distinct().ToList();
+        return new TerrainMesher(m, Scaling, TerrainMesher.BuildRecords(patterns.Select(p => (p.Id, p.P?.Name)), defs));
     }
 
     static WaterPreset Water() => new()
@@ -144,14 +145,48 @@ public class TerrainMesherTests
     }
 
     [Fact]
-    public void AliasesComeAfterThePatternsByRank()
+    public void RecordsAreThePatternPropertiesBasesByRankThenAliasesByIdNotByFirstUse()
     {
-        // first use: 3 (alias), 1 (rank 5), 2 (rank 2)
-        var m = Map(8, 8, (x, _) => x < 2 ? 3 : x < 5 ? 1 : 2);
-        var mesher = Mesher(m, (1, Pattern("p5", 5)), (2, Pattern("p2", 2)), (3, Pattern("alias", 0, alias: "p2")));
+        // first use by the map: 5 (alias), 1 (rank 5), 4 (alias), 2 (rank 2); property 6 the map does not use
+        var m = Map(8, 8, (x, _) => x < 2 ? 5 : x < 4 ? 1 : x < 6 ? 4 : 2);
+        var mesher = Mesher(m, (1, Pattern("p5", 5)), (2, Pattern("p2", 2)), (5, Pattern("alias5", 0, alias: "p2")),
+            (4, Pattern("alias4", 1, alias: "p5")), (6, Pattern("unused", 3)));
+        // CTerrainPatternManager::Init S 006bb3a0: bases 2 (rank 2), 6 (rank 3), 1 (rank 5); then the aliases in id order
         Assert.Equal(0, mesher.Records[2].Order);
-        Assert.Equal(1, mesher.Records[1].Order);
-        Assert.Equal(2, mesher.Records[3].Order);
+        Assert.Equal(1, mesher.Records[6].Order);
+        Assert.Equal(2, mesher.Records[1].Order);
+        Assert.Equal(3, mesher.Records[4].Order);
+        Assert.Equal(4, mesher.Records[5].Order);
+        Assert.Equal("p5", mesher.Records[4].TextureSource!.Name);
+        Assert.Equal(new[] { 1, 2, 4, 5 }, mesher.UsedPatterns.Order());
+    }
+
+    [Fact]
+    public void APatternNewToTheMapKeepsTheRecordItHadFromTheStart()
+    {
+        var m = Map(8, 8, (_, _) => 1);
+        var mesher = Mesher(m, (1, Pattern("grass", 1)), (2, Pattern("rock", 0)), (3, Pattern("alias", 2, alias: "grass")));
+        var before = mesher.Records.ToDictionary(r => r.Key, r => r.Value.Order);
+        m.Patterns[m.CellIndex(3, 3)] = 3;
+        m.Patterns[m.CellIndex(4, 3)] = 2;
+        mesher.PatternsChanged(3, 3, 4, 3);
+        Assert.Equal(before, mesher.Records.ToDictionary(r => r.Key, r => r.Value.Order));
+        Assert.Equal(new[] { 1, 2, 3 }, mesher.UsedPatterns.Order());
+        // an id without a pattern property gets an empty record and is not drawn
+        m.Patterns[m.CellIndex(5, 5)] = 77;
+        mesher.PatternsChanged(5, 5, 5, 5);
+        Assert.Null(mesher.Records[77].Pattern);
+        Assert.Equal(-1, mesher.Records[77].Order);
+    }
+
+    [Fact]
+    public void AnAliasWithoutARecordOfItsTargetGetsNoRecord()
+    {
+        var m = Map(8, 8, (x, _) => x < 4 ? 1 : 2);
+        var mesher = Mesher(m, (1, Pattern("grass", 0)), (2, Pattern("lonely", 1, alias: "missing")));
+        Assert.Null(mesher.Records[2].Pattern);
+        var data = Build(mesher, Water(), 4);
+        Assert.DoesNotContain(data.Surfaces, s => s.MapPatternId == 2);
     }
 
     [Fact]

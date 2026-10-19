@@ -361,6 +361,25 @@ public sealed class RenderSettings : SettingsSection
     [Setting("Reflections", "minDepth", Min = 0, Max = 100, Step = 1)]
     public float MirrorMinDepth { get; set; } = 20;
 
+    /// <summary>
+    /// The original's reflection detail level 0..4 (<c>Scene +0x1c</c>: <c>trunc(mirrorStrength · 4 + 0.5)</c> of its option
+    /// <c>cMirrorStrength</c>, <c>Scene::UpdateDetailFlagsAndTime</c> S 0067f6b0): what the mirror draws besides the sky: from 1 the
+    /// terrain, from 2 the buildings, from 3 the characters, at 4 everything (map objects, particles and the rest). 4 (the top
+    /// preset) by default. <see cref="ReflectObjects"/> can still take every object out.
+    /// </summary>
+    [Setting("Reflections", "detail", Min = 0, Max = 4, Choices = new[] { 0, 1, 2, 3, 4 })]
+    public int ReflectionDetail { get; set; } = 4;
+
+    /// <summary>
+    /// The original's mirror quality 0..1 (<c>S2CG::Settings +0x34</c>, its option <c>cMirrorQuality</c>; 1 at the top preset): the
+    /// original draws the mirror into a target <c>128 &lt;&lt; trunc(q · 4)</c> pixels wide and half as high
+    /// (<c>WorldRenderer::SetReflectionQuality</c> S 006a64c0), and none at 0 (<c>Settings +0x30</c> = q &gt; 0, S 00695a30). The
+    /// remake's mirror keeps the screen's shape (<see cref="ReflectionScale"/>); this value limits its width to the original's. The
+    /// options panel gives 0.25 at least (<c>fraction · 0.75 + 0.25</c>); the original's no-mirror case is <see cref="ReflectionMode.Off"/>.
+    /// </summary>
+    [Setting("Reflections", "quality", Min = 0.25, Max = 1)]
+    public float MirrorQuality { get; set; } = 1;
+
     // ── world ──
 
     /// <summary>
@@ -389,6 +408,14 @@ public sealed class RenderSettings : SettingsSection
     public TerrainLodMode TerrainLod { get; set; } = TerrainLodMode.Distance;
 
     /// <summary>
+    /// The original's ground detail 0..1 (<c>S2CG::Settings +0x20</c>, its option <c>cGroundDetail</c>; 1 at the top preset): the
+    /// terrain's level-of-detail distance is <c>&lt;Landscape lodDistance&gt; · (groundDetail · 5 + 0.25)</c> plus the block term
+    /// (<c>CMapRenderer::SetDetailFactor</c> S 00688220, rendering.md §3.3); changing it builds the terrain again.
+    /// </summary>
+    [Setting("Terrain", "groundDetail", Min = 0, Max = 1)]
+    public float GroundDetail { get; set; } = 1;
+
+    /// <summary>
     /// The sky.
     /// </summary>
     [Setting("Sky", "style")]
@@ -399,6 +426,27 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Buildings", "lod")]
     public BuildingLodMode BuildingLod { get; set; } = BuildingLodMode.Part0;
+
+    /// <summary>
+    /// The original's object details 0..1 (<c>S2CG::Settings +0x44</c>, its option <c>cObjectDetails</c>) that the buildings'
+    /// distance switch <c>toInt(0.05 · (1 − objectDetails) · (lodBias + lodScale · d) + 0.5)</c> (<c>BuildingRenderer::Update</c>
+    /// S 0069ff70) follows in the modes <see cref="BuildingLodMode.ByDistance"/> and <see cref="BuildingLodMode.ByDistanceSmooth"/>;
+    /// 0 (the lowest preset) by default. At 1 every building draws part 0, which <see cref="BuildingLodMode.Part0"/> is, so the
+    /// options panel shows Part0 as its top entry and sets Part0 for it. [TODO] S 006b8250: the original's size cull of small
+    /// map objects by <c>1 − objectDetails</c> is not built (the maintainer's decision of 2026-10-15, renderer.md §12: every
+    /// element is drawn).
+    /// </summary>
+    [Setting("Buildings", "objectDetails", Min = 0, Max = 1)]
+    public float ObjectDetails { get; set; }
+
+    /// <summary>
+    /// The original's detail 0..1 (<c>S2CG::Settings +0x40</c>, its option <c>cDetail</c>): <c>ftol(detail)</c> is the map objects'
+    /// priority gate (an element is drawn when its <c>&lt;LandscapeElement priority&gt;</c> is at most it, <c>MapObjLayer::RenderEntries</c>
+    /// S 0068d360). Kept and shown, 1 by default. [TODO] S 0068d360: the gate is not applied: the maintainer decided on
+    /// 2026-10-15 that the remake draws every element (renderer.md §12), and the elements' priorities are not converted.
+    /// </summary>
+    [Setting("MapObjects", "detail", Min = 0, Max = 1)]
+    public float Detail { get; set; } = 1;
 
     /// <summary>
     /// The object light's N · L per pixel instead of per vertex (the remake's option; global <c>sadk_pixel_light</c>).
@@ -463,7 +511,7 @@ public sealed class RenderSettings : SettingsSection
     public bool Shadows { get; set; } = true;
 
     /// <summary>
-    /// The original's shadow quality level 0..6 (<c>round(slider × 6)</c>, S 0067f6b0), which decides which map parts cast
+    /// The original's shadow quality level 0..6 (<c>trunc(shadowDetail × 6 + 0.5)</c> of its option <c>cShadowDetail</c>, S 0067f6b0), which decides which map parts cast
     /// shadows (<see cref="ShadowCasters"/>, S 0067f420). 6 (the slider at full) by default. The buildings cast from 2, the
     /// map objects from 3, the terrain, the buoys and the territory border posts from 5.
     /// </summary>
@@ -472,9 +520,11 @@ public sealed class RenderSettings : SettingsSection
 
     /// <summary>
     /// The side of the directional shadow atlas in pixels, shared by the cascades (a light preset close to the
-    /// original's single map of at most 2048 × 2048, renderer.md §8.4).
+    /// original's single map of at most 2048 × 2048, renderer.md §8.4). The original's option <c>cShadowQuality</c> sets its
+    /// map to <c>128 &lt;&lt; trunc(q · 4)</c> (512 at Medium, 2048 at High; none at Low, <c>ShadowManager::SetQuality</c> S 00769600),
+    /// hence 512 and 1024 among the sizes.
     /// </summary>
-    [Setting("Shadows", "mapSize", Choices = new[] { 2048, 4096, 8192, 16384 }, Tab = "shadows")]
+    [Setting("Shadows", "mapSize", Choices = new[] { 512, 1024, 2048, 4096, 8192, 16384 }, Tab = "shadows")]
     public int ShadowMapSize { get; set; } = 4096;
 
     /// <summary>
@@ -564,6 +614,16 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Textures", "mipmapBias", Min = -2, Max = 1, Step = 0.1, Tab = "quality")]
     public float MipmapBias { get; set; }
+
+    /// <summary>
+    /// The original's texture quality 0..1 (<c>S2CG::Settings +0x10</c>, its option <c>cTextureQuality</c>; 1 at the top preset),
+    /// which sets the device's texture reduction <c>clamp(3 − trunc(q · 3), 0, 2)</c> (<c>Settings::SetOverallQuality</c> S 00695ef0):
+    /// textures created afterwards lose that many of their largest mip levels (<c>CTexture::CreateD3DTexture</c> S 004e79f0). Kept
+    /// and shown. [TODO] S 004e79f0: the reduction is not applied: the original exempts textures by the flags their creators pass
+    /// (<c>singleLevel</c>, <c>fullQuality</c>, S 004e80d0), which the remake's asset loader does not carry.
+    /// </summary>
+    [Setting("Textures", "quality", Min = 0, Max = 1, Tab = "quality")]
+    public float TextureQuality { get; set; } = 1;
 
     /// <summary>
     /// Godot's screen-space ambient occlusion in the main view (Forward+). The original's ambient light is part of the

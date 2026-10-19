@@ -92,22 +92,49 @@ public static class SelectionRules
 {
     /// <summary>
     /// <c>Cursor::SelectAtCursor</c> S 00788370 on the clicked cell, the first match: a flag of the local player on the cell
-    /// (<c>NNet::System::FindFlagAt</c>); a building on or next to the cell (<c>PickSelectableEntityAtCell</c> S 00787f40,
-    /// <see cref="BuildingAtOrAdjacent"/>), any owner; the local player's street on the cell. The original's ray picks of
-    /// buildings (S 00787cc0), ships and ship-route markers come before the street and are not built (the remake has no
-    /// pick against the drawn models yet; ships and routes are not in the simulation).
+    /// (<c>FindLocalPlayerFlagAtCell</c> S 00787bf0, <c>NNet::System::FindFlagAt</c>); the building the mouse ray hits
+    /// (<c>PickVisibleEntityAtMouse</c> S 00787cc0, <see cref="WorldHits.Building"/>); a building on or next to the cell
+    /// (<c>PickSelectableEntityAtCell</c> S 00787f40, <see cref="BuildingAtOrAdjacent"/>) that has a render instance
+    /// (<paramref name="drawn"/>; every building without it), any owner; the ship the ray hits (<c>PickShipAtMouse</c>
+    /// S 00787a30, <c>NNavy::System::FindShipByUnique</c>, any owner); the sea route whose buoy the ray hits
+    /// (<c>PickShipRouteAtMouse</c> S 00787b00); the local player's street on the cell when it has both flags
+    /// (<c>NNet::Street::HasBothFlags</c>).
     /// </summary>
-    public static SelectionTarget Pick(IWorldView world, int local, MapPos cell)
+    public static SelectionTarget Pick(IWorldView world, int local, MapPos cell, WorldHits hits, Func<EntityId, bool>? drawn = null)
     {
         if (world.Map is not { } map || !map.InMap(cell)) return SelectionTarget.None;
         var flag = map.ObjectAt(cell, CellLayer.Flag);
         if (flag.IsValid && world.TryGet<IFlagView>(flag, out var f) && f.Owner == local) return new(GameSelection.Flag, flag);
+        if (hits.Building.IsValid) return new(GameSelection.Building, hits.Building);
         var building = BuildingAtOrAdjacent(world, cell);
-        if (building.IsValid) return new(GameSelection.Building, building);
+        if (building.IsValid && (drawn?.Invoke(building) ?? true)) return new(GameSelection.Building, building);
+        if (hits.Ship.IsValid && world.TryGet<IShipView>(hits.Ship, out _)) return new(GameSelection.Ship, hits.Ship);
+        if (hits.Route.IsValid && world.TryGet<IShipRouteView>(hits.Route, out _)) return new(GameSelection.ShipRoute, hits.Route);
         var street = map.ObjectAt(cell, CellLayer.Street);
         if (street.IsValid && world.View<IStreetNetView>()?.Street(street) is { } s && s.Owner == local)
             return new(GameSelection.Street, street);
         return SelectionTarget.None;
+    }
+
+    /// <summary>
+    /// <see cref="Pick(IWorldView, int, MapPos, WorldHits, Func{EntityId, bool})"/> with nothing hit by the mouse ray (a click
+    /// given as a cell).
+    /// </summary>
+    public static SelectionTarget Pick(IWorldView world, int local, MapPos cell) => Pick(world, local, cell, WorldHits.None);
+
+    /// <summary>
+    /// The target <c>RefreshFromGameSelection</c> S 00617800 takes from the game's selection
+    /// (<c>MenuSelection_MakeUniqueFromState</c> S 00615a10), which it changes for a ship: a ship on a route
+    /// (<c>Movement +0x80</c> valid) selects the route (<c>Selection::SelectShipRoute</c>); else a ship whose construction names a
+    /// building (<c>Construction +0x28</c>, the ship-building site while it is on the slipway) selects that building
+    /// (<c>Selection::SelectBuilding</c>); else the ship stays. Every other target stays.
+    /// </summary>
+    public static SelectionTarget Resolve(IWorldView world, SelectionTarget target)
+    {
+        if (target.Kind != GameSelection.Ship || !world.TryGet<IShipView>(target.Id, out var ship)) return target;
+        if (ship.Route.IsValid) return new(GameSelection.ShipRoute, ship.Route);
+        if (ship.Shipyard.IsValid) return new(GameSelection.Building, ship.Shipyard);
+        return target;
     }
 
     /// <summary>
@@ -135,8 +162,10 @@ public static class SelectionRules
     }
 
     /// <summary>
-    /// <c>MenuSelection_ComputeSelectionKind</c> S 006156a0 (ingame-ui.md §3.6) for the selected object. What the remake's
-    /// views do not hold yet counts as the original's idle value: no fight is active, a sacrifice site is idle (8). Ships and ship routes are not in the simulation.
+    /// <c>MenuSelection_ComputeSelectionKind</c> S 006156a0 (ingame-ui.md §3.6) for the selected object: a flag or street of the
+    /// local player 5 / 0x12; a building by <see cref="BuildingKind"/>; a ship of the local player 1; a sea route 0 when its
+    /// harbour A is set and the local player's, or else its harbour B is set and the local player's (a harbour's owner, <c>Harbor
+    /// +0x08</c>); −1 otherwise.
     /// </summary>
     public static int Compute(IWorldView world, int local, SelectionTarget target)
     {
@@ -148,10 +177,19 @@ public static class SelectionRules
                 return world.View<IStreetNetView>()?.Street(target.Id) is { } s && s.Owner == local ? SelectionKind.Street : SelectionKind.None;
             case GameSelection.Building:
                 return world.TryGet<IBuildingView>(target.Id, out var b) ? BuildingKind(world, local, b) : SelectionKind.None;
+            case GameSelection.Ship:
+                return world.TryGet<IShipView>(target.Id, out var ship) && ship.Owner == local ? SelectionKind.Ship : SelectionKind.None;
+            case GameSelection.ShipRoute:
+                if (!world.TryGet<IShipRouteView>(target.Id, out var route)) return SelectionKind.None;
+                return OwnsHarbour(world, route.HarbourA, local) || OwnsHarbour(world, route.HarbourB, local) ? SelectionKind.ShipRoute : SelectionKind.None;
             default:
                 return SelectionKind.None;
         }
     }
+
+    // a set harbour whose owner (Harbor +0x08) is the player
+    static bool OwnsHarbour(IWorldView world, EntityId harbour, int player) =>
+        harbour.IsValid && world.TryGet<IEntityView>(harbour, out var h) && h.Owner == player;
 
     /// <summary>
     /// The building rows of the table: territory buildings first (an enemy's (<c>Player::IsEnemyOf</c> S 005be280 of the local

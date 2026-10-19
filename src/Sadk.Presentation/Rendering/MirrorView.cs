@@ -63,12 +63,30 @@ public sealed partial class MirrorView : SubViewport
     }
 
     /// <summary>
-    /// The cull mask for the settings: terrain, objects and particles when they are reflected, the shadowless sun copy (or
-    /// the sun with its shadow map when shadows are reflected), and the marker.
+    /// The cull mask for the settings: by the reflection detail level (<see cref="RenderSettings.ReflectionDetail"/>, the original's
+    /// <c>Scene::UpdateDetailFlagsAndTime</c> S 0067f6b0: the sky always, from 1 the terrain, from 2 the buildings, from 3 the
+    /// characters, at 4 everything) with the objects only when they are reflected (<see cref="RenderSettings.ReflectObjects"/>),
+    /// the shadowless sun copy (or the sun with its shadow map when shadows are reflected), and the marker.
     /// </summary>
-    public static uint CullMask(RenderSettings s) =>
-        RenderLayers.Terrain | (s.ReflectObjects ? RenderLayers.Objects | RenderLayers.Particles : 0)
-        | (s.ReflectionShadows ? RenderLayers.Sun : RenderLayers.MirrorSun) | RenderLayers.MirrorMarker;
+    public static uint CullMask(RenderSettings s)
+    {
+        uint m = (s.ReflectionShadows ? RenderLayers.Sun : RenderLayers.MirrorSun) | RenderLayers.MirrorMarker;
+        int d = s.ReflectionDetail;
+        if (d > 0) m |= RenderLayers.Terrain;
+        if (s.ReflectObjects)
+        {
+            if (d > 1) m |= RenderLayers.Buildings;
+            if (d > 2) m |= RenderLayers.Characters;
+            if (d > 3) m |= RenderLayers.Objects | RenderLayers.Particles;
+        }
+        return m;
+    }
+
+    /// <summary>
+    /// The widest mirror picture the original's mirror quality allows: <c>128 &lt;&lt; trunc(q · 4)</c> pixels, the level limited to
+    /// 0..4 (<c>WorldRenderer::SetReflectionQuality</c> S 006a64c0).
+    /// </summary>
+    public static int MaxWidth(float mirrorQuality) => 128 << Math.Clamp((int)(mirrorQuality * 4f), 0, 4);
 
     /// <summary>
     /// Takes up the settings: what is reflected, and the texture filtering.
@@ -106,7 +124,11 @@ public sealed partial class MirrorView : SubViewport
         }
         else RenderTargetUpdateMode = UpdateMode.Always;
         var screen = main.GetViewport().GetVisibleRect().Size;
-        var size = (Vector2I)(screen * Math.Clamp(s.ReflectionScale, 0.1f, 1) * new Vector2(1, 1 + 2 * GuardBand));
+        var scaled = screen * Math.Clamp(s.ReflectionScale, 0.1f, 1);
+        // no wider than the original's target of its mirror quality (the screen's shape kept)
+        int widest = MaxWidth(s.MirrorQuality);
+        if (scaled.X > widest) scaled *= widest / scaled.X;
+        var size = (Vector2I)(scaled * new Vector2(1, 1 + 2 * GuardBand));
         if (Size != size && size.X > 0 && size.Y > 0) Size = size;
         var t = main.GlobalTransform;
         var pos = new Vector3(t.Origin.X, 2 * planeY - t.Origin.Y, t.Origin.Z);

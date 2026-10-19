@@ -170,8 +170,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
 
     /// <summary>
     /// The original's <c>objectDetails</c> of the quality preset the distance switch follows: 0, 0.25, 0.5, 0.75 or 1 for
-    /// the presets 0 to 4 (S 00695860); 0 by default, the lowest preset, where part 1 starts at 66.7 units with the shipped
-    /// values.
+    /// the presets 0 to 4 (S 00695860); <see cref="RenderSettings.ObjectDetails"/> when a map is shown (0 by default, the lowest
+    /// preset, where part 1 starts at 66.7 units with the shipped values).
     /// </summary>
     public float ObjectDetails
     {
@@ -241,6 +241,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         fireStream = new ParticleRandom(BuildingRules.FireStreamSeed);
         decalDetail = renderer.Settings.TerrainDetail;
         lodMode = settingLod = renderer.Settings.BuildingLod;
+        // the distance switch's preset value (the options panel's cObjectDetails, RenderSettings.ObjectDetails)
+        objectDetails = Math.Clamp(renderer.Settings.ObjectDetails, 0, 1);
         cast = ShadowCasters.CastSetting(renderer.Settings.ShadowQuality, ShadowCasters.Buildings);
         Root = new Node3D { Name = "Buildings" };
         renderer.Animated.AddChild(Root);
@@ -311,6 +313,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     {
         if (renderer is null || map is null) return;
         if (renderer.Settings.BuildingLod != settingLod) LodMode = settingLod = renderer.Settings.BuildingLod;
+        if (Math.Clamp(renderer.Settings.ObjectDetails, 0, 1) != objectDetails) ObjectDetails = renderer.Settings.ObjectDetails;
         // BuildingRenderer::RenderWithExternalEffect S 006a0cc0 draws the frames, the ruins, the houses with their animated parts
         // and the military flags into the shadow map while the mask has the buildings' bit (S 006884a0)
         var c = ShadowCasters.CastSetting(renderer.Settings.ShadowQuality, ShadowCasters.Buildings);
@@ -579,7 +582,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         if (v.Frame is null) return null;
         var mi = new MeshInstance3D
         {
-            Name = name, Mesh = v.Frame, Layers = RenderLayers.Objects, Visible = false,
+            Name = name, Mesh = v.Frame, Layers = RenderLayers.Buildings, Visible = false,
             CastShadow = cast,
         };
         holder.AddChild(mi);

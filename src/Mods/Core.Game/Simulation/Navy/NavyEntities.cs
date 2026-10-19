@@ -9,9 +9,12 @@ namespace Core.Game;
 /// <see cref="NavySystem.CanPlayerAssignShip"/>), its sea street (+0x68, the street of type 3 while it exists) and the stored
 /// path from A's exit to B's exit. Its cell is the path's first cell.
 /// </summary>
-public sealed class ShipRoute : MapEntity
+public sealed class ShipRoute : MapEntity, IShipRouteView
 {
     public override EntityKind Kind => EntityKind.ShipRoute;
+
+    IReadOnlyList<EntityId> IShipRouteView.Ships => Ships;
+    IReadOnlyList<MapPos> IShipRouteView.Path => Path;
 
     /// <summary>
     /// +0x18: the harbour at <c>path[0]</c>.

@@ -912,7 +912,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         {
             if (!r.Notifier.IsValid || r.NotifierInstance.IsValid || r.View is null) continue;
             r.NotifierInstance = RenderingServer.InstanceCreate2(r.Notifier, scenario);
-            RenderingServer.InstanceSetLayerMask(r.NotifierInstance, RenderLayers.Objects);
+            RenderingServer.InstanceSetLayerMask(r.NotifierInstance, RenderLayers.Characters);
             r.View.SettleAfter = settleAfter;
             unsettled.Add(r);
         }

@@ -327,8 +327,40 @@ public sealed partial class BuildController : Node
         var dir = camera.ProjectRayNormal(mouse);
         var settler = renderer.Layer<Characters.CharacterLayer>() is { } characters ? HoverPicks.Character(characters, origin, dir) : EntityId.None;
         var buildings = renderer.Layer<Buildings.BuildingLayer>();
-        var building = buildings is not null ? HoverPicks.Building(buildings, w, origin, dir) : EntityId.None;
-        return HoverTipRules.For(w, local, hovered, settler, building, id => buildings?.Node(id.Value) is not null, Sadk.Engine.Text.Locale.Fetch);
+        var hits = Hits(origin, dir);
+        return HoverTipRules.For(w, local, hovered, settler, hits.Building, id => buildings?.Node(id.Value) is not null, Sadk.Engine.Text.Locale.Fetch,
+            hits.Ship);
+    }
+
+    readonly MapObjectPickList picks = new();
+
+    /// <summary>
+    /// The map-object layer's objects the picks walk (buildings and route buoys, in the original's list order).
+    /// </summary>
+    public MapObjectPickList Picks => picks;
+
+    /// <summary>
+    /// The ships' feed (their points on the ground for the ship pick); null picks no ships.
+    /// </summary>
+    public Characters.ShipFeed? Ships { get; set; }
+
+    /// <summary>
+    /// What the ray through a screen point hits (<see cref="WorldPicks"/>): the building and the route buoy of the map-object
+    /// pick, and the ship.
+    /// </summary>
+    public WorldHits HitsAt(Vector2 screen)
+    {
+        var camera = renderer.Camera;
+        return Hits(camera.ProjectRayOrigin(screen), camera.ProjectRayNormal(screen));
+    }
+
+    WorldHits Hits(Vector3 origin, Vector3 dir)
+    {
+        var w = host.World;
+        var hit = WorldPicks.MapObject(picks, e => WorldPicks.Bounds(renderer, e), origin, dir);
+        var ship = renderer.Layer<Characters.CharacterLayer>() is { } characters
+            ? WorldPicks.Ship(characters, Ships, origin, dir, Sadk.Presentation.Rendering.PresentationClock.Current.Game) : EntityId.None;
+        return new WorldHits(WorldPicks.Building(hit, w), ship, WorldPicks.Route(hit, w));
     }
 
     /// <summary>
@@ -360,6 +392,60 @@ public sealed partial class BuildController : Node
         var screen = camera.UnprojectPosition(point);
         GetViewport().WarpMouse(screen);
         return screen;
+    }
+
+    /// <summary>
+    /// Moves the mouse onto a ship (unattended runs, <c>core.game.pointer {ship}</c>): its id, or <c>own</c> for the local player's
+    /// first ship; the point is the centre of its pick sphere (<see cref="WorldPicks.SphereEntry"/>'s sphere). The point on the
+    /// screen, or null.
+    /// </summary>
+    public Vector2? PointAtShip(string ship)
+    {
+        if (renderer.Layer<Characters.CharacterLayer>() is not { } characters || GetViewport().GetCamera3D() is not { } camera) return null;
+        foreach (var r in characters.Records)
+        {
+            if (r.Spec.Family != Characters.CharacterFamily.Ship || r.Visual is not { } v || v.Look.Levels.Length == 0) continue;
+            bool wanted = long.TryParse(ship, out var id) ? r.Id == id
+                : ship == "own" && host.World.TryGet<IShipView>(new EntityId(r.Id), out var view) && view.Owner == local;
+            if (!wanted) continue;
+            // the hull's box centre in the world (the ship's drawn place)
+            if (WorldPicks.ShipBounds(characters, r.Id, Sadk.Presentation.Rendering.PresentationClock.Current.Game) is not { } box) return null;
+            var at = box.GetCenter();
+            if (camera.IsPositionBehind(at)) return null;
+            var screen = camera.UnprojectPosition(at);
+            GetViewport().WarpMouse(screen);
+            return screen;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Moves the mouse onto a sea route's buoy (unattended runs, <c>core.game.pointer {route, end}</c>): the centre of its box. The
+    /// point on the screen, or null.
+    /// </summary>
+    public Vector2? PointAtBuoy(EntityId route, int end)
+    {
+        if (GetViewport().GetCamera3D() is not { } camera
+            || WorldPicks.Bounds(renderer, new MapObjectPickList.Entry(MapObjectPickList.BuoyKind, route, end)) is not { } box) return null;
+        var at = box.GetCenter();
+        if (camera.IsPositionBehind(at)) return null;
+        var screen = camera.UnprojectPosition(at);
+        GetViewport().WarpMouse(screen);
+        return screen;
+    }
+
+    /// <summary>
+    /// A left click at a screen point through the viewport's input (a press and a release), as a player's click arrives.
+    /// </summary>
+    public void MouseClick(Vector2 at)
+    {
+        GetViewport().WarpMouse(at);
+        foreach (bool down in new[] { true, false })
+            GetViewport().PushInput(new InputEventMouseButton
+            {
+                ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at, ButtonMask = down ? MouseButtonMask.Left : 0,
+            });
+        GD.Print($"core.game.pointer: left click at {at}");
     }
 
     readonly Queue<(int Tick, string Intent)> script = new();
@@ -411,6 +497,7 @@ public sealed partial class BuildController : Node
             else if (e is StreetAdded sa && sa.Owner == local)
                 GD.Print($"core.game.select: tick {record.Tick}: street {sa.Id} added, {sa.Path.Count} cells from {sa.Path[0]} to {sa.Path[^1]}");
             selection.Apply(e);
+            picks.Apply(e);
             infoOverlays?.Apply(e);
             if (e is MapChanged m) overlay?.Note(m, local);
         }
@@ -485,8 +572,11 @@ public sealed partial class BuildController : Node
             GD.Print($"core.game.select: street click at ({c.X}, {c.Y}): {(r?.ToString() ?? "no street mode")}, waypoints {selection.Street?.Waypoints.Count ?? 0}");
             return;
         }
-        // mode 1: the object on the cell first (Cursor::SelectAtCursor, RefreshFromGameSelection)
-        if (selection.SelectAt(c)) return;
+        // mode 1: the object on the cell first (Cursor::SelectAtCursor, RefreshFromGameSelection), with what the ray through the
+        // clicked point hits (the mouse's, or the cell's point for a click given as a cell)
+        var hits = screen is { } at && renderer.IsInsideTree() ? HitsAt(at) : WorldHits.None;
+        var drawnBuildings = renderer.Layer<Buildings.BuildingLayer>();
+        if (selection.SelectAt(c, hits, id => drawnBuildings?.Node(id.Value) is not null)) return;
         uint f = flags(c);
         if ((f & 0x1f) != 0) BeginPlacement(c, f);
         else if (f == 0x20)

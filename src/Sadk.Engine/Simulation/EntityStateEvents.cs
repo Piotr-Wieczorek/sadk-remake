@@ -68,4 +68,9 @@ public interface ISettlerView : IEntityView, IActionTimerView
     MapPos LookAt { get; }
     RegistryEntry? CarriedGood { get; }
     MotionSample Motion { get; }
+
+    /// <summary>
+    /// <c>SettlerMovement::IsAboardShip</c> S 005b9d00: a ship reference, no flag it waits at, and the wait state 4 (aboard).
+    /// </summary>
+    bool AboardShip { get; }
 }

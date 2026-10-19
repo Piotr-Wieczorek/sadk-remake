@@ -17,6 +17,9 @@ public sealed class RendererMod : IClientMod
 
     public void OnLoad(ModContext ctx)
     {
+        // core.game's user settings (the options of the original's panel that belong to this game, the remake's own)
+        ctx.AddSettingsStage(new CoreGameSettings());
+        CoreGameSettings.Current = ctx.Settings;
         // the terrain's own globals (its levels of detail, renderer.md §10.3), before any terrain shader is compiled
         RenderGlobals.Declare(Terrain.TerrainLayer.EyeGlobal, RenderingServer.GlobalShaderParameterType.Vec2, Vector2.Zero);
         RenderGlobals.Declare(Terrain.TerrainLayer.MorphGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
@@ -24,6 +27,7 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalsGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalRectGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 1, 1));
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
+        RenderGlobals.Declare(Terrain.TerrainLayer.FineLevelsGlobal, RenderingServer.GlobalShaderParameterType.Int, 0);
         // the player colour table of the characters' shaders (renderer.md §7.3, §9)
         RenderGlobals.Declare(Characters.CharacterLayer.PlayerColoursGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         // the fog of war's textures and switch (renderer.md §4.5), read by every world shader through fow/fow.gdshaderinc
@@ -50,10 +54,13 @@ public sealed class RendererMod : IClientMod
         registrations.Add(CurrentMatch.DeclareActions(Panels.IngameSettingsPanel.Actions));
         registrations.Add(CurrentMatch.DeclareActions(Hud.HudFrame.Actions));
         registrations.Add(CurrentMatch.DeclareActions(CurrentMatch.SaveActions));
+        // the original's match camera's keys (camera-input-cutscenes.md §3.9)
+        registrations.Add(CurrentMatch.DeclareActions(Camera.MatchCamera.Actions));
     }
 
     public void OnUnload(ModContext ctx)
     {
+        CoreGameSettings.Current = null;
         foreach (var r in registrations) r.Dispose();
         registrations.Clear();
         RenderGlobals.Remove(Terrain.TerrainLayer.EyeGlobal);
@@ -62,6 +69,7 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalsGlobal);
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalRectGlobal);
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalOnGlobal);
+        RenderGlobals.Remove(Terrain.TerrainLayer.FineLevelsGlobal);
         RenderGlobals.Remove(Characters.CharacterLayer.PlayerColoursGlobal);
         foreach (var (name, _, _) in FogOfWar.FogOfWarLayer.Globals) RenderGlobals.Remove(name);
     }

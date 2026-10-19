@@ -46,7 +46,7 @@ test with its path.
 
 | File | Built | Partial | Missing | Dev-only | Unused |
 |---|---|---|---|---|---|
-| `menuingame.xml` | 169 | 92 | 33 | 1 | 12 |
+| `menuingame.xml` | 187 | 103 | 4 | 1 | 12 |
 | `menuIngameSettings.xml` | 43 | 11 | 0 | 0 | 1 |
 | `menuStatistics.xml` | 11 | 14 | 18 | 0 | 0 |
 | `menugameend.xml` | 2 | 4 | 1 | 0 | 2 |
@@ -58,18 +58,18 @@ test with its path.
 | `menumain.xml` | 0 | 0 | 69 | 0 | 2 |
 | `menufreegame.xml` | 42 | 16 | 0 | 0 | 0 |
 | `menuselectmapdialog.xml` | 4 | 4 | 0 | 0 | 0 |
-| `menuoptions.xml` | 0 | 0 | 88 | 0 | 0 |
+| `menuoptions.xml` | 83 | 5 | 0 | 0 | 0 |
 | `menusplash_dev.xml` | 0 | 0 | 16 | 0 | 0 |
 | `menusplash.xml` | 0 | 0 | 0 | 0 | 8 |
 | `menucampaign.xml` | 0 | 0 | 0 | 0 | 1 |
-| `templates.xml` | 89 | 9 | 75 | 0 | 115 |
+| `templates.xml` | 90 | 9 | 74 | 0 | 115 |
 | `iconconfig.xml` | 1 | 6 | 1 | 0 | 3 |
 | `goodinfosets.xml` | 1 | 0 | 0 | 0 | 0 |
 | `mapSymbols.xml` | 1 | 0 | 0 | 0 | 0 |
 | `cursors.xml` | 0 | 0 | 4 | 0 | 0 |
 | `campaigns.xml` | 0 | 0 | 1 | 0 | 0 |
 | the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **379** | **166** | **492** | **1** | **147** |
+| **all** | **481** | **182** | **374** | **1** | **147** |
 
 ### Missing, in the order a player meets them
 
@@ -79,23 +79,19 @@ Most visible first: what every player sees in every session, then every match, t
 1. **The mouse cursors** (`cursors.xml` `cursor0..3`): the remake shows the system cursor.
 2. **The main menu** (`menumain.xml`, all 69 elements): the remake's `Core.MainMenu` is a menu of its own that reads
    nothing of the layout (banner, the three panels, mission tiles, credits, hover help).
-3. **The options panel** (`menuoptions.xml`, all 88 elements): `btOptions`, the key O and `cbMenu` Options open the
-   remake's own `engine.options` screen instead (its Sound tab holds the volumes of `barAudio`, `AudioSettings`).
-4. **The ship and ship-route boxes** (`selection/infoboxShip`, `selection/infoboxShipRoute`, 29 elements): ships are never
-    selected.
-5. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
+3. **The statistics panel's other tabs** (`menuStatistics.xml` `building/*`, `goods/*`, `soldiers/*`, `contGraphInventory/*`,
     `graphInventory/*`, `playerInfo*`, `contPlayerInfo/*`, `contInventory`, `textGoods`, the tech-tree pictures;
     `iconconfig.xml` `GoodColors`, `progressbarSmallGreen/Red`).
-6. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
-7. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
+4. **The selection picture's back / forward cycling** (`btBack`, `btForward` drawn disabled; partial) and `btTutorial`.
+5. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
     `campaigns.xml`, the main menu's campaign panel (scope: campaign).
-8. **The logo sequence** (`menusplash_dev.xml`, 16).
-9. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
+6. **The logo sequence** (`menusplash_dev.xml`, 16).
+7. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
     info dialog (`menunetinfo.xml`, 48) (scope: multiplayer).
-10. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
+8. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
     atlas cells), `templates.xml` `overlaySettler` (no settler overlay is ever made), `menugameend.xml` `close` (hidden by
     the layout).
-11. **The lobby** (32 files, scope: lobby): the remake has no lobby.
+9. **The lobby** (32 files, scope: lobby): the remake has no lobby.
 
 ### Partial, by what is missing
 
@@ -141,10 +137,10 @@ and their addresses. Gaps that run through many elements:
 - `btStatistics`: ToggleStatisticPanel S 005eb780: hides only when visible and no animation runs, else fades in 0.2 s; the hide is StatisticPanel::OnHide S 006217f0 (fade out 0.2 s); the remake closes at once and does not fade in again during a fade; the hotkey s is not bound in the remake (S moves the camera there)
 - `miniMap` (in progress: checks): missing: wheel zoom and middle-button pan of the source rectangle (S 005f2390, S 005f2130), ship and fight symbols (S 005f5bb0 items 1-3); the map picture is painted from pattern colours (the remake own) where the original renders the scene
 - `miniMapBorder/btQuests`: shows or hides the quest log; the hotkey q is the action core.game.quests without a default key (Q turns the engine's camera)
-- `btOptions`: Game::Update reads its click (not while paused) and opens the options; key O; the remake's options screen (engine.options) stands in for the OptionsPanel of menuoptions.xml; drawn under btQuests at the same place
+- `btOptions`: Game::Update reads its click (not while paused) and shows the options panel (SetOptionsPanelVisible S 005eac90: engine.options, routed to the ported OptionsPanel); key O; drawn under btQuests at the same place
 - `questInfo/*`: the seven lines bound in start order (quests filled more than 10 ticks ago), right-aligned Body_Arial, the progress coloured around its slash, the fade-in on binding and the fade to inactiveOpacity after inactiveDelay s, all while not paused; [inferred] the fades linear, the XML numbers read by their numeric prefix ("0.4f"); an eighth quest is left out (the original's checked line index ends the program); each line's text top-aligned in its 380 × 16 block (RichTextLayout::Render S 004e3d20)
 - `cbMessages`: nUi::DropDownMenu: the seven filters (user data 1..7, all marked), rows at the box's x 0, a row click notifies and closes, a key-down closes, a click beside closes; missing: the upward shift of a list below the screen (S 004b29c0), the "opened" observers (S 004b38b0); [inferred] the click beside the list is taken
-- `cbMenu`: OnMenuComboSelected S 005eb310: Save and Load toggle the save and the load panel (each made at its first opening, the other one hidden at once), Options opens engine.options (the OptionsPanel of menuoptions.xml is not built) and hides both panels, Main Menu and Quit hide both panels and open the requester (types 2 / 1); a DropDownMenu as cbMessages
+- `cbMenu`: OnMenuComboSelected S 005eb310: Save and Load toggle the save and the load panel (each made at its first opening, the other one hidden at once), Options hides both panels and toggles the options panel (core.game.options.toggle), Save, Load, Main Menu and Quit fade a shown options panel out, Main Menu and Quit hide both panels and open the requester (types 2 / 1); a DropDownMenu as cbMessages
 - `selection`: noSelectionTexture/Mapping and the box elements read; the boxes' ResetAndRefresh S 00617db0 (construction finished, territory upgrade begun, catapult and production type checks) ported in MenuSelection; missing: S 006164f0 renderMarker not read (ring always drawn); S 00616f40 the menu.allowActions override (HasActionOverride / GetActionOverride) not built, kind 0xe action 27 when the catapult target is outside the map not built (always 26); kind 6 binds the attack slider (Selection/AttackSlider.cs)
 - `selection/actionbuttonpanel`: PositionAtCursor S 005f0880, LayoutVisibleButtons S 005f0df0, Open S 005f04e0 (0.2 s linear fade-in), CloseUnlessConfirming S 005f0510 (0.2 s linear fade-out), OnKeyDown S 005f0770 (every key), OnMouseButton2Down S 005f0720 (a middle click on it), OnMouseButton1Down S 005f06f0 (a right click on it: the confirmation's fade-out and ResetSelection S 00615d10) ported; missing: OnChildClicked S 005f0550 (a click on a button fades the panel before the button acts) not compared with the remake's order; [inferred] the right click does not reach the world behind the panel (the original returns 0)
 - `selection/actionbuttonpanel/messagebox`: the confirmation built from the element and its template messagebox (UiMessageBox: title, text, Yes / No by mode 1, centred under the HUD root, ShowExecuteConfirmation S 005f0c80); [inferred] the frame's border 128 on a 200 px high box
@@ -176,7 +172,7 @@ and their addresses. Gaps that run through many elements:
 - `selection/infoboxCasern/upgrade`: icon, have/need text, tooltip filled; parent [inferred] from its deployment: the creating call is virtual and not read
 - `selection/infoboxTerritoryBuilding/headline`: text = building type name as S 0063a4b0 sets it; missing: the box own headline text attributes (pos 35 19, align) loaded over the frame by InfoBox::LoadFromXml S 00631310 are ignored: SelectionLayout takes place and font from the frame only
 - `selection/infoboxTerritoryBuilding/settlerList`: 12 buttons, garrison and open orders, capacity; item grid [inferred]: GoodList::LayoutItems S 00649370 not read
-- `selection/infoboxConstruction`: kind 4 icon, tooltip, bar, text, materials (12 slots), builder ported; the progress of a ship-building site from its ship; ResetAndRefresh S 00617db0 when the effective construction has no work left and no upgrade runs; missing: the selection-kind-5 branch of S 006397e0 (a selected ship under construction; the remake picks no ships); the original also reads textInProgress and verticalBar, which the layout lacks
+- `selection/infoboxConstruction`: kind 4 icon, tooltip, bar, text, materials (12 slots), builder ported; the progress of a ship-building site from its ship; ResetAndRefresh S 00617db0 when the effective construction has no work left and no upgrade runs; missing: the selection-kind-5 branch of S 006397e0 (a selected ship under construction; no click reaches it: a ship on its slipway selects its site, S 00615a10); the original also reads textInProgress and verticalBar, which the layout lacks
 - `selection/infoboxConstruction/textProgress`: %.0f%% of the progress; the rounding of %.0f is [inferred] (half away from zero) in InfoBoxContent.Percent
 - `selection/infoboxFlag/listGoods`: 12 buttons, one per package lying on the flag, no counts; the order within a stack and which stack a package in hand belongs to are [inferred] (FlagGoods)
 - `selection/infoboxSacrificeSelect/cont0/sacrifice_0_0` (in progress: selection3): icon, enabled, question mark, fans and click (0x20024 / 0x20027) built; [inferred] in UiSacrificeButton: frame draw order, alphafan default texture, fan radius; rich tooltip tipSacrifice not built
@@ -206,6 +202,17 @@ and their addresses. Gaps that run through many elements:
 - `selection/infoboxDepot`: goods tab and castle soldier tab (shown for a type that is a store, a barracks and a territory building, S 00633b60) built; a click on any good button sends 0x2001E (S 00632e40); missing: see tab (page fade) and goods ([inferred] +N)
 - `selection/infoboxDepot/tab`: UiTabs from the layout (count, pictures, defaultTab); missing: the page fade over fadetime 0.3 (S 004bad00)
 - `selection/infoboxDepot/goods`: 22 buttons (InitWithItemCount(0x16), S 00633460), cleared and written from the first free one (append), the empty ones drawn empty; tribe wares with stock, +N, accept-flag arrow, the second carrier's good with the store's carriers; click sends 0x2001E; the +N (NeedGoods::CountRequestedByAssignment) is [inferred]: not read
+- `selection/infoboxShipRoute`: kind 0 (a sea route whose harbour A or B is the local player's, S 006156a0; a buoy hit by the ray, S 00787b00, or a ship on the route, S 00615a10); ctor S 0063d280 (parents from its disassembly), BindChildControls S 0063c8a0 (the three widths), Update S 0063cb70 (the local player's first ship on the route: its name, state, picture and the transport, sea attack or expedition part with the box's width; !NO SHIP without one) and the help text S 0063d1f0 ported; missing: the frame's move-in/out and zoom (see infoboxes), the tab page fade (see tabControl), the good buttons' click (see the lists)
+- `selection/infoboxShipRoute/tabControl`: two pages, shown for the transport part, hidden otherwise; missing: the page fade over fadetime 0.3 (S 004bad00)
+- `selection/infoboxShipRoute/expGoods`: 3 buttons under expCont, no counts: the packages aboard, then the expedition's requests (served with the arrow, open "not available"; SetFromGoodRefsAndPendingGoods S 00649900); missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
+- `selection/infoboxShipRoute/expSettler`: under expCont: the first open order's settler type "not available", else the first unit (moving while not aboard), else cleared; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
+- `selection/infoboxShipRoute/itemContainer`: 14 buttons on page 0, counting: the goods aboard per good (SetFromGoodObjects S 0064ab50, SetFromGoodCountMap S 00649e80); missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
+- `selection/infoboxShipRoute/settlerContainer`: 14 buttons on page 1, counting: the cargo's settlers aboard per type (SetFromSettlers S 0064ae80 with onlyAboard); missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
+- `selection/infoboxShipRoute/militarySoldiers`: 6 buttons under militaryCont, counting: the mission's soldiers aboard per type; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
+- `selection/infoboxShip`: kind 1 (the local player's ship hit by the ray, S 00787a30, S 006156a0, without a route or slipway, S 00615a10; no actions); ctor S 0063c360, BindChildControls S 0063c090, Update S 0063c100 (name, the cargo's goods and settlers, the tab control shown) and the help text S 0063c4e0 ported; missing: the frame's move-in/out and zoom (see infoboxes), the tab page fade, the good buttons' click (see the lists)
+- `selection/infoboxShip/tabControl`: two pages, shown every update; missing: the page fade over fadetime 0.3 (S 004bad00)
+- `selection/infoboxShip/itemContainer`: 20 buttons on page 0, counting: the goods aboard per good; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
+- `selection/infoboxShip/settlerContainer`: 20 buttons on page 1, counting: the cargo's settlers aboard per type; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box
 - `selection/infoboxCatapult`: ctor S 00632500 (parents from its disassembly), LoadFromXml S 00632060 and Update S 006329f0 ported: headline, health bar and percent, stones, worker, target picture, ResetAndRefresh S 00617db0 when the type is no catapult; missing: see target ([inferred] drawing of the bound picture) and the frame's move-in/out and zoom (see infoboxes)
 - `selection/infoboxCatapult/target`: the building on the target cell (Catapult+0x08, FindBuildingAtOrNearest S 00558890) drawn once into a 128 × 128 SubViewport (RenderObjectPreview S 0068cae0, the selection picture's camera rule) when it changes; out of the map the layout's picture again; how Shape::BindTexture S 004a86d0 draws the bound picture inside the border=16 nine-slice is [inferred]
 - `selection/infoboxMine`: kind 0xf (mines whose owner needs food); S 00635c50 as the production box (headline every frame, percent, bar, no-entry switch, either-group inputs, sort, worker, product fans and product1); missing: the products' rich tooltips (TooltipCache kind 2)
@@ -332,9 +339,14 @@ and their addresses. Gaps that run through many elements:
 
 - `src/Mods/Core.MainMenu/MainMenu.cs`: the whole main menu (a column of entries that mods add through
   `core.mainmenu.addmenuitem`), in place of `menumain.xml`.
-- `src/Sadk.Game/Screens/OptionsScreen.cs` (`engine.options`): language, graphics, shadows, quality, window and mods
-  tabs, in place of `menuoptions.xml`; the game shell's install, conversion, differences, message and mods screens
-  (`src/Sadk.Game/Screens/`).
+- `src/Sadk.Game/Screens/OptionsScreen.cs` (`engine.options` without core.game): the engine's fallback options screen; the
+  game shell's install, conversion, differences, message and mods screens (`src/Sadk.Game/Screens/`).
+- `Options/OptionsPanel.cs`, `Options/OptionsLayout.cs`: the remake's groups and rows in `menuoptions.xml`'s panel, made from
+  its templates (`t_headlinebar`, `t_combo`, `t_combodesc`, `t_sliderVolume`, `slider_snap`): `barWindow`, `barGraphics`,
+  `barShadows`, `barQuality` after `barVideo`; the ambience and voice sliders and the mute switch in `audioBase`; `barKeys`
+  (key bindings, `Options/KeyBindingBox.cs` in the combo boxes' frame) after `barInput`; `barInterface` (language, fonts)
+  after `barGame`; `barMods` (the mods' user settings, core.game's camera and pause band among them) last; the scroll bar
+  (template `ChatScrollbar`) at the frame's right edge (placements `[inferred]` on the original's grid).
 - `FreeGame/FreeGamePanel.cs`: the god-mode combo `GodMode` added under `GameSettingsPanel` (placement `[inferred]`).
 - `MatchMode.cs`: the `Back` button at `cbMenu`'s place, shown only without `menuingame.xml`; the debug panel
   (`SimDebug.cs`, `debug=true`).
@@ -401,10 +413,10 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `btSpeed` | built | `Hud/HudFrame.cs`, `CurrentMatch.cs` | S 005efea0, S 00782950 | read in Game::Update S 005efea0 (not while paused, cursor shown, no cinematic camera; the remake has no in-match cinematic); sends 0x20023 with floor(speed) % 3 + 1 (SendCycleGameSpeedCommand S 00782950); checked whole; the click sound uiClick0 (Button::OnClicked S 004b12d0) |
 | `btSpeed/x2` | built | `Hud/HudFrame.cs` | S 005efea0 | shown at speed 2 / 3, evaluated only while not paused (Game::Update S 005efea0) |
 | `btSpeed/x3` | built | `Hud/HudFrame.cs` | S 005efea0 | shown at speed 2 / 3, evaluated only while not paused (Game::Update S 005efea0) |
-| `btOptions` | partial | Hud/HudFrame.cs | S 005efea0, S 005eac90 | Game::Update reads its click (not while paused) and opens the options; key O; the remake's options screen (engine.options) stands in for the OptionsPanel of menuoptions.xml; drawn under btQuests at the same place |
+| `btOptions` | partial | Hud/HudFrame.cs | S 005efea0, S 005eac90 | Game::Update reads its click (not while paused) and shows the options panel (SetOptionsPanelVisible S 005eac90: engine.options, routed to the ported OptionsPanel); key O; drawn under btQuests at the same place |
 | `questInfo/*` | partial | Hud/QuestInfo.cs, Hud/HudFrame.cs, MatchMode.cs | S 00627c30, S 00627650, S 00627ee0, S 00627510, S 00627400, S 00627e30, S 004c3d50 | the seven lines bound in start order (quests filled more than 10 ticks ago), right-aligned Body_Arial, the progress coloured around its slash, the fade-in on binding and the fade to inactiveOpacity after inactiveDelay s, all while not paused; [inferred] the fades linear, the XML numbers read by their numeric prefix ("0.4f"); an eighth quest is left out (the original's checked line index ends the program); each line's text top-aligned in its 380 × 16 block (RichTextLayout::Render S 004e3d20) |
 | `cbMessages` | partial | Hud/HudDropDown.cs, Hud/HudFrame.cs | S 004b3160, S 004b36e0, S 004b29c0, S 004b32a0, S 004b38b0, S 004b2690, S 004b2700, S 004b2770, S 004b2790, S 005f8e80 | nUi::DropDownMenu: the seven filters (user data 1..7, all marked), rows at the box's x 0, a row click notifies and closes, a key-down closes, a click beside closes; missing: the upward shift of a list below the screen (S 004b29c0), the "opened" observers (S 004b38b0); [inferred] the click beside the list is taken |
-| `cbMenu` | partial | Hud/HudDropDown.cs, Hud/HudFrame.cs, MatchMode.cs | S 005ecaf0, S 005eb310 | OnMenuComboSelected S 005eb310: Save and Load toggle the save and the load panel (each made at its first opening, the other one hidden at once), Options opens engine.options (the OptionsPanel of menuoptions.xml is not built) and hides both panels, Main Menu and Quit hide both panels and open the requester (types 2 / 1); a DropDownMenu as cbMessages |
+| `cbMenu` | partial | Hud/HudDropDown.cs, Hud/HudFrame.cs, MatchMode.cs | S 005ecaf0, S 005eb310 | OnMenuComboSelected S 005eb310: Save and Load toggle the save and the load panel (each made at its first opening, the other one hidden at once), Options hides both panels and toggles the options panel (core.game.options.toggle), Save, Load, Main Menu and Quit fade a shown options panel out, Main Menu and Quit hide both panels and open the requester (types 2 / 1); a DropDownMenu as cbMessages |
 | `goodInfoPanel` | built | `Hud/HudFrame.cs`, `Hud/GoodsBar.cs` | S 006287b0, S 00628720, S 00628780 |  |
 | `goodInfoPanel/selector` | built | `Hud/GoodsBar.cs` | S 006287b0 | next good set of the tribe; the click sound uiClick0 (Button::OnClicked S 004b12d0) |
 | `goodInfoPanel/goodInfo` | built | `Hud/GoodsBar.cs` | S 006460d0, S 00645e90 | shared entry look; stock / trend text and colours; the good tip (kind 2, tipGood) through the tip host on picGood |
@@ -435,35 +447,35 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `selection/infoboxes/headline` | built | `Selection/SelectionLayout.cs`, `Selection/InfoBoxView.cs` | S 00631310, S 00631820, S 006312f0 | frame label: place (pos and offset, centred vertically on it, Text::Draw S 004b43c0), font, colour, upper case, align; text set per box (layout text or SetHeadlineFromBuilding S 006312f0); per-box overrides are on the box headline rows |
 | `selection/infoboxes/closeButton` | partial | `Selection/InfoBoxView.cs`, `BuildMode/BuildMenuView.cs` | S 00631310, S 00631a50 | resets the selection, hotkey 27 as ui_cancel; the click sound uiClick0 (Button::OnClicked S 004b12d0); the box right click reset is [inferred] in the code |
 | `selection/infoboxes/helpButton` | partial | `Selection/InfoBoxView.cs`, `BuildMode/BuildMenuView.cs`, `Selection/InfoBoxContent.cs` | S 00631a50, S 00631310, S 006316e0, S 00634a90, S 00638a20 | the building boxes: the info-box building tip (kind 4, tipInfoboxBuilding) of the selected type (InfoBox::UpdateHelpText S 006316e0); the flag box and the build menu show their help texts; missing: InfoBoxCreateBuilding::UpdateHelpText S 00634a90 and InfoBoxFlag::UpdateHelpText S 00638a20 not compared with the remake's texts |
-| `selection/infoboxShipRoute` | missing |  | S 0063cb70, S 006167b0 | ship boxes not built: ships and ship routes are never selected (SelectionRules.Pick/Compute have no ship case) |
-| `selection/infoboxShipRoute/headline` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/picShip` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/textShip` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/textState` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/tabControl` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/tabControl/tab0` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/tabControl/tab1` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/tabControl/tabButton0` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/tabControl/tabButton1` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/expCont` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/expGoods` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/expSettler` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/expTextBuildGoods` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/expTextSettlers` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/itemContainer` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/settlerContainer` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/militaryCont` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/militaryCont/crew` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShipRoute/militarySoldiers` | missing |  | S 0063cb70 | member of the missing ship route box |
-| `selection/infoboxShip` | missing |  | S 0063c100, S 006167b0 | ship boxes not built: ships and ship routes are never selected (SelectionRules.Pick/Compute have no ship case) |
-| `selection/infoboxShip/headline` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/tabControl` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/tabControl/tabButton0` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/tabControl/tabButton1` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/tabControl/tab0` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/tabControl/tab1` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/itemContainer` | missing |  | S 0063c100 | member of the missing ship box |
-| `selection/infoboxShip/settlerContainer` | missing |  | S 0063c100 | member of the missing ship box |
+| `selection/infoboxShipRoute` | partial | `Selection/InfoBoxView.cs`, `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxShip.cs`, `Selection/SelectionRules.cs`, `Selection/MenuSelection.cs`, `Selection/WorldPicks.cs` | S 0063d280, S 0063c8a0, S 0063cb70, S 0063d1f0, S 006167b0, S 00787b00 | kind 0 (a sea route whose harbour A or B is the local player's, S 006156a0; a buoy hit by the ray, S 00787b00, or a ship on the route, S 00615a10); ctor S 0063d280 (parents from its disassembly), BindChildControls S 0063c8a0 (the three widths), Update S 0063cb70 (the local player's first ship on the route: its name, state, picture and the transport, sea attack or expedition part with the box's width; !NO SHIP without one) and the help text S 0063d1f0 ported; missing: the frame's move-in/out and zoom (see infoboxes), the tab page fade (see tabControl), the good buttons' click (see the lists) |
+| `selection/infoboxShipRoute/headline` | built | `Selection/InfoBoxShip.cs` | S 0063cb70 | the shown ship's name key (NNavy::Ship::GetNameKey S 005bb8b0), !NO SHIP without a ship of the local player |
+| `selection/infoboxShipRoute/picShip` | built | `Selection/InfoBoxShip.cs`, `Selection/InfoBoxCatapult.cs`, `Selection/WorldPicks.cs` | S 0063d280, S 0063cb70, S 0068cb60 | the ship drawn once into a 128 × 128 SubViewport when the ship changes (RenderShipPreview S 0068cb60: its world box with the swell, the selection picture's camera rule), the cache reset when the box opens (S 0063c570); hidden without a ship |
+| `selection/infoboxShipRoute/textShip` | built | `Selection/InfoBoxShip.cs` | S 0063d280 | label under picShip; no code writes it (the layout's !SHIP) |
+| `selection/infoboxShipRoute/textState` | built | `Selection/InfoBoxShip.cs` | S 0063d280, S 0063cb70 | label under picShip: !LOADING / !UNLOADING lying still in the ship states 2 / 3, empty lying still otherwise, !EXPEDITION / !TRANSPORT moving |
+| `selection/infoboxShipRoute/tabControl` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063d280, S 0063cb70, S 004bad00 | two pages, shown for the transport part, hidden otherwise; missing: the page fade over fadetime 0.3 (S 004bad00) |
+| `selection/infoboxShipRoute/tabControl/tab0` | built | `Panels/UiWidgets.cs`, `Selection/InfoBoxShip.cs` | S 0063d280 | holds itemContainer |
+| `selection/infoboxShipRoute/tabControl/tab1` | built | `Panels/UiWidgets.cs`, `Selection/InfoBoxShip.cs` | S 0063d280 | holds settlerContainer |
+| `selection/infoboxShipRoute/tabControl/tabButton0` | built | `Panels/UiWidgets.cs` | S 0063d280 | the click sound uiClick0 (Button::OnClicked S 004b12d0) |
+| `selection/infoboxShipRoute/tabControl/tabButton1` | built | `Panels/UiWidgets.cs` | S 0063d280 | the click sound uiClick0 (Button::OnClicked S 004b12d0) |
+| `selection/infoboxShipRoute/expCont` | built | `Selection/InfoBoxShip.cs` | S 0063d280, S 0063cb70 | the expedition part, shown while the ship's expedition is active |
+| `selection/infoboxShipRoute/expGoods` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063d280, S 0063cb70, S 00649900 | 3 buttons under expCont, no counts: the packages aboard, then the expedition's requests (served with the arrow, open "not available"; SetFromGoodRefsAndPendingGoods S 00649900); missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
+| `selection/infoboxShipRoute/expSettler` | partial | `Selection/InfoBoxShip.cs` | S 0063d280, S 0063cb70 | under expCont: the first open order's settler type "not available", else the first unit (moving while not aboard), else cleared; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
+| `selection/infoboxShipRoute/expTextBuildGoods` | built | `Selection/InfoBoxShip.cs` | S 0063d280 | label under expCont; no code writes it |
+| `selection/infoboxShipRoute/expTextSettlers` | built | `Selection/InfoBoxShip.cs` | S 0063d280 | label under expCont; no code writes it |
+| `selection/infoboxShipRoute/itemContainer` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063d280, S 0063cb70, S 0064ab50 | 14 buttons on page 0, counting: the goods aboard per good (SetFromGoodObjects S 0064ab50, SetFromGoodCountMap S 00649e80); missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
+| `selection/infoboxShipRoute/settlerContainer` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063d280, S 0063cb70, S 0064ae80 | 14 buttons on page 1, counting: the cargo's settlers aboard per type (SetFromSettlers S 0064ae80 with onlyAboard); missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
+| `selection/infoboxShipRoute/militaryCont` | built | `Selection/InfoBoxShip.cs` | S 0063d280, S 0063cb70 | the sea attack part, shown while the ship's military mission is active |
+| `selection/infoboxShipRoute/militaryCont/crew` | built | `Panels/UiWidgets.cs` | S 0063d280 | label of militaryCont's layout |
+| `selection/infoboxShipRoute/militarySoldiers` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063d280, S 0063cb70, S 0064ae80 | 6 buttons under militaryCont, counting: the mission's soldiers aboard per type; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
+| `selection/infoboxShip` | partial | `Selection/InfoBoxView.cs`, `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxShip.cs`, `Selection/SelectionRules.cs`, `Selection/MenuSelection.cs`, `Selection/WorldPicks.cs` | S 0063c360, S 0063c090, S 0063c100, S 0063c4e0, S 006167b0, S 00787a30 | kind 1 (the local player's ship hit by the ray, S 00787a30, S 006156a0, without a route or slipway, S 00615a10; no actions); ctor S 0063c360, BindChildControls S 0063c090, Update S 0063c100 (name, the cargo's goods and settlers, the tab control shown) and the help text S 0063c4e0 ported; missing: the frame's move-in/out and zoom (see infoboxes), the tab page fade, the good buttons' click (see the lists) |
+| `selection/infoboxShip/headline` | built | `Selection/InfoBoxShip.cs` | S 0063c100 | the ship's name key (NNavy::Ship::GetNameKey S 005bb8b0) |
+| `selection/infoboxShip/tabControl` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063c360, S 0063c100, S 004bad00 | two pages, shown every update; missing: the page fade over fadetime 0.3 (S 004bad00) |
+| `selection/infoboxShip/tabControl/tabButton0` | built | `Panels/UiWidgets.cs` | S 0063c360 | the click sound uiClick0 (Button::OnClicked S 004b12d0) |
+| `selection/infoboxShip/tabControl/tabButton1` | built | `Panels/UiWidgets.cs` | S 0063c360 | the click sound uiClick0 (Button::OnClicked S 004b12d0) |
+| `selection/infoboxShip/tabControl/tab0` | built | `Panels/UiWidgets.cs`, `Selection/InfoBoxShip.cs` | S 0063c360 | holds itemContainer |
+| `selection/infoboxShip/tabControl/tab1` | built | `Panels/UiWidgets.cs`, `Selection/InfoBoxShip.cs` | S 0063c360 | holds settlerContainer |
+| `selection/infoboxShip/itemContainer` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063c360, S 0063c100, S 0064ab50 | 20 buttons on page 0, counting: the goods aboard per good; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
+| `selection/infoboxShip/settlerContainer` | partial | `Selection/InfoBoxShip.cs`, `Panels/UiWidgets.cs` | S 0063c360, S 0063c100, S 0064ae80 | 20 buttons on page 1, counting: the cargo's settlers aboard per type; missing: a click on a good button (GoodButton::OnClicked S 0062fe50: the action panel closed unless confirming, the camera on the unit, nMenu_FocusCameraOnUnique S 00648de0) is not built, as in every box |
 | `selection/infoboxCasern` | partial | `Selection/InfoBoxView.cs`, `Selection/InfoBoxMilitary.cs`, `Selection/SelectionRules.cs` | S 0063aec0, S 0063a8c0, S 0063b590, S 0063abc0 | BindChildControls S 0063a8c0 complete; Update S 0063b590 complete except SetHeadlineFromBuilding (see headline); the 4th-level overflow write of the original is guarded |
 | `selection/infoboxCasern/headline` | built | `Selection/SelectionLayout.cs`, `Selection/InfoBoxView.cs`, `Selection/InfoBoxContent.cs` | S 0063aec0, S 0063a8c0, S 0063b590, S 006312f0 | S 0063b590 writes the building's type name every frame (SetHeadlineFromBuilding S 006312f0); the layout's !CASERN shows for no frame |
 | `selection/infoboxCasern/buttons` | built | `Selection/InfoBoxMilitary.cs` | S 0063a8c0 | shared style element loaded into every button before its own |
@@ -502,7 +514,7 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `selection/infoboxTerritoryBuilding/textNumSoldiers` | built | `Selection/InfoBoxMilitary.cs`, `Selection/InfoBoxMembers.cs` | S 0063a050, S 00639d30, S 0063a4b0 | left empty as the original does (format never written) |
 | `selection/infoboxTerritoryBuilding/health` | built | `Selection/InfoBoxMilitary.cs`, `Selection/InfoBoxMembers.cs` | S 0063a050, S 00639d30, S 0063a4b0 | hit point ratio |
 | `selection/infoboxTerritoryBuilding/textHealth` | built | `Selection/InfoBoxMilitary.cs`, `Selection/InfoBoxMembers.cs` | S 0063a050, S 00639d30, S 0063a4b0 | %.0f%% |
-| `selection/infoboxConstruction` | partial | `Selection/InfoBoxView.cs`, `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxContent.cs` | S 00639210, S 006397e0 | kind 4 icon, tooltip, bar, text, materials (12 slots), builder ported; the progress of a ship-building site from its ship; ResetAndRefresh S 00617db0 when the effective construction has no work left and no upgrade runs; missing: the selection-kind-5 branch of S 006397e0 (a selected ship under construction; the remake picks no ships); the original also reads textInProgress and verticalBar, which the layout lacks |
+| `selection/infoboxConstruction` | partial | `Selection/InfoBoxView.cs`, `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxContent.cs` | S 00639210, S 006397e0 | kind 4 icon, tooltip, bar, text, materials (12 slots), builder ported; the progress of a ship-building site from its ship; ResetAndRefresh S 00617db0 when the effective construction has no work left and no upgrade runs; missing: the selection-kind-5 branch of S 006397e0 (a selected ship under construction; no click reaches it: a ship on its slipway selects its site, S 00615a10); the original also reads textInProgress and verticalBar, which the layout lacks |
 | `selection/infoboxConstruction/headline` | built | `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxContent.cs` | S 00639210, S 006397e0 |  |
 | `selection/infoboxConstruction/picBuilding` | built | `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxContent.cs` | S 00639210, S 006397e0 | building icon; the building tip (kind 0, tipBuilding, S 006397e0) through the tip host |
 | `selection/infoboxConstruction/separator` | built | `Selection/InfoBoxMembers.cs`, `Selection/InfoBoxContent.cs` | S 00639210, S 006397e0 |  |
@@ -1099,98 +1111,98 @@ The map chooser `nMenu::SelectMapDialog` S 00614410 (frontend-screens.md §2.3, 
 
 ### menuoptions.xml
 
-The options panel `nMenu::OptionsPanel` S 005e62f0, on the main menu, in the match (`btOptions`, `cbMenu` Options) and in the lobby (the image names the file `menuOptions.xml`; frontend-screens.md §2.5, §3.7). 88 missing.
+The options panel `nMenu::OptionsPanel` S 005e62f0, on the main menu, in the match (`btOptions`, `cbMenu` Options) and in the lobby (the image names the file `menuOptions.xml`; frontend-screens.md §2.5, §3.7): `Options/OptionsPanel.cs` builds it from the layout and binds the 27 controls by their names (S 005e6780) to the remake's settings with the original's value mapping (`Options/OriginalOptions.cs`: S 005e5bd0, S 005e55b0, S 005e5560, S 005e54d0, S 005e64b0); `engine.options` is routed to it (`Options/OptionsOverlay.cs`). The remake's own settings are added on the same grid from the layout's templates (`Options/OptionsLayout.cs`). 83 built, 5 partial.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
-| `t_headlinebar` | missing |  | S 005e6780 | local template of the option controls |
-| `t_slidersubline` | missing |  | S 005e6780 | local template of the option controls |
-| `t_sliderVolume` | missing |  | S 005e6780 | local template of the option controls |
-| `t_sliderVolume/min` | missing |  | S 005e6780 | local template of the option controls |
-| `t_sliderVolume/max` | missing |  | S 005e6780 | local template of the option controls |
-| `t_sliderVolumeHeadline` | missing |  | S 005e6780 | local template of the option controls |
-| `t_combo` | missing |  | S 005e6780 | local template of the option controls |
-| `t_comboLowMedHigh` | missing |  | S 005e6780 | local template of the option controls |
-| `t_comboLowHigh` | missing |  | S 005e6780 | local template of the option controls |
-| `t_comboOffLowMedHigh` | missing |  | S 005e6780 | local template of the option controls |
-| `t_comboStaticRealtime` | missing |  | S 005e6780 | local template of the option controls |
-| `t_comboOffOn` | missing |  | S 005e6780 | local template of the option controls |
-| `t_combodesc` | missing |  | S 005e6780 | local template of the option controls |
-| `closeButton` | missing |  | S 005e61b0 | fades out and writes settings.cfg |
-| `barNetwork` | missing |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
-| `barNetwork/desc` | missing |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
-| `barNetwork/networkBase` | missing |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
-| `barNetwork/networkBase/cConnectionType` | missing |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
-| `barNetwork/networkBase/cConnectionType/desc` | missing |  | S 005e6780, S 005e5bd0 | connection type (option 26); scope: multiplayer |
-| `barGame` | missing |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
-| `barGame/desc` | missing |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
-| `barGame/gameBase` | missing |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
-| `barGame/gameBase/cAutosave` | missing |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
-| `barGame/gameBase/cAutosave/desc` | missing |  | S 005e6780, S 005e5bd0 | autosave interval (option 25) |
-| `barInput` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/desc` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/sScrollSpeed` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/sScrollSpeed/min` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/sScrollSpeed/max` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/sScrollSpeed/headline` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/cInvertScrolling` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/cInvertScrolling/desc` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/cBorderScrolling` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/cBorderScrolling/desc` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/cSmartCursor` | missing |  | S 005e6780, S 005e5bd0 | option 22; the value exists as InterfaceSettings.SmartCursor in the remake own options screen |
-| `barInput/inputBase/cSmartCursor/desc` | missing |  | S 005e6780, S 005e5bd0 | option 22; the value exists as InterfaceSettings.SmartCursor in the remake own options screen |
-| `barInput/inputBase/cFreeCamera` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barInput/inputBase/cFreeCamera/desc` | missing |  | S 005e6780, S 005e5bd0 | input options 20..24 |
-| `barAudio` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19; the four volumes (and the remake's ambience and voice) are the engine's AudioSettings, shown by the engine.options screen's Sound tab (src/Sadk.Presentation/Settings/AudioSettings.cs); this panel is not built |
-| `barAudio/desc` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19; the four volumes (and the remake's ambience and voice) are the engine's AudioSettings, shown by the engine.options screen's Sound tab (src/Sadk.Presentation/Settings/AudioSettings.cs); this panel is not built |
-| `barAudio/audioBase` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19; the four volumes (and the remake's ambience and voice) are the engine's AudioSettings, shown by the engine.options screen's Sound tab (src/Sadk.Presentation/Settings/AudioSettings.cs); this panel is not built |
-| `barAudio/audioBase/masterVol` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19; the four volumes (and the remake's ambience and voice) are the engine's AudioSettings, shown by the engine.options screen's Sound tab (src/Sadk.Presentation/Settings/AudioSettings.cs); this panel is not built |
-| `barAudio/audioBase/masterVol/headline` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19; the four volumes (and the remake's ambience and voice) are the engine's AudioSettings, shown by the engine.options screen's Sound tab (src/Sadk.Presentation/Settings/AudioSettings.cs); this panel is not built |
-| `barAudio/audioBase/musicVol` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19; the four volumes (and the remake's ambience and voice) are the engine's AudioSettings, shown by the engine.options screen's Sound tab (src/Sadk.Presentation/Settings/AudioSettings.cs); this panel is not built |
-| `barAudio/audioBase/musicVol/headline` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19; the four volumes (and the remake's ambience and voice) are the engine's AudioSettings, shown by the engine.options screen's Sound tab (src/Sadk.Presentation/Settings/AudioSettings.cs); this panel is not built |
-| `barAudio/audioBase/effectVol` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19; the four volumes (and the remake's ambience and voice) are the engine's AudioSettings, shown by the engine.options screen's Sound tab (src/Sadk.Presentation/Settings/AudioSettings.cs); this panel is not built |
-| `barAudio/audioBase/effectVol/headline` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19; the four volumes (and the remake's ambience and voice) are the engine's AudioSettings, shown by the engine.options screen's Sound tab (src/Sadk.Presentation/Settings/AudioSettings.cs); this panel is not built |
-| `barAudio/audioBase/interfaceVol` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19; the four volumes (and the remake's ambience and voice) are the engine's AudioSettings, shown by the engine.options screen's Sound tab (src/Sadk.Presentation/Settings/AudioSettings.cs); this panel is not built |
-| `barAudio/audioBase/interfaceVol/headline` | missing |  | S 005e6780, S 005e5bd0, S 005e55b0 | volumes, options 16..19; the four volumes (and the remake's ambience and voice) are the engine's AudioSettings, shown by the engine.options screen's Sound tab (src/Sadk.Presentation/Settings/AudioSettings.cs); this panel is not built |
-| `barVideoLobby` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyShadowQuality` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyShadowQuality/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyMirrorQuality` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyMirrorQuality/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyShaderDetail` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyShaderDetail/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyTextureQuality` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyTextureQuality/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyObjectDetails` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyObjectDetails/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyInvertMouse` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideoLobby/videoLobbyBase/cLobbyInvertMouse/desc` | missing |  | S 005e6780, S 005e5bd0 | 3D lobby options 10..15, disabled without a lobby; scope: lobby |
-| `barVideo` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cVideoMode` | missing |  | S 005e64b0, S 005e5bd0 | video modes; the remake own window tab sets the window size instead |
-| `barVideo/videoBase/cVideoMode/desc` | missing |  | S 005e64b0, S 005e5bd0 | video modes; the remake own window tab sets the window size instead |
-| `barVideo/videoBase/cDisplayMode` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cDisplayMode/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cGroundDetail` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cGroundDetail/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cShadowQuality` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cShadowQuality/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cShadowDetail` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cShadowDetail/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cMirrorStrength` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cMirrorStrength/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cMirrorQuality` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cMirrorQuality/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cObjectDetails` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cObjectDetails/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cDetail` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cDetail/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cTextureQuality` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
-| `barVideo/videoBase/cTextureQuality/desc` | missing |  | S 005e6780, S 005e5bd0 | video options 1..9; the remake own graphics, shadows and quality tabs have different settings |
+| `t_headlinebar` | built | Options/OptionsLayout.cs, Panels/UiElement.cs | S 005e6780 | local template of the option controls (and of the remake's rows) |
+| `t_slidersubline` | built | Options/OptionsLayout.cs, Panels/UiElement.cs | S 005e6780 | local template of the option controls (and of the remake's rows) |
+| `t_sliderVolume` | built | Options/OptionsLayout.cs, Panels/UiElement.cs | S 005e6780 | local template of the option controls (and of the remake's rows) |
+| `t_sliderVolume/min` | built | Options/OptionsLayout.cs, Panels/UiElement.cs | S 005e6780 | local template of the option controls (and of the remake's rows) |
+| `t_sliderVolume/max` | built | Options/OptionsLayout.cs, Panels/UiElement.cs | S 005e6780 | local template of the option controls (and of the remake's rows) |
+| `t_sliderVolumeHeadline` | built | Options/OptionsLayout.cs, Panels/UiElement.cs | S 005e6780 | local template of the option controls (and of the remake's rows) |
+| `t_combo` | built | Options/OptionsLayout.cs, Panels/UiElement.cs | S 005e6780 | local template of the option controls (and of the remake's rows) |
+| `t_comboLowMedHigh` | built | Options/OptionsLayout.cs, Panels/UiElement.cs | S 005e6780 | local template of the option controls (and of the remake's rows) |
+| `t_comboLowHigh` | built | Options/OptionsLayout.cs, Panels/UiElement.cs | S 005e6780 | local template of the option controls (and of the remake's rows) |
+| `t_comboOffLowMedHigh` | built | Options/OptionsLayout.cs, Panels/UiElement.cs | S 005e6780 | local template of the option controls (and of the remake's rows) |
+| `t_comboStaticRealtime` | built | Options/OptionsLayout.cs, Panels/UiElement.cs | S 005e6780 | local template of the option controls (and of the remake's rows) |
+| `t_comboOffOn` | built | Options/OptionsLayout.cs, Panels/UiElement.cs | S 005e6780 | local template of the option controls (and of the remake's rows) |
+| `t_combodesc` | built | Options/OptionsLayout.cs, Panels/UiElement.cs | S 005e6780 | local template of the option controls (and of the remake's rows) |
+| `closeButton` | built | Options/OptionsPanel.cs | S 005e5b70, S 005e61b0 | Esc and the click fade the panel out over 0.2 s (smoother-step); the game writes settings.xml |
+| `barNetwork` | built | Options/OptionsPanel.cs | S 005e62f0 | group of the options panel; the remake's groups follow on the same grid |
+| `barNetwork/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barNetwork/networkBase` | built | Options/OptionsPanel.cs | S 005e62f0 | group of the options panel; the remake's groups follow on the same grid |
+| `barNetwork/networkBase/cConnectionType` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | kept in the engine's NetworkSettings; the remake has no network session yet |
+| `barNetwork/networkBase/cConnectionType/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barGame` | built | Options/OptionsPanel.cs | S 005e62f0 | group of the options panel; the remake's groups follow on the same grid |
+| `barGame/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barGame/gameBase` | built | Options/OptionsPanel.cs | S 005e62f0 | group of the options panel; the remake's groups follow on the same grid |
+| `barGame/gameBase/cAutosave` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | the autosave is built (Autosave.cs, S 0078b040) |
+| `barGame/gameBase/cAutosave/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barInput` | built | Options/OptionsPanel.cs | S 005e62f0 | group of the options panel; the remake's groups follow on the same grid |
+| `barInput/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barInput/inputBase` | built | Options/OptionsPanel.cs | S 005e62f0 | group of the options panel; the remake's groups follow on the same grid |
+| `barInput/inputBase/sScrollSpeed` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | the original's match camera (Camera/MatchCamera.cs) |
+| `barInput/inputBase/sScrollSpeed/min` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barInput/inputBase/sScrollSpeed/max` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barInput/inputBase/sScrollSpeed/headline` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barInput/inputBase/cInvertScrolling` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | the original's match camera |
+| `barInput/inputBase/cInvertScrolling/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barInput/inputBase/cBorderScrolling` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | the original's match camera |
+| `barInput/inputBase/cBorderScrolling/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barInput/inputBase/cSmartCursor` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | action panel and message boxes |
+| `barInput/inputBase/cSmartCursor/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barInput/inputBase/cFreeCamera` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | the look-around's vertical axis of the original's match camera |
+| `barInput/inputBase/cFreeCamera/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barAudio` | built | Options/OptionsPanel.cs | S 005e62f0 | group of the options panel; the remake's groups follow on the same grid |
+| `barAudio/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barAudio/audioBase` | built | Options/OptionsPanel.cs | S 005e62f0 | group of the options panel; the remake's groups follow on the same grid |
+| `barAudio/audioBase/masterVol` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | applied at once and shown |
+| `barAudio/audioBase/masterVol/headline` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barAudio/audioBase/musicVol` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | applied at once and shown |
+| `barAudio/audioBase/musicVol/headline` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barAudio/audioBase/effectVol` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | applied at once and shown |
+| `barAudio/audioBase/effectVol/headline` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barAudio/audioBase/interfaceVol` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | applied at once and shown |
+| `barAudio/audioBase/interfaceVol/headline` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideoLobby` | built | Options/OptionsPanel.cs | S 005e62f0 | group of the options panel; the remake's groups follow on the same grid |
+| `barVideoLobby/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideoLobby/videoLobbyBase` | built | Options/OptionsPanel.cs | S 005e62f0 | group of the options panel; the remake's groups follow on the same grid |
+| `barVideoLobby/videoLobbyBase/cLobbyShadowQuality` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | no lobby: disabled with the layout's selection, as the original without one; a change is kept (core.game's user settings) |
+| `barVideoLobby/videoLobbyBase/cLobbyShadowQuality/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideoLobby/videoLobbyBase/cLobbyMirrorQuality` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | no lobby: disabled with the layout's selection, as the original without one; a change is kept (core.game's user settings) |
+| `barVideoLobby/videoLobbyBase/cLobbyMirrorQuality/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideoLobby/videoLobbyBase/cLobbyShaderDetail` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | no lobby: disabled with the layout's selection, as the original without one; a change is kept (core.game's user settings) |
+| `barVideoLobby/videoLobbyBase/cLobbyShaderDetail/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideoLobby/videoLobbyBase/cLobbyTextureQuality` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | no lobby: disabled with the layout's selection, as the original without one; a change is kept (core.game's user settings) |
+| `barVideoLobby/videoLobbyBase/cLobbyTextureQuality/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideoLobby/videoLobbyBase/cLobbyObjectDetails` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | no lobby: disabled with the layout's selection, as the original without one; a change is kept (core.game's user settings) |
+| `barVideoLobby/videoLobbyBase/cLobbyObjectDetails/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideoLobby/videoLobbyBase/cLobbyInvertMouse` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | no lobby: disabled with the layout's selection, as the original without one; a change is kept (core.game's user settings) |
+| `barVideoLobby/videoLobbyBase/cLobbyInvertMouse/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideo` | built | Options/OptionsPanel.cs | S 005e62f0 | group of the options panel; the remake's groups follow on the same grid |
+| `barVideo/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideo/videoBase` | built | Options/OptionsPanel.cs | S 005e62f0 | group of the options panel; the remake's groups follow on the same grid |
+| `barVideo/videoBase/cVideoMode` | partial | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e64b0, S 005e55b0, S 005e5bd0 | the sizes are the screen's and the common ones (Godot lists no display modes; their order ascending [inferred]); a full screen keeps the screen's resolution, so a chosen size applies to the window |
+| `barVideo/videoBase/cVideoMode/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideo/videoBase/cDisplayMode` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | windowed or the exclusive full screen |
+| `barVideo/videoBase/cDisplayMode/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideo/videoBase/cGroundDetail` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | the terrain's LOD distance |
+| `barVideo/videoBase/cGroundDetail/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideo/videoBase/cShadowQuality` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | shadows off or a map of 128 << trunc(q · 4) |
+| `barVideo/videoBase/cShadowQuality/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideo/videoBase/cShadowDetail` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | the shadow level trunc(v · 6 + 0.5) |
+| `barVideo/videoBase/cShadowDetail/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideo/videoBase/cMirrorStrength` | built | Options/OptionsPanel.cs, Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0 | the mirror's detail level (terrain, buildings, characters, all) |
+| `barVideo/videoBase/cMirrorStrength/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideo/videoBase/cMirrorQuality` | partial | Options/OriginalOptions.cs, src/Sadk.Presentation/Rendering/MirrorView.cs | S 005e5bd0, S 005e55b0, S 006a64c0 | the original's target width 128 << trunc(q · 4) limits the remake's screen-shaped mirror; no 2:1 target |
+| `barVideo/videoBase/cMirrorQuality/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideo/videoBase/cObjectDetails` | partial | Options/OriginalOptions.cs, Buildings/BuildingLayer.cs | S 005e5bd0, S 005e55b0, S 0069ff70 | the buildings' distance switch follows it; the size cull of small map objects (S 006b8250) is not built (maintainer's decision, renderer.md §12) |
+| `barVideo/videoBase/cObjectDetails/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideo/videoBase/cDetail` | partial | Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0, S 0068d360 | stored and shown; the priority gate of map objects is not applied (maintainer's decision, priorities not converted) |
+| `barVideo/videoBase/cDetail/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
+| `barVideo/videoBase/cTextureQuality` | partial | Options/OriginalOptions.cs | S 005e5bd0, S 005e55b0, S 00695ef0 | stored and shown; the texture reduction at creation (S 004e79f0) is not applied (the loader has no singleLevel / fullQuality flags) |
+| `barVideo/videoBase/cTextureQuality/desc` | built | Options/OptionsPanel.cs | S 005e6780 | label of its control |
 
 ### menusplash_dev.xml
 
@@ -1314,7 +1326,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `smallgoodicon21/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `smallgoodicon22/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `combobox/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `cbMessages`; menuingame.xml `cbMenu`; lobbyWorldScreen.xml `MainMenu` |
-| `comboboxSettings/*` | built | Panels/UiElement.cs (through its users) |  | users: menuStatistics.xml `contGraphPlayers/filter`; menufreegame.xml `MatchmakingCombobox`; menuoptions.xml `t_combo`; lobbySetupGameDialog.xml `MatchmakingCombobox`; 1 game user(s) not built yet: menuoptions.xml `t_combo` |
+| `comboboxSettings/*` | built | Panels/UiElement.cs (through its users) |  | users: menuStatistics.xml `contGraphPlayers/filter`; menufreegame.xml `MatchmakingCombobox`; menuoptions.xml `t_combo`; lobbySetupGameDialog.xml `MatchmakingCombobox` |
 | `banner/*` | missing |  |  | users: menumain.xml `Banner` |
 | `menubutton_tabactive/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `menubutton_tabinactive/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
@@ -1371,7 +1383,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `good_Bow_Sergeant/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `good_Bow_Officer/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `good_Bow_General/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
-| `goodList/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml (15); templates `goodListItems`, `goodListJobs`; 6 game user(s) not built yet: menuingame.xml `selection/infoboxShipRoute/expGoods`, menuingame.xml `selection/infoboxShipRoute/itemContainer`, menuingame.xml `selection/infoboxShipRoute/settlerContainer` … |
+| `goodList/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml (15); templates `goodListItems`, `goodListJobs`; every game user built or partial |
 | `greenGoodArrow/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `goodIngameButton` |
 | `goodNotAvailable/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `goodIngameButton` |
 | `goodMoving/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `goodIngameButton` |
@@ -1386,11 +1398,11 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `bigTriRight/*` | missing |  |  | users: lobbySetStackDialog.xml `Dialog/LabelStack/editWager/stackInc`; scope: lobby |
 | `goodListItems/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `goodListJobs/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `selection/infoboxTerritoryBuilding/settlerList` |
-| `goodIngameButton/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (11); menuingame.xml (7); templates `goodList`; 1 game user(s) not built yet: menuingame.xml `selection/infoboxShipRoute/expSettler` |
+| `goodIngameButton/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (11); menuingame.xml (7); templates `goodList`; every game user built or partial |
 | `goodPic/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml (4) |
 | `goodFlashIcon/*` | built | `Panels/UiFlash.cs` | S 00637c00, S 0064b760, S 0064b7b0, S 0064b740, S 0064b880 | nMenu::Flash: Create defaults, minScale / maxScale / scalePerFrame, StartPulse, the per-frame shrink and hide; the flash resizes itself and is aligned again by its own alignx / aligny (S 004bc0b0); users: menuingame.xml `selection/infoboxFight/flash0`, `flash1` |
 | `btTactic/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `selection/infoboxFight/tactic` (built, always hidden by the box); `selection/infoboxTerritoryBuilding/defTactic` is unused |
-| `container/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (5); menuStatistics.xml (4); menufreegame.xml (3); menuingame.xml (21); lobbyBrowseGameDialog.xml `Dialog/containerJoin`; lobbyMiniGameMatchMakingDialog.xml (6); lobbySetupGameDialog.xml (3); templates `containerBlack`; 8 game user(s) not built yet: menuStatistics.xml `contPlayerInfo`, menuStatistics.xml `contInventory`, menuStatistics.xml `contGraphInventory` … |
+| `container/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (5); menuStatistics.xml (4); menufreegame.xml (3); menuingame.xml (21); lobbyBrowseGameDialog.xml `Dialog/containerJoin`; lobbyMiniGameMatchMakingDialog.xml (6); lobbySetupGameDialog.xml (3); templates `containerBlack`; 6 game user(s) not built yet: menuStatistics.xml `contPlayerInfo`, menuStatistics.xml `contInventory`, menuStatistics.xml `contGraphInventory` … |
 | `containerBlack/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (5); menufreegame.xml `PlayerSetupTemplate`; menufreegame.xml `Dialog/GameSettingsPanel/MapPreviewFrame`; lobbyBrowseGameDialog.xml (3); lobbySetupGameDialog.xml `PlayerSetupTemplate`; lobbySetupGameDialog.xml `Dialog/GameSettingsPanel/MapPreviewFrame` |
 | `infoboxContainerText/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml `selection/infoboxDepot/textSoldiers0`; menuingame.xml `selection/infoboxDepot/textSoldiers1` |
 | `progressbar/*` | built | Panels/UiElement.cs (through its users) |  | users: menuingame.xml (5); templates `overlayBuilding`, `progressbarBlue`, `progressbarGreen`, `progressbarRed` |
@@ -1406,10 +1418,10 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `progressbarSmallestGreen/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `goodIngameButton`, `overlaySoldier` |
 | `progressbarSmallestYellow/*` | built | `InfoMaps/SoldierOverlayView.cs` | S 0063dcb0, S 0063dd30 | users: templates `overlaySoldier` |
 | `slider/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml (7); menuStatistics.xml `contGraphPlayers/timeScaling`; menuStatistics.xml `contGraphInventory/timeScaling`; templates `slider_snap`; 1 game user(s) not built yet: menuStatistics.xml `contGraphInventory/timeScaling` |
-| `slider_snap/*` | missing |  |  | users: menuoptions.xml `t_sliderVolume`; menuoptions.xml `barInput/inputBase/sScrollSpeed` |
+| `slider_snap/*` | built | Panels/UiWidgets.cs (through its users) |  | users: menuoptions.xml `t_sliderVolume`; menuoptions.xml `barInput/inputBase/sScrollSpeed` |
 | `tabBox/*` | built | `BuildMode/BuildMenuLayout.cs` |  | users: templates `tabControl` |
 | `tabButton/*` | built | `BuildMode/BuildMenuLayout.cs` |  | users: templates `tabControl` |
-| `tabControl/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml `tab`; menuStatistics.xml `tab`; menuingame.xml (4); 2 game user(s) not built yet: menuingame.xml `selection/infoboxShipRoute/tabControl`, menuingame.xml `selection/infoboxShip/tabControl` |
+| `tabControl/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml `tab`; menuStatistics.xml `tab`; menuingame.xml (4); every game user built or partial |
 | `ov_bar/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding`, `overlayFight` |
 | `ov_ship/*` | built | Panels/UiElement.cs (through its users) |  | users: templates `overlayBuilding` |
 | `ov_swords/*` | built | `InfoMaps/FightOverlayView.cs` | S 0063e450, S 0063e190 | users: templates `overlayBuilding`, `overlayFight`; built in the fight overlay; overlayBuilding/swords has no controltype and no code loads it |
@@ -1467,7 +1479,7 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `NormalDialog_Dialog/*` | built | Panels/UiElement.cs (through its users) |  | users: menufreegame.xml `Dialog`; menuselectmapdialog.xml `Dialog`; lobbyBrowseGameDialog.xml `Dialog`; lobbyCreateAccountDialog.xml `Dialog`; lobbyCustomizeAvatarDialog.xml `Dialog`; lobbyDummyDialog.xml `Dialog`; lobbyEnterPasswordDialog.xml `Dialog`; lobbyFriendIgnoreListDialog.xml `Dialog`; lobbyGetPasswordDialog.xml `Dialog`; lobbyHallOfFameDialog.xml `Dialog`; lobbyLoginDialog.xml `Dialog`; lobbyMailDialog.xml `Dialog`; lobbyMailboxDialog.xml `Dialog`; lobbyMessageBoxDialog.xml `Dialog`; lobbyMiniGameManualDialog.xml `Dialog`; lobbyMiniGameMatchMakingDialog.xml `Dialog`; lobbyMotDDialog.xml `Dialog`; lobbyReportIssueDialog.xml `Dialog`; lobbySelectAvatarDialog.xml `Dialog`; lobbySelectMapDialog.xml `Dialog`; lobbySelectVillageServerDialog.xml `Dialog`; lobbySetPasswordDialog.xml `Dialog`; lobbySetStackDialog.xml `Dialog`; lobbySetupGameDialog.xml `Dialog`; lobbyShopDialog.xml `Dialog`; templates `NormalDialog` |
 | `NormalDialog_Grabber/*` | missing |  |  | users: lobbyBrowseGameDialog.xml `Grabber`; lobbyCreateAccountDialog.xml `Grabber`; lobbyCustomizeAvatarDialog.xml `Grabber`; lobbyDummyDialog.xml `Grabber`; lobbyEnterPasswordDialog.xml `Grabber`; lobbyFriendIgnoreListDialog.xml `Grabber`; lobbyGetPasswordDialog.xml `Grabber`; lobbyHallOfFameDialog.xml `Grabber`; lobbyLoginDialog.xml `Grabber`; lobbyMailDialog.xml `Grabber`; lobbyMailboxDialog.xml `Grabber`; lobbyMessageBoxDialog.xml `Grabber`; lobbyMiniGameMatchMakingDialog.xml `Grabber`; lobbyMotDDialog.xml `Grabber`; lobbyReportIssueDialog.xml `Grabber`; lobbySelectAvatarDialog.xml `Grabber`; lobbySelectMapDialog.xml `Grabber`; lobbySelectVillageServerDialog.xml `Grabber`; lobbySetPasswordDialog.xml `Grabber`; lobbySetStackDialog.xml `Grabber`; lobbySetupGameDialog.xml `Grabber`; lobbyShopDialog.xml `Grabber`; templates `NormalDialog`; scope: lobby |
 | `NormalDialog_Title/*` | built | Panels/UiElement.cs (through its users) |  | users: menufreegame.xml `Dialog/title`; menuselectmapdialog.xml `Dialog/title`; lobbyBrowseGameDialog.xml `Title`; lobbyCreateAccountDialog.xml `Title`; lobbyCustomizeAvatarDialog.xml `Title`; lobbyDummyDialog.xml `Title`; lobbyEnterPasswordDialog.xml `Title`; lobbyFriendIgnoreListDialog.xml `Title`; lobbyGetPasswordDialog.xml `Title`; lobbyHallOfFameDialog.xml `Title`; lobbyLoginDialog.xml `Title`; lobbyMailDialog.xml `Title`; lobbyMailboxDialog.xml `Title`; lobbyMessageBoxDialog.xml `Title`; lobbyMiniGameManualDialog.xml `Title`; lobbyMiniGameMatchMakingDialog.xml `Title`; lobbyMinigameDialog_Dice.xml `Title`; lobbyMinigameDialog_Observer.xml `Title`; lobbyMinigameDialog_PawnChess.xml `Title`; lobbyMinigameDialog_Poker.xml `Title`; lobbyMotDDialog.xml `Title`; lobbyReportIssueDialog.xml `Title`; lobbySelectAvatarDialog.xml `Title`; lobbySelectMapDialog.xml `Title`; lobbySelectVillageServerDialog.xml `Title`; lobbySetPasswordDialog.xml `Title`; lobbySetStackDialog.xml `Title`; lobbySetupGameDialog.xml `Title`; lobbyShopDialog.xml `Title`; templates `NormalDialog` |
-| `NormalDialog_CloseButton/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml `closeButton`; menuLoadSave.xml `closeButton`; menuStatistics.xml `closeButton`; menufreegame.xml `Dialog/closeButton`; menuingame.xml `questlog/closeButton`; menuoptions.xml `closeButton`; menuselectmapdialog.xml `Dialog/closeButton`; lobbyAvatarScreen.xml `AvatarScreenTitleLabelBackground/BackButton`; lobbyConfirmTaylorDialog.xml `Dialog/TitleLabelBackground/BackButtonTaylor`; lobbyCreateAccountDialog.xml `DialogCloseButton`; lobbyCustomizeAvatarDialog.xml `DialogCloseButton`; lobbyFriendIgnoreListDialog.xml `DialogCloseButton`; lobbyLoginDialog.xml `DialogCloseButton`; lobbyMessageBoxDialog.xml `DialogCloseButton`; lobbyMinigameDialog_Dice.xml `Dialog/leaveMiniGame`; lobbyMinigameDialog_Dice.xml `DialogCloseButton`; lobbyMinigameDialog_Observer.xml `Dialog/leaveMiniGame`; lobbyMinigameDialog_Observer.xml `DialogCloseButton`; lobbyMinigameDialog_PawnChess.xml `Dialog/leaveMiniGame`; lobbyMinigameDialog_PawnChess.xml `DialogCloseButton`; lobbyMinigameDialog_Poker.xml `Dialog/leaveMiniGame`; lobbyMinigameDialog_Poker.xml `DialogCloseButton`; lobbyMotDDialog.xml `DialogCloseButton`; lobbySelectAvatarDialog.xml `DialogCloseButton`; lobbySelectVillageServerDialog.xml `DialogCloseButton`; 2 game user(s) not built yet: menuLoadSave.xml `closeButton`, menuoptions.xml `closeButton` |
+| `NormalDialog_CloseButton/*` | built | Panels/UiElement.cs (through its users) |  | users: menuIngameSettings.xml `closeButton`; menuLoadSave.xml `closeButton`; menuStatistics.xml `closeButton`; menufreegame.xml `Dialog/closeButton`; menuingame.xml `questlog/closeButton`; menuoptions.xml `closeButton`; menuselectmapdialog.xml `Dialog/closeButton`; lobbyAvatarScreen.xml `AvatarScreenTitleLabelBackground/BackButton`; lobbyConfirmTaylorDialog.xml `Dialog/TitleLabelBackground/BackButtonTaylor`; lobbyCreateAccountDialog.xml `DialogCloseButton`; lobbyCustomizeAvatarDialog.xml `DialogCloseButton`; lobbyFriendIgnoreListDialog.xml `DialogCloseButton`; lobbyLoginDialog.xml `DialogCloseButton`; lobbyMessageBoxDialog.xml `DialogCloseButton`; lobbyMinigameDialog_Dice.xml `Dialog/leaveMiniGame`; lobbyMinigameDialog_Dice.xml `DialogCloseButton`; lobbyMinigameDialog_Observer.xml `Dialog/leaveMiniGame`; lobbyMinigameDialog_Observer.xml `DialogCloseButton`; lobbyMinigameDialog_PawnChess.xml `Dialog/leaveMiniGame`; lobbyMinigameDialog_PawnChess.xml `DialogCloseButton`; lobbyMinigameDialog_Poker.xml `Dialog/leaveMiniGame`; lobbyMinigameDialog_Poker.xml `DialogCloseButton`; lobbyMotDDialog.xml `DialogCloseButton`; lobbySelectAvatarDialog.xml `DialogCloseButton`; lobbySelectVillageServerDialog.xml `DialogCloseButton`; 1 game user(s) not built yet: menuLoadSave.xml `closeButton` |
 | `NormalDialog_HelpButton/*` | missing |  |  | users: lobbyMinigameDialog_Dice.xml `Dialog/helpMiniGame`; lobbyMinigameDialog_PawnChess.xml `Dialog/helpMiniGame`; lobbyMinigameDialog_Poker.xml `Dialog/helpMiniGame`; scope: lobby |
 | `InventoryDialog_CloseButton/*` | missing |  |  | users: lobbySelectionInfoDialog.xml `DialogCloseButton`; scope: lobby |
 | `NormalDialog_BigButton/*` | partial | Panels/UiElement.cs (through its users) |  | applied for menurequester.xml yes / no and the message boxes; other users not built yet |

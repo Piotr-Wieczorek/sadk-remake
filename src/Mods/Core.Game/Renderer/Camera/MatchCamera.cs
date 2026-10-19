@@ -1,0 +1,254 @@
+using Godot;
+using Sadk.Presentation.Rendering;
+using Sadk.Presentation.Settings;
+
+namespace Core.Game.Rendering.Camera;
+
+/// <summary>
+/// A map's ground for the original's camera (<see cref="ICameraTerrain"/>) from the remake's map geometry: the original's world
+/// is the Godot world with z negated (<see cref="MapGeometry"/>).
+/// </summary>
+public sealed class MapCameraTerrain : ICameraTerrain
+{
+    readonly MapGeometry g;
+
+    public MapCameraTerrain(MapGeometry geometry) => g = geometry;
+
+    public int VertexWidth => g.Map.Width;
+    public int VertexHeight => g.Map.Height;
+    public float SeaLevelHeight => g.WaterY;
+
+    public float GroundHeight(float x, float z) => g.HeightAt(x, -z);
+
+    /// <summary>
+    /// <c>TerrainGrid::FindNearestVertex</c> S 00687570: the row <c>round(2 · ((z − originZ) / stepZ + 0.5) − 0.5) &gt;&gt; 1</c> and
+    /// the column likewise from x (less half a step on odd rows), both rounded as the FPU's default (to the nearest, ties to even),
+    /// then the nearest of the 3 × 3 vertices around them by the squared distance in three dimensions.
+    /// </summary>
+    public (int X, int Y) NearestVertex(Vector3 p) => Nearest(p, g.StepX, g.StepZ, g.OriginX, g.OriginZ, g.Map.Width, g.Map.Height,
+        (vx, vy) => g.Map.HeightAt(vx, vy) * g.HeightScale);
+
+    /// <summary>
+    /// <see cref="NearestVertex"/> on a grid given by its steps, origin, size and vertex heights.
+    /// </summary>
+    public static (int X, int Y) Nearest(Vector3 p, float stepX, float stepZ, float originX, float originZ, int width, int height,
+                                         Func<int, int, float> vertexHeight)
+    {
+        float a = (p.Z - originZ) * (1f / stepZ) + 0.5f;
+        int row = (int)MathF.Round(a + a - 0.5f, MidpointRounding.ToEven) >> 1;
+        float bx = p.X - originX;
+        float b = (row & 1) == 0 ? bx * (1f / stepX) + 0.5f : (1f / stepX) * (bx - stepX * 0.5f) + 0.5f;
+        b += b;
+        int col = (int)MathF.Round(b - 0.5f, MidpointRounding.ToEven) >> 1;
+        float best = float.MaxValue;
+        (int, int) found = (-1, -1);
+        for (int dy = -1; dy < 2; dy++)
+            for (int dx = -1; dx < 2; dx++)
+            {
+                int x = col + dx, y = row + dy;
+                if (x < 0 || y < 0 || x >= width || y >= height) continue;
+                float wx = x * stepX + originX;
+                if ((y & 1) != 0) wx = stepX * 0.5f + wx;
+                float hy = vertexHeight(x, y) - p.Y;
+                float hz = y * stepZ + originZ - p.Z;
+                float d = hz * hz + hy * hy + (wx - p.X) * (wx - p.X);
+                if (d < best)
+                {
+                    best = d;
+                    found = (x, y);
+                }
+            }
+        return found;
+    }
+}
+
+/// <summary>
+/// The original's match camera in a match (<c>nGame::Camera</c>, camera-input-cutscenes.md §3.1 to §3.5; the rules are
+/// <see cref="CameraRules"/>), the user setting <see cref="CoreGameSettings.CameraStyle"/> <c>Original</c>: it drives the world
+/// renderer's camera every frame in real time (<c>nGame::System::Update</c> S 00780d20 runs it whatever the game speed, also while
+/// paused). Its input as the game screen gets it (<c>nMenu::Game</c>'s handlers, §3.9): only what the interface leaves
+/// (<c>_UnhandledInput</c>): the arrow keys held (the key map), Insert and Delete turn, the wheel zooms, H goes home, the middle
+/// button drags, the right button looks around; the mouse position for the window's edges once the mouse has moved over the
+/// window [inferred: the original's cursor starts away from the edges]. Its keys are input actions (<see cref="Actions"/>),
+/// rebindable. The scroll speed, border scrolling, invert scrolling and invert mouse are core.game's user settings
+/// (<see cref="CoreGameSettings"/>).
+/// </summary>
+public sealed partial class MatchCamera : Node
+{
+    public const string Up = "core.game.camera.up", Down = "core.game.camera.down", Left = "core.game.camera.left", Right = "core.game.camera.right";
+    public const string TurnRight = "core.game.camera.turnright", TurnLeft = "core.game.camera.turnleft";
+    public const string ZoomIn = "core.game.camera.zoomin", ZoomOut = "core.game.camera.zoomout";
+    public const string Home = "core.game.camera.home", Drag = "core.game.camera.drag", Look = "core.game.camera.look";
+
+    /// <summary>
+    /// The camera's keys with the original's (camera-input-cutscenes.md §3.9): the four arrows (virtual keys 0x25..0x28), Delete
+    /// (0x2e) and Insert (0x2d), the wheel, <c>h</c>, the middle and the right button.
+    /// </summary>
+    public static IReadOnlyList<(string Action, InputEvent[] Events)> Actions => new (string, InputEvent[])[]
+    {
+        (Up, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Up } }),
+        (Down, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Down } }),
+        (Left, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Left } }),
+        (Right, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Right } }),
+        (TurnRight, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Delete } }),
+        (TurnLeft, new InputEvent[] { new InputEventKey { PhysicalKeycode = Key.Insert } }),
+        (ZoomIn, new InputEvent[] { new InputEventMouseButton { ButtonIndex = MouseButton.WheelUp } }),
+        (ZoomOut, new InputEvent[] { new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown } }),
+        (Home, new InputEvent[] { new InputEventKey { Keycode = Key.H } }),
+        (Drag, new InputEvent[] { new InputEventMouseButton { ButtonIndex = MouseButton.Middle } }),
+        (Look, new InputEvent[] { new InputEventMouseButton { ButtonIndex = MouseButton.Right } }),
+    };
+
+    static readonly string[] HoldActions = { Up, Down, Left, Right, Drag, Look };
+
+    readonly WorldRenderer renderer = null!;
+    readonly Func<Vector3?> home = null!;
+    readonly HashSet<string> held = new();
+    Vector2 anchor;
+    bool anchored, mouseKnown, cursorHidden;
+
+    /// <summary>
+    /// The camera's state and rules.
+    /// </summary>
+    public CameraRules Rules { get; } = null!;
+
+    /// <summary>
+    /// For Godot, which makes a node type's objects itself in some cases.
+    /// </summary>
+    public MatchCamera() { }
+
+    /// <param name="renderer">the renderer whose camera this drives</param>
+    /// <param name="terrain">the map's ground</param>
+    /// <param name="home">the Godot position of the local player's first finished storage building, or null
+    /// (<c>FocusOnLocalPlayerBuilding</c> S 007860e0)</param>
+    public MatchCamera(WorldRenderer renderer, ICameraTerrain terrain, Func<Vector3?> home)
+    {
+        this.renderer = renderer;
+        this.home = home;
+        Name = "MatchCamera";
+        ProcessMode = ProcessModeEnum.Always;
+        Rules = new CameraRules(terrain);
+    }
+
+    static Vector3 FromGodot(Vector3 v) => new(v.X, v.Y, -v.Z);
+    static Vector3 ToGodot(Vector3 v) => new(v.X, v.Y, -v.Z);
+
+    /// <summary>
+    /// The ground point the view is built around, in Godot's world.
+    /// </summary>
+    public Vector3 Focus => ToGodot(Rules.Focus);
+
+    /// <summary>
+    /// <c>Activate</c> S 007868f0 with <c>ResetView(0)</c> S 007867c0: the start view, on the local player's storage building.
+    /// </summary>
+    public void Activate()
+    {
+        Rules.ResetView();
+        GoHome();
+        Apply();
+    }
+
+    void GoHome()
+    {
+        if (home() is { } at) Rules.FocusOn(FromGodot(at));
+    }
+
+    /// <summary>
+    /// <c>FocusOnCell</c> S 00785fe0 / <c>FocusOnVertex</c> S 00786060 for a cell's or vertex's Godot position.
+    /// </summary>
+    public void FocusOn(Vector3 godot)
+    {
+        Rules.FocusOn(FromGodot(godot));
+        Apply();
+    }
+
+    /// <summary>
+    /// The camera to a ground point (the minimap, a position given to an unattended run): the vertex nearest to it, as the
+    /// minimap's <c>FocusCameraOnCursor</c> S 005f1520 does, focused as <c>FocusOnVertex</c>.
+    /// </summary>
+    public void FocusOnPoint(Vector3 godot, MapGeometry g)
+    {
+        var p = FromGodot(godot);
+        p.Y = g.HeightAt(godot.X, godot.Z);
+        var (vx, vy) = new MapCameraTerrain(g).NearestVertex(p);
+        if (vx < 0) return;
+        FocusOn(g.Vertex(vx, vy));
+    }
+
+    void Apply()
+    {
+        var eye = ToGodot(Rules.Eye);
+        var look = ToGodot(Rules.LookDir);
+        if (look.LengthSquared() < 1e-12f) return;
+        var up = Mathf.Abs(look.Normalized().Dot(Vector3.Up)) > 0.999f ? Vector3.Forward : Vector3.Up;
+        renderer.Camera.LookAtFromPosition(eye, eye + look, up);
+        renderer.SetView(Focus, eye.DistanceTo(Focus));
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventMouseMotion) mouseKnown = true;
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        foreach (var a in HoldActions)
+        {
+            if (e.IsActionPressed(a)) held.Add(a);
+            else if (e.IsActionReleased(a)) held.Remove(a);
+        }
+        if (e.IsActionPressed(ZoomIn)) Rules.WheelUp();
+        else if (e.IsActionPressed(ZoomOut)) Rules.WheelDown();
+        else if (e.IsActionPressed(TurnRight)) Rules.TurnDelete();
+        else if (e.IsActionPressed(TurnLeft)) Rules.TurnInsert();
+        // 'h' (nMenu::Game::OnChar S 005eb180): home, in the standard mode
+        else if (e.IsActionPressed(Home) && Rules.Mode == CameraRules.CameraMode.Standard) GoHome();
+    }
+
+    public override void _Process(double delta)
+    {
+        // a release the interface took ends the hold as well
+        held.RemoveWhere(a => !Input.IsActionPressed(a));
+        var viewport = GetViewport();
+        var screen = viewport.GetVisibleRect().Size;
+        var mouse = viewport.GetMousePosition();
+        bool dragging = held.Contains(Drag) || held.Contains(Look);
+        if (dragging && !anchored)
+        {
+            anchor = mouse;
+            anchored = true;
+        }
+        var deltaMouse = dragging && screen.X > 0 && screen.Y > 0 ? new Vector2((mouse.X - anchor.X) / screen.X, (mouse.Y - anchor.Y) / screen.Y) : Vector2.Zero;
+        var input = new CameraInput
+        {
+            Dt = (float)PresentationClock.Current.RealDelta,
+            Mouse = mouse, MouseDelta = deltaMouse, Screen = screen,
+            Foreground = DisplayServer.GetName() != "headless" && DisplayServer.WindowIsFocused(), MouseKnown = mouseKnown,
+            Up = held.Contains(Up), Down = held.Contains(Down), Left = held.Contains(Left), Right = held.Contains(Right),
+            Middle = held.Contains(Drag), RightButton = held.Contains(Look),
+            ScrollSpeed = CoreGameSettings.ScrollSpeed, BorderScrolling = CoreGameSettings.BorderScrolling,
+            InvertScrolling = CoreGameSettings.InvertScrolling, InvertLook = CoreGameSettings.InvertLook,
+        };
+        var cursor = Rules.Update(input);
+        if (cursor.Restore && anchored)
+        {
+            // RestorePreviousPositionClamped S 00492880: back to where it was, within 1 % .. 99 % of the window
+            var to = new Vector2(Math.Clamp(anchor.X, 0.01f * screen.X, 0.99f * screen.X), Math.Clamp(anchor.Y, 0.01f * screen.Y, 0.99f * screen.Y));
+            anchor = to;
+            if (DisplayServer.GetName() != "headless") viewport.WarpMouse(to);
+        }
+        if (!dragging) anchored = false;
+        if (cursor.Show is { } show && show == cursorHidden)
+        {
+            cursorHidden = !show;
+            Input.MouseMode = show ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Hidden;
+        }
+        Apply();
+    }
+
+    public override void _ExitTree()
+    {
+        if (cursorHidden) Input.MouseMode = Input.MouseModeEnum.Visible;
+        cursorHidden = false;
+    }
+}

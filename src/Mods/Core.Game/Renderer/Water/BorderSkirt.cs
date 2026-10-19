@@ -3,20 +3,32 @@ using Godot;
 namespace Core.Game.Rendering;
 
 /// <summary>
-/// The map's border skirt (sadk-resurrected docs/sim/rendering.md §3.5, S 006a7fa0 [inferred]): for every 16-vertex
-/// stretch of the terrain's edge a flat black ground reaching <see cref="WaterMesher.BorderReach"/> units beyond the
-/// edge at the stretch's lowest height, with a wall down to it from the terrain's edge; risers close the steps between
-/// stretches and corner squares close the corners. The water continues over it (<see cref="WaterLayer"/>). Drawn on
-/// <see cref="RenderLayers.Border"/>, which the mirror view leaves out, like the original's reflection view, with the
-/// material the water layer gives it (<c>shaders/water/skirt.gdshader</c>: black, or fading into the background colour
-/// beyond the map's edge).
+/// The map's border skirt as the original builds and draws it (sadk-resurrected docs/sim/rendering.md §3.5) [known]
+/// S 006a7fa0, S 006a77d0, S 006a7400, S 006a6a40: one segment per edge block and the four corners
+/// (<see cref="WaterMesher.BorderSegments"/>), reaching <see cref="WaterMesher.BorderReach"/> units beyond the map's edge.
+/// <c>WorldRenderer::RenderMapBorder</c> S 006a7400 draws every segment twice in one effect pass,
+/// <c>RenderMapBorderGround</c> (water_shader.fx: fixed function, colour = texture factor 0, no blending, no depth writes,
+/// culling off, S 004d3c20 with 1): first sloped, its inner corners at the one map-wide edge height
+/// (<see cref="WaterMesher.MinEdgeHeight"/>) and its outward corners at the water level less 1
+/// (<see cref="WaterMesher.SkirtHeights"/>), then flat at the water level (the original only the segments the first pass
+/// found in the frustum; Godot culls the mesh as a whole, and a segment outside the frustum draws nothing either way). No
+/// water is drawn over it: <c>CMapRenderer::RenderObjectsAndWater</c> S 006889d0 draws the skirt and then one water quad per
+/// visible terrain block (<c>AddWaterTileQuad</c> S 006a7de0), none beyond the map, and the water techniques
+/// <c>RenderMapBorder</c> and <c>RenderMapBorderNoMirror</c> that S 006a8a20 looks up are not used by any of the water
+/// renderer's methods.
+/// <para>
+/// Drawn on <see cref="RenderLayers.Border"/>, which the mirror view leaves out, like the original's reflection view, with
+/// the material the water layer gives it (<c>shaders/water/skirt.gdshader</c>: black, no depth writes, in Godot's
+/// transparent pass at a priority after the map's passes and before the water's, as the original draws it after the
+/// terrain, the streets and the objects' first pass and before the water).
+/// </para>
 /// </summary>
 public sealed partial class BorderSkirt : MeshInstance3D
 {
     /// <summary>
-    /// The pieces the wall's top is drawn in per fine-grid step, as many as the finest terrain detail splits an edge.
+    /// The skirt's render priority: after every map pass but the water (<see cref="WaterLayer"/>, 10), before it.
     /// </summary>
-    const int WallSteps = 4;
+    public const int Priority = 9;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases; the skirt is always built from a map.
@@ -24,111 +36,40 @@ public sealed partial class BorderSkirt : MeshInstance3D
     public BorderSkirt() { }
 
     /// <summary>
+    /// The edge height the skirt was built with.
+    /// </summary>
+    public float EdgeHeight { get; private set; }
+
+    /// <summary>
     /// The skirt of a map, drawn with a material.
     /// </summary>
     public static BorderSkirt Build(MapData map, Material material)
     {
         var g = map.Geometry;
-        var m = g.Map;
-        const float reach = WaterMesher.BorderReach;
+        float h = WaterMesher.MinEdgeHeight(g), sea = g.WaterY;
         var pos = new List<Vector3>();
-        var idx = new List<int>();
-        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        // EmitWaterQuad S 006a6a40's two triangles 0-3-1 and 3-0-2; Godot's z is the original's negated
+        void Quad(BorderSegment q, (float H0, float H1, float H2, float H3) y)
         {
-            int k = pos.Count;
-            pos.Add(a); pos.Add(b); pos.Add(c); pos.Add(d);
-            idx.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3, k, k + 2, k + 1, k, k + 3, k + 2 });   // both sides
+            var (c0, c1, c2, c3) = WaterMesher.QuadCorners(g, q.MinX, q.MinZ, q.MaxX, q.MaxZ);
+            Vector3 p0 = new(c0.X, y.H0, -c0.Z), p1 = new(c1.X, y.H1, -c1.Z), p2 = new(c2.X, y.H2, -c2.Z), p3 = new(c3.X, y.H3, -c3.Z);
+            pos.Add(p0); pos.Add(p3); pos.Add(p1);
+            pos.Add(p3); pos.Add(p0); pos.Add(p2);
         }
-        // a riser between two ground heights along the line from an edge point outward
-        void Riser(Vector3 at, Vector3 outward, float h0, float h1)
-        {
-            if (MathF.Abs(h0 - h1) < 1e-4f) return;
-            var a = new Vector3(at.X, h0, at.Z);
-            var b = new Vector3(at.X, h1, at.Z);
-            Quad(a, a + outward * reach, b + outward * reach, b);
-        }
-        // one side: per 16-vertex stretch the wall down to its lowest height and the ground from there outward; the
-        // ground follows the edge's zigzag. Returns the end stretches' heights for the corners.
-        (float First, float Last) Side(IList<(int vx, int vy)> edge, Vector3 outward)
-        {
-            float first = 0, prev = float.NaN;
-            for (int i0 = 0; i0 + 1 < edge.Count; i0 += 16)
-            {
-                int i1 = Math.Min(i0 + 16, edge.Count - 1);
-                float h = float.MaxValue;
-                for (int i = i0; i <= i1; i++) h = MathF.Min(h, m.HeightAt(edge[i].vx, edge[i].vy) * g.HeightScale);
-                for (int i = i0; i < i1; i++)
-                {
-                    var a = g.Vertex(edge[i].vx, edge[i].vy);
-                    var b = g.Vertex(edge[i + 1].vx, edge[i + 1].vy);
-                    var ah = new Vector3(a.X, h, a.Z);
-                    var bh = new Vector3(b.X, h, b.Z);
-                    // the wall's top follows the drawn terrain's edge (straight in the original's flat surface, curved in
-                    // the smooth one: renderer.md §10.2)
-                    for (int k = 0; k < WallSteps; k++)
-                    {
-                        var p = a.Lerp(b, (float)k / WallSteps);
-                        var q = a.Lerp(b, (float)(k + 1) / WallSteps);
-                        p.Y = g.HeightAt(p.X, p.Z);
-                        q.Y = g.HeightAt(q.X, q.Z);
-                        Quad(p, q, new Vector3(q.X, h, q.Z), new Vector3(p.X, h, p.Z));
-                    }
-                    Quad(ah, bh, bh + outward * reach, ah + outward * reach);
-                }
-                if (i0 == 0) first = h; else Riser(g.Vertex(edge[i0].vx, edge[i0].vy), outward, prev, h);
-                prev = h;
-            }
-            return (first, prev);
-        }
-        // a corner square at the lower of the two neighbouring end stretches, with risers to both
-        void Corner((int vx, int vy) cv, Vector3 outA, float hA, Vector3 outB, float hB)
-        {
-            var c = g.Vertex(cv.vx, cv.vy);
-            float h = MathF.Min(hA, hB);
-            var p = new Vector3(c.X, h, c.Z);
-            Quad(p, p + outA * reach, p + (outA + outB) * reach, p + outB * reach);
-            Riser(c, outA, hB, h);
-            Riser(c, outB, hA, h);
-        }
-        // The terrain's boundary: the outermost cells' sample points, joined along the patch subdivision, so it zigzags at
-        // cell scale on the west and east sides and ends at row 4(H − 1), short of the height grid's edge.
-        int W = m.Width, H = m.Height;
-        static (int, int) Along(int u0, int u1, int row0, int j)
-        {
-            float u = u0 + (u1 - u0) * j / 4f;
-            int row = row0 + j;
-            return ((int)MathF.Round(u - 0.5f * (row & 1)), row);
-        }
-        var left = new List<(int, int)>();
-        var right = new List<(int, int)>();
-        for (int y = 0; y + 1 < H; y++)
-            for (int jj = y == 0 ? 0 : 1; jj <= 4; jj++)
-            {
-                left.Add(Along(2 * (y & 1), 2 * ((y + 1) & 1), 4 * y, jj));
-                right.Add(Along(4 * (W - 1) + 2 * (y & 1), 4 * (W - 1) + 2 * ((y + 1) & 1), 4 * y, jj));
-            }
-        int lastRow = 4 * (H - 1), shiftLast = 2 * ((H - 1) & 1);
-        var top = Enumerable.Range(0, 4 * (W - 1) + 1).Select(x => (x, 0)).ToList();
-        var bottom = Enumerable.Range(shiftLast, 4 * (W - 1) + 1).Select(x => (x, lastRow)).ToList();
-        Vector3 north = new(0, 0, 1), south = new(0, 0, -1), west = new(-1, 0, 0), east = new(1, 0, 0);
-        var t = Side(top, north);
-        var bo = Side(bottom, south);
-        var l = Side(left, west);
-        var r = Side(right, east);
-        Corner(left[0], west, l.First, north, t.First);
-        Corner(right[0], east, r.First, north, t.Last);
-        Corner(left[^1], west, l.Last, south, bo.First);
-        Corner(right[^1], east, r.Last, south, bo.Last);
+        var segments = WaterMesher.BorderSegments(g);
+        // the first pass: sloped from the edge height down to the water level less one
+        foreach (var q in segments) Quad(q, WaterMesher.SkirtHeights(q.Flags, h, sea));
+        // the second pass: flat at the water level
+        foreach (var q in segments) Quad(q, (sea, sea, sea, sea));
         var mesh = new ArrayMesh();
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = pos.ToArray();
-        arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
         return new BorderSkirt
         {
-            Name = "BorderSkirt", Mesh = mesh, Layers = RenderLayers.Border, CastShadow = ShadowCastingSetting.Off,
+            Name = "BorderSkirt", Mesh = mesh, Layers = RenderLayers.Border, CastShadow = ShadowCastingSetting.Off, EdgeHeight = h,
         };
     }
 }

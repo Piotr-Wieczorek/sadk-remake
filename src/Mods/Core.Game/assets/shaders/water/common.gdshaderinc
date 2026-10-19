@@ -5,7 +5,6 @@
 //   water.gdshader         the planar mirror (sadk/reflection_planar, through water/reflective)
 //   water_ssr.gdshader     the screen-space reflection (sadk/reflection_ssr, through water/reflective)
 //   water_plain.gdshader   no reflection: the branch for hardware without a reflection target (M = 1)
-//   water_border.gdshader  the water over the border skirt: no mirror (M = 0), the opacity of deep water
 #include "../sadk/globals.gdshaderinc"
 #include "../sadk/gamma.gdshaderinc"
 #include "../sadk/axes.gdshaderinc"

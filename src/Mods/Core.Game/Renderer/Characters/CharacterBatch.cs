@@ -135,7 +135,7 @@ public sealed class CharacterBatch
         if (!instance.IsValid)
         {
             instance = RenderingServer.InstanceCreate2(multimesh, scenario);
-            RenderingServer.InstanceSetLayerMask(instance, RenderLayers.Objects);
+            RenderingServer.InstanceSetLayerMask(instance, RenderLayers.Characters);
             RenderingServer.InstanceGeometrySetCastShadowsSetting(instance, RenderingServer.ShadowCastingSetting.On);
         }
         if (!dirty) return false;
