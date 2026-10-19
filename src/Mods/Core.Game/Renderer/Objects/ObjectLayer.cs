@@ -237,10 +237,15 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         bookkeeping += Stopwatch.GetTimestamp() - start;
     }
 
+    // the map objects cast while the shadow mask has their bit (ShadowCasters.Objects, S 006884a0)
+    bool ShadowsAllowed => ShadowCasters.Casts(renderer?.Settings.ShadowQuality ?? ShadowCasters.MaxLevel, ShadowCasters.Objects);
+
     public void ApplySettings()
     {
         // what changes the batches rebuilds them
         if (renderer is null || map is null) return;
+        bool shadows = ShadowsAllowed;
+        foreach (var b in batches.Values) b.ShadowsAllowed = shadows;
         // a new reflection mode swaps the reflecting materials' shaders
         visuals?.ApplyReflections(renderer.Settings.Reflections);
         // another terrain detail draws another surface: the decals are laid on it again
@@ -604,7 +609,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     ObjectBatch BatchOf(ObjectVisual v, (int, int) region, bool shadow)
     {
         if (!batches.TryGetValue((v, region, shadow), out var b))
-            batches[(v, region, shadow)] = b = new ObjectBatch(v, region, shadow);
+            batches[(v, region, shadow)] = b = new ObjectBatch(v, region, shadow) { ShadowsAllowed = ShadowsAllowed };
         return b;
     }
 

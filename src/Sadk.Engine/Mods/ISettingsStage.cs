@@ -43,6 +43,16 @@ public sealed class ModSettings
 
     public IReadOnlyCollection<SettingDeclaration> Declarations => declarations.Values;
 
+    /// <summary>
+    /// Runs a mod's settings stage: its declarations of names without a dot become <c>&lt;mod id&gt;.&lt;name&gt;</c>.
+    /// </summary>
+    public void Declare(string modId, ISettingsStage stage)
+    {
+        CurrentMod = modId;
+        try { stage.Declare(this); }
+        finally { CurrentMod = ""; }
+    }
+
     public void Bool(string name, bool @default, SettingScope scope, string description = "") => Declare(name, @default, scope, description);
     public void Int(string name, int @default, SettingScope scope, string description = "") => Declare(name, @default, scope, description);
     public void Float(string name, float @default, SettingScope scope, string description = "") => Declare(name, @default, scope, description);

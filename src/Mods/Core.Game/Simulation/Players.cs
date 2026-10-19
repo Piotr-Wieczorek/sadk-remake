@@ -274,6 +274,18 @@ public sealed class ArrangementGroup
     }
 
     /// <summary>
+    /// <c>NPlayer::ArrangementBase::AddEntry</c> S 005c38a0: appends an entry of the building type with the weight, but
+    /// <see cref="ArrangementEntry.MinWeight"/> unless <c>0.001 &lt;= weight</c> (so a NaN becomes 0.001), accumulator 0,
+    /// not used.
+    /// </summary>
+    public ArrangementEntry AddEntry(int buildingType, float weight)
+    {
+        var e = new ArrangementEntry { BuildingType = buildingType, Weight = ArrangementEntry.MinWeight <= weight ? weight : ArrangementEntry.MinWeight };
+        Entries.Add(e);
+        return e;
+    }
+
+    /// <summary>
     /// <c>NPlayer::ArrangementBase::PickNext</c> S 005c30c0: every accumulator grows by its weight (float32, in list order);
     /// the first unused entry with the strictly largest accumulator (from −1.0), else the first entry, has its accumulator
     /// set to 0; its building type.
@@ -336,8 +348,7 @@ public sealed partial class GoodArrangement
         {
             if (list.Count < 2) continue;
             var g = new ArrangementGroup { GroupId = id };
-            foreach (var (type, weight) in list)
-                g.Entries.Add(new ArrangementEntry { BuildingType = type, Weight = weight >= 0.001 ? weight : 0.001f });
+            foreach (var (type, weight) in list) g.AddEntry(type, weight);
             groups.Add(g);
         }
     }
@@ -689,7 +700,7 @@ public interface INewPlayerHandler
 /// <see cref="WorldBuildPhase.NewGame"/> phase; a world without a map activates the setup's <see cref="MatchSetup.Players"/>.
 /// </summary>
 [SimSystem("core.game.players", After = "core.game.streetplanners")]
-public sealed partial class PlayerTable : SimSystem, IPlayersView
+public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContactsView
 {
     /// <summary>
     /// The simulation's player slots (<c>NLogic::System::ctor</c> S 00528360: street planners, player table and victory
@@ -722,6 +733,12 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView
     public IMilitarySettingsView MilitaryOf(int index) => players[index].Military;
 
     public IPlayerView PlayerOf(int index) => players[index];
+
+    int IPlayerContactsView.Slots => SlotCount;
+
+    RegistryEntry? IPlayerContactsView.TribeOf(int slot) => IsSlot(slot) ? players[slot].Tribe : null;
+
+    bool IPlayerContactsView.HasSpotted(int slot, int other) => IsSlot(slot) && IsSlot(other) && players[slot].HasSpotted(other);
 
     /// <summary>
     /// The active players in slot order.

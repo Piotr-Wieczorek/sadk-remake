@@ -85,6 +85,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     Pieces[] regions = Array.Empty<Pieces>();
     // per region the blocks finer than the fine grid (the refined settings' near levels), drawn apart from the rest
     Pieces[] near = Array.Empty<Pieces>();
+    // the shadow quality level the solid meshes cast by (ShadowCasters.Landscape)
+    int shadowLevel = ShadowCasters.MaxLevel;
     // the materials by map pattern id as the workers read them: replaced whole on the main thread when one is added
     volatile Dictionary<int, (ShaderMaterial Solid, ShaderMaterial? Blend)> workerMaterials = new();
     int generation;
@@ -209,6 +211,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         mesher.Scales = lod == TerrainLodMode.Shape ? new TerrainLodScales(mesher, chain) : null;
         rebuilds = new TerrainRebuilds(mesher, chain, regionBlocks, workers, MakeMeshes);
         heightChanges = 0;
+        shadowLevel = renderer.Settings.ShadowQuality;
         regions = new Pieces[rebuilds.RegionsX * rebuilds.RegionsY];
         near = new Pieces[regions.Length];
         for (int i = 0; i < regions.Length; i++) { regions[i] = new Pieces(); near[i] = new Pieces(); }
@@ -530,7 +533,9 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             node = new MeshInstance3D
             {
                 Name = name, Layers = RenderLayers.Terrain,
-                CastShadow = shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
+                // the solid terrain casts while the shadow mask has the landscape's bit (CMapRenderer::RenderWithExternalEffect
+                // S 006884a0, CLandscape::RenderWithExternalEffect)
+                CastShadow = shadows ? ShadowCasters.CastSetting(shadowLevel, ShadowCasters.Landscape) : GeometryInstance3D.ShadowCastingSetting.Off,
             };
             root!.AddChild(node);
         }
@@ -630,6 +635,13 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             Show(r, m);
             Frame(0);
             return;
+        }
+        if (renderer.Settings.ShadowQuality != shadowLevel)
+        {
+            shadowLevel = renderer.Settings.ShadowQuality;
+            var cast = ShadowCasters.CastSetting(shadowLevel, ShadowCasters.Landscape);
+            foreach (var p in regions.Concat(near))
+                if (p.Solid is { } solid) solid.CastShadow = cast;
         }
         if (renderer.Settings.Reflections == reflections) return;
         reflections = renderer.Settings.Reflections;

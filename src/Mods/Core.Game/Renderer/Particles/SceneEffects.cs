@@ -95,7 +95,7 @@ public sealed class SceneEffects
     public void Apply(TickRecord record, IWorldView? world)
     {
         foreach (var e in record.Events.Span) Apply(e, record.Tick, world);
-        if (record.Tick >= 0) UpdateBuffs(world?.View<ISacrificesView>());
+        if (record.Tick >= 0) UpdateBuffs(world?.View<ISacrificesView>(), world?.Rules.TryGet<IProductAmountRule>(out var rule) == true ? rule : null);
     }
 
     void Apply(SimEvent e, int tick, IWorldView? world)
@@ -193,7 +193,7 @@ public sealed class SceneEffects
         StopAtBuilding(building);
         if (Particles is not { } particles || Buildings is not { } layer || layer.Node(building) is not { } node) return;
         double start = EffectMovieTiming.StartTime(PresentationClock.Current.Game, startTick, endTick, tickSeconds);
-        if (particles.Play(movie, node, link => layer.LinkPosition(building, link) ?? Vector3.Zero, start) is { } play)
+        if (particles.Play(movie, node, link => layer.LinkTransform(building, link) ?? Transform3D.Identity, start) is { } play)
         {
             sacrificeMovies[building] = play;
             movies++;
@@ -227,7 +227,7 @@ public sealed class SceneEffects
             case SacrificeEffectKind.RevealBuilding:
                 // Building::AddAttachment: a movie of its own beside the sacrifice movie
                 if (Buildings is not { } layer || layer.Node(id) is not { } node) return;
-                if (particles.Play(name, node, link => layer.LinkPosition(id, link) ?? Vector3.Zero) is not null) movies++;
+                if (particles.Play(name, node, link => layer.LinkTransform(id, link) ?? Transform3D.Identity) is not null) movies++;
                 break;
             case SacrificeEffectKind.RevealNavyObject:
                 // a particle effect named like the movie (looked up without regard to case: "explore" is Explore.pfx), at the
@@ -238,12 +238,14 @@ public sealed class SceneEffects
         }
     }
 
-    // a character's link in world space: the bone's pose of this frame, else the character's own transform, else its sample
-    static Vector3 CharacterLink(CharacterLayer characters, long id, string? link)
+    // a character's link in world space, position and rotation (GetWorldRotationAndPosition S 006c6a60: the bone's node matrix
+    // times the character's matrix): the bone's pose of this frame, else the character's own transform, else its sample
+    // [inferred: a character not drawn has no posed bones; its latest sample's position, unturned]
+    static Transform3D CharacterLink(CharacterLayer characters, long id, string? link)
     {
         int bone = string.IsNullOrEmpty(link) ? -1 : characters.BoneIndex(id, link);
-        if (characters.TryAttachment(id, bone, out var world)) return world.Origin;
-        return characters.Get(id)?.Current.Position ?? Vector3.Zero;
+        if (characters.TryAttachment(id, bone, out var world)) return world;
+        return new Transform3D(Basis.Identity, characters.Get(id)?.Current.Position ?? Vector3.Zero);
     }
 
     // ── fights (S 006835e8) ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -300,8 +302,13 @@ public sealed class SceneEffects
 
     Audio.WorldSounds? worldSounds;
 
-    // where the projectile leaves: the source building's box centre or the shooter's position, else its own fine position
-    // [inferred: the original takes its owner's launch matrix, which the remake does not draw yet]
+    // where the projectile leaves [known]: Projectile::ctor S 006a3720 takes its owner link's matrix (the owner's vftable slot 0),
+    // Projectile::Update S 006a3400 keeps following it until the launch, and Projectile::Launch S 006a3a40 starts the flight at
+    // its translation. The owner is a soldier's projectile template (CCharacter vslot 0x24, launched at once by
+    // Scene::OnProjectileSourceSet S 006817a0) or a catapult's link (+0x21c, made when its shoot clip starts,
+    // CatapultBuilding::PlayOneShotAnimation S 006d6510, and launched by CatapultBuilding::Update S 006d6000 when the arm reaches
+    // its limit). [TODO] S 006a3a40: those link matrices (and the catapult's arm) are not drawn; the source building's box
+    // centre or the shooter's position stand in, else the projectile's own fine position
     Vector3 SourcePoint(ProjectileAdded p)
     {
         if (p.Source.IsValid && Buildings?.WorldBounds(p.Source.Value) is { } box) return box.GetCenter();
@@ -319,7 +326,7 @@ public sealed class SceneEffects
 
     // ── building buffs (S 006abcf0) ───────────────────────────────────────────────────────────────────────────────────────
 
-    void UpdateBuffs(ISacrificesView? view)
+    void UpdateBuffs(ISacrificesView? view, IProductAmountRule? productAmount)
     {
         if (view is null || Particles is not { } particles || Buildings is not { } layer) return;
         foreach (var (id, s) in sites)
@@ -328,7 +335,7 @@ public sealed class SceneEffects
             int owner = s.Owner;
             var def = s.Def;
             bool military = VillageSystem.IsHeadquartersType(def) || def.Military.Catapult || def.Military.SoldierLimit != 0 && s.Zone >= 0;
-            var inputs = new BuffInputs(t => view.Effective(owner, t), t => view.Flag(owner, t), military, g => view.DoublesProduct(owner, g));
+            var inputs = new BuffInputs(t => view.Effective(owner, t), t => view.Flag(owner, t), military, owner, productAmount);
             for (int i = 0; i < s.Buffs.Length; i++)
             {
                 var buff = (BuildingBuff)i;

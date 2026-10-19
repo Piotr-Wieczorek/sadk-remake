@@ -11,8 +11,9 @@ shader_type particles;
 //   rgb = c.rgb fColour(t), a = c.a fOpacity(t), position = start + velocity t ttl (not an integral).
 // The random draws are base + var (2r - 1) as the original's (§3.3), but from a hash of (emitter, particle, cycle, draw),
 // not from the original's generator sequence, which depends on the frame cadence and need not be reproduced (§8).
-// The particle's start point is taken from the emitter's place when a cycle begins, so a born particle does not follow a
-// moving emitter (§3.5). Positions are in Godot's axes; the definition's vectors are in the original's (z negated).
+// The particle's start point and velocity are taken from the emitter's place and rotation when a cycle begins
+// (Particle::Update S 004f16c0 draws them through R(q), §3.3), so a born particle neither follows a moving emitter (§3.5)
+// nor turns with a turning one. Positions are in Godot's axes; the definition's vectors are in the original's (z negated).
 // Outputs for the draw pass: TRANSFORM = the quad's axes times the size at the particle's position (zero for a hidden
 // particle), COLOR = the curved colour (unclamped; the draw pass clamps after the distance fade), CUSTOM.x = t.
 render_mode disable_velocity, disable_force;
@@ -117,15 +118,16 @@ void process() {
 		TRANSFORM = mat4(vec4(0.0), vec4(0.0), vec4(0.0), vec4(EMISSION_TRANSFORM[3].xyz, 1.0));
 		COLOR = vec4(0.0);
 	} else {
-		// a new cycle takes the emitter's place of now as its origin
+		uint cyc = uint(k) + 1u;
+		// a new cycle takes the emitter's place and rotation of now: its start point and its velocity, kept for the cycle
 		if (CUSTOM.y != k + 1.0) {
 			CUSTOM.y = k + 1.0;
-			USERDATA1 = vec4(EMISSION_TRANSFORM[3].xyz, 0.0);
+			mat3 turn = mat3(normalize(EMISSION_TRANSFORM[0].xyz), normalize(EMISSION_TRANSFORM[1].xyz), normalize(EMISSION_TRANSFORM[2].xyz));
+			USERDATA1 = vec4(EMISSION_TRANSFORM[3].xyz + turn * pfx_godot(pfx_draw3(pos, pos_var, n, cyc, 3u)), 0.0);
+			USERDATA2 = vec4(turn * pfx_godot(pfx_draw3(vel, vel_var, n, cyc, 6u)), 0.0);
 		}
-		uint cyc = uint(k) + 1u;
-		mat3 turn = mat3(normalize(EMISSION_TRANSFORM[0].xyz), normalize(EMISSION_TRANSFORM[1].xyz), normalize(EMISSION_TRANSFORM[2].xyz));
-		vec3 p0 = USERDATA1.xyz + turn * pfx_godot(pfx_draw3(pos, pos_var, n, cyc, 3u));
-		vec3 v0 = turn * pfx_godot(pfx_draw3(vel, vel_var, n, cyc, 6u));
+		vec3 p0 = USERDATA1.xyz;
+		vec3 v0 = USERDATA2.xyz;
 		vec4 c0 = vec4(pfx_draw3(color.rgb, color_var.rgb, n, cyc, 9u), pfx_draw(color.a, color_var.a, n, cyc, 12u));
 		float t = age / life - k;
 		vec3 v = v0 * pfx_curve(curve_type.x, vel_a, vel_b, curve_offset.x, t);

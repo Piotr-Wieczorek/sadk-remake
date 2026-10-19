@@ -245,10 +245,7 @@ public sealed class ModSet : IModObjects
         host.AssetCache?.Clear();
         // step 4: settings stage
         foreach (var m in mods)
-        {
-            Settings.CurrentMod = m.Id;
-            Call(m, errors, () => { foreach (var s in m.Context.SettingsStages) s.Declare(Settings); }, "settings stage");
-        }
+            Call(m, errors, () => { foreach (var s in m.Context.SettingsStages) Settings.Declare(m.Id, s); }, "settings stage");
         Settings.SetValues(host.SettingValues);
         if (errors.Count > 0) return;
         // step 5: data stage, sub-stage by sub-stage over all mods; C# first, then the mod's Lua file (mods.md §6.3)
@@ -257,7 +254,8 @@ public sealed class ModSet : IModObjects
         // step 6: freeze
         try { Registry.Freeze(); }
         catch (Exception e) when (e is InvalidDataException or InvalidOperationException or KeyNotFoundException) { errors.Add($"registry: {e.Message}"); return; }
-        // step 6b: the simulation's code — game commands and the systems of the tick from the engine and every mod's
+        // step 6b: the simulation's code — game commands, the systems of the tick and the game rules (resolved with the
+        // startup settings, so after the settings stage) from the engine and every mod's
         // simulation assemblies; client code declares none (sim-boundary.md §7)
         BuildSimulation(errors);
         if (errors.Count > 0) return;
@@ -289,7 +287,7 @@ public sealed class ModSet : IModObjects
                     if (t.IsDefined(typeof(GameCommandAttribute), false) || t.IsDefined(typeof(SimSystemAttribute), false))
                         errors.Add($"[{m.Id}] {t.FullName} is client code ({asm.GetName().Name}); game commands and systems belong in a simulation assembly");
             }
-        var catalog = SimulationCatalog.Build(mods.Select(m => new SimulationSource(m.Id, m.SimulationCode)));
+        var catalog = SimulationCatalog.Build(mods.Select(m => new SimulationSource(m.Id, m.SimulationCode)), Settings);
         errors.AddRange(catalog.Errors);
         Simulation = catalog;
         var matchSet = MatchSet;

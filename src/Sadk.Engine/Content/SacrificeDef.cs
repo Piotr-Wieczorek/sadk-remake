@@ -14,28 +14,6 @@ public sealed record SacrificeEffect(SacrificeEffectType Type, int Arg1, int Arg
 }
 
 /// <summary>
-/// The goods an own <c>CornDoubleProduction</c> effect (12) of the sacrifice doubles: the remake's data form of the one good
-/// id the original compares in code (<c>SacrificePlayerTableRef::GetEntryWithModifiers</c> S 00661c50 doubles a product slot
-/// only when it holds <c>0x17626a03</c>, <c>corn</c>, S 00663450; quests-sacrifices-stats.md §3.2.5). A sacrifice without this
-/// component doubles what the original doubles (core.game's good rule <c>DoubledByCornSacrifice</c>, attached to <c>corn</c>);
-/// a sacrifice with it doubles exactly the goods listed here. That is how the refined mode lets the Egyptians' blessing
-/// double their own grain (<c>egyptCorn</c>, which the original's test never matches). Filled by <c>sf_addDoubledGood</c>
-/// (the remake's own binding) or by a C# data stage.
-/// </summary>
-public sealed class DoubledGoodsDef : ComponentDef
-{
-    /// <summary>
-    /// The goods, in the order they were added, each once.
-    /// </summary>
-    public DefList<Ref<GoodDef>> Goods { get; } = new();
-
-    /// <summary>
-    /// The component of a sacrifice; null when the sacrifice has none (the original's rule applies).
-    /// </summary>
-    public static DoubledGoodsDef? Of(SacrificeDef sacrifice) => sacrifice.TryGet<DoubledGoodsDef>(out var d) ? d : null;
-}
-
-/// <summary>
 /// <c>SacrificeProperty</c> (0xa4, ctor S 005567e0; properties-data.md §2.7), <c>sf_*</c>.
 /// </summary>
 public class SacrificeDef : Def

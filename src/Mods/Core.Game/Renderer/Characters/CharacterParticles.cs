@@ -10,9 +10,10 @@ namespace Core.Game.Rendering.Characters;
 /// <c>WorkLoop0Forester</c> with <c>StoneDust</c>). When a clip starts on a character, each of its particle events waits for
 /// its start in the clip's time (<c>EventBase::Tick</c> S 006b00f0: elapsed · the global speed · the clip's speed); then
 /// <c>ParticleEvent::Start</c> S 006b05e0 starts the effect at the slot bone's world transform plus the offset turned by the
-/// bone's rotation (the character's own transform without a slot), dated to the event's moment; an event without a duration
-/// lets the effect go at once (<c>Stop(false)</c>: an endless effect stays). Every frame <c>ParticleEvent::Update</c> S 006b0710
-/// moves the effect with the bone and stops its emitting at <c>start + duration</c>. A new clip or the character's removal
+/// bone's rotation (the character's own transform without a slot), turned by that rotation too (<c>StartByIndex</c> with the
+/// quaternion of the bone's world matrix), dated to the event's moment; an event without a duration lets the effect go at once
+/// (<c>Stop(false)</c>: an endless effect stays). Every frame <c>ParticleEvent::Update</c> S 006b0710 moves and turns the effect
+/// with the bone (<c>SetEmitterPositionAndColor</c> S 00696450) and stops its emitting at <c>start + duration</c>. A new clip or the character's removal
 /// ends the events (their handles' destructors stop what still emits).
 /// </summary>
 internal sealed class CharacterParticles
@@ -101,7 +102,7 @@ internal sealed class CharacterParticles
                     continue;
                 }
                 if (e.Emitter is not { } em || !GodotObject.IsInstanceValid(em)) { e.Ended = true; continue; }
-                em.Position = Where(layer, r, e);
+                em.TurnTo(Where(layer, r, e));
                 open = true;
             }
             if (!open) (done ??= new()).Add(id);
@@ -110,11 +111,12 @@ internal sealed class CharacterParticles
             foreach (var id in done) events.Remove(id);
     }
 
-    // the slot bone's world transform (the character's own without a slot) plus the offset turned by its rotation; the last
-    // sample's position while the character is not drawn
-    static Vector3 Where(CharacterLayer layer, CharacterRecord r, Running e)
+    // the slot bone's world transform (the character's own without a slot): its position plus the offset turned by its
+    // rotation, and that rotation; the last sample's position, unturned, while the character is not drawn
+    static Transform3D Where(CharacterLayer layer, CharacterRecord r, Running e)
     {
-        if (!layer.TryAttachment(r.Id, e.Bone, out var world)) return r.Current.Position;
-        return world.Origin + world.Basis.Orthonormalized() * e.Offset;
+        if (!layer.TryAttachment(r.Id, e.Bone, out var world)) return new Transform3D(Basis.Identity, r.Current.Position);
+        var turn = EffectEmitter.RotationOf(world.Basis);
+        return new Transform3D(turn, world.Origin + turn * e.Offset);
     }
 }
