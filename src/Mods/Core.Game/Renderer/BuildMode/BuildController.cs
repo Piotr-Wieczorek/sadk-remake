@@ -237,7 +237,11 @@ public sealed partial class BuildController : Node
             infoOverlays.Sync();
         }
         overlay = renderer.Layer<BuildOverlayLayer>();
-        if (overlay is not null) overlay.Flags = flags;
+        // the overlay's player is the game screen's (its +0xfff4, the local player; Scene::RenderPostFxAndOverlay S 00680a00), and
+        // AddCellsInRect S 006b36d0 draws nothing for a player whose active byte (+0x50) is clear. The byte changes only in
+        // Player::Reset S 005bea50, before the map is shown, so no change of it needs to mark the overlay's blocks.
+        if (overlay is not null)
+            overlay.Flags = c => host.World.View<IPlayersView>() is { } players && !players.IsActive(local) ? 0 : flags(c);
         else GD.PrintErr("core.game.build: the renderer has no build overlay layer; the info map shows nothing");
         markerMaterial.RenderPriority = 1;
         marker.Layers = RenderLayers.Overlays;
@@ -408,9 +412,7 @@ public sealed partial class BuildController : Node
                 GD.Print($"core.game.select: tick {record.Tick}: street {sa.Id} added, {sa.Path.Count} cells from {sa.Path[0]} to {sa.Path[^1]}");
             selection.Apply(e);
             infoOverlays?.Apply(e);
-            if (e is not MapChanged m || overlay is null) continue;
-            if (m.Layer == MapLayer.Reinitialised) overlay.MarkAll();
-            else if (m.Layer == MapLayer.ConstructionFlags && (m.Player == local || m.Player < 0)) overlay.Refresh(m.Rect);
+            if (e is MapChanged m) overlay?.Note(m, local);
         }
     }
 
