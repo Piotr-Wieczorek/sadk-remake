@@ -352,9 +352,11 @@ public partial class Boot : Node
     /// seconds from the end of the start (whatever the game speed, also while paused): <c>&lt;seconds&gt; &lt;intent&gt;</c>
     /// emits an intent, <c>&lt;seconds&gt; press &lt;button text&gt;</c> presses a visible button as <c>--press</c> does,
     /// <c>&lt;seconds&gt; click &lt;x&gt; &lt;y&gt; [right]</c> clicks the mouse at a point of the window (through the viewport's
-    /// input, as a real click), <c>&lt;seconds&gt; key &lt;name&gt;</c> presses and releases a key (Godot's key names: <c>Escape</c>,
+    /// input, as a real click), <c>&lt;seconds&gt; wheel &lt;x&gt; &lt;y&gt; up|down [n]</c> turns the mouse wheel there by <c>n</c> notches
+    /// (1 by default, one a frame), <c>&lt;seconds&gt; key &lt;name&gt;</c> presses and releases a key (Godot's key names: <c>Escape</c>,
 /// <c>Space</c>, <c>V</c>, ...), <c>&lt;seconds&gt; focus out|in</c> sends the window's focus loss or gain to the tree,
-    /// <c>&lt;seconds&gt; quit [code]</c> ends the game. Empty lines and lines starting with <c>#</c> are skipped.
+    /// <c>&lt;seconds&gt; shot &lt;file&gt;</c> saves a picture of the window as a PNG, <c>&lt;seconds&gt; quit [code]</c> ends the game.
+    /// Empty lines and lines starting with <c>#</c> are skipped.
     /// <code><![CDATA[
     /// 2 core.game.freegame
     /// 4 core.game.freegame.start
@@ -391,6 +393,12 @@ public partial class Boot : Node
                 case "quit":
                     GetTree().Quit(words.Length > 1 && int.TryParse(words[1], out int code) ? code : 0);
                     return;
+                case "shot" when words.Length >= 2:
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    var file2 = parts[1]["shot".Length..].Trim();
+                    GetViewport().GetTexture().GetImage().SavePng(file2);
+                    GD.Print($"saved {file2}");
+                    break;
                 case "press":
                     var text = parts[1]["press".Length..].Trim();
                     var button = FindButton(GetTree().Root, text, exact: true) ?? FindButton(GetTree().Root, text, exact: false);
@@ -408,6 +416,20 @@ public partial class Boot : Node
                         ButtonMask = index == MouseButton.Right ? MouseButtonMask.Right : MouseButtonMask.Left });
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = index, Pressed = false, Position = at2, GlobalPosition = at2 });
+                    break;
+                case "wheel" when words.Length >= 4 && float.TryParse(words[1], System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out float wx) && float.TryParse(words[2],
+                        System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float wy):
+                    var notch = words[3] == "up" ? MouseButton.WheelUp : MouseButton.WheelDown;
+                    int notches = words.Length > 4 && int.TryParse(words[4], out int n) ? n : 1;
+                    var wat = new Vector2(wx, wy);
+                    Input.ParseInputEvent(new InputEventMouseMotion { Position = wat, GlobalPosition = wat });
+                    for (int i = 0; i < notches; i++)
+                    {
+                        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = notch, Pressed = true, Factor = 1, Position = wat, GlobalPosition = wat });
+                        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = notch, Pressed = false, Factor = 1, Position = wat, GlobalPosition = wat });
+                        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    }
                     break;
                 case "key" when words.Length >= 2 && OS.FindKeycodeFromString(words[1]) is var key && key != Key.None:
                     Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });

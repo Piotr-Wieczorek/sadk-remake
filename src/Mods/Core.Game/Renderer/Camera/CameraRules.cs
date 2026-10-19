@@ -63,6 +63,12 @@ public readonly record struct CursorRequest(bool? Show, bool Restore);
 /// look-around (1); free flight (2, the cheat <c>ThatsANiceView</c>), the screensaver (3), frozen (4) and the scripted
 /// cutscene (5) are not built [TODO] S 00786ae0, S 00786140: no remake code enters them yet.
 /// <para>
+/// The zoom is unlocked by default (<see cref="Unlocked"/>, the maintainer's choice of 2026-10-19; core.game's user setting
+/// <c>core.game.camera.zoom</c>): the wheel moves the zoom in small steps over a range from the original's nearest view to the
+/// free camera's farthest, and the tilt follows the original's tilt by zoom continuously (<see cref="TiltOf"/>). Locked, it is
+/// the original's five steps and its tilt by step, unchanged. Everything else is the original's in both.
+/// </para>
+/// <para>
 /// The smoothing factors are per frame, as the original's (0.245 for the turn, 0.4 / 0.9 for the view direction, 0.3 for the
 /// eye's z), so the camera settles faster at higher frame rates, as the original's does. Presentation only.
 /// </para>
@@ -83,7 +89,8 @@ public sealed class CameraRules
     public CameraMode Mode { get; private set; }
 
     /// <summary>
-    /// <c>+0x18</c>: the zoom step asked for, 0 .. <see cref="ZoomMax"/>, whole numbers.
+    /// <c>+0x18</c>: the zoom step asked for, 0 .. <see cref="ZoomMax"/>, whole numbers (unlocked, any value up to
+    /// <see cref="UnlockedZoomMax"/>).
     /// </summary>
     public float ZoomTarget { get; set; }
 
@@ -96,6 +103,29 @@ public sealed class CameraRules
     /// <c>+0x1c</c>: 4.0 (constructor S 007876e0, constant S 007d6980).
     /// </summary>
     public float ZoomMax { get; set; } = 4f;
+
+    /// <summary>
+    /// The zoom is unlocked (the remake's, <see cref="SetZoomMode"/>): continuous between 0 and <see cref="UnlockedZoomMax"/>;
+    /// off, the original's whole steps 0 to <see cref="ZoomMax"/>.
+    /// </summary>
+    public bool Unlocked { get; private set; }
+
+    /// <summary>
+    /// The farthest unlocked zoom: the free camera's farthest eye distance (<see cref="Sadk.Presentation.Rendering.OrbitCamera.DefaultMaxDistance"/>)
+    /// over the eye distance per zoom unit (0.3 · <see cref="DistanceScale"/> = 21), about 143 [the remake's own].
+    /// </summary>
+    public float UnlockedZoomMax => Sadk.Presentation.Rendering.OrbitCamera.DefaultMaxDistance / (0.3f * DistanceScale);
+
+    /// <summary>
+    /// The unlocked wheel's smallest step: a quarter of the original's step [the remake's own].
+    /// </summary>
+    public const float UnlockedStep = 0.25f;
+
+    /// <summary>
+    /// The unlocked wheel's factor farther out (the free camera's, <see cref="Sadk.Presentation.Rendering.OrbitCamera"/>: 1.12 out,
+    /// 0.88 in): a notch moves the zoom by its step or by this factor, whichever is more [the remake's own].
+    /// </summary>
+    public const float UnlockedFactorOut = 1.12f, UnlockedFactorIn = 0.88f;
 
     /// <summary>
     /// <c>+0x24</c>, <c>+0x28</c>: the turn's target (−1.5, 0, +1.5 radians) and current value.
@@ -247,27 +277,82 @@ public sealed class CameraRules
     }
 
     /// <summary>
-    /// <c>OnWheelUp</c> S 00786960 (standard mode): a step nearer.
+    /// Locks or unlocks the zoom (<see cref="Unlocked"/>). Locking puts a zoom between or beyond the steps on the nearest step
+    /// (at most <see cref="ZoomMax"/>), to which the eye then eases.
+    /// </summary>
+    public void SetZoomMode(bool unlocked)
+    {
+        if (unlocked == Unlocked) return;
+        Unlocked = unlocked;
+        if (!unlocked) ZoomTarget = Math.Clamp(MathF.Round(ZoomTarget, MidpointRounding.AwayFromZero), 0f, ZoomMax);
+    }
+
+    /// <summary>
+    /// <c>OnWheelUp</c> S 00786960 (standard mode): a step nearer; unlocked, by <see cref="UnlockedStep"/> or the factor
+    /// <see cref="UnlockedFactorIn"/>, whichever is more, down to 0.
     /// </summary>
     public void WheelUp()
     {
         if (Mode == CameraMode.Standard && ZoomTarget > 0f)
         {
             SlowLookSmoothing = false;
-            ZoomTarget -= 1f;
+            ZoomTarget = Unlocked ? MathF.Max(0f, MathF.Min(ZoomTarget - UnlockedStep, ZoomTarget * UnlockedFactorIn)) : ZoomTarget - 1f;
         }
     }
 
     /// <summary>
-    /// <c>OnWheelDown</c> S 00786a10 (standard mode): a step farther, up to <see cref="ZoomMax"/>.
+    /// <c>OnWheelDown</c> S 00786a10 (standard mode): a step farther, up to <see cref="ZoomMax"/>; unlocked, by
+    /// <see cref="UnlockedStep"/> or the factor <see cref="UnlockedFactorOut"/>, whichever is more, up to
+    /// <see cref="UnlockedZoomMax"/>.
     /// </summary>
     public void WheelDown()
     {
-        if (Mode == CameraMode.Standard && ZoomTarget < ZoomMax)
+        float max = Unlocked ? UnlockedZoomMax : ZoomMax;
+        if (Mode == CameraMode.Standard && ZoomTarget < max)
         {
             SlowLookSmoothing = false;
-            ZoomTarget += 1f;
+            ZoomTarget = Unlocked ? MathF.Min(max, MathF.Max(ZoomTarget + UnlockedStep, ZoomTarget * UnlockedFactorOut)) : ZoomTarget + 1f;
         }
+    }
+
+    /// <summary>
+    /// The view direction's height by the zoom step, the original's (<c>UpdateStandardView</c> S 00785c10): −0.5 at step 0,
+    /// −0.6 at step 1, −0.8 from step 2.
+    /// </summary>
+    public static float StepTilt(int zoom) => zoom == 0 ? -0.5f : zoom == 1 ? -0.6f : -0.8f;
+
+    /// <summary>
+    /// The unlocked zoom's tilt [the remake's own]: the original's tilt by step (<see cref="StepTilt"/>) made continuous, linear
+    /// between the steps' values (−0.5 at 0, −0.6 at 1, −0.8 at 2) and −0.8 from 2 on, as the original keeps it to its farthest
+    /// step 4; so at every whole zoom from 0 to 4 it is the original's tilt.
+    /// </summary>
+    public static float TiltOf(float zoom)
+    {
+        if (zoom <= 0f) return -0.5f;
+        if (zoom < 1f) return -0.5f + (-0.6f - -0.5f) * zoom;
+        if (zoom < 2f) return -0.6f + (-0.8f - -0.6f) * (zoom - 1f);
+        return -0.8f;
+    }
+
+    /// <summary>
+    /// The tilt the view takes now: the step's (<see cref="StepTilt"/> of the zoom asked for, as the original) or, unlocked,
+    /// <see cref="TiltOf"/> the eased zoom, so that it moves with the eye's distance.
+    /// </summary>
+    public float CurrentTilt => Unlocked ? TiltOf(ZoomCurrent) : StepTilt((int)ZoomTarget);
+
+    /// <summary>
+    /// Turns the view back to its start orientation without changing the zoom or the focus (the remake's action
+    /// <c>engine.camera.reset_orientation</c>, standard mode only): the turn's target 0 (the view eases back as from Insert or
+    /// Delete) and the direction straight along +z at the tilt of the current zoom. The original has no such key; its nearest is
+    /// <c>ResetView</c> S 007867c0 (the camera's activation), which also puts the zoom back to 3 and the focus on the home
+    /// building.
+    /// </summary>
+    public void ResetOrientation()
+    {
+        if (Mode != CameraMode.Standard) return;
+        YawTarget = 0f;
+        float y = CurrentTilt;
+        LookDirTarget = new Vector3(0f, y, MathF.Sqrt(1f - y * y));
     }
 
     /// <summary>
@@ -387,7 +472,7 @@ public sealed class CameraRules
 
     /// <summary>
     /// <c>UpdateStandardView</c> S 00785c10: the focus height (five samples ±10 averaged, at least the water + 5, plus 5, taken
-    /// only when 10 or more from the last), the tilt by the zoom step (−0.5, −0.6, −0.8), the turn eased by 0.245, the view
+    /// only when 10 or more from the last), the tilt by the zoom step (−0.5, −0.6, −0.8; unlocked, <see cref="TiltOf"/>), the turn eased by 0.245, the view
     /// direction smoothed by 0.4 or 0.9, the eye behind the focus along the direction with its y × 1.4 at
     /// <c>zoom · 0.3 · 70</c>, only its z blended with the last frame's by <paramref name="eyeLerp"/>, and lifted to the ground + 10
     /// (at least the water + 5).
@@ -411,8 +496,7 @@ public sealed class CameraRules
         if (keepOrientation) dir = MoveDir;
         else
         {
-            int zoom = (int)ZoomTarget;
-            LookDirTarget.Y = zoom == 0 ? -0.5f : zoom == 1 ? -0.6f : -0.8f;
+            LookDirTarget.Y = CurrentTilt;
             LookDirTarget = Normalized(LookDirTarget);
             YawCurrent = (YawTarget - YawCurrent) * 0.245f + YawCurrent;
             float c = MathF.Cos(YawCurrent), s = MathF.Sin(YawCurrent);

@@ -174,14 +174,21 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
     --quit "--emit=core.game.match?map=MP_2P_steinfjord&god=true&place=woodCutter" --shot-after=40 --shot=god.png
 ```
 
-**Options, camera and autosave.** The options panel is the original's (`menuoptions.xml`, sadk-resurrected
-`docs/sim/frontend-screens.md` §3.7, its settings fields `docs/sim/app-shell.md` §2.7; core.game's overlay `core.game.options`, which `engine.options` is routed to): opened from the
-main menu, the game menu `cbMenu` (Options toggles it; Save, Load, Main Menu and Quit fade it out), `btOptions` and its key O.
-Every change applies at once and is written to the settings; there is no apply or cancel. A new panel is made at each
-opening and freed after its fade-out; while it exists an offline match stands still. The original's six groups keep their
-order, controls and places; the remake's own groups follow the original group they belong with (VIDEO, then WINDOW,
-GRAPHICS, SHADOWS, QUALITY; VIDEO LOBBY; AUDIO; INPUT, then KEYS; GAME, then INTERFACE; NETWORK), and then one group per
-loaded mod with its user settings and, under a note, its startup settings (these apply when the mods load again). Where a
+**Options, camera and autosave.** The options panel is a tabbed menu in the original's look: the frame and close button
+of `menuoptions.xml`, the tab control of `menuIngameSettings.xml` (`UiTabs`, the original's page fade), the original's
+bars, combo boxes and sliders (sadk-resurrected `docs/sim/frontend-screens.md` §3.7, its settings fields
+`docs/sim/app-shell.md` §2.7; core.game's overlay `core.game.options`, which `engine.options` is routed to). It opens from
+the main menu, the game menu `cbMenu` (Options toggles it; Save, Load, Main Menu and Quit fade it out), `btOptions` and its
+key O. Every change applies at once and is written to the settings; there is no apply or cancel. A new panel is made at
+each opening and freed after its fade-out; while it exists an offline match stands still. Tabs: Graphics (display and the
+original's VIDEO group), Shadows, Quality, Sound, Keys, Interface, and Mods (only when a loaded mod declares settings:
+core.game's input and game groups, then one group per other mod with its startup settings under a note; these apply when
+the mods load again). Every setting appears exactly once: of the original's 27 options, 11 keep their own control, 7 are
+shown as the remake's finer control for the same value, and 9 are not shown (`cDetail` and `cTextureQuality` have no
+effect yet, the lobby options and the connection type have no lobby or network yet; `OptionsLayout.OriginalPlaces`). The
+camera: `core.game.camera.zoom` is `Unlocked` (default: the original camera's zoom goes continuously from its nearest step
+to 3000 units, the tilt following the original's curve) or `Steps` (the original's five steps); the engine action
+`engine.camera.reset_orientation` (key R) turns the camera back to its default heading and tilt and keeps zoom and focus. Where a
 setting lives: what is not specific to this game is the engine's (`WindowSettings`: resolution, display mode, screen,
 V-Sync, frame limit; `RenderSettings`: the original's eight graphics values and every renderer setting; `AudioSettings`;
 `InputSettings`: key bindings; `InterfaceSettings`: language and font; `NetworkSettings`: connection type, all in
@@ -189,14 +196,16 @@ V-Sync, frame limit; `RenderSettings`: the original's eight graphics values and 
 mod profile: `core.game.camera.style`, `.camera.scrollSpeed`, `.camera.invertScrolling`, `.camera.borderScrolling`,
 `.camera.invertLook`, `core.game.smartCursor`, `core.game.pauseBar`, `core.game.autosave` and the six stored-only
 `core.game.lobby.*` options); refined's switches are its startup settings. The old `<Interface smartCursor pauseBar>`
-values of a `settings.xml` are not carried over. Unattended: `--emit=engine.options?tab=audio` opens it at a group,
+values of a `settings.xml` are not carried over. Unattended: `--emit=engine.options?tab=audio` opens it at a tab (tab
+names, their aliases or a group's name), `core.game.options.tab {name}` (alias `.group`) switches tabs,
 `core.game.options.change {control, index, value}` chooses entry `index` of a combo box or moves a slider to `value` (0..1)
-by the control's name (the original's `cShadowDetail`, `musicVol`, ... or a remake element's), `.group {name}` scrolls,
-`.close` is the close button, `.hide` and `.toggle` are the game menu's:
+by the control's name (a shown original control such as `musicVol` or `sScrollSpeed`, or a remake element's), `.close` is the close
+button, `.hide` and `.toggle` are the game menu's; the `--script` runner also takes `wheel x y up|down [n]` and
+`shot <file>`:
 
 ```
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
-    --quit "--emit=core.game.match?map=MP_6P_ship_ahoi;engine.options;core.game.options.change?control=cShadowDetail&index=0;core.game.options.close" \
+    --quit "--emit=core.game.match?map=MP_6P_ship_ahoi;engine.options?tab=audio;core.game.options.change?control=musicVol&value=0.5;core.game.options.close" \
     --shot-after=30 --shot=options.png
 ```
 

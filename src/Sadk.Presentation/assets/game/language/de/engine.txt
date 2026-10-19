@@ -9,6 +9,8 @@
 !engine.options.tab.window	Fenster
 !engine.options.tab.audio	Ton
 !engine.options.tab.mods	Mods
+!engine.options.tab.keys	Tasten
+!engine.options.tab.interface	Oberfläche
 !engine.options.back	Zurück
 !engine.options.defaults	Standardwerte
 !engine.options.note	Änderungen gelten sofort und werden in settings.xml im Spielordner gespeichert.
@@ -256,12 +258,11 @@
 !engine.graphics.Decals.clip.tip	Wie die Bauplätze unter Gebäuden, Ruinen und Hafenplätzen am Boden zugeschnitten werden. Original schneidet sie wie das Original entlang von Ebenen, die sich mit dem Boden neigen: an Hängen zeigen sie Kerben und Löcher. Senkrecht schneidet sie aufrecht, so liegen sie dicht und lückenlos auf dem Boden.
 !engine.graphics.DecalClipMode.Original	Original
 !engine.graphics.DecalClipMode.Vertical	Senkrecht
-!engine.options.group.window	Fenster (Remake)
-!engine.options.group.graphics	Grafik (Remake)
-!engine.options.group.shadows	Schatten (Remake)
-!engine.options.group.quality	Bildqualität (Remake)
-!engine.options.group.keys	Tasten (Remake)
-!engine.options.group.interface	Oberfläche (Remake)
+!engine.options.group.display	Anzeige
+!engine.options.group.shadows	Schatten
+!engine.options.group.quality	Bildqualität
+!engine.options.group.keys	Engine-Tasten
+!engine.options.group.interface	Oberfläche
 !engine.options.keys.press	Taste drücken
 !engine.network	Netzwerk
 !engine.network.connection	Verbindung
@@ -281,3 +282,5 @@
 !engine.camera.zoom_out	Kamera wegzoomen
 !engine.camera.drag	Kamera ziehen
 !engine.camera.orbit	Kamera kreisen
+!engine.camera.reset_orientation	Kameradrehung zurücksetzen
+!engine.camera.reset_orientation.tip	Dreht die Kamera in ihre Ausgangsrichtung zurück (keine Drehung, die Neigung ihres Zooms); Zoom und Ort bleiben. Für die originale und die freie Kamera.

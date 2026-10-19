@@ -233,29 +233,31 @@ public static class UiTips
     }
 
     /// <summary>
-    /// <c>nUi_FadeInObject</c> S 004c3d50: shows the control and fades it to opaque over <see cref="FadeSeconds"/>, from its
-    /// current alpha when a fade still runs, else from 0; <paramref name="eased"/> is the smootherstep.
+    /// <c>nUi_FadeInObject</c> S 004c3d50: shows the control and fades it to opaque over <paramref name="seconds"/> (the callers'
+    /// duration; <see cref="FadeSeconds"/> by default), from its current alpha when a fade still runs, else from 0;
+    /// <paramref name="eased"/> is the smootherstep.
     /// </summary>
-    public static void FadeIn(Control c, bool eased = true)
+    public static void FadeIn(Control c, bool eased = true, float seconds = FadeSeconds)
     {
         bool running = fades.TryGetValue(c, out var t) && t.IsValid() && t.IsRunning();
         float from = running ? c.Modulate.A : 0f;
         ClearAnimations(c);
         c.Visible = true;
-        Fade(c, from, 1f, eased, hideAtEnd: false);
+        Fade(c, from, 1f, eased, hideAtEnd: false, seconds: seconds);
     }
 
     /// <summary>
     /// <c>nUi_FadeOutObject</c> S 004c3c30: fades a shown control from its alpha (1, or where a running fade stands) to 0 over
-    /// <see cref="FadeSeconds"/>, then hides it and calls <paramref name="done"/>; nothing when it is hidden.
+    /// <paramref name="seconds"/> (<see cref="FadeSeconds"/> by default), then hides it and calls <paramref name="done"/>; nothing
+    /// when it is hidden.
     /// </summary>
-    public static void FadeOut(Control c, bool eased = true, Action? done = null)
+    public static void FadeOut(Control c, bool eased = true, Action? done = null, float seconds = FadeSeconds)
     {
         if (!c.Visible) return;
         bool running = fades.TryGetValue(c, out var t) && t.IsValid() && t.IsRunning();
         float from = running ? c.Modulate.A : 1f;
         ClearAnimations(c);
-        Fade(c, from, 0f, eased, hideAtEnd: true, done);
+        Fade(c, from, 0f, eased, hideAtEnd: true, done, seconds);
     }
 
     /// <summary>
@@ -268,7 +270,7 @@ public static class UiTips
         return eased ? Smootherstep(alpha) : alpha;
     }
 
-    static void Fade(Control c, float from, float to, bool eased, bool hideAtEnd, Action? done = null)
+    static void Fade(Control c, float from, float to, bool eased, bool hideAtEnd, Action? done = null, float seconds = FadeSeconds)
     {
         c.Modulate = new Color(c.Modulate, from);
         if (!c.IsInsideTree())
@@ -280,7 +282,7 @@ public static class UiTips
         }
         var t = c.CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
         fades.AddOrUpdate(c, t);
-        t.TweenMethod(Callable.From<float>(a => c.Modulate = new Color(c.Modulate, FadeAlpha(from, to, a, eased))), 0f, 1f, FadeSeconds);
+        t.TweenMethod(Callable.From<float>(a => c.Modulate = new Color(c.Modulate, FadeAlpha(from, to, a, eased))), 0f, 1f, seconds);
         t.TweenCallback(Callable.From(() =>
         {
             if (hideAtEnd) c.Visible = false;

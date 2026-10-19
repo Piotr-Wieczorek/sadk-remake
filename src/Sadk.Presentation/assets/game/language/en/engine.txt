@@ -9,6 +9,8 @@
 !engine.options.tab.window	Window
 !engine.options.tab.audio	Sound
 !engine.options.tab.mods	Mods
+!engine.options.tab.keys	Keys
+!engine.options.tab.interface	Interface
 !engine.options.back	Back
 !engine.options.defaults	Defaults
 !engine.options.note	Changes apply at once and are kept in settings.xml in the game folder.
@@ -256,12 +258,11 @@
 !engine.graphics.Decals.clip.tip	How the plots under buildings, ruins and harbour places are cut along the ground. Original cuts them as the original does, along planes that lean with the ground: on slopes they show notches and holes. Vertical cuts them upright, so they lie closely on the ground without gaps.
 !engine.graphics.DecalClipMode.Original	Original
 !engine.graphics.DecalClipMode.Vertical	Vertical
-!engine.options.group.window	Window (remake)
-!engine.options.group.graphics	Graphics (remake)
-!engine.options.group.shadows	Shadows (remake)
-!engine.options.group.quality	Picture quality (remake)
-!engine.options.group.keys	Keys (remake)
-!engine.options.group.interface	Interface (remake)
+!engine.options.group.display	Display
+!engine.options.group.shadows	Shadows
+!engine.options.group.quality	Picture quality
+!engine.options.group.keys	Engine keys
+!engine.options.group.interface	Interface
 !engine.options.keys.press	Press a key
 !engine.network	Network
 !engine.network.connection	Connection
@@ -281,3 +282,5 @@
 !engine.camera.zoom_out	Camera zoom out
 !engine.camera.drag	Camera drag
 !engine.camera.orbit	Camera orbit
+!engine.camera.reset_orientation	Reset camera turn
+!engine.camera.reset_orientation.tip	Turns the camera back to its start orientation (no turn, the tilt of its zoom); the zoom and the place stay. Works for the original and the free camera.

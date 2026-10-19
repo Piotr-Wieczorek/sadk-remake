@@ -1,9 +1,11 @@
 using System.Xml.Linq;
 using Core.Game.Rendering;
 using Core.Game.Rendering.Camera;
+using Core.Game.Rendering.Hud;
 using Core.Game.Rendering.Options;
 using Godot;
 using Sadk.Engine.Mods;
+using Sadk.Engine.Settings;
 using Sadk.Presentation.Rendering;
 using Sadk.Presentation.Settings;
 using Sadk.Tests.Simulation;
@@ -267,18 +269,18 @@ public sealed class OptionsPanelTests
         Assert.Equal(0, s.Get<int>(CoreGameSettings.LobbyShadows));
     }
 
-    // ── the layout ──
+    // ── the tabs ──
 
     [Fact]
-    public void TheGroupsStandOnTheOriginalsBars()
+    public void TheGroupsStandOnTheOriginalsRowGrid()
     {
-        // menuoptions.xml: the bars at 34 (two rows), 190, 300, 410, 520, 630
-        Assert.Equal(new[] { 34f, 190f, 300f, 410f, 520f, 630f }, OptionsLayout.BarPositions(new[] { 2, 1, 1, 1, 1, 1 }));
-        Assert.Equal((480f, 50f), OptionsLayout.Cell(9));
+        // menuoptions.xml: the bars at 34 (two rows), 190, 300, ... : 156 for two rows, 110 for one; the remake's page starts at 10
+        Assert.Equal(10f + 156f + 110f, OptionsLayout.ContentHeight(new[] { 2, 1 }));
+        Assert.Equal((450f, 50f), OptionsLayout.Cell(9));
         Assert.Equal("audioBase", OptionsLayout.BaseName("barAudio"));
         Assert.Equal("videoLobbyBase", OptionsLayout.BaseName("barVideoLobby"));
-        Assert.Equal("barGraphics", OptionsLayout.Tabs["graphics"]);
-        Assert.All(OptionsLayout.Tabs.Values, b => Assert.Contains(b, OptionsLayout.BarOrder));
+        // a slider (130 wide) in the sixth column ends inside the 940 page: 20 + 5 · 150 + 130
+        Assert.True(20 + OptionsLayout.Cell(5).X + 130 <= 940);
     }
 
     [Fact]
@@ -287,9 +289,129 @@ public sealed class OptionsPanelTests
         var doc = Converted(OptionsPanel.LayoutFile);
         if (doc is null) return;
         Assert.Equal(new[] { 2, 1, 1, 1, 1, 1 }, OptionsLayout.OriginalBars.Select(b => OptionsLayout.Rows(doc.Root!.Element(b)!)));
-        var ys = OptionsLayout.OriginalBars.Select(b => float.Parse(doc.Root!.Element(b)!.Element("deployment")!.Attribute("pos")!.Value.Split(' ')[1],
-            System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(new[] { 34f, 630f, 520f, 410f, 300f, 190f }.OrderBy(v => v), ys.OrderBy(v => v));
+    }
+
+    static ModSettings Mods()
+    {
+        var s = new ModSettings();
+        CoreGameSettings.DeclareAll(s);
+        s.SetTitle("core.game", "Base game");
+        // a mod with a startup switch (as refined's)
+        s.Declare("refined", new StartupSwitch());
+        s.SetTitle("refined", "Refined");
+        return s;
+    }
+
+    sealed class StartupSwitch : ISettingsStage
+    {
+        public void Declare(ModSettings s) => s.Bool("refined.example", true, SettingScope.Startup, "An example switch");
+    }
+
+    static readonly string[] Actions =
+    {
+        CameraActions.Forward, CameraActions.Back, CameraActions.Left, CameraActions.Right, CameraActions.TurnLeft, CameraActions.TurnRight,
+        CameraActions.ZoomIn, CameraActions.ZoomOut, CameraActions.Drag, CameraActions.Orbit, CameraActions.ResetOrientation,
+        MatchCamera.Up, MatchCamera.Down, MatchCamera.Left, MatchCamera.Right, MatchCamera.TurnRight, MatchCamera.TurnLeft, MatchCamera.ZoomIn,
+        MatchCamera.ZoomOut, MatchCamera.Home, MatchCamera.Drag, MatchCamera.Look, CurrentMatch.PauseAction, CurrentMatch.SpeedAction,
+        CurrentMatch.SaveAction, HudFrame.OptionsAction, HudFrame.StatisticsAction, HudFrame.QuestsAction,
+    };
+
+    static OptionsPlan? Plan(ModSettings? mods = null)
+    {
+        var options = Converted(OptionsPanel.LayoutFile);
+        var settings = Converted(OptionsPanel.TabsLayoutFile);
+        if (options is null || settings is null) return null;
+        return OptionsLayout.Plan(new OptionsSources
+        {
+            Options = options, Settings = settings, Mods = mods ?? Mods(), Actions = Actions, Languages = new[] { "Deutsch (de)", "English (en)" },
+            Screens = new[] { "!engine.window.screen.auto", "1: 1920x1080" }, HasText = _ => false,
+        });
+    }
+
+    [Fact]
+    public void EverySettingHasExactlyOneControl()
+    {
+        var plan = Plan();
+        if (plan is null) return;
+        var shown = plan.Controls.SelectMany(c => c.Settings).ToList();
+        // no setting twice
+        Assert.Empty(shown.GroupBy(x => x).Where(g => g.Count() > 1).Select(g => g.Key));
+        // every setting of the engine's sections and the mods, but those the options leave out
+        static IEnumerable<string> Of<T>(params string[] except) where T : SettingsSection =>
+            SettingsSchema.Of<T>().Settings.Select(s => s.Name).Except(except).Select(n => $"{typeof(T).Name}.{n}");
+        var expected = Of<RenderSettings>(OptionsLayout.NotShownRender.ToArray())
+            .Concat(Of<WindowSettings>()).Concat(Of<AudioSettings>()).Concat(Of<InterfaceSettings>())
+            .Append("language")
+            .Concat(Actions.Select(a => "input:" + a))
+            .Concat(Mods().Declarations.Select(d => d.Name).Except(CoreGameSettings.NotShown))
+            .ToHashSet();
+        Assert.Equal(expected.OrderBy(x => x), shown.OrderBy(x => x));
+        // the network line is stored only
+        Assert.DoesNotContain(shown, x => x.StartsWith("NetworkSettings.", StringComparison.Ordinal));
+        // every control's name is unique across the tabs
+        Assert.Equal(plan.Controls.Count, plan.Controls.Select(c => c.Name).Distinct().Count());
+    }
+
+    [Fact]
+    public void EachOriginalOptionIsShownOnceOrHasItsReason()
+    {
+        var plan = Plan();
+        if (plan is null) return;
+        Assert.Equal(OriginalOptions.Names.OrderBy(n => n), OptionsLayout.OriginalPlaces.Keys.OrderBy(n => n));
+        var names = plan.Controls.Select(c => c.Name).ToHashSet();
+        foreach (var (name, place) in OptionsLayout.OriginalPlaces)
+        {
+            if (place.StartsWith("shown", StringComparison.Ordinal)) Assert.Contains(name, names);
+            else Assert.DoesNotContain(name, names);
+            // a remake control that stands for it is there
+            if (place.StartsWith("the remake's ", StringComparison.Ordinal))
+                foreach (var c in place["the remake's ".Length..].Split(" and "))
+                    Assert.Contains(c, names);
+        }
+        // the effects and interface sliders show their own category only
+        Assert.Equal(new[] { "AudioSettings.Effects" }, plan.Controls.Single(c => c.Name == "effectVol").Settings);
+        Assert.Equal(new[] { "AudioSettings.Interface" }, plan.Controls.Single(c => c.Name == "interfaceVol").Settings);
+    }
+
+    [Fact]
+    public void TheTabsAreTheTemplatesAtMostEightAndFitTheirPages()
+    {
+        var plan = Plan();
+        if (plan is null) return;
+        Assert.Equal(new[] { "graphics", "shadows", "quality", "audio", "keys", "interface", "mods" }, plan.Tabs.Select(t => t.Name));
+        // the template tabControl has eight buttons (tabButton0..7)
+        Assert.True(plan.Tabs.Count <= 8);
+        Assert.Equal((940f, 670f), plan.PageSize);
+        Assert.Equal(plan.Tabs.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), (string?)plan.TabControl!.Attribute("count"));
+        Assert.Equal("tabControl", (string?)plan.TabControl.Attribute("template"));
+        Assert.All(plan.Tabs, t => Assert.True(t.ContentHeight <= plan.PageSize.Height, $"{t.Name}: {t.ContentHeight}"));
+        // the original's groups that stay keep their titles
+        var bars = plan.Tabs.ToDictionary(t => t.Name, t => t.Bars.Select(b => b.Name.LocalName).ToList());
+        Assert.Equal(new[] { "barDisplay", "barVideo" }, bars["graphics"]);
+        Assert.Equal(new[] { "barAudio" }, bars["audio"]);
+        Assert.Equal(new[] { "barInput", "barGame", "barMods" }, bars["mods"]);
+        Assert.Equal("!VIDEO", plan.Tabs[0].Bars[1].Element("desc")!.Element("text")!.Attribute("content")!.Value);
+        // the original's input controls in their original order, core.game's own after them
+        var input = plan.Tabs[^1].Bars[0].Element("inputBase")!.Elements().Where(e => e.Attribute("controltype") is not null).Select(e => e.Name.LocalName);
+        Assert.Equal(new[] { "sScrollSpeed", "cInvertScrolling", "cBorderScrolling", "cSmartCursor", "cFreeCamera", "modcore_game_camera_style", "modcore_game_camera_zoom" }, input);
+    }
+
+    [Fact]
+    public void ATabIsFoundByItsNameAnAliasOrAGroup()
+    {
+        var plan = Plan();
+        if (plan is null) return;
+        Assert.Equal(3, plan.TabOf("audio"));
+        Assert.Equal(3, plan.TabOf("sound"));
+        Assert.Equal(0, plan.TabOf("video"));
+        Assert.Equal(1, plan.TabOf("shadows"));
+        Assert.Equal(5, plan.TabOf("language"));
+        Assert.Equal(6, plan.TabOf("barInput"));
+        Assert.Equal(6, plan.TabOf("game"));
+        Assert.Equal(-1, plan.TabOf("lobby"));
+        // without mod settings there is no mods tab
+        var bare = Plan(new ModSettings());
+        Assert.DoesNotContain(bare!.Tabs, t => t.Name == "mods");
     }
 
     // ── the original's match camera ──
@@ -422,6 +544,114 @@ public sealed class OptionsPanelTests
         // FindNearestVertex S 00687570: the odd rows shifted by half a step
         Assert.Equal((2, 2), MapCameraTerrain.Nearest(new Vector3(3.1f, 0, 2.6f), 1.5f, 1.3f, 0f, 0f, 16, 16, (_, _) => 0f));
         Assert.Equal((2, 1), MapCameraTerrain.Nearest(new Vector3(3.8f, 0, 1.3f), 1.5f, 1.3f, 0f, 0f, 16, 16, (_, _) => 0f));
+    }
+
+    // ── the unlocked zoom and the reset of the orientation ──
+
+    [Fact]
+    public void TheUnlockedWheelZoomsFromTheNearestToTheFreeCamerasFarthest()
+    {
+        var c = new CameraRules(new FlatGround());
+        c.SetZoomMode(true);
+        Assert.Equal(3000f, c.UnlockedZoomMax * 0.3f * c.DistanceScale, 2);
+        float last = c.ZoomTarget;
+        c.WheelDown();
+        // a notch: the step 0.25 or 12 %, whichever is more
+        Assert.Equal(3f * 1.12f, c.ZoomTarget, 5);
+        for (int i = 0; i < 200; i++) c.WheelDown();
+        Assert.Equal(c.UnlockedZoomMax, c.ZoomTarget);
+        for (int i = 0; i < 400; i++)
+        {
+            last = c.ZoomTarget;
+            c.WheelUp();
+            Assert.True(c.ZoomTarget < last || last == 0f);
+        }
+        Assert.Equal(0f, c.ZoomTarget);
+        c.WheelDown();
+        Assert.Equal(0.25f, c.ZoomTarget);
+        // the eye's distance at rest follows the zoom: 21 per unit
+        c.ZoomTarget = 10f;
+        c.FocusOn(new Vector3(40, 0, 40));
+        for (int i = 0; i < 400; i++) c.Update(new CameraInput { Dt = 0.02f, ScrollSpeed = 0.25f, Screen = new Vector2(1024, 768) });
+        Assert.Equal(210f, c.Eye.DistanceTo(c.Focus), 1);
+    }
+
+    [Fact]
+    public void TheUnlockedTiltIsTheOriginalsAtTheStepsAndContinuousBetween()
+    {
+        for (int z = 0; z <= 4; z++) Assert.Equal(CameraRules.StepTilt(z), CameraRules.TiltOf(z), 6);
+        Assert.Equal(-0.55f, CameraRules.TiltOf(0.5f), 6);
+        Assert.Equal(-0.7f, CameraRules.TiltOf(1.5f), 6);
+        Assert.Equal(-0.8f, CameraRules.TiltOf(140f));
+        float prev = CameraRules.TiltOf(0f);
+        for (float z = 0.001f; z < 10f; z += 0.001f)
+        {
+            float t = CameraRules.TiltOf(z);
+            Assert.True(MathF.Abs(t - prev) < 0.001f, $"jump at {z}");
+            Assert.True(t <= prev + 1e-6f);
+            prev = t;
+        }
+        // the view settles on the tilt of the eased zoom
+        var c = new CameraRules(new FlatGround());
+        c.SetZoomMode(true);
+        c.FocusOn(new Vector3(40, 0, 40));
+        c.ZoomTarget = 1.5f;
+        for (int i = 0; i < 400; i++) c.Update(new CameraInput { Dt = 0.02f, ScrollSpeed = 0.25f, Screen = new Vector2(1024, 768) });
+        Assert.Equal(-0.7f, c.LookDirTarget.Y, 4);
+    }
+
+    [Fact]
+    public void TheStepModeIsTheOriginalsAndLockingTakesTheNearestStep()
+    {
+        var c = new CameraRules(new FlatGround());
+        Assert.False(c.Unlocked);
+        c.FocusOn(new Vector3(40, 0, 40));
+        for (int i = 0; i < 400; i++) c.Update(new CameraInput { Dt = 0.02f, ScrollSpeed = 0.25f, Screen = new Vector2(1024, 768) });
+        // zoom 3 at rest: the tilt of step 2..4 and 63 units
+        Assert.Equal(-0.8f, c.LookDirTarget.Y, 4);
+        c.SetZoomMode(true);
+        c.ZoomTarget = 7.3f;
+        c.SetZoomMode(false);
+        Assert.Equal(4f, c.ZoomTarget);
+        c.SetZoomMode(true);
+        c.ZoomTarget = 1.5f;
+        c.SetZoomMode(false);
+        Assert.Equal(2f, c.ZoomTarget);
+        c.WheelUp();
+        Assert.Equal(1f, c.ZoomTarget);
+    }
+
+    [Fact]
+    public void ResettingTheOrientationTurnsBackAndKeepsTheZoomAndTheFocus()
+    {
+        var c = new CameraRules(new FlatGround());
+        c.SetZoomMode(true);
+        c.FocusOn(new Vector3(40, 0, 40));
+        c.ZoomTarget = c.ZoomCurrent = 1.5f;
+        var input = new CameraInput { Dt = 0.02f, ScrollSpeed = 0.25f, Screen = new Vector2(1024, 768) };
+        c.TurnDelete();
+        for (int i = 0; i < 200; i++) c.Update(input);
+        Assert.Equal(1.5f, c.YawCurrent, 3);
+        var focus = c.Focus;
+        c.ResetOrientation();
+        Assert.Equal(0f, c.YawTarget);
+        Assert.Equal(0f, c.LookDirTarget.X);
+        Assert.Equal(-0.7f, c.LookDirTarget.Y, 5);
+        Assert.Equal(MathF.Sqrt(1f - 0.49f), c.LookDirTarget.Z, 5);
+        for (int i = 0; i < 200; i++) c.Update(input);
+        Assert.Equal(0f, c.YawCurrent, 3);
+        Assert.Equal(1.5f, c.ZoomTarget);
+        Assert.Equal(1.5f, c.ZoomCurrent);
+        Assert.Equal(focus.X, c.Focus.X, 3);
+        Assert.Equal(focus.Z, c.Focus.Z, 3);
+        // after the reset Insert and Delete turn as from the start
+        c.TurnInsert();
+        Assert.Equal(-1.5f, c.YawTarget);
+        // the look-around mode keeps its view
+        c.Update(input with { RightButton = true });
+        var look = c.LookDirTarget;
+        c.ResetOrientation();
+        Assert.Equal(look, c.LookDirTarget);
     }
 
     // ── the autosave ──

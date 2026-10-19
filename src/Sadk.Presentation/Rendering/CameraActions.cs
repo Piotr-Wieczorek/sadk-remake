@@ -22,6 +22,15 @@ public static class CameraActions
     public const string ZoomOut = "engine.camera.zoom_out";
 
     /// <summary>
+    /// Turns the camera back to its start orientation, keeping the zoom and the focus: the free camera (<see cref="OrbitCamera"/>)
+    /// and core.game's original match camera. Bound to R by default: a key neither the original (its keys,
+    /// camera-input-cutscenes.md §3.9: the arrows, Insert, Delete, Shift, H, P, X and the layouts' hotkeys; <c>r</c> only toggles
+    /// a developer's AI view while its debug button is held, <c>GameAiDebugToggle::HandleDebugKey</c> S 0061a9c0) nor the remake
+    /// otherwise uses.
+    /// </summary>
+    public const string ResetOrientation = "engine.camera.reset_orientation";
+
+    /// <summary>
     /// Held while dragging moves the focus.
     /// </summary>
     public const string Drag = "engine.camera.drag";
@@ -48,6 +57,7 @@ public static class CameraActions
         (ZoomOut, new InputEvent[] { Mouse(MouseButton.WheelDown), Key(Godot.Key.Minus), Key(Godot.Key.KpSubtract) }),
         (Drag, new InputEvent[] { Mouse(MouseButton.Left) }),
         (Orbit, new InputEvent[] { Mouse(MouseButton.Right) }),
+        (ResetOrientation, new InputEvent[] { Key(Godot.Key.R) }),
     };
 
     /// <summary>

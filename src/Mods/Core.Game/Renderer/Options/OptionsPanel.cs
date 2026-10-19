@@ -10,21 +10,19 @@ using Sadk.Presentation.Settings;
 namespace Core.Game.Rendering.Options;
 
 /// <summary>
-/// The options panel (<c>menuoptions.xml</c>, <c>nMenu::OptionsPanel</c>; frontend-screens.md §2.5, §3.7, app-shell.md §3.9), built
-/// from its layout: the frame 1024 × 768 in the screen's middle (<c>ui_ingame2</c> 130 4 259 628, border 128), the close button
-/// (template <c>NormalDialog_CloseButton</c>, hotkey Esc) and the six groups <c>!VIDEO</c>, <c>!VIDEO LOBBY</c>, <c>!AUDIO</c>,
-/// <c>!INPUT</c>, <c>!GAME</c>, <c>!NETWORK</c> with the 27 option controls, each bound by its name (<c>BindOptionControls</c>
-/// S 005e6780) to the remake's setting with the original's value mapping (<see cref="OriginalOptions"/>). A change applies at
-/// once; there is no apply or cancel.
+/// The options panel (<c>menuoptions.xml</c>, <c>nMenu::OptionsPanel</c>; frontend-screens.md §2.5, §3.7, app-shell.md §3.9) as the
+/// remake's tabbed options in the original's look (the maintainer, 2026-10-19): the panel's frame 1024 × 768 in the screen's
+/// middle (<c>ui_ingame2</c> 130 4 259 628, border 128) and its close button (template <c>NormalDialog_CloseButton</c>, hotkey
+/// Esc) from <c>menuoptions.xml</c>; the tab control of the in-game settings panel, which stands in the same frame
+/// (<c>menuIngameSettings.xml</c> <c>tab</c>, template <c>tabControl</c>, <see cref="UiTabs"/>); on its pages the options' headline
+/// bars with the original's combo boxes, sliders and labels (<see cref="OptionsLayout"/>). Every setting has one control: where an
+/// original option and a remake setting stand for the same value the remake's finer control is shown; the original's own
+/// controls that remain (<c>cVideoMode</c>, the four volumes, the input options, the autosave) keep their elements and their
+/// value mapping (<see cref="OriginalOptions"/>, <c>ApplyOptionValue</c> S 005e5bd0, <c>LoadOptionValue</c> S 005e55b0). A change
+/// applies at once; there is no apply or cancel.
 /// <para>
-/// The remake's own settings are added in the original's look, made from the layout's templates (<see cref="OptionsLayout"/>):
-/// the groups <c>WINDOW</c>, <c>GRAPHICS</c>, <c>SHADOWS</c> and <c>QUALITY</c> after <c>!VIDEO</c>, the ambience and voice sliders
-/// after the original's four volumes and the mute switch under them, the camera after the original's input options and the
-/// key bindings (<c>KEYS</c>) after <c>!INPUT</c>, the language, the interface font and the pause band after the autosave, and the
-/// mods' user settings (mods.md §6.2) last, only when a loaded mod declares any. The original's groups keep their order, their
-/// controls and their places in them; the groups below a group with more rows move down. The content scrolls in the frame
-/// (the wheel, and a scroll bar of the layouts' <c>ChatScrollbar</c> at the right edge) since it no longer fits 768 pixels: at
-/// the top it is the original's page.
+/// A page whose groups do not fit scrolls (the wheel, and a scroll bar of the layouts' <c>ChatScrollbar</c> at its right edge)
+/// [the remake's own: the original's panel does not scroll].
 /// </para>
 /// <para>
 /// Opening (<see cref="FadeIn"/>, 0.2 s, linear: <c>Main::ShowOptionsPanel</c> S 005de880, <c>Game::SetOptionsPanelVisible</c>
@@ -43,6 +41,11 @@ public sealed partial class OptionsPanel : Control
     public const string LayoutFile = "game/ui/layout/menuoptions.xml";
 
     /// <summary>
+    /// The layout whose tab control the options use (<see cref="Panels.IngameSettingsPanel.LayoutFile"/>).
+    /// </summary>
+    public const string TabsLayoutFile = IngameSettingsPanel.LayoutFile;
+
+    /// <summary>
     /// The scroll bar's template (<c>templates.xml</c>) [the remake's own use of it].
     /// </summary>
     public const string ScrollTemplate = "ChatScrollbar";
@@ -59,12 +62,18 @@ public sealed partial class OptionsPanel : Control
     readonly Control?[] controls = new Control?[OriginalOptions.Count];
     readonly List<(int W, int H)> videoModes = new();
     readonly List<Action> refreshers = new();
-    readonly Dictionary<string, Control> bars = new(StringComparer.Ordinal);
-    readonly Dictionary<string, float> barY = new(StringComparer.Ordinal);
-    Control clip = null!, content = null!;
-    UiSliderEx? scroll;
-    float contentHeight, scrollY;
+    readonly List<Page> pages = new();
+    OptionsPlan? plan;
+    UiTabs? tabs;
     bool loading;
+
+    // a tab's page: its clip, its content (the bars) and its scroll
+    sealed class Page
+    {
+        public Control Clip = null!, Content = null!;
+        public UiSliderEx? Scroll;
+        public float ContentHeight, ScrollY;
+    }
 
     /// <summary>
     /// The panel faded out and is hidden.
@@ -83,9 +92,19 @@ public sealed partial class OptionsPanel : Control
     public (int X, int Y) MinResolution { get; private set; } = (1024, 720);
 
     /// <summary>
-    /// The groups in their order, as built.
+    /// The tabs' names in their order, as built.
     /// </summary>
-    public IReadOnlyList<string> Groups => bars.Keys.OrderBy(b => barY[b]).ToList();
+    public IReadOnlyList<string> Tabs => plan?.Tabs.Select(t => t.Name).ToList() ?? new List<string>();
+
+    /// <summary>
+    /// The shown tab's name, or null.
+    /// </summary>
+    public string? ActiveTab => tabs is { Active: >= 0 } t && plan is not null && t.Active < plan.Tabs.Count ? plan.Tabs[t.Active].Name : null;
+
+    /// <summary>
+    /// The plan the panel was built from (its controls and the settings they show).
+    /// </summary>
+    public OptionsPlan? Plan => plan;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -94,10 +113,12 @@ public sealed partial class OptionsPanel : Control
 
     /// <param name="ui">builds the layout's widgets</param>
     /// <param name="layout">the panel's layout (<see cref="LayoutFile"/>)</param>
+    /// <param name="tabsLayout">the layout of the tab control (<see cref="TabsLayoutFile"/>)</param>
     /// <param name="targets">the settings the controls show and change</param>
-    /// <param name="mods">the loaded mods' settings, for their group</param>
+    /// <param name="mods">the loaded mods' settings, for their groups</param>
     /// <param name="intents">where the language change goes (<c>engine.language</c>)</param>
-    public OptionsPanel(UiBuilder ui, XDocument? layout, OptionTargets targets, ModSettings? mods, Sadk.Engine.Intents.IntentEmitter intents)
+    public OptionsPanel(UiBuilder ui, XDocument? layout, XDocument? tabsLayout, OptionTargets targets, ModSettings? mods,
+                        Sadk.Engine.Intents.IntentEmitter intents)
     {
         this.ui = ui;
         this.targets = targets;
@@ -113,173 +134,17 @@ public sealed partial class OptionsPanel : Control
             GD.PrintErr($"core.game.options: {LayoutFile} missing; no options panel");
             return;
         }
-        // the layout is the asset cache's: the remake's elements go into a copy
-        var doc = new XDocument(layout);
-        AddRemakeElements(doc.Root!);
-        Build(ui.Templates.Element(doc.Root!), doc.Root!);
+        if (tabsLayout?.Root?.Element("tab") is null) GD.PrintErr($"core.game.options: {TabsLayoutFile} has no tab control; the options have no tabs");
+        plan = OptionsLayout.Plan(new OptionsSources
+        {
+            Options = layout, Settings = tabsLayout, Mods = mods, Actions = InputSettings.Current.Actions.Where(a => InputMap.HasAction(a)).ToList(),
+            Languages = LanguageEntries(), Screens = ScreenEntries(),
+        });
+        Build(plan);
         Load();
     }
 
     // ── the layout ──
-
-    void AddRemakeElements(XElement root)
-    {
-        var at = 0;
-        (float, float) Next() => OptionsLayout.Cell(at++);
-
-        // WINDOW, GRAPHICS, SHADOWS, QUALITY after !VIDEO
-        at = 0;
-        var window = new List<XElement?>
-        {
-            Generic("win", targets.Window, nameof(WindowSettings.Mode), Next()),
-            OptionsLayout.Combo("winScreen", Next(), ScreenEntries(), "!engine.window.screen"),
-            Generic("win", targets.Window, nameof(WindowSettings.VSync), Next()),
-            Generic("win", targets.Window, nameof(WindowSettings.MaxFps), Next()),
-        }.OfType<XElement>();
-        Insert(root, "barVideo", OptionsLayout.Bar("barWindow", "!engine.options.group.window", window));
-
-        var covered = new HashSet<string>
-        {
-            nameof(RenderSettings.GroundDetail), nameof(RenderSettings.ReflectionDetail), nameof(RenderSettings.MirrorQuality),
-            nameof(RenderSettings.ObjectDetails), nameof(RenderSettings.Detail), nameof(RenderSettings.TextureQuality),
-        };
-        string after = "barWindow";
-        foreach (var (tab, bar, title) in new[] { ("", "barGraphics", "!engine.options.group.graphics"), ("shadows", "barShadows", "!engine.options.group.shadows"),
-                                                  ("quality", "barQuality", "!engine.options.group.quality") })
-        {
-            at = 0;
-            var list = SettingsSchema.Of<RenderSettings>().Settings.Where(s => s.Tab == tab && !covered.Contains(s.Name))
-                .Select(s => Generic("gfx", targets.Render, s.Name, Next())).OfType<XElement>().ToList();
-            Insert(root, after, OptionsLayout.Bar(bar, title, list));
-            after = bar;
-        }
-
-        // !AUDIO: the ambience and the voice beside the original's four sliders, the mute switch under them
-        var audioBase = root.Element("barAudio")?.Element("audioBase");
-        audioBase?.Add(OptionsLayout.VolumeSlider("audAmbience", OptionsLayout.Cell(4), SettingsSchema.Of<AudioSettings>().Find(nameof(AudioSettings.Ambience))!.TextKey),
-            OptionsLayout.VolumeSlider("audVoice", OptionsLayout.Cell(5), SettingsSchema.Of<AudioSettings>().Find(nameof(AudioSettings.Voice))!.TextKey),
-            Generic("aud", targets.Audio, nameof(AudioSettings.MuteInBackground), OptionsLayout.Cell(6)));
-
-        // the key bindings after !INPUT
-        at = 0;
-        var keys = InputSettings.Current.Actions.Where(a => InputMap.HasAction(a))
-            .Select(a => OptionsLayout.KeyBinding("key" + KeyName(a), Next(), ActionLabel(a))).ToList();
-        Insert(root, "barInput", OptionsLayout.Bar("barKeys", "!engine.options.group.keys", keys));
-
-        // the interface after !GAME: the language and the fonts (the engine's)
-        Insert(root, "barGame", OptionsLayout.Bar("barInterface", "!engine.options.group.interface", new[]
-        {
-            OptionsLayout.Combo("ifcLanguage", OptionsLayout.Cell(0), LanguageEntries(), "!engine.options.language"),
-            Generic("ifc", targets.Interface, nameof(InterfaceSettings.Font), OptionsLayout.Cell(1))!,
-        }));
-
-        // the mods' user and startup settings (core.game's among them) that no control of the original shows: a group per mod in
-        // load order, only when some loaded mod declares any
-        string afterBar = "barNetwork";
-        int n = 0;
-        foreach (var group in ModsGroupSettings().GroupBy(d => d.ModId))
-        {
-            at = 0;
-            var list = new List<XElement>();
-            bool noted = false;
-            foreach (var d in group)
-            {
-                if (d.Scope == SettingScope.Startup && !noted)
-                {
-                    // the startup settings from a new row, under the note that they apply when the mods load again
-                    at = (at + OptionsLayout.Columns - 1) / OptionsLayout.Columns * OptionsLayout.Columns;
-                    list.Add(OptionsLayout.Note("modsStartup" + n, OptionsLayout.Cell(at), "!engine.options.mods.startup"));
-                    at += OptionsLayout.Columns;
-                    noted = true;
-                }
-                list.Add(ModElement(d, Next()));
-            }
-            var bar = n == 0 ? "barMods" : $"barMods{n}";
-            Insert(root, afterBar, OptionsLayout.Bar(bar, mods!.TitleOf(group.Key), list));
-            afterBar = bar;
-            n++;
-        }
-    }
-
-    /// <summary>
-    /// The loaded mods' settings the mods groups list: their user settings, then their startup settings (mods.md §6.2), all but
-    /// core.game's options that the original's own controls show (<see cref="CoreGameSettings.InOriginalGroups"/>); in their
-    /// mods' load order (the declarations' order) and their names' order.
-    /// </summary>
-    IEnumerable<SettingDeclaration> ModsGroupSettings() =>
-        mods is null ? Enumerable.Empty<SettingDeclaration>()
-            : mods.OfScope(SettingScope.User).Concat(mods.OfScope(SettingScope.Startup))
-                .Where(d => !CoreGameSettings.InOriginalGroups.Contains(d.Name))
-                .OrderBy(d => ModOrder(d.ModId)).ThenBy(d => d.Scope == SettingScope.Startup);
-
-    // the mods' load order: the order their first declarations were made in
-    int ModOrder(string modId) => mods!.Declarations.Select(d => d.ModId).Distinct().ToList().IndexOf(modId);
-
-    /// <summary>
-    /// A mod setting's control: a combo box for a switch or a list of choices, a slider for a number with a range, an edit
-    /// field otherwise.
-    /// </summary>
-    static XElement ModElement(SettingDeclaration d, (float X, float Y) at)
-    {
-        string name = "mod" + KeyName(d.Name), label = ModLabel(d);
-        if (d.Default is bool) return OptionsLayout.Combo(name, at, new[] { "!Off", "!On" }, label);
-        if (d.Choices is { Count: > 0 } choices) return OptionsLayout.Combo(name, at, choices.Select(c => ChoiceLabel(d, c)).ToList(), label);
-        if (d.HasRange && d.Default is int or float)
-        {
-            var (snap, format) = ModSlider(d);
-            return OptionsLayout.RangeSlider(name, at, label, d.Min, d.Max, snap, format);
-        }
-        return OptionsLayout.Edit(name, at, label);
-    }
-
-    /// <summary>
-    /// A mod number's slider: a position per whole number for an integer (at most 201), a hundredth of the range for a fraction.
-    /// </summary>
-    static (int SnapCount, string Format) ModSlider(SettingDeclaration d) =>
-        d.Default is int ? ((d.Max - d.Min) is >= 1 and <= 200 ? (int)(d.Max - d.Min) + 1 : 0, "%.0f") : (101, "%.2f");
-
-    /// <summary>
-    /// A choice's label: the text key <c>!&lt;setting&gt;.&lt;choice&gt;</c> when a table has it, else the choice.
-    /// </summary>
-    static string ChoiceLabel(SettingDeclaration d, string choice) =>
-        Locale.Current?.TryFetch($"!{d.Name}.{choice}", out _) == true ? $"!{d.Name}.{choice}" : choice;
-
-    static void Insert(XElement root, string after, XElement bar)
-    {
-        if (root.Element(after) is { } a) a.AddAfterSelf(bar);
-        else root.Add(bar);
-    }
-
-    /// <summary>
-    /// The element of a remake setting: a combo box for a switch, an enum or a list of numbers, a slider for a range.
-    /// </summary>
-    static XElement? Generic(string prefix, SettingsSection section, string property, (float X, float Y) at)
-    {
-        var s = SettingsSchema.Of(section.GetType()).Find(property);
-        if (s is null) return null;
-        string name = prefix + s.Name;
-        if (s.Type == typeof(bool)) return OptionsLayout.Combo(name, at, new[] { "!Off", "!On" }, s.TextKey);
-        if (s.Type.IsEnum) return OptionsLayout.Combo(name, at, Enum.GetValues(s.Type).Cast<object>().Select(s.ValueKey).ToList(), s.TextKey);
-        if (s.IsInteger && s.Choices is { Length: > 0 } choices)
-            return OptionsLayout.Combo(name, at, choices.Select(c => Locale.Current?.TryFetch(s.ChoiceKey(c), out _) == true ? s.ChoiceKey(c)
-                : c.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList(), s.TextKey);
-        if (s.IsNumber && s.HasRange)
-        {
-            var (snap, format) = OptionsLayout.SliderOf(s);
-            return OptionsLayout.RangeSlider(name, at, s.TextKey, s.Min, s.Max, snap, format);
-        }
-        return null;
-    }
-
-    static string KeyName(string id) => new(id.Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());
-
-    /// <summary>
-    /// An action's label: the text key <c>!&lt;action&gt;</c> when a table has it, else the action's name.
-    /// </summary>
-    static string ActionLabel(string action) => Locale.Current?.TryFetch("!" + action, out _) == true ? "!" + action : action;
-
-    static string ModLabel(SettingDeclaration d) =>
-        Locale.Current?.TryFetch("!" + d.Name, out _) == true ? "!" + d.Name : d.Description.Length > 0 ? d.Description : d.Name;
 
     static List<string> ScreenEntries()
     {
@@ -298,8 +163,9 @@ public sealed partial class OptionsPanel : Control
     static List<string> LanguageEntries() =>
         Languages().Select(code => Locale.Current!.GameTable(code).TryGetValue("!engine.language.name", out var n) ? $"{n} ({code})" : code).ToList();
 
-    void Build(UiElement root, XElement xml)
+    void Build(OptionsPlan p)
     {
+        var root = ui.Templates.Element(p.Document.Root!);
         MinResolution = (root.Int("minResolutionX", 1024), root.Int("minResolutionY", 720));
         var rect = root.Rect(ui.Screen, ui.Screen);
         Size = rect.Size;
@@ -309,41 +175,60 @@ public sealed partial class OptionsPanel : Control
         OffsetTop = -rect.Size.Y / 2;
         OffsetBottom = rect.Size.Y / 2;
         ui.Shape(this, root.Child("shape"), root);
-        // the groups scroll inside the frame (the remake's: the original's six fit the frame)
-        clip = new Control { Name = "Groups", ClipContents = true, MouseFilter = MouseFilterEnum.Pass, Position = new Vector2(0, ClipTop),
-                             Size = new Vector2(rect.Size.X, rect.Size.Y - ClipTop - ClipBottom) };
-        AddChild(clip);
-        content = new Control { Name = "Content", MouseFilter = MouseFilterEnum.Pass, Size = new Vector2(rect.Size.X, 0) };
-        clip.AddChild(content);
-        var rows = new List<int>();
-        var order = new List<string>();
-        var names = OptionsLayout.BarOrder.SelectMany(n => n == "barMods"
-            ? xml.Elements().Select(e => e.Name.LocalName).Where(e => e.StartsWith("barMods", StringComparison.Ordinal)) : new[] { n });
-        foreach (var name in names)
+        // the close button and the tab control; the bars go onto the pages
+        var bars = p.Tabs.SelectMany(t => t.Bars).Select(b => b.Name.LocalName).ToHashSet();
+        foreach (var child in root.Created().Where(e => !bars.Contains(e.Name)))
         {
-            if (xml.Element(name) is not { } bar) continue;
-            order.Add(name);
-            rows.Add(OptionsLayout.Rows(bar));
+            var c = ui.Build(child, this, rect.Size);
+            if (c is UiTabs t) tabs = t;
         }
-        var ys = OptionsLayout.BarPositions(rows);
-        for (int i = 0; i < order.Count; i++)
-        {
-            var c = ui.Build(ui.Templates.Element(xml.Element(order[i])!), content, rect.Size);
-            c.Position = new Vector2(c.Position.X, ys[i] - ClipTop);
-            bars[order[i]] = c;
-            barY[order[i]] = ys[i];
-        }
-        contentHeight = OptionsLayout.ContentHeight(rows);
-        content.Size = new Vector2(rect.Size.X, contentHeight);
-        // the close button over the groups
-        foreach (var child in root.Created().Where(e => !bars.ContainsKey(e.Name)))
-            ui.Build(child, this, rect.Size);
         if (FindChild("closeButton", true, false) is UiButton close) close.Pressed += Close;
-        // the drop-downs open over everything (the frame's clip would cut them)
-        foreach (var combo in content.FindChildren("*", "", true, false).OfType<UiCombo>()) combo.PopupLayer = this;
+        if (tabs is not null && p.TabControl is not null)
+        {
+            // the pages' frame (tabBox's shape border) keeps the groups inside it
+            float inset = ui.Templates.Element(p.TabControl).Child("tab0").Child("shape").Float("border", 0f);
+            for (int i = 0; i < p.Tabs.Count && i < tabs.Pages.Count; i++) pages.Add(BuildPage(p.Tabs[i], tabs.Pages[i], inset));
+            tabs.Selected += _ => Callable.From(Refit).CallDeferred();
+        }
+        // the drop-downs open over everything (the pages' clips would cut them)
+        foreach (var combo in FindChildren("*", "", true, false).OfType<UiCombo>()) combo.PopupLayer = this;
         FitLabels();
-        BuildScroll(rect.Size);
         Bind();
+    }
+
+    Page BuildPage(OptionsTab tab, Control pageControl, float inset)
+    {
+        var size = pageControl.Size;
+        var page = new Page();
+        page.Clip = new Control
+        {
+            Name = "Groups", ClipContents = true, MouseFilter = MouseFilterEnum.Pass, Position = new Vector2(0, inset),
+            Size = new Vector2(size.X, Math.Max(0, size.Y - 2 * inset)),
+        };
+        pageControl.AddChild(page.Clip);
+        page.Content = new Control { Name = "Content", MouseFilter = MouseFilterEnum.Pass, Size = new Vector2(size.X, tab.ContentHeight) };
+        page.Clip.AddChild(page.Content);
+        foreach (var bar in tab.Bars)
+        {
+            var c = ui.Build(ui.Templates.Element(bar), page.Content, size);
+            c.Position -= new Vector2(0, inset);
+        }
+        page.ContentHeight = tab.ContentHeight;
+        float view = page.Clip.Size.Y;
+        if (page.ContentHeight - inset > view)
+        {
+            // [inferred] the scroll bar inside the page's right edge, beside the last column (which ends at x 900)
+            var e = new XElement("optionsScroll", new XAttribute("controltype", "sliderex"), new XAttribute("template", ScrollTemplate),
+                new XElement("deployment", new XAttribute("alignx", "none"), new XAttribute("aligny", "none"), new XAttribute("offset", "0 0"),
+                    new XAttribute("pos", $"{size.X - 19 - inset - 4} {inset + 4}"), new XAttribute("size", $"19 {view - 8}")));
+            page.Scroll = ui.Build(ui.Templates.Element(e), pageControl, size) as UiSliderEx;
+            if (page.Scroll is not null)
+            {
+                page.Scroll.State.SetCount((int)Math.Ceiling((page.ContentHeight - inset - view) / ScrollStep) + 1);
+                page.Scroll.State.ValueChanged += v => ScrollTo(page, v * ScrollStep, fromBar: true);
+            }
+        }
+        return page;
     }
 
     /// <summary>
@@ -359,20 +244,22 @@ public sealed partial class OptionsPanel : Control
     /// </summary>
     void FitLabels()
     {
-        foreach (var node in content.FindChildren("*", "", true, false).OfType<UiNode>())
-        {
-            if (node.Name != "desc" && node.Name != "headline" || node.Label is not { } label || node.GetParent() is not Control owner) continue;
-            // a group's title spans its bar
-            if (bars.ContainsValue(owner)) continue;
-            var key = label.Text;
-            label.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
-            fitted.Add((label, key));
-            if (owner.TooltipText.Length == 0 && key.StartsWith('!'))
+        var bars = plan!.Tabs.SelectMany(t => t.Bars).Select(b => b.Name.LocalName).ToHashSet();
+        foreach (var page in pages)
+            foreach (var node in page.Content.FindChildren("*", "", true, false).OfType<UiNode>())
             {
-                owner.TooltipText = Locale.Current?.TryFetch(key + ".tip", out _) == true ? key + ".tip" : key;
-                if (owner.MouseFilter == MouseFilterEnum.Ignore) owner.MouseFilter = MouseFilterEnum.Pass;
+                if (node.Name != "desc" && node.Name != "headline" || node.Label is not { } label || node.GetParent() is not Control owner) continue;
+                // a group's title spans its bar
+                if (bars.Contains(owner.Name)) continue;
+                var key = label.Text;
+                label.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+                fitted.Add((label, key));
+                if (owner.TooltipText.Length == 0 && key.StartsWith('!'))
+                {
+                    owner.TooltipText = Locale.Current?.TryFetch(key + ".tip", out _) == true ? key + ".tip" : key;
+                    if (owner.MouseFilter == MouseFilterEnum.Ignore) owner.MouseFilter = MouseFilterEnum.Pass;
+                }
             }
-        }
         Refit();
     }
 
@@ -393,66 +280,44 @@ public sealed partial class OptionsPanel : Control
         }
     }
 
-    /// <summary>
-    /// The groups' clip inside the frame: from y 30 (four above <c>barVideo</c>'s 34) to 28 above the bottom (the frame's lower
-    /// edge) [inferred: the original does not clip; its last row, <c>cConnectionType</c>, ends at y 718].
-    /// </summary>
-    public const float ClipTop = 30, ClipBottom = 28;
+    // ── tabs and scrolling ──
 
     /// <summary>
-    /// The scroll bar inside the frame's right edge, under the close button, beside the controls' last column (which ends at x
-    /// 930) [inferred: the original's panel does not scroll].
+    /// Shows a tab by its <c>tab</c> name (<see cref="OptionsLayout.TabOrder"/>, <see cref="OptionsLayout.TabAliases"/>) or the name
+    /// of a group on it; with <paramref name="fade"/> as a click on its button (the pages fade over the template's
+    /// <c>fadetime</c>), without at once. False for a name of no tab.
     /// </summary>
-    void BuildScroll(Vector2 size)
+    public bool ShowTab(string name, bool fade = true)
     {
-        float view = size.Y - ClipTop - ClipBottom;
-        if (contentHeight + FirstBarSlack <= view) return;
-        var e = new XElement("optionsScroll", new XAttribute("controltype", "sliderex"), new XAttribute("template", ScrollTemplate),
-            new XElement("deployment", new XAttribute("alignx", "none"), new XAttribute("aligny", "none"), new XAttribute("offset", "0 0"),
-                new XAttribute("pos", $"{size.X - 56} {ClipTop + 44}"), new XAttribute("size", $"19 {view - 64}")));
-        scroll = ui.Build(ui.Templates.Element(e), this, size) as UiSliderEx;
-        if (scroll is null) return;
-        scroll.State.SetCount(Positions(view));
-        scroll.State.ValueChanged += v => ScrollTo(v * ScrollStep, fromBar: true);
-    }
-
-    // the content's top above the clip (the first bar's 34 less the clip's 30)
-    const float FirstBarSlack = 4;
-
-    int Positions(float view) => (int)Math.Ceiling(Math.Max(0, contentHeight + FirstBarSlack - view) / ScrollStep) + 1;
-
-    /// <summary>
-    /// The content's scroll offset in pixels.
-    /// </summary>
-    public float ScrollY => scrollY;
-
-    void ScrollTo(float y, bool fromBar = false)
-    {
-        float view = clip.Size.Y;
-        float max = Math.Max(0, contentHeight + FirstBarSlack - view);
-        scrollY = Math.Clamp(y, 0, max);
-        content.Position = new Vector2(0, -scrollY);
-        if (!fromBar && scroll is not null) scroll.State.SetValue((int)Math.Round(scrollY / ScrollStep), notify: false);
-    }
-
-    /// <summary>
-    /// Scrolls so that a group's bar stands where <c>barVideo</c> stands at the top: by a <c>tab</c> name of
-    /// <see cref="OptionsLayout.Tabs"/> or a bar's name. False for a group that is not there.
-    /// </summary>
-    public bool ShowGroup(string name)
-    {
-        var bar = OptionsLayout.Tabs.TryGetValue(name, out var b) ? b : name;
-        if (!barY.TryGetValue(bar, out var y)) return false;
-        ScrollTo(y - OptionsLayout.FirstBarY);
+        if (tabs is null || plan?.TabOf(name) is not { } i || i < 0) return false;
+        if (fade) tabs.Click(i);
+        else tabs.Select(i, fade: false);
+        Callable.From(Refit).CallDeferred();
         return true;
+    }
+
+    /// <summary>
+    /// The shown page's scroll offset in pixels.
+    /// </summary>
+    public float ScrollY => CurrentPage?.ScrollY ?? 0f;
+
+    Page? CurrentPage => tabs is { Active: >= 0 } t && t.Active < pages.Count ? pages[t.Active] : null;
+
+    void ScrollTo(Page page, float y, bool fromBar = false)
+    {
+        float view = page.Clip.Size.Y;
+        float max = Math.Max(0, page.ContentHeight - page.Clip.Position.Y - view);
+        page.ScrollY = Math.Clamp(y, 0, max);
+        page.Content.Position = new Vector2(0, -page.ScrollY);
+        if (!fromBar && page.Scroll is not null) page.Scroll.State.SetValue((int)Math.Round(page.ScrollY / ScrollStep), notify: false);
     }
 
     public override void _GuiInput(InputEvent e)
     {
-        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel && CurrentPage is { } page)
         {
             AcceptEvent();
-            ScrollTo(scrollY + (wheel.ButtonIndex == MouseButton.WheelUp ? -ScrollStep : ScrollStep));
+            ScrollTo(page, page.ScrollY + (wheel.ButtonIndex == MouseButton.WheelUp ? -ScrollStep : ScrollStep));
         }
     }
 
@@ -460,11 +325,15 @@ public sealed partial class OptionsPanel : Control
 
     void Bind()
     {
-        // BindOptionControls S 005e6780: each option's control by its name, its change applying the option at once
+        // BindOptionControls S 005e6780: each option's control by its name, its change applying the option at once; the original's
+        // controls the tabs do not show are left out (OptionsLayout.OriginalPlaces)
         for (int n = 0; n < OriginalOptions.Count; n++)
         {
             int option = n;
             var c = FindChild(OriginalOptions.Names[n], true, false) as Control;
+            // the effects' and the interface's sliders show one category each (the remake's finer volumes; the original's sets
+            // the ambience and the voice with them, S 005e5bd0 cases 18, 19)
+            if (option is OriginalOptions.EffectVolume or OriginalOptions.InterfaceVolume) continue;
             controls[n] = c;
             switch (c)
             {
@@ -481,11 +350,10 @@ public sealed partial class OptionsPanel : Control
                         if (!loading) OriginalOptions.Apply(option, targets, value: v);
                     };
                     break;
-                default:
-                    GD.PrintErr($"core.game.options: {LayoutFile} has no control {OriginalOptions.Names[n]}");
-                    break;
             }
         }
+        BindVolume(OriginalOptions.Names[OriginalOptions.EffectVolume], nameof(AudioSettings.Effects));
+        BindVolume(OriginalOptions.Names[OriginalOptions.InterfaceVolume], nameof(AudioSettings.Interface));
         BindRemake();
     }
 
@@ -516,26 +384,28 @@ public sealed partial class OptionsPanel : Control
             };
             refreshers.Add(() => language.Selected = codes.IndexOf(Locale.Current?.Language ?? ""));
         }
-        foreach (var box in content.FindChildren("key*", "", true, false).OfType<KeyBindingBox>())
+        foreach (var box in FindChildren("key*", "", true, false).OfType<KeyBindingBox>())
         {
-            var action = InputSettings.Current.Actions.FirstOrDefault(a => "key" + KeyName(a) == box.Name);
+            var action = InputSettings.Current.Actions.FirstOrDefault(a => "key" + OptionsLayout.KeyName(a) == box.Name);
             if (action is null) continue;
             box.Action = action;
             box.Refresh();
             refreshers.Add(box.Refresh);
         }
-        foreach (var d in ModsGroupSettings())
+        if (mods is null) return;
+        // the mods' settings shown by a control of their own (those the original's controls show are bound above)
+        foreach (var d in mods.Declarations)
         {
             var decl = d;
-            switch (Find("mod" + KeyName(d.Name)))
+            switch (Find("mod" + OptionsLayout.KeyName(d.Name)))
             {
                 case UiCombo combo when decl.Default is bool:
                     combo.ItemSelected += i => SetMod(decl, i == 1);
-                    refreshers.Add(() => combo.Selected = (bool)mods!.NextValue(decl.Name) ? 1 : 0);
+                    refreshers.Add(() => combo.Selected = (bool)mods.NextValue(decl.Name) ? 1 : 0);
                     break;
                 case UiCombo combo when decl.Choices is { Count: > 0 } choices:
                     combo.ItemSelected += i => SetMod(decl, choices[i]);
-                    refreshers.Add(() => combo.Selected = choices.ToList().IndexOf((string)mods!.NextValue(decl.Name)));
+                    refreshers.Add(() => combo.Selected = choices.ToList().IndexOf((string)mods.NextValue(decl.Name)));
                     break;
                 case UiSlider slider:
                     slider.ValueChanged += v =>
@@ -543,7 +413,7 @@ public sealed partial class OptionsPanel : Control
                         double x = decl.Min + (decl.Max - decl.Min) * v;
                         SetMod(decl, decl.Default is int ? (object)(int)Math.Round(x) : (float)x);
                     };
-                    refreshers.Add(() => slider.SetValue((float)((Convert.ToDouble(mods!.NextValue(decl.Name), System.Globalization.CultureInfo.InvariantCulture) - decl.Min)
+                    refreshers.Add(() => slider.SetValue((float)((Convert.ToDouble(mods.NextValue(decl.Name), System.Globalization.CultureInfo.InvariantCulture) - decl.Min)
                         / (decl.Max - decl.Min)), notify: false));
                     break;
                 case UiEdit edit:
@@ -551,7 +421,7 @@ public sealed partial class OptionsPanel : Control
                     {
                         if (ModSettings.Parse(decl, text) is { } v) SetMod(decl, v);
                     };
-                    refreshers.Add(() => edit.SetText(ModSettings.Format(mods!.NextValue(decl.Name))));
+                    refreshers.Add(() => edit.SetText(ModSettings.Format(mods.NextValue(decl.Name))));
                     break;
             }
         }
@@ -565,7 +435,7 @@ public sealed partial class OptionsPanel : Control
         else mods.Set(d.Name, value);
     }
 
-    Control? Find(string name) => content.FindChild(name, true, false) as Control;
+    Control? Find(string name) => FindChild(name, true, false) as Control;
 
     void BindGeneric(string prefix, SettingsSection section, params string[] properties)
     {
@@ -614,7 +484,7 @@ public sealed partial class OptionsPanel : Control
     // ── showing the settings ──
 
     /// <summary>
-    /// Shows every control's setting: the original's 27 as <c>LoadOptionValue</c> S 005e55b0 (the video modes first,
+    /// Shows every control's setting: the original's shown options as <c>LoadOptionValue</c> S 005e55b0 (the video modes first,
     /// <c>FillVideoModeCombo</c> S 005e64b0), then the remake's. Showing writes nothing.
     /// </summary>
     public void Load()

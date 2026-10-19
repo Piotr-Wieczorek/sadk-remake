@@ -236,7 +236,7 @@ public sealed partial class IngameSettingsPanel : Control
         if (Me is not { } me) return;
         if (IsOpen)
         {
-            if (tab >= 0) tabs?.Select(tab, notify: false);
+            if (tabs is not null && tab >= 0 && tab < tabs.Pages.Count) tabs.Select(tab, notify: false);
             return;
         }
         // OnXmlLoaded S 00621480: SetValue of the four sliders (notifying; nothing observes them), RefreshGoodSlots, the drag
@@ -249,7 +249,8 @@ public sealed partial class IngameSettingsPanel : Control
         LoadCopy(me);
         selectedGroup = -1;
         LoadGroups(me);
-        tabs?.Select(tab >= 0 ? tab : tabs.DefaultTab, notify: false);
+        // a new panel's tab control shows its page at once (TabControl::LoadFromXml S 004bad00 with the fade time 0)
+        tabs?.Select(tab >= 0 && tab < tabs.Pages.Count ? tab : tabs.DefaultTab, notify: false, fade: false);
         UpdateDiplomacy();
         fade?.Kill();
         closing = false;

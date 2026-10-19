@@ -357,7 +357,7 @@ public sealed partial class InfoBoxView
     public bool ClickTab(int page)
     {
         if (members.Values.OfType<UiTabs>().FirstOrDefault() is not { } tabs || page < 0 || page >= tabs.Buttons.Count || !tabs.Buttons[page].Visible) return false;
-        tabs.Select(page);
+        tabs.Click(page);
         return true;
     }
 

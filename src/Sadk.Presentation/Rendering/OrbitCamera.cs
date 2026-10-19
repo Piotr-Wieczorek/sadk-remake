@@ -7,7 +7,7 @@ namespace Sadk.Presentation.Rendering;
 /// focus point and moves a world renderer's <see cref="WorldRenderer.Camera"/>, keeping the focus inside the world's
 /// <see cref="WorldRenderer.Bounds"/> and the eye above its <see cref="WorldRenderer.GroundHeight"/>. Its controls are the
 /// input actions of <see cref="CameraActions"/> (by default: right mouse button turns and tilts, left button or W A S D
-/// pan, Q and E turn, the wheel zooms). Its speeds, limits and start pose are the remake's own. The match's camera with
+/// pan, Q and E turn, the wheel zooms, R turns it back to the start orientation). Its speeds, limits and start pose are the remake's own. The match's camera with
 /// the original's zoom steps, tilt and border clamp is separate presentation code (renderer.md §8.1).
 /// <para>
 /// It only reacts to input nothing else took: a key or button counts as held once its press has reached
@@ -42,7 +42,12 @@ public sealed partial class OrbitCamera : Node
     /// <summary>
     /// The tilt above the ground plane, in radians (2° to 89°).
     /// </summary>
-    public float Pitch { get; set; } = Mathf.DegToRad(50);
+    public float Pitch { get; set; } = DefaultPitch;
+
+    /// <summary>
+    /// The tilt the camera starts with and <see cref="ResetOrientation"/> returns to: 50° (the remake's own).
+    /// </summary>
+    public static readonly float DefaultPitch = Mathf.DegToRad(50);
 
     /// <summary>
     /// The eye's distance from the focus; starts at the renderer's <see cref="WorldRenderer.ReferenceEyeDistance"/>.
@@ -50,7 +55,12 @@ public sealed partial class OrbitCamera : Node
     public float Distance { get; set; }
 
     public float MinDistance { get; set; } = 5;
-    public float MaxDistance { get; set; } = 3000;
+    public float MaxDistance { get; set; } = DefaultMaxDistance;
+
+    /// <summary>
+    /// The farthest eye distance by default (the remake's own); the original match camera's unlocked zoom reaches as far.
+    /// </summary>
+    public const float DefaultMaxDistance = 3000;
 
     /// <summary>
     /// How far the eye keeps above the ground.
@@ -103,6 +113,17 @@ public sealed partial class OrbitCamera : Node
     }
 
     /// <summary>
+    /// Turns the camera back to its start orientation, no turn and the start tilt (<see cref="DefaultPitch"/>), keeping the focus
+    /// and the distance (the action <see cref="CameraActions.ResetOrientation"/>).
+    /// </summary>
+    public void ResetOrientation()
+    {
+        Yaw = 0;
+        Pitch = DefaultPitch;
+        Apply();
+    }
+
+    /// <summary>
     /// Moves the focus by a ground offset seen from the camera (x right, z toward the viewer).
     /// </summary>
     public void Pan(Vector3 by)
@@ -146,5 +167,6 @@ public sealed partial class OrbitCamera : Node
         }
         else if (e.IsActionPressed(CameraActions.ZoomIn)) { Distance = MathF.Max(Distance * 0.88f, MinDistance); Apply(); }
         else if (e.IsActionPressed(CameraActions.ZoomOut)) { Distance = MathF.Min(Distance * 1.12f, MaxDistance); Apply(); }
+        else if (e.IsActionPressed(CameraActions.ResetOrientation)) ResetOrientation();
     }
 }

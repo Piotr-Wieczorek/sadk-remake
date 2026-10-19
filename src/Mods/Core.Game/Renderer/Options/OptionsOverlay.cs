@@ -11,7 +11,8 @@ namespace Core.Game.Rendering.Options;
 /// (<see cref="OptionsPanel"/>) over the current mode, from the main menu's <c>!SETTINGS</c>, the game menu's <c>!Options</c>
 /// (<c>cbMenu</c>), the game screen's <c>btOptions</c> and its key O, and the map view's button, as the original opens the one
 /// panel from its main menu (<c>Main::ShowOptionsPanel</c> S 005de880) and its game screen (<c>Game::SetOptionsPanelVisible</c>
-/// S 005eac90). <c>tab</c> scrolls to a group (<see cref="OptionsLayout.Tabs"/>; the old options screen's tab names among them).
+/// S 005eac90). <c>tab</c> shows a tab (<see cref="OptionsLayout.TabOrder"/>, <see cref="OptionsLayout.TabAliases"/>, or a group's
+/// name).
 /// Not modal: as the original's panel, which is a child of the screen, it covers only its frame.
 /// <para>
 /// A new panel at every opening, freed once it has faded out, as the game screen does (S 005efea0; the main menu keeps its
@@ -22,11 +23,12 @@ namespace Core.Game.Rendering.Options;
 /// </para>
 /// <para>
 /// Unattended: <c>core.game.options.change {control, index, value}</c> chooses entry <c>index</c> of a combo box or moves a slider
-/// to <c>value</c> (0..1) by the control's name (<see cref="OriginalOptions.Names"/> or a remake element's), <c>.group {name}</c>
-/// scrolls, <c>.close</c> is the close button, <c>.hide</c> and <c>.toggle</c> are the game menu's:
+/// to <c>value</c> (0..1) by the control's name (<see cref="OriginalOptions.Names"/> or a remake element's), <c>.tab {name}</c>
+/// clicks a tab's button (<c>.group {name}</c> the same, by a tab's or a group's name), <c>.close</c> is the close button,
+/// <c>.hide</c> and <c>.toggle</c> are the game menu's:
 /// </para>
 /// <code><![CDATA[
-/// --emit=engine.options?tab=audio;core.game.options.change?control=cShadowDetail&index=0;core.game.options.close
+/// --emit=engine.options?tab=audio;core.game.options.change?control=musicVol&value=0.5;core.game.options.tab?name=shadows;core.game.options.close
 /// ]]></code>
 /// </summary>
 [Overlay("core.game.options", Replaces = "engine.options")]
@@ -54,13 +56,14 @@ public sealed class OptionsOverlay : Overlay<OptionsParams>
         var display = window.Mode == WindowMode.Windowed ? (window.Width, window.Height)
             : (WindowSettings.ScreenSize(window.Screen).X, WindowSettings.ScreenSize(window.Screen).Y);
         var targets = new OptionTargets { DisplaySize = display, LobbyExists = false };
-        panel = new OptionsPanel(ui, rc.Document(OptionsPanel.LayoutFile), targets, ctx.Settings, Intents);
+        panel = new OptionsPanel(ui, rc.Document(OptionsPanel.LayoutFile), rc.Document(OptionsPanel.TabsLayoutFile), targets, ctx.Settings, Intents);
         holder.AddChild(panel);
         panel.FadedOut += Close;
         screen.Panel = panel;
         // OptionsPanel::ctor S 005e62f0: an offline game stands still while the panel exists
         match.StopForOptions();
-        if (p.Tab is { Length: > 0 } tab && !panel.ShowGroup(tab)) GD.PrintErr($"core.game.options: no group {tab}");
+        // a new panel: the tab at once (its tab control is loaded with the fade time 0, TabControl::LoadFromXml S 004bad00)
+        if (p.Tab is { Length: > 0 } tab && !panel.ShowTab(tab, fade: false)) GD.PrintErr($"core.game.options: no tab {tab}");
         return holder;
     }
 
@@ -69,7 +72,7 @@ public sealed class OptionsOverlay : Overlay<OptionsParams>
         if (panel is null) return;
         // shown again while it fades out: the fade turns round (FadeIn from the current opacity, S 004c3d50)
         if (!panel.Visible || panel.Modulate.A < 1) panel.FadeIn();
-        if (p.Tab is { Length: > 0 } tab) panel.ShowGroup(tab);
+        if (p.Tab is { Length: > 0 } tab && !panel.ShowTab(tab)) GD.PrintErr($"core.game.options: no tab {tab}");
     }
 
     public override void Closed()
@@ -83,7 +86,8 @@ public sealed class OptionsOverlay : Overlay<OptionsParams>
 }
 
 /// <summary>
-/// The group the options panel scrolls to (a <c>tab</c> of <see cref="OptionsLayout.Tabs"/> or a bar's name).
+/// The tab the options panel shows (a <c>tab</c> name of <see cref="OptionsLayout.TabOrder"/> or <see cref="OptionsLayout.TabAliases"/>,
+/// or a group's name).
 /// </summary>
 public sealed record OptionsParams(string? Tab = null);
 
@@ -121,10 +125,19 @@ public sealed class OptionsHandlers
     }
 
     /// <summary>
-    /// Scrolls to a group.
+    /// A click on a tab's button, by the tab's name.
+    /// </summary>
+    [Handler("core.game.options.tab")]
+    void Tab(OptionsGroupParams p)
+    {
+        if (screen.Panel is { } panel && !panel.ShowTab(p.Name)) GD.PrintErr($"core.game.options.tab: no tab {p.Name}");
+    }
+
+    /// <summary>
+    /// The tab that holds a group (by the group's or the tab's name), as a click on its button.
     /// </summary>
     [Handler("core.game.options.group")]
-    void Group(OptionsGroupParams p) => screen.Panel?.ShowGroup(p.Name);
+    void Group(OptionsGroupParams p) => Tab(p);
 
     /// <summary>
     /// The close button.
@@ -158,6 +171,6 @@ public sealed class OptionsHandlers
 public sealed record OptionsChangeParams(string Control, int Index = 0, float Value = 0f);
 
 /// <summary>
-/// A group's name.
+/// A tab's or a group's name.
 /// </summary>
 public sealed record OptionsGroupParams(string Name);

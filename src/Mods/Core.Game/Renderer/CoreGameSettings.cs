@@ -21,6 +21,25 @@ public enum MatchCameraStyle
 }
 
 /// <summary>
+/// How the original's match camera zooms (the user setting <see cref="CoreGameSettings.ZoomName"/>; the maintainer, 2026-10-19:
+/// "in original mode, camera zoom levels should be fully unlocked").
+/// </summary>
+public enum MatchCameraZoom
+{
+    /// <summary>
+    /// The remake's: the wheel zooms in small steps from the original's nearest view out to the free camera's farthest, the
+    /// tilt following the original's tilt by zoom continuously (<see cref="Camera.CameraRules.TiltOf"/>). The default.
+    /// </summary>
+    Unlocked,
+
+    /// <summary>
+    /// The original's five zoom steps 0 to 4, the tilt set by the step (<c>OnWheelUp</c> S 00786960, <c>OnWheelDown</c>
+    /// S 00786a10, <c>UpdateStandardView</c> S 00785c10).
+    /// </summary>
+    Steps,
+}
+
+/// <summary>
 /// How wide the pause panel's band is drawn (<c>pause/bar</c> of <c>menuingame.xml</c>; the user setting
 /// <see cref="CoreGameSettings.PauseBarName"/>).
 /// </summary>
@@ -43,8 +62,8 @@ public enum PauseBar
 /// core.game's user settings (docs/remake/mods.md §6.2; <see cref="SettingScope.User"/>, kept in the mod profile): the options of
 /// the original's options panel that belong to this game's screens and rules rather than to the engine (the maintainer,
 /// 2026-10-18: what is not game specific stays an engine setting, what belongs to the core mods is theirs) and the remake's own
-/// options of core.game. The camera options apply to the original's camera. The original's controls in its groups write them (<see cref="Options.OriginalOptions"/>); those the
-/// original has no control for are listed in the options panel's mods group. The defaults are the original's
+/// options of core.game. The camera options apply to the original's camera. They are shown in core.game's part of the options'
+/// Mods tab, the original's controls among them (<see cref="OriginalControls"/>, <see cref="OptionsGroups"/>). The defaults are the original's
 /// (<c>UserProfile_ResetSettingsDefaults</c> S 00579c00) where it has the option.
 /// <para>
 /// Declared by the client entry point's settings stage; until a mod set with core.game's client code is loaded (headless runs,
@@ -57,6 +76,11 @@ public sealed class CoreGameSettings : ISettingsStage
     /// The match camera: <c>Original</c> or <c>Free</c> (the remake's own).
     /// </summary>
     public const string CameraStyle = "core.game.camera.style";
+
+    /// <summary>
+    /// The original camera's zoom: <c>Unlocked</c> (default) or <c>Steps</c> (<see cref="MatchCameraZoom"/>).
+    /// </summary>
+    public const string ZoomName = "core.game.camera.zoom";
 
     /// <summary>
     /// <c>sScrollSpeed</c> (<c>UserProfile +0x2c</c>, 0.25): the scroll step <c>(5 s)² · min(25 dt, 1)</c> per frame, the middle-button
@@ -107,11 +131,33 @@ public sealed class CoreGameSettings : ISettingsStage
         LobbyTextures = "core.game.lobby.textures", LobbyObjects = "core.game.lobby.objects", LobbyInvertMouse = "core.game.lobby.invertMouse";
 
     /// <summary>
-    /// The settings the original's options panel shows in its own groups (the mods group leaves them out).
+    /// The options panel's controls of the original (<c>menuoptions.xml</c>) that show core.game's settings, by setting: they keep
+    /// their look, label and value mapping (<see cref="Options.OriginalOptions"/>) in core.game's part of the Mods tab.
     /// </summary>
-    public static IReadOnlyList<string> InOriginalGroups { get; } = new[]
+    public static IReadOnlyDictionary<string, string> OriginalControls { get; } = new Dictionary<string, string>
     {
-        ScrollSpeedName, InvertScrollingName, BorderScrollingName, InvertLookName, SmartCursorName, AutosaveName,
+        [ScrollSpeedName] = "sScrollSpeed", [InvertScrollingName] = "cInvertScrolling", [BorderScrollingName] = "cBorderScrolling",
+        [SmartCursorName] = "cSmartCursor", [InvertLookName] = "cFreeCamera", [AutosaveName] = "cAutosave",
+    };
+
+    /// <summary>
+    /// The original's group (<c>menuoptions.xml</c>'s bar) each of core.game's settings is shown in, in core.game's part of the
+    /// options' Mods tab: the camera and the cursor under <c>!INPUT</c>, the autosave and the pause band under <c>!GAME</c>. A
+    /// setting not listed here gets a group titled by the mod.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> OptionsGroups { get; } = new Dictionary<string, string>
+    {
+        [CameraStyle] = "barInput", [ZoomName] = "barInput", [ScrollSpeedName] = "barInput", [InvertScrollingName] = "barInput",
+        [BorderScrollingName] = "barInput", [InvertLookName] = "barInput", [SmartCursorName] = "barInput",
+        [AutosaveName] = "barGame", [PauseBarName] = "barGame",
+    };
+
+    /// <summary>
+    /// The settings the options do not show: the 3D lobby's six, which do nothing without the lobby (the remake has none);
+    /// they stay stored (the maintainer, 2026-10-19: lobby options only when they do something).
+    /// </summary>
+    public static IReadOnlyList<string> NotShown { get; } = new[]
+    {
         LobbyShadows, LobbyMirror, LobbyShaders, LobbyTextures, LobbyObjects, LobbyInvertMouse,
     };
 
@@ -124,6 +170,7 @@ public sealed class CoreGameSettings : ISettingsStage
     {
         var user = SettingScope.User;
         s.Choice(CameraStyle, nameof(MatchCameraStyle.Original), Enum.GetNames<MatchCameraStyle>(), user, "The match camera");
+        s.Choice(ZoomName, nameof(MatchCameraZoom.Unlocked), Enum.GetNames<MatchCameraZoom>(), user, "The original camera's zoom");
         s.Float(ScrollSpeedName, 0.25f, 0f, 1f, user, "Scroll speed");
         s.Bool(InvertScrollingName, false, user, "Invert scrolling");
         s.Bool(BorderScrollingName, true, user, "Border scrolling");
@@ -158,6 +205,7 @@ public sealed class CoreGameSettings : ISettingsStage
     public static ModSettings Values => Current is { } c && c.Has(CameraStyle) ? c : defaults.Value;
 
     public static MatchCameraStyle Camera => Enum.Parse<MatchCameraStyle>(Values.Get<string>(CameraStyle));
+    public static MatchCameraZoom Zoom => Enum.Parse<MatchCameraZoom>(Values.Get<string>(ZoomName));
     public static float ScrollSpeed => Values.Get<float>(ScrollSpeedName);
     public static bool InvertScrolling => Values.Get<bool>(InvertScrollingName);
     public static bool BorderScrolling => Values.Get<bool>(BorderScrollingName);

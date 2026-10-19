@@ -1113,16 +1113,24 @@ public sealed partial class UiSlider : Control
 }
 
 /// <summary>
-/// A tab control (<c>nUi::TabControl</c>, template <c>tabControl</c>; ingame-ui.md §3.1.9): <c>count</c> pages <c>tab0..</c> (template
-/// <c>tabBox</c>, hidden until chosen) and buttons <c>tabButton0..</c> with the pictures <c>mappingTabActive</c> and
-/// <c>mappingTabInactive</c>; <c>defaultTab</c> is shown first. The original's page fade (<c>fadetime</c>) is left out.
+/// A tab control (<c>nUi::TabControl</c>, template <c>tabControl</c>; ingame-ui.md §3.1.9, ui-toolkit.md §3.12): <c>count</c> pages
+/// <c>tab0..</c> (template <c>tabBox</c>, hidden until chosen) and buttons <c>tabButton0..</c> with the pictures
+/// <c>mappingTabActive</c> and <c>mappingTabInactive</c>; <c>defaultTab</c> is shown first, at once (<c>LoadFromXml</c> S 004bad00
+/// sets the fade time to 0 for it). Afterwards a page is changed with the fade <c>fadetime</c> (0.3 s in the template, linear):
+/// the old page fades out, the new one fades in from 0 (<c>ApplyTabState</c> S 004b9f60). A click on the shown page's button
+/// does nothing (<c>OnChildClicked</c> S 004ba120).
 /// </summary>
 public sealed partial class UiTabs : Control
 {
     /// <summary>
-    /// The layout's <c>defaultTab</c>, the page shown first (clamped to the pages).
+    /// The layout's <c>defaultTab</c>, the page shown first (−1 without the attribute, and an index outside the pages: none).
     /// </summary>
     public int DefaultTab { get; private set; }
+
+    /// <summary>
+    /// The page fade's seconds (<c>fadetime</c>, <c>TabControl +0x2ec</c>; 0: the pages change at once).
+    /// </summary>
+    public float FadeTime { get; private set; }
 
     readonly List<Control> pages = new();
     readonly List<UiButton> buttons = new();
@@ -1143,6 +1151,7 @@ public sealed partial class UiTabs : Control
     internal void Setup(UiBuilder ui, UiElement e)
     {
         int count = e.Int("count", 0);
+        FadeTime = e.Float("fadetime", 0f);
         var buttonTexture = e.Child("tabButton0").Child("shape").Attr("texture");
         var active = ui.Picture(buttonTexture, e.Attr("mappingTabActive"));
         var inactive = ui.Picture(buttonTexture, e.Attr("mappingTabInactive"));
@@ -1159,26 +1168,62 @@ public sealed partial class UiTabs : Control
             var b = (UiButton)ui.Build(e.Child($"tabButton{i}"), this, Size, "button");
             b.Name = $"tabButton{i}";
             if (active is not null || inactive is not null) b.SetPictures(inactive, active);
-            b.Pressed += () => Select(index);
+            b.Pressed += () => Click(index);
             buttons.Add(b);
         }
-        DefaultTab = Math.Clamp(e.Int("defaultTab", 0), 0, Math.Max(0, count - 1));
-        Select(DefaultTab, notify: false);
+        // LoadFromXml S 004bad00: every page deactivated, then defaultTab at once; without the attribute −1, the current page
+        // (none after the load), so no page is shown
+        DefaultTab = e.Int("defaultTab", -1);
+        Select(DefaultTab, notify: false, fade: false);
     }
 
     /// <summary>
-    /// <c>TabControl::SelectTab</c>: page <paramref name="index"/> shown, its button marked.
+    /// <c>TabControl::SelectTab</c> S 004ba0e0: the shown page deactivated, then page <paramref name="index"/> shown and its button
+    /// marked; an index outside the pages leaves the old page deactivated and changes nothing else (as the original). With
+    /// <paramref name="fade"/> the pages fade over <see cref="FadeTime"/>; without, they change at once (a panel made anew, which
+    /// the original loads with the fade time 0).
     /// </summary>
-    public void Select(int index, bool notify = true)
+    public void Select(int index, bool notify = true, bool fade = true)
     {
-        if (index < 0 || index >= pages.Count) return;
+        ApplyTabState(Active, false, fade);
+        if (!ApplyTabState(index, true, fade)) return;
         Active = index;
-        for (int i = 0; i < pages.Count; i++)
-        {
-            pages[i].Visible = i == index;
-            buttons[i].Marked = i == index;
-        }
         if (notify) Selected?.Invoke(index);
+    }
+
+    /// <summary>
+    /// <c>TabControl::OnChildClicked</c> S 004ba120: a click on a page's button shows that page with the fade, unless it is shown.
+    /// </summary>
+    public void Click(int index)
+    {
+        if (index == Active) return;
+        Select(index);
+    }
+
+    /// <summary>
+    /// <c>TabControl::ApplyTabState</c> S 004b9f60: the page's running fade stopped (<c>ClearAnimations</c>); deactivated, it fades
+    /// out over <see cref="FadeTime"/> (or hides at once), activated, it fades in from 0 (or shows opaque at once); its button
+    /// takes the active or the inactive picture. False for an index outside the pages.
+    /// </summary>
+    bool ApplyTabState(int index, bool active, bool fade)
+    {
+        if (index < 0 || index >= pages.Count) return false;
+        var page = pages[index];
+        UiTips.ClearAnimations(page);
+        bool faded = fade && FadeTime != 0f;
+        if (!active)
+        {
+            if (faded) UiTips.FadeOut(page, eased: false, seconds: FadeTime);
+            else page.Visible = false;
+        }
+        else if (faded) UiTips.FadeIn(page, eased: false, seconds: FadeTime);
+        else
+        {
+            page.Modulate = new Color(page.Modulate, 1f);
+            page.Visible = true;
+        }
+        if (index < buttons.Count) buttons[index].Marked = active;
+        return true;
     }
 }
 

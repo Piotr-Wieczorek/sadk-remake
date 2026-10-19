@@ -70,8 +70,9 @@ public sealed class MapCameraTerrain : ICameraTerrain
 /// (<c>_UnhandledInput</c>): the arrow keys held (the key map), Insert and Delete turn, the wheel zooms, H goes home, the middle
 /// button drags, the right button looks around; the mouse position for the window's edges once the mouse has moved over the
 /// window [inferred: the original's cursor starts away from the edges]. Its keys are input actions (<see cref="Actions"/>),
-/// rebindable. The scroll speed, border scrolling, invert scrolling and invert mouse are core.game's user settings
-/// (<see cref="CoreGameSettings"/>).
+/// rebindable; the engine's <see cref="CameraActions.ResetOrientation"/> (R) turns it back to its start orientation. The scroll
+/// speed, border scrolling, invert scrolling, invert mouse and the zoom (unlocked or the original's steps,
+/// <see cref="CoreGameSettings.ZoomName"/>) are core.game's user settings (<see cref="CoreGameSettings"/>).
 /// </summary>
 public sealed partial class MatchCamera : Node
 {
@@ -203,6 +204,8 @@ public sealed partial class MatchCamera : Node
         else if (e.IsActionPressed(TurnLeft)) Rules.TurnInsert();
         // 'h' (nMenu::Game::OnChar S 005eb180): home, in the standard mode
         else if (e.IsActionPressed(Home) && Rules.Mode == CameraRules.CameraMode.Standard) GoHome();
+        // the remake's: the start orientation again, the zoom and the focus kept (the engine's action, as the free camera's)
+        else if (e.IsActionPressed(CameraActions.ResetOrientation)) Rules.ResetOrientation();
     }
 
     public override void _Process(double delta)
@@ -229,6 +232,7 @@ public sealed partial class MatchCamera : Node
             ScrollSpeed = CoreGameSettings.ScrollSpeed, BorderScrolling = CoreGameSettings.BorderScrolling,
             InvertScrolling = CoreGameSettings.InvertScrolling, InvertLook = CoreGameSettings.InvertLook,
         };
+        Rules.SetZoomMode(CoreGameSettings.Zoom == MatchCameraZoom.Unlocked);
         var cursor = Rules.Update(input);
         if (cursor.Restore && anchored)
         {
