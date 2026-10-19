@@ -413,17 +413,22 @@ public sealed partial class FreeGamePanel : Control
     {
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
         // the layout's hotkeys: Esc (LeaveButton; the chooser's closeButton first), Enter (ReadyButton), m (SelectMapButton)
+        // each key clicks its button while it is shown and enabled (HandleHotkey S 0049ffc0): uiClick0 first
+        bool chooser = Chooser?.Visible == true;
         switch (key.Keycode)
         {
             case Key.Escape:
-                if (Chooser?.Visible == true) Chooser.Abort();
+                Sadk.Presentation.Audio.UiSounds.HotkeyClick((chooser ? Chooser!.FindChild("closeButton", true, false) : Find("LeaveButton")) as BaseButton);
+                if (chooser) Chooser!.Abort();
                 else Leave();
                 break;
             case Key.Enter or Key.KpEnter:
-                if (Chooser?.Visible == true) Chooser.Confirm();
+                Sadk.Presentation.Audio.UiSounds.HotkeyClick((chooser ? Chooser!.FindChild("OkayButton", true, false) : Find("ReadyButton")) as BaseButton);
+                if (chooser) Chooser!.Confirm();
                 else Start();
                 break;
-            case Key.M when Chooser?.Visible != true:
+            case Key.M when !chooser:
+                Sadk.Presentation.Audio.UiSounds.HotkeyClick(Find("SelectMapButton") as BaseButton);
                 OpenChooser();
                 break;
             default: return;

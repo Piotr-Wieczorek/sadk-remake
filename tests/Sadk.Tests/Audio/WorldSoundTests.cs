@@ -398,7 +398,7 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.NotEmpty(maps);
         log.WriteLine(string.Join(", ", maps.Select(m => $"{m.Name} {m.Map.Ambients.Count}")));
         var map = maps[0].Map;
-        var emitters = MatchAudio.AmbientEmitters(map.Ambients, c => new Vector3(c.X * 6f, 12.5f, c.Y * 5.2f)).ToList();
+        var emitters = MapAmbients.Emitters(map.Ambients, c => new Vector3(c.X * 6f, 12.5f, c.Y * 5.2f)).ToList();
         Assert.Equal(map.Ambients.Count, emitters.Count);
         Assert.All(emitters, e => Assert.Equal(0f, e.At.Y));
         Assert.Equal(map.Ambients.Select(a => a.Type), emitters.Select(e => e.Sound));

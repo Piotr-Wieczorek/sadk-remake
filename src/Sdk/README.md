@@ -245,6 +245,32 @@ public override void Build(WorldBuildPhase phase, WorldBuild build)
 The hex grid is the engine's (`HexGrid`: directions 0..5 by number, `Step`, `Distance`, `Spiral`, `Ring`, `DirectionTo`,
 `SampleVertex`); new objects take their ids from `World.Ids.NewId()`, inside a tick, a command or the build only.
 
+### Game rules
+
+Some decisions of the simulation are **game rules**: small interfaces with `[GameRule("name")]` that the engine declares
+and core.game implements as the original does (the original's addresses are in their descriptions). A mod changes one with
+a class marked `[Rule]` in its simulation assembly, without Harmony: a constructor that takes the rule's interface
+**wraps** the implementation below (call it, or not); a constructor without parameters **replaces** it. Mods stack in load
+order (name `core.game` among your dependencies, and any mod whose rule you build on). `Setting` names a bool startup
+setting of your mod that switches the implementation; while it is off, the rule is the one below.
+
+```csharp
+[Rule(Setting = "richFisheries")]                       // declared in your settings stage, SettingScope.Startup
+public sealed class RichFisheries(IProductAmountRule below) : IProductAmountRule
+{
+    public int Amount(in ProductAmountQuery q) =>
+        q.Type.Production.WorkingMode == BuildingWorkingMode.Fishing ? q.Amount * 2 : below.Amount(q);
+}
+```
+
+A rule is a pure function of its query: read nothing of the match but what the query passes, keep no state, draw no
+random number. The rules are resolved once when the mods load (`World.Rules.Get<IProductAmountRule>()`); a match's save
+and replay record which implementations ran, and a match whose rules differ from the base game's no longer runs in step
+with the original. `validate-mods` lists every rule with its layers. The rules so far: `production.productAmount`
+(`IProductAmountRule`, how many units a product slot yields) and `transport.groupMembership` (`IGroupMembershipRule`, which
+buildings a goods distribution group serves). The shipped `refined` mod is an example of both. A mod may declare rules of
+its own (`[GameRule("vikings.raidSize")]` on an interface of its simulation assembly) for other mods to change.
+
 ### Your own node types
 
 Mods may define Godot node types: `public partial class RaidPanel : PanelContainer` with `_Ready`, `_Process`,

@@ -468,9 +468,29 @@ public sealed partial class TransportSystem
     // runs) has work left, and the type is no ship site (S 00652b70 reads it in both loops)
     static bool IsSite(Building b) => b.EffectiveConstruction.IsUnderConstruction && b.Definition.Size != ShipSiteSize;
 
+    IGroupMembershipRule? groupMembership;
+
+    /// <summary>
+    /// The match's rule <c>transport.groupMembership</c> (<see cref="IGroupMembershipRule"/>, docs/remake/mods.md §14), taken from
+    /// the world's rule set once: whether a need's type without an entry joins a distribution group (core.game's: never, as
+    /// the original, <see cref="Rules.OriginalGroupMembership"/>).
+    /// </summary>
+    public IGroupMembershipRule GroupMembership => groupMembership ??= World.Rules.Get<IGroupMembershipRule>();
+
+    // a need's distribution type without an entry in the group (SelectByArrangement's ReleaseId found none): the rule decides
+    // whether the type joins; an entry added here is released (AddEntry leaves it unused) and kept. No type (-1): nothing.
+    void Admit(int player, RegistryEntry good, int typeId, bool site, ArrangementGroup group)
+    {
+        if (typeId == -1 || !World.Registry!.TryGetByOriginalId(BaseKinds.Building, typeId, out var type)) return;
+        if (GroupMembership.Admit(new GroupMembershipQuery(player, good, type, site)) is { } weight) group.AddEntry(typeId, weight);
+    }
+
     /// <summary>
     /// <c>GoodOrderBucket_SelectByArrangement</c> S 00652b70 (the group's entries all marked used by the caller): every need at
-    /// the node releases its building type (the default type for a site); then up to one round per group entry
+    /// the node releases its building type (the default type for a site; <c>ArrangementBase::ReleaseId</c> S 005c3220). A type
+    /// without an entry is asked to the rule <c>transport.groupMembership</c> (<see cref="GroupMembership"/>; the original's
+    /// does nothing there, so the need is never picked): a weight it answers appends the type as an entry
+    /// (<see cref="ArrangementGroup.AddEntry"/>, released, kept as the group's state). Then up to one round per group entry
     /// (<c>ArrangementBase::PickNext</c> S 005c30c0) the oldest need at the node whose building is of the picked type, or a site
     /// when the default type is picked; a round that saw no need at the node ends the search.
     /// </summary>
@@ -481,12 +501,15 @@ public sealed partial class TransportSystem
         {
             if (n.Building is not { } b || !AtNode(n, node)) continue;
             int id = IsSite(b) ? defaultType : b.TypeId;
+            bool entry = false;
             foreach (var e in group.Entries)
                 if (e.BuildingType == id)
                 {
                     e.Used = false;
+                    entry = true;
                     break;
                 }
+            if (!entry) Admit(player, bucket.Good, id, IsSite(b), group);
         }
         NeedGood? best = null;
         uint bestStamp = 0;

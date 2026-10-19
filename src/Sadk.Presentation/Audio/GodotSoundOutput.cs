@@ -6,13 +6,14 @@ namespace Sadk.Presentation.Audio;
 /// <summary>
 /// The mixer on Godot (the original's <c>ai::audio::SoundManager</c> over FMOD 3, audio.md §2.2): a channel is an
 /// <see cref="AudioStreamPlayer3D"/> for a positional entry, an <see cref="AudioStreamPlayer"/> otherwise, taken from a pool,
-/// on its bus. At most 32 channels play at once (<c>FSOUND_Init(44100, 32, 0)</c> in <c>Sound_Init</c> S 0056b310). Every play
-/// asks for <c>FSOUND_FREE</c> (−1: <c>PlayEntry</c> at 005c758b / 005c75ba, <c>PlayOneShotSample</c> at 005c74b9), and the game
-/// feeds FMOD what it chooses a channel by: each non-stream sample's default priority (<c>SetEntryPriority</c> S 005c6820,
+/// on its bus. At most 32 channels play at once (<c>FSOUND_Init(44100, 32, 0)</c> in <c>Sound_Init</c> S 0056b310); a channel
+/// whose sound ended is free again at once, as FMOD's is (<see cref="MixerChannels{T}"/>). Every play asks for
+/// <c>FSOUND_FREE</c> (−1: <c>PlayEntry</c> at 005c758b / 005c75ba, <c>PlayOneShotSample</c> at 005c74b9), and the game feeds
+/// FMOD what it chooses a channel by: each non-stream sample's default priority (<c>SetEntryPriority</c> S 005c6820,
 /// <c>FSOUND_Sample_SetDefaults</c> with <c>sn_setPriority</c>, from S 0056b190) and reserved channels
 /// (<c>Sound_SetReserved</c> S 005c6710). [TODO] fmod.dll <c>FSOUND_PlaySoundEx</c>: its channel choice for a full mixer
 /// (priority and reserved) is in fmod.dll, which the Ghidra project does not hold; until it is read, a new sound is refused
-/// here when all 32 are busy.
+/// here when all 32 play.
 /// <para>
 /// Files load on their first play through the asset cache (assets.md §6.1, performance.md: the original decodes every sample at
 /// its start); Ogg Vorbis is decoded while it plays, so the music streams. A looping entry plays a copy of the stream with its
@@ -32,14 +33,13 @@ public sealed partial class GodotSoundOutput : Node, ISoundOutput
     /// </summary>
     public const int MaxChannels = 32;
 
-    readonly Dictionary<int, Channel> channels = new();
+    readonly MixerChannels<Channel> channels;
     readonly Stack<AudioStreamPlayer> free2D = new();
     readonly Stack<AudioStreamPlayer3D> free3D = new();
     readonly Dictionary<int, AudioStream?> streams = new();
     readonly Dictionary<int, AudioStream?> oneShots = new();
     readonly HashSet<string> reported = new(StringComparer.Ordinal);
     AudioListener3D listener = null!;
-    int nextChannel = 1;
 
     sealed class Channel
     {
@@ -52,14 +52,13 @@ public sealed partial class GodotSoundOutput : Node, ISoundOutput
         public Vector3 Position { get; set; }
         public bool Started { get; set; }
         public bool Paused { get; set; } = true;
-        public bool Ended { get; set; }
         public ulong StartFrame { get; set; }
     }
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
     /// </summary>
-    public GodotSoundOutput() { }
+    public GodotSoundOutput() => channels = new MixerChannels<Channel>(MaxChannels, Release);
 
     /// <summary>
     /// The table whose entries <see cref="PlayEntry"/> plays.
@@ -124,7 +123,6 @@ public sealed partial class GodotSoundOutput : Node, ISoundOutput
 
     int Open(AudioStream stream, string bus, bool positional, float min, float max, int entry)
     {
-        if (channels.Count >= MaxChannels) return -1;
         Node player;
         if (positional)
         {
@@ -140,8 +138,13 @@ public sealed partial class GodotSoundOutput : Node, ISoundOutput
             p.Bus = bus;
             player = p;
         }
-        int id = nextChannel++;
-        channels[id] = new Channel { Player = player, Entry = entry, Positional = positional, MinDistance = min, MaxDistance = max, StartFrame = Godot.Engine.GetProcessFrames() };
+        var channel = new Channel { Player = player, Entry = entry, Positional = positional, MinDistance = min, MaxDistance = max, StartFrame = Godot.Engine.GetProcessFrames() };
+        int id = channels.Open(channel, held => { if (AudioService.Trace) GD.Print($"audio: no free channel ({held} playing)"); });
+        if (id == -1)
+        {
+            Release(channel);
+            return -1;
+        }
         player.SetMeta("channel", id);
         return id;
     }
@@ -168,7 +171,7 @@ public sealed partial class GodotSoundOutput : Node, ISoundOutput
 
     void Ended(Node player)
     {
-        if (player.GetMeta("channel", -1).AsInt32() is var id && channels.TryGetValue(id, out var c) && c.Player == player) c.Ended = true;
+        if (player.GetMeta("channel", -1).AsInt32() is var id && channels.TryGet(id, out var c) && c.Player == player) channels.MarkEnded(id);
     }
 
     // the entry's stream, loaded once; a looping entry gets a looping copy
@@ -211,14 +214,14 @@ public sealed partial class GodotSoundOutput : Node, ISoundOutput
 
     public void SetGain(int channel, float gain)
     {
-        if (!channels.TryGetValue(channel, out var c)) return;
+        if (!channels.TryGet(channel, out var c)) return;
         c.Gain = gain;
         Apply(c);
     }
 
     public void SetPaused(int channel, bool paused)
     {
-        if (!channels.TryGetValue(channel, out var c) || c.Ended) return;
+        if (!channels.IsPlaying(channel) || !channels.TryGet(channel, out var c)) return;
         c.Paused = paused;
         switch (c.Player)
         {
@@ -235,7 +238,7 @@ public sealed partial class GodotSoundOutput : Node, ISoundOutput
 
     public void SetLoopOff(int channel)
     {
-        if (!channels.TryGetValue(channel, out var c) || c.Entry < 0) return;
+        if (!channels.TryGet(channel, out var c) || c.Entry < 0) return;
         var stream = c.Player is AudioStreamPlayer p ? p.Stream : (c.Player as AudioStreamPlayer3D)?.Stream;
         if (stream is null) return;
         if (!oneShots.TryGetValue(c.Entry, out var once)) oneShots[c.Entry] = once = Looped(stream, false);
@@ -246,18 +249,22 @@ public sealed partial class GodotSoundOutput : Node, ISoundOutput
 
     public void SetPosition(int channel, Vector3 position)
     {
-        if (!channels.TryGetValue(channel, out var c) || !c.Positional) return;
+        if (!channels.TryGet(channel, out var c) || !c.Positional) return;
         c.Position = position;
         if (c.Player is AudioStreamPlayer3D p && p.IsInsideTree()) p.GlobalPosition = position;
     }
 
-    public bool IsPlaying(int channel) => channels.TryGetValue(channel, out var c) && !c.Ended;
+    public bool IsPlaying(int channel) => channels.IsPlaying(channel);
 
-    public bool IsFresh(int channel) => channels.TryGetValue(channel, out var c) && !c.Ended && c.StartFrame == Godot.Engine.GetProcessFrames();
+    public bool IsFresh(int channel) => channels.IsPlaying(channel) && channels.TryGet(channel, out var c) && c.StartFrame == Godot.Engine.GetProcessFrames();
 
-    public void Stop(int channel)
+    public void Stop(int channel) => channels.Stop(channel);
+
+    /// <summary>
+    /// The player of a stopped or freed channel stops and goes back to its pool.
+    /// </summary>
+    void Release(Channel c)
     {
-        if (!channels.Remove(channel, out var c)) return;
         switch (c.Player)
         {
             case AudioStreamPlayer p:
@@ -283,15 +290,17 @@ public sealed partial class GodotSoundOutput : Node, ISoundOutput
     /// </summary>
     public void Reset()
     {
-        foreach (var id in channels.Keys.ToList()) Stop(id);
+        foreach (var (id, _) in channels.All.ToList()) Stop(id);
         streams.Clear();
         oneShots.Clear();
     }
 
     public override void _Process(double delta)
     {
+        // a channel whose sound ended is free, as FMOD's is (nobody stops an ended interface sound, S 0056f550)
+        channels.FreeEnded();
         // FMOD's 3D roll-off, every frame, from the listener's last position
-        foreach (var c in channels.Values)
+        foreach (var (_, c) in channels.All)
             if (c.Positional && c.Started) Apply(c);
     }
 

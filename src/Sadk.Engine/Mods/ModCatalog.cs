@@ -6,7 +6,7 @@ namespace Sadk.Engine.Mods;
 public enum ModOrigin
 {
     /// <summary>
-    /// Comes with the game (<c>base</c>, <c>refined</c>): its code is part of the game's own assemblies.
+    /// Comes with the game (<c>core.game</c>, <c>core.mainmenu</c>, …): its code is part of the game's own assemblies.
     /// </summary>
     BuiltIn,
     /// <summary>

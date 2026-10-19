@@ -21,6 +21,7 @@ public sealed partial class TextTableTests
         ("!core.game.", "src/Mods/Core.Game/assets/game/language/{0}/core.game.txt"),
         ("!core.mainmenu.", "src/Mods/Core.MainMenu/assets/game/language/{0}/core.mainmenu.txt"),
         ("!tools.assetbrowser.", "src/Mods/Tools.AssetBrowser/assets/game/language/{0}/tools.assetbrowser.txt"),
+        ("!refined.", "src/Mods/Refined/assets/game/language/{0}/refined.txt"),
     };
 
     static readonly string[] Languages = { "en", "de" };
@@ -74,7 +75,8 @@ public sealed partial class TextTableTests
     }
 
     /// <summary>
-    /// The keys the options screen builds from the settings' declarations: labels, headings, enum values, choices.
+    /// The keys the options screen builds from the settings' declarations: labels, headings, enum values, choices, and the
+    /// labels of the shipped mods' settings.
     /// </summary>
     static HashSet<string> SettingKeys()
     {
@@ -90,7 +92,26 @@ public sealed partial class TextTableTests
                 if (s.Choices is { } choices) keys.UnionWith(choices.Select(s.ChoiceKey));
             }
         }
+        // the shipped mods' own settings, labelled !<mod id>.<name> on the options screen's Mods tab
+        var mods = new ModSettings();
+        mods.Declare("refined", new global::Refined.RefinedSettings());
+        keys.UnionWith(mods.Declarations.Select(d => "!" + d.Name));
         return keys;
+    }
+
+    /// <summary>
+    /// Every setting of a shipped mod has its label in every language of the mod's table.
+    /// </summary>
+    [Fact]
+    public void EveryShippedModSettingHasItsLabel()
+    {
+        var root = Root();
+        var mods = new ModSettings();
+        mods.Declare("refined", new global::Refined.RefinedSettings());
+        var table = Table(root, Owners.Single(o => o.Prefix == "!refined.").Tables);
+        foreach (var d in mods.Declarations)
+            foreach (var lang in Languages)
+                Assert.Contains("!" + d.Name, table[lang]);
     }
 
     [Fact]
