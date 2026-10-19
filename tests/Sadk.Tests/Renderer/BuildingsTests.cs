@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
+using Core.Game.Rendering;
 using Core.Game.Rendering.Buildings;
 using Godot;
 using Sadk.Formats.Container;
@@ -314,20 +315,89 @@ public sealed class BuildingsTests
 
     // ── ground decal ────────────────────────────────────────────────────────────────────────────────────────────
 
-    // a flat ground of unit right triangles at height 2 (two per unit square), as the terrain's triangles over a rectangle
+    // a flat ground of unit right triangles at height 2 (two per unit square), as the terrain's triangles under a box
     static DecalGround FlatGround(int subdivision = 1) => new(
-        (x0, z0, x1, z1) =>
+        box =>
         {
-            var list = new List<(Vector3, Vector3, Vector3)>();
-            for (int z = (int)MathF.Floor(z0) - 1; z <= (int)MathF.Ceiling(z1); z++)
-                for (int x = (int)MathF.Floor(x0) - 1; x <= (int)MathF.Ceiling(x1); x++)
+            var list = new List<DecalTerrainTriangle>();
+            var up = Vector3.Up;
+            for (int z = (int)MathF.Floor(box.Position.Z) - 1; z <= (int)MathF.Ceiling(box.End.Z); z++)
+                for (int x = (int)MathF.Floor(box.Position.X) - 1; x <= (int)MathF.Ceiling(box.End.X); x++)
                 {
-                    list.Add((new Vector3(x, 2, z), new Vector3(x + 1, 2, z), new Vector3(x, 2, z + 1)));
-                    list.Add((new Vector3(x + 1, 2, z), new Vector3(x + 1, 2, z + 1), new Vector3(x, 2, z + 1)));
+                    list.Add(new(new Vector3(x, 2, z), new Vector3(x + 1, 2, z), new Vector3(x, 2, z + 1), up, up, up));
+                    list.Add(new(new Vector3(x + 1, 2, z), new Vector3(x + 1, 2, z + 1), new Vector3(x, 2, z + 1), up, up, up));
                 }
             return list;
         },
-        (_, _) => 2f, (_, _) => Vector3.Up, subdivision);
+        _ => 2f, (_, _) => Vector3.Up, subdivision);
+
+    // a grid of 16 × 16 vertices with the original's scaling (graphics.xml <Map scaling="1.5 0.001 1.2990375"/>)
+    static MapGeometry Grid(Func<int, int, int> height)
+    {
+        var m = new Sadk.Formats.Map.S2mMap { Width = 4, Height = 4, VertexWidth = 16, VertexHeight = 16, Heights = new int[16 * 16] };
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++) m.Heights[y * 16 + x] = height(x, y);
+        return new MapGeometry(m, (1.5f, 0.001f, 1.2990375f));
+    }
+
+    // CollectTrianglesInBounds S 0068a760: b · 0.0078431367874145508 (S 007f94b8) − 1
+    static float Unpacked(int b) => (float)(b * 0.0078431367874145508) - 1f;
+
+    [Fact]
+    public void TheClippersTerrainNormalsAreTheOriginalsPackedBytesWithTheBorderStep()
+    {
+        // ComputeNormalsInRect S 00687810, PackNormalToBytes S 00687090 (truncating), unpacked without renormalising:
+        // flat ground packs to (127, 255, 127), so the clipper's normal leans by 1/255 (Godot's z is the original's negated)
+        var flat = Grid((_, _) => 0);
+        Assert.Equal(new Vector3(Unpacked(127), Unpacked(255), -Unpacked(127)), TerrainGrid.PackedNormal(flat, 5, 5));
+        // a ramp of 100 height units per vertex in x: inside (119, 254, 127); at the border the clamped neighbour keeps the
+        // divisor 2 · stepX, so the slope is halved there (123)
+        var ramp = Grid((x, _) => 100 * x);
+        Assert.Equal(new Vector3(Unpacked(119), Unpacked(254), -Unpacked(127)), TerrainGrid.PackedNormal(ramp, 5, 5));
+        Assert.Equal(new Vector3(Unpacked(123), Unpacked(254), -Unpacked(127)), TerrainGrid.PackedNormal(ramp, 0, 5));
+    }
+
+    [Fact]
+    public void ADecalVertexTakesTheHeightOfTheTriangleAroundTheVertexNearestInThreeDimensions()
+    {
+        // SampleHeightAndNormal S 00687e60: FindNearestVertex S 00687570 measures in 3D, FindTriangleAt S 00687a70 tests only
+        // the wedge of its fan; one vertex (3, 4) raised by 20 units on flat ground
+        var g = Grid((x, y) => x == 3 && y == 4 ? 20000 : 0);
+        var v = TerrainGrid.VertexPosition(g, 3, 4);
+        // 1.2 steps beyond the raised vertex along its row: the terrain there is flat at 0
+        var under = new Vector3(v.X + 1.8f, 0, -v.Z);
+        Assert.Equal(0f, TerrainGrid.SampleHeight(g, under)!.Value, 5);
+        // the same x, z at the raised vertex's height: that vertex is the nearest, and its triangle toward (4, 4), (3, 3)
+        // extends past (4, 4) to −4
+        var high = new Vector3(v.X + 1.8f, 20, -v.Z);
+        Assert.Equal(-4f, TerrainGrid.SampleHeight(g, high)!.Value, 3);
+        // outside the map there is no triangle, and the clipped vertex keeps its own height
+        Assert.Null(TerrainGrid.SampleHeight(g, new Vector3(1000, 0, 1000)));
+    }
+
+    [Fact]
+    public void OnAPlaneTheOriginalsClipTilesTheDecalAtAnyHeight()
+    {
+        // every vertex normal the same: the edge planes of neighbouring triangles meet in lines along it, so a decal 5 units
+        // above the ground is cut without gaps or overlaps and each vertex lands on the ramp + 0.01 (GroundDecalMesh::Build
+        // S 006da2a0)
+        // a ramp along the rows (the odd rows' half step leaves a ramp along x zig-zagging)
+        var g = Grid((_, y) => 100 * y);
+        var c = TerrainGrid.VertexPosition(g, 7, 7);
+        float y = 5;
+        Vector3 a = new(c.X - 3, y, -c.Z - 3), b = new(c.X + 3, y, -c.Z - 3), d = new(c.X + 3, y, -c.Z + 3), e = new(c.X - 3, y, -c.Z + 3);
+        var tris = new[] { a, b, d, a, d, e };
+        var ground = new DecalGround(box => TerrainGrid.CollectTriangles(g, box), p => TerrainGrid.SampleHeight(g, p) ?? p.Y,
+            (_, _) => Vector3.Up, 1);
+        var geo = GroundDecal.Build(tris, new Vector2[6], ground, Enumerable.Repeat(Vector3.Up, 6).ToList());
+        Assert.Equal(36f, Area(geo), 2);
+        Assert.All(geo.Positions, p => Assert.Equal((-p.Z - g.OriginZ) / g.StepZ * 0.1f + GroundDecal.Lift, p.Y, 3));
+        // the triangles collected touch the decal's box (AppendTriangleIfOverlapsXZ S 006c0600)
+        var box = new Aabb(new Vector3(c.X - 3, y, -c.Z - 3), new Vector3(6, 0, 6));
+        Assert.All(TerrainGrid.CollectTriangles(g, box), t =>
+            Assert.True(MathF.Max(t.A.X, MathF.Max(t.B.X, t.C.X)) >= box.Position.X && MathF.Min(t.A.X, MathF.Min(t.B.X, t.C.X)) <= box.End.X
+                && MathF.Max(t.A.Z, MathF.Max(t.B.Z, t.C.Z)) >= box.Position.Z && MathF.Min(t.A.Z, MathF.Min(t.B.Z, t.C.Z)) <= box.End.Z));
+    }
 
     static float Area(DecalGeometry g)
     {

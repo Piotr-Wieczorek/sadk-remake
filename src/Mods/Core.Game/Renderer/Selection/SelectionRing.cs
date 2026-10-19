@@ -267,9 +267,13 @@ public sealed partial class SelectionRing : MeshInstance3D
         var c = new Vector3(centre.X + h, 0, centre.Z + h);
         var d = new Vector3(centre.X - h, 0, centre.Z + h);
         Vector2 ua = new(-r, -r), ub = new(r, -r), uc = new(r, r), ud = new(-r, r);
+        // the drawn terrain's triangles under the square, their edge planes leaning along the drawn surface's normals
+        Vector3 Normal(float x, float z) { var n = surface.NormalAt(x, z, mode); return new Vector3(n.X, n.Y, n.Z); }
+        IReadOnlyList<DecalTerrainTriangle> Ground(Aabb box) => g.TerrainTriangles(box.Position.X, box.Position.Z, box.End.X, box.End.Z)
+            .Select(t => new DecalTerrainTriangle(t.A, t.B, t.C, Normal(t.A.X, t.A.Z), Normal(t.B.X, t.B.Z), Normal(t.C.X, t.C.Z)))
+            .ToList();
         var geometry = GroundDecal.Build(new[] { a, b, c, a, c, d }, new[] { ua, ub, uc, ua, uc, ud },
-            new DecalGround(g.TerrainTriangles, (x, z) => surface.HeightAt(x, z, mode),
-                (x, z) => { var n = surface.NormalAt(x, z, mode); return new Vector3(n.X, n.Y, n.Z); }, Math.Max(1, chain.Resolutions[0] / 4)));
+            new DecalGround(Ground, p => surface.HeightAt(p.X, p.Z, mode), Normal, Math.Max(1, chain.Resolutions[0] / 4)));
         if (geometry.TriangleCount == 0) { ring.Visible = false; return; }
         // DecalProjector::BuildVertices S 004efe20: a vertex below the sea level is put on it with the up normal, then every vertex
         // goes 0.3 along its normal
