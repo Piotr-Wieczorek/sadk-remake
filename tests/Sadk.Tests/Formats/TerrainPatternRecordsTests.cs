@@ -21,9 +21,9 @@ public sealed class TerrainPatternRecordsTests
         var r = TerrainPatternRecords.Build(props, patterns);
         Assert.Equal(new TerrainPatternRecords.Record[]
         {
-            new(unchecked((int)0x80000001), 1, -1),   // rock, rank 0
-            new(20, 0, -1),                           // grass, rank 1
-            new(30, 2, 1),                            // the alias, linked to grass's record
+            new(1, unchecked((int)0x80000001), -1),   // rock, rank 0
+            new(0, 20, -1),                           // grass, rank 1
+            new(2, 30, 1),                            // the alias, linked to grass's record
         }, r);
     }
 
@@ -42,6 +42,6 @@ public sealed class TerrainPatternRecordsTests
         var patterns = new List<TerrainPattern> { P("g", 0), P("h", 1), P("al", 2, "h") };
         var r = TerrainPatternRecords.Build(new (int, string?)[] { (1, "h"), (2, "h"), (3, "al"), (4, "g") }, patterns);
         // before the sort 1, 2, 4; record 0 swaps with 4 (the first smaller rank), so 2 now stands before 1
-        Assert.Equal(new TerrainPatternRecords.Record[] { new(4, 0, -1), new(2, 1, -1), new(1, 1, -1), new(3, 2, 1) }, r);
+        Assert.Equal(new TerrainPatternRecords.Record[] { new(0, 4, -1), new(1, 2, -1), new(1, 1, -1), new(2, 3, 1) }, r);
     }
 }

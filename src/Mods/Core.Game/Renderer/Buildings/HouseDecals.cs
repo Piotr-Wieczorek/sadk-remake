@@ -56,10 +56,11 @@ public static class DecalMeshes
     /// original's <c>TerrainGrid::SampleHeightAndNormal</c> S 00687e60 gives at it (<see cref="TerrainGrid.SampleHeight"/>;
     /// where it finds no triangle the vertex keeps its height); at the detail's finer levels a curved surface is split as the
     /// terrain splits it and the pieces lie on it. The mesh's normals are turned by the matrix's 3 × 3, not renormalised
-    /// (<c>TriangleList::AddMeshTransformed</c> S 0076e530). <paramref name="elapsed"/> gets the Stopwatch ticks the laying
-    /// took.
+    /// (<c>TriangleList::AddMeshTransformed</c> S 0076e530). <paramref name="clip"/> <see cref="DecalClipMode.Vertical"/> (the
+    /// remake's setting) stands the edge planes upright (<see cref="Ground"/>); everything else stays the original's.
+    /// <paramref name="elapsed"/> gets the Stopwatch ticks the laying took.
     /// </summary>
-    public static Task<DecalGeometry> LayOnWorker(MapData map, TerrainDetail detail, IReadOnlyList<Vector3> positions,
+    public static Task<DecalGeometry> LayOnWorker(MapData map, TerrainDetail detail, DecalClipMode clip, IReadOnlyList<Vector3> positions,
         Vector2[] uvs, IReadOnlyList<Vector3> normals, Transform3D toWorld, Action<long>? elapsed = null)
     {
         var g = map.Geometry;
@@ -77,13 +78,27 @@ public static class DecalMeshes
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             var geometry = GroundDecal.Build(world, uvs, new DecalGround(
-                b => TerrainGrid.CollectTriangles(g, b),
+                b => Ground(TerrainGrid.CollectTriangles(g, b), clip),
                 height,
                 (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
                 k), turned, box);
             elapsed?.Invoke(System.Diagnostics.Stopwatch.GetTimestamp() - start);
             return geometry;
         });
+    }
+
+    /// <summary>
+    /// The terrain triangles a decal is cut by under a clip mode: <see cref="DecalClipMode.Original"/> as collected (the edge
+    /// planes lean along the packed vertex normals, <c>TriangleListNode::BuildEdgePlanes</c> S 006ed590);
+    /// <see cref="DecalClipMode.Vertical"/> with every vertex normal (0, 1, 0), so each edge plane passes through the edge and
+    /// the point one unit above its middle and stands upright: the pieces lie inside their triangles in x, z and tile the decal.
+    /// </summary>
+    public static IReadOnlyList<DecalTerrainTriangle> Ground(List<DecalTerrainTriangle> triangles, DecalClipMode clip)
+    {
+        if (clip == DecalClipMode.Original) return triangles;
+        for (int i = 0; i < triangles.Count; i++)
+            triangles[i] = triangles[i] with { NA = Vector3.Up, NB = Vector3.Up, NC = Vector3.Up };
+        return triangles;
     }
 
     /// <summary>
@@ -143,6 +158,7 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     Shader? shader;
     bool shaderTried;
     TerrainDetail detail;
+    DecalClipMode clip;
     long ticks;
 
     /// <param name="rc">the render context the model files, textures and the shader load through</param>
@@ -150,14 +166,17 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     /// <param name="root">the node the decals' nodes go under</param>
     /// <param name="shaderPath">the decal shader (core.game's <c>visuals/buildings.xml</c> <c>decal</c>: house_decal.fx)</param>
     /// <param name="detail">the terrain detail the decals are laid for</param>
+    /// <param name="clip">how the decals are cut along the terrain (the setting <c>&lt;Decals clip&gt;</c>)</param>
     /// <param name="report">receives each problem once</param>
-    public HouseDecalSet(RenderContext rc, MapData map, Node3D root, string shaderPath, TerrainDetail detail, Action<string> report)
+    public HouseDecalSet(RenderContext rc, MapData map, Node3D root, string shaderPath, TerrainDetail detail, DecalClipMode clip,
+        Action<string> report)
     {
         this.rc = rc;
         this.map = map;
         this.root = root;
         this.shaderPath = shaderPath;
         this.detail = detail;
+        this.clip = clip;
         this.report = report;
     }
 
@@ -214,12 +233,14 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     }
 
     /// <summary>
-    /// Every decal laid again for another terrain detail (the drawn surface changed; the remake's terrain details).
+    /// Every decal laid again for another terrain detail (the drawn surface changed; the remake's terrain details) or another
+    /// clip mode (<see cref="DecalClipMode"/>); the old decals are drawn until the new ones are there.
     /// </summary>
-    public void SetDetail(TerrainDetail value)
+    public void SetGround(TerrainDetail value, DecalClipMode clipMode)
     {
-        if (value == detail) return;
+        if (value == detail && clipMode == clip) return;
         detail = value;
+        clip = clipMode;
         foreach (var (key, e) in entries) Lay(key, e);
     }
 
@@ -261,7 +282,7 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
 
     void Lay(TKey key, Entry e)
     {
-        e.Job = DecalMeshes.LayOnWorker(map, detail, e.Mesh.Positions, e.Mesh.Uvs, e.Mesh.Normals, e.ToWorld,
+        e.Job = DecalMeshes.LayOnWorker(map, detail, clip, e.Mesh.Positions, e.Mesh.Uvs, e.Mesh.Normals, e.ToWorld,
             t => Interlocked.Add(ref ticks, t));
         pending.Add((key, e));
     }

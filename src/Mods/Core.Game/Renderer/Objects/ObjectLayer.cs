@@ -142,7 +142,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         lightTravel = LightTravel();
         // the decals take the buildings' decal shader: the original draws them in the same HouseDecalRenderer
         decals = new HouseDecalSet<ObjectId>(rc, map, Root, BuildingLooks.Parse(rc.Document("visuals/buildings.xml")).DecalShader,
-            renderer.Settings.TerrainDetail, decalLog.Add);
+            renderer.Settings.TerrainDetail, renderer.Settings.DecalClip, decalLog.Add);
 
         var registry = map.Registry;
         string? Gfx<T>(string kind, int id, Func<T, string> gfx) where T : class =>
@@ -248,8 +248,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         foreach (var b in batches.Values) b.ShadowsAllowed = shadows;
         // a new reflection mode swaps the reflecting materials' shaders
         visuals?.ApplyReflections(renderer.Settings.Reflections);
-        // another terrain detail draws another surface: the decals are laid on it again
-        decals?.SetDetail(renderer.Settings.TerrainDetail);
+        // another terrain detail draws another surface, another clip mode cuts them otherwise: the decals are laid again
+        decals?.SetGround(renderer.Settings.TerrainDetail, renderer.Settings.DecalClip);
         if (renderer.Settings.BlendedFoliage == blendedFoliage && Math.Max(1, renderer.Settings.RegionBlocks) == regionBlocks
             && renderer.Settings.ObjectVisibility == useVisibility && map.Geometry.HeightMode == heightMode) return;
         var (r, m) = (renderer, map);

@@ -7,8 +7,8 @@ namespace Core.Game.Rendering;
 /// The map view's statistics (<c>core.game.mapview?stats=true</c>; renderer.md §20): after three seconds to settle, every
 /// two seconds of real time one log line with the averages since the last: frames per second, the longest frame (real
 /// time), the longest process step and the terrain's longest main-thread share of a frame (rebuild stutter), the .NET garbage
-/// collector's longest pause in a frame, its collections per generation and the managed bytes allocated per second (the
-/// workers' allocations pause the main thread too), the main view's and the
+/// collector's longest pause in a frame, its collections per generation, the managed bytes allocated per second (the
+/// workers' allocations pause the main thread too) and the managed heap's size after the last collection, the main view's and the
 /// mirror's CPU and GPU render time as Godot measures them (<c>ViewportSetMeasureRenderTime</c>), draw calls, primitives
 /// and objects of the frame, and the map objects' visibility (renderer.md §4.7): in batches against those with a
 /// notifier, in view, changes and batch uploads per frame, the milliseconds per frame their bookkeeping took, and the
@@ -24,7 +24,7 @@ public sealed partial class MapViewStats : Node
     int frames;
     double mainCpu, mainGpu, mirrorCpu, mirrorGpu, draws, primitives, objects, changes, uploads, bookkeeping, missed, mirrorMissed;
     int missedMost, mirrorMissedMost;
-    double terrainRebuilds, terrainMs, terrainBuilt;
+    double terrainRebuilds, terrainMs, terrainBuilt, terrainReused, terrainRebuilt;
     // the longest frame of the window (real time), the longest process step and the terrain's longest main-thread share
     double worstFrame, worstProcess, worstTerrain;
     // the collector's longest pause in one frame of the window, and where the window started (pauses, collections, bytes)
@@ -73,6 +73,8 @@ public sealed partial class MapViewStats : Node
         worstProcess = Math.Max(worstProcess, Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000);
         worstTerrain = Math.Max(worstTerrain, tc.Milliseconds);
         terrainBuilt += tc.Built;
+        terrainReused += tc.Reused;
+        terrainRebuilt += tc.Rebuilt;
         var main = GetViewport().GetViewportRid();
         var mirror = renderer.Environment.Mirror.GetViewportRid();
         frames++;
@@ -106,7 +108,7 @@ public sealed partial class MapViewStats : Node
         int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
         long bytes = GC.GetTotalAllocatedBytes();
         GD.Print(string.Create(c, $"STATS t={clock:0.0}s fps={n / window:0.0} worst frame={worstFrame:0.0}ms process={worstProcess:0.0}ms terrain={worstTerrain:0.00}ms")
-                 + string.Create(c, $" gc={worstGc:0.0}ms gen0/1/2={g0 - gen0}/{g1 - gen1}/{g2 - gen2} alloc={(bytes - allocated) / 1048576.0 / window:0.0}MB/s")
+                 + string.Create(c, $" gc={worstGc:0.0}ms gen0/1/2={g0 - gen0}/{g1 - gen1}/{g2 - gen2} alloc={(bytes - allocated) / 1048576.0 / window:0.0}MB/s heap={GC.GetGCMemoryInfo().HeapSizeBytes / 1048576.0:0}MB")
                  + string.Create(c, $" main cpu={mainCpu / n:0.00}ms gpu={mainGpu / n:0.00}ms")
                  + string.Create(c, $" mirror cpu={mirrorCpu / n:0.00}ms gpu={mirrorGpu / n:0.00}ms draws={draws / n:0} primitives={primitives / n:0}")
                  + string.Create(c, $" instances={objects / n:0} | map objects in batches={inBatches}/{withVisual} in view={inView}")
@@ -116,7 +118,7 @@ public sealed partial class MapViewStats : Node
         frames = missedMost = mirrorMissedMost = 0;
         window = mainCpu = mainGpu = mirrorCpu = mirrorGpu = draws = primitives = objects = changes = uploads = bookkeeping = 0;
         missed = mirrorMissed = 0;
-        terrainRebuilds = terrainMs = terrainBuilt = 0;
+        terrainRebuilds = terrainMs = terrainBuilt = terrainReused = terrainRebuilt = 0;
         worstFrame = worstProcess = worstTerrain = worstGc = 0;
         (gen0, gen1, gen2, allocated) = (g0, g1, g2, bytes);
     }
@@ -131,7 +133,8 @@ public sealed partial class MapViewStats : Node
         string levels = string.Join("/", st.BlocksPerLevel);
         return string.Create(c, $" | terrain {chain.Detail} levels {string.Join("/", chain.Resolutions)} blocks {levels}")
                + string.Create(c, $" vertices={st.Vertices} triangles={st.Triangles} buffers={st.GpuBytes / 1048576.0:0.0}MB normals={terrain.NormalTextureBytes / 1048576.0:0.0}MB")
-               + string.Create(c, $" cached={st.Cached} ({st.CpuVertices / 1000}k vertices, {st.CpuBytes / 1048576.0:0.0}MB) rebuilds/frame={terrainRebuilds / n:0.00}")
+               + string.Create(c, $" cached={st.Cached} ({st.CpuVertices / 1000}k vertices, {st.CpuBytes / 1048576.0:0.0}MB) cache={st.Stage} kept={st.KeptLevels} ({st.KeptBytes / 1048576.0:0.0}MB)")
+               + string.Create(c, $" reused/built={terrainReused / n:0.0}/{terrainRebuilt / n:0.0} per frame rebuilds/frame={terrainRebuilds / n:0.00}")
                + string.Create(c, $" ms/frame={terrainMs / n:0.000} built/frame={terrainBuilt / n:0.00}");
     }
 }

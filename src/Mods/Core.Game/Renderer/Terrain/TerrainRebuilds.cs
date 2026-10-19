@@ -67,7 +67,11 @@ public sealed class TaskTerrainWorkers : ITerrainWorkers
 /// <para>
 /// The levels finer than the fine grid (the refined settings' near levels) are kept on the CPU for the wanted level and one
 /// level either side (<see cref="Evict"/>) and built ahead of need, one at a time per block; a block whose wanted dense level
-/// is not built yet shows its next coarser level. The original's levels are built again with every batch.
+/// is not built yet shows its next coarser level. The original's levels (the fine grid and coarser) are kept within a memory
+/// budget (<see cref="CacheBudget"/>, the setting <c>&lt;Terrain cache&gt;</c>), the least recently used dropped first; a batch
+/// takes a kept level instead of building it again. Whatever is kept, a level is dropped as soon as its block's ground changes
+/// (<see cref="Changed"/>) and a level built from ground that changed while it was built is never kept, so a kept mesh always
+/// equals a fresh build.
 /// </para>
 /// </summary>
 public sealed class TerrainRebuilds
@@ -83,6 +87,12 @@ public sealed class TerrainRebuilds
     readonly int[] changedAt;
     readonly SortedSet<int> dirty = new();
     readonly Dictionary<(int Block, int Level), TerrainBlockMesh> cache = new();
+    // the original's levels in the cache, least recently used first, and their bytes (TerrainBlockMesh.Bytes)
+    readonly LinkedList<(int Block, int Level)> recent = new();
+    readonly Dictionary<(int Block, int Level), LinkedListNode<(int Block, int Level)>> recentNodes = new();
+    long keptBytes, budget;
+    // the dense levels in the cache (Evict walks only them)
+    readonly HashSet<(int Block, int Level)> denseKeys = new();
     readonly HashSet<(int, int)> building = new();
     readonly ConcurrentQueue<(int Version, int Block, int Level, TerrainBlockMesh? Mesh, Exception? Failed)> built = new();
     // block levels whose build threw: not asked for again (the failure is reported once)
@@ -133,6 +143,50 @@ public sealed class TerrainRebuilds
     public int Building => building.Count;
 
     /// <summary>
+    /// The bytes the original's levels may keep on the CPU (<see cref="BudgetOf"/>; 0 keeps none). A smaller budget drops the
+    /// least recently used levels at once.
+    /// </summary>
+    public long CacheBudget
+    {
+        get => budget;
+        set
+        {
+            budget = Math.Max(0, value);
+            Trim();
+        }
+    }
+
+    /// <summary>
+    /// The bytes the original's levels kept now take (<see cref="TerrainBlockMesh.Bytes"/>), at most <see cref="CacheBudget"/>.
+    /// </summary>
+    public long KeptBytes => keptBytes;
+
+    /// <summary>
+    /// How many of the original's levels are kept.
+    /// </summary>
+    public int KeptLevels => recent.Count;
+
+    /// <summary>
+    /// The budget of a cache stage in bytes (the remake's own values, chosen from measurements on the shipped maps at the
+    /// default terrain detail Low, 2026-10-19; docs/remake/renderer.md §10.4): Low (16 MB) about the blocks around the camera,
+    /// a third of what a camera orbiting at the match's distances reuses; Medium (64 MB) all of that (about 58 MB on
+    /// MP_2P_steinfjord) and most of a camera touring the map; High (192 MB) every level of every block of the largest shipped
+    /// map (MP_6P_middle_of_nowhere: 190 MB; MP_2P_steinfjord 140 MB).
+    /// </summary>
+    public static long BudgetOf(TerrainCacheStage stage) => stage switch
+    {
+        TerrainCacheStage.Low => LowBudget,
+        TerrainCacheStage.Medium => MediumBudget,
+        TerrainCacheStage.High => HighBudget,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// The stages' budgets in bytes (<see cref="BudgetOf"/>).
+    /// </summary>
+    public const long LowBudget = 16L << 20, MediumBudget = 64L << 20, HighBudget = 192L << 20;
+
+    /// <summary>
     /// Whether a ground change is not drawn yet: blocks to rebuild, or a batch running that rebuilds some.
     /// </summary>
     public bool Pending => dirty.Count > 0 || batch is { Dirty.Count: > 0 };
@@ -145,9 +199,10 @@ public sealed class TerrainRebuilds
     /// <summary>
     /// What the rebuilds did since the last <see cref="TakeCounters"/>: block levels built ahead of need, batches applied and
     /// their region meshes, batch regions dropped as stale, batches that rebuilt changed ground with their worker
-    /// milliseconds.
+    /// milliseconds, and the block levels the planned batches took from the cache (<c>Reused</c>) or built (<c>Rebuilt</c>).
     /// </summary>
-    public readonly record struct Counters(int Built, int Batches, int Meshes, int Dropped, int GroundBatches, double GroundMilliseconds);
+    public readonly record struct Counters(int Built, int Batches, int Meshes, int Dropped, int GroundBatches, double GroundMilliseconds,
+        int Reused = 0, int Rebuilt = 0);
 
     Counters counters;
 
@@ -212,7 +267,7 @@ public sealed class TerrainRebuilds
         {
             changedAt[b] = version;
             if (dirty.Add(b)) added++;
-            for (int l = 0; l < chain.Count; l++) cache.Remove((b, l));
+            for (int l = 0; l < chain.Count; l++) Drop((b, l));
         }
         return added;
     }
@@ -263,6 +318,55 @@ public sealed class TerrainRebuilds
         while (built.TryDequeue(out _)) { }
         building.Clear();
         cache.Clear();
+        denseKeys.Clear();
+        recent.Clear();
+        recentNodes.Clear();
+        keptBytes = 0;
+    }
+
+    // the original's levels (the fine grid and coarser) are the budgeted ones; the dense levels are kept by Evict's rule
+    bool Budgeted(int level) => chain.Resolutions[level] <= TerrainLayer.FineResolution;
+
+    // a built level of a block whose ground has not changed since it was planned goes into the cache: a dense one always (Evict
+    // keeps the ones near need), one of the original's as the most recently used within the budget
+    void Keep(TerrainBlockMesh m)
+    {
+        var key = (m.Block, m.Level);
+        if (!Budgeted(m.Level))
+        {
+            cache[key] = m;
+            denseKeys.Add(key);
+            return;
+        }
+        if (budget <= 0 || m.Bytes > budget) return;
+        Drop(key);
+        cache[key] = m;
+        recentNodes[key] = recent.AddLast(key);
+        keptBytes += m.Bytes;
+        Trim();
+    }
+
+    // a kept level taken by a batch becomes the most recently used
+    void Touch((int, int) key)
+    {
+        if (!recentNodes.TryGetValue(key, out var node)) return;
+        recent.Remove(node);
+        recent.AddLast(node);
+    }
+
+    void Drop((int, int) key)
+    {
+        if (!cache.Remove(key, out var m)) return;
+        if (denseKeys.Remove(key)) return;
+        if (!recentNodes.Remove(key, out var node)) return;
+        recent.Remove(node);
+        keptBytes -= m.Bytes;
+    }
+
+    // the least recently used of the original's levels go until the rest fits the budget
+    void Trim()
+    {
+        while (keptBytes > budget && recent.First is { } oldest) Drop(oldest.Value);
     }
 
     // the block levels built ahead of need: kept unless their block changed since they were requested
@@ -284,7 +388,7 @@ public sealed class TerrainRebuilds
                 continue;
             }
             if (changedAt[b.Block] > b.Version) continue;
-            cache[(b.Block, b.Level)] = b.Mesh!;
+            Keep(b.Mesh!);
             counters = counters with { Built = counters.Built + 1 };
         }
     }
@@ -356,7 +460,18 @@ public sealed class TerrainRebuilds
         // the changed blocks are rebuilt by this batch; a change after this point marks them again
         next.Dirty.AddRange(dirty);
         dirty.Clear();
-        TerrainBlockMesh? Kept(int b) => cache.TryGetValue((b, levels[b]), out var m) ? m : null;
+        int reused = 0, rebuilt = 0;
+        TerrainBlockMesh? Kept(int b)
+        {
+            if (!cache.TryGetValue((b, levels[b]), out var m))
+            {
+                rebuilt++;
+                return null;
+            }
+            Touch((b, levels[b]));
+            reused++;
+            return m;
+        }
         void AddJob(int r, bool nearPart)
         {
             var job = new Job { Region = r, Near = nearPart };
@@ -371,6 +486,7 @@ public sealed class TerrainRebuilds
         }
         foreach (int r in regionsDirty) AddJob(r, false);
         foreach (int r in nearDirty) AddJob(r, true);
+        counters = counters with { Reused = counters.Reused + reused, Rebuilt = counters.Rebuilt + rebuilt };
         return next;
     }
 
@@ -415,9 +531,10 @@ public sealed class TerrainRebuilds
         b.Milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(b.Started).TotalMilliseconds;
         b.WorkMilliseconds = b.LastItem > b.FirstItem
             ? (b.LastItem - b.FirstItem) * 1000.0 / System.Diagnostics.Stopwatch.Frequency : 0;
-        // only the dense levels are kept: the original's levels are cheap to build again with the next batch
+        // the levels built from ground that did not change since the batch was planned are kept (the original's within the
+        // budget)
         foreach (var m in b.Built)
-            if (chain.Resolutions[m.Level] > 4 && changedAt[m.Block] <= b.PlannedAt) cache[(m.Block, m.Level)] = m;
+            if (changedAt[m.Block] <= b.PlannedAt) Keep(m);
         if (b.Failed is not null)
         {
             // nothing of it is shown; its blocks are planned again
@@ -475,17 +592,17 @@ public sealed class TerrainRebuilds
 
     /// <summary>
     /// Keeps the built dense levels (finer than the fine grid) a block may show soon: the wanted one and one level to either
-    /// side; the rest are dropped. The original's levels are not kept (renderer.md §10.4: memory).
+    /// side; the rest are dropped. The original's levels stay within their budget (<see cref="CacheBudget"/>).
     /// </summary>
     void Evict(IReadOnlyList<int> want)
     {
         List<(int, int)>? drop = null;
-        foreach (var (block, level) in cache.Keys)
+        foreach (var (block, level) in denseKeys)
         {
             int w = want[block];
-            if (chain.Resolutions[level] <= 4 || level < w - 1 || level > w + 1) (drop ??= new()).Add((block, level));
+            if (level < w - 1 || level > w + 1) (drop ??= new()).Add((block, level));
         }
         if (drop is null) return;
-        foreach (var k in drop) cache.Remove(k);
+        foreach (var k in drop) Drop(k);
     }
 }

@@ -399,6 +399,81 @@ public sealed class BuildingsTests
                 && MathF.Max(t.A.Z, MathF.Max(t.B.Z, t.C.Z)) >= box.Position.Z && MathF.Min(t.A.Z, MathF.Min(t.B.Z, t.C.Z)) <= box.End.Z));
     }
 
+    // a 6 × 6 decal <above> units above a curved slope (a ramp along the rows, a ridge across them), laid with a clip mode;
+    // the area of its pieces under the terrain (sampled on a barycentric grid of each piece, against the terrain triangle
+    // under each sample), how far a piece's vertex strays outside the terrain triangle holding the piece's centre, and how
+    // far a piece's centre is from that triangle's plane + 0.01
+    static (DecalGeometry Geometry, float Hidden, float Outside, float WorstLift) OnACurvedSlope(DecalClipMode clip, float above)
+    {
+        var g = Grid((x, y) => 150 * y - 40 * (x - 7) * (x - 7));
+        var c = TerrainGrid.VertexPosition(g, 7, 7);
+        float y = c.Y + above;
+        Vector3 a = new(c.X - 3, y, -c.Z - 3), b = new(c.X + 3, y, -c.Z - 3), d = new(c.X + 3, y, -c.Z + 3), e = new(c.X - 3, y, -c.Z + 3);
+        var ground = new DecalGround(box => DecalMeshes.Ground(TerrainGrid.CollectTriangles(g, box), clip),
+            p => TerrainGrid.SampleHeight(g, p) ?? p.Y, (_, _) => Vector3.Up, 1);
+        var geo = GroundDecal.Build(new[] { a, b, d, a, d, e }, new Vector2[6], ground, Enumerable.Repeat(Vector3.Up, 6).ToList());
+        var terrain = TerrainGrid.CollectTriangles(g, new Aabb(new Vector3(c.X - 4, -100, -c.Z - 4), new Vector3(8, 200, 8)));
+        static (float U, float V, float W) Bary(DecalTerrainTriangle t, float x, float z)
+        {
+            float d = (t.B.Z - t.C.Z) * (t.A.X - t.C.X) + (t.C.X - t.B.X) * (t.A.Z - t.C.Z);
+            float u = ((t.B.Z - t.C.Z) * (x - t.C.X) + (t.C.X - t.B.X) * (z - t.C.Z)) / d;
+            float v = ((t.C.Z - t.A.Z) * (x - t.C.X) + (t.A.X - t.C.X) * (z - t.C.Z)) / d;
+            return (u, v, 1 - u - v);
+        }
+        DecalTerrainTriangle Under(Vector3 p) => terrain.First(t => Bary(t, p.X, p.Z) is var q && q.U >= -1e-5f && q.V >= -1e-5f && q.W >= -1e-5f);
+        float GroundY(DecalTerrainTriangle t, Vector3 p) { var q = Bary(t, p.X, p.Z); return q.U * t.A.Y + q.V * t.B.Y + q.W * t.C.Y; }
+        float hidden = 0, outside = 0, worst = 0;
+        const int k = 6;
+        for (int i = 0; i < geo.Positions.Length; i += 3)
+        {
+            var p0 = geo.Positions[i]; var p1 = geo.Positions[i + 1]; var p2 = geo.Positions[i + 2];
+            var m = (p0 + p1 + p2) / 3;
+            var t = Under(m);
+            foreach (var p in new[] { p0, p1, p2 })
+            {
+                var q = Bary(t, p.X, p.Z);
+                outside = MathF.Max(outside, -MathF.Min(q.U, MathF.Min(q.V, q.W)));
+            }
+            worst = MathF.Max(worst, MathF.Abs(m.Y - GroundY(t, m) - GroundDecal.Lift));
+            float area = 0.5f * MathF.Abs((p1 - p0).Cross(p2 - p0).Y);
+            int n = 0, under = 0;
+            for (int u = 0; u <= k; u++)
+                for (int v = 0; u + v <= k; v++)
+                {
+                    var p = p0 + (p1 - p0) * (u / (float)k) + (p2 - p0) * (v / (float)k);
+                    n++;
+                    if (p.Y < GroundY(Under(p), p) - 1e-4f) under++;
+                }
+            hidden += area * under / n;
+        }
+        return (geo, hidden, outside, worst);
+    }
+
+    [Fact]
+    public void TheVerticalClipTilesTheDecalOnASlopeWithNothingUnderTheGround()
+    {
+        // the setting <Decals clip="Vertical">: the edge planes upright (DecalMeshes.Ground), the rest the original's
+        // (GroundDecalMesh::Build S 006da2a0: heights sampled, + 0.01): a decal one unit above a curved slope (a real plot's
+        // ground lies up to about 1.3 units off its mesh) is cut so that every piece lies inside its terrain triangle and 0.01
+        // above its plane, and the pieces cover the decal's 36 square units once
+        var vertical = OnACurvedSlope(DecalClipMode.Vertical, 1f);
+        Assert.Equal(36f, Area(vertical.Geometry), 2);
+        Assert.Equal(0f, vertical.Hidden);
+        Assert.True(vertical.Outside < 1e-4f, $"a vertex {vertical.Outside} outside its triangle");
+        Assert.True(vertical.WorstLift < 1e-3f, $"a piece {vertical.WorstLift} off the ground's plane + 0.01");
+        // the original's leaning planes on the same slope: pieces stray over their triangles' edges and dip under the ground
+        var original = OnACurvedSlope(DecalClipMode.Original, 1f);
+        Assert.True(original.Outside > 0.01f);
+        Assert.True(original.Hidden > 0.1f, $"hidden {original.Hidden}");
+        // the original's triangles are taken as collected, the vertical ones only lose their normals' lean
+        var g = Grid((x, y) => 150 * y);
+        var box = new Aabb(new Vector3(2, -10, -8), new Vector3(4, 20, 4));
+        var collected = TerrainGrid.CollectTriangles(g, box);
+        Assert.Equal(collected, DecalMeshes.Ground(TerrainGrid.CollectTriangles(g, box), DecalClipMode.Original));
+        Assert.Equal(collected.Select(t => t with { NA = Vector3.Up, NB = Vector3.Up, NC = Vector3.Up }),
+            DecalMeshes.Ground(TerrainGrid.CollectTriangles(g, box), DecalClipMode.Vertical));
+    }
+
     static float Area(DecalGeometry g)
     {
         float a = 0;

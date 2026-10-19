@@ -200,4 +200,24 @@ public class HudPanelRulesMoreTests
         Assert.Equal(7f, UiFlash.Align("top", 7f, 100f, 93f, 2f));
         Assert.Equal(7f, UiFlash.Align("left", 7f, 100f, 93f, 2f, vertical: true));
     }
+
+    [Fact]
+    public void AnUnknownAlignmentWordKeepsTheValueTheLayersBeforeGave()
+    {
+        // Deployment::LoadFromXml S 004bcb80 assigns alignx / aligny only on a word it knows: a template's centre survives the
+        // element's unknown word, and a known word of a later layer replaces it (case ignored)
+        var doc = System.Xml.Linq.XDocument.Parse(
+            "<templates><flashT><deployment alignx=\"center\" aligny=\"Bottom\"/></flashT></templates>");
+        var t = new UiTemplates(doc);
+        var unknown = t.Element(System.Xml.Linq.XElement.Parse("<f template=\"flashT\"><deployment alignx=\"middle\" aligny=\"left\"/></f>"));
+        Assert.Equal("center", unknown.DeploymentWord("alignx", UiElement.AlignXWords));
+        Assert.Equal("bottom", unknown.DeploymentWord("aligny", UiElement.AlignYWords));
+        var known = t.Element(System.Xml.Linq.XElement.Parse("<f template=\"flashT\"><deployment alignx=\"RIGHT\" aligny=\"none\"/></f>"));
+        Assert.Equal("right", known.DeploymentWord("alignx", UiElement.AlignXWords));
+        Assert.Equal("none", known.DeploymentWord("aligny", UiElement.AlignYWords));
+        // no layer with a known word: the field's default (none), which keeps the place
+        var none = t.Element(System.Xml.Linq.XElement.Parse("<f><deployment alignx=\"middle\"/></f>"));
+        Assert.Null(none.DeploymentWord("alignx", UiElement.AlignXWords));
+        Assert.Equal(7f, UiFlash.Align(none.DeploymentWord("alignx", UiElement.AlignXWords), 7f, 100f, 93f, 2f));
+    }
 }

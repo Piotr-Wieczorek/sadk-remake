@@ -134,6 +134,12 @@
 !engine.graphics.TerrainDetail.VeryHigh	Very high
 !engine.graphics.TerrainLodMode.Distance	By distance (original)
 !engine.graphics.TerrainLodMode.Shape	Keep shape
+!engine.graphics.Terrain.cache	Terrain cache
+!engine.graphics.Terrain.cache.tip	How many of the ground's built levels of detail are kept in memory, so that a part of the ground that returns to a level it had is not built again. Off keeps none, as before (the least memory, the most work and stutter while the camera moves); Low keeps the parts around the camera, Medium about every part's drawn level, High every level of the largest maps. A part whose ground changes is always built anew.
+!engine.graphics.TerrainCacheStage.Off	Off
+!engine.graphics.TerrainCacheStage.Low	Low
+!engine.graphics.TerrainCacheStage.Medium	Medium
+!engine.graphics.TerrainCacheStage.High	High
 !engine.graphics.CharacterLodMode.Original	Original
 !engine.graphics.CharacterLodMode.Refined	Godot's levels
 !engine.graphics.SkyStyle.Clouds	Cloud layer
@@ -245,6 +251,11 @@
 !engine.graphics.BuildingLodMode.ByDistance	By distance (original)
 !engine.graphics.BuildingLodMode.ByDistanceSmooth	By distance, with hysteresis
 !engine.graphics.BuildingLodMode.LastPart	Simpler part only
+!engine.graphics.Decals	Ground decals
+!engine.graphics.Decals.clip	Plot clipping
+!engine.graphics.Decals.clip.tip	How the plots under buildings, ruins and harbour places are cut along the ground. Original cuts them as the original does, along planes that lean with the ground: on slopes they show notches and holes. Vertical cuts them upright, so they lie closely on the ground without gaps.
+!engine.graphics.DecalClipMode.Original	Original
+!engine.graphics.DecalClipMode.Vertical	Vertical
 !engine.options.group.window	Window (remake)
 !engine.options.group.graphics	Graphics (remake)
 !engine.options.group.shadows	Shadows (remake)

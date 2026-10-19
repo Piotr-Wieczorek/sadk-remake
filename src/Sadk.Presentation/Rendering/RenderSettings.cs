@@ -120,6 +120,57 @@ public enum TerrainLodMode
 }
 
 /// <summary>
+/// How much of the terrain's built level meshes is kept on the CPU for the next rebuild (renderer.md §10.4):
+/// <c>&lt;Terrain cache&gt;</c> in settings.xml. Each stage is a memory budget for the original's levels (the fine grid and
+/// coarser), kept least recently used first out; the levels finer than the fine grid (the refined settings' near levels) are
+/// kept as before at every stage. A kept level is dropped as soon as its block's ground changes.
+/// </summary>
+public enum TerrainCacheStage
+{
+    /// <summary>
+    /// None of the original's levels is kept: every rebuild of a region builds each of its blocks again (the remake's former
+    /// behaviour, the least memory).
+    /// </summary>
+    Off,
+
+    /// <summary>
+    /// A small budget: about the blocks around the camera whose regions rebuild while it moves.
+    /// </summary>
+    Low,
+
+    /// <summary>
+    /// About the drawn level of every block of a large map: everything a camera moving around a spot reuses. The default (it
+    /// takes most of the rebuilds' garbage away for a few tens of megabytes).
+    /// </summary>
+    Medium,
+
+    /// <summary>
+    /// Every level of every block of the largest shipped maps.
+    /// </summary>
+    High,
+}
+
+/// <summary>
+/// How a ground decal (a building's or a harbour place's plot) is cut along the terrain's triangles (renderer.md §13;
+/// <c>GroundDecalMesh::Build</c> S 006da2a0): <c>&lt;Decals clip&gt;</c> in settings.xml. Presentation only.
+/// </summary>
+public enum DecalClipMode
+{
+    /// <summary>
+    /// The original's: each terrain triangle cuts the decal with planes through its edges that lean along the terrain's packed
+    /// vertex normals (<c>TriangleListNode::BuildEdgePlanes</c> S 006ed590). On slopes the pieces of neighbouring triangles leave
+    /// notches and holes and dip under the ground, as in the original. The default.
+    /// </summary>
+    Original,
+
+    /// <summary>
+    /// The edge planes stand upright (their leaning normals replaced by (0, 1, 0)): every piece lies inside its terrain
+    /// triangle, so the pieces tile the decal exactly and lie 0.01 above the ground (the remake's own).
+    /// </summary>
+    Vertical,
+}
+
+/// <summary>
 /// How the building layer switches the LOD parts (renderer.md §13, §19): <c>&lt;Buildings lod&gt;</c> in settings.xml.
 /// </summary>
 public enum BuildingLodMode
@@ -416,6 +467,13 @@ public sealed class RenderSettings : SettingsSection
     public float GroundDetail { get; set; } = 1;
 
     /// <summary>
+    /// How many of the terrain's built levels are kept for the next rebuild (<see cref="TerrainCacheStage"/>); changing it
+    /// applies at once (a smaller budget drops the least recently used levels).
+    /// </summary>
+    [Setting("Terrain", "cache")]
+    public TerrainCacheStage TerrainCache { get; set; } = TerrainCacheStage.Medium;
+
+    /// <summary>
     /// The sky.
     /// </summary>
     [Setting("Sky", "style")]
@@ -438,6 +496,13 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Buildings", "objectDetails", Min = 0, Max = 1)]
     public float ObjectDetails { get; set; }
+
+    /// <summary>
+    /// How the ground decals (building plots, ruins, harbour places) are cut along the terrain: the original's leaning planes
+    /// (the default) or upright ones; changing it lays every decal again.
+    /// </summary>
+    [Setting("Decals", "clip")]
+    public DecalClipMode DecalClip { get; set; } = DecalClipMode.Original;
 
     /// <summary>
     /// The original's detail 0..1 (<c>S2CG::Settings +0x40</c>, its option <c>cDetail</c>): <c>ftol(detail)</c> is the map objects'

@@ -12,15 +12,15 @@ namespace Core.Game.Rendering.Terrain;
 public sealed class TerrainRecord
 {
     /// <summary>
-    /// The map's pattern id (a <c>pa_*</c> property id; <c>+0x00</c>).
-    /// </summary>
-    public int MapPatternId { get; init; }
-
-    /// <summary>
-    /// The pattern (<c>terrain_static_data.xml</c>; <c>+0x04</c>), or null when the id has no record or its pattern is not
-    /// drawn: its cells are not drawn.
+    /// The pattern (<c>terrain_static_data.xml</c>; the record's <c>+0x00</c> holds its index, <c>patternIdx</c>, S 006bb524), or
+    /// null when the id has no record or its pattern is not drawn: its cells are not drawn.
     /// </summary>
     public TerrainPattern? Pattern { get; init; }
+
+    /// <summary>
+    /// The map's pattern id (a <c>pa_*</c> property id; <c>+0x04</c>, S 006bb521).
+    /// </summary>
+    public int MapPatternId { get; init; }
 
     /// <summary>
     /// The pattern whose textures it uses: an alias's base record's pattern (<c>baseRecordIdx</c>, <c>+0x08</c>), or itself.
@@ -121,6 +121,29 @@ public sealed class TerrainBlockMesh
     public required IReadOnlyList<TerrainMesher.BorderVertex> Border { get; init; }
     public int VertexCount => Parts.Sum(p => p.Pos.Count);
     public int TriangleCount => Parts.Sum(p => p.Idx.Count / 3);
+
+    /// <summary>
+    /// The managed memory the mesh holds, estimated from its lists' capacities (element sizes plus the .NET object and array
+    /// headers of a 64-bit process): what keeping it costs (<see cref="TerrainRebuilds.CacheBudget"/>). A built mesh does not
+    /// change, so it is counted once.
+    /// </summary>
+    public long Bytes => bytes ??= Measure();
+    long? bytes;
+
+    // an object header with its method table (16) and an array's length (+8); a List<T> holds its array, count, version (32)
+    const long ObjectBytes = 16, ArrayBytes = 24, ListBytes = 32;
+
+    long Measure()
+    {
+        static long List<T>(List<T> l, int size) => ListBytes + ArrayBytes + (long)l.Capacity * size;
+        long n = ObjectBytes + 3 * 8 + 3 * 4 + ListBytes + ArrayBytes + 8L * Parts.Count;
+        foreach (var p in Parts)
+            n += ObjectBytes + 8 * 7 + 8 + List(p.Pos, 12) + List(p.Nrm, 12) + List(p.Col, 16) + List(p.Morph, 16) + List(p.MorphNormal, 16)
+                 + List(p.Uv2, 8) + List(p.Idx, 4);
+        // the border list: a BorderVertex is three ints, two Vector2 and a float (36 bytes, aligned to 4)
+        n += Border is List<TerrainMesher.BorderVertex> b ? List(b, 36) : ListBytes + ArrayBytes + 36L * Border.Count;
+        return n;
+    }
 }
 
 /// <summary>

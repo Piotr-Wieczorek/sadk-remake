@@ -23,10 +23,12 @@ public static class TerrainPatternRecords
     /// <summary>
     /// One record (<c>TerrainPatternRecord</c>, 0x18 bytes).
     /// </summary>
-    /// <param name="MapPatternId"><c>+0x00</c>: the pattern property's id.</param>
-    /// <param name="PatternIndex"><c>+0x04</c>: the index into <c>g_TerrainPatterns</c> (here <see cref="GameSettings.Patterns"/>).</param>
-    /// <param name="BaseRecord"><c>+0x08</c>: the record an alias takes its textures from; -1 for a non-alias.</param>
-    public readonly record struct Record(int MapPatternId, int PatternIndex, int BaseRecord);
+    /// <param name="PatternIndex"><c>+0x00</c>: the index into <c>g_TerrainPatterns</c> (here <see cref="GameSettings.Patterns"/>;
+    /// written <c>MOV [ESI], EBP</c> at S 006bb524).</param>
+    /// <param name="MapPatternId"><c>+0x04</c>: the pattern property's id (slot 2 of the source, written at S 006bb521).</param>
+    /// <param name="BaseRecord"><c>+0x08</c>: the record an alias takes its textures from; -1 for a non-alias. (<c>+0x0c</c>,
+    /// <c>+0x10</c> are the two texture pointers, zeroed; <c>+0x14</c> the ground-cover layer.)</param>
+    public readonly record struct Record(int PatternIndex, int MapPatternId, int BaseRecord);
 
     /// <summary>
     /// Builds the records in the original's order.
@@ -39,7 +41,7 @@ public static class TerrainPatternRecords
         var records = new List<Record>();
         foreach (var (id, name) in source)
             if (Find(patterns, name) is int i && patterns[i].Alias is null)
-                records.Add(new Record(id, i, -1));
+                records.Add(new Record(i, id, -1));
 
         // The swap sort of S 006bb3a0 (with 0 or 1 records it swaps nothing).
         bool swapped;
@@ -60,7 +62,7 @@ public static class TerrainPatternRecords
         {
             if (Find(patterns, name) is not int i || patterns[i].Alias is not { } target) continue;
             int b = records.FindIndex(r => patterns[r.PatternIndex].Name == target);
-            if (b >= 0) records.Add(new Record(id, i, b));
+            if (b >= 0) records.Add(new Record(i, id, b));
         }
         return records;
     }

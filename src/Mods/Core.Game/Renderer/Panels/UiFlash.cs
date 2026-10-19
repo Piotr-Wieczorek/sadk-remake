@@ -65,8 +65,9 @@ public sealed partial class UiFlash : Control, IUiWidget
         // the picture fills the flash (UiSprite_RenderToOwnerRect S 004aa310 draws the shape in the owner's rectangle)
         if (shape is not null) shape.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         baseSize = Size;
-        alignX = e.DeploymentAttr("alignx");
-        alignY = e.DeploymentAttr("aligny");
+        // an unknown word leaves the value the layers before gave (Deployment::LoadFromXml S 004bcb80)
+        alignX = e.DeploymentWord("alignx", UiElement.AlignXWords);
+        alignY = e.DeploymentWord("aligny", UiElement.AlignYWords);
         offset = e.DeploymentPair("offset") ?? Vector2.Zero;
         ScalePerFrame = e.Float("scalePerFrame", ScalePerFrame);
         MinScale = e.Float("minScale", MinScale);

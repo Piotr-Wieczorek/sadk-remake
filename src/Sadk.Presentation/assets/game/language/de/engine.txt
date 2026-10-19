@@ -134,6 +134,12 @@
 !engine.graphics.TerrainDetail.VeryHigh	Sehr hoch
 !engine.graphics.TerrainLodMode.Distance	Nach Entfernung (Original)
 !engine.graphics.TerrainLodMode.Shape	Form halten
+!engine.graphics.Terrain.cache	Geländespeicher
+!engine.graphics.Terrain.cache.tip	Wie viele der gebauten Detailstufen des Bodens im Speicher bleiben, damit ein Stück Boden, das zu einer Stufe zurückkehrt, die es schon hatte, nicht neu gebaut wird. Aus behält keine, wie bisher (der wenigste Speicher, die meiste Arbeit und Ruckler, während die Kamera sich bewegt); Niedrig behält die Stücke um die Kamera, Mittel etwa die gezeichnete Stufe jedes Stücks, Hoch jede Stufe der größten Karten. Ein Stück, dessen Boden sich ändert, wird immer neu gebaut.
+!engine.graphics.TerrainCacheStage.Off	Aus
+!engine.graphics.TerrainCacheStage.Low	Niedrig
+!engine.graphics.TerrainCacheStage.Medium	Mittel
+!engine.graphics.TerrainCacheStage.High	Hoch
 !engine.graphics.CharacterLodMode.Original	Original
 !engine.graphics.CharacterLodMode.Refined	Godots Stufen
 !engine.graphics.SkyStyle.Clouds	Wolkenschicht
@@ -245,6 +251,11 @@
 !engine.graphics.BuildingLodMode.ByDistance	Nach Entfernung (Original)
 !engine.graphics.BuildingLodMode.ByDistanceSmooth	Nach Entfernung, mit Hysterese
 !engine.graphics.BuildingLodMode.LastPart	Nur der einfachere Teil
+!engine.graphics.Decals	Bodenbilder
+!engine.graphics.Decals.clip	Bauplatz-Zuschnitt
+!engine.graphics.Decals.clip.tip	Wie die Bauplätze unter Gebäuden, Ruinen und Hafenplätzen am Boden zugeschnitten werden. Original schneidet sie wie das Original entlang von Ebenen, die sich mit dem Boden neigen: an Hängen zeigen sie Kerben und Löcher. Senkrecht schneidet sie aufrecht, so liegen sie dicht und lückenlos auf dem Boden.
+!engine.graphics.DecalClipMode.Original	Original
+!engine.graphics.DecalClipMode.Vertical	Senkrecht
 !engine.options.group.window	Fenster (Remake)
 !engine.options.group.graphics	Grafik (Remake)
 !engine.options.group.shadows	Schatten (Remake)

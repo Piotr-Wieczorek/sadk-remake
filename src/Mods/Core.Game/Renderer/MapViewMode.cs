@@ -7,12 +7,14 @@ using Sadk.Presentation.Ui;
 namespace Core.Game.Rendering;
 
 /// <summary>
-/// <c>core.game.mapview {map?, back?, x?, z?, yaw?, pitch?, distance?, orbit?, stats?, levels?, wire?, switchTo?, switchAt?, lodX?, lodZ?}</c>: a map drawn by core.game's
+/// <c>core.game.mapview {map?, back?, x?, z?, yaw?, pitch?, distance?, orbit?, tour?, stats?, levels?, wire?, switchTo?, switchAt?, lodX?, lodZ?}</c>: a map drawn by core.game's
 /// renderer with a free camera, outside a match (nothing moves; renderer.md §23 step 2). <c>map</c> is a package's
 /// logical path or name (the first map package when absent); <c>back</c> is the intent the back button emits (the main
 /// menu when absent); the camera starts at <c>x</c>, <c>z</c> (Godot axes, the map's centre by default), turned by
 /// <c>yaw</c> and tilted by <c>pitch</c> degrees, <c>distance</c> units away. <c>orbit</c> turns it by that many degrees
-/// per second of real time, for measuring a moving view unattended; <c>stats</c> prints the frame's cost every two
+/// per second of real time, for measuring a moving view unattended; <c>tour</c> moves the camera's focus that many units per
+/// second of real time around a circle over the map (centred on the map, its radius 0.35 of the map's shorter side), so that
+/// the view passes over most of the map and comes back (for measuring what a travelling camera costs); <c>stats</c> prints the frame's cost every two
 /// seconds (renderer.md §20); <c>levels</c> colours the terrain's levels of detail (finest red, then orange, yellow,
 /// green, blue; renderer.md §10.3); <c>wire</c> draws every triangle's edges (Godot's wireframe view); <c>switchTo</c>
 /// changes the terrain detail to that setting <c>switchAt</c> seconds of real time after the start, as the options
@@ -43,7 +45,7 @@ public sealed class MapViewMode : Mode<MapViewParams>
 }
 
 public sealed record MapViewParams(string? Map = null, string? Back = null, float? X = null, float? Z = null,
-    float? Yaw = null, float? Pitch = null, float? Distance = null, float? Orbit = null, bool Stats = false, bool Levels = false,
+    float? Yaw = null, float? Pitch = null, float? Distance = null, float? Orbit = null, float? Tour = null, bool Stats = false, bool Levels = false,
     bool Wire = false, string? SwitchTo = null, float? SwitchAt = null, float? LodX = null, float? LodZ = null);
 
 /// <summary>
@@ -57,6 +59,10 @@ public sealed partial class MapView : Node3D
     readonly OrbitCamera camera = null!;
     readonly Label report = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 0) };
     readonly float orbit;
+    // the tour: units per second along its circle, the circle's centre and radius, the angle so far
+    readonly float tour;
+    Vector3 tourCentre;
+    float tourRadius, tourAngle;
     readonly MapViewStats? stats;
     readonly bool wire;
     readonly TerrainDetail? switchTo;
@@ -75,6 +81,7 @@ public sealed partial class MapView : Node3D
     {
         Name = "MapView";
         orbit = Mathf.DegToRad(p.Orbit ?? 0);
+        tour = p.Tour ?? 0;
         renderer = new MapRenderer(rc, rc.Settings);
         AddChild(renderer);
         camera = new OrbitCamera(renderer);
@@ -122,6 +129,13 @@ public sealed partial class MapView : Node3D
         if (p.Yaw is { } yaw) camera.Yaw = Mathf.DegToRad(yaw);
         if (p.Pitch is { } pitch) camera.Pitch = Mathf.DegToRad(pitch);
         if (p.Distance is { } d) camera.Distance = d;
+        if (tour != 0)
+        {
+            var (x0, x1, z0, z1) = map.Geometry.Extent;
+            tourCentre = new Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2);
+            tourRadius = 0.35f * Math.Min(x1 - x0, z1 - z0);
+            camera.Focus = tourCentre + new Vector3(tourRadius, 0, 0);
+        }
         camera.Apply();
         shownMs = sw.ElapsedMilliseconds;
         GD.Print(string.Join("\n", ShowReport()));
@@ -157,6 +171,12 @@ public sealed partial class MapView : Node3D
         if (orbit != 0)
         {
             camera.Yaw += orbit * (float)real;
+            camera.Apply();
+        }
+        if (tour != 0 && tourRadius > 0)
+        {
+            tourAngle += tour * (float)real / tourRadius;
+            camera.Focus = tourCentre + new Vector3(tourRadius * MathF.Cos(tourAngle), 0, tourRadius * MathF.Sin(tourAngle));
             camera.Apply();
         }
         sinceReport += real;

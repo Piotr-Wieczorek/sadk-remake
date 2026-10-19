@@ -157,9 +157,9 @@ public sealed class UiElement
                 pos = Place((string?)d.Attribute("pos"), screen) ?? pos;
                 offset = Place((string?)d.Attribute("offset"), screen) ?? offset;
                 size = Place((string?)d.Attribute("size"), screen) ?? size;
-                anchor = Known((string?)d.Attribute("anchor"), "none", "top", "right", "bottom", "left", "center") ?? anchor;
-                ax = Known((string?)d.Attribute("alignx"), "none", "left", "center", "right") ?? ax;
-                ay = Known((string?)d.Attribute("aligny"), "none", "top", "center", "bottom") ?? ay;
+                anchor = Known((string?)d.Attribute("anchor"), AnchorWords) ?? anchor;
+                ax = Known((string?)d.Attribute("alignx"), AlignXWords) ?? ax;
+                ay = Known((string?)d.Attribute("aligny"), AlignYWords) ?? ay;
             }
             if (Numbers((string?)l.Attribute("pos")) is { Length: 2 } p) pos = new Vector2(p[0], p[1]);
         }
@@ -174,6 +174,27 @@ public sealed class UiElement
         for (int i = layers.Length - 1; i >= 0; i--)
             if ((string?)layers[i].Element("deployment")?.Attribute(name) is { } v) return v.ToLowerInvariant();
         return null;
+    }
+
+    /// <summary>
+    /// The words <c>Deployment::LoadFromXml</c> S 004bcb80 knows for <c>anchor</c>, <c>alignx</c> and <c>aligny</c> (compared with
+    /// <c>__stricmp</c>, so without regard to case).
+    /// </summary>
+    public static readonly string[] AnchorWords = { "none", "top", "right", "bottom", "left", "center" },
+        AlignXWords = { "none", "left", "center", "right" }, AlignYWords = { "none", "top", "center", "bottom" };
+
+    /// <summary>
+    /// A deployment word (<c>anchor</c>, <c>alignx</c>, <c>aligny</c>) as <c>Deployment::LoadFromXml</c> S 004bcb80 leaves it after
+    /// every layer: a layer whose value is one of <paramref name="words"/> sets it (lower case), any other value leaves the value
+    /// the layers before gave (the original assigns the field only on a known word); null when no layer gives a known word (the
+    /// field's default, none).
+    /// </summary>
+    public string? DeploymentWord(string name, IReadOnlyList<string> words)
+    {
+        string? value = null;
+        foreach (var l in layers)
+            if (Known((string?)l.Element("deployment")?.Attribute(name), words) is { } w) value = w;
+        return value;
     }
 
     /// <summary>
@@ -255,7 +276,7 @@ public sealed class UiElement
         return Token(tokens[0], screen.X) is { } x && Token(tokens[1], screen.Y) is { } y ? new Vector2(x, y) : null;
     }
 
-    static string? Known(string? value, params string[] names) =>
+    static string? Known(string? value, IReadOnlyList<string> names) =>
         value is null ? null : names.FirstOrDefault(n => n.Equals(value, StringComparison.OrdinalIgnoreCase));
 
     internal static float[] Numbers(string? text) =>

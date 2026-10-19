@@ -18,7 +18,9 @@ namespace Core.Game.Rendering.Terrain;
 /// coarser neighbours stitched. A region is rebuilt when a level or a stitch of one of its blocks changes. Blocks finer
 /// than the fine grid (the refined settings' near levels) are drawn on their own, so the region meshes behind them stay
 /// small and change seldom. The levels finer than the fine grid are built on worker threads ahead of need and dropped
-/// again behind the camera; until a level is built its block shows its next coarser built level. The vertex shader only
+/// again behind the camera; until a level is built its block shows its next coarser built level. The original's levels a
+/// batch built are kept for the next batches within the budget of the setting <c>Terrain cache</c> (least recently used out,
+/// dropped when their ground changes), so a region rebuilt for one block's new level builds only that block. The vertex shader only
 /// blends a refined vertex toward the coarser position it carries (global <c>sadk_terrain_eye</c>). With the setting
 /// <c>Terrain lod="Shape"</c> each block's bands reach as far as its shape needs (<see cref="TerrainLodScales"/>).
 /// </para>
@@ -84,6 +86,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     // the original's ground detail the levels' distances follow (RenderSettings.GroundDetail, its option cGroundDetail)
     float groundDetail = 1;
     TerrainLodMode lod;
+    TerrainCacheStage cacheStage;
     int regionBlocks;
     readonly List<string> log = new();
 
@@ -146,9 +149,9 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     /// <summary>
     /// What the terrain did since the last <see cref="TakeCounters"/>: frames, region and block meshes rebuilt, the
     /// milliseconds that took on the main thread, block levels built ahead on workers, batch regions dropped because their
-    /// ground changed while they were built.
+    /// ground changed while they were built, and the block levels the batches took from the cache or built.
     /// </summary>
-    public readonly record struct Counters(int Frames, int Rebuilds, double Milliseconds, int Built, int Dropped);
+    public readonly record struct Counters(int Frames, int Rebuilds, double Milliseconds, int Built, int Dropped, int Reused = 0, int Rebuilt = 0);
 
     /// <summary>
     /// What height changes cost since the last <see cref="TakeHeightCounters"/>: the changes, the blocks they made dirty, the
@@ -222,6 +225,9 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         // the setting Terrain lod="Shape": every block's bands from the height its coarser levels lose (renderer.md §10.3)
         mesher.Scales = lod == TerrainLodMode.Shape ? new TerrainLodScales(mesher, chain) : null;
         rebuilds = new TerrainRebuilds(mesher, chain, regionBlocks, workers, MakeMeshes);
+        // the built levels kept for the next rebuilds (the setting <Terrain cache>, renderer.md §10.4)
+        cacheStage = renderer.Settings.TerrainCache;
+        rebuilds.CacheBudget = TerrainRebuilds.BudgetOf(cacheStage);
         heightChanges = 0;
         shadowLevel = renderer.Settings.ShadowQuality;
         regions = new Pieces[rebuilds.RegionsX * rebuilds.RegionsY];
@@ -332,7 +338,11 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             GD.PrintErr($"terrain: building a level ahead failed: {failure}");
         }
         var rc = rebuilds.TakeCounters();
-        counters = counters with { Built = counters.Built + rc.Built, Dropped = counters.Dropped + rc.Dropped };
+        counters = counters with
+        {
+            Built = counters.Built + rc.Built, Dropped = counters.Dropped + rc.Dropped, Reused = counters.Reused + rc.Reused,
+            Rebuilt = counters.Rebuilt + rc.Rebuilt,
+        };
         if (rc.GroundBatches > 0)
             heightCounters = heightCounters with { Batches = heightCounters.Batches + rc.GroundBatches, BatchMilliseconds = heightCounters.BatchMilliseconds + rc.GroundMilliseconds };
         counters = counters with { Milliseconds = counters.Milliseconds + sw.Elapsed.TotalMilliseconds };
@@ -644,7 +654,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     /// <summary>
     /// A new reflection mode swaps the shaders of the patterns whose types have variants for it (types.xml); a new
     /// terrain detail, ground detail or region size builds the terrain again; a new shadow quality level decides whether the
-    /// solid meshes cast shadows.
+    /// solid meshes cast shadows; a new cache stage changes the budget of the kept levels at once.
     /// </summary>
     public void ApplySettings()
     {
@@ -657,6 +667,11 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             Show(r, m);
             Frame(0);
             return;
+        }
+        if (renderer.Settings.TerrainCache != cacheStage && rebuilds is not null)
+        {
+            cacheStage = renderer.Settings.TerrainCache;
+            rebuilds.CacheBudget = TerrainRebuilds.BudgetOf(cacheStage);
         }
         // the terrain is drawn into the shadow map only when the shadow quality level's mask holds its bit (0x1, from level
         // 5: Scene::ApplyShadowQuality S 0067f420, CMapRenderer::RenderWithExternalEffect S 006884a0)
@@ -685,10 +700,12 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     }
 
     /// <summary>
-    /// The terrain's state for a report: blocks per level, what is drawn, the vertex buffers' size and the built levels
-    /// kept on the CPU.
+    /// The terrain's state for a report: blocks per level, what is drawn, the vertex buffers' size, the built levels kept on
+    /// the CPU (all of them, their vertices and bytes, <see cref="TerrainBlockMesh.Bytes"/>), and of those the original's levels
+    /// the cache stage keeps with their bytes.
     /// </summary>
-    public (int[] BlocksPerLevel, int Vertices, int Triangles, long GpuBytes, int Cached, long CpuVertices, long CpuBytes, int Building) State()
+    public (int[] BlocksPerLevel, int Vertices, int Triangles, long GpuBytes, int Cached, long CpuVertices, long CpuBytes, int Building,
+        TerrainCacheStage Stage, int KeptLevels, long KeptBytes) State()
     {
         var per = new int[chain?.Count ?? 0];
         foreach (int l in ShownLevels) if (l >= 0) per[l]++;
@@ -696,13 +713,12 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         long cpu = 0, cpuBytes = 0;
         var cached = rebuilds?.Cached ?? Array.Empty<TerrainBlockMesh>();
         foreach (var m in cached)
-            foreach (var p in m.Parts)
-            {
-                cpu += p.Pos.Count;
-                // position, normal, tint; the coarser position and normal; the mask coordinates; the indices
-                cpuBytes += p.Pos.Count * (12L + 12 + 16 + (p.Morph.Count > 0 ? 32 : 0) + (p.Uv2.Count > 0 ? 8 : 0)) + p.Idx.Count * 4L;
-            }
-        return (per, all.Sum(p => p.Vertices), all.Sum(p => p.Triangles), all.Sum(p => p.Bytes), cached.Count, cpu, cpuBytes, rebuilds?.Building ?? 0);
+        {
+            cpu += m.VertexCount;
+            cpuBytes += m.Bytes;
+        }
+        return (per, all.Sum(p => p.Vertices), all.Sum(p => p.Triangles), all.Sum(p => p.Bytes), cached.Count, cpu, cpuBytes, rebuilds?.Building ?? 0,
+            cacheStage, rebuilds?.KeptLevels ?? 0, rebuilds?.KeptBytes ?? 0);
     }
 
     public void Report(List<string> lines)
@@ -716,7 +732,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         var c = System.Globalization.CultureInfo.InvariantCulture;
         string bands = string.Join(", ", chain.Resolutions.Select((n, i) =>
             string.Create(c, $"{n}×{(chain.BandEnds[i] >= TerrainLodChain.Never ? "" : $" to {chain.BandEnds[i]:0}")}: {st.BlocksPerLevel[i]}")));
-        lines.Add($"terrain: {drawn} of the map's {usedRecords.Count} patterns drawn, {Records.Values.Count(r => r.Order >= 0)} records ({string.Join(", ", byType)}); detail {detail}, levels by {lod}, "
+        lines.Add($"terrain: {drawn} of the map's {usedRecords.Count} patterns drawn, {Records.Values.Count(r => r.Order >= 0)} records ({string.Join(", ", byType)}); detail {detail}, levels by {lod}, cache {st.Stage} ({st.KeptLevels} levels, {string.Create(c, $"{st.KeptBytes / 1048576.0:0.0}")} MB), "
                   + $"{mesher!.Grid.Count} blocks by level ({bands}); {st.Vertices / 1000}k vertices, {st.Triangles / 1000}k triangles, "
                   + string.Create(c, $"vertex buffers {st.GpuBytes / 1048576.0:0.0} MB, normal texture {NormalTextureBytes / 1048576.0:0.0} MB; built {Timing.Mesh} + {Timing.Nodes} ms")
                   + (MirrorBlocks > 0 ? $"; mirror asked for over {MirrorBlocks} blocks" : ""));

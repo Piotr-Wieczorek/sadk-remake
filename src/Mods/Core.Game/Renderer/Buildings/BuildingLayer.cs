@@ -76,6 +76,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         // the ground decal being laid on a worker thread, and the type whose decal it is
         public Task<DecalGeometry>? DecalJob;
         public BuildingVisual? DecalVisual;
+        // the matrix the decal was last laid at (a setting that lays it again keeps it)
+        public Transform3D DecalToWorld;
         // Godot reports a notifier entering or leaving the view, never one that was not in view to begin with: once two
         // frames were drawn with it, its state is read once (renderer.md §4.7)
         public ulong SettleAfter = ulong.MaxValue;
@@ -106,6 +108,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     IDisposable? connection;
     double tick = 0.1;
     TerrainDetail decalDetail;
+    DecalClipMode decalClip;
     Vector3 lightTravel;
     BuildingLodMode lodMode = BuildingLodMode.Part0, settingLod = BuildingLodMode.Part0;
     float objectDetails;
@@ -240,6 +243,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         slots = new VariationSlots();
         fireStream = new ParticleRandom(BuildingRules.FireStreamSeed);
         decalDetail = renderer.Settings.TerrainDetail;
+        decalClip = renderer.Settings.DecalClip;
         lodMode = settingLod = renderer.Settings.BuildingLod;
         // the distance switch's preset value (the options panel's cObjectDetails, RenderSettings.ObjectDetails)
         objectDetails = Math.Clamp(renderer.Settings.ObjectDetails, 0, 1);
@@ -329,12 +333,14 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             }
         }
         foreach (var r in records.Values) ApplyFog(r);
-        // the terrain detail changes the drawn surface: the decals are laid again (the buildings stand on sample
-        // vertices, which every surface passes through)
-        if (renderer.Settings.TerrainDetail == decalDetail) return;
+        // the terrain detail changes the drawn surface, the clip mode how the decals are cut: the decals are laid again (the
+        // buildings stand on sample vertices, which every surface passes through); the old decal is drawn until the new one is
+        // there
+        if (renderer.Settings.TerrainDetail == decalDetail && renderer.Settings.DecalClip == decalClip) return;
         decalDetail = renderer.Settings.TerrainDetail;
+        decalClip = renderer.Settings.DecalClip;
         foreach (var r in records.Values)
-            if (r.DecalVisual is not null) LayDecal(r, r.DecalVisual);
+            if (r.DecalVisual is not null) LayDecal(r, r.DecalVisual, keepOld: true, toWorld: r.DecalToWorld);
     }
 
     public void Report(List<string> lines)
@@ -1178,7 +1184,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         r.DecalVisual = null;
         if (v.Ground is not { } ground || v.DecalMaterial is null || map is null || renderer is null) return;
         r.DecalVisual = v;
-        r.DecalJob = DecalMeshes.LayOnWorker(map, decalDetail, ground.Positions, ground.Uvs, ground.Normals, toWorld ?? r.Node.Transform,
+        r.DecalToWorld = toWorld ?? r.Node.Transform;
+        r.DecalJob = DecalMeshes.LayOnWorker(map, decalDetail, decalClip, ground.Positions, ground.Uvs, ground.Normals, r.DecalToWorld,
             t => Interlocked.Add(ref decalTicks, t));
         pendingDecals.Add(r);
     }

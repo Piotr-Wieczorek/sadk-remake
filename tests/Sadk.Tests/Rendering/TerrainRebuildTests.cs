@@ -182,19 +182,25 @@ public class TerrainRebuildTests
     }
 
     [Theory]
-    [InlineData(TerrainDetail.Faithful, false)]
-    [InlineData(TerrainDetail.Low, false)]
-    [InlineData(TerrainDetail.VeryHigh, false)]
-    [InlineData(TerrainDetail.Faithful, true)]
-    [InlineData(TerrainDetail.Low, true)]
-    public void TheAsyncRebuildsGiveTheMeshesOfASynchronousBuild(TerrainDetail detail, bool shape)
+    [InlineData(TerrainDetail.Faithful, false, TerrainCacheStage.Off)]
+    [InlineData(TerrainDetail.Low, false, TerrainCacheStage.Off)]
+    [InlineData(TerrainDetail.VeryHigh, false, TerrainCacheStage.Off)]
+    [InlineData(TerrainDetail.Faithful, true, TerrainCacheStage.Off)]
+    [InlineData(TerrainDetail.Low, true, TerrainCacheStage.Off)]
+    [InlineData(TerrainDetail.Faithful, false, TerrainCacheStage.High)]
+    [InlineData(TerrainDetail.Low, false, TerrainCacheStage.Low)]
+    [InlineData(TerrainDetail.Low, false, TerrainCacheStage.High)]
+    [InlineData(TerrainDetail.VeryHigh, false, TerrainCacheStage.Medium)]
+    [InlineData(TerrainDetail.Low, true, TerrainCacheStage.High)]
+    public void TheAsyncRebuildsGiveTheMeshesOfASynchronousBuild(TerrainDetail detail, bool shape, TerrainCacheStage cache)
     {
         var map = Map(40, 40, Hills);
         var mesher = Mesher(map);
         var chain = Chain(detail);
         // Terrain lod="Shape": the bands per block, measured again where the ground changes
         if (shape) mesher.Scales = new TerrainLodScales(mesher, chain);
-        var rebuilds = new TerrainRebuilds(mesher, chain, 4, new TaskTerrainWorkers());
+        // Terrain cache: the original's levels kept within the stage's budget and taken by the batches
+        var rebuilds = new TerrainRebuilds(mesher, chain, 4, new TaskTerrainWorkers()) { CacheBudget = TerrainRebuilds.BudgetOf(cache) };
         var drawn = new Drawn();
         var grid = mesher.Grid;
         drawn.Take(rebuilds.Step(grid.Centres[0], sync: true));
@@ -225,6 +231,128 @@ public class TerrainRebuildTests
         var fresh = Mesher(map);
         if (shape) fresh.Scales = new TerrainLodScales(fresh, chain);
         AssertDrawnEqualsSynchronous(drawn, fresh, chain, rebuilds.Shown, 4);
+    }
+
+    static string Digest(TerrainBlockMesh b) =>
+        Digest(new[] { new TerrainMeshSurface { Positions = b.Parts.SelectMany(p => p.Pos).ToArray(), Normals = b.Parts.SelectMany(p => p.Nrm).ToArray(),
+            Morph = b.Parts.SelectMany(p => p.Morph).ToArray(), MorphNormal = b.Parts.SelectMany(p => p.MorphNormal).ToArray(),
+            Indices = b.Parts.SelectMany(p => p.Idx).ToArray() } })
+        + string.Join(",", b.Parts.Select(p => $"{p.Pattern}{p.Blend}{p.Col.Count}{p.Uv2.Count}"))
+        + string.Join(",", b.Parts.SelectMany(p => p.Col).Select(c => c.GetHashCode()))
+        + string.Join(",", b.Parts.SelectMany(p => p.Uv2).Select(c => c.GetHashCode()))
+        + string.Join(",", b.Border.Select(v => v.GetHashCode()));
+
+    // the camera travels across the map and back, settling at the end (the work runs on .NET's pool)
+    static void Travel(TerrainRebuilds rebuilds, TerrainMesher mesher, Vector2 from, Vector2 to, int steps, Action<int>? each = null)
+    {
+        for (int k = 0; k < steps; k++)
+        {
+            each?.Invoke(k);
+            rebuilds.Step(Vector2.Lerp(from, to, k / (float)(steps - 1)), sync: false);
+            Thread.Sleep(3);
+        }
+        for (int k = 0; k < 3000; k++)
+        {
+            if (rebuilds.Step(to, sync: false).Count == 0 && rebuilds.Idle) break;
+            Thread.Sleep(5);
+        }
+        Assert.True(rebuilds.Idle);
+    }
+
+    [Theory]
+    [InlineData(TerrainDetail.Faithful, false)]
+    [InlineData(TerrainDetail.Low, false)]
+    [InlineData(TerrainDetail.Low, true)]
+    [InlineData(TerrainDetail.VeryHigh, false)]
+    public void AKeptLevelEqualsAFreshBuildAndAChangeOfItsGroundDropsIt(TerrainDetail detail, bool shape)
+    {
+        var map = Map(40, 40, Hills);
+        var mesher = Mesher(map);
+        var chain = Chain(detail);
+        if (shape) mesher.Scales = new TerrainLodScales(mesher, chain);
+        var rebuilds = new TerrainRebuilds(mesher, chain, 4, new TaskTerrainWorkers()) { CacheBudget = TerrainRebuilds.BudgetOf(TerrainCacheStage.High) };
+        var grid = mesher.Grid;
+        rebuilds.Step(grid.Centres[0], sync: true);
+        // the camera crosses the map while the ground changes; then it comes back over the same blocks
+        var rng = new Random(11);
+        Travel(rebuilds, mesher, grid.Centres[0], grid.Centres[grid.Count - 1], 40, k =>
+        {
+            if (k % 9 != 4) return;
+            int x = rng.Next(4, map.VertexWidth - 24), y = rng.Next(4, map.VertexHeight - 24);
+            Dig(map, mesher, rebuilds, x, y, x + rng.Next(2, 16), y + rng.Next(2, 16), rng.Next(-3000, 3000));
+        });
+        rebuilds.TakeCounters();
+        Travel(rebuilds, mesher, grid.Centres[grid.Count - 1], grid.Centres[0], 40);
+        var back = rebuilds.TakeCounters();
+        // the way back takes most of its block levels from the cache
+        Assert.True(back.Reused > back.Rebuilt, $"{back.Reused} reused, {back.Rebuilt} built");
+        Assert.True(rebuilds.KeptLevels > 0);
+        // every kept level equals a mesher's fresh build from the final ground
+        var fresh = Mesher(map);
+        if (shape) fresh.Scales = new TerrainLodScales(fresh, chain);
+        foreach (var m in rebuilds.Cached)
+            Assert.Equal(Digest(fresh.BuildBlock(m.Block, chain, m.Level)), Digest(m));
+        // the ground under kept blocks changes: their levels are dropped at once and the next batches build them anew
+        var keptBlock = rebuilds.Cached.First(m => chain.Resolutions[m.Level] <= TerrainLayer.FineResolution).Block;
+        var (x0, y0, x1, y1) = mesher.CellRect(keptBlock);
+        Dig(map, mesher, rebuilds, 4 * x0 + 1, 4 * y0 + 1, 4 * x0 + 3, 4 * y0 + 3, 2500);
+        Assert.DoesNotContain(rebuilds.Cached, m => m.Block == keptBlock);
+        long bytes = rebuilds.Cached.Where(m => chain.Resolutions[m.Level] <= TerrainLayer.FineResolution).Sum(m => m.Bytes);
+        Assert.Equal(bytes, rebuilds.KeptBytes);
+        Travel(rebuilds, mesher, grid.Centres[0], grid.Centres[0], 2);
+        fresh = Mesher(map);
+        if (shape) fresh.Scales = new TerrainLodScales(fresh, chain);
+        foreach (var m in rebuilds.Cached)
+            Assert.Equal(Digest(fresh.BuildBlock(m.Block, chain, m.Level)), Digest(m));
+        Assert.Contains(rebuilds.Cached, m => m.Block == keptBlock);
+    }
+
+    [Fact]
+    public void TheCacheKeepsItsBudgetDroppingTheLeastRecentlyUsedLevels()
+    {
+        var map = Map(40, 40, Hills);
+        var mesher = Mesher(map);
+        var chain = Chain(TerrainDetail.Low);
+        var grid = mesher.Grid;
+        // Off keeps none of the original's levels (the remake's former behaviour)
+        var off = new TerrainRebuilds(mesher, chain, 4, new TaskTerrainWorkers());
+        Assert.Equal(0, off.CacheBudget);
+        off.Step(grid.Centres[0], sync: true);
+        Travel(off, mesher, grid.Centres[0], grid.Centres[grid.Count - 1], 20);
+        Assert.Equal(0, off.KeptLevels);
+        Assert.Empty(off.Cached);
+        // a budget of a quarter of what every level kept takes: it stays within it and keeps the levels used last
+        var all = new TerrainRebuilds(mesher, chain, 4, new TaskTerrainWorkers()) { CacheBudget = long.MaxValue };
+        all.Step(grid.Centres[0], sync: true);
+        long full = all.KeptBytes;
+        Assert.Equal(grid.Count, all.KeptLevels);
+        var rebuilds = new TerrainRebuilds(mesher, chain, 4, new TaskTerrainWorkers()) { CacheBudget = full / 4 };
+        rebuilds.Step(grid.Centres[0], sync: true);
+        Assert.InRange(rebuilds.KeptBytes, 1, full / 4);
+        Travel(rebuilds, mesher, grid.Centres[0], grid.Centres[grid.Count - 1], 30);
+        Assert.InRange(rebuilds.KeptBytes, 1, full / 4);
+        // the camera turns back a little: the last batch's block levels were used last, so they are all kept (they fit the
+        // budget), and the levels the cache holds are the most recently used ones
+        var eye = Vector2.Lerp(grid.Centres[grid.Count - 1], grid.Centres[0], 0.3f);
+        TerrainRebuilds.Batch? last = null;
+        for (int k = 0; k < 3000 && (last is null || !rebuilds.Idle); k++)
+        {
+            foreach (var b in rebuilds.Step(eye, sync: false)) if (b.Applied.Any()) last = b;
+            Thread.Sleep(5);
+        }
+        Assert.NotNull(last);
+        var used = last!.Applied.SelectMany(j => j.Members).Select(m => (m.Block, m.Level)).ToHashSet();
+        var built = last.Built.ToDictionary(m => (m.Block, m.Level));
+        long usedBytes = last.Applied.SelectMany(j => j.Members).Sum(m => (m.Mesh ?? built[(m.Block, m.Level)]).Bytes);
+        if (usedBytes <= full / 4) Assert.All(used, u => Assert.Contains(rebuilds.Cached, m => (m.Block, m.Level) == u));
+        else Assert.All(rebuilds.Cached, m => Assert.Contains((m.Block, m.Level), used));
+        Assert.InRange(rebuilds.KeptBytes, 1, full / 4);
+        // a smaller budget drops at once; none drops everything
+        rebuilds.CacheBudget = full / 16;
+        Assert.InRange(rebuilds.KeptBytes, 0, full / 16);
+        rebuilds.CacheBudget = TerrainRebuilds.BudgetOf(TerrainCacheStage.Off);
+        Assert.Equal(0, rebuilds.KeptBytes);
+        Assert.Equal(0, rebuilds.KeptLevels);
     }
 
     // flat ground with one needle 8 units high on a fine vertex that the coarser levels skip
