@@ -57,6 +57,13 @@ public sealed partial class MenuSelection
     public SelectionTarget Target { get; private set; } = SelectionTarget.None;
 
     /// <summary>
+    /// The object the scene marks (<c>PushSelectionToScene</c> S 00615bb0, which <c>RefreshFromGameSelection</c> S 00617800 calls
+    /// before <c>MenuSelection_MakeUniqueFromState</c> S 00615a10 resolves a ship to its route or site): the clicked ship stays
+    /// marked as a ship though the box shows its route. None after a reset (<c>ResetSelection</c> clears the scene's cell).
+    /// </summary>
+    public SelectionTarget SceneTarget { get; private set; } = SelectionTarget.None;
+
+    /// <summary>
     /// +0x8c / +0x90: the cell of the last click (<see cref="MapPos.None"/> none).
     /// </summary>
     public MapPos Cell { get; private set; } = MapPos.None;
@@ -113,21 +120,27 @@ public sealed partial class MenuSelection
 
     /// <summary>
     /// A left click on the world in mode 1 (<c>HandleClick</c> S 00617910 after <c>Cursor::SelectAtCursor</c>): the object on
-    /// the cell is selected (<see cref="SelectionRules.Pick"/>) and its kind set with the panel; true when an info box or an
-    /// object is selected now, so the click goes no further (the build controller then reads the cell's construction flags).
+    /// the cell is selected (<see cref="SelectionRules.Pick(IWorldView, int, MapPos, WorldHits, Func{EntityId, bool})"/>, with what
+    /// the mouse ray hit and whether a building has a render instance), resolved as <c>RefreshFromGameSelection</c> S 00617800
+    /// resolves the game's selection (<see cref="SelectionRules.Resolve"/>: a ship on a route selects the route) and its kind set
+    /// with the panel; true when an info box or an object is selected now, so the click goes no further (the build controller
+    /// then reads the cell's construction flags).
     /// </summary>
-    public bool SelectAt(MapPos c)
+    public bool SelectAt(MapPos c, WorldHits hits, Func<EntityId, bool>? drawn = null)
     {
         Cell = c;
         var w = world();
         // Cursor::SelectAtCursor S 00788370: the game's selection reset (Selection::ResetHandles S 00535040) and given the object
         // picked, then RefreshFromGameSelection takes it as the target
-        GameTarget = SelectionRules.Pick(w, Local, c);
-        Target = GameTarget;
-        PreviewRequested?.Invoke(Target);
-        SetKind(Target.IsNone ? SelectionKind.None : SelectionRules.Compute(w, Local, Target), refreshPanel: true);
+        GameTarget = SelectionRules.Pick(w, Local, c, hits, drawn);
+        RefreshFromGame(refreshPanel: true);
         return !Target.IsNone || Kind != SelectionKind.None;
     }
+
+    /// <summary>
+    /// <see cref="SelectAt(MapPos, WorldHits, Func{EntityId, bool})"/> with nothing hit by the mouse ray (a click given as a cell).
+    /// </summary>
+    public bool SelectAt(MapPos c) => SelectAt(c, WorldHits.None);
 
     /// <summary>
     /// <c>RefreshFromGameSelection(refreshPanel, focusCell = 0)</c> S 00617800 after the game's selection was given an object
@@ -164,6 +177,10 @@ public sealed partial class MenuSelection
     /// </summary>
     public void RefreshFromGame(bool refreshPanel)
     {
+        // PushSelectionToScene S 00615bb0 marks the game's selection before MenuSelection_MakeUniqueFromState S 00615a10 resolves
+        // a ship on a route to the route, one on its slipway to its site, and makes that the game's selection
+        SceneTarget = GameTarget;
+        GameTarget = SelectionRules.Resolve(world(), GameTarget);
         var target = GameTarget;
         if (target.IsNone || !Exists(target)) target = SelectionTarget.None;
         Target = target;
@@ -223,6 +240,7 @@ public sealed partial class MenuSelection
     public void Reset()
     {
         Target = SelectionTarget.None;
+        SceneTarget = SelectionTarget.None;
         Kind = SelectionKind.None;
         PendingConfirmation = 0;
         Array.Clear(actions);
@@ -369,6 +387,9 @@ public sealed partial class MenuSelection
             GameSelection.Flag => w.TryGet<IFlagView>(t.Id, out _),
             GameSelection.Building => w.TryGet<IBuildingView>(t.Id, out _),
             GameSelection.Street => w.View<IStreetNetView>()?.Street(t.Id) is not null,
+            // InfoBoxShip::Update S 0063c100 and InfoBoxShipRoute::Update S 0063cb70 close their box once the reference is invalid
+            GameSelection.Ship => w.TryGet<IShipView>(t.Id, out _),
+            GameSelection.ShipRoute => w.TryGet<IShipRouteView>(t.Id, out _),
             _ => true,
         };
     }
@@ -397,6 +418,10 @@ public sealed partial class MenuSelection
         var w = world();
         switch (action)
         {
+            case GameActions.ShipRouteStartExpedition:
+            case GameActions.ShipRouteStopExpedition:
+            case GameActions.ShipRouteFinishExpedition:
+                return RouteAvailability(action);
             case GameActions.FlagDestroy:
                 int reason = w.View<IStreetNetQueries>()?.GetRemoveBlockReason(Target.Id) ?? -1;
                 return (reason == 0, reason);
@@ -475,6 +500,11 @@ public sealed partial class MenuSelection
         var w = world();
         switch (action)
         {
+            case GameActions.ShipRouteStartExpedition:
+            case GameActions.ShipRouteStopExpedition:
+            case GameActions.ShipRouteFinishExpedition:
+                ExecuteRoute(action);
+                break;
             case GameActions.BuildingDestroy:
                 // only the local player's own building (the owner test of the original)
                 if (w.TryGet<IBuildingView>(Target.Id, out var b) && b.Owner == Local && SelectionRules.DestroyBlockReason(b) == 0)
@@ -541,6 +571,50 @@ public sealed partial class MenuSelection
         Mode = 3;
         Street = new StreetBuildMode(w, queries, Local, flag.Cell);
         Reset();
+    }
+
+    /// <summary>
+    /// <c>RefreshAvailability</c> S 00623da0, cases 1..3, for the selected sea route and the local player: 1 available when
+    /// <c>CanAssignShip</c> S 005baa90, the code <c>GetAssignShipBlockReason</c> S 005ba970; 2 when the player has an active
+    /// expedition on the route (<c>HasActivePlayerExpeditionBool</c> S 005baa30), the code 1 when not
+    /// (<c>HasNoActivePlayerExpedition</c> S 005baa10); 3 when <c>CanFoundColony</c> S 005baab0, the code
+    /// <c>GetFoundColonyBlockReason</c> S 005baa50. Unavailable with code −1 without a selected route or the navy's queries.
+    /// </summary>
+    (bool Available, int Code) RouteAvailability(int action)
+    {
+        // the game's selection's route (gameSelection->shipRoute)
+        var route = GameTarget;
+        if (route.Kind != GameSelection.ShipRoute || world().View<INavyQueries>() is not { } navy) return (false, -1);
+        switch (action)
+        {
+            case GameActions.ShipRouteStartExpedition:
+                int assign = navy.AssignShipBlockReason(route.Id, Local);
+                return (assign == 0, assign);
+            case GameActions.ShipRouteStopExpedition:
+                bool active = navy.HasActivePlayerExpedition(route.Id, Local);
+                return (active, active ? 0 : 1);
+            default:
+                int found = navy.FoundColonyBlockReason(route.Id, Local);
+                return (found == 0, found);
+        }
+    }
+
+    /// <summary>
+    /// <c>ExecuteAction</c> S 00623730, cases 1..3: <c>nGame::System::SendCommand_2001A</c> S 00782d80, <c>_2001B</c> S 00782e40 and
+    /// <c>_2001C</c> S 00782f00 with the local player's index: each sends only while the game's selection is a sea route with a
+    /// valid id (<c>EventInt64_1Integer</c>: the route's unique, the player), <c>0x2001A</c> start, <c>0x2001B</c> stop,
+    /// <c>0x2001C</c> found the colony. No test of the availability here; the executors test it.
+    /// </summary>
+    void ExecuteRoute(int action)
+    {
+        if (GameTarget.Kind != GameSelection.ShipRoute || !GameTarget.Id.IsValid) return;
+        long route = GameTarget.Id.Value;
+        Send(action switch
+        {
+            GameActions.ShipRouteStartExpedition => new AssignShipToRoute(route, Local),
+            GameActions.ShipRouteStopExpedition => new AbortExpedition(route, Local),
+            _ => (IGameCommand)new FoundColony(route, Local),
+        });
     }
 
     static uint? Original(int action) => action switch

@@ -7,7 +7,8 @@ namespace Core.Game.Rendering.Buildings;
 /// <summary>
 /// The building layer's source in a match (docs/remake/renderer.md §13.1): the world's building events of the published
 /// tick records, in order (<see cref="BuildingAdded"/>, <see cref="EntityRemoved"/> of a building,
-/// <see cref="ConstructionChanged"/>, <see cref="BuildingCompleted"/>, <see cref="HitpointsChanged"/> (the fires), and an
+/// <see cref="ConstructionChanged"/>, <see cref="BuildingCompleted"/>, <see cref="HitpointsChanged"/> (the fires), the ruins'
+/// <see cref="RemainsAdded"/> and <see cref="EntityRemoved"/>, and an
 /// upgrade's <see cref="UpgradeStarted"/>, <see cref="UpgradeChanged"/>, <see cref="UpgradeCancelled"/>), with the owners'
 /// colour indices from
 /// <see cref="PlayerAdded"/>. It keeps the buildings it has seen, so a layer that connects later gets them all. An upgrade's
@@ -17,6 +18,8 @@ namespace Core.Game.Rendering.Buildings;
 public sealed class SimulationBuildings : IBuildingSource
 {
     readonly Dictionary<long, (BuildingSpawn Spawn, BuildingState State)> current = new();
+    // the ruins (from their RemainsAdded until their EntityRemoved)
+    readonly Dictionary<long, RemainsSpawn> ruins = new();
     readonly HashSet<long> flagged = new();
     // the catapults (bp_setCatapult: the renderer makes them CatapultBuildings, BuildingRenderer::AddBuilding S 006a2bf0)
     readonly HashSet<long> catapults = new();
@@ -57,6 +60,20 @@ public sealed class SimulationBuildings : IBuildingSource
                 sink?.Add(spawn);
                 break;
             }
+            case RemainsAdded a:
+            {
+                // Scene::OnRemainsAdded S 0067f210 → BuildingRenderer::AddRuin S 006a19b0
+                var spawn = new RemainsSpawn(a.Id.Value, a.Type?.Key ?? "", a.Tribe?.Key ?? "", new Cell(a.Cell.X, a.Cell.Y),
+                    Building: a.BuildingType?.Key);
+                ruins.Remove(a.Id.Value);
+                ruins[a.Id.Value] = spawn;
+                sink?.AddRemains(spawn);
+                break;
+            }
+            case EntityRemoved r when r.Kind == EntityKind.Remains:
+                // the ruin goes with its remains object (BuildingRenderer::RemoveInstance S 0069fa20)
+                if (ruins.Remove(r.Id.Value)) sink?.Remove(r.Id.Value, BuildingExit.Vanish);
+                break;
             case EntityRemoved r when r.Kind == EntityKind.Building:
                 if (current.Remove(r.Id.Value)) order.Remove(r.Id.Value);
                 flagged.Remove(r.Id.Value);
@@ -152,6 +169,7 @@ public sealed class SimulationBuildings : IBuildingSource
             var (spawn, state) = current[id];
             sink.Add(spawn with { State = state });
         }
+        foreach (var ruin in ruins.Values) sink.AddRemains(ruin);
         this.sink = sink;
         return new Connection(this, sink);
     }

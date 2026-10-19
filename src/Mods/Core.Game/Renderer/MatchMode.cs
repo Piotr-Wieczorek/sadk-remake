@@ -22,9 +22,11 @@ namespace Core.Game.Rendering;
 /// <para>
 /// <c>map</c> is a package's logical path or name (the first map package when absent); <c>slots</c> changes the map's own
 /// slots (<see cref="MatchSetups.ParseSlots"/>: <c>human:bavarians,computer:egyptians::2</c>); <c>resources</c> is the start
-/// resources 0..3 (2), <c>reveal</c> turns the fog of war off, <c>win</c> is the win condition 0..3. The camera starts over the
-/// local player's start position, or at <c>x</c>, <c>z</c>, turned by <c>yaw</c> and tilted by <c>pitch</c> degrees,
-/// <c>distance</c> units away. <c>ticks</c>, <c>quit</c> and <c>log</c> run the match unattended as the debug world does.
+/// resources 0..3 (2), <c>reveal</c> turns the fog of war off, <c>win</c> is the win condition 0..3. The camera is the one
+/// core.game's user setting <see cref="CoreGameSettings.CameraStyle"/> names: the original's (<see cref="Camera.MatchCamera"/>)
+/// starts on the local player's first finished storage building, the free orbit camera over the local player's start position;
+/// either at <c>x</c>, <c>z</c> when given. <c>yaw</c>, <c>pitch</c> (degrees) and <c>distance</c> pose the free camera, so a run
+/// that gives any of them sees the match through the free camera. <c>ticks</c>, <c>quit</c> and <c>log</c> run the match unattended as the debug world does.
 /// <c>settlers</c> (debug) has the local player's start position send that many NPCs, the first NPC profession of the data,
 /// to the cells around a point eight cells east, and half as many workers without a workplace out of a building, through
 /// the debug command <see cref="DebugSpawnSettlers"/> after the first tick; the settlers are drawn by the character layer
@@ -91,7 +93,7 @@ public sealed record MatchParams(string? Map = null, string? Slots = null, int R
     bool Hud = true, bool Debug = false, bool Loading = false, string? Load = null, string? God = null);
 
 /// <summary>
-/// The match's node: the renderer, the engine's orbit camera, the game screen's frame (<see cref="Hud.HudFrame"/> with the
+/// The match's node: the renderer, the match camera (the original's or the engine's orbit camera), the game screen's frame (<see cref="Hud.HudFrame"/> with the
 /// minimap and the message list), a back button and, with <c>debug</c>, the build's report and the debug panel whose tick
 /// driver runs the world (hidden otherwise, it runs all the same). Each published tick record goes to the map objects in
 /// order.
@@ -99,7 +101,13 @@ public sealed record MatchParams(string? Map = null, string? Slots = null, int R
 public sealed partial class MatchView : Node3D
 {
     readonly MapRenderer renderer = null!;
-    readonly OrbitCamera camera = null!;
+    // the match camera: the original's or the free orbit camera (CoreGameSettings.CameraStyle; a pose of the run's asks for the
+    // free one)
+    OrbitCamera? orbit;
+    Camera.MatchCamera? original;
+    MatchCameraStyle cameraStyle;
+    bool posed;
+    MapPos startCell = MapPos.None;
     readonly Label report = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 0) };
     readonly CurrentMatch match = null!;
     readonly SimulationObjects objects = new();
@@ -138,8 +146,8 @@ public sealed partial class MatchView : Node3D
     PanelContainer? debugBox;
     bool showDebug;
     float tickSeconds = 0.1f;
-    // the match's audio: listener, game speed, pause, music (Audio/MatchAudio.cs)
-    Audio.MatchAudio? audio;
+    // the match's audio, the engine's (Sadk.Presentation.Audio.MatchAudio): listener, game speed, pause, music
+    Sadk.Presentation.Audio.MatchAudio? audio;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -153,8 +161,6 @@ public sealed partial class MatchView : Node3D
         renderer = new MapRenderer(rc, rc.Settings);
         AddChild(renderer);
         buildings = new SimulationBuildings(PlayerPalette(rc));
-        camera = new OrbitCamera(renderer);
-        AddChild(camera);
         // hud=false hides the panels (unattended pictures of the world)
         var hud = new CanvasLayer { Name = "Hud", ProcessMode = ProcessModeEnum.Always, Visible = p.Hud };
         AddChild(hud);
@@ -280,7 +286,7 @@ public sealed partial class MatchView : Node3D
             characters.Clock = () => new Characters.CharacterClock(simHost.Clock.Tick, simHost.Clock.Alpha(true), simHost.Clock.TickInterval);
             // g_AnimTimeScale also slows the start of a tree's fall (TreeInstance::StartFalling S 006dd050)
             if (characters.Library is { } animLibrary) growth.AnimSpeed = animLibrary.Settings.GlobalSpeed;
-            settlers = new Characters.SettlerFeed(characters, map.Geometry);
+            settlers = new Characters.SettlerFeed(characters, map.Geometry) { Doors = doors };
             // a worker's work drives its workplace's animations while it is not away from it, and turns its figure to the work
             // (CharacterWorker::Update S 006c8ab0 reads the logic worker: Worker::IsAwayFromWorkplace S 0065cd70, the speed
             // factor, the work's target)
@@ -294,6 +300,16 @@ public sealed partial class MatchView : Node3D
                 settlers.SiteTarget = id => settlerSystem.ById(new EntityId(id)) is Constructor c ? Characters.WorkTargets.SiteOf(world, c) : null;
                 settlers.ShipTarget = id => settlerSystem.ById(new EntityId(id)) is { } s ? Characters.WorkTargets.ShipRideOf(world, s) : null;
                 settlers.LookAt = id => world.TryGet<ISettlerView>(new EntityId(id), out var view) ? view.LookAt : null;
+                settlers.FightTarget = id => Characters.WorkTargets.OpponentOf(world, id);
+                // the route splines of the walks (CharacterMovement::SetPath S 006c5160, StepAlongSpline S 006c4d90): the street
+                // in object layer 2 of a cell and the logic path
+                settlers.Evasion.Paths = id => settlerSystem.ById(new EntityId(id)) is { } walker ? Characters.WorkTargets.WalkPathOf(walker) : null;
+                settlers.Evasion.StreetAt = cell => world.Map is { } streetMap && cell.X >= 0 && cell.Y >= 0 && cell.X < streetMap.Width
+                                                    && cell.Y < streetMap.Height && streetMap.ObjectAt(cell, CellLayer.Street) is { IsValid: true } street
+                    ? street.Value : -1;
+                // the inside flag of a soldier (CharacterSoldier::UpdateAttachedItem S 006c7b50 → Soldier::IsPresentInBuilding)
+                if (doors is not null && world.TryGetSystem<MilitarySystem>(out var military))
+                    doors.SoldierInBuilding = id => military.SoldierById(new EntityId(id)) is { } soldier && military.IsPresentInBuilding(soldier, true);
                 if (renderer.Layer<BuildingLayer>() is { } workplaces)
                 {
                     settlers.Workplaces = workplaces;
@@ -329,21 +345,31 @@ public sealed partial class MatchView : Node3D
         effects = new Particles.SceneEffects(renderer, map.Geometry, local, tickSeconds);
         // the game screen's audio, after the world is built (GameMusic_Init at the end of BuildWorld S 00784d40)
         var geometry = map.Geometry;
-        audio = new Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, host, match, renderer.Camera,
+        audio = new Sadk.Presentation.Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, host, renderer.Camera,
             (x, z) => geometry.HeightAt(x, z), local);
         AddChild(audio);
+        match.PauseChanged += audio.SetPaused;
         // the map's ambient emitters (Ambients::PostLoad S 005366f0 → Sound_AddEmitterAtCell S 0078c320)
-        audio.PlaceAmbients(loaded.Map.Ambients, c => geometry.CellCenter(c));
+        audio.PlaceEmitters(Audio.MapAmbients.Emitters(loaded.Map.Ambients, c => geometry.CellCenter(c)));
         debugSettlers = p.Settlers;
         debugPlace = p.Place;
         simWorld = world;
         var start = world.TryGetSystem<MapSystem>(out var ms) && local < ms.Info.StartPositions.Count ? ms.Info.StartPositions[local] : MapPos.None;
-        if (p.X is not null || p.Z is not null) camera.Focus = new Vector3(p.X ?? 0, 0, p.Z ?? 0);
-        else if (!start.IsNone) camera.Focus = map.Geometry.CellCenter(start);
-        if (p.Yaw is { } yaw) camera.Yaw = Mathf.DegToRad(yaw);
-        if (p.Pitch is { } pitch) camera.Pitch = Mathf.DegToRad(pitch);
-        if (p.Distance is { } d) camera.Distance = d;
-        camera.Apply();
+        startCell = start;
+        posed = p.Yaw is not null || p.Pitch is not null || p.Distance is not null;
+        if (posed && CoreGameSettings.Camera == MatchCameraStyle.Original)
+            GD.Print("core.game.match: yaw, pitch or distance given: the free camera for this run");
+        UseCamera(posed ? MatchCameraStyle.Free : CoreGameSettings.Camera);
+        if (p.X is not null || p.Z is not null) FocusPoint(new Vector3(p.X ?? 0, 0, p.Z ?? 0));
+        if (orbit is not null)
+        {
+            if (p.Yaw is { } yaw) orbit.Yaw = Mathf.DegToRad(yaw);
+            if (p.Pitch is { } pitch) orbit.Pitch = Mathf.DegToRad(pitch);
+            if (p.Distance is { } d) orbit.Distance = d;
+            orbit.Apply();
+        }
+        // the autosave timer (nGame::Autosave, ticked by nGame::System::Update S 00780d20 every frame)
+        AddChild(new Autosave(host, match, messages, local, () => intents.Emit("core.game.save", ("name", Autosave.SaveName))));
 
         // the tick driver lives in the debug panel; its records feed the map objects (the build's record comes first)
         debug = new SimDebugView(host, match, intents, new SimDebugParams(p.Ticks, p.Quit, p.Log), "!core.game.match.title");
@@ -357,6 +383,7 @@ public sealed partial class MatchView : Node3D
         ui.AddChild(debug);
         // the build menu, the placement clicks and the info-map overlay
         build = BuildMode.BuildController.ForMatch(renderer, ui, match, intents, host, local);
+        build.Ships = ships;
         debug.Driver.Published += build.Apply;
         AddChild(build);
         // the in-game settings panel (btSettings, the key L): transport priorities, goods distribution, military sliders
@@ -379,7 +406,7 @@ public sealed partial class MatchView : Node3D
         renderer.AddChild(new Selection.SelectionRing(renderer, build.Selection, local) { SimTime = () => ringHost.Clock.Now });
         if (frame.Root is { } gameRoot)
         {
-            minimap = new Minimap.MinimapView(panelUi, gameRoot.Child("miniMap"), rc, map, world, local, colours, camera, renderer.Camera,
+            minimap = new Minimap.MinimapView(panelUi, gameRoot.Child("miniMap"), rc, map, world, local, colours, FocusPoint, renderer.Camera,
                 Minimap.MinimapSymbols.Read(rc.Document(Minimap.MinimapSymbols.File)));
             frame.AttachMinimap(panelUi, minimap, intents);
             var list = new Messages.MessageListView(panelUi, gameRoot.Child("messages"), messages, rc.Texture);
@@ -486,7 +513,9 @@ public sealed partial class MatchView : Node3D
         }
         // the buildings' door paths, once their entrance flags are there
         streets.Settle(host?.World);
-        // the trees' logic tick runs before the characters' (Scene::SyncLogicTick S 00680550: the map renderer first)
+        // the map renderer's logic tick runs before the characters' (Scene::SyncLogicTick S 00680550 → CMapRenderer::SyncLogicTick
+        // S 006882c0: the buildings, then the map objects with the trees)
+        if (record.Tick >= 0 && tickSeconds > 0) renderer.Layer<BuildingLayer>()?.LogicTick(tickSeconds);
         if (record.Tick >= 0 && tickSeconds > 0) growth?.Tick(1f / tickSeconds);
         doors?.Apply(record);
         settlers?.Apply(record);
@@ -510,8 +539,75 @@ public sealed partial class MatchView : Node3D
     public void FocusCell(MapPos cell)
     {
         if (map is null || !map.Geometry.Map.InMap(cell.X, cell.Y)) return;
-        camera.Focus = map.Geometry.CellCenter(cell);
-        camera.Apply();
+        if (original is not null) original.FocusOn(map.Geometry.CellCenter(cell));
+        else if (orbit is not null)
+        {
+            orbit.Focus = map.Geometry.CellCenter(cell);
+            orbit.Apply();
+        }
+    }
+
+    /// <summary>
+    /// The camera to a ground point in Godot's world (the minimap, the run's <c>x</c>, <c>z</c>): the original's to the nearest
+    /// vertex (<c>FocusCameraOnCursor</c> S 005f1520, <c>FocusOnVertex</c> S 00786060), the free one to the point.
+    /// </summary>
+    void FocusPoint(Vector3 at)
+    {
+        if (map is null) return;
+        if (original is not null) original.FocusOnPoint(at, map.Geometry);
+        else if (orbit is not null)
+        {
+            orbit.Focus = at;
+            orbit.Apply();
+        }
+    }
+
+    /// <summary>
+    /// Shows the match through the given camera, keeping the ground point the other one looked at; the original's starts on the
+    /// local player's storage building (<c>Activate</c> S 007868f0), else on the start position.
+    /// </summary>
+    void UseCamera(MatchCameraStyle style)
+    {
+        if (map is null) return;
+        Vector3? keep = original?.Focus ?? orbit?.Focus;
+        if (original is not null) { RemoveChild(original); original.QueueFree(); original = null; }
+        if (orbit is not null) { RemoveChild(orbit); orbit.QueueFree(); orbit = null; }
+        cameraStyle = style;
+        if (style == MatchCameraStyle.Original)
+        {
+            original = new Camera.MatchCamera(renderer, new Camera.MapCameraTerrain(map.Geometry), HomeBuilding);
+            AddChild(original);
+            original.Activate();
+            if (keep is { } k) original.FocusOnPoint(k, map.Geometry);
+            // [inferred] no finished storage building of the local player: the original's view stays at its reset point near the
+            // map's corner; the remake starts on the start position instead
+            else if (HomeBuilding() is null && !startCell.IsNone) original.FocusOn(map.Geometry.CellCenter(startCell));
+            return;
+        }
+        orbit = new OrbitCamera(renderer);
+        AddChild(orbit);
+        if (keep is { } f) orbit.Focus = f;
+        else if (!startCell.IsNone) orbit.Focus = map.Geometry.CellCenter(startCell);
+        orbit.Apply();
+    }
+
+    /// <summary>
+    /// <c>FocusOnLocalPlayerBuilding</c> S 007860e0 with <c>NVillage::System::FindCompletedBuildingOfPlayerInList20</c> S 00558730:
+    /// the cell of the local player's first building of a storage type (<c>depot</c>, the village's list +0x20) whose two
+    /// construction fractions are both at most 0, as a Godot position; null without one. The list's order is the order the
+    /// buildings were added in, the remake's ids' order [inferred].
+    /// </summary>
+    Vector3? HomeBuilding()
+    {
+        if (simWorld is not { Map: { } m } w || map is null) return null;
+        var ids = new List<EntityId>();
+        w.Query(EntityKind.Building, new GridRect(0, 0, m.Width - 1, m.Height - 1), ids);
+        int local = localPlayer;
+        foreach (var id in ids.OrderBy(i => i))
+            if (w.TryGet<IBuildingView>(id, out var b) && b.Owner == local && b.Type?.Definition is Sadk.Engine.Content.BuildingDef { Depot: true }
+                && b.RemainingA <= 0 && b.RemainingB <= 0)
+                return map.Geometry.CellCenter(b.Cell);
+        return null;
     }
 
     // the debug command of the place parameter (place=<building key>[@x,y]), once, after the first tick: a construction
@@ -585,6 +681,8 @@ public sealed partial class MatchView : Node3D
     {
         summary.Add($"match on {loaded.Ref.Path} ({loaded.Map.Width} × {loaded.Map.Height}), unique id counter {world.Ids.Next}, " +
                     $"checksum {world.ComputeChecksum():x8}, local player {local}");
+        // the game rules a mod changed (docs/remake/mods.md §14): the base game's alone are not listed
+        if (world.Rules.Layered) summary.Add($"rules {world.Rules.Fingerprint}");
         if (world.View<IMapScriptView>() is { HasScript: true } script)
             summary.Add($"map script {loaded.Script?.Name}: {script.ErrorCount} Lua errors in the build" +
                         (script.Reports.Count > 0 ? $"; {string.Join("; ", script.Reports.Take(3))}" : ""));
@@ -619,6 +717,8 @@ public sealed partial class MatchView : Node3D
     {
         if (debugBox is not null) debugBox.Visible = showDebug;
         if (map is null) return;
+        // the camera setting changed in the options: the other camera at once (not for a posed run)
+        if (!posed && CoreGameSettings.Camera != cameraStyle) UseCamera(CoreGameSettings.Camera);
         // the hulls on the slipway rise within the tick, as the poses move (Ship::UpdateVisuals S 006a5cc0)
         if (ships is not null && renderer.Layer<CharacterLayer>()?.Clock?.Invoke() is { } shipClock) ships.Frame(shipClock.Tick, shipClock.Alpha);
         sinceReport += PresentationClock.Current.RealDelta;
@@ -649,7 +749,11 @@ public sealed partial class MatchView : Node3D
         match.GameEnd = null;
         if (host is not null) match.End(host);
         // after the pause ended with the game screen (its sounds resumed): the playlist reset, the emitters gone
-        audio?.Close();
+        if (audio is not null)
+        {
+            match.PauseChanged -= audio.SetPaused;
+            audio.Close();
+        }
         animals.Clear();
         renderer.Clear();
         map?.Dispose();

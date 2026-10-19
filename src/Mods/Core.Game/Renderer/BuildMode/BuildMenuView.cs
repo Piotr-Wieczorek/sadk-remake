@@ -91,10 +91,9 @@ public sealed partial class BuildMenuView : Control
         headline.Text = layout.Headline;
         headline.Uppercase = layout.HeadlineUpper;
         headline.SelfModulate = layout.HeadlineColour;
-        // the original centres a text vertically on its position (ui-toolkit.md §9)
-        headline.Position = layout.HeadlinePos;
-        headline.Resized += () => headline.Position = new Vector2(layout.HeadlinePos.X, layout.HeadlinePos.Y - headline.Size.Y / 2);
         AddChild(headline);
+        // the headline's text at its pos and offset in the box, centred vertically on it (Text::Draw S 004b43c0)
+        UiBuilder.Anchor(headline, layout.HeadlinePos, layout.HeadlineOffset, layout.HeadlineAlign);
         AddChild(Corner(layout.Close, () => CloseRequested?.Invoke()));
         var (helpNormal, helpHover, helpSize, helpOffset) = layout.Help;
         help.TextureNormal = Picture(helpNormal);
@@ -122,13 +121,13 @@ public sealed partial class BuildMenuView : Control
                 Position = pos, Size = layout.TabButtonSize, IgnoreTextureSize = true, StretchMode = TextureButton.StretchModeEnum.Scale,
                 TextureNormal = Picture(layout.TabInactive), TextureDisabled = Picture(layout.TabInactive), FocusMode = FocusModeEnum.None,
             };
-            var label = UiFonts.Style(new Label
-            {
-                Text = caption, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                MouseFilter = MouseFilterEnum.Ignore,
-            }, layout.TabFont);
-            label.SetAnchorsPreset(LayoutPreset.FullRect);
+            var label = UiFonts.Style(new Label { Text = caption, MouseFilter = MouseFilterEnum.Ignore }, layout.TabFont);
             button.AddChild(label);
+            // the caption centred on the button's caption point (Button::LayoutCaption S 004afa10: the centre, 0.001 of the
+            // screen height higher, the style's shift and the text's offset)
+            var (tabSize, tabStyle, tabOffset) = (layout.TabButtonSize, layout.TabStyle, layout.TabCaptionOffset);
+            UiBuilder.Anchor(label, screen => TextPlacement.CaptionPoint(tabSize, tabStyle, tabOffset, screen),
+                layout.TabCaptionAlign);
             int index = i;
             // Button::OnClicked S 004b12d0: uiClick0 first
             Sadk.Presentation.Audio.UiSounds.Clicks(button);
@@ -215,6 +214,8 @@ public sealed partial class BuildMenuView : Control
     {
         if (!Visible || !e.IsActionPressed("ui_cancel")) return;
         GetViewport().SetInputAsHandled();
+        // closeButton's hotkey 27 clicks it (HandleHotkey S 0049ffc0): uiClick0 first
+        Sadk.Presentation.Audio.UiSounds.HotkeyClick(FindChild("closeButton", true, false) as BaseButton);
         CloseRequested?.Invoke();
     }
 

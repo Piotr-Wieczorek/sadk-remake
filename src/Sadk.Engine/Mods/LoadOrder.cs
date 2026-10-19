@@ -14,8 +14,6 @@ public static class EngineInfo
 /// </summary>
 public static class LoadOrder
 {
-    public const string Refined = "refined";
-
     /// <summary>
     /// The enabled mods in load order, or the reasons they cannot be loaded, each naming the mods involved. Nothing is
     /// loaded when there is any error. No mod is forced in: the base game is the core mods (<c>core.game</c>,
@@ -56,14 +54,14 @@ public static class LoadOrder
         }
         if (errors.Count > 0) return (new List<ModSource>(), errors);
 
-        // topological order: required and present optional dependencies first; refined before all mods that are not
-        // its own dependencies; ties by ordinal id so every machine computes the same order from the same set
+        // topological order: required and present optional dependencies first; ties by ordinal id so every machine
+        // computes the same order from the same set. No mod is ordered by its id, refined neither: a mod that must come after
+        // another (to wrap its game rules, say) names it as a dependency (mods.md §5, §14)
         var before = set.Keys.ToDictionary(id => id, _ => new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
         foreach (var m in set.Values)
         {
             foreach (var d in m.Manifest.Dependencies)
                 if (d.Kind != DependencyKind.Incompatible && set.ContainsKey(d.Id) && d.Id != m.Id) before[m.Id].Add(d.Id);
-            if (m.Id != Refined && set.ContainsKey(Refined) && !DependsOn(set, Refined, m.Id)) before[m.Id].Add(Refined);
         }
         var order = new List<ModSource>();
         var done = new HashSet<string>(StringComparer.Ordinal);
@@ -84,22 +82,5 @@ public static class LoadOrder
             return (new List<ModSource>(), errors);
         }
         return (order, errors);
-    }
-
-    /// <summary>
-    /// Whether <c>id</c> needs <c>other</c>, directly or through its own dependencies.
-    /// </summary>
-    static bool DependsOn(IReadOnlyDictionary<string, ModSource> set, string id, string other)
-    {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var todo = new Stack<string>(new[] { id });
-        while (todo.Count > 0)
-            if (set.TryGetValue(todo.Pop(), out var m))
-                foreach (var d in m.Manifest.Dependencies.Where(d => d.Kind != DependencyKind.Incompatible))
-                {
-                    if (d.Id == other) return true;
-                    if (seen.Add(d.Id)) todo.Push(d.Id);
-                }
-        return false;
     }
 }

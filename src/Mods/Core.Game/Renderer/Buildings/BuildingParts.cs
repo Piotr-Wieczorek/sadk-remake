@@ -50,7 +50,7 @@ sealed class BuildingParts
             var part = visual.Parts[i];
             var mi = new MeshInstance3D
             {
-                Name = i == 0 ? (visual.Ruin ? "Ruin" : "House") : $"LOD{i - 1}", Mesh = part.Mesh, Layers = RenderLayers.Objects,
+                Name = i == 0 ? (visual.Ruin ? "Ruin" : "House") : $"LOD{i - 1}", Mesh = part.Mesh, Layers = RenderLayers.Buildings,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.On, Visible = i == 0,
             };
             Container.AddChild(mi);
@@ -62,6 +62,17 @@ sealed class BuildingParts
             lods.Add(mi);
         }
         Apply();
+    }
+
+    /// <summary>
+    /// Whether the parts cast shadows (the building layer's shadow mask bit, <c>ShadowCasters.Buildings</c>).
+    /// </summary>
+    public GeometryInstance3D.ShadowCastingSetting CastShadow
+    {
+        set
+        {
+            foreach (var mi in lods) mi.CastShadow = value;
+        }
     }
 
     /// <summary>

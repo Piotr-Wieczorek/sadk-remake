@@ -174,6 +174,8 @@ public sealed partial class InfoBoxView
 /// <c>InfoBoxCatapult::Update</c> S 006329f0 when the target building changes): the scene drawn once into a 128 × 128 picture by
 /// a camera framing the building's render instance (<c>BuildingRenderer::GetInstanceByUnique</c>), the same camera rule as the
 /// selection picture (<see cref="SelectionPreviewCamera"/>). Godot-first: a <see cref="SubViewport"/> sharing the match's world.
+/// The ship-route box draws its ship's picture the same way (<c>ScreenPickHelper::RenderShipPreview(ship, 0x80, 0x80, 1)</c>
+/// S 0068cb60: the ship's world box into the same preview target, <see cref="DrawBounds"/>).
 /// </summary>
 public sealed partial class CatapultTargetPreview : SubViewport
 {
@@ -182,11 +184,11 @@ public sealed partial class CatapultTargetPreview : SubViewport
 
     public CatapultTargetPreview() { }
 
-    public CatapultTargetPreview(MapRenderer renderer)
+    public CatapultTargetPreview(MapRenderer renderer, int size = InfoBoxCatapult.PreviewSize)
     {
         Name = "CatapultTargetPreview";
         this.renderer = renderer;
-        Size = new Vector2I(InfoBoxCatapult.PreviewSize, InfoBoxCatapult.PreviewSize);
+        Size = new Vector2I(size, size);
         RenderTargetUpdateMode = UpdateMode.Disabled;
         camera = new Camera3D { Name = "PreviewCamera", Near = SelectionPreviewCamera.Near, Far = SelectionPreviewCamera.Far, Current = true };
         AddChild(camera);
@@ -195,9 +197,16 @@ public sealed partial class CatapultTargetPreview : SubViewport
     /// <summary>
     /// Draws the building once; false when it has no render instance (the original then binds nothing).
     /// </summary>
-    public bool Draw(EntityId building)
+    public bool Draw(EntityId building) =>
+        renderer.Layer<BuildingLayer>()?.WorldBounds(building.Value) is { } box && DrawBounds(box, $"building {building}");
+
+    /// <summary>
+    /// Draws a world box once (<c>S2CG::Scene::RenderPreviewTexture</c> S 00681300 with the box); false while the renderer is not
+    /// in the tree.
+    /// </summary>
+    public bool DrawBounds(Aabb box, string what)
     {
-        if (renderer.Layer<BuildingLayer>()?.WorldBounds(building.Value) is not { } box || !renderer.IsInsideTree()) return false;
+        if (!renderer.IsInsideTree()) return false;
         var main = renderer.Camera;
         World3D = renderer.GetWorld3D();
         camera.Fov = main.Fov;
@@ -208,7 +217,7 @@ public sealed partial class CatapultTargetPreview : SubViewport
         var (eye, at) = SelectionPreviewCamera.Fit(main.GlobalPosition, -main.GlobalBasis.Z, main.Fov, box);
         camera.LookAtFromPosition(eye, at, Vector3.Up);
         RenderTargetUpdateMode = UpdateMode.Once;
-        GD.Print($"core.game.select: catapult target preview of building {building}: box {box.Position} + {box.Size}");
+        GD.Print($"core.game.select: {Name} of {what}: box {box.Position} + {box.Size}");
         return true;
     }
 }

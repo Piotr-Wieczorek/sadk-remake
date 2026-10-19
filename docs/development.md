@@ -14,7 +14,7 @@ The full reference for building, running and testing the remake (moved out of th
 | `src/Sadk.Convert/` | The first-start conversion: the installation and its identity, the start check, the job runner with its record (`conversion.json`), one job per kind (`Jobs/`). |
 | `src/Sadk.Presentation/` | The Godot side: loaders that make engine resources (textures, models, sounds, fonts, shaders); renderer, audio and UI follow. |
 | `src/Sadk.Game/` | Godot project, the executable and nothing more than a host: finds and checks the installation, converts it, mounts the file system, loads the mods, shows their modes and overlays; its own `engine.shell` and mods screen. |
-| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Core.Game` (`Simulation/`: the original's content through the engine's `properties` API, later the match logic; `Renderer/`), `Core.MainMenu`, `Tools.AssetBrowser`; `Mod.props` are their build rules. |
+| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Core.Game` (`Simulation/`: the original's content through the engine's `properties` API, later the match logic; `Renderer/`), `Core.MainMenu`, `Tools.AssetBrowser`, `Refined` (the fixes of the original's simulation bugs); `Mod.props` are their build rules. |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
 | `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`. |
 | `src/Sadk.Viewer/` | Godot project: the testbed model and map viewer. |
@@ -152,6 +152,25 @@ save's extension part), and a network match has none (the command is refused the
 ```
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
     --quit "--emit=core.game.match?map=MP_2P_steinfjord&god=true&place=woodCutter" --shot-after=40 --shot=god.png
+```
+
+**Game rules and the refined mod** (sadk-resurrected `docs/remake/mods.md` §14). Decisions of the simulation that a mod
+may change are game rules: an interface with `[GameRule("name")]` in the engine (`src/Sadk.Engine/Simulation/Rules/`;
+`production.productAmount`, `transport.groupMembership` so far), implemented by classes with `[Rule]` in a mod's
+simulation assembly. core.game implements each as the original (`src/Mods/Core.Game/Simulation/Rules/`); a later mod's
+implementation replaces it (a constructor without parameters) or wraps it (a constructor taking the rule's interface), in
+load order, optionally switched by a bool startup setting (`[Rule(Setting = "…")]`). The set is resolved once per mod set
+(`SimulationCatalog.Rules`, `World.Rules`); saves and command logs record every rule's layers, and when a mod layered a rule
+the set enters the world's checksum. The `refined` mod (`src/Mods/Refined`) is the remake's fixes of the original's
+simulation bugs (the second table of `docs/known-bugs.md`): tick it on the mods screen (off by default; a match with it is
+remake-only), its fixes are switched on the Options screen's Mods tab (startup settings: they apply when the mods are
+loaded again). Unattended, the game's `--enable=refined` and the headless `--enable=core.game,refined` switch it on for a
+run, and `--setting=refined.fieldBlessing=false` (headless) sets a setting as the profile would; the headless `world` and
+`validate-mods` print the resolved rules:
+
+```
+dotnet run --no-build --project src/Sadk.Headless -- world --install=$HOME/sadk_game --conversion=$HOME/.local/share/sadk-remake/converted \
+    --game-folder=src/Sadk.Game --map=MP_2P_steinfjord --enable=core.game,refined --ticks=1000
 ```
 
 **Fonts.** The interface font setting (`InterfaceSettings.Font`) is Vector by default: one style per font of the original

@@ -59,8 +59,8 @@ public sealed partial class HudFrame : Control
     /// <summary>
     /// The input action of <c>btOptions</c> (the original's hotkey <c>o</c>, default key O): the options. <c>Game::Update</c>
     /// reads <c>btOptions</c>' click while the game is not paused and the cursor is shown (ingame-ui.md §4 step 8) and opens
-    /// the options panel (<c>SetOptionsPanelVisible</c> S 005eac90, <c>menuoptions.xml</c>); the remake's options screen
-    /// (<c>engine.options</c>) stands in for it.
+    /// the options panel (<c>SetOptionsPanelVisible</c> S 005eac90, <c>menuoptions.xml</c>): <c>engine.options</c>, routed to the
+    /// ported panel (<see cref="Options.OptionsOverlay"/>).
     /// </summary>
     public const string OptionsAction = "core.game.options";
 
@@ -198,8 +198,7 @@ public sealed partial class HudFrame : Control
         Press("btInfoMap2", () => intents.Emit(BuildMode.BuildController.ProductivityAction));
         Press("btInfoMap3", () => intents.Emit(BuildMode.BuildController.MilitaryAction));
         Press("btSpeed", () => intents.Emit(CurrentMatch.SpeedAction));
-        // [TODO] S 005eac90: btOptions (read by Game::Update S 005efea0) opens the OptionsPanel of menuoptions.xml, which is not
-        // built; the remake's options screen (engine.options) stands in
+        // btOptions (read by Game::Update S 005efea0) shows the options panel (SetOptionsPanelVisible(true) S 005eac90)
         Press("btOptions", () => OpenOptions(intents));
         optionsKey = () => OpenOptions(intents);
         Disable("btQuests");
@@ -325,13 +324,14 @@ public sealed partial class HudFrame : Control
     /// A <c>cbMenu</c> entry (<c>Game::OnMenuComboSelected</c> S 005eb310, by the entry's user value; offline, where
     /// <c>!Save</c> and <c>!Load</c> stay in the menu):
     /// <list type="bullet">
-    /// <item>0 <c>!Save</c>: the load panel hidden at once (vtbl+0x28) and the options closed, the save panel toggled
+    /// <item>0 <c>!Save</c>: the load panel hidden at once (vtbl+0x28) and a shown options panel faded out, the save panel toggled
     /// (<see cref="LoadSavePanel"/> in the save mode);</item>
-    /// <item>1 <c>!Load</c>: the save panel hidden at once and the options closed, the load panel toggled;</item>
-    /// <item>2 <c>!Options</c>: the load and the save panel hidden at once, the options toggled. The original's in-game options are the options panel
-    /// of <c>menuoptions.xml</c> (<c>Game::SetOptionsPanelVisible</c> S 005eac90 makes the <c>nMenu::OptionsPanel</c> the main
-    /// menu shows as well, faded over 0.2 s); the remake's options screen stands in for it (<c>engine.options</c>);</item>
-    /// <item>3 <c>!Main Menu</c>, 4 <c>!Quit</c>: every panel hidden at once, the requester opened with type 2 or 1
+    /// <item>1 <c>!Load</c>: the save panel hidden at once and a shown options panel faded out, the load panel toggled;</item>
+    /// <item>2 <c>!Options</c>: the load and the save panel hidden at once, the options panel faded out when shown, else shown
+    /// (<c>Game::SetOptionsPanelVisible</c> S 005eac90, the <c>nMenu::OptionsPanel</c> of <c>menuoptions.xml</c>, faded over 0.2 s;
+    /// <c>core.game.options.toggle</c>);</item>
+    /// <item>3 <c>!Main Menu</c>, 4 <c>!Quit</c>: the load and save panels hidden at once and a shown options panel faded out,
+    /// the requester opened with type 2 or 1
     /// (<see cref="Requester"/>).</item>
     /// </list>
     /// </summary>
@@ -341,24 +341,24 @@ public sealed partial class HudFrame : Control
         {
             case 0:
                 if (LoadPanel is { Visible: true }) LoadPanel.HideNow();
-                // [TODO] S 005eb310 case 0: the original's options panel is hidden too (not built, see case 2)
+                intents.Emit("core.game.options.hide");
                 SavePanel?.Toggle();
                 break;
             case 1:
                 if (SavePanel is { Visible: true }) SavePanel.HideNow();
+                intents.Emit("core.game.options.hide");
                 LoadPanel?.Toggle();
                 break;
             case 2:
                 if (LoadPanel is { Visible: true }) LoadPanel.HideNow();
                 if (SavePanel is { Visible: true }) SavePanel.HideNow();
-                // [TODO] S 005eac90: the original's in-game OptionsPanel (menuoptions.xml, 27 option controls, written to the user
-                // settings on close) is not built; the remake's options screen stands in
-                intents.Emit("engine.options");
+                intents.Emit("core.game.options.toggle");
                 break;
             case 3:
             case 4:
                 if (LoadPanel is { Visible: true }) LoadPanel.HideNow();
                 if (SavePanel is { Visible: true }) SavePanel.HideNow();
+                intents.Emit("core.game.options.hide");
                 LeaveRequester?.Open(entry == 3 ? Requester.ExitToTitle : Requester.ExitToDesktop);
                 break;
         }
@@ -533,23 +533,34 @@ public sealed partial class HudFrame : Control
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
+        // the hotkeys click their buttons while they are shown and enabled (HandleHotkey S 0049ffc0): uiClick0 first
         if (e.IsActionPressed(StatisticsAction))
         {
             GetViewport().SetInputAsHandled();
+            HotkeyClick("btStatistics");
             statisticsKey?.Invoke();
         }
         else if (e.IsActionPressed(OptionsAction) && widgets.GetValueOrDefault("btOptions") is BaseButton { Disabled: false })
         {
             GetViewport().SetInputAsHandled();
+            HotkeyClick("btOptions");
             optionsKey?.Invoke();
         }
         else if (e.IsActionPressed(QuestsAction) && widgets.GetValueOrDefault("btQuests") is BaseButton { Disabled: false } quests
                  && quests.IsVisibleInTree())
         {
             GetViewport().SetInputAsHandled();
+            HotkeyClick("btQuests");
             ToggleQuestLog();
         }
     }
+
+    /// <summary>
+    /// A HUD button's hotkey (<c>nUi::Object::HandleHotkey</c> S 0049ffc0): the button of that layout name clicks (uiClick0) while
+    /// it is shown and enabled; true when it did. The keys that only some of the original's buttons answer to call it before
+    /// their action.
+    /// </summary>
+    public bool HotkeyClick(string name) => Sadk.Presentation.Audio.UiSounds.HotkeyClick(widgets.GetValueOrDefault(name) as BaseButton);
 
     Action? statisticsKey, optionsKey;
 

@@ -5,12 +5,13 @@ using Sadk.Formats.Settings;
 namespace Core.Game.Rendering;
 
 /// <summary>
-/// core.game's water layer (docs/remake/renderer.md §11): one mesh per region with a quad per block at or below the
-/// water level (<see cref="WaterMesher"/>), the water over the border skirt, which mirrors nothing, and the skirt itself
-/// (<see cref="BorderSkirt"/>). Its shaders come from the table <c>shaders/water/water.xml</c>: the water's own (planar)
-/// shader, its variant per reflection mode (<see cref="ReflectionVariants"/>), the border water's and the skirt's. Drawn
-/// on <see cref="RenderLayers.Water"/> and <see cref="RenderLayers.Border"/>, after the blended objects (render priority
-/// 10; the original draws the objects, then the water, CMapRenderer::RenderObjectsAndWater).
+/// core.game's water layer (docs/remake/renderer.md §11): one mesh per region with a quad per block below the water level
+/// (<see cref="WaterMesher"/>) and the border skirt (<see cref="BorderSkirt"/>), with no water beyond the map, as the
+/// original (<c>CMapRenderer::RenderObjectsAndWater</c> S 006889d0). Its shaders come from the table
+/// <c>shaders/water/water.xml</c>: the water's own (planar) shader, its variant per reflection mode
+/// (<see cref="ReflectionVariants"/>) and the skirt's. Drawn on <see cref="RenderLayers.Water"/> and
+/// <see cref="RenderLayers.Border"/>, after the blended objects (render priority 10, the skirt just before it; the original
+/// draws the objects, then the skirt, then the water, S 006889d0).
 /// <para>
 /// When the table says the water reads the mirror, the layer asks for the planar picture
 /// (<see cref="WorldRenderer.Mirror"/>) over the blocks whose lowest height sample is at or below the water level, their
@@ -19,14 +20,14 @@ namespace Core.Game.Rendering;
 /// <para>
 /// The water's values come from the map's preset (graphics.xml <c>&lt;Water&gt;&lt;WaterProperty&gt;</c>) and
 /// <c>&lt;Water&gt;</c> itself. Without a complete preset no water is drawn and the report says so; the skirt is drawn in
-/// any case. With the fog other than <see cref="FogMode.Fixed"/> the skirt and the border water keep the original's fog
-/// distances at any zoom (<c>shaders/water/edge.gdshaderinc</c>), since a camera that zooms out farther than the
+/// any case. With the fog other than <see cref="FogMode.Fixed"/> the skirt keeps the original's fog distances at any zoom (<c>shaders/water/edge.gdshaderinc</c>), since a camera that zooms out farther than the
 /// original's would otherwise see the black skirt as a frame around the map.
 /// </para>
 /// <para>
 /// Height changes (<see cref="MapChanged"/>): the shore fade's overlay is made again, the water regions whose blocks came
-/// or went are rebuilt, the mirror request follows, and the skirt is built again when the change reaches the map's edge
-/// (the original recomputes its map edge extents on every height change, S 006882e0).
+/// or went are rebuilt, the mirror request follows, and the skirt is built again when its edge height changed (the original
+/// recomputes its edge height when a height change reaches an edge cell, S 006882e0 → S 006a79c0, and draws the segments
+/// it built when the map was shown with it, S 006a7400).
 /// </para>
 /// </summary>
 public sealed class WaterLayer : IMapLayer, IMapChangeListener
@@ -38,10 +39,8 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
 
     MapRenderer? renderer;
     Node3D? root;
-    ShaderMaterial? material, borderMaterial, skirtMaterial;
-    // the skirt and the terrain surface its wall follows (the terrain detail decides it)
+    ShaderMaterial? material, skirtMaterial;
     BorderSkirt? skirt;
-    Terrain.SurfaceMode skirtSurface;
     string? ownShader, currentShader;
     ReflectionVariants variants = ReflectionVariants.None;
     bool readsMirror;
@@ -96,9 +95,8 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         r.AddChild(root);
         if (Shader(rc, (string?)table.Attribute("skirt"), "skirt") is { } skirtShader)
         {
-            skirtMaterial = new ShaderMaterial { Shader = skirtShader };
+            skirtMaterial = new ShaderMaterial { Shader = skirtShader, RenderPriority = BorderSkirt.Priority };
             skirt = BorderSkirt.Build(map, skirtMaterial);
-            skirtSurface = map.Geometry.HeightMode;
             root.AddChild(skirt);
         }
         if (map.Water is not { IsComplete: true } preset)
@@ -109,7 +107,6 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         }
         var g = map.Geometry;
         material = new ShaderMaterial { RenderPriority = 10 };
-        borderMaterial = new ShaderMaterial { RenderPriority = 10, Shader = Shader(rc, (string?)table.Attribute("border"), "border") };
         SetParameters(rc, map, preset);
         float y = g.WaterY;
         shownMap = map;
@@ -126,8 +123,6 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
             BlockCount += rects.Count;
             RegionCount++;
         }
-        // the water continues over the border skirt only where the map has water at all
-        if (BlockCount > 0) root.AddChild(Mesh("Border", WaterMesher.BorderFrame(g), y, borderMaterial));
         RequestMirror(map);
         ApplySettings();
     }
@@ -160,9 +155,9 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         if (heights.Count == 0) return;
         var g = map.Geometry;
         var m = g.Map;
-        // the skirt reads the outermost cells' sample vertices
-        bool edge = heights.Any(c => c.Rect.X0 <= 2 || c.Rect.Y0 <= 0 || c.Rect.X1 >= 4 * (m.Width - 1) || c.Rect.Y1 >= 4 * (m.Height - 1));
-        if (edge && skirt is not null && skirtMaterial is not null)
+        // the skirt's one height reads the edge cells' sample vertices only (S 006a79c0): recomputed, the skirt made again when
+        // it moved
+        if (skirt is not null && skirtMaterial is not null && WaterMesher.MinEdgeHeight(g) != skirt.EdgeHeight)
         {
             var next = BorderSkirt.Build(map, skirtMaterial);
             skirt.AddSibling(next);
@@ -223,7 +218,6 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         {
             if (value is not { } v) { missing.Add(attribute); return; }
             material!.SetShaderParameter(name, v);
-            borderMaterial!.SetShaderParameter(name, v);
         }
         var g = map.Geometry;
         Set("normal0", TextureOf(rc, preset.NormalMap0), "normalMap0");
@@ -249,7 +243,7 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         renderer?.Mirror.Remove(this);
         root?.QueueFree();
         root = null;
-        material = borderMaterial = skirtMaterial = null;
+        material = skirtMaterial = null;
         skirt = null;
         regions.Clear();
         blockRects = Array.Empty<WaterRect?>();
@@ -268,20 +262,10 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
     {
         if (renderer is null) return;
         var s = renderer.Settings;
-        // a new terrain surface: the skirt's wall follows it
-        if (skirt is not null && skirtMaterial is not null && renderer.Map is { } shown && shown.Geometry.HeightMode != skirtSurface)
-        {
-            var next = BorderSkirt.Build(shown, skirtMaterial);
-            skirt.AddSibling(next);
-            skirt.QueueFree();
-            skirt = next;
-            skirtSurface = shown.Geometry.HeightMode;
-        }
         // beyond the map's edge: the original's fog at any zoom; with the map's fixed fog that is Godot's fog already
         bool fade = s.Fog != FogMode.Fixed;
         skirtMaterial?.SetShaderParameter("edge_fade", fade);
-        borderMaterial?.SetShaderParameter("edge_fade", fade);
-        if (material is null || borderMaterial is null) return;
+        if (material is null) return;
         var path = variants.ShaderFor("shader", s.Reflections, ownShader, out bool fellBack);
         if (fellBack && readsMirror) Note($"water: {TablePath} has no {s.Reflections} variant: drawn without reflection");
         if (Shader(renderer.Context, path, "shader") is { } shader && material.Shader != shader)
@@ -290,7 +274,6 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
             currentShader = path;
         }
         material.SetShaderParameter("reflection_strength", s.ReflectionStrength);
-        borderMaterial.SetShaderParameter("reflection_strength", s.ReflectionStrength);
     }
 
     public void Report(List<string> lines)

@@ -7,7 +7,8 @@ namespace Core.Game.Rendering.Terrain;
 
 /// <summary>
 /// core.game's terrain layer (docs/remake/renderer.md §10): under the renderer a <c>Terrain</c> node with, per region,
-/// a <c>Solid</c> mesh (opaque, casting shadows) and a <c>Blend</c> mesh (alpha-blended through the transition masks,
+/// a <c>Solid</c> mesh (opaque, casting shadows from the shadow quality level 5, <see cref="ShadowCasters.Landscape"/>) and
+/// a <c>Blend</c> mesh (alpha-blended through the transition masks,
 /// casting none), one surface per pattern in record order. How each pattern type is drawn comes from
 /// <see cref="TerrainTypes"/> (<c>shaders/terrain/types.xml</c>).
 /// <para>
@@ -46,7 +47,14 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     /// The globals the terrain's vertex shader reads (declared by core.game when it loads).
     /// </summary>
     public const string EyeGlobal = "sadk_terrain_eye", MorphGlobal = "sadk_terrain_morph", DebugGlobal = "sadk_terrain_debug",
-        NormalsGlobal = "sadk_terrain_normals", NormalRectGlobal = "sadk_terrain_normal_rect", NormalOnGlobal = "sadk_terrain_normal_on";
+        NormalsGlobal = "sadk_terrain_normals", NormalRectGlobal = "sadk_terrain_normal_rect", NormalOnGlobal = "sadk_terrain_normal_on",
+        FineLevelsGlobal = "sadk_terrain_fine_levels";
+
+    /// <summary>
+    /// A cell triangle edge's subdivision at the fine grid (one vertex per height sample, rendering.md §3.3): the levels
+    /// at least this fine keep every height sample, and only they read the baked normal texture.
+    /// </summary>
+    public const int FineResolution = 4;
 
     /// <summary>
     /// The baked normal texture's texels per fine-grid step (renderer.md §10.2).
@@ -73,6 +81,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     readonly List<(ShaderMaterial Material, TerrainType Type, string Pass)> shaded = new();
     ReflectionMode reflections;
     TerrainDetail detail;
+    // the original's ground detail the levels' distances follow (RenderSettings.GroundDetail, its option cGroundDetail)
+    float groundDetail = 1;
     TerrainLodMode lod;
     int regionBlocks;
     readonly List<string> log = new();
@@ -85,6 +95,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     Pieces[] regions = Array.Empty<Pieces>();
     // per region the blocks finer than the fine grid (the refined settings' near levels), drawn apart from the rest
     Pieces[] near = Array.Empty<Pieces>();
+    // the shadow quality level the solid meshes cast by (ShadowCasters.Landscape)
+    int shadowLevel = ShadowCasters.MaxLevel;
     // the materials by map pattern id as the workers read them: replaced whole on the main thread when one is added
     volatile Dictionary<int, (ShaderMaterial Solid, ShaderMaterial? Blend)> workerMaterials = new();
     int generation;
@@ -177,6 +189,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         this.map = map;
         reflections = renderer.Settings.Reflections;
         detail = renderer.Settings.TerrainDetail;
+        groundDetail = renderer.Settings.GroundDetail;
         lod = renderer.Settings.TerrainLod;
         regionBlocks = Math.Max(1, renderer.Settings.RegionBlocks);
         var rc = renderer.Context;
@@ -184,31 +197,33 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         foreach (var p in types.Problems) Note(p);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var g = map.Geometry;
-        // a pattern whose type the table does not know is not drawn, like one without a <Pattern>
-        TerrainPattern? Drawable(int id)
+        // the records from every pattern property, in the original's order (CTerrainPatternManager::Init S 006bb3a0); a
+        // pattern whose type the table does not know keeps its record and is not drawn, like an id without a record
+        var properties = map.Registry.EntriesByOriginalId(Sadk.Engine.Content.BaseKinds.Pattern)
+            .Where(e => e.OriginalId is not null)
+            .Select(e => (e.OriginalId!.Value, (e.Definition as Sadk.Engine.Content.PatternDef)?.GfxName));
+        bool Drawable(TerrainPattern p)
         {
-            var p = map.PatternOf(id);
-            if (p is null) return null;
-            if (types.Get(p.Type) is null)
-            {
-                Note($"pattern {p.Name}: type {p.Type} has no entry in {TerrainTypes.Path}: not drawn");
-                return null;
-            }
-            return p;
+            if (types.Get(p.Type) is not null) return true;
+            Note($"pattern {p.Name}: type {p.Type} has no entry in {TerrainTypes.Path}: not drawn");
+            return false;
         }
-        mesher = new TerrainMesher(map.Map, (g.StepX, g.HeightScale, g.StepZ), Drawable, map.TextureSource, g.Surface);
+        var records = TerrainMesher.BuildRecords(properties, map.Settings.Patterns, Drawable);
+        mesher = new TerrainMesher(map.Map, (g.StepX, g.HeightScale, g.StepZ), records, g.Surface);
         // the under-water tint comes from the map's water preset; without a complete one there is none
         var water = map.Water is { IsComplete: true } w ? w : null;
         if (water is null) Note("no complete water preset: the ground under water has no tint");
         mesher.SetWater(water);
         Records = mesher.Records;
-        chain = TerrainLodChain.For(detail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
+        NoteUndrawn();
+        chain = TerrainLodChain.For(detail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ, groundDetail);
         // object placement, picking and the camera stand on the drawn surface
         g.HeightMode = chain.Mode;
         // the setting Terrain lod="Shape": every block's bands from the height its coarser levels lose (renderer.md §10.3)
         mesher.Scales = lod == TerrainLodMode.Shape ? new TerrainLodScales(mesher, chain) : null;
         rebuilds = new TerrainRebuilds(mesher, chain, regionBlocks, workers, MakeMeshes);
         heightChanges = 0;
+        shadowLevel = renderer.Settings.ShadowQuality;
         regions = new Pieces[rebuilds.RegionsX * rebuilds.RegionsY];
         near = new Pieces[regions.Length];
         for (int i = 0; i < regions.Length; i++) { regions[i] = new Pieces(); near[i] = new Pieces(); }
@@ -217,6 +232,10 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         renderer.AddChild(root);
         RequestMirror();
         RenderGlobals.Set(MorphGlobal, !chain.Faithful);
+        // the levels that keep every height sample (renderer.md §10.2): the baked normals light only them; a coarser level
+        // is lit by its own vertices' normals interpolated, as the original lights each level with the stored normals of
+        // the height samples it keeps (rendering.md §3.3, TerrainDrawBatch::AddPatch S 006bd940)
+        RenderGlobals.Set(FineLevelsGlobal, chain.Resolutions.TakeWhile(n => n >= FineResolution).Count());
         RenderGlobals.Set(DebugGlobal, DebugLevels);
         // the refined settings' light reads the smooth surface's normals, baked on a worker
         RenderGlobals.Set(NormalOnGlobal, false);
@@ -233,7 +252,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             });
         }
         // every drawn pattern's materials, here on the main thread: the meshes are made on workers
-        foreach (var r in Records.Values) if (r.Pattern is not null) MaterialsFor(r.MapPatternId);
+        foreach (int id in mesher.UsedPatterns) if (Records[id].Pattern is not null) MaterialsFor(id);
+        OrderBlendLayers();
         workerMaterials = new(materials);
         // the levels follow the camera, which the caller places after showing the map: the first frame builds every block
         // at its level before the first picture (the renderer runs a frame before it draws), not on the workers
@@ -448,17 +468,20 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         }
         if (patterns > 0)
         {
-            // a pattern new to the map: its record and materials (here, on the main thread), and the mirror when it reads it
+            // a pattern new to the map: its materials (here, on the main thread), its place among the blend layers, and the
+            // mirror when it reads it; its record is the one it has had from the start
             Records = mesher.Records;
             bool added = false;
-            foreach (var r in Records.Values)
-                if (r.Pattern is not null && !materials.ContainsKey(r.MapPatternId))
+            foreach (int id in mesher.UsedPatterns)
+                if (Records[id].Pattern is not null && !materials.ContainsKey(id))
                 {
-                    MaterialsFor(r.MapPatternId);
+                    MaterialsFor(id);
                     added = true;
                 }
+            NoteUndrawn();
             if (added)
             {
+                OrderBlendLayers();
                 workerMaterials = new(materials);
                 RequestMirror();
             }
@@ -530,7 +553,9 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             node = new MeshInstance3D
             {
                 Name = name, Layers = RenderLayers.Terrain,
-                CastShadow = shadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
+                // the solid terrain casts while the shadow mask has the landscape's bit (CMapRenderer::RenderWithExternalEffect
+                // S 006884a0, CLandscape::RenderWithExternalEffect)
+                CastShadow = shadows ? ShadowCasters.CastSetting(shadowLevel, ShadowCasters.Landscape) : GeometryInstance3D.ShadowCastingSetting.Off,
             };
             root!.AddChild(node);
         }
@@ -582,7 +607,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
                 flags |= (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift)
                          | (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom1Shift);
             }
-            if (DebugLevels) arrays[(int)Mesh.ArrayType.TexUV] = DebugUv(s);
+            // the vertex's level: the refined levels' baked-normal weight (common.gdshaderinc) and the level colours
+            if (s.Morph.Length > 0 || DebugLevels) arrays[(int)Mesh.ArrayType.TexUV] = LevelUv(s);
             arrays[(int)Mesh.ArrayType.Index] = s.Indices;
             mesh ??= new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, flags);
@@ -602,8 +628,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         return (mesh, bytes);
     }
 
-    // the vertex's level for the level colours (UV.x)
-    static Vector2[] DebugUv(TerrainMeshSurface s)
+    // the vertex's level (UV.x)
+    static Vector2[] LevelUv(TerrainMeshSurface s)
     {
         var uv = new Vector2[s.Positions.Length];
         for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2(s.Levels[i], 0);
@@ -617,12 +643,13 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
 
     /// <summary>
     /// A new reflection mode swaps the shaders of the patterns whose types have variants for it (types.xml); a new
-    /// terrain detail or region size builds the terrain again.
+    /// terrain detail, ground detail or region size builds the terrain again; a new shadow quality level decides whether the
+    /// solid meshes cast shadows.
     /// </summary>
     public void ApplySettings()
     {
         if (renderer is null || root is null || map is null) return;
-        if (renderer.Settings.TerrainDetail != detail || renderer.Settings.TerrainLod != lod
+        if (renderer.Settings.TerrainDetail != detail || renderer.Settings.TerrainLod != lod || renderer.Settings.GroundDetail != groundDetail
             || Math.Max(1, renderer.Settings.RegionBlocks) != regionBlocks)
         {
             var (r, m) = (renderer, map);
@@ -630,6 +657,15 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             Show(r, m);
             Frame(0);
             return;
+        }
+        // the terrain is drawn into the shadow map only when the shadow quality level's mask holds its bit (0x1, from level
+        // 5: Scene::ApplyShadowQuality S 0067f420, CMapRenderer::RenderWithExternalEffect S 006884a0)
+        if (renderer.Settings.ShadowQuality != shadowLevel)
+        {
+            shadowLevel = renderer.Settings.ShadowQuality;
+            var cast = ShadowCasters.CastSetting(shadowLevel, ShadowCasters.Landscape);
+            foreach (var p in regions.Concat(near))
+                if (p.Solid is { } solid) solid.CastShadow = cast;
         }
         if (renderer.Settings.Reflections == reflections) return;
         reflections = renderer.Settings.Reflections;
@@ -672,18 +708,44 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     public void Report(List<string> lines)
     {
         if (root is null || chain is null) return;
-        int drawn = Records.Values.Count(r => r.Pattern is not null);
-        var byType = Records.Values.Where(r => r.Pattern is not null).GroupBy(r => r.Pattern!.Type).OrderBy(t => t.Key)
+        var usedRecords = mesher!.UsedPatterns.Select(id => Records[id]).ToList();
+        int drawn = usedRecords.Count(r => r.Pattern is not null);
+        var byType = usedRecords.Where(r => r.Pattern is not null).GroupBy(r => r.Pattern!.Type).OrderBy(t => t.Key)
             .Select(t => $"{types.Get(t.Key)?.Name ?? $"type {t.Key}"} ×{t.Count()}");
         var st = State();
         var c = System.Globalization.CultureInfo.InvariantCulture;
         string bands = string.Join(", ", chain.Resolutions.Select((n, i) =>
             string.Create(c, $"{n}×{(chain.BandEnds[i] >= TerrainLodChain.Never ? "" : $" to {chain.BandEnds[i]:0}")}: {st.BlocksPerLevel[i]}")));
-        lines.Add($"terrain: {drawn} of {Records.Count} patterns drawn ({string.Join(", ", byType)}); detail {detail}, levels by {lod}, "
+        lines.Add($"terrain: {drawn} of the map's {usedRecords.Count} patterns drawn, {Records.Values.Count(r => r.Order >= 0)} records ({string.Join(", ", byType)}); detail {detail}, levels by {lod}, "
                   + $"{mesher!.Grid.Count} blocks by level ({bands}); {st.Vertices / 1000}k vertices, {st.Triangles / 1000}k triangles, "
                   + string.Create(c, $"vertex buffers {st.GpuBytes / 1048576.0:0.0} MB, normal texture {NormalTextureBytes / 1048576.0:0.0} MB; built {Timing.Mesh} + {Timing.Nodes} ms")
                   + (MirrorBlocks > 0 ? $"; mirror asked for over {MirrorBlocks} blocks" : ""));
         lines.AddRange(log);
+    }
+
+    /// <summary>
+    /// The blend layers' render priorities in record order (<c>RenderTransitionLayers</c> S 006bbeb0 draws the records in
+    /// index order, rendering.md §3.3): the records the map uses, numbered in their order, so the priorities stay as dense as
+    /// the map's patterns however many pattern properties there are; the offset centres Godot's priority range, the top stays
+    /// below the build overlay and the particles (<see cref="DrawOrder"/>). Set again when a pattern new to the map adds
+    /// materials.
+    /// </summary>
+    void OrderBlendLayers()
+    {
+        int i = 0;
+        foreach (var (id, mm) in materials.OrderBy(kv => Records[kv.Key].Order))
+        {
+            if (mm.Blend is { } blend) blend.RenderPriority = Math.Clamp(i - 64, -128, DrawOrder.MapMax);
+            i++;
+        }
+    }
+
+    // the map's pattern ids that draw nothing: no record (S 006bb3a0 made none for them) or a pattern refused above
+    void NoteUndrawn()
+    {
+        foreach (int id in mesher!.UsedPatterns)
+            if (Records.TryGetValue(id, out var r) && r.Pattern is null && r.Order < 0)
+                Note($"pattern {(uint)id:x8} ({map!.PatternDefOf(id)?.GfxName ?? "not in the registry"}) has no pattern record: not drawn");
     }
 
     /// <summary>
@@ -754,9 +816,6 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         {
             blend = Make("blend");
             blend.SetShaderParameter("mask_tex", mask);
-            // the blend layers in record order (rendering.md §3.3 draw order); the offset centres Godot's priority range, the
-            // top stays below the build overlay and the particles (DrawOrder)
-            blend.RenderPriority = Math.Clamp(r.Order - 64, -128, DrawOrder.MapMax);
         }
         mm = (solid, blend);
         materials[mapPatternId] = mm;

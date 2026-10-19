@@ -49,6 +49,13 @@ public sealed class BuildMenuLayout
     public bool HeadlineUpper { get; private set; }
 
     /// <summary>
+    /// The headline's alignment and offset (<c>align</c>, <c>offset</c>; a widget's text is centred without an offset when the
+    /// layout names none, <c>Text::ctor</c> S 004b3ed0).
+    /// </summary>
+    public string HeadlineAlign { get; private set; } = "center";
+    public Vector2 HeadlineOffset { get; private set; }
+
+    /// <summary>
     /// The close and help buttons: picture, hover picture, size, offset from the top right corner.
     /// </summary>
     public (UiPicture? Normal, UiPicture? Hover, Vector2 Size, Vector2 Offset) Close { get; private set; }
@@ -77,6 +84,15 @@ public sealed class BuildMenuLayout
     public List<(string Caption, Vector2 Pos)> TabButtons { get; } = new();
     public Vector2 TabButtonSize { get; private set; }
     public GaramondRole TabFont { get; private set; } = GaramondRole.Subline;
+
+    /// <summary>
+    /// The tab buttons' caption: the button's style (<c>type</c>, 12 when it names none, <c>Button::LoadFromXml</c> S 004b01a1)
+    /// and the text's offset (<c>&lt;tabButton&gt;&lt;text offset&gt;</c>), which place it (<c>Button::LayoutCaption</c>
+    /// S 004afa10, <see cref="Sadk.Presentation.Ui.TextPlacement.CaptionPoint"/>).
+    /// </summary>
+    public int TabStyle { get; private set; } = 12;
+    public Vector2 TabCaptionOffset { get; private set; }
+    public string TabCaptionAlign { get; private set; } = "center";
     public UiPicture? TabActive { get; private set; }
     public UiPicture? TabInactive { get; private set; }
     public Vector2 PagePos { get; private set; }
@@ -110,6 +126,8 @@ public sealed class BuildMenuLayout
         l.HeadlineFont = Font((string?)head?.Attribute("font")) ?? GaramondRole.Chapter;
         l.HeadlineColour = Colour((string?)head?.Attribute("color")) ?? Colors.White;
         l.HeadlineUpper = (string?)head?.Attribute("uppercase") == "true";
+        l.HeadlineAlign = ((string?)head?.Attribute("align"))?.ToLowerInvariant() ?? "center";
+        l.HeadlineOffset = Pair(head, "offset") ?? Vector2.Zero;
         l.Headline = (string?)box.Element("headline")?.Element("text")?.Attribute("content") ?? "";
 
         l.Close = Corner(selection!, frame.Element("closeButton"));
@@ -133,6 +151,9 @@ public sealed class BuildMenuLayout
         var tabTexture = (string?)buttonTemplate?.Element("shape")?.Attribute("texture");
         l.TabButtonSize = Pair(buttonTemplate?.Element("deployment"), "size") ?? Vector2.Zero;
         l.TabFont = Font((string?)buttonTemplate?.Attribute("font")) ?? GaramondRole.Subline;
+        l.TabStyle = int.TryParse((string?)buttonTemplate?.Attribute("type"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var tabStyle) ? tabStyle : 12;
+        l.TabCaptionOffset = Pair(buttonTemplate?.Element("text"), "offset") ?? Vector2.Zero;
+        l.TabCaptionAlign = ((string?)buttonTemplate?.Element("text")?.Attribute("align"))?.ToLowerInvariant() ?? "center";
         l.TabActive = Region(tabTexture, (string?)tabTemplate?.Attribute("mappingTabActive"));
         l.TabInactive = Region(tabTexture, (string?)tabTemplate?.Attribute("mappingTabInactive"));
         for (int i = 0; i < BuildMenuModel.Tabs; i++)

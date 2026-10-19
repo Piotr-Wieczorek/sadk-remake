@@ -284,7 +284,9 @@ public sealed partial class QuestInfoPanel : Control
                 var q = ui.Templates.Element(x);
                 var r = q.Rect(panel.Size, ui.Screen);
                 var line = new Control { Name = $"quest{n++}", Position = r.Position, Size = r.Size, MouseFilter = MouseFilterEnum.Ignore, Visible = false };
-                // the text block (the member text, 380 x 16): the runs right-aligned in it, centred vertically
+                // the text block (the member text, 380 x 16): the runs right-aligned in it, the line's top at the block's top
+                // (RichTextLayout, ui-toolkit.md §3.2: the first line starts at the rectangle's y, a segment's top is the
+                // line's plus the difference of the line's and its font's base, 0 for the one font of a quest line)
                 var runs = new HBoxContainer { Name = "Text", Alignment = BoxContainer.AlignmentMode.End, MouseFilter = MouseFilterEnum.Ignore };
                 runs.AddThemeConstantOverride("separation", 0);
                 var text = q.Child("text");
@@ -345,7 +347,7 @@ public sealed partial class QuestInfoPanel : Control
             var l = new Label
             {
                 Name = $"run{i}", MouseFilter = MouseFilterEnum.Ignore, AutoTranslateMode = AutoTranslateModeEnum.Disabled,
-                VerticalAlignment = VerticalAlignment.Center, SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                VerticalAlignment = VerticalAlignment.Top, SizeFlagsVertical = SizeFlags.ShrinkBegin,
             };
             UiFonts.StyleLayout(l, font);
             box.AddChild(l);

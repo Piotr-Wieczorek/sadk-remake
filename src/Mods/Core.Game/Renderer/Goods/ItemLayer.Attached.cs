@@ -77,22 +77,13 @@ public sealed partial class ItemLayer : Characters.IAttachedItems
     bool FigureDrawn(ItemRecord r) => Characters?.Get(r.Character) is { Drawn: true };
 
     /// <summary>
-    /// The movement's byte <c>+0x04</c> (<c>CharacterMovement::Update</c> S 006c57b0): whether the settler's cell is explored
-    /// for the viewing player, always true while the fog of war is not shown. The original keeps the previous value when the
-    /// overlay is on but there is no viewing player; the remake answers true there.
-    /// <para>
-    /// [TODO] S 006c57b0: the original reads the settler's logic cell (<c>settlerLogic +cellX</c>); the goods layer has no
-    /// logic view, so it takes the cell under the figure's latest sampled position until the settler feed hands the cell
-    /// over with <c>Attach</c> / <c>SetOverridden</c>.
-    /// </para>
+    /// The movement's byte <c>+0x04</c> (<c>CharacterMovement::Update</c> S 006c57b0): whether the settler's logic cell
+    /// (<c>settlerLogic +cellX</c>, the motion sample's <see cref="Sadk.Engine.Simulation.MotionSample.Cell"/>) is explored for
+    /// the viewing player, always true while the fog of war is not shown; the character layer keeps it per figure
+    /// (<see cref="Characters.CharacterRecord.Explored"/>, true for a figure the settler feed gave no cell yet). The original
+    /// keeps the previous value when the overlay is on but there is no viewing player; the remake answers true there.
     /// </summary>
-    bool ExploredAt(long character)
-    {
-        if (renderer?.Layer<FogOfWar.FogOfWarLayer>() is not { } fog || map is null) return true;
-        if (Characters?.Get(character) is not { } c) return true;
-        var p = c.Current.Position;
-        return map.Geometry.CellAt(p.X, p.Z) is not { } cell || fog.ShowsCell(cell.X, cell.Y);
-    }
+    bool ExploredAt(long character) => Characters?.Get(character) is not { } c || c.Explored;
 
     /// <summary>
     /// The character went away (the figure's destructor): its attached item goes with it.

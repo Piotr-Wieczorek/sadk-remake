@@ -15,6 +15,7 @@
 !engine.options.language	Sprache der Texte
 !engine.options.language.note	Eine Sprache ohne eigene Tabelle zeigt jeden fehlenden Text in der Sprache der Installation.
 !engine.options.mods.none	Keine der geladenen Mods hat eigene Einstellungen.
+!engine.options.mods.startup	Die folgenden Einstellungen gelten, sobald die Mods neu geladen werden (Übernehmen im Mods-Bildschirm oder der nächste Start); sie bestimmen, wie eine Partie simuliert wird, darum brauchen alle Spieler einer Partie dieselben.
 // the graphics settings (RenderSettings, <Graphics> in settings.xml)
 !engine.graphics.Reflections	Spiegelungen
 !engine.graphics.Reflections.mode	Spiegelungen
@@ -77,7 +78,7 @@
 !engine.graphics.Shadows.enabled	Schatten
 !engine.graphics.Shadows.mapSize	Größe der Schattenkarte
 !engine.graphics.Shadows.quality	Qualität (Original)
-!engine.graphics.Shadows.quality.tip	Die Schattenstufe des Originals 0 bis 6: die Grenzpfähle werfen ab Stufe 5 Schatten.
+!engine.graphics.Shadows.quality.tip	Die Schattenstufe des Originals 0 bis 6: die Gebäude werfen ab Stufe 2 Schatten, die Kartenobjekte ab 3, das Gelände, die Bojen und die Grenzpfähle ab 5.
 !engine.graphics.Shadows.splits	Kaskaden
 !engine.graphics.Shadows.filter	Kantenfilter
 !engine.graphics.Shadows.range	Reichweite (× Zoom)
@@ -179,12 +180,6 @@
 !engine.interface.font.tip	Die Schriften der Texte. Die Vektorschriften (Instrument Serif für die Garamond des Originals, Liberation Sans für seine Arial, Liberation Mono für seine kleine Pixelschrift) bleiben in jeder Größe und Fenstergröße scharf und sind im Aussehen der Schriften des Originals gezeichnet; die des Originals sind seine Bitmap-Schriften in den Größen, für die sie gemacht wurden.
 !engine.interface.InterfaceFont.Vector	Vektorschriften im Stil des Originals
 !engine.interface.InterfaceFont.Original	Die des Originals (Bitmap)
-!engine.interface.smartCursor	Intelligenter Cursor
-!engine.interface.smartCursor.tip	Öffnet sich ein Menü, springt der Mauszeiger auf seine Schaltfläche (das Aktionsmenü auf die vorgesehene, eine Rückfrage auf die erste), wie die Option des Originals.
-!engine.interface.pauseBar	Pause-Band
-!engine.interface.pauseBar.tip	Das Band mit „Pause“, während das Spiel angehalten ist: über die ganze Bildschirmbreite oder in der Größe des Originals (mittig), die auf breiteren Bildschirmen vor den Rändern endet.
-!engine.interface.PauseBar.FullWidth	Ganze Bildschirmbreite
-!engine.interface.PauseBar.Original	Größe des Originals
 !engine.audio	Ton
 !engine.audio.master	Gesamtlautstärke
 !engine.audio.master.tip	Die Lautstärke aller Klänge (die Gesamtlautstärke des Originals).
@@ -250,3 +245,28 @@
 !engine.graphics.BuildingLodMode.ByDistance	Nach Entfernung (Original)
 !engine.graphics.BuildingLodMode.ByDistanceSmooth	Nach Entfernung, mit Hysterese
 !engine.graphics.BuildingLodMode.LastPart	Nur der einfachere Teil
+!engine.options.group.window	Fenster (Remake)
+!engine.options.group.graphics	Grafik (Remake)
+!engine.options.group.shadows	Schatten (Remake)
+!engine.options.group.quality	Bildqualität (Remake)
+!engine.options.group.keys	Tasten (Remake)
+!engine.options.group.interface	Oberfläche (Remake)
+!engine.options.keys.press	Taste drücken
+!engine.network	Netzwerk
+!engine.network.connection	Verbindung
+!engine.graphics.Terrain.groundDetail	Bodendetails
+!engine.graphics.Reflections.detail	Spiegeldetails
+!engine.graphics.Reflections.quality	Spiegelqualität
+!engine.graphics.Buildings.objectDetails	Objektdetails
+!engine.graphics.MapObjects.detail	Detail
+!engine.graphics.Textures.quality	Texturqualität
+!engine.camera.forward	Kamera vorwärts
+!engine.camera.back	Kamera zurück
+!engine.camera.left	Kamera links
+!engine.camera.right	Kamera rechts
+!engine.camera.turn_left	Kamera links drehen
+!engine.camera.turn_right	Kamera rechts drehen
+!engine.camera.zoom_in	Kamera heranzoomen
+!engine.camera.zoom_out	Kamera wegzoomen
+!engine.camera.drag	Kamera ziehen
+!engine.camera.orbit	Kamera kreisen

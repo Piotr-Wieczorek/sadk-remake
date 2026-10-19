@@ -86,7 +86,7 @@ public sealed partial class InfoBoxView
         {
             new("contWorker", "picture", null), new("worker", "goodbutton", "contWorker"), new("textWorker", "label", "contWorker"),
         },
-        _ => MilitaryMembers(kind) ?? CatapultMembers(kind) ?? SacrificeMembers(kind),
+        _ => MilitaryMembers(kind) ?? CatapultMembers(kind) ?? SacrificeMembers(kind) ?? ShipMembers(kind),
     };
 
     /// <summary>
@@ -142,6 +142,9 @@ public sealed partial class InfoBoxView
         soldierKeys[0] = soldierKeys[1] = "";
         previewTarget = EntityId.None;
         targetPicture = null;
+        // InfoBoxShipRoute::ClearField1b08 S 0063c570 (UpdateDescription, when the box opens): the ship picture is drawn again
+        previewShip = EntityId.None;
+        shipListKeys.Clear();
         element = null;
         membersKind = SelectionKind.None;
         listKey = "";
@@ -158,9 +161,11 @@ public sealed partial class InfoBoxView
             Control parent = body!;
             if (m.Parent is { } p)
             {
-                if (p.StartsWith("tab:", StringComparison.Ordinal))
+                // "<tab control>:<page>": a page of the box's tab control member of that name
+                int colon = p.IndexOf(':');
+                if (colon > 0)
                 {
-                    if (members.GetValueOrDefault("tab") is not UiTabs tabs || int.Parse(p[4..]) is var page && page >= tabs.Pages.Count) continue;
+                    if (members.GetValueOrDefault(p[..colon]) is not UiTabs tabs || int.Parse(p[(colon + 1)..]) is var page && page >= tabs.Pages.Count) continue;
                     parent = tabs.Pages[page];
                 }
                 else if (members.GetValueOrDefault(p) is { } owner) parent = owner;
@@ -272,6 +277,9 @@ public sealed partial class InfoBoxView
             case SelectionKind.Fight:
                 RefreshFight(content);
                 break;
+            case SelectionKind.Ship or SelectionKind.ShipRoute:
+                RefreshShips(content);
+                break;
             default:
                 RefreshMilitary(content);
                 RefreshSacrifice(content);
@@ -348,7 +356,7 @@ public sealed partial class InfoBoxView
     /// </summary>
     public bool ClickTab(int page)
     {
-        if (members.GetValueOrDefault("tab") is not UiTabs tabs || page < 0 || page >= tabs.Buttons.Count || !tabs.Buttons[page].Visible) return false;
+        if (members.Values.OfType<UiTabs>().FirstOrDefault() is not { } tabs || page < 0 || page >= tabs.Buttons.Count || !tabs.Buttons[page].Visible) return false;
         tabs.Select(page);
         return true;
     }

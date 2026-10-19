@@ -9,6 +9,11 @@
      fells: a deposit of that type falls when a worker of a mining workplace works at it (TreeInstance::StartFalling
      S 006dd050 from CharacterWorker::UpdateFellingObject S 006c87d0; the original decides by the workplace's good, wood,
      and only its tree instances can fall).
+     groundDecal: a model file whose GROUND mesh is laid on the terrain under every object of that type at the object's
+     world matrix and drawn with the buildings' ground decals (HouseDecalRenderer::AddDecal S 006b4400). The original gives
+     one to its object kind 9 (type "harbor", MapObjDefs_ParseLandscapeElement S 0068f200): Harborplace::ctor S 006db7a0
+     adds "[data]/buildings/Harbour_decal.KEX" (string S 007fc234), the plot of every harbour place, with a flag on it or
+     not; Harborplace::UpdateGroundHeight S 006db8d0 lays it again on changed ground, Harborplace::dtor S 006db700 removes it.
      <Fixed id element streetShift>: replaces one of the elements the original's code names itself (the constants of
      MapObjectVisuals.Original: seaRouteEnd "RouteBuoy" S 00683040, harbor "z_harbor_00" S 00682ec0, shifted off the
      street). -->
@@ -19,5 +24,5 @@
   <Type id="gate" kind="mapobject.gate"/>
   <Type id="routeBuoy" kind="mapobject.routebuoy"/>
   <Type id="flag" kind="mapobject.flag"/>
-  <Type id="harbor" kind="mapobject.harbor"/>
+  <Type id="harbor" kind="mapobject.harbor" groundDecal="[data]/buildings/Harbour_decal.KEX"/>
 </MapObjectVisuals>

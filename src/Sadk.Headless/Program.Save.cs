@@ -35,6 +35,7 @@ static partial class Program
         int ticks = Int("ticks", 0);
         if (ticks > 0) host.Step(ticks);
         Console.WriteLine($"tick {world.Tick}: checksum {world.ComputeChecksum():x8}, state hash {world.ComputeStateHash():x8}");
+        if (opts.ContainsKey("navy")) PrintNavy(world);
         if (opts.GetValueOrDefault("save") is { Length: > 0 } output)
         {
             host.SaveFile(output);
@@ -119,6 +120,32 @@ static partial class Program
         }
         Console.WriteLine(failures == 0 ? "round trip: equal" : $"round trip: {failures} of {saves.Count} saves differ");
         return failures == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// <c>--navy</c>: the sea routes (their harbours with their owners and cells, their path's ends, their ships) and the ships
+    /// (owner, state, expedition, route, cell, cargo) through the world's views.
+    /// </summary>
+    static void PrintNavy(IWorldView world)
+    {
+        if (world.Map is not { } map) return;
+        var ids = new List<EntityId>();
+        world.Query(EntityKind.ShipRoute, GridRect.All(map.Width, map.Height), ids);
+        foreach (var id in ids)
+        {
+            if (!world.TryGet<IShipRouteView>(id, out var r)) continue;
+            string Harbour(EntityId h) => world.TryGet<IEntityView>(h, out var v) ? $"{h} (owner {v.Owner}, cell {v.Cell})" : "none";
+            Console.WriteLine($"  route {id}: A {Harbour(r.HarbourA)}, B {Harbour(r.HarbourB)}, path {r.Path.Count} cells " +
+                              $"{(r.Path.Count > 0 ? $"{r.Path[0]} .. {r.Path[^1]}" : "")}, ships [{string.Join(", ", r.Ships)}]");
+        }
+        ids.Clear();
+        world.Query(EntityKind.Ship, GridRect.All(map.Width, map.Height), ids);
+        foreach (var id in ids)
+            if (world.TryGet<IShipView>(id, out var s))
+                Console.WriteLine($"  ship {id}: owner {s.Owner}, cell {s.Cell}, state {s.State}, finished {s.Finished}, route {s.Route}, " +
+                                  $"expedition {(s.ExpeditionActive ? $"state {s.ExpeditionState}" : "off")}, military {s.MilitaryActive}, " +
+                                  $"{s.Packages.Count} packages, {s.CargoSettlers.Count} settlers, units [{string.Join(", ", s.ExpeditionUnits)}], " +
+                                  $"orders {s.ExpeditionOrders.Count}");
     }
 
     static int FirstDifference(byte[] a, byte[] b)

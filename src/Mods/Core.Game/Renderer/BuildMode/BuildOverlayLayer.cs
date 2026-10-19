@@ -10,10 +10,14 @@ namespace Core.Game.Rendering.BuildMode;
 /// icon of every cell where the local player can build something, drawn as the original's
 /// <c>ConstructionMapRenderer</c> draws it (camera-facing quads of <c>&lt;Landscape iconSize&gt;</c> at <c>iconOffset</c>, the
 /// icon chosen by <see cref="ConstructionIcons.IconIndex"/>, <c>infomap_shader.fx</c>), but built once and kept: the original
-/// asks every visible cell's flags every frame (S 006b36d0); the layer asks a cell again only when its region was marked
-/// (<see cref="Refresh"/>, from the simulation's <c>MapChanged(ConstructionFlags)</c>). Each terrain block of 4 × 4 cells is
-/// one rendering-server MultiMesh with one instance per cell that has an icon: its origin the cell's point on the drawn
-/// terrain surface (<see cref="MapGeometry.HeightAt"/>), <c>INSTANCE_CUSTOM.x</c> the icon's table entry.
+/// asks every visible cell's flags every frame (S 006b36d0); the layer reads a block again only when something its icons
+/// depend on changed (<see cref="BuildOverlayBlocks"/>: the simulation's <c>MapChanged(ConstructionFlags)</c> through
+/// <see cref="Refresh"/>, the ground under it through <see cref="MapChanged"/>, the cursor's cell, the flags' source). Each
+/// terrain block of 4 × 4 cells is one rendering-server MultiMesh with one instance per cell that has an icon: its origin the
+/// cell's point on the drawn terrain surface (<see cref="MapGeometry.HeightAt"/>), <c>INSTANCE_CUSTOM.x</c> the icon's table
+/// entry. The layer only carries out what <see cref="BuildOverlayBlocks"/> decides (the buffer to upload, how many of its
+/// instances are drawn, whether the instance is visible), after every read and every change of <see cref="Alpha"/>, so a
+/// block whose icons all went never shows the picture it had before.
 /// <para>
 /// The order is the original's: <c>RenderBuildPlacementOverlay</c> S 00688c40 hands <c>AddCellsInRect</c> S 006b36d0 the
 /// visible terrain blocks (<c>TerrainCell</c>, 4 × 4 cells, S 00881e7c) from the last of the visible list to the first
@@ -47,13 +51,13 @@ namespace Core.Game.Rendering.BuildMode;
 /// its colour's alpha is above 0, S 00688c40); the match's build mode sets it from the info-map fade.
 /// </para>
 /// </summary>
-public sealed class BuildOverlayLayer : IMapLayer
+public sealed class BuildOverlayLayer : IMapLayer, IMapChangeListener
 {
     /// <summary>
     /// Cells per block side: the original's terrain block (<c>TerrainCell</c>, 4 × 4 cells, S 00881e7c and S 00881e80), the
     /// unit <c>AddCellsInRect</c> S 006b36d0 walks.
     /// </summary>
-    public const int RegionCells = 4;
+    public const int RegionCells = BuildOverlayBlocks.BlockCells;
 
     /// <summary>
     /// The layer's shader, an asset of core.game.
@@ -62,17 +66,17 @@ public sealed class BuildOverlayLayer : IMapLayer
 
     const int Stride = 12 + 4;
 
+    // the rendering server's part of a block: its MultiMesh and instance, the buffer it was last given
     sealed class Region
     {
         public Rid Multimesh, Instance;
         public float[] Buffer = Array.Empty<float>();
-        public int Count, Capacity;
-        public bool Dirty = true;
+        public int Capacity;
     }
 
     readonly List<string> log = new();
     Region[] regions = Array.Empty<Region>();
-    int regionsX, regionsY;
+    BuildOverlayBlocks? blocks;
     MapRenderer? renderer;
     MapData? map;
     Rid mesh;
@@ -82,7 +86,7 @@ public sealed class BuildOverlayLayer : IMapLayer
     float alpha;
     float iconSize;
     Vector3 iconOffset;
-    int icons, rebuilt;
+    int rebuilt;
 
     public string Name => "core.game.buildoverlay";
 
@@ -95,7 +99,7 @@ public sealed class BuildOverlayLayer : IMapLayer
         set
         {
             flags = value;
-            MarkAll();
+            if (blocks is not null) blocks.Flags = value;
         }
     }
 
@@ -110,8 +114,10 @@ public sealed class BuildOverlayLayer : IMapLayer
             if (alpha == value) return;
             alpha = value;
             material?.SetShaderParameter("overlay_color", new Color(1, 1, 1, alpha));
-            foreach (var r in regions)
-                if (r.Instance.IsValid) RenderingServer.InstanceSetVisible(r.Instance, alpha > 0);
+            if (blocks is null) return;
+            blocks.Alpha = alpha;
+            for (int i = 0; i < regions.Length; i++)
+                if (regions[i].Instance.IsValid) RenderingServer.InstanceSetVisible(regions[i].Instance, blocks.Visible(i));
         }
     }
 
@@ -123,25 +129,27 @@ public sealed class BuildOverlayLayer : IMapLayer
         get => excluded;
         set
         {
-            if (excluded == value) return;
-            Mark(excluded);
             excluded = value;
-            Mark(excluded);
+            if (blocks is not null) blocks.Excluded = value;
         }
     }
 
     /// <summary>
-    /// The icons drawn now (all regions).
+    /// The icons the blocks hold (shown or not).
     /// </summary>
-    public int Icons => icons;
+    public int Icons => blocks?.Icons ?? 0;
+
+    /// <summary>
+    /// The blocks and their icons (what is drawn: <see cref="BuildOverlayBlocks.Drawn"/> with <see cref="Alpha"/>).
+    /// </summary>
+    public BuildOverlayBlocks? Blocks => blocks;
 
     public void Show(MapRenderer renderer, MapData map)
     {
         this.renderer = renderer;
         this.map = map;
-        regionsX = (map.Map.Width + RegionCells - 1) / RegionCells;
-        regionsY = (map.Map.Height + RegionCells - 1) / RegionCells;
-        regions = new Region[regionsX * regionsY];
+        blocks = new BuildOverlayBlocks(map.Map.Width, map.Map.Height) { Flags = flags, Excluded = excluded, Alpha = alpha };
+        regions = new Region[blocks.Count];
         for (int i = 0; i < regions.Length; i++) regions[i] = new Region();
         ReadSettings(renderer.Context);
         mesh = Quad();
@@ -170,40 +178,39 @@ public sealed class BuildOverlayLayer : IMapLayer
             if (r.Multimesh.IsValid) RenderingServer.FreeRid(r.Multimesh);
         }
         regions = Array.Empty<Region>();
+        blocks = null;
         if (mesh.IsValid) RenderingServer.FreeRid(mesh);
         mesh = default;
         material = null;
         renderer = null;
         map = null;
-        icons = 0;
     }
 
     /// <summary>
-    /// The flags of a rectangle of cells changed: its regions are built again in the next frame.
+    /// The flags of a rectangle of cells changed: its blocks are read again in the next frame.
     /// </summary>
-    public void Refresh(GridRect rect)
-    {
-        if (rect.IsEmpty || regions.Length == 0) return;
-        int x0 = Math.Max(rect.X0, 0) / RegionCells, x1 = Math.Min(rect.X1, regionsX * RegionCells - 1) / RegionCells;
-        int y0 = Math.Max(rect.Y0, 0) / RegionCells, y1 = Math.Min(rect.Y1, regionsY * RegionCells - 1) / RegionCells;
-        for (int ry = y0; ry <= y1; ry++)
-            for (int rx = x0; rx <= x1; rx++)
-                regions[ry * regionsX + rx].Dirty = true;
-    }
+    public void Refresh(GridRect rect) => blocks?.Refresh(rect);
 
     /// <summary>
-    /// Every region is built again in the next frame.
+    /// A map change of a published tick record for the overlay of a player (<see cref="BuildOverlayBlocks.Note"/>).
     /// </summary>
-    public void MarkAll()
-    {
-        foreach (var r in regions) r.Dirty = true;
-    }
+    public void Note(Sadk.Engine.Simulation.MapChanged e, int player) => blocks?.Note(e, player);
 
-    void Mark(MapPos c)
+    /// <summary>
+    /// Every block is read again in the next frame.
+    /// </summary>
+    public void MarkAll() => blocks?.MarkAll();
+
+    /// <summary>
+    /// The ground changed: the icons standing on it are placed again (the original places them at <c>CellToWorldPos</c>
+    /// S 00687790 in every frame).
+    /// </summary>
+    public void MapChanged(IReadOnlyList<MapChange> changes)
     {
-        if (c.IsNone || regions.Length == 0 || c.X < 0 || c.Y < 0) return;
-        int rx = c.X / RegionCells, ry = c.Y / RegionCells;
-        if (rx < regionsX && ry < regionsY) regions[ry * regionsX + rx].Dirty = true;
+        if (blocks is null) return;
+        foreach (var c in changes)
+            if (c.Layer == MapLayer.Heights) blocks.RefreshVertices(c.Rect);
+            else if (c.Layer == MapLayer.Reinitialised) blocks.MarkAll();
     }
 
     // the terrain detail moves the surface the icons stand on
@@ -211,80 +218,69 @@ public sealed class BuildOverlayLayer : IMapLayer
 
     public void Frame(double delta)
     {
-        if (map is null || renderer is null) return;
-        for (int ry = 0; ry < regionsY; ry++)
-            for (int rx = 0; rx < regionsX; rx++)
-                if (regions[ry * regionsX + rx].Dirty) Build(rx, ry);
+        if (map is null || renderer is null || blocks is null) return;
+        for (int i = 0; i < regions.Length; i++)
+            if (blocks.IsDirty(i)) Build(i);
     }
 
     public void Report(List<string> lines)
     {
-        lines.Add($"build overlay: {icons} icons in {regions.Length} regions, {rebuilt} region builds, alpha {alpha:0.##}");
+        lines.Add($"build overlay: {Icons} icons in {regions.Length} blocks, {rebuilt} block builds, alpha {alpha:0.##}");
         lines.AddRange(log);
     }
 
-    void Build(int rx, int ry)
+    void Build(int block)
     {
-        var r = regions[ry * regionsX + rx];
-        r.Dirty = false;
+        var r = regions[block];
+        bool upload = blocks!.Read(block);
         rebuilt++;
-        icons -= r.Count;
-        r.Count = 0;
-        var g = map!.Geometry;
-        int w = map.Map.Width, h = map.Map.Height;
-        float y0 = float.MaxValue, y1 = float.MinValue, xa = float.MaxValue, xb = float.MinValue, za = float.MaxValue, zb = float.MinValue;
-        if (flags is { } source)
-            for (int y = ry * RegionCells; y < Math.Min(h, (ry + 1) * RegionCells); y++)
-                for (int x = rx * RegionCells; x < Math.Min(w, (rx + 1) * RegionCells); x++)
-                {
-                    var c = new MapPos(x, y);
-                    if (c == excluded) continue;
-                    int index = ConstructionIcons.IconIndex(source(c));
-                    if (index < 0) continue;
-                    var p = g.CellCenter(c);
-                    p.Y = g.HeightAt(p.X, p.Z);
-                    if (r.Count == r.Capacity)
-                    {
-                        r.Capacity = Math.Max(16, r.Capacity * 2);
-                        Array.Resize(ref r.Buffer, r.Capacity * Stride);
-                    }
-                    int o = r.Count++ * Stride;
-                    // a 3 × 4 transform, rows: basis x, basis y, basis z, each with its origin component
-                    r.Buffer[o + 0] = 1; r.Buffer[o + 1] = 0; r.Buffer[o + 2] = 0; r.Buffer[o + 3] = p.X;
-                    r.Buffer[o + 4] = 0; r.Buffer[o + 5] = 1; r.Buffer[o + 6] = 0; r.Buffer[o + 7] = p.Y;
-                    r.Buffer[o + 8] = 0; r.Buffer[o + 9] = 0; r.Buffer[o + 10] = 1; r.Buffer[o + 11] = p.Z;
-                    r.Buffer[o + 12] = ConstructionIcons.TableEntry(index);
-                    r.Buffer[o + 13] = 0; r.Buffer[o + 14] = 0; r.Buffer[o + 15] = 0;
-                    xa = MathF.Min(xa, p.X); xb = MathF.Max(xb, p.X);
-                    y0 = MathF.Min(y0, p.Y); y1 = MathF.Max(y1, p.Y);
-                    za = MathF.Min(za, p.Z); zb = MathF.Max(zb, p.Z);
-                }
-        icons += r.Count;
-        if (r.Count == 0)
+        if (upload)
         {
-            if (r.Instance.IsValid) RenderingServer.InstanceSetVisible(r.Instance, false);
-            return;
+            var icons = blocks.Uploaded(block);
+            var g = map!.Geometry;
+            float y0 = float.MaxValue, y1 = float.MinValue, xa = float.MaxValue, xb = float.MinValue, za = float.MaxValue, zb = float.MinValue;
+            if (icons.Count > r.Capacity)
+            {
+                r.Capacity = Math.Max(16, r.Capacity);
+                while (r.Capacity < icons.Count) r.Capacity *= 2;
+                Array.Resize(ref r.Buffer, r.Capacity * Stride);
+            }
+            for (int i = 0; i < icons.Count; i++)
+            {
+                var p = g.CellCenter(icons[i].Cell);
+                p.Y = g.HeightAt(p.X, p.Z);
+                int o = i * Stride;
+                // a 3 × 4 transform, rows: basis x, basis y, basis z, each with its origin component
+                r.Buffer[o + 0] = 1; r.Buffer[o + 1] = 0; r.Buffer[o + 2] = 0; r.Buffer[o + 3] = p.X;
+                r.Buffer[o + 4] = 0; r.Buffer[o + 5] = 1; r.Buffer[o + 6] = 0; r.Buffer[o + 7] = p.Y;
+                r.Buffer[o + 8] = 0; r.Buffer[o + 9] = 0; r.Buffer[o + 10] = 1; r.Buffer[o + 11] = p.Z;
+                r.Buffer[o + 12] = ConstructionIcons.TableEntry(icons[i].Index);
+                r.Buffer[o + 13] = 0; r.Buffer[o + 14] = 0; r.Buffer[o + 15] = 0;
+                xa = MathF.Min(xa, p.X); xb = MathF.Max(xb, p.X);
+                y0 = MathF.Min(y0, p.Y); y1 = MathF.Max(y1, p.Y);
+                za = MathF.Min(za, p.Z); zb = MathF.Max(zb, p.Z);
+            }
+            if (!r.Multimesh.IsValid)
+            {
+                r.Multimesh = RenderingServer.MultimeshCreate();
+                RenderingServer.MultimeshSetMesh(r.Multimesh, mesh);
+            }
+            if (RenderingServer.MultimeshGetInstanceCount(r.Multimesh) != r.Capacity)
+                RenderingServer.MultimeshAllocateData(r.Multimesh, r.Capacity, RenderingServer.MultimeshTransformFormat.Transform3D, false, true);
+            // the buffer holds Capacity instances, as allocated; those past the visible count are not drawn
+            RenderingServer.MultimeshSetBuffer(r.Multimesh, r.Buffer);
+            // the quads grow from the points by the icon size towards the camera, in any direction
+            float m = iconSize + iconOffset.Length();
+            RenderingServer.MultimeshSetCustomAabb(r.Multimesh, new Aabb(new Vector3(xa - m, y0 - m, za - m), new Vector3(xb - xa + 2 * m, y1 - y0 + 2 * m, zb - za + 2 * m)));
+            if (!r.Instance.IsValid)
+            {
+                r.Instance = RenderingServer.InstanceCreate2(r.Multimesh, renderer!.GetWorld3D().Scenario);
+                RenderingServer.InstanceSetLayerMask(r.Instance, RenderLayers.Overlays);
+                RenderingServer.InstanceGeometrySetCastShadowsSetting(r.Instance, RenderingServer.ShadowCastingSetting.Off);
+            }
         }
-        if (!r.Multimesh.IsValid)
-        {
-            r.Multimesh = RenderingServer.MultimeshCreate();
-            RenderingServer.MultimeshSetMesh(r.Multimesh, mesh);
-        }
-        if (RenderingServer.MultimeshGetInstanceCount(r.Multimesh) < r.Capacity)
-            RenderingServer.MultimeshAllocateData(r.Multimesh, r.Capacity, RenderingServer.MultimeshTransformFormat.Transform3D, false, true);
-        // the buffer holds Capacity instances, as allocated; those past Count are not drawn
-        RenderingServer.MultimeshSetBuffer(r.Multimesh, r.Buffer);
-        RenderingServer.MultimeshSetVisibleInstances(r.Multimesh, r.Count);
-        // the quads grow from the points by the icon size towards the camera, in any direction
-        float m = iconSize + iconOffset.Length();
-        RenderingServer.MultimeshSetCustomAabb(r.Multimesh, new Aabb(new Vector3(xa - m, y0 - m, za - m), new Vector3(xb - xa + 2 * m, y1 - y0 + 2 * m, zb - za + 2 * m)));
-        if (!r.Instance.IsValid)
-        {
-            r.Instance = RenderingServer.InstanceCreate2(r.Multimesh, renderer!.GetWorld3D().Scenario);
-            RenderingServer.InstanceSetLayerMask(r.Instance, RenderLayers.Overlays);
-            RenderingServer.InstanceGeometrySetCastShadowsSetting(r.Instance, RenderingServer.ShadowCastingSetting.Off);
-        }
-        RenderingServer.InstanceSetVisible(r.Instance, alpha > 0);
+        if (r.Multimesh.IsValid) RenderingServer.MultimeshSetVisibleInstances(r.Multimesh, blocks.VisibleInstances(block));
+        if (r.Instance.IsValid) RenderingServer.InstanceSetVisible(r.Instance, blocks.Visible(block));
     }
 
     // one quad in corner units: x −0.5 .. 0.5, y 0 .. 1 (scaled by the icon size in the shader), v from the icon's bottom

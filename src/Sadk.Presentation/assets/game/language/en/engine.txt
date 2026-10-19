@@ -15,6 +15,7 @@
 !engine.options.language	Language of the texts
 !engine.options.language.note	A language without a table of its own falls back to the installation's for every text it lacks.
 !engine.options.mods.none	None of the loaded mods has settings of its own.
+!engine.options.mods.startup	The settings below take effect when the mods are loaded again (Apply on the mods screen, or the next start). They decide how a match is simulated, so every player of a match needs the same.
 // the graphics settings (RenderSettings, <Graphics> in settings.xml)
 !engine.graphics.Reflections	Reflections
 !engine.graphics.Reflections.mode	Reflections
@@ -77,7 +78,7 @@
 !engine.graphics.Shadows.enabled	Shadows
 !engine.graphics.Shadows.mapSize	Shadow map size
 !engine.graphics.Shadows.quality	Quality (original)
-!engine.graphics.Shadows.quality.tip	The original's shadow level 0 to 6: the border posts cast shadows from level 5.
+!engine.graphics.Shadows.quality.tip	The original's shadow level 0 to 6: the buildings cast shadows from level 2, the map objects from 3, the terrain, the buoys and the border posts from 5.
 !engine.graphics.Shadows.splits	Cascades
 !engine.graphics.Shadows.filter	Edge filter
 !engine.graphics.Shadows.range	Range (× zoom)
@@ -179,12 +180,6 @@
 !engine.interface.font.tip	The fonts of the screens' texts. The vector fonts (Instrument Serif for the original's Garamond, Liberation Sans for its Arial, Liberation Mono for its small pixel font) stay sharp at every size and window and are drawn in the look of the original's fonts; the original's are its bitmap fonts at the sizes they were made for.
 !engine.interface.InterfaceFont.Vector	Vector fonts in the original's look
 !engine.interface.InterfaceFont.Original	The original's (bitmap)
-!engine.interface.smartCursor	Smart cursor
-!engine.interface.smartCursor.tip	When a menu opens the mouse pointer jumps onto its button (the action panel onto its intended one, a question onto the first), as the original's option does.
-!engine.interface.pauseBar	Pause band
-!engine.interface.pauseBar.tip	The band with "Pause" while the game is paused: across the whole screen, or at the original's size (centred), which stops short of the edges on wider screens.
-!engine.interface.PauseBar.FullWidth	Whole screen width
-!engine.interface.PauseBar.Original	The original's size
 !engine.audio	Sound
 !engine.audio.master	Master volume
 !engine.audio.master.tip	The volume of every sound (the original's master volume).
@@ -250,3 +245,28 @@
 !engine.graphics.BuildingLodMode.ByDistance	By distance (original)
 !engine.graphics.BuildingLodMode.ByDistanceSmooth	By distance, with hysteresis
 !engine.graphics.BuildingLodMode.LastPart	Simpler part only
+!engine.options.group.window	Window (remake)
+!engine.options.group.graphics	Graphics (remake)
+!engine.options.group.shadows	Shadows (remake)
+!engine.options.group.quality	Picture quality (remake)
+!engine.options.group.keys	Keys (remake)
+!engine.options.group.interface	Interface (remake)
+!engine.options.keys.press	Press a key
+!engine.network	Network
+!engine.network.connection	Connection
+!engine.graphics.Terrain.groundDetail	Ground detail
+!engine.graphics.Reflections.detail	Reflection detail
+!engine.graphics.Reflections.quality	Mirror quality
+!engine.graphics.Buildings.objectDetails	Object details
+!engine.graphics.MapObjects.detail	Detail
+!engine.graphics.Textures.quality	Texture quality
+!engine.camera.forward	Camera forward
+!engine.camera.back	Camera back
+!engine.camera.left	Camera left
+!engine.camera.right	Camera right
+!engine.camera.turn_left	Camera turn left
+!engine.camera.turn_right	Camera turn right
+!engine.camera.zoom_in	Camera zoom in
+!engine.camera.zoom_out	Camera zoom out
+!engine.camera.drag	Camera drag
+!engine.camera.orbit	Camera orbit

@@ -31,8 +31,10 @@ public readonly record struct HoverTip(string Text, bool OwnObject, EntityId Sol
 /// and <c>!(Construction stopped)</c> or <c>!(Under construction)</c> while it is a site (paused or not), else, when its type
 /// has a productivity (<c>BuildingProperty::HasProductivity</c> S 005575e0: the flag set and the type plants or makes a good
 /// in slot 0), a space, the productivity in percent truncated and at least 0, and <c>%</c>;</description></item>
-/// <item><description>an own ship under the mouse: its name [not built: the remake picks no ships yet];</description></item>
-/// <item><description>a sign on the cursor cell (<c>NDoodads::System::FindDoodadAtCell(cell, 1)</c> S 00543dc0: a temporary
+/// <item><description>a ship under the mouse (<c>PickShipAtMouse</c> S 00787a30): the local player's names itself
+/// (<c>NNavy::Ship::GetNameKey</c> S 005bb8b0, translated; an own object), another player's gives no text, and the sign is then
+/// not looked for;</description></item>
+/// <item><description>else a sign on the cursor cell (<c>NDoodads::System::FindDoodadAtCell(cell, 1)</c> S 00543dc0: a temporary
 /// doodad of type 1 on the cell's sample vertex): its name.</description></item>
 /// </list>
 /// Names go through the text tables (<c>Localization::GetText</c> S 00496070); the building's text is put together from
@@ -46,12 +48,13 @@ public static class HoverTipRules
     public const string ConstructionStopped = "!(Construction stopped)";
 
     /// <summary>
-    /// The tip for the cursor cell <paramref name="cell"/>, the settler <paramref name="settler"/> and the building
-    /// <paramref name="building"/> the mouse ray hit (<see cref="EntityId.None"/> for none); <paramref name="drawn"/> says
-    /// whether a building has a render instance; <paramref name="text"/> looks a key up in the text tables.
+    /// The tip for the cursor cell <paramref name="cell"/>, the settler <paramref name="settler"/>, the building
+    /// <paramref name="building"/> and the ship <paramref name="ship"/> the mouse ray hit (<see cref="EntityId.None"/> or null for
+    /// none); <paramref name="drawn"/> says whether a building has a render instance; <paramref name="text"/> looks a key up in
+    /// the text tables.
     /// </summary>
     public static HoverTip For(IWorldView world, int local, MapPos cell, EntityId settler, EntityId building, Func<EntityId, bool> drawn,
-                               Func<string, string> text)
+                               Func<string, string> text, EntityId? ship = null)
     {
         if (settler.IsValid && world.TryGet<ISettlerView>(settler, out var s) && s.Owner == local)
             return s.SettlerType switch
@@ -74,8 +77,11 @@ public static class HoverTipRules
         }
         if (building.IsValid && world.TryGet<IBuildingView>(building, out var b) && b.Type?.Definition is BuildingDef def)
             return new HoverTip(BuildingText(world, b, def, text), true, EntityId.None);
-        // [TODO] S 005ef740: the own ship under the mouse (nGame::Cursor::PickShipAtMouse S 00787a30) names itself
-        // (NNavy::Ship::GetNameKey S 005bb8b0, own object) before the sign; the remake picks no ships yet
+        // the ship under the mouse (nGame::Cursor::PickShipAtMouse S 00787a30): the local player's names itself, any other blocks
+        // the sign
+        if (ship is { IsValid: true } s2 && world.TryGet<IShipView>(s2, out var hitShip))
+            return hitShip.Owner == local && world.View<INavyQueries>() is { } navy
+                ? new HoverTip(text(navy.ShipNameKey(s2)), true, EntityId.None) : HoverTip.None;
         if (world.View<DoodadSystem>()?.FindAtCell(cell, DoodadType.Sign)?.Definition is { } sign)
             return new HoverTip(text(sign.Name), false, EntityId.None);
         return HoverTip.None;
@@ -104,7 +110,8 @@ public static class HoverTipRules
 }
 
 /// <summary>
-/// The pick tests of the hover tooltip against what is drawn: characters by their bounding sphere, buildings by their box.
+/// The pick test of the hover tooltip against the drawn characters (by their bounding sphere); the buildings, route buoys and
+/// ships are <see cref="WorldPicks"/>'.
 /// </summary>
 public static class HoverPicks
 {
@@ -144,29 +151,6 @@ public static class HoverPicks
         return disc >= 0 && -b + MathF.Sqrt(disc) >= 0;
     }
 
-    /// <summary>
-    /// Whether a ray from <paramref name="origin"/> along <paramref name="dir"/> meets a box ahead of it (the slab test).
-    /// </summary>
-    public static bool RayHitsBox(Vector3 origin, Vector3 dir, Aabb box)
-    {
-        float near = float.NegativeInfinity, far = float.PositiveInfinity;
-        for (int axis = 0; axis < 3; axis++)
-        {
-            float o = origin[axis], d = dir[axis], lo = box.Position[axis], hi = box.End[axis];
-            if (MathF.Abs(d) < 1e-12f)
-            {
-                if (o < lo || o > hi) return false;
-                continue;
-            }
-            float t0 = (lo - o) / d, t1 = (hi - o) / d;
-            if (t0 > t1) (t0, t1) = (t1, t0);
-            near = MathF.Max(near, t0);
-            far = MathF.Min(far, t1);
-            if (near > far) return false;
-        }
-        return far >= 0;
-    }
-
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CharacterLook, StrongBox> spheres = new();
 
     sealed class StrongBox(Vector3 centre, float radius)
@@ -194,32 +178,6 @@ public static class HoverPicks
             });
             float radius = s.Radius * SphereShare * (r.Spec.Family == CharacterFamily.Ox ? DonkeyShare : 1f);
             if (RayHitsSphere(origin, dir, r.Transform.Origin + s.Centre, radius)) return new EntityId(r.Id);
-        }
-        return EntityId.None;
-    }
-
-    /// <summary>
-    /// <c>PickVisibleEntityAtMouse</c> S 00787cc0 over <c>Pick_MapObjectAtScreenPos</c> S 0068c920: the first building, in the
-    /// layer's order, whose box the ray meets, kept only when its anchor cell is explored by its owner
-    /// (<c>NMap::Exploration::IsExplored</c> S 00542b10 with the building's owner, not the local player). The original walks the
-    /// map objects of kinds 6 (building) and 8 (ship route), tests the box and then the model, stops at the first hit, and
-    /// keeps it only when it is of kind 6 and its vslot +4 returns 0; the remake tests the buildings' boxes alone (the TODO
-    /// below).
-    /// </summary>
-    public static EntityId Building(BuildingLayer layer, IWorldView world, Vector3 origin, Vector3 dir)
-    {
-        // [TODO] S 0068c920 / S 00787cc0: the original walks the map objects of kinds 6 (building) and 8 (ship route) in the
-        // object renderer's order, tests the box then the model (vslot +0x24), stops at the first hit, and the caller keeps it
-        // only when it is kind 6 and its vslot +4 returns 0; here only the buildings' boxes are tested (no model ray test, no
-        // ship-route markers as occluders, no vslot +4 check, whose meaning is still to be read from the kind-6 object's
-        // vtable)
-        foreach (var node in layer.Nodes)
-        {
-            if (layer.WorldBounds(node.Entity) is not { } box || !RayHitsBox(origin, dir, box)) continue;
-            var id = new EntityId(node.Entity);
-            if (world.TryGet<IBuildingView>(id, out var b) && world.Map is { } map && map.InMap(b.Cell) && b.Owner >= 0 && !map.IsExplored(b.Cell, b.Owner))
-                return EntityId.None;
-            return id;
         }
         return EntityId.None;
     }

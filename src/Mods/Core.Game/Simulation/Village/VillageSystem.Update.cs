@@ -135,13 +135,13 @@ public sealed partial class VillageSystem
     public static int SearchCounterLimit => 100;
 
     /// <summary>
-    /// <c>Building::UpdateDepositSearch</c> S 0055bfb0: at 100 the counter goes to 0 and a building of mode 1 or 2 without a
-    /// linked deposit, whose product's mining good has deposits, links the nearest free deposit of that good within its working
-    /// radius; otherwise the counter goes up.
+    /// <c>Building::UpdateDepositSearch</c> S 0055bfb0: below 100 (the signed <c>CMP 0x64; JL</c> at 0055bfba) the counter goes
+    /// up; otherwise it goes to 0 and a building of mode 1 or 2 without a linked deposit, whose product's mining good has
+    /// deposits, links the nearest free deposit of that good within its working radius.
     /// </summary>
     void UpdateDepositSearch(Building b)
     {
-        if (b.TickCounter != SearchCounterLimit)
+        if (b.TickCounter < SearchCounterLimit)
         {
             b.TickCounter++;
             return;
@@ -175,14 +175,15 @@ public sealed partial class VillageSystem
     }
 
     /// <summary>
-    /// <c>Building::UpdateResourceSearch</c> S 0055ded0 (mines): its own counter, 101 ticks; with a worker, no linked cell, a
+    /// <c>Building::UpdateResourceSearch</c> S 0055ded0 (mines): its own counter, 101 ticks (below 100 it goes up, the signed
+    /// <c>CMP 0x64; JL</c> at 0055df09); with a worker, no linked cell, a
     /// product and not a catapult the nearest cell of the product's mining good within the working radius is linked; when none
     /// is found, production is on and the productivity is below 0.5, <c>!No resources found.</c> (category 3) is posted or
     /// refreshed at the building.
     /// </summary>
     void UpdateResourceSearch(Building b)
     {
-        if (b.ResourceSearchCounter != SearchCounterLimit)
+        if (b.ResourceSearchCounter < SearchCounterLimit)
         {
             b.ResourceSearchCounter++;
             return;
@@ -199,8 +200,9 @@ public sealed partial class VillageSystem
             return;
         }
         // PlayerMessages_FindNearForPlayer S 005c01b0 (type, key and cell, the argument not compared), then
-        // Timer_ResetTo600AndRegister S 005c0230 or PlayerMessages_SendToPlayer S 005c00e0: one row per mine, refreshed every 101 ticks
-        if (b.ProductionEnabled && Productivity.TryGet(Unique(b), out float p) && p < ProductivityTable.StartValue)
+        // Timer_ResetTo600AndRegister S 005c0230 or PlayerMessages_SendToPlayer S 005c00e0: one row per mine, refreshed every 101
+        // ticks; GetProductivity S 005373b0 answers -1 for a mine without an entry
+        if (b.ProductionEnabled && Productivity.Get(Unique(b)) < ProductivityTable.StartValue)
             World.Emit(new MessagePosted(b.Owner, "!No resources found.", 3, b.Cell) { Args = new[] { b.Definition.Name }, Refresh = true, MatchKeyOnly = true });
     }
 

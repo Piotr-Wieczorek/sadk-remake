@@ -6,6 +6,7 @@ using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
 using Sadk.Presentation.Settings;
 using Sadk.Presentation.Ui;
+using Core.Game.Rendering.Panels;
 
 namespace Core.Game.Rendering;
 
@@ -147,7 +148,7 @@ public sealed record PausePanelLayout(string? DimTexture, Rect2 DimRegion, strin
 /// <c>SetAlpha</c> (vtbl +0x40, <c>Label::SetAlpha</c> S 004b1d90), which writes the alpha of the label's text colour, and
 /// <c>Text::Draw</c> S 004b43c0 draws with the owner's opacity × that alpha. So the text fades in and out with the dim and the
 /// band, pulsing on top: text alpha = fade × pulse. The pulse survives the pause's <c>ClearAnimations</c> (S 004a23a0 clears
-/// only the panel's own animations, not its children's). The band is as wide as <see cref="InterfaceSettings.PauseBar"/>
+/// only the panel's own animations, not its children's). The band is as wide as <see cref="CoreGameSettings.PauseBarName"/>
 /// says: the whole screen (default) or the layout's size. Its tweens ignore the time scale and run while the tree is paused:
 /// the original's interface runs on wall time.
 /// </summary>
@@ -166,7 +167,8 @@ public sealed partial class PausePanelView : Control
     readonly PausePanelLayout layout = PausePanelLayout.Empty;
     readonly TextureRect dim = new() { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore };
     readonly TextureRect bar = new() { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore };
-    readonly Label text = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
+    readonly Label text = new() { MouseFilter = MouseFilterEnum.Ignore };
+    Action? placeText;
     Tween? fade, pulse;
     float fadeAlpha, pulseAlpha = 1f;
 
@@ -224,6 +226,9 @@ public sealed partial class PausePanelView : Control
         AddChild(dim);
         AddChild(bar);
         AddChild(text);
+        // the label pause/bar/text (centred on the band, no size) draws its text centred both ways on its place
+        // (Text::Draw S 004b43c0): the band's centre
+        placeText = UiBuilder.Anchor(text, screen => TextPlacement.Point(bar.Position + bar.Size * 0.5f, Vector2.Zero, screen), "center");
         Resized += Place;
         Place();
         pulse = Timed(CreateTween()).SetLoops();
@@ -236,11 +241,10 @@ public sealed partial class PausePanelView : Control
 
     void Place()
     {
-        var size = BarSize(layout.BarSize, Size, InterfaceSettings.Current.PauseBar);
+        var size = BarSize(layout.BarSize, Size, CoreGameSettings.PauseBand);
         bar.Size = size;
         bar.Position = (Size - size) * 0.5f;
-        text.Size = size;
-        text.Position = bar.Position;
+        placeText?.Invoke();
     }
 
     void SetPulse(float phase)

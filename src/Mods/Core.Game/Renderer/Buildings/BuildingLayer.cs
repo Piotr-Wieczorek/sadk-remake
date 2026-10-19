@@ -53,7 +53,9 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         public AnimationPlayer? DoorPlayer, WorkPlayer;
         public VisibleOnScreenNotifier3D? Notifier;
         public bool WorkRunning;
-        public double DoorStart, WorkStart, WorkRemaining;
+        public double DoorStart, WorkStart;
+        // Building +0x24: the one-shot's seconds left (float, counted down per logic tick)
+        public float WorkRemaining;
         // the door (TriggerWorkCycle S 006aa640, Building::Update S 006abcf0) and the <Sound> events of the door and work clips
         public readonly DoorCycle Door = new();
         public ClipSounds? DoorSounds, WorkSounds;
@@ -94,6 +96,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     readonly List<string> log = new();
     VariationSlots slots = new();
     MapRenderer? renderer;
+    // whether the buildings cast shadows (ShadowCasters.Buildings at the shadow quality level)
+    GeometryInstance3D.ShadowCastingSetting cast = GeometryInstance3D.ShadowCastingSetting.On;
     MapData? map;
     BuildingDescriptors? descriptors;
     BuildingLooks? looks;
@@ -166,8 +170,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
 
     /// <summary>
     /// The original's <c>objectDetails</c> of the quality preset the distance switch follows: 0, 0.25, 0.5, 0.75 or 1 for
-    /// the presets 0 to 4 (S 00695860); 0 by default, the lowest preset, where part 1 starts at 66.7 units with the shipped
-    /// values.
+    /// the presets 0 to 4 (S 00695860); <see cref="RenderSettings.ObjectDetails"/> when a map is shown (0 by default, the lowest
+    /// preset, where part 1 starts at 66.7 units with the shipped values).
     /// </summary>
     public float ObjectDetails
     {
@@ -198,17 +202,18 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     public Aabb? WorldBounds(long id) => records.TryGetValue(id, out var r) ? r.Node.Transform * r.Visual.Bounds : null;
 
     /// <summary>
-    /// Where a bone of a building's model is now, in the building node's space (an effect movie's <c>link</c>,
-    /// <c>EffectMovieElement::ctor</c> S 006c69a0: <c>CAnimatedObject::GetBoneIndex</c> by name, its current node matrix); the
-    /// node's origin when the model has no such bone or no name is given. Null when there is no such building.
+    /// Where a bone of a building's model is now and how it is turned, in the building node's space (an effect movie's
+    /// <c>link</c>, <c>EffectMovieElement::ctor</c> S 006c69a0: <c>CAnimatedObject::GetBoneIndex</c> by name, its current node
+    /// matrix, which <c>GetWorldRotationAndPosition</c> S 006c6a60 multiplies with the building's matrix); the node's own
+    /// transform (identity) when the model has no such bone or no name is given. Null when there is no such building.
     /// </summary>
-    public Vector3? LinkPosition(long id, string? bone)
+    public Transform3D? LinkTransform(long id, string? bone)
     {
         if (!records.TryGetValue(id, out var r)) return null;
-        if (string.IsNullOrEmpty(bone) || r.Parts.Skeleton is not { } sk || sk.FindBone(bone) is not (int i and >= 0)) return Vector3.Zero;
-        if (!sk.IsInsideTree() || !r.Node.IsInsideTree()) return sk.Transform * sk.GetBoneGlobalPose(i).Origin;
+        if (string.IsNullOrEmpty(bone) || r.Parts.Skeleton is not { } sk || sk.FindBone(bone) is not (int i and >= 0)) return Transform3D.Identity;
+        if (!sk.IsInsideTree() || !r.Node.IsInsideTree()) return sk.Transform * sk.GetBoneGlobalPose(i);
         var inNode = r.Node.GlobalTransform.AffineInverse() * sk.GlobalTransform;
-        return inNode * sk.GetBoneGlobalPose(i).Origin;
+        return inNode * sk.GetBoneGlobalPose(i);
     }
 
     /// <summary>
@@ -236,6 +241,9 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         fireStream = new ParticleRandom(BuildingRules.FireStreamSeed);
         decalDetail = renderer.Settings.TerrainDetail;
         lodMode = settingLod = renderer.Settings.BuildingLod;
+        // the distance switch's preset value (the options panel's cObjectDetails, RenderSettings.ObjectDetails)
+        objectDetails = Math.Clamp(renderer.Settings.ObjectDetails, 0, 1);
+        cast = ShadowCasters.CastSetting(renderer.Settings.ShadowQuality, ShadowCasters.Buildings);
         Root = new Node3D { Name = "Buildings" };
         renderer.Animated.AddChild(Root);
         lightTravel = LightTravel();
@@ -274,6 +282,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     {
         if (renderer is null || map is null) return;
         double now = PresentationClock.Current.Game;
+        // this frame's view for the hidden flag (the cull runs in the frame, before the next logic tick reads the flag)
+        frustum = renderer.Camera is { } camera && camera.IsInsideTree() ? camera.GetFrustum().ToArray() : null;
         FollowLight();
         FinishDecals();
         foreach (var r in records.Values) Step(r, now, delta);
@@ -303,6 +313,21 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     {
         if (renderer is null || map is null) return;
         if (renderer.Settings.BuildingLod != settingLod) LodMode = settingLod = renderer.Settings.BuildingLod;
+        if (Math.Clamp(renderer.Settings.ObjectDetails, 0, 1) != objectDetails) ObjectDetails = renderer.Settings.ObjectDetails;
+        // BuildingRenderer::RenderWithExternalEffect S 006a0cc0 draws the frames, the ruins, the houses with their animated parts
+        // and the military flags into the shadow map while the mask has the buildings' bit (S 006884a0)
+        var c = ShadowCasters.CastSetting(renderer.Settings.ShadowQuality, ShadowCasters.Buildings);
+        if (c != cast)
+        {
+            cast = c;
+            foreach (var r in records.Values.Concat(leaving))
+            {
+                r.Parts.CastShadow = c;
+                if (r.TargetParts is { } t) t.CastShadow = c;
+                foreach (var mi in new[] { r.Frame, r.TargetFrame, r.Flag })
+                    if (mi is not null && GodotObject.IsInstanceValid(mi)) mi.CastShadow = c;
+            }
+        }
         foreach (var r in records.Values) ApplyFog(r);
         // the terrain detail changes the drawn surface: the decals are laid again (the buildings stand on sample
         // vertices, which every surface passes through)
@@ -358,6 +383,12 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         return true;
     }
 
+    // BuildingRenderer::AddRuin S 006a19b0: the ruin is the remains type's descriptor '<tribe>_<remains gfx>' (the primary), drawn
+    // at LOD part 0 (S 006a1d21..S 006a1d4a: lodIndex = 0 for every part count; RenderRuins S 006a06d0 draws that part), turned by
+    // that descriptor's heading at its cell (S2CG::Ruin::ctor S 006d4e00: RotationY(heading · 0.017453292), CellToWorldPos); its
+    // ground decal is the GROUND of the mesh of '<tribe>_<building gfx>' (the secondary, the dead building's), laid with the
+    // ruin's matrix (HouseDecalRenderer::AddDecal with "GROUND"), none when that name is empty. A ruin has no clips, fires,
+    // effects or sounds (its vftable S 007fbfa4 has none).
     public bool AddRemains(RemainsSpawn spawn)
     {
         if (map is null || visuals is null || Root is null || records.ContainsKey(spawn.Id)) { refused++; return false; }
@@ -365,6 +396,13 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         if (name is null || visuals.GetRuin(name) is not { } v) { refused++; return false; }
         var r = Make(spawn.Id, v, spawn.Cell, spawn.Heading, spawn.Remains, spawn.Tribe);
         r.Node.Ruin = true;
+        // the secondary descriptor not found: the original passes the mesh path of the entry before the type table (index −1
+        // into types + idx · 0xc0 − 0xa4, S 006a19b0), undefined memory; here no decal, reported
+        if (spawn.Building is { } building && DescriptorName(BaseKinds.Building, building, spawn.Tribe) is { } decalName)
+        {
+            if (visuals.Get(decalName) is { } dead) LayDecal(r, dead);
+        }
+        else if (spawn.Building is not null) Report($"ruin {spawn.Remains}: the dead building {spawn.Building} has no descriptor: no ground decal");
         added++;
         return true;
     }
@@ -400,9 +438,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         // the dust (StartDemolition S 006ab840); the decal, the frame and the flag go, the building sinks with its fires
         if (r.Spawn is { } sp && map!.Registry.TryGet(BaseKinds.Building, sp.Type, out var entry) && entry.Definition is BuildingDef def)
             Particles?.OneShot(BuildingRules.DemolitionDust(def.Size), r.Base);
-        // the collapse at the building's position, unless it is hidden (vftable slot 1, S 006ab260)
-        // [TODO] S 006aa320: Building::SetHidden has no known caller (audio.md §10 question 6); no building is hidden here
-        Sounds?.Play(WorldSounds.Collapse, WorldPosition(r));
+        // the collapse at the building's position, unless it is hidden (vftable slot 1, S 006ab260; Hidden)
+        if (!Hidden(r)) Sounds?.Play(WorldSounds.Collapse, WorldPosition(r));
         Free(ref r.Decal);
         r.DecalJob = null;
         r.DecalVisual = null;
@@ -428,8 +465,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         if (!r.Door.Trigger(LogicNow()) || r.State.UnderConstruction) return true;
         if (r.DoorPlayer is not null) Play(r, r.DoorPlayer, "DoorOpen", PresentationClock.Current.Game, 0, 1);
         else EndDoorSounds(r);
-        // [TODO] S 006aa320: the hidden test (vftable slot 1) always passes, Building::SetHidden has no known caller
-        Sounds?.Play(WorldSounds.DoorOpen, WorldPosition(r));
+        // unless the building is hidden (vftable slot 1, S 006ab260; Hidden)
+        if (!Hidden(r)) Sounds?.Play(WorldSounds.DoorOpen, WorldPosition(r));
         TraceDoor(r, "opens");
         return true;
     }
@@ -468,17 +505,23 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     /// </summary>
     public float? Yaw(long id) => records.TryGetValue(id, out var r) ? Mathf.DegToRad(r.Node.Heading) : null;
 
+    // Building::PlayOneShotAnimation S 006aa6f0: unless the one-shot plays already (+0x2c), the Working clip starts (a model, not
+    // under construction, a clip of the type: gfxDesc +0x88) at the given speed, and the one-shot plays (+0x2c = 1) with or
+    // without a clip; either way the start (+0x20 = now − offset) and the seconds left (+0x24 = duration) are set anew. The
+    // catapult's override (S 006d6510: the shot's projectile) is SceneEffects' business.
     public bool Work(long id, float duration, float offset = 0, float speed = 1)
     {
         if (!records.TryGetValue(id, out var r) || r.Demolition >= 0) return false;
-        if (r.State.UnderConstruction || r.WorkPlayer is null) return true;
         double now = PresentationClock.Current.Game;
         if (!r.WorkRunning)
         {
+            if (!r.State.UnderConstruction && r.WorkPlayer is not null)
+            {
+                r.WorkSpeed = speed;
+                r.WorkOffset = offset;
+                Play(r, r.WorkPlayer, "Working", now - offset, offset, speed);
+            }
             r.WorkRunning = true;
-            r.WorkSpeed = speed;
-            r.WorkOffset = offset;
-            Play(r, r.WorkPlayer, "Working", now - offset, offset, speed);
         }
         r.WorkStart = now - offset;
         r.WorkRemaining = duration;
@@ -501,11 +544,11 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             Transform = new Transform3D(new Basis(Vector3.Up, -Mathf.DegToRad(h)), basePos),
         };
         Root!.AddChild(node);
-        var parts = new BuildingParts(v, node);
+        var parts = new BuildingParts(v, node) { CastShadow = cast };
         var r = new Record { Id = id, Visual = v, Node = node, Parts = parts, Base = basePos };
         records[id] = r;
         ApplyLod(r);
-        LayDecal(r, v);
+        if (!v.Ruin) LayDecal(r, v);
         MakeNotifier(r);
         ApplyFog(r);
         return r;
@@ -539,8 +582,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         if (v.Frame is null) return null;
         var mi = new MeshInstance3D
         {
-            Name = name, Mesh = v.Frame, Layers = RenderLayers.Objects, Visible = false,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.On,
+            Name = name, Mesh = v.Frame, Layers = RenderLayers.Buildings, Visible = false,
+            CastShadow = cast,
         };
         holder.AddChild(mi);
         return mi;
@@ -549,8 +592,9 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     void ApplyLod(Record r)
     {
         var d = r.Visual.Descriptor;
-        // a type without LOD values draws part 0 only
-        var mode = d.LodBias is null || d.LodScale is null ? BuildingLodMode.Part0 : lodMode;
+        // a type without LOD values draws part 0 only; a ruin always does (AddRuin S 006a19b0 sets lodIndex 0, RenderRuins
+        // S 006a06d0 draws it, and no per-frame LOD choice touches ruins)
+        var mode = d.LodBias is null || d.LodScale is null || r.Visual.Ruin ? BuildingLodMode.Part0 : lodMode;
         r.Parts.SetLod(mode, d.LodBias ?? 0, d.LodScale ?? 1, objectDetails, looks?.LodMargin ?? 0);
         if (r.TargetParts is { } t)
         {
@@ -651,7 +695,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         r.Target = v;
         var holder = new Node3D { Name = "Upgrade" };
         r.Node.AddChild(holder);
-        r.TargetParts = new BuildingParts(v, holder) { ColourOffset = r.Parts.ColourOffset, Visible = false };
+        r.TargetParts = new BuildingParts(v, holder) { ColourOffset = r.Parts.ColourOffset, Visible = false, CastShadow = cast };
         r.TargetFrame = FrameNode(holder, v, "Frame");
         ApplyLod(r);
         LayDecal(r, v);
@@ -693,25 +737,41 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         {
             if (r.DoorPlayer is not null) Play(r, r.DoorPlayer, "DoorClose", now, 0, 1);
             else EndDoorSounds(r);
-            // [TODO] S 006aa320: the hidden test (vftable slot 1) always passes, Building::SetHidden has no known caller
-            Sounds?.Play(WorldSounds.DoorClose, WorldPosition(r));
+            // unless the building is hidden (vftable slot 1, S 006ab260; Hidden)
+            if (!Hidden(r)) Sounds?.Play(WorldSounds.DoorClose, WorldPosition(r));
             TraceDoor(r, "closes");
         }
-        if (r.WorkRunning)
-        {
-            r.WorkRemaining -= delta;
-            if (r.WorkRemaining <= 0)
-            {
-                // the slot's clip is removed; the bones keep its last pose (animation-models.md §3.5)
-                r.WorkRunning = false;
-                r.WorkPlayer?.Stop(true);
-                r.Node.WorkClip = "";
-                EndClipParticles(r);
-                EndWorkSounds(r);
-            }
-            else TickClipParticles(r, now);
-        }
+        // without a logic clock (the gallery) the work countdown runs on the frames
+        if (LogicTime is null) CountDownWork(r, (float)delta);
+        if (r.WorkRunning) TickClipParticles(r, now);
         TickClipSounds(r, now);
+    }
+
+    /// <summary>
+    /// The logic tick's part of <c>Building::Update</c> S 006abcf0 (vftable slot 11, every building that is not being
+    /// demolished, from <c>BuildingRenderer::UpdateInstances</c> in <c>CMapRenderer::SyncLogicTick</c> S 006882c0, which
+    /// <c>Scene::SyncLogicTick</c> S 00680550 runs before the characters' logic of the tick): the work clip's countdown loses
+    /// one tick length (<c>timeInfo[2]</c>, <c>Scene +0x50</c>). Call it once per logic tick, before the settlers' work of
+    /// that tick.
+    /// </summary>
+    public void LogicTick(float tickLength)
+    {
+        foreach (var r in records.Values) CountDownWork(r, tickLength);
+    }
+
+    // Building::Update S 006abcf0: while the one-shot plays (+0x2c), remaining (+0x24) -= dt in float; at 0 or below the slot's
+    // clip is removed (the bones keep its last pose, animation-models.md §3.5) and the one-shot's state cleared
+    void CountDownWork(Record r, float dt)
+    {
+        if (!r.WorkRunning) return;
+        r.WorkRemaining -= dt;
+        if (r.WorkRemaining > 0f) return;
+        r.WorkRunning = false;
+        r.WorkRemaining = 0f;
+        r.WorkPlayer?.Stop(true);
+        r.Node.WorkClip = "";
+        EndClipParticles(r);
+        EndWorkSounds(r);
     }
 
     void StopClips(Record r)
@@ -752,7 +812,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     void TickClipSounds(Record r, double now)
     {
         float g = visuals?.AnimationSpeed ?? 1;
-        bool enabled = r.FogVisible;
+        bool enabled = r.FogVisible && (r.DoorSounds is null && r.WorkSounds is null || !Hidden(r));
         r.DoorSounds?.Tick((float)(g * (now - r.DoorStart)), enabled);
         if (r.WorkRunning)
             r.WorkSounds?.Tick((float)(g * r.WorkOffset + g * r.WorkSpeed * (now - r.WorkStart - r.WorkOffset)), enabled);
@@ -940,7 +1000,9 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             if (!e.Started && clip >= ev.Start)
             {
                 e.Started = true;
-                e.Emitter = particles.Start(ev.Name, Slot(r, ev.Slot), ClipEventOffset(ev.Offset));
+                // under the slot's bone (or the building): the offset and the effect turn with it (the quaternion of the
+                // event's world matrix, S 006b05e0)
+                e.Emitter = particles.Start(ev.Name, Slot(r, ev.Slot), new Transform3D(Basis.Identity, ClipEventOffset(ev.Offset)));
                 if (ev.Duration is not > 0)
                 {
                     particles.Stop(e.Emitter, immediate: false);
@@ -1003,20 +1065,60 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         var g = map.Geometry;
         var boxes = changes.Where(c => c.Layer == Sadk.Engine.Simulation.MapLayer.Heights).Select(c => g.VertexBox(c.Rect)).ToList();
         if (boxes.Count == 0) return;
+        // a building and a ruin alike: vftable slot 5, Building::RefreshGroundPlacement S 006ab420 and
+        // Ruin::RefreshGroundPlacement S 006d4f90 (the cell's position again, the GROUND decal removed and laid again)
         foreach (var r in records.Values)
         {
-            if (r.Gone || r.Spawn is not { } spawn) continue;
+            if (r.Gone) continue;
             var box = r.Node.Transform * r.Visual.Bounds;
             if (!boxes.Any(b => box.Position.X <= b.X1 && box.End.X >= b.X0 && box.Position.Z <= b.Z1 && box.End.Z >= b.Z0)) continue;
-            var basePos = g.CellCenter(spawn.Cell);
+            var basePos = g.CellCenter(new Sadk.Formats.Map.Cell(r.Node.Cell.X, r.Node.Cell.Y));
             if (MathF.Abs(basePos.Y - r.Base.Y) > 1e-6f)
             {
                 r.Base = basePos;
                 if (r.Demolition < 0) r.Node.Position = basePos;
             }
-            if (r.Demolition < 0 && (r.DecalVisual ?? (r.Decal is not null ? r.Visual : null)) is { } v) LayDecal(r, v, keepOld: true);
+            if (r.Demolition < 0 && (r.DecalVisual ?? (r.Decal is not null && !r.Visual.Ruin ? r.Visual : null)) is { } v) LayDecal(r, v, keepOld: true);
             Relaid++;
         }
+    }
+
+    // ── hidden ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+    // the planes of the last frame's camera, facing out; null before the first frame
+    Plane[]? frustum;
+
+    // The building's hidden flag (Building +0xc0, written by Building::SetHidden S 006aa320, vftable slot 0, read back by slot 1
+    // S 006ab260) [known]: its only writer is TerrainCell::SetVisible S 006b4f80, which hides every object attached to a terrain
+    // block (CTerrainCellMgr::AddObject S 006b7070: the block of the anchor, cells 4b .. 4b + 4) unless the block is both
+    // revealed and visible this frame; the main view's cull marks it visible (GridQuadTree::Cull S 006db440 → CullNode
+    // S 006db220 → CollectVisible S 006daff0) when its box, the terrain's merged with the boxes of the objects attached to it,
+    // touches the view frustum, and hides it (HideSubtree S 006da740) otherwise. A hidden building plays none of its three
+    // sounds (the door S 006aa640, the door closing S 006aa3b0, the collapse S 006ab840) and its model is disabled (+0x50), so
+    // its clips' events do not start. Its drawing is Godot's (the view) and the fog layer's.
+    // [TODO] S 006db220: the horizon occlusion (on while the frustum plane 4's normal has y > −0.2, S 006db440), the cull's
+    // budget, and the boxes of the block's other objects (map objects, goods, flags, other buildings) are not built; the block's
+    // terrain box is taken from its cells' vertices.
+    bool Hidden(Record r)
+    {
+        var c = r.Node.Cell;
+        if (renderer?.Layer<FogOfWar.FogOfWarLayer>() is { } fog && !fog.ShowsBlockOf(c.X, c.Y)) return true;
+        if (frustum is null || map is null) return false;
+        return !Sadk.Presentation.Rendering.MirrorRequests.InFrustum(frustum, BlockBox(r));
+    }
+
+    // the anchor block's box: its cells' vertices, merged with the building's own box at rest
+    Aabb BlockBox(Record r)
+    {
+        var g = map!.Geometry;
+        const int block = FogOfWar.FogOfWarGrid.BlockCells;
+        int x0 = r.Node.Cell.X / block * block, y0 = r.Node.Cell.Y / block * block;
+        int x1 = Math.Min(x0 + block, g.Map.Width - 1), y1 = Math.Min(y0 + block, g.Map.Height - 1);
+        var box = r.Node.Transform * r.Visual.Bounds;
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+                box = box.Expand(g.CellCenter(new Sadk.Formats.Map.Cell(x, y)));
+        return box;
     }
 
     // ── fog of war ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -1068,28 +1170,9 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         r.DecalJob = null;
         r.DecalVisual = null;
         if (v.Ground is not { } ground || v.DecalMaterial is null || map is null || renderer is null) return;
-        var g = map.Geometry;
-        var chain = TerrainLodChain.For(decalDetail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
-        int k = Math.Max(1, chain.Resolutions[0] / 4);
-        var mode = chain.Mode;
-        var surface = g.Surface;
-        var toWorld = r.Node.Transform;
-        var world = ground.Positions.Select(p => toWorld * p).ToArray();
-        // the mesh's normals turned by the world matrix's 3 × 3, not renormalised (TriangleList::AddMeshTransformed S 0076e530)
-        var normals = ground.Normals.Select(n => toWorld.Basis * n).ToArray();
-        var uvs = ground.Uvs;
         r.DecalVisual = v;
-        r.DecalJob = Task.Run(() =>
-        {
-            long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            var geometry = GroundDecal.Build(world, uvs, new DecalGround(
-                g.TerrainTriangles,
-                (x, z) => surface.HeightAt(x, z, mode),
-                (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
-                k), normals);
-            Interlocked.Add(ref decalTicks, System.Diagnostics.Stopwatch.GetTimestamp() - start);
-            return geometry;
-        });
+        r.DecalJob = DecalMeshes.LayOnWorker(map, decalDetail, ground.Positions, ground.Uvs, ground.Normals, r.Node.Transform,
+            t => Interlocked.Add(ref decalTicks, t));
         pendingDecals.Add(r);
     }
 
@@ -1110,22 +1193,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             r.DecalJob = null;
             if (job.IsFaulted) { Report($"{v.Descriptor.Name}: ground decal: {job.Exception?.InnerException?.Message}"); continue; }
             decals++;
-            var geometry = job.Result;
             Free(ref r.Decal);
-            if (geometry.TriangleCount == 0) continue;
-            var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = geometry.Positions;
-            arrays[(int)Mesh.ArrayType.Normal] = geometry.Normals;
-            arrays[(int)Mesh.ArrayType.TexUV] = geometry.Uvs;
-            var mesh = new ArrayMesh { ResourceName = $"{v.Descriptor.Name}:decal" };
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            mesh.SurfaceSetMaterial(0, v.DecalMaterial);
-            var mi = new MeshInstance3D
-            {
-                Name = "Decal", Mesh = mesh, Layers = RenderLayers.Objects, TopLevel = true,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            };
+            if (DecalMeshes.Node(job.Result, v.DecalMaterial!, $"{v.Descriptor.Name}:decal") is not { } mi) continue;
             r.Node.AddChild(mi);
             r.Decal = mi;
         }
@@ -1170,7 +1239,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
                 };
                 r.Node.AddChild(r.FlagHolder);
             }
-            r.Flag = new MeshInstance3D { Name = "Flag", Layers = RenderLayers.Objects, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
+            r.Flag = new MeshInstance3D { Name = "Flag", Layers = RenderLayers.Objects, CastShadow = cast };
             r.FlagHolder.AddChild(r.Flag);
         }
         r.FlagHolder.Visible = true;

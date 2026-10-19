@@ -160,7 +160,7 @@ public sealed partial class SimHost : ISimHost
         this.transport = transport;
         this.options = options;
         checksum = options.Checksum ?? (w => w.ComputeChecksum());
-        Log = new CommandLog(world.Setup) { RegistryChecksum = options.RegistryChecksum, Mods = options.Mods };
+        Log = new CommandLog(world.Setup) { RegistryChecksum = options.RegistryChecksum, Mods = options.Mods, Rules = world.Rules.Record };
         // what the world's build emitted is published with the first frame
         var events = world.TakeEvents();
         if (events.Length > 0) built = new TickRecord(-1, true, events, null, 0);

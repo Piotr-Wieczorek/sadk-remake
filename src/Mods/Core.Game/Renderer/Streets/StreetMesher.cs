@@ -91,6 +91,32 @@ public sealed class RouteSpline
     }
 
     /// <summary>
+    /// <c>RouteSpline::EvaluatePosAndTangent</c> S 006d7280, which a walking figure follows
+    /// (<c>CharacterMovement::StepAlongSpline</c> S 006c4d90): inside the spline (<c>segment &lt; count − 1</c>) and with
+    /// <c>t</c> not 0, the Hermite point and its derivative normalised, for any other <c>t</c> than 1 (also below 0 or above
+    /// 1: the curve is extended, as a step's progress may pass 1); at <c>t</c> = 1 the next cell's position and stored
+    /// tangent; at <c>t</c> = 0 or on the last cell the cell's own. A segment beyond the last cell is the caller's to avoid
+    /// (the original reads past its cells).
+    /// </summary>
+    public (Vector3 Position, Vector3 Tangent) PositionAndTangent(int segment, float t)
+    {
+        if (segment < points.Length - 1 && t != 0f)
+        {
+            if (t == 1f) return (points[segment + 1], tangents[segment + 1]);
+            var m0 = tangents[segment] * TangentFactor * w[segment];
+            var m1 = tangents[segment + 1] * TangentFactor * w[segment];
+            float t2 = t * t, t3 = t2 * t;
+            var position = (2 * t3 - 3 * t2 + 1) * points[segment] + (-2 * t3 + 3 * t2) * points[segment + 1] + (t3 - 2 * t2 + t) * m0
+                           + (t3 - t2) * m1;
+            var d = (6 * t2 - 6 * t) * points[segment] + (-6 * t2 + 6 * t) * points[segment + 1] + (3 * t2 - 4 * t + 1) * m0
+                    + (3 * t2 - 2 * t) * m1;
+            float length = d.Length();
+            return (position, length > 0f ? d / length : d);
+        }
+        return (points[segment], tangents[segment]);
+    }
+
+    /// <summary>
     /// <c>EvaluateFrame</c> S 006d75b0: position, unit tangent and the normal interpolated between the cells' normals (not
     /// normalised); at <c>t</c> = 0 or 1 (and past the end) the cell's position, normal and stored tangent.
     /// </summary>

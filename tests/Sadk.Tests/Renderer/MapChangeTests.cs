@@ -164,7 +164,7 @@ public class MapChangeTests
     };
 
     static TerrainMesher Mesher(S2mMap m, TerrainSurface? surface = null) =>
-        new(m, Scaling, id => id == 1 ? new TerrainPattern { Name = "grass", Rank = 0 } : null, p => p, surface);
+        new(m, Scaling, TerrainMesher.BuildRecords(new (int, string?)[] { (1, "grass") }, new[] { new TerrainPattern { Name = "grass", Rank = 0 } }), surface);
 
     [Fact]
     public void APlacementRebuildsTheBlocksWhoseGeometryChangedAndNoOthers()
@@ -255,8 +255,11 @@ public class MapChangeTests
         var fieldType = world.Registry!.EntriesByOriginalId(BaseKinds.Deposit)
             .First(e => e.Definition is DepositDef { UndergroundPatterns.Count: > 0 });
         var shown = CopyWithPatterns(world.Map!);
-        TerrainPattern? PatternOf(int id) => new TerrainPattern { Name = $"p{id:x}", Rank = id & 0xff };
-        var mesher = new TerrainMesher(shown, Scaling, PatternOf, p => p);
+        // a pattern per pattern property, named after its id (the records of CTerrainPatternManager::Init S 006bb3a0)
+        var ids = world.Registry.EntriesByOriginalId(BaseKinds.Pattern).Where(e => e.OriginalId is not null).Select(e => e.OriginalId!.Value).ToList();
+        var defs = ids.Select(id => new TerrainPattern { Name = $"p{id:x}", Rank = id & 0xff }).ToList();
+        var records = TerrainMesher.BuildRecords(ids.Select(id => (id, (string?)$"p{id:x}")), defs);
+        var mesher = new TerrainMesher(shown, Scaling, records);
         var chain = TerrainLodChain.For(TerrainDetail.Low, 50, Scaling.X, Scaling.Z);
         var before = Enumerable.Range(0, mesher.Grid.Count).Select(b => mesher.BuildBlock(b, chain, 0)).ToList();
         int recordsBefore = mesher.Records.Count;
@@ -291,7 +294,7 @@ public class MapChangeTests
             for (int x = r0.X0; x <= r0.X1; x++) shown.Patterns[y * shown.Width + x] = world.Map!.Patterns[y * shown.Width + x];
         var dirty = mesher.PatternsChanged(r0.X0, r0.Y0, r0.X1, r0.Y1);
         Assert.InRange(dirty.Count, 1, 4);
-        var fresh = new TerrainMesher(CopyWithPatterns(world.Map!), Scaling, PatternOf, p => p);
+        var fresh = new TerrainMesher(CopyWithPatterns(world.Map!), Scaling, records);
         var changedBlocks = new SortedSet<int>();
         for (int b = 0; b < mesher.Grid.Count; b++)
         {
@@ -302,7 +305,11 @@ public class MapChangeTests
         Assert.NotEmpty(changedBlocks);
         Assert.Subset(new SortedSet<int>(dirty), changedBlocks);
         Assert.True(mesher.Records.Count >= recordsBefore);
-        Assert.True(mesher.Records.ContainsKey(map.PatternAt(new MapPos(r0.X0, r0.Y0))));
+        // the sown pattern draws in the place its record has had from the start (S 006bb3a0), as a mesher made with it does
+        int sown = map.PatternAt(new MapPos(r0.X0, r0.Y0));
+        Assert.Contains(sown, mesher.UsedPatterns);
+        Assert.Equal(fresh.Records[sown].Order, mesher.Records[sown].Order);
+        Assert.Equal(records.Single(r => r.MapPatternId == sown).Order, mesher.Records[sown].Order);
     }
 
     static S2mMap CopyWithPatterns(IMapView v)

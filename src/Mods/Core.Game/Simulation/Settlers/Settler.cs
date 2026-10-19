@@ -145,6 +145,11 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
     public MotionSample Motion => System.SampleOf(this);
 
     /// <summary>
+    /// <c>SettlerMovement::IsAboardShip</c> S 005b9d00: aboard (a ship reference and the wait state 4) and not queued at a flag.
+    /// </summary>
+    public bool AboardShip => Movement.IsAboard && !Movement.IsQueued;
+
+    /// <summary>
     /// The heading of the last step, kept while standing.
     /// </summary>
     internal byte Heading { get; set; }
