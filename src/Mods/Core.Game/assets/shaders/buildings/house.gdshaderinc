@@ -17,6 +17,7 @@
 #include "vfs://shaders/sadk/fog.gdshaderinc"
 #include "vfs://shaders/fow/fow.gdshaderinc"
 #include "vfs://shaders/sadk/light_original_model.gdshaderinc"
+#include "vfs://shaders/sadk/ground_cover.gdshaderinc"
 uniform sampler2D diffuse_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D light_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D color_map : filter_linear, repeat_enable;

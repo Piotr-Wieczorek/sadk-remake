@@ -8,6 +8,7 @@ shader_type spatial;
 // context's +4, CMapRenderer::Render S 006898f0; sadk_time). The light without a shadow (CalcLight with bUseShadowMap
 // false, shared.inc): rgb = (ambient + lightColor * saturate(N . -L)) * tex.rgb, a = tex.a, then CalcFOW.
 render_mode blend_mix, depth_draw_never, cull_disabled;
+#include "vfs://shaders/sadk/ground_layer.gdshaderinc"
 #include "vfs://shaders/sadk/globals.gdshaderinc"
 #include "vfs://shaders/sadk/gamma.gdshaderinc"
 #include "vfs://shaders/sadk/axes.gdshaderinc"

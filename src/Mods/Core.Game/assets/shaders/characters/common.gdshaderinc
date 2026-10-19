@@ -3,6 +3,7 @@
 // this file; its vertex() skins with character_skin() and writes world_pos. The fog of war (renderer.md §4.5): a character,
 // animal or ship on a cell the viewing player has not explored is not drawn (fow_cell_shown of its origin), and the settlers'
 // and animals' passes darken by CalcFOW (ships.fx does not).
+#include "vfs://shaders/sadk/ground_cover.gdshaderinc"
 #include "vfs://shaders/sadk/globals.gdshaderinc"
 #include "vfs://shaders/sadk/gamma.gdshaderinc"
 #include "vfs://shaders/sadk/axes.gdshaderinc"

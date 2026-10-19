@@ -16,6 +16,7 @@ render_mode cull_back;
 #include "vfs://shaders/sadk/fog.gdshaderinc"
 #include "vfs://shaders/fow/fow.gdshaderinc"
 #include "vfs://shaders/sadk/light_original.gdshaderinc"
+#include "vfs://shaders/sadk/ground_cover.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 instance uniform float stage = 0.0;
 varying vec3 v_world;

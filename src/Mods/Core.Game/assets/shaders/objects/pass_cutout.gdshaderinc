@@ -2,6 +2,7 @@
 // opaque pass through Godot's alpha scissor (depth, shadows, no sorting), with alpha to coverage, which smooths the
 // cut edge when MSAA is on. The original's blended foliage is drawn this way unless "Blended foliage" is on: its
 // blending only softens the filtered edge pixels of textures with one-bit alpha.
+#include "vfs://shaders/sadk/ground_cover.gdshaderinc"
 void fragment() {
 	if (object_clipped(CAMERA_VISIBLE_LAYERS)) discard;
 	vec4 t = object_texel(UV);

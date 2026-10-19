@@ -5,6 +5,7 @@ shader_type spatial;
 // (no depth offset). The pixel: N = normalize(vertex normal), rgb = (ambient + lightColor * saturate(N . -L)) * tex.rgb,
 // a = tex.a (CalcLight without the shadow map, the pass's bUseShadowMap is false; CalcColor), then CalcFOW.
 render_mode blend_mix, depth_draw_always, cull_back;
+#include "vfs://shaders/sadk/ground_layer.gdshaderinc"
 #include "vfs://shaders/sadk/globals.gdshaderinc"
 #include "vfs://shaders/sadk/gamma.gdshaderinc"
 #include "vfs://shaders/sadk/axes.gdshaderinc"

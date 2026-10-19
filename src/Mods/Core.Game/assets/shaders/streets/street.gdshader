@@ -9,6 +9,7 @@ shader_type spatial;
 // streets first, S 0067eb20, without z write, so nothing later is covered). The mesh is built in world space (StreetMesher.cs); TANGENT is the
 // strip's side vector (u), the binormal runs along the street (v) [inferred: the normal map's channel convention].
 render_mode blend_mix, depth_draw_never, cull_disabled;
+#include "vfs://shaders/sadk/ground_layer.gdshaderinc"
 #include "vfs://shaders/sadk/globals.gdshaderinc"
 #include "vfs://shaders/sadk/gamma.gdshaderinc"
 #include "vfs://shaders/sadk/axes.gdshaderinc"

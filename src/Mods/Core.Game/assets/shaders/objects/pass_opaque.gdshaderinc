@@ -1,4 +1,5 @@
 // The opaque render state of a map object (docs/remake/renderer.md §7.1): no alpha. The wrapper sets the render mode.
+#include "vfs://shaders/sadk/ground_cover.gdshaderinc"
 void fragment() {
 	if (object_clipped(CAMERA_VISIBLE_LAYERS)) discard;
 	vec4 t = object_texel(UV);
