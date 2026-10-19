@@ -13,16 +13,22 @@ namespace Core.Game.Rendering.Selection;
 /// layout): a flag marks its cell with size 4, a street the clicked cell with size 4, a settler its cell with size 1, a
 /// building the building (none: the marker goes); <c>BeginBuildPlacement</c> S 006176d0 and <c>SelectCell</c> S 00617770
 /// mark the clicked cell with size 4.</description></item>
-/// <item><description><c>CMapRenderer::UpdateSelectionMarkers</c> S 00689500: a cell gets style 1, a building style 1 or,
-/// when its owner is an enemy of the local player, style 2; the style is the index of the texture in
-/// <c>settings/decals.xml</c> (<c>DecalRenderer::CreateDecal</c> S 004df1d0): 1 <c>buildingselect.dds</c>, 2
-/// <c>catapultTarget.dds</c>. (A selected catapult's target building gets a second marker of style 2; the remake has no
+/// <item><description><c>CMapRenderer::UpdateSelectionMarkers</c> S 00689500, every frame, up to four markers: a cell gets style
+/// 1, a building style 1 or, when its owner is an enemy of the local player, style 2; a ship (the scene's kind 2,
+/// <c>PushSelectionToScene</c>'s ship) the ship (<c>SelectionMarker::SetTargetShip</c> S 006b0cd0: size 11) and, while it is on a
+/// route, the route's first and last path cells (size 4); a sea route (kind 3) its first and last path cells and then the
+/// local player's ships on it (each written into the third marker, so the last in the route's list stays); the style is
+/// the index of the texture in <c>settings/decals.xml</c> (<c>DecalRenderer::CreateDecal</c> S 004df1d0): 1
+/// <c>buildingselect.dds</c>, 2 <c>catapultTarget.dds</c>. A target that is gone clears the markers
+/// (<c>ResetSelectionMarkers</c>). (A selected catapult's target building gets a second marker of style 2; the remake has no
 /// catapult target yet.)</description></item>
 /// <item><description><c>SelectionMarker::UpdateDecal</c> S 006b0d00: a building's marker lies at the centre of its render
 /// instance's box with the larger of the box's x and z sizes (<c>Bounds_GetCenterAndMaxXZExtent</c> S 006b0bc0); the size is
 /// the side of the projected square; it turns by <c>time × 0.025132744</c> (2π / 250) about the up axis, the time being the
-/// simulation's accumulated seconds (<see cref="TurnPerSecond"/>), and is laid on the terrain 0.3 along the ground's normal
-/// (<c>CLandscape::ProjectDecal</c> S 0068aad0).</description></item>
+/// simulation's accumulated seconds (<see cref="TurnPerSecond"/>), and is laid on the terrain 0.3 along the ground's normal, a
+/// vertex below the sea level lifted to it with the up normal (<c>CLandscape::ProjectDecal</c> S 0068aad0,
+/// <c>DecalProjector::BuildVertices</c> S 004efe20 with the sea level as its minimum height); a ship's marker follows the ship's
+/// world matrix (<c>+0x78</c> translation) every frame.</description></item>
 /// <item><description>The projection frame [known]: <c>DecalProjector::SetOrientation</c> S 004efb60 with the normal
 /// (0, 1, 0) and the start axis (1, 0, 0) turns the axis by <c>SetRotationY</c> S 004efa20, so U = (cos θ, 0, −sin θ), and
 /// takes V = U × N = (sin θ, 0, cos θ) (disassembly 004efc70..004efcb6); <c>DecalProjector::BuildVertices</c> S 004efe20
@@ -72,6 +78,51 @@ public static class SelectionRingRules
     }
 
     /// <summary>
+    /// The marker size of a ship (<c>SelectionMarker::SetTargetShip</c> S 006b0cd0: 0xb).
+    /// </summary>
+    public const float ShipSize = 11;
+
+    /// <summary>
+    /// The markers the scene can show at once (<c>CMapRenderer</c>'s four <c>SelectionMarker</c>s).
+    /// </summary>
+    public const int MaxMarkers = 4;
+
+    /// <summary>
+    /// A marker: its centre, size and style, and the ship it follows (none for a fixed one).
+    /// </summary>
+    public readonly record struct Marker(Vector3 Centre, float Size, int Style, EntityId Ship);
+
+    /// <summary>
+    /// The markers of a ship (<c>UpdateSelectionMarkers</c> S 00689500, kind 2): the ship, then, while it is on a route, the
+    /// route's first and last path cells; of a sea route (kind 3) its first and last path cells and the local player's last ship
+    /// in its list. <paramref name="shipAt"/> gives a ship's drawn place, null for one not drawn (no marker then: the original's
+    /// <c>FindShipByUniqueId</c> finds no ship and clears the markers); <paramref name="cellAt"/> a cell's point.
+    /// </summary>
+    public static List<Marker>? NavyMarkers(IWorldView world, SelectionTarget scene, int local, Func<EntityId, Vector3?> shipAt, Func<MapPos, Vector3> cellAt)
+    {
+        var markers = new List<Marker>();
+        if (scene.Kind == GameSelection.Ship)
+        {
+            if (shipAt(scene.Id) is not { } at || !world.TryGet<IShipView>(scene.Id, out var ship)) return null;
+            markers.Add(new Marker(at, ShipSize, 1, scene.Id));
+            if (world.TryGet<IShipRouteView>(ship.Route, out var r) && r.Path.Count > 0)
+            {
+                markers.Add(new Marker(cellAt(r.Path[0]), CellSize, 1, EntityId.None));
+                markers.Add(new Marker(cellAt(r.Path[^1]), CellSize, 1, EntityId.None));
+            }
+            return markers;
+        }
+        if (scene.Kind != GameSelection.ShipRoute || !world.TryGet<IShipRouteView>(scene.Id, out var route) || route.Path.Count == 0) return null;
+        markers.Add(new Marker(cellAt(route.Path[0]), CellSize, 1, EntityId.None));
+        markers.Add(new Marker(cellAt(route.Path[^1]), CellSize, 1, EntityId.None));
+        Marker? own = null;
+        foreach (var id in route.Ships)
+            if (world.TryGet<IShipView>(id, out var s) && s.Owner == local && shipAt(id) is { } at) own = new Marker(at, ShipSize, 1, id);
+        if (own is { } m) markers.Add(m);
+        return markers;
+    }
+
+    /// <summary>
     /// The marker of a building: the centre of its box and the larger of its x and z sizes.
     /// </summary>
     public static (Vector3 Centre, float Size) OfBox(Aabb box) => (box.GetCenter(), MathF.Max(box.Size.X, box.Size.Z));
@@ -107,8 +158,9 @@ public sealed partial class SelectionRing : MeshInstance3D
     readonly int local;
     readonly List<string> textures = new();
     readonly Dictionary<int, ShaderMaterial> materials = new();
+    readonly List<MeshInstance3D> rings = new();
     Shader? shader;
-    (Vector3 Centre, float Size, int Style)? shown;
+    List<SelectionRingRules.Marker> shown = new();
 
     public SelectionRing() { }
 
@@ -141,39 +193,67 @@ public sealed partial class SelectionRing : MeshInstance3D
     }
 
     /// <summary>
-    /// The marker shown: its centre, its size and its style, null when none.
+    /// The first marker shown: its centre, its size and its style, null when none.
     /// </summary>
-    public (Vector3 Centre, float Size, int Style)? Shown => shown;
+    public (Vector3 Centre, float Size, int Style)? Shown => shown.Count > 0 ? (shown[0].Centre, shown[0].Size, shown[0].Style) : null;
 
-    // the selection's marker: the object selected, else the chosen cell of the cell boxes
+    /// <summary>
+    /// Every marker shown, in the scene's order.
+    /// </summary>
+    public IReadOnlyList<SelectionRingRules.Marker> Markers => shown;
+
+    // the selection's markers (UpdateSelectionMarkers S 00689500): the object selected, a ship or route as the scene marks it
+    // (PushSelectionToScene's object), else the chosen cell of the cell boxes
     void Follow()
     {
         if (renderer.Map is not { } map) return;
         var w = selection;
         var t = w.Target;
-        (Vector3, float, int)? want = null;
+        var want = new List<SelectionRingRules.Marker>();
         var world = renderer.Layer<BuildingLayer>();
-        if (t.Kind == GameSelection.Building && world?.WorldBounds(t.Id.Value) is { } box)
+        if (w.SceneTarget.Kind is GameSelection.Ship or GameSelection.ShipRoute)
+            want = SelectionRingRules.NavyMarkers(w.World, w.SceneTarget, local, ShipAt, c => map.Geometry.CellCenter(c)) ?? new();
+        else if (t.Kind == GameSelection.Building && world?.WorldBounds(t.Id.Value) is { } box)
         {
             var (c, size) = SelectionRingRules.OfBox(box);
-            want = (c, size, SelectionRingRules.Style(BuildingOwner(t.Id) is int owner && owner >= 0 && owner != local));
+            want.Add(new(c, size, SelectionRingRules.Style(BuildingOwner(t.Id) is int owner && owner >= 0 && owner != local), EntityId.None));
         }
-        else if (t.Kind == GameSelection.Flag && FlagCell(t.Id) is { } fc) want = (map.Geometry.CellCenter(fc), SelectionRingRules.CellSize, 1);
+        else if (t.Kind == GameSelection.Flag && FlagCell(t.Id) is { } fc) want.Add(new(map.Geometry.CellCenter(fc), SelectionRingRules.CellSize, 1, EntityId.None));
         else if (w.Kind is SelectionKind.Street or SelectionKind.CreateFlag or SelectionKind.CreateBuilding && !w.Cell.IsNone)
-            want = (map.Geometry.CellCenter(w.Cell), SelectionRingRules.CellSize, 1);
-        if (want == shown) return;
+            want.Add(new(map.Geometry.CellCenter(w.Cell), SelectionRingRules.CellSize, 1, EntityId.None));
+        Show(map, want);
+    }
+
+    // a ship's drawn place: its world matrix's translation (the character record's)
+    Vector3? ShipAt(EntityId ship) => renderer.Layer<Characters.CharacterLayer>()?.Get(ship.Value) is { } r ? r.Transform.Origin : null;
+
+    void Show(MapData map, List<SelectionRingRules.Marker> want)
+    {
+        if (want.Count > SelectionRingRules.MaxMarkers) want = want.Take(SelectionRingRules.MaxMarkers).ToList();
+        if (want.SequenceEqual(shown)) return;
+        while (rings.Count < want.Count)
+        {
+            var ring = new MeshInstance3D { Name = $"Marker{rings.Count}", CastShadow = ShadowCastingSetting.Off, Layers = Layers, Visible = false };
+            AddChild(ring);
+            rings.Add(ring);
+        }
+        for (int i = 0; i < rings.Count; i++)
+        {
+            if (i >= want.Count) { rings[i].Visible = false; continue; }
+            if (i < shown.Count && shown[i] == want[i]) continue;
+            Lay(map, rings[i], want[i].Centre, want[i].Size, want[i].Style);
+        }
         shown = want;
-        if (want is not { } m) { Visible = false; return; }
-        Lay(map, m.Item1, m.Item2, m.Item3);
+        Visible = shown.Count > 0;
     }
 
     int? BuildingOwner(EntityId id) => selection.World.TryGet<IBuildingView>(id, out var b) ? b.Owner : null;
 
     MapPos? FlagCell(EntityId id) => selection.World.TryGet<IFlagView>(id, out var f) ? f.Cell : null;
 
-    void Lay(MapData map, Vector3 centre, float size, int style)
+    void Lay(MapData map, MeshInstance3D ring, Vector3 centre, float size, int style)
     {
-        if (Material(style) is not { } material) { Visible = false; return; }
+        if (Material(style) is not { } material) { ring.Visible = false; return; }
         var g = map.Geometry;
         var chain = TerrainLodChain.For(renderer.Settings.TerrainDetail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
         var mode = chain.Mode;
@@ -190,18 +270,30 @@ public sealed partial class SelectionRing : MeshInstance3D
         var geometry = GroundDecal.Build(new[] { a, b, c, a, c, d }, new[] { ua, ub, uc, ua, uc, ud },
             new DecalGround(g.TerrainTriangles, (x, z) => surface.HeightAt(x, z, mode),
                 (x, z) => { var n = surface.NormalAt(x, z, mode); return new Vector3(n.X, n.Y, n.Z); }, Math.Max(1, chain.Resolutions[0] / 4)));
-        if (geometry.TriangleCount == 0) { Visible = false; return; }
-        var positions = geometry.Positions.Select((p, i) => p + geometry.Normals[i].Normalized() * (SelectionRingRules.NormalOffset - GroundDecal.Lift)).ToArray();
+        if (geometry.TriangleCount == 0) { ring.Visible = false; return; }
+        // DecalProjector::BuildVertices S 004efe20: a vertex below the sea level is put on it with the up normal, then every vertex
+        // goes 0.3 along its normal
+        var normals = geometry.Normals.ToArray();
+        var positions = geometry.Positions.Select((p, i) =>
+        {
+            var n = normals[i].Normalized();
+            if (p.Y - n.Y * GroundDecal.Lift < g.WaterY)
+            {
+                normals[i] = Vector3.Up;
+                return new Vector3(p.X - n.X * GroundDecal.Lift, g.WaterY + SelectionRingRules.NormalOffset, p.Z - n.Z * GroundDecal.Lift);
+            }
+            return p + n * (SelectionRingRules.NormalOffset - GroundDecal.Lift);
+        }).ToArray();
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = positions;
-        arrays[(int)Mesh.ArrayType.Normal] = geometry.Normals;
+        arrays[(int)Mesh.ArrayType.Normal] = normals;
         arrays[(int)Mesh.ArrayType.TexUV] = geometry.Uvs;
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        Mesh = mesh;
-        MaterialOverride = material;
-        Visible = true;
+        ring.Mesh = mesh;
+        ring.MaterialOverride = material;
+        ring.Visible = true;
     }
 
     ShaderMaterial? Material(int style)
@@ -216,9 +308,11 @@ public sealed partial class SelectionRing : MeshInstance3D
 
     public override void _Process(double delta)
     {
-        if (!Visible || MaterialOverride is not ShaderMaterial m) return;
+        if (!Visible) return;
         // the float product of S 006b0d00, taken modulo 2π only for the uniform
         float angle = SimTime is { } now ? SelectionRingRules.Angle(now()) : 0f;
-        m.SetShaderParameter("angle", (float)(angle % (2 * Math.PI)));
+        foreach (var m in materials.Values) m.SetShaderParameter("angle", (float)(angle % (2 * Math.PI)));
+        // a ship's marker follows the ship every frame (UpdateDecal S 006b0d00); a ship gone clears the markers
+        if (shown.Any(m => m.Ship.IsValid)) Follow();
     }
 }

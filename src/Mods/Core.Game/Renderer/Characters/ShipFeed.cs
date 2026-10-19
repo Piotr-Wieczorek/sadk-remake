@@ -92,6 +92,29 @@ public sealed class ShipSwell
     }
 
     /// <summary>
+    /// The swell of a ship at presentation time <paramref name="time"/> as <c>characters/ship.gdshader</c> draws it
+    /// (<c>Ship::UpdateVisuals</c> S 006a5cc0): with the instance value <paramref name="value"/> (1 at rest, 2 under way, below
+    /// 0.5 on the slipway) and the instance time <paramref name="start"/>, the phase <c>((time − start) mod 200) × Rate</c>; the
+    /// tilt turns about x by −pitch after turning about z by roll (D3DX's roll, then pitch, in Godot's axes), with
+    /// <c>pitch = (sin(f1 φ + 0.2) + 1) a1</c>, <c>roll = (sin(f2 φ + 0.4) + 1) a2</c> (at rest 0.66, 0.4, 0.01, 0.02; under way
+    /// 2.5, 1.7, 0.04, 0.08); the lift <c>(sin φ + 1) × 0.06</c>. On the slipway no tilt and the lift of the phase at time 0.
+    /// For the picks, which test the matrix the original builds with the swell in it (the remake draws the swell in the shader).
+    /// </summary>
+    public static (Basis Tilt, float Lift) Tilt(float value, double start, double time)
+    {
+        if (value < 0.5f) return (Basis.Identity, (MathF.Sin((float)(PositiveMod(-start, Period) * 0.25 * 6.2831855)) + 1f) * 0.06f);
+        bool way = value > 1.5f;
+        float phase = (float)(PositiveMod(time - start, Period) * 0.25 * 6.2831855);
+        float pitch = (MathF.Sin((way ? 2.5f : 0.66f) * phase + 0.2f) + 1f) * (way ? 0.04f : 0.01f);
+        float roll = (MathF.Sin((way ? 1.7f : 0.4f) * phase + 0.4f) + 1f) * (way ? 0.08f : 0.02f);
+        var tilt = new Basis(Vector3.Right, -pitch) * new Basis(Vector3.Back, roll);
+        return (tilt, (MathF.Sin(phase) + 1f) * 0.06f);
+    }
+
+    // GLSL's mod: x − y · floor(x / y)
+    static double PositiveMod(double x, double y) => x - y * Math.Floor(x / y);
+
+    /// <summary>
     /// The instance time's offset that gives a ship of phase <paramref name="phase"/> its phase at the swell's start: the
     /// shader's phase is <c>Rate × (t − time)</c>, so the time is the start minus <c>phase / Rate</c>, taken within one
     /// <see cref="Period"/>.
@@ -143,6 +166,9 @@ public sealed class ShipFeed
     sealed class Hull
     {
         public CharacterPose Pose;
+        // S2CG::Ship +0x40 curPos: the last tick's point between the cells' vertices on the ground (Ship::Update S 006a54c0,
+        // TerrainGrid::CellToWorldPos), the centre of the pick sphere (IntersectRayBoundingSphere S 006a5020)
+        public Vector3 Ground;
         // the yaw (S2CG::Ship +0x5c .. +0x68) and whether the record brought a new position
         public CharacterTurn Turn = CharacterTurn.At(0f);
         public bool Placed;
@@ -210,6 +236,12 @@ public sealed class ShipFeed
     /// The swell phase a ship started with (NaN for an unknown ship).
     /// </summary>
     public float PhaseOf(long id) => hulls.TryGetValue(id, out var h) ? h.Phase : float.NaN;
+
+    /// <summary>
+    /// A ship's point on the ground (<c>S2CG::Ship +0x40</c> curPos: the last tick's point between its cells' world points,
+    /// <c>Ship::Update</c> S 006a54c0), the centre the pick sphere is offset from; null for an unknown ship.
+    /// </summary>
+    public Vector3? GroundOf(long id) => hulls.TryGetValue(id, out var h) ? h.Ground : null;
 
     /// <summary>
     /// A ship's yaw (without the quarter turn of the drawing), null for an unknown one.
@@ -287,6 +319,8 @@ public sealed class ShipFeed
             var from = Water(m.From);
             var to = Water(m.To);
             h.Pose = h.Pose with { Position = from.Lerp(to, Mathf.Clamp(m.Progress, 0f, 1f)) };
+            // Ship::Update S 006a54c0: under way the two cells' world points lerped by the progress (unclamped), else the cell's
+            h.Ground = m.Moving ? vertex(m.From).Lerp(vertex(m.To), m.Progress) : vertex(m.From);
             h.Moving = m.Moving;
             h.Placed = true;
             // Ship::Update S 006a54c0: a step between two cells sets the yaw target (GetHexDirectionTo, the yaw table)
@@ -314,7 +348,7 @@ public sealed class ShipFeed
     {
         var (colour, tribe) = players.GetValueOrDefault(a.Owner, (-1, null));
         string type = (tribe?.Definition as TribeDef)?.Name ?? "";
-        var h = new Hull { Pose = new CharacterPose(Water(a.FinePos), YawOffset), Type = type };
+        var h = new Hull { Pose = new CharacterPose(Water(a.FinePos), YawOffset), Type = type, Ground = vertex(a.FinePos) };
         if (!layer.Add(a.Id.Value, new CharacterSpec(CharacterFamily.Ship, type, colour, tribe?.OriginalId), tick, h.Pose)) return;
         // the constructor takes the global's phase (S 006a547b) for every S2CG::Ship, in the order the ships come
         h.Phase = swell.Take();

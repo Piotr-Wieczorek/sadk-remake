@@ -168,13 +168,10 @@ public sealed partial class InfoBoxView : Control
         builtNoEntry = content.NoEntry;
         // the production box without its input column is narrower (S 00635312: width − contWorker.x + contEntry.x)
         var size = content.NoEntry && ui is not null && box.Own is { } narrowed ? new Vector2(NoEntryWidth(ui.Templates.Element(narrowed), box.Size.X), box.Size.Y) : box.Size;
-        CustomMinimumSize = size;
-        Size = size;
-        SetAnchorsPreset(LayoutPreset.CenterBottom);
-        OffsetLeft = -size.X / 2 + box.Offset.X;
-        OffsetRight = size.X / 2 + box.Offset.X;
-        OffsetTop = -size.Y + box.Offset.Y;
-        OffsetBottom = box.Offset.Y;
+        layoutSize = size;
+        shownBox = box;
+        corners.Clear();
+        Place(size);
         body = new Control { MouseFilter = MouseFilterEnum.Ignore };
         body.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(body);
@@ -198,8 +195,11 @@ public sealed partial class InfoBoxView : Control
         body.AddChild(headline);
         // the headline's text at its pos and offset in the box, centred vertically on it (Text::Draw S 004b43c0)
         UiBuilder.Anchor(headline, box.HeadlinePos, box.HeadlineOffset, box.HeadlineAlign);
-        body.AddChild(closeButton = Corner(box, box.Close, () => CloseRequested?.Invoke()));
+        var close = Corner(box, box.Close, () => CloseRequested?.Invoke());
+        corners.Add((close, box.Close.Size, box.Close.Offset));
+        body.AddChild(closeButton = close);
         var help = Corner(box, box.Help, null);
+        corners.Add((help, box.Help.Size, box.Help.Offset));
         help.Name = "helpButton";
         help.TooltipText = content.Help ?? "";
         // [known] InfoBox::UpdateHelpText S 006316e0 (the boxes of a selected building): the info-box building tip (TooltipCache kind 4,
@@ -228,6 +228,40 @@ public sealed partial class InfoBoxView : Control
             Headline = content.Headline;
         }
         RefreshMembers(content);
+    }
+
+    Vector2 layoutSize;
+    InfoBoxLayout? shownBox;
+    readonly List<(Control Button, Vector2 Size, Vector2 Offset)> corners = new();
+
+    // the frame at the bottom centre with its size (the deployment aligned centre and bottom, offset by the layout's offset)
+    void Place(Vector2 size)
+    {
+        var offset = shownBox?.Offset ?? Vector2.Zero;
+        CustomMinimumSize = size;
+        Size = size;
+        SetAnchorsPreset(LayoutPreset.CenterBottom);
+        OffsetLeft = -size.X / 2 + offset.X;
+        OffsetRight = size.X / 2 + offset.X;
+        OffsetTop = -size.Y + offset.Y;
+        OffsetBottom = offset.Y;
+    }
+
+    /// <summary>
+    /// The box's width now (<c>nUi::Deployment::SetWidth</c> on the box's deployment, which the ship-route box changes with its
+    /// part): the frame stays centred at the bottom, the close and help buttons keep their place at its right edge.
+    /// </summary>
+    public float Width => Size.X;
+
+    /// <summary>
+    /// <c>Deployment::SetWidth</c> on the box (<c>InfoBoxShipRoute::Update</c> S 0063cb70): the frame takes the width, centred as
+    /// its deployment aligns it, and the corner buttons move with its right edge.
+    /// </summary>
+    void SetBoxWidth(float width)
+    {
+        if (Size.X == width) return;
+        Place(new Vector2(width, Size.Y));
+        foreach (var (button, size, offset) in corners) button.Position = new Vector2(width - size.X + offset.X, offset.Y);
     }
 
     TextureButton Corner(InfoBoxLayout box, (UiPicture? Normal, UiPicture? Hover, Vector2 Size, Vector2 Offset) corner, Action? pressed)

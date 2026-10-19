@@ -110,9 +110,10 @@ public sealed partial class ActionPanelView : Control
                 Size = layout.HighlightSize, Position = layout.ButtonPos[i] + (layout.ButtonSize - layout.HighlightSize) / 2,
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = MouseFilterEnum.Ignore, Visible = false,
             };
+            // named as the layout's btAction1..4, so a pointer can find them
             var b = new Panels.UiTipButton
             {
-                Position = layout.ButtonPos[i], Size = layout.ButtonSize, IgnoreTextureSize = true,
+                Name = $"btAction{i + 1}", Position = layout.ButtonPos[i], Size = layout.ButtonSize, IgnoreTextureSize = true,
                 StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None,
             };
             // the button shape's state picture (marked, pressed, hovered or normal), drawn over the icon [known]: the PictureButton

@@ -368,6 +368,7 @@ public sealed partial class MatchView : Node3D
         ui.AddChild(debug);
         // the build menu, the placement clicks and the info-map overlay
         build = BuildMode.BuildController.ForMatch(renderer, ui, match, intents, host, local);
+        build.Ships = ships;
         debug.Driver.Published += build.Apply;
         AddChild(build);
         // the in-game settings panel (btSettings, the key L): transport priorities, goods distribution, military sliders
