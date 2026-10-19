@@ -17,6 +17,9 @@ public sealed class RendererMod : IClientMod
 
     public void OnLoad(ModContext ctx)
     {
+        // core.game's user settings (the options of the original's panel that belong to this game, the remake's own)
+        ctx.AddSettingsStage(new CoreGameSettings());
+        CoreGameSettings.Current = ctx.Settings;
         // the terrain's own globals (its levels of detail, renderer.md §10.3), before any terrain shader is compiled
         RenderGlobals.Declare(Terrain.TerrainLayer.EyeGlobal, RenderingServer.GlobalShaderParameterType.Vec2, Vector2.Zero);
         RenderGlobals.Declare(Terrain.TerrainLayer.MorphGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
@@ -51,10 +54,13 @@ public sealed class RendererMod : IClientMod
         registrations.Add(CurrentMatch.DeclareActions(Panels.IngameSettingsPanel.Actions));
         registrations.Add(CurrentMatch.DeclareActions(Hud.HudFrame.Actions));
         registrations.Add(CurrentMatch.DeclareActions(CurrentMatch.SaveActions));
+        // the original's match camera's keys (camera-input-cutscenes.md §3.9)
+        registrations.Add(CurrentMatch.DeclareActions(Camera.MatchCamera.Actions));
     }
 
     public void OnUnload(ModContext ctx)
     {
+        CoreGameSettings.Current = null;
         foreach (var r in registrations) r.Dispose();
         registrations.Clear();
         RenderGlobals.Remove(Terrain.TerrainLayer.EyeGlobal);

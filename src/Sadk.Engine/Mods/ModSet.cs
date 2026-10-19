@@ -245,7 +245,10 @@ public sealed class ModSet : IModObjects
         host.AssetCache?.Clear();
         // step 4: settings stage
         foreach (var m in mods)
+        {
+            Settings.SetTitle(m.Id, m.Source.Manifest.Title);
             Call(m, errors, () => { foreach (var s in m.Context.SettingsStages) Settings.Declare(m.Id, s); }, "settings stage");
+        }
         Settings.SetValues(host.SettingValues);
         if (errors.Count > 0) return;
         // step 5: data stage, sub-stage by sub-stage over all mods; C# first, then the mod's Lua file (mods.md §6.3)

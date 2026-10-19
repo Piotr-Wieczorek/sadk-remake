@@ -36,3 +36,36 @@
 !core.game.freegame.godmode	GOTTMODUS (REMAKE)
 !core.game.freegame.godmode.off	Aus
 !core.game.freegame.godmode.on	An
+// the options panel: core.game's user settings and the input actions' labels
+!core.game.camera.style	Kamera
+!core.game.camera.style.Original	Original
+!core.game.camera.style.Free	Frei (Remake)
+!core.game.pauseBar	Pausenband
+!core.game.pauseBar.FullWidth	Ganze Bildschirmbreite
+!core.game.pauseBar.Original	Größe des Originals
+!core.game.camera.up	Nach oben scrollen
+!core.game.camera.down	Nach unten scrollen
+!core.game.camera.left	Nach links scrollen
+!core.game.camera.right	Nach rechts scrollen
+!core.game.camera.turnright	Nach rechts drehen
+!core.game.camera.turnleft	Nach links drehen
+!core.game.camera.zoomin	Heranzoomen
+!core.game.camera.zoomout	Wegzoomen
+!core.game.camera.home	Zum Lager
+!core.game.camera.drag	Ziehen zum Scrollen
+!core.game.camera.look	Umsehen
+!core.game.pause	Pause
+!core.game.cyclespeed	Spielgeschwindigkeit
+!core.game.save	Schnellspeichern
+!core.game.settings	Spieleinstellungen
+!core.game.options	Optionen
+!core.game.statistics	Statistik
+!core.game.quests	Aufträge
+!core.game.buildmenu	Baumenü
+!core.game.infomap	Bauplätze
+!core.game.infomap.productivity	Produktivität
+!core.game.infomap.military	Militär
+!core.game.action1	Aktion 1
+!core.game.action2	Aktion 2
+!core.game.action3	Aktion 3
+!core.game.action4	Aktion 4

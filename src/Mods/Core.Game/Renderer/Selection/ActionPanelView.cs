@@ -208,7 +208,7 @@ public sealed partial class ActionPanelView : Control
 
     /// <summary>
     /// Opens the panel centred on a screen position, clamped to the screen (<c>PositionAtCursor</c> S 005f0880), then, with
-    /// the smart cursor on (<see cref="InterfaceSettings.SmartCursor"/>), puts the mouse on the centre of button
+    /// the smart cursor on (<see cref="CoreGameSettings.SmartCursorName"/>), puts the mouse on the centre of button
     /// <paramref name="focus"/> (0..3; −1 none: the box's <c>focusedActionButton</c>, <see cref="ActionPanelRules.FocusButton"/>).
     /// A panel without a button stays hidden (<c>LayoutVisibleButtons</c> S 005f0df0).
     /// </summary>
@@ -226,7 +226,7 @@ public sealed partial class ActionPanelView : Control
         if (!Visible) return;
         GD.Print($"core.game.select: action panel centred on {screen}, at {Position}");
         UiTips.FadeIn(this, eased: false);
-        if (ActionPanelRules.WarpTarget(layout, focus, InterfaceSettings.Current.SmartCursor) is { } at) Warp(at);
+        if (ActionPanelRules.WarpTarget(layout, focus, CoreGameSettings.SmartCursor) is { } at) Warp(at);
     }
 
     // Cursor::WarpToWidgetCenter S 004927b0: the mouse to a point of the panel (in the viewport's pixels)

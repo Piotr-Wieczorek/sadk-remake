@@ -81,6 +81,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     readonly List<(ShaderMaterial Material, TerrainType Type, string Pass)> shaded = new();
     ReflectionMode reflections;
     TerrainDetail detail;
+    // the original's ground detail the levels' distances follow (RenderSettings.GroundDetail, its option cGroundDetail)
+    float groundDetail = 1;
     TerrainLodMode lod;
     int regionBlocks;
     readonly List<string> log = new();
@@ -187,6 +189,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         this.map = map;
         reflections = renderer.Settings.Reflections;
         detail = renderer.Settings.TerrainDetail;
+        groundDetail = renderer.Settings.GroundDetail;
         lod = renderer.Settings.TerrainLod;
         regionBlocks = Math.Max(1, renderer.Settings.RegionBlocks);
         var rc = renderer.Context;
@@ -213,7 +216,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         mesher.SetWater(water);
         Records = mesher.Records;
         NoteUndrawn();
-        chain = TerrainLodChain.For(detail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
+        chain = TerrainLodChain.For(detail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ, groundDetail);
         // object placement, picking and the camera stand on the drawn surface
         g.HeightMode = chain.Mode;
         // the setting Terrain lod="Shape": every block's bands from the height its coarser levels lose (renderer.md §10.3)
@@ -640,13 +643,13 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
 
     /// <summary>
     /// A new reflection mode swaps the shaders of the patterns whose types have variants for it (types.xml); a new
-    /// terrain detail or region size builds the terrain again; a new shadow quality level decides whether the solid meshes
-    /// cast shadows.
+    /// terrain detail, ground detail or region size builds the terrain again; a new shadow quality level decides whether the
+    /// solid meshes cast shadows.
     /// </summary>
     public void ApplySettings()
     {
         if (renderer is null || root is null || map is null) return;
-        if (renderer.Settings.TerrainDetail != detail || renderer.Settings.TerrainLod != lod
+        if (renderer.Settings.TerrainDetail != detail || renderer.Settings.TerrainLod != lod || renderer.Settings.GroundDetail != groundDetail
             || Math.Max(1, renderer.Settings.RegionBlocks) != regionBlocks)
         {
             var (r, m) = (renderer, map);
