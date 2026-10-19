@@ -670,7 +670,8 @@ public sealed partial class OptionsPanel : Control
         if (shown) return;
         shown = true;
         Modulate = new Color(1, 1, 1, 0);
-        FadeIn();
+        // just added, it already stands in front (its parent's last child) and the parent is still adding it: no move
+        UiTips.FadeIn(this, eased: false);
     }
 
     public override void _EnterTree()
