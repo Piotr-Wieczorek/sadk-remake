@@ -157,7 +157,9 @@ local player a god, `god=0,2` the players of those slots; the free-game panel ha
 the fog of war, and the headless `world` takes `--god` or `--god=<slots>`. A god's buildings are placed complete in the tick
 of the placement, through the original's batch-editing branch (`Building::ctor_Place` S 0055d980, `Construction::StartWithType`
 S 0055efa0: the worker inside, a military building's first soldier at its door, the territory at once; an upgrade completes
-in the next tick). Ship sites (size 0x10) are the exception: they are built normally, the constructor making the ship on the
+in the next tick). Removal does not take that branch (`RemoveBuilding` S 00559db0 asks the same query and would drop the
+refund, the remains and the collapse effects): a god's building is finished, so destroying it refunds half its cost onto
+its flag, which then stays with the goods on it, as the original does for any finished building. Ship sites (size 0x10) are the exception: they are built normally, the constructor making the ship on the
 slipway from the god's full stores, because the batch branch would leave them finished without a constructor, so no ship
 would ever be made (the original's debug tool does that); its castle and stores are topped up every tick, before the village, to 100 of each good of the tribe's two
 lists without the groups (the original's `ItsLikeAJackpot` cheat, `Cheat_FillStoreWithGoods` S 005eba50, made continuous),
@@ -173,7 +175,7 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 ```
 
 **Options, camera and autosave.** The options panel is the original's (`menuoptions.xml`, sadk-resurrected
-`docs/sim/app-shell.md` §2.7; core.game's overlay `core.game.options`, which `engine.options` is routed to): opened from the
+`docs/sim/frontend-screens.md` §3.7, its settings fields `docs/sim/app-shell.md` §2.7; core.game's overlay `core.game.options`, which `engine.options` is routed to): opened from the
 main menu, the game menu `cbMenu` (Options toggles it; Save, Load, Main Menu and Quit fade it out), `btOptions` and its key O.
 Every change applies at once and is written to the settings; there is no apply or cancel. A new panel is made at each
 opening and freed after its fade-out; while it exists an offline match stands still. The original's six groups keep their
@@ -199,11 +201,15 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 ```
 
 The match camera is the original's by default (`core.game.camera.style` `Original`; `Camera/MatchCamera.cs`, sadk-resurrected
-`docs/sim/camera-input-cutscenes.md`): five zoom steps 0..4 with the tilt set by the step, the ±1.5 turn on Insert and Delete,
+`docs/sim/camera-input-cutscenes.md`): five zoom steps 0..4 with the tilt set by the step, the turn on Insert and Delete (`CameraRules.TurnInsert` /
+`TurnDelete`, `nGame::Camera::HandleKeyDown` S 00787790: a yaw offset target of −1.5 / +1.5 radians, about ∓86°, or
+back to 0 from the opposite side, eased by 0.245 per frame),
 H to go home, scrolling by the arrow keys, the window's edges and the middle button, looking around while the right button
 is held; it starts on the local player's first finished storage building. `Free` is the remake's orbit camera (any
 distance, turn and tilt). A run that gives `yaw`, `pitch` or `distance` to `core.game.match` sees the match through the free
-camera. The minimap and the message list focus whichever camera is active.
+camera. The minimap and the message list focus whichever camera is active (`MatchMode.FocusPoint` / `FocusCell`; only
+one of the two exists at a time): the original's on the nearest vertex (`FocusOnVertex` S 00786060) or the cell
+(`FocusOnCell` S 00785fe0), the free one on the point.
 
 The autosave (`Autosave.cs`, `nGame::Autosave::Update` S 0078b040) runs on real time, also while paused, only offline and
 with an interval (`core.game.autosave`, 600 s, 0 off): it posts `!Autosave...` and writes the save `Autosave`.
@@ -388,11 +394,12 @@ environment.
   at about 200 to 300 units, far closer than the viewer's overview distances (the original's camera stays within
   about 85 units). With the fog on, the far plane, the shadow range and the reflection end where the fog does, so
   nothing the fog hides is drawn; the sky is not fogged (below the horizon it already is the fog colour).
-- Around the map a black border reaching 200 units out, with water over it (the original draws its black skirt with no
-  water beyond the map, as the game's map now does; the viewer keeps its older border). The water there
-  mirrors nothing and has the opacity of deep water in every reflection mode (the remake's choice: beyond the map the
-  height overlay clamps to its edge column, which alternates per row and stripes the water); the reflection view
-  leaves the skirt out, as the original's does.
+- Around the map the original's black skirt reaching 200 units out, with no water beyond the map (sadk-resurrected
+  `docs/sim/rendering.md` §3.5); the reflection view leaves the skirt out, as the original's does. Two deviations
+  remain in the viewer: its block boxes add the last row's overhang to z (`MapScene.BuildBorder`; the original's
+  `TerrainCell::Init` S 006b61f0 adds it to the box's y, so a block's z ends at its last row), and its water takes
+  every block whose lowest vertex is at or below the water level, with quads reaching the map's edge (the original:
+  strictly below, ending two vertex steps before the box's end; the game's `WaterMesher` follows it).
 - Particle effects (`Particles/`, sadk-resurrected `docs/sim/particles.md`): the original's emitters with its random
   draws, life cycles, curves, quad builders and the six passes of `particle_shader.fx`, from the atlas
   `particles_texture.tga`. On a map they run as in a fresh match: the resource hints (now and then a few sparkles
