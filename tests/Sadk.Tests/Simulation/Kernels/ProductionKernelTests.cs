@@ -235,6 +235,10 @@ public class ProductionKernelTests
         Assert.True(t.TryGet(7, out v) && v == 0.95f);
         Assert.True(t.TryGet(9, out v) && v == 0.5f);
         Assert.False(t.TryGet(11, out _));
+        // GetProductivity S 005373b0: -1.0 for a building without an entry, so the "no resources found" rules count it as
+        // unproductive (below 0.5)
+        Assert.Equal(-1f, t.Get(11));
+        Assert.Equal(0.5f, t.Get(9));
         Assert.Equal(1, t.DecayCount(7));
         for (int i = 0; i < 30; i++) t.Decay(_ => true);
         Assert.True(t.TryGet(7, out v) && v == 0f);

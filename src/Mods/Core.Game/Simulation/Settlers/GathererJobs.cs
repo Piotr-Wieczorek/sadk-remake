@@ -75,11 +75,13 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// The rule the <c>LookFor*</c> movies share (S 00778d50, S 00778e40, S 0077f670): with production on and the building's
-    /// productivity below 0.5, <c>!No resources found.</c> (category 3) is posted or refreshed at the building.
+    /// productivity below 0.5 (<c>Statistics::GetProductivity</c> S 005373b0, −1 for a building without an entry,
+    /// <see cref="ProductivityTable.Get"/>), <c>!No resources found.</c> (category 3) is posted or refreshed at the building
+    /// (<c>PlayerMessages_SendOrRefreshToPlayer</c> S 005c0270: type, key, argument and a distance below 1).
     /// </summary>
     internal void PostNoResourcesFound(Building b)
     {
-        if (b.Production.Enabled && Productivity.TryGet(Unique(b), out float p) && p < ProductivityTable.StartValue)
+        if (b.Production.Enabled && Productivity.Get(Unique(b)) < ProductivityTable.StartValue)
             PostMessage(b.Owner, "!No resources found.", 3, b, refresh: true);
     }
 

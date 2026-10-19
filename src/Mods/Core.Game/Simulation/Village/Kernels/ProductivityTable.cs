@@ -6,7 +6,8 @@ namespace Core.Game.Village.Kernels;
 /// <summary>
 /// The productivity statistic per building (the map at <c>NLogic::Statistics+0x0c</c>, keyed by the building's unique id;
 /// village-buildings.md §3.2 step 6, §3.7): a float32 per building, raised by production events and lowered every 600
-/// ticks. Its readers are the "no resources found" message of mines (below 0.5) and the statistics screen.
+/// ticks. Its readers are the "no resources found" messages of mines and gatherers (below 0.5, <see cref="Get"/>) and the
+/// statistics screen.
 /// </summary>
 public sealed partial class ProductivityTable
 {
@@ -59,6 +60,18 @@ public sealed partial class ProductivityTable
         value = found ? e!.Value : 0f;
         return found;
     }
+
+    /// <summary>
+    /// The value <c>NLogic::Statistics::GetProductivity</c> S 005373b0 answers for a building without an entry (the float
+    /// constant −1.0 there).
+    /// </summary>
+    public static float NoEntry => -1f;
+
+    /// <summary>
+    /// <c>NLogic::Statistics::GetProductivity</c> S 005373b0: the building's value, <see cref="NoEntry"/> (−1) when it has no
+    /// entry. The "no resources found" rules compare it with 0.5, so a building without an entry counts as unproductive.
+    /// </summary>
+    public float Get(ulong building) => entries.TryGetValue(building, out var e) ? e.Value : NoEntry;
 
     /// <summary>
     /// The decay steps a building's entry went through (the counter at node+0x2c, raised with every decay; [inferred]
