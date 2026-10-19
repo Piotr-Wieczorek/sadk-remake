@@ -12,13 +12,15 @@ public sealed record DecalGeometry(Vector3[] Positions, Vector2[] Uvs, Vector3[]
 }
 
 /// <summary>
-/// The ground under a decal: the drawn terrain triangles over a rectangle, the ground's height and its normal at a
-/// point, and how often each terrain triangle is split where the drawn surface is curved (1 = the triangles are flat,
-/// as the original's and the refined look's lowest terrain detail draw them; the height is then the triangle's plane).
+/// The ground under a decal: the terrain triangles the clipper cuts the decal with (those under a box, with the vertex
+/// normals their edge planes lean along), the height a clipped vertex is laid at (given the vertex where the clip left it),
+/// the ground's normal at a point (for a caller without mesh normals), and how often each clipped piece is split where the
+/// drawn surface is curved (1 = the drawn triangles are flat, as the original's and the refined look's lowest terrain detail
+/// draw them).
 /// </summary>
 public sealed record DecalGround(
-    Func<float, float, float, float, IEnumerable<(Vector3 A, Vector3 B, Vector3 C)>> Triangles,
-    Func<float, float, float> Height,
+    Func<Aabb, IReadOnlyList<DecalTerrainTriangle>> Triangles,
+    Func<Vector3, float> Height,
     Func<float, float, Vector3> Normal,
     int Subdivision);
 
@@ -45,54 +47,67 @@ public struct DecalTriangle
 }
 
 /// <summary>
-/// A plane <c>a·x + b·y + c·z + d</c> with a unit normal (<c>Plane::FromPoints</c> S 006eb9c0).
+/// A plane <c>a·x + b·y + c·z + d</c> with a unit normal (<c>Plane::FromPoints</c> S 006eb9c0). Every step is a float, as the
+/// original's x87 at 24-bit precision computes it (<see cref="TerrainGrid"/>).
 /// </summary>
 public readonly record struct DecalPlane(Vector3 Normal, float D)
 {
     /// <summary>
-    /// <c>Plane::FromPoints</c> S 006eb9c0: the normalised <c>(p1 − p0) × (p2 − p0)</c>, <c>d = −n·p0</c>.
+    /// <c>Plane::FromPoints</c> S 006eb9c0 [known, disassembly]: <c>a = p1 − p0</c>, <c>b = p2 − p0</c>, the normal
+    /// <c>(a.y·b.z − a.z·b.y, a.z·b.x − a.x·b.z, a.x·b.y − a.y·b.x)</c> normalised by <c>Math_Vec3_Normalize</c> S 004d8bb0
+    /// (times <c>1 / √((x² + y²) + z²)</c>, no zero test), <c>d = −((p0.y·n.y + p0.x·n.x) + p0.z·n.z)</c>.
     /// </summary>
     public static DecalPlane FromPoints(Vector3 p0, Vector3 p1, Vector3 p2)
     {
-        var n = (p1 - p0).Cross(p2 - p0);
-        float l = n.Length();
-        if (l > 0) n /= l;
-        return new DecalPlane(n, -(p0.Z * n.Z + p0.X * n.X + p0.Y * n.Y));
+        float ax = p1.X - p0.X, ay = p1.Y - p0.Y, az = p1.Z - p0.Z;
+        float bx = p2.X - p0.X, by = p2.Y - p0.Y, bz = p2.Z - p0.Z;
+        var n = TerrainGrid.Normalize(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx);
+        return new DecalPlane(n, -((p0.Y * n.Y + p0.X * n.X) + p0.Z * n.Z));
     }
 
     /// <summary>
-    /// <c>Plane::DotCoord</c> S 006eb4d0 (stored as a float).
+    /// <c>Plane::DotCoord</c> S 006eb4d0 [known, disassembly]: <c>((p.y·n.y + p.x·n.x) + p.z·n.z)</c>, stored as a float, then
+    /// <c>+ d</c>.
     /// </summary>
-    public float Distance(Vector3 p) => p.Z * Normal.Z + p.X * Normal.X + p.Y * Normal.Y + D;
+    public float Distance(Vector3 p) => ((p.Y * Normal.Y + p.X * Normal.X) + p.Z * Normal.Z) + D;
 
     public DecalPlane Flipped => new(-Normal, -D);
 }
 
 /// <summary>
 /// <c>GroundDecalMesh::Build</c> S 006da2a0 (sadk-resurrected docs/sim/rendering.md §3.9 "Ground decal"), without Godot's
-/// scene [known]: the type's <c>GROUND</c> mesh, transformed by the building's world matrix (positions; normals by its upper
-/// 3 × 3, not renormalised, <c>TriangleList::AddMeshTransformed</c> S 0076e530), is clipped against the three edge planes of
-/// every terrain triangle under its bounds (<c>TriangleListNode::BuildEdgePlanes</c> S 006ed590,
-/// <c>TriangleList::ClipByPlanes</c> S 006ed6e0, ported in <see cref="ClipByPlanes"/>), and every clipped vertex is laid at the
-/// height of the terrain triangle under it (<c>TerrainGrid::SampleHeightAndNormal</c> S 00687e60, called with no normal
-/// out) + 0.01 (added as a double, stored as a float). A vertex keeps the mesh's normal, interpolated by the clip like
-/// its position and texture coordinate; <c>house_decal.fx</c> lights with it. Presentation only.
+/// scene [known, decompiled and disassembled]: the terrain triangles under the decal mesh's world box are collected once
+/// (<c>CLandscape::CollectTrianglesInBounds</c> S 0068a760, <see cref="DecalGround.Triangles"/>; the box is the mesh's model
+/// box with its eight corners transformed by the world matrix, <c>CMesh::ComputeAABB</c> S 0076b6f0,
+/// <c>AABB::TransformInPlace</c> S 006ea510). For each of them, in order, the whole mesh, transformed by the world matrix
+/// (positions; normals by its upper 3 × 3, not renormalised, <c>TriangleList::AddMeshTransformed</c> S 0076e530), is clipped
+/// against the triangle's three edge planes (<see cref="EdgePlanes"/>, <see cref="ClipByPlanes"/>), and every clipped vertex
+/// gets the height of the terrain under it (<c>TerrainGrid::SampleHeightAndNormal</c> S 00687e60 at the vertex as clipped,
+/// so at the mesh's own height; <see cref="DecalGround.Height"/>) plus 0.01 (the double constant S 007d4a70, which is the
+/// float 0.01, added in single precision). The pieces of all terrain triangles make the decal, in that order (the vertex
+/// dedup of <c>DecalMeshBuilder</c> S 006da1a0 compares exactly and changes no geometry). A vertex keeps the mesh's normal,
+/// interpolated by the clip like its position and texture coordinate; <c>house_decal.fx</c> lights with it, z test without
+/// z write and no depth bias. Presentation only.
+/// <para>
+/// So the decal is cut along prisms that lean with the terrain's vertex normals, at the mesh's own height: where the mesh
+/// lies above or below the ground and the normals around a vertex differ, the pieces of neighbouring terrain triangles do
+/// not meet exactly and pieces that span a crease dip under it. That is the original's look [known: S 006ed590,
+/// S 006da2a0].
+/// </para>
 /// <para>
 /// The remake's own parts: where the drawn terrain is curved (the refined look's finer terrain details) each clipped piece is
 /// split as often as the terrain triangles are and laid on the drawn surface, so the decal follows it; every triangle is
 /// turned to face up in Godot's front-face order; the edge planes are oriented so that the terrain triangle's third vertex
 /// lies in front (the original's index winding does the same: with its inside behind the planes no decal would show), since
-/// Godot's mirrored z turns every plane's sign. The edge planes use the ground's normal at the terrain vertices (the
-/// original: the terrain mesh's packed vertex normals, <c>CLandscape::CollectTrianglesInBounds</c> S 0068a760). The original
-/// samples the height on the full-resolution grid's triangle under the point; the remake takes the triangle it clipped
-/// against, which is the same triangle up to the clip's tolerance. A caller without mesh normals (the selection ring) gets the
-/// ground's normal at each vertex. Pure geometry, safe on a worker thread when the functions are.
+/// Godot's mirrored z turns every plane's sign. A caller without mesh normals (the selection ring) gets the ground's normal
+/// at each vertex. Pure geometry, safe on a worker thread when the functions are.
 /// </para>
 /// </summary>
 public static class GroundDecal
 {
     /// <summary>
-    /// The height above the ground every decal vertex is laid at (S 006da2a0).
+    /// The height above the ground every decal vertex is laid at (S 006da2a0: the double at S 007d4a70, equal to the float
+    /// 0.01).
     /// </summary>
     public const float Lift = 0.01f;
 
@@ -105,63 +120,89 @@ public static class GroundDecal
     /// <summary>
     /// Lays a decal on the ground. <paramref name="triangles"/> holds the decal's world positions, three per triangle,
     /// <paramref name="uvs"/> their texture coordinates and <paramref name="normals"/> (optional) the mesh's normals already
-    /// turned by the world matrix's 3 × 3.
+    /// turned by the world matrix's 3 × 3; <paramref name="bounds"/> is the world box the terrain triangles are collected
+    /// under (null: the box of the positions).
     /// </summary>
     public static DecalGeometry Build(IReadOnlyList<Vector3> triangles, IReadOnlyList<Vector2> uvs, DecalGround ground,
-        IReadOnlyList<Vector3>? normals = null)
+        IReadOnlyList<Vector3>? normals = null, Aabb? bounds = null)
     {
         var pos = new List<Vector3>();
         var uv = new List<Vector2>();
         var nrm = new List<Vector3>();
         int k = Math.Max(1, ground.Subdivision);
-        var list = new List<DecalTriangle>();
-        var planes = new DecalPlane[3];
+        var source = new List<DecalTriangle>();
         for (int t = 0; t + 2 < triangles.Count; t += 3)
-        {
-            Vector3 a = triangles[t], b = triangles[t + 1], c = triangles[t + 2];
-            var source = new DecalTriangle
+            source.Add(new DecalTriangle
             {
-                P0 = a, P1 = b, P2 = c,
+                P0 = triangles[t], P1 = triangles[t + 1], P2 = triangles[t + 2],
                 N0 = normals?[t] ?? Vector3.Zero, N1 = normals?[t + 1] ?? Vector3.Zero, N2 = normals?[t + 2] ?? Vector3.Zero,
                 U0 = uvs[t], U1 = uvs[t + 1], U2 = uvs[t + 2],
-            };
-            float x0 = MathF.Min(a.X, MathF.Min(b.X, c.X)), x1 = MathF.Max(a.X, MathF.Max(b.X, c.X));
-            float z0 = MathF.Min(a.Z, MathF.Min(b.Z, c.Z)), z1 = MathF.Max(a.Z, MathF.Max(b.Z, c.Z));
-            foreach (var (ta, tb, tc) in ground.Triangles(x0, z0, x1, z1))
-            {
-                EdgePlanes(ta, tb, tc, ground.Normal(ta.X, ta.Z), ground.Normal(tb.X, tb.Z), ground.Normal(tc.X, tc.Z), planes);
-                list.Clear();
-                list.Add(source);
-                ClipByPlanes(list, planes);
-                foreach (var q in list)
-                    foreach (var piece in Split(q, k))
+            });
+        if (source.Count == 0) return new DecalGeometry(Array.Empty<Vector3>(), Array.Empty<Vector2>(), Array.Empty<Vector3>());
+        var box = bounds ?? BoxOf(triangles);
+        var list = new List<DecalTriangle>();
+        var planes = new DecalPlane[3];
+        foreach (var tt in ground.Triangles(box))
+        {
+            EdgePlanes(tt.A, tt.B, tt.C, tt.NA, tt.NB, tt.NC, planes);
+            list.Clear();
+            list.AddRange(source);
+            ClipByPlanes(list, planes);
+            foreach (var q in list)
+                foreach (var piece in Split(q, k))
+                {
+                    int first = pos.Count;
+                    for (int i = 0; i < 3; i++)
                     {
-                        int first = pos.Count;
-                        for (int i = 0; i < 3; i++)
-                        {
-                            var p = piece.P(i);
-                            float y = k == 1 ? PlaneY(ta, tb, tc, new Vector2(p.X, p.Z)) : ground.Height(p.X, p.Z);
-                            pos.Add(new Vector3(p.X, (float)((double)y + 0.01), p.Z));
-                            uv.Add(piece.U(i));
-                            nrm.Add(normals is null ? ground.Normal(p.X, p.Z) : piece.N(i));
-                        }
-                        // facing up in Godot's clockwise front-face order
-                        if ((pos[first + 1] - pos[first]).Cross(pos[first + 2] - pos[first]).Y > 0)
-                        {
-                            (pos[first + 1], pos[first + 2]) = (pos[first + 2], pos[first + 1]);
-                            (uv[first + 1], uv[first + 2]) = (uv[first + 2], uv[first + 1]);
-                            (nrm[first + 1], nrm[first + 2]) = (nrm[first + 2], nrm[first + 1]);
-                        }
+                        var p = piece.P(i);
+                        pos.Add(new Vector3(p.X, ground.Height(p) + Lift, p.Z));
+                        uv.Add(piece.U(i));
+                        nrm.Add(normals is null ? ground.Normal(p.X, p.Z) : piece.N(i));
                     }
-            }
+                    // facing up in Godot's clockwise front-face order
+                    if ((pos[first + 1] - pos[first]).Cross(pos[first + 2] - pos[first]).Y > 0)
+                    {
+                        (pos[first + 1], pos[first + 2]) = (pos[first + 2], pos[first + 1]);
+                        (uv[first + 1], uv[first + 2]) = (uv[first + 2], uv[first + 1]);
+                        (nrm[first + 1], nrm[first + 2]) = (nrm[first + 2], nrm[first + 1]);
+                    }
+                }
         }
         return new DecalGeometry(pos.ToArray(), uv.ToArray(), nrm.ToArray());
     }
 
     /// <summary>
-    /// <c>TriangleListNode::BuildEdgePlanes</c> S 006ed590: for the edges (0, 1), (1, 2), (2, 0) (table S 007fd5a8) the plane
-    /// through both edge vertices and <c>(vA + nA + vB + nB) × 0.5</c>, the edge's middle moved by the vertices' averaged
-    /// normal (<c>Plane::FromPoints</c> S 006eb9c0). Each plane is turned so that the third vertex lies in front.
+    /// The world box of a mesh placed by a matrix as <c>GroundDecalMesh::Build</c> S 006da2a0 takes it: the box of the model's
+    /// positions (<c>CMesh::ComputeAABB</c> S 0076b6f0; every shipped <c>GROUND</c> mesh indexes all its vertices, so the
+    /// triangles' positions give the same box), its eight corners transformed and boxed again (<c>AABB::TransformInPlace</c>
+    /// S 006ea510).
+    /// </summary>
+    public static Aabb WorldBox(IReadOnlyList<Vector3> modelPositions, Transform3D toWorld)
+    {
+        var m = BoxOf(modelPositions);
+        Vector3 lo = m.Position, hi = m.End;
+        var corners = new List<Vector3>(8);
+        for (int i = 0; i < 8; i++)
+            corners.Add(toWorld * new Vector3((i & 1) == 0 ? lo.X : hi.X, (i & 2) == 0 ? lo.Y : hi.Y, (i & 4) == 0 ? lo.Z : hi.Z));
+        return BoxOf(corners);
+    }
+
+    static Aabb BoxOf(IReadOnlyList<Vector3> points)
+    {
+        Vector3 lo = points[0], hi = points[0];
+        foreach (var p in points)
+        {
+            lo = new Vector3(MathF.Min(lo.X, p.X), MathF.Min(lo.Y, p.Y), MathF.Min(lo.Z, p.Z));
+            hi = new Vector3(MathF.Max(hi.X, p.X), MathF.Max(hi.Y, p.Y), MathF.Max(hi.Z, p.Z));
+        }
+        return new Aabb(lo, hi - lo);
+    }
+
+    /// <summary>
+    /// <c>TriangleListNode::BuildEdgePlanes</c> S 006ed590 [known, disassembly]: for the edges (0, 1), (1, 2), (2, 0) (table
+    /// S 007fd5a8) the plane through both edge vertices and <c>(((nA + vA) + vB) + nB) × 0.5</c>, the edge's middle moved by
+    /// the vertices' averaged normal (<c>Plane::FromPoints</c> S 006eb9c0). Each plane is turned so that the third vertex lies
+    /// in front.
     /// </summary>
     public static void EdgePlanes(Vector3 a, Vector3 b, Vector3 c, Vector3 na, Vector3 nb, Vector3 nc, DecalPlane[] planes)
     {
@@ -170,7 +211,7 @@ public static class GroundDecal
         for (int e = 0; e < 3; e++)
         {
             int i = e, j = (e + 1) % 3, o = (e + 2) % 3;
-            var third = (n[j] + v[j] + n[i] + v[i]) * 0.5f;
+            var third = (((n[i] + v[i]) + v[j]) + n[j]) * 0.5f;
             var plane = DecalPlane.FromPoints(v[i], v[j], third);
             planes[e] = plane.Distance(v[o]) < 0 ? plane.Flipped : plane;
         }
@@ -182,11 +223,11 @@ public static class GroundDecal
     /// number). No vertex in front: the triangle is removed. One in front (index <c>f</c>, behind <c>b0 &lt; b1</c> in index
     /// order): <c>b0</c> moves to <c>f + (b0 − f)·t0</c> and <c>b1</c> to <c>f + (b1 − f)·t1</c>, with
     /// <c>t = d(f) / (d(f) − d(b))</c>, positions, normals and texture coordinates alike; <c>t0</c> is clamped to 0..1, while
-    /// <c>t1</c> becomes 0 below 0 and also above 1 (the original's quirk). Two in front (<c>f0 &lt; f1</c>, behind <c>b</c>): the
-    /// clip points <c>c0</c> on <c>f0–b</c> (<c>t</c> clamped to 0..1) and <c>c1</c> on <c>f1–b</c> (0 below 0 and above 1); the
+    /// <c>t1</c> becomes 0 below 0 and also above 1 (the original's quirk, disassembly S 006ed865..006ed89f). Two in front
+    /// (<c>f0 &lt; f1</c>, behind <c>b</c>): the clip points <c>c0</c> on <c>f0–b</c> (<c>t</c> clamped to 0..1) and <c>c1</c> on <c>f1–b</c> (0 below 0 and above 1); the
     /// triangle keeps <c>f0</c>, <c>f1</c> and puts <c>c0</c> in <c>b</c>'s slot, and a new triangle (slots <c>f0, f1, b</c> =
-    /// <c>f1, c1, c0</c>) is inserted after it, to be clipped against every plane from the first. The interpolations run in
-    /// floats; <c>t</c> is divided in double and stored as a float (x87, the remake's double).
+    /// <c>f1, c1, c0</c>) is inserted after it, to be clipped against every plane from the first. Every step is a float
+    /// (the x87 at 24-bit precision): <c>t</c>, and the interpolations <c>(b − f)·t + f</c>.
     /// </summary>
     public static void ClipByPlanes(List<DecalTriangle> list, IReadOnlyList<DecalPlane> planes)
     {
@@ -247,7 +288,8 @@ public static class GroundDecal
         }
     }
 
-    static float Ratio(float df, float db) => (float)(df / ((double)df - db));
+    // FLD d(f); FLD d(b); FSUBR; FDIVP: both steps rounded to a float at the x87's 24-bit precision
+    static float Ratio(float df, float db) => df / (df - db);
 
     // t0: below 0 (or not a number) gives 0, above 1 gives 1
     static float Clamp01(float t) => !(t >= 0) ? 0 : t > 1 ? 1 : t;
@@ -281,21 +323,5 @@ public static class GroundDecal
                 yield return Tri(At(i, j), At(i + 1, j), At(i, j + 1));
                 if (i + j + 1 < k) yield return Tri(At(i + 1, j), At(i + 1, j + 1), At(i, j + 1));
             }
-    }
-
-    static float Cross(Vector2 u, Vector2 v) => u.X * v.Y - u.Y * v.X;
-
-    static float PlaneY(Vector3 a, Vector3 b, Vector3 c, Vector2 q)
-    {
-        var w = Weights(new(a.X, a.Z), new(b.X, b.Z), new(c.X, c.Z), q);
-        return w.X * a.Y + w.Y * b.Y + w.Z * c.Y;
-    }
-
-    static Vector3 Weights(Vector2 a, Vector2 b, Vector2 c, Vector2 q)
-    {
-        float d = Cross(b - a, c - a);
-        if (MathF.Abs(d) < 1e-12f) return new Vector3(1, 0, 0);
-        float wb = Cross(q - a, c - a) / d, wc = Cross(b - a, q - a) / d;
-        return new Vector3(1 - wb - wc, wb, wc);
     }
 }

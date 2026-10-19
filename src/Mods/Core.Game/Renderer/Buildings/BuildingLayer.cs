@@ -1070,12 +1070,18 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             var box = r.Node.Transform * r.Visual.Bounds;
             if (!boxes.Any(b => box.Position.X <= b.X1 && box.End.X >= b.X0 && box.Position.Z <= b.Z1 && box.End.Z >= b.Z0)) continue;
             var basePos = g.CellCenter(new Sadk.Formats.Map.Cell(r.Node.Cell.X, r.Node.Cell.Y));
+            // a building lays its decal again at its world matrix as last built (Building::RefreshGroundPlacement S 006ab420
+            // writes worldPos.y, +0xa0, and hands the matrix at +0x54 to AddDecal; Building::UpdateTransform S 006aaab0 rebuilds
+            // that matrix from worldPos only in the next frame), so at the height before this change; a ruin sets its matrix's
+            // translation first (Ruin::RefreshGroundPlacement S 006d4f90) and lays it at the new height
+            var lastBuilt = r.Node.Transform;
             if (MathF.Abs(basePos.Y - r.Base.Y) > 1e-6f)
             {
                 r.Base = basePos;
                 if (r.Demolition < 0) r.Node.Position = basePos;
             }
-            if (r.Demolition < 0 && (r.DecalVisual ?? (r.Decal is not null && !r.Visual.Ruin ? r.Visual : null)) is { } v) LayDecal(r, v, keepOld: true);
+            if (r.Demolition < 0 && (r.DecalVisual ?? (r.Decal is not null && !r.Visual.Ruin ? r.Visual : null)) is { } v)
+                LayDecal(r, v, keepOld: true, toWorld: r.Visual.Ruin ? null : lastBuilt);
             Relaid++;
         }
     }
@@ -1158,9 +1164,10 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     /// Lays the decal of a type under the building on the drawn terrain surface, on a worker thread (renderer.md §13); the
     /// mesh joins the building's node in a later frame (<see cref="FinishDecals"/>). At the terrain detail's finest level a
     /// curved surface is split as the terrain splits it; at one triangle per fine triangle (the faithful and the lowest
-    /// refined detail) the drawn terrain is flat between the samples and so is the decal.
+    /// refined detail) the drawn terrain is flat between the samples and so is the decal. <paramref name="toWorld"/> is the
+    /// matrix the mesh is placed by (null: the building's node's).
     /// </summary>
-    void LayDecal(Record r, BuildingVisual v, bool keepOld = false)
+    void LayDecal(Record r, BuildingVisual v, bool keepOld = false, Transform3D? toWorld = null)
     {
         // laid again over changed ground: the old decal stays until the new one is there
         if (!keepOld) Free(ref r.Decal);
@@ -1168,7 +1175,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         r.DecalVisual = null;
         if (v.Ground is not { } ground || v.DecalMaterial is null || map is null || renderer is null) return;
         r.DecalVisual = v;
-        r.DecalJob = DecalMeshes.LayOnWorker(map, decalDetail, ground.Positions, ground.Uvs, ground.Normals, r.Node.Transform,
+        r.DecalJob = DecalMeshes.LayOnWorker(map, decalDetail, ground.Positions, ground.Uvs, ground.Normals, toWorld ?? r.Node.Transform,
             t => Interlocked.Add(ref decalTicks, t));
         pendingDecals.Add(r);
     }

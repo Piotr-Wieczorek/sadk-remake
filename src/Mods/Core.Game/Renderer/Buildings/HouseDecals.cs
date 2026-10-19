@@ -50,9 +50,12 @@ public static class DecalMeshes
     /// <summary>
     /// Lays a decal mesh placed by <paramref name="toWorld"/> (its owner's world matrix, which <c>HouseDecal::ctor</c>
     /// S 006da650 hands to <c>GroundDecalMesh::Build</c> S 006da2a0) on the drawn terrain surface of a terrain detail, on a
-    /// worker thread (renderer.md §13). At the detail's finest level a curved surface is split as the terrain splits it; at
-    /// one triangle per fine triangle (the faithful and the lowest refined detail) the drawn terrain is flat between the
-    /// samples and so is the decal. The mesh's normals are turned by the matrix's 3 × 3, not renormalised
+    /// worker thread (renderer.md §13). The mesh is cut by the original's terrain triangles under its world box with their
+    /// unpacked vertex normals (<see cref="TerrainGrid.CollectTriangles"/>). At one triangle per fine triangle (the faithful
+    /// and the lowest refined detail: the drawn terrain is flat between the samples) each clipped vertex takes the height the
+    /// original's <c>TerrainGrid::SampleHeightAndNormal</c> S 00687e60 gives at it (<see cref="TerrainGrid.SampleHeight"/>;
+    /// where it finds no triangle the vertex keeps its height); at the detail's finer levels a curved surface is split as the
+    /// terrain splits it and the pieces lie on it. The mesh's normals are turned by the matrix's 3 × 3, not renormalised
     /// (<c>TriangleList::AddMeshTransformed</c> S 0076e530). <paramref name="elapsed"/> gets the Stopwatch ticks the laying
     /// took.
     /// </summary>
@@ -66,14 +69,18 @@ public static class DecalMeshes
         var surface = g.Surface;
         var world = positions.Select(p => toWorld * p).ToArray();
         var turned = normals.Select(n => toWorld.Basis * n).ToArray();
+        var box = positions.Count > 0 ? GroundDecal.WorldBox(positions, toWorld) : new Aabb();
+        Func<Vector3, float> height = k == 1
+            ? p => TerrainGrid.SampleHeight(g, p) ?? p.Y
+            : p => surface.HeightAt(p.X, p.Z, mode);
         return Task.Run(() =>
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             var geometry = GroundDecal.Build(world, uvs, new DecalGround(
-                g.TerrainTriangles,
-                (x, z) => surface.HeightAt(x, z, mode),
+                b => TerrainGrid.CollectTriangles(g, b),
+                height,
                 (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
-                k), turned);
+                k), turned, box);
             elapsed?.Invoke(System.Diagnostics.Stopwatch.GetTimestamp() - start);
             return geometry;
         });
