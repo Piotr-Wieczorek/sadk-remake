@@ -151,23 +151,13 @@ public sealed class AiSaveTests(ITestOutputHelper output)
         w.Bytes(oldForm.Written);
         w.Bytes(logic.AsSpan(at + current.Length));
         int newOffset = w.Length;
-        // the remake part up to the extension count as it is, then the extensions without the AI's
-        var r = new SaveReader(save, remake, save.Length - 16 - remake, MatchKit.Registry);
-        r.Section("Remake Save", SaveGame.RemakeVersion);
-        r.String();
-        for (int n = r.Count(8); n > 0; n--) { r.String(); r.String(); }
-        r.Block();
-        r.Int32();
-        r.Int32();
-        w.Bytes(save.AsSpan(remake, r.Position - remake));
-        var extensions = new List<(string Id, byte[] Bytes)>();
-        for (int n = r.Count(8); n > 0; n--)
-        {
-            string id = r.String();
-            int length = r.Count();
-            var bytes = r.Bytes(length);
-            if (id != AiRemakeStateSystem.SystemId) extensions.Add((id, bytes));
-        }
+        // the remake part up to the extension count as it is (the count, then per extension its id, length and bytes; the first
+        // extension written is the one at the lowest offset), then the extensions without the AI's
+        var first = parsed.Extensions.OrderBy(e => e.Value.Offset).First();
+        int countAt = first.Value.Offset - 4 - (4 + first.Key.Length) - 4;
+        w.Bytes(save.AsSpan(remake, countAt - remake));
+        var extensions = parsed.Extensions.OrderBy(e => e.Value.Offset).Where(e => e.Key != AiRemakeStateSystem.SystemId)
+            .Select(e => (Id: e.Key, Bytes: save.AsSpan(e.Value.Offset, e.Value.Length).ToArray())).ToList();
         Assert.Contains(parsed.Extensions.Keys, k => k == AiRemakeStateSystem.SystemId);
         w.Count(extensions.Count);
         foreach (var (id, bytes) in extensions)
