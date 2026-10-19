@@ -145,8 +145,8 @@ public sealed partial class UiCombo : Control, IUiWidget
         // LayoutCaption S 004afa10 sets to half the button's width (Deployment::GetHalfSize S 004bbe50), or 32 pixels for the
         // button types 4 and 5 (004afb87, 32.0 @007df104); the button's type is its "type" attribute, 12 when absent
         // (Button::LoadFromXml S 004afed0)
-        // [TODO] S 004afa10: the other types' caption changes (types 1, 2, 3, 6: y and text style) are not ported; no shipped
-        // combo box button has a type
+        // [TODO] S 004afa10: the other types' caption fonts and colours (types 0 to 11) are not ported (their place is); no
+        // shipped combo box button has a type
         var font = button.Attr("font") ?? e.Child("item").Child("text").Attr("font");
         text = new Label
         {
@@ -156,9 +156,13 @@ public sealed partial class UiCombo : Control, IUiWidget
         AddChild(text);
         var br = button.Rect(Size, builder.Screen);
         var caption = button.Text();
-        float captionX = CaptionX(button.Int("type", 12), br.Size.X);
-        var centre = br.Position + new Vector2(captionX, br.Size.Y / 2 - 0.001f * builder.Screen.Y);
-        UiBuilder.Anchor(text, centre + (caption?.Offset ?? Vector2.Zero), caption?.Align ?? "left");
+        // the header button's caption at the button's place in the box, at the caption's point of its type
+        // (TextPlacement.CaptionPoint: LayoutCaption S 004afa10, then Text::Draw S 004b43c0)
+        int style = button.Int("type", 12);
+        float captionX = CaptionX(style, br.Size.X);
+        var offset = caption?.Offset ?? Vector2.Zero;
+        UiBuilder.Anchor(text, screen => TextPlacement.Point(br.Position, Vector2.Zero, screen) + TextPlacement.CaptionPoint(br.Size, style, offset, screen),
+            caption?.Align ?? "left");
         fitWidth = FitWidth(Size.X, br.Size.X, captionX);
         text.ThemeChanged += Fit;
         if (button.Exists)

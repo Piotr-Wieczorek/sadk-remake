@@ -195,10 +195,9 @@ public sealed partial class InfoBoxView : Control
         headline.Text = content.Headline;
         Headline = content.Headline;
         headlineLabel = headline;
-        // the original centres a text vertically on its position (ui-toolkit.md §9)
-        headline.Position = box.HeadlinePos;
-        headline.Resized += () => headline.Position = new Vector2(box.HeadlinePos.X, box.HeadlinePos.Y - headline.Size.Y / 2);
         body.AddChild(headline);
+        // the headline's text at its pos and offset in the box, centred vertically on it (Text::Draw S 004b43c0)
+        UiBuilder.Anchor(headline, box.HeadlinePos, box.HeadlineOffset, box.HeadlineAlign);
         body.AddChild(closeButton = Corner(box, box.Close, () => CloseRequested?.Invoke()));
         var help = Corner(box, box.Help, null);
         help.Name = "helpButton";
