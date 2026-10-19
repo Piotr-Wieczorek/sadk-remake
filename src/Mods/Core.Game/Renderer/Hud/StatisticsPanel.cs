@@ -73,8 +73,8 @@ public static class StatisticsCurves
 /// <summary>
 /// The statistics panel (<c>menuStatistics.xml</c>, <c>nMenu::StatisticPanel</c>; ingame-ui.md §3.8.1, hud-panels.md §3.1):
 /// built from its layout (frame, close button, the four tabs), with tab 0's player graph: <c>contGraphPlayers</c> with the
-/// time slider <c>timeScaling</c> and the category chooser <c>filter</c> (a Godot option button over the layout's place,
-/// its eight entries <c>string0..7</c>), <c>graphPlayers</c> with the seven time labels and the two value labels, and one
+/// time slider <c>timeScaling</c> and the category chooser <c>filter</c> (the layout's <c>ComboBoxNew</c>, a
+/// <see cref="UiCombo"/> whose header and rows click as the original's buttons do; its eight entries <c>string0..7</c>), <c>graphPlayers</c> with the seven time labels and the two value labels, and one
 /// curve per player that is active and spotted by the local player (the own player always), in the player's colour, from
 /// the series of the chosen category (<see cref="StatisticsCurves"/>). It redraws when it opens, when the category or the
 /// range changes, and on <see cref="StatisticsSampled"/> while shown.
@@ -111,7 +111,7 @@ public sealed partial class StatisticsPanel : Control
     readonly List<Label> timeLabels = new();
     readonly List<Label> valueLabels = new();
     Control? plot;
-    OptionButton? filter;
+    UiCombo? filter;
     float strength = 0.2f, thickness = 0.009f;
     int iterations = 5;
     int category, range = 60;
@@ -210,19 +210,20 @@ public sealed partial class StatisticsPanel : Control
                 range = StatisticsCurves.TimeRange(v);
                 dirty = true;
             };
-        if (cont.FindChild("filter", true, false) is Control place)
+        // filter is a ComboBoxNew (template comboboxSettings): the generic build made a plain node of it, which the combo box
+        // takes the place of
+        if (cont.FindChild("filter", true, false) is Control place && place.GetParent() is Control holder)
         {
-            var e = contElement.Child("filter");
-            filter = new OptionButton { Name = "filterChoice", FocusMode = FocusModeEnum.None };
-            filter.SetAnchorsPreset(LayoutPreset.FullRect);
-            for (int i = 0; i < e.Int("size", StatisticsCurves.Series); i++) filter.AddItem(e.Attr($"string{i}") ?? $"{i}", i);
-            filter.ItemSelected += index =>
+            holder.RemoveChild(place);
+            place.QueueFree();
+            var combo = filter = ui.Build<UiCombo>(contElement.Child("filter"), holder, holder.Size);
+            combo.PopupLayer = this;
+            combo.ItemSelected += index =>
             {
-                category = (int)index;
+                category = index;
                 foreach (var c in curves) c.ClearPoints();
                 dirty = true;
             };
-            place.AddChild(filter);
         }
     }
 
@@ -274,7 +275,7 @@ public sealed partial class StatisticsPanel : Control
     {
         if (series < 0 || series >= StatisticsCurves.Series) return;
         category = series;
-        filter?.Select(series);
+        if (filter is not null) filter.Selected = series;
         dirty = true;
     }
 
@@ -337,6 +338,8 @@ public sealed partial class StatisticsPanel : Control
         if (Visible && e.IsActionPressed("ui_cancel"))
         {
             GetViewport().SetInputAsHandled();
+            // closeButton's hotkey 27 clicks it (HandleHotkey S 0049ffc0): uiClick0 first
+            Sadk.Presentation.Audio.UiSounds.HotkeyClick(FindChild("closeButton", true, false) as BaseButton);
             Close();
         }
     }

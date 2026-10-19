@@ -138,8 +138,8 @@ public sealed partial class MatchView : Node3D
     PanelContainer? debugBox;
     bool showDebug;
     float tickSeconds = 0.1f;
-    // the match's audio: listener, game speed, pause, music (Audio/MatchAudio.cs)
-    Audio.MatchAudio? audio;
+    // the match's audio, the engine's (Sadk.Presentation.Audio.MatchAudio): listener, game speed, pause, music
+    Sadk.Presentation.Audio.MatchAudio? audio;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -329,11 +329,12 @@ public sealed partial class MatchView : Node3D
         effects = new Particles.SceneEffects(renderer, map.Geometry, local, tickSeconds);
         // the game screen's audio, after the world is built (GameMusic_Init at the end of BuildWorld S 00784d40)
         var geometry = map.Geometry;
-        audio = new Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, host, match, renderer.Camera,
+        audio = new Sadk.Presentation.Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, host, renderer.Camera,
             (x, z) => geometry.HeightAt(x, z), local);
         AddChild(audio);
+        match.PauseChanged += audio.SetPaused;
         // the map's ambient emitters (Ambients::PostLoad S 005366f0 → Sound_AddEmitterAtCell S 0078c320)
-        audio.PlaceAmbients(loaded.Map.Ambients, c => geometry.CellCenter(c));
+        audio.PlaceEmitters(Audio.MapAmbients.Emitters(loaded.Map.Ambients, c => geometry.CellCenter(c)));
         debugSettlers = p.Settlers;
         debugPlace = p.Place;
         simWorld = world;
@@ -585,6 +586,8 @@ public sealed partial class MatchView : Node3D
     {
         summary.Add($"match on {loaded.Ref.Path} ({loaded.Map.Width} × {loaded.Map.Height}), unique id counter {world.Ids.Next}, " +
                     $"checksum {world.ComputeChecksum():x8}, local player {local}");
+        // the game rules a mod changed (docs/remake/mods.md §14): the base game's alone are not listed
+        if (world.Rules.Layered) summary.Add($"rules {world.Rules.Fingerprint}");
         if (world.View<IMapScriptView>() is { HasScript: true } script)
             summary.Add($"map script {loaded.Script?.Name}: {script.ErrorCount} Lua errors in the build" +
                         (script.Reports.Count > 0 ? $"; {string.Join("; ", script.Reports.Take(3))}" : ""));
@@ -649,7 +652,11 @@ public sealed partial class MatchView : Node3D
         match.GameEnd = null;
         if (host is not null) match.End(host);
         // after the pause ended with the game screen (its sounds resumed): the playlist reset, the emitters gone
-        audio?.Close();
+        if (audio is not null)
+        {
+            match.PauseChanged -= audio.SetPaused;
+            audio.Close();
+        }
         animals.Clear();
         renderer.Clear();
         map?.Dispose();

@@ -124,7 +124,7 @@ and their addresses. Gaps that run through many elements:
   as `EditEx::DrawLine` S 0049a750 and `RichTextLayout::Render` S 004e3d20 draw them.
 - **Inferred placement**: members the original creates through virtual `Create` calls take their parent from their
   deployment, and the good list's item grid is `[inferred]` (`GoodList::LayoutItems` S 00649370 not read).
-- **Godot stand-ins**: the quest log's list, the statistics filter, the map chooser's scroll bar, the combo boxes
+- **Godot stand-ins**: the quest log's list, the map chooser's scroll bar, the combo boxes
   (`Panels/UiChoices.cs`) approximate the toolkit widgets.
 
 **menuingame.xml**
@@ -243,7 +243,7 @@ and their addresses. Gaps that run through many elements:
 - `tab/tab1`: page built, its content (inventory / buildings) missing
 - `tab/tab2`: page built, its content (inventory / buildings) missing
 - `tab/tab3`: page built; its tech tree pictures never shown
-- `contGraphPlayers/filter`: a Godot OptionButton over the layout's place stands in for the ComboBoxNew (template comboboxSettings)
+- `contGraphPlayers/filter`: the layout's ComboBoxNew (template comboboxSettings) as `UiCombo` (`UiBuilder.Build<UiCombo>`), its header and rows click uiClick0 (Button::OnClicked S 004b12d0; the header on the release, only while enabled); missing: the list's keyboard handling (as every `UiCombo`)
 - `graphPlayers/graph0`: curve as a Godot Line2D with the line texture instead of the ribbon of ui_graphshader.fx; curve colours from menu.cfg instead of the table S 0087f8c8 [inferred: same colours]; RefreshGraphs S 00642fe0 also needs graphEnabled[i] (the player row's switch, S 00621910), which the remake lacks (always on)
 - `graphPlayers/graph1`: curve as a Godot Line2D with the line texture instead of the ribbon of ui_graphshader.fx; curve colours from menu.cfg instead of the table S 0087f8c8 [inferred: same colours]; RefreshGraphs S 00642fe0 also needs graphEnabled[i] (the player row's switch, S 00621910), which the remake lacks (always on)
 - `graphPlayers/graph2`: curve as a Godot Line2D with the line texture instead of the ribbon of ui_graphshader.fx; curve colours from menu.cfg instead of the table S 0087f8c8 [inferred: same colours]; RefreshGraphs S 00642fe0 also needs graphEnabled[i] (the player row's switch, S 00621910), which the remake lacks (always on)
@@ -342,7 +342,7 @@ and their addresses. Gaps that run through many elements:
 - `Panels/IngameSettingsPanel.cs`: the reset buttons `btResetPriorities`, `btResetDistribution` (commands 0x20022,
   0x20020, which the original's interface never sends).
 - `CurrentMatch.Save.cs`: the save key F5 (`core.game.save`); `cbMenu` Save writing the default save at once.
-- Godot stand-ins inside built panels: the statistics `filterChoice` (an `OptionButton` over `filter`), the curves as
+- Godot stand-ins inside built panels: the statistics curves as
   `Line2D`; the quest log's `ScrollContainer` rows; the map chooser's scroll bar.
 - Dead code: `IngameSettingsPanel.HudButton` has no caller (HudFrame builds `btSettings`).
 - `ScriptUiPresenter.cs`: cinematic, letter, book and tutorial pages posted as messages (their screens are missing).
@@ -778,7 +778,7 @@ The statistics panel `nMenu::StatisticPanel` (`btStatistics`; ingame-ui.md §3.8
 | `contGraphPlayers` | built | `Hud/StatisticsPanel.cs` | S 006225d0 |  |
 | `contGraphPlayers/textStats` | built | `Hud/StatisticsPanel.cs` | S 006225d0 |  |
 | `contGraphPlayers/timeScaling/*` | built | `Hud/StatisticsPanel.cs`, `Panels/UiWidgets.cs` | S 00621820 | time range 60..960 minutes |
-| `contGraphPlayers/filter` | partial | `Hud/StatisticsPanel.cs` | S 00642fe0 | a Godot OptionButton over the layout's place stands in for the ComboBoxNew (template comboboxSettings) |
+| `contGraphPlayers/filter` | partial | `Hud/StatisticsPanel.cs`, `Panels/UiChoices.cs` | S 00642fe0, S 004b12d0 | the layout's ComboBoxNew (template comboboxSettings) as `UiCombo` (`UiBuilder.Build<UiCombo>`), its header and rows click uiClick0 (the header on the release, only while enabled); missing: the list's keyboard handling (as every `UiCombo`) |
 | `contGraphPlayers/filter/headline` | built | `Panels/UiWidgets.cs` |  | static label |
 | `t_graphPointList/*` | built | `Hud/StatisticsPanel.cs` | S 0064bd60 | local template of graphPlayers and graphInventory: the seven time and two value labels (used by graphPlayers; graphInventory is missing) |
 | `graphPlayers` | built | `Hud/StatisticsPanel.cs` | S 00642fe0, S 0064bd60 |  |

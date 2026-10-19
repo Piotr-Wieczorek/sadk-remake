@@ -1,5 +1,3 @@
-using Core.Game;
-using Core.Game.Rendering.Audio;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -398,6 +396,110 @@ public sealed class AudioTests
         Assert.Equal(0, output.Channels.Values.Single().Entry);
     }
 
+    // ── the mixer's channels ──
+
+    /// <summary>
+    /// A mixer with the game's channel table (<see cref="MixerChannels{T}"/>, as <see cref="GodotSoundOutput"/> keeps it): 32
+    /// channels, a channel whose sound ended is free again. <see cref="Frame"/> ends the one-shots that ran out and frees them,
+    /// as the Godot mixer does each frame.
+    /// </summary>
+    sealed class PoolOutput : ISoundOutput
+    {
+        public readonly MixerChannels<FakeOutput.Ch> Table = new(GodotSoundOutput.MaxChannels, _ => { });
+        public readonly Dictionary<int, float> Left = new();
+        public readonly Dictionary<int, float> Durations = new();
+        public int Refused;
+
+        public int PlayEntry(int entry, string bus)
+        {
+            if (entry < 0) return -1;
+            int id = Table.Open(new FakeOutput.Ch { Entry = entry, Bus = bus }, _ => Refused++);
+            if (id != -1) Left[id] = Duration(entry);
+            return id;
+        }
+
+        public int PlayFile(string path, string bus) => PlayEntry(1000, bus);
+        public void SetGain(int channel, float gain) { if (Table.TryGet(channel, out var c)) c.Gain = gain; }
+        public void SetPaused(int channel, bool paused) { if (Table.TryGet(channel, out var c)) c.Paused = paused; }
+        public void SetLoopOff(int channel) { if (Table.TryGet(channel, out var c)) c.LoopOff = true; }
+        public void SetPosition(int channel, Vector3 position) { if (Table.TryGet(channel, out var c)) c.Position = position; }
+        public bool IsPlaying(int channel) => Table.IsPlaying(channel);
+        public bool IsFresh(int channel) => Table.IsPlaying(channel) && Table.TryGet(channel, out var c) && c.Fresh;
+        public void Stop(int channel) => Table.Stop(channel);
+        public float Duration(int entry) => Durations.GetValueOrDefault(entry, 0.5f);
+        public Vector3 ListenerPosition { get; set; }
+        public void SetListener(Vector3 position, Vector3 forward, Vector3 up) => ListenerPosition = position;
+
+        public void Frame(float dt)
+        {
+            foreach (var (id, c) in Table.All.ToList())
+            {
+                c.Fresh = false;
+                if (c.Paused || !Left.ContainsKey(id)) continue;
+                Left[id] -= dt;
+                if (Left[id] <= 0) Table.MarkEnded(id);
+            }
+            Table.FreeEnded();
+        }
+    }
+
+    [Fact]
+    public void AChannelWhoseSoundEndedIsFreeAgain()
+    {
+        // FMOD frees a channel when its sound ends; the players never stop an ended interface sound (S 0056f550)
+        var freed = new List<string>();
+        var table = new MixerChannels<string>(32, freed.Add);
+        for (int i = 0; i < 40; i++)
+        {
+            int id = table.Open($"click {i}");
+            Assert.NotEqual(-1, id);
+            table.MarkEnded(id);
+            Assert.False(table.IsPlaying(id));
+        }
+        // the 33rd freed the 32 ended ones
+        Assert.Equal(32, freed.Count);
+        Assert.Equal(8, table.FreeEnded());
+        Assert.Equal(0, table.Count);
+        // 32 playing channels: the 33rd is refused until one ends or stops
+        var playing = Enumerable.Range(0, 32).Select(i => table.Open($"loop {i}")).ToList();
+        int refusedAt = -1;
+        Assert.Equal(-1, table.Open("one more", held => refusedAt = held));
+        Assert.Equal(32, refusedAt);
+        table.Stop(playing[5]);
+        Assert.NotEqual(-1, table.Open("one more"));
+        Assert.False(table.Stop(playing[5]));
+    }
+
+    [Fact]
+    public void ManyClicksLeaveTheMusicAndTheClicksTheirChannels()
+    {
+        // the maintainer's flow: clicks in the menus and the match, then the playlist's next track and more clicks
+        var output = new PoolOutput();
+        var library = new SoundLibrary(new[]
+        {
+            Rec(1, "uiClick0", SoundType.Gui, 190, 100, is3D: false),
+            Rec(2, "melody", SoundType.Music, 255, tribe: 7, is3D: false),
+            Rec(3, "beat", SoundType.Music, 255, tribe: 7, percussion: true, is3D: false),
+        }, reference => reference);
+        var sys = new SoundSystem(library, output, new Random(1));
+        var started = new List<(string Player, int Id)>();
+        sys.Started += (player, id, _) => started.Add((player, id));
+        output.Durations[library.Variants(2)[0]] = 30f;
+        output.Durations[library.Variants(3)[0]] = 30f;
+        sys.Playlist.AddTrack(2);
+        sys.Playlist.AddTrack(3);
+        for (int frame = 0; frame < 3000; frame++)
+        {
+            if (frame % 20 == 0) sys.PlayUiSound(1);
+            sys.Update(0.05f);
+            output.Frame(0.05f);
+        }
+        // 150 clicks in 150 s, and the rotation melody, beat, melody, ... without a gap
+        Assert.Equal(150, started.Count(s => s.Id == 1));
+        Assert.Equal(new[] { 2, 3, 2, 3, 2, 3 }, started.Where(s => s.Player == "music").Select(s => s.Id).Take(6));
+        Assert.Equal(0, output.Refused);
+    }
+
     // ── a match's music ──
 
     sealed class Fights : IFightListView
@@ -406,31 +508,21 @@ public sealed class AudioTests
         public bool IsPlayerInvolved(int player) => Involved && player == 0;
     }
 
-    sealed class Player : IPlayerView
+    sealed class Player
     {
         public int Index { get; init; }
-        public bool Active => true;
-        public string Name => "";
-        public bool NameIsKey => false;
-        public SlotKind Kind => SlotKind.LocalHuman;
         public RegistryEntry? Tribe { get; init; }
-        public int ColorIndex => 0;
-        public int Team => 0;
-        public int State => 2;
-        public bool MinesNeedFood => false;
         public HashSet<int> Spotted { get; } = new();
-        public bool HasSpotted(int other) => Spotted.Contains(other);
-        public bool HasReached(int other) => false;
-        public IMilitarySettingsView Military => throw new NotSupportedException();
     }
 
-    sealed class Players : IPlayersView
+    sealed class Players : IPlayerContactsView
     {
         public readonly Player[] All;
         public Players(params Player[] all) => All = all;
+        public int Slots => 8;
         public bool IsActive(int index) => index < All.Length;
-        public IMilitarySettingsView MilitaryOf(int index) => throw new NotSupportedException();
-        public IPlayerView PlayerOf(int index) => All[index];
+        public RegistryEntry? TribeOf(int slot) => slot < All.Length ? All[slot].Tribe : null;
+        public bool HasSpotted(int slot, int other) => slot < All.Length && All[slot].Spotted.Contains(other);
     }
 
     [Fact]

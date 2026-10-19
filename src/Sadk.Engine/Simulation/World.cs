@@ -17,6 +17,13 @@ public interface IWorldView
     ISessionView Session { get; }
 
     /// <summary>
+    /// The game rules the match runs by (<see cref="RuleSet"/>, docs/remake/mods.md §14): rules are pure functions of their
+    /// queries, so the presentation may evaluate one where it shows what the simulation decides (the farm's sacrifice buff of
+    /// <c>S2CG::Building::Update</c> S 006abcf0 asks <see cref="IProductAmountRule"/>).
+    /// </summary>
+    RuleSet Rules { get; }
+
+    /// <summary>
     /// The map's grids; null for a world without a map system.
     /// </summary>
     IMapView? Map { get; }
@@ -99,6 +106,12 @@ public sealed partial class World : IWorldView
 
     public SimulationCatalog Catalog { get; }
     public MatchSetup Setup { get; }
+
+    /// <summary>
+    /// The game rules of the world's mod set (<see cref="SimulationCatalog.Rules"/>), resolved before the match: a system takes
+    /// the rule it calls once (<c>World.Rules.Get&lt;IProductAmountRule&gt;()</c>) and keeps it.
+    /// </summary>
+    public RuleSet Rules => Catalog.Rules;
 
     /// <summary>
     /// The registry the world's types come from; null for a world built without one (a world without a map may).
@@ -309,7 +322,8 @@ public sealed partial class World : IWorldView
 
     /// <summary>
     /// The default checksum of the state (sim-boundary.md §4.1, a hook of the tick driver): the tick, the random
-    /// generator, the session values, every system in tick order, the unique id counter, as a CRC-32
+    /// generator, the session values, the rule set when a mod layered a rule (<see cref="RuleSet.WriteChecksum"/>), every system in
+    /// tick order, the unique id counter, as a CRC-32
     /// (<see cref="ChecksumWriter"/>). Like the original's (logic-core.md §3.6) it leaves out what the systems leave out of
     /// <see cref="SimSystem.WriteChecksum"/>: the map, the resources, the doodads.
     /// </summary>
@@ -319,6 +333,7 @@ public sealed partial class World : IWorldView
         w.Int32(Tick);
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
+        Rules.WriteChecksum(w);
         foreach (var s in systems) s.WriteChecksum(w);
         Ids.WriteChecksum(w);
         return w.Value;
@@ -335,6 +350,7 @@ public sealed partial class World : IWorldView
         w.Int32(Tick);
         Random.WriteChecksum(w);
         Session.WriteChecksum(w);
+        Rules.WriteChecksum(w);
         foreach (var s in systems) s.WriteState(w);
         Ids.WriteChecksum(w);
         return w.Value;

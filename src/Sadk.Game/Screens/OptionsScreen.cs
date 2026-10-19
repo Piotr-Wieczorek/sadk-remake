@@ -245,26 +245,39 @@ public sealed partial class OptionsScreen : Control
     // ── mods ──
 
     /// <summary>
-    /// The loaded mods' user settings (mods.md §6.2), grouped by mod: changed at once (<see cref="ModSettings.Set"/>)
-    /// and kept in the profile.
+    /// The loaded mods' user and startup settings (mods.md §6.2), grouped by mod in load order, each mod's user settings
+    /// first. A user setting changes at once (<see cref="ModSettings.Set"/>); a startup setting (the switches of the
+    /// <c>refined</c> mod's fixes, say) belongs to the mod set and its rules, so a change is kept in the profile and takes effect
+    /// when the mods are loaded again (the mods screen's Apply, or the next start), which a note above them says.
+    /// Both are kept in the profile.
     /// </summary>
     Control BuildMods()
     {
         var box = new VBoxContainer { ThemeTypeVariation = ThemeVariations.FormColumn };
         var settings = GameMods.Current?.Settings;
-        var user = settings?.OfScope(SettingScope.User).ToList() ?? new List<SettingDeclaration>();
-        if (settings is null || user.Count == 0)
+        var shown = settings?.OfScope(SettingScope.User).Concat(settings.OfScope(SettingScope.Startup)).ToList() ?? new List<SettingDeclaration>();
+        if (settings is null || shown.Count == 0)
         {
             box.AddChild(new Label { Text = "!engine.options.mods.none", AutowrapMode = TextServer.AutowrapMode.WordSmart });
             return box;
         }
-        foreach (var group in user.GroupBy(d => d.ModId))
+        var order = GameMods.Current!.Mods.Select(m => m.Id).ToList();
+        foreach (var group in shown.GroupBy(d => d.ModId).OrderBy(g => order.IndexOf(g.Key)))
         {
             var title = GameMods.Catalog.Mods.FirstOrDefault(m => m.Id == group.Key)?.Manifest.Title is { Length: > 0 } t ? t : group.Key;
             var heading = SettingsForm.Heading(title);
             heading.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
             box.AddChild(heading);
-            foreach (var d in group) box.AddChild(ModSettingRow(settings, d));
+            bool noted = false;
+            foreach (var d in group)
+            {
+                if (d.Scope == SettingScope.Startup && !noted)
+                {
+                    box.AddChild(new Label { Text = "!engine.options.mods.startup", AutowrapMode = TextServer.AutowrapMode.WordSmart, ThemeTypeVariation = ThemeVariations.Note });
+                    noted = true;
+                }
+                box.AddChild(ModSettingRow(settings, d));
+            }
         }
         return box;
     }
@@ -275,13 +288,17 @@ public sealed partial class OptionsScreen : Control
         var key = "!" + d.Name;
         bool keyed = Locale.Current?.TryFetch(key, out _) == true;
         var label = keyed ? key : d.Description.Length > 0 ? d.Description : d.Name;
+        bool startup = d.Scope == SettingScope.Startup;
         void Store(object value)
         {
-            settings.Set(d.Name, value);
+            // a startup setting waits in the profile for the next load of the mods
+            if (!startup) settings.Set(d.Name, value);
             GameMods.Profile.SetSettingValue(d.Name, ModSettings.Format(value));
             if (!GameMods.Profile.TrySave()) GD.PrintErr($"cannot write {GameMods.Profile.Path}");
         }
-        var current = settings.Value(d.Name);
+        // a startup setting shows what the profile holds (the next load's value), which may differ from the running one
+        var stored = startup ? GameMods.Profile.SettingValues.Where(v => v.Name == d.Name).Select(v => ModSettings.Parse(d, v.Value)).FirstOrDefault() : null;
+        var current = stored ?? settings.Value(d.Name);
         Control control;
         switch (d.Default)
         {
@@ -343,6 +360,8 @@ public sealed partial class OptionsScreen : Control
                         settings.Set(d.Name, d.Default);
                         GameMods.Profile.SetSettingValue(d.Name, null);
                     }
+                    // the startup settings' defaults apply from the next load of the mods
+                    foreach (var d in settings.OfScope(SettingScope.Startup)) GameMods.Profile.SetSettingValue(d.Name, null);
                     GameMods.Profile.TrySave();
                     var scroll = (ScrollContainer)tabs.GetChild(tabs.CurrentTab);
                     var old = scroll.GetChild(0);

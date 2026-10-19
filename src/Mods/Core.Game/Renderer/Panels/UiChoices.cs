@@ -209,13 +209,14 @@ public sealed partial class UiCombo : Control, IUiWidget
 
     public override void _GuiInput(InputEvent e)
     {
-        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true })
-        {
-            // the header is the combo box's button: its click sounds uiClick0 (Button::OnClicked S 004b12d0)
-            Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
-            Toggle();
-            AcceptEvent();
-        }
+        if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) return;
+        AcceptEvent();
+        // the header is the combo box's button: Button::OnMouseButton0Up S 004aecf0 clicks on the release over it, only while it
+        // is enabled; the click sounds uiClick0 first (Button::OnClicked S 004b12d0), then the list opens or closes
+        if (mb.Pressed || !new Rect2(Vector2.Zero, Size).HasPoint(mb.Position)) return;
+        if (!enabled && dropdown is null) return;
+        Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
+        Toggle();
     }
 
     void Toggle()

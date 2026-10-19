@@ -36,7 +36,8 @@ namespace Sadk.Game;
 /// picture of the window once the intents have settled (then quits with <c>--quit</c>); with <c>--shot-after=&lt;seconds&gt;</c> the
 /// picture is taken after that time whatever shows (the next frame drawn after it), and the game ends;
 /// <c>--shot-count=&lt;n&gt;</c> with <c>--shot-every=&lt;seconds&gt;</c> takes a sequence of <c>n</c> pictures from then on, numbered
-/// <c>&lt;name&gt;_00.png</c>, <c>&lt;name&gt;_01.png</c>, ..., before the game ends.
+/// <c>&lt;name&gt;_00.png</c>, <c>&lt;name&gt;_01.png</c>, ..., before the game ends; <c>--script=&lt;file&gt;</c> runs a timed flow
+/// across modes (intents, button presses, mouse clicks, focus changes, the end; see <c>RunScript</c>).
 /// </para>
 /// </summary>
 public partial class Boot : Node
@@ -330,6 +331,7 @@ public partial class Boot : Node
                 else button.EmitSignal(BaseButton.SignalName.Pressed);
                 await Settle(bus);
             }
+        if (Args.TryGetValue("script", out var script)) _ = RunScript(bus, script);
         if (Args.TryGetValue("shot", out var shot) && !Args.ContainsKey("shot-after"))
         {
             for (int i = 0; i < 10; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -339,7 +341,84 @@ public partial class Boot : Node
             if (Unattended) GetTree().Quit(0);
             return;
         }
-        if (Unattended && !Args.ContainsKey("emit") && !Args.ContainsKey("shot-after")) GetTree().Quit(0);
+        if (Unattended && !Args.ContainsKey("emit") && !Args.ContainsKey("shot-after") && !Args.ContainsKey("script")) GetTree().Quit(0);
+    }
+
+    /// <summary>
+    /// <c>--script=&lt;file&gt;</c>: a flow across modes as the player goes through it, one step per line at its time in real
+    /// seconds from the end of the start (whatever the game speed, also while paused): <c>&lt;seconds&gt; &lt;intent&gt;</c>
+    /// emits an intent, <c>&lt;seconds&gt; press &lt;button text&gt;</c> presses a visible button as <c>--press</c> does,
+    /// <c>&lt;seconds&gt; click &lt;x&gt; &lt;y&gt; [right]</c> clicks the mouse at a point of the window (through the viewport's
+    /// input, as a real click), <c>&lt;seconds&gt; key &lt;name&gt;</c> presses and releases a key (Godot's key names: <c>Escape</c>,
+/// <c>Space</c>, <c>V</c>, ...), <c>&lt;seconds&gt; focus out|in</c> sends the window's focus loss or gain to the tree,
+    /// <c>&lt;seconds&gt; quit [code]</c> ends the game. Empty lines and lines starting with <c>#</c> are skipped.
+    /// <code><![CDATA[
+    /// 2 core.game.freegame
+    /// 4 core.game.freegame.start
+    /// 60 core.game.topbar?menu=1&entry=2
+    /// 62 core.game.requester?yes=true
+    /// 300 quit
+    /// ]]></code>
+    /// </summary>
+    async Task RunScript(IntentBus bus, string file)
+    {
+        string[] lines;
+        try { lines = File.ReadAllLines(file); }
+        catch (IOException e) { GD.PrintErr($"--script: {e.Message}"); if (Unattended) GetTree().Quit(4); return; }
+        double start = PresentationClock.Current.Real;
+        foreach (var raw in lines)
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            var parts = line.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length < 2 || !double.TryParse(parts[0], System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out double at))
+            {
+                GD.PrintErr($"--script: not a step: \"{line}\"");
+                continue;
+            }
+            double wait = start + at - PresentationClock.Current.Real;
+            if (wait > 0)
+                await ToSignal(GetTree().CreateTimer(wait, processAlways: true, processInPhysics: false, ignoreTimeScale: true),
+                    SceneTreeTimer.SignalName.Timeout);
+            var words = parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            GD.Print($"--script: {at:0.##} s: {parts[1]}");
+            switch (words[0])
+            {
+                case "quit":
+                    GetTree().Quit(words.Length > 1 && int.TryParse(words[1], out int code) ? code : 0);
+                    return;
+                case "press":
+                    var text = parts[1]["press".Length..].Trim();
+                    var button = FindButton(GetTree().Root, text, exact: true) ?? FindButton(GetTree().Root, text, exact: false);
+                    if (button is null) { GD.PrintErr($"--script: no visible button \"{text}\""); break; }
+                    if (button.ToggleMode) button.ButtonPressed = !button.ButtonPressed;
+                    else button.EmitSignal(BaseButton.SignalName.Pressed);
+                    break;
+                case "click" when words.Length >= 3 && float.TryParse(words[1], System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out float x) && float.TryParse(words[2],
+                        System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float y):
+                    var index = words.Length > 3 && words[3] == "right" ? MouseButton.Right : MouseButton.Left;
+                    var at2 = new Vector2(x, y);
+                    Input.ParseInputEvent(new InputEventMouseMotion { Position = at2, GlobalPosition = at2 });
+                    Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = index, Pressed = true, Position = at2, GlobalPosition = at2,
+                        ButtonMask = index == MouseButton.Right ? MouseButtonMask.Right : MouseButtonMask.Left });
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = index, Pressed = false, Position = at2, GlobalPosition = at2 });
+                    break;
+                case "key" when words.Length >= 2 && OS.FindKeycodeFromString(words[1]) is var key && key != Key.None:
+                    Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+                    break;
+                case "focus" when words.Length >= 2:
+                    GetTree().Root.PropagateNotification(words[1] == "out" ? (int)NotificationApplicationFocusOut : (int)NotificationApplicationFocusIn);
+                    break;
+                default:
+                    bus.Emit(Intent.Parse(parts[1], "args"));
+                    break;
+            }
+        }
     }
 
     /// <summary>
