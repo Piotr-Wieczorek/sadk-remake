@@ -82,6 +82,71 @@ public sealed class BuildingsTests
         Assert.Equal(11.9f / 0.9f * 0.5f, BuildingRules.CutHeight(12f, 0.5f), 5);
     }
 
+    [Theory]
+    [InlineData(12f, 0.5f)]
+    [InlineData(5.37f, 0.33f)]
+    [InlineData(7.25f, 0.999f)]
+    [InlineData(3.1f, 0.0123f)]
+    public void TheCutIsFloatArithmeticOnTheFloatConstants(float modelHeight, float p)
+    {
+        // S 006aabe0: FSUB qword [007db630] (0x3FB99999A0000000 = (double)0.1f), FMUL p, FDIV qword [007ea340]
+        // (0x3FECCCCCC0000000 = (double)0.9f), every step rounded to 24 bits (Fpu_SetDefaultControlWord S 0057b9b0 sets
+        // _PC_24 each frame before the scene is drawn): float arithmetic with 0.1f and 0.9f
+        float c01 = (float)BitConverter.Int64BitsToDouble(0x3FB99999A0000000), c09 = (float)BitConverter.Int64BitsToDouble(0x3FECCCCCC0000000);
+        Assert.Equal(0.1f, c01);
+        Assert.Equal(0.9f, c09);
+        float step = modelHeight - c01;
+        step *= p;
+        step /= c09;
+        Assert.Equal(step, BuildingRules.CutHeight(modelHeight, p));
+    }
+
+    [Theory]
+    [InlineData(0f, 0f, false)]          // a site just placed: no house drawn
+    [InlineData(0.0001f, 0f, true)]      // the first stroke of the main phase
+    [InlineData(1f, 0f, true)]           // a finished building (Building::ctor S 006ac810: constrProgress 1) ...
+    [InlineData(0.99f, 0f, true)]        // ... or one finished in the match (the last main-phase value stays)
+    [InlineData(0f, 0.3f, true)]
+    public void TheHouseIsDrawnCutOnlyWithClipProgress(float constr, float upgrade, bool clipped) =>
+        Assert.Equal(clipped, BuildingRules.HasClipProgress(constr, upgrade));
+
+    [Fact]
+    public void AnUpgradesPlaneStandsAtTheBaseThroughItsFramePhase()
+    {
+        // upgradeProgress 0 while the target's frame grows: the old building keeps what lies above the base, the target
+        // what lies below it (S 006a0380 draws both cut as soon as HasClipProgress holds, which it does for any finished
+        // building)
+        Assert.True(BuildingRules.HasClipProgress(1f, 0f));
+        Assert.Equal(0f, BuildingRules.CutHeight(9.5f, 0f));
+    }
+
+    [Theory]
+    [InlineData(12f, 0f, 0f)]
+    [InlineData(12f, 0.45f, 0.4958333f)]   // (12 − 0.1) · 0.45 / 0.9 / 12
+    [InlineData(12f, 0.9f, 0.9916667f)]    // the roof is reached at p = 0.9 · h / (h − 0.1)
+    [InlineData(5f, 0.9f, 0.98f)]
+    public void TheVisibleFractionOfTheHouseFollowsTheMainPhase(float modelHeight, float p, float fraction) =>
+        Assert.Equal(fraction, BuildingRules.CutHeight(modelHeight, p) / modelHeight, 5);
+
+    [Fact]
+    public void ASiteWhoseRemainderRoundsAwayIsStillUnderConstruction()
+    {
+        // Building::Update S 006abcf0 tests remainingA > 0 || remainingB > 0; 1 − 1e-8f is 1f
+        var s = BuildingState.FromRemaining(1e-8f, 0);
+        Assert.Equal(1f, s.Build);
+        Assert.True(s.UnderConstruction);
+        Assert.True((s with { Health = 0.5f }).UnderConstruction);
+        Assert.False(BuildingState.FromRemaining(0, 0).UnderConstruction);
+    }
+
+    [Theory]
+    [InlineData(4, 0.7f, 4)]             // 5 · 0.7f = 3.49999994 rounds to 3.5 at 24 bits: 4.0 → 4 (in double it would be 3)
+    [InlineData(9, 0.35f, 4)]            // 10 · 0.35f = 3.49999994 → 3.5: 4 (double: 3)
+    [InlineData(9, 0.95f, 9)]            // 10 · 0.95f → 9.5: 10, held at the stage count 9
+    [InlineData(19, 0.225f, 5)]          // 20 · 0.225f = 4.49999988 → 4.5: 5 (double: 4)
+    public void TheStageSumIsRoundedAt24Bits(int stages, float built, int stage) =>
+        Assert.Equal(stage, BuildingRules.Stage(stages, built));
+
     [Fact]
     public void ProgressMovesToTheNewValueOverTheTickAfterTheWrite()
     {

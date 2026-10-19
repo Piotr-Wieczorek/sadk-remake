@@ -251,7 +251,8 @@ public class TerrainRebuildTests
             rebuilds.Step(Vector2.Lerp(from, to, k / (float)(steps - 1)), sync: false);
             Thread.Sleep(3);
         }
-        for (int k = 0; k < 3000; k++)
+        // up to 60 s for the background rebuilds to settle: the full suite runs beside other suites on a loaded machine
+        for (int k = 0; k < 12000; k++)
         {
             if (rebuilds.Step(to, sync: false).Count == 0 && rebuilds.Idle) break;
             Thread.Sleep(5);

@@ -19,7 +19,8 @@ namespace Core.Game.Rendering.Buildings;
 /// variation slot, alpha test &gt; 127); the <c>…LOD0</c> part switched by Godot's visibility ranges
 /// (<see cref="LodMode"/>).</description></item>
 /// <item><description>Construction: the frame's stages <c>0 .. stage − 1</c>, the rising building cut in model space with
-/// both sides drawn; an upgrade cuts the old type away from below while the target rises.</description></item>
+/// both sides drawn, opaque and alpha-tested as a finished house; an upgrade cuts the old type away from below while the
+/// target rises, the plane at the base from the upgrade's start (<see cref="BuildingRules.HasClipProgress"/>).</description></item>
 /// <item><description>Ground decal laid on the drawn terrain surface, rebuilt when the terrain detail changes the
 /// surface.</description></item>
 /// <item><description>Door and work clips on two animation players, switched off by the building's visibility notifier
@@ -417,13 +418,24 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     {
         if (!records.TryGetValue(id, out var r) || r.Visual.Ruin) return false;
         double now = PresentationClock.Current.Game;
-        // the original keeps the previous tick's logic value and the new one, and moves between them over the next tick
-        r.BuildPrev = r.BuildCur;
-        r.BuildCur = state.Build;
-        r.BuildWritten = now;
-        if (state.Upgrade is { } up)
+        // Building::Update S 006abcf0 keeps the previous tick's logic value and the new one, and moves between them over the
+        // next tick: constrProgress (+0xcc) is written every tick while the building is under construction, upgradeProgress
+        // (+0xe0) every tick in which it is not and upgrades; each write puts the current value into the previous one. The
+        // states come only when something changed, so a value is written when it changes (a tick that writes the same value
+        // again ends the glide, as Interpolate's hold does), and neither is reset when an upgrade starts or ends
+        // (BeginUpgrade S 006ab5b0, EndUpgrade S 006ab710 leave them alone)
+        if (state.UnderConstruction)
         {
-            r.UpPrev = r.State.Upgrade?.Target == up.Target ? r.UpCur : up.Build;
+            if (state.Build != r.BuildCur)
+            {
+                r.BuildPrev = r.BuildCur;
+                r.BuildCur = state.Build;
+                r.BuildWritten = now;
+            }
+        }
+        else if (state.Upgrade is { } up && up.Build != r.UpCur)
+        {
+            r.UpPrev = r.UpCur;
             r.UpCur = up.Build;
             r.UpWritten = now;
         }
@@ -602,12 +614,10 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         // S 006a06d0 draws it, and no per-frame LOD choice touches ruins)
         var mode = d.LodBias is null || d.LodScale is null || r.Visual.Ruin ? BuildingLodMode.Part0 : lodMode;
         r.Parts.SetLod(mode, d.LodBias ?? 0, d.LodScale ?? 1, objectDetails, looks?.LodMargin ?? 0);
-        if (r.TargetParts is { } t)
-        {
-            var td = t.Visual.Descriptor;
-            t.SetLod(td.LodBias is null || td.LodScale is null ? BuildingLodMode.Part0 : lodMode, td.LodBias ?? 0, td.LodScale ?? 1,
-                objectDetails, looks?.LodMargin ?? 0);
-        }
+        // an upgrade's target is drawn with the building's own LOD index, clamped to the target's parts (the index comes from
+        // the building's type entry, BuildingRenderer::Update S 0069ff70; DrawInstance S 0069fb10 clamps it to the part count
+        // of the type entry it draws): the old type's switch distances, the target's last part beyond its count
+        r.TargetParts?.SetLod(mode, d.LodBias ?? 0, d.LodScale ?? 1, objectDetails, looks?.LodMargin ?? 0);
     }
 
     // a state of the tick: frame stages, the cut, the upgrade's parts, fires, the flag, the selection
@@ -642,38 +652,43 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         var s = r.State;
         var n = r.Node;
         if (r.Demolition >= 0) return;
+        // Building_HasClipProgress S 006aae30 on the last values written: whether the house is drawn cut
+        // (BuildingRenderer::RenderInstances S 006a0380)
+        bool clipped = BuildingRules.HasClipProgress(r.BuildCur, r.UpCur);
         if (s.UnderConstruction)
         {
-            // the building's own construction: the frame follows the frame phase, the house rises in the main phase
+            // the building's own construction: the frame follows the frame phase (RenderConstructionSites S 006a0180); the
+            // house is drawn only with clip progress, cut at the plane of constrProgress (GetConstructionClipPlane
+            // S 006aabe0), both sides (D3DCULL_NONE); without it nothing of the house is drawn
             n.FrameDone = s.Frame;
             n.Built = s.Build;
             SetStage(r.Frame, r.Visual.StageCount, s.Frame, n);
-            float p = BuildingRules.Interpolate(r.BuildPrev, r.BuildCur, now - r.BuildWritten, tick);
-            bool rising = s.Build > 0;
-            r.Parts.Visible = rising;
-            r.Parts.SetCut(rising ? BuildingRules.CutHeight(r.Visual.ModelHeight, p) : null, 1);
-            n.CutHeight = rising ? BuildingRules.CutHeight(r.Visual.ModelHeight, p) : -1;
+            float h = BuildingRules.CutHeight(r.Visual.ModelHeight, BuildingRules.Interpolate(r.BuildPrev, r.BuildCur, now - r.BuildWritten, tick));
+            r.Parts.Visible = clipped;
+            r.Parts.SetCut(clipped ? h : null, 1);
+            n.CutHeight = clipped ? h : -1;
             return;
         }
         if (r.Frame is not null) r.Frame.Visible = false;
         if (s.Upgrade is { } up && r.Target is { } target)
         {
-            // the old building stays whole while the target's frame grows; in the main phase it is cut away from below
-            // while the target rises in its place, both at the target's plane
+            // the target's frame grows with the upgrade's frame phase; with clip progress (from the upgrade's start for any
+            // finished building, BuildingRules.HasClipProgress) the old building is kept above the plane of upgradeProgress
+            // and the target below it, both at the target's model height and both sides drawn: the plane stands at the base
+            // through the frame phase and rises in the main phase; without clip progress the old building is drawn whole
+            // and the target not at all
             n.FrameDone = up.Frame;
             n.Built = up.Build;
             SetStage(r.TargetFrame, target.StageCount, up.Frame, n);
-            float p = BuildingRules.Interpolate(r.UpPrev, r.UpCur, now - r.UpWritten, tick);
-            float h = BuildingRules.CutHeight(target.ModelHeight, p);
-            bool main = up.Build > 0;
+            float h = BuildingRules.CutHeight(target.ModelHeight, BuildingRules.Interpolate(r.UpPrev, r.UpCur, now - r.UpWritten, tick));
             r.Parts.Visible = true;
-            r.Parts.SetCut(main ? h : null, -1);
+            r.Parts.SetCut(clipped ? h : null, -1);
             if (r.TargetParts is { } tp)
             {
-                tp.Visible = main;
-                tp.SetCut(main ? h : null, 1);
+                tp.Visible = clipped;
+                tp.SetCut(clipped ? h : null, 1);
             }
-            n.CutHeight = main ? h : -1;
+            n.CutHeight = clipped ? h : -1;
             return;
         }
         n.FrameDone = n.Built = 1;
@@ -705,7 +720,6 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         r.TargetFrame = FrameNode(holder, v, "Frame");
         ApplyLod(r);
         LayDecal(r, v);
-        r.UpPrev = r.UpCur = up.Build;
     }
 
     // "upgrade cancelled" (S 006ab710): the old decal back, the target dropped

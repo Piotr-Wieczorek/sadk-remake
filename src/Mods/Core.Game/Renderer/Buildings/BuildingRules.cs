@@ -64,7 +64,10 @@ public static class BuildingRules
     /// <summary>
     /// The construction frame's stage (<c>Building::GetConstructionStageIndex</c> S 006aa1b0): the subsets
     /// <c>"0" .. stage − 1</c> of the frame mesh are drawn. <paramref name="built"/> is <c>1 − remainingB</c> (the form that
-    /// holds where the device has user clip planes, as every device the remake targets has). <c>toInt</c> truncates.
+    /// holds where the device has user clip planes, as every device the remake targets has). The disassembly multiplies
+    /// <c>stageCount + 1</c> (FILD) by the float <c>built</c>, adds the double 0.5 (S 007d4a90) and truncates
+    /// (<c>__ftol2</c>, S 006f2af0) on the x87 at 24-bit precision (<see cref="CutHeight"/>): float arithmetic, so
+    /// <c>5 · 0.7f</c> rounds to 3.5 and stage 4 begins at <c>built = 0.7f</c>.
     /// </summary>
     public static int Stage(int stageCount, float built)
     {
@@ -75,12 +78,27 @@ public static class BuildingRules
 
     /// <summary>
     /// The height of the rising building's cut above the building's base, in model space
-    /// (<c>Building::GetConstructionClipPlane</c> S 006aabe0: <c>planeY = worldPos.y + (modelHeight − 0.1) · p / 0.9</c>,
-    /// 0.1 and 0.9 float constants). The original's plane is in world space; the building turns only about the vertical
-    /// axis, so model space has the same plane, and a model anywhere on the map is cut alike (the viewer compared a world
-    /// height with a model height, which holds only at y = 0).
+    /// (<c>Building::GetConstructionClipPlane</c> S 006aabe0: <c>planeY = worldPos.y + (modelHeight − 0.1) · p / 0.9</c>).
+    /// The disassembly subtracts and divides by doubles that hold the float values 0.1f and 0.9f (S 007db630
+    /// <c>0x3FB99999A0000000</c>, S 007ea340 <c>0x3FECCCCCC0000000</c>) on the x87, whose precision control the game sets
+    /// to 24 bits every frame (<c>Fpu_SetDefaultControlWord</c> S 0057b9b0: <c>_controlfp(_PC_24, _MCW_PC)</c>; the device
+    /// is made with <c>D3DCREATE_FPU_PRESERVE</c>, <c>CGraphicDevice::CreateDevice</c> S 004d5bf0, so Direct3D leaves it):
+    /// every step rounds as float arithmetic does. The original's plane is in world space; the building turns only about
+    /// the vertical axis, so model space has the same plane, and a model anywhere on the map is cut alike (the original
+    /// adds <c>worldPos.y</c> before its last rounding, a difference below one float step).
     /// </summary>
     public static float CutHeight(float modelHeight, float progress) => (modelHeight - 0.1f) * progress / 0.9f;
+
+    /// <summary>
+    /// Whether the building is drawn cut (<c>Building_HasClipProgress</c> S 006aae30: <c>constrProgress &gt; 0 ||
+    /// upgradeProgress &gt; 0</c>, the last values written, <see cref="Interpolate"/>'s <c>current</c>). In pass
+    /// <c>RenderHouse</c> (<c>BuildingRenderer::RenderInstances</c> S 006a0380) a building under construction is drawn only
+    /// then, and an upgrading one gets both cut draws (the old type kept above the plane, the target below it) only then,
+    /// both with the cull mode <c>D3DCULL_NONE</c>. A building created finished has <c>constrProgress</c> 1
+    /// (<c>Building::ctor</c> S 006ac810) and one finished in the match keeps the last value written in its main phase, so
+    /// an upgrade is drawn cut from its start, its plane at the base while the target's frame grows.
+    /// </summary>
+    public static bool HasClipProgress(float constrProgress, float upgradeProgress) => constrProgress > 0 || upgradeProgress > 0;
 
     /// <summary>
     /// A progress value between two ticks (S 006aabe0: <c>p = prev + (cur − prev) · (1 − (tNext − now) · rate)</c>, with
@@ -91,8 +109,10 @@ public static class BuildingRules
     /// </summary>
     public static float Interpolate(float previous, float current, double sinceWrite, double tickSeconds)
     {
-        double f = tickSeconds > 0 ? Math.Clamp(sinceWrite / tickSeconds, 0, 1) : 1;
-        return previous + (current - previous) * (float)f;
+        // the factor is stored as a float, then (cur − prev) · factor + prev, each step at 24-bit precision (disassembly
+        // S 006aac2d..S 006aac5a)
+        float f = (float)(tickSeconds > 0 ? Math.Clamp(sinceWrite / tickSeconds, 0, 1) : 1);
+        return (current - previous) * f + previous;
     }
 
     /// <summary>

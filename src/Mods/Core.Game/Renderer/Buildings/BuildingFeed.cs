@@ -156,9 +156,18 @@ public sealed record BuildingState
     public bool Selected { get; init; }
 
     /// <summary>
-    /// Whether either construction phase still has work (village-buildings.md §2: under construction).
+    /// Whether either construction phase still has work (village-buildings.md §2: under construction;
+    /// <c>Building::Update</c> S 006abcf0: <c>remainingA &gt; 0 || remainingB &gt; 0</c>). Without an explicit value it is
+    /// <c>Frame &lt; 1 || Build &lt; 1</c>; <see cref="FromRemaining"/> sets it where <c>1 − r</c> rounds to 1 although
+    /// <c>r &gt; 0</c>.
     /// </summary>
-    public bool UnderConstruction => Frame < 1 || Build < 1;
+    public bool UnderConstruction
+    {
+        get => constructing ?? (Frame < 1 || Build < 1);
+        init => constructing = value;
+    }
+
+    readonly bool? constructing;
 
     /// <summary>
     /// A catapult's shot runs: the logic catapult's fire stamp (<c>+0x18</c>) is above 0 (<c>CatapultBuilding::Update</c>
@@ -173,8 +182,17 @@ public sealed record BuildingState
     /// var state = BuildingState.FromRemaining(site.RemainingA, site.RemainingB) with { Health = ratio };
     /// ]]></code>
     /// </summary>
-    public static BuildingState FromRemaining(float remainingA, float remainingB) =>
-        new() { Frame = 1 - Math.Clamp(remainingB, 0, 1), Build = 1 - Math.Clamp(remainingA, 0, 1) };
+    /// <remarks>
+    /// The original tests the remaining values themselves (<c>Building::Update</c> S 006abcf0, <c>Building::ctor</c>
+    /// S 006ac810), and in float32 <c>1 − r</c> is exactly 1 for <c>0 &lt; r &lt; 2⁻²⁵</c>: such a site is still under
+    /// construction (its frame stands, its building is drawn cut at <c>p = 1</c>), so the flag is kept explicitly then.
+    /// </remarks>
+    public static BuildingState FromRemaining(float remainingA, float remainingB)
+    {
+        var state = new BuildingState { Frame = 1 - Math.Clamp(remainingB, 0, 1), Build = 1 - Math.Clamp(remainingA, 0, 1) };
+        bool constructing = remainingA > 0 || remainingB > 0;
+        return state.UnderConstruction == constructing ? state : state with { UnderConstruction = constructing };
+    }
 }
 
 /// <summary>
