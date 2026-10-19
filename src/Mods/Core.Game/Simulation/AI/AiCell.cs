@@ -352,5 +352,131 @@ public sealed partial class AiCell
         foreach (var b in list) w.Int64(b.Id.Value);
     }
 
+    /// <summary>
+    /// <c>Cell::Store</c> S 00594d80: the tag <c>Ai Cell</c> v2; initialized; the Unique; the AI-cell position; the centre; the
+    /// depots, default and military lists (<c>Ai ReferncesBuilding</c>); the productions; the needs; the threat and no-depot
+    /// triggers; <c>CellFull</c> (S 005a6300: the tag <c>AI CellFull</c> v0, initialized, the count, per mark the good id and
+    /// the element, S 005a6140: the tag <c>AI CellFullElement</c> v0, the trigger, the expire count); the demolish trigger and
+    /// type; the consumers; the harbours; the continent id; the working-mode-7, casern and working-mode-9 lists. The trigger at
+    /// +0x110 is not written by the original.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("Ai Cell", 2);
+        w.Bool(Initialized);
+        w.Unique(Id);
+        AiSave.Grid(w, Pos);
+        w.Cell(Centre);
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Depots.Select(b => b.Id));
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Default.Select(b => b.Id));
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Military.Select(b => b.Id));
+        AiSave.Refs(w, AiSave.ReferencesProduction, Productions.Select(p => p.Id));
+        AiSave.Refs(w, AiSave.ReferencesNeed, Needs.Select(n => n.Id));
+        AiSave.Trigger(w, ThreatTrigger);
+        AiSave.Trigger(w, NoDepotTrigger);
+        w.Section("AI CellFull", 0);
+        w.Bool(true);
+        w.Count(Full.Count);
+        foreach (var (good, m) in Full)
+        {
+            w.Int32(good);
+            w.Section("AI CellFullElement", 0);
+            AiSave.Trigger(w, m.Trigger);
+            w.UInt32(m.ExpireCount);
+        }
+        AiSave.Trigger(w, DemolishTrigger);
+        w.Int32(DemolishType);
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Consumers.Select(b => b.Id));
+        AiSave.Refs(w, AiSave.ReferencesHarbor, Harbors.Select(h => h.Id));
+        w.Int32(ContinentId);
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Kind7.Select(b => b.Id));
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Caserns.Select(b => b.Id));
+        AiSave.Refs(w, AiSave.ReferencesBuilding, Kind9.Select(b => b.Id));
+    }
+
+    /// <summary>
+    /// <c>Cell::Load</c> S 00596130 with the version gates of ai-player.md §7: before version 2 the consumers are one reference
+    /// (kept when it names a record, high word not negative), version 0 holds one reference for the working-mode-7 list, the
+    /// working-mode-9 list only from version 2. The references are resolved by <c>Cell::PostLoad</c> S 005947c0 (here the
+    /// relink, <see cref="AiLoad"/>).
+    /// </summary>
+    internal void Load(SaveReader r, AiLoad ctx)
+    {
+        int v = r.Section("Ai Cell", 0, 1, 2);
+        Initialized = r.Bool();
+        Id = r.Unique();
+        Pos = AiSave.Grid(r);
+        Centre = r.Cell();
+        var depots = AiSave.Refs(r, AiSave.ReferencesBuilding);
+        var defaults = AiSave.Refs(r, AiSave.ReferencesBuilding);
+        var military = AiSave.Refs(r, AiSave.ReferencesBuilding);
+        var productions = AiSave.Refs(r, AiSave.ReferencesProduction);
+        var needs = AiSave.Refs(r, AiSave.ReferencesNeed);
+        AiSave.Trigger(r, ThreatTrigger);
+        AiSave.Trigger(r, NoDepotTrigger);
+        r.Section("AI CellFull", 0);
+        r.Bool();
+        Full.Clear();
+        int marks = r.Count(4);
+        for (int i = 0; i < marks; i++)
+        {
+            int good = r.Int32();
+            var m = new CellFullMark();
+            r.Section("AI CellFullElement", 0);
+            AiSave.Trigger(r, m.Trigger);
+            m.ExpireCount = r.UInt32();
+            Full[good] = m;
+        }
+        AiSave.Trigger(r, DemolishTrigger);
+        DemolishType = r.Int32();
+        List<EntityId> consumers;
+        if (v < 2)
+        {
+            var one = r.Unique();
+            consumers = one.Value >= 0 ? new List<EntityId> { one } : new List<EntityId>();
+        }
+        else consumers = AiSave.Refs(r, AiSave.ReferencesBuilding);
+        var harbors = AiSave.Refs(r, AiSave.ReferencesHarbor);
+        ContinentId = r.Int32();
+        List<EntityId> kind7;
+        if (v == 0)
+        {
+            var one = r.Unique();
+            kind7 = one.Value >= 0 ? new List<EntityId> { one } : new List<EntityId>();
+        }
+        else kind7 = AiSave.Refs(r, AiSave.ReferencesBuilding);
+        var caserns = AiSave.Refs(r, AiSave.ReferencesBuilding);
+        var kind9 = v > 1 ? AiSave.Refs(r, AiSave.ReferencesBuilding) : new List<EntityId>();
+        ctx.Link(() =>
+        {
+            void Fill(List<AiBuilding> list, List<EntityId> ids)
+            {
+                list.Clear();
+                foreach (var id in ids)
+                    if (Player.Buildings.TryGetValue(id, out var b)) list.Add(b);
+                    else ctx.Missing("the building of a cell", id);
+            }
+            Fill(Depots, depots);
+            Fill(Default, defaults);
+            Fill(Military, military);
+            Fill(Consumers, consumers);
+            Fill(Kind7, kind7);
+            Fill(Caserns, caserns);
+            Fill(Kind9, kind9);
+            Productions.Clear();
+            foreach (var id in productions)
+                if (Player.Productions.TryGetValue(id, out var p)) Productions.Add(p);
+                else ctx.Missing("the production of a cell", id);
+            Needs.Clear();
+            foreach (var id in needs)
+                if (Player.FindNeed(id) is { } n) Needs.Add(n);
+                else ctx.Missing("the need of a cell", id);
+            Harbors.Clear();
+            foreach (var id in harbors)
+                if (Player.Harbors.TryGetValue(id, out var h)) Harbors.Add(h);
+                else ctx.Missing("the harbour of a cell", id);
+        });
+    }
+
     public override string ToString() => $"ai cell {Id.Value} {Pos}";
 }

@@ -46,9 +46,7 @@ public sealed class PlayerSaveTests
         Assert.True(world.System<StatisticsSystem>()[0].Series(0).Count > 0, "no statistics sample to compare");
         var before = world.ComputeStateHashes().ToDictionary(p => p.Id, p => p.Hash);
         var after = loaded.ComputeStateHashes().ToDictionary(p => p.Id, p => p.Hash);
-        // the computer players' state is not saved yet (ComputerPlayerSystem.Save.cs writes the original's empty form): their
-        // section keeps its place in the order but is left out of the comparison
-        foreach (var id in Sections.Where(id => id != "core.game.ai"))
+        foreach (var id in Sections)
         {
             Assert.True(before[id] == after[id], $"{id}: the state hash differs after the load");
             Assert.Equal(SectionBytes(world, id), SectionBytes(loaded, id));

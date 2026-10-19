@@ -61,6 +61,41 @@ public sealed partial class ConstructionSystem
 
     partial void WriteForester(ChecksumWriter w) => Forester.Write(w);
 
+    partial void SaveForester(SaveWriter w) => Forester.Save(w);
+
+    partial void LoadForester(SaveReader r) => Forester.Load(r);
+
+    partial void SaveShips(SaveWriter w) => Ships.Save(w);
+
+    partial void SaveHunter(SaveWriter w) => Hunter.Save(w);
+
+    partial void SaveSacrificeSite(SaveWriter w) => SacrificeSite.Save(w);
+
+    /// <summary>
+    /// The version gates of <c>ConstructionSystem::Load</c> S 00592860: ShipConstruction from version 1, ConstructionHunter from
+    /// 2, the sacrifice site from 4; a module the save does not hold is activated when the player is active.
+    /// </summary>
+    partial void LoadShipsHunterSacrifice(SaveReader r, int version, bool playerActive)
+    {
+        if (version >= 1) Ships.Load(r);
+        else if (playerActive) Ships.Activate();
+        if (version >= 2) Hunter.Load(r);
+        else if (playerActive) Hunter.Activate();
+        if (version >= 4) SacrificeSite.Load(r);
+        else if (playerActive) SacrificeSite.Activate();
+    }
+
+    /// <summary>
+    /// The end of <c>ConstructionSystem::Load</c> S 00592860 when the system is active: ForesterConstruction, ShipConstruction and
+    /// ConstructionHunter registered as order owners, in that order.
+    /// </summary>
+    partial void RegisterEconomyOwners()
+    {
+        RegisterOrderOwner(Forester);
+        RegisterOrderOwner(Ships);
+        RegisterOrderOwner(Hunter);
+    }
+
     partial void WriteShipHunterSacrifice(ChecksumWriter w)
     {
         Ships.Write(w);
@@ -107,9 +142,14 @@ public sealed class ForesterConstruction : IOrderOwner
     /// </summary>
     internal void Activate()
     {
-        ForesterType = player.Tribe is { } t ? EconomyTribe.FindPlanterOf(player.Data, t, r => r.Timber) : -1;
+        ResolveType();
         Active = true;
     }
+
+    /// <summary>
+    /// <c>AiTribe_FindBuildingPlantingResourceCD6EC133</c>, from <c>Activate</c> and from <c>Load</c> S 005a4080 (not saved).
+    /// </summary>
+    void ResolveType() => ForesterType = player.Tribe is { } t ? EconomyTribe.FindPlanterOf(player.Data, t, r => r.Timber) : -1;
 
     /// <summary>
     /// The thresholds of S 005a41d0: 10 when the stock of the forester's frame good and its input together reach 40, else 40
@@ -171,6 +211,30 @@ public sealed class ForesterConstruction : IOrderOwner
         Order.Write(w);
         w.UInt32(CellCursor);
     }
+
+    /// <summary>
+    /// <c>ForesterConstruction::Store</c> S 005a4030: the tag <c>AI ForesterConstruction</c> v0, active, the order, the cell cursor
+    /// (u32).
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI ForesterConstruction", 0);
+        w.Bool(Active);
+        AiSave.Order(w, Order);
+        w.UInt32(CellCursor);
+    }
+
+    /// <summary>
+    /// <c>ForesterConstruction::Load</c> S 005a4080: the fields of <see cref="Save"/>, then the forester type looked up again.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI ForesterConstruction", 0);
+        Active = r.Bool();
+        AiSave.Order(r, Order);
+        CellCursor = r.UInt32();
+        ResolveType();
+    }
 }
 
 /// <summary>
@@ -216,9 +280,39 @@ public sealed class ShipConstruction : IOrderOwner
     /// </summary>
     internal void Activate()
     {
+        ResolveTypes();
+        Active = true;
+    }
+
+    /// <summary>
+    /// <c>AiTribe_FindBuildingWithSizeBit10</c> and the ship good, from <c>Activate</c> and from <c>Load</c> S 005a58a0 (not
+    /// saved).
+    /// </summary>
+    void ResolveTypes()
+    {
         ShipyardType = player.Tribe is { } t ? EconomyTribe.FindSizeBit10Building(t) : -1;
         ShipGood = EconomyTribe.FirstGoodWithRole(player.World.Registry, r => r.Ship);
-        Active = true;
+    }
+
+    /// <summary>
+    /// <c>ShipConstruction::Store</c> S 005a5860: the tag <c>AI ShipConstruction</c> v0, active, the order.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI ShipConstruction", 0);
+        w.Bool(Active);
+        AiSave.Order(w, Order);
+    }
+
+    /// <summary>
+    /// <c>ShipConstruction::Load</c> S 005a58a0: active, the order, then the shipyard looked up again.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI ShipConstruction", 0);
+        Active = r.Bool();
+        AiSave.Order(r, Order);
+        ResolveTypes();
     }
 
     /// <summary>
@@ -339,6 +433,30 @@ public sealed class ConstructionHunter : IOrderOwner
         Active = true;
     }
 
+    /// <summary>
+    /// <c>ConstructionHunter::Store</c> S 005a5f10: the tag <c>AI ConstructionHunter</c> v0, active, the order, the u32 at +0x3c.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI ConstructionHunter", 0);
+        w.Bool(Active);
+        AiSave.Order(w, Order);
+        w.UInt32(RequestPriority);
+    }
+
+    /// <summary>
+    /// <c>ConstructionHunter::Load</c> S 005a5f60: the fields of <see cref="Save"/>, then +0x40 looked up again
+    /// (<c>AiTribe_FindProducerWithWorkingMode7</c> S 0059f5f0).
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI ConstructionHunter", 0);
+        Active = r.Bool();
+        AiSave.Order(r, Order);
+        RequestPriority = r.UInt32();
+        HunterType = player.Tribe is { } t ? EconomyTribe.FindHunter(t) : -1;
+    }
+
     public void OnPlaced(MapPos pos) => Order.Invalidate();
 
     public void OnOrderFinished(bool couldNotAfford) => Order.Invalidate();
@@ -380,6 +498,25 @@ public sealed class SacrificeSitePlanner
     {
         SacrificeGood = player.Tribe is { } t ? EconomyTribe.SacrificeGood(t) : -1;
         Active = true;
+    }
+
+    /// <summary>
+    /// <c>SacrificeSitePlanner::Store</c> S 005a1d30: the tag <c>AI ConstructionSacrificeSite</c> v1, active.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI ConstructionSacrificeSite", 1);
+        w.Bool(Active);
+    }
+
+    /// <summary>
+    /// <c>SacrificeSitePlanner::Load</c> S 005a1d60: active, then the good looked up again (the version is not read).
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI ConstructionSacrificeSite");
+        Active = r.Bool();
+        SacrificeGood = player.Tribe is { } t ? EconomyTribe.SacrificeGood(t) : -1;
     }
 
     /// <summary>

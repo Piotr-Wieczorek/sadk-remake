@@ -113,9 +113,11 @@ public sealed partial class World : IWorldView
     public int Tick { get; private set; } = -1;
 
     /// <summary>
-    /// The tick counter when the build ended: a tick driver starts a world only at it.
+    /// The tick counter when the build ended: a tick driver starts a world only at it. During the build it is already the tick
+    /// the build ends at (−1, or a save's tick from its map part on), so that a system reading the game time during the build
+    /// (a computer player activated at the start reads <c>nextTickTime</c>) counts its ticks from the right start.
     /// </summary>
-    public int BuiltTick { get; }
+    public int BuiltTick { get; private set; } = -1;
 
     /// <summary>
     /// The logic system's <c>running</c> flag (+0x04): set by the set-up, then the map's stored value. It gates the map's
@@ -267,6 +269,7 @@ public sealed partial class World : IWorldView
         if (map.NextTickTime <= accumulated) accumulated = (float)(map.NextTickTime - 0.01);
         StartClock = new LogicClock(map.FrameDelta, map.NextTickTime, accumulated);
         Tick = unchecked((int)map.TickCounter);
+        BuiltTick = Tick;
     }
 
     /// <summary>

@@ -271,6 +271,61 @@ public sealed class SearchConstructionPlace
     /// <summary>
     /// <c>SearchConstructionPlace::Store</c> S 005a9270.
     /// </summary>
+    /// <summary>
+    /// <c>SearchConstructionPlace::Store</c> S 005a9270: the tag <c>AI SearchConstructionPlace</c> v0; the building type; the cell
+    /// mode; the cell iterator (<c>CellPositionItertator::Store</c> S 005a8b00: the tag <c>AI CellPositionItertator</c> v0, the AI
+    /// cell, the map cell, column, row); the ring's maximum, radius, side and step; the ring cursor, the best cell and the path
+    /// origin; the last fully evaluated ring; the best score; the maximum distance.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI SearchConstructionPlace", 0);
+        w.Int32(BuildingType);
+        w.Bool(CellMode);
+        w.Section("AI CellPositionItertator", 0);
+        AiSave.Grid(w, IterCell);
+        w.Cell(IterPos);
+        w.Int32(Column);
+        w.Int32(Row);
+        w.UInt32((uint)RingMax);
+        w.UInt32((uint)Ring);
+        w.Int32(Side);
+        w.UInt32((uint)Step);
+        w.Cell(RingCursor);
+        w.Cell(BestCell);
+        w.Cell(PathOrigin);
+        w.UInt32(LastFullEvalRing);
+        w.Single(BestScore);
+        w.Int32(MaxDistance);
+    }
+
+    /// <summary>
+    /// <c>SearchConstructionPlace::Load</c> S 005a9330, the mirror of <see cref="Save"/>; the path search is transient
+    /// (ai-player.md §7: A* results are not stored).
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI SearchConstructionPlace", 0);
+        BuildingType = r.Int32();
+        CellMode = r.Bool();
+        r.Section("AI CellPositionItertator", 0);
+        IterCell = AiSave.Grid(r);
+        IterPos = r.Cell();
+        Column = r.Int32();
+        Row = r.Int32();
+        RingMax = (int)r.UInt32();
+        Ring = (int)r.UInt32();
+        Side = r.Int32();
+        Step = (int)r.UInt32();
+        RingCursor = r.Cell();
+        BestCell = r.Cell();
+        PathOrigin = r.Cell();
+        LastFullEvalRing = r.UInt32();
+        BestScore = r.Single();
+        MaxDistance = r.Int32();
+        search = null;
+    }
+
     internal void Write(ChecksumWriter w)
     {
         w.Int32(BuildingType);

@@ -228,4 +228,56 @@ public sealed class MilitaryMap
         }
         AiState.Pos(w, Cursor);
     }
+
+    /// <summary>
+    /// <c>NAI::MilitaryMap::Store</c> S 005862c0: the tag <c>Ai Military Map</c> v0; initialized; width; height; every element
+    /// (no count; S 00586370: the tag <c>AI Military Map Element</c> v2, the five values in offset order, the harbour cells); the
+    /// cursor.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("Ai Military Map", 0);
+        w.Bool(Initialized);
+        w.Int32(Width);
+        w.Int32(Height);
+        foreach (var e in elements)
+        {
+            w.Section("AI Military Map Element", 2);
+            w.Int32(e.Threat);
+            w.Int32(e.ThreatUnfinished);
+            w.Int32(e.ThreatCatapult);
+            w.Int32(e.ScoreCatapult);
+            w.Int32(e.Score);
+            w.Cells(e.Harbors);
+        }
+        AiSave.Grid(w, Cursor);
+    }
+
+    /// <summary>
+    /// <c>NAI::MilitaryMap::Load</c> S 00587380: the grid resized to width × height fresh elements, each loaded
+    /// (<c>MilitaryMapElement::Load</c> S 00586700: up to version 1 threat, unfinished threat and score, the catapult parts 0;
+    /// the harbour cells from version 1), then the cursor.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("Ai Military Map", 0);
+        Initialized = r.Bool();
+        Width = r.Int32();
+        Height = r.Int32();
+        elements = Enumerable.Range(0, Math.Max(0, Width * Height)).Select(_ => new MilitaryMapElement()).ToArray();
+        foreach (var e in elements)
+        {
+            int v = r.Section("AI Military Map Element", 0, 1, 2);
+            e.Threat = r.Int32();
+            e.ThreatUnfinished = r.Int32();
+            if (v >= 2)
+            {
+                e.ThreatCatapult = r.Int32();
+                e.ScoreCatapult = r.Int32();
+            }
+            e.Score = r.Int32();
+            if (v > 0) e.Harbors.AddRange(r.Cells());
+        }
+        Cursor = AiSave.Grid(r);
+    }
 }

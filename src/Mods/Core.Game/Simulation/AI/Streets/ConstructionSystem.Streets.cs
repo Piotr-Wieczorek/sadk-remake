@@ -55,6 +55,22 @@ public sealed partial class ConstructionSystem
 
     partial void WriteStreetConstruction(ChecksumWriter w) => Streets.Write(w);
 
+    partial void SaveStreetConstruction(SaveWriter w) => Streets.Save(w);
+
+    partial void LoadStreetConstruction(SaveReader r) => Streets.Load(r);
+
+    partial void SaveStreetOptimizers(SaveWriter w)
+    {
+        StreetOptimizer.Save(w);
+        RouteOptimizer.Save(w);
+    }
+
+    partial void LoadStreetOptimizers(SaveReader r)
+    {
+        StreetOptimizer.Load(r);
+        RouteOptimizer.Load(r);
+    }
+
     partial void WriteStreetOptimizers(ChecksumWriter w)
     {
         StreetOptimizer.Write(w);

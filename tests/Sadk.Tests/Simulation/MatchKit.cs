@@ -155,4 +155,12 @@ static class MatchKit
 
     public static SimHost Host(World world, ICommandTransport? transport = null) =>
         new(world, transport ?? new OfflineTransport(world.Catalog.Commands), SimKit.Options());
+
+    /// <summary>
+    /// A host whose tick interval is the game config's, as the game's own host runs (<c>SimHostOptions.For</c>): the saved
+    /// <c>nextTickTime</c> then equals the computer players' game time (<c>ComputerPlayerSystem.Now</c>, which adds the same
+    /// interval), so a loaded world with computer players continues exactly as the uninterrupted one.
+    /// </summary>
+    public static SimHost GameSpeedHost(World world) =>
+        new(world, new OfflineTransport(world.Catalog.Commands), SimKit.Options(world.System<VillageSystem>().GameConfig.GameSpeed));
 }

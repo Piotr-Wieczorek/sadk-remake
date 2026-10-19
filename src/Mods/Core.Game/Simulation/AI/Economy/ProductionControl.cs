@@ -166,6 +166,28 @@ public sealed class ProductionControl
         w.Bool(Active);
         w.Int32(Cursor);
     }
+
+    /// <summary>
+    /// <c>ProductionControl::Store</c> S 0058ba90: the tag <c>AI ProductionControl</c> v0, active, the cursor (a good id).
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI ProductionControl", 0);
+        w.Bool(Active);
+        w.Int32(Cursor);
+    }
+
+    /// <summary>
+    /// <c>ProductionControl::Load</c> S 0058c030: active, the cursor; when active the tribe goods cached again
+    /// (<see cref="RefreshTribeGoods"/>).
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI ProductionControl", 0);
+        Active = r.Bool();
+        Cursor = r.Int32();
+        if (Active) RefreshTribeGoods();
+    }
 }
 
 // The construction selection asks the production control (§3.5).

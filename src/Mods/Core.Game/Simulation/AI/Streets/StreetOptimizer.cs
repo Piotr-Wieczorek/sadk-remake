@@ -66,6 +66,31 @@ public sealed class StreetOptimizer
         w.Bool(Active);
         w.UInt32(StreetCursor);
     }
+
+    /// <summary>
+    /// <c>StreetOptimizer::Store</c> S 005a43f0: the tag <c>AI StreetOptimizer</c> v1, active, the cursor (u32).
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI StreetOptimizer", 1);
+        w.Bool(Active);
+        w.UInt32(StreetCursor);
+    }
+
+    /// <summary>
+    /// <c>StreetOptimizer::Load</c> S 005a4430: version 0 holds a 64-bit value instead (read and dropped, cursor 0).
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        int v = r.Section("AI StreetOptimizer", 0, 1);
+        Active = r.Bool();
+        if (v >= 1) StreetCursor = r.UInt32();
+        else
+        {
+            r.Int64();
+            StreetCursor = 0;
+        }
+    }
 }
 
 /// <summary>
@@ -482,5 +507,37 @@ public sealed class StreetRouteOptimizer
         w.Int32(PathIndex);
         w.UInt32(FailCount);
         w.UInt32(AStarStep);
+    }
+
+    /// <summary>
+    /// <c>StreetRouteOptimizer::Store</c> S 005a4680: the tag <c>AI StreetRouteOptimizer</c> v1; active; the key (one 64-bit
+    /// write); the cells; the stage (u32); the path index; the failures (u32); the map-path step (u32).
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI StreetRouteOptimizer", 1);
+        w.Bool(Active);
+        w.Int64(CurrentKey);
+        w.Cells(path);
+        w.UInt32(Stage);
+        w.Int32(PathIndex);
+        w.UInt32(FailCount);
+        w.UInt32(AStarStep);
+    }
+
+    /// <summary>
+    /// <c>StreetRouteOptimizer::Load</c> S 005a4eb0: the map-path step only from version 1 (else 0).
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        int v = r.Section("AI StreetRouteOptimizer", 0, 1);
+        Active = r.Bool();
+        CurrentKey = r.Int64();
+        path.Clear();
+        path.AddRange(r.Cells());
+        Stage = r.UInt32();
+        PathIndex = r.Int32();
+        FailCount = r.UInt32();
+        AStarStep = v >= 1 ? r.UInt32() : 0;
     }
 }

@@ -129,6 +129,7 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
     public override void Update()
     {
         if (!Enabled) return;
+        if (RepairPending) RepairUnsavedComputers();
         AiTick++;
         for (int i = 0; i < players.Length; i++)
         {

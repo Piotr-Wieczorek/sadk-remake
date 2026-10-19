@@ -143,6 +143,40 @@ public sealed class ExpansionSystem
         w.Int32(Source);
         w.Bool(Expedition.Active);
     }
+
+    /// <summary>
+    /// <c>ExpansionSystem::Store</c> S 00590e70: the tag <c>Ai ExpansionSystem</c> v1; active; the current target; the candidate;
+    /// the source; the expedition (S 005a0240: the tag <c>AI Expedition</c> v0, active).
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("Ai ExpansionSystem", 1);
+        w.Bool(Active);
+        AiSave.Target(w, Current);
+        AiSave.Target(w, Candidate);
+        w.Int32(Source);
+        w.Section("AI Expedition", 0);
+        w.Bool(Expedition.Active);
+    }
+
+    /// <summary>
+    /// <c>ExpansionSystem::Load</c> S 00590ed0: the fields of <see cref="Save"/>; a version-0 record holds no expedition, which is
+    /// then set active when the player is.
+    /// </summary>
+    internal void Load(SaveReader r, bool playerActive)
+    {
+        int v = r.Section("Ai ExpansionSystem", 0, 1);
+        Active = r.Bool();
+        AiSave.Target(r, Current);
+        AiSave.Target(r, Candidate);
+        Source = r.Int32();
+        if (v > 0)
+        {
+            r.Section("AI Expedition", 0);
+            Expedition.Active = r.Bool();
+        }
+        else if (playerActive) Expedition.Active = true;
+    }
 }
 
 /// <summary>
@@ -342,6 +376,39 @@ public sealed class AiResourceSystem
         Target.Write(w);
         w.Int32(State);
     }
+
+    /// <summary>
+    /// <c>ResourceSystem::Store</c> S 005905a0: the tag <c>Ai ResourceSystem</c> v0; active; the queue (<c>Ai ReferncesNeed</c>);
+    /// the request; the state.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("Ai ResourceSystem", 0);
+        w.Bool(Active);
+        AiSave.Refs(w, AiSave.ReferencesNeed, queue.Select(n => n.Id));
+        AiSave.Target(w, Target);
+        w.Int32(State);
+    }
+
+    /// <summary>
+    /// <c>ResourceSystem::Load</c> S 005905f0 with the post-load S 00582e10 (the queue's references resolved at the relink, in
+    /// their order).
+    /// </summary>
+    internal void Load(SaveReader r, AiLoad ctx)
+    {
+        r.Section("Ai ResourceSystem", 0);
+        Active = r.Bool();
+        var ids = AiSave.Refs(r, AiSave.ReferencesNeed);
+        AiSave.Target(r, Target);
+        State = r.Int32();
+        queue.Clear();
+        ctx.Link(() =>
+        {
+            foreach (var id in ids)
+                if (player.FindNeed(id) is { } n) queue.Add(n);
+                else ctx.Missing("a queued need of the resource system", id);
+        });
+    }
 }
 
 /// <summary>
@@ -382,5 +449,28 @@ public sealed class ConqueredContinents
         w.Bool(Active);
         w.UInt32((uint)ids.Count);
         foreach (int id in ids) w.Int32(id);
+    }
+
+    /// <summary>
+    /// <c>ConqueredContinents::Store</c> S 0058b510: the tag <c>Ai ConqueredContinents</c> v0, active, the count, the ids.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("Ai ConqueredContinents", 0);
+        w.Bool(Active);
+        w.Count(ids.Count);
+        foreach (int id in ids) w.Int32(id);
+    }
+
+    /// <summary>
+    /// <c>ConqueredContinents::Load</c> S 0058b6b0: the ids inserted into the set.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("Ai ConqueredContinents", 0);
+        Active = r.Bool();
+        ids.Clear();
+        int n = r.Count(4);
+        for (int i = 0; i < n; i++) ids.Add(r.Int32());
     }
 }

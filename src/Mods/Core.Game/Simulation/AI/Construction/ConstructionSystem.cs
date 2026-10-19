@@ -8,7 +8,11 @@ namespace Core.Game.AI;
 /// </summary>
 public sealed class ConstructionOrder
 {
-    public int Mode { get; set; }
+    /// <summary>
+    /// 0 by cell, 1 by position; the constructor S 005a17a0 starts it at 1, with the cell and the position (−1, −1), radius,
+    /// priority and timestamp 0 and no building type.
+    /// </summary>
+    public int Mode { get; set; } = 1;
     public GridPos CellPos { get; set; } = GridPos.None;
     public MapPos Pos { get; set; } = MapPos.None;
     public int Radius { get; set; }
@@ -273,6 +277,70 @@ public sealed partial class ConstructionSystem
     }
 
     /// <summary>
+    /// <c>ConstructionSystem::Store</c> S 00591f70: the tag <c>Ai ConstructionSystem</c> v4; active; the order; the active owner;
+    /// BuildingConstruction; StreetConstruction; ForesterConstruction; StreetOptimizer; StreetRouteOptimizer; ShipConstruction;
+    /// ConstructionHunter; the sacrifice site. The back-off pair is not part of it (the remake keeps it in its extension,
+    /// <see cref="AiRemakeStateSystem"/>).
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("Ai ConstructionSystem", 4);
+        w.Bool(Active);
+        AiSave.Order(w, Order);
+        w.Int32(ActiveOwnerId);
+        Building.Save(w);
+        SaveStreetConstruction(w);
+        SaveForester(w);
+        SaveStreetOptimizers(w);
+        SaveShips(w);
+        SaveHunter(w);
+        SaveSacrificeSite(w);
+    }
+
+    /// <summary>
+    /// <c>ConstructionSystem::Load</c> S 00592860: the fields of <see cref="Save"/>; a module the version does not hold
+    /// (ShipConstruction before 1, ConstructionHunter before 2, the sacrifice site before 4) is activated instead when the player
+    /// is active; then, when the system is active, ForesterConstruction, ShipConstruction and ConstructionHunter are registered as
+    /// order owners, in that order. The back-off pair keeps the constructor's 0 (a save of the original does not hold it).
+    /// </summary>
+    internal void Load(SaveReader r, bool playerActive)
+    {
+        owners.Clear();
+        int v = r.Section("Ai ConstructionSystem", 0, 1, 2, 3, 4);
+        Active = r.Bool();
+        AiSave.Order(r, Order);
+        ActiveOwnerId = r.Int32();
+        Building.Load(r);
+        LoadStreetConstruction(r);
+        LoadForester(r);
+        LoadStreetOptimizers(r);
+        LoadShipsHunterSacrifice(r, v, playerActive);
+        BackoffCounter = BackoffLimit = 0;
+        if (Active) RegisterEconomyOwners();
+    }
+
+    /// <summary>
+    /// The remake's extension (<see cref="AiRemakeStateSystem"/>): the back-off pair, which the original does not save.
+    /// </summary>
+    internal void SetBackoff(int counter, int limit)
+    {
+        BackoffCounter = counter;
+        BackoffLimit = limit;
+    }
+
+    partial void SaveStreetConstruction(SaveWriter w);
+    partial void SaveForester(SaveWriter w);
+    partial void SaveStreetOptimizers(SaveWriter w);
+    partial void SaveShips(SaveWriter w);
+    partial void SaveHunter(SaveWriter w);
+    partial void SaveSacrificeSite(SaveWriter w);
+    partial void LoadStreetConstruction(SaveReader r);
+    partial void LoadForester(SaveReader r);
+    partial void LoadStreetOptimizers(SaveReader r);
+    partial void LoadShipsHunterSacrifice(SaveReader r, int version, bool playerActive);
+    partial void RegisterEconomyOwners();
+
+    /// <summary>
     /// StreetConstruction (Streets/).
     /// </summary>
     partial void WriteStreetConstruction(ChecksumWriter w);
@@ -388,6 +456,33 @@ public sealed class BuildingConstruction
                 State = 1;
                 return;
         }
+    }
+
+    /// <summary>
+    /// <c>BuildingConstruction::Store</c> S 005a1900: the tag <c>AI BuildingConstruction</c> v0; active; state; the order; the
+    /// search; the result.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI BuildingConstruction", 0);
+        w.Bool(Active);
+        w.Int32(State);
+        AiSave.Order(w, Order);
+        Search.Save(w);
+        w.Cell(Result);
+    }
+
+    /// <summary>
+    /// <c>BuildingConstruction::Load</c> S 005a1960, the mirror of <see cref="Save"/>.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI BuildingConstruction", 0);
+        Active = r.Bool();
+        State = r.Int32();
+        AiSave.Order(r, Order);
+        Search.Load(r);
+        Result = r.Cell();
     }
 
     /// <summary>

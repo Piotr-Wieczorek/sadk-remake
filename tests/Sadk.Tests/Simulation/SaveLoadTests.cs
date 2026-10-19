@@ -104,7 +104,7 @@ public sealed class SaveLoadTests(ITestOutputHelper output)
     public void AFightRoundTrips()
     {
         if (!MatchKit.Available) return;
-        Assert.Empty(RoundTrip("MP_2P_steinfjord", Attack, new[] { 1450, 1700 }, 2500));
+        Assert.Empty(RoundTrip("MP_2P_steinfjord", Attack, new[] { 1450, 1700 }, 2500, computers: false));
     }
 
     [Fact]
@@ -119,16 +119,16 @@ public sealed class SaveLoadTests(ITestOutputHelper output)
     /// each of <paramref name="saveTicks"/> (before that tick's commands); then each save is loaded, saved again (the bytes must
     /// be equal) and run to the end with the commands from its tick on. Returns what differed.
     /// </summary>
-    List<string> RoundTrip(string mapName, string script, int[] saveTicks, int end)
+    List<string> RoundTrip(string mapName, string script, int[] saveTicks, int end, bool computers = true)
     {
         var map = MatchKit.Map(mapName);
         var catalog = MatchKit.Catalog();
         var commands = Parse(script, catalog);
-        // the computer slots as remote humans: the computer players' state is not saved yet (ComputerPlayerSystem.Save.cs), so
-        // the round trips test every other system with the opponents' castles and soldiers but no AI
-        var setup = MatchKit.Setup(map, (_, s) => s.Kind == SlotKind.Computer ? s with { Kind = SlotKind.RemoteHuman } : s);
-        var world = MatchKit.Build(map, setup, catalog);
-        var host = MatchKit.Host(world);
+        // computers: false plays the computer slots by remote humans. The fight's round trip needs it: with the computer player
+        // building, a load rebuilds the village's order index from the order vector as the original does (S 005625c0), so the
+        // settler orders are served in another order than in the uninterrupted game and the two part (AiSaveTests)
+        var world = MatchKit.Build(map, computers ? null : MatchKit.WithoutComputers(map), catalog);
+        var host = MatchKit.GameSpeedHost(world);
         var reference = new Dictionary<int, (uint Checksum, uint State, IReadOnlyList<(string Id, uint Hash)> Systems)>();
         var saves = new List<(int Tick, byte[] Bytes)>();
         Drive(host, world, commands, end, t =>
@@ -143,7 +143,7 @@ public sealed class SaveLoadTests(ITestOutputHelper output)
             var loaded = World.Load(catalog, MatchKit.Registry, SaveGame.Parse(file, MatchKit.Registry));
             foreach (var w in loaded.BuildWarnings) output.WriteLine($"{mapName} @{tick}: warning: {w}");
             Assert.Equal(tick, loaded.Tick);
-            var loadedHost = MatchKit.Host(loaded);
+            var loadedHost = MatchKit.GameSpeedHost(loaded);
             loadedHost.Flush();
             var again = loadedHost.Save();
             if (!again.AsSpan().SequenceEqual(bytes))
@@ -152,10 +152,9 @@ public sealed class SaveLoadTests(ITestOutputHelper output)
             Drive(loadedHost, loaded, commands.Where(c => c.Tick >= tick).ToList(), end, t =>
             {
                 if (diverged is not null) return;
-                // every system's state hash but the computer players' (not saved yet, ComputerPlayerSystem.Save.cs; with the computer
-                // slots as remote humans nothing else reads it)
+                // every system's state hash, the computer players' included
                 var r = reference[t];
-                var differ = loaded.ComputeStateHashes().Zip(r.Systems).Where(p => p.First.Hash != p.Second.Hash && p.First.Id != "core.game.ai")
+                var differ = loaded.ComputeStateHashes().Zip(r.Systems).Where(p => p.First.Hash != p.Second.Hash)
                     .Select(p => p.First.Id).ToList();
                 if (differ.Count == 0) return;
                 diverged = $"{mapName} @{tick}: diverged at tick {t}: {string.Join(", ", differ)}";

@@ -99,9 +99,14 @@ public sealed class CellDepotCreation : IOrderOwner
     /// </summary>
     internal void Activate()
     {
-        DepotType = cells.Player.Tribe is { } t ? EconomyTribe.FindPlainDepot(t) : -1;
+        ResolveDepotType();
         Active = true;
     }
+
+    /// <summary>
+    /// <c>AiTribe_FindPlainDepotBuilding</c>, from <c>Activate</c> and from <c>Load</c> S 0059e380 (the type is not saved).
+    /// </summary>
+    void ResolveDepotType() => DepotType = cells.Player.Tribe is { } t ? EconomyTribe.FindPlainDepot(t) : -1;
 
     /// <summary>
     /// <c>CellDepotCreation::Update</c> S 0059e4c0: only while no order is pending. Among the cells (creation order) whose
@@ -137,6 +142,27 @@ public sealed class CellDepotCreation : IOrderOwner
     {
         w.Bool(Active);
         Order.Write(w);
+    }
+
+    /// <summary>
+    /// <c>CellDepotCreation::Store</c> S 0059e340: the tag <c>Ai CellDepotCreation</c> v0, active, the order.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("Ai CellDepotCreation", 0);
+        w.Bool(Active);
+        AiSave.Order(w, Order);
+    }
+
+    /// <summary>
+    /// <c>CellDepotCreation::Load</c> S 0059e380: active, the order, then the depot type looked up again.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("Ai CellDepotCreation", 0);
+        Active = r.Bool();
+        AiSave.Order(r, Order);
+        ResolveDepotType();
     }
 }
 
@@ -194,13 +220,20 @@ public sealed class CellClearing : IOrderOwner
     {
         var player = cells.Player;
         Cursor.Init(player.Map.Width, player.Map.Height);
-        if (player.Tribe is { } t)
-        {
-            ProducerA = EconomyTribe.FindProducerOfResource(player.Data, t, BuildingWorkingMode.Mining, r => r.Timber);
-            ProducerB = EconomyTribe.FindProducerOfResource(player.Data, t, BuildingWorkingMode.Mining, r => r.Stone);
-        }
+        ResolveProducers();
         Enabled = true;
         Active = true;
+    }
+
+    /// <summary>
+    /// The two producer lookups of <c>Activate</c>, also run by <c>Load</c> S 0059d680 (the types are not saved).
+    /// </summary>
+    void ResolveProducers()
+    {
+        var player = cells.Player;
+        if (player.Tribe is not { } t) return;
+        ProducerA = EconomyTribe.FindProducerOfResource(player.Data, t, BuildingWorkingMode.Mining, r => r.Timber);
+        ProducerB = EconomyTribe.FindProducerOfResource(player.Data, t, BuildingWorkingMode.Mining, r => r.Stone);
     }
 
     /// <summary>
@@ -250,5 +283,30 @@ public sealed class CellClearing : IOrderOwner
         Cursor.Write(w);
         Order.Write(w);
         w.Bool(Enabled);
+    }
+
+    /// <summary>
+    /// <c>CellClearing::Store</c> S 0059d630: the tag <c>AI CellClearing</c> v0, active, the cursor, the order, enabled.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI CellClearing", 0);
+        w.Bool(Active);
+        AiSave.Iterator(w, Cursor);
+        AiSave.Order(w, Order);
+        w.Bool(Enabled);
+    }
+
+    /// <summary>
+    /// <c>CellClearing::Load</c> S 0059d680: the fields of <see cref="Save"/>, then the two producers looked up again.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI CellClearing", 0);
+        Active = r.Bool();
+        AiSave.Iterator(r, Cursor);
+        AiSave.Order(r, Order);
+        Enabled = r.Bool();
+        ResolveProducers();
     }
 }

@@ -93,6 +93,48 @@ public sealed class ResourceMapElements
             w.Int32(e.AreaId);
         }
     }
+
+    /// <summary>
+    /// <c>ResourceMapElements::Store</c> S 0059c1a0: the tag <c>AI ResourceMapElements</c> v0, the count, each element.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI ResourceMapElements", 0);
+        w.Count(items.Count);
+        foreach (var e in items) SaveElement(w, e);
+    }
+
+    /// <summary>
+    /// <c>ResourceMapElements::Load</c> S 0059c990: the list as saved (appended, not merged).
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI ResourceMapElements", 0);
+        items.Clear();
+        int n = r.Count(28);
+        for (int i = 0; i < n; i++) items.Add(LoadElement(r));
+    }
+
+    /// <summary>
+    /// <c>ResourceMapElement::Store</c> S 0059c040: the tag <c>AI ResourceMapElement</c> v0, resource, kind, amount, area.
+    /// </summary>
+    internal static void SaveElement(SaveWriter w, ResourceMapElement e)
+    {
+        w.Section("AI ResourceMapElement", 0);
+        w.Int32(e.ResourceId);
+        w.Int32(e.SourceKind);
+        w.Int32(e.Amount);
+        w.Int32(e.AreaId);
+    }
+
+    /// <summary>
+    /// <c>ResourceMapElement::Load</c> S 0059c090.
+    /// </summary>
+    internal static ResourceMapElement LoadElement(SaveReader r)
+    {
+        r.Section("AI ResourceMapElement", 0);
+        return new ResourceMapElement(r.Int32(), r.Int32(), r.Int32(), r.Int32());
+    }
 }
 
 /// <summary>
@@ -290,6 +332,50 @@ public sealed class ResourceMap
         AiState.Pos(w, ScanBlock);
         w.Int32(CellsPerStep);
     }
+
+    /// <summary>
+    /// <c>NAI::ResourceMap::Store</c> S 00587750: the tag <c>Ai ResourceMap</c> v1; initialized; width; height; every cell's list
+    /// (no count); the scan position; the block position; <c>cellsPerStep</c>.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("Ai ResourceMap", 1);
+        w.Bool(Initialized);
+        w.Int32(Width);
+        w.Int32(Height);
+        foreach (var c in cells) c.Save(w);
+        AiSave.Grid(w, Scan);
+        AiSave.Grid(w, ScanBlock);
+        w.Int32(CellsPerStep);
+    }
+
+    /// <summary>
+    /// <c>NAI::ResourceMap::Load</c> S 00588b70: the cells resized to width × height; version 0 holds one element per cell, added
+    /// (<see cref="ResourceMapElements.Add"/>) when its resource is not −1; from version 1 each cell's list; then the two scan
+    /// positions, <c>cellsPerStep</c> and the block grid recomputed (<c>InitLowResSize</c> S 00587490).
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        int v = r.Section("Ai ResourceMap", 0, 1);
+        Initialized = r.Bool();
+        Width = r.Int32();
+        Height = r.Int32();
+        cells = Enumerable.Range(0, Math.Max(0, Width * Height)).Select(_ => new ResourceMapElements()).ToArray();
+        foreach (var c in cells)
+        {
+            if (v == 0)
+            {
+                var e = ResourceMapElements.LoadElement(r);
+                if (e.ResourceId != -1) c.Add(e);
+            }
+            else c.Load(r);
+        }
+        Scan = AiSave.Grid(r);
+        ScanBlock = AiSave.Grid(r);
+        CellsPerStep = r.Int32();
+        BlocksX = (Width + 3) / 4;
+        BlocksY = (Height + 3) / 4;
+    }
 }
 
 /// <summary>
@@ -372,5 +458,33 @@ public sealed class LowResResourceMap
         w.Int32(Height);
         foreach (var c in cells) c.Write(w);
         AiState.Pos(w, Cursor);
+    }
+
+    /// <summary>
+    /// <c>NAI::LowResResourceMap::Store</c> S 00588d90: the tag <c>Ai LowResResourceMap</c> v0; initialized; width; height; every
+    /// cell's list; the cursor.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("Ai LowResResourceMap", 0);
+        w.Bool(Initialized);
+        w.Int32(Width);
+        w.Int32(Height);
+        foreach (var c in cells) c.Save(w);
+        AiSave.Grid(w, Cursor);
+    }
+
+    /// <summary>
+    /// <c>NAI::LowResResourceMap::Load</c> S 005892c0, the mirror of <see cref="Save"/>.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("Ai LowResResourceMap", 0);
+        Initialized = r.Bool();
+        Width = r.Int32();
+        Height = r.Int32();
+        cells = Enumerable.Range(0, Math.Max(0, Width * Height)).Select(_ => new ResourceMapElements()).ToArray();
+        foreach (var c in cells) c.Load(r);
+        Cursor = AiSave.Grid(r);
     }
 }

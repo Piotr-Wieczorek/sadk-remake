@@ -58,10 +58,8 @@ public sealed partial class ComputerPlayerSystem
     /// <c>GameFile_FinishLoad</c> S 005aa1b0 has run the whole <c>NLogic::System::PostLoad</c> S 005273d0 and
     /// <c>LoadMapEnvData</c>), for the new-game map types only (<c>MapType_IsDataDirS2mMap</c>), right before
     /// <c>Game_CreatePlayersFromDescriptor</c> S 005abb60: here the first step of <see cref="WorldBuildPhase.NewGame"/>, before
-    /// the player table's. A save restores the grids from the AI section instead (<c>NAI::System::Load</c> S 005821f0).
-    /// <para>[TODO] S 005821f0: the military maps and both resource maps of a save are read and dropped
-    /// (<see cref="Load(SaveReader, SaveLoad)"/>); after a load they stay in their constructors' form. The cell data is sized
-    /// as there.</para>
+    /// the player table's. A save restores the grids from the AI section instead (<c>NAI::System::Load</c> S 005821f0,
+    /// <see cref="Load(SaveReader, SaveLoad)"/>).
     /// </summary>
     public override void Build(WorldBuildPhase phase, WorldBuild build)
     {

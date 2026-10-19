@@ -78,4 +78,24 @@ public sealed class LockSmith
         w.Bool(Active);
         w.Int64(NeedId.Value);
     }
+
+    /// <summary>
+    /// <c>LockSmith::Store</c> S 0058d000: the tag <c>AI LockSmith</c> v0, active, the need's Unique.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI LockSmith", 0);
+        w.Bool(Active);
+        w.Unique(NeedId);
+    }
+
+    /// <summary>
+    /// <c>LockSmith::Load</c> S 0058d040.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI LockSmith", 0);
+        Active = r.Bool();
+        NeedId = r.Unique();
+    }
 }

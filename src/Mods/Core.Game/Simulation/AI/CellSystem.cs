@@ -24,6 +24,15 @@ public sealed class MinMaxCellIterator
     }
 
     /// <summary>
+    /// The limit as a save holds it (<c>MinMaxCellIterator::Load</c> S 005a7e30).
+    /// </summary>
+    internal void Set(int limitX, int limitY)
+    {
+        LimitX = limitX;
+        LimitY = limitY;
+    }
+
+    /// <summary>
     /// S 005a7d90.
     /// </summary>
     public bool Advance()

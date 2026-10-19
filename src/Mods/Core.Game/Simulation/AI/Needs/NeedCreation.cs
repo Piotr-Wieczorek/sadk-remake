@@ -126,4 +126,26 @@ public sealed class NeedCreation
         w.Int32(Stage);
         w.Int32(PeriodMultiplier);
     }
+
+    /// <summary>
+    /// <c>NeedCreation::Store</c> S 0058d2d0: the tag <c>AI NeedCreation</c> v0, active, the stage, the period multiplier.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI NeedCreation", 0);
+        w.Bool(Active);
+        w.Int32(Stage);
+        w.Int32(PeriodMultiplier);
+    }
+
+    /// <summary>
+    /// <c>NeedCreation::Load</c> S 0058d320.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI NeedCreation", 0);
+        Active = r.Bool();
+        Stage = r.Int32();
+        PeriodMultiplier = r.Int32();
+    }
 }

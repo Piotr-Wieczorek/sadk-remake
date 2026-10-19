@@ -168,4 +168,33 @@ public sealed class DestructionSystem
         w.UInt32(FlagCursor);
         w.Int64(BuildingCursor);
     }
+
+    /// <summary>
+    /// <c>DestructionSystem::Store</c> S 0058d9f0: the tag <c>Ai DestructionSystem</c> v2, active, the flag cursor (u32), the
+    /// building cursor (one 64-bit write).
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("Ai DestructionSystem", 2);
+        w.Bool(Active);
+        w.UInt32(FlagCursor);
+        w.Int64(BuildingCursor);
+    }
+
+    /// <summary>
+    /// <c>DestructionSystem::Load</c> S 0058da40: up to version 1 a 64-bit value in place of the flag cursor (read and dropped,
+    /// cursor 0); the building cursor only from version 1 (else −1).
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        int v = r.Section("Ai DestructionSystem", 0, 1, 2);
+        Active = r.Bool();
+        if (v >= 2) FlagCursor = r.UInt32();
+        else
+        {
+            r.Int64();
+            FlagCursor = 0;
+        }
+        BuildingCursor = v >= 1 ? r.Int64() : -1;
+    }
 }

@@ -233,4 +233,29 @@ public sealed partial class NeedsConstruction : IOrderOwner
         Order.Write(w);
         w.Int64(Target.Value);
     }
+
+    /// <summary>
+    /// <c>NeedsConstruction::Store</c> S 00592bf0: the tag <c>AI NeedsConstruction</c> v0, active, the order, the target need's
+    /// Unique.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI NeedsConstruction", 0);
+        w.Bool(Active);
+        AiSave.Order(w, Order);
+        w.Unique(Target);
+    }
+
+    /// <summary>
+    /// <c>NeedsConstruction::Load</c> S 005937a0: the fields of <see cref="Save"/>, then the two type maps rebuilt
+    /// (<see cref="RebuildTypeMaps"/>). Its <c>Reset</c> of an initialised module is the fresh module's state here.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI NeedsConstruction", 0);
+        Active = r.Bool();
+        AiSave.Order(r, Order);
+        Target = r.Unique();
+        RebuildTypeMaps();
+    }
 }

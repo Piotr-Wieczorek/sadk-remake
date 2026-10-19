@@ -502,6 +502,69 @@ public sealed class StreetConstruction
     }
 
     /// <summary>
+    /// <c>StreetConstruction::Store</c> S 005a2280: the tag <c>AI StreetConstruction</c> v2; active; the cursor (u32); the source id
+    /// (one 64-bit write); retries; the tried cells; the map at +0x34 (always empty here, see <see cref="Write"/>); via; the two
+    /// costs; best variant; strategy step; last target. The source flag's cell is the remake's own and goes to its extension
+    /// (<see cref="AiRemakeStateSystem"/>).
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI StreetConstruction", 2);
+        w.Bool(Active);
+        w.UInt32(Step);
+        w.Int64(SourceId);
+        w.Int32(RetryCount);
+        w.Cells(tried);
+        w.Count(0);
+        w.Cell(Via);
+        w.Int32(BestCost);
+        w.Int32(BestCost2);
+        w.Int32(BestStrategy);
+        w.Int32(StrategyStep);
+        w.Cell(LastTarget);
+    }
+
+    /// <summary>
+    /// <c>StreetConstruction::Load</c> S 005a3bd0: version 0 holds a 64-bit value in place of the cursor (read and dropped, cursor
+    /// 0); the source id only from version 2 (else the constructor's −1); the entries of the map at +0x34 are read and dropped
+    /// (the next update clears that map, and nothing reads it); the source's cell stays unknown until the remake's extension or
+    /// the next update sets it.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        int v = r.Section("AI StreetConstruction", 0, 1, 2);
+        Active = r.Bool();
+        if (v < 1)
+        {
+            r.Int64();
+            Step = 0;
+        }
+        else Step = r.UInt32();
+        SourceId = v > 1 ? r.Int64() : -1;
+        RetryCount = r.Int32();
+        tried.Clear();
+        tried.AddRange(r.Cells());
+        int entries = r.Count(24);
+        for (int i = 0; i < entries; i++)
+        {
+            r.Int32();
+            r.Unique();
+        }
+        Via = r.Cell();
+        BestCost = r.Int32();
+        BestCost2 = r.Int32();
+        BestStrategy = r.Int32();
+        StrategyStep = r.Int32();
+        LastTarget = r.Cell();
+        SourceCell = MapPos.None;
+    }
+
+    /// <summary>
+    /// The remake's extension: the source flag's cell (+0x18), which the original does not save.
+    /// </summary>
+    internal void SetSourceCell(MapPos cell) => SourceCell = cell;
+
+    /// <summary>
     /// <c>StreetConstruction::Store</c> S 005a2280: active; the cursor; the source id (one 64-bit write); retries; the tried
     /// cells; the map at +0x34 (count, then {int, Unique} per entry; [known] only <c>StreetConstruction::Load</c> S 005a3bd0,
     /// through <c>StdMap_IntUnique_Subscript</c> S 005a2ce0, inserts into it; the ctor S 005a33b0 creates it empty and

@@ -1,154 +1,168 @@
+using Core.Game.AI;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game;
 
 /// <summary>
 /// The computer players' section, after the street net's (<c>GameFile_SaveLogic</c> S 005a9ec0 item 8; save-format.md §3.3,
-/// ai-player.md §7). The remake's AI is not built and holds no state, so the section is the original's for a game without
-/// computer players: every AI player inactive, and the parts a running original game fills (the military maps of the active
-/// players, the two resource maps) in their constructors' form.
+/// ai-player.md §7), in the original's layout: every computer player with its modules, the military maps of the active slots,
+/// the AI tick and the two shared resource maps. The state the original does not save (the construction back-off, the street
+/// builder's source cell) is the remake's extension (<see cref="AiRemakeStateSystem"/>).
 /// <para>
-/// A compatibility gap for the original reading a remake save: in a running original game the military map of every active
-/// player and the resource maps are sized to the map and filled; the constructor form written here is what the original
-/// holds before its AI system's first initialisation. Whether <c>MilitaryMap::UpdateStep</c> accepts such a map was not
-/// read.
+/// A save written by the remake before its AI was saved (a remake part without the extension) holds every computer player
+/// inactive and the shared grids in their constructors' form: such a save is repaired at the first tick after the load
+/// (<see cref="RepairUnsavedComputers"/>).
 /// </para>
 /// </summary>
 [SaveSection(SavePart.Logic, After = "core.game.streetnet")]
 public sealed partial class ComputerPlayerSystem : ISaveSection
 {
+    readonly AiLoad?[] loading = new AiLoad?[PlayerTable.SlotCount];
+
     /// <summary>
-    /// <c>NAI::System::Store</c> S 00581ad0: the tag <c>AI System</c> v2; <c>initialized</c> (set by <c>CreatePlayers</c>
-    /// S 00581830 at the set-up: 1); per slot 0..7 the AI player (<c>AI Player</c> v7: active 0, profile −1, nothing more,
-    /// <c>Player::Store</c> S 00583180) and, when the slot's player of the player table is active, its military map; the AI
-    /// tick (<c>NAI::System::Tick</c> S 00581a30 counts every logic tick while the system is enabled, which it always is here:
-    /// the ticks run so far); the resource map; the low-resolution resource map; <c>enabled</c> (1).
+    /// Set by the load of a remake save without the AI's extension (written before the AI was saved), until the first tick
+    /// repairs it (<see cref="RepairUnsavedComputers"/>).
+    /// </summary>
+    public bool RepairPending { get; internal set; }
+
+    /// <summary>
+    /// <c>NAI::System::Store</c> S 00581ad0: the tag <c>AI System</c> v2; <c>initialized</c>; per slot 0..7 the AI player
+    /// (<see cref="AiPlayer.Save"/>) and, when the slot's player of the player table is active, its military map; the AI tick;
+    /// the resource map; the low-resolution resource map; <c>enabled</c>.
     /// </summary>
     public void Save(SaveWriter w)
     {
         w.Section("AI System", 2);
-        w.Bool(true);
+        w.Bool(Initialized);
         var table = World.TryGetSystem<PlayerTable>(out var t) ? t : null;
         for (int i = 0; i < PlayerTable.SlotCount; i++)
         {
-            w.Section("AI Player", 7);
-            w.Bool(false);
-            w.Int32(-1);
-            if (table?.IsActive(i) == true) SaveEmptyMilitaryMap(w);
+            players[i].Save(w);
+            if (table?.IsActive(i) == true) militaryMaps[i].Save(w);
         }
-        w.UInt32(unchecked((uint)(World.Tick + 1)));
-        // NAI::ResourceMap::ctor S 00588270: not initialised, 0 × 0, scan position and scan block (−1, −1), one cell per step
-        w.Section("Ai ResourceMap", 1);
-        w.Bool(false);
-        w.Int32(0);
-        w.Int32(0);
-        LowResPosition(w, -1, -1);
-        LowResPosition(w, -1, -1);
-        w.Int32(1);
-        // NAI::LowResResourceMap::ctor S 00589160: not initialised, 0 × 0, cursor (−1, −1)
-        w.Section("Ai LowResResourceMap", 0);
-        w.Bool(false);
-        w.Int32(0);
-        w.Int32(0);
-        LowResPosition(w, -1, -1);
-        w.Bool(true);
+        w.UInt32(AiTick);
+        ResourceMap.Save(w);
+        LowResResourceMap.Save(w);
+        w.Bool(Enabled);
     }
 
     /// <summary>
-    /// <c>NAI::MilitaryMap::Store</c> S 005862c0 of a map as <c>MilitaryMap::ctor</c> S 005864e0 leaves it: the tag
-    /// <c>Ai Military Map</c> v0, not initialised, 0 × 0, no elements, the cursor (−1, −1).
-    /// </summary>
-    static void SaveEmptyMilitaryMap(SaveWriter w)
-    {
-        w.Section("Ai Military Map", 0);
-        w.Bool(false);
-        w.Int32(0);
-        w.Int32(0);
-        LowResPosition(w, -1, -1);
-    }
-
-    /// <summary>
-    /// An AI grid position (<c>CellPosition</c>, <c>LowResPosition</c>, <c>ResourcePosition</c>, <c>LowResResourcePosition</c>
-    /// share <c>Store</c> S 00582400): x and y, no tag (ai-player.md §7).
-    /// </summary>
-    static void LowResPosition(SaveWriter w, int x, int y)
-    {
-        w.Int32(x);
-        w.Int32(y);
-    }
-
-    /// <summary>
-    /// <c>NAI::System::Load</c> S 005821f0 for version 2, without a computer player: the records are read and dropped (the
-    /// remake rebuilds nothing of them; [TODO] S 005821f0: the military maps and the resource maps are not restored), the cell
-    /// data sized after the players as there. A save with an active computer player cannot be read until the AI is built.
+    /// <c>NAI::System::Load</c> S 005821f0: the players (made anew by <see cref="SimSystem.Start"/>) loaded; the military maps by
+    /// the version (none at 0, every slot's at 1, the active slots' from 2; a map not read keeps its constructor's form); the
+    /// grid size and the cell data; the AI tick; the two resource maps; <c>enabled</c>.
     /// </summary>
     public void Load(SaveReader r, SaveLoad load)
     {
-        r.Section("AI System", 2);
-        r.Bool();
+        int v = r.Section("AI System", 0, 1, 2);
+        Initialized = r.Bool();
         var table = World.TryGetSystem<PlayerTable>(out var t) ? t : null;
         for (int i = 0; i < PlayerTable.SlotCount; i++)
         {
-            r.Section("AI Player", 7);
-            if (r.Bool()) throw r.Fail($"the computer player of slot {i} is active: the remake's AI cannot read it yet");
-            r.Int32();
-            if (table?.IsActive(i) == true) SkipMilitaryMap(r);
+            var ctx = loading[i] = new AiLoad(load);
+            players[i].Load(r, ctx);
+            if (v >= 1 && (v < 2 || table?.IsActive(i) == true)) militaryMaps[i].Load(r);
         }
-        if (World.TryGetSystem<MapSystem>(out _)) ResizeCellData();
-        r.UInt32();
-        r.Section("Ai ResourceMap", 1);
-        r.Bool();
-        SkipResourceCells(r);
-        r.Bytes(8 + 8 + 4);
-        r.Section("Ai LowResResourceMap", 0);
-        r.Bool();
-        SkipResourceCells(r);
-        r.Bytes(8);
-        r.Bool();
+        ResizeCellData();
+        AiTick = r.UInt32();
+        ResourceMap.Load(r);
+        LowResResourceMap.Load(r);
+        Enabled = r.Bool();
+        RepairPending = load.Save.RemakeOffset >= 0 && !load.Save.Extensions.ContainsKey(AiRemakeStateSystem.SystemId);
+        if (RepairPending)
+            load.Warn("the save was written before the computer players were saved: they are activated anew at the first tick");
     }
 
     /// <summary>
-    /// <c>Ai Military Map</c> v0 (ai-player.md §7): initialised, width, height, width × height elements (<c>AI Military Map
-    /// Element</c> v2: five ints, then a vector of harbour cells), the cursor.
+    /// <c>NAI::Player::PostLoad</c> S 00582e10 per active player: the references of the loaded records resolved, now that the
+    /// village's buildings and the street net's flags exist.
     /// </summary>
-    static void SkipMilitaryMap(SaveReader r)
+    public void Relink(SaveLoad load)
     {
-        r.Section("Ai Military Map", 0);
-        r.Bool();
-        long n = Area(r);
-        for (long i = 0; i < n; i++)
+        for (int i = 0; i < players.Length; i++)
         {
-            r.Section("AI Military Map Element", 2);
-            r.Bytes(5 * 4);
-            r.Cells();
+            if (loading[i] is { } ctx) players[i].Relink(ctx);
+            loading[i] = null;
         }
-        r.Bytes(8);
     }
 
     /// <summary>
-    /// Width, height and width × height element lists (<c>AI ResourceMapElements</c> v0: count, each <c>AI ResourceMapElement</c>
-    /// v0 of four ints).
+    /// The repair of a save the remake wrote before it saved its computer players (its section held every player inactive and
+    /// the shared grids unsized, so the loaded game had no computer player): at the first tick after the load, when the shared
+    /// grids are unsized they are sized and filled as for a new game (<see cref="ResizeForMapSize"/>), then every computer slot
+    /// of the start setup whose game player is active and whose computer player is not is activated as at the game's start
+    /// (<c>NAI::System::ActivatePlayer</c> S 00581c40 with the profile of the slot's level, its start position), mirroring the
+    /// buildings and harbours it owns now. A remake-only repair: the original never writes such a save. Scripts' own
+    /// <c>ai_enable</c> profiles of such a save are not restored.
     /// </summary>
-    static void SkipResourceCells(SaveReader r)
+    void RepairUnsavedComputers()
     {
-        long n = Area(r);
-        for (long i = 0; i < n; i++)
+        RepairPending = false;
+        if (!ResourceMap.Initialized && Map.Width > 0) ResizeForMapSize();
+        var setup = World.StartSetup;
+        var starts = Map.Info.StartPositions;
+        for (int i = 0; i < players.Length; i++)
         {
-            r.Section("AI ResourceMapElements", 0);
-            int m = r.Count(28);
-            for (int j = 0; j < m; j++)
-            {
-                r.Section("AI ResourceMapElement", 0);
-                r.Bytes(4 * 4);
-            }
+            var p = Players[i];
+            if (!p.Active || p.Kind != SlotKind.Computer || players[i].Active || i >= starts.Count) continue;
+            int raw = i < setup.Slots.Count ? setup.Slots[i].AiLevel : 0;
+            ActivateComputer(p, starts[i], raw switch { 1 => 2, 2 => 3, _ => 1 });
+        }
+    }
+}
+
+/// <summary>
+/// The computer players' state that the original does not save, as an extension section of the remake (save-format.md §3.8):
+/// per active computer player the construction back-off pair (<c>ConstructionSystem</c> +0x26c / +0x270, which a load of the
+/// original leaves at the constructor's 0) and the street builder's source cell (<c>StreetConstruction</c> +0x18), so that a
+/// loaded game continues as the uninterrupted one; and the repair flag of <see cref="ComputerPlayerSystem.RepairPending"/>. A save
+/// without it (the original's) keeps the original's values after a load. The system has no tick of its own.
+/// </summary>
+[SimSystem(SystemId, After = "core.game.ai", Before = "core.game.sacrifices")]
+[SaveSection(SavePart.Extension)]
+public sealed class AiRemakeStateSystem : SimSystem, ISaveSection
+{
+    /// <summary>
+    /// The system's id, also the key of its extension section.
+    /// </summary>
+    public const string SystemId = "core.game.ai.remakestate";
+
+    ComputerPlayerSystem? Ai => World.TryGetSystem<ComputerPlayerSystem>(out var ai) ? ai : null;
+
+    /// <summary>
+    /// The remake's record (tag <c>Remake AI</c> v0): the repair flag; per slot 0..7 active and, when active, the back-off counter
+    /// and limit and the street builder's source cell.
+    /// </summary>
+    public void Save(SaveWriter w)
+    {
+        w.Section("Remake AI", 0);
+        var ai = Ai;
+        w.Bool(ai?.RepairPending ?? false);
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
+        {
+            var p = ai is not null && i < ai.AiPlayers.Count ? ai.AiPlayers[i] : null;
+            bool active = p?.Active ?? false;
+            w.Bool(active);
+            if (!active) continue;
+            w.Int32(p!.Construction.BackoffCounter);
+            w.Int32(p.Construction.BackoffLimit);
+            w.Cell(p.Construction.Streets.SourceCell);
         }
     }
 
-    static long Area(SaveReader r)
+    public void Load(SaveReader r, SaveLoad load)
     {
-        int width = r.Int32(), height = r.Int32();
-        long n = (long)width * height;
-        if (width < 0 || height < 0 || n * 12 > r.Remaining) throw r.Fail($"an AI grid of {width} × {height}");
-        return n;
+        r.Section("Remake AI", 0);
+        var ai = Ai;
+        bool repair = r.Bool();
+        if (ai is not null) ai.RepairPending = repair;
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
+        {
+            if (!r.Bool()) continue;
+            int counter = r.Int32(), limit = r.Int32();
+            var cell = r.Cell();
+            if (ai is null || i >= ai.AiPlayers.Count || !ai.AiPlayers[i].Active) continue;
+            ai.AiPlayers[i].Construction.SetBackoff(counter, limit);
+            ai.AiPlayers[i].Construction.Streets.SetSourceCell(cell);
+        }
     }
 }

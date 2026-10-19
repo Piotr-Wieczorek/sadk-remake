@@ -389,6 +389,35 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
         w.Int32(CooldownTicks);
         w.Int32(AttemptIndex);
     }
+
+    /// <summary>
+    /// <c>MilitaryBuildingCreation::Store</c> S 00599fd0: the tag <c>Ai MilitaryBuildingCreation</c> v0; active; the order; the
+    /// target; the cooldown; the retry index.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("Ai MilitaryBuildingCreation", 0);
+        w.Bool(Active);
+        AiSave.Order(w, Order);
+        AiSave.Target(w, Target);
+        w.Int32(CooldownTicks);
+        w.Int32(AttemptIndex);
+    }
+
+    /// <summary>
+    /// <c>MilitaryBuildingCreation::Load</c> S 0059a030: the fields of <see cref="Save"/>, then the ranking rebuilt
+    /// (<c>MilitaryBuildingRanking::Build</c> S 005a8310).
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("Ai MilitaryBuildingCreation", 0);
+        Active = r.Bool();
+        AiSave.Order(r, Order);
+        AiSave.Target(r, Target);
+        CooldownTicks = r.Int32();
+        AttemptIndex = r.Int32();
+        Ranking.Build();
+    }
 }
 
 /// <summary>

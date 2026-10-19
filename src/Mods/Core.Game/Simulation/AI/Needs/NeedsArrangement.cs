@@ -270,4 +270,24 @@ public sealed partial class NeedsArrangement
         w.Bool(Active);
         Target.Write(w);
     }
+
+    /// <summary>
+    /// <c>NeedsArrangement::Store</c> S 005938d0: the tag <c>AI NeedsArrangement</c> v0, active, the request.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI NeedsArrangement", 0);
+        w.Bool(Active);
+        AiSave.Target(w, Target);
+    }
+
+    /// <summary>
+    /// <c>NeedsArrangement::Load</c> S 00593a10, the mirror of <see cref="Save"/>.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI NeedsArrangement", 0);
+        Active = r.Bool();
+        AiSave.Target(r, Target);
+    }
 }

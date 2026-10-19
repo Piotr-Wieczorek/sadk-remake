@@ -26,8 +26,30 @@ public sealed class FoodArrangement
     /// </summary>
     internal void Activate()
     {
-        StoneMine = player.Tribe is { } t ? EconomyTribe.FindMine(player.Data, t, g => EconomyTribe.Roles(player.Data, g)?.Stone == true) : -1;
+        ResolveStoneMine();
         Active = true;
+    }
+
+    void ResolveStoneMine() =>
+        StoneMine = player.Tribe is { } t ? EconomyTribe.FindMine(player.Data, t, g => EconomyTribe.Roles(player.Data, g)?.Stone == true) : -1;
+
+    /// <summary>
+    /// <c>FoodArrangement::Store</c> S 0058cbf0: the tag <c>AI FoodArrangement</c> v0, active.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI FoodArrangement", 0);
+        w.Bool(Active);
+    }
+
+    /// <summary>
+    /// <c>FoodArrangement::Load</c> S 0058cc80: active; when active the stone mine looked up again.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI FoodArrangement", 0);
+        Active = r.Bool();
+        if (Active) ResolveStoneMine();
     }
 
     /// <summary>
@@ -156,14 +178,42 @@ public sealed class GoodsArrangement
     /// </summary>
     internal void Activate()
     {
-        goods[0] = goods[1] = goods[2] = -1;
-        if (player.Tribe is { } t)
-        {
-            var inputs = AiData.ConstructionInputs(t);
-            for (int i = 0; i < inputs.Count && i < 3; i++) goods[i] = inputs[i];
-            goods[2] = AiData.IdOf(t.SoldierUpgradeGood);
-        }
+        RefreshGoods();
         Active = true;
+    }
+
+    /// <summary>
+    /// <c>GoodsArrangement::RefreshTribeGoods</c> S 0058c3a0, from <c>Activate</c> and from <c>Load</c>: the construction good's
+    /// inputs and the coin good.
+    /// </summary>
+    void RefreshGoods()
+    {
+        goods[0] = goods[1] = goods[2] = -1;
+        if (player.Tribe is not { } t) return;
+        var inputs = AiData.ConstructionInputs(t);
+        for (int i = 0; i < inputs.Count && i < 3; i++) goods[i] = inputs[i];
+        goods[2] = AiData.IdOf(t.SoldierUpgradeGood);
+    }
+
+    /// <summary>
+    /// <c>GoodsArrangement::Store</c> S 0058c1e0: the tag <c>AI GoodsArrangement</c> v0, active, the step.
+    /// </summary>
+    internal void Save(SaveWriter w)
+    {
+        w.Section("AI GoodsArrangement", 0);
+        w.Bool(Active);
+        w.Int32(Step);
+    }
+
+    /// <summary>
+    /// <c>GoodsArrangement::Load</c> S 0058c430: active, the step; when active the goods cached again.
+    /// </summary>
+    internal void Load(SaveReader r)
+    {
+        r.Section("AI GoodsArrangement", 0);
+        Active = r.Bool();
+        Step = r.Int32();
+        if (Active) RefreshGoods();
     }
 
     /// <summary>
