@@ -12,7 +12,7 @@ The full reference for building, running and testing the remake (moved out of th
 | `src/Sadk.Lua/` | MoonSharp in a fork of our own (docs/remake/lua.md §2.1). |
 | `src/Sadk.Session/` | The game server in the process, without Godot (sim-boundary.md §3, §4): the tick driver `SimHost` with the original's clock and net ticks, the command transports (`ICommandTransport`; offline now, the lockstep network later), the command log and replays. |
 | `src/Sadk.Convert/` | The first-start conversion: the installation and its identity, the start check, the job runner with its record (`conversion.json`), one job per kind (`Jobs/`). |
-| `src/Sadk.Presentation/` | The Godot side: loaders that make engine resources (textures, models, sounds, fonts, shaders); renderer, audio and UI follow. |
+| `src/Sadk.Presentation/` | The Godot side: loaders that make engine resources (textures, models, sounds, fonts, shaders), the engine's settings sections (`Settings/`, `Rendering/RenderSettings.cs`), the audio (`Audio/`: the mixer's channel table, the interface sounds, the music, the 3D sounds and a match's audio, `MatchAudio` and `GameMusicState`), the layout UI (`Ui/`) and the renderer's shared parts. |
 | `src/Sadk.Game/` | Godot project, the executable and nothing more than a host: finds and checks the installation, converts it, mounts the file system, loads the mods, shows their modes and overlays; its own `engine.shell` and mods screen. |
 | `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Core.Game` (`Simulation/`: the original's content through the engine's `properties` API, later the match logic; `Renderer/`), `Core.MainMenu`, `Tools.AssetBrowser`, `Refined` (the fixes of the original's simulation bugs); `Mod.props` are their build rules. |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
@@ -96,20 +96,38 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
 `--shot-count=<n> --shot-every=<seconds>` with `--shot-after` takes a sequence instead (`match_00.png`, `match_01.png`, ...).
 `--shot-after` counts from the program's start, not from the match's: a shot 4 to 6 s in lands at the match start, before
 the map objects and the info overlays (which fade in over 0.2 s) are there, so a match from a loaded save needs 15 to 20 s.
-`--trace-audio` logs every sound and music track started; Godot's own `--audio-driver Dummy` (before the `--`) runs the
-audio without a sound device, as on the build machine.
+`--trace-audio` logs every sound and music track started (a track with its length), a channel the mixer refuses, the mute
+on focus loss and each door that opens or closes (its building, cell and position); Godot's own `--audio-driver Dummy`
+(before the `--`) runs the audio without a sound device, as on the build machine.
 
-In the match a left click selects as the original's `MenuSelection` does (sadk-resurrected `docs/sim/ingame-ui.md` §3.5-§3.7):
-an own flag, a building on or next to the cell, an own street; its info box opens at the bottom and the action panel at the
-cursor (buttons 1..4, the destroy actions ask first). A cell where only a flag fits gets the create-flag box, a buildable one
+`--script=<file>` runs a flow across modes as a player goes through it (`Boot.RunScript`): one step per line at its time in
+real seconds from the end of the start (whatever the game speed, also while paused): `<seconds> <intent>` emits an
+intent, `press <button text>` presses a visible button as `--press` does, `click <x> <y> [right]` clicks at a point of the
+window through the viewport's input, `key <name>` presses and releases a key (Godot's key names: `Escape`, `Space`, `V`),
+`focus out|in` sends the window's focus loss or gain, `quit [code]` ends the game; empty lines and `#` lines are skipped:
+
+```
+printf '2 core.game.freegame\n4 core.game.freegame.start\n60 core.game.topbar?menu=1&entry=2\n62 core.game.requester?yes=true\n70 key Space\n90 quit\n' > flow.txt
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility --audio-driver Dummy \
+    -- --install=$HOME/sadk_game --quit --trace-audio --script=flow.txt
+```
+
+In the match a left click selects as the original's `MenuSelection` does (sadk-resurrected `docs/sim/ingame-ui.md` §3.5-§3.7;
+`SelectAtCursor` S 00788370, the first hit wins): an own flag on the cell, the building the ray hits, a building on or next
+to the cell, the ship the ray hits, the sea route whose buoy the ray hits, an own street; its info box opens at the bottom
+and the action panel at the cursor (`btAction1..4`, the destroy actions ask first). An own ship opens the ship box; a sea
+route, or a ship on one, opens the route box, whose actions 1 to 3 start and stop an expedition and found the colony
+(0x2001A..C). A cell where only a flag fits gets the create-flag box, a buildable one
 the build menu. "Build street" on a flag starts street placement: each click extends the street (0x20006 / 0x20008), the
 preview follows the cursor (the planned street, the hovered extension pale, a part a click would cut back red), a click on a
 flag finishes it, a second click on the last waypoint gives the create-flag button for a free end, a right click cancels
 (0x20007). Unattended, the intents `core.game.select {x, y}`, `.action {button, confirm}`, `.street {x, y}`, `.cancel`,
 `.hover {x, y}` drive it, `core.game.infoboxtab {page}` clicks the open info box's tab button (the store's soldier tab is
-page 1), `core.game.pointer {x, y, up, settler, sx, sy, widget}` moves the mouse onto a cell's point (raised by `up`), the
-first drawn own settler of a type, a screen point or the centre of the first shown control of a name (`widget`: a layout
-member's name or a build menu button's building key), so that the tips open in a shot, and `core.game.uiscript {file}`
+page 1), `core.game.pointer {x, y, up, settler, sx, sy, widget, ship, route, end, click}` moves the mouse onto a cell's point (raised
+by `up`), the first drawn own settler of a type, a screen point, the centre of the first shown control of a name (`widget`:
+a layout member's name such as `btAction1`, or a build menu button's building key), a ship (`ship=<id>`, or `own` for the
+local player's first) or a sea route's buoy (`route=<id>&end=0|1`, the path's first or last cell), so that the tips open in
+a shot; `click=true` then clicks there with the left button through the viewport's input, as a player's click arrives; and `core.game.uiscript {file}`
 emits intents at ticks (`<tick> <intent>` per line; commands sent before the first ticks are dropped):
 
 ```
@@ -154,6 +172,42 @@ xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-me
     --quit "--emit=core.game.match?map=MP_2P_steinfjord&god=true&place=woodCutter" --shot-after=40 --shot=god.png
 ```
 
+**Options, camera and autosave.** The options panel is the original's (`menuoptions.xml`, sadk-resurrected
+`docs/sim/app-shell.md` §2.7; core.game's overlay `core.game.options`, which `engine.options` is routed to): opened from the
+main menu, the game menu `cbMenu` (Options toggles it; Save, Load, Main Menu and Quit fade it out), `btOptions` and its key O.
+Every change applies at once and is written to the settings; there is no apply or cancel. A new panel is made at each
+opening and freed after its fade-out; while it exists an offline match stands still. The original's six groups keep their
+order, controls and places; the remake's own groups follow the original group they belong with (VIDEO, then WINDOW,
+GRAPHICS, SHADOWS, QUALITY; VIDEO LOBBY; AUDIO; INPUT, then KEYS; GAME, then INTERFACE; NETWORK), and then one group per
+loaded mod with its user settings and, under a note, its startup settings (these apply when the mods load again). Where a
+setting lives: what is not specific to this game is the engine's (`WindowSettings`: resolution, display mode, screen,
+V-Sync, frame limit; `RenderSettings`: the original's eight graphics values and every renderer setting; `AudioSettings`;
+`InputSettings`: key bindings; `InterfaceSettings`: language and font; `NetworkSettings`: connection type, all in
+`settings.xml`); what belongs to core.game's screens and rules is core.game's user settings (`CoreGameSettings`, kept in the
+mod profile: `core.game.camera.style`, `.camera.scrollSpeed`, `.camera.invertScrolling`, `.camera.borderScrolling`,
+`.camera.invertLook`, `core.game.smartCursor`, `core.game.pauseBar`, `core.game.autosave` and the six stored-only
+`core.game.lobby.*` options); refined's switches are its startup settings. The old `<Interface smartCursor pauseBar>`
+values of a `settings.xml` are not carried over. Unattended: `--emit=engine.options?tab=audio` opens it at a group,
+`core.game.options.change {control, index, value}` chooses entry `index` of a combo box or moves a slider to `value` (0..1)
+by the control's name (the original's `cShadowDetail`, `musicVol`, ... or a remake element's), `.group {name}` scrolls,
+`.close` is the close button, `.hide` and `.toggle` are the game menu's:
+
+```
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
+    --quit "--emit=core.game.match?map=MP_6P_ship_ahoi;engine.options;core.game.options.change?control=cShadowDetail&index=0;core.game.options.close" \
+    --shot-after=30 --shot=options.png
+```
+
+The match camera is the original's by default (`core.game.camera.style` `Original`; `Camera/MatchCamera.cs`, sadk-resurrected
+`docs/sim/camera-input-cutscenes.md`): five zoom steps 0..4 with the tilt set by the step, the ±1.5 turn on Insert and Delete,
+H to go home, scrolling by the arrow keys, the window's edges and the middle button, looking around while the right button
+is held; it starts on the local player's first finished storage building. `Free` is the remake's orbit camera (any
+distance, turn and tilt). A run that gives `yaw`, `pitch` or `distance` to `core.game.match` sees the match through the free
+camera. The minimap and the message list focus whichever camera is active.
+
+The autosave (`Autosave.cs`, `nGame::Autosave::Update` S 0078b040) runs on real time, also while paused, only offline and
+with an interval (`core.game.autosave`, 600 s, 0 off): it posts `!Autosave...` and writes the save `Autosave`.
+
 **Game rules and the refined mod** (sadk-resurrected `docs/remake/mods.md` §14). Decisions of the simulation that a mod
 may change are game rules: an interface with `[GameRule("name")]` in the engine (`src/Sadk.Engine/Simulation/Rules/`;
 `production.productAmount`, `transport.groupMembership` so far), implemented by classes with `[Rule]` in a mod's
@@ -163,7 +217,7 @@ load order, optionally switched by a bool startup setting (`[Rule(Setting = "…
 (`SimulationCatalog.Rules`, `World.Rules`); saves and command logs record every rule's layers, and when a mod layered a rule
 the set enters the world's checksum. The `refined` mod (`src/Mods/Refined`) is the remake's fixes of the original's
 simulation bugs (the second table of `docs/known-bugs.md`): tick it on the mods screen (off by default; a match with it is
-remake-only), its fixes are switched on the Options screen's Mods tab (startup settings: they apply when the mods are
+remake-only), its fixes are switched in its group of the options panel (startup settings: they apply when the mods are
 loaded again). Unattended, the game's `--enable=refined` and the headless `--enable=core.game,refined` switch it on for a
 run, and `--setting=refined.fieldBlessing=false` (headless) sets a setting as the profile would; the headless `world` and
 `validate-mods` print the resolved rules:
@@ -181,11 +235,19 @@ License 1.1, `OFL.txt` beside them); each with the original glyphs' size, advanc
 box of the bitmap font (`UiFonts.LineBox`). `Original` draws the converted bitmap fonts instead. `ThemeFileTests` checks that
 every layout font has its own style and that the bundled fonts carry their licence.
 
-**Sound.** The audio runs on Godot's buses Master, Music, Ambience, Effects, Interface and Voice (`AudioBuses`; mods can route
-sound types to other buses or add buses). The options screen's "Sound" tab has six sliders (`AudioSettings`, the game folder's
-`settings.xml`): master, music (0.3 by default, as the original), effects, ambience, interface and notifications (the clicks,
-dialogs and the message list's sounds) and voice, plus the mute when the window loses focus (on by default). Ambience and voice
-are the remake's own splits of the original's `effectVol` and `interfaceVol`.
+**Sound.** The audio is the engine's (`src/Sadk.Presentation/Audio/`): the mixer with the original's 32 channels
+(`MixerChannels`: a channel whose sound has ended is free again, as FMOD frees it), the interface sounds, the music
+(`MusicPlayer`, the playlists rotating melody and percussion without end), the 3D sounds and emitters, and a match's audio
+(`MatchAudio`: listener, game speed, pause, the hand-over between menu and match; `GameMusicState`: the tribe and battle
+music over the engine view `IPlayerContactsView`). core.game gives it data: `assets/audio/music.xml`, `assets/audio/world.xml`
+(the sounds the original names in code: doors, collapse, steps, catapult shot, tree fall; by registry key, so a mod can
+patch them), the map's ambient emitters (`Renderer/Audio/MapAmbients.cs`) and the world's triggers (`ClipSounds.cs`: the
+clips' `<Sound>` events; `WorldSounds.cs`). It runs on Godot's buses Master, Music, Ambience, Effects, Interface and Voice
+(`AudioBuses`; mods can route sound types to other buses or add buses). The options panel's AUDIO group has six sliders
+(`AudioSettings`, the game folder's `settings.xml`): the original's master, music (0.3 by default, as the original),
+effects and interface and notifications (the clicks, dialogs and the message list's sounds), then the remake's ambience and
+voice (its own splits of the original's `effectVol` and `interfaceVol`) and the mute when the window loses focus (on by
+default; the original's only mute, `WM_ACTIVATE`).
 
 The characters (GPU-skinned settlers, oxen, animals, ships; sadk-resurrected `docs/remake/renderer.md` §9) have a mode of
 their own without a simulation, `core.game.charactergallery`: every settler type of a tribe in a grid playing a clip, the
@@ -207,6 +269,8 @@ dotnet run --project src/Sadk.Headless -- verify --install=$HOME/sadk_game      
 dotnet run --project src/Sadk.Headless -- convert --full --out=<a>; ... --out=<b>; ... compare <a> <b>   # determinism
 dotnet run --project src/Sadk.Headless -- replay --log=<file.sadkreplay> --game-folder=src/Sadk.Game   # a session again
 dotnet run --project src/Sadk.Headless -- world --map=MP_6P_ship_ahoi --game-folder=src/Sadk.Game   # a world from a map
+dotnet run --project src/Sadk.Headless -- world --load=<file.aav> --ticks=3000 --navy --game-folder=src/Sadk.Game
+    # a world from a save, run on; --navy prints the sea routes (harbours, owners, ends, ships) and the ships at the end
 dotnet run --project src/Sadk.Headless -- world --map=C01 --ticks=5000 --game-folder=src/Sadk.Game
     # a campaign map (map type 1, its own slots) with its map script: the quests, messages and script requests per tick,
     # every cinematic finished at once (core.game.cinematicfinished), the sd_ store and the script's reports at the end
@@ -223,8 +287,8 @@ The selector at the top of the left panel switches between the model viewer and 
 
 Needs **Godot 4.7.2 (.NET build)** and a **.NET SDK 8 or newer**.
 
-On Windows: open Godot, *Import*, choose `\\janick-minisrv\janick\projects\sadk-remake\src\Sadk.Viewer\project.godot`,
-then run it (F5). The first run builds the C# code.
+On Windows: open Godot, *Import*, choose `src\Sadk.Viewer\project.godot` of this folder (over the share as for the
+game), then run it (F5). The first run builds the C# code.
 
 The viewer looks for the game in `E:\Program Files (x86)\Ubisoft\Die Siedler - Aufbruch der Kulturen`, then the same
 path on `C:`, then `~/sadk_game`. Another folder: environment variable `SADK_INSTALL`, or the argument
@@ -324,7 +388,8 @@ environment.
   at about 200 to 300 units, far closer than the viewer's overview distances (the original's camera stays within
   about 85 units). With the fog on, the far plane, the shadow range and the reflection end where the fog does, so
   nothing the fog hides is drawn; the sky is not fogged (below the horizon it already is the fog colour).
-- Around the map the original's border: black ground reaching 200 units out, with water over it. The water there
+- Around the map a black border reaching 200 units out, with water over it (the original draws its black skirt with no
+  water beyond the map, as the game's map now does; the viewer keeps its older border). The water there
   mirrors nothing and has the opacity of deep water in every reflection mode (the remake's choice: beyond the map the
   height overlay clamps to its edge column, which alternates per row and stripes the water); the reflection view
   leaves the skirt out, as the original's does.

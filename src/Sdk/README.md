@@ -271,6 +271,28 @@ with the original. `validate-mods` lists every rule with its layers. The rules s
 buildings a goods distribution group serves). The shipped `refined` mod is an example of both. A mod may declare rules of
 its own (`[GameRule("vikings.raidSize")]` on an interface of its simulation assembly) for other mods to change.
 
+### Settings
+
+A mod declares its settings in a settings stage, which runs before the data stage: a class implementing `ISettingsStage`,
+added in `OnLoad` with `ctx.AddSettingsStage(...)`. A name without a dot becomes `<mod id>.<name>`. `Bool`, `Int`, `Float`
+and `String` declare a value; `Int` and `Float` with a minimum and a maximum are shown as a slider, `Choice` (a text that
+is one of a list) as a combo box. The scope says who owns it: `User` (presentation and input only, local, applies at
+once), `Startup` (read during the data stage and by game rules, part of the mod set, the host's values win; a change
+applies the next time the mods load) and `Match`. The options panel shows a group per loaded mod with its user settings,
+then its startup settings; a setting is labelled by the text key `!<full name>` from your text tables (a choice by
+`!<full name>.<choice>`), else by its description.
+
+```csharp
+public sealed class VikingsSettings : ISettingsStage               // ctx.AddSettingsStage(new VikingsSettings()) in OnLoad
+{
+    public void Declare(ModSettings s)
+    {
+        s.Bool("richFisheries", true, SettingScope.Startup, "Fisheries catch twice as much");
+        s.Choice("raidWarning", "Message", new[] { "Message", "Sound", "Off" }, SettingScope.User, "How a raid is announced");
+    }
+}
+```
+
 ### Your own node types
 
 Mods may define Godot node types: `public partial class RaidPanel : PanelContainer` with `_Ready`, `_Process`,
