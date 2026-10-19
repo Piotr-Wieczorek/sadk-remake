@@ -53,7 +53,10 @@ public sealed partial class StreetNetSystem
     /// <summary>
     /// <c>StreetNet_AssignCarrierToSplitStreet</c> S 00664fb0: the carrier goes to street A's first slot when his cell
     /// (<see cref="IStreetNetHooks.CarrierCell"/>) is on A's path, or when A's start flag has a building whose cell is his;
-    /// otherwise to B's. (The original does not test for a half that failed to build; here the other half takes him.)
+    /// otherwise to B's. [known] S 00664fb0 has no null test on either half (A's start flag is read unconditionally, B is passed
+    /// straight to <c>LinkCarrierSlot78</c>), and <c>BuildStreet</c> S 00666d00 can return null (an end flag not of the placing
+    /// player, or both ends the same flag; <c>PlaceFlag</c> S 00666900 passes the results straight in). The fallback to the other
+    /// half, and a carrier without a cell, are the remake's own (the original would crash).
     /// </summary>
     void AssignCarrierToSplitStreet(Street? a, Street? b, EntityId carrier)
     {

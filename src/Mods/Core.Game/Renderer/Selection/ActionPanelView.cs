@@ -14,7 +14,7 @@ namespace Core.Game.Rendering.Selection;
 /// <c>&lt;actionbuttons&gt;</c> table, its tooltip (<see cref="GameActions.Tooltips"/>) or, when unavailable, the failure
 /// text of its code; an unavailable button is disabled and marked (<c>ActionButton::SetAvailability</c> S 00623470: the
 /// <c>mapping_marked</c> picture of <c>roundingamebutton</c> over its icon, its disabled colour white, so the icon is not
-/// dimmed). The highlight ring under the cursor is red or green by action. Hotkeys 1..4 press the buttons (through <c>core.game.action</c>). An action that needs a confirmation opens the panel's
+/// dimmed). Over the icon the button's own shape draws its state picture (<see cref="ActionPanelRules.StatePicture"/>). The highlight ring under the cursor is red or green by action. Hotkeys 1..4 press the buttons (through <c>core.game.action</c>). An action that needs a confirmation opens the panel's
 /// message box (<see cref="UiMessageBox"/> of the layout's <c>messagebox</c>, centred on the HUD: title <c>!Execute Action</c>,
 /// text <c>!Are you sure you want to execute this action?</c>, mode Yes / No; <c>ShowExecuteConfirmation</c> S 005f0c80).
 /// <para>
@@ -22,7 +22,9 @@ namespace Core.Game.Rendering.Selection;
 /// (<c>OnKeyDown</c> S 005f0770; the key still goes on, so the hotkeys 1..4 press their buttons as well), a middle click on it
 /// (<c>OnMouseButton2Down</c> S 005f0720) and when the cursor leaves it into the world, never while the confirmation is open
 /// and unanswered (<c>CloseUnlessConfirming</c> S 005f0510; ingame-ui.md §3.7). A right click on it fades the confirmation
-/// out and resets the selection (<c>OnMouseButton1Down</c> S 005f06f0, <c>MenuSelection::ResetSelection</c> S 00615d10).
+/// out and resets the selection (<c>OnMouseButton1Down</c> S 005f06f0, <c>MenuSelection::ResetSelection</c> S 00615d10) and
+/// then goes on to the world's right click (<see cref="RightClickPassed"/>). A mouse click on a button runs its action, plays
+/// <c>uiClick0</c> and fades the panel out unless the confirmation opened (<see cref="OnChildClicked"/>).
 /// </para>
 /// </summary>
 public sealed partial class ActionPanelView : Control
@@ -38,7 +40,8 @@ public sealed partial class ActionPanelView : Control
     readonly Action<int> press = null!;
     readonly TextureButton[] buttons = new TextureButton[4];
     readonly TextureRect[] rings = new TextureRect[4];
-    readonly TextureRect[] marks = new TextureRect[4];
+    readonly TextureRect[] states = new TextureRect[4];
+    AtlasTexture? markedPicture, normalPicture, cursorOverPicture, pressedPicture;
     readonly int[] shownAction = new int[4];
     TextureRect? background;
     int backgroundCount = -1;
@@ -81,9 +84,22 @@ public sealed partial class ActionPanelView : Control
     /// </summary>
     public (int Action, bool Enabled) Button(int i) => (shownAction[i], buttons[i] is { } b && b.Visible && !b.Disabled);
 
+    /// <summary>
+    /// A right press on the panel or one of its buttons after the panel's own handling: <c>OnMouseButton1Down</c> S 005f06f0
+    /// returns 0, so <c>nUi::Object::DispatchEvent</c> S 004a07a0 goes on to the in-game screen's own handler
+    /// (<c>nMenu::Game::OnMouseButton1Down</c> S 005eab40 → <c>MenuSelection::HandleRightClick</c> S 00617bc0, on the selection
+    /// the panel has just reset). The buttons' own right press is the default (event face slot 15 of the vftable at 007ee31c
+    /// = S 0042e500: returns 0), so a press on a button reaches the panel's handler too.
+    /// </summary>
+    public event Action? RightClickPassed;
+
     public override void _Ready()
     {
         background = new TextureRect { Size = layout.Size, MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize };
+        markedPicture = Picture(layout.Marked);
+        normalPicture = Picture(layout.Normal);
+        cursorOverPicture = Picture(layout.CursorOver);
+        pressedPicture = Picture(layout.CursorOverAndPressed);
         AddChild(background);
         BuildAttackSlider();
         for (int i = 0; i < 4; i++)
@@ -99,25 +115,30 @@ public sealed partial class ActionPanelView : Control
                 Position = layout.ButtonPos[i], Size = layout.ButtonSize, IgnoreTextureSize = true,
                 StretchMode = TextureButton.StretchModeEnum.Scale, FocusMode = FocusModeEnum.None,
             };
-            // the marked picture of an unavailable button, drawn over its icon [inferred: Button::Draw's order of the shape's state
-            // picture and the background icon was not read; under the opaque icon the dark disc could not be seen]
-            var mark = new TextureRect
+            // the button shape's state picture (marked, pressed, hovered or normal), drawn over the icon [known]: the PictureButton
+            // draw S 004b3a60 (ActionButton vftable 007ee284 slot 1) renders the background shape +0x468 first, whose mapping
+            // +0x480 SetAction S 00623600 sets to the action's icon, then Button::Draw S 004afd10 the button's own shape +0x198
+            // (S 004b5200), whose mapping Button::UpdateMapping S 004af080 picks per state, then the children and the caption
+            var state = new TextureRect
             {
-                Name = "Marked", Texture = Picture(layout.Marked), Size = layout.ButtonSize, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                Name = "State", Size = layout.ButtonSize, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore, Visible = false,
             };
-            mark.SetAnchorsPreset(LayoutPreset.FullRect);
+            state.SetAnchorsPreset(LayoutPreset.FullRect);
             b.MouseEntered += () => ring.Visible = !b.Disabled;
             b.MouseExited += () => ring.Visible = false;
-            // RoundIngameButton's click is Button::OnClicked S 004b12d0: uiClick0 first
-            Sadk.Presentation.Audio.UiSounds.Clicks(b);
+            // ActionButton::OnClick S 006243c0: the action first, then RoundIngameButton::OnClick S 00622d10 → Button::OnClicked
+            // S 004b12d0 (uiClick0, then the panel's OnChildClicked S 005f0550); the handler of core.game.action runs the action and
+            // then OnChildClicked here (click = true; a hotkey, ActionButton::OnKeyDown S 00623d20, runs only the action)
             b.Pressed += () => press(index + 1);
+            // a right press on a button: its own handler returns 0 (S 0042e500), the panel's runs next
+            b.GuiInput += e => { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }) RightPress(); };
             AddChild(ring);
             AddChild(b);
-            b.AddChild(mark);
+            b.AddChild(state);
             buttons[i] = b;
             rings[i] = ring;
-            marks[i] = mark;
+            states[i] = state;
         }
         // the message box stands under the panel's parent, the HUD root (ActionButtonPanel::Create S 005f06ca)
         if (ui is not null && layout.MessageBox is { } element)
@@ -149,9 +170,11 @@ public sealed partial class ActionPanelView : Control
     public UiSlider? AttackSliderBar => attackSliderBar;
 
     // the attack slider (nMenu::AttackSlider, a picture made by the panel, ingame-ui.md §3.7) from the layout's <attackslider>
-    // with its subtree (container, slider, textL, textR), placed before the buttons as the layout lists it [inferred: the
-    // panel's creation order was not read]; LoadFromXml S 00624ac0 binds the child "slider" (OnSliderChanged S 00624ab0 on its
-    // changes) and updates the labels
+    // with its subtree (container, slider, textL, textR), the panel's first child, before btAction1..4 [known]:
+    // ActionButtonPanel::Create S 005f0620 creates the panel's picture, then the slider (+0x2b30, vtbl+8 with the panel as
+    // parent), then the four buttons, and InitAndAttachToParent S 004a56d0 appends each child, so the creation order is the
+    // child order (the load order of LoadFromXml S 005f0f00, buttons first, does not change it); LoadFromXml S 00624ac0 binds
+    // the child "slider" (OnSliderChanged S 00624ab0 on its changes) and updates the labels
     void BuildAttackSlider()
     {
         if (ui is null || layout.AttackSlider is not { } element) return;
@@ -256,10 +279,12 @@ public sealed partial class ActionPanelView : Control
                 b.TextureDisabled = icon;
                 rings[i].Texture = Picture(GameActions.IsRed(action) ? layout.HighlightRed : layout.HighlightGreen);
             }
-            // SetAvailability S 00623470: enabled or not, marked when not, the disabled colour white
+            // SetAvailability S 00623470: enabled or not, marked when not (SetMarked(!enabled)), the disabled colour white
             b.Disabled = !available;
             b.Modulate = Colors.White;
-            marks[i].Visible = !available;
+            var picture = ActionPanelRules.State(!available, b.IsPressed(), b.IsHovered(), markedPicture, pressedPicture, cursorOverPicture, normalPicture);
+            states[i].Texture = picture;
+            states[i].Visible = picture is not null;
             b.TooltipText = available ? GameActions.Tooltips[action]
                 : GameActions.FailureText(layout.FailureTexts, action, code) ?? GameActions.Tooltips[action];
         }
@@ -305,15 +330,37 @@ public sealed partial class ActionPanelView : Control
     {
         // a middle click on the panel closes it (OnMouseButton2Down S 005f0720)
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Middle, Pressed: true }) CloseUnlessConfirming();
-        // a right click on the panel fades the confirmation out and resets the selection, no sound and the mode kept
-        // (OnMouseButton1Down S 005f06f0) [inferred: the original returns 0 (not handled); the remake keeps the click from the
-        // world behind the panel]
-        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true })
-        {
-            AcceptEvent();
-            confirmBox?.Close();
-            selection.Reset();
-        }
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }) RightPress();
+    }
+
+    // OnMouseButton1Down S 005f06f0: the confirmation fades out and the selection is reset (no sound, the mode kept), and the
+    // handler returns 0, so the press goes on to the in-game screen's right click (RightClickPassed)
+    // [TODO] S 00401f30: the action map gets VK_RBUTTON down whatever the interface did with the press (look-around, the
+    // camera's turn); here the panel stops the press and the release before the camera (Godot's MOUSE_FILTER_STOP)
+    void RightPress()
+    {
+        confirmBox?.Close();
+        selection.Reset();
+        RightClickPassed?.Invoke();
+    }
+
+    /// <summary>
+    /// After a mouse click on a button has run its action (<c>ActionButton::OnClick</c> S 006243c0: a confirmation opened, or
+    /// <c>ExecuteAction</c> S 00623730): <c>Button::OnClicked</c> S 004b12d0 plays <c>uiClick0</c> and calls
+    /// <c>ActionButtonPanel::OnChildClicked</c> S 005f0550, which, unless the confirmation box is visible and unanswered, stops the
+    /// panel's animations and fades it out linearly over 0.2 s. A hotkey (<c>ActionButton::OnKeyDown</c> S 00623d20) runs the
+    /// action without this.
+    /// </summary>
+    public void OnChildClicked()
+    {
+        Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
+        // [TODO] S 00622d10: RoundIngameButton::OnClick then fades the hovered button's highlight out over 0.1 s (HideHighlights
+        // S 00622c50); the ring here hides when the cursor leaves
+        Refresh();
+        if (Confirming) return;
+        closing = true;
+        UiTips.ClearAnimations(this);
+        UiTips.FadeOut(this, eased: false, done: () => closing = false);
     }
 
     AtlasTexture? Picture(UiPicture? p) =>

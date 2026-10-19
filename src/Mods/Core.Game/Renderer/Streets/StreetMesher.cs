@@ -91,6 +91,32 @@ public sealed class RouteSpline
     }
 
     /// <summary>
+    /// <c>RouteSpline::EvaluatePosAndTangent</c> S 006d7280, which a walking figure follows
+    /// (<c>CharacterMovement::StepAlongSpline</c> S 006c4d90): inside the spline (<c>segment &lt; count − 1</c>) and with
+    /// <c>t</c> not 0, the Hermite point and its derivative normalised, for any other <c>t</c> than 1 (also below 0 or above
+    /// 1: the curve is extended, as a step's progress may pass 1); at <c>t</c> = 1 the next cell's position and stored
+    /// tangent; at <c>t</c> = 0 or on the last cell the cell's own. A segment beyond the last cell is the caller's to avoid
+    /// (the original reads past its cells).
+    /// </summary>
+    public (Vector3 Position, Vector3 Tangent) PositionAndTangent(int segment, float t)
+    {
+        if (segment < points.Length - 1 && t != 0f)
+        {
+            if (t == 1f) return (points[segment + 1], tangents[segment + 1]);
+            var m0 = tangents[segment] * TangentFactor * w[segment];
+            var m1 = tangents[segment + 1] * TangentFactor * w[segment];
+            float t2 = t * t, t3 = t2 * t;
+            var position = (2 * t3 - 3 * t2 + 1) * points[segment] + (-2 * t3 + 3 * t2) * points[segment + 1] + (t3 - 2 * t2 + t) * m0
+                           + (t3 - t2) * m1;
+            var d = (6 * t2 - 6 * t) * points[segment] + (-6 * t2 + 6 * t) * points[segment + 1] + (3 * t2 - 4 * t + 1) * m0
+                    + (3 * t2 - 2 * t) * m1;
+            float length = d.Length();
+            return (position, length > 0f ? d / length : d);
+        }
+        return (points[segment], tangents[segment]);
+    }
+
+    /// <summary>
     /// <c>EvaluateFrame</c> S 006d75b0: position, unit tangent and the normal interpolated between the cells' normals (not
     /// normalised); at <c>t</c> = 0 or 1 (and past the end) the cell's position, normal and stored tangent.
     /// </summary>
@@ -285,13 +311,24 @@ public static class StreetMesher
     /// terrain with its normal (S 006d1670, S 006d1310); the centre with the normal up and uv (0.5, 0.5), a corner's uv from
     /// its offset over the radius; triangles (0,2,1) (0,3,2) (0,4,3) (0,5,4) (0,6,5) (0,1,6). Not clipped to the terrain.
     /// A corner whose index is a hex direction holding a water street (bit <c>k</c> of <paramref name="waterDirections"/>,
-    /// <c>StreetFlagNode::GetCornerPoint</c> S 006d1310) is not laid on the terrain: it keeps the centre's height; its normal is
-    /// left unset there (the caller's local, the previous corner's normal), up here [inferred].
+    /// <c>StreetFlagNode::GetCornerPoint</c> S 006d1310) is not laid on the terrain: it keeps the centre's height, and its normal
+    /// is the previous corner's [known: S 006d1310 returns before <c>TerrainGrid::SampleHeightAndNormal</c> S 00687e60 for a
+    /// water street, and <c>BuildJunctionFan</c> S 006de590 writes the normal's stack slot only through that call, copying it
+    /// into every corner]. A water corner before the first land corner gets uninitialised stack in the original
+    /// [runtime-only]; the remake's choice there is up. A land corner's normal is the plane normal of the terrain triangle
+    /// under it (S 00687e60), given by <paramref name="normalAt"/> (null: <see cref="GroundNormal"/>, or where it has none).
     /// <para>
     /// The original's flat fan is seen over the terrain that bulges through it because its pass pulls it toward the camera
-    /// by moving the near plane from 1.0 to 1.1 (<c>StreetRenderer::Render</c> S 006c3ab0, world-objects-rendering.md §3.8):
-    /// at 40 units that is about 3.4 units, while the remake's street shader moves its vertices 0.1 units (a larger pull
-    /// would draw the streets over the settlers, goods and buildings, which Godot draws first). So here each fan triangle
+    /// by moving the near plane from 1.0 to 1.1 [known: <c>StreetRenderer::Render</c> S 006c3ab0 calls
+    /// <c>SetNearPlaneOffset</c> S 004d9e10 with the street depth bias that <c>CMapRenderer::Render</c> S 006898f0 passes
+    /// (0.1, CVar <c>Street/DepthBias</c>, <c>CMapRenderer::ctor</c> S 006890f0); <c>UpdateCameraMatrices</c> S 004d9300 builds
+    /// <c>PerspectiveFovLH</c> S 006e97e0 with near 1.0 + 0.1 and far 500 (<c>Camera::ResetView</c> S 007867c0)]: a point at 40
+    /// units is depth-tested like one at 36.64, a pull of about 3.4 units (world-objects-rendering.md §3.8 says 3.6, the value
+    /// for an infinite far plane). The remake's street shader moves its vertices 0.1 units, its own value: a full pull is
+    /// impossible in Godot [known: <c>street_shader.fx</c> draws streets with z test and no z write, and
+    /// <c>Scene::RenderPasses</c> S 0067eb20 draws the map pass (streets) before the characters, items, animals, ships, meshes
+    /// and decals, so in the original nothing drawn later is covered by a street; Godot draws the opaque objects before the
+    /// transparent streets, so a pulled street would cover settlers, goods and buildings]. So here each fan triangle
     /// is split into <paramref name="pieces"/>² triangles: positions, normals and uv interpolated from the fan's seven
     /// vertices exactly as the original's rasteriser interpolates them, and a point that would lie under the drawn surface
     /// (<paramref name="heightAt"/>) raised onto it, where the original's pull shows the fan anyway. With
@@ -299,7 +336,7 @@ public static class StreetMesher
     /// </para>
     /// </summary>
     public static StreetMeshData Crossing(Vector3 centre, float radius, Func<float, float, float> heightAt, int waterDirections = 0,
-        int pieces = 1)
+        int pieces = 1, Func<float, float, Vector3?>? normalAt = null)
     {
         var mesh = new StreetMeshData();
         void Add(Vector3 p, Vector3 n, Vector2 uv)
@@ -327,7 +364,8 @@ public static class StreetMesher
             bool water = (waterDirections & (1 << (k - 1))) != 0;
             if (!water) p.Y = heightAt(p.X, p.Z);
             fanP[k] = p;
-            fanN[k] = water ? Vector3.Up : GroundNormal(p.X, p.Z, heightAt);
+            fanN[k] = water ? (k > 1 ? fanN[k - 1] : Vector3.Up)
+                : normalAt?.Invoke(p.X, p.Z) ?? GroundNormal(p.X, p.Z, heightAt);
             // uv from the offset in the original's axes (its z is Godot's -z)
             fanUv[k] = new Vector2((p.X - centre.X) / radius * 0.5f + 0.5f, (-p.Z + centre.Z) / radius * 0.5f + 0.5f);
         }

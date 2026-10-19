@@ -58,7 +58,10 @@ public sealed partial class SelectMapDialog : Control
         foreach (var child in e.Created()) ui.Build(child, this, rect.Size);
         // the dialog's frame takes the clicks, so the panel below does not see them. Its child widget <text> (a label with
         // its content as its own attribute, docked to the top) is read by the builder as the frame's own text and drawn at the
-        // frame's corner over the title; the frame shows no text of its own [inferred: a picture has no text member]
+        // frame's corner over the title; the frame shows no text of its own ([known] Picture::LoadFromXml S 004b16f0 →
+        // ShapedObject S 004b5230 → Object S 004a76c0: a picture has a shape and a tip, no text). The child label <text> loads
+        // its own text from a grandchild "text" (Label::LoadFromXml S 004b1d50 → S 004ab9f0), which does not exist, so it is
+        // empty too
         if (FindChild("Dialog", false, false) is UiNode frame)
         {
             frame.MouseFilter = MouseFilterEnum.Stop;

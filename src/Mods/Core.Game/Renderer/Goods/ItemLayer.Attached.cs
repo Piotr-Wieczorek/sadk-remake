@@ -14,12 +14,20 @@ public sealed partial class ItemLayer : Characters.IAttachedItems
     /// <summary>
     /// <c>CharacterSettler::InitAttachedItem</c> S 006c7850: the item of the good (<c>ItemMgr::CreateItemForGood</c>) bound to
     /// the character's link bone (the settler definition's <c>link</c>, <c>SLOT_HandR</c> by default; the figure's own
-    /// transform when the skeleton lacks it, as <c>UpdateAttachedItem</c> S 006c7760 then does), drawn each frame at
-    /// <c>bone × figure</c> while the figure is drawn (the original: shown while the figure is visible and its movement's
-    /// byte <c>+0x04</c> is set [inferred: the figure is in the world]). False when there is no map or the character has one.
+    /// transform when the skeleton lacks it, as <c>UpdateAttachedItem</c> S 006c7760 then does), placed each frame at
+    /// <c>bone × figure</c> while the figure is drawn. False when there is no map or the character has one.
     /// <para>
-    /// [TODO] S 006c7850: the item record's byte <c>+0x58</c> is set to 1 (meaning not read); the animated flag
-    /// (<c>ItemMgr::HasAnimatedType</c>) is not kept: the shipped <c>&lt;AnimatedItems&gt;</c> hold only a comment.
+    /// Its visibility is the original's [known]: <c>InitAttachedItem</c> sets the record's <c>+0x14</c> to "the figure is
+    /// visible (<c>CCharacter +0xc</c>, the cull result) and its movement's byte <c>+0x04</c> is set"; that byte is the fog of
+    /// war's explored flag of the settler's cell (<c>CharacterMovement::Update</c> S 006c57b0: 1 while the fog-of-war overlay is
+    /// off, else <c>Exploration::IsExplored</c> for the viewing player; <see cref="ExploredAt"/>). The record's <c>+0x58</c> = 1
+    /// makes <c>Item::Update</c> S 006d0720 skip it, so nothing refreshes the visibility each frame: only
+    /// <see cref="SetOverridden"/> and the figure's visibility changes (<c>CCharacter::SetVisible</c> S 006919b0, which writes
+    /// the figure's visibility alone, without the explored flag, to the override item when one is held, else to this one) do.
+    /// </para>
+    /// <para>
+    /// [TODO] S 006c7850: the animated flag (<c>ItemMgr::HasAnimatedType</c>) is not kept: the shipped
+    /// <c>&lt;AnimatedItems&gt;</c> hold only a comment.
     /// </para>
     /// </summary>
     public bool Attach(long character, string good)
@@ -28,7 +36,10 @@ public sealed partial class ItemLayer : Characters.IAttachedItems
         if (!Create(id, good)) return false;
         var r = records[id];
         r.Character = character;
+        r.Attached = true;
         r.Bone = Characters?.Get(character)?.Visual?.Link is { } link ? Characters.BoneIndex(character, link) : -1;
+        r.FigureVisible = FigureDrawn(r);
+        r.Hidden = !(r.FigureVisible && ExploredAt(character));
         moving.Add(r);
         Refresh(r);
         return true;
@@ -36,14 +47,43 @@ public sealed partial class ItemLayer : Characters.IAttachedItems
 
     /// <summary>
     /// <c>CharacterSettler::SetOverrideItem</c> S 006c7460 for the attached item: hidden while an item is handed to the
-    /// character (a carried package), shown again when the hands are empty.
+    /// character (a carried package); when the hands are empty again it is shown when the figure is visible and its cell
+    /// explored (<see cref="ExploredAt"/>), else hidden.
     /// </summary>
     public void SetOverridden(long character, bool overridden)
     {
-        if (!records.TryGetValue(AttachedItemId(character), out var r) || r.Overridden == overridden) return;
+        if (!records.TryGetValue(AttachedItemId(character), out var r)) return;
         r.Overridden = overridden;
+        if (overridden) r.Hidden = true;
+        else
+        {
+            r.FigureVisible = FigureDrawn(r);
+            r.Hidden = !(r.FigureVisible && ExploredAt(character));
+        }
         Refresh(r);
     }
+
+    // CCharacter::SetVisible S 006919b0 on a change of the figure's visibility: the attached item takes it, unless an
+    // override item is held (then that item takes it and this one stays hidden)
+    void FigureVisibilityChanged(ItemRecord r, bool visible)
+    {
+        if (visible == r.FigureVisible) return;
+        r.FigureVisible = visible;
+        if (r.Overridden) return;
+        r.Hidden = !visible;
+        Refresh(r);
+    }
+
+    bool FigureDrawn(ItemRecord r) => Characters?.Get(r.Character) is { Drawn: true };
+
+    /// <summary>
+    /// The movement's byte <c>+0x04</c> (<c>CharacterMovement::Update</c> S 006c57b0): whether the settler's logic cell
+    /// (<c>settlerLogic +cellX</c>, the motion sample's <see cref="Sadk.Engine.Simulation.MotionSample.Cell"/>) is explored for
+    /// the viewing player, always true while the fog of war is not shown; the character layer keeps it per figure
+    /// (<see cref="Characters.CharacterRecord.Explored"/>, true for a figure the settler feed gave no cell yet). The original
+    /// keeps the previous value when the overlay is on but there is no viewing player; the remake answers true there.
+    /// </summary>
+    bool ExploredAt(long character) => Characters?.Get(character) is not { } c || c.Explored;
 
     /// <summary>
     /// The character went away (the figure's destructor): its attached item goes with it.

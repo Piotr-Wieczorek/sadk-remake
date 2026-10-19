@@ -114,8 +114,9 @@ public sealed partial class FreeGamePanel : Control
     /// The remake's own option, not the original's: the local player's god mode (<see cref="FreeGameSetup.GodMode"/>, the match's
     /// <c>god</c>), a combo of the options' kind, built as <c>FogOfWar</c> is (template <c>MatchmakingCombobox</c>, 128 × 18,
     /// right-aligned 16 in, with a <c>Descriptor</c> label) and placed in the next slot of their column: the original's three
-    /// options stand 48 apart at y 58, 106 and 154 of <c>GameSettingsPanel</c> (232 high), so this one at 202 [inferred: no
-    /// original element or code places it]. Its label marks it as the remake's own.
+    /// options stand 48 apart at y 58, 106 and 154 of <c>GameSettingsPanel</c> (232 high), so this one at 202 ([known: data]
+    /// <c>menufreegame.xml</c> <c>GameSettingsPanel</c> 460 × 232, options at −16 58 / 106 / 154, 128 × 18; y 202 is the remake's
+    /// own placement, the original has no such element). Its label marks it as the remake's own.
     /// </summary>
     public static XElement GodModeElement() => new("GodMode",
         new XAttribute("controltype", "comboboxnew"), new XAttribute("template", "MatchmakingCombobox"), new XAttribute("size", "2"),
@@ -412,17 +413,22 @@ public sealed partial class FreeGamePanel : Control
     {
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
         // the layout's hotkeys: Esc (LeaveButton; the chooser's closeButton first), Enter (ReadyButton), m (SelectMapButton)
+        // each key clicks its button while it is shown and enabled (HandleHotkey S 0049ffc0): uiClick0 first
+        bool chooser = Chooser?.Visible == true;
         switch (key.Keycode)
         {
             case Key.Escape:
-                if (Chooser?.Visible == true) Chooser.Abort();
+                Sadk.Presentation.Audio.UiSounds.HotkeyClick((chooser ? Chooser!.FindChild("closeButton", true, false) : Find("LeaveButton")) as BaseButton);
+                if (chooser) Chooser!.Abort();
                 else Leave();
                 break;
             case Key.Enter or Key.KpEnter:
-                if (Chooser?.Visible == true) Chooser.Confirm();
+                Sadk.Presentation.Audio.UiSounds.HotkeyClick((chooser ? Chooser!.FindChild("OkayButton", true, false) : Find("ReadyButton")) as BaseButton);
+                if (chooser) Chooser!.Confirm();
                 else Start();
                 break;
-            case Key.M when Chooser?.Visible != true:
+            case Key.M when !chooser:
+                Sadk.Presentation.Audio.UiSounds.HotkeyClick(Find("SelectMapButton") as BaseButton);
                 OpenChooser();
                 break;
             default: return;

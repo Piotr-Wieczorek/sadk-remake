@@ -8,16 +8,20 @@ namespace Core.Game.Rendering.Panels;
 /// <list type="bullet">
 /// <item><description>Look (<c>EditEx::Create</c> S 0049e4a0, <c>LoadFromXml</c> S 0049ebd0, <c>Draw</c> S 0049ad00): the sprite
 /// <c>ui_menus</c> at <c>mapping</c> (default 79 799 241 18, ctor S 0049d720; a <c>&lt;shape texture&gt;</c> replaces the
-/// texture) stretched over the widget, <c>mapping_cursorover</c> while hovered and <c>mapping_cursoroverandpressed</c> while it
-/// has the focus (both default to <c>mapping</c>); the text in the layout's <c>font</c> (default <c>Body_Arial</c>), left in the
+/// texture) stretched over the widget, <c>mapping_cursorover</c> while hovered and <c>mapping_cursoroverandpressed</c> while the
+/// left button is held on it (both default to <c>mapping</c>; <c>EditEx::Update</c> S 0049a090 picks them by the mouse state
+/// <c>+0xf8</c>: 0 normal, 1 hovered, 2 pressed by <c>Object::OnMouseButton0Down</c> S 004a0020, not by the keyboard focus); the text in the layout's <c>font</c> (default <c>Body_Arial</c>), left in the
 /// text area inside <c>padding</c> (left top right bottom, default 4 1 4 2), clipped to it, scrolled sideways to keep the caret
 /// in it (<c>ScrollToCursor</c> S 0049af70); <c>isPassword</c> draws a <c>*</c> per character; the selection a white
 /// rectangle at alpha 0.33; the caret a 1-pixel line of the line's height, ARGB 0xff0000ff, while the caret timer (frame
 /// time in ms, modulo 1000, reset by the focus; S 0049a090) is below 501, only with the focus and not <c>readOnly</c>.</description></item>
-/// <item><description>Focus (S 00498c60, S 0049b7b0): a left press while hovered focuses it; a press in the text area puts the
-/// caret at the nearest glyph boundary and anchors a selection there (Shift keeps the old caret as the anchor), a drag
-/// extends it; a double click selects the word (<c>OnDoubleClick</c> S 0049bae0). A read-only field takes the focus but
-/// no keys.</description></item>
+/// <item><description>Focus (S 00498c60, <c>OnMouseButton0Down</c> S 0049b7b0): a left press while hovered focuses it; a press in
+/// the text area puts the caret at the click (<see cref="CursorFromPixel"/>, <c>SetCursorFromPixel</c> S 00499cd0) with the
+/// selection 0. Without Shift no anchor stays (it ends at −1), so a plain press and drag selects nothing and the release only
+/// moves the caret; with Shift the old caret is the anchor, a move over the text area sets caret and selection = caret −
+/// anchor (<c>UpdateMouseSelection</c> S 0049a3a0), and so does the release, which then clears the anchor
+/// (<c>OnMouseButton0Up</c> S 0049b9b0; a release outside the text area only clears it). A double click selects the word
+/// (<c>OnDoubleClick</c> S 0049bae0). A read-only field takes the focus but no keys.</description></item>
 /// <item><description>Characters (<c>HandleChar</c> S 0049f100): a printable character missing from a non-empty
 /// <c>allowedChars</c> is swallowed, so is one at <c>maxLength</c> with nothing selected; else it replaces the selection.
 /// Ctrl+A selects all, Ctrl+C copies the selection (without one the whole line), Ctrl+X cuts it (without one the whole line),
@@ -52,7 +56,7 @@ public sealed partial class UiEdit : Control, IUiWidget
     Rect2 padding = new(4, 1, 4, 2);
     string text = "", allowed = "";
     int caret, selection, maxLength = -1, scrollX, caretTimer = 1000;
-    bool password, readOnly, clearOnEsc, dragging, skipRelease, hovered;
+    bool password, readOnly, clearOnEsc, skipRelease, hovered, pressed;
 
     /// <summary>
     /// The field's text.
@@ -118,14 +122,15 @@ public sealed partial class UiEdit : Control, IUiWidget
         MouseEntered += () => { hovered = true; Look(); };
         MouseExited += () => { hovered = false; Look(); };
         FocusEntered += () => { caretTimer = 0; Look(); };
-        FocusExited += () => { caretTimer = 1000; dragging = false; Look(); };
+        FocusExited += () => { caretTimer = 1000; Look(); };
         Layout();
     }
 
     void Look()
     {
         if (sprite is null) return;
-        sprite.Texture = HasFocus() ? focused : hovered ? over : normal;
+        // EditEx::Update S 0049a090: by the mouse state (+0xf8), not the keyboard focus
+        sprite.Texture = pressed ? focused : hovered ? over : normal;
     }
 
     /// <summary>
@@ -362,18 +367,45 @@ public sealed partial class UiEdit : Control, IUiWidget
         edits[((i + step) % edits.Count + edits.Count) % edits.Count].GrabFocus();
     }
 
-    int IndexAt(float localX)
+    // the caret column of a point of the widget (SetCursorFromPixel S 00499cd0); null leaves the caret where it is
+    int? IndexAt(Vector2 local)
     {
-        // the nearest glyph boundary of the pixel (SetCursorFromPixel)
-        float x = localX - padding.Position.X + scrollX;
-        int best = 0;
-        float bestDistance = float.MaxValue;
-        for (int i = 0; i <= text.Length; i++)
+        var font = label.GetThemeFont("font");
+        int lineHeight = (int)(font?.GetHeight(label.GetThemeFontSize("font_size")) ?? area.Size.Y);
+        var bounds = new int[text.Length + 1];
+        for (int i = 0; i <= text.Length; i++) bounds[i] = (int)X(i);
+        return CursorFromPixel((int)(local.X - padding.Position.X), (int)(local.Y - padding.Position.Y), (int)Size.X, (int)Size.Y,
+            lineHeight, scrollX, bounds);
+    }
+
+    /// <summary>
+    /// <c>EditEx::SetCursorFromPixel</c> S 00499cd0 for the single line: <paramref name="x"/>, <paramref name="y"/> in the text
+    /// area (truncated); null (no change) when either is negative or the point lies at or past the widget's width or height;
+    /// column 0 when no line holds <paramref name="y"/>; else with <c>textX = x + scrollX</c>: 0 below 1, the character count at
+    /// or past the line's width, else the glyph whose <c>[x, x + advance)</c> holds it, plus 1 when
+    /// <c>textX − advance/2 − glyph.x ≥ 0</c> (a click on the half rounds right), the count when no glyph holds it.
+    /// </summary>
+    /// <param name="x">the point's x in the text area, pixels</param>
+    /// <param name="y">the point's y in the text area, pixels</param>
+    /// <param name="width">the widget's width</param>
+    /// <param name="height">the widget's height</param>
+    /// <param name="lineHeight">the line's height (the font's, +0x2404)</param>
+    /// <param name="scrollX">the sideways scroll</param>
+    /// <param name="bounds">the glyph boundaries: glyph <c>i</c> spans <c>bounds[i]</c> .. <c>bounds[i + 1]</c></param>
+    public static int? CursorFromPixel(int x, int y, int width, int height, int lineHeight, int scrollX, IReadOnlyList<int> bounds)
+    {
+        if (x < 0 || y < 0 || width <= x || height <= y) return null;
+        int count = bounds.Count - 1;
+        if (y >= lineHeight) return 0;
+        int textX = x + scrollX;
+        if (textX < 1) return 0;
+        if (textX >= bounds[count]) return count;
+        for (int i = 0; i < count; i++)
         {
-            float d = Math.Abs(X(i) - x);
-            if (d < bestDistance) { bestDistance = d; best = i; }
+            int gx = bounds[i], adv = bounds[i + 1] - bounds[i];
+            if (gx <= textX && textX < gx + adv) return (textX - adv / 2) - gx >= 0 ? i + 1 : i;
         }
-        return best;
+        return count;
     }
 
     public override void _GuiInput(InputEvent e)
@@ -383,12 +415,12 @@ public sealed partial class UiEdit : Control, IUiWidget
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true, DoubleClick: true } dc:
                 {
                     // OnDoubleClick S 0049bae0: the word around the click selected, the next release ignored
-                    int at = IndexAt(dc.Position.X);
+                    int at = IndexAt(dc.Position) ?? caret;
                     int start = WordStart(text, at, -1), end = WordEnd(text, at, 1);
                     caret = end;
                     selection = end - start;
                     skipRelease = true;
-                    dragging = false;
+                    dragAnchor = -1;
                     ScrollToCaret();
                     Layout();
                     AcceptEvent();
@@ -400,30 +432,41 @@ public sealed partial class UiEdit : Control, IUiWidget
                     bool focusChanged = !HasFocus();
                     GrabFocus();
                     if (focusChanged) Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
-                    var inArea = new Rect2(padding.Position, area.Size).HasPoint(press.Position);
-                    if (inArea)
+                    pressed = true;
+                    Look();
+                    if (InTextArea(press.Position))
                     {
-                        // a press in the text area: the caret there, the anchor at it (Shift: the old caret stays the anchor)
-                        int anchor = press.ShiftPressed ? caret - selection : -1;
-                        caret = IndexAt(press.Position.X);
-                        selection = anchor >= 0 ? caret - anchor : 0;
-                        dragAnchor = anchor >= 0 ? anchor : caret;
-                        dragging = true;
+                        // a press in the text area: Shift keeps the old caret as the anchor, else none stays; the selection 0
+                        int old = caret;
+                        caret = IndexAt(press.Position) ?? caret;
+                        dragAnchor = press.ShiftPressed ? old : -1;
+                        selection = 0;
                         ScrollToCaret();
                         Layout();
                     }
                     AcceptEvent();
                     break;
                 }
-            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } release:
+                pressed = false;
+                Look();
                 if (skipRelease) skipRelease = false;
-                else if (dragging) selection = caret - dragAnchor;
-                dragging = false;
+                else if (InTextArea(release.Position))
+                {
+                    // OnMouseButton0Up S 0049b9b0: the caret to the release point, the selection from the anchor, which is cleared
+                    caret = IndexAt(release.Position) ?? caret;
+                    ScrollToCaret();
+                    if (dragAnchor != -1) selection = caret - dragAnchor;
+                    dragAnchor = -1;
+                }
+                else dragAnchor = -1;
                 Layout();
                 AcceptEvent();
                 break;
-            case InputEventMouseMotion motion when dragging:
-                caret = IndexAt(motion.Position.X);
+            case InputEventMouseMotion motion when InTextArea(motion.Position):
+                // UpdateMouseSelection S 0049a3a0: only with an anchor (a Shift press)
+                if (dragAnchor == -1) break;
+                caret = IndexAt(motion.Position) ?? caret;
                 selection = caret - dragAnchor;
                 ScrollToCaret();
                 Layout();
@@ -439,7 +482,9 @@ public sealed partial class UiEdit : Control, IUiWidget
         }
     }
 
-    int dragAnchor;
+    int dragAnchor = -1;
+
+    bool InTextArea(Vector2 local) => new Rect2(padding.Position, area.Size).HasPoint(local);
 
     static bool Handles(InputEventKey k) => k.Keycode is not (Godot.Key.Enter or Godot.Key.KpEnter) && (k.Unicode >= 0x20 || k.Keycode is
         Godot.Key.Backspace or Godot.Key.Delete or Godot.Key.Left or Godot.Key.Right or Godot.Key.Up or Godot.Key.Down or

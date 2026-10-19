@@ -18,7 +18,8 @@ public sealed record FixedElement(string Id, string Element, bool StreetShift);
 /// <item><description><c>&lt;Type id kind&gt;</c>: the render kind an element's <c>type</c> attribute implies; an element whose
 /// type is not listed takes the kind of its shader map entry; <c>growthWidth</c> and <c>growthHeight</c> say how a deposit of the
 /// type grows (<see cref="GrowthOf"/>); <c>fells="true"</c>: a deposit of the type falls when it is worked at
-/// (<see cref="Fells"/>).</description></item>
+/// (<see cref="Fells"/>); <c>groundDecal</c>: the model file whose <c>GROUND</c> mesh lies under every object of the type
+/// (<see cref="GroundDecalOf"/>).</description></item>
 /// </list>
 /// </summary>
 public sealed class MapObjectVisuals
@@ -41,6 +42,7 @@ public sealed class MapObjectVisuals
     readonly Dictionary<string, string> kindOfType = new(StringComparer.Ordinal);
     readonly Dictionary<string, (float Width, float Height)> growthOfType = new(StringComparer.Ordinal);
     readonly HashSet<string> fellingTypes = new(StringComparer.Ordinal);
+    readonly Dictionary<string, string> groundDecalOfType = new(StringComparer.Ordinal);
 
     public static MapObjectVisuals Parse(XDocument? doc)
     {
@@ -56,6 +58,7 @@ public sealed class MapObjectVisuals
                 float w = (float?)e.Attribute("growthWidth") ?? 0, h = (float?)e.Attribute("growthHeight") ?? 0;
                 if (w > 0 || h > 0) v.growthOfType[type] = (w, h);
                 if ((bool?)e.Attribute("fells") == true) v.fellingTypes.Add(type);
+                if ((string?)e.Attribute("groundDecal") is { Length: > 0 } decal) v.groundDecalOfType[type] = decal;
             }
         return v;
     }
@@ -83,4 +86,13 @@ public sealed class MapObjectVisuals
     /// <c>TreeInstance</c>, <c>StartFalling</c> S 006dd050; <see cref="LivingMap.DepositGrowth"/>).
     /// </summary>
     public bool Fells(string? type) => type is not null && fellingTypes.Contains(type);
+
+    /// <summary>
+    /// The model file whose <c>GROUND</c> mesh is laid on the terrain under every object drawn by an element of this type,
+    /// at the object's world matrix, or null when the type has none. The original gives one to its object kind 9, the
+    /// harbour place: <c>Harborplace::ctor</c> S 006db7a0 adds <c>[data]/buildings/Harbour_decal.KEX</c> (the string
+    /// S 007fc234) through <c>HouseDecalRenderer::AddDecal</c> S 006b4400, <c>Harborplace::UpdateGroundHeight</c> S 006db8d0
+    /// lays it again when the ground under it changes, <c>Harborplace::dtor</c> S 006db700 removes it.
+    /// </summary>
+    public string? GroundDecalOf(string? type) => type is null ? null : groundDecalOfType.GetValueOrDefault(type);
 }

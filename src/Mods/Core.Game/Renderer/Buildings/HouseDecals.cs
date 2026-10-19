@@ -1,0 +1,313 @@
+using Godot;
+using Sadk.Engine.Assets;
+using Sadk.Formats.Gltf;
+using Sadk.Presentation.Assets;
+using Sadk.Presentation.Rendering;
+
+namespace Core.Game.Rendering.Buildings;
+
+/// <summary>
+/// The scene side of the ground decals the original's <c>HouseDecalRenderer</c> draws (sadk-resurrected
+/// docs/sim/rendering.md §3.9 "Ground decal"): reading a decal mesh from its model file, laying it on the drawn terrain on
+/// a worker (<see cref="GroundDecal.Build"/>), and the node that draws it. Shared by the buildings' decals and the decal
+/// sets of other owners (<see cref="HouseDecalSet{TKey}"/>).
+/// </summary>
+public static class DecalMeshes
+{
+    /// <summary>
+    /// The group every caller of <c>HouseDecalRenderer::AddDecal</c> S 006b4400 names (the string S 007fa7e4): the decal
+    /// mesh of a building's <c>mesh</c> file (<c>Building::ctor</c> S 006ac810) and of a harbour place's decal file
+    /// (<c>Harborplace::ctor</c> S 006db7a0).
+    /// </summary>
+    public const string GroundMesh = "GROUND";
+
+    /// <summary>
+    /// The decal mesh of a model file (<c>HouseDecalRenderer::GetOrLoadMesh</c> S 006b4240 loads the file and keeps the
+    /// mesh of the named group): its triangles in model space, three positions per triangle, their first texture
+    /// coordinates, their normals (a mesh without normals has (0, 1, 0), as <c>TriangleList::AddMeshTransformed</c>
+    /// S 0076e530 takes <c>g_DefaultMeshNormal</c> S 00882864), and the path of its first indexed primitive's diffuse
+    /// texture (else that primitive's first texture; null without one). Null when the file has no such mesh or it is empty.
+    /// </summary>
+    public static (Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals, string? Texture)? Read(SadkModel model, string meshName = GroundMesh)
+    {
+        if (model.FindMesh(meshName) is not { } g || g.VertexCount == 0) return null;
+        var prim = g.Primitives.FirstOrDefault(p => p.Indices.Length > 0);
+        var path = prim?.Material?.Texture(SadkTextureUsage.DiffuseColor)?.Path ?? prim?.Material?.Textures.FirstOrDefault()?.Path;
+        var uv0 = g.TexCoords.Count > 0 ? g.TexCoords[0] : new System.Numerics.Vector2[g.VertexCount];
+        var pos = new List<Vector3>();
+        var uvs = new List<Vector2>();
+        var nrm = new List<Vector3>();
+        foreach (var p in g.Primitives)
+            foreach (var i in p.Indices)
+            {
+                pos.Add(new Vector3(g.Positions[i].X, g.Positions[i].Y, g.Positions[i].Z));
+                uvs.Add(new Vector2(uv0[i].X, uv0[i].Y));
+                nrm.Add(g.Normals is { } gn ? new Vector3(gn[i].X, gn[i].Y, gn[i].Z) : Vector3.Up);
+            }
+        return (pos.ToArray(), uvs.ToArray(), nrm.ToArray(), path);
+    }
+
+    /// <summary>
+    /// Lays a decal mesh placed by <paramref name="toWorld"/> (its owner's world matrix, which <c>HouseDecal::ctor</c>
+    /// S 006da650 hands to <c>GroundDecalMesh::Build</c> S 006da2a0) on the drawn terrain surface of a terrain detail, on a
+    /// worker thread (renderer.md §13). At the detail's finest level a curved surface is split as the terrain splits it; at
+    /// one triangle per fine triangle (the faithful and the lowest refined detail) the drawn terrain is flat between the
+    /// samples and so is the decal. The mesh's normals are turned by the matrix's 3 × 3, not renormalised
+    /// (<c>TriangleList::AddMeshTransformed</c> S 0076e530). <paramref name="elapsed"/> gets the Stopwatch ticks the laying
+    /// took.
+    /// </summary>
+    public static Task<DecalGeometry> LayOnWorker(MapData map, TerrainDetail detail, IReadOnlyList<Vector3> positions,
+        Vector2[] uvs, IReadOnlyList<Vector3> normals, Transform3D toWorld, Action<long>? elapsed = null)
+    {
+        var g = map.Geometry;
+        var chain = Terrain.TerrainLodChain.For(detail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
+        int k = Math.Max(1, chain.Resolutions[0] / 4);
+        var mode = chain.Mode;
+        var surface = g.Surface;
+        var world = positions.Select(p => toWorld * p).ToArray();
+        var turned = normals.Select(n => toWorld.Basis * n).ToArray();
+        return Task.Run(() =>
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var geometry = GroundDecal.Build(world, uvs, new DecalGround(
+                g.TerrainTriangles,
+                (x, z) => surface.HeightAt(x, z, mode),
+                (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
+                k), turned);
+            elapsed?.Invoke(System.Diagnostics.Stopwatch.GetTimestamp() - start);
+            return geometry;
+        });
+    }
+
+    /// <summary>
+    /// The node that draws a laid decal: its positions are in world space (so it is top level), on the objects' render
+    /// layer, casting no shadow; null when the decal has no triangle.
+    /// </summary>
+    public static MeshInstance3D? Node(DecalGeometry geometry, Material material, string name)
+    {
+        if (geometry.TriangleCount == 0) return null;
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = geometry.Positions;
+        arrays[(int)Mesh.ArrayType.Normal] = geometry.Normals;
+        arrays[(int)Mesh.ArrayType.TexUV] = geometry.Uvs;
+        var mesh = new ArrayMesh { ResourceName = name };
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        mesh.SurfaceSetMaterial(0, material);
+        return new MeshInstance3D
+        {
+            Name = "Decal", Mesh = mesh, Layers = RenderLayers.Objects, TopLevel = true,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+    }
+}
+
+/// <summary>
+/// Ground decals of owners that are not buildings, the original's <c>HouseDecalRenderer</c> (S 006b4400 <c>AddDecal</c>,
+/// S 006b3e00 <c>RemoveDecal</c>, S 006b3fe0 <c>Render</c>) for them: each owner key holds one decal, the <c>GROUND</c>
+/// mesh of a model file placed by the owner's world matrix and laid on the drawn terrain. Meshes are loaded once per file
+/// (<c>GetOrLoadMesh</c> S 006b4240); a file that does not load gives no decal (reported once), as <c>AddDecal</c> then
+/// returns none. The original draws every decal of the set, culled only by the view frustum, with
+/// <c>house_decal.fx</c> (fog of war in the shader), so a decal is not hidden with its owner. Used for the harbour places'
+/// plots (<see cref="Objects.ObjectLayer"/>; <c>Harborplace</c> S 006db7a0).
+/// </summary>
+/// <typeparam name="TKey">the owner's identity</typeparam>
+public sealed class HouseDecalSet<TKey> where TKey : notnull
+{
+    sealed record DecalMesh(Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals, Material Material);
+
+    sealed class Entry
+    {
+        public required DecalMesh Mesh { get; init; }
+        public required string File { get; init; }
+        public Transform3D ToWorld;
+        public MeshInstance3D? Node;
+        public Task<DecalGeometry>? Job;
+    }
+
+    readonly RenderContext rc;
+    readonly MapData map;
+    readonly Node3D root;
+    readonly Action<string> report;
+    readonly string shaderPath;
+    readonly Dictionary<string, DecalMesh?> meshes = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<TKey, Entry> entries = new();
+    readonly List<(TKey Key, Entry Entry)> pending = new();
+    Shader? shader;
+    bool shaderTried;
+    TerrainDetail detail;
+    long ticks;
+
+    /// <param name="rc">the render context the model files, textures and the shader load through</param>
+    /// <param name="map">the shown map, whose drawn terrain the decals lie on</param>
+    /// <param name="root">the node the decals' nodes go under</param>
+    /// <param name="shaderPath">the decal shader (core.game's <c>visuals/buildings.xml</c> <c>decal</c>: house_decal.fx)</param>
+    /// <param name="detail">the terrain detail the decals are laid for</param>
+    /// <param name="report">receives each problem once</param>
+    public HouseDecalSet(RenderContext rc, MapData map, Node3D root, string shaderPath, TerrainDetail detail, Action<string> report)
+    {
+        this.rc = rc;
+        this.map = map;
+        this.root = root;
+        this.shaderPath = shaderPath;
+        this.detail = detail;
+        this.report = report;
+    }
+
+    /// <summary>
+    /// How many owners hold a decal.
+    /// </summary>
+    public int Count => entries.Count;
+
+    /// <summary>
+    /// How many decals were laid, and the time the laying took on the workers in milliseconds.
+    /// </summary>
+    public (int Laid, double Milliseconds) Laid => (laid, Interlocked.Read(ref ticks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+    int laid;
+
+    /// <summary>
+    /// The decal node of an owner once it is laid, else null.
+    /// </summary>
+    public MeshInstance3D? NodeOf(TKey key) => entries.GetValueOrDefault(key)?.Node;
+
+    /// <summary>
+    /// <c>AddDecal</c> S 006b4400: an owner gets the decal of a model file at its world matrix; false when the file gives no
+    /// decal or the owner holds one already.
+    /// </summary>
+    public bool Add(TKey key, string file, Transform3D toWorld)
+    {
+        if (entries.ContainsKey(key) || Mesh(file) is not { } mesh) return false;
+        var e = new Entry { Mesh = mesh, File = file, ToWorld = toWorld };
+        entries[key] = e;
+        Lay(key, e);
+        return true;
+    }
+
+    /// <summary>
+    /// The owner's decal laid again at a new world matrix (<c>Harborplace::UpdateGroundHeight</c> S 006db8d0 removes it and
+    /// adds it again after the owner took the ground's new height); the old decal is drawn until the new one is there.
+    /// </summary>
+    public bool Relay(TKey key, Transform3D toWorld)
+    {
+        if (!entries.TryGetValue(key, out var e)) return false;
+        e.ToWorld = toWorld;
+        Lay(key, e);
+        return true;
+    }
+
+    /// <summary>
+    /// <c>RemoveDecal</c> S 006b3e00 (<c>Harborplace::dtor</c> S 006db700): the owner's decal goes.
+    /// </summary>
+    public bool Remove(TKey key)
+    {
+        if (!entries.Remove(key, out var e)) return false;
+        e.Job = null;
+        Free(e);
+        return true;
+    }
+
+    /// <summary>
+    /// Every decal laid again for another terrain detail (the drawn surface changed; the remake's terrain details).
+    /// </summary>
+    public void SetDetail(TerrainDetail value)
+    {
+        if (value == detail) return;
+        detail = value;
+        foreach (var (key, e) in entries) Lay(key, e);
+    }
+
+    /// <summary>
+    /// The decals laid since the last frame replace their owners' old ones (an owner removed or laid again since drops its
+    /// job).
+    /// </summary>
+    public void Finish()
+    {
+        for (int i = pending.Count - 1; i >= 0; i--)
+        {
+            var (key, e) = pending[i];
+            if (e.Job is not { } job || !entries.TryGetValue(key, out var current) || current != e)
+            {
+                pending.RemoveAt(i);
+                continue;
+            }
+            if (!job.IsCompleted) continue;
+            pending.RemoveAt(i);
+            e.Job = null;
+            if (job.IsFaulted) { Report($"{e.File}: ground decal: {job.Exception?.InnerException?.Message}"); continue; }
+            laid++;
+            Free(e);
+            if (DecalMeshes.Node(job.Result, e.Mesh.Material, $"{e.File}:decal") is not { } node) continue;
+            root.AddChild(node);
+            e.Node = node;
+        }
+    }
+
+    /// <summary>
+    /// Every decal goes.
+    /// </summary>
+    public void Clear()
+    {
+        foreach (var e in entries.Values) Free(e);
+        entries.Clear();
+        pending.Clear();
+    }
+
+    void Lay(TKey key, Entry e)
+    {
+        e.Job = DecalMeshes.LayOnWorker(map, detail, e.Mesh.Positions, e.Mesh.Uvs, e.Mesh.Normals, e.ToWorld,
+            t => Interlocked.Add(ref ticks, t));
+        pending.Add((key, e));
+    }
+
+    // GetOrLoadMesh S 006b4240: the file's GROUND mesh and its material, once per file
+    DecalMesh? Mesh(string file)
+    {
+        if (meshes.TryGetValue(file, out var m)) return m;
+        m = Load(file);
+        meshes[file] = m;
+        return m;
+    }
+
+    DecalMesh? Load(string file)
+    {
+        if (rc.Find(file, AssetKinds.Model) is not { } entry) { Report($"decal {file} not found: no ground decal"); return null; }
+        SadkModel? model = null;
+        try { model = (rc.Assets.Load<object>(entry.Path, AssetKinds.Model) as ModelAsset)?.Data; }
+        catch (AssetLoadException x) { Report($"decal {file}: {x.Message}"); return null; }
+        if (model is null) { Report($"decal {file} is not a model: no ground decal"); return null; }
+        if (DecalMeshes.Read(model) is not { } ground) { Report($"decal {file} has no {DecalMeshes.GroundMesh} mesh: no ground decal"); return null; }
+        if (ground.Texture is null) { Report($"decal {file}: its {DecalMeshes.GroundMesh} mesh has no texture: no ground decal"); return null; }
+        if (rc.Texture(ground.Texture) is not { } tex) { Report($"decal {file}: texture {ground.Texture} missing: no ground decal"); return null; }
+        if (Shader() is not { } s) return null;
+        var material = new ShaderMaterial { Shader = s };
+        material.SetShaderParameter("albedo_tex", tex);
+        return new DecalMesh(ground.Positions, ground.Uvs, ground.Normals, material);
+    }
+
+    Shader? Shader()
+    {
+        if (shaderTried) return shader;
+        shaderTried = true;
+        if (shaderPath.Length == 0) { Report("no decal shader in visuals/buildings.xml: no ground decals"); return null; }
+        try { shader = rc.Assets.Load<Shader>(shaderPath, AssetKinds.Shader); }
+        catch (AssetLoadException x) { Report($"{shaderPath}: {x.Message}"); }
+        return shader;
+    }
+
+    static void Free(Entry e)
+    {
+        if (e.Node is { } n && GodotObject.IsInstanceValid(n))
+        {
+            n.GetParent()?.RemoveChild(n);
+            n.QueueFree();
+        }
+        e.Node = null;
+    }
+
+    readonly HashSet<string> reported = new(StringComparer.Ordinal);
+
+    void Report(string message)
+    {
+        if (reported.Add(message)) report(message);
+    }
+}

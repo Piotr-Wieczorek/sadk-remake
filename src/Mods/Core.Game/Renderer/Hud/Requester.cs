@@ -162,14 +162,17 @@ public sealed partial class Requester : Control
     public override void _UnhandledKeyInput(InputEvent e)
     {
         if (!Visible || Type == 0) return;
+        // the hotkeys BuildWidgets S 005ffef0 gives click their buttons (HandleHotkey S 0049ffc0): uiClick0 first
         if (e.IsActionPressed("ui_cancel"))
         {
             GetViewport().SetInputAsHandled();
+            Sadk.Presentation.Audio.UiSounds.HotkeyClick(no);
             Close();
         }
         else if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.Enter or Key.KpEnter })
         {
             GetViewport().SetInputAsHandled();
+            Sadk.Presentation.Audio.UiSounds.HotkeyClick(yes);
             Yes();
         }
     }

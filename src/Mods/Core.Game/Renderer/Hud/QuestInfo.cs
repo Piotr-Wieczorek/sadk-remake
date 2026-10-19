@@ -1,4 +1,3 @@
-using System.Globalization;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Simulation;
@@ -11,8 +10,11 @@ namespace Core.Game.Rendering.Hud;
 /// The look of a quest line (<c>nMenu::QuestInfo</c>, template <c>l_quest</c> of <c>templates.xml</c>), as
 /// <c>QuestInfo::LoadFromXml</c> S 00627400 reads it: the text colour <c>color</c> (+0x33c), <c>finishedColor</c> (+0x34c),
 /// <c>unfinishedColor</c> (+0x35c), <c>inactiveOpacity</c> (+0x36c, a float) and <c>inactiveDelay</c> (+0x370, whole seconds).
-/// What the layout leaves out keeps the constructor's value (<c>QuestInfo::ctor</c> S 00627ab0: opacity 0.4, delay 300; the
-/// colours are not set there [inferred: zero]).
+/// What the layout leaves out keeps the constructor's value (<c>QuestInfo::ctor</c> S 00627ab0: opacity 0.4, delay 300).
+/// The colours have no such value: [known] S 00627ab0 leaves +0x33c/+0x34c/+0x35c unset and
+/// <c>QuestInfoPanel::LoadFromXml</c> S 00627c30 allocates the line through <c>operator new</c> S 006f2524 (malloc, not zeroed),
+/// so the original's default is undefined heap memory (runtime-only). The remake's transparent zero is its own choice; the
+/// shipped <c>l_quest</c> sets all three colours.
 /// </summary>
 public sealed record QuestLineStyle(Color Colour, Color Finished, Color Unfinished, float InactiveOpacity, int InactiveDelay)
 {
@@ -23,18 +25,10 @@ public sealed record QuestLineStyle(Color Colour, Color Finished, Color Unfinish
         BuildMode.BuildMenuLayout.Colour(e.Attr("color")) ?? new Color(0, 0, 0, 0),
         BuildMode.BuildMenuLayout.Colour(e.Attr("finishedColor")) ?? new Color(0, 0, 0, 0),
         BuildMode.BuildMenuLayout.Colour(e.Attr("unfinishedColor")) ?? new Color(0, 0, 0, 0),
-        LeadingFloat(e.Attr("inactiveOpacity")) ?? 0.4f,
-        LeadingFloat(e.Attr("inactiveDelay")) is { } d ? (int)d : 300);
-
-    // the original's XML numbers are read as the C runtime reads them: the leading number of the text ("0.4f" is 0.4)
-    // [inferred: ai::xml::XmlDoc::GetAttrFloat's conversion was not read]
-    static float? LeadingFloat(string? text)
-    {
-        if (text is null) return null;
-        int n = 0;
-        while (n < text.Length && (char.IsDigit(text[n]) || text[n] is '.' or '-' or '+')) n++;
-        return float.TryParse(text.AsSpan(0, n), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
-    }
+        e.Attr("inactiveOpacity") is { } o ? (float)CrtNumbers.Atof(o) : 0.4f,
+        e.Attr("inactiveDelay") is { } d ? CrtNumbers.Atol(d) : 300);
+    // [known] inactiveOpacity through GetAttrFloat S 006e7bd0 (_atof S 006f5820, stored as a float), inactiveDelay through
+    // GetAttrInt S 006e7b20 (_atol): converted whenever the attribute is present, so a text that does not parse gives 0
 
     /// <summary>
     /// <c>inactiveDelay</c> as the timer takes it: the integer converted as an unsigned one (S 006274b0).
@@ -50,12 +44,15 @@ public sealed record QuestLineStyle(Color Colour, Color Finished, Color Unfinish
 /// </summary>
 public sealed class QuestLineState
 {
-    // an owned animation of the line: a value faded linearly from one value to another over a time
+    // an owned animation of the line (nUi::Animation, both kinds with kind tag 0): started by the first Object::Update after it
+    // was added (Animation::Update S 004d1fc0 → Start S 004d2110: startTime = the frame clock), stopped (finished) once
+    // elapsed >= duration, deleted by the next Object::Update
     sealed class Fade
     {
         public required bool Alpha;
         public required float From, To, Duration;
-        public float Time;
+        public bool Running, Finished;
+        public float Start;
     }
 
     readonly List<Fade> fades = new();
@@ -82,17 +79,28 @@ public sealed class QuestLineState
     public float TextAlpha => Alpha * Opacity;
 
     /// <summary>
-    /// <c>QuestInfo::SetQuestIndex</c> S 00627510: an unbound line that gets a slot is faded in (<c>nUi_FadeInObject</c>
-    /// S 004c3d50: shown, its opacity from 0, or from the current one while a fade-in runs, to 1 over 1 s) and its timer
-    /// restarted; a bound line only takes the new slot.
+    /// The line's owned animations (running, waiting for their start or finished and not yet deleted).
+    /// </summary>
+    public int Animations => fades.Count;
+
+    /// <summary>
+    /// <c>QuestInfo::SetQuestIndex</c> S 00627510: an unbound line that gets a slot is faded in (<c>Object::FadeIn</c> S 0049fea0
+    /// with smooth = false → <c>nUi_FadeInObject</c> S 004c3d50) and its timer restarted; a bound line only takes the new slot.
+    /// The fade-in looks up the line's first owned animation (<c>FindOwnedAnimation</c> S 004a1490 with kind 0, which both fade
+    /// classes have): when that one has started and not finished it is stopped and the fade starts at the line's opacity,
+    /// else at 0. The line is shown, its opacity set to the start, and a linear fade to 1 over 1 s appended.
     /// </summary>
     public void Bind(int slot, QuestLineStyle style)
     {
         if (Slot == -1 && slot != -1)
         {
-            var running = fades.Find(f => !f.Alpha);
-            float from = running is not null ? Opacity : 0f;
-            fades.RemoveAll(f => !f.Alpha);
+            float from = 0f;
+            if (fades.Count > 0 && fades[0] is { Finished: false, Running: true } first)
+            {
+                from = Opacity;
+                first.Running = false;
+                first.Finished = true;
+            }
             Visible = true;
             Opacity = from;
             fades.Add(new Fade { Alpha = false, From = from, To = 1f, Duration = 1f });
@@ -102,8 +110,8 @@ public sealed class QuestLineState
     }
 
     /// <summary>
-    /// <c>QuestInfoPanel::Update</c> S 00627650 for a line left over: hidden and unbound (the slot set to −1 directly, without
-    /// <see cref="Bind"/>).
+    /// <c>QuestInfoPanel::Update</c> S 00627650 for a line left over: hidden (vtbl+0x28) and unbound (the slot set to −1
+    /// directly, without <see cref="Bind"/>).
     /// </summary>
     public void Unbind()
     {
@@ -112,42 +120,94 @@ public sealed class QuestLineState
     }
 
     /// <summary>
-    /// <c>QuestInfo::Update</c> S 00627ee0 after the text is set: the cursor over the line restarts the timer; a text changed
-    /// within the last 10 ticks restarts it once it has run out (<c>ResetInactiveTimer</c> S 006274b0); without a running
-    /// animation the timer falls by the frame's time, and when it is above 0 an alpha below 1 is faded back from
-    /// <c>inactiveOpacity</c> to 1, else an alpha of 1 is faded to <c>inactiveOpacity</c>, each over 1 s. Then the line's
-    /// animations advance (<c>Object::Update</c>).
+    /// <c>nUi::Object::Update</c> S 004a3920, which <c>QuestInfo::Update</c> runs first on every frame the line is updated (bound
+    /// or not): every finished animation is deleted, every other one steps (started on its first step, so its progress is 0
+    /// there). <paramref name="now"/> is the frame clock in seconds (<c>Timer_GetTotalSeconds</c>).
     /// </summary>
-    public void Update(float delta, bool hovered, bool textRecent, QuestLineStyle style)
+    public void Step(float now)
     {
+        for (int i = 0; i < fades.Count; i++)
+        {
+            var f = fades[i];
+            if (f.Finished)
+            {
+                fades.RemoveAt(i--);
+                continue;
+            }
+            // Animation::Update S 004d1fc0
+            if (!f.Running && f.Duration > 0f)
+            {
+                f.Running = true;
+                f.Start = now;
+            }
+            float elapsed = now - f.Start;
+            if (f.Duration != 0f && f.Duration <= elapsed)
+            {
+                f.Running = false;
+                f.Finished = true;
+            }
+            float t = Progress(f, now);
+            // nMenu::AnimationAlphaFade::Update S 006278f0 (the line's alpha +0x37c) and nUi::AnimationAlphaFade::Update S 004d2220
+            // with easing 0 (the opacity +0x140)
+            float v = Lerp(f.From, f.To, t);
+            if (f.Alpha) Alpha = Smootherstep(v);
+            else Opacity = v;
+        }
+    }
+
+    // Animation::GetProgress S 004d2020: (now - start) / duration, 1 once elapsed >= duration, 0 for no duration
+    static float Progress(Fade f, float now)
+    {
+        if (f.Duration == 0f) return 0f;
+        float elapsed = now - f.Start;
+        if (f.Duration <= elapsed) return 1f;
+        return elapsed / f.Duration;
+    }
+
+    /// <summary>
+    /// The fades' step (S 006278f0 at 00627904: <c>(to − from) · t + from</c> on the x87, stored as a float).
+    /// </summary>
+    public static float Lerp(float from, float to, float t) => (float)(((double)to - from) * t + from);
+
+    /// <summary>
+    /// <c>nMenu::AnimationAlphaFade::Update</c> S 006278f0 (00627921-00627943): the stored, lerped value v becomes
+    /// <c>((v·6 − 15)·v + 10)·v³</c> (doubles 6.0 @007e2ab0, 15.0 @007e2aa8, 10.0 @007e2508), stored as a float. So the line's
+    /// fade to <c>inactiveOpacity</c> 0.4 ends at 0.31744, not at 0.4.
+    /// </summary>
+    public static float Smootherstep(float v)
+    {
+        double x = v;
+        double a = (x * 6.0 - 15.0) * x + 10.0;
+        return (float)(a * (x * x * x));
+    }
+
+    /// <summary>
+    /// <see cref="Step"/> and then the body of <c>QuestInfo::Update</c> S 00627ee0 for a bound line whose quest is not idle
+    /// (kind 2), after the text is set: the cursor over the line restarts the timer; a text changed within the last 10 ticks
+    /// restarts it once it has run out (<c>ResetInactiveTimer</c> S 006274b0); without an owned animation the timer falls by
+    /// the frame's time (<c>Timer_GetFrameDeltaSeconds</c>), and when it is above 0 an alpha other than 1 is faded from
+    /// <c>inactiveOpacity</c> to 1, else an alpha of 1 is faded to <c>inactiveOpacity</c>, each over 1 s (the fade starts on the
+    /// next frame's <see cref="Step"/>).
+    /// </summary>
+    /// <param name="now">the frame clock in seconds</param>
+    /// <param name="delta">the frame's time in seconds</param>
+    /// <param name="hovered">the cursor is over the line</param>
+    /// <param name="textRecent">the quest's text changed within the last 10 ticks</param>
+    /// <param name="style">the line's look</param>
+    /// <param name="stepped"><see cref="Step"/> already ran this frame (the caller filled the text in between)</param>
+    public void Update(float now, float delta, bool hovered, bool textRecent, QuestLineStyle style, bool stepped = false)
+    {
+        if (!stepped) Step(now);
         if (Slot == -1) return;
         if (hovered) Timer = style.Delay;
         if (textRecent && Timer <= 0f) Timer = style.Delay;
-        if (fades.Count == 0)
+        if (fades.Count != 0) return;
+        Timer -= delta;
+        if (Timer > 0f)
         {
-            Timer -= delta;
-            if (Timer > 0f)
-            {
-                if (Alpha != 1f) fades.Add(new Fade { Alpha = true, From = style.InactiveOpacity, To = 1f, Duration = 1f });
-            }
-            else if (Alpha == 1f) fades.Add(new Fade { Alpha = true, From = 1f, To = style.InactiveOpacity, Duration = 1f });
+            if (Alpha != 1f) fades.Add(new Fade { Alpha = true, From = style.InactiveOpacity, To = 1f, Duration = 1f });
         }
-        Advance(delta);
-    }
-
-    // the owned animations step (linear [inferred: the easing of AnimationAlphaFade was not read]); a finished one is removed
-    void Advance(float delta)
-    {
-        for (int i = fades.Count - 1; i >= 0; i--)
-        {
-            var f = fades[i];
-            f.Time += delta;
-            float t = f.Duration > 0f ? Math.Clamp(f.Time / f.Duration, 0f, 1f) : 1f;
-            float v = f.From + (f.To - f.From) * t;
-            if (f.Alpha) Alpha = v;
-            else Opacity = v;
-            if (t >= 1f) fades.RemoveAt(i);
-        }
+        else if (Alpha == 1f) fades.Add(new Fade { Alpha = true, From = 1f, To = style.InactiveOpacity, Duration = 1f });
     }
 }
 
@@ -224,7 +284,9 @@ public sealed partial class QuestInfoPanel : Control
                 var q = ui.Templates.Element(x);
                 var r = q.Rect(panel.Size, ui.Screen);
                 var line = new Control { Name = $"quest{n++}", Position = r.Position, Size = r.Size, MouseFilter = MouseFilterEnum.Ignore, Visible = false };
-                // the text block (the member text, 380 x 16): the runs right-aligned in it, centred vertically
+                // the text block (the member text, 380 x 16): the runs right-aligned in it, the line's top at the block's top
+                // (RichTextLayout, ui-toolkit.md §3.2: the first line starts at the rectangle's y, a segment's top is the
+                // line's plus the difference of the line's and its font's base, 0 for the one font of a quest line)
                 var runs = new HBoxContainer { Name = "Text", Alignment = BoxContainer.AlignmentMode.End, MouseFilter = MouseFilterEnum.Ignore };
                 runs.AddThemeConstantOverride("separation", 0);
                 var text = q.Child("text");
@@ -252,27 +314,26 @@ public sealed partial class QuestInfoPanel : Control
     public override void _Process(double delta)
     {
         if (paused() || !IsVisibleInTree()) return;
-        // QuestInfoPanel::Update S 00627650: bind in start order, hide the rest
+        // QuestInfoPanel::Update S 00627650: Object::Update first, which updates the lines (QuestInfo::Update S 00627ee0: the
+        // line's animations step, then a bound line's text and timer), then the binding in start order; the rest is hidden
+        float now = (float)(Time.GetTicksUsec() / 1e6);
+        var mouse = GetGlobalMousePosition();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var (line, runs, state, style) = lines[i];
+            state.Step(now);
+            if (state.Slot == -1 || book.Slot(state.Slot) is not { Kind: not 2 } q) continue;
+            bool hovered = line.GetGlobalRect().HasPoint(mouse);
+            bool recent = (uint)(book.Now - 10) <= (uint)q.TextTick;
+            Fill(runs, QuestLineText.Runs(q, style, state.TextAlpha, Locale.FetchMap), (string)line.GetMeta("font"));
+            state.Update(now, (float)delta, hovered, recent, style, stepped: true);
+        }
         var bound = book.Lines();
         for (int i = 0; i < lines.Count; i++)
         {
             var (line, runs, state, style) = lines[i];
             if (i < bound.Count) state.Bind(bound[i].Slot, style);
             else if (state.Slot != -1 || line.Visible) state.Unbind();
-        }
-        var mouse = GetGlobalMousePosition();
-        for (int i = 0; i < lines.Count; i++)
-        {
-            var (line, runs, state, style) = lines[i];
-            if (state.Slot == -1 || book.Slot(state.Slot) is not { Kind: not 2 } q)
-            {
-                line.Visible = state.Visible;
-                continue;
-            }
-            bool hovered = line.GetGlobalRect().HasPoint(mouse);
-            bool recent = (uint)(book.Now - 10) <= (uint)q.TextTick;
-            Fill(runs, QuestLineText.Runs(q, style, state.TextAlpha, Locale.FetchMap), (string)line.GetMeta("font"));
-            state.Update((float)delta, hovered, recent, style);
             line.Visible = state.Visible;
         }
     }
@@ -286,7 +347,7 @@ public sealed partial class QuestInfoPanel : Control
             var l = new Label
             {
                 Name = $"run{i}", MouseFilter = MouseFilterEnum.Ignore, AutoTranslateMode = AutoTranslateModeEnum.Disabled,
-                VerticalAlignment = VerticalAlignment.Center, SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                VerticalAlignment = VerticalAlignment.Top, SizeFlagsVertical = SizeFlags.ShrinkBegin,
             };
             UiFonts.StyleLayout(l, font);
             box.AddChild(l);

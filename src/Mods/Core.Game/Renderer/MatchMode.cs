@@ -116,6 +116,7 @@ public sealed partial class MatchView : Node3D
     MapChangeRelay? mapChanges;
     World? simWorld;
     Characters.SettlerFeed? settlers;
+    Characters.EntrancePasses? doors;
     Characters.ShipFeed? ships;
     Goods.GoodsFeed? goods;
     // the scene's effect callbacks: sacrifice movies, strikes, building buffs (particles.md §3.13)
@@ -137,8 +138,8 @@ public sealed partial class MatchView : Node3D
     PanelContainer? debugBox;
     bool showDebug;
     float tickSeconds = 0.1f;
-    // the match's audio: listener, game speed, pause, music (Audio/MatchAudio.cs)
-    Audio.MatchAudio? audio;
+    // the match's audio, the engine's (Sadk.Presentation.Audio.MatchAudio): listener, game speed, pause, music
+    Sadk.Presentation.Audio.MatchAudio? audio;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -260,16 +261,26 @@ public sealed partial class MatchView : Node3D
         renderer.Show(map);
         // the world's map changes reach the shown map and its layers (renderer.md §10.1, §15.2)
         mapChanges = new MapChangeRelay(renderer, view);
-        if (renderer.Layer<BuildingLayer>() is { } layer) layer.Source = buildings;
+        if (renderer.Layer<BuildingLayer>() is { } layer)
+        {
+            layer.Source = buildings;
+            // the doors run on the logic clock (timeInfo[0]), and the settlers passing the entrances open them (S 006c7510)
+            var doorClock = host;
+            layer.LogicTime = () => doorClock.Clock.NextTickTime;
+            doors = new Characters.EntrancePasses { Buildings = layer };
+        }
         if (renderer.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = streets;
         growth = new DepositGrowth(MapObjectVisuals.Parse(rc.Document("visuals/map-objects.xml")));
+        // a tree's fall sound at the tree (TreeInstance::StartFalling S 006dd050)
+        var treeSounds = Audio.WorldSounds.Of(rc);
+        growth.FallStarted += (_, tree) => treeSounds.TreeFalls(tree);
         if (renderer.Layer<Characters.CharacterLayer>() is { } characters)
         {
             var simHost = host;
             characters.Clock = () => new Characters.CharacterClock(simHost.Clock.Tick, simHost.Clock.Alpha(true), simHost.Clock.TickInterval);
             // g_AnimTimeScale also slows the start of a tree's fall (TreeInstance::StartFalling S 006dd050)
             if (characters.Library is { } animLibrary) growth.AnimSpeed = animLibrary.Settings.GlobalSpeed;
-            settlers = new Characters.SettlerFeed(characters, map.Geometry);
+            settlers = new Characters.SettlerFeed(characters, map.Geometry) { Doors = doors };
             // a worker's work drives its workplace's animations while it is not away from it, and turns its figure to the work
             // (CharacterWorker::Update S 006c8ab0 reads the logic worker: Worker::IsAwayFromWorkplace S 0065cd70, the speed
             // factor, the work's target)
@@ -283,6 +294,16 @@ public sealed partial class MatchView : Node3D
                 settlers.SiteTarget = id => settlerSystem.ById(new EntityId(id)) is Constructor c ? Characters.WorkTargets.SiteOf(world, c) : null;
                 settlers.ShipTarget = id => settlerSystem.ById(new EntityId(id)) is { } s ? Characters.WorkTargets.ShipRideOf(world, s) : null;
                 settlers.LookAt = id => world.TryGet<ISettlerView>(new EntityId(id), out var view) ? view.LookAt : null;
+                settlers.FightTarget = id => Characters.WorkTargets.OpponentOf(world, id);
+                // the route splines of the walks (CharacterMovement::SetPath S 006c5160, StepAlongSpline S 006c4d90): the street
+                // in object layer 2 of a cell and the logic path
+                settlers.Evasion.Paths = id => settlerSystem.ById(new EntityId(id)) is { } walker ? Characters.WorkTargets.WalkPathOf(walker) : null;
+                settlers.Evasion.StreetAt = cell => world.Map is { } streetMap && cell.X >= 0 && cell.Y >= 0 && cell.X < streetMap.Width
+                                                    && cell.Y < streetMap.Height && streetMap.ObjectAt(cell, CellLayer.Street) is { IsValid: true } street
+                    ? street.Value : -1;
+                // the inside flag of a soldier (CharacterSoldier::UpdateAttachedItem S 006c7b50 → Soldier::IsPresentInBuilding)
+                if (doors is not null && world.TryGetSystem<MilitarySystem>(out var military))
+                    doors.SoldierInBuilding = id => military.SoldierById(new EntityId(id)) is { } soldier && military.IsPresentInBuilding(soldier, true);
                 if (renderer.Layer<BuildingLayer>() is { } workplaces)
                 {
                     settlers.Workplaces = workplaces;
@@ -318,9 +339,12 @@ public sealed partial class MatchView : Node3D
         effects = new Particles.SceneEffects(renderer, map.Geometry, local, tickSeconds);
         // the game screen's audio, after the world is built (GameMusic_Init at the end of BuildWorld S 00784d40)
         var geometry = map.Geometry;
-        audio = new Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, host, match, renderer.Camera,
+        audio = new Sadk.Presentation.Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, host, renderer.Camera,
             (x, z) => geometry.HeightAt(x, z), local);
         AddChild(audio);
+        match.PauseChanged += audio.SetPaused;
+        // the map's ambient emitters (Ambients::PostLoad S 005366f0 → Sound_AddEmitterAtCell S 0078c320)
+        audio.PlaceEmitters(Audio.MapAmbients.Emitters(loaded.Map.Ambients, c => geometry.CellCenter(c)));
         debugSettlers = p.Settlers;
         debugPlace = p.Place;
         simWorld = world;
@@ -361,7 +385,9 @@ public sealed partial class MatchView : Node3D
         match.Hud = frame;
         // the selection picture bottom left: the selected object drawn once per selection; its marker on the ground
         frame.AttachSelectionPreview(new Hud.SelectionPreview(renderer, build.Selection));
-        renderer.AddChild(new Selection.SelectionRing(renderer, build.Selection, local));
+        // the marker turns with the simulation's accumulated seconds (SelectionMarker::UpdateDecal S 006b0d00)
+        var ringHost = host;
+        renderer.AddChild(new Selection.SelectionRing(renderer, build.Selection, local) { SimTime = () => ringHost.Clock.Now });
         if (frame.Root is { } gameRoot)
         {
             minimap = new Minimap.MinimapView(panelUi, gameRoot.Child("miniMap"), rc, map, world, local, colours, camera, renderer.Camera,
@@ -371,7 +397,8 @@ public sealed partial class MatchView : Node3D
             list.GoTo += FocusCell;
             list.Symbol += (type, cell) => minimap.Symbols.Add(type, cell.X, cell.Y);
             frame.AttachMessages(list);
-            frame.AttachStatistics(new Hud.StatisticsPanel(panelUi, rc.Document(Hud.StatisticsPanel.LayoutFile), host, local, colours));
+            frame.AttachStatistics(new Hud.StatisticsPanel(panelUi, rc.Document(Hud.StatisticsPanel.LayoutFile), host, local, colours,
+                rc.Document(BuildMode.BuildingIcons.File)));
             // the top right bar: the goods bar and the drop-downs cbMessages and cbMenu, which takes the back button's place
             frame.AttachTopBar(panelUi, Hud.GoodSets.Read(rc.Document(Hud.GoodSets.File)),
                 Hud.SmallGoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), local, entry => frame.MenuChosen(entry, intents));
@@ -453,8 +480,10 @@ public sealed partial class MatchView : Node3D
             if (record.Tick >= 0) minimap?.Note(e);
         }
         scriptUi?.Apply(record.Events.Span);
-        // the sacrifice effect; not for the build's record (a load's restarted sacrifices) [inferred: whether the game screen
-        // already listens when a save is loaded was not read]
+        // the sacrifice effect; not for the build's record (a load's restarted sacrifices): [known] Game::OnSacrificeStarted
+        // S 005eae20 returns while Game+0xfff4 localPlayerEntry is null; the ctor S 005ee5d0 and OnLeave S 005eb030 null it, and
+        // OnEnter S 005eed00 sets it only after BuildWorld S 00784d40, inside which a load's PostLoad (GameFile_FinishLoad
+        // S 005aa1b0 → S 0065f540) raises the sacrifices' start. The minimap still hears it (S 005eb2e0 forwards to it first).
         if (record.Tick >= 0) frame?.SacrificeEffect?.Apply(record.Events.Span);
         var characters = renderer.Layer<CharacterLayer>();
         foreach (var e in record.Events.Span)
@@ -468,8 +497,11 @@ public sealed partial class MatchView : Node3D
         }
         // the buildings' door paths, once their entrance flags are there
         streets.Settle(host?.World);
-        // the trees' logic tick runs before the characters' (Scene::SyncLogicTick S 00680550: the map renderer first)
+        // the map renderer's logic tick runs before the characters' (Scene::SyncLogicTick S 00680550 → CMapRenderer::SyncLogicTick
+        // S 006882c0: the buildings, then the map objects with the trees)
+        if (record.Tick >= 0 && tickSeconds > 0) renderer.Layer<BuildingLayer>()?.LogicTick(tickSeconds);
         if (record.Tick >= 0 && tickSeconds > 0) growth?.Tick(1f / tickSeconds);
+        doors?.Apply(record);
         settlers?.Apply(record);
         ships?.Apply(record, host?.World);
         goods?.Apply(record);
@@ -566,6 +598,8 @@ public sealed partial class MatchView : Node3D
     {
         summary.Add($"match on {loaded.Ref.Path} ({loaded.Map.Width} × {loaded.Map.Height}), unique id counter {world.Ids.Next}, " +
                     $"checksum {world.ComputeChecksum():x8}, local player {local}");
+        // the game rules a mod changed (docs/remake/mods.md §14): the base game's alone are not listed
+        if (world.Rules.Layered) summary.Add($"rules {world.Rules.Fingerprint}");
         if (world.View<IMapScriptView>() is { HasScript: true } script)
             summary.Add($"map script {loaded.Script?.Name}: {script.ErrorCount} Lua errors in the build" +
                         (script.Reports.Count > 0 ? $"; {string.Join("; ", script.Reports.Take(3))}" : ""));
@@ -630,7 +664,11 @@ public sealed partial class MatchView : Node3D
         match.GameEnd = null;
         if (host is not null) match.End(host);
         // after the pause ended with the game screen (its sounds resumed): the playlist reset, the emitters gone
-        audio?.Close();
+        if (audio is not null)
+        {
+            match.PauseChanged -= audio.SetPaused;
+            audio.Close();
+        }
         animals.Clear();
         renderer.Clear();
         map?.Dispose();

@@ -58,8 +58,11 @@ public sealed record CharacterSpec(string Family, string Type, int Owner = -1, i
 /// a Godot turn by its negative about +y), and the sideways offset from the walked line (<c>CharacterMovement</c>'s lateral
 /// offset, <see cref="CharacterEvasion"/>): the figure is drawn that far along its own +x, the original's <c>worldMatrix · UnitX</c>,
 /// which is to the right of its heading (<c>CharacterMovement::Update</c> S 006c57b0); 0 for every figure that does not evade.
+/// The height offset is added to the drawn height after the figure was put on the ground: the death sink of a settler
+/// (<c>CharacterMovement +0x120</c>, written by <c>CharacterSettler::Update</c> S 006c7640, added after the terrain snap in
+/// S 006c57b0) or of an animal (<c>Animal +0xd8</c>, <c>Animal::UpdateTransform</c> S 006ce610); 0 otherwise.
 /// </summary>
-public readonly record struct CharacterPose(Vector3 Position, float Heading, float Lateral = 0)
+public readonly record struct CharacterPose(Vector3 Position, float Heading, float Lateral = 0, float Height = 0)
 {
     /// <summary>
     /// The figure's own +x for a heading, in Godot's world: the original's <c>RotationY(yaw) · UnitX</c> = (cos, 0, −sin) in
@@ -74,9 +77,9 @@ public readonly record struct CharacterPose(Vector3 Position, float Heading, flo
     public static Vector3 Forward(float heading) => new(MathF.Sin(heading), 0f, -MathF.Cos(heading));
 
     /// <summary>
-    /// Where the figure is drawn: the position moved sideways by the lateral offset.
+    /// Where the figure is drawn: the position moved sideways by the lateral offset and raised by the height offset.
     /// </summary>
-    public Vector3 Drawn => Lateral == 0f ? Position : Position + Side(Heading) * Lateral;
+    public Vector3 Drawn => (Lateral == 0f ? Position : Position + Side(Heading) * Lateral) + new Vector3(0f, Height, 0f);
 
     /// <summary>
     /// The heading that faces from one point toward another (the original turns its figures toward the direction of their
@@ -90,12 +93,14 @@ public readonly record struct CharacterPose(Vector3 Position, float Heading, flo
 
     /// <summary>
     /// The pose between two samples: the position on the straight line, the heading on the shorter arc, the lateral offset
-    /// linearly (the original interpolates it over the tick as it does the position, <c>CharacterMovement::Update</c>
-    /// S 006c57b0: <c>lateralPrev</c> +0x110 to <c>lateralCur</c> +0x114, 10 per second from the constructor S 006c5540).
+    /// and the height offset linearly (the original interpolates them over the tick as it does the position,
+    /// <c>CharacterMovement::Update</c> S 006c57b0: <c>lateralPrev</c> +0x110 to <c>lateralCur</c> +0x114, <c>heightPrev</c>
+    /// +0x124 to <c>heightCur</c> +0x128, 10 per second from the constructor S 006c5540; the animal's sink pair +0xdc/+0xe0 in
+    /// <c>Animal::UpdateTransform</c> S 006ce610).
     /// </summary>
     public static CharacterPose Lerp(CharacterPose a, CharacterPose b, float t) =>
         new(a.Position.Lerp(b.Position, t), a.Heading + Mathf.AngleDifference(a.Heading, b.Heading) * t,
-            a.Lateral + (b.Lateral - a.Lateral) * t);
+            a.Lateral + (b.Lateral - a.Lateral) * t, a.Height + (b.Height - a.Height) * t);
 }
 
 /// <summary>

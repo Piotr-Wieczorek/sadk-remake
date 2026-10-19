@@ -71,6 +71,42 @@ public sealed class CharacterRecord
     /// </summary>
     public bool Drawn => DrawnIndex >= 0;
 
+    /// <summary>
+    /// The slot type its clip was chosen for (<c>CharacterAnimation +0x54</c>, <c>requestedType</c>; <see cref="CharacterLayer.PlayType"/>),
+    /// -1 for a clip played by name.
+    /// </summary>
+    public int SlotType { get; internal set; } = -1;
+
+    /// <summary>
+    /// The logic cell the fog of war is tested at (<c>SettlerMovement +0x128</c>, read by <c>CharacterMovement::Update</c>
+    /// S 006c57b0), null for a character the feed gives none (it is never hidden by the fog).
+    /// </summary>
+    public Sadk.Engine.Simulation.MapPos? Cell { get; internal set; }
+
+    /// <summary>
+    /// <c>CharacterMovement +0x04</c>: its logic cell is explored for the viewing player, or the fog of war is not shown
+    /// (<c>CharacterMovement::Update</c> S 006c57b0); true without a <see cref="Cell"/>.
+    /// </summary>
+    public bool Explored { get; internal set; } = true;
+
+    /// <summary>
+    /// <c>CharacterSettler +0x29</c> (<c>bInsideBuilding</c>): it stands on the entrance cell of the building its render logic
+    /// targets (<c>UpdateInsideBuildingFlag</c> S 006c7590, the soldier's <c>UpdateAttachedItem</c> S 006c7b50).
+    /// </summary>
+    public bool Inside { get; internal set; }
+
+    /// <summary>
+    /// <c>CCharacter +0xa0</c>, the copy of <c>CharacterSettler +0x2a</c> (aboard a ship, <c>UpdateShipRideFacing</c>
+    /// S 006c7140) that <c>CCharacter::UpdateLogic</c> S 006909f0 takes every logic tick.
+    /// </summary>
+    public bool Aboard { get; internal set; }
+
+    /// <summary>
+    /// Whether <c>CCharacter::IsInFrustum</c> S 00690f80 lets it be drawn apart from the view test: explored, not aboard, and
+    /// not inside its building unless it plays a work clip (types 4..6) that has time left.
+    /// </summary>
+    public bool LogicVisible { get; internal set; } = true;
+
     internal CharacterBatch? Batch;
     internal Rid Notifier, NotifierInstance;
     internal CharacterNode? Node;
@@ -115,9 +151,14 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     readonly Dictionary<(CharacterLook Look, int Level, (int, int) Region), CharacterBatch> batches = new();
     readonly List<CharacterRecord> drawn = new();
     readonly List<CharacterRecord> unplaced = new(), unsettled = new();
+    // the records the feed gives a logic state (SetLogicState): their IsInFrustum part is tested every frame
+    readonly HashSet<CharacterRecord> logical = new();
     readonly HashSet<string> reported = new(StringComparer.Ordinal);
     // the particle events of the clips playing (ParticleEvent S 006b05e0, S 006b0710)
     readonly CharacterParticles clipParticles = new();
+    // the clips' sound events and the footsteps (SoundEvent S 006b0550, UpdateFootstepSound S 006904f0)
+    readonly CharacterSounds sounds = new();
+    bool ownSounds;
     readonly List<string> log = new();
     MapRenderer? renderer;
     MapData? map;
@@ -165,6 +206,27 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     public int DrawnCount => drawn.Count;
 
     /// <summary>
+    /// The characters' sounds (footsteps, the clips' <c>&lt;Sound&gt;</c> events); the shown map's mod set through the run's audio
+    /// unless set before.
+    /// </summary>
+    public Audio.WorldSounds? Sounds { get; set; }
+
+    /// <summary>
+    /// The footsteps played since the map was shown.
+    /// </summary>
+    public int Footsteps => sounds.Footsteps;
+
+    /// <summary>
+    /// Whether a figure's logic step runs (<c>CharacterMovement::IsMoving</c> S 006c4770: the settler's step progress &gt;= 0):
+    /// a figure the feed marks steps with its footstep sound while it walks (<c>CCharacter::UpdateFootstepSound</c> S 006904f0);
+    /// one never marked (an animal, a ship) makes none.
+    /// </summary>
+    public void SetMoving(long id, bool moving)
+    {
+        if (records.ContainsKey(id)) sounds.SetMoving(id, moving);
+    }
+
+    /// <summary>
     /// A character came into view or left it (its slot joined or left its batch; also when it is added or removed): the
     /// original's <c>CCharacter::SetVisible</c> S 006919b0, which <see cref="CharacterEvasion"/> follows.
     /// </summary>
@@ -185,6 +247,11 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         map = m;
         Frames = 0;
         library = CharacterLibrary.Of(r.Context);
+        if (Sounds is null)
+        {
+            Sounds = Audio.WorldSounds.Of(r.Context);
+            ownSounds = true;
+        }
         Ground ??= m.Geometry.HeightAt;
         regionBlocks = Math.Max(1, r.Settings.RegionBlocks);
         useVisibility = r.Settings.ObjectVisibility;
@@ -210,6 +277,13 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         foreach (var r in records.Values.ToList()) Forget(r);
         records.Clear();
         clipParticles.Clear();
+        sounds.Clear();
+        logical.Clear();
+        if (ownSounds)
+        {
+            Sounds = null;
+            ownSounds = false;
+        }
         foreach (var b in batches.Values) b.Free();
         batches.Clear();
         drawn.Clear();
@@ -317,14 +391,17 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     /// <summary>
     /// <see cref="Sample(long, int, CharacterPose)"/>; with <paramref name="snap"/> the heading holds at once: the previous
     /// sample takes the new heading, the position still moves over the tick (a figure turned without turning: the movement's
-    /// <c>+0x108</c> sets both yaws of the interpolated pair, <c>UpdateFacing</c> S 006c48c0).
+    /// <c>+0x108</c> sets both yaws of the interpolated pair, <c>UpdateFacing</c> S 006c48c0); with
+    /// <paramref name="snapPosition"/> the position holds at once (<c>CharacterMovement::ResetPositionInterpolation</c>
+    /// S 006c4870: <c>posPrev = posTarget</c>).
     /// </summary>
-    public bool Sample(long id, int tick, CharacterPose pose, bool snap)
+    public bool Sample(long id, int tick, CharacterPose pose, bool snap, bool snapPosition = false)
     {
         if (!records.TryGetValue(id, out var r)) return false;
         if (tick != r.SampleTick) r.Previous = r.Current;
         r.Current = OnGround(r.Spec, pose);
         if (snap) r.Previous = r.Previous with { Heading = r.Current.Heading };
+        if (snapPosition) r.Previous = r.Previous with { Position = r.Current.Position };
         r.SampleTick = tick;
         r.Still = false;
         if (r.Node is { } n) n.SampleTick = tick;
@@ -352,6 +429,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     public bool Play(long id, ClipRequest clip)
     {
         if (!records.TryGetValue(id, out var r)) return false;
+        r.SlotType = -1;
         r.Clip = clip.Clip;
         r.Once = clip.Once;
         r.Speed = clip.Speed;
@@ -365,6 +443,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         r.Custom = CharacterInstance.Custom(index, clip.Once, r.ClipStart, r.InstanceValue);
         r.Batch?.SetData(id, r.Colour, r.Custom);
         clipParticles.Begin(this, Particles, r, r.Visual?.Animations.Find(clip.Clip));
+        sounds.Begin(this, Sounds, r, r.Visual?.Animations.Find(clip.Clip));
         if (r.Node is { } n)
         {
             n.Clip = clip.Clip;
@@ -384,7 +463,26 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     {
         if (!records.TryGetValue(id, out var r) || r.Visual is not { } v) return false;
         if (AnimationChoice.Resolve(v.Animations, v.Slots, type, building, r.Spec.Profession, item, r.Spec.TribeId) is not { } a) return false;
-        return Play(id, new ClipRequest(a.Name, startTick, once ?? AnimationChoice.PlaysOnce(type), speed));
+        if (!Play(id, new ClipRequest(a.Name, startTick, once ?? AnimationChoice.PlaysOnce(type), speed))) return false;
+        r.SlotType = type;
+        return true;
+    }
+
+    /// <summary>
+    /// A settler figure's logic state of the tick, which the frames' visibility test reads (<c>CCharacter::IsInFrustum</c>
+    /// S 00690f80 as <c>CCharacterMgr::Update</c> S 00692a30 calls it every frame after <c>CCharacter::Update</c>): its logic
+    /// cell (<c>SettlerMovement +0x128</c>, the fog-of-war test of <c>CharacterMovement::Update</c> S 006c57b0), whether it is
+    /// inside its building (<c>CharacterSettler +0x29</c>) and whether it is aboard a ship (<c>CCharacter +0xa0</c>). False
+    /// when there is no such character.
+    /// </summary>
+    public bool SetLogicState(long id, Sadk.Engine.Simulation.MapPos cell, bool inside, bool aboard)
+    {
+        if (!records.TryGetValue(id, out var r)) return false;
+        r.Cell = cell;
+        r.Inside = inside;
+        r.Aboard = aboard;
+        if (logical.Add(r)) r.Explored = ExploredAt(cell);
+        return true;
     }
 
     /// <summary>
@@ -429,9 +527,11 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     /// a clip played once until its length on the clip's own axis; a looping clip has none (its remaining time is negative,
     /// <c>GetAnimRemainingTime</c> S 0076ad40), nor has the rest pose or a character that does not exist.
     /// </summary>
-    public bool ClipHasTimeLeft(long id)
+    public bool ClipHasTimeLeft(long id) => records.TryGetValue(id, out var r) && ClipHasTimeLeft(r);
+
+    bool ClipHasTimeLeft(CharacterRecord r)
     {
-        if (!records.TryGetValue(id, out var r) || r.Visual is not { } v || !r.Once || r.ClipIndex < 0) return false;
+        if (r.Visual is not { } v || !r.Once || r.ClipIndex < 0) return false;
         var clips = v.Look.Skeleton.Baked.Clips;
         if (r.ClipIndex >= clips.Count) return false;
         double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game % CharacterInstance.ClockWrap;
@@ -489,6 +589,15 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         top = Vector3.Zero;
         if (!records.TryGetValue(id, out var r) || r.Visual is not { } v) return false;
         var transform = r.Drawn ? r.Transform : TransformOf(r, r.Current);
+        var box = PosedBox(r, v, transform);
+        top = transform.Origin + new Vector3(0, box.Size.Y, 0);
+        return true;
+    }
+
+    // the world box around the bone positions of the pose a character shows now (KModel::ComputeBoneMatrix S 0072bf20,
+    // KModel::GetBounds S 0072c1a0, CharacterAnimation::UpdateWorldBounds S 006c6340), on a transform
+    Aabb PosedBox(CharacterRecord r, CharacterVisual v, Transform3D transform)
+    {
         var baked = v.Look.Skeleton.Baked;
         double now = Sadk.Presentation.Rendering.PresentationClock.Current.Game % CharacterInstance.ClockWrap;
         float time = (float)CharacterInstance.ClipTime(now, r.ClipStart, r.Once, renderer?.Settings.CharacterOwnPhase ?? false,
@@ -502,9 +611,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
             max = max.Max(p);
         }
         if (baked.BoneCount == 0) min = max = Vector3.Zero;
-        var box = transform * new Aabb(min, max - min);
-        top = transform.Origin + new Vector3(0, box.Size.Y, 0);
-        return true;
+        return transform * new Aabb(min, max - min);
     }
 
     // ── per frame ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -515,6 +622,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         long start = Stopwatch.GetTimestamp();
         var scenario = renderer.GetWorld3D().Scenario;
         FollowLight();
+        UpdateLogicVisibility();
         PlaceNotifiers(scenario);
         SettleViews();
         long mid = Stopwatch.GetTimestamp();
@@ -529,6 +637,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
             var pose = moving ? CharacterPose.Lerp(r.Previous, r.Current, clock!.Value.Alpha) : r.Current;
             int levels = look.MeshesFor(refined).Length;
             int level = CharacterLod.Band((pose.Position - eye).LengthSquared(), look.LodRanges, levels, ForcedLevel);
+            // inside its building with a work clip (types 4..6) the figure stands at the ground's height under the middle of
+            // its posed box, whatever its pose's height (CCharacter::Update S 00690bd0), every frame
+            bool insideWork = r.Inside && r.SlotType is >= 4 and <= 6 && r.ClipIndex >= 0;
             if (level != r.Level)
             {
                 // the slot moves to the level's batch; the record stays in the list of drawn ones
@@ -537,16 +648,16 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
                 LeaveBatch(r);
                 r.Level = level;
                 JoinBatch(r);
-                r.Transform = TransformOf(r, pose);
+                r.Transform = InsideWork(r, TransformOf(r, pose), insideWork);
                 r.Batch!.Add(r.Id, r.Transform, r.Colour, r.Custom);
                 r.Batch.Grow(WorldBox(r));
-                r.Still = !moving;
+                r.Still = !moving && !insideWork;
             }
             else if (moving || !r.Still)
             {
-                r.Transform = TransformOf(r, pose);
+                r.Transform = InsideWork(r, TransformOf(r, pose), insideWork);
                 r.Batch!.SetTransform(r.Id, r.Transform);
-                r.Still = !moving;
+                r.Still = !moving && !insideWork;
             }
             else continue;
             if (r.Node is { } n)
@@ -564,9 +675,59 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         library.Atlas.Flush();
         upload += Stopwatch.GetTimestamp() - uploadStart;
         clipParticles.Tick(this, Particles, Sadk.Presentation.Rendering.PresentationClock.Current.Game, library.Settings.GlobalSpeed);
+        sounds.Tick(this, Sounds, drawn, eye, Sadk.Presentation.Rendering.PresentationClock.Current.Game,
+            (float)Sadk.Presentation.Rendering.PresentationClock.Current.GameDelta, library.Settings.GlobalSpeed);
         bookkeeping += mid - start;
         Frames++;
     }
+
+    // CCharacter::Update S 00690bd0: with the inside flag, a work type (4..6) and a clip, the height is the terrain's under the
+    // centre of the animation's world box (AABB::GetCenter of CharacterAnimation +0x18, TerrainGrid::SampleHeightAndNormal);
+    // the original takes the box of the frame before (UpdateWorldBounds S 006c6340 runs after the height), here the box of
+    // this frame's pose on this frame's transform [deviation: one frame later in the original; presentation only]
+    Transform3D InsideWork(CharacterRecord r, Transform3D transform, bool insideWork)
+    {
+        if (!insideWork || r.Visual is not { } v || Ground is not { } ground) return transform;
+        var centre = PosedBox(r, v, transform).GetCenter();
+        return transform with { Origin = transform.Origin with { Y = ground(centre.X, centre.Z) } };
+    }
+
+    // CCharacter::IsInFrustum S 00690f80 without its sphere test (Godot's notifiers take that part), every frame for the
+    // records with a logic state: the movement's +0x04 (the fog of war at the logic cell; +0x28 is always set once the
+    // movement is built, S 006c5540), then not aboard (+0xa0), then inside the building (+0x29) only while a work type 4..6
+    // plays a clip with time left (S 006c6370 > 0; the original then tests ten times the bounding radius [deviation: the
+    // notifier's box is the look's, presentation only]); a change slots or unslots the figure as CCharacter::SetVisible
+    // S 006919b0 does (DrawnChanged)
+    void UpdateLogicVisibility()
+    {
+        foreach (var r in logical)
+        {
+            r.Explored = ExploredAt(r.Cell!.Value);
+            bool visible = r.Explored && !r.Aboard && (!r.Inside || r.SlotType is >= 4 and <= 6 && ClipHasTimeLeft(r));
+            if (r.Node is { } n)
+            {
+                n.Explored = r.Explored;
+                n.Inside = r.Inside;
+                n.Aboard = r.Aboard;
+                n.LogicVisible = visible;
+            }
+            if (visible == r.LogicVisible) continue;
+            r.LogicVisible = visible;
+            changes++;
+            if (!visible) Unslot(r);
+            else if (r.Batch is not null && (r.View?.Drawn ?? true))
+            {
+                r.Transform = TransformOf(r, r.Current);
+                r.Still = false;
+                Slot(r);
+            }
+        }
+    }
+
+    // CharacterMovement::Update S 006c57b0: +0x04 = 1 while the landscape's fog-of-war overlay is off, else
+    // Exploration::IsExplored at the settler's logic cell for the viewing player
+    bool ExploredAt(Sadk.Engine.Simulation.MapPos cell) =>
+        renderer?.Layer<FogOfWar.FogOfWarLayer>() is not { } fog || fog.ShowsCell(cell.X, cell.Y);
 
     // the instance transform: the model scale, the heading (a Direct3D RotationY is a Godot turn by its negative), the
     // position moved sideways by the lateral offset along the turned +x (CharacterMovement::Update S 006c57b0)
@@ -608,6 +769,8 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         var families = records.Values.GroupBy(r => r.Spec.Family).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}");
         lines.Add($"characters: {records.Count} ({string.Join(", ", families)}), {drawn.Count} drawn in {batches.Count} batches, "
                   + $"{records.Values.Count(r => r.Visual is null)} without a visual");
+        lines.Add($"  hidden by their logic (IsInFrustum S 00690f80): {logical.Count(r => !r.LogicVisible && r.Inside)} inside, "
+                  + $"{logical.Count(r => !r.LogicVisible && r.Aboard)} aboard, {logical.Count(r => !r.Explored)} unexplored");
         string Skeleton(CharacterSkeleton s) =>
             $"{System.IO.Path.GetFileNameWithoutExtension(s.Path.Replace('\\', '/'))} {s.Baked.BoneCount} bones {s.Baked.Clips.Count} clips "
             + $"{s.Baked.FrameCount} frames {s.Bytes / 1048576.0:0.0} MB";
@@ -634,7 +797,7 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         r.View = useVisibility ? new ObjectView() : null;
         JoinBatch(r);
         r.Batch!.Grow(WorldBox(r));
-        if (r.View?.Drawn ?? true) Slot(r);
+        if ((r.View?.Drawn ?? true) && r.LogicVisible) Slot(r);
         if (r.View is not null) PlaceNotifier(r);
     }
 
@@ -689,6 +852,8 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
     void Forget(CharacterRecord r)
     {
         clipParticles.End(Particles, r.Id);
+        sounds.Remove(r.Id);
+        logical.Remove(r);
         if (r.Drawn) Unslot(r);
         LeaveBatch(r);
         FreeNotifier(r);
@@ -781,7 +946,9 @@ public sealed class CharacterLayer : IMapLayer, ICharacterTarget
         if (r.Node is { } n) n.InView = r.View?.InView ?? true;
         if (change == ViewChange.Show)
         {
-            // back in view: its slot returns with its current state; the pose comes from the clock in the shader
+            // back in view: its slot returns with its current state; the pose comes from the clock in the shader (a figure its
+            // logic hides, IsInFrustum S 00690f80, stays out)
+            if (!r.LogicVisible) return;
             r.Transform = TransformOf(r, r.Current);
             r.Still = false;
             Slot(r);

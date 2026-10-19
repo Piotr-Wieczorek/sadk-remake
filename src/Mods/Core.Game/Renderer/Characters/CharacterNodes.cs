@@ -63,6 +63,18 @@ public sealed partial class CharacterNode : Node3D
     [Export] public bool Drawn { get; set; }
 
     /// <summary>
+    /// What its logic says about being drawn (<c>CCharacter::IsInFrustum</c> S 00690f80 without the view test): its cell
+    /// explored, inside its building, aboard a ship, and the result.
+    /// </summary>
+    [Export] public bool Explored { get; set; } = true;
+
+    [Export] public bool Inside { get; set; }
+
+    [Export] public bool Aboard { get; set; }
+
+    [Export] public bool LogicVisible { get; set; } = true;
+
+    /// <summary>
     /// The tick of its last motion sample.
     /// </summary>
     [Export] public int SampleTick { get; set; }

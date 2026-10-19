@@ -15,6 +15,7 @@
 !engine.options.language	Sprache der Texte
 !engine.options.language.note	Eine Sprache ohne eigene Tabelle zeigt jeden fehlenden Text in der Sprache der Installation.
 !engine.options.mods.none	Keine der geladenen Mods hat eigene Einstellungen.
+!engine.options.mods.startup	Die folgenden Einstellungen gelten, sobald die Mods neu geladen werden (Übernehmen im Mods-Bildschirm oder der nächste Start); sie bestimmen, wie eine Partie simuliert wird, darum brauchen alle Spieler einer Partie dieselben.
 // the graphics settings (RenderSettings, <Graphics> in settings.xml)
 !engine.graphics.Reflections	Spiegelungen
 !engine.graphics.Reflections.mode	Spiegelungen
@@ -43,8 +44,11 @@
 !engine.graphics.Fog.mode.tip	Folgt dem Zoom: der Nebel der Karte bis zum weitesten Zoom des Originals, darüber hinaus weiter hinausgeschoben. Fest: der Nebel der Karte bei jedem Zoom, wie im Original. Aus: kein Nebel.
 !engine.graphics.Fog.curve	Nebelverlauf
 !engine.graphics.Fog.curve.tip	Weich: der Nebel setzt sanft ein und schließt sanft (Godots Nebelkurve). Linear: er wächst gleichmäßig mit der Tiefe, wie im Original.
+!engine.graphics.Terrain	Gelände
 !engine.graphics.Terrain.detail	Geländedetail
 !engine.graphics.Terrain.detail.tip	Original zeichnet den flachen Boden des Originals mit seinen drei Detailstufen, hart umgeschaltet. Die anderen formen den Boden zwischen den Höhenpunkten glatt und blenden die Stufen ineinander über; Mittel, Hoch und Sehr hoch zeichnen nahe der Kamera 4, 9 und 16 Mal so viele Dreiecke.
+!engine.graphics.Terrain.lod	Geländestufen
+!engine.graphics.Terrain.lod.tip	Nach Entfernung wählt die Detailstufen des Bodens wie das Original: ein hoher, schmaler Fels verliert seine Höhe, wo sein Stück Boden gröber wird, und wächst wieder, wenn die Kamera näher kommt. Form halten lässt jedes Stück Boden so fein, wie seine Form auf diese Entfernung braucht, so sehen Felsen von überall gleich aus; zerklüftete Karten zeichnen mehr Dreiecke.
 !engine.graphics.Sky.style	Himmel
 !engine.graphics.Sky.style.tip	Kuppel: die Himmelskuppel des Originals über der Kamera. Wolkenschicht: der Himmel des Remakes, bis zum Horizont.
 !engine.graphics.Light.perPixel	Licht pro Pixel
@@ -73,6 +77,8 @@
 !engine.graphics.Shadows	Schatten
 !engine.graphics.Shadows.enabled	Schatten
 !engine.graphics.Shadows.mapSize	Größe der Schattenkarte
+!engine.graphics.Shadows.quality	Qualität (Original)
+!engine.graphics.Shadows.quality.tip	Die Schattenstufe des Originals 0 bis 6: die Gebäude werfen ab Stufe 2 Schatten, die Kartenobjekte ab 3, das Gelände, die Bojen und die Grenzpfähle ab 5.
 !engine.graphics.Shadows.splits	Kaskaden
 !engine.graphics.Shadows.filter	Kantenfilter
 !engine.graphics.Shadows.range	Reichweite (× Zoom)
@@ -126,6 +132,8 @@
 !engine.graphics.TerrainDetail.Moderate	Mittel
 !engine.graphics.TerrainDetail.High	Hoch
 !engine.graphics.TerrainDetail.VeryHigh	Sehr hoch
+!engine.graphics.TerrainLodMode.Distance	Nach Entfernung (Original)
+!engine.graphics.TerrainLodMode.Shape	Form halten
 !engine.graphics.CharacterLodMode.Original	Original
 !engine.graphics.CharacterLodMode.Refined	Godots Stufen
 !engine.graphics.SkyStyle.Clouds	Wolkenschicht

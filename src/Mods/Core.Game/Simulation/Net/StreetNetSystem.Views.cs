@@ -34,7 +34,9 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
         for (int i = 0; i < Transport.Kernels.FlagStacks<Package>.StackCount; i++)
         {
             var s = f.Stacks[i];
-            into.Add(new FlagStackView(s.GoodFilter, s.Count, s.Capacity));
+            var ids = s.Count == 0 ? Array.Empty<EntityId>() : new EntityId[s.Count];
+            for (int k = 0; k < ids.Length; k++) ids[k] = s.Packages[k].Id;
+            into.Add(new FlagStackView(s.GoodFilter, s.Count, s.Capacity) { Packages = ids });
         }
         return true;
     }
@@ -56,7 +58,7 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
 
     bool IStreetNetQueries.CanPlaceFlagAt(int player, MapPos cell) => Map.Query.CanPlaceFlagAt(cell, player, false);
 
-    bool IStreetNetQueries.PreviewStreet(int player, StreetType type, IReadOnlyList<MapPos> path, MapPos to, List<MapPos> cells)
+    bool IStreetNetQueries.PreviewStreet(int player, StreetType type, IReadOnlyList<MapPos> path, MapPos to, List<MapPos> cells, EntityId street)
     {
         cells.Clear();
         if (path.Count == 0 || !Map.InMap(to) || !Map.InMap(path[^1])) return false;
@@ -64,7 +66,7 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
         previewCosts ??= new StreetSearch(this);
         previewPath.Clear();
         previewPath.AddRange(path);
-        previewCosts.SetFrom(player, type, previewPath, EntityId.None);
+        previewCosts.SetFrom(player, type, previewPath, street);
         var state = previewSearch.FindPath(MapGrid.Of(path[^1]), MapGrid.Of(to), previewCosts, 0);
         if (state != AStarState.Found) return false;
         // BuildPath without randomize draws nothing: the generator is never touched
@@ -74,6 +76,21 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
     }
 
     bool IStreetNetQueries.CanCompleteStreet(int player, StreetType type, IReadOnlyList<MapPos> path) => CanCompleteStreet(player, type, path);
+
+    bool IStreetNetQueries.CanStreetPassCell(MapPos cell, int player, StreetType type, EntityId street) => CanStreetPassCell(cell, player, type, street);
+
+    bool IStreetNetQueries.CanStreetStepTo(MapPos from, MapPos to, int player, EntityId street) => CanStreetStepTo(from, to, player, null, street);
+
+    // GameQuery::IsPlayerUnlinkedShoreFlagAt S 0052daa0: the player's own flag at the cell, CanConnectWaterStreet (block reason 0)
+    bool IStreetNetQueries.IsPlayerUnlinkedShoreFlagAt(int player, MapPos cell) =>
+        FindFlagAt(player, cell) is { } f && f.WaterStreetBlockReason(Map) == 0;
+
+    EntityId IStreetNetQueries.ConstructionStreetOf(int player) => PlannerOf(player) is { IsActive: true } p ? p.StreetId : EntityId.None;
+
+    bool IStreetNetQueries.IsPlannerPathValid(int player) => PlannerOf(player)?.IsPathValid() ?? false;
+
+    StreetPlanner? PlannerOf(int player) =>
+        PlayerTable.IsSlot(player) && World.TryGetSystem<StreetPlannerSystem>(out var planners) ? planners[player] : null;
 
     int IStreetNetQueries.GetRemoveBlockReason(EntityId flag) => FlagById(flag) is { } f ? RemoveBlockReason(f) : -1;
 

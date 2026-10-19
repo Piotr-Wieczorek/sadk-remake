@@ -239,7 +239,11 @@ public sealed partial class StreetPath
     public bool NoReplanAtFlags { get; set; }
 
     /// <summary>
-    /// <c>+0x48</c>: a route computation happened at the last completed step (presentation: the path changed).
+    /// <c>+0x48</c>, returned by <c>Rough::UpdateStep</c> for a street step (S 00773d37) and saved (<c>StreetPath::Store</c>
+    /// S 007743c0). [known] Only 0 is ever written: <c>StreetPath::ctor</c> S 00774950 (at 007749b7), the no-replan exits of
+    /// <c>ReplanFromCurrentCell</c> S 007746a0 (at 00774764) and the load; <c>ComputeRoute</c> S 007741e0 does not touch it. So
+    /// it is always false: a street step never reports a new path (the presentation's "path changed" comes from the real
+    /// callback sites, such as <c>Carrier::AssignToStreet</c>).
     /// </summary>
     public bool ReplanPending { get; private set; }
 
@@ -268,9 +272,6 @@ public sealed partial class StreetPath
         for (int i = leg.Count - 1; i >= 0; i--) cells.Add(leg[i]);
         Index = cells.Count - 1;
         RouteValid = true;
-        // [TODO] S 007741e0: the original's ComputeRoute does not write +0x48, and no direct store of 1 to it was found
-        //        (searched 2026-10-18); it is kept here as the presentation's "path changed" signal (Rough.UpdateStep)
-        ReplanPending = true;
     }
 
     /// <summary>

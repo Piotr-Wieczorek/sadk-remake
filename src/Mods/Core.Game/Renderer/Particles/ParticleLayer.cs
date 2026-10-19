@@ -66,9 +66,22 @@ public sealed class ParticleLayer : IMapLayer
         }
     }
 
+    /// <summary>
+    /// The movies' keyframe sounds (<c>EffectMovieElement::Start</c> S 006c6bc0); the shown map's mod set through the run's audio
+    /// unless set before.
+    /// </summary>
+    public Audio.WorldSounds? Sounds { get; set; }
+
+    bool ownSounds;
+
     public void Show(MapRenderer renderer, MapData map)
     {
         this.renderer = renderer;
+        if (Sounds is null)
+        {
+            Sounds = Audio.WorldSounds.Of(renderer.Context);
+            ownSounds = true;
+        }
         effects = renderer.Context.Shared(() => new ParticleEffects(renderer.Context));
         Root = new Node3D { Name = "Particles" };
         renderer.Animated.AddChild(Root);
@@ -77,7 +90,13 @@ public sealed class ParticleLayer : IMapLayer
 
     public void Clear()
     {
+        foreach (var m in movies.ToList()) StopMovie(m);
         movies.Clear();
+        if (ownSounds)
+        {
+            Sounds = null;
+            ownSounds = false;
+        }
         followers.Clear();
         foreach (var e in live.ToList()) Free(e);
         live.Clear();
@@ -105,7 +124,11 @@ public sealed class ParticleLayer : IMapLayer
         {
             var m = movies[i];
             if (m.Owner is { } o && !GodotObject.IsInstanceValid(o)) StopMovie(m);
-            else Advance(m, now);
+            else
+            {
+                Advance(m, now);
+                if (m.Follows) FollowLinks(m);
+            }
             if (m.Done) movies.RemoveAt(i);
         }
         for (int i = followers.Count - 1; i >= 0; i--)
@@ -121,11 +144,28 @@ public sealed class ParticleLayer : IMapLayer
     /// <summary>
     /// Starts an effect (<c>Particles::StartByName</c> S 00696620 with <c>active</c> and <c>emitting</c> set): under
     /// <paramref name="owner"/> at <paramref name="position"/> in the owner's space, or without an owner at the world
-    /// position. Null when the effect is unknown, the detail is off or the budget is full (counted).
+    /// position, with the identity rotation in world space (the quaternion S 008828d4 the building's fires
+    /// <c>UpdateFireEffects</c> S 006abbb0, its buffs <c>Building::Update</c> S 006abcf0 and the one-shots pass), whatever the
+    /// owner's turn. Null when the effect is unknown, the detail is off or the budget is full (counted).
     /// <paramref name="startedAt"/> is the presentation time the particles' timeline starts at (now by default; an animation
     /// event starts its effect at the event's scheduled time).
     /// </summary>
     public EffectEmitter? Start(string effect, Node3D? owner, Vector3 position, double? startedAt = null)
+    {
+        var turn = Basis.Identity;
+        if (owner is not null && GodotObject.IsInstanceValid(owner))
+            turn = EffectEmitter.RotationOf(owner.IsInsideTree() ? owner.GlobalBasis : owner.Basis).Inverse();
+        return Start(effect, owner, new Transform3D(turn, position), startedAt);
+    }
+
+    /// <summary>
+    /// Starts an effect placed and turned by <paramref name="at"/> in the owner's space (the world's without an owner): its
+    /// origin is the emitter's position and its rotation, without scale, turns the particles' start offsets and velocities
+    /// (<c>Particles::StartByName</c> S 00696620 with a position and a quaternion; <c>R(q)</c> of particles.md §3.3). An effect
+    /// movie's keyframe (<c>EffectMovieElement::Start</c> S 006c6bc0) and an animation's particle event
+    /// (<c>ParticleEvent::Start</c> S 006b05e0) start this way.
+    /// </summary>
+    public EffectEmitter? Start(string effect, Node3D? owner, Transform3D at, double? startedAt = null)
     {
         if (Root is null || effects is null || detail == ParticleDetail.Off) return null;
         if (effects.Get(effect) is not { } fx || effects.ProcessShader is not { } shader) return null;
@@ -136,7 +176,7 @@ public sealed class ParticleLayer : IMapLayer
         var e = new EffectEmitter { Name = $"{fx.Name} {++started}" };
         e.Configure(fx, setup, shader, NextSeed(), startedAt ?? now);
         if (setup.Lasts is { } lasts) e.EndsAt = e.StartedAt + lasts;
-        e.Position = position;
+        e.TurnTo(at);
         e.Gone = Forget;
         live.Add(e);
         (owner ?? Root).AddChild(e);
@@ -173,12 +213,12 @@ public sealed class ParticleLayer : IMapLayer
 
     /// <summary>
     /// Plays an effect movie on an owner (<c>EffectList::AddEffect</c> S 006c6ac0 with the owner's model and matrix): its
-    /// keyframes start and stop by the time since <paramref name="startTime"/> (<see cref="EffectMovieTiming"/>), each at
-    /// <paramref name="place"/> of its link, under <paramref name="owner"/> (or in world space without one). Null when the movie
+    /// keyframes start and stop by the time since <paramref name="startTime"/> (<see cref="EffectMovieTiming"/>), each placed and
+    /// turned by <paramref name="place"/> of its link, under <paramref name="owner"/> (or in world space without one). Null when the movie
     /// is unknown (an exact name, <c>FindEffectMovieByName</c> S 006858b0) or has no keyframes, or no map is shown. The first
     /// frame runs at once (<c>SacrificeBuilding::StartEffect</c> S 006ace00 updates the new list in the same call).
     /// </summary>
-    public MoviePlay? Play(string? movie, Node3D? owner, Func<string?, Vector3> place, double? startTime = null)
+    public MoviePlay? Play(string? movie, Node3D? owner, Func<string?, Transform3D> place, double? startTime = null)
     {
         if (Root is null || effects?.Movies.Get(movie) is not { } m) return null;
         var play = new MoviePlay(m, owner, place, startTime ?? PresentationClock.Current.Game);
@@ -200,10 +240,30 @@ public sealed class ParticleLayer : IMapLayer
         {
             Release(play.Emitters[i]);
             play.Emitters[i] = null;
+            StopSound(play, i);
             play.States[i] = MovieFxState.Stopped;
             play.Present[i] = false;
         }
         movies.Remove(play);
+    }
+
+    // EffectMovieElement::Start S 006c6bc0: the keyframe's sound (FindSoundIdByName) at the element's world position, the element
+    // its source
+    void StartSound(MoviePlay play, int i, EffectMovieFx fx)
+    {
+        if (fx.Sound is not { Length: > 0 } name || Sounds is not { } sounds) return;
+        var source = new MovieSound(play, fx.Link, sounds.IdOf(name));
+        play.Sounds[i] = source;
+        sounds.Play(source.Sound, source.SoundPosition, source);
+    }
+
+    // EffectMovieElement::Stop S 006c6790: with a sound, the element stops being a source (its looping sound stops, a one-shot
+    // plays on where it was)
+    void StopSound(MoviePlay play, int i)
+    {
+        if (play.Sounds[i] is not { } source) return;
+        play.Sounds[i] = null;
+        if (source.Sound != -1) Sounds?.RemoveSource(source);
     }
 
     // EffectList::Update S 006c6d20: every keyframe, last to first
@@ -217,17 +277,20 @@ public sealed class ParticleLayer : IMapLayer
             switch (EffectMovieTiming.Step(fx, play.States[i], elapsed))
             {
                 case MovieFxStep.Start:
-                    // particles at the link's transform of now, with the start time now (S 006c6bc0 passes *now)
+                    // particles at the link's position and rotation of now (GetWorldRotationAndPosition S 006c6a60), with the
+                    // start time now (S 006c6bc0 passes *now)
                     if (fx.Particles is { } name)
                     {
                         var owner = play.Owner is { } o && GodotObject.IsInstanceValid(o) ? o : null;
                         play.Emitters[i] = Start(name, owner, play.Place(fx.Link), now);
                     }
+                    StartSound(play, i, fx);
                     play.States[i] = MovieFxState.Running;
                     break;
                 case MovieFxStep.Stop:
                     // Particles::Stop(false): an effect with maxLoops > 0 is let go to run out; an endless one stays until the
-                    // element is deleted in the next update
+                    // element is deleted in the next update; the element's sound source goes
+                    StopSound(play, i);
                     play.States[i] = MovieFxState.Stopped;
                     break;
                 case MovieFxStep.Remove:
@@ -236,6 +299,19 @@ public sealed class ParticleLayer : IMapLayer
                     play.Present[i] = false;
                     break;
             }
+        }
+    }
+
+    // EffectList::UpdateEmitterTransforms S 006c6da0 (a character's or a ship's movie): every element's emitter that is still
+    // attached to it (a running one, or a stopped endless one, which Stop(false) does not let go) moves to its link now and
+    // turns to its rotation (SetEmitterPositionAndColor S 00696450: SetPosition, SetRotation)
+    static void FollowLinks(MoviePlay play)
+    {
+        for (int i = play.States.Length - 1; i >= 0; i--)
+        {
+            if (!play.Present[i] || play.Emitters[i] is not { } e || !GodotObject.IsInstanceValid(e)) continue;
+            if (play.States[i] == MovieFxState.Stopped && e.Setup?.Lasts is not null) continue;
+            e.TurnTo(play.Place(play.Movie.Keyframes[i].Link));
         }
     }
 

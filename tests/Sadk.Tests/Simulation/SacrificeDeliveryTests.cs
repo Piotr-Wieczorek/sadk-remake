@@ -20,25 +20,27 @@ public sealed class SacrificeDeliveryTests(ITestOutputHelper output)
 {
     /// <summary>
     /// A god Egyptian player 0 on MP_2P_steinfjord, the sacrifice building of the type next to the castle with a street to the
-    /// castle's flag, the sacrifice researched and ordered (command 0x20024); after <c>ticks</c> ticks the units of each cost
-    /// good in the building's input stock, and the distribution groups of those goods with whether the type is an entry.
+    /// castle's flag, the sacrifice researched and ordered (command 0x20024); over <c>ticks</c> ticks the most units of each cost
+    /// good the building's input stock held and whether the sacrifice started there, and after them the distribution groups of
+    /// those goods with whether the type is an entry.
     /// </summary>
-    (Dictionary<string, int> Delivered, Dictionary<string, (int Needed, bool Grouped, bool Entry)> Costs)? Deliver(string buildingKey,
-        string sacrificeKey, int ticks)
+    (Dictionary<string, int> Delivered, Dictionary<string, (int Needed, bool Grouped, bool Entry)> Costs, bool Started)? Deliver(string buildingKey,
+        string sacrificeKey, int ticks, SimulationCatalog? catalog = null)
     {
         if (!MatchKit.Available) return null;
         foreach (var name in MatchKit.FreeGameMaps)
-            if (Deliver(name, buildingKey, sacrificeKey, ticks) is { } d) return d;
+            if (Deliver(name, buildingKey, sacrificeKey, ticks, catalog) is { } d) return d;
         Assert.Fail($"no map has room for {buildingKey} next to the castle of slot 0");
         return null;
     }
 
-    (Dictionary<string, int> Delivered, Dictionary<string, (int Needed, bool Grouped, bool Entry)> Costs)? Deliver(string mapName,
-        string buildingKey, string sacrificeKey, int ticks)
+    (Dictionary<string, int> Delivered, Dictionary<string, (int Needed, bool Grouped, bool Entry)> Costs, bool Started)? Deliver(string mapName,
+        string buildingKey, string sacrificeKey, int ticks, SimulationCatalog? catalog)
     {
         var map = MatchKit.Map(mapName);
         int tribeId = MatchKit.Registry.Get(BaseKinds.Tribe, "egyptians").OriginalId!.Value;
-        var world = MatchKit.Build(map, MatchKit.Setup(map, (i, s) => i == 0 ? s with { Tribe = tribeId } : s) with { GodPlayers = new[] { 0 } });
+        var world = MatchKit.Build(map, MatchKit.Setup(map, (i, s) => i == 0 ? s with { Tribe = tribeId } : s) with { GodPlayers = new[] { 0 } },
+            catalog);
         world.TakeEvents();
         var village = world.System<VillageSystem>();
         var net = world.System<StreetNetSystem>();
@@ -68,6 +70,19 @@ public sealed class SacrificeDeliveryTests(ITestOutputHelper output)
         var order = world.Execute(new OrderSacrifice(site.Id.Value, sacrifice.OriginalId!.Value), 0);
         Assert.True(order.Accepted, order.ToString());
         var arrangement = world.System<PlayerTable>()[0].Arrangement;
+        var costGoods = ((SacrificeDef)sacrifice.Definition).Costs.Select(c => c.Good!.Entry!).ToList();
+        var delivered = costGoods.ToDictionary(g => g.Key, _ => 0);
+        bool started = false;
+        for (int t = 0; t < ticks; t++)
+        {
+            world.BeginTick();
+            world.UpdateSystems();
+            foreach (var e in world.TakeEvents())
+                if (e is SacrificeState { State: SacrificeStateKind.Started } st && st.Building == site.Id) started = true;
+            // the most of each cost good the stock held: a building that starts its sacrifice by itself (the flame) uses them up
+            foreach (var g in costGoods) delivered[g.Key] = Math.Max(delivered[g.Key], site.InputStock.GetCount(g));
+        }
+        // the groups after the run: the refined mod's rule adds the building to the groups of the goods it needed
         var costs = new Dictionary<string, (int, bool, bool)>();
         foreach (var cost in ((SacrificeDef)sacrifice.Definition).Costs)
         {
@@ -75,25 +90,18 @@ public sealed class SacrificeDeliveryTests(ITestOutputHelper output)
             var group = arrangement.FindGroupForGood(good);
             costs[cost.Good.Entry.Key] = (cost.Amount, group is not null, group?.Entries.Any(e => e.BuildingType == type.OriginalId) == true);
         }
-        for (int t = 0; t < ticks; t++)
-        {
-            world.BeginTick();
-            world.UpdateSystems();
-            world.TakeEvents();
-        }
-        var delivered = costs.Keys.ToDictionary(k => k, k => site.InputStock.GetCount(world.Registry.Get(BaseKinds.Good, k)));
-        output.WriteLine($"{mapName}: {sacrificeKey} at {buildingKey} {site.Cell}, {ticks} ticks: " +
+        output.WriteLine($"{mapName} ({world.Rules.Find("transport.groupMembership")}): {sacrificeKey} at {buildingKey} {site.Cell}, {ticks} ticks: " +
                          string.Join(", ", costs.Select(c => $"{c.Key} {delivered[c.Key]}/{c.Value.Item1}" +
                              (c.Value.Item2 ? c.Value.Item3 ? " (group, entry)" : " (group, not an entry)" : " (no group)"))) +
-                         $"; state {site.Sacrifice.State}");
-        return (delivered, costs);
+                         $"; state {site.Sacrifice.State}{(started ? ", started" : "")}");
+        return (delivered, costs, started);
     }
 
     /// <summary>
     /// A temple (<c>sacrificeClay</c>) is an entry of every distribution group a sacrifice needs and receives all its costs; an
     /// olympic flame is an entry only of its own product's groups, so its <c>milk</c> (group <c>milk</c>: bakery, dairy, temple)
-    /// never arrives while its ungrouped <c>tool</c> and its <c>goat</c> do. The original's rule (S 00652b70, S 005c1370), kept in
-    /// both modes.
+    /// never arrives while its ungrouped <c>tool</c> and its <c>goat</c> do. The original's rule (S 00652b70, S 005c1370), core.game's
+    /// <c>transport.groupMembership</c>; the same with the refined mod's fix switched off (<c>refined.groupedGoods</c>).
     /// </summary>
     [Fact]
     public void ATempleReceivesGroupedGoodsAndAnOlympicFlameDoesNot()
@@ -106,5 +114,27 @@ public sealed class SacrificeDeliveryTests(ITestOutputHelper output)
         Assert.Equal(0, flame.Delivered["milk"]);
         Assert.Equal(4, flame.Delivered["tool"]);
         Assert.Equal(6, flame.Delivered["goat"]);
+        Assert.False(flame.Started);
+        var off = Deliver("sacrificeOlympicFlame", "sacrifice_nilfloodEgypt", 8000, MatchKit.RefinedCatalog(("groupedGoods", "false")))!.Value;
+        Assert.Equal((12, true, false), off.Costs["milk"]);
+        Assert.Equal(0, off.Delivered["milk"]);
+        Assert.False(off.Started);
+    }
+
+    /// <summary>
+    /// The refined mod (<c>Refined.GroupsAdmitEveryNeed</c>): a building that needs a grouped good becomes an entry of its group
+    /// when its need meets the group's selection, so the olympic flame receives its <c>milk</c> as well, every cost arrives and
+    /// the flame starts the sacrifice; the temple, already an entry of every group, gets all its costs as before.
+    /// </summary>
+    [Fact]
+    public void TheRefinedModGivesAnOlympicFlameItsGroupedGoods()
+    {
+        var refined = MatchKit.Available ? MatchKit.RefinedCatalog() : null;
+        if (Deliver("sacrificeOlympicFlame", "sacrifice_nilfloodEgypt", 8000, refined) is not { } flame) return;
+        Assert.Equal((12, true, true), flame.Costs["milk"]);
+        Assert.All(flame.Costs, c => Assert.Equal(c.Value.Needed, flame.Delivered[c.Key]));
+        Assert.True(flame.Started, "the flame starts the sacrifice once its costs are in");
+        var temple = Deliver("sacrificeClay", "sacrifice_nilfloodEgypt", 8000, refined)!.Value;
+        Assert.All(temple.Costs, c => Assert.Equal(c.Value.Needed, temple.Delivered[c.Key]));
     }
 }

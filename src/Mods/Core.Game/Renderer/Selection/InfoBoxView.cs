@@ -94,12 +94,13 @@ public sealed partial class InfoBoxView : Control
     }
 
     /// <summary>
-    /// The frame's <c>fadeOutTime</c> (<c>InfoBox+0x4dc</c>).
+    /// The frame's <c>fadeOutTime</c> (<c>InfoBox +0x4d4</c>, 0.2 s by the constructor S 00631820).
     /// </summary>
     public float FadeOutTime { get; set; }
 
     /// <summary>
-    /// The frame's <c>moveOutTime</c> (<c>InfoBox+0x4d4</c>): how long the hidden box lasts (its mover ends it).
+    /// The frame's <c>moveOutTime</c> (<c>InfoBox +0x4dc</c>, 0.3 s by the constructor S 00631820): how long the hidden box lasts
+    /// (its mover ends it).
     /// </summary>
     public float MoveOutTime { get; set; }
 
@@ -128,7 +129,10 @@ public sealed partial class InfoBoxView : Control
                 OffsetLeft = OffsetLeft, OffsetRight = OffsetRight, OffsetTop = OffsetTop, OffsetBottom = OffsetBottom,
             };
             parent.AddChild(ghost);
-            // sort key −1: behind the box that opens next [inferred: a lower sort key draws first]
+            // sort key −1: behind the box that opens next [known]: InfoBox::Hide S 00631bc0 saves the sort key (+0x178) and sets
+            // −1 (Object::SetSortKey S 004a0ad0), whose SortChildren S 004a0550 qsorts the parent's children ascending by it
+            // (comparator S 0049fe40); Object::RenderRecursive S 004a1370 draws the children first to last, so a lower key draws
+            // first, behind
             parent.MoveChild(ghost, GetIndex());
             body.Reparent(ghost, false);
             IgnoreMouse(body);
@@ -191,15 +195,14 @@ public sealed partial class InfoBoxView : Control
         headline.Text = content.Headline;
         Headline = content.Headline;
         headlineLabel = headline;
-        // the original centres a text vertically on its position (ui-toolkit.md §9)
-        headline.Position = box.HeadlinePos;
-        headline.Resized += () => headline.Position = new Vector2(box.HeadlinePos.X, box.HeadlinePos.Y - headline.Size.Y / 2);
         body.AddChild(headline);
-        body.AddChild(Corner(box, box.Close, () => CloseRequested?.Invoke()));
+        // the headline's text at its pos and offset in the box, centred vertically on it (Text::Draw S 004b43c0)
+        UiBuilder.Anchor(headline, box.HeadlinePos, box.HeadlineOffset, box.HeadlineAlign);
+        body.AddChild(closeButton = Corner(box, box.Close, () => CloseRequested?.Invoke()));
         var help = Corner(box, box.Help, null);
         help.Name = "helpButton";
         help.TooltipText = content.Help ?? "";
-        // InfoBox::UpdateHelpText S 006316e0 (the boxes of a selected building): the info-box building tip (TooltipCache kind 4,
+        // [known] InfoBox::UpdateHelpText S 006316e0 (the boxes of a selected building): the info-box building tip (TooltipCache kind 4,
         // set on the help button by InfoBox::LoadFromXml S 00631310) with the building's type as data and its name as description
         if (content.Building is { } helpBuilding)
         {
@@ -243,7 +246,9 @@ public sealed partial class InfoBoxView : Control
 
     public override void _GuiInput(InputEvent e)
     {
-        // a right click on a box resets the selection [inferred from the action panel's rule, S 005f06f0]
+        // a right click on a box resets the selection and is consumed [known] (nMenu::InfoBox::OnMouseButton1Down S 00631450:
+        // buttonPressed[1] = 1, MenuSelection::ResetSelection S 00615d10, return 1; no message-box fade, unlike the action panel
+        // S 005f06f0; the build-menu box S 00634040 first sets MenuSelection mode 1)
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true })
         {
             AcceptEvent();
@@ -255,8 +260,13 @@ public sealed partial class InfoBoxView : Control
     {
         if (!Visible || !e.IsActionPressed("ui_cancel")) return;
         GetViewport().SetInputAsHandled();
+        // closeButton's hotkey 27 clicks it (HandleHotkey S 0049ffc0): uiClick0 first
+        Sadk.Presentation.Audio.UiSounds.HotkeyClick(closeButton);
         CloseRequested?.Invoke();
     }
+
+    // the box's close button (closeButton), null before the box is built
+    TextureButton? closeButton;
 
     AtlasTexture? Picture(UiPicture? p) =>
         p is not null && texture(p.Texture) is { } atlas ? new AtlasTexture { Atlas = atlas, Region = p.Region, FilterClip = true } : null;
@@ -264,13 +274,14 @@ public sealed partial class InfoBoxView : Control
 
 /// <summary>
 /// The goods icons of <c>iconconfig.xml &lt;Goods&gt;</c> (<c>nMenu::IconConfig</c>): a child per good, named after the good's
-/// name, with <c>texture</c>, <c>pos</c> and <c>size</c>. Looked up by the good's name with its spaces made <c>_</c>, ignoring
-/// case [inferred: whether the original's <c>XmlDoc::FindChild</c> ignores case was not read].
+/// name, with <c>texture</c>, <c>pos</c> and <c>size</c>. Looked up by the good's name with its spaces made <c>_</c>,
+/// case-sensitive and exact [known] (<c>XmlDoc::FindChild</c> S 006e7980: the first child whose name has the same length and
+/// the same bytes, <c>Mem_Compare3Way</c> S 00408080, no case folding; the <c>&lt;Sacrifices&gt;</c> group the same).
 /// </summary>
 public sealed class GoodIcons
 {
-    readonly Dictionary<string, UiPicture> icons = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, UiPicture> sacrifices = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, UiPicture> icons = new(StringComparer.Ordinal);
+    readonly Dictionary<string, UiPicture> sacrifices = new(StringComparer.Ordinal);
     System.Xml.Linq.XElement? root;
 
     public int Count => icons.Count;

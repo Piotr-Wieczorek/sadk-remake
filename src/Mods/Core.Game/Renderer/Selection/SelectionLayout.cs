@@ -45,6 +45,14 @@ public sealed record InfoBoxLayout(string Element, Vector2 Size, Vector2 Offset,
     /// The headline's font as the layout names it (<c>&lt;infoboxes&gt;&lt;headline&gt;&lt;text font&gt;</c>: <c>Chapter_Garamond</c>).
     /// </summary>
     public string? HeadlineFontName { get; init; }
+
+    /// <summary>
+    /// The headline's alignment and offset as the layout gives them (<c>&lt;infoboxes&gt;&lt;headline&gt;&lt;text align offset&gt;</c>;
+    /// <c>Text::LoadFromXml</c> S 004b46d0: a widget's text is centred and has no offset when its layout names none).
+    /// </summary>
+    public string HeadlineAlign { get; init; } = "center";
+
+    public Vector2 HeadlineOffset { get; init; }
 }
 
 /// <summary>
@@ -67,6 +75,23 @@ public sealed record ActionPanelLayout(Vector2 Size, UiPicture? Picture, Vector2
     /// template has none.
     /// </summary>
     public UiPicture? Marked { get; init; }
+
+    /// <summary>
+    /// <c>roundingamebutton</c>'s <c>mapping</c>: the button shape's picture when neither marked, pressed nor hovered
+    /// (<c>Button::UpdateMapping</c> S 004af080, style 0xc); null when the mapping is empty (the shipped one is 0 × 0).
+    /// </summary>
+    public UiPicture? Normal { get; init; }
+
+    /// <summary>
+    /// <c>roundingamebutton</c>'s <c>mapping_cursorover</c>: the shape's picture while hovered (S 004af080); null when empty.
+    /// </summary>
+    public UiPicture? CursorOver { get; init; }
+
+    /// <summary>
+    /// <c>roundingamebutton</c>'s <c>mapping_cursoroverandpressed</c>: the shape's picture while the left button is down on it
+    /// (S 004af080: <c>event.buttonPressed[0]</c>); null when empty.
+    /// </summary>
+    public UiPicture? CursorOverAndPressed { get; init; }
 
     /// <summary>
     /// The attack slider's element (<c>&lt;actionbuttonpanel&gt;&lt;attackslider&gt;</c>, loaded by <c>AttackSlider::LoadFromXml</c>
@@ -120,6 +145,8 @@ public sealed class SelectionLayout
                 close, help, Int((string?)box.Attribute("focusedActionButton")) ?? frameFocus, box)
             {
                 HeadlineFontName = (string?)head?.Attribute("font"),
+                HeadlineAlign = ((string?)head?.Attribute("align"))?.ToLowerInvariant() ?? "center",
+                HeadlineOffset = BuildMenuLayout.Pair(head, "offset") ?? Vector2.Zero,
             };
         }
         l.Panel = ReadPanel(selection, templates, l.Problems);
@@ -166,6 +193,10 @@ public sealed class SelectionLayout
             MessageBox = panel.Element("messagebox"),
             AttackSlider = panel.Element("attackslider"),
             Marked = BuildMenuLayout.Region((string?)round?.Element("shape")?.Attribute("texture"), (string?)round?.Attribute("mapping_marked")),
+            Normal = BuildMenuLayout.Region((string?)round?.Element("shape")?.Attribute("texture"), (string?)round?.Attribute("mapping")),
+            CursorOver = BuildMenuLayout.Region((string?)round?.Element("shape")?.Attribute("texture"), (string?)round?.Attribute("mapping_cursorover")),
+            CursorOverAndPressed = BuildMenuLayout.Region((string?)round?.Element("shape")?.Attribute("texture"),
+                (string?)round?.Attribute("mapping_cursoroverandpressed")),
         };
     }
 

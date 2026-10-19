@@ -144,6 +144,7 @@ public sealed partial class VillageSystem : ISaveSection
             int size = r.Int32();
             rem.Size = blocking == 0 ? size switch { 0 => 7, 1 => 6, 2 => 4, 3 => 8, 4 => 16, _ => size } : size;
             rem.VariantKey = r.Int32();
+            rem.Tribe = rem.VariantKey == -1 ? null : load.Registry.TryGetByOriginalId(BaseKinds.Tribe, rem.VariantKey, out var tribe) ? tribe : null;
             if (!remains.TryAdd(rem.Id, rem)) throw r.Fail($"the remains id {rem.Id} twice");
         }
 

@@ -74,8 +74,9 @@ public sealed partial class ProductivityTable
     public float Get(ulong building) => entries.TryGetValue(building, out var e) ? e.Value : NoEntry;
 
     /// <summary>
-    /// The decay steps a building's entry went through (the counter at node+0x2c, raised with every decay; [inferred]
-    /// 0 when the entry is made).
+    /// The decay steps a building's entry went through (the counter at node+0x2c): [known] a new <c>ProductivityItem</c> is
+    /// zero-initialised (+0x24, +0x28, +0x2c = 0; <c>std::map&lt;Unique, ProductivityItem&gt;::operator[]</c> S 00538290), and
+    /// <c>Statistics::Update</c> S 00537ba0 at 00537cc0 increments +0x2c on each decay.
     /// </summary>
     public int DecayCount(ulong building) => entries.TryGetValue(building, out var e) ? e.DecayCount : 0;
 

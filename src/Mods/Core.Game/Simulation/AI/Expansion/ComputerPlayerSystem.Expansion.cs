@@ -8,6 +8,23 @@ namespace Core.Game;
 public sealed partial class ComputerPlayerSystem
 {
     MilitaryMap[] militaryMaps = Array.Empty<MilitaryMap>();
+    int[] cellData = Array.Empty<int>();
+
+    /// <summary>
+    /// +0x70 / +0x74: the size of <see cref="CellData"/>, <c>LowResPosition(mapWidth + 7, mapHeight + 7)</c> (S 00589aa0: each
+    /// coordinate divided by 8, signed).
+    /// </summary>
+    public int GridWidth { get; private set; }
+
+    /// <inheritdoc cref="GridWidth"/>
+    public int GridHeight { get; private set; }
+
+    /// <summary>
+    /// +0x60: a dword per 8 x 8 cell block, sized and zero-filled by <c>ResizeForMapSize</c> S 00582120 and <c>Load</c>
+    /// S 005821f0. No function of the binary reads it (its only users in the mapping's decompilation are the ctor S 00581e30,
+    /// <c>Reset</c> S 00581d40, the dtor S 00581ff0 and those two), and the save does not hold it.
+    /// </summary>
+    public IReadOnlyList<int> CellData => cellData;
 
     /// <summary>
     /// +0x84: the shared 4 x 4 resource grid.
@@ -35,20 +52,44 @@ public sealed partial class ComputerPlayerSystem
     }
 
     /// <summary>
-    /// The map's load: <c>NAI::System::ResizeForMapSize</c> S 00582120 (from the map loader <c>SP_LoadMapFile_Orchestrator</c>
-    /// S 005ac770): the resource map sized and filled whole, the low-res resource map sized and filled, the eight military maps
-    /// sized (zero elements). Run here in the post-load step, after the resources have filled the deposit layer [inferred: the
-    /// loader's order relative to the resources' post-load was not re-read].
+    /// <c>NAI::System::ResizeForMapSize</c> S 00582120 [known]: the grid size and <see cref="CellData"/> (zeros), the resource map
+    /// sized and filled whole, the low-res resource map sized and filled, the eight military maps sized (zero elements). Its only
+    /// caller <c>Game_LoadWorldFromDescriptor</c> S 005ac770 runs it after <c>nGame_File_load</c> (whose
+    /// <c>GameFile_FinishLoad</c> S 005aa1b0 has run the whole <c>NLogic::System::PostLoad</c> S 005273d0 and
+    /// <c>LoadMapEnvData</c>), for the new-game map types only (<c>MapType_IsDataDirS2mMap</c>), right before
+    /// <c>Game_CreatePlayersFromDescriptor</c> S 005abb60: here the first step of <see cref="WorldBuildPhase.NewGame"/>, before
+    /// the player table's. A save restores the grids from the AI section instead (<c>NAI::System::Load</c> S 005821f0).
+    /// <para>[TODO] S 005821f0: the military maps and both resource maps of a save are read and dropped
+    /// (<see cref="Load(SaveReader, SaveLoad)"/>); after a load they stay in their constructors' form. The cell data is sized
+    /// as there.</para>
     /// </summary>
     public override void Build(WorldBuildPhase phase, WorldBuild build)
     {
-        if (phase != WorldBuildPhase.PostLoad) return;
+        if (phase != WorldBuildPhase.NewGame) return;
+        ResizeForMapSize();
+    }
+
+    void ResizeForMapSize()
+    {
         var map = Map;
+        ResizeCellData();
         ResourceMap.ResizeForMap(map.Width, map.Height);
         ResourceMap.RebuildAll(this);
         LowResResourceMap.ResizeForMap(ResourceMap);
         LowResResourceMap.RebuildAll(ResourceMap);
         foreach (var m in militaryMaps) m.InitForMapSize(map.Width, map.Height);
+    }
+
+    /// <summary>
+    /// The grid part shared by S 00582120 and S 005821f0: <c>LowResPosition(w + 7, h + 7)</c> as the size, the vector resized
+    /// with zeros.
+    /// </summary>
+    void ResizeCellData()
+    {
+        var map = Map;
+        GridWidth = (map.Width + 7) / 8;
+        GridHeight = (map.Height + 7) / 8;
+        Array.Resize(ref cellData, GridWidth * GridHeight);
     }
 
     /// <summary>

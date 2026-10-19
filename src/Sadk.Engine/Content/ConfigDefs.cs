@@ -233,7 +233,11 @@ public class ShipConfigDef : Def
     float constructTime = 50.0f;
 
     /// <summary>
-    /// <c>sh_setSpeed(tribe, v)</c>: cells per tick [inferred]; the tribe key must exist (<c>GetSpeed</c> S 005554d0).
+    /// <c>sh_setSpeed(tribe, v)</c>: [known] hex cells per simulation tick, keyed by the owner's tribe (<c>player+0x44</c>),
+    /// times the owner's sacrifice ship-speed factor (<c>SacrificeModifiers::GetShipSpeed</c> S 006632d0, <c>effective[9]</c>);
+    /// the step rate is <c>1 / (hexDistance / speed)</c> computed in x87 with the distance as double
+    /// (<c>NMovement::Base::BeginStep</c> S 007728d0), advanced once per tick (<c>Interpolator::Advance</c> S 00774a10 via
+    /// <c>NNavy::Ship::Update</c> S 005bb500). A missing key hits <c>_invalid_parameter_noinfo</c> in <c>GetSpeed</c> S 005554d0.
     /// </summary>
     public RefMap<TribeDef, float> Speed { get; } = new();
 

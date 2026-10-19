@@ -66,6 +66,29 @@ public sealed class ObjectBatch
     /// </summary>
     public ObjectId this[int slot] => slots[slot];
 
+    /// <summary>
+    /// Whether the map objects cast shadows at the shadow quality level (<c>ShadowCasters.Objects</c>, bit 0x4 of the original's
+    /// shadow mask: <c>MapObjLayer::RenderWithExternalEffect</c> from <c>CMapRenderer::RenderWithExternalEffect</c> S 006884a0).
+    /// Off, a batch casts nothing and a shadow-only copy draws nothing.
+    /// </summary>
+    public bool ShadowsAllowed
+    {
+        get => shadowsAllowed;
+        set
+        {
+            if (value == shadowsAllowed) return;
+            shadowsAllowed = value;
+            if (instance.IsValid) RenderingServer.InstanceGeometrySetCastShadowsSetting(instance, CastSetting);
+        }
+    }
+
+    bool shadowsAllowed = true;
+
+    RenderingServer.ShadowCastingSetting CastSetting =>
+        !shadowsAllowed ? RenderingServer.ShadowCastingSetting.Off
+        : ShadowOnly ? RenderingServer.ShadowCastingSetting.ShadowsOnly
+        : Visual.CastsShadow ? RenderingServer.ShadowCastingSetting.On : RenderingServer.ShadowCastingSetting.Off;
+
     public ObjectBatch(ObjectVisual visual, (int X, int Y) region, bool shadowOnly)
     {
         Visual = visual;
@@ -169,9 +192,7 @@ public sealed class ObjectBatch
         {
             instance = RenderingServer.InstanceCreate2(multimesh, scenario);
             RenderingServer.InstanceSetLayerMask(instance, RenderLayers.Objects);
-            RenderingServer.InstanceGeometrySetCastShadowsSetting(instance,
-                ShadowOnly ? RenderingServer.ShadowCastingSetting.ShadowsOnly
-                : Visual.CastsShadow ? RenderingServer.ShadowCastingSetting.On : RenderingServer.ShadowCastingSetting.Off);
+            RenderingServer.InstanceGeometrySetCastShadowsSetting(instance, CastSetting);
         }
         if (!dirty) return false;
         dirty = false;

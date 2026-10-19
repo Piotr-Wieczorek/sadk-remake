@@ -65,6 +65,17 @@ sealed class BuildingParts
     }
 
     /// <summary>
+    /// Whether the parts cast shadows (the building layer's shadow mask bit, <c>ShadowCasters.Buildings</c>).
+    /// </summary>
+    public GeometryInstance3D.ShadowCastingSetting CastShadow
+    {
+        set
+        {
+            foreach (var mi in lods) mi.CastShadow = value;
+        }
+    }
+
+    /// <summary>
     /// The node the parts hang under: the skeleton, or a plain node for a type without one.
     /// </summary>
     public Node3D Container { get; }

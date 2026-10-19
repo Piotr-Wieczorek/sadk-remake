@@ -109,8 +109,13 @@ public sealed class DepositGrowth
     /// <see cref="FallStarted"/> at the object (the original's sound). The worker hands the horizontal direction from the
     /// object to himself (<c>UpdateFellingObject</c> S 006c87d0), in Godot's axes. The object falls from the transform it
     /// stood with (sinking or not).
-    /// [TODO] S 006dd050: the tree's effect emitter stops looping (<c>+0x124</c>, byte <c>+0xa1</c>); the map objects have
-    /// no emitters.
+    /// <para>
+    /// The original's branch on the tree's effect emitter (<c>TreeInstance +0x124</c>: its emitting byte <c>+0xa1</c> cleared)
+    /// is dead code, so nothing is ported for it [known]: the only writes of <c>+0x124</c> are the null of the constructor
+    /// S 006dca49 and of the destructor S 006dc908 (every <c>[reg + 0x124]</c> store of the binary checked); its other readers,
+    /// <c>Tick</c> S 006dcf79 / S 006dcf94 and <c>SetHidden</c> S 006dcea5, test it for null first, except the sway's end in
+    /// <c>Tick</c>, which is unreachable as well (the sway byte <c>+0xe8</c> is only ever written 0, S 006dca2f and S 006dcf70).
+    /// </para>
     /// </summary>
     public bool StartFalling(EntityId id, Vector3 direction, ObjectLayer layer)
     {
