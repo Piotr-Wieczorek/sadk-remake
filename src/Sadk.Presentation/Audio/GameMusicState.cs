@@ -1,20 +1,21 @@
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
-using Sadk.Presentation.Audio;
 
-namespace Core.Game.Rendering.Audio;
+namespace Sadk.Presentation.Audio;
 
 /// <summary>
 /// The music of a match, <c>GameMusicState</c> (<c>nGame::System +0x61c</c>, 0x14; sadk-resurrected <c>docs/sim/audio.md</c> §3.6):
 /// the playlist gets the local player's tribe's tracks at the start, and another tribe's when the local player first sees one
 /// of its players; while the local player is involved in a fight the battle loop is forced over the playlist, and released 20
-/// seconds of simulation time after the last involvement. It reads the simulation only through its views and runs in the
-/// presentation's frame.
+/// seconds of simulation time after the last involvement. It reads the simulation only through the engine's views
+/// (<see cref="IPlayerContactsView"/>, <see cref="IFightListView"/>) and runs in the presentation's frame (<see cref="MatchAudio"/>);
+/// the battle loop and its hold are data (the music document's <c>&lt;Battle&gt;</c>).
 /// </summary>
 public sealed class GameMusicState
 {
     /// <summary>
-    /// The player slots (<c>tribeTracksAdded[8]</c>).
+    /// The player slots the original keeps flags for (<c>tribeTracksAdded[8]</c>); a player table of more slots is read up to
+    /// its own count.
     /// </summary>
     public const int Slots = 8;
 
@@ -51,7 +52,7 @@ public sealed class GameMusicState
     /// only in its constructor (S 0078c0a0), so from a second match of one run on a slot seen before would keep its tribe out
     /// of the rotation (audio.md §7) [inferred: whether that object lives per run is open].
     /// </summary>
-    public bool[] TribeTracksAdded { get; } = new bool[Slots];
+    public bool[] TribeTracksAdded { get; private set; } = new bool[Slots];
 
     /// <summary>
     /// <c>+0x0c</c>: simulation seconds until which the battle loop holds.
@@ -71,11 +72,12 @@ public sealed class GameMusicState
     /// <param name="local">the local player's slot, −1 for none</param>
     /// <param name="fights">the fight list's view (null: no fights)</param>
     /// <param name="now">the simulation time (<c>g_pGameSystem.nextTickTime</c>)</param>
-    public void Init(IPlayersView players, int local, IFightListView? fights, float now)
+    public void Init(IPlayerContactsView players, int local, IFightListView? fights, float now)
     {
+        if (TribeTracksAdded.Length < players.Slots) TribeTracksAdded = new bool[players.Slots];
         if (HasLocal(players, local))
         {
-            AddTribeTracks(TribeOf(players.PlayerOf(local)));
+            AddTribeTracks(TribeOf(players, local));
             TribeTracksAdded[local] = true;
         }
         BattleMusicUntil = 0f;
@@ -88,14 +90,13 @@ public sealed class GameMusicState
     /// <c>GameMusic_Update</c> S 0078c220, each frame of a running match: the tribe of each player the local player has spotted
     /// joins the rotation once, in slot order; then the battle loop.
     /// </summary>
-    public void Update(IPlayersView players, int local, IFightListView? fights, float now)
+    public void Update(IPlayerContactsView players, int local, IFightListView? fights, float now)
     {
         if (!HasLocal(players, local)) return;
-        var me = players.PlayerOf(local);
-        for (int i = 0; i < Slots; i++)
+        for (int i = 0; i < Math.Min(players.Slots, TribeTracksAdded.Length); i++)
         {
-            if (!me.HasSpotted(i) || TribeTracksAdded[i]) continue;
-            AddTribeTracks(TribeOf(players.PlayerOf(i)));
+            if (!players.HasSpotted(local, i) || TribeTracksAdded[i]) continue;
+            AddTribeTracks(TribeOf(players, i));
             TribeTracksAdded[i] = true;
         }
         UpdateBattleMusic(local, fights, now);
@@ -137,8 +138,8 @@ public sealed class GameMusicState
     }
 
     // PlayerTable_HasActiveType2 and FindLocalPlayer: a local human player exists
-    static bool HasLocal(IPlayersView players, int local) => local >= 0 && local < Slots && players.IsActive(local);
+    bool HasLocal(IPlayerContactsView players, int local) => local >= 0 && local < Math.Min(players.Slots, TribeTracksAdded.Length) && players.IsActive(local);
 
     // Player +0x44 tribeId: the tribe's original id, as SoundRecord.MusicTribe holds it
-    static int TribeOf(IPlayerView p) => p.Tribe?.OriginalId ?? -1;
+    static int TribeOf(IPlayerContactsView players, int slot) => players.TribeOf(slot)?.OriginalId ?? -1;
 }

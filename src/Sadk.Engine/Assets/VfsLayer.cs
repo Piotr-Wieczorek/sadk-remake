@@ -12,7 +12,7 @@ public sealed record VfsEntry(VfsLayer Layer, string Path, long Size, DateTime M
 }
 
 /// <summary>
-/// A layer of the virtual file system: the converted installation, <c>base</c>'s own files, <c>refined</c>, a mod's
+/// A layer of the virtual file system: the converted installation, <c>base</c>'s own files, a mod's
 /// <c>assets/</c> folder or a map package's (docs/remake/assets.md §5.1). A layer indexes its files when it is created.
 /// </summary>
 public abstract class VfsLayer : IDisposable

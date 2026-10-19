@@ -12,8 +12,9 @@ namespace Sadk.Engine.Simulation;
 /// <para>
 /// The layout of the plaintext is the original's up to the end of the logic part: <c>Game File Map</c> v1 with the map file's
 /// sections (§3.2), then <c>Game File Logic</c> v6 with the random generator and the subsystems' sections (§3.3). The original
-/// reads nothing after its chests, and the remake appends its own part there: the tag <c>Remake Save</c> v1 with the registry's
-/// checksum, the systems of the mod set, the match setup, the session values and the extension sections
+/// reads nothing after its chests, and the remake appends its own part there: the tag <c>Remake Save</c> v2 with the registry's
+/// checksum, the systems of the mod set, the game rules with their layers (<see cref="RuleSet.Record"/>; v1 has none), the
+/// match setup, the session values and the extension sections
 /// (<see cref="SavePart.Extension"/>), each under its system's id and with its length; then a 16-byte footer, <c>SADKSAVE</c>,
 /// the offset of the remake part and the footer's version, so the remake part is found without reading the logic part.
 /// A save without the footer is one of the original's.
@@ -29,7 +30,7 @@ public sealed class SaveGame
     /// <summary>
     /// The version of the remake part (<c>Remake Save</c>).
     /// </summary>
-    public const int RemakeVersion = 1;
+    public const int RemakeVersion = 2;
 
     /// <summary>
     /// The extension of the files the game writes (the original's map type 110, <c>.aav</c>; save-format.md §2.6).
@@ -79,6 +80,12 @@ public sealed class SaveGame
     /// The systems of the saving world's mod set: id and owner.
     /// </summary>
     public IReadOnlyList<(string Id, string Owner)> Systems { get; private set; } = Array.Empty<(string, string)>();
+
+    /// <summary>
+    /// The game rules the saving world ran by: each rule's name and layers (<see cref="RuleSet.Record"/>); null for a save
+    /// that records none (one of the original's, or of the remake part's version 1).
+    /// </summary>
+    public IReadOnlyList<(string Name, IReadOnlyList<RuleLayer> Layers)>? Rules { get; private set; }
 
     public int GameSpeed { get; private set; } = 1;
     public int NetTickLength { get; private set; } = 1;
@@ -157,11 +164,23 @@ public sealed class SaveGame
         if (offset < LogicOffset || offset > d.Length - 16) throw new SaveFormatException($"the remake part at 0x{offset:x} lies outside the save");
         RemakeOffset = offset;
         var r = new SaveReader(d, offset, d.Length - 16 - offset, registry);
-        r.Section("Remake Save", RemakeVersion);
+        int version = r.Section("Remake Save", 1, RemakeVersion);
         RegistryChecksum = r.String();
         var systems = new (string, string)[r.Count(8)];
         for (int i = 0; i < systems.Length; i++) systems[i] = (r.String(), r.String());
         Systems = systems;
+        if (version >= 2)
+        {
+            var rules = new (string, IReadOnlyList<RuleLayer>)[r.Count(8)];
+            for (int i = 0; i < rules.Length; i++)
+            {
+                string name = r.String();
+                var layers = new RuleLayer[r.Count(8)];
+                for (int k = 0; k < layers.Length; k++) layers[k] = new RuleLayer(r.String(), r.String());
+                rules[i] = (name, layers);
+            }
+            Rules = rules;
+        }
         var setup = r.Block();
         int setupVersion = setup.Int32();
         var bytes = setup.Bytes(setup.Remaining);
@@ -191,6 +210,14 @@ public sealed class SaveGame
         w.String(world.Registry?.Checksum ?? "");
         w.Count(world.Catalog.Systems.Count);
         foreach (var s in world.Catalog.Systems) { w.String(s.Id); w.String(s.Owner); }
+        var rules = world.Rules.Record;
+        w.Count(rules.Count);
+        foreach (var (name, layers) in rules)
+        {
+            w.String(name);
+            w.Count(layers.Count);
+            foreach (var l in layers) { w.String(l.Owner); w.String(l.Implementation); }
+        }
         w.Block(b =>
         {
             b.Int32(MatchSetup.FormatVersion);

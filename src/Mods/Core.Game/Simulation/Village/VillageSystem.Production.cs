@@ -76,11 +76,20 @@ public sealed partial class VillageSystem
     /// </summary>
     public float ProductionDuration(Building b) => ProductionRules.Duration(b.Definition, Sacrifices?.ProductionSpeedFactor(b.Owner) ?? 1f);
 
+    IProductAmountRule? productAmount;
+
+    /// <summary>
+    /// The match's rule <c>production.productAmount</c> (<see cref="IProductAmountRule"/>, docs/remake/mods.md §14), taken from
+    /// the world's rule set once: how many units a product slot yields (core.game's: the original's corn doubling,
+    /// <see cref="Rules.OriginalProductAmount"/>).
+    /// </summary>
+    public IProductAmountRule ProductAmount => productAmount ??= World.Rules.Get<IProductAmountRule>();
+
     /// <summary>
     /// <c>Production::OnProductionFinished</c> S 00565f80: a mine first takes one unit of its linked cell
     /// (<see cref="ConsumeFieldResource"/>) and, when that fails, drops the link and delivers nothing; otherwise
     /// <c>DeliverProducts</c> S 00565990: the production event of the productivity statistic, then the products (slot 0 and 1,
-    /// a good doubled under the owner's sacrifice flag 12, <see cref="IVillageSacrifices.DoublesProduct"/>) into the
+    /// each its amount as the rule <c>production.productAmount</c> gives it, <see cref="ProductAmount"/>) into the
     /// output stock, each counted in the owner's good statistics (<see cref="StatisticsSystem.AddGoodAmount"/>). Then the cycle
     /// ends. Barracks finish the training instead (<see cref="FinishTraining"/>).
     /// </summary>
@@ -99,9 +108,8 @@ public sealed partial class VillageSystem
             }
             var statistics = World.TryGetSystem<StatisticsSystem>(out var s) ? s : null;
             if (deliver) statistics?.Productivity.RegisterEvent(Unique(b));
-            var sacrifices = Sacrifices;
-            delivered = ProductionRules.Finish(d, b.Production, b.OutputStock,
-                sacrifices is null ? null : good => sacrifices.DoublesProduct(b.Owner, good), deliver);
+            delivered = ProductionRules.Finish(d, b.Production, b.OutputStock, b.Owner, Sacrifices?.CornDoublingFlag(b.Owner) ?? 0,
+                ProductAmount, deliver);
             foreach (var (good, amount) in delivered) statistics?.AddGoodAmount(b.Owner, good, amount);
         }
         World.Emit(new ProductionChanged(b.Id, b.ProductionEnabled, b.Production.CycleRunning));
