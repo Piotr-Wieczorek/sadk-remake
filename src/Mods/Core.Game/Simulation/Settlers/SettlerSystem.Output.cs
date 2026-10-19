@@ -53,7 +53,10 @@ public sealed partial class SettlerSystem : IEntityProvider, IMotionSource
         if (m.IsAboard) flags |= MotionFlags.Aboard;
         if (s.State == SettlerStates.Dying) flags |= MotionFlags.Dying;
         var street = m.Rough.Path.Mode == PathMode.Street ? new EntityId(m.Rough.Path.Street.CurrentStreet) : EntityId.None;
-        return new MotionSample(s.Id, MapGrid.Of(from), MapGrid.Of(to), m.Interpolator.Progress, street, s.Heading, flags);
+        return new MotionSample(s.Id, MapGrid.Of(from), MapGrid.Of(to), m.Interpolator.Progress, street, s.Heading, flags)
+        {
+            Cell = s.Cell,
+        };
     }
 
     /// <summary>

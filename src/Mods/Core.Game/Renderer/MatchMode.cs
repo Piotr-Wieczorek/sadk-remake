@@ -280,7 +280,7 @@ public sealed partial class MatchView : Node3D
             characters.Clock = () => new Characters.CharacterClock(simHost.Clock.Tick, simHost.Clock.Alpha(true), simHost.Clock.TickInterval);
             // g_AnimTimeScale also slows the start of a tree's fall (TreeInstance::StartFalling S 006dd050)
             if (characters.Library is { } animLibrary) growth.AnimSpeed = animLibrary.Settings.GlobalSpeed;
-            settlers = new Characters.SettlerFeed(characters, map.Geometry);
+            settlers = new Characters.SettlerFeed(characters, map.Geometry) { Doors = doors };
             // a worker's work drives its workplace's animations while it is not away from it, and turns its figure to the work
             // (CharacterWorker::Update S 006c8ab0 reads the logic worker: Worker::IsAwayFromWorkplace S 0065cd70, the speed
             // factor, the work's target)
@@ -294,6 +294,16 @@ public sealed partial class MatchView : Node3D
                 settlers.SiteTarget = id => settlerSystem.ById(new EntityId(id)) is Constructor c ? Characters.WorkTargets.SiteOf(world, c) : null;
                 settlers.ShipTarget = id => settlerSystem.ById(new EntityId(id)) is { } s ? Characters.WorkTargets.ShipRideOf(world, s) : null;
                 settlers.LookAt = id => world.TryGet<ISettlerView>(new EntityId(id), out var view) ? view.LookAt : null;
+                settlers.FightTarget = id => Characters.WorkTargets.OpponentOf(world, id);
+                // the route splines of the walks (CharacterMovement::SetPath S 006c5160, StepAlongSpline S 006c4d90): the street
+                // in object layer 2 of a cell and the logic path
+                settlers.Evasion.Paths = id => settlerSystem.ById(new EntityId(id)) is { } walker ? Characters.WorkTargets.WalkPathOf(walker) : null;
+                settlers.Evasion.StreetAt = cell => world.Map is { } streetMap && cell.X >= 0 && cell.Y >= 0 && cell.X < streetMap.Width
+                                                    && cell.Y < streetMap.Height && streetMap.ObjectAt(cell, CellLayer.Street) is { IsValid: true } street
+                    ? street.Value : -1;
+                // the inside flag of a soldier (CharacterSoldier::UpdateAttachedItem S 006c7b50 → Soldier::IsPresentInBuilding)
+                if (doors is not null && world.TryGetSystem<MilitarySystem>(out var military))
+                    doors.SoldierInBuilding = id => military.SoldierById(new EntityId(id)) is { } soldier && military.IsPresentInBuilding(soldier, true);
                 if (renderer.Layer<BuildingLayer>() is { } workplaces)
                 {
                     settlers.Workplaces = workplaces;
