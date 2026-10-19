@@ -104,7 +104,12 @@ on focus loss and each door that opens or closes (its building, cell and positio
 real seconds from the end of the start (whatever the game speed, also while paused): `<seconds> <intent>` emits an
 intent, `press <button text>` presses a visible button as `--press` does, `click <x> <y> [right]` clicks at a point of the
 window through the viewport's input, `key <name>` presses and releases a key (Godot's key names: `Escape`, `Space`, `V`),
-`focus out|in` sends the window's focus loss or gain, `quit [code]` ends the game; empty lines and `#` lines are skipped:
+`hold <name> <seconds>` holds a key that long, `move <x> <y>` moves the mouse there, `drag <x0> <y0> <x1> <y1>
+left|right|middle [frames]` presses a button at the first point and moves the mouse by the way to the second in even steps
+from wherever the pointer is each frame (10 by default; the original camera's drag and look-around put the pointer back, as
+under a hand), then releases it; with a display the mouse moves are the system pointer's (the viewport's mouse position
+follows only that), `focus out|in` sends the window's focus loss or gain, `quit [code]` ends the game; empty lines and `#`
+lines are skipped:
 
 ```
 printf '2 core.game.freegame\n4 core.game.freegame.start\n60 core.game.topbar?menu=1&entry=2\n62 core.game.requester?yes=true\n70 key Space\n90 quit\n' > flow.txt

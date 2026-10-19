@@ -41,8 +41,8 @@
 !core.game.camera.style.Original	Original
 !core.game.camera.style.Free	Frei (Remake)
 !core.game.camera.zoom	Zoom
-!core.game.camera.zoom.tip	Frei: Das Mausrad zoomt in kleinen Schritten von der nächsten Ansicht des Originals bis zur weitesten der freien Kamera, die Neigung folgt dem Zoom stufenlos. Originalstufen: die fünf Zoomstufen des Originals und ihre Neigungen.
-!core.game.camera.zoom.Unlocked	Frei (Remake)
+!core.game.camera.zoom.tip	Gilt für die Originalkamera. Stufenlos: Das Mausrad zoomt in kleinen Schritten von der nächsten Ansicht des Originals bis zur weitesten der freien Kamera, die Neigung folgt dem Zoom stufenlos. Originalstufen: die fünf Zoomstufen des Originals und ihre Neigungen.
+!core.game.camera.zoom.Unlocked	Stufenlos
 !core.game.camera.zoom.Steps	Originalstufen
 !core.game.pauseBar	Pausenband
 !core.game.pauseBar.FullWidth	Ganze Bildschirmbreite

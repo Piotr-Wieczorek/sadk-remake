@@ -14,8 +14,12 @@ public sealed class MapCameraTerrain : ICameraTerrain
 
     public MapCameraTerrain(MapGeometry geometry) => g = geometry;
 
-    public int VertexWidth => g.Map.Width;
-    public int VertexHeight => g.Map.Height;
+    /// <summary>
+    /// <c>g_MapVertexWidth</c> (S 00880fa8), <c>g_MapVertexHeight</c> (S 00880fac): the elevation grid's columns and rows, the
+    /// map's vertices (four per cell and row), not its cells.
+    /// </summary>
+    public int VertexWidth => g.Map.VertexWidth;
+    public int VertexHeight => g.Map.VertexHeight;
     public float SeaLevelHeight => g.WaterY;
 
     public float GroundHeight(float x, float z) => g.HeightAt(x, -z);
@@ -23,9 +27,10 @@ public sealed class MapCameraTerrain : ICameraTerrain
     /// <summary>
     /// <c>TerrainGrid::FindNearestVertex</c> S 00687570: the row <c>round(2 · ((z − originZ) / stepZ + 0.5) − 0.5) &gt;&gt; 1</c> and
     /// the column likewise from x (less half a step on odd rows), both rounded as the FPU's default (to the nearest, ties to even),
-    /// then the nearest of the 3 × 3 vertices around them by the squared distance in three dimensions.
+    /// then the nearest of the 3 × 3 vertices around them by the squared distance in three dimensions, within the elevation grid
+    /// (<see cref="VertexWidth"/> × <see cref="VertexHeight"/>).
     /// </summary>
-    public (int X, int Y) NearestVertex(Vector3 p) => Nearest(p, g.StepX, g.StepZ, g.OriginX, g.OriginZ, g.Map.Width, g.Map.Height,
+    public (int X, int Y) NearestVertex(Vector3 p) => Nearest(p, g.StepX, g.StepZ, g.OriginX, g.OriginZ, VertexWidth, VertexHeight,
         (vx, vy) => g.Map.HeightAt(vx, vy) * g.HeightScale);
 
     /// <summary>
@@ -148,6 +153,22 @@ public sealed partial class MatchCamera : Node
         GoHome();
         Apply();
     }
+
+    /// <summary>
+    /// The start view (<see cref="Activate"/>) looking at a Godot ground point the free camera looked at
+    /// (<see cref="CameraRules.TakeOver"/>).
+    /// </summary>
+    public void TakeOver(Vector3 godotLookedAt)
+    {
+        Rules.ResetView();
+        Rules.TakeOver(FromGodot(godotLookedAt));
+        Apply();
+    }
+
+    /// <summary>
+    /// The ground point the view looks at, in Godot's world (<see cref="CameraRules.LookedAt"/>).
+    /// </summary>
+    public Vector3 LookedAt => ToGodot(Rules.LookedAt());
 
     void GoHome()
     {

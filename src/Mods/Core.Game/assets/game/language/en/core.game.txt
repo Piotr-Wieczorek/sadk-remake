@@ -41,8 +41,8 @@
 !core.game.camera.style.Original	Original
 !core.game.camera.style.Free	Free (remake)
 !core.game.camera.zoom	Zoom
-!core.game.camera.zoom.tip	Free: the wheel zooms in small steps from the original's nearest view out to the free camera's farthest, the tilt following the zoom smoothly. Original steps: the original's five zoom steps and their tilts.
-!core.game.camera.zoom.Unlocked	Free (remake)
+!core.game.camera.zoom.tip	For the original camera. Stepless: the wheel zooms in small steps from the original's nearest view out to the free camera's farthest, the tilt following the zoom smoothly. Original steps: the original's five zoom steps and their tilts.
+!core.game.camera.zoom.Unlocked	Stepless
 !core.game.camera.zoom.Steps	Original steps
 !core.game.pauseBar	Pause band
 !core.game.pauseBar.FullWidth	Whole screen width

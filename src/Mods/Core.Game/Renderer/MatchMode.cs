@@ -569,7 +569,8 @@ public sealed partial class MatchView : Node3D
     void UseCamera(MatchCameraStyle style)
     {
         if (map is null) return;
-        Vector3? keep = original?.Focus ?? orbit?.Focus;
+        // the ground point the view looks at: the original's view ray on the ground, the free camera's focus
+        Vector3? keep = original?.LookedAt ?? orbit?.Focus;
         if (original is not null) { RemoveChild(original); original.QueueFree(); original = null; }
         if (orbit is not null) { RemoveChild(orbit); orbit.QueueFree(); orbit = null; }
         cameraStyle = style;
@@ -577,11 +578,15 @@ public sealed partial class MatchView : Node3D
         {
             original = new Camera.MatchCamera(renderer, new Camera.MapCameraTerrain(map.Geometry), HomeBuilding);
             AddChild(original);
-            original.Activate();
-            if (keep is { } k) original.FocusOnPoint(k, map.Geometry);
-            // [inferred] no finished storage building of the local player: the original's view stays at its reset point near the
-            // map's corner; the remake starts on the start position instead
-            else if (HomeBuilding() is null && !startCell.IsNone) original.FocusOn(map.Geometry.CellCenter(startCell));
+            // from the free camera: the point it looked at stays in the middle (not focused as a minimap point, 18 units before it)
+            if (keep is { } k) original.TakeOver(k);
+            else
+            {
+                original.Activate();
+                // [inferred] no finished storage building of the local player: the original's view stays at its reset point near
+                // the map's corner; the remake starts on the start position instead
+                if (HomeBuilding() is null && !startCell.IsNone) original.FocusOn(map.Geometry.CellCenter(startCell));
+            }
             return;
         }
         orbit = new OrbitCamera(renderer);

@@ -267,6 +267,43 @@ public sealed class CameraRules
     }
 
     /// <summary>
+    /// The ground point the view looks at [the remake's own, for the handover between the cameras]: where the ray from the eye
+    /// along the view direction meets the level of the ground under the focus (the focus height less the 5 above it,
+    /// <see cref="UpdateStandardView"/>); the focus itself when the view does not look down.
+    /// </summary>
+    public Vector3 LookedAt()
+    {
+        float level = Focus.Y - 5f;
+        if (!(LookDir.Y < -1e-4f)) return Focus;
+        float t = (level - Eye.Y) / LookDir.Y;
+        return new Vector3(Eye.X + LookDir.X * t, level, Eye.Z + LookDir.Z * t);
+    }
+
+    /// <summary>
+    /// The remake's handover to this camera from the free one (the camera setting changed during a match): the view at rest, not
+    /// turned, looking at the ground point the free camera looked at (<see cref="LookedAt"/>): the focus put there, the view
+    /// solved as <see cref="FocusOn"/> solves it (no turn, the move direction straight) until it rests, then moved by the way
+    /// from its looked-at point to the wanted one and solved again. <see cref="FocusOn"/>'s 18 units before a point (a cell the
+    /// view should show) would move the view at every change of the setting.
+    /// </summary>
+    public void TakeOver(Vector3 lookedAt)
+    {
+        Focus = lookedAt;
+        YawCurrent = YawTarget = 0f;
+        MoveDir = Normalized(new Vector3(0, -1, 1));
+        Settle();
+        var at = LookedAt();
+        Focus = new Vector3(Focus.X + lookedAt.X - at.X, Focus.Y, Focus.Z + lookedAt.Z - at.Z);
+        Settle();
+    }
+
+    // the view solve repeated without the eye's blend until the view direction's smoothing has converged
+    void Settle()
+    {
+        for (int i = 0; i < 32; i++) UpdateStandardView(false, 0f);
+    }
+
+    /// <summary>
     /// <c>ResetToStandardMode</c> S 00784eb0.
     /// </summary>
     public void ResetToStandardMode()

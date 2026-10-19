@@ -353,7 +353,10 @@ public partial class Boot : Node
     /// emits an intent, <c>&lt;seconds&gt; press &lt;button text&gt;</c> presses a visible button as <c>--press</c> does,
     /// <c>&lt;seconds&gt; click &lt;x&gt; &lt;y&gt; [right]</c> clicks the mouse at a point of the window (through the viewport's
     /// input, as a real click), <c>&lt;seconds&gt; wheel &lt;x&gt; &lt;y&gt; up|down [n]</c> turns the mouse wheel there by <c>n</c> notches
-    /// (1 by default, one a frame), <c>&lt;seconds&gt; key &lt;name&gt;</c> presses and releases a key (Godot's key names: <c>Escape</c>,
+    /// (1 by default, one a frame), <c>&lt;seconds&gt; drag &lt;x0&gt; &lt;y0&gt; &lt;x1&gt; &lt;y1&gt; left|right|middle [frames]</c> holds a
+    /// mouse button pressed at the first point and moves it by the way to the second (10 frames by default), <c>&lt;seconds&gt; move &lt;x&gt; &lt;y&gt;</c> moves the mouse
+    /// there, <c>&lt;seconds&gt; hold &lt;name&gt; &lt;seconds&gt;</c> holds a
+    /// key that long, <c>&lt;seconds&gt; key &lt;name&gt;</c> presses and releases a key (Godot's key names: <c>Escape</c>,
 /// <c>Space</c>, <c>V</c>, ...), <c>&lt;seconds&gt; focus out|in</c> sends the window's focus loss or gain to the tree,
     /// <c>&lt;seconds&gt; shot &lt;file&gt;</c> saves a picture of the window as a PNG, <c>&lt;seconds&gt; quit [code]</c> ends the game.
     /// Empty lines and lines starting with <c>#</c> are skipped.
@@ -439,6 +442,26 @@ public partial class Boot : Node
                 case "focus" when words.Length >= 2:
                     GetTree().Root.PropagateNotification(words[1] == "out" ? (int)NotificationApplicationFocusOut : (int)NotificationApplicationFocusIn);
                     break;
+                case "drag" when words.Length >= 6 && TryFloats(words, 1, 4, out var dr):
+                    var dragButton = words[5] switch
+                    {
+                        "right" => MouseButton.Right,
+                        "middle" => MouseButton.Middle,
+                        _ => MouseButton.Left,
+                    };
+                    await Drag(new Vector2(dr[0], dr[1]), new Vector2(dr[2], dr[3]), dragButton,
+                        words.Length > 6 && int.TryParse(words[6], out int frames) ? Math.Max(1, frames) : 10);
+                    break;
+                case "move" when words.Length >= 3 && TryFloats(words, 1, 2, out var mv):
+                    MoveMouse(new Vector2(mv[0], mv[1]), Vector2.Zero, 0);
+                    break;
+                case "hold" when words.Length >= 3 && OS.FindKeycodeFromString(words[1]) is var heldKey && heldKey != Key.None
+                        && double.TryParse(words[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double holdFor):
+                    Input.ParseInputEvent(new InputEventKey { Keycode = heldKey, PhysicalKeycode = heldKey, Pressed = true });
+                    await ToSignal(GetTree().CreateTimer(holdFor, processAlways: true, processInPhysics: false, ignoreTimeScale: true),
+                        SceneTreeTimer.SignalName.Timeout);
+                    Input.ParseInputEvent(new InputEventKey { Keycode = heldKey, PhysicalKeycode = heldKey, Pressed = false });
+                    break;
                 default:
                     bus.Emit(Intent.Parse(parts[1], "args"));
                     break;
@@ -446,9 +469,54 @@ public partial class Boot : Node
         }
     }
 
+    static bool TryFloats(string[] words, int from, int count, out float[] values)
+    {
+        values = new float[count];
+        for (int i = 0; i < count; i++)
+            if (!float.TryParse(words[from + i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out values[i]))
+                return false;
+        return true;
+    }
+
     /// <summary>
-    /// A visible button whose text is <c>text</c>, or (not exact) starts with it.
+    /// The script's <c>drag</c>: the button pressed at <paramref name="from"/>, the mouse moved by <c>to − from</c> in
+    /// <paramref name="frames"/> even steps (one a frame, from wherever the pointer then is), released.
     /// </summary>
+    async Task Drag(Vector2 from, Vector2 to, MouseButton button, int frames)
+    {
+        var mask = button switch
+        {
+            MouseButton.Right => MouseButtonMask.Right,
+            MouseButton.Middle => MouseButtonMask.Middle,
+            _ => MouseButtonMask.Left,
+        };
+        MoveMouse(from, Vector2.Zero, 0);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = true, Position = from, GlobalPosition = from, ButtonMask = mask });
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        // each frame's step from where the pointer is then, as a hand moves it: a game that puts the pointer back (the original
+        // camera's drag and look-around) sees the step, not the way from the start
+        var step = (to - from) / frames;
+        for (int i = 1; i <= frames; i++)
+        {
+            MoveMouse(GetViewport().GetMousePosition() + step, step, mask);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        var end = GetViewport().GetMousePosition();
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = false, Position = end, GlobalPosition = end });
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
+    /// <summary>
+    /// The script's mouse to a point of the window: the system's pointer where there is one (its motion reaches the game as a
+    /// player's does, and the viewport's mouse position follows it), else a motion event.
+    /// </summary>
+    static void MoveMouse(Vector2 to, Vector2 relative, MouseButtonMask mask)
+    {
+        if (DisplayServer.GetName() != "headless") Input.WarpMouse(to);
+        else Input.ParseInputEvent(new InputEventMouseMotion { Position = to, GlobalPosition = to, Relative = relative, ButtonMask = mask });
+    }
+
     /// <summary>
     /// A visible button by the text it shows (its key translated) or by its text as set (the key itself).
     /// </summary>
