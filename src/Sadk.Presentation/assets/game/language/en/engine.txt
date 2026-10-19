@@ -78,7 +78,7 @@
 !engine.graphics.Shadows.enabled	Shadows
 !engine.graphics.Shadows.mapSize	Shadow map size
 !engine.graphics.Shadows.quality	Quality (original)
-!engine.graphics.Shadows.quality.tip	The original's shadow level 0 to 6: the border posts cast shadows from level 5.
+!engine.graphics.Shadows.quality.tip	The original's shadow level 0 to 6: the buildings cast shadows from level 2, the map objects from 3, the terrain, the buoys and the border posts from 5.
 !engine.graphics.Shadows.splits	Cascades
 !engine.graphics.Shadows.filter	Edge filter
 !engine.graphics.Shadows.range	Range (× zoom)

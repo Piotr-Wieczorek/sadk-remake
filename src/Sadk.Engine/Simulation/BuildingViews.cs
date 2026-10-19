@@ -171,6 +171,16 @@ public sealed record BuildingAdded(EntityId Id, RegistryEntry? Type, int Owner, 
     RegistryEntry? Tribe, MapPos Entrance, float RemainingA, float RemainingB) : EntityAdded(Id, EntityKind.Building, Type, Owner, Cell, FinePos, Reason);
 
 /// <summary>
+/// Ruins appeared (the "remains added" callback, slot 28 of the scene's logic receiver, <c>Scene::OnRemainsAdded</c>
+/// S 0067f210, raised by <c>CreateRemains</c> S 005598a0 and for every loaded remains object): <paramref name="Type"/> is the
+/// remains type, with the two things the ruin's drawing needs (<c>BuildingRenderer::AddRuin</c> S 006a19b0): the type of the
+/// building that left them (the remains object's <c>+0x08</c>, whose ground decal the ruin lays) and the tribe of its variant
+/// (<c>+0x40</c>, the prefix of both descriptor names).
+/// </summary>
+public sealed record RemainsAdded(EntityId Id, RegistryEntry? Type, MapPos Cell, FinePos FinePos, AddReason Reason,
+    RegistryEntry? BuildingType, RegistryEntry? Tribe) : EntityAdded(Id, EntityKind.Remains, Type, -1, Cell, FinePos, Reason);
+
+/// <summary>
 /// A building's construction changed (work done, paused, continued): its two remaining fractions and the pause.
 /// </summary>
 public sealed record ConstructionChanged(EntityId Id, float RemainingA, float RemainingB, bool Paused) : SimEvent;

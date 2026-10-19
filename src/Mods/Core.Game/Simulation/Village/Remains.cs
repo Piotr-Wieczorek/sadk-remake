@@ -34,7 +34,18 @@ public sealed class Remains : MapEntity
     public int VariantKey { get; internal set; } = -1;
 
     /// <summary>
+    /// The registry entry of <see cref="VariantKey"/> (null for none or one the registry does not have).
+    /// </summary>
+    public RegistryEntry? Tribe { get; internal set; }
+
+    /// <summary>
     /// The size mask of the dead building (the <c>Blocking</c>'s).
     /// </summary>
     public int Size { get; internal set; }
+
+    /// <summary>
+    /// "Remains added" (<c>Scene::OnRemainsAdded</c> S 0067f210): with the building type and the variant's tribe the ruin is drawn
+    /// by (<c>BuildingRenderer::AddRuin</c> S 006a19b0).
+    /// </summary>
+    public override EntityAdded Added(AddReason reason) => new RemainsAdded(Id, Type, Cell, FinePos, reason, BuildingType, Tribe);
 }

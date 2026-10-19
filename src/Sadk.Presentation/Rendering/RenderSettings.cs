@@ -511,10 +511,9 @@ public sealed class RenderSettings : SettingsSection
     public bool Shadows { get; set; } = true;
 
     /// <summary>
-    /// The original's shadow quality level 0..6 (<c>trunc(shadowDetail × 6 + 0.5)</c> of its option <c>cShadowDetail</c>,
-    /// S 0067f6b0), which decides which map parts cast
-    /// shadows (<see cref="ShadowCasters"/>, S 0067f420). 6 (the slider at full) by default. The territory border posts
-    /// follow it (from 5).
+    /// The original's shadow quality level 0..6 (<c>trunc(shadowDetail × 6 + 0.5)</c> of its option <c>cShadowDetail</c>, S 0067f6b0), which decides which map parts cast
+    /// shadows (<see cref="ShadowCasters"/>, S 0067f420). 6 (the slider at full) by default. The buildings cast from 2, the
+    /// map objects from 3, the terrain, the buoys and the territory border posts from 5.
     /// </summary>
     [Setting("Shadows", "quality", Min = 0, Max = ShadowCasters.MaxLevel, Step = 1, Tab = "shadows")]
     public int ShadowQuality { get; set; } = ShadowCasters.MaxLevel;

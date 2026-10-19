@@ -95,7 +95,11 @@ public sealed class GalleryBuildings : IBuildingSource
 
     public void Place(long id, string key, BuildingDef def, Cell cell) => buildings.Add(new Entry(id, key, def, cell));
 
-    public void PlaceRuin(long id, string key, Cell cell) => ruins.Add(new RemainsSpawn(id, key, tribe, cell));
+    /// <summary>
+    /// A ruin of a remains type; <paramref name="building"/> the type whose ground decal it lays (the dead building's), or none.
+    /// </summary>
+    public void PlaceRuin(long id, string key, Cell cell, string? building = null) =>
+        ruins.Add(new RemainsSpawn(id, key, tribe, cell, Building: building));
 
     public IDisposable Connect(IBuildingSink sink)
     {
@@ -319,7 +323,12 @@ public sealed partial class BuildingGallery : Node3D
             var o = centre + offsets[i];
             if (g.CellAt(o.X, o.Y) is not { } cell) continue;
             if (i < types.Count) source!.Place(i + 1, types[i].Key, types[i].Def, cell);
-            else source!.PlaceRuin(1000 + i, ruinKeys[i - types.Count], cell);
+            else
+            {
+                // the ruin lays the decal of the first shown type that leaves it (bp_setRemains)
+                string key = ruinKeys[i - types.Count];
+                source!.PlaceRuin(1000 + i, key, cell, types.FirstOrDefault(t => t.Def.Remains?.Entry?.Key == key).Key);
+            }
         }
         return new Vector3(centre.X, g.HeightAt(centre.X, centre.Y), centre.Y);
     }
@@ -480,8 +489,15 @@ public sealed partial class BuildingGallery : Node3D
             {
                 int played = 0;
                 foreach (var b in source.Buildings)
-                    if (l.Node(b.Id) is { } node && particles.Play(movie, node, link => l.LinkPosition(b.Id, link) ?? Vector3.Zero) is not null)
+                    if (l.Node(b.Id) is { } node && particles.Play(movie, node, link => l.LinkTransform(b.Id, link) ?? Transform3D.Identity) is { } play)
+                    {
                         played++;
+                        // the turn each started keyframe's emitter got from its link (EffectMovieElement::Start S 006c6bc0)
+                        if (start.Focus is { } f && (b.Key.Equals(f, StringComparison.OrdinalIgnoreCase) || b.Def.GfxName.Equals(f, StringComparison.OrdinalIgnoreCase)))
+                            foreach (var e in play.Emitters)
+                                if (e is not null && e.IsInsideTree())
+                                    GD.Print($"movie {movie} on {b.Key}: {e.Effect} at {e.GlobalPosition}, turned {e.GlobalBasis.GetEuler() * (180f / Mathf.Pi)} (node {node.GlobalBasis.GetEuler() * (180f / Mathf.Pi)})");
+                    }
                 GD.Print($"movie {movie}: on {played} of {source.Buildings.Count} buildings ({particles.Effects?.Movies.All.Count ?? 0} movies known, {particles.Emitters.Count} emitters, {particles.Movies.Count} playing)");
             }
         }

@@ -68,9 +68,9 @@ public sealed partial class VillageSystem
         UnindexBuilding(b);
         byId.Remove(b.Id);
         buildings.Remove(b);
-        var (cell, type, size, variant) = (b.Cell, b.Type, d.Size, b.VariantKey);
+        var (cell, type, size, variant, tribe) = (b.Cell, b.Type, d.Size, b.VariantKey, b.Tribe);
         DestroyComponents(b, map, leaveRemains && spill);
-        if (leaveRemains && spill) CreateRemains(remainsType!, type, cell, size, variant, map);
+        if (leaveRemains && spill) CreateRemains(remainsType!, type, cell, size, variant, tribe, map);
         batch.InvalidateConstructionAround(cell, map.Width, map.Height);
         RemoveEntranceFlagIfUnused(HexGrid.Step(cell, 1), b.Owner, map);
         batch.End();
@@ -150,12 +150,12 @@ public sealed partial class VillageSystem
     /// size mask, the burning time of the remains type, the "remains added" event; then the construction flags within radius 4
     /// invalidated.
     /// </summary>
-    void CreateRemains(RegistryEntry type, RegistryEntry? buildingType, MapPos cell, int size, int variant, MapSystem map)
+    void CreateRemains(RegistryEntry type, RegistryEntry? buildingType, MapPos cell, int size, int variant, RegistryEntry? tribe, MapSystem map)
     {
         var r = new Remains
         {
             Type = type, TypeId = type.OriginalId ?? -1, Owner = -1, Cell = cell, FinePos = cell.SampleVertex, BuildingType = buildingType,
-            VariantKey = variant, Size = size,
+            VariantKey = variant, Tribe = tribe, Size = size,
         };
         r.Id = World.Ids.NewId();
         SetBlocking(cell, size, map, true);

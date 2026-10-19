@@ -502,7 +502,9 @@ public sealed partial class MatchView : Node3D
         }
         // the buildings' door paths, once their entrance flags are there
         streets.Settle(host?.World);
-        // the trees' logic tick runs before the characters' (Scene::SyncLogicTick S 00680550: the map renderer first)
+        // the map renderer's logic tick runs before the characters' (Scene::SyncLogicTick S 00680550 → CMapRenderer::SyncLogicTick
+        // S 006882c0: the buildings, then the map objects with the trees)
+        if (record.Tick >= 0 && tickSeconds > 0) renderer.Layer<BuildingLayer>()?.LogicTick(tickSeconds);
         if (record.Tick >= 0 && tickSeconds > 0) growth?.Tick(1f / tickSeconds);
         doors?.Apply(record);
         settlers?.Apply(record);

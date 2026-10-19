@@ -160,6 +160,11 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     ShaderMaterial? buoyMaterial;
     Mesh? buoyMesh;
     MapRenderer? renderer;
+    GeometryInstance3D.ShadowCastingSetting buoyCast = GeometryInstance3D.ShadowCastingSetting.On;
+
+    // the buoys' casting at the shadow quality level (ShadowCasters.Buoys)
+    GeometryInstance3D.ShadowCastingSetting BuoyCast =>
+        ShadowCasters.CastSetting(renderer?.Settings.ShadowQuality ?? ShadowCasters.MaxLevel, ShadowCasters.Buoys);
     MapData? map;
     StreetGfx? gfx;
     IStreetSource? source;
@@ -394,6 +399,12 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
     /// </summary>
     public void ApplySettings()
     {
+        if (BuoyCast is var cast && cast != buoyCast)
+        {
+            buoyCast = cast;
+            foreach (var r in streets.Values)
+                if (r.Buoys is { } buoys) buoys.CastShadow = cast;
+        }
         if (map is not null && map.Geometry.HeightMode != heightMode)
         {
             heightMode = map.Geometry.HeightMode;
@@ -603,7 +614,8 @@ public sealed class StreetLayer : IMapLayer, IStreetSink, IMapChangeListener
         for (int i = 0; i < positions.Length; i++) multi.SetInstanceTransform(i, new Transform3D(Basis.Identity, positions[i]));
         if (r.Buoys is null)
         {
-            r.Buoys = new MultiMeshInstance3D { Name = $"Buoys {r.Spawn.Id}", MaterialOverride = buoyMaterial };
+            // the buoys cast while the shadow mask has their bit (StreetSet::RenderBuoysWithEffect from S 006884a0)
+            r.Buoys = new MultiMeshInstance3D { Name = $"Buoys {r.Spawn.Id}", MaterialOverride = buoyMaterial, CastShadow = BuoyCast };
             Root.AddChild(r.Buoys);
         }
         r.Buoys.Multimesh = multi;
