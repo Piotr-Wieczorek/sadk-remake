@@ -314,8 +314,56 @@ public sealed partial class OptionsPanel : Control
         if (FindChild("closeButton", true, false) is UiButton close) close.Pressed += Close;
         // the drop-downs open over everything (the frame's clip would cut them)
         foreach (var combo in content.FindChildren("*", "", true, false).OfType<UiCombo>()) combo.PopupLayer = this;
+        FitLabels();
         BuildScroll(rect.Size);
         Bind();
+    }
+
+    /// <summary>
+    /// The widest a control's label may be: its column less a gap (the original's labels fit; the remake's longer ones would run
+    /// into the next column) [the remake's own].
+    /// </summary>
+    public const float LabelWidth = OptionsLayout.ColumnStep - 8;
+
+    /// <summary>
+    /// Cuts every control's label (<c>desc</c>, <c>headline</c>) that is wider than <see cref="LabelWidth"/> with an ellipsis and
+    /// shows the whole label, or the setting's hint where its table has one, as the control's tip [the remake's own: the original's
+    /// labels are short enough].
+    /// </summary>
+    void FitLabels()
+    {
+        foreach (var node in content.FindChildren("*", "", true, false).OfType<UiNode>())
+        {
+            if (node.Name != "desc" && node.Name != "headline" || node.Label is not { } label || node.GetParent() is not Control owner) continue;
+            // a group's title spans its bar
+            if (bars.ContainsValue(owner)) continue;
+            var key = label.Text;
+            label.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+            fitted.Add((label, key));
+            if (owner.TooltipText.Length == 0 && key.StartsWith('!'))
+            {
+                owner.TooltipText = Locale.Current?.TryFetch(key + ".tip", out _) == true ? key + ".tip" : key;
+                if (owner.MouseFilter == MouseFilterEnum.Ignore) owner.MouseFilter = MouseFilterEnum.Pass;
+            }
+        }
+        Refit();
+    }
+
+    readonly List<(Label Label, string Key)> fitted = new();
+
+    // the labels' texts in the current language, cut to LabelWidth as a combo box cuts its entry (UiCombo.FitText)
+    void Refit()
+    {
+        foreach (var (label, key) in fitted)
+        {
+            if (!GodotObject.IsInstanceValid(label)) continue;
+            var full = Locale.Localize(key);
+            if (label.Uppercase) full = full.ToUpper(System.Globalization.CultureInfo.CurrentCulture);
+            var font = label.GetThemeFont("font");
+            int size = label.GetThemeFontSize("font_size");
+            label.Text = font is null ? full
+                : UiCombo.FitText(full, (int)LabelWidth, t => font.GetStringSize(t, HorizontalAlignment.Left, -1, size).X) ?? full;
+        }
     }
 
     /// <summary>
@@ -324,13 +372,17 @@ public sealed partial class OptionsPanel : Control
     /// </summary>
     public const float ClipTop = 30, ClipBottom = 28;
 
+    /// <summary>
+    /// The scroll bar inside the frame's right edge, under the close button, beside the controls' last column (which ends at x
+    /// 930) [inferred: the original's panel does not scroll].
+    /// </summary>
     void BuildScroll(Vector2 size)
     {
         float view = size.Y - ClipTop - ClipBottom;
         if (contentHeight + FirstBarSlack <= view) return;
         var e = new XElement("optionsScroll", new XAttribute("controltype", "sliderex"), new XAttribute("template", ScrollTemplate),
             new XElement("deployment", new XAttribute("alignx", "none"), new XAttribute("aligny", "none"), new XAttribute("offset", "0 0"),
-                new XAttribute("pos", $"{size.X - 26} {ClipTop + 24}"), new XAttribute("size", $"19 {view - 48}")));
+                new XAttribute("pos", $"{size.X - 56} {ClipTop + 44}"), new XAttribute("size", $"19 {view - 64}")));
         scroll = ui.Build(ui.Templates.Element(e), this, size) as UiSliderEx;
         if (scroll is null) return;
         scroll.State.SetCount(Positions(view));
@@ -561,6 +613,7 @@ public sealed partial class OptionsPanel : Control
                 }
             }
             foreach (var r in refreshers) r();
+            Refit();
         }
         finally { loading = false; }
     }
@@ -584,6 +637,8 @@ public sealed partial class OptionsPanel : Control
     {
         foreach (var s in Sections) s.Changed += Reload;
         if (Locale.Current is { } text) text.Changed += Reload;
+        // the labels are measured in the theme's fonts, which they have in the tree
+        Callable.From(Refit).CallDeferred();
     }
 
     public override void _ExitTree()

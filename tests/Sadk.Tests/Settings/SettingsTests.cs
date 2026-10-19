@@ -144,7 +144,7 @@ public sealed class SettingsTests : IDisposable
         // range, V-Sync, the window's width
         Assert.Equal(9, file.Problems.Count);
         Assert.Contains(file.Problems, p => p.Contains("<Graphics><Reflections mode>") && p.Contains("Mirror") && p.Contains("Planar"));
-        Assert.Contains(file.Problems, p => p.Contains("<Graphics><Shadows mapSize>") && p.Contains("not one of 2048, 4096, 8192, 16384"));
+        Assert.Contains(file.Problems, p => p.Contains("<Graphics><Shadows mapSize>") && p.Contains("not one of 512, 1024, 2048, 4096, 8192, 16384"));
         Assert.Contains(file.Problems, p => p.Contains("<Window width>") && p.Contains("below 320"));
         Assert.Equal(ReflectionMode.Planar, graphics.Reflections);
         Assert.Equal(1f, graphics.ReflectionStrength);
