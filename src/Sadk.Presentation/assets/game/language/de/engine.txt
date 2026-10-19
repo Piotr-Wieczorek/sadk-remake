@@ -251,7 +251,6 @@
 !engine.options.group.quality	Bildqualität (Remake)
 !engine.options.group.keys	Tasten (Remake)
 !engine.options.group.interface	Oberfläche (Remake)
-!engine.options.group.mods	Mods
 !engine.options.keys.press	Taste drücken
 !engine.network	Netzwerk
 !engine.network.connection	Verbindung

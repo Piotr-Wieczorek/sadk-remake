@@ -55,14 +55,12 @@ public sealed class OptionsOverlay : Overlay<OptionsParams>
             : (WindowSettings.ScreenSize(window.Screen).X, WindowSettings.ScreenSize(window.Screen).Y);
         var targets = new OptionTargets { DisplaySize = display, LobbyExists = false };
         panel = new OptionsPanel(ui, rc.Document(OptionsPanel.LayoutFile), targets, ctx.Settings, Intents);
-        panel.Modulate = new Color(1, 1, 1, 0);
         holder.AddChild(panel);
         panel.FadedOut += Close;
         screen.Panel = panel;
         // OptionsPanel::ctor S 005e62f0: an offline game stands still while the panel exists
         match.StopForOptions();
         if (p.Tab is { Length: > 0 } tab && !panel.ShowGroup(tab)) GD.PrintErr($"core.game.options: no group {tab}");
-        Callable.From(panel.FadeIn).CallDeferred();
         return holder;
     }
 

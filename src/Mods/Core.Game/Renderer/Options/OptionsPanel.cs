@@ -662,6 +662,17 @@ public sealed partial class OptionsPanel : Control
         combo.Selected = selected;
     }
 
+    // the panel fades in once, when it first stands in the tree (its owner adds it at once after making it)
+    bool shown;
+
+    public override void _Ready()
+    {
+        if (shown) return;
+        shown = true;
+        Modulate = new Color(1, 1, 1, 0);
+        FadeIn();
+    }
+
     public override void _EnterTree()
     {
         foreach (var s in Sections) s.Changed += Reload;

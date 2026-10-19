@@ -251,7 +251,6 @@
 !engine.options.group.quality	Picture quality (remake)
 !engine.options.group.keys	Keys (remake)
 !engine.options.group.interface	Interface (remake)
-!engine.options.group.mods	Mods
 !engine.options.keys.press	Press a key
 !engine.network	Network
 !engine.network.connection	Connection
