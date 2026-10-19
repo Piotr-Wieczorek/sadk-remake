@@ -110,6 +110,8 @@ public partial class Boot : Node
         // the audio of the whole run (docs/sim/audio.md): its buses, the volumes, the mod set's sounds once it is loaded
         Sadk.Presentation.Audio.AudioService.Trace = Args.ContainsKey("trace-audio");
         AddChild(new Sadk.Presentation.Audio.AudioService());
+        // Godot's plain tooltips do not wrap; long hints are broken into lines
+        TooltipWrap.Install(GetTree());
         var layer = new CanvasLayer { Name = "Modes" };
         AddChild(layer);
         screens = UiTheme.Root("Screens");

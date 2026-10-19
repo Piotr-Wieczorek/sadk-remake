@@ -235,10 +235,12 @@ public sealed partial class UiCombo : Control, IUiWidget
         dropdown = catcher;
         var at = GetGlobalRect().Position - layer.GetGlobalRect().Position + new Vector2(0, dropOffset);
         var template = element.Child("item");
+        var rows = new List<Control>(entries.Count);
         for (int i = 0; i < entries.Count; i++)
         {
             int index = i;
             var row = (UiButton)ui.Build(template, catcher, Size, "button");
+            rows.Add(row);
             row.Name = $"item{i}";
             row.Visible = true;
             row.Position = at + new Vector2(0, i * row.Size.Y);
@@ -249,6 +251,21 @@ public sealed partial class UiCombo : Control, IUiWidget
             if (fontSize is { } fs) label.AddThemeFontSizeOverride("font_size", fs);
             row.Pressed += () => Choose(index);
         }
+        LiftAboveScreenBottom(layer, rows);
+    }
+
+    /// <summary>
+    /// <c>DropDownMenu::LayoutItems</c> S 004b29c0: a list whose last row would reach below the screen's bottom moves up, every
+    /// row by the overflow (the original: when the box's top plus <c>dropdownoffset</c> plus the rows' heights pass 1.0 of the
+    /// screen, each row's y gains <c>1.0 − listEnd − boxTop</c>), so its last row ends on the screen's bottom.
+    /// </summary>
+    internal static void LiftAboveScreenBottom(Control layer, IReadOnlyList<Control> rows)
+    {
+        if (rows.Count == 0) return;
+        var last = rows[^1];
+        float overflow = layer.GetGlobalRect().Position.Y + last.Position.Y + last.Size.Y - layer.GetViewportRect().Size.Y;
+        if (overflow <= 0) return;
+        foreach (var row in rows) row.Position -= new Vector2(0, overflow);
     }
 
     /// <summary>

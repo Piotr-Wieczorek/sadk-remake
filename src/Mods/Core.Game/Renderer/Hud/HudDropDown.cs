@@ -12,7 +12,8 @@ namespace Core.Game.Rendering.Hud;
 /// toggles a list of the entries <c>string0..</c> (<c>size</c> of them), one row per entry from the member <c>item</c>
 /// (<c>8 39 120 18</c>, hover <c>136 39 120 18</c>, marked <c>mapping_marked</c>; caption in Body_Arial). <c>LayoutItems</c>
 /// S 004b29c0 and <c>AddItem</c> S 004b32a0 put the rows at x 0 of the box, the first <c>dropdownoffset</c> below its top, each
-/// the item's height below the last. <c>Open</c> S 004b2690 shows the rows and brings the box to the front (the button is not
+/// the item's height below the last, and move a list that would reach below the screen's bottom up by the overflow
+/// (<see cref="UiCombo.LiftAboveScreenBottom"/>). <c>Open</c> S 004b2690 shows the rows and brings the box to the front (the button is not
 /// marked). A click on a row tells the listeners its index and closes the list (<c>OnChildClicked</c> S 004b38b0), a check
 /// list's as well; a click beside the open list closes it (<c>DispatchMouseDown</c> S 004b2790), and so does any key-down
 /// (<c>OnKeyDown</c> S 004b2770, the key going on). A check list
@@ -147,15 +148,15 @@ public sealed partial class HudDropDown : Control
         layer.AddChild(catcher);
         list = catcher;
         var item = element.Child("item");
-        // [TODO] S 004b29c0: a list that would reach below the screen's bottom is moved up by the overflow (opens upwards);
-        // not built (the top bar's lists never reach it)
         // [TODO] S 004b38b0: the header click notifies the drop-down's "opened" observers (+0x288) first; their listeners
         // were not traced
         var at = GetGlobalRect().Position - layer.GetGlobalRect().Position + new Vector2(0, dropOffset);
+        var rows = new List<Control>(entries.Count);
         for (int i = 0; i < entries.Count; i++)
         {
             int index = i;
             var row = (UiButton)ui.Build(item, catcher, Size, "button");
+            rows.Add(row);
             row.Name = $"item{i}";
             row.Visible = true;
             row.Position = at + new Vector2(0, i * row.Size.Y);
@@ -166,6 +167,8 @@ public sealed partial class HudDropDown : Control
             if (!enabled[i]) row.Modulate = new Color(0.5f, 0.5f, 0.5f, 1f);
             row.Pressed += () => Choose(index);
         }
+        // S 004b29c0: a list reaching below the screen's bottom moves up by the overflow
+        UiCombo.LiftAboveScreenBottom(layer, rows);
     }
 
     void Close()
