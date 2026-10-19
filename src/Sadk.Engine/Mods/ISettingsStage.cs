@@ -76,6 +76,16 @@ public sealed class ModSettings
     /// </summary>
     public SettingDeclaration? Find(string name) => declarations.GetValueOrDefault(name);
 
+    /// <summary>
+    /// Runs a mod's settings stage: its declarations of names without a dot become <c>&lt;mod id&gt;.&lt;name&gt;</c>.
+    /// </summary>
+    public void Declare(string modId, ISettingsStage stage)
+    {
+        CurrentMod = modId;
+        try { stage.Declare(this); }
+        finally { CurrentMod = ""; }
+    }
+
     public void Bool(string name, bool @default, SettingScope scope, string description = "") => Declare(name, @default, scope, description);
     public void Int(string name, int @default, SettingScope scope, string description = "") => Declare(name, @default, scope, description);
     public void Float(string name, float @default, SettingScope scope, string description = "") => Declare(name, @default, scope, description);
@@ -179,8 +189,42 @@ public sealed class ModSettings
         Changed?.Invoke(name);
     }
 
+    readonly Dictionary<string, object> pending = new(StringComparer.Ordinal);
+    readonly Dictionary<string, string> titles = new(StringComparer.Ordinal);
+
     /// <summary>
-    /// Raised with a setting's name after <see cref="Set"/>. A mod that subscribes unsubscribes in <c>OnUnload</c>.
+    /// Keeps a new value of a <see cref="SettingScope.Startup"/> setting for the next load of the mods (the options' mods group):
+    /// the running value stays, since the data stage and the rules were made from it; the game keeps the value in the profile
+    /// (it is raised as <see cref="Changed"/>). <see cref="NextValue"/> shows it.
+    /// </summary>
+    public void SetPending(string name, object value)
+    {
+        if (!declarations.TryGetValue(name, out var d)) throw new KeyNotFoundException($"no setting {name}");
+        if (d.Scope != SettingScope.Startup) throw new InvalidOperationException($"{name} is a {d.Scope.ToString().ToLowerInvariant()} setting, not a startup setting");
+        if (value.GetType() != d.Default.GetType()) throw new ArgumentException($"{name} takes a {d.Default.GetType().Name}, not a {value.GetType().Name}");
+        if (!d.Accepts(value)) throw new ArgumentException($"{name}: {Format(value)} is outside its choices or range");
+        pending[name] = value;
+        Changed?.Invoke(name);
+    }
+
+    /// <summary>
+    /// The value a setting has from the next load on: a startup setting's kept new value (<see cref="SetPending"/>), else its
+    /// current value.
+    /// </summary>
+    public object NextValue(string name) => pending.TryGetValue(name, out var v) ? v : Value(name);
+
+    /// <summary>
+    /// A mod's title (its manifest's), for the options; its id when none was given.
+    /// </summary>
+    public string TitleOf(string modId) => titles.TryGetValue(modId, out var t) && t.Length > 0 ? t : modId;
+
+    /// <summary>
+    /// Records a mod's title (the mod set at its load).
+    /// </summary>
+    public void SetTitle(string modId, string title) => titles[modId] = title;
+
+    /// <summary>
+    /// Raised with a setting's name after <see cref="Set"/> or <see cref="SetPending"/>. A mod that subscribes unsubscribes in <c>OnUnload</c>.
     /// </summary>
     public event Action<string>? Changed;
 

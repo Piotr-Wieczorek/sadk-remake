@@ -109,12 +109,13 @@ public static class GameMods
     }
 
     /// <summary>
-    /// Keeps a mod's user setting the player changed (<see cref="ModSettings.Set"/>) in the profile.
+    /// Keeps a mod's setting the player changed in the profile: a user setting's new value (<see cref="ModSettings.Set"/>), a
+    /// startup setting's value for the next load (<see cref="ModSettings.SetPending"/>).
     /// </summary>
     static void KeepSetting(string name)
     {
         if (Current?.Settings is not { } settings) return;
-        Profile.SetSettingValue(name, ModSettings.Format(settings.Value(name)));
+        Profile.SetSettingValue(name, ModSettings.Format(settings.NextValue(name)));
         if (!Profile.TrySave()) GD.PrintErr($"cannot write {Profile.Path}");
     }
 

@@ -195,6 +195,16 @@ public static class OptionsLayout
                 new XElement("text", new XAttribute("content", labelKey))));
 
     /// <summary>
+    /// A note across a row (the remake's: the mods' startup settings' note), a label in <c>Body_Arial</c> wrapped at the row's
+    /// width.
+    /// </summary>
+    public static XElement Note(string name, (float X, float Y) at, string textKey) =>
+        new(name, new XAttribute("controltype", "label"),
+            new XElement("deployment", new XAttribute("pos", Pair(at.X, at.Y))),
+            new XElement("text", new XAttribute("content", textKey), new XAttribute("font", "Body_Arial"), new XAttribute("pos", "5 0"),
+                new XAttribute("wrapSize", "930 40")));
+
+    /// <summary>
     /// An edit field (<c>editex</c>) for a mod's number or text setting, 109 × 18 as a combo box, with the label above.
     /// </summary>
     public static XElement Edit(string name, (float X, float Y) at, string labelKey) =>

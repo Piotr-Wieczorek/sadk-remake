@@ -1,12 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- refined (docs/remake/mods.md §9.4): the refined mode as a simulation mod that comes with the game; a match with it is
-       in refined mode, without it in compatibility mode. Data only so far (data/data-updates.lua): no code is shipped, the
-       project exists to put the mod into the game's mods folder. -->
+  <!-- refined (docs/remake/mods.md §9.4, §14): the remake's fixes of the original's simulation bugs as a code mod that ships
+       with the game, off by default. It wraps the base game's rules (Sadk.Engine's rule registry) and needs neither Godot nor
+       core.game's code: the rule contracts and the definitions are the engine's. A match with it is remake-only. -->
   <PropertyGroup>
     <ModId>refined</ModId>
     <RootNamespace>Refined</RootNamespace>
     <ModUsesGodot>false</ModUsesGodot>
-    <ModHasCode>false</ModHasCode>
   </PropertyGroup>
   <Import Project="../Mod.props" />
 </Project>

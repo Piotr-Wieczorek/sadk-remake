@@ -1,6 +1,4 @@
-using Core.Game.Logic;
 using Sadk.Engine.Content;
-using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game;
@@ -17,10 +15,6 @@ public sealed class SacrificeModifiers
 {
     readonly int[] flags = new int[TypeCount];
     readonly float[] ownBonus = new float[TypeCount], hostileDivisor = new float[TypeCount], effective = new float[TypeCount];
-    // the goods the own CornDoubleProduction effects double (the remake's DoubledGoodsDef), and whether one of them had none
-    // and so doubles the goods with the original's rule (the literal corn of S 00663450)
-    readonly List<RegistryEntry> doubledGoods = new();
-    bool doublesRuleGoods;
 
     internal SacrificeModifiers(int player)
     {
@@ -59,17 +53,6 @@ public sealed class SacrificeModifiers
     public float Effective(SacrificeEffectType type) => effective[(int)type];
 
     /// <summary>
-    /// <c>ApplyAmountDoubling</c>'s test (S 00663450, reached from <c>GetEntryWithModifiers</c> S 00661c50): a product slot holding
-    /// the good yields twice its amount. The original: <c>flags[12] &gt; 0</c> and the good is the literal <c>corn</c>; here the
-    /// good is one an own <c>CornDoubleProduction</c> effect names (<see cref="DoubledGoodsDef"/> on its sacrifice) or, for an
-    /// effect whose sacrifice names none, one that carries <see cref="GoodRulesDef.DoubledByCornSacrifice"/> (core.game gives it
-    /// to <c>corn</c>, so without the component the rule is the original's).
-    /// </summary>
-    public bool DoublesProduct(RegistryEntry good) =>
-        flags[(int)SacrificeEffectType.CornDoubleProduction] > 0
-        && (doublesRuleGoods && GoodRulesDef.Of(good)?.DoubledByCornSacrifice == true || doubledGoods.Contains(good));
-
-    /// <summary>
     /// The neutral state (<c>Slot_InitFloatDefaults</c> S 006634f0, S 00663530): flags 0, the three float arrays 1.0.
     /// </summary>
     internal void Reset()
@@ -78,8 +61,6 @@ public sealed class SacrificeModifiers
         Array.Fill(ownBonus, 1f);
         Array.Fill(hostileDivisor, 1f);
         Array.Fill(effective, 1f);
-        doubledGoods.Clear();
-        doublesRuleGoods = false;
     }
 
     /// <summary>
@@ -93,7 +74,7 @@ public sealed class SacrificeModifiers
         foreach (var e in sacrifice.Def.Effects)
         {
             if ((int)e.Type >= TypeCount) continue;
-            if (sacrifice.Owner == Player) ApplyOwn(e, sacrifice.Def);
+            if (sacrifice.Owner == Player) ApplyOwn(e);
             else ApplyHostile(e);
         }
     }
@@ -101,10 +82,9 @@ public sealed class SacrificeModifiers
     /// <summary>
     /// <c>ApplyOwnEffect</c> S 006630b0: types 1, 2, 3, 8, 9, 11 <c>ownBonus = max(ownBonus, a / 100)</c>; 4, 5
     /// <c>min(ownBonus, a / 100)</c>; 6 <c>max(ownBonus, a)</c>; 7, 10, 12 <c>flags = 1</c>; 14 <c>flags = a</c>; then
-    /// <c>effective = ownBonus / hostileDivisor</c> (every type, 0 and 13 included). For 12 the remake also records which goods
-    /// the effect doubles (<see cref="DoublesProduct"/>): the sacrifice's <see cref="DoubledGoodsDef"/>, else the original's rule.
+    /// <c>effective = ownBonus / hostileDivisor</c> (every type, 0 and 13 included).
     /// </summary>
-    void ApplyOwn(SacrificeEffect e, SacrificeDef def)
+    void ApplyOwn(SacrificeEffect e)
     {
         int t = (int)e.Type;
         float a = e.Arg1;
@@ -126,17 +106,8 @@ public sealed class SacrificeModifiers
             case SacrificeEffectType.ArcherHitChance:
                 if (ownBonus[t] < a) ownBonus[t] = a;                // SacrificeModifiers_AssignMax S 00663090
                 break;
-            case SacrificeEffectType.MinerNeedNoFood or SacrificeEffectType.PeaceTime:
+            case SacrificeEffectType.MinerNeedNoFood or SacrificeEffectType.PeaceTime or SacrificeEffectType.CornDoubleProduction:
                 flags[t] = 1;
-                break;
-            case SacrificeEffectType.CornDoubleProduction:
-                flags[t] = 1;
-                if (DoubledGoodsDef.Of(def) is { } listed)
-                {
-                    foreach (var g in listed.Goods)
-                        if (g.Entry is { } entry && !doubledGoods.Contains(entry)) doubledGoods.Add(entry);
-                }
-                else doublesRuleGoods = true;
                 break;
             case SacrificeEffectType.ExpandTerritory:
                 flags[t] = e.Arg1;

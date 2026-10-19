@@ -12,8 +12,8 @@ public sealed record SimulationSource(string Owner, IReadOnlyList<Assembly> Code
 }
 
 /// <summary>
-/// What the simulation of a mod set is made of (docs/remake/sim-boundary.md §3, §7): the game commands and the systems of
-/// the tick in their order, collected from the engine and from every loaded mod's simulation assemblies by their
+/// What the simulation of a mod set is made of (docs/remake/sim-boundary.md §3, §7): the game commands, the systems of
+/// the tick in their order and the game rules (<see cref="Rules"/>), collected from the engine and from every loaded mod's simulation assemblies by their
 /// attributes (<see cref="GameCommandAttribute"/>, <see cref="SimSystemAttribute"/>), as the intents are. It is rebuilt
 /// whenever the mod set changes, and holds the mods' types, so it is dropped when the set unloads.
 /// </summary>
@@ -22,12 +22,13 @@ public sealed class SimulationCatalog
     readonly Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases;
 
     SimulationCatalog(CommandRegistry commands, IReadOnlyList<SystemType> systems, IReadOnlyList<string> errors,
-        Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases)
+        Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases, RuleSet rules)
     {
         Commands = commands;
         Systems = systems;
         Errors = errors;
         this.phases = phases;
+        Rules = rules;
     }
 
     /// <summary>
@@ -41,6 +42,12 @@ public sealed class SimulationCatalog
     /// The systems in the order they run every tick.
     /// </summary>
     public IReadOnlyList<SystemType> Systems { get; }
+
+    /// <summary>
+    /// The game rules of the set (docs/remake/mods.md §14, <see cref="RuleAttribute"/>), resolved once from the sources in load
+    /// order and the startup settings that switch implementations.
+    /// </summary>
+    public RuleSet Rules { get; }
 
     /// <summary>
     /// What kept the catalog from being complete; a mod set with errors does not load.
@@ -58,17 +65,20 @@ public sealed class SimulationCatalog
     public static SimulationSource Engine => new(EngineOwner, new[] { typeof(SimulationCatalog).Assembly });
 
     /// <summary>
-    /// The catalog of the engine and the given sources (in load order).
+    /// The catalog of the engine and the given sources (in load order). <paramref name="settings"/> are the mod set's settings,
+    /// which the rules' switches read (<see cref="RuleAttribute.Setting"/>); a source without switched rules needs none.
     /// </summary>
-    public static SimulationCatalog Build(IEnumerable<SimulationSource> mods)
+    public static SimulationCatalog Build(IEnumerable<SimulationSource> mods, Mods.ModSettings? settings = null)
     {
         var errors = new List<string>();
         var commands = new CommandRegistry();
         var declared = new List<SystemType>();
+        var ruleSources = new List<(string, IReadOnlyList<Type>)>();
         foreach (var source in new[] { Engine }.Concat(mods))
         {
             var types = (source.Types ?? source.Code.SelectMany(a => TypesOf(a, source.Owner, errors)))
                 .OrderBy(t => t.FullName, StringComparer.Ordinal).ToList();
+            ruleSources.Add((source.Owner, types));
             commands.Add(source.Owner, types, errors);
             foreach (var t in types)
             {
@@ -86,7 +96,8 @@ public sealed class SimulationCatalog
             }
         }
         var ordered = Order(declared, errors);
-        return new SimulationCatalog(commands, ordered, errors, PhaseOrders(ordered, errors));
+        var rules = RuleSet.Resolve(ruleSources, settings, errors);
+        return new SimulationCatalog(commands, ordered, errors, PhaseOrders(ordered, errors), rules);
     }
 
     /// <summary>

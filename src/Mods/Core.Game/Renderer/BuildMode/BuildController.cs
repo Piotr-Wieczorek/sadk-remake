@@ -626,10 +626,13 @@ public sealed partial class BuildController : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
+        // the hotkeys click their HUD buttons while they are shown and enabled (HandleHotkey S 0049ffc0): uiClick0 first
         if (e.IsActionPressed(InfoMapAction))
         {
             GetViewport().SetInputAsHandled();
-            if (match.TakesKey(InfoMapAction)) intents.Emit(InfoMapAction);
+            if (!match.TakesKey(InfoMapAction)) return;
+            match.Hud?.HotkeyClick("btInfoMap1");
+            intents.Emit(InfoMapAction);
             return;
         }
         if (e.IsActionPressed(MenuAction))
@@ -638,18 +641,24 @@ public sealed partial class BuildController : Node
             if (match.TakesKey(MenuAction)) intents.Emit(MenuAction);
             return;
         }
-        foreach (var action in new[] { ProductivityAction, MilitaryAction })
+        foreach (var (action, button) in new[] { (ProductivityAction, "btInfoMap2"), (MilitaryAction, "btInfoMap3") })
             if (e.IsActionPressed(action))
             {
                 GetViewport().SetInputAsHandled();
-                if (match.TakesKey(action)) intents.Emit(action);
+                if (!match.TakesKey(action)) return;
+                match.Hud?.HotkeyClick(button);
+                intents.Emit(action);
                 return;
             }
         for (int b = 1; b <= 4; b++)
             if (e.IsActionPressed(ActionKey(b)))
             {
                 GetViewport().SetInputAsHandled();
-                if (match.TakesKey(ActionKey(b))) intents.Emit("core.game.action", ("button", b));
+                if (!match.TakesKey(ActionKey(b))) return;
+                // btAction1..4 click while the panel shows them enabled (ActionButton::OnClick S 006243c0 → Button::OnClicked)
+                if (panel is not null && panel.IsVisibleInTree() && panel.Button(b - 1).Enabled)
+                    Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
+                intents.Emit("core.game.action", ("button", b));
                 return;
             }
         if (e.IsActionPressed("ui_cancel") && selection.Mode == 2)

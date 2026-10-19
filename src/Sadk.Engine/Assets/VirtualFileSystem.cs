@@ -2,7 +2,7 @@ namespace Sadk.Engine.Assets;
 
 /// <summary>
 /// Every asset is read through one virtual file system of logical paths (docs/remake/assets.md §5). Layers stack
-/// bottom to top: the converted installation, <c>base</c>'s own files, <c>refined</c>, the mods in load order, the current
+/// bottom to top: the converted installation, <c>base</c>'s own files, the mods in load order, the current
 /// map package. A file in a higher layer shadows the file with the same logical path below it.
 /// <para>
 /// Mounting and unmounting happen on one thread (start-up, match load and end); lookups may run on any thread.

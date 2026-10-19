@@ -85,7 +85,7 @@ public sealed partial class OptionsPanel : Control
     /// <summary>
     /// The groups in their order, as built.
     /// </summary>
-    public IReadOnlyList<string> Groups => OptionsLayout.BarOrder.Where(bars.ContainsKey).ToList();
+    public IReadOnlyList<string> Groups => bars.Keys.OrderBy(b => barY[b]).ToList();
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -173,22 +173,47 @@ public sealed partial class OptionsPanel : Control
             Generic("ifc", targets.Interface, nameof(InterfaceSettings.Font), OptionsLayout.Cell(1))!,
         }));
 
-        // the mods' user settings (core.game's among them) that no control of the original shows, only when there are any
-        var user = ModsGroupSettings().ToList();
-        if (user.Count > 0)
+        // the mods' user and startup settings (core.game's among them) that no control of the original shows: a group per mod in
+        // load order, only when some loaded mod declares any
+        string afterBar = "barNetwork";
+        int n = 0;
+        foreach (var group in ModsGroupSettings().GroupBy(d => d.ModId))
         {
             at = 0;
-            var list = user.Select(d => ModElement(d, Next())).ToList();
-            Insert(root, "barNetwork", OptionsLayout.Bar("barMods", "!engine.options.group.mods", list));
+            var list = new List<XElement>();
+            bool noted = false;
+            foreach (var d in group)
+            {
+                if (d.Scope == SettingScope.Startup && !noted)
+                {
+                    // the startup settings from a new row, under the note that they apply when the mods load again
+                    at = (at + OptionsLayout.Columns - 1) / OptionsLayout.Columns * OptionsLayout.Columns;
+                    list.Add(OptionsLayout.Note("modsStartup" + n, OptionsLayout.Cell(at), "!engine.options.mods.startup"));
+                    at += OptionsLayout.Columns;
+                    noted = true;
+                }
+                list.Add(ModElement(d, Next()));
+            }
+            var bar = n == 0 ? "barMods" : $"barMods{n}";
+            Insert(root, afterBar, OptionsLayout.Bar(bar, mods!.TitleOf(group.Key), list));
+            afterBar = bar;
+            n++;
         }
     }
 
     /// <summary>
-    /// The loaded mods' user settings the mods group lists: all but core.game's options that the original's own controls show
-    /// (<see cref="CoreGameSettings.InOriginalGroups"/>), in their mods' load order and their names' order.
+    /// The loaded mods' settings the mods groups list: their user settings, then their startup settings (mods.md §6.2), all but
+    /// core.game's options that the original's own controls show (<see cref="CoreGameSettings.InOriginalGroups"/>); in their
+    /// mods' load order (the declarations' order) and their names' order.
     /// </summary>
     IEnumerable<SettingDeclaration> ModsGroupSettings() =>
-        mods?.OfScope(SettingScope.User).Where(d => !CoreGameSettings.InOriginalGroups.Contains(d.Name)) ?? Enumerable.Empty<SettingDeclaration>();
+        mods is null ? Enumerable.Empty<SettingDeclaration>()
+            : mods.OfScope(SettingScope.User).Concat(mods.OfScope(SettingScope.Startup))
+                .Where(d => !CoreGameSettings.InOriginalGroups.Contains(d.Name))
+                .OrderBy(d => ModOrder(d.ModId)).ThenBy(d => d.Scope == SettingScope.Startup);
+
+    // the mods' load order: the order their first declarations were made in
+    int ModOrder(string modId) => mods!.Declarations.Select(d => d.ModId).Distinct().ToList().IndexOf(modId);
 
     /// <summary>
     /// A mod setting's control: a combo box for a switch or a list of choices, a slider for a number with a range, an edit
@@ -292,7 +317,9 @@ public sealed partial class OptionsPanel : Control
         clip.AddChild(content);
         var rows = new List<int>();
         var order = new List<string>();
-        foreach (var name in OptionsLayout.BarOrder)
+        var names = OptionsLayout.BarOrder.SelectMany(n => n == "barMods"
+            ? xml.Elements().Select(e => e.Name.LocalName).Where(e => e.StartsWith("barMods", StringComparison.Ordinal)) : new[] { n });
+        foreach (var name in names)
         {
             if (xml.Element(name) is not { } bar) continue;
             order.Add(name);
@@ -309,7 +336,7 @@ public sealed partial class OptionsPanel : Control
         contentHeight = OptionsLayout.ContentHeight(rows);
         content.Size = new Vector2(rect.Size.X, contentHeight);
         // the close button over the groups
-        foreach (var child in root.Created().Where(e => !OptionsLayout.BarOrder.Contains(e.Name)))
+        foreach (var child in root.Created().Where(e => !bars.ContainsKey(e.Name)))
             ui.Build(child, this, rect.Size);
         if (FindChild("closeButton", true, false) is UiButton close) close.Pressed += Close;
         // the drop-downs open over everything (the frame's clip would cut them)
@@ -504,11 +531,11 @@ public sealed partial class OptionsPanel : Control
             {
                 case UiCombo combo when decl.Default is bool:
                     combo.ItemSelected += i => SetMod(decl, i == 1);
-                    refreshers.Add(() => combo.Selected = (bool)mods!.Value(decl.Name) ? 1 : 0);
+                    refreshers.Add(() => combo.Selected = (bool)mods!.NextValue(decl.Name) ? 1 : 0);
                     break;
                 case UiCombo combo when decl.Choices is { Count: > 0 } choices:
                     combo.ItemSelected += i => SetMod(decl, choices[i]);
-                    refreshers.Add(() => combo.Selected = choices.ToList().IndexOf((string)mods!.Value(decl.Name)));
+                    refreshers.Add(() => combo.Selected = choices.ToList().IndexOf((string)mods!.NextValue(decl.Name)));
                     break;
                 case UiSlider slider:
                     slider.ValueChanged += v =>
@@ -516,7 +543,7 @@ public sealed partial class OptionsPanel : Control
                         double x = decl.Min + (decl.Max - decl.Min) * v;
                         SetMod(decl, decl.Default is int ? (object)(int)Math.Round(x) : (float)x);
                     };
-                    refreshers.Add(() => slider.SetValue((float)((Convert.ToDouble(mods!.Value(decl.Name), System.Globalization.CultureInfo.InvariantCulture) - decl.Min)
+                    refreshers.Add(() => slider.SetValue((float)((Convert.ToDouble(mods!.NextValue(decl.Name), System.Globalization.CultureInfo.InvariantCulture) - decl.Min)
                         / (decl.Max - decl.Min)), notify: false));
                     break;
                 case UiEdit edit:
@@ -524,16 +551,18 @@ public sealed partial class OptionsPanel : Control
                     {
                         if (ModSettings.Parse(decl, text) is { } v) SetMod(decl, v);
                     };
-                    refreshers.Add(() => edit.SetText(ModSettings.Format(mods!.Value(decl.Name))));
+                    refreshers.Add(() => edit.SetText(ModSettings.Format(mods!.NextValue(decl.Name))));
                     break;
             }
         }
     }
 
+    // a user setting changes at once; a startup setting is kept for the next load of the mods (the game keeps both in the profile)
     void SetMod(SettingDeclaration d, object value)
     {
-        if (loading || mods is null || !d.Accepts(value) || Equals(mods.Value(d.Name), value)) return;
-        mods.Set(d.Name, value);
+        if (loading || mods is null || !d.Accepts(value) || Equals(mods.NextValue(d.Name), value)) return;
+        if (d.Scope == SettingScope.Startup) mods.SetPending(d.Name, value);
+        else mods.Set(d.Name, value);
     }
 
     Control? Find(string name) => content.FindChild(name, true, false) as Control;
