@@ -2,14 +2,12 @@
 <!-- How the map's water is drawn (docs/remake/renderer.md §11), a presentation document that mods patch like any other
      (mods.md §6.6):
        shader   the water's own shader, the one for the planar mirror (RenderSettings.Reflections Planar)
-       border   the water over the border skirt, which mirrors nothing
-       skirt    the border skirt's ground
+       skirt    the border skirt's ground (no water lies over it, as in the original)
        mirror   "true": the water reads the planar mirror picture, and the water layer asks for it over the blocks at or
                 below the water level
      <Reflection mode="..." shader="..."/> names the water's shader in another reflection mode (ReflectionVariants); a
      mode without one draws the own shader, which then finds no picture and takes the no-mirror path. -->
-<Water shader="shaders/water/water.gdshader" border="shaders/water/water_border.gdshader"
-       skirt="shaders/water/skirt.gdshader" mirror="true">
+<Water shader="shaders/water/water.gdshader" skirt="shaders/water/skirt.gdshader" mirror="true">
   <Reflection mode="Off" shader="shaders/water/water_plain.gdshader"/>
   <Reflection mode="ScreenSpace" shader="shaders/water/water_ssr.gdshader"/>
 </Water>

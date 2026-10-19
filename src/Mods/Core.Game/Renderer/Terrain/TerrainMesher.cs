@@ -5,36 +5,40 @@ using Sadk.Formats.Settings;
 namespace Core.Game.Rendering.Terrain;
 
 /// <summary>
-/// One terrain pattern record (the original's <c>TerrainPatternRecord</c>): a map pattern id with the
-/// <c>&lt;Pattern&gt;</c> it draws with.
+/// One terrain pattern record (the original's <c>TerrainPatternRecord</c>, 0x18 bytes): a map pattern id with the
+/// <c>&lt;Pattern&gt;</c> it draws with. <see cref="TerrainMesher.BuildRecords"/> makes them as
+/// <c>CTerrainPatternManager::Init</c> S 006bb3a0 does, from every pattern property, whether the map uses it or not.
 /// </summary>
 public sealed class TerrainRecord
 {
     /// <summary>
-    /// The map's pattern id (a <c>pa_*</c> property id).
+    /// The map's pattern id (a <c>pa_*</c> property id; <c>+0x00</c>).
     /// </summary>
     public int MapPatternId { get; init; }
 
     /// <summary>
-    /// The pattern (<c>terrain_static_data.xml</c>), or null when the id has none: its cells are not drawn.
+    /// The pattern (<c>terrain_static_data.xml</c>; <c>+0x04</c>), or null when the id has no record or its pattern is not
+    /// drawn: its cells are not drawn.
     /// </summary>
     public TerrainPattern? Pattern { get; init; }
 
     /// <summary>
-    /// The pattern whose textures it uses: the one its <c>alias</c> names, or itself.
+    /// The pattern whose textures it uses: an alias's base record's pattern (<c>baseRecordIdx</c>, <c>+0x08</c>), or itself.
     /// </summary>
     public TerrainPattern? TextureSource { get; init; }
 
     /// <summary>
-    /// The blend rank: the pattern's position in <c>terrain_static_data.xml</c>; -1 without a pattern.
+    /// The blend rank: the pattern's registration index (<c>def+0</c>, <c>TerrainPatterns_RegisterFromXml</c> S 006bade0); -1
+    /// without a pattern.
     /// </summary>
     public int Rank => Pattern?.Rank ?? -1;
 
     /// <summary>
-    /// The draw order of the blend layers: patterns without an alias by rank, then aliased ones in the order the map
-    /// first uses them (<c>CTerrainPatternManager</c> S 006bb3a0; "the map's pattern list" read as first use [inferred]).
+    /// The record's index, which is the draw order of the blend layers (<c>RenderTransitionLayers</c> S 006bbeb0 draws the
+    /// records in index order): the patterns without an alias by rank (the original's swap sort), then the aliases in
+    /// ascending signed property id [known] S 006bb3a0 (<see cref="TerrainPatternRecords"/>). -1 for an id without a record.
     /// </summary>
-    public int Order { get; internal set; }
+    public int Order { get; init; } = -1;
 }
 
 /// <summary>
@@ -132,12 +136,10 @@ public sealed class TerrainBlockMesh
 public sealed class TerrainMesher
 {
     readonly S2mMap m;
-    readonly Func<int, TerrainPattern?> patternOf;
-    readonly Func<TerrainPattern, TerrainPattern> textureSource;
     // replaced, never changed, once built: the meshes are made on workers (PatternsChanged)
     Dictionary<int, TerrainRecord> records = new();
+    HashSet<int> used = new();
     readonly BlockPatches[] blocks;
-    int nextOrder;
     Vector3 shallow, deep;
     bool tinted;
 
@@ -145,6 +147,11 @@ public sealed class TerrainMesher
     /// The records by map pattern id.
     /// </summary>
     public IReadOnlyDictionary<int, TerrainRecord> Records => records;
+
+    /// <summary>
+    /// The pattern ids the map's cells hold or have held (a set replaced whole when a pattern change adds one).
+    /// </summary>
+    public IReadOnlySet<int> UsedPatterns => used;
 
     /// <summary>
     /// The surface the vertices are placed on.
@@ -173,38 +180,62 @@ public sealed class TerrainMesher
 
     /// <param name="map">the map</param>
     /// <param name="scaling"><c>graphics.xml &lt;Map scaling&gt;</c>: step x, height scale, step z</param>
-    /// <param name="patternOf">the pattern a map pattern id draws with (by the registry's gfx name), or null</param>
-    /// <param name="textureSource">the pattern whose textures a pattern uses (its alias, or itself)</param>
+    /// <param name="records">the pattern records in the original's order (<see cref="BuildRecords"/>)</param>
     /// <param name="surface">the map's surface when one is made already (the map geometry's), else a new one</param>
-    public TerrainMesher(S2mMap map, (float X, float Height, float Z) scaling, Func<int, TerrainPattern?> patternOf,
-        Func<TerrainPattern, TerrainPattern> textureSource, TerrainSurface? surface = null)
+    public TerrainMesher(S2mMap map, (float X, float Height, float Z) scaling, IEnumerable<TerrainRecord> records,
+        TerrainSurface? surface = null)
     {
         m = map;
-        this.patternOf = patternOf;
-        this.textureSource = textureSource;
         Surface = surface ?? new TerrainSurface(map, scaling);
-        var used = new List<int>();
+        foreach (var r in records) this.records.TryAdd(r.MapPatternId, r);
         foreach (var id in m.Patterns)
         {
-            if (records.ContainsKey(id)) continue;
-            var p = patternOf(id);
-            records[id] = new TerrainRecord { MapPatternId = id, Pattern = p, TextureSource = p is null ? null : textureSource(p) };
             used.Add(id);
+            // an id without a record: its cells are not drawn
+            this.records.TryAdd(id, new TerrainRecord { MapPatternId = id });
         }
-        int order = 0;
-        foreach (var r in records.Values.Where(r => r.Pattern is { Alias: null }).OrderBy(r => r.Rank)) r.Order = order++;
-        foreach (var id in used) if (records[id].Pattern is { Alias: not null }) records[id].Order = order++;
-        nextOrder = order;
         (blocks, Grid) = BuildPatches();
     }
 
     /// <summary>
+    /// The pattern records as <c>CTerrainPatternManager::Init</c> S 006bb3a0 makes them (<see cref="TerrainPatternRecords"/>):
+    /// from every pattern property's id and gfx name, the patterns without an alias sorted by rank, then the aliases whose
+    /// target has a record, each with its base record's pattern as its texture source; <see cref="TerrainRecord.Order"/> is
+    /// the record index. A record whose pattern <c>drawable</c> refuses keeps its place and draws nothing.
+    /// </summary>
+    /// <param name="properties">every pattern property's id and gfx name</param>
+    /// <param name="patterns">the <c>&lt;Pattern&gt;</c> definitions in registration order</param>
+    /// <param name="drawable">whether a pattern can be drawn (null: every one)</param>
+    public static List<TerrainRecord> BuildRecords(IEnumerable<(int Id, string? GfxName)> properties,
+        IReadOnlyList<TerrainPattern> patterns, Func<TerrainPattern, bool>? drawable = null)
+    {
+        var built = TerrainPatternRecords.Build(properties, patterns);
+        // [TODO] S 006bb3a0: a record's ground-cover layer (+0x14, GroundCover_FindLayerIndexByName for a pattern with a
+        // groundCover attribute) is not carried: the ground cover renderer (rendering.md §3.6) is not built.
+        var list = new List<TerrainRecord>(built.Count);
+        for (int i = 0; i < built.Count; i++)
+        {
+            var b = built[i];
+            var p = patterns[b.PatternIndex];
+            bool draw = drawable?.Invoke(p) ?? true;
+            list.Add(new TerrainRecord
+            {
+                MapPatternId = b.MapPatternId, Order = i, Pattern = draw ? p : null,
+                TextureSource = draw ? b.BaseRecord >= 0 ? patterns[built[b.BaseRecord].PatternIndex] : p : null,
+            });
+        }
+        return list;
+    }
+
+    /// <summary>
     /// The map's patterns changed over an inclusive rectangle of cells (<c>MapChanged(Patterns)</c>, the original's slot 1 of
-    /// <c>NMap::CallbackReceiver</c>; the caller has copied them into the map): a pattern id the map did not hold yet gets its
-    /// record, drawn after all others [inferred: the original's draw order of a pattern new to the map was not read]; the
-    /// patches of every block that holds a changed cell are made again from the map. Records and patches are replaced whole,
-    /// never changed, so a block a worker is building from the old ones is built consistently (and dropped by its version).
-    /// Returns those blocks; their meshes are to be rebuilt.
+    /// <c>NMap::CallbackReceiver</c>; the caller has copied them into the map): a pattern new to the map keeps the record it
+    /// has had since the map was shown, so its draw order is the one it would have had from the start [known] S 006bb3a0
+    /// (the records exist for every pattern property from <c>Init</c>; a cell only joins its record's visible-cell list,
+    /// S 006bbeb0); an id without a record gets an empty one and is not drawn. The patches of every block that holds a
+    /// changed cell are made again from the map. Records and patches are replaced whole, never changed, so a block a worker is
+    /// building from the old ones is built consistently (and dropped by its version). Returns those blocks; their meshes are
+    /// to be rebuilt.
     /// </summary>
     public IReadOnlyList<int> PatternsChanged(int x0, int y0, int x1, int y1)
     {
@@ -212,16 +243,18 @@ public sealed class TerrainMesher
         var changed = new List<int>();
         if (x0 > x1 || y0 > y1) return changed;
         Dictionary<int, TerrainRecord>? added = null;
+        HashSet<int>? nowUsed = null;
         for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++)
             {
                 int id = m.Patterns[m.CellIndex(x, y)];
+                if (!used.Contains(id) && nowUsed?.Contains(id) != true) (nowUsed ??= new HashSet<int>(used)).Add(id);
                 if (records.ContainsKey(id) || added?.ContainsKey(id) == true) continue;
                 added ??= new Dictionary<int, TerrainRecord>(records);
-                var p = patternOf(id);
-                added[id] = new TerrainRecord { MapPatternId = id, Pattern = p, TextureSource = p is null ? null : textureSource(p), Order = nextOrder++ };
+                added[id] = new TerrainRecord { MapPatternId = id };
             }
         if (added is not null) records = added;
+        if (nowUsed is not null) used = nowUsed;
         for (int i = 0; i < blocks.Length; i++)
         {
             var b = blocks[i];

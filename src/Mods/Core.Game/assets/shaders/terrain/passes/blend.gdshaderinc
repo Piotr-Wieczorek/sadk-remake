@@ -9,9 +9,10 @@ void fragment() {
 	// the pixel's view, for a type part that reflects (sadk/reflection.gdshaderinc)
 	SadkView view = sadk_view(VERTEX, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 	vec3 p = sadk_to_d3d(wpos);
-	if (sadk_terrain_normal_on) {
-		// the baked smooth normal in place of the interpolated one, its tangent made as the vertices' ((n x X) x n)
-		vec3 n = terrain_baked_normal(wpos);
+	if (sadk_terrain_normal_on && baked_weight > 0.0) {
+		// the baked smooth normal in place of the interpolated one where the level keeps every height sample (common:
+		// terrain_light_normal), its tangent made as the vertices' ((n x X) x n)
+		vec3 n = terrain_light_normal((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, wpos);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		TANGENT = normalize((VIEW_MATRIX * vec4(cross(cross(n, vec3(1.0, 0.0, 0.0)), n), 0.0)).xyz);
 		BINORMAL = cross(NORMAL, TANGENT);

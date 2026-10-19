@@ -141,16 +141,29 @@ public sealed class EnvironmentAndWaterTests
     }
 
     [Fact]
-    public void WaterLiesOnTheBlocksWhoseLowestVertexIsAtOrBelowTheSeaLevel()
+    public void WaterLiesOnTheBlocksWhoseLowestVertexIsBelowTheSeaLevel()
     {
-        var g = Map((2, 2, -100));
+        var g = Map((2, 2, -101));
         var blocks = WaterMesher.Blocks(g, 4);
         var rect = Assert.Single(Assert.Single(blocks).Value);
         Assert.Equal(g.D3DX(0, 0), rect.X0, 4);
         Assert.Equal(g.D3DX(16, 0), rect.X1, 4);
         Assert.Equal(-g.D3DZ(16), rect.Z0, 4);
         Assert.Equal(-g.D3DZ(0), rect.Z1, 4);
+        // exactly at the water level: no water (AddWaterTileQuad S 006a7de0 draws only below it)
+        Assert.Empty(WaterMesher.Blocks(Map((2, 2, -100)), 4));
         Assert.Empty(WaterMesher.Blocks(Map((2, 2, -99)), 4));
+    }
+
+    [Fact]
+    public void ABlocksLowestHeightIsTakenFromItsFirstToItsLastCellsSampleVertex()
+    {
+        // block (0, 0): cells 0 .. 4 on the even rows 0 .. 4, so vertices 0 .. 16; vertex 18 belongs to block (1, 0) only
+        // (TerrainCell::UpdateHeightRange S 006b62b0)
+        Assert.DoesNotContain(0, WaterMesher.Blocks(Map((18, 3, -500)), 1).Keys);
+        Assert.Equal((0, 0, 16, 16), WaterMesher.BlockVertices(Map(), 0, 0));
+        // the last block row ends on row 7 (odd): its sample vertices sit two further right
+        Assert.Equal((0, 16, 18, 28), WaterMesher.BlockVertices(Map(), 0, 1));
     }
 
     [Fact]
@@ -160,23 +173,48 @@ public sealed class EnvironmentAndWaterTests
         // one block per region: block (0, 0) is region 0, block (1, 1) is region 1 × 2 + 1
         Assert.Equal(new[] { 0, 3 }, WaterMesher.Blocks(g, 1).Keys.ToArray());
         Assert.Equal(new[] { 0 }, WaterMesher.Blocks(g, 4).Keys.ToArray());
-        // the last block column reaches the map's edge, half a step beyond the last cell's vertex on odd rows
+        // the last block column (cells 4 .. 7, one cell of overhang, S 006b73b0) reaches the last cell's vertex column and one
+        // vertex step beyond: the box's end (S 006b61f0) less the two steps EmitWaterQuad S 006a6a40 takes off
         var last = WaterMesher.Blocks(g, 1)[3].Single();
-        Assert.Equal(g.D3DX(4 * 7 + 2, 0), last.X1, 4);
+        Assert.Equal(g.D3DX(4 * 7, 0) + g.StepX, last.X1, 4);
+        Assert.Equal(-g.D3DZ(4 * 7), last.Z0, 4);
     }
 
     [Fact]
-    public void TheBorderWaterFramesTheMapArea()
+    public void TheSkirtStandsAtTheLowestEdgeCellAndReachesTwoHundredUnitsOut()
     {
+        // an edge cell's sample vertex lower than the rest: (3, 7) has its vertex at (14, 28); an inner vertex lower still
+        var g = Map((14, 28, -800), (16, 16, -3000));
+        Assert.Equal(-0.8f, WaterMesher.MinEdgeHeight(g), 5);
+        var segments = WaterMesher.BorderSegments(g);
+        // four corners and one segment per edge block: 2 × (2 + 2)
+        Assert.Equal(4 + 8, segments.Count);
+        Assert.Equal(new[] { 9, 1, 1, 3, 0xc, 4, 4, 6, 8, 8, 2, 2 }, segments.Select(q => q.Flags));
+        var b00 = WaterMesher.BlockBox(g, 0, 0);
+        float s = 2 * g.StepX;
+        Assert.Equal(new BorderSegment(b00.MinX - 200, b00.MinZ - 200, b00.MinX + s, b00.MinZ + s, 9), segments[0]);
+        // corner 0xc as coded: its z range runs from 200 − s beyond the last row back to the last row
+        var b01 = WaterMesher.BlockBox(g, 0, 1);
+        Assert.Equal(new BorderSegment(b01.MinX - 200, b01.MaxZ + 200 - s, b01.MinX + s, b01.MaxZ, 0xc), segments[4]);
+        var b11 = WaterMesher.BlockBox(g, 1, 1);
+        Assert.Equal(new BorderSegment(b11.MaxX - s, b11.MaxZ - s, b11.MaxX + 200, b11.MaxZ + 200 + s, 6), segments[7]);
+        Assert.Equal(new BorderSegment(b01.MinX - 200, b01.MinZ, b01.MinX + 3 * s, b01.MaxZ, 8), segments[9]);
+        Assert.Equal(new BorderSegment(b11.MaxX - 4 * s, b11.MinZ, b11.MaxX + 200, b11.MaxZ, 2), segments[11]);
+    }
+
+    [Fact]
+    public void TheSkirtSlopesFromTheEdgeHeightToBelowTheWaterOnItsOutwardSides()
+    {
+        // RenderMapBorder S 006a7400: corners 0 (minX, maxZ), 1 (maxX − s, maxZ), 2 (minX, minZ), 3 (maxX − s, minZ)
+        Assert.Equal((5f, 5f, -1.1f, -1.1f), WaterMesher.SkirtHeights(1, 5, -0.1f));
+        Assert.Equal((-1.1f, -1.1f, 5f, 5f), WaterMesher.SkirtHeights(4, 5, -0.1f));
+        Assert.Equal((5f, -1.1f, 5f, -1.1f), WaterMesher.SkirtHeights(2, 5, -0.1f));
+        Assert.Equal((-1.1f, 5f, -1.1f, 5f), WaterMesher.SkirtHeights(8, 5, -0.1f));
+        Assert.Equal((5f, -1.1f, -1.1f, -1.1f), WaterMesher.SkirtHeights(3, 5, -0.1f));
+        Assert.Equal((-1.1f, -1.1f, -1.1f, 5f), WaterMesher.SkirtHeights(0xc, 5, -0.1f));
         var g = Map();
-        var a = WaterMesher.MapArea(g);
-        var frame = WaterMesher.BorderFrame(g);
-        Assert.Equal(4, frame.Length);
-        float r = WaterMesher.BorderReach;
-        Assert.Contains(frame, f => f.Z0 == a.Z1 && f.Z1 == a.Z1 + r && f.X0 == a.X0 - r && f.X1 == a.X1 + r);
-        Assert.Contains(frame, f => f.Z1 == a.Z0 && f.Z0 == a.Z0 - r);
-        Assert.Contains(frame, f => f.X1 == a.X0 && f.X0 == a.X0 - r && f.Z0 == a.Z0 && f.Z1 == a.Z1);
-        Assert.Contains(frame, f => f.X0 == a.X1 && f.X1 == a.X1 + r);
+        var c = WaterMesher.QuadCorners(g, 10, 20, 30, 40);
+        Assert.Equal(((10f, 40f), (27f, 40f), (10f, 20f), (27f, 20f)), c);
     }
 
     [Fact]

@@ -42,6 +42,12 @@ global uniform bool sadk_terrain_debug;   // colour the levels (UV.x: the level)
 global uniform sampler2D sadk_terrain_normals : filter_linear_mipmap, repeat_disable;
 global uniform vec4 sadk_terrain_normal_rect;
 global uniform bool sadk_terrain_normal_on;
+// How many of the finest levels keep every height sample (TerrainLayer.FineLevelsGlobal). The original lights every level
+// with the stored normals of the height samples it keeps, interpolated over its triangles (rendering.md §3.3), so a level
+// that drops a sample (a rock needle) drops its light too. The baked normals light the levels that keep every sample; the
+// last of them hands over to its vertices' own normals while it blends into the coarser level (UV.x: the vertex's level).
+global uniform int sadk_terrain_fine_levels;
+varying float baked_weight;
 
 // The baked normal at a world point (world axes).
 vec3 terrain_baked_normal(vec3 world) {
@@ -50,12 +56,21 @@ vec3 terrain_baked_normal(vec3 world) {
 }
 
 void vertex() {
+	float m = 0.0;
 	if (sadk_terrain_morph) {
-		float m = clamp((distance(VERTEX.xz, sadk_terrain_eye) - CUSTOM0.w) / max(CUSTOM1.w - CUSTOM0.w, 1e-3), 0.0, 1.0);
+		m = clamp((distance(VERTEX.xz, sadk_terrain_eye) - CUSTOM0.w) / max(CUSTOM1.w - CUSTOM0.w, 1e-3), 0.0, 1.0);
 		VERTEX = mix(VERTEX, CUSTOM0.xyz, m);
 		NORMAL = normalize(mix(NORMAL, CUSTOM1.xyz, m));
 	}
+	int level = int(UV.x + 0.5);
+	baked_weight = level < sadk_terrain_fine_levels - 1 ? 1.0 : level == sadk_terrain_fine_levels - 1 ? 1.0 - m : 0.0;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+// The world normal the light uses with the baked normals on: the baked one on the levels that keep every height sample,
+// the interpolated vertex normal on the coarser ones, blended while a vertex moves from the one to the other.
+vec3 terrain_light_normal(vec3 vertex_normal, vec3 world) {
+	return baked_weight <= 0.0 ? normalize(vertex_normal) : normalize(mix(normalize(vertex_normal), terrain_baked_normal(world), baked_weight));
 }
 
 // The level colours over the lit colour (finest red, then orange, yellow, green, blue).
