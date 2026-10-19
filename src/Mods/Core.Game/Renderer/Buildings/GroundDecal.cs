@@ -79,12 +79,13 @@ public readonly record struct DecalPlane(Vector3 Normal, float D)
 /// scene [known, decompiled and disassembled]: the terrain triangles under the decal mesh's world box are collected once
 /// (<c>CLandscape::CollectTrianglesInBounds</c> S 0068a760, <see cref="DecalGround.Triangles"/>; the box is the mesh's model
 /// box with its eight corners transformed by the world matrix, <c>CMesh::ComputeAABB</c> S 0076b6f0,
-/// <c>AABB::TransformInPlace</c> S 006ea510). For each of them, in order, the whole mesh, transformed by the world matrix
+/// <c>AABB::TransformInPlace</c> S 006ea510). For each of them, the last collected first, the whole mesh, transformed by the world matrix
 /// (positions; normals by its upper 3 × 3, not renormalised, <c>TriangleList::AddMeshTransformed</c> S 0076e530), is clipped
 /// against the triangle's three edge planes (<see cref="EdgePlanes"/>, <see cref="ClipByPlanes"/>), and every clipped vertex
 /// gets the height of the terrain under it (<c>TerrainGrid::SampleHeightAndNormal</c> S 00687e60 at the vertex as clipped,
 /// so at the mesh's own height; <see cref="DecalGround.Height"/>) plus 0.01 (the double constant S 007d4a70, which is the
-/// float 0.01, added in single precision). The pieces of all terrain triangles make the decal, in that order (the vertex
+/// float 0.01, added in single precision). The pieces of all terrain triangles make the decal, in that order (both lists are
+/// built head first by <c>TriangleList::AddTriangle</c> S 006ecd90, so the mesh's triangles come reversed; the vertex
 /// dedup of <c>DecalMeshBuilder</c> S 006da1a0 compares exactly and changes no geometry). A vertex keeps the mesh's normal,
 /// interpolated by the clip like its position and texture coordinate; <c>house_decal.fx</c> lights with it, z test without
 /// z write and no depth bias. Presentation only.
@@ -140,10 +141,15 @@ public static class GroundDecal
             });
         if (source.Count == 0) return new DecalGeometry(Array.Empty<Vector3>(), Array.Empty<Vector2>(), Array.Empty<Vector3>());
         var box = bounds ?? BoxOf(triangles);
+        // TriangleList::AddTriangle S 006ecd90 puts each triangle at the head of its list, so the terrain triangles are walked
+        // last collected first and the mesh's triangles are clipped and kept in reverse order
+        source.Reverse();
+        var terrain = ground.Triangles(box);
         var list = new List<DecalTriangle>();
         var planes = new DecalPlane[3];
-        foreach (var tt in ground.Triangles(box))
+        for (int ti = terrain.Count - 1; ti >= 0; ti--)
         {
+            var tt = terrain[ti];
             EdgePlanes(tt.A, tt.B, tt.C, tt.NA, tt.NB, tt.NC, planes);
             list.Clear();
             list.AddRange(source);
