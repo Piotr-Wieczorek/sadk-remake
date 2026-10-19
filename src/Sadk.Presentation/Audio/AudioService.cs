@@ -116,6 +116,7 @@ public sealed partial class AudioService : Node, IEffectSounds
         if (what == NotificationApplicationFocusOut) focused = false;
         else if (what == NotificationApplicationFocusIn) focused = true;
         else return;
+        if (Trace) GD.Print($"audio: window {(focused ? "focused" : "unfocused")}, {(!focused && AudioSettings.Current.MuteInBackground ? "muted" : "not muted")}");
         AudioBuses.SetMuted(!focused && AudioSettings.Current.MuteInBackground);
     }
 
@@ -154,7 +155,9 @@ public sealed partial class AudioService : Node, IEffectSounds
         System = new SoundSystem(library, output) { GameSpeed = speed };
         System.Started += (player, id, entry) =>
         {
-            if (Trace) GD.Print($"audio: {player} {library.Get(id)?.Name ?? "-"} ({id:x8}) file {(entry >= 0 && entry < library.Entries.Count ? library.Entries[entry].Path : "-")}");
+            if (!Trace) return;
+            string length = player == "music" ? $" ({output.Duration(entry):0.0} s)" : "";
+            GD.Print($"audio: {player} {library.Get(id)?.Name ?? "-"} ({id:x8}) file {(entry >= 0 && entry < library.Entries.Count ? library.Entries[entry].Path : "-")}{length}");
         };
         MenuMusic.Reset();
     }
@@ -248,6 +251,21 @@ public sealed partial class AudioService : Node, IEffectSounds
     /// No world is shown: the listener goes back to the viewport's camera.
     /// </summary>
     public void ClearListener() => output.ClearListener();
+
+    /// <summary>
+    /// The match whose audio is open (<see cref="Audio.MatchAudio"/>), null in the menus.
+    /// </summary>
+    public MatchAudio? Match { get; private set; }
+
+    internal void Opened(MatchAudio match) => Match = match;
+
+    // the match closes: true when it is the open one (then no match holds the audio)
+    internal bool Closing(MatchAudio match)
+    {
+        if (Match != match) return false;
+        Match = null;
+        return true;
+    }
 
     /// <summary>
     /// <c>Sound_PauseAll</c> S 00569ff0.
@@ -378,6 +396,18 @@ public static class UiSounds
     /// Plays an interface sound by name (nothing without audio).
     /// </summary>
     public static void Play(string name) => AudioService.Current?.PlayUi(name);
+
+    /// <summary>
+    /// A layout button's hotkey (<c>nUi::Object::HandleHotkey</c> S 0049ffc0 → the button's slot 20 S 004af9a0 →
+    /// <c>Button::OnClicked</c> S 004b12d0): the button clicks as if pressed, but only while it is shown and enabled, as the
+    /// original's hotkey reaches only such a button. True when it clicked.
+    /// </summary>
+    public static bool HotkeyClick(BaseButton? button)
+    {
+        if (button is null || button.Disabled || !button.IsVisibleInTree()) return false;
+        Play(Click);
+        return true;
+    }
 
     /// <summary>
     /// The button clicks as the original's buttons do (<see cref="Click"/> on every press).

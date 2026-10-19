@@ -18,6 +18,11 @@ static class SimKit
 
     public static SimulationSource CoreGame => new("core.game", new[] { typeof(PlayerTable).Assembly });
 
+    /// <summary>
+    /// The refined mod's simulation assembly (src/Mods/Refined).
+    /// </summary>
+    public static SimulationSource Refined => new("refined", new[] { typeof(global::Refined.RefinedMod).Assembly });
+
     public static SimulationSource Test => SimulationSource.Of("test", typeof(Note), typeof(Recorder), typeof(Wide), typeof(Later));
 
     public static SimulationCatalog Catalog(params SimulationSource[] sources)

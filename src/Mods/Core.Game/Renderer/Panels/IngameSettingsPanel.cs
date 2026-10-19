@@ -552,13 +552,18 @@ public sealed partial class IngameSettingsPanel : Control
         if (Visible && e.IsActionPressed("ui_cancel"))
         {
             GetViewport().SetInputAsHandled();
+            // closeButton's hotkey 27 clicks it (HandleHotkey S 0049ffc0): uiClick0 first
+            Sadk.Presentation.Audio.UiSounds.HotkeyClick(Find<UiButton>("closeButton"));
             Close();
             return;
         }
         if (e.IsActionPressed(SettingsAction))
         {
             GetViewport().SetInputAsHandled();
-            if (match.TakesKey(SettingsAction)) intents.Emit(SettingsAction);
+            if (!match.TakesKey(SettingsAction)) return;
+            // btSettings' hotkey l clicks it while it is shown and enabled
+            match.Hud?.HotkeyClick("btSettings");
+            intents.Emit(SettingsAction);
         }
     }
 

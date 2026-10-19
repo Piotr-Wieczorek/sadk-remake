@@ -33,13 +33,6 @@ public interface IVillageSacrifices
     int CornDoublingFlag(int player);
 
     /// <summary>
-    /// Whether a product slot of the player's buildings holding the good yields twice its amount
-    /// (<c>GetEntryWithModifiers</c> S 00661c50 → <c>ApplyAmountDoubling</c> S 00663450; <see cref="SacrificeModifiers.DoublesProduct"/>):
-    /// flag 12 above 0 and the good one the running effect doubles. False by default.
-    /// </summary>
-    bool DoublesProduct(int player, RegistryEntry good);
-
-    /// <summary>
     /// <c>flags[7]</c> (<c>Effect_MinerNeedNoFood</c>, S 00663430): 0 by default.
     /// </summary>
     int MinerNeedNoFoodFlag(int player);

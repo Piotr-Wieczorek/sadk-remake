@@ -9,7 +9,8 @@ namespace Core.Game.Logic;
 /// data stage attaches, so a mod can give the rule to another good or take it away.
 /// <list type="bullet">
 /// <item><see cref="DoubledByCornSacrifice"/>: <c>corn</c> 0x17626a03 in <c>SacrificePlayerTableRef::GetEntryWithModifiers</c>
-/// S 00661c50 → S 00663450.</item>
+/// S 00661c50 (the compare at S 00661c6f) → S 00663450; read by core.game's rule <c>production.productAmount</c>
+/// (<see cref="Core.Game.Rules.OriginalProductAmount"/>).</item>
 /// <item><see cref="TimedWhileWorked"/>: <c>wood</c> 0xcd6ec133 in <c>NMovie::Working::Start</c> S 0077eda0.</item>
 /// <item><see cref="FreeDepositNeedsNoTimer"/>: <c>wood</c> 0xcd6ec133 and <c>stone</c> 0x55e952d3 in
 /// <c>FreeResourceSearch::IsTarget</c> S 00542a30.</item>
@@ -35,7 +36,8 @@ public sealed class GoodRulesDef : ComponentDef
 
     /// <summary>
     /// A product slot holding this good yields twice its amount while the owner's sacrifice modifier flag 12
-    /// (<c>Effect_CornDoubleProduction</c>) is above 0 (S 00661c50, S 00663450; village-buildings.md §3.7).
+    /// (<c>Effect_CornDoubleProduction</c>) is above 0 (S 00661c50, S 00663450; village-buildings.md §3.7), by core.game's rule
+    /// <c>production.productAmount</c> (<see cref="Core.Game.Rules.OriginalProductAmount"/>; a mod may replace the rule).
     /// </summary>
     public bool DoubledByCornSacrifice { get => doubledByCornSacrifice; set => Set(ref doubledByCornSacrifice, value); }
 
@@ -94,7 +96,7 @@ public sealed class GoodRulesDef : ComponentDef
     /// </summary>
     static readonly (int Id, Action<GoodRulesDef> Set)[] OriginalRules =
     {
-        (0x17626a03, r => r.DoubledByCornSacrifice = true),  // corn, S 00663450
+        (0x17626a03, r => r.DoubledByCornSacrifice = true),  // corn, S 00661c6f
         (unchecked((int)0xcd6ec133), r => { r.TimedWhileWorked = true; r.FreeDepositNeedsNoTimer = true; }), // wood, S 0077eda0, S 00542a30
         (0x55e952d3, r => r.FreeDepositNeedsNoTimer = true), // stone, S 00542a30
         (0x7bff15ce, r => r.StreetCarrier = true),           // good_helper, S 00668e10, S 00668be0, S 0064d020
