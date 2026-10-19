@@ -272,6 +272,8 @@ public sealed partial class UiMessageBox : Control
         int i = hotkeys.IndexOf(key);
         if (i < 0 || key == Key.None) return;
         GetViewport().SetInputAsHandled();
+        // the hotkey clicks its button (HandleHotkey S 0049ffc0): uiClick0 first
+        Sadk.Presentation.Audio.UiSounds.HotkeyClick(buttons[i]);
         Answer(i);
     }
 }

@@ -1,6 +1,7 @@
 using Core.Game.Logic;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
+using Sadk.Engine.Simulation;
 
 namespace Core.Game.Village.Kernels;
 
@@ -196,24 +197,19 @@ public static class ProductionRules
     }
 
     /// <summary>
-    /// <c>GetEntryWithModifiers</c> S 00661c50 / S 00663450: the <c>{good, amount}</c> of a product slot, the amount doubled when
-    /// <c>doubles</c> answers true for the good (the owner's sacrifice modifiers, <see cref="SacrificeModifiers.DoublesProduct"/>;
-    /// in the original: flag 12 above 0 and the literal <c>corn</c>). Null for an empty slot; a null <c>doubles</c> doubles nothing.
+    /// <c>SacrificePlayerTableRef::GetEntryWithModifiers</c> S 00661c50: the <c>{good, amount}</c> of product slot
+    /// <paramref name="slot"/> (0 or 1, <c>BuildingProperty::GetGoods</c> S 00552f30) of a building of <paramref name="type"/>
+    /// owned by <paramref name="player"/>, the amount as the match's rule <c>production.productAmount</c> gives it
+    /// (<see cref="IProductAmountRule"/>; core.game's: the original's corn doubling, <see cref="Rules.OriginalProductAmount"/>)
+    /// with the owner's sacrifice flag 12 (<paramref name="doublingFlag"/>). Null for an empty slot.
     /// </summary>
-    public static (RegistryEntry Good, int Amount)? ProductOutput(GoodAmount slot, Func<RegistryEntry, bool>? doubles)
+    public static (RegistryEntry Good, int Amount)? ProductOutput(BuildingDef type, int slot, int player, int doublingFlag,
+        IProductAmountRule rule)
     {
-        if (GoodLists.GoodOf(slot) is not { } good) return null;
-        bool doubled = doubles?.Invoke(good) == true;
-        return (good, doubled ? slot.Amount * 2 : slot.Amount);
+        var goods = slot == 0 ? type.Production.Product : type.Production.SecondProduct;
+        if (GoodLists.GoodOf(goods) is not { } good) return null;
+        return (good, rule.Amount(new ProductAmountQuery(type, slot, good, goods.Amount, player, doublingFlag)));
     }
-
-    /// <summary>
-    /// The original's doubling test alone (S 00663450): flag 12 (<c>Effect_CornDoubleProduction</c>) above 0 and the good carries
-    /// <see cref="GoodRulesDef.DoubledByCornSacrifice"/>. For a reader that has only the flag; the simulation asks the modifier
-    /// table (<see cref="SacrificeModifiers.DoublesProduct"/>), which also knows a sacrifice's own goods (<see cref="DoubledGoodsDef"/>).
-    /// </summary>
-    public static Func<RegistryEntry, bool> OriginalDoubling(int cornDoublingFlag) =>
-        good => cornDoublingFlag > 0 && GoodRulesDef.Of(good)?.DoubledByCornSacrifice == true;
 
     /// <summary>
     /// <c>DeliverProducts</c> S 00565990 without the statistics calls: for product slots 0 and 1 that are set,
@@ -221,11 +217,12 @@ public static class ProductionRules
     /// (<see cref="ProductivityTable.RegisterEvent"/>) and adds each delivered amount to the player's good statistics.
     /// Returns what was added, in slot order.
     /// </summary>
-    public static IReadOnlyList<(RegistryEntry Good, int Amount)> DeliverProducts(BuildingDef type, Stock output, Func<RegistryEntry, bool>? doubles)
+    public static IReadOnlyList<(RegistryEntry Good, int Amount)> DeliverProducts(BuildingDef type, Stock output, int player, int doublingFlag,
+        IProductAmountRule rule)
     {
         var delivered = new List<(RegistryEntry, int)>(2);
-        foreach (var slot in new[] { type.Production.Product, type.Production.SecondProduct })
-            if (ProductOutput(slot, doubles) is { } p)
+        for (int slot = 0; slot < 2; slot++)
+            if (ProductOutput(type, slot, player, doublingFlag, rule) is { } p)
             {
                 output.AddEntry(p.Good, p.Amount);
                 delivered.Add(p);
@@ -239,11 +236,11 @@ public static class ProductionRules
     /// (<see cref="MineRules.ConsumeAnyResourceAtCell"/>) and delivers only when that answers true (otherwise the caller
     /// drops the link); pass <c>deliver = false</c> then.
     /// </summary>
-    public static IReadOnlyList<(RegistryEntry Good, int Amount)> Finish(BuildingDef type, ProductionState state, Stock output,
-        Func<RegistryEntry, bool>? doubles, bool deliver = true)
+    public static IReadOnlyList<(RegistryEntry Good, int Amount)> Finish(BuildingDef type, ProductionState state, Stock output, int player,
+        int doublingFlag, IProductAmountRule rule, bool deliver = true)
     {
         ThrowIfCasern(type);
-        var delivered = deliver ? DeliverProducts(type, output, doubles) : Array.Empty<(RegistryEntry, int)>();
+        var delivered = deliver ? DeliverProducts(type, output, player, doublingFlag, rule) : Array.Empty<(RegistryEntry, int)>();
         state.CycleRunning = false;
         return delivered;
     }

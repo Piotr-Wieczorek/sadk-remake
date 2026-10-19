@@ -194,6 +194,13 @@ public sealed partial class UiSliderEx : Control, IUiWidget
         {
             if (!State.Pressed) State.StepValue(step, notify: true);
         };
+        // the arrow's click (Button::OnClicked S 004b12d0, uiClick0) comes only while the slider is enabled: a disabled parent
+        // stops it (IsFlagE4SetInHierarchy in Button::OnMouseButton0Up S 004aecf0)
+        b.ClickSound = false;
+        b.Pressed += () =>
+        {
+            if (State.Enabled) Sadk.Presentation.Audio.UiSounds.Play(Sadk.Presentation.Audio.UiSounds.Click);
+        };
         return b;
     }
 

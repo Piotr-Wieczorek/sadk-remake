@@ -69,6 +69,8 @@ public sealed partial class UiSacrificeButton : UiButton
     internal override void Setup(UiBuilder ui, UiElement e)
     {
         base.Setup(ui, e);
+        // SacrificeButton::OnClicked S 0062f390 orders or researches without Button::OnClicked: no click sound
+        ClickSound = false;
         // the state pictures go on top of the icon [known]: PictureButton draw S 004b3a60 renders the picture shape (+0x468, the
         // icon) and then Button::Draw S 004afd10 the button shape (+0x198) whose mapping Button::UpdateMapping S 004af080 sets per
         // state (style 0xc: marked > pressed > hovered > normal); the children (the fans and the question mark, made with the button

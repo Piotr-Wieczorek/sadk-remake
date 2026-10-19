@@ -1,0 +1,3 @@
+// refined's texts (key TAB text): the labels of its settings on the Options screen's Mods tab
+!refined.fieldBlessing	Blessing of the fields: doubles every farm's harvest, the Egyptians' too
+!refined.groupedGoods	Grouped goods reach every building that ordered them, the olympic flame too
