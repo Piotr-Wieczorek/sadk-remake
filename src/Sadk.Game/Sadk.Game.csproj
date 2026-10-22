@@ -19,6 +19,10 @@
     <ProjectReference Include="../Mods/Refined/Refined.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Tools.AssetBrowser/Tools.AssetBrowser.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <!-- the finished builds (tools/export-game.sh) carry the SDK's example sources: never part of the game's own code -->
+  <ItemGroup>
+    <Compile Remove="release/**" />
+  </ItemGroup>
 
   <!-- the engine's own assets (shared shader includes, skies, the engine's text tables; Sadk.Presentation/assets) into the
        game folder's engine/, mounted as the bottom layer of the file system (Sadk.Presentation.Assets.EngineAssets); the
