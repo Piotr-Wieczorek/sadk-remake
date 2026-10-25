@@ -241,6 +241,7 @@
 !engine.differences.rules	Dateien, die die Spielregeln bestimmen, weichen ab: Netzwerkspiele erkennen, dass dieses Grundspiel nicht das Original ist, und Partien mit Spielern ohne Änderungen starten nicht.
 !engine.differences.ignore	Ignorieren und fortfahren
 !engine.modsfailed	Die eingeschalteten Mods konnten nicht geladen werden:\n\n{0}\n\nDas Spiel startet ohne Mods; unter „Mods“ lassen sie sich ändern.
+!engine.startfailed	Das Spiel konnte nicht starten:\n\n{0}\n\nDie Einzelheiten stehen im Protokoll: {1}
 !engine.shell.nomode	Kein Mod hat einen Modus geöffnet.
 !engine.shell.mods	Mods
 !engine.mods.back	← Zurück

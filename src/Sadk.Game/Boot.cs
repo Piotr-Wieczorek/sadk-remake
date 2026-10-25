@@ -178,7 +178,7 @@ public partial class Boot : Node
                 }
                 GetTree().Quit(0);
             };
-        await Start(Args.GetValueOrDefault("install"));
+        await Guarded(() => Start(Args.GetValueOrDefault("install")));
     }
 
     /// <summary>
@@ -247,6 +247,25 @@ public partial class Boot : Node
     }
 
     /// <summary>
+    /// Runs the start and catches what it throws: the error is logged and shown with the log's place (unattended: exit code
+    /// 5), instead of the start screen standing still on its last message.
+    /// </summary>
+    async Task Guarded(Func<Task> start)
+    {
+        try
+        {
+            await start();
+        }
+        catch (Exception e)
+        {
+            GD.PrintErr($"start failed: {e}");
+            if (Unattended) { GetTree().Quit(5); return; }
+            string log = ProjectSettings.GlobalizePath((string)ProjectSettings.GetSetting("debug/file_logging/log_path"));
+            Show(new MessageScreen(Locale.Format("!engine.startfailed", e.Message, log)));
+        }
+    }
+
+    /// <summary>
     /// Finds the installation: the one given, the recorded one, the known places; else asks the player.
     /// </summary>
     async Task Start(string? given)
@@ -262,7 +281,7 @@ public partial class Boot : Node
             var expected = !string.IsNullOrEmpty(given) ? given : recorded;
             GD.PrintErr(expected is null ? "no installation found" : $"installation missing: {expected}");
             if (Unattended) { GetTree().Quit(2); return; }
-            Show(new InstallScreen(expected, path => _ = Start(path)));
+            Show(new InstallScreen(expected, path => _ = Guarded(() => Start(path))));
             return;
         }
         settings.InstallationPath = install.Root;

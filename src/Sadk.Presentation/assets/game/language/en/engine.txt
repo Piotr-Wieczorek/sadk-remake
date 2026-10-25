@@ -241,6 +241,7 @@
 !engine.differences.rules	Files that decide the game rules differ: network games will see that this base game is not the original one, and matches with unmodified players will not start.
 !engine.differences.ignore	Ignore and continue
 !engine.modsfailed	The enabled mods could not be loaded:\n\n{0}\n\nThe game starts without mods; open "Mods" to change them.
+!engine.startfailed	The game could not start:\n\n{0}\n\nThe details are in the log: {1}
 !engine.shell.nomode	No mod entered a mode.
 !engine.shell.mods	Mods
 !engine.mods.back	← Back
