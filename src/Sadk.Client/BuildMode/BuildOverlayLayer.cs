@@ -35,14 +35,26 @@ namespace Core.Game.Rendering.BuildMode;
 /// water and blended terrain included, and before the particles [known: <c>Scene::RenderPostFxAndOverlay</c> S 00680a00 draws
 /// it after the map passes or the post-processor's combine, so it is never blurred; <see cref="DrawOrder.BuildOverlay"/>]: a
 /// plant or a rock nearer to the camera covers an icon, water and the terrain's blend layers never do [known: every pass of
-/// <c>water_shader.fx</c> has <c>ZWriteEnable False</c>].
+/// <c>water_shader.fx</c> has <c>ZWriteEnable False</c>]. The scene's depth is there to test against in a normal match: only the
+/// post-processor (<c>-postFX</c> on the command line, <c>Settings::SetPostFxEnabled</c> S 00695bb0; <c>Settings::Load</c>
+/// S 006960a0 clears the saved value) renders the scene into a target of its own, and then the overlay is drawn over a
+/// depth buffer without the scene's depth, on top of everything [known: <c>S2CG::PostProcessor</c> S 00696d20, S 00697250,
+/// S 00696f10]; the remake has no post-processor path of that kind.
+/// </para>
 /// <para>
 /// Not ported: the shader level 0 path of <c>FlushQuads</c> S 006b3530, one quad at a time with a billboard matrix through
 /// <c>infomap_shader.fx</c> technique <c>ffp</c> (<c>ColorOp</c>/<c>AlphaOp SelectArg1 Texture</c>): it draws the icons without
 /// the overlay colour, so without tint and without the alpha fade, a different picture; the remake has no fixed-function
 /// tier.
-/// </para> The quads have the world size of
-/// <c>&lt;Landscape iconSize&gt;</c> (3 units in the shipped <c>graphics.xml</c>) at any distance.
+/// </para>
+/// <para>
+/// The quads have the world size of <c>&lt;Landscape iconSize&gt;</c> (3 units in the shipped <c>graphics.xml</c>), as the
+/// original's have, down to a view depth of <see cref="FullSizeViewDepth"/>; a quad nearer than that shrinks towards its cell
+/// point, so its picture stays as large as at that depth. The original's camera never gets that near (its eye is lifted to at
+/// least 10 above the ground, <c>ComputeEyeFromFocus</c> S 00785040, so the nearest ground on screen is about 12 away), so
+/// its icons are drawn exactly as the original draws them; the free camera (<see cref="Sadk.Presentation.Rendering.OrbitCamera"/>, from a minimum
+/// distance of 5 and down to a tilt of 2°) would otherwise let the icons grow over the whole screen. The cap is the
+/// remake's own, for the one camera the original does not have.
 /// </para>
 /// <para>
 /// The cell under the cursor gets no icon here (the original passes its cursor to the overlay and skips that cell,
@@ -63,6 +75,13 @@ public sealed class BuildOverlayLayer : IMapLayer, IMapChangeListener
     /// The layer's shader, an asset of core.game.
     /// </summary>
     public const string ShaderPath = "shaders/overlay/buildicons.gdshader";
+
+    /// <summary>
+    /// The view-space depth up to which the icons keep their full world size; nearer quads shrink in proportion (the free
+    /// camera's cap, see the class). The original's eye is never lower than 10 above the ground
+    /// (<c>ComputeEyeFromFocus</c> S 00785040), so none of its icons is nearer than this.
+    /// </summary>
+    public const float FullSizeViewDepth = 10;
 
     const int Stride = 12 + 4;
 
@@ -161,6 +180,7 @@ public sealed class BuildOverlayLayer : IMapLayer, IMapChangeListener
             material.SetShaderParameter("overlay_color", new Color(1, 1, 1, alpha));
             material.SetShaderParameter("icon_size", iconSize);
             material.SetShaderParameter("icon_offset", iconOffset);
+            material.SetShaderParameter("min_view_depth", FullSizeViewDepth);
             var o = ConstructionIcons.Origin / ConstructionIcons.AtlasSize;
             float d = ConstructionIcons.IconPixels / ConstructionIcons.AtlasSize;
             material.SetShaderParameter("icon_rect", new Vector4(o.X, o.Y, d, d));
