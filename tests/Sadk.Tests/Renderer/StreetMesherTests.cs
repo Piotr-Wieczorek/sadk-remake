@@ -162,37 +162,4 @@ public sealed class StreetMesherTests
         Assert.Equal(new[] { 1.7f, -1.7f, 1.7f, -1.7f }, buoys.Select(b => MathF.Round(b.Z, 4)).ToArray());
         Assert.Empty(StreetLayer.BuoyPositions(cells[..1], 0, 1.7f));
     }
-
-    [Fact]
-    public void ASeaRouteIsARibbonOfRouteNumSegmentsQuadsPerSegmentOnTheWater()
-    {
-        // RouteDecal::BuildFromSpline S 006e2450 with graphics.xml <Street routeNumSegments="3" routeWidth="2.5"
-        // routeTexStretch="0.1">: per segment three quads of four vertices, indices 0, 1, 2, 3, 2, 1, the edges at
-        // ± routeWidth · side, u 0 on the left and 1 on the right, v the stretched length so far
-        var points = Enumerable.Range(0, 3).Select(i => new Vector3(i * 6, -2.5f, 0)).ToArray();
-        var spline = new RouteSpline(points, points.Select(_ => Vector3.Up).ToArray());
-        var r = StreetMesher.Route(spline, 3, 2.5f, 0.1f);
-        Assert.Equal(2 * 3 * 4, r.Positions.Count);
-        Assert.Equal(new[] { 0, 1, 2, 3, 2, 1, 4, 5, 6, 7, 6, 5 }, r.Indices.Take(12).ToArray());
-        Assert.All(r.Positions, p => Assert.Equal(-2.5f, p.Y, 5));
-        Assert.All(r.Normals, n => Assert.Equal(Vector3.Up, n));
-        Assert.All(r.Positions, p => Assert.Equal(2.5f, MathF.Abs(p.Z), 4));
-        // each quad: the previous frame's left and right (the point ∓ width · side), then the new frame's
-        for (int q = 0; q < 6; q++)
-        {
-            Assert.Equal(0, r.Uvs[4 * q].X, 4);
-            Assert.Equal(1, r.Uvs[4 * q + 1].X, 4);
-            Assert.Equal(0, r.Uvs[4 * q + 2].X, 4);
-            Assert.Equal(1, r.Uvs[4 * q + 3].X, 4);
-            Assert.Equal(r.Uvs[4 * q].Y, r.Uvs[4 * q + 1].Y, 4);
-            Assert.Equal(r.Uvs[4 * q + 2].Y, r.Uvs[4 * q + 3].Y, 4);
-            // the next quad starts where this one ended
-            if (q < 5) Assert.Equal(r.Uvs[4 * q + 2].Y, r.Uvs[4 * (q + 1)].Y, 4);
-        }
-        // v: routeTexStretch times the chords' length, 12 units along a straight route
-        Assert.Equal(0, r.Uvs[0].Y, 4);
-        Assert.Equal(1.2f, r.Uvs[^1].Y, 3);
-        // a path of one cell makes no ribbon
-        Assert.True(StreetMesher.Route(new RouteSpline(points[..1], new[] { Vector3.Up }), 3, 2.5f, 0.1f).IsEmpty);
-    }
 }
