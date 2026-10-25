@@ -159,6 +159,7 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     bool shaderTried;
     TerrainDetail detail;
     DecalClipMode clip;
+    readonly float depthBias;
     long ticks;
 
     /// <param name="rc">the render context the model files, textures and the shader load through</param>
@@ -168,9 +169,13 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     /// <param name="detail">the terrain detail the decals are laid for</param>
     /// <param name="clip">how the decals are cut along the terrain (the setting <c>&lt;Decals clip&gt;</c>)</param>
     /// <param name="report">receives each problem once</param>
+    /// <param name="depthBias">how far the decals' vertices are pulled toward the eye in world units (the decal shader's
+    /// <c>depth_bias</c>): the remake's own, for the drawn terrain's level-of-detail morph and smooth surface that the original's
+    /// terrain does not have; 0 is the original's (<c>house_decal.fx</c> has no bias)</param>
     public HouseDecalSet(RenderContext rc, MapData map, Node3D root, string shaderPath, TerrainDetail detail, DecalClipMode clip,
-        Action<string> report)
+        Action<string> report, float depthBias = 0f)
     {
+        this.depthBias = depthBias;
         this.rc = rc;
         this.map = map;
         this.root = root;
@@ -309,6 +314,7 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
         if (Shader() is not { } s) return null;
         var material = new ShaderMaterial { Shader = s };
         material.SetShaderParameter("albedo_tex", tex);
+        material.SetShaderParameter("depth_bias", depthBias);
         return new DecalMesh(ground.Positions, ground.Uvs, ground.Normals, material);
     }
 

@@ -7,6 +7,10 @@ shader_type spatial;
 //     rgb = (ambient + saturate(N . -L) * lightColor * shadow) * tex.rgb,   a = tex.a
 // The texture is the decal renderer's own house_decal.dds (HouseDecalRenderer::ctor S 006b44b0, full mip chain), sampled at
 // the mesh's texture coordinates without the half-texel offset of the other passes.
+// The original lays a decal on the terrain triangles it draws (lift 0.01, no depth bias: house_decal.fx), and its terrain has no
+// level of detail. The remake's terrain morphs toward coarser levels away from the camera and may be smooth (TerrainLayer), so
+// the surface drawn can lie above a decal laid once: depth_bias (0 = the original's) pulls the vertices toward the eye as the
+// streets do (streets/street.gdshader), the remake's own for decals that no model stands on (the harbour places' plots).
 render_mode depth_draw_never, cull_back;
 #include "vfs://shaders/sadk/ground_layer.gdshaderinc"
 #include "vfs://shaders/sadk/gamma_blend.gdshaderinc"
@@ -17,6 +21,7 @@ render_mode depth_draw_never, cull_back;
 #include "vfs://shaders/fow/fow.gdshaderinc"
 #include "vfs://shaders/sadk/light_original_model.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float depth_bias = 0.0;
 varying vec3 v_world;
 // written in fragment(), read in light() (gamma_blend)
 varying vec3 v_tex;
@@ -31,6 +36,10 @@ void vertex() {
 	v_normal_len = length(nw);
 	v_direct = original_direct(nw, v_factor);
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec4 view = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	float d = length(view.xyz);
+	if (depth_bias > 0.0 && d > depth_bias) view.xyz *= (d - depth_bias) / d;
+	POSITION = PROJECTION_MATRIX * view;
 }
 
 void fragment() {
