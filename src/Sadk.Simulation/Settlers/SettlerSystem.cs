@@ -132,12 +132,13 @@ public sealed partial class SettlerSystem : SimSystem
     }
 
     // the destructors (S 006568b0 and the class dtors): a carrier's own (Carrier::dtor S 0065afb0, the carrier jobs), a
-    // builder's ship link (Constructor::dtor S 0065e600), then the
+    // soldier's own (Soldier::dtor S 0065a4e0, the soldier jobs), a builder's ship link (Constructor::dtor S 0065e600), then the
     // carried package discarded and the home reference unlinked (Settler_UnlinkHomeBuilding S 0053bf80); the other links are
     // released by their owners
     void Destroy(Settler s, RemoveReason reason, EntityId into)
     {
         if (s is Carrier carrier) CarrierJobs?.Destroyed(carrier);
+        if (s is Soldier soldier) SoldierJobs?.Destroyed(soldier);
         // Constructor::dtor S 0065e600: the ship link (the site link is the village's, Workplaces below)
         if (s is Constructor { ConstructionShip.IsValid: true } builder) UnlinkShipConstructor(builder);
         if (s.Package.IsValid) Transport?.DiscardPackage(s);

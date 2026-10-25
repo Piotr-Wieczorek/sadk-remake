@@ -104,6 +104,36 @@ public sealed partial class MilitarySystem
     }
 
     /// <summary>
+    /// <c>Soldier::dtor</c> S 0065a4e0 [known], when the settler system erases or removes the soldier: its home and the
+    /// projectiles flying at it (<see cref="ReleaseHomeAndProjectiles"/>), its order and pairing (<c>UnlinkOrderAndPairing</c>
+    /// S 006588d0), then the fight state's destructor <c>SoldierFightState::Destruct</c> S 0065c080 (with a fight reference or
+    /// <c>inFight</c>: <see cref="LeaveFight"/> and <see cref="ReleaseAll"/>, so the soldier leaves its fight's side list and
+    /// a fight whose last soldier it was ends), then the bow's destructor (<c>Bow::dtor</c> S 0065f1f0: its last projectile's
+    /// source becomes a position at the soldier's cell, <c>MilitaryLink_UnlinkProjectileFromSourceSoldier</c> S 0053ce90 →
+    /// <c>ProjectileOwner::ClearSettler</c> S 00570530). A soldier whose <c>inFight</c> is set without a fight reference makes
+    /// the original's <c>ReleaseAll</c> pass a null fight to <c>Fight::RemoveSoldier</c> S 005719b0 and crash (a ship deleted
+    /// with soldiers of an active mission aboard); the remake skips the side list there.
+    /// </summary>
+    public void Destroyed(Soldier soldier)
+    {
+        ReleaseHomeAndProjectiles(soldier);
+        UnlinkOrderAndPairing(soldier);
+        var fs = soldier.FightState;
+        if (fs.Fight is not null || fs.InFight)
+        {
+            LeaveFight(soldier);
+            ReleaseAll(soldier);
+        }
+        if (soldier.LastProjectile is { } p)
+        {
+            p.Source.Settler = EntityId.None;
+            p.Source.Cell = soldier.Cell;
+            p.Source.Kind = 2;
+            soldier.LastProjectile = null;
+        }
+    }
+
+    /// <summary>
     /// <c>Soldier::OnEnterBuilding</c> S 00659300: a fight state still held is released; with an order building (the newcomer of
     /// an exchange) the paired old soldier is unlinked from the entered building and this one linked instead.
     /// </summary>

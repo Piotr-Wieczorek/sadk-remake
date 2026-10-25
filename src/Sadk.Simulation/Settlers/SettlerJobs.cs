@@ -205,6 +205,12 @@ public interface ISoldierJobs
     void ReleaseLinks(Soldier soldier);
 
     /// <summary>
+    /// <c>Soldier::dtor</c> S 0065a4e0, before the settler is announced removed: its home, the projectiles flying at it, its
+    /// order and pairing, its fight state and its bow's last projectile released.
+    /// </summary>
+    void Destroyed(Soldier soldier) { }
+
+    /// <summary>
     /// The cinematic flag (<c>GameSystem+0xec</c>, military.md §4): no damage, no healing, frozen countdowns, free ammunition.
     /// </summary>
     bool CinematicActive => false;
