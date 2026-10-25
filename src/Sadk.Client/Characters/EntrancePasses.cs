@@ -289,11 +289,15 @@ public sealed class EntrancePasses
     }
 
     // CharacterSettler::FindTargetBuilding S 006c70c0: the building whose entrance is the settler's own cell (movement +0x128;
-    // ownCell, or a fine walk) or the cell its step goes to (+0x28); without ownCell only while a step runs
+    // ownCell, or a fine walk) or the cell its step goes to (+0x28); without ownCell only while a step runs. "A step runs" is
+    // progress >= 0 (the x87 test FLDZ / FCOMP [+4] / TEST AH,0x41 / JP at S 006c70d0..006c70dc, [known] from the disassembly):
+    // a step that has just started has progress exactly 0, and the refresh runs in that very tick (SetPath fires inside
+    // StartRoughMove, the render hook is the last step of the tick) with no retry, so a carrier walking into its building
+    // (state 0x13) finds the building only with this test.
     long Find(Walker w, bool ownCell)
     {
         var m = w.Last;
-        bool stepping = m.Progress > 0f;
+        bool stepping = m.Progress >= 0f;
         if (!ownCell && !stepping) return -1;
         if (w.Target != -1) return -1;
         bool fine = (m.Flags & MotionFlags.FineMode) != 0;
@@ -303,11 +307,13 @@ public sealed class EntrancePasses
 
     // UpdateBuildingEntrancePass S 006c7510 with GetDoorPassDirection S 006c73a0: while a step runs, a step to the entrance goes
     // in (+1), one from it comes out (−1); a fine step comes out from the entrance's vertex and goes in when it ends within 3
-    // fine steps of it; beyond the direction's distance in the step's progress the door opens
+    // fine steps of it; beyond the direction's distance in the step's progress the door opens. The guards of S 006c7510 and
+    // S 006c73a0 are progress >= 0 (S 006c7526..006c752e, S 006c73d0..006c73e1); only the threshold test (thr < progress,
+    // S 006c756c..006c7573) is strict
     void EntrancePass(Walker w)
     {
         var m = w.Last;
-        if (!(m.Progress > 0f) || !entrances.TryGetValue(w.Target, out var entrance)) return;
+        if (!(m.Progress >= 0f) || !entrances.TryGetValue(w.Target, out var entrance)) return;
         int direction;
         if ((m.Flags & MotionFlags.FineMode) == 0)
             direction = entrance == HexGrid.CellOfVertex(m.To) ? 1 : entrance == HexGrid.CellOfVertex(m.From) ? -1 : 0;

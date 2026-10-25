@@ -255,6 +255,44 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.Empty(doors.Triggers);
     }
 
+    // The refresh runs in the tick a walk starts (SetPath fires inside StartRoughMove, the render hook is the last step of the
+    // tick), when the step's progress is exactly 0; "moving" in S 006c70c0, S 006c73a0 and S 006c7510 is progress >= 0 (x87
+    // FLDZ / FCOMP / TEST AH,0x41 / JP), only the threshold is strict. The carrier walking into its building (0x13) found no
+    // building at progress 0 and its door never opened.
+    [Fact]
+    public void ACarrierWalkingIntoABuildingFindsItsDoorInTheTickTheStepStarts()
+    {
+        if (!MatchKit.Available) return;
+        var doors = new Doors();
+        var passes = new EntrancePasses { Buildings = doors };
+        var entrance = new MapPos(10, 11);
+        var outside = new MapPos(10, 12);
+        var carrier = new EntityId(1);
+        passes.Apply(Record(-1, new SimEvent[]
+        {
+            new BuildingAdded(new EntityId(100), null, 0, new MapPos(10, 10), default, AddReason.Placed, null, entrance, 0, 0),
+            new EntityAdded(carrier, EntityKind.Settler, SettlerGood(SettlerType.Carrier), 0, outside, HexGrid.SampleVertex(outside), AddReason.Placed),
+        }));
+        // EnterBuilding (state 0x13): the first sample of the step has progress 0, no door yet (0 is not beyond 0.3)
+        passes.Apply(Record(1, new SimEvent[] { new EntityStateChanged(carrier, 0x13), new SettlerPathChanged(carrier) }, Step(1, outside, entrance, 0f)));
+        Assert.Equal(100, passes.TargetOf(1));
+        Assert.Empty(doors.Triggers);
+        passes.Apply(Record(2, Array.Empty<SimEvent>(), Step(1, outside, entrance, 0.2f)));
+        Assert.Empty(doors.Triggers);
+        passes.Apply(Record(3, Array.Empty<SimEvent>(), Step(1, outside, entrance, 0.4f)));
+        Assert.Equal(new long[] { 100 }, doors.Triggers);
+        // inside (0x14, no step) the target stays until the next SetPath; then LeaveBuilding after the delivery (0x15) walks out:
+        // the step starts at progress 0 on the entrance, found by the own cell, and the door is held open from the next sample
+        doors.Triggers.Clear();
+        passes.Apply(Record(4, new SimEvent[] { new EntityStateChanged(carrier, 0x14) }, Step(1, entrance, entrance, -1f)));
+        Assert.Equal(100, passes.TargetOf(1));
+        passes.Apply(Record(5, new SimEvent[] { new EntityStateChanged(carrier, 0x15), new SettlerPathChanged(carrier) }, Step(1, entrance, outside, 0f)));
+        Assert.Equal(100, passes.TargetOf(1));
+        Assert.Empty(doors.Triggers);
+        passes.Apply(Record(6, Array.Empty<SimEvent>(), Step(1, entrance, outside, 0.05f)));
+        Assert.Equal(new long[] { 100 }, doors.Triggers);
+    }
+
     [Fact]
     public void AFigureOnAStreetSplineKeepsItsTargetUntilItLeavesTheStreet()
     {
@@ -334,6 +372,50 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.All(doors.Triggers, b => Assert.Contains(b, doors.Buildings));
     }
 
+    [Fact]
+    public void EveryCarrierDeliveryOfAMatchFindsTheDoorOfItsBuilding()
+    {
+        if (!MatchKit.Available) return;
+        var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
+        var doors = new DrawnBuildings();
+        var passes = new EntrancePasses { Buildings = doors };
+        var start = world.TakeEvents().ToArray();
+        doors.Note(start);
+        passes.Apply(new TickRecord(-1, false, start, null, -1));
+        var carriers = new HashSet<long>();
+        var motion = new List<MotionSample>();
+        // the buildings' door triggers by tick, to see that the building a carrier walks into is triggered while it walks
+        var pending = new List<(long Carrier, long Building, int Tick, int Seen)>();
+        int deliveries = 0, opened = 0;
+        for (int i = 0; i < 2500; i++)
+        {
+            world.BeginTick();
+            world.UpdateSystems();
+            var events = world.TakeEvents().ToArray();
+            motion.Clear();
+            world.CollectMotion(motion);
+            doors.Note(events);
+            foreach (var e in events)
+                if (e is EntityAdded a && a.Kind == EntityKind.Settler && (a.Type?.Definition as GoodDef)?.SettlerType == SettlerType.Carrier)
+                    carriers.Add(a.Id.Value);
+            passes.Apply(new TickRecord(world.Tick, false, events, null, world.Tick, motion.ToArray()));
+            foreach (var e in events)
+                if (e is EntityStateChanged { State: 0x13 } s && carriers.Contains(s.Entity.Value))
+                {
+                    // EnterBuilding: the building at the step's destination cell is the carrier's target at once
+                    long building = passes.TargetOf(s.Entity.Value);
+                    Assert.NotEqual(-1, building);
+                    deliveries++;
+                    pending.Add((s.Entity.Value, building, world.Tick, doors.TriggersOf(building)));
+                }
+            for (int k = pending.Count - 1; k >= 0; k--)
+                if (doors.TriggersOf(pending[k].Building) > pending[k].Seen) { opened++; pending.RemoveAt(k); }
+                else if (world.Tick - pending[k].Tick > 40) Assert.Fail($"carrier {pending[k].Carrier} entered building {pending[k].Building} at tick {pending[k].Tick} without opening its door");
+        }
+        Assert.True(deliveries > 0, "no carrier entered a building");
+        Assert.True(opened > 0);
+    }
+
     // the buildings the world added, drawn with the shipped default distances
     sealed class DrawnBuildings : IBuildingEntrances
     {
@@ -349,6 +431,7 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
 
         public (float Enter, float Leave)? EntranceDistances(long building) => Buildings.Contains(building) ? (0.3f, 0f) : null;
         public bool Door(long building) { Triggers.Add(building); return true; }
+        public int TriggersOf(long building) => Triggers.Count(b => b == building);
     }
 
     // ── the footsteps (S 006904f0, S 006903f0) ──
