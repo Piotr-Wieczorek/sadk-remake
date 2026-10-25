@@ -443,8 +443,19 @@ public sealed partial class MatchView : Node3D
             list.GoTo += FocusCell;
             list.Symbol += (type, cell) => minimap.Symbols.Add(type, cell.X, cell.Y);
             frame.AttachMessages(list);
-            frame.AttachStatistics(new Hud.StatisticsPanel(panelUi, rc.Document(Hud.StatisticsPanel.LayoutFile), host, local, colours,
-                rc.Document(BuildMode.BuildingIcons.File)));
+            var statistics = new Hud.StatisticsPanel(panelUi, rc.Document(Hud.StatisticsPanel.LayoutFile), host, local, colours,
+                rc.Document(BuildMode.BuildingIcons.File));
+            frame.AttachStatistics(statistics);
+            // a building row's click (StatsBuilding::OnButtonClick S 00643a90): Selection::ResetHandles and SelectBuilding, the
+            // building's cell into the menu selection, RefreshFromGameSelection(0, 1): no panel, the camera to the cell
+            if (build is { } statisticsBuild)
+                statistics.BuildingChosen += (id, cell) =>
+                {
+                    statisticsBuild.Selection.SelectGame(new Selection.SelectionTarget(Selection.GameSelection.Building, id));
+                    statisticsBuild.Selection.SetCell(cell);
+                    statisticsBuild.Selection.RefreshFromGame(refreshPanel: false);
+                    FocusCell(cell);
+                };
             // the top right bar: the goods bar and the drop-downs cbMessages and cbMenu, which takes the back button's place
             frame.AttachTopBar(panelUi, Hud.GoodSets.Read(rc.Document(Hud.GoodSets.File)),
                 Hud.SmallGoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), local, entry => frame.MenuChosen(entry, intents));

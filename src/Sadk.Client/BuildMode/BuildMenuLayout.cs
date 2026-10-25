@@ -193,8 +193,17 @@ public sealed class BuildMenuLayout
     {
         var m = Numbers(mapping);
         if (texture is null || m.Length != 4 || m[2] <= 0 || m[3] <= 0) return null;
-        return new UiPicture($"game/gfx/{texture}.dds", new Rect2(m[0], m[1], m[2], m[3]), border);
+        return new UiPicture(TexturePath(texture), new Rect2(m[0], m[1], m[2], m[3]), border);
     }
+
+    /// <summary>
+    /// A layout texture's logical path: <c>game/gfx/&lt;name&gt;.dds</c>. A name that already ends in <c>.dds</c> (only the
+    /// statistics' tech tree pictures, <c>menuStatistics.xml</c> <c>techtree_bavaria.dds</c>) is taken as it is [inferred: the
+    /// original's code also loads interface textures by names with the extension, <c>ui_ingame4.dds</c> S 007e5b20, so both
+    /// forms resolve there].
+    /// </summary>
+    internal static string TexturePath(string texture) =>
+        texture.EndsWith(".dds", StringComparison.OrdinalIgnoreCase) ? $"game/gfx/{texture}" : $"game/gfx/{texture}.dds";
 
     internal static Vector2? Pair(XElement? e, string attribute)
     {

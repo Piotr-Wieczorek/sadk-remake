@@ -574,7 +574,7 @@ public sealed class HudTests
     [Fact]
     public void CurvesAreSmoothedFromTheOldPointsAndAnchoredRight()
     {
-        var points = StatisticsCurves.Points(new[] { 0, 10, 0, 10 }, 10);
+        var points = StatisticsCurves.Points(new[] { 0, 10, 0, 10 }, 10, 4);
         Assert.Equal(new[] { new Vector2(0, 0), new Vector2(1 / 3f, 1), new Vector2(2 / 3f, 0), new Vector2(1, 1) }, points);
         var once = StatisticsCurves.Smooth(points, 0.2f, 1);
         Assert.Equal(new Vector2(1 / 3f, 0.8f), once[1]);                       // 1 + ((0 + 0) / 2 − 1) · 0.2
@@ -582,9 +582,12 @@ public sealed class HudTests
         Assert.Equal(points[0], once[0]);
         Assert.Equal(points[3], once[3]);
         // four samples in a 60-minute range: the curve takes the right 4/60 of the plot
-        var size = new Vector2(722, 240);
-        Assert.Equal(new Vector2(722 - 722 * 4 / 60f, 240), StatisticsCurves.Place(points[0], 4, 60, size));
-        Assert.Equal(new Vector2(722, 0), StatisticsCurves.Place(points[3], 4, 60, size));
+        var (scale, offset) = StatisticsCurves.Horizontal(4, 60, 722);
+        Assert.Equal(4 / 60f, scale, 6);
+        Assert.Equal(722 - 722 * 4 / 60f, offset, 3);
+        // a point list longer than the series is cut to it; max 0 counts as 1
+        Assert.Equal(2, StatisticsCurves.Points(new[] { 3, 5 }, 0, 9).Length);
+        Assert.Equal(new Vector2(1, 5), StatisticsCurves.Points(new[] { 3, 5 }, 0, 9)[1]);
         Assert.Equal(0, StatisticsCurves.TimeLabel(0, 30, 60));
         Assert.Equal(30, StatisticsCurves.TimeLabel(6, 30, 60));
         Assert.Equal(20, StatisticsCurves.TimeLabel(5, 30, 60));

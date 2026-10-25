@@ -130,6 +130,13 @@ public sealed class UiBuilder
     public AtlasTexture? Picture(UiPicture? p) => p is not null && texture(p.Texture) is { } atlas ? Atlas(atlas, p.Region) : null;
 
     /// <summary>
+    /// A whole texture of <c>game/gfx/</c> by its layout name (a curve's line texture, which its own texture coordinates
+    /// address), or null.
+    /// </summary>
+    public Texture2D? Texture(string? textureName) =>
+        textureName is { Length: > 0 } ? texture(BuildMenuLayout.TexturePath(textureName)) : null;
+
+    /// <summary>
     /// A layout's mapping on a texture as the original addresses it. The original creates every texture with the default
     /// size (<c>CTexture::CreateD3DTexture</c> S 004e7a9e passes <c>D3DX_DEFAULT</c> for width and height), which rounds a
     /// side that is no power of two up to the next one and stretches the picture over it; a shape's texture coordinates

@@ -40,27 +40,29 @@ public static class StatisticsCurves
     }
 
     /// <summary>
-    /// <c>StatsGraphPlayers::RefreshGraphs</c> S 00642fe0 step 4: the points <c>(j / (n − 1), sample_j / max)</c> of a whole
-    /// series (0..1 each; y up).
+    /// <c>StatsGraphPlayers::RefreshGraphs</c> S 00642fe0 step 4 and <c>StatsGraphInventory::RefreshGraphs</c> S 00642590 step 3:
+    /// the points <c>(j · (1 / (n − 1)), value_j · (1 / max))</c> with <paramref name="max"/> 1 when 0, for <c>j</c> below
+    /// <paramref name="count"/>, the size of the curve's point list (the values' length when it was resized to them). y is up.
+    /// A point list longer than the values (which the original reads past their end, failing) is cut to them.
     /// </summary>
-    public static Vector2[] Points(IReadOnlyList<int> samples, float max)
+    public static Vector2[] Points(IReadOnlyList<int> values, int max, int count)
     {
-        int n = samples.Count;
-        var p = new Vector2[n];
-        float yScale = max == 0 ? 1f : 1f / max;
-        for (int j = 0; j < n; j++) p[j] = new Vector2(n > 1 ? j / (float)(n - 1) : 0f, samples[j] * yScale);
+        int n = values.Count;
+        float xStep = 1f / (n - 1);
+        float yScale = 1f / (max == 0 ? 1 : max);
+        var p = new Vector2[Math.Min(count, n)];
+        for (int j = 0; j < p.Length; j++) p[j] = new Vector2(j * xStep, values[j] * yScale);
         return p;
     }
 
     /// <summary>
-    /// A normalised point in the plot of <paramref name="size"/> pixels: the curve is anchored at the right edge and one sample
-    /// is <c>W / range</c> wide (<c>scale.x = n / range</c>, <c>offset.x = W − W · scale.x</c>), y up.
+    /// The curve's horizontal place (<c>RefreshGraphs</c> S 00642fe0, S 00642590): <c>scale.x = 1 / (range / points)</c> and
+    /// <c>offset.x = −(W · scale.x − W)</c>, so the curve ends at the right edge and one sample is <c>W / range</c> wide.
     /// </summary>
-    public static Vector2 Place(Vector2 point, int count, int range, Vector2 size)
+    public static (float Scale, float Offset) Horizontal(int points, int range, float width)
     {
-        float scaleX = range > 0 ? count / (float)range : 1f;
-        float offsetX = size.X - size.X * scaleX;
-        return new Vector2(offsetX + point.X * size.X * scaleX, (1f - point.Y) * size.Y);
+        float scale = 1f / (range / (float)points);
+        return (scale, -(width * scale - width));
     }
 
     /// <summary>
@@ -68,25 +70,35 @@ public static class StatisticsCurves
     /// <c>now</c> the simulated minutes.
     /// </summary>
     public static int TimeLabel(int i, int nowMinutes, int range) => Math.Max(nowMinutes - (6 - i) * (range / 6), 0);
+
+    /// <summary>
+    /// <c>SetValueAxisMax</c> S 0064bde0: the maximum clamped to 0 or more; label 1 shows it, label 0 half of it
+    /// (<c>max &gt;&gt; 1</c>).
+    /// </summary>
+    public static (string Half, string Top) ValueLabels(int max)
+    {
+        int value = Math.Max(max, 0);
+        return ((value >> 1).ToString(), value.ToString());
+    }
 }
 
 /// <summary>
-/// The statistics panel (<c>menuStatistics.xml</c>, <c>nMenu::StatisticPanel</c>; ingame-ui.md §3.8.1, hud-panels.md §3.1):
-/// built from its layout (frame, close button, the four tabs), with tab 0's player graph: <c>contGraphPlayers</c> with the
-/// time slider <c>timeScaling</c> and the category chooser <c>filter</c> (the layout's <c>ComboBoxNew</c>, a
-/// <see cref="UiCombo"/> whose header and rows click as the original's buttons do; its eight entries <c>string0..7</c>), <c>graphPlayers</c> with the seven time labels and the two value labels, and one
-/// curve per player that is active and spotted by the local player (the own player always), in the player's colour, from
-/// the series of the chosen category (<see cref="StatisticsCurves"/>). It redraws when it opens, when the category or the
-/// range changes, and on <see cref="StatisticsSampled"/> while shown.
-/// <para>
-/// Not yet: the player rows, the inventory, buildings and tech tree tabs (their frames are drawn, empty), the curves'
-/// ribbon shader (a <c>Line2D</c> with the line texture of the <c>graph</c> template, as wide as the original's ribbon
-/// at the layouts' reference height). The curve colours are the interface's player colours ([known]
-/// <c>StatsGraphPlayers::RefreshGraphs</c> S 00642fe0 at 0064335e → <c>Table_0087f8c8_GetEntryForPlayer</c> S 0060ee20: the
-/// table S 0087f8c8 at the player's colour index, filled from <c>iconconfig.xml &lt;PlayerColors&gt;</c> by
-/// <c>IconConfig::LoadFromXml</c> S 00611320; <see cref="UiPlayerColours"/>), alpha included, not the world's colours of
-/// <c>menu.cfg</c> (S 0087ead8).
-/// </para>
+/// The statistics panel (<c>menuStatistics.xml</c>, <c>nMenu::StatisticPanel</c> S 00621d20, <c>OnXmlLoaded</c> S 006225d0;
+/// ingame-ui.md §3.8.1, hud-panels.md §3.1), built from its layout: the frame, the close button and the tab control with its
+/// four pages.
+/// <list type="bullet">
+/// <item><description>Page 0: the player rows <c>playerInfo0..5</c> in <c>contPlayerInfo</c> and the player graph in
+/// <c>contGraphPlayers</c>: the time slider <c>timeScaling</c>, the category chooser <c>filter</c> (the layout's
+/// <c>ComboBoxNew</c> as a <see cref="UiCombo"/>), <c>graphPlayers</c> with its seven time and two value labels and the curves
+/// <c>graph0..7</c> (<see cref="UiGraph"/>; <c>StatisticsPanel.Players.cs</c>).</description></item>
+/// <item><description>Page 1: the goods and soldier lists in <c>contInventory</c> and the inventory graph in
+/// <c>contGraphInventory</c> (<c>StatisticsPanel.Inventory.cs</c>).</description></item>
+/// <item><description>Page 2: one row per building type of the local tribe; page 3: the local tribe's tech tree picture
+/// (<c>StatisticsPanel.Buildings.cs</c>).</description></item>
+/// </list>
+/// Opening and closing fade over 0.2 s (<c>Game::ToggleStatisticPanel</c> S 005eb780, <c>OnHide</c> S 006217f0). The panel is
+/// made once per match and keeps its page, category, ranges, switches and marked goods between openings, as the original's
+/// object does.
 /// </summary>
 public sealed partial class StatisticsPanel : Control
 {
@@ -99,7 +111,7 @@ public sealed partial class StatisticsPanel : Control
     public const string LayoutFile = "game/ui/layout/menuStatistics.xml";
 
     /// <summary>
-    /// The fade (0.2 s, <c>Game::ToggleStatisticPanel</c> S 005eb780).
+    /// The fades in and out (0.2 s, <c>Game::ToggleStatisticPanel</c> S 005eb780, <c>StatisticPanel::OnHide</c> S 006217f0).
     /// </summary>
     public const float FadeSeconds = 0.2f;
 
@@ -107,15 +119,9 @@ public sealed partial class StatisticsPanel : Control
     readonly int local;
     readonly PlayerColours colours = null!;
     readonly Color[] uiColours = UiPlayerColours.ImageDefaults.ToArray();
-    readonly List<Line2D> curves = new();
-    readonly List<Label> timeLabels = new();
-    readonly List<Label> valueLabels = new();
-    Control? plot;
-    UiCombo? filter;
-    float strength = 0.2f, thickness = 0.009f;
-    int iterations = 5;
-    int category, range = 60;
-    bool dirty = true;
+    readonly UiBuilder ui = null!;
+    UiTabs? tabs;
+    Tween? fade;
 
     public StatisticsPanel() { }
 
@@ -124,14 +130,19 @@ public sealed partial class StatisticsPanel : Control
     /// <param name="host">the tick driver whose world is read</param>
     /// <param name="local">the viewing player</param>
     /// <param name="colours">the players' colour indices</param>
-    /// <param name="iconConfig"><c>iconconfig.xml</c>, whose <c>PlayerColors</c> colour the curves</param>
+    /// <param name="iconConfig"><c>iconconfig.xml</c>: <c>PlayerColors</c> colour the curves and names, <c>GoodColors</c> the
+    /// goods' curves, <c>Goods</c> and <c>Buildings</c> give the icons</param>
     public StatisticsPanel(UiBuilder ui, XDocument? layout, ISimHost host, int local, PlayerColours colours, XDocument? iconConfig)
     {
         Name = "Statistics";
+        this.ui = ui;
         this.host = host;
         this.local = local;
         this.colours = colours;
         uiColours = UiPlayerColours.Read(iconConfig);
+        goodColours = GoodColours.Read(iconConfig);
+        goodIcons = Selection.GoodIcons.Read(iconConfig);
+        buildingIcons = BuildMode.BuildingIcons.Read(iconConfig);
         Visible = false;
         MouseFilter = MouseFilterEnum.Stop;
         if (layout?.Root is not { } root)
@@ -139,25 +150,22 @@ public sealed partial class StatisticsPanel : Control
             GD.PrintErr($"core.game.statistics: {LayoutFile} missing; no statistics panel");
             return;
         }
-        Build(ui, ui.Templates.Element(root));
+        Build(ui.Templates.Element(root));
     }
 
-    /// <summary>
-    /// The category shown (0..7).
-    /// </summary>
-    public int Category => category;
+    World? World => host.World as World;
 
     /// <summary>
-    /// The time range in minutes.
+    /// The page shown (0 statistics, 1 inventory, 2 buildings, 3 tech tree).
     /// </summary>
-    public int Range => range;
+    public int Tab => tabs?.Active ?? -1;
 
     /// <summary>
-    /// The players whose curves are drawn.
+    /// A fade runs (the panel's owned-animation count, <c>nUi::Object +0x13c</c>).
     /// </summary>
-    public IReadOnlyList<int> ShownPlayers { get; private set; } = Array.Empty<int>();
+    public bool Fading => fade is { } f && f.IsValid() && f.IsRunning();
 
-    void Build(UiBuilder ui, UiElement root)
+    void Build(UiElement root)
     {
         var rect = root.Rect(ui.Screen, ui.Screen);
         Size = rect.Size;
@@ -169,72 +177,37 @@ public sealed partial class StatisticsPanel : Control
         ui.Shape(this, root.Child("shape"), root);
         foreach (var child in root.Created()) ui.Build(child, this, rect.Size);
         if (FindChild("closeButton", true, false) is BaseButton close) close.Pressed += Close;
-        // the tab control is a member the panel loads by name (no controltype)
-        if (ui.Build(root.Child("tab"), this, rect.Size, "tabcontrol") is not UiTabs { Pages.Count: >= 1 } tabs)
+        // the tab control is a member the panel loads by name (no controltype); the constructor makes pages 0..2, the layout's
+        // count="4" adds page 3 (TabControl::LoadFromXml S 004bad00)
+        if (ui.Build(root.Child("tab"), this, rect.Size, "tabcontrol") is not UiTabs { Pages.Count: >= 3 } t)
         {
-            GD.PrintErr($"core.game.statistics: {LayoutFile} has no tab control");
+            GD.PrintErr($"core.game.statistics: {LayoutFile} has no tab control with three pages");
             return;
         }
-        var page = tabs.Pages[0];
-        var contElement = root.Child("contGraphPlayers");
-        var cont = ui.Build(contElement, page, page.Size, "picture");
-        var graphElement = root.Child("graphPlayers");
-        var graph = ui.Build(graphElement, cont, cont.Size, "picture");
-        // the plot: the graph template's place (48 34, 722 × 240) and attributes
-        var curve = graphElement.Child("graph0");
-        var plotRect = curve.Rect(graph.Size, ui.Screen);
-        strength = curve.Float("smoothingStrength", 0.2f);
-        iterations = curve.Int("smoothingIterations", 5);
-        thickness = curve.Float("lineThickness", 0.009f);
-        plot = new Control { Name = "plot", Position = plotRect.Position, Size = plotRect.Size, ClipContents = curve.Bool("clipping", true), MouseFilter = MouseFilterEnum.Ignore };
-        graph.AddChild(plot);
-        var line = ui.Picture(curve.Attr("texture"), LineMapping(curve));
-        for (int i = 0; i < 8; i++)
-        {
-            var l = new Line2D
-            {
-                Name = $"graph{i}", Width = 2f * thickness * HudFrame.Reference.Y, Texture = line,
-                TextureMode = Line2D.LineTextureMode.Stretch, JointMode = Line2D.LineJointMode.Round, Antialiased = true, Visible = false,
-            };
-            plot.AddChild(l);
-            curves.Add(l);
-        }
-        // the axis labels: each from its own place, in the shared text's look
-        var timeText = graphElement.Child("textTimeInfo").Text();
-        for (int i = 0; i < 7; i++) timeLabels.Add(AxisLabel(ui, graphElement.Child($"textTimeInfo{i}"), graph, timeText));
-        var valueText = graphElement.Child("textHeightInfo").Text();
-        for (int i = 0; i < 2; i++) valueLabels.Add(AxisLabel(ui, graphElement.Child($"textHeightInfo{i}"), graph, valueText));
-        if (cont.FindChild("timeScaling", true, false) is UiSlider slider)
-            slider.ValueChanged += v =>
-            {
-                range = StatisticsCurves.TimeRange(v);
-                dirty = true;
-            };
-        // filter is a ComboBoxNew (template comboboxSettings): the generic build made a plain node of it, which the combo box
-        // takes the place of
-        if (cont.FindChild("filter", true, false) is Control place && place.GetParent() is Control holder)
-        {
-            holder.RemoveChild(place);
-            place.QueueFree();
-            var combo = filter = ui.Build<UiCombo>(contElement.Child("filter"), holder, holder.Size);
-            combo.PopupLayer = this;
-            combo.ItemSelected += index =>
-            {
-                category = index;
-                foreach (var c in curves) c.ClearPoints();
-                dirty = true;
-            };
-        }
+        tabs = t;
+        BuildPlayers(root, t.Pages[0]);
+        BuildPlayerGraph(root, t.Pages[0]);
+        BuildInventory(root, t.Pages[1]);
+        BuildBuildings(root, t.Pages[2]);
+        if (t.Pages.Count > 3) ShowTechTree(t.Pages[3]);
     }
 
-    static string? LineMapping(UiElement curve)
+    /// <summary>
+    /// The axis labels of a graph (<c>nMenu::StatsGraph</c> S 0064bef0: <c>textTimeInfo0..6</c>, <c>textHeightInfo0..1</c>), each at
+    /// its own place in the shared text's look.
+    /// </summary>
+    (List<Label> Time, List<Label> Value) AxisLabels(UiElement graphElement, Control graph)
     {
-        var x = UiElement.Numbers(curve.Attr("mappingX"));
-        var y = UiElement.Numbers(curve.Attr("mappingY"));
-        return x.Length == 4 && y.Length == 2 ? $"{x[0]} {y[0]} {x[3] - x[0]} {y[1] - y[0]}" : null;
+        var time = new List<Label>();
+        var value = new List<Label>();
+        var timeText = graphElement.Child("textTimeInfo").Text();
+        for (int i = 0; i < 7; i++) time.Add(AxisLabel(graphElement.Child($"textTimeInfo{i}"), graph, timeText));
+        var valueText = graphElement.Child("textHeightInfo").Text();
+        for (int i = 0; i < 2; i++) value.Add(AxisLabel(graphElement.Child($"textHeightInfo{i}"), graph, valueText));
+        return (time, value);
     }
 
-    static Label AxisLabel(UiBuilder ui, UiElement e, Control parent, UiText? look)
+    Label AxisLabel(UiElement e, Control parent, UiText? look)
     {
         var holder = ui.Build(e, parent, parent.Size, "label");
         var text = look ?? new UiText("0", null, null, "center", Vector2.Zero, Vector2.Zero, false);
@@ -244,89 +217,101 @@ public sealed partial class StatisticsPanel : Control
     }
 
     /// <summary>
-    /// <c>Game::ToggleStatisticPanel</c> S 005eb780: shown → fades out; else fades in.
+    /// <c>RefreshTimeAxisLabels</c> S 0064bd60 (every frame, <c>StatsGraph</c>'s update S 0064be30): <c>now</c> is the next
+    /// tick's time in simulated minutes, rounded.
+    /// </summary>
+    void RefreshTimeLabels(List<Label> labels, int range)
+    {
+        int now = (int)MathF.Round((float)(host.Clock.Tick * host.Clock.TickInterval / 60.0));
+        for (int i = 0; i < labels.Count; i++) labels[i].Text = StatisticsCurves.TimeLabel(i, now, range).ToString();
+    }
+
+    static void SetValueLabels(List<Label> labels, int max)
+    {
+        if (labels.Count != 2) return;
+        var (half, top) = StatisticsCurves.ValueLabels(max);
+        labels[0].Text = half;
+        labels[1].Text = top;
+    }
+
+    /// <summary>
+    /// <c>Game::ToggleStatisticPanel</c> S 005eb780: shown and not fading → fades out (<c>OnHide</c> S 006217f0); in every other
+    /// case (hidden, or still fading) it fades in.
     /// </summary>
     public void Toggle()
     {
-        if (Visible) Close();
+        if (Visible && !Fading) Close();
         else Open();
     }
 
+    /// <summary>
+    /// Fades the panel in over 0.2 s (<c>nUi::Object::FadeIn</c>), from the opacity it has.
+    /// </summary>
     public void Open()
     {
-        dirty = true;
-        if (Visible) return;
+        fade?.Kill();
+        if (!Visible) Modulate = new Color(1, 1, 1, 0);
         Visible = true;
-        Modulate = new Color(1, 1, 1, 0);
-        CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process).TweenProperty(this, "modulate:a", 1f, FadeSeconds);
+        RefreshAll();
+        fade = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
+        fade.TweenProperty(this, "modulate:a", 1f, FadeSeconds);
     }
 
-    public void Close() => Visible = false;
-
     /// <summary>
-    /// A sample arrived (the statistics listener): the curves again while shown.
+    /// <c>StatisticPanel::OnHide</c> S 006217f0: fades out over 0.2 s, then hidden.
     /// </summary>
-    public void Note(StatisticsSampled e) => dirty = true;
-
-    /// <summary>
-    /// Chooses a category as the filter does (unattended runs).
-    /// </summary>
-    public void Choose(int series)
+    public void Close()
     {
-        if (series < 0 || series >= StatisticsCurves.Series) return;
-        category = series;
-        if (filter is not null) filter.Selected = series;
-        dirty = true;
+        if (!Visible) return;
+        fade?.Kill();
+        fade = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process);
+        fade.TweenProperty(this, "modulate:a", 0f, FadeSeconds);
+        fade.Finished += () => Visible = false;
     }
 
-    void Refresh()
+    /// <summary>
+    /// Shows a page as a click on its tab button does (unattended runs).
+    /// </summary>
+    public void ShowTab(int index)
     {
-        dirty = false;
-        if (host.World is not World world || world.View<IStatisticsView>() is not { } stats || !world.TryGetSystem<PlayerTable>(out var table) || plot is null) return;
-        var me = PlayerTable.IsSlot(local) ? table[local] : null;
-        var shown = new List<int>();
-        int max = int.MinValue;
-        for (int i = 0; i < 8 && i < curves.Count; i++)
-        {
-            var p = table[i];
-            bool show = p.Active && stats.IsActive(i) && (i == local || me?.HasSpotted(i) == true);
-            curves[i].Visible = show;
-            if (!show) continue;
-            shown.Add(i);
-            var series = stats.Series(i, category);
-            if (series.Count > 1) max = Math.Max(max, series.Max());
-        }
-        ShownPlayers = shown;
-        if (shown.Count == 0) return;
-        float yMax = max <= 0 ? 1f : max;
-        foreach (int i in shown)
-        {
-            var series = stats.Series(i, category);
-            if (series.Count <= 1) continue;
-            var points = StatisticsCurves.Smooth(StatisticsCurves.Points(series, yMax), strength, iterations);
-            var line = curves[i];
-            line.Points = points.Select(pt => StatisticsCurves.Place(pt, series.Count, range, plot.Size)).ToArray();
-            line.DefaultColor = CurveColour(uiColours, colours.IndexOf(i));
-        }
-        int value = Math.Max(max, 0);
-        if (valueLabels.Count == 2)
-        {
-            valueLabels[0].Text = (value >> 1).ToString();
-            valueLabels[1].Text = value.ToString();
-        }
-        int now = (int)MathF.Round((float)(host.Clock.Tick * host.Clock.TickInterval / 60.0));
-        for (int i = 0; i < timeLabels.Count; i++) timeLabels[i].Text = StatisticsCurves.TimeLabel(i, now, range).ToString();
+        if (tabs is not null && index >= 0 && index < tabs.Pages.Count) tabs.Click(index);
+    }
+
+    /// <summary>
+    /// A sample arrived (the statistics listener, <c>PlayerStatistics::NotifyListeners</c> S 0053ae10): the inventory graph again (the
+    /// player graph refreshes every frame).
+    /// </summary>
+    public void Note(StatisticsSampled e) => inventoryDirty = true;
+
+    void RefreshAll()
+    {
+        inventoryDirty = true;
+        if (World is not { } w) return;
+        RefreshPlayerRows(w);
+        RefreshPlayerGraph(w);
+        RefreshGoodLists(w);
+        RefreshInventoryGraphIfChanged(w);
+        RefreshBuildingRows(w);
     }
 
     public override void _Process(double delta)
     {
-        if (Visible && dirty) Refresh();
+        if (!Visible || World is not { } w) return;
+        // the widgets update while visible, every frame (hud-panels.md §4): the player rows, the player graph (its update thunk
+        // S 00643570 refreshes it every frame), the good lists, the inventory graph (on the listener: here when a shown history
+        // changed), the building rows and both graphs' time labels
+        RefreshPlayerRows(w);
+        RefreshPlayerGraph(w);
+        RefreshGoodLists(w);
+        RefreshInventoryGraphIfChanged(w);
+        RefreshBuildingRows(w);
     }
 
     public override void _GuiInput(InputEvent e)
     {
-        // a right click closes the panel like any unlocked dialog (nMenu::Dialog::OnMouseButton1Down S 0060e440)
-        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
+        // a right click closes the panel like any unlocked dialog (nMenu::Dialog::OnMouseButton1Down S 0060e440); while a fade
+        // runs it does not close and the click goes on unhandled
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } && !Fading)
         {
             AcceptEvent();
             Close();

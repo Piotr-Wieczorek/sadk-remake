@@ -71,7 +71,7 @@ the map objects coming from the world's events. A campaign map (`map=C01` .. `C1
 `docs/remake/renderer.md` §14): piles of six stacks at flags, the carried good on the carrier's hand bone, the material
 pile of a construction site. Its HUD is the original's game screen frame from `menuingame.xml` (sadk-resurrected
 `docs/sim/ingame-ui.md` §3.4, `hud-panels.md` §3.1, §3.5, §3.7): the selection picture with its buttons (settings L,
-statistics with the eight series of the players' curves), the minimap with its buttons (info map, speed V; a click or drag
+statistics: the player rows and curves, the inventory with its goods' curves, the building rows and the tech tree), the minimap with its buttons (info map, speed V; a click or drag
 moves the camera; territory, buildings and the view frame, the unexplored part black), the message list (a left
 click on a row goes to its cell, a right click deletes it), the top right bar (the goods bar of `goodinfosets.xml` with
 stock and trend, the drop-downs `cbMessages` and `cbMenu` with the load panel, the options and the leave requester), the
@@ -79,7 +79,7 @@ sacrifice bar below it (`sacrificePanel`: the local player's running, prepared, 
 times, bars and fans, a click selects the site; the sacrifices aimed at the local player in a second row; the screen frame
 `sacrificestartedeffect` when one starts), the quest lines at the right edge and the quest log behind the `!` right of the
 minimap, and the sacrifice target chooser of action 22; `hud=false` hides it for pictures, `debug=true` adds the build's
-report and the debug panel. The intents `core.game.statistics {series}`, `core.game.messages.goto {row}`,
+report and the debug panel. The intents `core.game.statistics {series, tab}`, `core.game.statistics.click {list, row}` (0 goods, 1 soldiers, 2 players, 3 buildings), `core.game.messages.goto {row}`,
 `.messages.delete {row}`, `core.game.minimap {u, v}` (a left click), `.minimap.wheel {u, v, notches}`, `.minimap.pan {dx, dy}`
 (the middle-button drag), `core.game.quests`, `core.game.topbar {menu, entry}`, `core.game.requester {yes}`,
 `core.game.loadpanel {row, load}`, `core.game.sacrificetarget {player}` and `core.game.sacrificebar {button, mouse}`

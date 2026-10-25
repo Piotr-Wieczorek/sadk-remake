@@ -588,8 +588,8 @@ public sealed partial class HudFrame : Control
 }
 
 /// <summary>
-/// The frame's intents: <c>core.game.statistics {series?}</c> opens or closes the statistics panel (<c>btStatistics</c>; a series
-/// 0..7 opens it on that category), <c>core.game.messages.goto {row}</c> clicks a message row as the left button does,
+/// The frame's intents: <c>core.game.statistics {series?, tab?}</c> opens or closes the statistics panel (<c>btStatistics</c>; a
+/// series 0..7 opens it on that category, a tab 0..3 on that page), <c>core.game.statistics.click {list, row}</c> clicks one of its rows, <c>core.game.messages.goto {row}</c> clicks a message row as the left button does,
 /// <c>core.game.messages.delete {row}</c> as the right button does; <c>core.game.minimap {u, v}</c> left-clicks the minimap at a
 /// point of its widget (0..1 across and down: the camera moves there), <c>core.game.minimap.wheel {u, v, notches}</c> turns the
 /// mouse wheel there (forward positive), <c>core.game.minimap.pan {dx, dy}</c> drags the picture with the middle button by that
@@ -605,9 +605,33 @@ public sealed class HudHandlers
     void Statistics(SeriesParams p)
     {
         if (match.Hud?.Statistics is not { } s) return;
-        if (p.Series >= 0) { s.Choose(p.Series); s.Open(); }
+        if (p.Series >= 0 || p.Tab >= 0)
+        {
+            if (p.Series >= 0) s.Choose(p.Series);
+            if (p.Tab >= 0) s.ShowTab(p.Tab);
+            if (!s.Visible || s.Fading) s.Open();
+        }
         else s.Toggle();
-        GD.Print($"core.game.statistics: {(s.Visible ? $"open, series {s.Category}" : "closed")}");
+        GD.Print($"core.game.statistics: {(s.Visible ? $"open, tab {s.Tab}, series {s.Category}, shown players {string.Join(",", s.ShownPlayers)}" : "closed")}");
+    }
+
+    /// <summary>
+    /// <c>core.game.statistics.click {list, row}</c>: a click on a row of the open statistics panel: list 0 the goods rows, 1 the
+    /// soldier rows (the good's inventory curve on or off), 2 the player rows (the curve's switch), 3 the building rows (select
+    /// the nearest building of the type).
+    /// </summary>
+    [Handler("core.game.statistics.click")]
+    void StatisticsClick(StatisticsClickParams p)
+    {
+        if (match.Hud?.Statistics is not { } s) return;
+        switch (p.List)
+        {
+            case 0 or 1: s.ClickGoodRow(p.List, p.Row); break;
+            case 2: s.ClickPlayerRow(p.Row); break;
+            case 3: s.ClickBuildingRow(p.Row); break;
+        }
+        GD.Print($"core.game.statistics.click: list {p.List} row {p.Row}: inventory curves {string.Join(",", s.InventoryGoods.Select(g => g.Key))}; "
+            + $"switches {string.Join("", Enumerable.Range(0, 8).Select(i => s.CurveEnabled(i) ? '1' : '0'))}; {(s.Visible ? "open" : "closing")}");
     }
 
     [Handler("core.game.messages.goto")]
@@ -717,9 +741,14 @@ public sealed class HudHandlers
 public sealed record TopBarParams(int Menu = 0, int Entry = -1);
 
 /// <summary>
-/// A statistics series (−1: toggle without choosing one).
+/// A statistics series and a page (−1 both: toggle without choosing).
 /// </summary>
-public sealed record SeriesParams(int Series = -1);
+public sealed record SeriesParams(int Series = -1, int Tab = -1);
+
+/// <summary>
+/// A row of the statistics panel: list 0 goods, 1 soldiers, 2 players, 3 buildings.
+/// </summary>
+public sealed record StatisticsClickParams(int List = 0, int Row = 0);
 
 /// <summary>
 /// A message row 0..6.
