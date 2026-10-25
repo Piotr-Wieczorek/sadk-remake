@@ -34,8 +34,9 @@ namespace Core.Game.Rendering;
 /// tick through the game command <see cref="PlaceBuilding"/> (0x20002): <c>place=&lt;building key&gt;</c> at the placeable cell
 /// nearest to the start position, or <c>place=&lt;key&gt;@x,y</c>; its levelled ground, flag and territory reach the renderer
 /// as the world's map changes (<see cref="MapChangeRelay"/>).
-/// <c>loading=true</c> shows the original's loading panel (<see cref="FreeGame.LoadingPanel"/>) while the world is built, as the
-/// free-game panel's start does; without it the world is built at once (unattended runs that emit intents right after).
+/// <c>loading=true</c> shows the original's loading panel (<see cref="FreeGame.LoadingPanel"/>) while the match is built, a frame at a
+/// time with the original's stages (<see cref="LoadStages"/>), as the free-game panel's start does; without it the same load runs to
+/// its end at once (unattended runs that emit intents right after).
 /// <c>hud=false</c> hides the panels for pictures of the world. The game screen's frame of the original (<see cref="Hud.HudFrame"/>:
 /// the selection picture's buttons, the minimap, the message list) is the HUD; <c>debug=true</c> shows the debug panel (the
 /// tick driver's status, speed, pause, log) and the build's report as well. <c>load</c> builds the world from a save (a
@@ -71,17 +72,27 @@ public sealed class MatchMode : Mode<MatchParams>
     {
         var rc = new RenderContext(ctx);
         var map = p.Map ?? rc.Vfs.Enumerate(AssetKinds.Map).FirstOrDefault()?.Path;
-        MatchView Build()
+        var made = view = new MatchView(rc, ctx, match, Intents, map, p);
+        made.Finished += ok =>
         {
-            view = new MatchView(rc, ctx, match, Intents, map, p);
-            view.Finished += ok =>
-            {
-                if (p.Quit) Intents.Emit("engine.quit", ("code", ok ? 0 : 1));
-            };
-            return view;
+            if (p.Quit) Intents.Emit("engine.quit", ("code", ok ? 0 : 1));
+        };
+        // loading=true: the loading panel over the screen while the load runs, a frame at a time (FreeGame.MatchLoadingView);
+        // a failure there goes the way of a mode that fails to enter (the intent bus's engine.shell)
+        if (p.Loading)
+            return new FreeGame.MatchLoadingView(rc, made, e => Intents.Emit("engine.shell",
+                ("reason", $"the mode core.game.match failed: {e.GetType().Name}: {e.Message}")));
+        try { made.Loading.RunToEnd(); }
+        catch
+        {
+            // the bus reports the failure; the half-built view goes
+            made.Close();
+            made.Free();
+            view = null;
+            throw;
         }
-        // loading=true: the loading panel is drawn first and the world built in the next frame (FreeGame.LoadingPanel)
-        return p.Loading ? new FreeGame.MatchLoadingView(rc, Build) : Build();
+        GD.Print($"core.game.match: loaded in {made.Loading.ElapsedMs} ms");
+        return made;
     }
 
     public override void Exit() => view?.Close();
@@ -100,7 +111,7 @@ public sealed record MatchParams(string? Map = null, string? Slots = null, int R
 /// </summary>
 public sealed partial class MatchView : Node3D
 {
-    readonly MapRenderer renderer = null!;
+    MapRenderer renderer = null!;
     // the match camera: the original's or the free orbit camera (CoreGameSettings.CameraStyle; a pose of the run's asks for the
     // free one)
     OrbitCamera? orbit;
@@ -110,13 +121,13 @@ public sealed partial class MatchView : Node3D
     readonly Label report = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 0) };
     readonly CurrentMatch match = null!;
     readonly SimulationObjects objects = new();
-    readonly SimulationBuildings buildings = null!;
+    SimulationBuildings buildings = null!;
     readonly Streets.SimulationStreets streets = new();
     // the living map's presentation: growing and disappearing deposits, the animals
     readonly AnimalFeed animals = new();
     DepositGrowth? growth;
     readonly List<string> summary = new();
-    readonly MapViewStats? stats;
+    MapViewStats? stats;
     int debugSettlers;
     string? debugPlace;
     PlayerColours? colours;
@@ -147,16 +158,41 @@ public sealed partial class MatchView : Node3D
     float tickSeconds = 0.1f;
     // the match's audio, the engine's (Sadk.Presentation.Audio.MatchAudio): listener, game speed, pause, music
     Sadk.Presentation.Audio.MatchAudio? audio;
+    // the world's build on its worker thread (Load), and whether the match was closed
+    Task? worldBuild;
+    bool closed;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
     /// </summary>
     public MatchView() { }
 
+    /// <summary>
+    /// Makes the match's view; nothing is built yet: <see cref="Loading"/> builds it, run to its end before the view enters
+    /// the tree.
+    /// </summary>
     public MatchView(RenderContext rc, ModContext ctx, CurrentMatch match, IntentEmitter intents, string? mapPath, MatchParams p)
     {
         Name = "MatchView";
         this.match = match;
+        Loading = new MatchLoad(Load(rc, ctx, intents, mapPath, p), OS.IsStdOutVerbose() ? line => GD.Print(line) : null);
+    }
+
+    /// <summary>
+    /// The match's load (<see cref="Load"/>): run to its end at once, or a frame at a time under the loading panel
+    /// (<see cref="FreeGame.MatchLoadingView"/>).
+    /// </summary>
+    public MatchLoad Loading { get; } = null!;
+
+    /// <summary>
+    /// The match's build in the original's loading stages (<see cref="LoadStages"/>, <c>nMenu::Game::OnEnter</c> S 005eed00):
+    /// every report comes before the work of its stage, as the original's <c>EmitTick</c> S 00683b50 comes before the work;
+    /// the world is built on a worker thread (<see cref="LoadStep.Await"/>). A failure the player can meet (a map or save
+    /// that does not read) ends the build early with the report's text; any other exception reaches the load's runner.
+    /// </summary>
+    IEnumerable<LoadStep> Load(RenderContext rc, ModContext ctx, IntentEmitter intents, string? mapPath, MatchParams p)
+    {
+        yield return LoadStages.Scene;
         renderer = new MapRenderer(rc, rc.Settings);
         AddChild(renderer);
         buildings = new SimulationBuildings(PlayerPalette(rc));
@@ -184,43 +220,27 @@ public sealed partial class MatchView : Node3D
         box.AddChild(report);
         report.Visible = showDebug;
         panel.Visible = showDebug;
-        if (mapPath is null) { report.Text = "!core.game.match.nomap"; return; }
+        if (mapPath is null) { report.Text = "!core.game.match.nomap"; yield break; }
         report.AutoTranslateMode = AutoTranslateModeEnum.Disabled;      // the report is data, not text keys
 
         var catalog = ctx.Simulation ?? throw new InvalidOperationException("the mod set has no simulation code");
-        var registry = rc.Registry;
-        World world;
-        LoadedMap loaded;
-        try
-        {
-            if (p.Load is { Length: > 0 } save) (world, loaded) = LoadSave(catalog, registry, save);
-            else
-            {
-                loaded = MatchMaps.Load(rc.Vfs, registry, mapPath);
-                var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win };
-                setup = setup with { GodPlayers = MatchSetups.GodPlayers(p.God, setup.Slots) };
-                // the map's own texts (its quests, briefings and cinematic pages; txt.isValid of the script sees them too)
-                if (ctx.Text is { } texts && rc.Vfs.Find(loaded.Ref.Path) is { } packageEntry)
-                {
-                    using var package = MapPackage.Open(rc.Vfs, packageEntry);
-                    texts.EnterMap(package.Files);
-                    mapTexts = texts;
-                }
-                // the script's log, each distinct line once (an error in onLogicTick repeats every tick)
-                var printed = new HashSet<string>(StringComparer.Ordinal);
-                var script = ctx.MatchScripts is { } support
-                    ? loaded.ScriptSource(rc.Vfs, support, line => { if (printed.Add(line)) GD.Print(line); })
-                    : null;
-                world = new World(catalog, setup, new WorldInputs(registry, loaded.Map, script));
-            }
-        }
-        catch (Exception e) when (e is IOException or InvalidDataException or FormatException or KeyNotFoundException or ArgumentException
-                                       or SaveFormatException)
-        {
-            report.Text = $"{mapPath}: {e.Message}";
-            GD.PrintErr(report.Text);
-            return;
-        }
+        yield return LoadStages.MapRenderer;
+        if (PrepareWorld(rc, ctx, catalog, mapPath, p) is not { } create) yield break;
+        // the config and the building configs: the layers read their tables when they are shown (LoadStages)
+        yield return LoadStages.Config;
+        // CCharacterMgr::LoadCharacterDefs S 00694c00: the settlers', animals' and ships' definitions, the shared library the
+        // character layer takes
+        yield return LoadStages.Characters;
+        CharacterLibrary.Of(rc);
+        yield return LoadStages.BuildingConfigs;
+        // BuildWorld S 00784d40 under "Loading rest": the map script and the world, built on a worker thread while the panel
+        // is drawn (Close waits for it when the match is left meanwhile)
+        yield return LoadStages.Rest;
+        var building = Task.Run(create);
+        worldBuild = building;
+        yield return LoadStep.Await(building);
+        if (TakeWorld(building, mapPath) is not { } built) yield break;
+        var (world, loaded) = built;
         int local = Enumerable.Range(0, world.Setup.Slots.Count).FirstOrDefault(i => world.Setup.Slots[i].Kind == SlotKind.LocalHuman);
         localPlayer = local;
         ICommandTransport transport = new OfflineTransport(catalog.Commands);
@@ -256,14 +276,16 @@ public sealed partial class MatchView : Node3D
             for (int x = 0; x < view.Width; x++)
                 explored[y * view.Width + x] = view.IsExplored(new MapPos(x, y), local) ? (byte)1 : (byte)0;
         loaded.Map.Exploration[local] = explored;
-        try { map = MapData.Load(rc, loaded.Ref.Path, loaded.Map, objects, colours); }
-        catch (Exception e) when (e is IOException or InvalidDataException or KeyNotFoundException)
-        {
-            report.Text = $"{mapPath}: {e.Message}";
-            return;
-        }
-        map.ViewingPlayer = local;
-        renderer.Show(map);
+        if (ReadMapData(rc, loaded, mapPath) is not { } shownMap) yield break;
+        map = shownMap;
+        shownMap.ViewingPlayer = local;
+        // TerrainMesh::UpdateVertexPositions S 006bec70 ("Building Elevation Map"): the layers are shown one by one, the stage's
+        // weight shared among them; the terrain's first picture is built when the view enters the tree
+        float layerWeight = LoadStages.Elevation / Math.Max(1, renderer.Layers.Count);
+        foreach (var _ in renderer.ShowStepwise(shownMap))
+            yield return new LoadStep(LoadStages.ElevationKey, layerWeight);
+        // NLogic::System::PostLoad S 005273d0 ("Finalizing world"): ten steps of a tenth, the feeds and the game screen
+        yield return LoadStages.Finalizing;
         // the world's map changes reach the shown map and its layers (renderer.md §10.1, §15.2)
         mapChanges = new MapChangeRelay(renderer, view);
         if (renderer.Layer<BuildingLayer>() is { } layer)
@@ -341,7 +363,9 @@ public sealed partial class MatchView : Node3D
             // a carrier turns to the stack he puts a good on or takes it from (CCharacter +0x98, S 006909f0)
             items.DirectionHanded += (id, angle) => settlers?.Face(id, angle, feed.Tick);
         }
+        yield return LoadStages.Finalizing;
         effects = new Particles.SceneEffects(renderer, map.Geometry, local, tickSeconds);
+        yield return LoadStages.Finalizing;
         // the game screen's audio, after the world is built (GameMusic_Init at the end of BuildWorld S 00784d40)
         var geometry = map.Geometry;
         audio = new Sadk.Presentation.Audio.MatchAudio(Sadk.Presentation.Audio.AudioService.Current, host, renderer.Camera,
@@ -350,6 +374,7 @@ public sealed partial class MatchView : Node3D
         match.PauseChanged += audio.SetPaused;
         // the map's ambient emitters (Ambients::PostLoad S 005366f0 → Sound_AddEmitterAtCell S 0078c320)
         audio.PlaceEmitters(Audio.MapAmbients.Emitters(loaded.Map.Ambients, c => geometry.CellCenter(c)));
+        yield return LoadStages.Finalizing;
         debugSettlers = p.Settlers;
         debugPlace = p.Place;
         simWorld = world;
@@ -367,6 +392,7 @@ public sealed partial class MatchView : Node3D
             if (p.Distance is { } d) orbit.Distance = d;
             orbit.Apply();
         }
+        yield return LoadStages.Finalizing;
         // the autosave timer (nGame::Autosave, ticked by nGame::System::Update S 00780d20 every frame)
         AddChild(new Autosave(host, match, messages, local, () => intents.Emit("core.game.save", ("name", Autosave.SaveName))));
 
@@ -380,12 +406,14 @@ public sealed partial class MatchView : Node3D
         debug.CloseRequested += () => debug.Visible = false;
         debug.Visible = showDebug;
         ui.AddChild(debug);
+        yield return LoadStages.Finalizing;
         // the build menu, the placement clicks and the info-map overlay
         build = BuildMode.BuildController.ForMatch(renderer, ui, match, intents, host, local);
         build.Ships = ships;
         build.FocusCell = FocusCell;
         debug.Driver.Published += build.Apply;
         AddChild(build);
+        yield return LoadStages.Finalizing;
         // the in-game settings panel (btSettings, the key L): transport priorities, goods distribution, military sliders
         var panelUi = new Panels.UiBuilder(rc.Document(BuildMode.BuildMenuLayout.TemplatesFile), rc.Texture);
         var settingsHost = host;
@@ -394,6 +422,7 @@ public sealed partial class MatchView : Node3D
             BuildMode.BuildingIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), match, intents,
             rc.Document(BuildMode.BuildingIcons.File));
         ui.AddChild(match.Settings);
+        yield return LoadStages.Finalizing;
         // the game screen's frame behind every panel: the selection picture's buttons, the minimap, the message list
         frame = new Hud.HudFrame(panelUi, rc.Document(BuildMode.BuildMenuLayout.LayoutFile), rc, intents, host);
         ui.AddChild(frame);
@@ -404,6 +433,7 @@ public sealed partial class MatchView : Node3D
         // the marker turns with the simulation's accumulated seconds (SelectionMarker::UpdateDecal S 006b0d00)
         var ringHost = host;
         renderer.AddChild(new Selection.SelectionRing(renderer, build.Selection, local) { SimTime = () => ringHost.Clock.Now });
+        yield return LoadStages.Finalizing;
         if (frame.Root is { } gameRoot)
         {
             minimap = new Minimap.MinimapView(panelUi, gameRoot.Child("miniMap"), rc, map, world, local, colours, FocusVertex, renderer.Camera,
@@ -469,6 +499,81 @@ public sealed partial class MatchView : Node3D
         if (p.Stats) stats = new MapViewStats(renderer);
         ShowReport();
         GD.Print(string.Join("\n", summary));
+        // the last of the ten reports stands before the view enters the tree: the renderer's first picture (the terrain's blocks
+        // at their levels, TerrainMesh::UpdateVertexPositions S 006bec70 in the remake) is built then
+        yield return LoadStages.Finalizing;
+    }
+
+    /// <summary>
+    /// The map or save read and the world's build prepared (<c>load=</c>: all of it in the build, <see cref="LoadSave"/>; a
+    /// map: its package, setup, texts and script read here, the world made in the build); null when the map does not read
+    /// (reported).
+    /// </summary>
+    Func<(World World, LoadedMap Map)>? PrepareWorld(RenderContext rc, ModContext ctx, SimulationCatalog catalog, string mapPath,
+        MatchParams p)
+    {
+        var registry = rc.Registry;
+        try
+        {
+            if (p.Load is { Length: > 0 } save) return () => LoadSave(catalog, registry, save);
+            var loaded = MatchMaps.Load(rc.Vfs, registry, mapPath);
+            var setup = MatchSetups.ForMap(loaded, registry, p.Slots) with { StartResources = p.Resources, RevealMap = p.Reveal, WinCondition = p.Win };
+            setup = setup with { GodPlayers = MatchSetups.GodPlayers(p.God, setup.Slots) };
+            // the map's own texts (its quests, briefings and cinematic pages; txt.isValid of the script sees them too)
+            if (ctx.Text is { } texts && rc.Vfs.Find(loaded.Ref.Path) is { } packageEntry)
+            {
+                using var package = MapPackage.Open(rc.Vfs, packageEntry);
+                texts.EnterMap(package.Files);
+                mapTexts = texts;
+            }
+            // the script's log, each distinct line once (an error in onLogicTick repeats every tick)
+            var printed = new HashSet<string>(StringComparer.Ordinal);
+            var script = ctx.MatchScripts is { } support
+                ? loaded.ScriptSource(rc.Vfs, support, line => { if (printed.Add(line)) GD.Print(line); })
+                : null;
+            return () => (new World(catalog, setup, new WorldInputs(registry, loaded.Map, script)), loaded);
+        }
+        catch (Exception e) when (IsReadFailure(e))
+        {
+            Fail(mapPath, e);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The built world, or null when it does not read (reported); any other failure of the build is thrown.
+    /// </summary>
+    (World World, LoadedMap Map)? TakeWorld(Task<(World World, LoadedMap Map)> build, string mapPath)
+    {
+        try { return build.GetAwaiter().GetResult(); }
+        catch (Exception e) when (IsReadFailure(e))
+        {
+            Fail(mapPath, e);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The shown map's assets for the world's map, or null when they do not read (reported).
+    /// </summary>
+    MapData? ReadMapData(RenderContext rc, LoadedMap loaded, string mapPath)
+    {
+        try { return MapData.Load(rc, loaded.Ref.Path, loaded.Map, objects, colours); }
+        catch (Exception e) when (e is IOException or InvalidDataException or KeyNotFoundException)
+        {
+            Fail(mapPath, e);
+            return null;
+        }
+    }
+
+    // a map or save that does not read: the player's data, not the program's fault
+    static bool IsReadFailure(Exception e) =>
+        e is IOException or InvalidDataException or FormatException or KeyNotFoundException or ArgumentException or SaveFormatException;
+
+    void Fail(string mapPath, Exception e)
+    {
+        report.Text = $"{mapPath}: {e.Message}";
+        GD.PrintErr(report.Text);
     }
 
     /// <summary>
@@ -729,9 +834,11 @@ public sealed partial class MatchView : Node3D
         if (stats is not null) AddChild(stats);
     }
 
-    public override void _ExitTree()
+    public override void _ExitTree() => LeaveMapTexts();
+
+    // the match's map scope of the texts ends with the match
+    void LeaveMapTexts()
     {
-        // the match's map scope of the texts ends with the match
         mapTexts?.LeaveMap();
         mapTexts = null;
     }
@@ -751,10 +858,23 @@ public sealed partial class MatchView : Node3D
     }
 
     /// <summary>
-    /// Stops the world and takes the map away (the mode was left).
+    /// Stops the world and takes the map away (the mode was left), also in the middle of the load: the load ends where it
+    /// stands, and a world still being built is waited for, so no worker outlives the match (it reads the registry, the file
+    /// system and the texts, which the next mode may change). A second call does nothing.
     /// </summary>
     public void Close()
     {
+        if (closed) return;
+        closed = true;
+        Loading?.Dispose();
+        if (worldBuild is not null)
+        {
+            Task.WaitAny(worldBuild);
+            // a failed build the load did not take any more: observed here, not at the finalizer
+            _ = worldBuild.Exception;
+        }
+        LeaveMapTexts();
+        if (renderer is null) return;
         if (renderer.Layer<BuildingLayer>() is { } layer) layer.Source = null;
         if (renderer.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = null;
         if (debug is not null)

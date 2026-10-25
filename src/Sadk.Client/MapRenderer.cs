@@ -110,6 +110,15 @@ public sealed partial class MapRenderer : WorldRenderer
     /// </summary>
     public void Show(MapData map)
     {
+        foreach (var _ in ShowStepwise(map)) { }
+    }
+
+    /// <summary>
+    /// <see cref="Show"/> in steps (<see cref="WorldRenderer.ShowLayersStepwise"/>): each step is the layer that is shown
+    /// next. Nothing happens until the enumeration is moved on; run it to its end.
+    /// </summary>
+    public IEnumerable<IWorldLayer> ShowStepwise(MapData map)
+    {
         Clear();
         Map = map;
         var g = map.Geometry;
@@ -120,7 +129,7 @@ public sealed partial class MapRenderer : WorldRenderer
         // the mirror reflects about the water plane
         Environment.MirrorPlaneY = g.WaterY;
         SetView(new Vector3(0, GroundHeight(0, 0), 0), EyeDistance);
-        ShowLayers();
+        foreach (var step in ShowLayersStepwise()) yield return step;
         MapShown?.Invoke(map);
     }
 

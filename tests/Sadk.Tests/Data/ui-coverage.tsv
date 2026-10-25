@@ -424,7 +424,7 @@ menuLoading.xml	goldBar0	built
 menuLoading.xml	goldBar1	built
 menuLoading.xml	lightBar	built
 menuLoading.xml	glow	partial
-menuLoading.xml	progressText	partial
+menuLoading.xml	progressText	built
 menuLoading.xml	tipHeadline	built
 menuLoading.xml	tipText	built
 menuLoadSave.xml	headline	built

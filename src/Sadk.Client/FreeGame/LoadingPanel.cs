@@ -12,9 +12,11 @@ namespace Core.Game.Rendering.FreeGame;
 /// <c>glow</c> at the bar's end, the status text <c>progressText</c>, and the tip of the day under <c>tipHeadline</c>. Mappings
 /// with a negative width are drawn mirrored.
 /// <para>
-/// The original renders a frame inside each progress step of its synchronous build; the remake shows the panel for a
-/// frame before the build (<c>!Preparing...</c>), then <c>!completed</c> at the full bar, and fades it out over 2.0 s while the
-/// match runs (S 005eed00). The tip's key follows the original's formula with the frame time in place of
+/// The original renders a frame inside each progress step of its synchronous build (<c>SetProgress</c> S 0062b2e0: the
+/// bar is set to the step's fraction, no smoothing); the remake draws a frame whenever the status text of the match's load
+/// (<see cref="MatchView.Loading"/>) changes (<see cref="MatchLoadingView"/>), the steps and their weights those of
+/// <see cref="LoadStages"/>. After the last step the panel shows <c>!completed</c> at the full bar and fades out over 2.0 s
+/// while the match runs (S 005eed00). The tip's key follows the original's formula with the frame time in place of
 /// <c>GetTickCount</c>.
 /// </para>
 /// </summary>
@@ -193,24 +195,33 @@ public sealed partial class LoadingPanel : Control
 }
 
 /// <summary>
-/// A match entered with <c>loading=true</c>: the loading panel over the screen, drawn for one frame before the world is built
-/// (the build itself runs at once in the next frame, as the original's does); then the match's view takes its place under
-/// this node and the panel fades out over the running match.
+/// A match entered with <c>loading=true</c>: the loading panel over the screen, drawn alone for one frame, then the match's
+/// load (<see cref="MatchView.Loading"/>) a frame at a time: a frame whenever the status text changes, before the work of its
+/// stage, and every frame while the world is built on its worker thread; the bar moves by the original's stages
+/// (<see cref="LoadStages"/>). After the load the match's view enters the tree under this node (the renderer's first
+/// picture is built then) and the panel fades out over the running match.
+/// <para>
+/// A load that throws is ended and handed to <c>failed</c>. When this node leaves the tree before the view entered it (the
+/// mode was left, the game quit), the view is closed (the load ended, a world being built waited for) and freed.
+/// </para>
 /// </summary>
 public sealed partial class MatchLoadingView : Node3D
 {
-    readonly Func<MatchView>? build;
     readonly LoadingPanel? panel;
+    readonly Action<Exception>? failed;
     int frames;
+    bool entered;
 
     public MatchLoadingView() { }
 
     /// <param name="rc">the match's render context (the layouts and their textures)</param>
-    /// <param name="build">builds the match's view</param>
-    public MatchLoadingView(RenderContext rc, Func<MatchView> build)
+    /// <param name="view">the match's view, its load not yet run</param>
+    /// <param name="failed">gets the exception of a load that threw</param>
+    public MatchLoadingView(RenderContext rc, MatchView view, Action<Exception> failed)
     {
         Name = "MatchLoading";
-        this.build = build;
+        View = view;
+        this.failed = failed;
         var layer = new CanvasLayer { Name = "Loading", Layer = 100 };
         AddChild(layer);
         var ui = Sadk.Presentation.Ui.UiTheme.Root("Ui");
@@ -221,16 +232,39 @@ public sealed partial class MatchLoadingView : Node3D
     }
 
     /// <summary>
-    /// The match's view once it is built.
+    /// The match's view (in the tree once its load has finished).
     /// </summary>
-    public MatchView? View { get; private set; }
+    public MatchView? View { get; }
 
     public override void _Process(double delta)
     {
-        // the first frame draws the panel; the second builds
-        if (View is not null || build is null || ++frames < 2) return;
-        View = build();
+        // the first frame draws the panel alone
+        if (View is null || View.Loading.Finished || ++frames < 2) return;
+        var load = View.Loading;
+        try
+        {
+            if (load.AdvanceToFrame())
+            {
+                if (load.Status is { } status && IsInstanceValid(panel)) panel!.SetProgress(status, load.Progress);
+                return;
+            }
+        }
+        catch (Exception e)
+        {
+            GD.PrintErr($"core.game.match: the load failed: {e}");
+            failed?.Invoke(e);
+            return;
+        }
+        entered = true;
         AddChild(View);
+        GD.Print($"core.game.match: loaded in {load.ElapsedMs} ms, {frames - 1} frames");
         if (IsInstanceValid(panel)) panel!.Complete();
+    }
+
+    public override void _ExitTree()
+    {
+        if (View is null || entered || !IsInstanceValid(View)) return;
+        View.Close();
+        View.Free();
     }
 }

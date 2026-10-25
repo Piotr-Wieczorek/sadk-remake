@@ -107,7 +107,7 @@ public static class WorldLayers
 /// own, out of layers (<see cref="IWorldLayer"/>), with what every world shares — the environment (sun, sky, fog, the
 /// mirror view; <see cref="EnvironmentRig"/>), the mirror requests and the render settings. A world-specific renderer
 /// derives from it (core.game's <c>MapRenderer</c> for match maps, later the lobby's village), shows its world and calls
-/// <see cref="ShowLayers"/> and <see cref="ClearLayers"/>; any mod may draw with it.
+/// <see cref="ShowLayersStepwise"/> and <see cref="ClearLayers"/>; any mod may draw with it.
 /// <para>
 /// Time is the game's <see cref="PresentationClock"/>. The renderer keeps working while the game is paused
 /// (<c>ProcessMode.Always</c>), so the player can look around: the environment, the fog and the mirror follow the
@@ -312,14 +312,20 @@ public partial class WorldRenderer : Node3D
     public T? Layer<T>() where T : class, IWorldLayer => layers.OfType<T>().FirstOrDefault();
 
     /// <summary>
-    /// Shows the world: every layer in order, then the settings applied. A world-specific renderer calls this once its
-    /// world is set.
+    /// Shows the world: every layer in order, then the settings applied. A world-specific renderer runs this to its end once
+    /// its world is set. It yields each layer before its <c>Show</c> runs, so a caller can draw a frame between them (the
+    /// loading panel's bar; the original reports a step before it does the work); nothing is shown until the enumeration
+    /// is moved on.
     /// </summary>
-    protected void ShowLayers()
+    protected IEnumerable<IWorldLayer> ShowLayersStepwise()
     {
         ClearLayers();
         IsShowing = true;
-        foreach (var l in layers) l.Show(this);
+        foreach (var l in layers)
+        {
+            yield return l;
+            l.Show(this);
+        }
         Environment.ApplySettings();
         // inside the tree already: the new world's first uploads go into the next picture (else _Ready does it)
         if (IsInsideTree()) Step(0);

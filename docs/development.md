@@ -152,8 +152,10 @@ The main menu's **Free game** (core.game's entry, the overlay `core.game.freegam
 `free`, titled from their own text tables, sorted as the original sorts them), the map's preview with its start markers, size
 and player count, the options (start resources, win condition, fog of war) and the six player rows (type and computer level,
 tribe, team, colour, start position) with the original's rules. Start emits `core.game.match` with the setup and
-`loading=true`, which shows the original's loading panel (`menuLoading.xml`) while the world is built; the back button and
-the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit" leaves once the statistics close) return to the main menu.
+`loading=true`, which shows the original's loading panel (`menuLoading.xml`) while the match is built, its bar moving by
+the original's stages (the log's `core.game.match: loaded in N ms, F frames` line; `--verbose` logs every report as
+`loading: <fraction> <key> at <ms> ms`); the back button and the end-of-game dialogs (`menuGameEnd.xml`, whose "Quit"
+leaves once the statistics close) return to the main menu.
 Unattended, `core.game.freegame {map?}` opens it and `.map {map}`, `.row {row, type, tribe, team, colour, hq}`,
 `.options {resources, win, fog, god}`, `.choosemap {row, ok}` and `.start` work its controls:
 

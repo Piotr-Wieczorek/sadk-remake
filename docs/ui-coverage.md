@@ -50,7 +50,7 @@ test with its path.
 | `menuIngameSettings.xml` | 44 | 10 | 0 | 0 | 1 |
 | `menuStatistics.xml` | 11 | 14 | 18 | 0 | 0 |
 | `menugameend.xml` | 2 | 4 | 1 | 0 | 2 |
-| `menuLoading.xml` | 8 | 3 | 0 | 0 | 0 |
+| `menuLoading.xml` | 9 | 2 | 0 | 0 | 0 |
 | `menuLoadSave.xml` | 4 | 4 | 0 | 0 | 0 |
 | `menurequester.xml` | 4 | 3 | 2 | 0 | 0 |
 | `menucinematic.xml` | 0 | 0 | 12 | 0 | 0 |
@@ -69,7 +69,7 @@ test with its path.
 | `cursors.xml` | 0 | 0 | 4 | 0 | 0 |
 | `campaigns.xml` | 0 | 0 | 1 | 0 | 0 |
 | the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **445** | **176** | **416** | **1** | **147** |
+| **all** | **446** | **175** | **416** | **1** | **147** |
 
 ### Missing, in the order a player meets them
 
@@ -270,9 +270,8 @@ and their addresses. Gaps that run through many elements:
 
 **menuLoading.xml**
 
-- `redBar`: width = full width x fraction as Update S 0062aa00; the per-step progress (status keys and weights of the world build, frontend-screens.md §3.9) is not shown: the remake builds in one frame and shows only !Preparing... at 0 and !completed at 1
-- `glow`: Update S 0062aa00 sets x = (laid-out glow x - redBar x) + bar width; the remake adds the bar x and subtracts half the glow width (3 px to the right); the pulse is a linear 0.8..1.0 triangle, AlphaPulse S 00763510 is 0.8 + 0.2 (0.5 + 0.5 sin(2 pi t)) at 1 Hz; the per-step progress (status keys and weights of the world build, frontend-screens.md §3.9) is not shown: the remake builds in one frame and shows only !Preparing... at 0 and !completed at 1
-- `progressText`: the per-step progress (status keys and weights of the world build, frontend-screens.md §3.9) is not shown: the remake builds in one frame and shows only !Preparing... at 0 and !completed at 1
+- `redBar`: width = full width x fraction as Update S 0062aa00, no smoothing; the fraction is the original's accumulated weight / 600 (`LoadStages`, EmitTick S 00683b50), reported by `MatchView.Load` before the work of each stage; a frame is drawn whenever the status text changes, so reports of the same text move the bar without a frame of their own (the original draws one per report); the remake's stages stand at the counterparts of the original's ([inferred]); [TODO] S 00694c00, S 006821b0: one report per child element, S 006bec70: one per 16 vertex rows (the remake reports per layer)
+- `glow`: Update S 0062aa00 sets x = (laid-out glow x - redBar x) + bar width; the remake adds the bar x and subtracts half the glow width (3 px to the right); the pulse is a linear 0.8..1.0 triangle, AlphaPulse S 00763510 is 0.8 + 0.2 (0.5 + 0.5 sin(2 pi t)) at 1 Hz
 
 **menuLoadSave.xml**
 
@@ -831,19 +830,19 @@ The end-of-game dialogs `Victory`, `Report`, `Defeat` (base `nMenu::GameEnded` S
 
 ### menuLoading.xml
 
-The loading panel `nMenu::LoadingPanel` S 0062ae40, created by `Game::OnEnter` S 005eed00 (frontend-screens.md §2.6, §3.9). 8 built, 3 partial.
+The loading panel `nMenu::LoadingPanel` S 0062ae40, created by `Game::OnEnter` S 005eed00 (frontend-screens.md §2.6, §3.9). 9 built, 2 partial.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
 | `contBar` | built | `FreeGame/LoadingPanel.cs` | S 0062ab00, S 0062b4a0 |  |
 | `blackBar0` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 | negative mapping width drawn mirrored (the original reading is [inferred] in the docs) |
 | `blackBar1` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 |  |
-| `redBar` | partial | `FreeGame/LoadingPanel.cs` | S 0062aa00, S 0062b2e0, S 00683b50 | width = full width x fraction as Update S 0062aa00; the per-step progress (status keys and weights of the world build, frontend-screens.md §3.9) is not shown: the remake builds in one frame and shows only !Preparing... at 0 and !completed at 1 |
+| `redBar` | partial | `FreeGame/LoadingPanel.cs` | S 0062aa00, S 0062b2e0, S 00683b50 | width = full width x fraction as Update S 0062aa00, no smoothing; the fraction is the original's accumulated weight / 600 (`LoadStages`, EmitTick S 00683b50), reported by `MatchView.Load` before the work of each stage; a frame is drawn whenever the status text changes, so reports of the same text move the bar without a frame of their own (the original draws one per report); the remake's stages stand at the counterparts of the original's ([inferred]); [TODO] S 00694c00, S 006821b0: one report per child element, S 006bec70: one per 16 vertex rows (the remake reports per layer) |
 | `goldBar0` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 | negative mapping width drawn mirrored (the original reading is [inferred] in the docs) |
 | `goldBar1` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 |  |
 | `lightBar` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 |  |
-| `glow` | partial | `FreeGame/LoadingPanel.cs` | S 0062ab00, S 0062aa00 | Update S 0062aa00 sets x = (laid-out glow x - redBar x) + bar width; the remake adds the bar x and subtracts half the glow width (3 px to the right); the pulse is a linear 0.8..1.0 triangle, AlphaPulse S 00763510 is 0.8 + 0.2 (0.5 + 0.5 sin(2 pi t)) at 1 Hz; the per-step progress (status keys and weights of the world build, frontend-screens.md §3.9) is not shown: the remake builds in one frame and shows only !Preparing... at 0 and !completed at 1 |
-| `progressText` | partial | `FreeGame/LoadingPanel.cs` | S 0062b2e0 | the per-step progress (status keys and weights of the world build, frontend-screens.md §3.9) is not shown: the remake builds in one frame and shows only !Preparing... at 0 and !completed at 1 |
+| `glow` | partial | `FreeGame/LoadingPanel.cs` | S 0062ab00, S 0062aa00 | Update S 0062aa00 sets x = (laid-out glow x - redBar x) + bar width; the remake adds the bar x and subtracts half the glow width (3 px to the right); the pulse is a linear 0.8..1.0 triangle, AlphaPulse S 00763510 is 0.8 + 0.2 (0.5 + 0.5 sin(2 pi t)) at 1 Hz |
+| `progressText` | built | `FreeGame/LoadingPanel.cs` | S 0062b2e0 | the status key of the stage under way (!Loading scene... to !Finalizing world, then !completed), S 00683b50 |
 | `tipHeadline` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 |  |
 | `tipText` | built | `FreeGame/LoadingPanel.cs` | S 0062b4a0 | tip key formula with the frame time in place of GetTickCount |
 
