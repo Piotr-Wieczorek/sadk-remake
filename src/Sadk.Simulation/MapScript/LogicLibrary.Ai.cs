@@ -8,8 +8,8 @@ namespace Core.Game;
 // ComputerPlayerSystem (NAI::System, g_pGameSystem->ai). Every binding returns no value. The "AI guard" A of the original is
 // (unsigned) p < 8 and ai->players[p]->bActive (NAI::Player +0x10), not the player table's entry; only ai_enable tests the
 // player guard P. The switches are bytes of NAI::Player that the AI's modules read (ai-player.md §2.5); the attack limiter
-// (ai_setAllowedAttackCount, ai_setAttackEnable) is a field of the AI military's AttackSystem (MilitarySystem +0x144, §3.12),
-// which is the military half (§3.10-§3.16) and not built: those two stay reported stand-ins behind the real guard.
+// (ai_setAllowedAttackCount, ai_setAttackEnable) is the attack budget of the AI military's AttackSystem (MilitarySystem +0x144,
+// §3.12).
 public sealed partial class LogicLibrary
 {
     /// <summary>
@@ -68,29 +68,33 @@ public sealed partial class LogicLibrary
     }
 
     /// <summary>
-    /// <c>logic.ai_allowAttack(p, bool)</c> S 005add70: <c>attackAllowed</c> (+0x9c). Its reader, the AttackSystem (§3.12), is the
-    /// military half and not built: the switch is set and stored, nothing acts on it yet.
+    /// <c>logic.ai_allowAttack(p, bool)</c> S 005add70: <c>attackAllowed</c> (+0x9c), which <c>AttackSystem::Update</c> S 00599a90
+    /// tests first (<see cref="AiPlayer.Attack"/>).
     /// </summary>
     [LuaFunction("ai_allowAttack", Class = BindingClass.Sim)]
     public LuaResult AiAllowAttack(LuaArgs a) => AiSwitch(a, (ai, on) => ai.AttackAllowed = on);
 
     /// <summary>
-    /// <c>logic.ai_setAllowedAttackCount(p, n)</c> S 005ade50: guard A, then the AI military's remaining attacks
-    /// (<c>MilitarySystem +0x144</c>, the AttackSystem's limiter, §3.12). The AttackSystem is the military half: not built.
+    /// <c>logic.ai_setAllowedAttackCount(p, n)</c> S 005ade50: guard A, then <c>Lua_ToInt</c> of the second argument into the attack
+    /// budget (<c>MilitarySystem +0x144</c>, <see cref="AttackSystem.Budget"/>: −1 unlimited, else the evaluation rounds left,
+    /// §3.12).
     /// </summary>
     [LuaFunction("ai_setAllowedAttackCount", Class = BindingClass.Sim)]
-    public LuaResult AiSetAllowedAttackCount(LuaArgs a) =>
-        ActiveAi(a.Int(0)) is null ? LuaResult.None
-            : Unbuilt("logic.ai_setAllowedAttackCount", "the AI military's AttackSystem (ai-player.md §3.12) is not built");
+    public LuaResult AiSetAllowedAttackCount(LuaArgs a)
+    {
+        if (ActiveAi(a.Int(0)) is { } ai) ai.Attack.Budget = a.Int(1);
+        return LuaResult.None;
+    }
 
     /// <summary>
-    /// <c>logic.ai_setAttackEnable(p, bool)</c> S 005addd0: guard A, then the same field, −1 (unlimited) for true, 0 for false.
-    /// Not built (the AttackSystem, §3.12).
+    /// <c>logic.ai_setAttackEnable(p, bool)</c> S 005addd0: guard A, then the same budget, −1 (unlimited) for true, 0 for false.
     /// </summary>
     [LuaFunction("ai_setAttackEnable", Class = BindingClass.Sim)]
-    public LuaResult AiSetAttackEnable(LuaArgs a) =>
-        ActiveAi(a.Int(0)) is null ? LuaResult.None
-            : Unbuilt("logic.ai_setAttackEnable", "the AI military's AttackSystem (ai-player.md §3.12) is not built");
+    public LuaResult AiSetAttackEnable(LuaArgs a)
+    {
+        if (ActiveAi(a.Int(0)) is { } ai) ai.Attack.Budget = a.Bool(1) ? -1 : 0;
+        return LuaResult.None;
+    }
 
     /// <summary>
     /// <c>logic.ai_enableExpansion(p, bool)</c> S 005adec0: <c>expansionEnabled</c> (+0x94; the expansion system and cell

@@ -5,7 +5,7 @@ namespace Core.Game.AI;
 /// <summary>
 /// <c>NAI::ExpansionSystem</c> (<c>Player+0x2c</c>; ai-player.md §3.8; read 2026-10-16): the arbiter of the expansion requests.
 /// Four producers each hold one <see cref="ExpansionTarget"/>: 1 the <see cref="AiResourceSystem"/>, 2 the cells' CellExpansion,
-/// 3 <see cref="NeedsArrangement"/>, 4 the attack execution's fallback (the military half; <see cref="AiPlayer.AttackExpansionTarget"/>).
+/// 3 <see cref="NeedsArrangement"/>, 4 the attack execution's fallback (<see cref="AiPlayer.AttackExpansionTarget"/>).
 /// <see cref="MilitaryBuildingCreation"/> consumes the current target and reports the result.
 /// </summary>
 public sealed class ExpansionSystem

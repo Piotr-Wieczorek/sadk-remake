@@ -317,16 +317,14 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
-    /// <c>MilitarySystem::Store</c> S 00585280: the tag <c>Ai MilitarySystem</c> v2; active; MilitaryBuildingCreation; then the
-    /// military half's modules, which the remake does not run (ai-player.md §3.10 to §3.16). They are written as the original's
-    /// <c>MilitarySystem::Activate</c> S 00584d00 leaves them (their constructors S 00585b60 with the activations), except the
-    /// attack execution's expansion request (<see cref="AttackExpansionTarget"/>) and the casern placement switch
-    /// (<see cref="CasernPlacementEnabled"/>), which the remake keeps:
+    /// <c>MilitarySystem::Store</c> S 00585280: the tag <c>Ai MilitarySystem</c> v2; active; MilitaryBuildingCreation;
+    /// MilitarySettings; the AttackSystem (<see cref="SaveAttackSystem"/>); SoldierCreation; CatapultConstruction; WeaponProduction;
+    /// CoinProduction; MilitaryUpgrade; Casern; the attack watches, the fight history and the limiter
+    /// (<see cref="SaveAttackWatches"/>). The modules the remake does not run (ai-player.md §3.10, §3.11, §3.14) are written as the
+    /// original's <c>MilitarySystem::Activate</c> S 00584d00 leaves them (their constructors S 00585b60 with the activations), except
+    /// the casern placement switch (<see cref="CasernPlacementEnabled"/>), which the remake keeps:
     /// <list type="bullet">
     /// <item><description>MilitarySettings (S 00599cc0): active, countdown 0;</description></item>
-    /// <item><description>AttackSystem (S 00599ad0): active; the target selection (S 005a85b0: active, three empty targets,
-    /// S 005a9a20: (−1, −1), kind 0, time 0, player −1); the execution (S 005a0620: active, six positions (−1, −1), the request);
-    /// the delay −1;</description></item>
     /// <item><description>SoldierCreation (S 005994e0): active;</description></item>
     /// <item><description>CatapultConstruction (S 00598cc0, <c>Activate</c> S 005991a0): active; the scan position at the
     /// territory grid's size; best score <c>FLT_MAX</c>; best position (−1, −1); <c>cellsPerStep = max(1, w · h /
@@ -336,8 +334,6 @@ public sealed partial class AiPlayer
     /// <item><description>MilitaryUpgrade (S 005981f0): active, index 0;</description></item>
     /// <item><description>Casern (S 00597d50; <c>ResetPlacement</c> S 00597cf0): active, the cell iterator reset, no order, the
     /// placement switch;</description></item>
-    /// <item><description>no attack watches; an empty fight history (S 0059b890); MilitaryLimiter (S 00597c00): active, next tick
-    /// 0.</description></item>
     /// </list>
     /// </summary>
     void SaveMilitary(SaveWriter w)
@@ -345,27 +341,12 @@ public sealed partial class AiPlayer
         w.Section("Ai MilitarySystem", 2);
         w.Bool(MilitaryActive);
         MilitaryCreation.Save(w);
-        // [TODO] S 00585280: the modules below are the military half's activated state, not their running state
+        // [TODO] S 00585280: MilitarySettings, SoldierCreation, CatapultConstruction, WeaponProduction, CoinProduction,
+        // MilitaryUpgrade and Casern are written in their activated state, not a running one (not built)
         w.Section("AI MilitarySettings", 0);
         w.Bool(true);
         w.Int32(0);
-        w.Section("Ai AttackSystem", 1);
-        w.Bool(true);
-        w.Section("Ai AttackTargetSelection", 1);
-        w.Bool(true);
-        for (int i = 0; i < 3; i++)
-        {
-            w.Section("Ai AttackTarget", 0);
-            AiSave.Grid(w, GridPos.None);
-            w.Int32(0);
-            w.Single(0f);
-            w.Int32(-1);
-        }
-        w.Section("Ai AttackExecution", 3);
-        w.Bool(true);
-        for (int i = 0; i < 6; i++) w.Cell(MapPos.None);
-        AiSave.Target(w, AttackExpansionTarget);
-        w.Int32(-1);
+        SaveAttackSystem(w);
         w.Section("AI SoldierCreation", 0);
         w.Bool(true);
         w.Section("AI CatapultConstruction", 0);
@@ -395,12 +376,7 @@ public sealed partial class AiPlayer
         AiSave.Iterator(w, casernCells);
         AiSave.Order(w, new ConstructionOrder());
         w.Bool(CasernPlacementEnabled);
-        w.Count(0);
-        w.Section("Ai FightSettings", 0);
-        w.Count(0);
-        w.Section("AI MilitaryLimiter", 0);
-        w.Bool(true);
-        w.UInt32(0);
+        SaveAttackWatches(w);
     }
 
     /// <summary>
@@ -410,39 +386,20 @@ public sealed partial class AiPlayer
     /// and the request from 3; <c>AI MilitaryUpgrade</c>: a 64-bit value at 0, the index from 1; the attack watches (<c>Ai Fight</c>
     /// v1: active, the Unique, the fight, <c>handled</c> from 1) and the fight history (<c>Ai FightSettings</c>, records
     /// <c>Ai FightData</c> v1: two ints, two counts each followed by a dropped int at version 0, a map position) from version 1;
-    /// the limiter from version 2). The remake keeps the active byte, the attack execution's request and the casern placement
-    /// switch; the rest is dropped.
+    /// the limiter from version 2). The remake keeps the active byte, MilitaryBuildingCreation, the attack modules and the casern
+    /// placement switch; the state of the modules it does not run is dropped.
     /// </summary>
     void LoadMilitary(SaveReader r)
     {
         int v = r.Section("Ai MilitarySystem", 0, 1, 2);
         MilitaryActive = r.Bool();
         MilitaryCreation.Load(r);
-        // [TODO] S 00585d60: the military half's state below is read and dropped until that half is built
+        // [TODO] S 00585d60: the state of MilitarySettings, SoldierCreation, CatapultConstruction, WeaponProduction,
+        // CoinProduction, MilitaryUpgrade and Casern is read and dropped (not built)
         r.Section("AI MilitarySettings", 0);
         r.Bool();
         r.Int32();
-        int attack = r.Section("Ai AttackSystem", 0, 1);
-        r.Bool();
-        int selection = r.Section("Ai AttackTargetSelection", 0, 1);
-        r.Bool();
-        for (int i = 0; i < (selection == 0 ? 1 : 3); i++)
-        {
-            r.Section("Ai AttackTarget", 0);
-            AiSave.Grid(r);
-            r.Int32();
-            r.Single();
-            r.Int32();
-        }
-        int execution = r.Section("Ai AttackExecution", 0, 1, 2, 3);
-        r.Bool();
-        if (execution > 0)
-        {
-            int positions = execution == 1 ? 1 : execution == 2 ? 3 : 6;
-            for (int i = 0; i < positions; i++) r.Cell();
-            AiSave.Target(r, AttackExpansionTarget);
-        }
-        if (attack > 0) r.Int32();
+        LoadAttackSystem(r);
         r.Section("AI SoldierCreation", 0);
         r.Bool();
         r.Section("AI CatapultConstruction", 0);
@@ -468,38 +425,7 @@ public sealed partial class AiPlayer
         AiSave.Iterator(r, new MinMaxCellIterator());
         AiSave.Order(r, new ConstructionOrder());
         CasernPlacementEnabled = r.Bool();
-        if (v > 0)
-        {
-            int watches = r.Count(24);
-            for (int i = 0; i < watches; i++)
-            {
-                int fv = r.Section("Ai Fight", 0, 1);
-                r.Bool();
-                r.Unique();
-                r.Unique();
-                if (fv > 0) r.Bool();
-            }
-            r.Section("Ai FightSettings", 0);
-            int records = r.Count(12);
-            for (int i = 0; i < records; i++)
-            {
-                int dv = r.Section("Ai FightData", 0, 1);
-                r.Int32();
-                r.Int32();
-                for (int k = 0; k < 2; k++)
-                {
-                    r.UInt32();
-                    if (dv < 1) r.Int32();
-                }
-                r.Cell();
-            }
-        }
-        if (v >= 2)
-        {
-            r.Section("AI MilitaryLimiter", 0);
-            r.Bool();
-            r.UInt32();
-        }
+        LoadAttackWatches(r, v);
     }
 
     /// <summary>

@@ -2,30 +2,45 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game;
 
-// The military half of the computer player (ai-player.md §3.10-§3.16: soldiers, posture, attacks, fights, catapults,
-// sacrifices) is not built. Its entry points exist so the next step only fills them: the fight hooks below (the military
-// calls them through IMilitaryAi), the per-player schedule (AiPlayer.UpdateMilitary: MilitarySettings 53, AttackSystem 141,
-// SoldierCreation 409, CatapultConstruction 5, catapult production 141, WeaponProduction 631, CoinProduction 647,
-// MilitaryUpgrade 37, Casern 3, attack watches 127, MilitaryLimiter 53 after MilitaryBuildingCreation 311, S 00585380),
-// the sacrifice manager (647, AiPlayer.UpdateConquered's row 14) and the casern placement switch
-// (AiPlayer.CasernPlacementEnabled, set by need creation's stage 2).
+// The fight hooks of the computer players (ai-player.md §3.13, §4 "Event-driven entries"): the military calls them through
+// IMilitaryAi. Each forwards to the computer player of the fight's attacker (+0x18), then of its defender (+0x1c), when that one
+// is active (bActive), as the original's free functions do; the attack watches, their rolls and the fight history are the
+// player's (AI/Military/AiPlayer.Military.cs).
 public sealed partial class ComputerPlayerSystem
 {
     /// <summary>
-    /// <c>Fight::SetTargetBuilding</c> S 00570760 → S 0053be90: the defending computer player's attack watch
-    /// (<c>AiAttackWatch_InitFromAttack</c> S 0059b3f0: a defence score draw and an ignore roll, §3.13, §8). Not built: no
-    /// watch, no draw.
+    /// <c>Fight::SetTargetBuilding</c> S 00570760 (only while the fight has no defender) → <c>AIPlayers_AddAttackWatchForFight</c>
+    /// S 0053be90: <c>MilitarySystem::AddAttackWatch</c> S 00585cd0 for the attacker's, then the defender's active computer player
+    /// (the defender draws its defence score and the ignore roll, §3.13).
     /// </summary>
-    public void FightCreated(Fight fight) { }
+    public void FightCreated(Fight fight)
+    {
+        if (Party(fight.AttackerPlayer) is { } attacker) attacker.AddAttackWatch(fight);
+        if (Party(fight.DefenderPlayer) is { } defender) defender.AddAttackWatch(fight);
+    }
 
     /// <summary>
-    /// <c>Fight::dtor</c> S 00571790 → S 0053bed0: the attack watches of both parties removed. Not built.
+    /// <c>Fight::dtor</c> S 00571790 → <c>AIPlayers_RemoveAttackWatchForFight</c> S 0053bed0: <c>MilitarySystem::RemoveAttackWatch</c>
+    /// S 00585810 for both parties' active computer players.
     /// </summary>
-    public void FightRemoved(Fight fight) { }
+    public void FightRemoved(Fight fight)
+    {
+        if (Party(fight.AttackerPlayer) is { } attacker) attacker.RemoveAttackWatch(fight);
+        if (Party(fight.DefenderPlayer) is { } defender) defender.RemoveAttackWatch(fight);
+    }
 
     /// <summary>
-    /// <c>AIPlayers_RecordFightInHistory</c> at the start countdown's end: the fight history (<c>Ai FightSettings</c>, §7).
-    /// Not built.
+    /// <c>AIPlayers_RecordFightInHistory</c> S 0053bf10, when the start countdown runs out in <c>Fight::Update</c> S 005715a0 right
+    /// after the defenders were dispatched: <c>MilitarySystem::RecordFightStart</c> S 005855e0 for both parties' active computer
+    /// players.
     /// </summary>
-    public void RecordFight(Fight fight) { }
+    public void RecordFight(Fight fight)
+    {
+        if (Party(fight.AttackerPlayer) is { } attacker) attacker.RecordFightStart(fight);
+        if (Party(fight.DefenderPlayer) is { } defender) defender.RecordFightStart(fight);
+    }
+
+    // the original indexes players[] with the fight's player unchecked; a non-slot index (none) has no computer player here
+    AI.AiPlayer? Party(int player) =>
+        PlayerTable.IsSlot(player) && player < players.Length && players[player].Active ? players[player] : null;
 }

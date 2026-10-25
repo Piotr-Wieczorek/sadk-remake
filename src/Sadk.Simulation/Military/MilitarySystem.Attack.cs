@@ -254,14 +254,7 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
         seaAttackDispatch = true;
         try
         {
-            foreach (var b in Village.TerritoryBuildings.ToArray())
-            {
-                if (b.Owner != attacker) continue;
-                int n = ScaledAttackerCount(AvailableAttackers(target, b, true), fraction);
-                if (n <= 0) continue;
-                if (ShouldAttackBySea(b, target)) SendSoldiersBySea(f, b, target, n);
-                else SendSoldiers(f, b, n);
-            }
+            DispatchAttackers(attacker, target, fraction, (b, n) => SendSoldiers(f, b, n), (b, n) => SendSoldiersBySea(f, b, target, n));
         }
         finally
         {
@@ -269,6 +262,27 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
         }
         Village.PostMilitaryMessage(target.Owner, "!You are under attack!", target);
         return f;
+    }
+
+    /// <summary>
+    /// <c>NMilitary::Attack::DispatchAttackers(connector, fraction)</c> S 00576320 [known: disassembly S 00576320..005763f9]: over the
+    /// village's territory buildings in list order, each of the attacker's gets <see cref="ScaledAttackerCount"/> of its
+    /// <c>GetAvailableAttackers(target, building, persistent = 1)</c> S 00575dc0 and the fraction; a count above 0 goes to the
+    /// connector's slot 1 (<paramref name="bySea"/>) when <see cref="ShouldAttackBySea"/>, else to slot 0
+    /// (<paramref name="overland"/>). The connector is the real <c>AttackConnector</c> of <see cref="StartAttack"/> or the computer
+    /// player's <c>NAI::StrengthCounter</c> (vftable S 007ea5dc, both slots <c>CountBuilding</c> S 0059ec60) of its strength
+    /// estimate <c>AiAttack_EstimateStrengthRatio</c> S 0059f290; the sea test runs for both (it fills the persistent path cache).
+    /// </summary>
+    internal void DispatchAttackers(int attacker, Building target, float fraction, Action<Building, int> overland, Action<Building, int> bySea)
+    {
+        foreach (var b in Village.TerritoryBuildings.ToArray())
+        {
+            if (b.Owner != attacker) continue;
+            int n = ScaledAttackerCount(AvailableAttackers(target, b, true), fraction);
+            if (n <= 0) continue;
+            if (ShouldAttackBySea(b, target)) bySea(b, n);
+            else overland(b, n);
+        }
     }
 
     /// <summary>
@@ -291,16 +305,67 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     void DispatchDefenders(Fight f, float fraction)
     {
         if (BuildingById(f.Target) is not { } target) return;
+        DispatchDefenders(target, fraction, (b, n) => SendSoldiers(f, b, n));
+    }
+
+    /// <summary>
+    /// <c>Attack::DispatchDefenders(connector, fraction)</c> S 00576400 [known: disassembly S 00576483..005764d2]: over the village's
+    /// territory buildings in list order, the target itself sends <c>0x7fffffff</c> (its whole garrison), every other building of
+    /// the target's owner <see cref="ScaledAttackerCount"/> of its <c>GetAvailableAttackers(target, building, persistent = 1)</c> and
+    /// the fraction when above 0, always through the connector's slot 0 (overland). The connector is the fight's
+    /// <c>AttackConnector</c> (<see cref="UpdateFight"/>) or the computer player's strength counter (S 0059f350).
+    /// </summary>
+    internal void DispatchDefenders(Building target, float fraction, Action<Building, int> overland)
+    {
         int defender = target.Owner;
         foreach (var b in Village.TerritoryBuildings.ToArray())
         {
-            if (b == target) SendSoldiers(f, b, int.MaxValue);
+            if (b == target) overland(b, int.MaxValue);
             else if (b.Owner == defender)
             {
                 int n = ScaledAttackerCount(AvailableAttackers(target, b, true), fraction);
-                if (n > 0) SendSoldiers(f, b, n);
+                if (n > 0) overland(b, n);
             }
         }
+    }
+
+    /// <summary>
+    /// <c>Military_CountDefendersByKind(target, persistent, scale, counts)</c> S 005760a0 [known: disassembly S 005760a0..00576249]:
+    /// over the village's territory buildings in list order: the target itself, a depot, adds its stock (<c>Depot+0x28</c>) of every
+    /// soldier good of its owner's tribe per kind (levels descending), any other target <c>trunc(GetAvailableAttackers(target,
+    /// target, persistent) + 0.5) + 1</c> to the count of its soldier kind (<c>Military+0x68</c>; the scale is not applied); every
+    /// other building of the target's owner <see cref="ScaledAttackerCount"/> of its <c>GetAvailableAttackers(target, building,
+    /// persistent)</c> and the scale. The computer player's attack and defence scores call it with persistent = 1 and the scale 1.0
+    /// (S 0059e810, S 0059ea50). The original indexes the counts by the kind unchecked; kinds 0 and 1 only here (as
+    /// <see cref="CountAttackersByKind(int, EntityId, float, bool)"/>).
+    /// </summary>
+    public (int Sword, int Bow) CountDefendersByKind(Building target, bool persistent, float scale)
+    {
+        var counts = new int[2];
+        int owner = target.Owner;
+        foreach (var b in Village.TerritoryBuildings.ToArray())
+        {
+            if (b == target)
+            {
+                if (!b.Definition.Depot)
+                {
+                    int kind = b.SoldierKind;
+                    int n = ScaledAttackerCount(AvailableAttackers(target, b, persistent), 1f) + 1;
+                    if (kind is 0 or 1) counts[kind] += n;
+                }
+                else if (TribeOf(owner) is { } tribe)
+                    for (int kind = 0; kind < 2; kind++)
+                        foreach (int level in SoldierTable.LevelRange(Config, tribe, kind, false))
+                            if (SoldierTable.GetSoldier(Config, tribe, kind, level)?.Entry is { } good) counts[kind] += b.OutputStock.GetCount(good);
+            }
+            else if (b.Owner == owner)
+            {
+                int kind = b.SoldierKind;
+                int n = ScaledAttackerCount(AvailableAttackers(target, b, persistent), scale);
+                if (kind is 0 or 1) counts[kind] += n;
+            }
+        }
+        return (counts[0], counts[1]);
     }
 
     /// <summary>
@@ -402,9 +467,16 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     /// an unknown target. [known] S 005759f0 (the count branch returns <c>(-(n != 0) &amp; ~7) + 8</c>); the menu calls it with
     /// persistent = false (S 00623f50), and <c>Military_IsAttackAvailable</c> S 00575b50 is this == 0.
     /// </summary>
-    public int Availability(int player, EntityId target)
+    public int Availability(int player, EntityId target) => BuildingById(target) is { } b ? Availability(player, b, false) : -1;
+
+    /// <summary>
+    /// <see cref="Availability(int, EntityId)"/> with the cache of <c>GetAvailableAttackers</c> chosen (S 005759f0 passes its
+    /// <c>persistentCache</c> on to <c>Military_CountAttackersByKind</c> S 00575fd0): the computer player's attack
+    /// (<c>Military_IsAttackAvailable(target, player, 1)</c> S 00575b50 from <c>AttackExecution::Update</c> S 005a0dd0) uses the
+    /// persistent cache, the menu the transient one.
+    /// </summary>
+    public int Availability(int player, Building b, bool persistent)
     {
-        if (BuildingById(target) is not { } b) return -1;
         if (IsPeaceTime(player)) return 7;
         switch (AttackTargetState(b))
         {
@@ -416,7 +488,7 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
         }
         if (IsEnemyTerritoryInRange(b, player))
         {
-            var (sword, bow) = CountAttackersByKind(b, player, 1f);
+            var (sword, bow) = CountAttackersByKind(b, player, 1f, persistent);
             return sword + bow != 0 ? 0 : 8;
         }
         var reason = new StrongBox<int>(4);
@@ -432,14 +504,19 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     /// territory buildings with <c>n = ftol(available + 0.5) &gt; 0</c> available soldiers (n is an int, so n itself), from 1.0;
     /// a value replaces the minimum only when it is below it. The attack slider passes persistent = false (S 0062473f).
     /// </summary>
-    public float MinAttackerFraction(int player, EntityId target)
+    public float MinAttackerFraction(int player, EntityId target) => BuildingById(target) is { } b ? MinAttackerFraction(player, b, false) : 1f;
+
+    /// <summary>
+    /// <see cref="MinAttackerFraction(int, EntityId)"/> with the cache chosen: the computer player's secondary attack passes
+    /// persistent = 1 (S 005a0910, S 005a15ad).
+    /// </summary>
+    public float MinAttackerFraction(int player, Building b, bool persistent)
     {
         float min = 1f;
-        if (BuildingById(target) is not { } b) return min;
-        foreach (var own in Village.TerritoryBuildings)
+        foreach (var own in Village.TerritoryBuildings.ToArray())
         {
             if (own.Owner != player) continue;
-            float n = AvailableAttackers(b, own, false);
+            float n = AvailableAttackers(b, own, persistent);
             if (n > 0f && 1f / (2f * n) < min) min = 1f / (2f * n);
         }
         return min;
@@ -447,7 +524,7 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
 
     /// <summary>
     /// <c>Military_CountAttackersByKind(target, player, persistent = false, scale, counts, checkAvailability)</c> S 00575fd0: with
-    /// <paramref name="checkAvailability"/> nothing (0, 0) unless <see cref="Availability"/> is 0; else, over the village's
+    /// <paramref name="checkAvailability"/> nothing (0, 0) unless <see cref="Availability(int, EntityId)"/> is 0; else, over the village's
     /// territory buildings in list order, each of the player's adds <see cref="ScaledAttackerCount"/> of its
     /// <c>GetAvailableAttackers</c> and the scale to the count of its soldier kind (<c>Military+0x68</c>; S 0057605c..0057607c,
     /// the same x87 sequence as <c>DispatchAttackers</c>, so the attack slider shows what the attack sends) [known] S 00575fd0: per
@@ -458,25 +535,31 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     /// does not clear the counts itself and indexes them by the kind unchecked (S 0057607c <c>ADD [EBP + ESI*4]</c>,
     /// ESI = military+0x68); the remake counts kinds 0 and 1 only, a guard of its own that never differs for the soldier kinds
     /// the military table defines (<see cref="SoldierTable.Kinds"/>).
-    /// <para>[TODO] S 005a0dd0: every caller passes persistent = 0 today (S 00623f37, S 00623f50, S 0062473f); when the AI's
-    /// attack update is ported, the persistent cache must be forwarded to <c>GetAvailableAttackers</c> (S 00575fd0 passes
-    /// [ESP+0x20] through) and to <see cref="Availability"/>.</para>
+    /// <para>The menu passes persistent = 0 (S 00623f37, S 00623f50, S 0062473f); the computer player's overload below forwards
+    /// persistent = 1 to <c>GetAvailableAttackers</c> (S 00575fd0 passes [ESP+0x20] through) and to the availability.</para>
     /// </summary>
-    public (int Sword, int Bow) CountAttackersByKind(int player, EntityId target, float scale, bool checkAvailability)
+    public (int Sword, int Bow) CountAttackersByKind(int player, EntityId target, float scale, bool checkAvailability) =>
+        BuildingById(target) is { } b ? CountAttackersByKind(player, b, scale, checkAvailability, false) : (0, 0);
+
+    /// <summary>
+    /// <see cref="CountAttackersByKind(int, EntityId, float, bool)"/> with the cache chosen (S 00575fd0 passes its persistent flag to
+    /// <c>GetAvailableAttackers</c> and to <see cref="Availability(int, Building, bool)"/>): the computer player's attackers score
+    /// passes persistent = 1 (<c>AiAttack_ScoreAttackersVsFightHistory</c> S 0059e930).
+    /// </summary>
+    public (int Sword, int Bow) CountAttackersByKind(int player, Building b, float scale, bool checkAvailability, bool persistent)
     {
-        if (BuildingById(target) is not { } b) return (0, 0);
-        if (checkAvailability && Availability(player, target) != 0) return (0, 0);
-        return CountAttackersByKind(b, player, scale);
+        if (checkAvailability && Availability(player, b, persistent) != 0) return (0, 0);
+        return CountAttackersByKind(b, player, scale, persistent);
     }
 
-    (int Sword, int Bow) CountAttackersByKind(Building target, int player, float scale)
+    (int Sword, int Bow) CountAttackersByKind(Building target, int player, float scale, bool persistent)
     {
         var counts = new int[2];
-        foreach (var own in Village.TerritoryBuildings)
+        foreach (var own in Village.TerritoryBuildings.ToArray())
             if (own.Owner == player)
             {
                 int kind = own.SoldierKind;
-                int n = ScaledAttackerCount(AvailableAttackers(target, own, false), scale);
+                int n = ScaledAttackerCount(AvailableAttackers(target, own, persistent), scale);
                 if (kind is 0 or 1) counts[kind] += n;
             }
         return (counts[0], counts[1]);

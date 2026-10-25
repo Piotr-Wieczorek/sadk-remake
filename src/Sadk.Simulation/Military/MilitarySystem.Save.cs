@@ -388,7 +388,7 @@ public sealed partial class MilitarySystem : ISaveSection
     /// each fight's state follows as <see cref="FightChanged"/>.
     /// <para>
     /// The transient cache is left as <see cref="SimSystem.Start"/> made it (empty, stamp 0) instead of stamped with the load
-    /// tick: it serves only the attack menu's queries (<see cref="Availability"/>, <see cref="MinAttackerFraction"/>,
+    /// tick: it serves only the attack menu's queries (<see cref="Availability(int, EntityId)"/>, <see cref="MinAttackerFraction(int, EntityId)"/>,
     /// <see cref="CountAttackersByKind(int, EntityId, float, bool)"/>), so it changes no simulation state, but <see cref="WriteState"/> hashes it, and a stamp the
     /// uninterrupted run does not have would make every loaded game differ from it (a deviation of the presentation only).
     /// </para>

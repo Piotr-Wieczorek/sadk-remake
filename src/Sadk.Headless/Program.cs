@@ -38,7 +38,9 @@ namespace Sadk.Headless;
 ///     and the summary counts both per key); --log writes the session, which replay runs again; --save writes the world at the
 ///     end as a save (the original's .aav container); --god makes the local human a god (the remake's debug god mode:
 ///     buildings placed complete, depots full, the map seen), --god=0,2 the named slots; --navy prints the sea routes and the
-///     ships at the end
+///     ships at the end; without --commands the --ticks run lists the buildings placed and completed, the attacks
+///     ("!You are under attack!"), the territory buildings removed and every destroy countdown started (a computer player
+///     burning a building it expects to lose), then each player's buildings and stock
 /// world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>] [--navy]
 ///     builds the world from a save instead of a map and runs on as above (a script's commands from the save's tick on)
 /// world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]
@@ -497,7 +499,24 @@ static partial class Program
         else if (ticks > 0)
         {
             clock.Restart();
-            var frame = host.Step(ticks);
+            // without a script one tick at a time: a building's destroy countdown starting (a player's demolish order on an attacked
+            // building, or a computer player burning a building it expects to lose, ai-player.md §3.13) shows no event
+            var countdowns = new List<string>();
+            Sadk.Session.FrameTicks frame;
+            if (scripted || !world.TryGetSystem<Core.Game.VillageSystem>(out var countdownVillage)) frame = host.Step(ticks);
+            else
+            {
+                var running = new HashSet<Sadk.Engine.Simulation.EntityId>();
+                var records = new List<Sadk.Session.TickRecord>();
+                for (int t = 0; t < ticks; t++)
+                {
+                    records.AddRange(host.Step(1).Records);
+                    foreach (var b in countdownVillage.Buildings)
+                        if (b.DestroyCountdown >= 0 && running.Add(b.Id))
+                            countdowns.Add($"  tick {world.Tick}: building {b.Id} ({b.Type?.Key} of player {b.Owner} at {b.Cell}): destroy countdown {b.DestroyCountdown} started");
+                }
+                frame = new Sadk.Session.FrameTicks(records, ticks, false);
+            }
             long ms = clock.ElapsedMilliseconds;
             // a script's milestones and its end summary cover the ticks run after it
             if (scripted) PrintMilestones(frame);
@@ -516,6 +535,13 @@ static partial class Program
                             Console.WriteLine($"  tick {r.Tick}: building {c.Id} completed");
                         else if (e is Sadk.Engine.Simulation.StreetUpgraded u)
                             Console.WriteLine($"  tick {r.Tick}: street {u.Street} of player {u.Owner} upgraded");
+                        else if (e is Sadk.Engine.Simulation.MessagePosted { MessageKey: "!You are under attack!" } m)
+                            // the attacks: StartAttack's message to the defender
+                            Console.WriteLine($"  tick {r.Tick}: player {m.Player}: {m.MessageKey} at {m.Cell}");
+                        else if (e is Sadk.Engine.Simulation.BuildingRemoved { Type.Definition: Sadk.Engine.Content.BuildingDef { Military.TerritoryBuilding: true } } rm && rm.Reason != Sadk.Engine.Simulation.RemoveReason.TypeChanged)
+                            // a territory building gone (captured, destroyed, burnt by its owner's destroy countdown)
+                            Console.WriteLine($"  tick {r.Tick}: building {rm.Id} removed: {rm.Type?.Key} of player {rm.Owner} at {rm.Cell} ({rm.Reason})");
+                foreach (var line in countdowns) Console.WriteLine(line);
                 PrintPlayerSummary(world);
             }
         }

@@ -241,8 +241,8 @@ public sealed partial class AiPlayer
     partial void UpdateExpansion(uint t);
 
     /// <summary>
-    /// Row 6 of §4: <c>MilitarySystem::Update</c> S 00585380 (MilitaryBuildingCreation 311 is the expansion's; the rest is the
-    /// military half, not built).
+    /// Row 6 of §4: <c>MilitarySystem::Update</c> S 00585380 (MilitaryBuildingCreation 311 in Expansion/, the attack system, the
+    /// attack watches and the limiter in Military/; the soldier, weapon, coin, catapult, upgrade and casern modules not built).
     /// </summary>
     partial void UpdateMilitary(uint t);
 

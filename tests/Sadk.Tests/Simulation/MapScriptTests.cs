@@ -293,7 +293,10 @@ public sealed class MapScriptTests
         Assert.Equal(new[] { 0 }, ai.EnemyExclusions);
         Assert.True(ai.GamePlayer.Military.IgnoresDistanceTo(0));
         Assert.False(ai.IsEnemy(0));
-        Assert.StartsWith("logic.ai_setAllowedAttackCount is not built", Assert.Single(run.Script.Reports), StringComparison.Ordinal);
+        // the attack budget of the AI military's AttackSystem (S 005ade50): the last count; slot 0 (a human) fails the guard
+        Assert.Equal(4, ai.Attack.Budget);
+        Assert.Equal(-1, Ai(run, 0).Attack.Budget);
+        Assert.Empty(run.Script.Reports);
 
         run.Step(1);
         Assert.Equal((false, true, true), (lua.GetGlobal("d1"), lua.GetGlobal("r1"), lua.GetGlobal("r0")));

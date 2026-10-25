@@ -108,8 +108,9 @@ public interface IMilitaryNavy
 }
 
 /// <summary>
-/// The computer players' side of a fight (military.md §3.5): the attack watch is created when the target is bound and removed
-/// with the fight, the fight is recorded in the history at its start. Computer players are not built: nothing happens.
+/// The computer players' side of a fight (military.md §3.5; ai-player.md §3.13): the attack watch is created when the target is
+/// bound and removed with the fight, the fight is recorded in the history at its start. <see cref="ComputerPlayerSystem"/>
+/// implements it; without one nothing happens.
 /// </summary>
 public interface IMilitaryAi
 {

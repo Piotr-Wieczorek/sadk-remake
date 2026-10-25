@@ -47,8 +47,8 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// <c>AttackExecution+0x40</c>, source 4 of the expansion (§3.8): the request the attack execution posts when an enemy building
-    /// is too strong. The attack execution is the military half (not built): nothing sets it, the expansion system reads and
-    /// clears it (<c>AttackExecution::ClearExpansionTarget</c> S 005a0610).
+    /// is too strong (<see cref="UpdateAttackExecution"/>); the expansion system reads and clears it
+    /// (<c>AttackExecution::ClearExpansionTarget</c> S 005a0610).
     /// </summary>
     public ExpansionTarget AttackExpansionTarget { get; } = new();
 
@@ -70,14 +70,18 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// The expansion part of <c>Player::Activate</c> S 00582870, in its order: the expansion system (S 00590bd0); the military
-    /// system's activation, here only its first module (<c>MilitaryBuildingCreation::Activate</c> S 00599f80: the ranking built)
-    /// and its byte; MilitaryBuildingCreation registered as an order owner (CatapultConstruction and Casern follow with the
-    /// military half); the resource system active; the two annotation grids made and sized from the shared maps.
+    /// system's activation (<c>MilitarySystem::Activate</c> S 00584d00): MilitaryBuildingCreation (S 00599f80: the ranking built),
+    /// the AttackSystem and the limiter (<see cref="ActivateAttacks"/>), its byte; MilitaryBuildingCreation registered as an order
+    /// owner; the resource system active; the two annotation grids made and sized from the shared maps.
+    /// <para>[TODO] S 00584d00: MilitarySettings, SoldierCreation, CatapultConstruction (S 005991a0), WeaponProduction and
+    /// CoinProduction (S 00598880), MilitaryUpgrade (S 005981b0) and Casern (S 00597cf0) are activated there too, and
+    /// CatapultConstruction and Casern registered as order owners (S 00582870): those modules are not built.</para>
     /// </summary>
     partial void ActivateExpansion()
     {
         Expansion.Activate();
         MilitaryCreation.Activate();
+        ActivateAttacks();
         MilitaryActive = true;
         Construction.RegisterOrderOwner(MilitaryCreation);
         ResourceAi.Active = true;
@@ -97,6 +101,7 @@ public sealed partial class AiPlayer
     partial void DeactivateExpansion()
     {
         MilitaryCreation.Deactivate();
+        DeactivateAttacks();
         MilitaryActive = false;
         Expansion.Deactivate();
         TerritoryMap.Reset();
@@ -116,14 +121,19 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
-    /// Row 6 of §4, <c>MilitarySystem::Update</c> S 00585380: MilitaryBuildingCreation every 311 ticks. The rest of the schedule
-    /// (MilitarySettings 53, AttackSystem 141, SoldierCreation 409, CatapultConstruction 5 and its production 141,
-    /// WeaponProduction 631, CoinProduction 647, MilitaryUpgrade 37, Casern 3, the attack watches 127, MilitaryLimiter 53, in that
-    /// order) is the military half, not built.
+    /// Row 6 of §4, <c>MilitarySystem::Update</c> S 00585380 (read 2026-10-25), in its order: MilitaryBuildingCreation (311), the
+    /// AttackSystem (141), the attack watches (127, ascending fight Unique), the MilitaryLimiter (53).
+    /// <para>[TODO] S 00585380: MilitarySettings 53 (S 00599d60) after MilitaryBuildingCreation; SoldierCreation 409 (S 00599860),
+    /// CatapultConstruction 5 (S 00599220) and its production 141 (S 005993c0), WeaponProduction 631 (S 00598950), CoinProduction
+    /// 647 (S 00598640), MilitaryUpgrade 37 (S 005982a0) and Casern 3 (S 00598110) between the AttackSystem and the watches: not
+    /// built.</para>
     /// </summary>
     partial void UpdateMilitary(uint t)
     {
         if (t % 311 == 0) MilitaryCreation.Update();
+        if (t % 141 == 0) UpdateAttackSystem();
+        if (t % 127 == 0) EvaluateAttackWatches();
+        if (t % 53 == 0) UpdateLimiter(t);
     }
 
     /// <summary>
@@ -261,14 +271,16 @@ public sealed partial class AiPlayer
     partial void WriteExpansion(ChecksumWriter w) => Expansion.Write(w);
 
     /// <summary>
-    /// <c>MilitarySystem::Store</c> S 00585280: active, then MilitaryBuildingCreation; the military half's modules (MilitarySettings,
-    /// AttackSystem, SoldierCreation, CatapultConstruction, WeaponProduction, CoinProduction, MilitaryUpgrade, Casern, the attack
-    /// watches, the fight history, MilitaryLimiter) follow when they are built.
+    /// <c>MilitarySystem::Store</c> S 00585280: active, MilitaryBuildingCreation, the AttackSystem, the attack watches, the fight
+    /// history, the MilitaryLimiter (<see cref="WriteAttacks"/>).
+    /// <para>[TODO] S 00585280: MilitarySettings before the AttackSystem and SoldierCreation, CatapultConstruction,
+    /// WeaponProduction, CoinProduction, MilitaryUpgrade and Casern after it are not built and not written.</para>
     /// </summary>
     partial void WriteMilitary(ChecksumWriter w)
     {
         w.Bool(MilitaryActive);
         MilitaryCreation.Write(w);
+        WriteAttacks(w);
     }
 
     partial void WriteResourceSystem(ChecksumWriter w) => ResourceAi.Write(w);

@@ -131,7 +131,7 @@ public sealed partial class AiPlayer
     partial void WriteExpansion(ChecksumWriter w);
 
     /// <summary>
-    /// MilitarySystem: MilitaryBuildingCreation (Expansion/) and the military half.
+    /// MilitarySystem: MilitaryBuildingCreation (Expansion/) and the attack modules (Military/).
     /// </summary>
     partial void WriteMilitary(ChecksumWriter w);
 
