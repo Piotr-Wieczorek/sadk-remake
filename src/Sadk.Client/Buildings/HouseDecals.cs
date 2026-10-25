@@ -56,8 +56,8 @@ public static class DecalMeshes
     /// the lowest refined detail: the drawn terrain is flat between the samples) each clipped vertex takes the height the
     /// original's <c>TerrainGrid::SampleHeightAndNormal</c> S 00687e60 gives at it (<see cref="TerrainGrid.SampleHeight"/>;
     /// where it finds no triangle the vertex keeps its height); a finer level's pieces are cut along its lattice and laid on
-    /// it (<see cref="TerrainSurface.LevelHeight"/>). The refined details' vertices carry what they need to follow the
-    /// coarser levels the terrain draws away from the eye (<see cref="TerrainFollow"/>). The mesh's normals are turned by the
+    /// it (<see cref="TerrainSurface.LevelHeight"/>). The refined terrain keeps that level under the decal at every distance
+    /// (<see cref="Claim"/>), so the mesh stays where it is laid. The mesh's normals are turned by the
     /// matrix's 3 × 3, not renormalised (<c>TriangleList::AddMeshTransformed</c> S 0076e530). <paramref name="clip"/>
     /// <see cref="DecalClipMode.Vertical"/> (the remake's setting) stands the edge planes upright (<see cref="Ground"/>);
     /// everything else stays the original's. <paramref name="elapsed"/> gets the Stopwatch ticks the laying took.
@@ -77,19 +77,38 @@ public static class DecalMeshes
         return Task.Run(() =>
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            var follow = TerrainFollow.For(g, chain);
             Func<Vector3, float> height = finest == TerrainLayer.FineResolution
                 ? p => TerrainGrid.SampleHeight(g, p) ?? p.Y
-                : p => follow!.FinestHeight(p.X, p.Z);
+                : p => LevelHeight(surface, finest, mode, p);
             var geometry = GroundDecal.Build(world, uvs, new DecalGround(
                 b => Ground(TerrainGrid.CollectTriangles(g, b), clip),
                 height,
                 (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
                 lattice), turned, box);
-            if (follow is not null) geometry = geometry with { Follow = follow.Of(geometry.Positions) };
             elapsed?.Invoke(System.Diagnostics.Stopwatch.GetTimestamp() - start);
             return geometry;
         });
+    }
+
+    // the height of a terrain level at a point, as the terrain draws it
+    static float LevelHeight(TerrainSurface surface, int resolution, SurfaceMode mode, Vector3 p)
+    {
+        Span<System.Numerics.Vector2> corners = stackalloc System.Numerics.Vector2[3];
+        Span<float> weights = stackalloc float[3];
+        return surface.LevelHeight(surface.ToGrid(p.X, p.Z), resolution, mode, corners, weights);
+    }
+
+    /// <summary>
+    /// The owner's decal box (the mesh placed by <paramref name="toWorld"/>, in x and z) claimed as ground the refined terrain
+    /// keeps at its finest level at every distance (<see cref="FinestGround"/>, renderer.md §10.3): the house on it stands at
+    /// its levelled height and the decal lies on that level, and the coarser levels the terrain blends to away from the eye
+    /// do not keep that ground. A decal without triangles claims nothing.
+    /// </summary>
+    public static void Claim(MapData map, object owner, IReadOnlyList<Vector3> positions, Transform3D toWorld)
+    {
+        if (positions.Count == 0) { map.FinestGround.Release(owner); return; }
+        var box = GroundDecal.WorldBox(positions, toWorld);
+        map.FinestGround.Claim(owner, new FinestGround.Area(box.Position.X, box.Position.Z, box.End.X, box.End.Z));
     }
 
     /// <summary>
@@ -121,8 +140,7 @@ public static class DecalMeshes
 
     /// <summary>
     /// The node that draws a laid decal: its positions are in world space (so it is top level), on the objects' render
-    /// layer, casting no shadow; with the data to follow the drawn terrain (its bounds grown by how far that moves the
-    /// vertices); null when the decal has no triangle.
+    /// layer, casting no shadow; null when the decal has no triangle.
     /// </summary>
     public static MeshInstance3D? Node(DecalGeometry geometry, Material material, string name)
     {
@@ -132,16 +150,9 @@ public static class DecalMeshes
         arrays[(int)Mesh.ArrayType.Vertex] = geometry.Positions;
         arrays[(int)Mesh.ArrayType.Normal] = geometry.Normals;
         arrays[(int)Mesh.ArrayType.TexUV] = geometry.Uvs;
-        var format = geometry.Follow?.AddTo(arrays) ?? 0;
         var mesh = new ArrayMesh { ResourceName = name };
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, format);
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
-        if (geometry.Follow is { } follow)
-        {
-            float reach = follow.Reach;
-            var box = mesh.GetAabb();
-            mesh.CustomAabb = new Aabb(box.Position - new Vector3(0, reach, 0), box.Size + new Vector3(0, 2 * reach, 0));
-        }
         return new MeshInstance3D
         {
             Name = "Decal", Mesh = mesh, Layers = RenderLayers.Objects, TopLevel = true,
@@ -255,6 +266,7 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
         if (!entries.Remove(key, out var e)) return false;
         e.Job = null;
         Free(e);
+        map.FinestGround.Release((this, key));
         return true;
     }
 
@@ -301,13 +313,18 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     /// </summary>
     public void Clear()
     {
-        foreach (var e in entries.Values) Free(e);
+        foreach (var (key, e) in entries)
+        {
+            Free(e);
+            map.FinestGround.Release((this, key));
+        }
         entries.Clear();
         pending.Clear();
     }
 
     void Lay(TKey key, Entry e)
     {
+        DecalMeshes.Claim(map, (this, key), e.Mesh.Positions, e.ToWorld);
         e.Job = DecalMeshes.LayOnWorker(map, detail, clip, e.Mesh.Positions, e.Mesh.Uvs, e.Mesh.Normals, e.ToWorld,
             t => Interlocked.Add(ref ticks, t));
         pending.Add((key, e));

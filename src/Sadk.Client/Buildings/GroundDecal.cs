@@ -4,10 +4,9 @@ namespace Core.Game.Rendering.Buildings;
 
 /// <summary>
 /// A building's ground decal as triangles in world space (Godot's axes): positions, texture coordinates and normals,
-/// three per triangle, each triangle facing up in Godot's front-face order; with the refined terrain the data its vertices
-/// follow the drawn surface by (<see cref="Terrain.TerrainFollow"/>; null: they stay where they are laid).
+/// three per triangle, each triangle facing up in Godot's front-face order.
 /// </summary>
-public sealed record DecalGeometry(Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals, Terrain.TerrainFollowData? Follow = null)
+public sealed record DecalGeometry(Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals)
 {
     public int TriangleCount => Positions.Length / 3;
 }

@@ -28,13 +28,6 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalRectGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 1, 1));
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         RenderGlobals.Declare(Terrain.TerrainLayer.FineLevelsGlobal, RenderingServer.GlobalShaderParameterType.Int, 0);
-        // what the meshes laid on the terrain read to follow its drawn surface (Terrain.TerrainFollow)
-        RenderGlobals.Declare(Terrain.TerrainLayer.LevelsGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
-        RenderGlobals.Declare(Terrain.TerrainLayer.BlendScalesGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
-        RenderGlobals.Declare(Terrain.TerrainLayer.MorphStartGlobal, RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
-        RenderGlobals.Declare(Terrain.TerrainLayer.MorphEndGlobal, RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
-        RenderGlobals.Declare(Terrain.TerrainLayer.FollowReachGlobal, RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
-        RenderGlobals.Declare(Terrain.TerrainLayer.FollowLevelsGlobal, RenderingServer.GlobalShaderParameterType.Int, 0);
         // the ground's baked ambient occlusion (renderer.md §25 item 1), read by the ground's and the map objects' shaders
         RenderGlobals.Declare(Terrain.GroundOcclusionLayer.TextureGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         RenderGlobals.Declare(Terrain.GroundOcclusionLayer.MappingGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 0, 0));
@@ -86,12 +79,6 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalRectGlobal);
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalOnGlobal);
         RenderGlobals.Remove(Terrain.TerrainLayer.FineLevelsGlobal);
-        RenderGlobals.Remove(Terrain.TerrainLayer.LevelsGlobal);
-        RenderGlobals.Remove(Terrain.TerrainLayer.BlendScalesGlobal);
-        RenderGlobals.Remove(Terrain.TerrainLayer.MorphStartGlobal);
-        RenderGlobals.Remove(Terrain.TerrainLayer.MorphEndGlobal);
-        RenderGlobals.Remove(Terrain.TerrainLayer.FollowReachGlobal);
-        RenderGlobals.Remove(Terrain.TerrainLayer.FollowLevelsGlobal);
         RenderGlobals.Remove(Terrain.GroundOcclusionLayer.TextureGlobal);
         RenderGlobals.Remove(Terrain.GroundOcclusionLayer.MappingGlobal);
         RenderGlobals.Remove(Terrain.GroundOcclusionLayer.StrengthGlobal);

@@ -187,8 +187,9 @@ public sealed class TerrainMesher
     public TerrainBlockGrid Grid { get; }
 
     /// <summary>
-    /// With the setting <c>Terrain lod="Shape"</c>: how far each block's bands reach, so the refined levels' vertices blend
-    /// over their blocks' own distances (<see cref="TerrainLodScales.VertexScale"/>); null: the chain's distances.
+    /// How far each block's bands reach (the setting <c>Terrain lod="Shape"</c>, the kept ground of every refined detail), so
+    /// the refined levels' vertices blend over their blocks' own distances (<see cref="TerrainLodScales.VertexScale"/>); null:
+    /// the chain's distances (the faithful look with <c>Terrain lod="Distance"</c>).
     /// </summary>
     public TerrainLodScales? Scales { get; set; }
 
@@ -445,6 +446,26 @@ public sealed class TerrainMesher
             var b = blocks[i];
             int bx0 = 4 * b.X0, bx1 = 4 * b.X1 + 2, by0 = 4 * b.Y0, by1 = 4 * b.Y1;
             if (bx1 < vx0 || bx0 > vx1 || by1 < vy0 || by0 > vy1) continue;
+            yield return i;
+        }
+    }
+
+    /// <summary>
+    /// The blocks a box of Godot's x, z keeps (<see cref="FinestGround"/>, <see cref="TerrainLodScales.Keep"/>): those whose
+    /// lattice (from the first cell's sample vertex to the last one's, odd rows' half step included) overlaps the box grown by
+    /// one fine step, so no edge a kept block stitches to a coarser neighbour runs under the box.
+    /// </summary>
+    public IEnumerable<int> BlocksUnder(FinestGround.Area area)
+    {
+        var p = Surface.ToGrid(area.MinX, area.MaxZ);
+        var q = Surface.ToGrid(area.MaxX, area.MinZ);
+        // grid x of a vertex in an odd row is its column + 1/2: the box's columns reach half a step further down
+        float u0 = MathF.Min(p.X, q.X) - 1.5f, u1 = MathF.Max(p.X, q.X) + 1, r0 = MathF.Min(p.Y, q.Y) - 1, r1 = MathF.Max(p.Y, q.Y) + 1;
+        for (int i = 0; i < blocks.Length; i++)
+        {
+            var b = blocks[i];
+            int bx0 = 4 * b.X0, bx1 = 4 * b.X1 + 2, by0 = 4 * b.Y0, by1 = 4 * b.Y1;
+            if (bx1 <= u0 || bx0 >= u1 || by1 <= r0 || by0 >= r1) continue;
             yield return i;
         }
     }

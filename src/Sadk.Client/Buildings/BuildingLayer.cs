@@ -265,6 +265,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         {
             EndClipSounds(r);
             r.Node.QueueFree();
+            map?.FinestGround.Release(r);
         }
         if (ownSounds)
         {
@@ -451,6 +452,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     {
         if (!records.Remove(id, out var r)) return false;
         occlusion?.RemoveOccluder(new(OcclusionSource, id));
+        // a vanished building, a ruin and a demolition take their decal along: the terrain blends its ground again
+        map?.FinestGround.Release(r);
         if (exit == BuildingExit.Vanish || r.Visual.Ruin)
         {
             EndClipSounds(r);
@@ -1206,7 +1209,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     /// Lays the decal of a type under the building on the drawn terrain surface, on a worker thread (renderer.md §13); the
     /// mesh joins the building's node in a later frame (<see cref="FinishDecals"/>). At the terrain detail's finest level a
     /// curved surface is split as the terrain splits it; at one triangle per fine triangle (the faithful and the lowest
-    /// refined detail) the drawn terrain is flat between the samples and so is the decal. <paramref name="toWorld"/> is the
+    /// refined detail) the drawn terrain is flat between the samples and so is the decal. The decal's box is claimed as ground
+    /// the refined terrain keeps at that level at every distance (<see cref="DecalMeshes.Claim"/>), under the house too. <paramref name="toWorld"/> is the
     /// matrix the mesh is placed by (null: the building's node's).
     /// </summary>
     void LayDecal(Record r, BuildingVisual v, bool keepOld = false, Transform3D? toWorld = null)
@@ -1215,9 +1219,15 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         if (!keepOld) Free(ref r.Decal);
         r.DecalJob = null;
         r.DecalVisual = null;
-        if (v.Ground is not { } ground || v.DecalMaterial is null || map is null || renderer is null) return;
+        if (v.Ground is not { } ground || v.DecalMaterial is null || map is null || renderer is null)
+        {
+            map?.FinestGround.Release(r);
+            return;
+        }
         r.DecalVisual = v;
         r.DecalToWorld = toWorld ?? r.Node.Transform;
+        // the refined terrain keeps the finest level under the plot at every distance (FinestGround)
+        DecalMeshes.Claim(map, r, ground.Positions, r.DecalToWorld);
         r.DecalJob = DecalMeshes.LayOnWorker(map, decalDetail, decalClip, ground.Positions, ground.Uvs, ground.Normals, r.DecalToWorld,
             t => Interlocked.Add(ref decalTicks, t));
         pendingDecals.Add(r);

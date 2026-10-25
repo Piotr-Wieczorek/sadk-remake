@@ -268,19 +268,30 @@ public sealed class TerrainLodSelector
 }
 
 /// <summary>
-/// The setting <c>&lt;Terrain lod="Shape"&gt;</c> (the remake's own; renderer.md §10.3): the levels keep the terrain's shape.
-/// The original chooses a block's level by distance alone (rendering.md §3.3), so a block whose coarser level loses a tall,
-/// narrow formation (a rock needle a few fine vertices wide; the shipped maps have blocks losing 5 to 13 units at their first
-/// change, sp05_icebound and C09 among them) shows it at full height near the camera and without it beyond the band's end;
-/// the shape changes as the camera moves. Here every block's band
-/// ends where the height its coarser level loses stays below <see cref="Tolerance"/> on screen:
+/// How far each block's bands reach beyond the chain's (renderer.md §10.3), per block and level, for two needs of the remake's
+/// own:
+/// <list type="bullet">
+/// <item>The setting <c>&lt;Terrain lod="Shape"&gt;</c>: the levels keep the terrain's shape. The original chooses a block's
+/// level by distance alone (rendering.md §3.3), so a block whose coarser level loses a tall, narrow formation (a rock needle a
+/// few fine vertices wide; the shipped maps have blocks losing 5 to 13 units at their first change, sp05_icebound and C09 among
+/// them) shows it at full height near the camera and without it beyond the band's end; the shape changes as the camera moves.
+/// Here every block's band ends where the height its coarser level loses stays below <see cref="Tolerance"/> on screen:
 /// <c>end = max(chain end, error / Tolerance)</c>, as a scale of the chain's end per block and level. Blocks whose coarser
-/// level loses little keep the original's bands.
+/// level loses little keep the original's bands.</item>
+/// <item>Kept ground (<see cref="Keep"/>, every refined detail): a block under a building's or a harbour's plot
+/// (<see cref="FinestGround"/>) keeps the finest level at every distance and its vertices, those on its edges included, never
+/// blend, so the levelled ground a house stands on and its plot lies on does not move with the camera. Its neighbours keep
+/// their own bands: an edge toward a coarser neighbour is stitched to that neighbour's (unblended) edge, which changes the
+/// kept block only in its triangles along that edge, so the blocks kept for a plot are those under its box grown by one fine
+/// step (<see cref="TerrainMesher.BlocksUnder"/>).</item>
+/// </list>
 /// <para>
 /// The error of a level is the largest height difference between its vertices and the next coarser level's triangles there
 /// (what the switch, or the refined settings' blend, takes away), for the levels up to the fine grid; the denser levels are
 /// subdivisions of the smooth surface and keep the chain's bands. A vertex blends with the largest scale of the blocks that
-/// hold it (<see cref="VertexScale"/>), so the blocks sharing an edge move it alike.
+/// hold it (<see cref="VertexScale"/>), so the blocks sharing an edge move it alike; a block is selected with the largest
+/// measured scale of itself and its eight neighbours (<see cref="SelectionScale"/>), so it keeps a level while any of its
+/// vertices still needs it, and a kept block with the kept scale.
 /// </para>
 /// </summary>
 public sealed class TerrainLodScales
@@ -296,20 +307,32 @@ public sealed class TerrainLodScales
 
     readonly TerrainMesher mesher;
     readonly TerrainLodChain chain;
+    readonly bool shape;
     readonly float[] errors, scales, selection;
+    // per block and level the measured scale (Terrain lod="Shape"; else 1); per block how many owners keep its ground (Keep),
+    // and how many blocks are kept
+    readonly int[] kept;
+    int keptBlocks;
     readonly int levels;
 
-    public TerrainLodScales(TerrainMesher mesher, TerrainLodChain chain)
+    /// <param name="mesher">the map's blocks and surface</param>
+    /// <param name="chain">the levels</param>
+    /// <param name="shape">the setting <c>Terrain lod="Shape"</c>: the bands from the height the levels lose; false: the
+    /// chain's bands but where ground is kept</param>
+    public TerrainLodScales(TerrainMesher mesher, TerrainLodChain chain, bool shape = true)
     {
         this.mesher = mesher;
         this.chain = chain;
+        this.shape = shape;
         levels = chain.Count;
         int n = mesher.Grid.Count * levels;
         errors = new float[n];
         scales = new float[n];
         selection = new float[n];
+        kept = new int[mesher.Grid.Count];
         Array.Fill(scales, 1f);
         Array.Fill(selection, 1f);
+        if (!shape) return;
         var all = Enumerable.Range(0, mesher.Grid.Count).ToArray();
         Parallel.For(0, all.Length, b => Measure(b));
         for (int b = 0; b < all.Length; b++) Select(b);
@@ -322,12 +345,14 @@ public sealed class TerrainLodScales
     public float Error(int block, int level) => errors[block * levels + level];
 
     /// <summary>
-    /// How far beyond the chain's end a block's level reaches (1: the chain's end).
+    /// How far beyond the chain's end a block's level reaches (1: the chain's end; a kept block's: <see cref="TerrainLodChain.Never"/>).
     /// </summary>
-    public float Scale(int block, int level) => scales[block * levels + level];
+    public float Scale(int block, int level) =>
+        kept[block] > 0 ? MathF.Max(scales[block * levels + level], KeepScale(level)) : scales[block * levels + level];
 
     /// <summary>
-    /// The largest <see cref="Scale"/> of a block and its eight neighbours: the scale its vertices blend with at most.
+    /// The largest measured <see cref="Scale"/> of a block and its eight neighbours, the kept scale for a kept block: how far
+    /// the block keeps a level.
     /// </summary>
     public float SelectionScale(int block, int level) => selection[block * levels + level];
 
@@ -337,17 +362,57 @@ public sealed class TerrainLodScales
     /// </summary>
     public IReadOnlyCollection<int> Update(IEnumerable<int> blocks)
     {
-        var grid = mesher.Grid;
         var changed = new HashSet<int>();
+        if (!shape) return changed;
         foreach (int b in blocks)
         {
             var before = scales.AsSpan(b * levels, levels).ToArray();
             Measure(b);
             if (!before.AsSpan().SequenceEqual(scales.AsSpan(b * levels, levels))) changed.Add(b);
         }
+        return Reselect(changed);
+    }
+
+    /// <summary>
+    /// Owners keep (<paramref name="add"/> true) or let go of the ground of these blocks (<see cref="FinestGround"/>): a kept
+    /// block keeps the finest level at every distance and its vertices, those on its edges included, never blend. Counted per
+    /// block, so overlapping owners keep a block until the last lets go. Returns the blocks whose vertices blend differently now
+    /// (a block whose state changed and its eight neighbours, which share its edge vertices), to be rebuilt. The faithful
+    /// chain keeps the original's levels: nothing.
+    /// </summary>
+    public IReadOnlyCollection<int> Keep(IEnumerable<int> blocks, bool add)
+    {
+        var changed = new HashSet<int>();
+        if (chain.Faithful) return changed;
+        foreach (int b in blocks)
+        {
+            bool was = kept[b] > 0;
+            kept[b] = Math.Max(0, kept[b] + (add ? 1 : -1));
+            if (was == kept[b] > 0) continue;
+            keptBlocks += add ? 1 : -1;
+            changed.Add(b);
+        }
+        return Reselect(changed);
+    }
+
+    /// <summary>
+    /// Whether owners keep a block's ground (<see cref="Keep"/>).
+    /// </summary>
+    public bool Kept(int block) => kept[block] > 0;
+
+    // the scale that keeps a level at every distance: its band and its blend start reach Never
+    float KeepScale(int level)
+    {
+        var (start, _) = chain.Morph[level];
+        return start >= TerrainLodChain.Never || start <= 0 ? 1 : TerrainLodChain.Never / start;
+    }
+
+    // the blocks around those whose scales changed select anew
+    HashSet<int> Reselect(HashSet<int> changed)
+    {
         var again = new HashSet<int>();
         foreach (int b in changed)
-            foreach (int n in Around(grid, b)) again.Add(n);
+            foreach (int n in Around(mesher.Grid, b)) again.Add(n);
         foreach (int b in again) Select(b);
         return again;
     }
@@ -359,6 +424,7 @@ public sealed class TerrainLodScales
     /// </summary>
     public float VertexScale(ReadOnlySpan<Cell> cells, ReadOnlySpan<float> weights, int level)
     {
+        if (!shape && keptBlocks == 0) return 1;
         float best = 1;
         // the blocks of the first cell with a weight, kept when they hold every other such cell too
         int first = -1;
@@ -369,7 +435,7 @@ public sealed class TerrainLodScales
             bool all = true;
             for (int k = 0; k < cells.Length && all; k++)
                 if (k != first && weights[k] > 1e-5f && !Holds(b, cells[k])) all = false;
-            if (all) best = MathF.Max(best, scales[b * levels + level]);
+            if (all) best = MathF.Max(best, Scale(b, level));
         }
         return best;
     }
@@ -406,7 +472,7 @@ public sealed class TerrainLodScales
         {
             float m = 1;
             foreach (int n in Around(mesher.Grid, b)) m = MathF.Max(m, scales[n * levels + l]);
-            selection[b * levels + l] = m;
+            selection[b * levels + l] = kept[b] > 0 ? MathF.Max(m, KeepScale(l)) : m;
         }
     }
 

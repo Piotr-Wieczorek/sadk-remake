@@ -80,6 +80,12 @@ public sealed class MapData : IDisposable
     public int ViewingPlayer { get; set; } = -1;
 
     /// <summary>
+    /// The ground the refined terrain keeps at its finest level at every distance: the plots' boxes, claimed by the layers that
+    /// lay them and read by the terrain layer (renderer.md §10.3).
+    /// </summary>
+    public Terrain.FinestGround FinestGround { get; } = new();
+
+    /// <summary>
     /// Opens a map package by logical path or name (<c>MP_2P_steinfjord</c> finds <c>maps/MP_2P_steinfjord.sadkmap</c>). A match
     /// passes the map as its simulation holds it (<c>parsed</c>, read once) and the source of its objects.
     /// </summary>
