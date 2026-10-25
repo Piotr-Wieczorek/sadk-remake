@@ -569,8 +569,9 @@ public sealed class RenderSettings : SettingsSection
     /// <summary>
     /// The original's detail 0..1 (<c>S2CG::Settings +0x40</c>, its option <c>cDetail</c>): <c>ftol(detail)</c> is the map objects'
     /// priority gate (an element is drawn when its <c>&lt;LandscapeElement priority&gt;</c> is at most it, <c>MapObjLayer::RenderEntries</c>
-    /// S 0068d360). Kept and shown, 1 by default. [TODO] S 0068d360: the gate is not applied: the maintainer decided on
-    /// 2026-10-15 that the remake draws every element (renderer.md §12), and the elements' priorities are not converted.
+    /// S 0068d360). Kept and shown, 1 by default. [TODO] S 0068d360: the gate is not applied to the main view: the maintainer
+    /// decided on 2026-10-15 that the remake draws every element (renderer.md §12). The elements' priorities are read
+    /// (<c>LandscapeElement.Priority</c>); the minimap's overview applies its own level 0.
     /// </summary>
     [Setting("MapObjects", "detail", Min = 0, Max = 1)]
     public float Detail { get; set; } = 1;

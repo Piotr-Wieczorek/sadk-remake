@@ -45,7 +45,7 @@ vec4 refined_finish(WaterSample s, vec3 M, bool mirrored, float shore, float dep
 	a *= shore;
 	rgb = mix(rgb, foam_color * clamp(s.D, 0.0, 1.0), foam);
 	a = max(a, foam);
-	float fa = fow_alpha(s.p);
+	float fa = s.overview ? 1.0 : fow_alpha(s.p);
 	rgb *= fa;
 	a += 1.0 - fa;
 	return vec4(sadk_lin(rgb), clamp(a, 0.0, 1.0));
@@ -53,8 +53,8 @@ vec4 refined_finish(WaterSample s, vec3 M, bool mirrored, float shore, float dep
 
 void fragment() {
 	SadkView view = sadk_view(VERTEX, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
-	WaterSample s = water_sample(wpos, CAMERA_POSITION_WORLD);
-	vec4 m = sadk_reflect(view, wpos, vec3(0.0, 1.0, 0.0), reflection_noise * s.N.xz);
+	WaterSample s = water_sample(wpos, CAMERA_POSITION_WORLD, CAMERA_VISIBLE_LAYERS);
+	vec4 m = s.overview ? vec4(0.0) : sadk_reflect(view, wpos, vec3(0.0, 1.0, 0.0), reflection_noise * s.N.xz);
 	float shore = water_shore(s.p);
 	float depth = water_depth(s.p);
 	float foam = water_foam(wpos, s);

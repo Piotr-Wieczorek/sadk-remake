@@ -16,6 +16,8 @@
 // by fow_alpha() itself.
 // Kinds the original hides in the fog collapse in their vertex(): map objects and goods piles whose block is not revealed
 // (fow_block_shown), characters, animals and ships on cells not explored (fow_cell_shown).
+// The minimap's overview pass (sadk_is_overview_pass) has no fog of war: the original reveals every cell for it
+// (CLandscape::PrepareFullCellPass S 0068a270), so CalcFOW changes nothing and no map object is hidden.
 #include "vfs://shaders/sadk/globals.gdshaderinc"
 #include "vfs://shaders/sadk/axes.gdshaderinc"
 #include "vfs://shaders/sadk/fog.gdshaderinc"
@@ -47,6 +49,7 @@ float fow_factor(vec3 p) {
 // FOG.a, so with k = f^2.2 (the gamma-space factor in linear light) t = 1 - k (1 - d) and the colour background * d / t
 // give the same.
 vec4 sadk_fog_fow(vec3 view_pos, uint layers, vec3 world) {
+	if (sadk_is_overview_pass(layers)) return vec4(0.0);
 	vec4 fog = sadk_fog(view_pos, layers);
 	float k = pow(fow_factor(sadk_to_d3d(world)), 2.2);
 	float t = 1.0 - k * (1.0 - fog.a);
@@ -54,8 +57,10 @@ vec4 sadk_fog_fow(vec3 view_pos, uint layers, vec3 world) {
 }
 
 // CalcFOW's factor in linear light at a Godot world point, for a pass without fog (fog_disabled drops FOG): it multiplies
-// the pass's ALBEDO and EMISSION, whose sum (lit) is the colour CalcFOW darkens.
-float sadk_fow_linear(vec3 world) { return pow(fow_factor(sadk_to_d3d(world)), 2.2); }
+// the pass's ALBEDO and EMISSION, whose sum (lit) is the colour CalcFOW darkens. `layers`: CAMERA_VISIBLE_LAYERS.
+float sadk_fow_linear(vec3 world, uint layers) {
+	return sadk_is_overview_pass(layers) ? 1.0 : pow(fow_factor(sadk_to_d3d(world)), 2.2);
+}
 
 // The cell whose sample vertex (4x + 2 (y & 1), 4y) is nearest to a point in the original's axes, clamped to the map.
 ivec2 fow_cell(vec3 p) {
@@ -77,9 +82,10 @@ bool fow_cell_shown(vec3 world) {
 }
 
 // Whether what belongs to the block of a Godot world point's cell (x / 4, y / 4; CTerrainCellMgr::AddObject S 006b7070) is
-// drawn: the block revealed, or no fog of war (TerrainCell::SetVisible S 006b4f80: map objects and goods piles).
-bool fow_block_shown(vec3 world) {
-	if (!sadk_fow_on) return true;
+// drawn: the block revealed, or no fog of war (TerrainCell::SetVisible S 006b4f80: map objects and goods piles), or the
+// overview pass, which reveals every block. `layers`: CAMERA_VISIBLE_LAYERS.
+bool fow_block_shown(vec3 world, uint layers) {
+	if (!sadk_fow_on || sadk_is_overview_pass(layers)) return true;
 	ivec2 c = fow_cell(sadk_to_d3d(world));
 	return texelFetch(sadk_fow_blocks, c / 4, 0).r > 0.5;
 }

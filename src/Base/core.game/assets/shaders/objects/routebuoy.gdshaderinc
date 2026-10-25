@@ -14,7 +14,7 @@ void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	w.y += sadk_water_level - MODEL_MATRIX[3].y + 0.15 * sin(sadk_time * PI * 0.45 + o.x + o.z * 143.5);
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(w, 1.0)).xyz;
-	VERTEX = fow_vertex(fow_block_shown(MODEL_MATRIX[3].xyz), VERTEX);   // fog of war: not drawn in a block not revealed
+	VERTEX = fow_vertex(fow_block_shown(MODEL_MATRIX[3].xyz, CAMERA_VISIBLE_LAYERS), VERTEX);   // fog of war: not drawn in a block not revealed
 	world_pos = w;
 }
 

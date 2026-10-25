@@ -6,7 +6,7 @@ void fragment() {
 	if (t.a < SADK_ALPHA_REF) discard;
 	vec4 haze = object_haze();
 	// the fog of war (CalcFOW) on the added colour
-	float fow = sadk_fow_linear(world_pos);
+	float fow = sadk_fow_linear(world_pos, CAMERA_VISIBLE_LAYERS);
 	ALBEDO = sadk_lin(object_colour(t, COLOR)) * haze.a * fow;
 	EMISSION = sadk_lin(haze.rgb) * (1.0 - haze.a) * fow;
 	ALPHA = t.a;

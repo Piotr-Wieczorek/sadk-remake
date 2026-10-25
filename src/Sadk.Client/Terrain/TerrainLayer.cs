@@ -598,7 +598,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         {
             node = new MeshInstance3D
             {
-                Name = name, Layers = RenderLayers.Terrain,
+                Name = name, Layers = RenderLayers.Terrain | RenderLayers.Overview,
                 // the solid terrain casts while the shadow mask has the landscape's bit (CMapRenderer::RenderWithExternalEffect
                 // S 006884a0, CLandscape::RenderWithExternalEffect)
                 CastShadow = shadows ? ShadowCasters.CastSetting(shadowLevel, ShadowCasters.Landscape) : GeometryInstance3D.ShadowCastingSetting.Off,

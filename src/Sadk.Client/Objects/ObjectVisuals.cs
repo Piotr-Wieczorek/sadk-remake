@@ -52,6 +52,25 @@ public sealed class ObjectVisual
     /// </summary>
     public bool Blended => Pass == ObjectPass.Blend;
 
+    /// <summary>
+    /// The detail level of the minimap's overview picture: <c>RenderWaterPass</c> S 00688f70 calls
+    /// <c>MapObjLayer::RenderEntries</c> S 0068d360 with detail level 0.
+    /// </summary>
+    public const int OverviewDetail = 0;
+
+    /// <summary>
+    /// Whether the minimap's overview picture draws the element (<c>MapObjLayer::RenderEntries</c> S 0068d360 at
+    /// <see cref="OverviewDetail"/>): not <c>transparent</c>, and its <c>priority</c> not above the detail level. A visual has
+    /// a mesh, the filter's third condition. [TODO] S 0068d360: the device flag (<c>+0xa8 → +0x20</c>) that lets every
+    /// priority through is not read; who sets it is not known.
+    /// </summary>
+    public bool InOverview => DrawnInOverview(Element);
+
+    /// <summary>
+    /// <see cref="InOverview"/> for an element with a mesh.
+    /// </summary>
+    public static bool DrawnInOverview(LandscapeElement e) => !e.Transparent && e.Priority <= OverviewDetail;
+
     internal void Free()
     {
         RenderingServer.FreeRid(Mesh);

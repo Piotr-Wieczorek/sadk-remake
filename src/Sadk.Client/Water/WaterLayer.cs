@@ -9,8 +9,8 @@ namespace Core.Game.Rendering;
 /// (<see cref="WaterMesher"/>) and the border skirt (<see cref="BorderSkirt"/>), with no water beyond the map, as the
 /// original (<c>CMapRenderer::RenderObjectsAndWater</c> S 006889d0). Its shaders come from the table
 /// <c>shaders/water/water.xml</c>: the water's own (planar) shader, its variant per reflection mode
-/// (<see cref="ReflectionVariants"/>) and the skirt's. Drawn on <see cref="RenderLayers.Water"/> and
-/// <see cref="RenderLayers.Border"/>, after the blended objects (render priority 10, the skirt just before it; the original
+/// (<see cref="ReflectionVariants"/>) and the skirt's. Drawn on <see cref="RenderLayers.Water"/> (and
+/// <see cref="RenderLayers.Overview"/>, the minimap's picture) and <see cref="RenderLayers.Border"/>, after the blended objects (render priority 10, the skirt just before it; the original
 /// draws the objects, then the skirt, then the water, S 006889d0).
 /// <para>
 /// When the table says the water reads the mirror, the layer asks for the planar picture
@@ -365,7 +365,8 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         mesh.SurfaceSetMaterial(0, material);
         return new MeshInstance3D
         {
-            Name = name, Mesh = mesh, Layers = RenderLayers.Water, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            // the minimap's overview draws the water too (RenderWaterPass S 00688f70), the skirt not
+            Name = name, Mesh = mesh, Layers = RenderLayers.Water | RenderLayers.Overview, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
     }
 

@@ -10,6 +10,7 @@
 #include "globals.gdshaderinc"
 #include "gamma.gdshaderinc"
 #include "mirror.gdshaderinc"
+#include "overview.gdshaderinc"
 // The world's own fog distances, without the remake's scaling with the zoom (docs/remake/renderer.md §11.1): for what
 // keeps the original's distances at any zoom (the border skirt's edge fade).
 global uniform float sadk_fog_start;
@@ -43,8 +44,10 @@ float sadk_fog_amount(float depth, float distance) {
 // The fog colour: the background colour, linear like every colour handed to Godot.
 vec3 sadk_fog_color() { return sadk_lin(sadk_sky_background); }
 
-// The FOG output of a world pass: `view_pos` is VERTEX in fragment() (view space), `layers` CAMERA_VISIBLE_LAYERS.
+// The FOG output of a world pass: `view_pos` is VERTEX in fragment() (view space), `layers` CAMERA_VISIBLE_LAYERS. The
+// overview pass has no fog (RenderOverviewTexture S 00680d90: EnableFog(false)).
 vec4 sadk_fog(vec3 view_pos, uint layers) {
+	if (sadk_is_overview_pass(layers)) return vec4(0.0);
 	if (sadk_is_mirror_pass(layers) && !sadk_mirror_fog) return vec4(0.0);
 	return vec4(sadk_fog_color(), sadk_fog_amount(-view_pos.z, length(view_pos)));
 }

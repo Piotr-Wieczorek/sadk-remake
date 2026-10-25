@@ -48,6 +48,19 @@ public static class RenderLayers
     public const uint Characters = 1u << 9;
 
     /// <summary>
+    /// What the minimap's overview picture draws (the original's <c>CMapRenderer::RenderWaterPass</c> S 00688f70, called by
+    /// <c>Scene::RenderOverviewTexture</c> S 00680d90): the terrain, the map objects its detail level 0 lets through, the
+    /// water. A layer joins the overview by adding this bit to its instances; the overview camera sees nothing else.
+    /// </summary>
+    public const uint Overview = 1u << 10;
+
+    /// <summary>
+    /// A marker only the overview camera has in its cull mask: shaders tell the overview pass by it
+    /// (<c>sadk_is_overview_pass</c> in <c>shaders/sadk/overview.gdshaderinc</c>): no fog, no fog of war, no mirror.
+    /// </summary>
+    public const uint OverviewMarker = 1u << 18;
+
+    /// <summary>
     /// A marker only the mirror camera has in its cull mask: shaders tell the mirror pass by it
     /// (<c>sadk_is_mirror_pass</c> in <c>shaders/sadk/mirror.gdshaderinc</c>, renderer.md §8.3).
     /// </summary>
@@ -56,5 +69,5 @@ public static class RenderLayers
     /// <summary>
     /// What the main camera draws.
     /// </summary>
-    public const uint MainView = 0xFFFFF & ~(MirrorSun | MirrorMarker);
+    public const uint MainView = 0xFFFFF & ~(MirrorSun | MirrorMarker | OverviewMarker);
 }

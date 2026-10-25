@@ -89,6 +89,12 @@ public sealed class ObjectBatch
         : ShadowOnly ? RenderingServer.ShadowCastingSetting.ShadowsOnly
         : Visual.CastsShadow ? RenderingServer.ShadowCastingSetting.On : RenderingServer.ShadowCastingSetting.Off;
 
+    /// <summary>
+    /// The batch's render layers: the objects', and the minimap overview's when its element is drawn there
+    /// (<see cref="ObjectVisual.InOverview"/>; a shadow-only copy never, the overview has no shadows).
+    /// </summary>
+    public uint LayerMask => RenderLayers.Objects | (!ShadowOnly && Visual.InOverview ? RenderLayers.Overview : 0u);
+
     public ObjectBatch(ObjectVisual visual, (int X, int Y) region, bool shadowOnly)
     {
         Visual = visual;
@@ -191,7 +197,7 @@ public sealed class ObjectBatch
         if (!instance.IsValid)
         {
             instance = RenderingServer.InstanceCreate2(multimesh, scenario);
-            RenderingServer.InstanceSetLayerMask(instance, RenderLayers.Objects);
+            RenderingServer.InstanceSetLayerMask(instance, LayerMask);
             RenderingServer.InstanceGeometrySetCastShadowsSetting(instance, CastSetting);
         }
         if (!dirty) return false;

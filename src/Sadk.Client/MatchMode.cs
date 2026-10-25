@@ -436,7 +436,7 @@ public sealed partial class MatchView : Node3D
         yield return LoadStages.Finalizing;
         if (frame.Root is { } gameRoot)
         {
-            minimap = new Minimap.MinimapView(panelUi, gameRoot.Child("miniMap"), rc, map, world, local, colours, FocusVertex, renderer.Camera,
+            minimap = new Minimap.MinimapView(panelUi, gameRoot.Child("miniMap"), rc, map, world, local, colours, FocusVertex, renderer,
                 Minimap.MinimapSymbols.Read(rc.Document(Minimap.MinimapSymbols.File)));
             frame.AttachMinimap(panelUi, minimap, intents);
             var list = new Messages.MessageListView(panelUi, gameRoot.Child("messages"), messages, rc.Texture);

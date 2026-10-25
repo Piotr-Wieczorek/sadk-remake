@@ -207,6 +207,8 @@ public sealed class GameSettings
                 // meshType: "extended" 1, "none" 2, anything else 0 (exact compares, S 0068f200)
                 MeshNone = e.Attribute("meshType")?.Value == "none",
                 MeshExtended = e.Attribute("meshType")?.Value == "extended",
+                // priority: 0 when absent (read at S 0068f57b)
+                Priority = (int)Num(e, "priority", 0),
             });
         }
 
@@ -370,6 +372,12 @@ public sealed class LandscapeElement
     /// </summary>
     public bool MeshExtended;
     public int BlendMode;
+    /// <summary>
+    /// <c>priority</c> (<c>MapObjDefs_ParseLandscapeElement</c> S 0068f200, read at S 0068f57b; 0 when absent): the detail level
+    /// from which the element is drawn. <c>MapObjLayer::RenderEntries</c> S 0068d360 draws an element only while its priority
+    /// is not above the pass's detail level; the minimap's overview passes level 0 (<c>RenderWaterPass</c> S 00688f70).
+    /// </summary>
+    public int Priority;
 }
 
 public sealed class BuildingGfx

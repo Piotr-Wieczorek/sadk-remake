@@ -105,6 +105,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     // this frame's visibility changes, batch uploads and bookkeeping time (Stopwatch ticks), for the statistics
     int changes, uploads;
     long bookkeeping;
+    // holds of every object in its batches (HoldAll): while one is held the notifiers' reports wait
+    int holds;
 
     public string Name => "core.game.objects";
 
@@ -489,7 +491,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         else
         {
             r.Transform = transform;
-            if (Drawn(r))
+            if (Slotted(r))
             {
                 r.Batch?.Update(id, transform, r.Colour, r.Custom);
                 r.ShadowBatch?.Update(id, transform, r.Colour, r.Custom);
@@ -512,7 +514,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         if (!records.TryGetValue(id, out var r)) return false;
         r.Colour = colour;
         r.Custom = custom;
-        if (!Drawn(r)) return true;
+        if (!Slotted(r)) return true;
         r.Batch?.Update(id, r.Transform, colour, custom);
         r.ShadowBatch?.Update(id, r.Transform, colour, custom);
         return true;
@@ -571,7 +573,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
                 r.ShadowBatch = BatchOf(v, r.Region, true);
                 r.ShadowBatch.Join(transform);
             }
-            if (Drawn(r)) Slot(r);
+            if (Slotted(r)) Slot(r);
             if (r.View is not null) PlaceNotifier(r);
             if (v.Fx.Mirror) mirrorDirty = true;
         }
@@ -582,7 +584,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     // the object leaves its batches (a batch without members goes)
     void Leave(MapObjectRecord r)
     {
-        if (Drawn(r)) Unslot(r);
+        if (Slotted(r)) Unslot(r);
         Drop(r.Batch);
         Drop(r.ShadowBatch);
         r.Batch = r.ShadowBatch = null;
@@ -607,8 +609,34 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         occlusion.SetOccluder(new(OcclusionSource, r.Id.Entity, r.Id.Sub), Terrain.Occluder.Of(r.Transform * v.Bounds, r.Transform.Origin.Y));
     }
 
-    // whether the object holds its slots: it has a visual and is in view, or has no notifier
+    // whether the object is drawn: it has a visual and is in view, or has no notifier
     static bool Drawn(MapObjectRecord r) => r.Visual is not null && (r.View?.Drawn ?? true);
+
+    // whether the object holds its slots: it is drawn, or every object is held (HoldAll)
+    bool Slotted(MapObjectRecord r) => r.Visual is not null && (holds > 0 || Drawn(r));
+
+    /// <summary>
+    /// Puts every object with a visual into its batches until <see cref="ReleaseAll"/>, whether the main camera sees it or not:
+    /// for a view that draws the whole map once (the minimap's overview, <c>Scene::RenderOverviewTexture</c> S 00680d90, whose
+    /// <c>CLandscape::PrepareFullCellPass</c> S 0068a270 shows every cell's objects). The batches take them at the next
+    /// <see cref="Frame"/>. Holds nest. The notifiers keep reporting meanwhile; what they report is applied at the release.
+    /// </summary>
+    public void HoldAll()
+    {
+        if (holds++ > 0) return;
+        foreach (var r in records.Values)
+            if (r.Visual is not null && !Drawn(r)) Slot(r);
+    }
+
+    /// <summary>
+    /// Ends a <see cref="HoldAll"/>: the objects not in view leave their batches again.
+    /// </summary>
+    public void ReleaseAll()
+    {
+        if (holds == 0 || --holds > 0) return;
+        foreach (var r in records.Values)
+            if (r.Visual is not null && !Drawn(r)) Unslot(r);
+    }
 
     // the object's slots in its batches: drawn
     void Slot(MapObjectRecord r)
@@ -694,7 +722,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
 
     void Apply(MapObjectRecord r, ViewChange change)
     {
-        if (change == ViewChange.None) return;
+        // while every object is held, the view's state alone changes; ReleaseAll slots by it
+        if (change == ViewChange.None || holds > 0) return;
         changes++;
         if (change == ViewChange.Show) Slot(r);
         else Unslot(r);

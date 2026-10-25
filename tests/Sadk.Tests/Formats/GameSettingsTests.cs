@@ -98,4 +98,17 @@ public class GameSettingsTests
         Assert.Null(partial.DefaultEnvironment);
         Assert.Contains(partial.Problems, p => p.StartsWith("local_enviroment.xml: <Enviroment> lightheading"));
     }
+
+    [Fact]
+    public void ALandscapeElementsPriorityIsZeroWhenAbsent()
+    {
+        var s = Load(("map_objects.xml", """
+            <map_objects><LandscapeElements>
+              <LandscapeElement name="tree" mesh="t.KEX" shader="tree_shader.fx" type="tree"/>
+              <LandscapeElement name="grass" mesh="g.KEX" shader="doodads_shader.fx" priority= "3"/>
+            </LandscapeElements></map_objects>
+            """));
+        Assert.Equal(0, s.Elements["tree"].Priority);
+        Assert.Equal(3, s.Elements["grass"].Priority);
+    }
 }

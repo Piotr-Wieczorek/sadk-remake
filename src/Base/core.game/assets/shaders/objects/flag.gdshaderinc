@@ -14,7 +14,7 @@ void vertex() {
 	v_direct = original_direct(nw, v_factor);
 	vec3 o = object_origin_d3d(MODEL_MATRIX);
 	VERTEX = sadk_from_d3d(sadk_flag_wave(sadk_to_d3d(VERTEX), o.x, o.z, sadk_time));
-	VERTEX = fow_vertex(fow_block_shown(MODEL_MATRIX[3].xyz), VERTEX);   // fog of war: not drawn in a block not revealed
+	VERTEX = fow_vertex(fow_block_shown(MODEL_MATRIX[3].xyz, CAMERA_VISIBLE_LAYERS), VERTEX);   // fog of war: not drawn in a block not revealed
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 

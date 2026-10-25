@@ -3,9 +3,9 @@ using Sadk.Engine.Simulation;
 namespace Core.Game.Rendering.Minimap;
 
 /// <summary>
-/// The minimap's three pictures as RGBA bytes at the original's resolutions (hud-panels.md §2.7, §3.7): the map picture
-/// (<see cref="Base"/>) is <see cref="BaseSize"/> × <see cref="BaseSize"/> (512 × 512, whatever the map's size:
-/// <c>MiniMap::Create</c> S 005f3be0 <c>CreateTexture(name, 512, 512, hasAlpha = 0, 1)</c>), overlay 0 the territory
+/// The minimap's pictures painted on the CPU, as RGBA bytes at the original's resolutions (hud-panels.md §2.7, §3.7): the map
+/// picture's exploration mask (<see cref="Mask"/>) is <see cref="BaseSize"/> × <see cref="BaseSize"/> (512 × 512, whatever the
+/// map's size: <c>MiniMap::Create</c> S 005f3be0 <c>CreateTexture(name, 512, 512, hasAlpha = 0, 1)</c>), overlay 0 the territory
 /// (<see cref="Territory"/>) and overlay 1 the buildings (<see cref="Objects"/>) are <see cref="OverlaySize"/> ×
 /// <see cref="OverlaySize"/> (256 × 256, <c>CreateTexture(name, 0x100, 0x100, 1, 0)</c>). Every pixel samples one cell:
 /// pixel <c>(col, row)</c> is the cell <c>x = ⌊col · W / size⌋</c>, <c>y = (H − 1) − ⌊row · H / size⌋</c> (<see cref="CellX"/>,
@@ -13,12 +13,9 @@ namespace Core.Game.Rendering.Minimap;
 /// the map (the largest y), as the original maps a cell to the texture's <c>(x / W, 1 − y / H)</c> (<c>MapCellToViewPos</c>
 /// S 005f20c0). A map smaller than a picture shows each cell on several pixels, a larger one skips cells.
 /// <para>
-/// The pictures are painted on the CPU for a rectangle of cells (<see cref="PaintBase"/>, <see cref="PaintTerritory"/>) or
-/// whole (<see cref="PaintObjects"/>), when the map says it changed, never per frame.
-/// </para>
-/// <para>
-/// What differs from the original: the map picture's cell colours are the remake's own (the original has the scene render the
-/// map into the 512 × 512 picture, S 005f1070).
+/// The pictures are painted for a rectangle of cells (<see cref="PaintMask"/>, <see cref="PaintTerritory"/>) or whole
+/// (<see cref="PaintObjects"/>) at a capture, never per frame. The map picture itself is the scene drawn from above
+/// (<see cref="MinimapOverview"/>); the mask goes over it.
 /// </para>
 /// </summary>
 public sealed class MinimapPixels
@@ -54,9 +51,9 @@ public sealed class MinimapPixels
     public int OverlaySize { get; }
 
     /// <summary>
-    /// The map picture, RGBA, opaque; unexplored cells black (<see cref="BasePixel"/>).
+    /// The map picture's exploration mask, RGBA: opaque black on unexplored cells, clear elsewhere (<see cref="MaskPixel"/>).
     /// </summary>
-    public byte[] Base { get; }
+    public byte[] Mask { get; }
 
     /// <summary>
     /// Overlay 0, the territory.
@@ -74,7 +71,7 @@ public sealed class MinimapPixels
         MapHeight = mapHeight;
         BaseSize = baseSize;
         OverlaySize = overlaySize;
-        Base = new byte[baseSize * baseSize * 4];
+        Mask = new byte[baseSize * baseSize * 4];
         Territory = new byte[overlaySize * overlaySize * 4];
         Objects = new byte[overlaySize * overlaySize * 4];
     }
@@ -134,11 +131,11 @@ public sealed class MinimapPixels
     }
 
     /// <summary>
-    /// The map picture over a rectangle of cells (<see cref="BasePixel"/>): <paramref name="colour"/> gives a cell's colour
-    /// (ARGB). A pixel takes its cell's colour (<c>MiniMap_ApplyExplorationMask</c> S 005f16d0 samples the exploration of the
-    /// same cell).
+    /// The exploration mask over a rectangle of cells (<see cref="MaskPixel"/>). A pixel takes its cell's exploration
+    /// (<c>MiniMap_ApplyExplorationMask</c> S 005f16d0: pixel (x, y) of the picture samples the cell
+    /// <c>(⌊x · W / size⌋, (H − 1) − ⌊y · H / size⌋)</c>, <see cref="CellX"/>, <see cref="CellY"/>).
     /// </summary>
-    public void PaintBase(GridRect cells, Func<int, int, uint> colour, Func<int, int, bool> explored)
+    public void PaintMask(GridRect cells, Func<int, int, bool> explored)
     {
         var (c0, c1, r0, r1) = PixelsOf(cells, BaseSize);
         int bytes = (c1 - c0 + 1) * 4, painted = -1, paintedY = -1;
@@ -149,7 +146,7 @@ public sealed class MinimapPixels
             // one before, such a pixel of the one left of it
             if (y == paintedY)
             {
-                Buffer.BlockCopy(Base, (painted * BaseSize + c0) * 4, Base, (row * BaseSize + c0) * 4, bytes);
+                Buffer.BlockCopy(Mask, (painted * BaseSize + c0) * 4, Mask, (row * BaseSize + c0) * 4, bytes);
                 continue;
             }
             painted = row;
@@ -161,18 +158,18 @@ public sealed class MinimapPixels
                 int x = CellX(col, BaseSize, MapWidth);
                 if (x != lastX)
                 {
-                    bool seen = explored(x, y);
-                    argb = BasePixel(seen, seen ? colour(x, y) : 0u);
+                    argb = MaskPixel(explored(x, y));
                     lastX = x;
                 }
-                Put(Base, (row * BaseSize + col) * 4, argb);
+                Put(Mask, (row * BaseSize + col) * 4, argb);
             }
         }
     }
 
     /// <summary>
-    /// A cell's pixel of the map picture as the minimap draws it: opaque black where the local player has not explored the
-    /// cell, else its colour, opaque.
+    /// A pixel of the exploration mask: opaque black where the local player has not explored the cell, clear where it has. Drawn
+    /// over the rendered picture, it shows what the original's masked capture shows: black on unexplored cells, the picture's
+    /// colour elsewhere.
     /// <para>
     /// <c>MiniMap::CaptureMapTexture</c> S 005f3dd0 masks the copy of the scene's picture (<c>MiniMap_ApplyExplorationMask</c>
     /// S 005f16d0: an unexplored cell's pixel becomes 0, every other gets alpha 0xff) and copies it into the widget's
@@ -181,10 +178,12 @@ public sealed class MinimapPixels
     /// <c>D3DFMT_X8R8G8B8</c>, which keeps no alpha. The mask's zero alpha is lost in that copy, the pixel reads as opaque
     /// black, and the round mask (<c>ui_mask_minimap</c>, pass <c>RenderUIElementMaskedTex2</c> of <c>ui_shader.fx</c>: texture
     /// × mask × colour) cuts the black to the circle. The overlays are <c>A8R8G8B8</c> (<c>hasAlpha = 1</c>), so their zero
-    /// alpha stays transparent over it.
+    /// alpha stays transparent over it. Every pixel of the capture is opaque, so the mask over the opaque render gives the same.
+    /// The mask is written for every pixel whenever the gate <c>Game +0xfff8</c> is set; the <c>nMenu::Game</c> constructor
+    /// stores 1 there (S 005eec39) and nothing else writes it.
     /// </para>
     /// </summary>
-    public static uint BasePixel(bool explored, uint colour) => (explored ? colour : 0u) | 0xff000000u;
+    public static uint MaskPixel(bool explored) => explored ? 0u : 0xff000000u;
 
     /// <summary>
     /// Overlay 0 over a rectangle of cells (<see cref="TerritoryPixel"/>).
@@ -274,16 +273,18 @@ public sealed class MinimapPixels
     }
 
     /// <summary>
-    /// The colour a map picture pixel shows inside the circle: the map picture, then overlay 0, then overlay 1 (at the pixels
-    /// of the same place; the overlays are half the resolution), each drawn over the last with <c>SrcAlpha, InvSrcAlpha</c>
+    /// The colour a map picture pixel shows inside the circle, for a rendered pixel <paramref name="picture"/> (ARGB; its alpha
+    /// is not kept, the capture is <c>X8R8G8B8</c>): the picture, the exploration mask, then overlay 0, then overlay 1 (at the
+    /// pixels of the same place; the overlays are half the resolution), each drawn over the last with <c>SrcAlpha, InvSrcAlpha</c>
     /// (<c>ui_shader.fx</c> pass <c>RenderUIElementMaskedTex2</c>; the overlay pictures are children of the minimap, drawn
     /// after its sprite, <c>MiniMap::Create</c> S 005f3be0, <c>UiWidget_DrawSprite198</c> S 0062a9f0). Opaque, since the map
-    /// picture is (<see cref="BasePixel"/>). For tests and reports; the game blends the pictures on the GPU.
+    /// picture is. For tests and reports; the game blends the pictures on the GPU.
     /// </summary>
-    public uint Shown(int col, int row)
+    public uint Shown(int col, int row, uint picture)
     {
         int oc = (int)((long)col * OverlaySize / BaseSize), or = (int)((long)row * OverlaySize / BaseSize);
-        return Over(Over(Pixel(Base, BaseSize, col, row), Pixel(Territory, OverlaySize, oc, or)), Pixel(Objects, OverlaySize, oc, or));
+        uint masked = Over(picture | 0xff000000u, Pixel(Mask, BaseSize, col, row));
+        return Over(Over(masked, Pixel(Territory, OverlaySize, oc, or)), Pixel(Objects, OverlaySize, oc, or));
     }
 
     /// <summary>

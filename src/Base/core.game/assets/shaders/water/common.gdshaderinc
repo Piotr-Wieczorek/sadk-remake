@@ -45,10 +45,15 @@ struct WaterSample {
 	vec3 L;
 	vec3 D;
 	vec3 C;
+	// the minimap's overview pass (sadk_is_overview_pass): no mirror and no fog of war (BeginWaterPass S 006a7c70 with
+	// useReflection false picks RenderWaterNoMirror; PrepareFullCellPass S 0068a270 forces the overlay's alpha to 0xff)
+	bool overview;
 };
 
-WaterSample water_sample(vec3 world, vec3 camera_world) {
+// `layers`: CAMERA_VISIBLE_LAYERS
+WaterSample water_sample(vec3 world, vec3 camera_world, uint layers) {
 	WaterSample s;
+	s.overview = sadk_is_overview_pass(layers);
 	s.p = sadk_to_d3d(world);
 	vec3 cam = sadk_to_d3d(camera_world);
 	vec2 t0 = water_rot(s.p.xz * vec2(0.19, 0.17) * 0.3, tex_rot.x, tex_rot.y) + sadk_time * phase.xy;
@@ -80,7 +85,7 @@ vec4 water_finish(WaterSample s, vec3 M, bool mirrored, float shore) {
 	a += S * 0.6;
 	a *= shore;
 	// fog of war (bUseWorldMap): rgb *= overlay.a; a += 1 - overlay.a, so unexplored water is opaque black
-	float fa = fow_alpha(s.p);
+	float fa = s.overview ? 1.0 : fow_alpha(s.p);
 	rgb *= fa;
 	a += 1.0 - fa;
 	return vec4(sadk_lin(rgb), clamp(a, 0.0, 1.0));

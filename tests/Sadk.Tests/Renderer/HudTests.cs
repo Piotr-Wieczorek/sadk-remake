@@ -112,14 +112,15 @@ public sealed class HudTests
     [Fact]
     public void UnexploredCellsShowOpaqueBlackUnderTheOverlays()
     {
-        // the map picture: the mask's 0 loses its alpha in the X8R8G8B8 capture copy (S 005f16d0, S 005f3be0, S 00494660)
-        Assert.Equal(0xff000000u, MinimapPixels.BasePixel(false, 0xff336699u));
-        Assert.Equal(0xff336699u, MinimapPixels.BasePixel(true, 0x00336699u));
+        // the map picture: the mask's 0 loses its alpha in the X8R8G8B8 capture copy (S 005f16d0, S 005f3be0, S 00494660), so
+        // the remake's mask over the render is opaque black on unexplored cells and clear elsewhere
+        Assert.Equal(0xff000000u, MinimapPixels.MaskPixel(false));
+        Assert.Equal(0u, MinimapPixels.MaskPixel(true));
         uint Colour(int p) => p == 0 ? 0xff1020ffu : 0xff40ff00u;
         var px = new MinimapPixels(4, 1, 4, 4);   // four cells in a row, one pixel each (row 0 is the cells' row)
         // cells 0 and 1 explored, 2 and 3 not; cells 1 and 3 in player 0's territory (interior), 0 and 2 nobody's
         bool Explored(int x, int y) => x < 2;
-        px.PaintBase(GridRect.All(4, 1), (x, y) => 0xff808080u, Explored);
+        px.PaintMask(GridRect.All(4, 1), Explored);
         foreach (int x in new[] { 1, 3 })
         {
             int o = x * 4;
@@ -129,10 +130,11 @@ public sealed class HudTests
             px.Territory[o + 2] = (byte)c;
             px.Territory[o + 3] = (byte)(c >> 24);
         }
-        Assert.Equal(0xff808080u, px.Shown(0, 0));      // explored ground
-        Assert.Equal(0xff3d46ccu, px.Shown(1, 0));      // explored territory: the player's colour at 0x99 over the ground
-        Assert.Equal(0xff000000u, px.Shown(2, 0));      // unexplored: black
-        Assert.Equal(0xff000000u, px.Shown(3, 0));      // unexplored territory: black (the overlay's alpha is 0 there)
+        const uint ground = 0x00808080u;                // a rendered pixel; its alpha does not count (X8R8G8B8)
+        Assert.Equal(0xff808080u, px.Shown(0, 0, ground));      // explored ground
+        Assert.Equal(0xff3d46ccu, px.Shown(1, 0, ground));      // explored territory: the player's colour at 0x99 over the ground
+        Assert.Equal(0xff000000u, px.Shown(2, 0, ground));      // unexplored: black
+        Assert.Equal(0xff000000u, px.Shown(3, 0, ground));      // unexplored territory: black (the overlay's alpha is 0 there)
     }
 
     [Fact]
@@ -192,7 +194,7 @@ public sealed class HudTests
     }
 
     [Fact]
-    public void MinimapOfTheWorldShowsTerritoryAndPatternsOfExploredCells()
+    public void MinimapOfTheWorldShowsTerritoryAndMasksUnexploredCells()
     {
         if (!MatchKit.Available) return;
         var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
@@ -201,17 +203,16 @@ public sealed class HudTests
         var all = GridRect.All(map.Width, map.Height);
         uint Player(int p) => p == 0 ? 0xff0000ffu : 0xffff0000u;
         px.PaintTerritory(all, map, 0, Player);
-        // a pattern cell: the map picture takes the colour the pattern gives, opaque, on an explored cell
-        uint Pattern(int x, int y) => 0xff000000u | (uint)(map.Patterns[y * map.Width + x] & 0xffffff);
+        // the mask is clear on an explored cell: the render shows there
         bool Explored(int x, int y) => map.IsExplored(new MapPos(x, y), 0);
-        px.PaintBase(all, Pattern, Explored);
+        px.PaintMask(all, Explored);
 
         var castle = new MapPos(46, 56);
         int i = castle.Y * map.Width + castle.X;
         Assert.Equal(0, map.Territory[i]);
         Assert.True(Explored(castle.X, castle.Y));
         Assert.Equal(0x990000ffu, px.PixelOfCell(px.Territory, px.OverlaySize, castle.X, castle.Y));
-        Assert.Equal(Pattern(castle.X, castle.Y), px.PixelOfCell(px.Base, px.BaseSize, castle.X, castle.Y));
+        Assert.Equal(0u, px.PixelOfCell(px.Mask, px.BaseSize, castle.X, castle.Y));
         // a border cell of the local territory is opaque
         int border = Enumerable.Range(0, map.Width * map.Height).First(k => map.Territory[k] == 0 && (map.GridStates[k] & GridBits.Border) != 0);
         Assert.Equal(0xff0000ffu, px.PixelOfCell(px.Territory, px.OverlaySize, border % map.Width, border / map.Width));
@@ -221,7 +222,7 @@ public sealed class HudTests
         int ox = other % map.Width, oy = other / map.Width;
         Assert.False(Explored(ox, oy));
         Assert.Equal(0u, px.PixelOfCell(px.Territory, px.OverlaySize, ox, oy) >> 24);
-        Assert.Equal(0xff000000u, px.PixelOfCell(px.Base, px.BaseSize, ox, oy));
+        Assert.Equal(0xff000000u, px.PixelOfCell(px.Mask, px.BaseSize, ox, oy));
     }
 
     // ── the top right bar and the quest log ───────────────────────────────────────────────────────────────────────

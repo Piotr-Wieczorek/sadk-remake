@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using Godot;
 using Core.Game.Rendering.Panels;
-using Sadk.Engine.Assets;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Presentation.Rendering;
@@ -15,29 +14,36 @@ namespace Core.Game.Rendering.Minimap;
 /// the vertex under the cursor (<c>MiniMap::FocusCameraOnCursor</c> S 005f1520 from <c>OnMouseButton0Down</c> S 005f18e0 and
 /// <c>OnMouseMove_Face8</c> S 005f2130).
 /// <para>
-/// The pictures are painted on the CPU (<see cref="MinimapPixels"/>) once, then only for the rectangles the world's
-/// <see cref="MapChanged"/> events name (<see cref="Note"/>: patterns and heights the map picture; territory overlay 0;
-/// exploration all three) and, for overlay 1, whenever a building or chest comes or goes (the original's <c>MarkDirty</c>);
-/// they reach the GPU once per frame in which something changed (<see cref="Flush"/>).
-/// </para>
-/// <para>
-/// The map picture: the original has the scene render the map from above into a 512 × 512 target
-/// (<c>MiniMap::RefreshMapTexture</c> S 005f1070; whether objects are in it is open, hud-panels.md §10 #9). The remake paints
-/// each cell in its terrain pattern's mean colour (the pattern texture of <c>terrain_static_data.xml</c>, reduced on the
-/// CPU) lit by the map's light as the original's terrain shader lights it (<c>ambient + lightColor · saturate(N·L)</c>,
-/// rendering.md §3.3), and water cells (grid bit 0x4) in the map's water colour [the remake's own: a picture of the same
-/// ground without a second render of the scene].
+/// The map picture is the scene drawn from above (<see cref="MinimapOverview"/>: <c>MiniMap::RefreshMapTexture</c> S 005f1070,
+/// <c>Scene::RenderOverviewTexture</c> S 00680d90), drawn once on the minimap's first update. A capture
+/// (<c>MiniMap::CaptureMapTexture</c> S 005f3dd0) masks it with the local player's exploration
+/// (<c>MiniMap_ApplyExplorationMask</c> S 005f16d0, <see cref="MinimapPixels.MaskPixel"/>; the remake draws the mask as a picture
+/// over the render), and the minimap's <c>Render</c> S 005f49e0 rebuilds both overlays after it (<c>UpdateTerritoryOverlay</c>
+/// S 005f3fc0, <c>UpdateObjectOverlay</c> S 005f4390). <c>Render</c> captures when the dirty flag (+0x9a8) is set and the first
+/// render is done (countdown −1), then clears the flag; the flag is set by the constructor, by every changed rectangle of any
+/// player's exploration (<c>OnVisibilityRegionChanged</c> S 005f11a0, from <c>NotifyPlayerRectChanged</c> S 00677ea0: an
+/// explored area, a reset of the player grids, the map's load) and by <c>MarkDirty</c> S 005f1190 for a building that comes or
+/// goes (<c>Game::OnBuildingCreated</c> S 005ead80, at the placement, every player's; <c>OnBuildingRemoved</c> S 005eadb0) and a
+/// sacrifice that starts or ends (S 005eb2e0, S 005eae10). <see cref="Note"/> sets the flag on those events and collects the
+/// rectangles that changed; <see cref="Flush"/>, once per frame, captures: the remake repaints only the changed rectangles of
+/// the mask and of overlay 0 (the same pixels as the original's whole rebuild, which reads the same state) and overlay 1 whole,
+/// and uploads what changed.
 /// </para>
 /// <para>
 /// Zoom and pan: the widget shows a rectangle of the pictures (<see cref="Source"/>, the original's mapping of the shape,
 /// <see cref="MinimapSource"/>). The wheel zooms about the cursor (<c>OnMouseWheel_Face8</c> S 005f2390,
 /// <c>ZoomAroundPoint</c> S 005f1af0), a held middle button pans (<c>OnMouseMove_Face8</c> S 005f2130, middle press
 /// S 005f1890); the rectangle goes to the pictures' shader (<c>src_rect</c> of <c>masked.gdshader</c>), the symbols, the view
-/// frame and the click mapping (<c>FocusCameraOnCursor</c> S 005f1520) follow it (<c>TextureToViewCoords</c> S 005f13f0).
-/// <c>CaptureMapTexture</c> S 005f3dd0 binds every new capture to the shape with the whole texture as its mapping, so the
-/// original resets the rectangle to the whole picture on each recapture (any new exploration, a building coming or going, a
-/// sacrifice starting) [inferred] from the code, not seen live; the remake keeps the player's zoom and pan (a harmful UI bug
-/// outside the simulation, fixed outright).
+/// frame and the click mapping (<c>FocusCameraOnCursor</c> S 005f1520) follow it (<c>TextureToViewCoords</c> S 005f13f0). Every
+/// capture binds the picture to the shape again (<c>ShapedObject::BindTexture</c> S 004b51e0 → <c>Shape::BindTexture</c>
+/// S 004a86d0: the mapping becomes the whole texture), so the original sets the rectangle back to the whole picture at each
+/// capture, and a capture follows every exploration step of any player: nearly every frame of a running match. The remake
+/// keeps the player's rectangle (a harmful UI bug of the original, fixed outright).
+/// </para>
+/// <para>
+/// [TODO] S 005f49e0, S 005f5bb0: the developer switches <c>ui.MiniMapRender</c> (the picture, the captures and the overlays)
+/// and <c>ui.MiniMapRenderSymbols</c> (all symbols), both on by default (S 0087f5d0, S 0087f61a), are not read; the remake has
+/// no console variables.
 /// </para>
 /// <para>
 /// Symbols (<c>MiniMap::RenderSymbols</c> S 005f5bb0): the local player's finished ships (symbol 3), the fights (symbol 4,
@@ -56,10 +62,8 @@ public sealed partial class MinimapView : Control
     readonly Camera3D eye = null!;
     readonly RenderContext rc = null!;
     readonly MinimapColours objectColours = null!;
-    readonly Dictionary<int, (float R, float G, float B)> patternColours = new();
-    readonly (float R, float G, float B) ambient = (1, 1, 1), lightColour = (0, 0, 0);
-    readonly Vector3 toLight = Vector3.Up;
-    readonly uint waterColour;
+    readonly MinimapOverview overview = null!;
+    readonly TextureRect picture = null!;
     readonly Image?[] images = new Image?[3];
     readonly ImageTexture?[] textures = new ImageTexture?[3];
     readonly bool[] changed = new bool[3];
@@ -67,8 +71,9 @@ public sealed partial class MinimapView : Control
     readonly SymbolLayer[] layers = new SymbolLayer[3];
     readonly List<EntityId> queried = new();
     readonly List<IFightView> fights = new();
-    GridRect? dirtyBase, dirtyTerritory;
-    bool dirtyObjects;
+    // the rectangles of the mask and of overlay 0 changed since the last capture, and the original's dirty flag (+0x9a8)
+    GridRect? dirtyMask, dirtyTerritory;
+    bool dirty;
     Vector2[] frame = Array.Empty<Vector2>();
     // the symbols drawn and the ones being collected, swapped when they differ; collected once per simulation tick
     List<WorldSymbol> worldSymbols = new(), nextSymbols = new();
@@ -98,10 +103,10 @@ public sealed partial class MinimapView : Control
     /// <param name="colours">the players' colours</param>
     /// <param name="focus">moves the match camera to a vertex (x, y): the original's <c>FocusOnVertex</c>; the flag is true for
     /// a jump of the view (the press), false for the moves of a left drag</param>
-    /// <param name="eye">the camera the view frame is taken from</param>
+    /// <param name="renderer">the match's map renderer: the scene the map picture is drawn from, its camera the view frame's</param>
     /// <param name="symbols">the symbol definitions</param>
     public MinimapView(UiBuilder ui, UiElement e, RenderContext rc, MapData shown, World world, int local, PlayerColours colours,
-                       Action<int, int, bool> focus, Camera3D eye, MinimapSymbols symbols)
+                       Action<int, int, bool> focus, MapRenderer renderer, MinimapSymbols symbols)
     {
         Name = "miniMap";
         this.rc = rc;
@@ -110,7 +115,7 @@ public sealed partial class MinimapView : Control
         this.local = local;
         this.colours = colours;
         this.focus = focus;
-        this.eye = eye;
+        eye = renderer.Camera;
         Symbols = symbols;
         map = world.Map!;
         MouseFilter = MouseFilterEnum.Stop;
@@ -119,35 +124,41 @@ public sealed partial class MinimapView : Control
         Size = r.Size;
         CustomMinimumSize = r.Size;
         objectColours = new MinimapColours(ColourAttr(e, "sacrifices_color"), ColourAttr(e, "chests_color"));
-        if (shown.Environment is { } env)
-        {
-            ambient = (env.Ambient[0], env.Ambient[1], env.Ambient[2]);
-            lightColour = (env.LightColor[0], env.LightColor[1], env.LightColor[2]);
-            var d = MapData.LightDirectionD3D(env);
-            // the light travels along d in the original's axes; toward the light in Godot's (z negated)
-            toLight = new Vector3(-d.X, -d.Y, d.Z).Normalized();
-        }
-        var w = shown.Water;
-        var wc = w?.WaterColor ?? w?.DeepColor;
-        waterColour = wc is { Length: >= 3 } ? MinimapPixels.Argb(wc[0], wc[1], wc[2]) : 0xff203040u;
 
+        // the constructor sets the dirty flag; the mask and the overlays are painted at once, the picture under them follows
+        // the first render
         pixels = new MinimapPixels(map.Width, map.Height);
         var all = GridRect.All(map.Width, map.Height);
-        pixels.PaintBase(all, BaseColour, Explored);
-        pixels.PaintTerritory(all, map, local, PlayerArgb);
-        pixels.PaintObjects(Buildings(), Explored, objectColours);
+        dirtyMask = dirtyTerritory = all;
+        dirty = true;
+        Capture();
+        overview = new MinimapOverview(renderer, shown);
+        overview.Rendered += () => picture!.Visible = true;
+        AddChild(overview);
+        // the countdown +0x28c starts at 0 (the constructor S 005f39b0): the first update draws the picture
+        overview.Request();
 
         // the map picture is the widget's own shape: CaptureMapTexture S 005f3dd0 binds the capture to it
         // (ShapedObject::BindTexture) in the first update, so the layout's ui_ingame "0 0 1 1" is never drawn; it goes
         // through the shape's mask, the two overlay pictures through the mask of <overlays><shape> (menuingame.xml <miniMap>).
-        // All three are sampled linearly: the layout has no pointfiltering (the Object constructor S 004a3cc0 clears it), and
-        // DrawQuad S 004a88a0 then picks RenderUIElementMaskedTex2Linear
+        // All are sampled linearly: the layout has no pointfiltering (the Object constructor S 004a3cc0 clears it), and
+        // DrawQuad S 004a88a0 then picks RenderUIElementMaskedTex2Linear. The render and its exploration mask are two pictures
+        // here, drawn one over the other through the same mask: the original's one masked capture
         var shape = e.Child("shape");
         var overlayShape = e.Child("overlays").Child("shape");
         var baseMaterial = Hud.HudFrame.MaskShaderMaterial(rc, shape, Size);
         var overlayMaterial = Hud.HudFrame.MaskShaderMaterial(rc, overlayShape, Size);
         foreach (var m in new[] { baseMaterial, overlayMaterial })
             if (m is not null) pictureMaterials.Add(m);
+        // hidden until the first render is drawn
+        picture = new TextureRect
+        {
+            Name = "picture", Texture = overview.GetTexture(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.Linear, MouseFilter = MouseFilterEnum.Ignore,
+            Material = baseMaterial, Visible = false,
+        };
+        picture.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(picture);
         for (int i = 0; i < 3; i++)
         {
             int side = i == 0 ? pixels.BaseSize : pixels.OverlaySize;
@@ -155,7 +166,7 @@ public sealed partial class MinimapView : Control
             textures[i] = ImageTexture.CreateFromImage(images[i]);
             var rect = new TextureRect
             {
-                Name = i switch { 0 => "picture", 1 => "territory", _ => "objects" }, Texture = textures[i],
+                Name = i switch { 0 => "exploration", 1 => "territory", _ => "objects" }, Texture = textures[i],
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
                 TextureFilter = TextureFilterEnum.Linear, MouseFilter = MouseFilterEnum.Ignore, Material = i == 0 ? baseMaterial : overlayMaterial,
             };
@@ -187,7 +198,12 @@ public sealed partial class MinimapView : Control
     static uint ColourAttr(UiElement e, string name) =>
         BuildMode.BuildMenuLayout.Colour(e.Attr(name)) is { } c ? MinimapPixels.Argb(c.R, c.G, c.B, c.A) : 0xffffffffu;
 
-    byte[] Picture(int i) => i switch { 0 => pixels.Base, 1 => pixels.Territory, _ => pixels.Objects };
+    byte[] Picture(int i) => i switch { 0 => pixels.Mask, 1 => pixels.Territory, _ => pixels.Objects };
+
+    /// <summary>
+    /// The map picture's render.
+    /// </summary>
+    public MinimapOverview Overview => overview;
 
     bool Explored(int x, int y) => map.IsExplored(new MapPos(x, y), local);
 
@@ -195,71 +211,6 @@ public sealed partial class MinimapView : Control
     {
         var c = colours.Of(player);
         return MinimapPixels.Argb(c.R, c.G, c.B);
-    }
-
-    uint BaseColour(int x, int y)
-    {
-        int i = y * map.Width + x;
-        var states = map.GridStates;
-        if (i < states.Length && (states[i] & GridBits.Water) != 0) return waterColour;
-        var patterns = map.Patterns;
-        var (r, g, b) = i < patterns.Length ? PatternColour(patterns[i]) : (0f, 0f, 0f);
-        var n = Normal(x, y);
-        float lit = Math.Clamp(n.Dot(toLight), 0f, 1f);
-        return MinimapPixels.Argb(r * Math.Min(1f, ambient.R + lightColour.R * lit), g * Math.Min(1f, ambient.G + lightColour.G * lit),
-            b * Math.Min(1f, ambient.B + lightColour.B * lit));
-    }
-
-    // the terrain's normal at a cell's sample vertex, from its neighbours two vertices away in the row and the column
-    Vector3 Normal(int x, int y)
-    {
-        var g = shown.Geometry;
-        var v = HexGrid.SampleVertex(new MapPos(x, y));
-        int x0 = Math.Max(0, v.X - 2), x1 = Math.Min(map.VertexWidth - 1, v.X + 2);
-        int y0 = Math.Max(0, v.Y - 2), y1 = Math.Min(map.VertexHeight - 1, v.Y + 2);
-        var a = g.Vertex(x0, v.Y) - g.Vertex(x1, v.Y);
-        var b = g.Vertex(v.X, y0) - g.Vertex(v.X, y1);
-        var n = b.Cross(a);
-        if (n.Y < 0) n = -n;
-        return n.LengthSquared() > 0 ? n.Normalized() : Vector3.Up;
-    }
-
-    // a pattern's mean colour: its texture (the alias's when it has one) decoded on the CPU and reduced to 16 × 16
-    (float R, float G, float B) PatternColour(int id)
-    {
-        if (patternColours.TryGetValue(id, out var c)) return c;
-        c = (0.5f, 0.5f, 0.5f);
-        if (shown.PatternOf(id) is { } p && shown.TextureSource(p).Texture is { } tex && rc.Find(tex, AssetKinds.Texture) is { } entry)
-        {
-            try
-            {
-                using var s = rc.Vfs.Open(entry);
-                using var ms = new MemoryStream();
-                s.CopyTo(ms);
-                var img = new Image();
-                var bytes = ms.ToArray();
-                var err = entry.Path.EndsWith(".dds", StringComparison.OrdinalIgnoreCase) ? img.LoadDdsFromBuffer(bytes) : img.LoadPngFromBuffer(bytes);
-                if (err == Error.Ok)
-                {
-                    if (img.IsCompressed()) img.Decompress();
-                    img.ClearMipmaps();
-                    img.Convert(Image.Format.Rgba8);
-                    img.Resize(16, 16, Image.Interpolation.Lanczos);
-                    float r = 0, g = 0, b = 0;
-                    for (int yy = 0; yy < 16; yy++)
-                        for (int xx = 0; xx < 16; xx++)
-                        {
-                            var px = img.GetPixel(xx, yy);
-                            r += px.R; g += px.G; b += px.B;
-                        }
-                    c = (r / 256f, g / 256f, b / 256f);
-                }
-                else GD.PrintErr($"core.game.minimap: {entry.Path}: {err}");
-            }
-            catch (IOException ex) { GD.PrintErr($"core.game.minimap: {entry.Path}: {ex.Message}"); }
-        }
-        patternColours[id] = c;
-        return c;
     }
 
     IEnumerable<MinimapBuilding> Buildings()
@@ -280,8 +231,10 @@ public sealed partial class MinimapView : Control
     }
 
     /// <summary>
-    /// Takes one event of a published tick record: map changes mark their pictures' rectangles, buildings and chests that
-    /// come or go mark overlay 1.
+    /// Takes one event of a published tick record: the events that set the original's dirty flag set it (any player's
+    /// exploration, a building that comes or goes, a sacrifice that starts or ends; see the class), and the rectangles whose
+    /// mask or territory changed are collected for the next capture. Territory changes alone do not capture: the original
+    /// rebuilds overlay 0 only at a capture.
     /// </summary>
     public void Note(SimEvent e)
     {
@@ -289,32 +242,33 @@ public sealed partial class MinimapView : Control
         {
             case MapChanged mc:
                 var all = GridRect.All(map.Width, map.Height);
-                if (mc.Layer == MapLayer.Heights)
-                    Mark(ref dirtyBase, new GridRect(mc.Rect.X0 / 4 - 1, mc.Rect.Y0 / 4 - 1, mc.Rect.X1 / 4 + 1, mc.Rect.Y1 / 4 + 1));
-                else if (mc.Layer == MapLayer.Patterns) Mark(ref dirtyBase, mc.Rect);
-                else if (mc.Layer == MapLayer.Territory) Mark(ref dirtyTerritory, mc.Rect.IsEmpty ? all : mc.Rect);
-                else if (mc.Layer == MapLayer.Exploration && (mc.Player == local || mc.Player < 0))
+                var r = mc.Rect.IsEmpty ? all : mc.Rect;
+                if (mc.Layer == MapLayer.Territory) Mark(ref dirtyTerritory, r);
+                else if (mc.Layer == MapLayer.Exploration)
                 {
-                    var r = mc.Rect.IsEmpty ? all : mc.Rect;
-                    Mark(ref dirtyBase, r);
-                    Mark(ref dirtyTerritory, r);
-                    dirtyObjects = true;
+                    // OnVisibilityRegionChanged S 005f11a0 ignores the player; the mask and overlay 0 read only the local one's
+                    if (mc.Player == local || mc.Player < 0)
+                    {
+                        Mark(ref dirtyMask, r);
+                        Mark(ref dirtyTerritory, r);
+                    }
+                    dirty = true;
                 }
                 else if (mc.Layer == MapLayer.Reinitialised)
                 {
-                    Mark(ref dirtyBase, all);
+                    Mark(ref dirtyMask, all);
                     Mark(ref dirtyTerritory, all);
-                    dirtyObjects = true;
+                    dirty = true;
                 }
                 break;
-            case EntityAdded a when a.Kind == EntityKind.Building || a.Kind == EntityKind.Chest:
-                dirtyObjects = true;
+            case EntityAdded a when a.Kind == EntityKind.Building:
+                dirty = true;
                 break;
-            case EntityRemoved r when r.Kind == EntityKind.Building || r.Kind == EntityKind.Chest:
-                dirtyObjects = true;
+            case EntityRemoved x when x.Kind == EntityKind.Building:
+                dirty = true;
                 break;
             case SacrificeState:
-                dirtyObjects = true;
+                dirty = true;
                 break;
         }
     }
@@ -322,13 +276,12 @@ public sealed partial class MinimapView : Control
     static void Mark(ref GridRect? dirty, GridRect r) => dirty = dirty is { } d ? d.Union(r) : r;
 
     /// <summary>
-    /// After a frame's ticks: repaints the marked rectangles and uploads the pictures that changed.
+    /// After a frame's ticks (<c>MiniMap::Render</c> S 005f49e0, once per frame): a capture when the dirty flag is set and the
+    /// map picture has been drawn, then the pictures that changed are uploaded.
     /// </summary>
     public void Flush()
     {
-        if (dirtyBase is { } b) { pixels.PaintBase(b, BaseColour, Explored); changed[0] = true; dirtyBase = null; }
-        if (dirtyTerritory is { } t) { pixels.PaintTerritory(t, map, local, PlayerArgb); changed[1] = true; dirtyTerritory = null; }
-        if (dirtyObjects) { pixels.PaintObjects(Buildings(), Explored, objectColours); changed[2] = true; dirtyObjects = false; }
+        if (dirty && overview.Drawn) Capture();
         for (int i = 0; i < 3; i++)
         {
             if (!changed[i] || images[i] is not { } img || textures[i] is not { } tex) continue;
@@ -337,6 +290,17 @@ public sealed partial class MinimapView : Control
             tex.Update(img);
             changed[i] = false;
         }
+    }
+
+    // CaptureMapTexture S 005f3dd0 (the mask; the source rectangle back to the whole picture) and Render's overlay rebuilds
+    // (UpdateTerritoryOverlay S 005f3fc0, UpdateObjectOverlay S 005f4390); the flag is cleared
+    void Capture()
+    {
+        if (dirtyMask is { } m) { pixels.PaintMask(m, Explored); changed[0] = true; dirtyMask = null; }
+        if (dirtyTerritory is { } t) { pixels.PaintTerritory(t, map, local, PlayerArgb); changed[1] = true; dirtyTerritory = null; }
+        pixels.PaintObjects(Buildings(), Explored, objectColours);
+        changed[2] = true;
+        dirty = false;
     }
 
     /// <summary>
