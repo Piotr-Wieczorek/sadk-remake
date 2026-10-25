@@ -8,8 +8,9 @@ namespace Sadk.Engine.Mods;
 /// One collectible load context per mod (docs/remake/mods.md §7.1, unloadable since the maintainer chose in-process
 /// unloading). The engine, <c>base</c>, Harmony, Godot and the .NET libraries resolve to the instances already loaded, in
 /// the context that loaded the engine (in an exported Godot game that is not .NET's default context), so mods share
-/// their types. A mod's reference to an assembly of a mod it depends on (core.game's <c>Core.Game</c>, for a mod that adds
-/// a tribe in C#) resolves to the copy that mod loaded, so both use the same types; anything else comes from the mod's
+/// their types; the built-in base game's assemblies (<c>Sadk.Simulation</c>, <c>Sadk.Client</c>, <c>Sadk.MainMenu</c>) are
+/// the engine's. A mod's reference to an assembly of another mod it depends on resolves to the copy that mod loaded, so
+/// both use the same types; anything else comes from the mod's
 /// own <c>bin/</c>, so two mods may carry different versions of a library.
 /// </summary>
 public sealed class ModAssemblyContext : AssemblyLoadContext

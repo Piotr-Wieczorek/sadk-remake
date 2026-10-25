@@ -1,8 +1,10 @@
 # Writing mods for SAdK Remake
 
-Everything the game shows and simulates is a mod, the base game included: `core.game` (the game's content and rules),
-`core.mainmenu` (the main menu) and, later, `core.lobby`. Your mod sits next to them in the game's `mods` folder and
-can use, extend or replace what they do. The full design is in
+The base game is built into the engine as two built-in mods that always load first: `core.game` (the game's content,
+rules and how it looks) and `core.mainmenu` (the main menu). They keep everything a mod has: your mod names them as
+dependencies by id, listens to and replaces their intents, overrides their game rules by name, patches their layouts
+and assets (their files lie directly above the installation, below every mod), and changes their registry entries in
+the data stage. Your mod sits in the game's `mods` folder and can use, extend or replace what they do. The full design is in
 [docs/remake/mods.md](https://github.com/J4n1X/SAdK-Resurrected/blob/master/docs/remake/mods.md).
 
 This folder is the SDK: `Mod.props` (the build rules your project imports), `analyzers/` (Godot's source generator)
@@ -103,9 +105,10 @@ machine, without a window there unless it has a desktop.
 </Mod>
 ```
 
-A mod may have several assemblies of each kind: list them in the order they load. core.game has
-`bin/Core.Game.Simulation.dll` and `bin/Core.Game.Renderer.dll`; a mod that requires core.game may use both (a map
-editor uses the renderer). For such a mod, keep one `mod.xml` in a folder and a project per assembly below it, each
+A mod may have several assemblies of each kind: list them in the order they load. The base game's code is part of the
+game's own assemblies, which `Mod.props` references for every mod: `Sadk.Simulation` (core.game's simulation, namespace
+`Core.Game`), `Sadk.Client` (its renderer, `Core.Game.Rendering`) and `Sadk.MainMenu` (`Core.MainMenu`); a mod that
+requires core.game may use them (a map editor uses the renderer). For a mod of several assemblies, keep one `mod.xml` in a folder and a project per assembly below it, each
 with the same `ModId` and `<ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>`; a client project references its
 simulation project with `Private="false"`, and in the game both share one copy of the simulation assembly.
 

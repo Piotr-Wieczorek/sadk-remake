@@ -5,7 +5,8 @@
 #
 # Into <output folder>/windows/ or /linux/: the executable, its .pck, the data_ folder with the game's assemblies,
 # engine/ (the engine's own assets: shared shaders, skies, texts; the bottom layer of the file system),
-# mods/ (core.game, core.mainmenu, tools.assetbrowser, built with the export) and sdk/ (README.md, Mod.props, Godot's source
+# base/ (the data of the base game built into the engine, core.game and core.mainmenu: mod.xml, intents.xml, assets/;
+# mounted above the installation, below every mod), mods/ (refined, tools.assetbrowser, built with the export) and sdk/ (README.md, Mod.props, Godot's source
 # generator, the example mod; docs/remake/mods.md §7.1), then checks the SDK as an editor sees it (tools/check-sdk.sh).
 # Nothing else in the output folder is touched, so a game folder's settings.xml and profiles/ stay.
 #
@@ -31,8 +32,10 @@ mkdir -p "$scratch"
 trap 'rm -rf "$scratch"' EXIT
 cp "$repo/Directory.Build.props" "$scratch/"
 (cd "$repo" && tar -c --exclude=.godot --exclude=obj --exclude=bin --exclude=release --exclude=release-linux \
-    --exclude=src/Sadk.Game/mods --exclude=src/Sadk.Game/engine --exclude=src/Sadk.Game/profiles --exclude=settings.xml \
-    src/Sadk.Formats src/Sadk.Lua src/Sadk.Engine src/Sadk.Session src/Sadk.Convert src/Sadk.Presentation src/Sadk.Game src/Mods src/Sdk) \
+    --exclude=src/Sadk.Game/mods --exclude=src/Sadk.Game/engine --exclude=src/Sadk.Game/base --exclude=src/Sadk.Game/profiles \
+    --exclude=settings.xml \
+    src/Sadk.Formats src/Sadk.Lua src/Sadk.Engine src/Sadk.Session src/Sadk.Simulation src/Sadk.Convert src/Sadk.Presentation \
+    src/Sadk.Client src/Sadk.MainMenu src/Sadk.Game src/Base src/Mods src/Sdk) \
   | tar -x -C "$scratch"
 game="$scratch/src/Sadk.Game"
 # the first editor run imports the project and builds the C# solution (the mods come with it)
@@ -51,11 +54,15 @@ for platform in "$@"; do
   "$godot" --headless --path "$game" --export-release "$preset" "$stage/$exe" > "$scratch/export-$platform.log" 2>&1 \
     || { cat "$scratch/export-$platform.log" >&2; exit 1; }
   # the game's files and mods are replaced; settings.xml, profiles/ and mods the player added stay
-  rm -rf "$target/$exe" "$target/${exe%.*}.pck" "$target"/data_Sadk.Game_* "$target/sdk" "$target/engine"
+  rm -rf "$target/$exe" "$target/${exe%.*}.pck" "$target"/data_Sadk.Game_* "$target/sdk" "$target/engine" "$target/base"
   for mod in "$game"/mods/*/; do rm -rf "$target/mods/$(basename "$mod")"; done
+  # the base game was a pair of mods before it moved into the engine (2026-10-22): an older export's copies go
+  rm -rf "$target/mods/core.game" "$target/mods/core.mainmenu"
   cp -r "$stage"/* "$target/"
   cp -r "$game/engine" "$target/"
   rm -f "$target/engine/.gdignore"   # only the editor's project needs it
+  cp -r "$game/base" "$target/"
+  rm -f "$target/base/.gdignore"
   mkdir -p "$target/mods" "$target/sdk/analyzers"
   for mod in "$game"/mods/*/; do cp -r "$mod" "$target/mods/"; done
   cp "$repo/src/Sdk/Mod.props" "$repo/src/Sdk/README.md" "$target/sdk/"

@@ -27,8 +27,8 @@ namespace Sadk.Headless;
 /// world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--god[=<slots>]] [--commands=<file>] [--ticks=<n>]
 ///       [--log=<file.sadkreplay>] [--save=<file.aav>] [--install=...] [--out=...] [--game-folder=...] [--mod-dir=...] [--enable=...]
 ///       [--setting=<name>=<value>;...]
-///     builds the world of a free game on a map package with the mod set (core.game unless --enable names others, e.g.
-///     --enable=core.game,refined for the remake's fixes of the original's simulation bugs; --setting gives the mods' settings
+///     builds the world of a free game on a map package with the mod set (the built-in core.game and the mods --enable names,
+///     e.g. --enable=refined for the remake's fixes of the original's simulation bugs; --setting gives the mods' settings
 ///     values as the profile would, --setting=refined.fieldBlessing=false): the
 ///     map's own slots, changed by --slots (human:bavarians,computer:egyptians::2,closed); prints the map, the unique id
 ///     counter, the entities by kind, the players, the build's warnings, the checksum that opens net tick 0 and the hash of
@@ -195,8 +195,7 @@ static partial class Program
         var gameFolder = opts.GetValueOrDefault("game-folder") ?? Environment.CurrentDirectory;
         var modsFolder = Path.Combine(gameFolder, "mods");
         var dev = opts.GetValueOrDefault("mod-dir")?.Split(';', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
-        // the game's mods folder holds the base game too: core.game is a mod like any other
-        var catalog = Sadk.Engine.Mods.ModCatalog.Scan(Array.Empty<Sadk.Engine.Mods.ModSource>(), modsFolder, dev);
+        var catalog = Sadk.Engine.Mods.ModCatalog.Scan(BuiltIns(gameFolder), modsFolder, dev);
         foreach (var p in catalog.Problems) Console.WriteLine($"catalog: {p}");
         var enabled = opts.TryGetValue("enable", out var list)
             ? list.Split(',', StringSplitOptions.RemoveEmptyEntries)
@@ -251,6 +250,23 @@ static partial class Program
     }
 
     /// <summary>
+    /// The built-in base game without its Godot side: <c>core.game</c>'s simulation (<c>Sadk.Simulation</c>), its data
+    /// from the game folder's <c>base/</c> when there is one, else from the copy next to this program (built from
+    /// <c>src/Base</c>). Their client code (core.game's renderer, core.mainmenu) is left out, as every mod's is here: the
+    /// mods are marked so, and their client-side intents are not checked.
+    /// </summary>
+    static Sadk.Engine.Mods.ModSource[] BuiltIns(string gameFolder)
+    {
+        var baseFolder = Path.Combine(gameFolder, "base");
+        if (!Directory.Exists(Path.Combine(baseFolder, "core.game"))) baseFolder = Path.Combine(AppContext.BaseDirectory, "base");
+        return new[]
+        {
+            Sadk.Engine.Mods.ModSource.BuiltIn(Path.Combine(baseFolder, "core.game"), true, typeof(Core.Game.CoreGameMod)),
+            Sadk.Engine.Mods.ModSource.BuiltIn(Path.Combine(baseFolder, "core.mainmenu"), true),
+        };
+    }
+
+    /// <summary>
     /// The mod set of the given mods with the conversion's file system, as the game loads it without client code; null
     /// (after the errors are printed) when it does not load.
     /// </summary>
@@ -258,7 +274,7 @@ static partial class Program
     {
         var gameFolder = opts.GetValueOrDefault("game-folder") ?? Environment.CurrentDirectory;
         var dev = opts.GetValueOrDefault("mod-dir")?.Split(';', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
-        var catalog = Sadk.Engine.Mods.ModCatalog.Scan(Array.Empty<Sadk.Engine.Mods.ModSource>(), Path.Combine(gameFolder, "mods"), dev);
+        var catalog = Sadk.Engine.Mods.ModCatalog.Scan(BuiltIns(gameFolder), Path.Combine(gameFolder, "mods"), dev);
         foreach (var p in catalog.Problems) Console.WriteLine($"catalog: {p}");
         var (order, errors) = Sadk.Engine.Mods.LoadOrder.Resolve(catalog, enabled);
         foreach (var e in errors) Console.WriteLine($"error: {e}");
@@ -341,7 +357,8 @@ static partial class Program
         var mapName = opts.GetValueOrDefault("map") is { Length: > 0 } m ? m
             : load is null ? throw new InvalidOperationException("--map=<name> or --load=<save> needed") : "";
         var (_, output) = Locate(opts);
-        var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : new[] { "core.game" };
+        // the built-in base game (core.game) is always loaded; --enable adds mods
+        var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : Array.Empty<string>();
         if (LoadModSet(opts, output, enabled) is not { } loaded) return 1;
         int code = load is not null ? RunLoadedWorld(loaded.Set, load, opts)
             : opts.ContainsKey("roundtrip") ? RunRoundTrip(loaded.Set, loaded.Vfs, mapName, opts)

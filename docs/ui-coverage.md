@@ -33,7 +33,7 @@ part carries `controltype` or `template`. A part belongs to its owner's entry. A
 everything below it: used for data tables (`actionfailurecodes`), for each template of `templates.xml`, for the UI data
 files and for the lobby, which is listed at its top level only; `*` covers a whole file.
 
-**Columns.** *Remake*: the files that build the element; a path without `src/` is under `src/Mods/Core.Game/Renderer/`.
+**Columns.** *Remake*: the files that build the element; a path without `src/` is under `src/Sadk.Client/`.
 *Original*: the code that builds or fills it, as `S <address>` in `sadk_noav.exe` (from the remake's comments and the
 sadk-resurrected docs `docs/sim/ingame-ui.md`, `hud-panels.md`, `ui-toolkit.md`, `frontend-screens.md`,
 `camera-input-cutscenes.md`).
@@ -338,7 +338,7 @@ and their addresses. Gaps that run through many elements:
 
 **Remake-own elements** (the original has no such element):
 
-- `src/Mods/Core.MainMenu/MainMenu.cs`: the whole main menu (a column of entries that mods add through
+- `src/Sadk.MainMenu/MainMenu.cs`: the whole main menu (a column of entries that mods add through
   `core.mainmenu.addmenuitem`), in place of `menumain.xml`.
 - `src/Sadk.Game/Screens/OptionsScreen.cs` (`engine.options` without core.game): the engine's fallback options screen; the
   game shell's install, conversion, differences, message and mods screens (`src/Sadk.Game/Screens/`).

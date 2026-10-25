@@ -6,7 +6,9 @@ namespace Sadk.Engine.Mods;
 public enum ModOrigin
 {
     /// <summary>
-    /// Comes with the game (<c>core.game</c>, <c>core.mainmenu</c>, …): its code is part of the game's own assemblies.
+    /// Part of the engine (<c>core.game</c>, <c>core.mainmenu</c>; maintainer's decision 2026-10-22): its code is part of
+    /// the game's own assemblies, its data in the game folder's <c>base/&lt;id&gt;/</c>. Always loaded, before every other
+    /// mod, and never listed on the mods screen; other mods still name it as a dependency and override its rules by name.
     /// </summary>
     BuiltIn,
     /// <summary>
@@ -32,7 +34,8 @@ public sealed class ModSource
     public required ModOrigin Origin { get; init; }
 
     /// <summary>
-    /// The folder or zip; for a built-in mod its assets folder, which may not exist.
+    /// The folder or zip; for a built-in mod its folder (<c>mod.xml</c>, <c>intents.xml</c>, <c>assets/</c>), which may not
+    /// exist.
     /// </summary>
     public required string Location { get; init; }
 
@@ -41,7 +44,37 @@ public sealed class ModSource
     /// </summary>
     public IReadOnlyList<Type> BuiltInEntryTypes { get; init; } = Array.Empty<Type>();
 
+    /// <summary>
+    /// A built-in mod that has client code (Godot) which a host without it (the headless runner) cannot hand over: the
+    /// mod is then loaded as a mod whose client assemblies are not loaded, and its client-side intents are not checked.
+    /// </summary>
+    public bool BuiltInClientCode { get; init; }
+
     public string Id => Manifest.Id;
+
+    /// <summary>
+    /// A built-in mod from its folder (<c>&lt;game folder&gt;/base/&lt;id&gt;/</c>, laid out as a mod's folder) and the entry
+    /// point types the host hands over; the manifest is the folder's <c>mod.xml</c>, so the id and version a match, a
+    /// replay or a save records stay those of the mod the base game was before it moved into the engine.
+    /// </summary>
+    public static ModSource BuiltIn(string folder, params Type[] entryTypes) => BuiltIn(folder, false, entryTypes);
+
+    /// <summary>
+    /// A built-in mod as <see cref="BuiltIn(string, Type[])"/>; <paramref name="clientCode"/>: it has client code the host
+    /// leaves out or hands over (<see cref="BuiltInClientCode"/>).
+    /// </summary>
+    public static ModSource BuiltIn(string folder, bool clientCode, params Type[] entryTypes)
+    {
+        var path = Path.Combine(folder, "mod.xml");
+        return new ModSource
+        {
+            Manifest = ModManifest.Parse(File.ReadAllText(path), path),
+            Origin = ModOrigin.BuiltIn,
+            Location = Path.GetFullPath(folder),
+            BuiltInEntryTypes = entryTypes,
+            BuiltInClientCode = clientCode || entryTypes.Any(t => typeof(IClientMod).IsAssignableFrom(t)),
+        };
+    }
     public bool IsZip => Location.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
 
     bool? changesSimulation;

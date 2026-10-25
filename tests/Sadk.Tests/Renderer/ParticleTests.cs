@@ -202,7 +202,7 @@ public sealed class ParticleTests
     [Fact]
     public void CoreGamesParticleLooksNameEveryPassAndBothDetails()
     {
-        var doc = XDocument.Load(Path.Combine(Repo(), "src", "Mods", "Core.Game", "assets", "visuals", "particles.xml"));
+        var doc = XDocument.Load(Path.Combine(Repo(), "src", "Base", "core.game", "assets", "visuals", "particles.xml"));
         var l = ParticleLooks.Parse(doc);
         Assert.Empty(l.Problems);
         Assert.Equal("game/scripts/effects", l.EffectFolder);
@@ -211,9 +211,9 @@ public sealed class ParticleTests
         {
             var shader = l.PassShader(pass);
             Assert.NotNull(shader);
-            Assert.True(File.Exists(Path.Combine(Repo(), "src", "Mods", "Core.Game", "assets", shader!)), shader);
+            Assert.True(File.Exists(Path.Combine(Repo(), "src", "Base", "core.game", "assets", shader!)), shader);
         }
-        Assert.True(File.Exists(Path.Combine(Repo(), "src", "Mods", "Core.Game", "assets", l.ProcessShader)));
+        Assert.True(File.Exists(Path.Combine(Repo(), "src", "Base", "core.game", "assets", l.ProcessShader)));
         var (share, perEffect, particles) = l.Budget(ParticleDetail.Faithful);
         Assert.Equal(1f, share);
         Assert.True(perEffect > 0 && particles > 0);

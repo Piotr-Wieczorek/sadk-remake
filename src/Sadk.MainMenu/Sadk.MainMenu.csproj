@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The built-in core.mainmenu (docs/remake/mods.md §11a), part of the engine and always loaded: the main menu; other
+       mods add entries with core.mainmenu.addmenuitem. Its data (mod.xml, intents.xml, assets/) is in src/Base. An
+       assembly of its own, apart from Sadk.Client: the mod loader reads a built-in mod's intents and registrations from
+       the assemblies of its entry types, and each assembly belongs to one mod id. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Core.MainMenu</RootNamespace>
+    <IsGodotToolsProject>true</IsGodotToolsProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="GodotSharp" Version="4.7.2" />
+    <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
+    <ProjectReference Include="../Sadk.Presentation/Sadk.Presentation.csproj" />
+  </ItemGroup>
+</Project>

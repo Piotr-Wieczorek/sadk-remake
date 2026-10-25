@@ -10,6 +10,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Sadk.Engine/Sadk.Engine.csproj" />
     <!-- the world build's tests hand a recorder of core.game's new-player calls to their catalogs -->
-    <ProjectReference Include="../../src/Mods/Core.Game/Simulation/Core.Game.Simulation.csproj" />
+    <ProjectReference Include="../../src/Sadk.Simulation/Sadk.Simulation.csproj" />
   </ItemGroup>
 </Project>

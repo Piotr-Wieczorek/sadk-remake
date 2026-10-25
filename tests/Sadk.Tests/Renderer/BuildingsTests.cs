@@ -17,7 +17,7 @@ namespace Sadk.Tests.Renderer;
 public sealed class BuildingsTests
 {
     static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
-    static string CoreGameAssets => Path.Combine(Repo(), "src", "Mods", "Core.Game", "assets");
+    static string CoreGameAssets => Path.Combine(Repo(), "src", "Base", "core.game", "assets");
 
     // ── colour-map variation slots ──────────────────────────────────────────────────────────────────────────────
 

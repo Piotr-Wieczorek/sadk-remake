@@ -22,8 +22,9 @@ Needs Godot 4.7.2 (.NET) and the .NET SDK 8 or newer.
 | Path | What |
 |---|---|
 | `src/Sadk.Engine/` | Engine without Godot: file system, mods, registry, simulation core, Lua, intents |
+| `src/Sadk.Simulation/`, `src/Sadk.Client/`, `src/Sadk.MainMenu/`, `src/Base/` | The base game, built into the engine: its simulation (no Godot), its renderer, the main menu, and their data (the built-in mods `core.game` and `core.mainmenu`) |
 | `src/Sadk.Game/` | The Godot executable |
-| `src/Mods/` | The base game as mods: `Core.Game` (simulation and renderer), `Core.MainMenu`, `Tools.AssetBrowser` |
+| `src/Mods/` | The mods that ship with the game: `Refined`, `Tools.AssetBrowser` |
 | `src/Sadk.Formats/`, `src/Sadk.Convert/` | Readers for the original's files, the first-start conversion |
 | `src/Sadk.Headless/` | Command line: conversion checks, replays, headless matches |
 | `src/Sdk/` | The mod SDK |

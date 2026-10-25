@@ -11,11 +11,13 @@
   <ItemGroup>
     <ProjectReference Include="../Sadk.Presentation/Sadk.Presentation.csproj" />
     <ProjectReference Include="../Sadk.Convert/Sadk.Convert.csproj" />
+    <!-- the base game, part of the engine: core.game's simulation and renderer and core.mainmenu, loaded as built-in
+         mods (GameMods); their data comes from src/Base -->
+    <ProjectReference Include="../Sadk.Client/Sadk.Client.csproj" />
+    <ProjectReference Include="../Sadk.Simulation/Sadk.Simulation.csproj" />
+    <ProjectReference Include="../Sadk.MainMenu/Sadk.MainMenu.csproj" />
     <!-- the mods that come with the game (docs/remake/mods.md §11a): built with it into its mods/ folder, never
          referenced by its code -->
-    <ProjectReference Include="../Mods/Core.Game/Simulation/Core.Game.Simulation.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../Mods/Core.Game/Renderer/Core.Game.Renderer.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="../Mods/Core.MainMenu/Core.MainMenu.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Refined/Refined.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Tools.AssetBrowser/Tools.AssetBrowser.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
@@ -35,5 +37,17 @@
     <RemoveDir Directories="$(MSBuildThisFileDirectory)engine" />
     <Copy SourceFiles="@(_EngineAsset)" DestinationFiles="@(_EngineAsset->'$(MSBuildThisFileDirectory)engine/%(RecursiveDir)%(Filename)%(Extension)')" />
     <WriteLinesToFile File="$(MSBuildThisFileDirectory)engine/.gdignore" Lines="" Overwrite="true" />
+  </Target>
+
+  <!-- the built-in mods' data (src/Base/<id>/: mod.xml, intents.xml, assets/) into the game folder's base/, where the
+       game finds them (GameMods); their assets are mounted as mod layers above the installation, below every other mod.
+       The export copies the folder next to the executable (tools/export-game.sh). -->
+  <Target Name="CopyBaseMods" AfterTargets="Build">
+    <ItemGroup>
+      <_BaseFile Include="$(MSBuildThisFileDirectory)../Base/**/*" />
+    </ItemGroup>
+    <RemoveDir Directories="$(MSBuildThisFileDirectory)base" />
+    <Copy SourceFiles="@(_BaseFile)" DestinationFiles="@(_BaseFile->'$(MSBuildThisFileDirectory)base/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <WriteLinesToFile File="$(MSBuildThisFileDirectory)base/.gdignore" Lines="" Overwrite="true" />
   </Target>
 </Project>

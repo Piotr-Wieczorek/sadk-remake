@@ -147,4 +147,34 @@ public sealed class LoadOrderTests : IDisposable
         Assert.True(p.TrySave());
         Assert.Equal(new[] { "b", "a" }, ModProfile.Load(folder).Enabled);
     }
+    /// <summary>
+    /// The base game is built into the engine (2026-10-22): its built-in mods load whether enabled or not, before every
+    /// other mod (even one whose id sorts first), a mod still requires them by id, and the profile never stores them,
+    /// even when an old profile switched them off.
+    /// </summary>
+    [Fact]
+    public void BuiltInModsAlwaysLoadFirstAndAreNeverStored()
+    {
+        var game = kit.Mod("core.game", folder: "../base-core.game");
+        var builtIn = ModSource.BuiltIn(game, typeof(LoadOrderTests));
+        kit.Mod("aaa");
+        kit.Mod("wrapper", extra: Deps("<Requires id=\"core.game\"/>"));
+        var catalog = kit.Catalog(builtIn);
+        Assert.Empty(catalog.Problems);
+        var (order, errors) = LoadOrder.Resolve(catalog, new[] { "wrapper", "aaa" });
+        Assert.Empty(errors);
+        Assert.Equal(new[] { "core.game", "aaa", "wrapper" }, order.Select(m => m.Id));
+        Assert.Equal(new[] { "core.game" }, LoadOrder.Resolve(catalog, Array.Empty<string>()).Order.Select(m => m.Id));
+
+        var folder = Path.Combine(kit.Root, "profiles");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "default.xml"), "<Profile><Disabled id=\"core.game\"/><Mod id=\"aaa\"/></Profile>");
+        var p = ModProfile.Load(folder);
+        Assert.Equal(new[] { "aaa", "core.game" }, p.EnabledIn(catalog).Order(StringComparer.Ordinal));
+        p.SetEnabled(new[] { "core.game", "aaa" }, catalog);
+        Assert.True(p.TrySave());
+        var again = ModProfile.Load(folder);
+        Assert.Equal(new[] { "aaa" }, again.Enabled);
+        Assert.Empty(again.Disabled);
+    }
 }

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The base game's simulation (the built-in core.game, docs/remake/mods.md §11a): the data stage that runs the
+       original's property scripts from the player's installation through the engine's `properties` API (the record
+       types and kinds are the engine's, Sadk.Engine.Content), the `txt` library, the systems, logic.* and the match.
+       Part of the engine, always loaded, but its rules stay overridable by name (the rule registry). No Godot, no
+       original values: the headless runner loads it too. Its data (mod.xml, intents.xml, assets/) is in src/Base. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Core.Game</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sadk.Engine/Sadk.Engine.csproj" />
+    <ProjectReference Include="../Sadk.Session/Sadk.Session.csproj" />
+  </ItemGroup>
+</Project>

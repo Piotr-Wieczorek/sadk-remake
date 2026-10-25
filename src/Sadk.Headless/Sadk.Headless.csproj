@@ -12,5 +12,11 @@
     <ProjectReference Include="../Sadk.Convert/Sadk.Convert.csproj" />
     <ProjectReference Include="../Sadk.Engine/Sadk.Engine.csproj" />
     <ProjectReference Include="../Sadk.Session/Sadk.Session.csproj" />
+    <!-- the built-in base game's simulation (core.game) -->
+    <ProjectReference Include="../Sadk.Simulation/Sadk.Simulation.csproj" />
+  </ItemGroup>
+  <!-- the built-in mods' data (mod.xml, intents.xml, assets/) next to the program, for runs without a game folder -->
+  <ItemGroup>
+    <None Include="../Base/**/*" Link="base/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

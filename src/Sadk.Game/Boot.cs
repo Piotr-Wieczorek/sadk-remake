@@ -309,7 +309,7 @@ public partial class Boot : Node
         {
             foreach (var e in modErrors) GD.PrintErr($"mods: {e}");
             if (Unattended) { GetTree().Quit(3); return; }
-            // without mods the start ends in the game's own shell, whose mods screen shows the errors again
+            // the start goes on with the built-in base game alone, whose mods screen shows the errors again
             Show(new MessageScreen(Locale.Format("!engine.modsfailed", string.Join("\n", modErrors))));
             await ToSignal(GetTree().CreateTimer(3.0, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
             GameMods.Load(Array.Empty<string>());

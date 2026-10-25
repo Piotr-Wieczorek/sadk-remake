@@ -74,11 +74,14 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
         Assert.True(set.Unload().Clean);
     }
 
+    /// <summary>
+    /// The built-in core.game (part of the engine since 2026-10-22) loads with a property mod, and the set unloads and
+    /// loads again: the mod's code is released, the engine's own stays.
+    /// </summary>
     [Fact]
-    public void TheCompiledCoreGameLoadsAndUnloadsLikeAnyMod()
+    public void TheBuiltInCoreGameLoadsAndUnloadsAgain()
     {
         if (Conversion() is not { } conversion) return;
-        kit.CodeMod("core.game", "Core.Game.Simulation");
         PropertyMod();
         for (int round = 0; round < 2; round++)
         {
@@ -97,7 +100,6 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
     public void TheRefinedModWrapsCoreGamesRulesBySettings()
     {
         if (Conversion() is not { } conversion) return;
-        kit.CodeMod("core.game", "Core.Game.Simulation");
         kit.CodeMod("refined", "Refined", extra: "<Dependencies><Requires id=\"core.game\"/></Dependencies>");
         var set = LoadRefined(conversion);
         var result = set.Unload();
@@ -107,7 +109,7 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     ModSet LoadRefined(string conversion)
     {
-        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "refined", "core.game" });
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(ModTestKit.CoreGame()), new[] { "refined" });
         Assert.Empty(errors);
         Assert.Equal(new[] { "core.game", "refined" }, order.Select(m => m.Id));
         Assert.True(order[1].ChangesSimulation);
@@ -128,7 +130,6 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
     public void ACSharpModAddsATribeAndChangesABaseTribe()
     {
         if (Conversion() is not { } conversion) return;
-        kit.CodeMod("core.game", "Core.Game.Simulation");
         kit.CodeMod("tribemod", "TribeMod", extra: "<Dependencies><Requires id=\"core.game\"/></Dependencies>");
         var set = LoadTribes(conversion);
         var result = set.Unload();
@@ -138,7 +139,7 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     ModSet LoadTribes(string conversion)
     {
-        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "tribemod", "core.game" });
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(ModTestKit.CoreGame()), new[] { "tribemod" });
         Assert.Empty(errors);
         var set = ModSet.Load(kit.Host(Install(conversion), new AssetLoaders()), order);
         var tribes = set.Registry.Entries("tribe");
@@ -159,13 +160,14 @@ public sealed class CoreGameDataStageEndToEndTests : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     ModSet LoadAndCheck(string conversion)
     {
-        var (order, errors) = LoadOrder.Resolve(kit.Catalog(), new[] { "core.game", "brewery-tweak" });
+        // an enabled list that still names the built-in core.game (an old profile or replay) loads the same set
+        var (order, errors) = LoadOrder.Resolve(kit.Catalog(ModTestKit.CoreGame()), new[] { "core.game", "brewery-tweak" });
         Assert.Empty(errors);
         var set = ModSet.Load(kit.Host(Install(conversion), new AssetLoaders()), order);
         Assert.Equal(177, set.Registry.Entries("good").Count);
         Assert.Equal("core.game", set.Registry.Get("building", "brauhaus").Owner);
         Assert.Equal("brewery-tweak", set.Registry.Get("good", "yeast").Owner);
-        Assert.NotEqual(typeof(Core.Game.CoreGameMod).Assembly, set.Mods[0].Entries[0].GetType().Assembly);   // the mod's own copy
+        Assert.Equal(typeof(Core.Game.CoreGameMod).Assembly, set.Mods[0].Entries[0].GetType().Assembly);   // the engine's own
         return set;
     }
 }

@@ -6,7 +6,8 @@ using Sadk.Engine.Mods;
 namespace Sadk.Game;
 
 /// <summary>
-/// The game's mods (docs/remake/mods.md §4-§6): the catalog of <c>&lt;game folder&gt;/mods/</c>, the profile in
+/// The game's mods (docs/remake/mods.md §4-§6): the built-in base game (<c>&lt;game folder&gt;/base/</c>), the catalog of
+/// <c>&lt;game folder&gt;/mods/</c>, the profile in
 /// <c>&lt;game folder&gt;/profiles/</c>, and the loaded set. Changing the enabled mods unloads the current set in the process
 /// and loads the new one (maintainer's decision, 2026-10-15); a mod whose code cannot be released is reported, and
 /// only a restart removes it.
@@ -33,10 +34,24 @@ public static class GameMods
     public static string ModsFolder => Path.Combine(Boot.GameFolder, "mods");
     public static string ProfilesFolder => Path.Combine(Boot.GameFolder, "profiles");
 
+    /// <summary>
+    /// The built-in mods' data (<c>&lt;game folder&gt;/base/&lt;id&gt;/</c>, built from <c>src/Base</c>).
+    /// </summary>
+    public static string BaseFolder => Path.Combine(Boot.GameFolder, "base");
+
+    /// <summary>
+    /// The base game, part of the engine (maintainer's decision 2026-10-22): <c>core.game</c> (its simulation and its
+    /// renderer) and <c>core.mainmenu</c>, built-in mods that are always loaded, before every other mod.
+    /// </summary>
+    public static IReadOnlyList<ModSource> BuiltIns() => new[]
+    {
+        ModSource.BuiltIn(Path.Combine(BaseFolder, "core.game"), typeof(Core.Game.CoreGameMod), typeof(Core.Game.Rendering.RendererMod)),
+        ModSource.BuiltIn(Path.Combine(BaseFolder, "core.mainmenu"), typeof(Core.MainMenu.MainMenuMod)),
+    };
+
     public static void Scan(IEnumerable<string> developmentFolders)
     {
-        // no built-in mods: the base game is the core mods in the mods folder, switched off like any other
-        Catalog = ModCatalog.Scan(Array.Empty<ModSource>(), ModsFolder, developmentFolders);
+        Catalog = ModCatalog.Scan(BuiltIns(), ModsFolder, developmentFolders);
         Profile = ModProfile.Load(ProfilesFolder);
         foreach (var p in Catalog.Problems) GD.PrintErr($"mods: {p}");
     }

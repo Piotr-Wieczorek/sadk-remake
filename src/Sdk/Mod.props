@@ -29,7 +29,7 @@
     <GameFolder Condition="'$(GameFolder)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</GameFolder>
     <CopyModToGame Condition="'$(CopyModToGame)' == ''">true</CopyModToGame>
     <!-- where mod.xml, intents.xml, assets/ and patches/ are: the project's folder, or ModRoot for a mod of several
-         projects under one mod.xml (a simulation and a client assembly, as core.game) -->
+         projects under one mod.xml (a simulation and a client assembly) -->
     <ModRoot Condition="'$(ModRoot)' == ''">$(MSBuildProjectDirectory)</ModRoot>
     <ModRoot>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(ModRoot)'))))</ModRoot>
     <!-- a "tools project" for Godot's generators: no res:// script paths, no game entry point (mods.md §7.1) -->
@@ -61,30 +61,38 @@
     <Error Condition="'$(GameExecutable)' == '' or !Exists('$(GameExecutable)')" Text="no game executable at &quot;$(GameExecutable)&quot;: set GameFolder or GameExecutable (in the source repository: GodotExecutable or the GODOT environment variable, the Godot .NET editor)" />
   </Target>
 
-  <!-- the game's own assemblies, from the exported game's data folder -->
+  <!-- the game's own assemblies, from the exported game's data folder; the base game is part of them (core.game's
+       simulation Sadk.Simulation, its renderer Sadk.Client, core.mainmenu's Sadk.MainMenu), so a mod that names core.game
+       in mod.xml uses its types without referencing anything more -->
   <ItemGroup Condition="'$(SadkSourceRepository)' == ''">
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Engine.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Session.dll" Private="false" />
+    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Simulation.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Formats.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Lua.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/0Harmony.dll" Private="false" />
   </ItemGroup>
   <ItemGroup Condition="'$(ModUsesGodot)' != 'false' and '$(SadkSourceRepository)' == ''">
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Presentation.dll" Private="false" />
+    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.Client.dll" Private="false" />
+    <Reference Include="$(GameFolder)/data_Sadk.Game_*/Sadk.MainMenu.dll" Private="false" />
     <Reference Include="$(GameFolder)/data_Sadk.Game_*/GodotSharp.dll" Private="false" />
     <Analyzer Include="$(MSBuildThisFileDirectory)analyzers/Godot.SourceGenerators.dll" />
     <CompilerVisibleProperty Include="GodotDisabledSourceGenerators;GodotProjectDir;GodotProjectDirBase64;GodotSourceGenerators;IsGodotToolsProject" />
   </ItemGroup>
 
   <!-- in the source repository: the engine's projects instead (Harmony and Godot come with them), and the development
-       game, built with the mod (its core mods with it) so that `dotnet run` has a game to start -->
+       game, built with the mod so that `dotnet run` has a game to start -->
   <ItemGroup Condition="'$(SadkSourceRepository)' != ''">
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Engine/Sadk.Engine.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Session/Sadk.Session.csproj" Private="false" />
+    <ProjectReference Include="$(SadkSourceRepository)/Sadk.Simulation/Sadk.Simulation.csproj" Private="false" />
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Game/Sadk.Game.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
   <ItemGroup Condition="'$(ModUsesGodot)' != 'false' and '$(SadkSourceRepository)' != ''">
     <ProjectReference Include="$(SadkSourceRepository)/Sadk.Presentation/Sadk.Presentation.csproj" Private="false" />
+    <ProjectReference Include="$(SadkSourceRepository)/Sadk.Client/Sadk.Client.csproj" Private="false" />
+    <ProjectReference Include="$(SadkSourceRepository)/Sadk.MainMenu/Sadk.MainMenu.csproj" Private="false" />
     <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
   </ItemGroup>
 
@@ -104,7 +112,8 @@
       <_ModDependencyAssembly Include="$(GameFolder)/mods/%(_ModDependency.Identity)/bin/*.dll" />
       <Reference Include="@(_ModDependencyAssembly)" Private="false" />
     </ItemGroup>
-    <Warning Condition="!Exists('$(GameFolder)/mods/%(_ModDependency.Identity)')"
+    <!-- the base game's ids (base/<id>/: core.game, core.mainmenu) are the engine's, referenced above -->
+    <Warning Condition="!Exists('$(GameFolder)/mods/%(_ModDependency.Identity)') and !Exists('$(GameFolder)/base/%(_ModDependency.Identity)')"
              Text="mod.xml names %(_ModDependency.Identity), which is not in $(GameFolder)/mods: its types are not available" />
   </Target>
 

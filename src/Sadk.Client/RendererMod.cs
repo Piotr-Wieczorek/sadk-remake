@@ -60,7 +60,10 @@ public sealed class RendererMod : IClientMod
 
     public void OnUnload(ModContext ctx)
     {
+        // part of the engine since 2026-10-22: the assembly stays loaded across mod-set changes, so its static state is
+        // reset here rather than by an unloaded load context
         CoreGameSettings.Current = null;
+        Terrain.TerrainLayer.DebugLevels = false;
         foreach (var r in registrations) r.Dispose();
         registrations.Clear();
         RenderGlobals.Remove(Terrain.TerrainLayer.EyeGlobal);

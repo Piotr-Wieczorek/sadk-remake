@@ -75,7 +75,7 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
     static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
 
-    static XDocument WorldDocument() => XDocument.Load(Path.Combine(Repo(), "src", "Mods", "Core.Game", "assets", "audio", "world.xml"));
+    static XDocument WorldDocument() => XDocument.Load(Path.Combine(Repo(), "src", "Base", "core.game", "assets", "audio", "world.xml"));
 
     // ── the triggers' sounds ──
 

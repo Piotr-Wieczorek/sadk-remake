@@ -13,8 +13,12 @@ The full reference for building, running and testing the remake (moved out of th
 | `src/Sadk.Session/` | The game server in the process, without Godot (sim-boundary.md §3, §4): the tick driver `SimHost` with the original's clock and net ticks, the command transports (`ICommandTransport`; offline now, the lockstep network later), the command log and replays. |
 | `src/Sadk.Convert/` | The first-start conversion: the installation and its identity, the start check, the job runner with its record (`conversion.json`), one job per kind (`Jobs/`). |
 | `src/Sadk.Presentation/` | The Godot side: loaders that make engine resources (textures, models, sounds, fonts, shaders), the engine's settings sections (`Settings/`, `Rendering/RenderSettings.cs`), the audio (`Audio/`: the mixer's channel table, the interface sounds, the music, the 3D sounds and a match's audio, `MatchAudio` and `GameMusicState`), the layout UI (`Ui/`) and the renderer's shared parts. |
-| `src/Sadk.Game/` | Godot project, the executable and nothing more than a host: finds and checks the installation, converts it, mounts the file system, loads the mods, shows their modes and overlays; its own `engine.shell` and mods screen. |
-| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Core.Game` (`Simulation/`: the original's content through the engine's `properties` API, later the match logic; `Renderer/`), `Core.MainMenu`, `Tools.AssetBrowser`, `Refined` (the fixes of the original's simulation bugs); `Mod.props` are their build rules. |
+| `src/Sadk.Game/` | Godot project, the executable and nothing more than a host: finds and checks the installation, converts it, mounts the file system, loads the built-in base game and the mods, shows their modes and overlays; its own `engine.shell` and mods screen. |
+| `src/Sadk.Simulation/` | The base game's simulation, without Godot: the built-in mod `core.game`'s data stage (the original's content through the engine's `properties` API), its systems, game rules, commands and the match logic. Part of the engine and always loaded; its rules stay overridable by name. Namespace `Core.Game`. |
+| `src/Sadk.Client/` | The base game's Godot side: `core.game`'s renderer, HUD, panels and options (namespace `Core.Game.Rendering`). |
+| `src/Sadk.MainMenu/` | `core.mainmenu`, the main menu (namespace `Core.MainMenu`); an assembly of its own, since each assembly belongs to one mod id. |
+| `src/Base/` | The built-in mods' data, `core.game/` and `core.mainmenu/` (`mod.xml`, `intents.xml`, `assets/`), copied into the game folder's `base/` and next to the headless runner. Their assets are mod layers directly above the installation and below every other mod; their ids, intents, settings and text keys are those of the mods they were. |
+| `src/Mods/` | The mods that ship with the game, built into `src/Sadk.Game/mods/`: `Tools.AssetBrowser`, `Refined` (the fixes of the original's simulation bugs); `Mod.props` are their build rules. |
 | `src/Sdk/` | The mod SDK shipped in the game's `sdk/` folder: `Mod.props`, `README.md`, an example mod. |
 | `src/Sadk.Headless/` | Command line without Godot: `convert`, `check`, `verify`, `compare`, `validate-mods`, `reference`, `replay`, `world`. |
 | `src/Sadk.Viewer/` | Godot project: the testbed model and map viewer. |
@@ -231,20 +235,20 @@ with an interval (`core.game.autosave`, 600 s, 0 off): it posts `!Autosave...` a
 **Game rules and the refined mod** (sadk-resurrected `docs/remake/mods.md` §14). Decisions of the simulation that a mod
 may change are game rules: an interface with `[GameRule("name")]` in the engine (`src/Sadk.Engine/Simulation/Rules/`;
 `production.productAmount`, `transport.groupMembership` so far), implemented by classes with `[Rule]` in a mod's
-simulation assembly. core.game implements each as the original (`src/Mods/Core.Game/Simulation/Rules/`); a later mod's
+simulation assembly. core.game implements each as the original (`src/Sadk.Simulation/Rules/`); a later mod's
 implementation replaces it (a constructor without parameters) or wraps it (a constructor taking the rule's interface), in
 load order, optionally switched by a bool startup setting (`[Rule(Setting = "…")]`). The set is resolved once per mod set
 (`SimulationCatalog.Rules`, `World.Rules`); saves and command logs record every rule's layers, and when a mod layered a rule
 the set enters the world's checksum. The `refined` mod (`src/Mods/Refined`) is the remake's fixes of the original's
 simulation bugs (the second table of `docs/known-bugs.md`): tick it on the mods screen (off by default; a match with it is
 remake-only), its fixes are switched in its group of the options panel (startup settings: they apply when the mods are
-loaded again). Unattended, the game's `--enable=refined` and the headless `--enable=core.game,refined` switch it on for a
+loaded again). Unattended, the game's `--enable=refined` and the headless `--enable=refined` switch it on for a
 run, and `--setting=refined.fieldBlessing=false` (headless) sets a setting as the profile would; the headless `world` and
 `validate-mods` print the resolved rules:
 
 ```
 dotnet run --no-build --project src/Sadk.Headless -- world --install=$HOME/sadk_game --conversion=$HOME/.local/share/sadk-remake/converted \
-    --game-folder=src/Sadk.Game --map=MP_2P_steinfjord --enable=core.game,refined --ticks=1000
+    --game-folder=src/Sadk.Game --map=MP_2P_steinfjord --enable=refined --ticks=1000
 ```
 
 **Fonts.** The interface font setting (`InterfaceSettings.Font`) is Vector by default: one style per font of the original

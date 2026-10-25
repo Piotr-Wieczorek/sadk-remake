@@ -61,7 +61,7 @@ public enum PauseBar
 /// <summary>
 /// core.game's user settings (docs/remake/mods.md §6.2; <see cref="SettingScope.User"/>, kept in the mod profile): the options of
 /// the original's options panel that belong to this game's screens and rules rather than to the engine (the maintainer,
-/// 2026-10-18: what is not game specific stays an engine setting, what belongs to the core mods is theirs) and the remake's own
+/// 2026-10-18: what is not game specific stays an engine setting, what belongs to the base game is core.game's) and the remake's own
 /// options of core.game. The camera options apply to the original's camera. They are shown in core.game's part of the options'
 /// Mods tab, the original's controls among them (<see cref="OriginalControls"/>, <see cref="OptionsGroups"/>). The defaults are the original's
 /// (<c>UserProfile_ResetSettingsDefaults</c> S 00579c00) where it has the option.

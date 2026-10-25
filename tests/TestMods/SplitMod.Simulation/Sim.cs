@@ -3,7 +3,7 @@ using Sadk.Engine.Mods;
 namespace SplitMod;
 
 /// <summary>
-/// The simulation half of a mod of two assemblies (as core.game: Core.Game.Simulation and Core.Game.Renderer).
+/// The simulation half of a mod of two assemblies (a simulation and a client assembly under one mod.xml).
 /// </summary>
 public sealed class SimEntry : IMod
 {

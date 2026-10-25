@@ -14,7 +14,7 @@
     <!-- the game's mods folder: next to the executable in a release, the project folder when run from the editor -->
     <GameModsFolder>$(MSBuildThisFileDirectory)../Sadk.Game/mods/</GameModsFolder>
     <!-- where mod.xml, intents.xml, assets/ and patches/ are: the project's folder, or the folder above it for a mod of
-         several projects (core.game: Simulation/ and Renderer/ under one mod.xml) -->
+         several projects (a Simulation/ and a Client/ project under one mod.xml) -->
     <ModRoot Condition="'$(ModRoot)' == ''">$(MSBuildProjectDirectory)</ModRoot>
     <ModRoot>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(ModRoot)'))))</ModRoot>
   </PropertyGroup>

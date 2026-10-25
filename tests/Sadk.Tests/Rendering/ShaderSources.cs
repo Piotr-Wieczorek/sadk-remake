@@ -19,14 +19,14 @@ static partial class ShaderSources
     static string Repo()
     {
         var dir = AppContext.BaseDirectory;
-        while (dir is not null && !Directory.Exists(Path.Combine(dir, "src", "Mods", "Core.Game", "assets"))) dir = Path.GetDirectoryName(dir);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir, "src", "Base", "core.game", "assets"))) dir = Path.GetDirectoryName(dir);
         return dir ?? throw new DirectoryNotFoundException("the repository root");
     }
 
     // the layers a shader's includes resolve through, top first: core.game's assets over the engine's
     static readonly string[] Layers =
     {
-        Path.Combine(Repo(), "src", "Mods", "Core.Game", "assets"),
+        Path.Combine(Repo(), "src", "Base", "core.game", "assets"),
         Path.Combine(Repo(), "src", "Sadk.Presentation", "assets"),
     };
 

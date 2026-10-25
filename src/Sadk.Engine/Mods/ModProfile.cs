@@ -10,7 +10,8 @@ namespace Sadk.Engine.Mods;
 /// <Profile><Mod id="english"/><Mod id="brewery-yeast"/><Disabled id="core.lobby"/><Setting name="brewery-yeast.foam" value="true"/></Profile>
 /// ]]></code>
 /// <para>
-/// A mod that is on by default (<c>&lt;EnabledByDefault&gt;</c>, the core mods) is listed only when the player switched it off.
+/// A mod that is on by default (<c>&lt;EnabledByDefault&gt;</c>) is listed only when the player switched it off; the built-in
+/// base game is never listed.
 /// </para>
 /// </summary>
 public sealed class ModProfile
@@ -54,14 +55,17 @@ public sealed class ModProfile
     public IReadOnlyList<string> EnabledIn(ModCatalog catalog)
     {
         var off = Disabled;
-        return Enabled.Concat(catalog.Mods.Where(m => m.Manifest.EnabledByDefault && m.Origin != ModOrigin.Received && !off.Contains(m.Id))
+        return Enabled.Concat(catalog.Mods.Where(m => m.Origin == ModOrigin.BuiltIn
+                                                     || m.Manifest.EnabledByDefault && m.Origin != ModOrigin.Received && !off.Contains(m.Id))
                                           .Select(m => m.Id))
                       .Distinct().ToList();
     }
 
     public void SetEnabled(IEnumerable<string> ids, ModCatalog? catalog = null)
     {
-        var on = ids.Distinct().ToList();
+        // the built-in mods are always loaded: never stored, neither as on nor as off
+        var builtIn = catalog?.Mods.Where(m => m.Origin == ModOrigin.BuiltIn).Select(m => m.Id).ToHashSet() ?? new HashSet<string>();
+        var on = ids.Distinct().Where(id => !builtIn.Contains(id)).ToList();
         var byDefault = catalog?.Mods.Where(m => m.Manifest.EnabledByDefault && m.Origin != ModOrigin.Received).Select(m => m.Id).ToHashSet()
                         ?? new HashSet<string>();
         doc.Root!.Elements("Mod").Remove();

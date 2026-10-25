@@ -53,13 +53,16 @@ public sealed class ModHost
     public Text.TextService? Text { get; init; }
 
     /// <summary>
-    /// The layer a mod's <c>assets/</c> folder becomes, or null when it has none; a built-in mod's assets are its
-    /// <c>Location</c> folder.
+    /// The layer a mod's <c>assets/</c> folder becomes, or null when it has none; a built-in mod's folder is laid out as
+    /// a mod's, but may not exist.
     /// </summary>
     internal VfsLayer? AssetsLayerOf(ModSource source, VfsLayer files)
     {
         if (source.Origin == ModOrigin.BuiltIn)
-            return Directory.Exists(source.Location) ? new DirectoryLayer($"mod:{source.Id}", source.Location) : null;
+        {
+            var assets = Path.Combine(source.Location, "assets");
+            return Directory.Exists(assets) ? new DirectoryLayer($"mod:{source.Id}", assets) : null;
+        }
         if (!files.Entries.Any(e => e.Key.StartsWith("assets/", StringComparison.Ordinal))) return null;
         return source.IsZip ? new ZipLayer($"mod:{source.Id}", source.Location, "assets/")
                             : new DirectoryLayer($"mod:{source.Id}", Path.Combine(source.Location, "assets"));
@@ -337,6 +340,7 @@ public sealed class ModSet : IModObjects
         {
             if (m.Source.Origin == ModOrigin.BuiltIn)
             {
+                m.ClientCodeMissing = m.Source.BuiltInClientCode && !host.LoadClientCode;
                 foreach (var t in m.Source.BuiltInEntryTypes)
                 {
                     var entry = Activator.CreateInstance(t);

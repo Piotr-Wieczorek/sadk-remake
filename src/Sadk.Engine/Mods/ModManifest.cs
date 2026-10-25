@@ -20,15 +20,16 @@ public sealed partial class ModManifest
     public VersionRange Engine { get; init; } = VersionRange.Any;
 
     /// <summary>
-    /// On unless the player switches it off (the core mods, mods.md §11a); other mods are off until switched on.
+    /// On unless the player switches it off (tools.assetbrowser, mods.md §11a); other mods are off until switched on. The built-in
+    /// base game (<see cref="ModOrigin.BuiltIn"/>) is always on and needs no flag.
     /// </summary>
     public bool EnabledByDefault { get; init; }
     public IReadOnlyList<ModDependency> Dependencies { get; init; } = Array.Empty<ModDependency>();
 
     /// <summary>
     /// The mod's assemblies, relative to its folder, in load order: simulation ones (no Godot; the headless runner loads
-    /// them too) and client ones (presentation; the game only). A mod may have several of each, core.game its
-    /// <c>Core.Game.Simulation</c> and <c>Core.Game.Renderer</c>; another mod uses them through a dependency (mods.md §7.1).
+    /// them too) and client ones (presentation; the game only). A mod may have several of each; another mod
+    /// uses them through a dependency (mods.md §7.1). A built-in mod names none: the host hands over its entry types.
     /// </summary>
     public IReadOnlyList<string> SimulationAssemblies { get; init; } = Array.Empty<string>();
     public IReadOnlyList<string> ClientAssemblies { get; init; } = Array.Empty<string>();

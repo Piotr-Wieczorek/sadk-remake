@@ -18,8 +18,8 @@ public sealed partial class TextTableTests
     static readonly (string Prefix, string Tables)[] Owners =
     {
         ("!engine.", "src/Sadk.Presentation/assets/game/language/{0}/engine.txt"),
-        ("!core.game.", "src/Mods/Core.Game/assets/game/language/{0}/core.game.txt"),
-        ("!core.mainmenu.", "src/Mods/Core.MainMenu/assets/game/language/{0}/core.mainmenu.txt"),
+        ("!core.game.", "src/Base/core.game/assets/game/language/{0}/core.game.txt"),
+        ("!core.mainmenu.", "src/Base/core.mainmenu/assets/game/language/{0}/core.mainmenu.txt"),
         ("!tools.assetbrowser.", "src/Mods/Tools.AssetBrowser/assets/game/language/{0}/tools.assetbrowser.txt"),
         ("!refined.", "src/Mods/Refined/assets/game/language/{0}/refined.txt"),
     };
@@ -27,7 +27,7 @@ public sealed partial class TextTableTests
     static readonly string[] Languages = { "en", "de" };
 
     // the code that shows texts: the engine, the game, the shipped mods (not the testbed viewer)
-    static readonly string[] SourceFolders = { "src/Sadk.Engine", "src/Sadk.Presentation", "src/Sadk.Game", "src/Mods" };
+    static readonly string[] SourceFolders = { "src/Sadk.Engine", "src/Sadk.Presentation", "src/Sadk.Game", "src/Sadk.Simulation", "src/Sadk.Client", "src/Sadk.MainMenu", "src/Mods" };
 
     [GeneratedRegex("\"(![a-z][a-z.]*\\.[A-Za-z0-9_.]+)\"")]
     private static partial Regex Literal();

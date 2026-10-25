@@ -43,9 +43,21 @@ sealed class ModTestKit : IDisposable
     }
 
     /// <summary>
-    /// The mods folder's mods; no built-in mods (the base game is the core mods, maintainer 2026-10-15).
+    /// The mods folder's mods, with the given built-in mods (none unless named: most tests load test mods alone).
     /// </summary>
-    public ModCatalog Catalog() => ModCatalog.Scan(Array.Empty<ModSource>(), ModsFolder, Array.Empty<string>());
+    public ModCatalog Catalog(params ModSource[] builtIns) => ModCatalog.Scan(builtIns, ModsFolder, Array.Empty<string>());
+
+    /// <summary>
+    /// The built-in <c>core.game</c> as the headless runner loads it: its simulation (<c>Sadk.Simulation</c>) with its data
+    /// from the repository's <c>src/Base/core.game</c>.
+    /// </summary>
+    public static ModSource CoreGame()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !Directory.Exists(Path.Combine(dir, "src", "Base", "core.game"))) dir = Path.GetDirectoryName(dir);
+        return ModSource.BuiltIn(Path.Combine(dir ?? throw new DirectoryNotFoundException("src/Base/core.game"), "src", "Base", "core.game"),
+                                 typeof(Core.Game.CoreGameMod));
+    }
 
     public ModHost Host(VirtualFileSystem vfs, AssetLoaders loaders) => new()
     {

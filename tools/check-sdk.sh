@@ -10,7 +10,7 @@
 #      the example requires no mod);
 #   2. the example with a misspelled member of the engine's TribeDef: exactly CS0117;
 #   3. a client mod with a node type of its own, an overlay and a dependency on core.mainmenu: no errors (the source
-#      generator ran), Godot, the presentation and core.mainmenu among its references;
+#      generator ran), Godot, the presentation and core.mainmenu (Sadk.MainMenu, an engine assembly) among its references;
 #   4. that node type without `partial`: exactly Godot's GD0001;
 #   5. the example in the source repository (src/Sdk/example, built against the repository's projects): no errors.
 # Exit 0 when all hold. Needs the .NET SDK (10 for the checker).
@@ -86,7 +86,7 @@ public partial class PanelView : CenterContainer
     public override void _Ready() => AddChild(new Label { Text = Title });
 }
 EOF
-check "a client mod with a node type" "$work/client/Check.Client.csproj" --reference=Core.MainMenu,Sadk.Presentation,GodotSharp \
+check "a client mod with a node type" "$work/client/Check.Client.csproj" --reference=Sadk.MainMenu,Sadk.Presentation,GodotSharp \
   --doc=Sadk.Engine.Intents.Overlay,Core.MainMenu.MainMenuMod,Godot.Node
 cp -r "$work/client" "$work/client-nopartial"
 sed -i 's/public partial class PanelView/public class PanelView/' "$work/client-nopartial/Client.cs"

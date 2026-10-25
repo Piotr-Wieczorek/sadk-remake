@@ -16,8 +16,10 @@ public static class LoadOrder
 {
     /// <summary>
     /// The enabled mods in load order, or the reasons they cannot be loaded, each naming the mods involved. Nothing is
-    /// loaded when there is any error. No mod is forced in: the base game is the core mods (<c>core.game</c>,
-    /// <c>core.mainmenu</c>, <c>core.lobby</c>), which the player may switch off like any other (maintainer, 2026-10-15).
+    /// loaded when there is any error. The catalog's built-in mods (the base game, <c>core.game</c> and
+    /// <c>core.mainmenu</c>, part of the engine since 2026-10-22) are always in, enabled or not, and come before every
+    /// other mod: their asset layers lie directly above the installation, below every mod's. An enabled list that names
+    /// them (an old profile, replay or save) is fine.
     /// </summary>
     public static (List<ModSource> Order, List<string> Errors) Resolve(ModCatalog catalog, IEnumerable<string> enabled)
     {
@@ -29,6 +31,7 @@ public static class LoadOrder
             if (m is null) errors.Add($"the enabled mod \"{id}\" is not installed");
             else set[id] = m;
         }
+        foreach (var b in catalog.Mods.Where(x => x.Origin == ModOrigin.BuiltIn)) set[b.Id] = b;
         foreach (var m in set.Values)
         {
             if (!m.Manifest.Engine.Contains(EngineInfo.Version))
@@ -62,6 +65,9 @@ public static class LoadOrder
         {
             foreach (var d in m.Manifest.Dependencies)
                 if (d.Kind != DependencyKind.Incompatible && set.ContainsKey(d.Id) && d.Id != m.Id) before[m.Id].Add(d.Id);
+            // the built-in mods first: every other mod comes after all of them
+            if (m.Origin != ModOrigin.BuiltIn)
+                foreach (var b in set.Values.Where(x => x.Origin == ModOrigin.BuiltIn)) before[m.Id].Add(b.Id);
         }
         var order = new List<ModSource>();
         var done = new HashSet<string>(StringComparer.Ordinal);

@@ -8,7 +8,8 @@ namespace Sadk.Game.Screens;
 
 /// <summary>
 /// The mods (<c>engine.mods</c>): every mod of the catalog with its version, origin and description, enabled ones ticked;
-/// every one can be switched off, the core mods too (they are the base game, maintainer 2026-10-15). Ticking a mod
+/// every one can be switched off. The base game (<c>core.game</c>, <c>core.mainmenu</c>) is part of the engine
+/// (maintainer's decision 2026-10-22): built-in mods, always loaded and not listed. Ticking a mod
 /// ticks the mods it requires, unticking one unticks the mods that require it. "Apply" unloads the loaded set in the
 /// process and loads the ticked one (decision 2026-10-15); "Back" starts again (<c>engine.start</c>, which ends in the
 /// game's own shell when no mod enters a mode). It holds no object of a mod, only manifests, so it never keeps a mod's
@@ -37,7 +38,7 @@ public partial class ModsScreen : VBoxContainer
         scroll.AddChild(list);
         AddChild(scroll);
         var loaded = GameMods.Current?.Mods.Select(m => m.Id).ToHashSet() ?? new HashSet<string>();
-        var mods = GameMods.Catalog.Mods.Where(m => m.Origin != ModOrigin.Received)
+        var mods = GameMods.Catalog.Mods.Where(m => m.Origin is not (ModOrigin.Received or ModOrigin.BuiltIn))
             .OrderBy(m => !m.Manifest.EnabledByDefault).ThenBy(m => m.Id, StringComparer.Ordinal).ToList();
         foreach (var m in mods)
         {
@@ -86,7 +87,7 @@ public partial class ModsScreen : VBoxContainer
         {
             lines.Add($"[color=red]{Locale.Fetch("!engine.mods.notloaded")}[/color]");
             lines.AddRange(errors.Select(e => "  " + e));
-            GameMods.Load(Array.Empty<string>());
+            GameMods.Load(Array.Empty<string>());   // the built-in base game alone
             lines.Add(Locale.Fetch("!engine.mods.without"));
         }
         else

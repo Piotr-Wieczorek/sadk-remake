@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The base game's Godot side, part of the engine and always loaded: the built-in core.game's renderer
+       (docs/remake/renderer.md), how the game looks. Other mods use it through a dependency on core.game, a map editor
+       for instance. Its simulation side is Sadk.Simulation; its data (mod.xml, intents.xml, assets/) is in src/Base.
+       As a "tools project" the res:// script paths and the game's entry point stay off, as for Sadk.Presentation. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Core.Game.Rendering</RootNamespace>
+    <IsGodotToolsProject>true</IsGodotToolsProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="GodotSharp" Version="4.7.2" />
+    <PackageReference Include="Godot.SourceGenerators" Version="4.7.2" PrivateAssets="all" />
+    <ProjectReference Include="../Sadk.Presentation/Sadk.Presentation.csproj" />
+    <ProjectReference Include="../Sadk.Simulation/Sadk.Simulation.csproj" />
+  </ItemGroup>
+  <!-- the engine's world renderer (Sadk.Presentation.Rendering): MapRenderer and the map layers build on it -->
+  <ItemGroup>
+    <Using Include="Sadk.Presentation.Rendering" />
+  </ItemGroup>
+</Project>

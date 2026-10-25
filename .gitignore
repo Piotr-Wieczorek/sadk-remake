@@ -14,4 +14,6 @@ src/Sadk.Game/release/
 src/Sadk.Game/mods/
 # the engine's own assets, built from src/Sadk.Presentation/assets into the game folder
 src/Sadk.Game/engine/
+# the built-in mods' data, copied from src/Base into the game folder
+src/Sadk.Game/base/
 src/Sadk.Game/profiles/
