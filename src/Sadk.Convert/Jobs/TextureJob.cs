@@ -1,3 +1,5 @@
+using System.Text;
+using System.Xml.Linq;
 using Sadk.Formats.Images;
 
 namespace Sadk.Convert.Jobs;
@@ -13,22 +15,73 @@ namespace Sadk.Convert.Jobs;
 /// full chain only (a partial chain fails its size check; seen with Redot 26.2, a Godot 4.5 build); every UI texture of the installation has
 /// one of the two.</description></item>
 /// <item><description><b>Colour-index maps</b> (<c>*_colorindices_*</c>, animation-models.md §3.15) are kept exact.</description></item>
+/// <item><description><b>Normal maps</b>: the textures the materials bind as normal maps are named by the attributes containing "normal" in
+/// <c>game/settings/terrain_static_data.xml</c> (patterns) and <c>game/settings/graphics.xml</c> (streets, crossings, water). Those whose
+/// source is uncompressed become BC5 when the rules of <c>DdsConversion</c> allow it; the job depends on both files.</description></item>
 /// <item><description><c>game/animals/pig.dds</c> holds a BMP (formats-inventory.md §3.13): written as <c>game/animals/pig.png</c>.</description></item>
 /// </list>
 /// </summary>
 sealed class TextureJob : ConversionJob
 {
-    public static readonly IJobFactory Factory = new PerFileFactory(
-        p => PerFileFactory.HasExtension(p, ".dds"),
-        (install, p) => new TextureJob(p) { Weight = install.Get(p)!.Size });
+    public static readonly IJobFactory Factory = new TextureFactory();
 
-    public const string TopicBc3 = "texture: BC1 with alpha → BC3";
+    static readonly string[] NormalMapSettings = { "game/settings/terrain_static_data.xml", "game/settings/graphics.xml" };
+
+    sealed class TextureFactory : IJobFactory
+    {
+        public IEnumerable<ConversionJob> Claim(Installation install, ISet<string> unclaimed)
+        {
+            var normals = NormalMaps(install);
+            var deps = NormalMapSettings.Where(p => install.Get(p) is not null).ToArray();
+            foreach (var path in unclaimed.Where(p => PerFileFactory.HasExtension(p, ".dds")).ToList())
+            {
+                bool normal = normals.Contains(path);
+                yield return new TextureJob(path, normal)
+                {
+                    Weight = install.Get(path)!.Size,
+                    Dependencies = normal ? deps : Array.Empty<string>(),
+                };
+            }
+        }
+    }
+
+    /// <summary>
+    /// The logical paths of the textures the settings name as normal maps: every attribute whose name contains "normal"
+    /// in the pattern and graphics settings, its value a <c>[data]\...</c> reference resolved below <c>game/</c>.
+    /// </summary>
+    public static HashSet<string> NormalMaps(Installation install)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in NormalMapSettings)
+        {
+            if (install.Get(file) is null) continue;
+            XDocument doc;
+            try { doc = XDocument.Parse(Encoding.Latin1.GetString(install.Read(file)).TrimStart('\uFEFF', 'ï', '»', '¿')); }
+            catch (System.Xml.XmlException) { continue; }
+            foreach (var attribute in doc.Descendants().SelectMany(e => e.Attributes()))
+            {
+                if (!attribute.Name.LocalName.Contains("normal", StringComparison.OrdinalIgnoreCase)) continue;
+                var reference = attribute.Value.Trim();
+                if (!reference.EndsWith(".dds", StringComparison.OrdinalIgnoreCase)) continue;
+                const string data = "[data]\\";
+                if (reference.StartsWith(data, StringComparison.OrdinalIgnoreCase)) reference = reference[data.Length..];
+                if (install.Get("game/" + reference.Replace('\\', '/')) is { } file2) set.Add(file2.Path);
+            }
+        }
+        return set;
+    }
+
+    public const string TopicBc7 = "texture: BC1 with alpha → BC7";
+    public const string TopicNormalBc5 = "texture: normal map → BC5";
+    public const string TopicNormalKept = "texture: normal map kept as A8R8G8B8";
     public const string TopicChain = "texture: mip chain completed";
     public const string TopicExpanded = "texture: expanded to A8R8G8B8";
     public const string TopicCube = "texture: cube map kept";
     public const string TopicBmp = "texture: BMP inside a .dds → .png";
 
-    TextureJob(string path) : base("texture:" + path, new[] { path }) { }
+    readonly bool normalMap;
+
+    TextureJob(string path, bool normalMap) : base("texture:" + path, new[] { path }) => this.normalMap = normalMap;
 
     public override string Kind => "texture";
 
@@ -42,11 +95,14 @@ sealed class TextureJob : ConversionJob
             ctx.Report.Add(TopicBmp, path);
             return;
         }
-        var r = DdsConversion.Convert(bytes, completeChain: !TextureJobRules.IsUiTexture(path), colourIndexMap: TextureJobRules.IsColourIndexMap(path));
+        var r = DdsConversion.Convert(bytes, completeChain: !TextureJobRules.IsUiTexture(path), colourIndexMap: TextureJobRules.IsColourIndexMap(path), normalMap: normalMap);
         ctx.Write(this, path, r.Bytes);
         if (r.CubeMap) ctx.Report.Add(TopicCube, path);
-        if (r.Bc3MaxColourError is { } e)
-            ctx.Report.Add(TopicBc3, $"{path}: largest colour error {e} on opaque texels, transparent texels up to {r.Bc3MaxTransparentError} from black");
+        if (r.TranscodeMaxColourError is { } e)
+            ctx.Report.Add(TopicBc7, $"{path}: largest colour error {e} on opaque texels, transparent texels up to {r.TranscodeMaxTransparentError} from black");
+        if (r.NormalMap is { } nm)
+            ctx.Report.Add(nm.Bc5 ? TopicNormalBc5 : TopicNormalKept,
+                $"{path}: {nm.Reason}; stored z vs rebuilt z: mean {nm.MeanZDeviation:F1}, max {nm.MaxZDeviation:F1} steps");
         if (r.OutputLevels > r.SourceLevels) ctx.Report.Add(TopicChain, $"{path}: {r.OutputFormat}, {r.SourceLevels} → {r.OutputLevels} levels");
         if (r.OutputFormat == DdsFormat.A8R8G8B8 && r.SourceFormat != DdsFormat.A8R8G8B8) ctx.Report.Add(TopicExpanded, $"{path}: from {r.SourceFormat}");
     }

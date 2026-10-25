@@ -40,3 +40,4 @@ More: [docs/development.md](docs/development.md) (run options, debugging, the vi
   permission in `src/Sadk.Presentation/assets/game/language/en/` (texts, fonts, the tech tree and logo pictures); the
   translator's notes are in `src/Sadk.Presentation/assets/credits/english-translation-readme.txt`.
 - Fonts: Liberation and Instrument Serif, SIL Open Font License (`src/Sadk.Presentation/assets/fonts/`).
+- BC7 partition tables (`src/Sadk.Formats/Images/Bc7Tables.cs`): from bcdec by Sergii Kudlai, <https://github.com/iOrange/bcdec>, MIT or the Unlicense (licence text in the file). The BC7, BC5 and BC4 encoders are the remake's own, written from the formats' published layouts.

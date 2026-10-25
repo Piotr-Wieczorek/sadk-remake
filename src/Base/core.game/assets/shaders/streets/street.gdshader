@@ -15,6 +15,7 @@ render_mode blend_mix, depth_draw_never, cull_disabled;
 #include "vfs://shaders/sadk/axes.gdshaderinc"
 #include "vfs://shaders/sadk/shadow.gdshaderinc"
 #include "vfs://shaders/sadk/mirror.gdshaderinc"
+#include "vfs://shaders/sadk/normal_map.gdshaderinc"
 #include "vfs://shaders/sadk/fog.gdshaderinc"
 #include "vfs://shaders/fow/fow.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -44,7 +45,7 @@ void fragment() {
 	vec4 t = texture(albedo_tex, UV) * color_modifier;
 	vec3 n = v_n;
 	if (has_normal) {
-		vec3 nt = texture(normal_tex, UV).rgb * 2.0 - 1.0;
+		vec3 nt = sadk_unpack_normal(texture(normal_tex, UV));
 		n = normalize(v_t * nt.x + v_b * nt.y + v_n * nt.z);
 	}
 	// the light() below reads the bumped normal through NORMAL (view space)

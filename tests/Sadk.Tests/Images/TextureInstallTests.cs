@@ -22,7 +22,7 @@ public sealed class InstallFactAttribute : FactAttribute
 
 /// <summary>
 /// Runs every texture and image job over the installation and checks the outputs against their sources: unchanged
-/// textures byte for byte, expansions texel for texel, BC1 → BC3 alpha exactly, chains complete except for UI
+/// textures byte for byte, expansions texel for texel, BC1 → BC7 alpha exactly, normal maps to BC5 within 40 steps, chains complete except for UI
 /// textures and colour-index maps, PNGs texel for texel. The converted tree goes to <c>SADK_TEST_OUTPUT</c> (kept) or to
 /// the test's own folder (deleted afterwards).
 /// </summary>
@@ -92,14 +92,14 @@ public class TextureInstallTests
         var w = new StringBuilder();
         w.AppendLine($"jobs: {jobs.Count(j => j.Kind == "texture")} texture, {jobs.Count(j => j.Kind == "image")} image; outputs {outputs.Count}, {total / 1048576.0:F1} MiB; conversion {convertTime.TotalSeconds:F1} s on {Environment.ProcessorCount} threads");
         foreach (var (k, v) in formats.OrderBy(f => f.Key, StringComparer.Ordinal)) w.AppendLine($"  {k}: {v.Count} ({v.Bytes / 1048576.0:F1} MiB)");
-        foreach (var topic in new[] { "texture: BC1 with alpha → BC3", "texture: mip chain completed", "texture: expanded to A8R8G8B8", "texture: cube map kept", "texture: BMP inside a .dds → .png" })
+        foreach (var topic in new[] { "texture: BC1 with alpha → BC7", "texture: normal map → BC5", "texture: normal map kept as A8R8G8B8", "texture: mip chain completed", "texture: expanded to A8R8G8B8", "texture: cube map kept", "texture: BMP inside a .dds → .png" })
             w.AppendLine($"{topic}: {report.Count(topic)}");
         foreach (var (label, pick) in new (string, Func<(int Opaque, int Transparent), int>)[]
                  { ("on opaque texels", e => e.Opaque), ("of transparent texels from black", e => e.Transparent) })
         {
             var errs = errors.Values.Select(pick).Order().ToList();
             if (errs.Count == 0) continue;
-            w.AppendLine($"BC3 largest colour error {label}, per texture: max {errs[^1]}, median {errs[errs.Count / 2]}; " +
+            w.AppendLine($"BC7 largest colour error {label}, per texture: max {errs[^1]}, median {errs[errs.Count / 2]}; " +
                          string.Join(", ", errs.GroupBy(e => e switch { 0 => "0", <= 4 => "1-4", <= 8 => "5-8", <= 16 => "9-16", <= 32 => "17-32", <= 64 => "33-64", _ => ">64" })
                              .Select(g => $"{g.Key}: {g.Count()}")));
         }
@@ -117,9 +117,10 @@ public class TextureInstallTests
         Assert.Empty(problems);
         Assert.Empty(collisions);
         Assert.Equal(1050, jobs.Count(j => j.Kind == "texture"));
-        Assert.Equal(234, report.Count("texture: BC1 with alpha → BC3"));
+        Assert.Equal(234, report.Count("texture: BC1 with alpha → BC7"));
+        Assert.True(report.Count("texture: normal map → BC5") > 0);
         Assert.Equal(2, report.Count("texture: cube map kept"));
-        Assert.All(formats.Keys.Where(k => k.StartsWith("dds")), k => Assert.Contains(k, new[] { "dds Dxt1", "dds Dxt3", "dds Dxt5", "dds A8R8G8B8" }));
+        Assert.All(formats.Keys.Where(k => k.StartsWith("dds")), k => Assert.Contains(k, new[] { "dds Dxt1", "dds Dxt3", "dds Dxt5", "dds A8R8G8B8", "dds Bc7", "dds Bc5" }));
     }
 
     static void CheckTexture(byte[] source, string path, byte[] output, ConcurrentDictionary<string, (int, int)> errors)
@@ -149,7 +150,7 @@ public class TextureInstallTests
             var b = o.DecodeLevel(i);
             if (s.Format == DdsFormat.Dxt1)
             {
-                Assert.Equal(DdsFormat.Dxt5, o.Format);
+                Assert.Equal(DdsFormat.Bc7, o.Format);
                 for (int t = 0; t < a.Pixels.Length; t += 4)
                 {
                     if (a.Pixels[t + 3] != b.Pixels[t + 3]) throw new Exception($"level {i}: alpha differs at texel {t / 4}");
@@ -158,13 +159,22 @@ public class TextureInstallTests
                         else transparent = Math.Max(transparent, b.Pixels[t + k]);
                 }
             }
+            else if (o.Format == DdsFormat.Bc5)
+            {
+                for (int t = 0; t < a.Pixels.Length; t += 4)
+                {
+                    if (a.Pixels[t + 3] != 255) throw new Exception($"level {i}: BC5 over a texel with alpha {a.Pixels[t + 3]}");
+                    for (int k = 0; k < 2; k++)
+                        if (Math.Abs(a.Pixels[t + k] - b.Pixels[t + k]) > 40) throw new Exception($"level {i}: BC5 differs by more than 40 at texel {t / 4}");
+                }
+            }
             else
             {
                 Assert.Equal(DdsFormat.A8R8G8B8, o.Format);
                 Assert.True(a.Pixels.AsSpan().SequenceEqual(b.Pixels), $"level {i}: expansion differs");
             }
         }
-        if (s.Format == DdsFormat.Dxt1 && o.Format == DdsFormat.Dxt5) errors[path] = (err, transparent);
+        if (s.Format == DdsFormat.Dxt1 && o.Format == DdsFormat.Bc7) errors[path] = (err, transparent);
     }
 
     static void CheckImage(byte[] source, string path, byte[] output)

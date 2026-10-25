@@ -136,7 +136,7 @@ public class DdsTests
     }
 
     [Fact]
-    public void Dxt1WithAlphaBecomesDxt5WithCompletedChain()
+    public void Dxt1WithAlphaBecomesBc7WithCompletedChain()
     {
         // one three-colour block using index 3, the rest four-colour
         var level = new byte[DdsFile.LevelByteCount(DdsFormat.Dxt1, 8, 8)];
@@ -148,8 +148,8 @@ public class DdsTests
         }
         var src = DdsFile.Create(DdsFormat.Dxt1, 8, 8, new[] { level }).ToArray();
         var r = DdsConversion.Convert(src, completeChain: true, colourIndexMap: false);
-        Assert.Equal((DdsFormat.Dxt5, 1, 4), (r.OutputFormat, r.SourceLevels, r.OutputLevels));
-        Assert.NotNull(r.Bc3MaxColourError);
+        Assert.Equal((DdsFormat.Bc7, 1, 4), (r.OutputFormat, r.SourceLevels, r.OutputLevels));
+        Assert.NotNull(r.TranscodeMaxColourError);
         var o = DdsFile.Parse(r.Bytes);
         var top = o.DecodeLevel(0);
         var orig = BlockCompression.DecodeBc1(level, 8, 8);

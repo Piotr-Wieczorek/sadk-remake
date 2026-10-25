@@ -61,7 +61,7 @@ public static class JobKinds
 {
     public static readonly Dictionary<string, int> Versions = new()
     {
-        ["texture"] = 1,
+        ["texture"] = 2,   // 2: BC1 with alpha → BC7 (was BC3), uncompressed normal maps → BC5 where the rules allow
         ["image"] = 1,
         ["model"] = 1,
         ["sound"] = 1,
