@@ -18,8 +18,13 @@ render_mode blend_mix, depth_draw_never, cull_disabled;
 #include "vfs://shaders/sadk/normal_map.gdshaderinc"
 #include "vfs://shaders/sadk/fog.gdshaderinc"
 #include "vfs://shaders/fow/fow.gdshaderinc"
-uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+// street_shader.fx samples u clamped and v wrapped (ADDRESS_MODE_U0/U1 Clamp, V0/V1 Wrap): the strip's two edges must not
+// blend with each other (their normals tilt opposite ways), so u is clamped by the sampler and v is wrapped by hand, with the
+// unwrapped derivatives so the mip level and the anisotropy stay the ones the wrap would give. Godot has no address mode per
+// axis, so the sampler clamps v too: at each whole-number v the filter's footprint is clamped instead of wrapped, a
+// discontinuity of about one texel per tile at mip 0 (more at coarser mips), [inferred] invisible on the shipped tiles.
+uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D normal_tex : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform bool has_normal = true;
 uniform float depth_bias = 0.1;
 // STREET_COLOR_MODIFIER: the preview tints (RenderStreetUnderConstruction); white for built streets
@@ -38,11 +43,14 @@ void vertex() {
 }
 
 void fragment() {
+	// the derivatives before the discard: they need the whole pixel quad in uniform control flow
+	vec2 uv = vec2(UV.x, fract(UV.y));
+	vec2 dx = dFdx(UV), dy = dFdy(UV);
 	if (sadk_is_mirror_pass(CAMERA_VISIBLE_LAYERS) && v_world.y < sadk_water_level) discard;
-	vec4 t = texture(albedo_tex, UV) * color_modifier;
+	vec4 t = textureGrad(albedo_tex, uv, dx, dy) * color_modifier;
 	vec3 n = v_n;
 	if (has_normal) {
-		vec3 nt = sadk_unpack_normal(texture(normal_tex, UV));
+		vec3 nt = sadk_unpack_normal(textureGrad(normal_tex, uv, dx, dy));
 		n = normalize(v_t * nt.x + v_b * nt.y + v_n * nt.z);
 	}
 	// the light() below reads the bumped normal through NORMAL (view space)

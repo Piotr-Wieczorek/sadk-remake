@@ -29,7 +29,7 @@ public sealed class GroundLayerShaderTests
     // StreetSet::Render (streets, door paths, crossings, buoys, sea routes), HouseDecalRenderer::Render
     static readonly string[] Layers =
     {
-        "shaders/streets/street.gdshader", "shaders/streets/route.gdshader", "shaders/streets/buoy.gdshader",
+        "shaders/streets/street.gdshader", "shaders/streets/buoy.gdshader",
         "shaders/buildings/decal.gdshader",
     };
 

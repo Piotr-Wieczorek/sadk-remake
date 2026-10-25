@@ -199,6 +199,48 @@ public sealed class MapObjectsTests
     }
 
     /// <summary>
+    /// An entrance flag (any building's, the headquarters' included: the original has no headquarters case) is the ordinary
+    /// <c>z_flag_00</c> map object (<c>Scene::OnFlagCreated</c> S 00682ca0) on the vertex (4·cx + 2·(cy&amp;1), 4·cy) of the cell
+    /// one step in direction 1 from the anchor (<c>Building_AttachEntranceFlag</c> S 00557660), shifted on the original's z by
+    /// 1.3 street widths: toward smaller z when the vertex hash of <c>AddInstance</c> S 0068dd40 is at most 0.5, else toward
+    /// larger [known: the branch read at instruction level]. The expected signs are the hash's, worked out independently from
+    /// the decompile on the 4·W+1 vertex grid; the yaw is the element's fixed 90° and the scale 1 whatever the draws are
+    /// (<c>rot="90 90"</c>, no scale attributes: S 0068f200).
+    /// <para>
+    /// The door path ends exactly at the unshifted cell vertex (<c>BuildStraight</c> S 006e0e30: end planes through the cell
+    /// positions), so whether the flag touches the path's end (a shift toward the building, as on both start headquarters of
+    /// <c>sp05_icebound</c>) or stands 1.3 units past it depends on the vertex, in both games.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData(27, 43, 1, 100)]    // the start headquarters' flag of sp05_icebound, slot 0 (anchor (27,44)): hash 1.4290, onto the path
+    [InlineData(64, 53, 1, 100)]    // slot 1 (anchor (64,54)): hash 1.2577
+    [InlineData(100, 100, -1, 256)] // hash 0.2027
+    [InlineData(101, 100, -1, 256)] // hash 0.0455
+    [InlineData(100, 101, 1, 256)]  // hash 1.2723
+    [InlineData(50, 60, 1, 256)]    // hash 1.4521
+    public void AnEntranceFlagStandsOnItsCellVertexShiftedByTheVertexHash(int cx, int cy, int sign, int mapSize)
+    {
+        var flag = new LandscapeElement
+        {
+            Name = "z_flag_00", Mesh = "flag.kex", Shader = "flag_shader.fx", Type = "flag",
+            Rot = new float[] { 90, 90 }, ScaleX = new float[] { 1, 1 }, ScaleY = new float[] { 1, 1 }, ScaleZ = new float[] { 1, 1 },
+            Offset = new float[] { 0, 0 },
+        };
+        var names = new PlacementNames(_ => null, _ => null, _ => null, null, null, Flag: new FixedElement("flag", "z_flag_00", true));
+        int vw = 4 * mapSize + 1;
+        var m = new S2mMap { Width = mapSize, Height = mapSize, VertexWidth = vw, VertexHeight = vw, Heights = new int[vw * vw] };
+        var grid = FlatGrid(m);
+        var placer = new MapObjectPlacer(new Dictionary<string, LandscapeElement> { ["z_flag_00"] = flag }, names, grid, 1f);
+        var (vx, vy) = S2mMap.CellVertex(cx, cy);
+        var o = placer.Place(new PlacementRequest(new ObjectId(1), MapObjectList.Flag, 0, 0, vx, vy, "flag", 0))!;
+        Assert.Equal(grid.D3DX(vx, vy), o.X, 4);
+        Assert.Equal(-(grid.D3DZ(vy) + sign * 1.3f), o.Z, 4);   // Godot's z is the original's z negated
+        Assert.Equal(MathF.PI / 2, o.Yaw, 4);
+        Assert.Equal((1f, 1f, 1f), (o.ScaleX, o.ScaleY, o.ScaleZ));
+    }
+
+    /// <summary>
     /// The shipped map MP_2P_steinfjord: the testbed viewer's report for it is "4838 objects drawn" with no missing
     /// element, with the gfx names of the original's property scripts.
     /// </summary>
