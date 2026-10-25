@@ -410,9 +410,9 @@ public class TerrainRebuildTests
     }
 
     /// <summary>
-    /// A jump of the eye (a minimap click, a good button) is stepped with <c>sync</c>: the levels of the new place are all in
-    /// place when the step returns, while the same move stepped asynchronously still shows the old place's levels (the
-    /// meshes that swapped in and morphed after a jump).
+    /// A jump of the view (a minimap click, a good button: the renderer's <c>ViewJumped</c>) is stepped with <c>sync</c>:
+    /// the levels of the new place are all in place when the step returns, while the same move stepped asynchronously still
+    /// shows the old place's levels (the meshes that swapped in and morphed after a jump).
     /// </summary>
     [Theory]
     [InlineData(TerrainDetail.Faithful)]
@@ -426,8 +426,6 @@ public class TerrainRebuildTests
         var from = grid.Centres[0];
         var to = grid.Centres[grid.Count - 1];
         var rebuilds = new TerrainRebuilds(mesher, chain, 4, new ManualWorkers());
-        Assert.True(TerrainRebuilds.IsJump(from, to, rebuilds.JumpDistance));
-        Assert.False(TerrainRebuilds.IsJump(from, from + new Vector2(rebuilds.JumpDistance * 0.5f, 0), rebuilds.JumpDistance));
         rebuilds.Step(from, sync: true);
         var old = rebuilds.Shown.ToArray();
 

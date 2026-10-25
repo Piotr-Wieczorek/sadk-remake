@@ -152,6 +152,7 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     readonly Node3D root;
     readonly Action<string> report;
     readonly string shaderPath;
+    readonly float depthBias;
     readonly Dictionary<string, DecalMesh?> meshes = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<TKey, Entry> entries = new();
     readonly List<(TKey Key, Entry Entry)> pending = new();
@@ -159,7 +160,6 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     bool shaderTried;
     TerrainDetail detail;
     DecalClipMode clip;
-    readonly float depthBias;
     long ticks;
 
     /// <param name="rc">the render context the model files, textures and the shader load through</param>
@@ -173,13 +173,13 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     /// <c>depth_bias</c>): the remake's own, for the drawn terrain's level-of-detail morph and smooth surface that the original's
     /// terrain does not have; 0 is the original's (<c>house_decal.fx</c> has no bias)</param>
     public HouseDecalSet(RenderContext rc, MapData map, Node3D root, string shaderPath, TerrainDetail detail, DecalClipMode clip,
-        Action<string> report, float depthBias = 0f)
+        Action<string> report, float depthBias)
     {
-        this.depthBias = depthBias;
         this.rc = rc;
         this.map = map;
         this.root = root;
         this.shaderPath = shaderPath;
+        this.depthBias = depthBias;
         this.detail = detail;
         this.clip = clip;
         this.report = report;

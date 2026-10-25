@@ -132,28 +132,6 @@ public sealed class TerrainRebuilds
     public TerrainLodChain Chain => chain;
 
     /// <summary>
-    /// How far the selection point may move in one frame before the move is a jump (a minimap click, a good button, a message):
-    /// a region's side. Scrolling and orbiting move it a few cells per frame; a move past a region leaves the drawn meshes at
-    /// levels that fit the old place, which a jump must not show (see <see cref="IsJump"/>).
-    /// </summary>
-    public float JumpDistance
-    {
-        get
-        {
-            var (min, max) = mesher.Grid.Rects[0];
-            return Math.Max(max.X - min.X, max.Y - min.Y) * regionBlocks;
-        }
-    }
-
-    /// <summary>
-    /// Whether the selection point moved from <c>from</c> to <c>to</c> by more than <paramref name="distance"/>
-    /// (<see cref="JumpDistance"/>). The caller steps a jump with <c>sync</c>: the levels of the new place are built before
-    /// the frame is drawn, as the first picture's are, and the geomorph (a function of the eye alone) then runs on meshes
-    /// that were made for that eye, so nothing reshapes after the jump.
-    /// </summary>
-    public static bool IsJump(Vector2 from, Vector2 to, float distance) => Vector2.DistanceSquared(from, to) > distance * distance;
-
-    /// <summary>
     /// The level each block is drawn at (an index into the chain; -1 before the first batch).
     /// </summary>
     public IReadOnlyList<int> Shown => shown;
@@ -297,8 +275,9 @@ public sealed class TerrainRebuilds
     /// <summary>
     /// One frame on the main thread: takes the block levels built ahead, chooses the levels from the selection point, hands
     /// back a finished batch (its <see cref="Batch.Applied"/> jobs to put in place, the dropped ones' outputs to free) and
-    /// starts the next. With <c>sync</c> (the first picture) every block gets its wanted level at once and the batch is
-    /// waited for.
+    /// starts the next. With <c>sync</c> (the first picture, a jump of the view) every block gets its wanted level at once
+    /// and the batch is waited for: the geomorph, a function of the eye alone, then runs on meshes made for that eye, so
+    /// nothing reshapes after a jump.
     /// </summary>
     public IReadOnlyList<Batch> Step(Vector2 eye, bool sync)
     {

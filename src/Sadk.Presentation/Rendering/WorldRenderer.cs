@@ -187,7 +187,7 @@ public partial class WorldRenderer : Node3D
     public WorldRenderer() { }
 
     /// <summary>
-    /// The <see cref="Node.ProcessPriority"/> of every node that moves <see cref="Camera"/> (the camera controllers).
+    /// The <see cref="Node.ProcessPriority"/> of the camera controllers (<see cref="OrbitCamera"/>, the match's camera).
     /// Godot runs <c>_Process</c> in ascending priority, ties in tree order: a controller below the default 0 moves
     /// the camera before any node that reads its transform in the same frame (the renderer's layers, the screen
     /// overlays that project world points through <see cref="Camera3D.UnprojectPosition"/>), so none of them works
@@ -349,6 +349,19 @@ public partial class WorldRenderer : Node3D
     }
 
     /// <summary>
+    /// Whether the camera jumped to another place since the layers' last frame (<see cref="JumpView"/>): a layer that keeps
+    /// state for the place in view (the terrain's levels) makes it for the new place before the frame is drawn. Cleared
+    /// once the layers have had their frame.
+    /// </summary>
+    public bool ViewJumped { get; private set; }
+
+    /// <summary>
+    /// A camera controller calls this when it puts the camera at another place at once (a minimap click, a message, a good
+    /// button, the home key), not when it scrolls, turns or zooms (<see cref="ViewJumped"/>).
+    /// </summary>
+    public void JumpView() => ViewJumped = true;
+
+    /// <summary>
     /// The height of the ground (or a surface above it, such as water) at a Godot (x, z): where a camera keeps above and
     /// what it focuses on. 0 by default.
     /// </summary>
@@ -402,6 +415,7 @@ public partial class WorldRenderer : Node3D
         if (!IsShowing) return;
         foreach (var l in layers) l.Frame(gameDelta);
         Environment.Frame();
+        ViewJumped = false;
     }
 
     void ApplySettings()

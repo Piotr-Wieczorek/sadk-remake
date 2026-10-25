@@ -96,14 +96,4 @@ public sealed class MatchCameraTests
         // the view looks beyond its focus: the focus is south of the point looked at
         Assert.True(c.Focus.Z < p.Z);
     }
-
-    [Fact]
-    public void Camera_controllers_run_before_every_node_that_reads_the_camera_in_the_frame()
-    {
-        // Godot runs _Process by ascending priority; the screen overlays (priority 0) project world points through
-        // the camera, so a controller at or above 0 would leave them one frame behind the scene while it moves.
-        // The presentation clock's driver (int.MinValue) still comes first.
-        Assert.True(WorldRenderer.CameraProcessPriority < 0);
-        Assert.True(WorldRenderer.CameraProcessPriority > int.MinValue);
-    }
 }

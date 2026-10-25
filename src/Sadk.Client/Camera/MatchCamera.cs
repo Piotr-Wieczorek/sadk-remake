@@ -173,15 +173,19 @@ public sealed partial class MatchCamera : Node
 
     void GoHome()
     {
-        if (home() is { } at) Rules.FocusOn(FromGodot(at));
+        if (home() is not { } at) return;
+        Rules.FocusOn(FromGodot(at));
+        renderer.JumpView();
     }
 
     /// <summary>
-    /// <c>FocusOnCell</c> S 00785fe0 / <c>FocusOnVertex</c> S 00786060 for a cell's or vertex's Godot position.
+    /// <c>FocusOnCell</c> S 00785fe0 / <c>FocusOnVertex</c> S 00786060 for a cell's or vertex's Godot position: a jump of the
+    /// view (<see cref="WorldRenderer.JumpView"/>).
     /// </summary>
     public void FocusOn(Vector3 godot)
     {
         Rules.FocusOn(FromGodot(godot));
+        renderer.JumpView();
         Apply();
     }
 

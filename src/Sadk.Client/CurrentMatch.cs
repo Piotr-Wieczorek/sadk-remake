@@ -113,8 +113,8 @@ public sealed partial class CurrentMatch
     }
 
     /// <summary>
-    /// The camera the match is seen through now (set by the match's node); it decides how a left click on the world is made
-    /// (<see cref="BuildMode.BuildController.LeftClickFires"/>).
+    /// The camera the match is seen through now (set by the match's node); it decides how a left or right click on the world is
+    /// made (<see cref="BuildMode.BuildController.WorldClickFires"/>).
     /// </summary>
     public MatchCameraStyle CameraStyle { get; set; }
 

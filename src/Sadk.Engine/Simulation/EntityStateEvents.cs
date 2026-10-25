@@ -75,7 +75,8 @@ public interface ISettlerView : IEntityView, IActionTimerView
     bool AboardShip { get; }
 
     /// <summary>
-    /// <c>+0xf8</c>: the ship the settler rides (its cargo or on its way to board), none when it rides no ship.
+    /// <c>NSettlers::Settler</c> <c>+0xf8</c> (a <c>ReferenceShip</c>, ctor S 00656c20, set by <c>Settler_LinkShip</c>
+    /// S 0053bfb0): the ship the settler rides (its cargo or on its way to board), none when it rides no ship.
     /// </summary>
     EntityId Ship { get; }
 }

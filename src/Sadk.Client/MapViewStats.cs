@@ -25,6 +25,9 @@ public sealed partial class MapViewStats : Node
     double mainCpu, mainGpu, mirrorCpu, mirrorGpu, draws, primitives, objects, changes, uploads, bookkeeping, missed, mirrorMissed;
     int missedMost, mirrorMissedMost;
     double terrainRebuilds, terrainMs, terrainBuilt, terrainReused, terrainRebuilt;
+    // the view's jumps in the window and the longest a jump's levels took to build
+    int terrainJumps;
+    double worstJump;
     // the longest frame of the window (real time), the longest process step and the terrain's longest main-thread share
     double worstFrame, worstProcess, worstTerrain;
     // the collector's longest pause in one frame of the window, and where the window started (pauses, collections, bytes)
@@ -75,6 +78,8 @@ public sealed partial class MapViewStats : Node
         terrainBuilt += tc.Built;
         terrainReused += tc.Reused;
         terrainRebuilt += tc.Rebuilt;
+        terrainJumps += tc.Jumps;
+        worstJump = Math.Max(worstJump, tc.LongestJumpMilliseconds);
         var main = GetViewport().GetViewportRid();
         var mirror = renderer.Environment.Mirror.GetViewportRid();
         frames++;
@@ -118,13 +123,15 @@ public sealed partial class MapViewStats : Node
         frames = missedMost = mirrorMissedMost = 0;
         window = mainCpu = mainGpu = mirrorCpu = mirrorGpu = draws = primitives = objects = changes = uploads = bookkeeping = 0;
         missed = mirrorMissed = 0;
-        terrainRebuilds = terrainMs = terrainBuilt = terrainReused = terrainRebuilt = 0;
+        terrainRebuilds = terrainMs = terrainBuilt = terrainReused = terrainRebuilt = worstJump = 0;
+        terrainJumps = 0;
         worstFrame = worstProcess = worstTerrain = worstGc = 0;
         (gen0, gen1, gen2, allocated) = (g0, g1, g2, bytes);
     }
 
     // the terrain's levels (renderer.md §10.3): blocks per level, what is drawn, the vertex buffers, and per frame the
-    // meshes rebuilt, the main thread's milliseconds for that and the levels built on workers
+    // meshes rebuilt, the main thread's milliseconds for that and the levels built on workers; the view's jumps in the window
+    // with the longest time a jump's levels took to build on the main thread
     string TerrainLine(Terrain.TerrainLayer? terrain, double n)
     {
         if (terrain?.Chain is not { } chain) return "";
@@ -135,6 +142,6 @@ public sealed partial class MapViewStats : Node
                + string.Create(c, $" vertices={st.Vertices} triangles={st.Triangles} buffers={st.GpuBytes / 1048576.0:0.0}MB normals={terrain.NormalTextureBytes / 1048576.0:0.0}MB")
                + string.Create(c, $" cached={st.Cached} ({st.CpuVertices / 1000}k vertices, {st.CpuBytes / 1048576.0:0.0}MB) cache={st.Stage} kept={st.KeptLevels} ({st.KeptBytes / 1048576.0:0.0}MB)")
                + string.Create(c, $" reused/built={terrainReused / n:0.0}/{terrainRebuilt / n:0.0} per frame rebuilds/frame={terrainRebuilds / n:0.00}")
-               + string.Create(c, $" ms/frame={terrainMs / n:0.000} built/frame={terrainBuilt / n:0.00}");
+               + string.Create(c, $" ms/frame={terrainMs / n:0.000} built/frame={terrainBuilt / n:0.00} jumps={terrainJumps} worst jump={worstJump:0.0}ms");
     }
 }

@@ -149,9 +149,11 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     /// <summary>
     /// What the terrain did since the last <see cref="TakeCounters"/>: frames, region and block meshes rebuilt, the
     /// milliseconds that took on the main thread, block levels built ahead on workers, batch regions dropped because their
-    /// ground changed while they were built, and the block levels the batches took from the cache or built.
+    /// ground changed while they were built, the block levels the batches took from the cache or built, and the jumps of the
+    /// view (<see cref="WorldRenderer.ViewJumped"/>) with the longest time one took to build the new place's levels.
     /// </summary>
-    public readonly record struct Counters(int Frames, int Rebuilds, double Milliseconds, int Built, int Dropped, int Reused = 0, int Rebuilt = 0);
+    public readonly record struct Counters(int Frames, int Rebuilds, double Milliseconds, int Built, int Dropped, int Reused = 0, int Rebuilt = 0,
+        int Jumps = 0, double LongestJumpMilliseconds = 0);
 
     /// <summary>
     /// What height changes cost since the last <see cref="TakeHeightCounters"/>: the changes, the blocks they made dirty, the
@@ -282,7 +284,6 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         MirrorBlocks = 0;
         rebuilds?.Close();
         rebuilds = null;
-        lastEye = null;
         materials.Clear();
         workerMaterials = new();
         shaded.Clear();
@@ -332,14 +333,17 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         RenderGlobals.Set(EyeGlobal, new Vector2(eye.X, eye.Y));
         PlaceNormals();
         PatchNormals();
-        // a jump of the eye (minimap, good button, message list): the levels of the new place are built before the frame is
-        // drawn, as the first picture's are, so no old coarse mesh shows and then swaps in under the geomorph
-        bool jumped = !sync && lastEye is { } before && TerrainRebuilds.IsJump(before, eye, rebuilds!.JumpDistance);
-        lastEye = eye;
-        var stepWatch = jumped ? System.Diagnostics.Stopwatch.StartNew() : null;
+        // a jump of the view (the minimap, a good button, a message, the home key): the levels of the new place are built
+        // before the frame is drawn, as the first picture's are, so no old coarse mesh shows and then swaps in under the geomorph
+        bool jumped = !sync && renderer.ViewJumped;
+        long stepStart = System.Diagnostics.Stopwatch.GetTimestamp();
         foreach (var b in rebuilds!.Step(eye, sync || jumped)) Apply(b);
-        if (stepWatch is not null)
-            GD.Print($"terrain: camera jump, levels of the new place built in {stepWatch.Elapsed.TotalMilliseconds:F0} ms");
+        if (jumped)
+            counters = counters with
+            {
+                Jumps = counters.Jumps + 1,
+                LongestJumpMilliseconds = Math.Max(counters.LongestJumpMilliseconds, System.Diagnostics.Stopwatch.GetElapsedTime(stepStart).TotalMilliseconds),
+            };
         if (rebuilds.Failure is { } failure && !failureReported)
         {
             failureReported = true;
@@ -357,8 +361,6 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     }
 
     bool failureReported;
-    // the selection point of the last frame: the next one is a jump when it is farther than a region from it
-    System.Numerics.Vector2? lastEye;
     Task<(int Generation, byte[] Texels, Image Image)>? normalBake;
     ImageTexture? normalTexture;
 

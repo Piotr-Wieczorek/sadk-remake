@@ -114,6 +114,17 @@ public sealed partial class OrbitCamera : Node
     }
 
     /// <summary>
+    /// Puts the camera over another ground point at once (a minimap click, a message): a jump of the view
+    /// (<see cref="WorldRenderer.JumpView"/>).
+    /// </summary>
+    public void JumpTo(Vector3 focus)
+    {
+        Focus = focus;
+        renderer.JumpView();
+        Apply();
+    }
+
+    /// <summary>
     /// Turns the camera back to its start orientation, no turn and the start tilt (<see cref="DefaultPitch"/>), keeping the focus
     /// and the distance (the action <see cref="CameraActions.ResetOrientation"/>).
     /// </summary>

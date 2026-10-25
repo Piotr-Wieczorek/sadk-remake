@@ -131,10 +131,11 @@ public sealed partial class InfoBoxView
     public event Action<RegistryEntry>? GoodClicked;
 
     /// <summary>
-    /// Any good button of the box was clicked (<c>GoodButton::OnClicked</c> S 0062fe50): the unique stored in the button
-    /// (<c>GoodListEntry.unique</c>, <see cref="GoodSlot.Unit"/>), <see cref="EntityId.None"/> for an entry without one.
+    /// Any good button of the box was clicked, asking the camera to focus the unique stored in the button
+    /// (<c>GoodButton::OnClicked</c> S 0062fe50, <c>GoodListEntry.unique</c>, <see cref="GoodSlot.Unit"/>); null for an
+    /// entry without one.
     /// </summary>
-    public event Action<EntityId>? GoodButtonClicked;
+    public event Action<EntityId?>? UnitFocusRequested;
 
     /// <summary>
     /// A member built for the box shown, or null.
@@ -187,7 +188,7 @@ public sealed partial class InfoBoxView
                 list.Clicked += k =>
                 {
                     // GoodButton::OnClicked runs before the parent's OnChildClicked (S 004b12d0 is the last call)
-                    GoodButtonClicked?.Invoke(k < list.Items.Count ? list.Items[k].Entry?.Unit ?? EntityId.None : EntityId.None);
+                    UnitFocusRequested?.Invoke(k < list.Items.Count ? list.Items[k].Entry?.Unit : null);
                     OnListClicked(list, k);
                 };
                 c = list;
@@ -196,7 +197,7 @@ public sealed partial class InfoBoxView
             if (c is UiGoodButton single)
             {
                 single.EmptyIcon = Picture(goods.Of(GoodIcons.EmptyGood));
-                single.Pressed += () => GoodButtonClicked?.Invoke(single.Entry?.Unit ?? EntityId.None);
+                single.Pressed += () => UnitFocusRequested?.Invoke(single.Entry?.Unit);
             }
             // the products are AlphaFanPictures made by code (AlphaFanPicture::Create S 004cdbe0: the timed texture
             // timedGoodButton.png, clipping on), their fans inverted by the box's constructor (S 00635710)

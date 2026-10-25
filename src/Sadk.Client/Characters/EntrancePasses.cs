@@ -175,14 +175,14 @@ public sealed class EntrancePasses
         var m = w.Last;
         bool fine = (m.Flags & MotionFlags.FineMode) != 0;
         // the x87 test FCOMP 0.0 / TEST AH,0x41 / JNP: a progress of 0 or more clears the flag
-        if (m.Progress >= 0f) w.Inside = false;
+        if (m.Moving) w.Inside = false;
         else if (w.Inside)
         {
             if (fine) w.Inside = false;
         }
         else if (w.Target != -1 && entrances.TryGetValue(w.Target, out var entrance)) w.Inside = m.Cell == entrance && !fine;
         else if (w.Target != -1) w.Inside = false;
-        if (w.Class == Logic.Soldier && (w.Inside || !(m.Progress >= 0f) && requestedType == 0))
+        if (w.Class == Logic.Soldier && (w.Inside || !m.Moving && requestedType == 0))
             w.Inside = SoldierInBuilding?.Invoke(settler) ?? false;
         if (w.Class == Logic.Carrier) w.Inside = false;
         return w.Inside;
@@ -297,11 +297,10 @@ public sealed class EntrancePasses
     long Find(Walker w, bool ownCell)
     {
         var m = w.Last;
-        bool stepping = m.Progress >= 0f;
-        if (!ownCell && !stepping) return -1;
+        if (!ownCell && !m.Moving) return -1;
         if (w.Target != -1) return -1;
         bool fine = (m.Flags & MotionFlags.FineMode) != 0;
-        var tile = stepping && !ownCell && !fine ? HexGrid.CellOfVertex(m.To) : HexGrid.CellOfVertex(m.From);
+        var tile = m.Moving && !ownCell && !fine ? HexGrid.CellOfVertex(m.To) : HexGrid.CellOfVertex(m.From);
         return byEntrance.TryGetValue(tile, out long b) && Buildings?.EntranceDistances(b) is not null ? b : -1;
     }
 
@@ -313,7 +312,7 @@ public sealed class EntrancePasses
     void EntrancePass(Walker w)
     {
         var m = w.Last;
-        if (!(m.Progress >= 0f) || !entrances.TryGetValue(w.Target, out var entrance)) return;
+        if (!m.Moving || !entrances.TryGetValue(w.Target, out var entrance)) return;
         int direction;
         if ((m.Flags & MotionFlags.FineMode) == 0)
             direction = entrance == HexGrid.CellOfVertex(m.To) ? 1 : entrance == HexGrid.CellOfVertex(m.From) ? -1 : 0;

@@ -387,6 +387,9 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
         // the buildings' door triggers by tick, to see that the building a carrier walks into is triggered while it walks
         var pending = new List<(long Carrier, long Building, int Tick, int Seen)>();
         int deliveries = 0, opened = 0;
+        // the walk into the building is the step to its entrance, whose progress passes the door's distance: a flat step takes
+        // 17-19 ticks (SettlerMatchTests), so a door still shut after about two steps was missed
+        const int DoorWithinTicks = 40;
         for (int i = 0; i < 2500; i++)
         {
             world.BeginTick();
@@ -410,7 +413,7 @@ public sealed class WorldSoundTests(Xunit.Abstractions.ITestOutputHelper log)
                 }
             for (int k = pending.Count - 1; k >= 0; k--)
                 if (doors.TriggersOf(pending[k].Building) > pending[k].Seen) { opened++; pending.RemoveAt(k); }
-                else if (world.Tick - pending[k].Tick > 40) Assert.Fail($"carrier {pending[k].Carrier} entered building {pending[k].Building} at tick {pending[k].Tick} without opening its door");
+                else if (world.Tick - pending[k].Tick > DoorWithinTicks) Assert.Fail($"carrier {pending[k].Carrier} entered building {pending[k].Building} at tick {pending[k].Tick} without opening its door");
         }
         Assert.True(deliveries > 0, "no carrier entered a building");
         Assert.True(opened > 0);

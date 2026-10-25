@@ -133,4 +133,7 @@ public sealed class GoodButtonRulesTests
     {
         Assert.False(GoodButtonRules.TryResolveCell(World(), Id(unit), out _));
     }
+
+    [Fact]
+    public void FocusesNothingForAnEntryWithoutAUnique() => Assert.False(GoodButtonRules.TryResolveCell(World(), null, out _));
 }

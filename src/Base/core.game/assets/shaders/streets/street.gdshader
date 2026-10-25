@@ -34,10 +34,7 @@ void vertex() {
 	v_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_t = normalize((MODEL_MATRIX * vec4(TANGENT, 0.0)).xyz);
 	v_b = normalize((MODEL_MATRIX * vec4(BINORMAL, 0.0)).xyz);
-	vec4 view = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	float d = length(view.xyz);
-	if (d > depth_bias) view.xyz *= (d - depth_bias) / d;
-	POSITION = PROJECTION_MATRIX * view;
+	POSITION = sadk_pulled_position(MODELVIEW_MATRIX, PROJECTION_MATRIX, VERTEX, depth_bias);
 }
 
 void fragment() {

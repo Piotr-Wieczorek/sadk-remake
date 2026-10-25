@@ -105,7 +105,6 @@ public sealed partial class MatchView : Node3D
     // free one)
     OrbitCamera? orbit;
     Camera.MatchCamera? original;
-    MatchCameraStyle cameraStyle;
     bool posed;
     MapPos startCell = MapPos.None;
     readonly Label report = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 0) };
@@ -535,17 +534,13 @@ public sealed partial class MatchView : Node3D
     }
 
     /// <summary>
-    /// The camera to a cell (a message row's left click: <c>FocusOnCell</c> S 00785fe0).
+    /// The camera to a cell (a message row's left click, a good button: <c>FocusOnCell</c> S 00785fe0).
     /// </summary>
     public void FocusCell(MapPos cell)
     {
         if (map is null || !map.Geometry.Map.InMap(cell.X, cell.Y)) return;
         if (original is not null) original.FocusOn(map.Geometry.CellCenter(cell));
-        else if (orbit is not null)
-        {
-            orbit.Focus = map.Geometry.CellCenter(cell);
-            orbit.Apply();
-        }
+        else orbit?.JumpTo(map.Geometry.CellCenter(cell));
     }
 
     /// <summary>
@@ -556,11 +551,7 @@ public sealed partial class MatchView : Node3D
     {
         if (map is null) return;
         if (original is not null) original.FocusOnPoint(at, map.Geometry);
-        else if (orbit is not null)
-        {
-            orbit.Focus = at;
-            orbit.Apply();
-        }
+        else orbit?.JumpTo(at);
     }
 
     /// <summary>
@@ -574,7 +565,6 @@ public sealed partial class MatchView : Node3D
         Vector3? keep = original?.LookedAt ?? orbit?.Focus;
         if (original is not null) { RemoveChild(original); original.QueueFree(); original = null; }
         if (orbit is not null) { RemoveChild(orbit); orbit.QueueFree(); orbit = null; }
-        cameraStyle = style;
         match.CameraStyle = style;
         if (style == MatchCameraStyle.Original)
         {
@@ -725,7 +715,7 @@ public sealed partial class MatchView : Node3D
         if (debugBox is not null) debugBox.Visible = showDebug;
         if (map is null) return;
         // the camera setting changed in the options: the other camera at once (not for a posed run)
-        if (!posed && CoreGameSettings.Camera != cameraStyle) UseCamera(CoreGameSettings.Camera);
+        if (!posed && CoreGameSettings.Camera != match.CameraStyle) UseCamera(CoreGameSettings.Camera);
         // the hulls on the slipway rise within the tick, as the poses move (Ship::UpdateVisuals S 006a5cc0)
         if (ships is not null && renderer.Layer<CharacterLayer>()?.Clock?.Invoke() is { } shipClock) ships.Frame(shipClock.Tick, shipClock.Alpha);
         sinceReport += PresentationClock.Current.RealDelta;
