@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Assets;
@@ -10,8 +11,9 @@ namespace Core.Game.Rendering.Minimap;
 /// <summary>
 /// The minimap (<c>nMenu::MiniMap</c>, <c>menuingame.xml &lt;miniMap&gt;</c>; hud-panels.md §2.7, §3.7, ingame-ui.md §3.8.5): the
 /// map picture, overlay 0 (territory) and overlay 1 (buildings) through the round mask <c>ui_mask_minimap</c>, the camera's
-/// view frame and the list symbols on top; a left press or drag moves the camera to the point under the cursor
-/// (<c>MiniMap::FocusCameraOnCursor</c> S 005f1520).
+/// view frame and the list symbols on top; a left press, and every move while the left button stays held, moves the camera to
+/// the vertex under the cursor (<c>MiniMap::FocusCameraOnCursor</c> S 005f1520 from <c>OnMouseButton0Down</c> S 005f18e0 and
+/// <c>OnMouseMove_Face8</c> S 005f2130).
 /// <para>
 /// The pictures are painted on the CPU (<see cref="MinimapPixels"/>) once, then only for the rectangles the world's
 /// <see cref="MapChanged"/> events name (<see cref="Note"/>: patterns and heights the map picture; territory overlay 0;
@@ -27,8 +29,19 @@ namespace Core.Game.Rendering.Minimap;
 /// ground without a second render of the scene].
 /// </para>
 /// <para>
-/// Not yet: the wheel zoom and the middle-button pan of the source rectangle (S 005f2390, S 005f2130), the ship and fight
-/// symbols (S 005f5bb0 items 1 to 3).
+/// Zoom and pan: the widget shows a rectangle of the pictures (<see cref="Source"/>, the original's mapping of the shape,
+/// <see cref="MinimapSource"/>). The wheel zooms about the cursor (<c>OnMouseWheel_Face8</c> S 005f2390,
+/// <c>ZoomAroundPoint</c> S 005f1af0), a held middle button pans (<c>OnMouseMove_Face8</c> S 005f2130, middle press
+/// S 005f1890); the rectangle goes to the pictures' shader (<c>src_rect</c> of <c>masked.gdshader</c>), the symbols, the view
+/// frame and the click mapping (<c>FocusCameraOnCursor</c> S 005f1520) follow it (<c>TextureToViewCoords</c> S 005f13f0).
+/// <c>CaptureMapTexture</c> S 005f3dd0 binds every new capture to the shape with the whole texture as its mapping, so the
+/// original resets the rectangle to the whole picture on each recapture (any new exploration, a building coming or going, a
+/// sacrifice starting) [inferred] from the code, not seen live; the remake keeps the player's zoom and pan (a harmful UI bug
+/// outside the simulation, fixed outright).
+/// </para>
+/// <para>
+/// Symbols (<c>MiniMap::RenderSymbols</c> S 005f5bb0): the local player's finished ships (symbol 3), the fights (symbol 4,
+/// those of other players at half alpha), the camera's view frame, then the list symbols; see <see cref="SymbolLayer"/>.
 /// </para>
 /// </summary>
 public sealed partial class MinimapView : Control
@@ -39,7 +52,7 @@ public sealed partial class MinimapView : Control
     readonly MapData shown = null!;
     readonly int local;
     readonly PlayerColours colours = null!;
-    readonly Action<Vector3> focus = null!;
+    readonly Action<int, int, bool> focus = null!;
     readonly Camera3D eye = null!;
     readonly RenderContext rc = null!;
     readonly MinimapColours objectColours = null!;
@@ -50,11 +63,24 @@ public sealed partial class MinimapView : Control
     readonly Image?[] images = new Image?[3];
     readonly ImageTexture?[] textures = new ImageTexture?[3];
     readonly bool[] changed = new bool[3];
-    readonly Control symbolLayer = null!;
+    readonly List<ShaderMaterial> pictureMaterials = new();
+    readonly SymbolLayer[] layers = new SymbolLayer[3];
+    readonly List<EntityId> queried = new();
+    readonly List<IFightView> fights = new();
     GridRect? dirtyBase, dirtyTerritory;
     bool dirtyObjects;
     Vector2[] frame = Array.Empty<Vector2>();
-    bool dragging;
+    // the symbols drawn and the ones being collected, swapped when they differ; collected once per simulation tick
+    List<WorldSymbol> worldSymbols = new(), nextSymbols = new();
+    int symbolsTick = int.MinValue;
+    bool hadListSymbols;
+    bool dragging, panning;
+    Vector2 lastPress;
+
+    /// <summary>
+    /// The part of the pictures the widget shows (zoom and pan).
+    /// </summary>
+    public MinimapSource Source { get; } = new();
 
     /// <summary>
     /// The symbol list (new messages put theirs here).
@@ -70,11 +96,12 @@ public sealed partial class MinimapView : Control
     /// <param name="world">the world whose map, buildings and chests are drawn</param>
     /// <param name="local">the local player (exploration)</param>
     /// <param name="colours">the players' colours</param>
-    /// <param name="focus">moves the match camera to a ground point (Godot's x and z): the original's <c>FocusOnVertex</c></param>
+    /// <param name="focus">moves the match camera to a vertex (x, y): the original's <c>FocusOnVertex</c>; the flag is true for
+    /// a jump of the view (the press), false for the moves of a left drag</param>
     /// <param name="eye">the camera the view frame is taken from</param>
     /// <param name="symbols">the symbol definitions</param>
     public MinimapView(UiBuilder ui, UiElement e, RenderContext rc, MapData shown, World world, int local, PlayerColours colours,
-                       Action<Vector3> focus, Camera3D eye, MinimapSymbols symbols)
+                       Action<int, int, bool> focus, Camera3D eye, MinimapSymbols symbols)
     {
         Name = "miniMap";
         this.rc = rc;
@@ -112,25 +139,44 @@ public sealed partial class MinimapView : Control
 
         // the map picture is the widget's own shape: CaptureMapTexture S 005f3dd0 binds the capture to it
         // (ShapedObject::BindTexture) in the first update, so the layout's ui_ingame "0 0 1 1" is never drawn; it goes
-        // through the shape's mask, the two overlay pictures through the mask of <overlays><shape> (menuingame.xml <miniMap>)
-        var material = Hud.HudFrame.MaskedMaterial(rc, e.Child("shape"), Size);
-        var overlayMaterial = Hud.HudFrame.MaskedMaterial(rc, e.Child("overlays").Child("shape"), Size) ?? material;
+        // through the shape's mask, the two overlay pictures through the mask of <overlays><shape> (menuingame.xml <miniMap>).
+        // All three are sampled linearly: the layout has no pointfiltering (the Object constructor S 004a3cc0 clears it), and
+        // DrawQuad S 004a88a0 then picks RenderUIElementMaskedTex2Linear
+        var shape = e.Child("shape");
+        var overlayShape = e.Child("overlays").Child("shape");
+        var baseMaterial = Hud.HudFrame.MaskShaderMaterial(rc, shape, Size);
+        var overlayMaterial = Hud.HudFrame.MaskShaderMaterial(rc, overlayShape, Size);
+        foreach (var m in new[] { baseMaterial, overlayMaterial })
+            if (m is not null) pictureMaterials.Add(m);
         for (int i = 0; i < 3; i++)
         {
-            images[i] = Image.CreateFromData(map.Width, map.Height, false, Image.Format.Rgba8, Picture(i));
+            int side = i == 0 ? pixels.BaseSize : pixels.OverlaySize;
+            images[i] = Image.CreateFromData(side, side, false, Image.Format.Rgba8, Picture(i));
             textures[i] = ImageTexture.CreateFromImage(images[i]);
             var rect = new TextureRect
             {
                 Name = i switch { 0 => "picture", 1 => "territory", _ => "objects" }, Texture = textures[i],
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
-                TextureFilter = TextureFilterEnum.Nearest, MouseFilter = MouseFilterEnum.Ignore, Material = i == 0 ? material : overlayMaterial,
+                TextureFilter = TextureFilterEnum.Linear, MouseFilter = MouseFilterEnum.Ignore, Material = i == 0 ? baseMaterial : overlayMaterial,
             };
             rect.SetAnchorsPreset(LayoutPreset.FullRect);
             AddChild(rect);
         }
-        symbolLayer = new SymbolLayer(this) { Name = "symbols", MouseFilter = MouseFilterEnum.Ignore };
-        symbolLayer.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(symbolLayer);
+        // the symbols go through the overlays' mask (MiniMap_DrawMapSymbol S 005f55a0: overlays[0]'s mask and mask UVs), the
+        // view frame is clipped by hand and drawn unmasked (DrawCameraFrustum S 005f2a50)
+        var symbolMaterial = Hud.HudFrame.MaskedMaterial(rc, overlayShape, Size) ?? Hud.HudFrame.MaskedMaterial(rc, shape, Size);
+        foreach (var kind in Enum.GetValues<SymbolLayer.Kind>())
+        {
+            var layer = new SymbolLayer(this, kind)
+            {
+                Name = kind switch { SymbolLayer.Kind.World => "worldSymbols", SymbolLayer.Kind.Frame => "frame", _ => "symbols" },
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            if (kind != SymbolLayer.Kind.Frame) layer.Material = symbolMaterial;
+            layer.SetAnchorsPreset(LayoutPreset.FullRect);
+            AddChild(layer);
+            layers[(int)kind] = layer;
+        }
     }
 
     /// <summary>
@@ -286,55 +332,102 @@ public sealed partial class MinimapView : Control
         for (int i = 0; i < 3; i++)
         {
             if (!changed[i] || images[i] is not { } img || textures[i] is not { } tex) continue;
-            img.SetData(map.Width, map.Height, false, Image.Format.Rgba8, Picture(i));
+            int side = i == 0 ? pixels.BaseSize : pixels.OverlaySize;
+            img.SetData(side, side, false, Image.Format.Rgba8, Picture(i));
             tex.Update(img);
             changed[i] = false;
         }
     }
 
-    // Godot's ground (x, z) → the minimap's 0..1 (u right, v down; the map's far side, larger y, at the top)
-    Vector2 ToUv(float x, float z)
-    {
-        var (x0, x1, z0, z1) = shown.Geometry.Extent;
-        return new Vector2((x - x0) / (x1 - x0), (z - z0) / (z1 - z0));
-    }
-
-    Vector2 FromUv(Vector2 uv)
-    {
-        var (x0, x1, z0, z1) = shown.Geometry.Extent;
-        return new Vector2(x0 + uv.X * (x1 - x0), z0 + uv.Y * (z1 - z0));
-    }
-
     /// <summary>
-    /// A cell's place on the minimap in pixels of the widget (<c>MapCellToViewPos</c> S 005f20c0).
+    /// A cell's place on the minimap in pixels of the widget (<c>MapCellToViewPos</c> S 005f20c0 and <c>TextureToViewCoords</c>
+    /// S 005f13f0): the picture point <c>(x / W, 1 − y / H)</c> of the cell's corner, through the zoom and pan.
     /// </summary>
     public Vector2 CellToLocal(MapPos c)
     {
-        var p = shown.Geometry.CellCenter(c);
-        return ToUv(p.X, p.Z) * Size;
+        var (x, y) = Source.ToView(c.X / (float)map.Width, 1f - c.Y / (float)map.Height);
+        return new Vector2(x, y) * Size;
     }
 
     /// <summary>
-    /// <c>FocusCameraOnCursor</c> S 005f1520: the camera to the map point under a point of the widget, clamped to the map.
+    /// <c>FocusCameraOnCursor</c> S 005f1520: the camera to the vertex under a point of the widget (0..1 across and down). The
+    /// point goes through the source rectangle to the picture point <c>(u, v)</c>; the vertex is <c>x = ⌊(4W + 1) · u⌋</c>,
+    /// <c>y = (4H + 1) − ⌊(4H + 1) · v⌋</c>, each clamped to the map's vertices (<c>nGame::Camera::FocusOnVertex</c> S 00786060).
+    /// <paramref name="jump"/>: a press (a jump of the view) rather than a move of a left drag.
     /// </summary>
-    public void FocusAt(Vector2 local)
+    public void FocusAt(Vector2 fraction, bool jump = true)
     {
-        var uv = new Vector2(Math.Clamp(local.X / Size.X, 0f, 1f), Math.Clamp(local.Y / Size.Y, 0f, 1f));
-        var p = FromUv(uv);
-        focus(new Vector3(p.X, 0, p.Y));
+        var (u, v) = Source.ToTexture(Math.Clamp(fraction.X, 0f, 1f), Math.Clamp(fraction.Y, 0f, 1f));
+        int vw = map.VertexWidth, vh = map.VertexHeight;
+        focus(Math.Clamp((int)(vw * u), 0, vw - 1), Math.Clamp(vh - (int)(vh * v), 0, vh - 1), jump);
     }
 
+    /// <summary>
+    /// The wheel (<c>OnMouseWheel_Face8</c> S 005f2390): <paramref name="notches"/> (forward positive) zoom the source
+    /// rectangle by <c>(15 − notches) / 15</c> about the point of the widget (0..1 across and down; <c>ZoomAroundPoint</c>
+    /// S 005f1af0). False when a zoom in is refused at the limit.
+    /// </summary>
+    public bool Wheel(int notches, Vector2 at)
+    {
+        if (!Source.ZoomAround(MinimapSource.WheelFactor(notches), at.X, at.Y)) return false;
+        SourceChanged();
+        return true;
+    }
+
+    /// <summary>
+    /// The middle-button drag (<c>OnMouseMove_Face8</c> S 005f2130): the picture follows a cursor move of
+    /// (<paramref name="dx"/>, <paramref name="dy"/>) in fractions of the widget.
+    /// </summary>
+    public void Pan(float dx, float dy)
+    {
+        Source.Pan(dx, dy);
+        SourceChanged();
+    }
+
+    // the pictures show the new source rectangle; the symbols and the view frame are placed through it
+    void SourceChanged()
+    {
+        var src = new Vector4(Source.X, Source.Y, Source.W, Source.H);
+        foreach (var m in pictureMaterials) m.SetShaderParameter("src_rect", src);
+        foreach (var layer in layers) layer.QueueRedraw();
+    }
+
+    Vector2 Fraction(Vector2 local) => local / Size;
+
+    // the widget's input, the hovered gate is the ellipse (_HasPoint): the original's mouse down is delivered to the
+    // hovered object only (Object::DispatchMouseDown S 0049ff00), a move and the wheel are handled "if hovered"
     public override void _GuiInput(InputEvent e)
     {
-        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb)
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } left)
         {
-            dragging = mb.Pressed;
-            if (mb.Pressed) FocusAt(mb.Position);
+            // OnMouseButton0Down S 005f18e0: lastPress = the cursor, then FocusCameraOnCursor
+            dragging = left.Pressed;
+            if (left.Pressed) { lastPress = Fraction(left.Position); FocusAt(lastPress); }
             AcceptEvent();
         }
-        else if (e is InputEventMouseMotion mm && dragging)
+        else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Middle } middle)
         {
-            FocusAt(mm.Position);
+            // OnMouseButton2Down S 005f1890: lastPress = the cursor, pressed[2] = 1; the release is the base class's
+            panning = middle.Pressed;
+            if (middle.Pressed) lastPress = Fraction(middle.Position);
+            AcceptEvent();
+        }
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
+        {
+            Wheel(wheel.ButtonIndex == MouseButton.WheelUp ? 1 : -1, Fraction(wheel.Position));
+            AcceptEvent();
+        }
+        else if (e is InputEventMouseMotion motion && (dragging || panning))
+        {
+            // OnMouseMove_Face8 S 005f2130: only while hovered; the pan wins over the left button's follow, which focuses on
+            // every move (FocusCameraOnCursor → FocusOnVertex, the same instant focus as the press; not a jump of the view here)
+            if (_HasPoint(motion.Position))
+            {
+                var c = Fraction(motion.Position);
+                if (panning) Pan(c.X - lastPress.X, c.Y - lastPress.Y);
+                else FocusAt(c, jump: false);
+                lastPress = c;
+            }
             AcceptEvent();
         }
     }
@@ -352,11 +445,50 @@ public sealed partial class MinimapView : Control
     {
         Symbols.TickExpire();
         var corners = ViewFrame();
-        if (!corners.SequenceEqual(frame) || Symbols.Symbols.Count > 0)
+        if (!corners.AsSpan().SequenceEqual(frame)) layers[(int)SymbolLayer.Kind.Frame].QueueRedraw();
+        frame = corners;
+        if (world.Tick != symbolsTick)
         {
-            frame = corners;
-            symbolLayer.QueueRedraw();
+            symbolsTick = world.Tick;
+            CollectWorldSymbols(nextSymbols);
+            if (!CollectionsMarshal.AsSpan(nextSymbols).SequenceEqual(CollectionsMarshal.AsSpan(worldSymbols)))
+            {
+                (worldSymbols, nextSymbols) = (nextSymbols, worldSymbols);
+                layers[(int)SymbolLayer.Kind.World].QueueRedraw();
+            }
         }
+        bool list = Symbols.Symbols.Count > 0;
+        if (list || hadListSymbols) layers[(int)SymbolLayer.Kind.List].QueueRedraw();
+        hadListSymbols = list;
+    }
+
+    // MiniMap::RenderSymbols S 005f5bb0 items 1 to 3, in its order: the local player's finished ships (symbol 3: the
+    // construction's remaining work 1 and 2 are both <= 0), at the ship's cell; the fights the local player is a side of
+    // (symbol 4), at the target building's anchor cell; then the other fights at half alpha, unless both sides are enemies
+    // of the local player (Player::IsEnemyOf S 005be280); a fight counts once its target reference is bound. There is no fog
+    // test, no blinking and no age
+    void CollectWorldSymbols(List<WorldSymbol> list)
+    {
+        var all = GridRect.All(map.Width, map.Height);
+        list.Clear();
+        queried.Clear();
+        world.Query(EntityKind.Ship, all, queried);
+        foreach (var id in queried)
+            if (world.TryGet<IShipView>(id, out var s) && s.Owner == local && s.Finished && !s.Cell.IsNone)
+                list.Add(new WorldSymbol(3, s.Cell.X, s.Cell.Y, 1f));
+        queried.Clear();
+        world.Query(EntityKind.Fight, all, queried);
+        fights.Clear();
+        foreach (var id in queried)
+            if (world.TryGet<IFightView>(id, out var f) && f.Target.IsValid && !f.Cell.IsNone) fights.Add(f);
+        queried.Clear();
+        foreach (var f in fights)
+            if (f.AttackerPlayer == local || f.DefenderPlayer == local) list.Add(new WorldSymbol(4, f.Cell.X, f.Cell.Y, 1f));
+        foreach (var f in fights)
+            if (f.AttackerPlayer != local && f.DefenderPlayer != local
+                && !(Selection.SelectionRules.IsEnemy(world, local, f.AttackerPlayer) && Selection.SelectionRules.IsEnemy(world, local, f.DefenderPlayer)))
+                list.Add(new WorldSymbol(4, f.Cell.X, f.Cell.Y, 0.5f));
+        fights.Clear();
     }
 
     /// <summary>
@@ -371,8 +503,7 @@ public sealed partial class MinimapView : Control
     // Terrain_RayHitGroundApprox S 0068a610; a miss keeps the corner); the near pair always takes the result, the far pair only
     // when it lies nearer to the camera than the far corner; when all four miss there is no frame. A point goes to the map's
     // (u, v) = ((x − originX) / extentX, 1 − (z − originZ) / extentZ) in the original's axes (Map_GetWorldExtentX S 00686f80:
-    // (vertices − 1) × step), then to the widget (TextureToViewCoords S 005f13f0 is the identity for the shape's mapping
-    // "0 0 1 1")
+    // (vertices − 1) × step), then through the source rectangle to the widget (TextureToViewCoords S 005f13f0)
     Vector2[] ViewFrame()
     {
         if (!IsInstanceValid(eye) || !eye.IsInsideTree()) return Array.Empty<Vector2>();
@@ -399,7 +530,8 @@ public sealed partial class MinimapView : Control
         for (int k = 0; k < 4; k++)
         {
             var uv = new Vector2((corners[k].X - g.OriginX) / extentX, 1 - (corners[k].Z - g.OriginZ) / extentZ);
-            result[k] = uv * Size;
+            var (vx, vy) = Source.ToView(uv.X, uv.Y);
+            result[k] = new Vector2(vx, vy) * Size;
         }
         return result;
     }
@@ -444,30 +576,65 @@ public sealed partial class MinimapView : Control
         return (a, b);
     }
 
+    readonly record struct WorldSymbol(int Type, int X, int Y, float Alpha);
+
+    /// <summary>
+    /// One of the three layers over the pictures, in the order <c>MiniMap::RenderSymbols</c> S 005f5bb0 draws them: the ships
+    /// and fights, the camera's view frame (<c>DrawCameraFrustum</c> S 005f2a50), the list symbols (messages and
+    /// <c>menu.addMinimapSymbol</c>, <c>MinimapSymbolList_DrawAll</c> S 005f5a90). The symbols are sprites of the symbol's
+    /// mapping size in screen pixels (<c>MiniMap_DrawMapSymbol</c> S 005f55a0: white, centred on the cell's place, no scaling
+    /// with the zoom or the widget), cut by the round mask; the view frame is clipped to the circle by hand and not masked.
+    /// </summary>
     sealed partial class SymbolLayer : Control
     {
-        readonly MinimapView owner;
+        public enum Kind { World, Frame, List }
 
-        public SymbolLayer(MinimapView owner) => this.owner = owner;
+        readonly MinimapView owner;
+        readonly Kind kind;
+
+        public SymbolLayer(MinimapView owner, Kind kind)
+        {
+            this.owner = owner;
+            this.kind = kind;
+        }
 
         public override void _Draw()
         {
-            var f = owner.frame;
-            if (f.Length == 4)
+            switch (kind)
             {
-                // each edge clipped to the round picture and drawn in white with the shape's alpha (the layout's shape has no
-                // colour: 1), its ends truncated to whole pixels (__ftol2) as UIRenderer::DrawLine2D S 004e1cb0 takes them
-                for (int k = 0; k < 4; k++)
-                    if (ClipToCircle(f[k], f[(k + 1) & 3], owner.Size) is { } seg)
-                        DrawLine(new Vector2((int)seg.A.X, (int)seg.A.Y), new Vector2((int)seg.B.X, (int)seg.B.Y), Colors.White, 1f);
+                case Kind.World:
+                    foreach (var s in owner.worldSymbols) Symbol(s.Type, new MapPos(s.X, s.Y), s.Alpha);
+                    break;
+                case Kind.Frame:
+                    var f = owner.frame;
+                    if (f.Length != 4) break;
+                    // each edge clipped to the round picture and drawn in white with the shape's alpha (the layout's shape has no
+                    // colour: 1), its ends truncated to whole pixels (__ftol2) as UIRenderer::DrawLine2D S 004e1cb0 takes them
+                    for (int k = 0; k < 4; k++)
+                        if (ClipToCircle(f[k], f[(k + 1) & 3], owner.Size) is { } seg)
+                            DrawLine(new Vector2((int)seg.A.X, (int)seg.A.Y), new Vector2((int)seg.B.X, (int)seg.B.Y), Colors.White, 1f);
+                    break;
+                default:
+                    // MiniMap_DrawMinimapSymbolEntry S 005f5a20: the alpha is the widget's (1) times remaining / (lifetime / 2) while
+                    // the symbol has a lifetime (full above half of it), at the symbol's cell truncated to whole cells
+                    foreach (var s in owner.Symbols.Symbols)
+                    {
+                        float alpha = 1f;
+                        if (s.Remaining >= 0 && owner.Symbols.Definitions.TryGetValue(s.Type, out var life) && life.Lifetime / 2 > 0)
+                            alpha = s.Remaining / (float)(life.Lifetime / 2);
+                        Symbol(s.Type, new MapPos((int)s.X, (int)s.Y), alpha);
+                    }
+                    break;
             }
-            foreach (var s in owner.Symbols.Symbols)
-            {
-                if (!owner.Symbols.Definitions.TryGetValue(s.Type, out var d)) continue;
-                if (owner.rc.Texture($"game/gfx/{d.Texture}.dds") is not { } tex) continue;
-                var at = owner.CellToLocal(new MapPos((int)s.X, (int)s.Y));
-                DrawTextureRectRegion(tex, new Rect2(at - new Vector2(d.W, d.H) / 2, new Vector2(d.W, d.H)), new Rect2(d.X, d.Y, d.W, d.H));
-            }
+        }
+
+        void Symbol(int type, MapPos cell, float alpha)
+        {
+            if (!owner.Symbols.Definitions.TryGetValue(type, out var d)) return;
+            if (owner.rc.Texture($"game/gfx/{d.Texture}.dds") is not { } tex) return;
+            var at = owner.CellToLocal(cell);
+            DrawTextureRectRegion(tex, new Rect2(at - new Vector2(d.W, d.H) / 2, new Vector2(d.W, d.H)), new Rect2(d.X, d.Y, d.W, d.H),
+                new Color(1, 1, 1, Math.Clamp(alpha, 0f, 1f)));
         }
     }
 }

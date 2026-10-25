@@ -184,14 +184,23 @@ public sealed partial class MatchCamera : Node
     /// </summary>
     public void FocusOn(Vector3 godot)
     {
-        Rules.FocusOn(FromGodot(godot));
         renderer.JumpView();
+        MoveFocus(godot);
+    }
+
+    /// <summary>
+    /// <see cref="FocusOn"/> without a jump of the view: the same focus as <c>FocusOnVertex</c> S 00786060, for a camera that
+    /// follows the cursor from frame to frame (a left drag over the minimap), whose terrain catches up as it does for a scroll.
+    /// </summary>
+    public void MoveFocus(Vector3 godot)
+    {
+        Rules.FocusOn(FromGodot(godot));
         Apply();
     }
 
     /// <summary>
-    /// The camera to a ground point (the minimap, a position given to an unattended run): the vertex nearest to it, as the
-    /// minimap's <c>FocusCameraOnCursor</c> S 005f1520 does, focused as <c>FocusOnVertex</c>.
+    /// The camera to a ground point (a position given to an unattended run): the vertex nearest to it, focused as
+    /// <c>FocusOnVertex</c> S 00786060.
     /// </summary>
     public void FocusOnPoint(Vector3 godot, MapGeometry g)
     {

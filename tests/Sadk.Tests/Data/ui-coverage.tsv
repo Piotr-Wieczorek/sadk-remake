@@ -15,7 +15,7 @@ menuingame.xml	btBack	partial
 menuingame.xml	btForward	partial
 menuingame.xml	btSettings	partial
 menuingame.xml	btStatistics	partial
-menuingame.xml	miniMap	partial	checks
+menuingame.xml	miniMap	partial
 menuingame.xml	miniMap/overlays	built
 menuingame.xml	miniMapBorder	built
 menuingame.xml	miniMapBorder/btQuests	partial

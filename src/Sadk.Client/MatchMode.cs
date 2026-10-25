@@ -406,7 +406,7 @@ public sealed partial class MatchView : Node3D
         renderer.AddChild(new Selection.SelectionRing(renderer, build.Selection, local) { SimTime = () => ringHost.Clock.Now });
         if (frame.Root is { } gameRoot)
         {
-            minimap = new Minimap.MinimapView(panelUi, gameRoot.Child("miniMap"), rc, map, world, local, colours, FocusPoint, renderer.Camera,
+            minimap = new Minimap.MinimapView(panelUi, gameRoot.Child("miniMap"), rc, map, world, local, colours, FocusVertex, renderer.Camera,
                 Minimap.MinimapSymbols.Read(rc.Document(Minimap.MinimapSymbols.File)));
             frame.AttachMinimap(panelUi, minimap, intents);
             var list = new Messages.MessageListView(panelUi, gameRoot.Child("messages"), messages, rc.Texture);
@@ -544,14 +544,40 @@ public sealed partial class MatchView : Node3D
     }
 
     /// <summary>
-    /// The camera to a ground point in Godot's world (the minimap, the run's <c>x</c>, <c>z</c>): the original's to the nearest
-    /// vertex (<c>FocusCameraOnCursor</c> S 005f1520, <c>FocusOnVertex</c> S 00786060), the free one to the point.
+    /// The camera to a ground point in Godot's world (the run's <c>x</c>, <c>z</c>): the original's to the nearest vertex
+    /// (<c>FocusOnVertex</c> S 00786060), the free one to the point.
     /// </summary>
     void FocusPoint(Vector3 at)
     {
         if (map is null) return;
         if (original is not null) original.FocusOnPoint(at, map.Geometry);
         else orbit?.JumpTo(at);
+    }
+
+    /// <summary>
+    /// The camera to a vertex (the minimap's <c>FocusCameraOnCursor</c> S 005f1520 → <c>FocusOnVertex</c> S 00786060), the
+    /// free one to the vertex's point. <paramref name="jump"/> marks a jump of the view (<see cref="WorldRenderer.JumpView"/>,
+    /// the terrain made for the new place before the frame): the press; the moves of a left drag, which the original focuses
+    /// on every mouse move (<c>OnMouseMove_Face8</c> S 005f2130), are not, so a drag does not rebuild the terrain per frame.
+    /// </summary>
+    void FocusVertex(int vx, int vy, bool jump)
+    {
+        if (map is null) return;
+        var at = map.Geometry.Vertex(vx, vy);
+        if (original is not null)
+        {
+            if (jump) original.FocusOn(at);
+            else original.MoveFocus(at);
+        }
+        else if (orbit is not null)
+        {
+            if (jump) orbit.JumpTo(at);
+            else
+            {
+                orbit.Focus = at;
+                orbit.Apply();
+            }
+        }
     }
 
     /// <summary>

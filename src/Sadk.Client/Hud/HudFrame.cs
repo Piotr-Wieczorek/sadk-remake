@@ -510,18 +510,27 @@ public sealed partial class HudFrame : Control
     /// The material of a <c>&lt;shape mask maskUV0 maskUV1&gt;</c> (ingame-ui.md §3.1.6) for a picture of <paramref name="size"/>
     /// pixels; null without a mask or when the shader does not load (the picture is then drawn unmasked).
     /// </summary>
-    public static ShaderMaterial? MaskedMaterial(RenderContext rc, UiElement shape, Vector2 size)
+    public static ShaderMaterial? MaskedMaterial(RenderContext rc, UiElement shape, Vector2 size) =>
+        shape.Attr("mask") is null ? null : MaskShaderMaterial(rc, shape, size);
+
+    /// <summary>
+    /// A material of the mask shader (<see cref="MaskShader"/>) for a picture of <paramref name="size"/> pixels, also for a shape
+    /// without a mask (or whose mask texture is missing: the picture is then whole), so its <c>src_rect</c> can show a part of
+    /// the picture (the minimap's zoom); null when the shader does not load.
+    /// </summary>
+    public static ShaderMaterial? MaskShaderMaterial(RenderContext rc, UiElement shape, Vector2 size)
     {
-        if (shape.Attr("mask") is not { } mask) return null;
         try
         {
             var m = new ShaderMaterial { Shader = rc.Assets.Load<Shader>(MaskShader, AssetKinds.Shader) };
-            if (rc.Texture("game/gfx/" + mask) is not { } maskTexture) return null;
-            m.SetShaderParameter("mask_tex", maskTexture);
-            var uv0 = shape.Pair("maskUV0") ?? Vector2.Zero;
-            var uv1 = shape.Pair("maskUV1") ?? Vector2.One;
-            m.SetShaderParameter("mask_uv", new Vector4(uv0.X, uv0.Y, uv1.X, uv1.Y));
             m.SetShaderParameter("rect_size", size);
+            if (shape.Attr("mask") is { } mask && rc.Texture("game/gfx/" + mask) is { } maskTexture)
+            {
+                m.SetShaderParameter("mask_tex", maskTexture);
+                var uv0 = shape.Pair("maskUV0") ?? Vector2.Zero;
+                var uv1 = shape.Pair("maskUV1") ?? Vector2.One;
+                m.SetShaderParameter("mask_uv", new Vector4(uv0.X, uv0.Y, uv1.X, uv1.Y));
+            }
             return m;
         }
         catch (AssetLoadException e)
@@ -581,8 +590,10 @@ public sealed partial class HudFrame : Control
 /// <summary>
 /// The frame's intents: <c>core.game.statistics {series?}</c> opens or closes the statistics panel (<c>btStatistics</c>; a series
 /// 0..7 opens it on that category), <c>core.game.messages.goto {row}</c> clicks a message row as the left button does,
-/// <c>core.game.messages.delete {row}</c> as the right button does, <c>core.game.minimap {u, v}</c> clicks the minimap at a point
-/// (0..1 of its picture).
+/// <c>core.game.messages.delete {row}</c> as the right button does; <c>core.game.minimap {u, v}</c> left-clicks the minimap at a
+/// point of its widget (0..1 across and down: the camera moves there), <c>core.game.minimap.wheel {u, v, notches}</c> turns the
+/// mouse wheel there (forward positive), <c>core.game.minimap.pan {dx, dy}</c> drags the picture with the middle button by that
+/// fraction of the widget.
 /// </summary>
 public sealed class HudHandlers
 {
@@ -691,10 +702,13 @@ public sealed class HudHandlers
     void OpenSacrificeTarget(BuildingParams p) => match.Hud?.OpenSacrificeTargets(new EntityId(p.Building));
 
     [Handler("core.game.minimap")]
-    void Minimap(PointParams p)
-    {
-        if (match.Hud?.Minimap is { } m) m.FocusAt(new Vector2(p.U, p.V) * m.Size);
-    }
+    void Minimap(PointParams p) => match.Hud?.Minimap?.FocusAt(new Vector2(p.U, p.V));
+
+    [Handler("core.game.minimap.wheel")]
+    void MinimapWheel(MinimapWheelParams p) => match.Hud?.Minimap?.Wheel(p.Notches, new Vector2(p.U, p.V));
+
+    [Handler("core.game.minimap.pan")]
+    void MinimapPan(MinimapPanParams p) => match.Hud?.Minimap?.Pan(p.Dx, p.Dy);
 }
 
 /// <summary>
@@ -716,6 +730,16 @@ public sealed record RowParams(int Row = 0);
 /// A point of the minimap, 0..1 across and down.
 /// </summary>
 public sealed record PointParams(float U = 0.5f, float V = 0.5f);
+
+/// <summary>
+/// The mouse wheel turned by <c>Notches</c> (forward positive: zoom in) over a point of the minimap, 0..1 across and down.
+/// </summary>
+public sealed record MinimapWheelParams(float U = 0.5f, float V = 0.5f, int Notches = 1);
+
+/// <summary>
+/// A middle-button drag over the minimap by (<c>Dx</c>, <c>Dy</c>), fractions of the widget.
+/// </summary>
+public sealed record MinimapPanParams(float Dx = 0f, float Dy = 0f);
 
 /// <summary>
 /// A requester's answer.

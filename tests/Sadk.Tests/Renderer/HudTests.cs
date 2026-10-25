@@ -116,13 +116,13 @@ public sealed class HudTests
         Assert.Equal(0xff000000u, MinimapPixels.BasePixel(false, 0xff336699u));
         Assert.Equal(0xff336699u, MinimapPixels.BasePixel(true, 0x00336699u));
         uint Colour(int p) => p == 0 ? 0xff1020ffu : 0xff40ff00u;
-        var px = new MinimapPixels(4, 1);
+        var px = new MinimapPixels(4, 1, 4, 4);   // four cells in a row, one pixel each (row 0 is the cells' row)
         // cells 0 and 1 explored, 2 and 3 not; cells 1 and 3 in player 0's territory (interior), 0 and 2 nobody's
         bool Explored(int x, int y) => x < 2;
         px.PaintBase(GridRect.All(4, 1), (x, y) => 0xff808080u, Explored);
         foreach (int x in new[] { 1, 3 })
         {
-            int o = px.Offset(x, 0);
+            int o = x * 4;
             uint c = MinimapPixels.TerritoryPixel(0, 0, Explored(x, 0), Colour);
             px.Territory[o] = (byte)(c >> 16);
             px.Territory[o + 1] = (byte)(c >> 8);
@@ -147,12 +147,48 @@ public sealed class HudTests
         Assert.Equal(0x00aaaaaau, MinimapPixels.ObjectPixel(new(5, 5, false, false, false, false), false, colours));
 
         // four pixels: the cell, the one left of it and the two above (larger y); row 0 is the largest y
-        var px = new MinimapPixels(8, 8);
+        var px = new MinimapPixels(8, 8, 8, 8);
         px.PaintObjects(new[] { new MinimapBuilding(3, 2, false, false, false, false) }, (_, _) => true, colours);
-        foreach (var (x, y) in new[] { (3, 2), (2, 2), (2, 3), (3, 3) }) Assert.Equal(0xffaaaaaau, px.Pixel(px.Objects, x, y));
-        Assert.Equal(0u, px.Pixel(px.Objects, 4, 2));
-        Assert.Equal(0u, px.Pixel(px.Objects, 3, 1));
-        Assert.Equal((8 - 1 - 2) * 8 * 4 + 3 * 4, px.Offset(3, 2));
+        foreach (var (x, y) in new[] { (3, 2), (2, 2), (2, 3), (3, 3) }) Assert.Equal(0xffaaaaaau, MinimapPixels.Pixel(px.Objects, 8, x, 8 - 1 - y));
+        Assert.Equal(0u, MinimapPixels.Pixel(px.Objects, 8, 4, 8 - 1 - 2));
+        Assert.Equal(0u, MinimapPixels.Pixel(px.Objects, 8, 3, 8 - 1 - 1));
+        Assert.Equal(0xffaaaaaau, px.PixelOfCell(px.Objects, 8, 3, 2));
+
+        // the overlay is 256 × 256 whatever the map: on a 128-cell map each cell covers 2 × 2 pixels and the dot is the
+        // building's first pixel, the one left of it and the two above them (S 005f4390), so 3 × 3 pixels in all
+        var big = new MinimapPixels(128, 128);
+        big.PaintObjects(new[] { new MinimapBuilding(10, 20, false, false, false, false) }, (_, _) => true, colours);
+        int lit = 0;
+        for (int r = 0; r < 256; r++)
+            for (int c = 0; c < 256; c++)
+                if (MinimapPixels.Pixel(big.Objects, 256, c, r) != 0) lit++;
+        Assert.Equal(9, lit);
+        // a 512-cell map skips cells: the building's cell is sampled by no pixel when its column is odd
+        var wide = new MinimapPixels(512, 512);
+        wide.PaintObjects(new[] { new MinimapBuilding(11, 20, false, false, false, false) }, (_, _) => true, colours);
+        Assert.All(wide.Objects, b => Assert.Equal(0, b));
+    }
+
+    [Theory]
+    [InlineData(100, 70, 64)]
+    [InlineData(256, 256, 512)]
+    [InlineData(128, 192, 256)]
+    [InlineData(512, 512, 256)]
+    public void PixelsOfARectangleAreTheOnesThatSampleItsCells(int w, int h, int size)
+    {
+        var px = new MinimapPixels(w, h, size, size);
+        var rect = new GridRect(w / 5, h / 7, w / 5 + w / 3, h / 7 + h / 4);
+        var (c0, c1, r0, r1) = px.PixelsOf(rect, size);
+        for (int r = 0; r < size; r++)
+            for (int c = 0; c < size; c++)
+            {
+                int x = MinimapPixels.CellX(c, size, w), y = MinimapPixels.CellY(r, size, h);
+                bool inside = x >= rect.X0 && x <= rect.X1 && y >= rect.Y0 && y <= rect.Y1;
+                Assert.Equal(inside, c >= c0 && c <= c1 && r >= r0 && r <= r1);
+            }
+        // row 0 is the far side of the map (the largest y)
+        Assert.Equal(h - 1, MinimapPixels.CellY(0, size, h));
+        if (size >= h) Assert.Equal(0, MinimapPixels.CellY(size - 1, size, h));
     }
 
     [Fact]
@@ -174,18 +210,18 @@ public sealed class HudTests
         int i = castle.Y * map.Width + castle.X;
         Assert.Equal(0, map.Territory[i]);
         Assert.True(Explored(castle.X, castle.Y));
-        Assert.Equal(0x990000ffu, px.Pixel(px.Territory, castle.X, castle.Y));
-        Assert.Equal(Pattern(castle.X, castle.Y), px.Pixel(px.Base, castle.X, castle.Y));
+        Assert.Equal(0x990000ffu, px.PixelOfCell(px.Territory, px.OverlaySize, castle.X, castle.Y));
+        Assert.Equal(Pattern(castle.X, castle.Y), px.PixelOfCell(px.Base, px.BaseSize, castle.X, castle.Y));
         // a border cell of the local territory is opaque
         int border = Enumerable.Range(0, map.Width * map.Height).First(k => map.Territory[k] == 0 && (map.GridStates[k] & GridBits.Border) != 0);
-        Assert.Equal(0xff0000ffu, px.Pixel(px.Territory, border % map.Width, border / map.Width));
+        Assert.Equal(0xff0000ffu, px.PixelOfCell(px.Territory, px.OverlaySize, border % map.Width, border / map.Width));
         // the other player's territory lies unexplored at the start: its alpha is 0, and the map picture there is opaque black
         // (the capture copy is X8R8G8B8, MiniMap::Create S 005f3be0)
         int other = Enumerable.Range(0, map.Width * map.Height).First(k => map.Territory[k] == 1);
         int ox = other % map.Width, oy = other / map.Width;
         Assert.False(Explored(ox, oy));
-        Assert.Equal(0u, px.Pixel(px.Territory, ox, oy) >> 24);
-        Assert.Equal(0xff000000u, px.Pixel(px.Base, ox, oy));
+        Assert.Equal(0u, px.PixelOfCell(px.Territory, px.OverlaySize, ox, oy) >> 24);
+        Assert.Equal(0xff000000u, px.PixelOfCell(px.Base, px.BaseSize, ox, oy));
     }
 
     // ── the top right bar and the quest log ───────────────────────────────────────────────────────────────────────

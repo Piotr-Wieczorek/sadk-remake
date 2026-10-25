@@ -80,10 +80,10 @@ times, bars and fans, a click selects the site; the sacrifices aimed at the loca
 `sacrificestartedeffect` when one starts), the quest lines at the right edge and the quest log behind the `!` right of the
 minimap, and the sacrifice target chooser of action 22; `hud=false` hides it for pictures, `debug=true` adds the build's
 report and the debug panel. The intents `core.game.statistics {series}`, `core.game.messages.goto {row}`,
-`.messages.delete {row}`, `core.game.minimap {u, v}`, `core.game.quests`, `core.game.topbar {menu, entry}`,
-`core.game.requester {yes}`, `core.game.loadpanel {row, load}`, `core.game.sacrificetarget {player}` and
-`core.game.sacrificebar {button, mouse}` (`mouse=true`: a real click through the viewport's input) drive them
-unattended. The tick driver also runs a world without
+`.messages.delete {row}`, `core.game.minimap {u, v}` (a left click), `.minimap.wheel {u, v, notches}`, `.minimap.pan {dx, dy}`
+(the middle-button drag), `core.game.quests`, `core.game.topbar {menu, entry}`, `core.game.requester {yes}`,
+`core.game.loadpanel {row, load}`, `core.game.sacrificetarget {player}` and `core.game.sacrificebar {button, mouse}`
+(`mouse=true`: a real click through the viewport's input) drive them unattended. The tick driver also runs a world without
 a map in the overlay `core.game.simdebug`. Both have the debug panel (in the match with `debug=true`; its speed button goes
 the way every action will: intent, handler, command; P pauses as the original's pause key, with its panel), which can stop
 after some ticks and write the session's command log for a replay, or (the overlay) pause and take pictures of the pause
