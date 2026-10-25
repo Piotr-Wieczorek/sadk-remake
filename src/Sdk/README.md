@@ -281,17 +281,30 @@ added in `OnLoad` with `ctx.AddSettingsStage(...)`. A name without a dot becomes
 and `String` declare a value; `Int` and `Float` with a minimum and a maximum are shown as a slider, `Choice` (a text that
 is one of a list) as a combo box. The scope says who owns it: `User` (presentation and input only, local, applies at
 once), `Startup` (read during the data stage and by game rules, part of the mod set, the host's values win; a change
-applies the next time the mods load) and `Match`. The options panel shows a group per loaded mod with its user settings,
-then its startup settings; a setting is labelled by the text key `!<full name>` from your text tables (a choice by
-`!<full name>.<choice>`), else by its description.
+applies the next time the mods load) and `Match`. A setting is labelled by the text key `!<full name>` from your text
+tables (a choice by `!<full name>.<choice>`), else by its description.
+
+Where the options show them is yours to choose. The tabs are an open registry: the engine's `graphics`, `shadows`,
+`quality`, `audio`, `keys` (key bindings, and core.game's camera and cursor), `interface`, core.game's `game`, and every tab
+a mod adds with `Tab(id, title)` are equal. `Section(id, title, tab)` opens a section of your own; the settings you declare
+after it stand in it, in their order, your user settings first and your startup settings under a note. Sections stand in
+the order they are inserted (the engine's first, then the mods' in load order). A section that names no tab, or one no
+loaded mod adds, goes onto a tab of your own under your mod's title, and so do settings declared before any `Section`.
+`Section(..., advanced: true)` shows only while the player has the advanced graphics on (for graphics settings beside the
+engine's); `Unlisted()` keeps the settings after it stored but out of the options. Match settings are not listed (the host
+sets them in the pre-game room).
 
 ```csharp
 public sealed class VikingsSettings : ISettingsStage               // ctx.AddSettingsStage(new VikingsSettings()) in OnLoad
 {
     public void Declare(ModSettings s)
     {
+        s.Section("vikings", "!vikings.options", tab: "game");    // beside the base game's options
         s.Bool("richFisheries", true, SettingScope.Startup, "Fisheries catch twice as much");
         s.Choice("raidWarning", "Message", new[] { "Message", "Sound", "Off" }, SettingScope.User, "How a raid is announced");
+        s.Tab("vikings.sagas", "!vikings.sagas");                  // a tab of your own; other mods may add sections to it
+        s.Section("sagas", tab: "vikings.sagas");
+        s.Bool("skaldVoices", true, SettingScope.User, "Skalds sing the sagas");
     }
 }
 ```

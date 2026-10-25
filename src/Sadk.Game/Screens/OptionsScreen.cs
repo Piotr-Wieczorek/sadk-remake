@@ -12,9 +12,12 @@ namespace Sadk.Game.Screens;
 
 /// <summary>
 /// <c>engine.options {tab?}</c>: the options screen, an overlay of the game's own over any mode (the main menu's
-/// "Settings", the map view's "Options"). Its tabs: the language, the graphics, the shadows, the quality settings, the
-/// window, the sound volumes, and the mods' user settings (docs/remake/mods.md §6.2). Changes apply at once, as in the viewer, and the game
-/// keeps them in the game folder's <c>settings.xml</c> (the mods' in their profile); "Defaults" puts the shown tab back.
+/// "Settings", the map view's "Options") while no mod replaces it (core.game's panel does). Its tabs and their sections come
+/// from the options registry (<see cref="EngineOptions.Build"/>, docs/remake/mods.md §6.2: the engine's places, then the mods'),
+/// as core.game's panel's do; without the advanced graphics (<see cref="InterfaceSettings.AdvancedGraphics"/>) the graphics show
+/// the presets only (renderer.md §19). Changes apply at once, and the game keeps them in the game folder's <c>settings.xml</c>
+/// (the mods' in their profile); "Defaults" puts the shown tab back. The key bindings are core.game's panel's: their items are
+/// left out here.
 /// </summary>
 public sealed class OptionsOverlay : Overlay
 {
@@ -31,16 +34,13 @@ public sealed class OptionsOverlay : Overlay
 /// </summary>
 public sealed partial class OptionsScreen : Control
 {
-    /// <summary>
-    /// The tabs in order: their names (the <c>tab</c> parameter, the text key <c>!engine.options.tab.&lt;name&gt;</c>).
-    /// </summary>
-    public static IReadOnlyList<string> Tabs { get; } = new[] { "language", "graphics", "shadows", "quality", "window", "audio", "mods" };
-
     readonly IntentEmitter intents = null!;
     readonly Action close = null!;
     readonly TabContainer tabs = new() { SizeFlagsVertical = SizeFlags.ExpandFill };
-    readonly VBoxContainer languages = new();
-    readonly ButtonGroup languageGroup = new();
+    readonly List<string> shownTabs = new();
+    OptionsRegistry registry = new();
+    // whether the tabs show every graphics control (InterfaceSettings.AdvancedGraphics when they were made)
+    bool advanced;
 
     /// <summary>
     /// For Godot, which makes a node type's objects itself in some cases.
@@ -64,15 +64,7 @@ public sealed partial class OptionsScreen : Control
         panel.AddChild(box);
         box.AddChild(UiFonts.Style(new Label { Text = "!engine.options", HorizontalAlignment = HorizontalAlignment.Center }, GaramondRole.Head));
         box.AddChild(tabs);
-
-        AddTab("language", BuildLanguages());
-        AddTab("graphics", new SettingsForm(RenderSettings.Current, tab: ""));
-        AddTab("shadows", new SettingsForm(RenderSettings.Current, tab: "shadows"));
-        AddTab("quality", new SettingsForm(RenderSettings.Current, tab: "quality"));
-        AddTab("window", BuildWindow());
-        // the volumes (the original's sound sliders of menuoptions.xml and the remake's own; AudioSettings)
-        AddTab("audio", new SettingsForm(AudioSettings.Current));
-        AddTab("mods", BuildMods());
+        BuildTabs();
 
         var bottom = new HBoxContainer();
         bottom.AddChild(new Label
@@ -90,15 +82,14 @@ public sealed partial class OptionsScreen : Control
         if (tab is not null) ShowTab(tab);
     }
 
-    public override void _EnterTree()
-    {
-        if (Locale.Current is { } text) text.Changed += RefreshLanguages;
-    }
+    /// <summary>
+    /// The shown tabs' ids in their order.
+    /// </summary>
+    public IReadOnlyList<string> Tabs => shownTabs;
 
-    public override void _ExitTree()
-    {
-        if (Locale.Current is { } text) text.Changed -= RefreshLanguages;
-    }
+    public override void _EnterTree() => InterfaceSettings.Current.Changed += InterfaceChanged;
+
+    public override void _ExitTree() => InterfaceSettings.Current.Changed -= InterfaceChanged;
 
     public override void _UnhandledInput(InputEvent e)
     {
@@ -108,21 +99,107 @@ public sealed partial class OptionsScreen : Control
     }
 
     /// <summary>
-    /// Shows a tab by its name (<see cref="Tabs"/>); an unknown name changes nothing.
+    /// Shows a tab by its id, an alias (<see cref="EngineOptions.TabAliases"/>) or a section's id; an unknown name changes
+    /// nothing.
     /// </summary>
     public void ShowTab(string name)
     {
-        int i = Tabs.ToList().IndexOf(name.ToLowerInvariant());
-        if (i >= 0) tabs.CurrentTab = i;
+        if (EngineOptions.TabNamed(registry, shownTabs, name) is { } id) tabs.CurrentTab = shownTabs.IndexOf(id);
     }
 
-    void AddTab(string name, Control content)
+    // the advanced graphics switched: the tabs made anew once the change is through (the switch is among what goes)
+    void InterfaceChanged()
     {
-        var scroll = new ScrollContainer { Name = name, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        content.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        scroll.AddChild(content);
-        tabs.AddChild(scroll);
-        tabs.SetTabTitle(tabs.GetTabCount() - 1, $"!engine.options.tab.{name}");
+        if (InterfaceSettings.Current.AdvancedGraphics == advanced) return;
+        Callable.From(() =>
+        {
+            var shown = tabs.CurrentTab >= 0 && tabs.CurrentTab < shownTabs.Count ? shownTabs[tabs.CurrentTab] : null;
+            BuildTabs();
+            if (shown is not null) ShowTab(shown);
+        }).CallDeferred();
+    }
+
+    // ── the tabs ──
+
+    void BuildTabs()
+    {
+        foreach (var c in tabs.GetChildren())
+        {
+            tabs.RemoveChild(c);
+            c.QueueFree();
+        }
+        shownTabs.Clear();
+        advanced = InterfaceSettings.Current.AdvancedGraphics;
+        registry = EngineOptions.Build(GameMods.Current?.Settings, InputSettings.Current.Actions.Where(a => InputMap.HasAction(a)).ToList());
+        foreach (var problem in registry.Problems) GD.PrintErr($"engine.options: {problem}");
+        foreach (var tab in registry.Shown(advanced))
+        {
+            var content = new VBoxContainer { ThemeTypeVariation = ThemeVariations.FormColumn };
+            foreach (var section in registry.SectionsOf(tab.Id, advanced)) BuildSection(content, section);
+            if (content.GetChildCount() == 0)
+            {
+                content.QueueFree();
+                continue;
+            }
+            var scroll = new ScrollContainer { Name = tab.Id, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+            content.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            scroll.AddChild(content);
+            tabs.AddChild(scroll);
+            tabs.SetTabTitle(tabs.GetTabCount() - 1, tab.TitleKey);
+            shownTabs.Add(tab.Id);
+        }
+    }
+
+    /// <summary>
+    /// A section: its heading, then its items' rows; the engine's settings of one section type that follow each other as one form,
+    /// a mod's startup settings after its user settings under the note that they apply when the mods load again.
+    /// </summary>
+    void BuildSection(VBoxContainer box, OptionsSectionInfo section)
+    {
+        var rows = new List<Control>();
+        var mods = GameMods.Current?.Settings;
+        Type? formType = null;
+        var formItems = new List<string>();
+        void EndForm()
+        {
+            if (formType is not null && formItems.Count > 0) rows.Add(new SettingsForm(EngineOptions.CurrentOf(formType), only: formItems.ToList()));
+            formType = null;
+            formItems.Clear();
+        }
+        var startup = new List<SettingDeclaration>();
+        foreach (var item in section.Items)
+        {
+            if (EngineOptions.SettingOf(item) is var (type, s) && !(type == typeof(WindowSettings) && s.Name == nameof(WindowSettings.Screen)))
+            {
+                if (type != formType) EndForm();
+                formType = type;
+                formItems.Add(s.Name);
+                continue;
+            }
+            EndForm();
+            if (item == EngineOptions.Language) rows.Add(BuildLanguages());
+            else if (item == EngineOptions.WindowSize) rows.Add(ResolutionRow());
+            else if (item == EngineOptions.Item<WindowSettings>(nameof(WindowSettings.Screen))) rows.Add(ScreenRow());
+            else if (item == EngineOptions.Preset) rows.Add(PresetRow());
+            else if (mods?.Find(item) is { } d)
+            {
+                if (d.Scope == SettingScope.Startup) startup.Add(d);
+                else rows.Add(ModSettingRow(mods, d));
+            }
+            // a key binding (input:<action>): core.game's panel has them
+        }
+        EndForm();
+        if (startup.Count > 0 && mods is not null)
+        {
+            rows.Add(new Label { Text = "!engine.options.mods.startup", AutowrapMode = TextServer.AutowrapMode.WordSmart, ThemeTypeVariation = ThemeVariations.Note });
+            rows.AddRange(startup.Select(d => ModSettingRow(mods, d)));
+        }
+        if (rows.Count == 0) return;
+        var heading = SettingsForm.Heading(section.TitleKey);
+        // a mod's title as it is shown
+        if (!section.TitleKey.StartsWith('!')) heading.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+        box.AddChild(heading);
+        foreach (var r in rows) box.AddChild(r);
     }
 
     // ── language ──
@@ -130,6 +207,8 @@ public sealed partial class OptionsScreen : Control
     Control BuildLanguages()
     {
         var box = new VBoxContainer();
+        var languages = new VBoxContainer();
+        var group = new ButtonGroup();
         box.AddChild(SettingsForm.Heading("!engine.options.language"));
         box.AddChild(languages);
         box.AddChild(new Label
@@ -137,9 +216,13 @@ public sealed partial class OptionsScreen : Control
             Text = "!engine.options.language.note", ThemeTypeVariation = ThemeVariations.Note,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
-        // the interface font: text, like the language
-        box.AddChild(new SettingsForm(InterfaceSettings.Current));
-        RefreshLanguages();
+        void Refresh() => RefreshLanguages(languages, group);
+        Refresh();
+        if (Locale.Current is { } text)
+        {
+            text.Changed += Refresh;
+            box.TreeExiting += () => text.Changed -= Refresh;
+        }
         return box;
     }
 
@@ -147,7 +230,7 @@ public sealed partial class OptionsScreen : Control
     /// The languages the text service has tables for, each by its own name (<c>!engine.language.name</c> in its own
     /// table) and code.
     /// </summary>
-    void RefreshLanguages()
+    void RefreshLanguages(VBoxContainer languages, ButtonGroup group)
     {
         foreach (var c in languages.GetChildren()) { languages.RemoveChild(c); c.QueueFree(); }
         var service = Locale.Current;
@@ -157,7 +240,7 @@ public sealed partial class OptionsScreen : Control
             var name = service.GameTable(code).TryGetValue("!engine.language.name", out var n) ? n : code;
             var b = new CheckBox
             {
-                Text = $"{name} ({code})", ButtonGroup = languageGroup, ButtonPressed = code == service.Language,
+                Text = $"{name} ({code})", ButtonGroup = group, ButtonPressed = code == service.Language,
                 AutoTranslateMode = AutoTranslateModeEnum.Disabled, Name = code,
             };
             b.Toggled += on =>
@@ -175,14 +258,11 @@ public sealed partial class OptionsScreen : Control
         }
     }
 
-    // ── window ──
+    // ── the window ──
 
-    Control BuildWindow()
+    static Control ResolutionRow()
     {
         var s = WindowSettings.Current;
-        var box = new VBoxContainer { ThemeTypeVariation = ThemeVariations.FormColumn };
-        box.AddChild(new SettingsForm(s, only: new[] { nameof(WindowSettings.Mode) }));
-
         var sizes = new OptionButton { AutoTranslateMode = AutoTranslateModeEnum.Disabled, Name = "Resolution" };
         var listed = new List<Vector2I>();
         void ShowSizes()
@@ -210,8 +290,17 @@ public sealed partial class OptionsScreen : Control
             (s.Width, s.Height) = (v.X, v.Y);
             s.NotifyChanged();
         };
-        box.AddChild(Hint(SettingsForm.Row("!engine.window.resolution", sizes), "!engine.window.resolution.tip"));
+        var row = Hint(SettingsForm.Row("!engine.window.resolution", sizes), "!engine.window.resolution.tip");
+        ShowSizes();
+        // the sizes follow changes made elsewhere; the subscription goes with the view
+        s.Changed += ShowSizes;
+        row.TreeExiting += () => s.Changed -= ShowSizes;
+        return row;
+    }
 
+    static Control ScreenRow()
+    {
+        var s = WindowSettings.Current;
         var screens = new OptionButton { Name = "Screen" };
         int count = DisplayServer.GetName() == "headless" ? 1 : DisplayServer.GetScreenCount();
         screens.AddItem("!engine.window.screen.auto");
@@ -228,19 +317,12 @@ public sealed partial class OptionsScreen : Control
             s.Screen = screen;
             s.NotifyChanged();
         };
-        box.AddChild(SettingsForm.Row("!engine.window.screen", screens));
-        box.AddChild(new SettingsForm(s, only: new[] { nameof(WindowSettings.VSync), nameof(WindowSettings.MaxFps) }));
-
-        void Refresh()
-        {
-            ShowSizes();
-            screens.Select(Math.Clamp(s.Screen + 1, 0, count));
-        }
+        var row = SettingsForm.Row("!engine.window.screen", screens);
+        void Refresh() => screens.Select(Math.Clamp(s.Screen + 1, 0, count));
         Refresh();
-        // the screen and the sizes follow changes made elsewhere; the subscription goes with the view
         s.Changed += Refresh;
-        box.TreeExiting += () => s.Changed -= Refresh;
-        return box;
+        row.TreeExiting += () => s.Changed -= Refresh;
+        return row;
     }
 
     static Control Hint(Control row, string key)
@@ -249,45 +331,40 @@ public sealed partial class OptionsScreen : Control
         return row;
     }
 
-    // ── mods ──
+    // ── the graphics preset ──
 
     /// <summary>
-    /// The loaded mods' user and startup settings (mods.md §6.2), grouped by mod in load order, each mod's user settings
-    /// first. A user setting changes at once (<see cref="ModSettings.Set"/>); a startup setting (the switches of the
-    /// <c>refined</c> mod's fixes, say) belongs to the mod set and its rules, so a change is kept in the profile and takes effect
-    /// when the mods are loaded again (the mods screen's Apply, or the next start), which a note above them says.
-    /// Both are kept in the profile.
+    /// The graphics preset (<see cref="GraphicsPresets"/>): the five presets, and Custom after them while the settings hold none.
     /// </summary>
-    Control BuildMods()
+    static Control PresetRow()
     {
-        var box = new VBoxContainer { ThemeTypeVariation = ThemeVariations.FormColumn };
-        var settings = GameMods.Current?.Settings;
-        var shown = settings?.OfScope(SettingScope.User).Concat(settings.OfScope(SettingScope.Startup)).ToList() ?? new List<SettingDeclaration>();
-        if (settings is null || shown.Count == 0)
+        var render = RenderSettings.Current;
+        var presets = new OptionButton { Name = "Preset" };
+        bool showing = false;
+        void Refresh()
         {
-            box.AddChild(new Label { Text = "!engine.options.mods.none", AutowrapMode = TextServer.AutowrapMode.WordSmart });
-            return box;
+            showing = true;
+            presets.Clear();
+            foreach (var p in GraphicsPresets.All) presets.AddItem(p.TitleKey);
+            var held = GraphicsPresets.Of(render);
+            if (held is null) presets.AddItem(GraphicsPresets.CustomKey);
+            presets.Select(held?.Level ?? GraphicsPresets.All.Count);
+            showing = false;
         }
-        var order = GameMods.Current!.Mods.Select(m => m.Id).ToList();
-        foreach (var group in shown.GroupBy(d => d.ModId).OrderBy(g => order.IndexOf(g.Key)))
+        presets.ItemSelected += i =>
         {
-            var title = GameMods.Catalog.Mods.FirstOrDefault(m => m.Id == group.Key)?.Manifest.Title is { Length: > 0 } t ? t : group.Key;
-            var heading = SettingsForm.Heading(title);
-            heading.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
-            box.AddChild(heading);
-            bool noted = false;
-            foreach (var d in group)
-            {
-                if (d.Scope == SettingScope.Startup && !noted)
-                {
-                    box.AddChild(new Label { Text = "!engine.options.mods.startup", AutowrapMode = TextServer.AutowrapMode.WordSmart, ThemeTypeVariation = ThemeVariations.Note });
-                    noted = true;
-                }
-                box.AddChild(ModSettingRow(settings, d));
-            }
-        }
-        return box;
+            if (showing || i >= GraphicsPresets.All.Count || GraphicsPresets.All[(int)i].Holds(render)) return;
+            GraphicsPresets.All[(int)i].Apply(render);
+            render.NotifyChanged();
+        };
+        var row = Hint(SettingsForm.Row("!engine.options.preset", presets), "!engine.options.preset.tip");
+        Refresh();
+        render.Changed += Refresh;
+        row.TreeExiting += () => render.Changed -= Refresh;
+        return row;
     }
+
+    // ── the mods' settings ──
 
     static Control ModSettingRow(ModSettings settings, SettingDeclaration d)
     {
@@ -337,54 +414,53 @@ public sealed partial class OptionsScreen : Control
     // ── defaults ──
 
     /// <summary>
-    /// Puts the shown tab back to its defaults: the language to the installation's, the graphics tabs' and the window's
-    /// settings to theirs, the mods' user settings to their declarations' defaults.
+    /// Puts the shown tab back to its defaults, item by item: the engine's settings to theirs, the language to the
+    /// installation's, the graphics to the default preset (<see cref="GraphicsPresets.Default"/>), the mods' user settings to
+    /// their declarations' defaults (a startup setting's default applies from the next load of the mods); then the tabs are made
+    /// anew.
     /// </summary>
     void Defaults()
     {
-        var tab = Tabs[tabs.CurrentTab];
-        switch (tab)
+        if (tabs.CurrentTab < 0 || tabs.CurrentTab >= shownTabs.Count) return;
+        var tab = shownTabs[tabs.CurrentTab];
+        var changed = new HashSet<SettingsSection>();
+        var mods = GameMods.Current?.Settings;
+        bool profile = false;
+        foreach (var item in registry.SectionsOf(tab, advanced).SelectMany(s => s.Items))
         {
-            case "language":
+            if (EngineOptions.SettingOf(item) is var (type, s))
+            {
+                var section = EngineOptions.CurrentOf(type);
+                s.Set(section, s.Default);
+                changed.Add(section);
+            }
+            else if (item == EngineOptions.WindowSize)
+            {
+                var schema = SettingsSchema.Of<WindowSettings>();
+                foreach (var name in new[] { nameof(WindowSettings.Width), nameof(WindowSettings.Height) })
+                    schema.Find(name)!.Set(WindowSettings.Current, schema.Find(name)!.Default);
+                changed.Add(WindowSettings.Current);
+            }
+            else if (item == EngineOptions.Preset)
+            {
+                GraphicsPresets.All[GraphicsPresets.Default].Apply(RenderSettings.Current);
+                changed.Add(RenderSettings.Current);
+            }
+            else if (item == EngineOptions.Language)
+            {
                 if (Locale.Current is { BaseLanguage.Length: > 0 } text && text.Language != text.BaseLanguage)
                     intents.Emit("engine.language", ("code", text.BaseLanguage));
-                SettingsSchema.Of<InterfaceSettings>().Reset(InterfaceSettings.Current);
-                InterfaceSettings.Current.NotifyChanged();
-                break;
-            case "window":
-                SettingsSchema.Of<WindowSettings>().Reset(WindowSettings.Current);
-                WindowSettings.Current.NotifyChanged();
-                break;
-            case "audio":
-                SettingsSchema.Of<AudioSettings>().Reset(AudioSettings.Current);
-                AudioSettings.Current.NotifyChanged();
-                break;
-            case "mods":
-                if (GameMods.Current?.Settings is { } settings)
-                {
-                    foreach (var d in settings.OfScope(SettingScope.User))
-                    {
-                        settings.Set(d.Name, d.Default);
-                        GameMods.Profile.SetSettingValue(d.Name, null);
-                    }
-                    // the startup settings' defaults apply from the next load of the mods
-                    foreach (var d in settings.OfScope(SettingScope.Startup)) GameMods.Profile.SetSettingValue(d.Name, null);
-                    GameMods.Profile.TrySave();
-                    var scroll = (ScrollContainer)tabs.GetChild(tabs.CurrentTab);
-                    var old = scroll.GetChild(0);
-                    scroll.RemoveChild(old);
-                    old.QueueFree();
-                    var fresh = BuildMods();
-                    fresh.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                    scroll.AddChild(fresh);
-                }
-                break;
-            default:
-                var section = RenderSettings.Current;
-                foreach (var s in SettingsSchema.Of<RenderSettings>().Settings.Where(s => s.Tab == (tab == "graphics" ? "" : tab)))
-                    s.Set(section, s.Default);
-                section.NotifyChanged();
-                break;
+            }
+            else if (mods?.Find(item) is { } d)
+            {
+                if (d.Scope == SettingScope.User) mods.Set(d.Name, d.Default);
+                GameMods.Profile.SetSettingValue(d.Name, null);
+                profile = true;
+            }
         }
+        if (profile) GameMods.Profile.TrySave();
+        foreach (var section in changed) section.NotifyChanged();
+        BuildTabs();
+        ShowTab(tab);
     }
 }

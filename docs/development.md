@@ -193,11 +193,18 @@ bars, combo boxes and sliders (sadk-resurrected `docs/sim/frontend-screens.md` ย
 `docs/sim/app-shell.md` ยง2.7; core.game's overlay `core.game.options`, which `engine.options` is routed to). It opens from
 the main menu, the game menu `cbMenu` (Options toggles it; Save, Load, Main Menu and Quit fade it out), `btOptions` and its
 key O. Every change applies at once and is written to the settings; there is no apply or cancel. A new panel is made at
-each opening and freed after its fade-out; while it exists an offline match stands still. Tabs: Graphics (display and the
-original's VIDEO group), Shadows, Quality, Sound, Keys, Interface, and Mods (only when a loaded mod declares settings:
-core.game's input and game groups, then one group per other mod with its startup settings under a note; these apply when
-the mods load again). Every setting appears exactly once: of the original's 27 options, 11 keep their own control, 7 are
-shown as the remake's finer control for the same value, and 9 are not shown (`cDetail` and `cTextureQuality` have no
+each opening and freed after its fade-out; while it exists an offline match stands still. The tabs and their groups come
+from the options registry (`EngineOptions.Build`, `Sadk.Engine.Settings.OptionsRegistry`): the engine's tabs Graphics
+(display, the graphics preset and, with the advanced graphics, the original's VIDEO group), Shadows and Quality (advanced
+only), Sound, Controls (`keys`: the key bindings, then core.game's INPUT group with the camera and cursor), Interface
+(language, font, the "Advanced graphics" switch), then the mods' places in load order: core.game's own tab Game (`game`:
+its GAME group, refined's switches in a group after it, startup settings under a note: they apply when the mods load again);
+a mod that names no place gets a tab of its own. There is no Mods tab. By default the graphics show only the five quality
+presets (`GraphicsPresets`: the original's presets 0..4, `Settings::ApplyQualityPreset` S 00695860, extended to the remake's
+settings that cost; the first start picks one by the adapter kind, `GraphicsPresets.Detected`: discrete 4, integrated
+and unknown 1, virtual or CPU 0), and Custom when the settings hold none of them; "Advanced graphics" shows
+every graphics control. Every setting appears exactly once (with the advanced graphics): of the original's 27 options, 11
+keep their own control, 7 are shown as the remake's finer control for the same value, and 9 are not shown (`cDetail` and `cTextureQuality` have no
 effect yet, the lobby options and the connection type have no lobby or network yet; `OptionsLayout.OriginalPlaces`). The
 camera: `core.game.camera.zoom` is `Unlocked` (default: the original camera's zoom goes continuously from its nearest step
 to 3000 units, the tilt following the original's curve) or `Steps` (the original's five steps); the engine action
@@ -210,7 +217,7 @@ mod profile: `core.game.camera.style`, `.camera.scrollSpeed`, `.camera.invertScr
 `.camera.invertLook`, `core.game.smartCursor`, `core.game.pauseBar`, `core.game.autosave` and the six stored-only
 `core.game.lobby.*` options); refined's switches are its startup settings. The old `<Interface smartCursor pauseBar>`
 values of a `settings.xml` are not carried over. Unattended: `--emit=engine.options?tab=audio` opens it at a tab (tab
-names, their aliases or a group's name), `core.game.options.tab {name}` (alias `.group`) switches tabs,
+ids, their aliases or a group's or section's name), `core.game.options.tab {name}` (alias `.group`) switches tabs,
 `core.game.options.change {control, index, value}` chooses entry `index` of a combo box or moves a slider to `value` (0..1)
 by the control's name (a shown original control such as `musicVol` or `sScrollSpeed`, or a remake element's), `.close` is the close
 button, `.hide` and `.toggle` are the game menu's; the `--script` runner also takes `wheel x y up|down [n]` and

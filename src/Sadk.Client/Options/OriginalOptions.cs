@@ -136,22 +136,18 @@ public static class OriginalOptions
     /// <summary>
     /// The original's shadow level of a shadow detail: <c>trunc(v · 6 + 0.5)</c> (<c>Scene::UpdateDetailFlagsAndTime</c> S 0067f6b0).
     /// </summary>
-    public static int ShadowLevelOf(float shadowDetail) => (int)(shadowDetail * 6f + 0.5f);
+    public static int ShadowLevelOf(float shadowDetail) => GraphicsPresets.ShadowLevelOf(shadowDetail);
 
     /// <summary>
     /// The reflection detail level of a mirror strength: <c>trunc(v · 4 + 0.5)</c> (S 0067f6b0).
     /// </summary>
-    public static int ReflectionDetailOf(float mirrorStrength) => (int)(mirrorStrength * 4f + 0.5f);
+    public static int ReflectionDetailOf(float mirrorStrength) => GraphicsPresets.ReflectionDetailOf(mirrorStrength);
 
     /// <summary>
     /// The shadow map of a shadow quality: <c>level = trunc(q · 4)</c> limited to 0..4, no map at 0, else <c>128 &lt;&lt; level</c>
     /// pixels (<c>ShadowManager::SetQuality</c> S 00769600).
     /// </summary>
-    public static int ShadowMapOf(float shadowQuality)
-    {
-        int level = Math.Clamp((int)(shadowQuality * 4f), 0, 4);
-        return level == 0 ? 0 : 128 << level;
-    }
+    public static int ShadowMapOf(float shadowQuality) => GraphicsPresets.ShadowMapOf(shadowQuality);
 
     /// <summary>
     /// The shadow quality a shadow map stands for, the inverse of <see cref="ShadowMapOf"/>: 0 without shadows, else its level

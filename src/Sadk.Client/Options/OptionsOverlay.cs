@@ -11,8 +11,8 @@ namespace Core.Game.Rendering.Options;
 /// (<see cref="OptionsPanel"/>) over the current mode, from the main menu's <c>!SETTINGS</c>, the game menu's <c>!Options</c>
 /// (<c>cbMenu</c>), the game screen's <c>btOptions</c> and its key O, and the map view's button, as the original opens the one
 /// panel from its main menu (<c>Main::ShowOptionsPanel</c> S 005de880) and its game screen (<c>Game::SetOptionsPanelVisible</c>
-/// S 005eac90). <c>tab</c> shows a tab (<see cref="OptionsLayout.TabOrder"/>, <see cref="OptionsLayout.TabAliases"/>, or a group's
-/// name).
+/// S 005eac90). <c>tab</c> shows a tab (a tab's id such as <c>graphics</c>, <c>keys</c>, <c>game</c>, an alias of
+/// <see cref="EngineOptions.TabAliases"/>, a section's id or a group's name).
 /// Not modal: as the original's panel, which is a child of the screen, it covers only its frame.
 /// <para>
 /// A new panel at every opening, freed once it has faded out, as the game screen does (S 005efea0; the main menu keeps its
@@ -86,8 +86,8 @@ public sealed class OptionsOverlay : Overlay<OptionsParams>
 }
 
 /// <summary>
-/// The tab the options panel shows (a <c>tab</c> name of <see cref="OptionsLayout.TabOrder"/> or <see cref="OptionsLayout.TabAliases"/>,
-/// or a group's name).
+/// The tab the options panel shows (a tab's id, an alias of <see cref="EngineOptions.TabAliases"/>, a section's id or a group's
+/// name).
 /// </summary>
 public sealed record OptionsParams(string? Tab = null);
 

@@ -4,21 +4,17 @@
 !engine.language.credit	The original game's texts: English fan translation by KonradAr (moddb.com/games/the-settlers-rise-of-cultures/downloads/english-fan-translation-sadk)
 // the options screen (engine.options)
 !engine.options	Settings
-!engine.options.tab.language	Language
 !engine.options.tab.graphics	Graphics
 !engine.options.tab.shadows	Shadows
 !engine.options.tab.quality	Quality
-!engine.options.tab.window	Window
 !engine.options.tab.audio	Sound
-!engine.options.tab.mods	Mods
-!engine.options.tab.keys	Keys
+!engine.options.tab.keys	Controls
 !engine.options.tab.interface	Interface
 !engine.options.back	Back
 !engine.options.defaults	Defaults
 !engine.options.note	Changes apply at once and are kept in settings.xml in the game folder.
 !engine.options.language	Language of the texts
 !engine.options.language.note	A language without a table of its own falls back to the installation's for every text it lacks.
-!engine.options.mods.none	None of the loaded mods has settings of its own.
 !engine.options.mods.startup	The settings below take effect when the mods are loaded again (Apply on the mods screen, or the next start). They decide how a match is simulated, so every player of a match needs the same.
 // the graphics settings (RenderSettings, <Graphics> in settings.xml)
 !engine.graphics.Reflections	Reflections
@@ -202,6 +198,8 @@
 !engine.interface.font.tip	The fonts of the screens' texts. The vector fonts (Instrument Serif for the original's Garamond, Liberation Sans for its Arial, Liberation Mono for its small pixel font) stay sharp at every size and window and are drawn in the look of the original's fonts; the original's are its bitmap fonts at the sizes they were made for.
 !engine.interface.InterfaceFont.Vector	Vector fonts in the original's look
 !engine.interface.InterfaceFont.Original	The original's (bitmap)
+!engine.interface.advancedGraphics	Advanced graphics
+!engine.interface.advancedGraphics.tip	Shows every graphics setting: the graphics tab's world settings and the shadows and quality tabs. Off, the graphics tab shows the quality presets only.
 !engine.audio	Sound
 !engine.audio.master	Master volume
 !engine.audio.master.tip	The volume of every sound (the original's master volume).
@@ -277,6 +275,15 @@
 !engine.options.group.quality	Picture quality
 !engine.options.group.keys	Engine keys
 !engine.options.group.interface	Interface
+!engine.options.group.preset	Graphics quality
+!engine.options.preset	Quality
+!engine.options.preset.tip	The original's five quality levels, each with the remake's settings that cost: shadows, mirror, ground and building detail, anti-aliasing, texture filtering, particles. Custom: settings changed with the advanced graphics that match no level.
+!engine.graphics.preset.0	Lowest
+!engine.graphics.preset.1	Low
+!engine.graphics.preset.2	Medium
+!engine.graphics.preset.3	High
+!engine.graphics.preset.4	Highest
+!engine.graphics.preset.custom	Custom
 !engine.options.keys.press	Press a key
 !engine.network	Network
 !engine.network.connection	Connection

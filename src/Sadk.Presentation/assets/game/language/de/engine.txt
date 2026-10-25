@@ -4,21 +4,17 @@
 !engine.language.credit	
 // the options screen (engine.options)
 !engine.options	Einstellungen
-!engine.options.tab.language	Sprache
 !engine.options.tab.graphics	Grafik
 !engine.options.tab.shadows	Schatten
 !engine.options.tab.quality	Qualität
-!engine.options.tab.window	Fenster
 !engine.options.tab.audio	Ton
-!engine.options.tab.mods	Mods
-!engine.options.tab.keys	Tasten
+!engine.options.tab.keys	Steuerung
 !engine.options.tab.interface	Oberfläche
 !engine.options.back	Zurück
 !engine.options.defaults	Standardwerte
 !engine.options.note	Änderungen gelten sofort und werden in settings.xml im Spielordner gespeichert.
 !engine.options.language	Sprache der Texte
 !engine.options.language.note	Eine Sprache ohne eigene Tabelle zeigt jeden fehlenden Text in der Sprache der Installation.
-!engine.options.mods.none	Keine der geladenen Mods hat eigene Einstellungen.
 !engine.options.mods.startup	Die folgenden Einstellungen gelten, sobald die Mods neu geladen werden (Übernehmen im Mods-Bildschirm oder der nächste Start); sie bestimmen, wie eine Partie simuliert wird, darum brauchen alle Spieler einer Partie dieselben.
 // the graphics settings (RenderSettings, <Graphics> in settings.xml)
 !engine.graphics.Reflections	Spiegelungen
@@ -202,6 +198,8 @@
 !engine.interface.font.tip	Die Schriften der Texte. Die Vektorschriften (Instrument Serif für die Garamond des Originals, Liberation Sans für seine Arial, Liberation Mono für seine kleine Pixelschrift) bleiben in jeder Größe und Fenstergröße scharf und sind im Aussehen der Schriften des Originals gezeichnet; die des Originals sind seine Bitmap-Schriften in den Größen, für die sie gemacht wurden.
 !engine.interface.InterfaceFont.Vector	Vektorschriften im Stil des Originals
 !engine.interface.InterfaceFont.Original	Die des Originals (Bitmap)
+!engine.interface.advancedGraphics	Erweiterte Grafik
+!engine.interface.advancedGraphics.tip	Zeigt jede Grafikeinstellung: die Welteinstellungen auf der Grafikseite und die Seiten Schatten und Qualität. Aus zeigt die Grafikseite nur die Qualitätsstufen.
 !engine.audio	Ton
 !engine.audio.master	Gesamtlautstärke
 !engine.audio.master.tip	Die Lautstärke aller Klänge (die Gesamtlautstärke des Originals).
@@ -277,6 +275,15 @@
 !engine.options.group.quality	Bildqualität
 !engine.options.group.keys	Engine-Tasten
 !engine.options.group.interface	Oberfläche
+!engine.options.group.preset	Grafikqualität
+!engine.options.preset	Qualität
+!engine.options.preset.tip	Die fünf Qualitätsstufen des Originals, jede mit den Einstellungen des Remakes, die Leistung kosten: Schatten, Spiegelung, Boden- und Gebäudedetails, Kantenglättung, Texturfilterung, Partikel. Eigene: mit der erweiterten Grafik geänderte Einstellungen, die zu keiner Stufe passen.
+!engine.graphics.preset.0	Sehr niedrig
+!engine.graphics.preset.1	Niedrig
+!engine.graphics.preset.2	Mittel
+!engine.graphics.preset.3	Hoch
+!engine.graphics.preset.4	Sehr hoch
+!engine.graphics.preset.custom	Eigene
 !engine.options.keys.press	Taste drücken
 !engine.network	Netzwerk
 !engine.network.connection	Verbindung

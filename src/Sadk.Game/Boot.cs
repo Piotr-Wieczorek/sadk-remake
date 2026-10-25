@@ -77,7 +77,17 @@ public partial class Boot : Node
         GD.Print($"settings: {settings.Path}");
         // the player's settings: the window's apply now, before the first picture; the graphics' when a world is drawn
         settings.Bind(WindowSettings.Current);
+        // the first start (no graphics stored yet): the preset of the adapter, as the original picks one on its first run
+        // (renderer.md §19, GraphicsPresets.Detected); stored with the first save, so later starts keep the player's choice
+        bool firstStart = !settings.Holds(typeof(RenderSettings));
         settings.Bind(RenderSettings.Current);
+        if (firstStart)
+        {
+            var adapter = RenderingServer.GetVideoAdapterType();
+            var preset = GraphicsPresets.All[GraphicsPresets.Detected(adapter)];
+            preset.Apply(RenderSettings.Current);
+            GD.Print($"graphics: first start, adapter {RenderingServer.GetVideoAdapterName()} ({adapter}): preset {preset.Level}");
+        }
         settings.Bind(InputSettings.Current);
         settings.Bind(InterfaceSettings.Current);
         settings.Bind(AudioSettings.Current);
@@ -96,11 +106,18 @@ public partial class Boot : Node
         // the network options are read where they are used, and kept
         NetworkSettings.Current.Changed += SettingsChanged;
         // a new interface font: the UI theme made again, every screen follows
+        var font = InterfaceSettings.Current.Font;
         InterfaceSettings.Current.Changed += () =>
         {
-            GameAssets.RebuildTheme();
+            if (InterfaceSettings.Current.Font != font)
+            {
+                font = InterfaceSettings.Current.Font;
+                GameAssets.RebuildTheme();
+            }
             SettingsChanged();
         };
+        // the detected preset is kept at once
+        if (firstStart) SettingsChanged();
         // the world renderers' global shader parameters and the free camera's input actions live as long as the game
         // (renderer.md §7.3, §8.1): declared before any shader compiles, whichever mods come and go; the actions with
         // the player's bindings (settings.xml <Input>)

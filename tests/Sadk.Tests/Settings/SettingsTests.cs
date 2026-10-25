@@ -235,13 +235,15 @@ public sealed class SettingsTests : IDisposable
                 }
             }
             missing.AddRange(new[] { "!engine.options", "!engine.options.back", "!engine.options.defaults", "!engine.language.name",
-                "!engine.window.resolution", "!engine.window.screen", "!engine.window.screen.auto" });
+                "!engine.window.resolution", "!engine.window.screen", "!engine.window.screen.auto", "!engine.options.preset",
+                GraphicsPresets.CustomKey });
+            missing.AddRange(GraphicsPresets.All.Select(p => p.TitleKey));
             missing.AddRange(Screens.Select(t => $"!engine.options.tab.{t}"));
             Assert.Empty(missing.Distinct().Where(k => !keys.Contains(k)).Select(k => $"{lang}: {k}"));
         }
     }
 
-    static readonly string[] Screens = { "language", "graphics", "shadows", "quality", "window", "mods" };
+    static readonly string[] Screens = { "graphics", "shadows", "quality", "audio", "keys", "interface" };
 
     [Fact]
     public void UserSettingsChangeWhileTheModsRunAndAreKeptInTheProfile()

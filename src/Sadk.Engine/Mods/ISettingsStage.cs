@@ -47,7 +47,18 @@ public sealed record SettingDeclaration(string ModId, string Name, SettingScope 
 }
 
 /// <summary>
-/// A mod's settings declarations (mods.md §6.2), made in the settings stage, before the data stage.
+/// A mod's settings declarations (mods.md §6.2), made in the settings stage, before the data stage, and where the options show
+/// them: a section of the mod's own (<see cref="ModSettings.Section"/>) in a tab it names, an engine's or any mod's, or a tab of
+/// its own (<see cref="ModSettings.Tab"/>); without either, its settings get a tab of its own under its title.
+/// <code><![CDATA[
+/// public void Declare(ModSettings s)
+/// {
+///     s.Section("vikings", "!vikings.options", tab: "game");   // into core.game's GAME tab
+///     s.Bool("richFisheries", true, SettingScope.Startup);
+///     s.Section("vikingsCamera", "!vikings.camera", tab: "keys");
+///     s.Float("shakeOnRaid", 0.5f, 0f, 1f, SettingScope.User);
+/// }
+/// ]]></code>
 /// </summary>
 public interface ISettingsStage
 {
@@ -66,6 +77,87 @@ public sealed class ModSettings
 
     public IReadOnlyCollection<SettingDeclaration> Declarations => declarations.Values;
 
+    // ── where the settings show (mods.md §6.2) ──
+
+    readonly List<string> mods = new();
+    readonly List<ModOptionsTab> tabs = new();
+    readonly List<ModOptionsSection> sections = new();
+    ModOptionsSection? currentSection;
+    bool unlisted;
+
+    /// <summary>
+    /// The mods in the order they declared their settings or were named (<see cref="SetTitle"/>): the load order.
+    /// </summary>
+    public IReadOnlyList<string> Mods => mods;
+
+    /// <summary>
+    /// The options tabs the mods add (<see cref="Tab"/>), in the order they were added.
+    /// </summary>
+    public IReadOnlyList<ModOptionsTab> Tabs => tabs;
+
+    /// <summary>
+    /// The options sections the mods' settings stand in (<see cref="Section"/>), in the order they were opened; each lists its
+    /// settings in their declaration order.
+    /// </summary>
+    public IReadOnlyList<ModOptionsSection> Sections => sections;
+
+    /// <summary>
+    /// Adds a tab of the current mod's own to the options, after the engine's tabs and those of the mods loaded before
+    /// (<paramref name="titleKey"/> a text key, or a title as it is shown). Any mod may put a section into it by its id.
+    /// </summary>
+    public void Tab(string id, string titleKey)
+    {
+        if (id.Length == 0) throw new ArgumentException("a tab needs an id");
+        if (tabs.Any(t => t.Id == id)) throw new InvalidOperationException($"options tab {id} added twice");
+        tabs.Add(new ModOptionsTab(CurrentMod, id, titleKey));
+    }
+
+    /// <summary>
+    /// Opens a section of the current mod's own: the settings it declares next, up to the end of its settings stage or the next
+    /// <see cref="Section"/> or <see cref="Unlisted"/>, stand in it. <paramref name="tab"/> names the tab it is inserted into (an
+    /// engine tab such as <c>graphics</c>, <c>keys</c>, <c>interface</c>, or any mod's); null, or a tab no loaded mod adds, puts it
+    /// on a tab of the mod's own under its title. <paramref name="titleKey"/> null titles it by the mod's title.
+    /// <paramref name="advanced"/>: shown only while the advanced graphics are switched on (for graphics settings beside the
+    /// engine's).
+    /// </summary>
+    public void Section(string id, string? titleKey = null, string? tab = null, bool advanced = false)
+    {
+        if (id.Length == 0) throw new ArgumentException("a section needs an id");
+        unlisted = false;
+        currentSection = sections.FirstOrDefault(s => s.ModId == CurrentMod && s.Id == id);
+        if (currentSection is not null) return;
+        currentSection = new ModOptionsSection(CurrentMod, id, titleKey, tab, advanced);
+        sections.Add(currentSection);
+    }
+
+    /// <summary>
+    /// The settings the current mod declares next, up to the end of its settings stage or the next <see cref="Section"/>, are
+    /// stored and read as any but shown in no section of the options.
+    /// </summary>
+    public void Unlisted()
+    {
+        unlisted = true;
+        currentSection = null;
+    }
+
+    // a declared setting into the open section, or the mod's default one (its id, on a tab of its own)
+    void Place(string modId, string name)
+    {
+        if (unlisted) return;
+        if (currentSection is null)
+        {
+            var id = modId.Length > 0 ? modId : "settings";
+            currentSection = sections.FirstOrDefault(s => s.ModId == modId && s.Id == id);
+            if (currentSection is null) sections.Add(currentSection = new ModOptionsSection(modId, id, null, null, false));
+        }
+        currentSection.Add(name);
+    }
+
+    void Named(string modId)
+    {
+        if (modId.Length > 0 && !mods.Contains(modId)) mods.Add(modId);
+    }
+
     /// <summary>
     /// Whether a setting of that full name is declared.
     /// </summary>
@@ -82,8 +174,16 @@ public sealed class ModSettings
     public void Declare(string modId, ISettingsStage stage)
     {
         CurrentMod = modId;
+        Named(modId);
+        currentSection = null;
+        unlisted = false;
         try { stage.Declare(this); }
-        finally { CurrentMod = ""; }
+        finally
+        {
+            CurrentMod = "";
+            currentSection = null;
+            unlisted = false;
+        }
     }
 
     public void Bool(string name, bool @default, SettingScope scope, string description = "") => Declare(name, @default, scope, description);
@@ -120,6 +220,7 @@ public sealed class ModSettings
         var d = new SettingDeclaration(CurrentMod, full, scope, @default, description, choices, min, max);
         if (!d.Accepts(@default)) throw new ArgumentException($"setting {full}: the default is outside its range");
         if (!declarations.TryAdd(full, d)) throw new InvalidOperationException($"setting {full} declared twice");
+        Place(CurrentMod, full);
     }
 
     /// <summary>
@@ -221,7 +322,11 @@ public sealed class ModSettings
     /// <summary>
     /// Records a mod's title (the mod set at its load).
     /// </summary>
-    public void SetTitle(string modId, string title) => titles[modId] = title;
+    public void SetTitle(string modId, string title)
+    {
+        titles[modId] = title;
+        Named(modId);
+    }
 
     /// <summary>
     /// Raised with a setting's name after <see cref="Set"/> or <see cref="SetPending"/>. A mod that subscribes unsubscribes in <c>OnUnload</c>.
@@ -234,4 +339,38 @@ public sealed class ModSettings
     public IEnumerable<(string Name, string Value)> Startup() =>
         declarations.Values.Where(d => d.Scope == SettingScope.Startup).OrderBy(d => d.Name, StringComparer.Ordinal)
             .Select(d => (d.Name, Convert.ToString(values.GetValueOrDefault(d.Name, d.Default), CultureInfo.InvariantCulture) ?? ""));
+}
+
+/// <summary>
+/// A tab a mod adds to the options (<see cref="ModSettings.Tab"/>): its id, by which any mod puts a section into it, and its
+/// title (a text key, or a title as it is shown).
+/// </summary>
+public sealed record ModOptionsTab(string ModId, string Id, string TitleKey);
+
+/// <summary>
+/// A section of a mod's settings in the options (<see cref="ModSettings.Section"/>): its id, its title (null: the mod's title),
+/// the tab it is inserted into (null: a tab of the mod's own), whether it shows only with the advanced graphics, and its
+/// settings' full names in their declaration order.
+/// </summary>
+public sealed class ModOptionsSection
+{
+    readonly List<string> settings = new();
+
+    internal ModOptionsSection(string modId, string id, string? titleKey, string? tab, bool advanced)
+    {
+        ModId = modId;
+        Id = id;
+        TitleKey = titleKey;
+        Tab = tab;
+        Advanced = advanced;
+    }
+
+    public string ModId { get; }
+    public string Id { get; }
+    public string? TitleKey { get; }
+    public string? Tab { get; }
+    public bool Advanced { get; }
+    public IReadOnlyList<string> Settings => settings;
+
+    internal void Add(string name) => settings.Add(name);
 }

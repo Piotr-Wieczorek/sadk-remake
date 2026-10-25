@@ -62,8 +62,10 @@ public enum PauseBar
 /// core.game's user settings (docs/remake/mods.md §6.2; <see cref="SettingScope.User"/>, kept in the mod profile): the options of
 /// the original's options panel that belong to this game's screens and rules rather than to the engine (the maintainer,
 /// 2026-10-18: what is not game specific stays an engine setting, what belongs to the base game is core.game's) and the remake's own
-/// options of core.game. The camera options apply to the original's camera. They are shown in core.game's part of the options'
-/// Mods tab, the original's controls among them (<see cref="OriginalControls"/>, <see cref="OptionsGroups"/>). The defaults are the original's
+/// options of core.game. The camera options apply to the original's camera. Where the options show them (mods.md §6.2): the camera
+/// and the cursor in the section <c>input</c> (the original's <c>!INPUT</c>) on the engine's keys tab, the pause band and the
+/// autosave in the section <c>game</c> (<c>!GAME</c>) on core.game's own tab <see cref="GameTab"/>, the original's controls among
+/// them (<see cref="OriginalControls"/>). The defaults are the original's
 /// (<c>UserProfile_ResetSettingsDefaults</c> S 00579c00) where it has the option.
 /// <para>
 /// Declared by the client entry point's settings stage; until a mod set with core.game's client code is loaded (headless runs,
@@ -132,7 +134,7 @@ public sealed class CoreGameSettings : ISettingsStage
 
     /// <summary>
     /// The options panel's controls of the original (<c>menuoptions.xml</c>) that show core.game's settings, by setting: they keep
-    /// their look, label and value mapping (<see cref="Options.OriginalOptions"/>) in core.game's part of the Mods tab.
+    /// their look, label and value mapping (<see cref="Options.OriginalOptions"/>) in core.game's sections.
     /// </summary>
     public static IReadOnlyDictionary<string, string> OriginalControls { get; } = new Dictionary<string, string>
     {
@@ -141,20 +143,14 @@ public sealed class CoreGameSettings : ISettingsStage
     };
 
     /// <summary>
-    /// The original's group (<c>menuoptions.xml</c>'s bar) each of core.game's settings is shown in, in core.game's part of the
-    /// options' Mods tab: the camera and the cursor under <c>!INPUT</c>, the autosave and the pause band under <c>!GAME</c>. A
-    /// setting not listed here gets a group titled by the mod.
+    /// core.game's options tab (<c>!GAME</c>, the original's group title): the game's own options; other mods insert their game
+    /// sections here (refined's switches).
     /// </summary>
-    public static IReadOnlyDictionary<string, string> OptionsGroups { get; } = new Dictionary<string, string>
-    {
-        [CameraStyle] = "barInput", [ZoomName] = "barInput", [ScrollSpeedName] = "barInput", [InvertScrollingName] = "barInput",
-        [BorderScrollingName] = "barInput", [InvertLookName] = "barInput", [SmartCursorName] = "barInput",
-        [AutosaveName] = "barGame", [PauseBarName] = "barGame",
-    };
+    public const string GameTab = "game";
 
     /// <summary>
-    /// The settings the options do not show: the 3D lobby's six, which do nothing without the lobby (the remake has none);
-    /// they stay stored (the maintainer, 2026-10-19: lobby options only when they do something).
+    /// The settings the options do not show (<see cref="ModSettings.Unlisted"/>): the 3D lobby's six, which do nothing without the
+    /// lobby (the remake has none); they stay stored (the maintainer, 2026-10-19: lobby options only when they do something).
     /// </summary>
     public static IReadOnlyList<string> NotShown { get; } = new[]
     {
@@ -169,6 +165,8 @@ public sealed class CoreGameSettings : ISettingsStage
     public static void DeclareAll(ModSettings s)
     {
         var user = SettingScope.User;
+        // the camera and the cursor: the original's !INPUT group, inserted into the engine's keys tab beside the key bindings
+        s.Section("input", "!INPUT", tab: Sadk.Presentation.Settings.EngineOptions.KeysTab);
         s.Choice(CameraStyle, nameof(MatchCameraStyle.Original), Enum.GetNames<MatchCameraStyle>(), user, "The match camera");
         s.Choice(ZoomName, nameof(MatchCameraZoom.Unlocked), Enum.GetNames<MatchCameraZoom>(), user, "The original camera's zoom");
         s.Float(ScrollSpeedName, 0.25f, 0f, 1f, user, "Scroll speed");
@@ -176,8 +174,12 @@ public sealed class CoreGameSettings : ISettingsStage
         s.Bool(BorderScrollingName, true, user, "Border scrolling");
         s.Bool(InvertLookName, false, user, "Invert mouse");
         s.Bool(SmartCursorName, true, user, "Smart cursor");
+        // the game's options: the original's !GAME group on a tab of core.game's own
+        s.Tab(GameTab, "!GAME");
+        s.Section("game", "!GAME", tab: GameTab);
         s.Choice(PauseBarName, nameof(PauseBar.FullWidth), Enum.GetNames<PauseBar>(), user, "Pause band");
         s.Int(AutosaveName, 600, user, "Autosave interval in seconds, 0 off");
+        s.Unlisted();
         s.Int(LobbyShadows, 0, 0, 3, user, "Lobby shadows");
         s.Int(LobbyMirror, 0, 0, 1, user, "Lobby mirror");
         s.Int(LobbyShaders, 0, 0, 1, user, "Lobby shader detail");

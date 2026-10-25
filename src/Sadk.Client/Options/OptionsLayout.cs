@@ -57,6 +57,11 @@ public sealed class OptionsSources
     /// Whether a text table has the key (labels fall back to names without one).
     /// </summary>
     public Func<string, bool> HasText { get; init; } = key => Locale.Current?.TryFetch(key, out _) == true;
+
+    /// <summary>
+    /// Every graphics control is shown (<see cref="InterfaceSettings.AdvancedGraphics"/>); false: the graphics presets only.
+    /// </summary>
+    public bool Advanced { get; init; }
 }
 
 /// <summary>
@@ -68,14 +73,20 @@ public sealed class OptionsSources
 public sealed class OptionsPlan
 {
     internal OptionsPlan(XDocument document, XElement? tabControl, IReadOnlyList<OptionsTab> tabs, IReadOnlyList<OptionsControl> controls,
-                         (float Width, float Height) page)
+                         (float Width, float Height) page, OptionsRegistry registry)
     {
         Document = document;
         TabControl = tabControl;
         Tabs = tabs;
         Controls = controls;
         PageSize = page;
+        Registry = registry;
     }
+
+    /// <summary>
+    /// The tabs and sections the plan was made from (the engine's and the mods' places).
+    /// </summary>
+    public OptionsRegistry Registry { get; }
 
     public XDocument Document { get; }
 
@@ -95,14 +106,15 @@ public sealed class OptionsPlan
     public (float Width, float Height) PageSize { get; }
 
     /// <summary>
-    /// The tab a <c>tab</c> name (<see cref="OptionsLayout.TabAliases"/> included) or a bar's name stands for, or −1.
+    /// The tab a <c>tab</c> name stands for (a tab's id, an alias of <see cref="EngineOptions.TabAliases"/>, a section's id or its
+    /// group's name), or −1.
     /// </summary>
     public int TabOf(string name)
     {
-        var n = OptionsLayout.TabAliases.TryGetValue(name, out var alias) ? alias : name;
+        var ids = Tabs.Select(t => t.Name).ToList();
+        if (EngineOptions.TabNamed(Registry, ids, name) is { } tab) return ids.IndexOf(tab);
         for (int i = 0; i < Tabs.Count; i++)
-            if (string.Equals(Tabs[i].Name, n, StringComparison.OrdinalIgnoreCase)
-                || Tabs[i].Bars.Any(b => string.Equals(b.Name.LocalName, name, StringComparison.Ordinal)))
+            if (Tabs[i].Bars.Any(b => string.Equals(b.Name.LocalName, name, StringComparison.Ordinal)))
                 return i;
         return -1;
     }
@@ -113,11 +125,15 @@ public sealed class OptionsPlan
 /// so the composition can be checked without Godot.
 /// <para>
 /// The tabs (the maintainer, 2026-10-19: the remake's tabbed options in the original's look, every setting once): the tab control
-/// is <c>menuIngameSettings.xml</c>'s <c>tab</c> (template <c>tabControl</c>: buttons <c>tabButton</c> 82 × 20, 90 apart, at most
-/// eight, pages <c>tabBox</c>), which stands in the same frame as the options (<c>ui_ingame2</c> 130 4 259 628, 1024 × 768). On
-/// each page the groups are the options panel's headline bars (<c>t_headlinebar</c>, the title in <c>Head_Garamond</c>) with their
-/// controls below, as in <c>menuoptions.xml</c>: the original's groups <c>barVideo</c>, <c>barAudio</c>, <c>barInput</c>,
-/// <c>barGame</c> are taken over with their titles, the remake's groups made from the same template.
+/// is <c>menuIngameSettings.xml</c>'s <c>tab</c> (template <c>tabControl</c>: buttons <c>tabButton</c> 82 × 20, 90 apart, eight in
+/// the template, pages <c>tabBox</c>), which stands in the same frame as the options (<c>ui_ingame2</c> 130 4 259 628, 1024 × 768).
+/// The tabs and their sections come from the options registry (<see cref="EngineOptions.Build"/>, mods.md §6.2: the engine's, then
+/// the mods' places, in insertion order); each section is a group on its tab's page: the options panel's headline bar
+/// (<c>t_headlinebar</c>, the title in <c>Head_Garamond</c>) with its controls below, as in <c>menuoptions.xml</c>. The original's
+/// groups <c>barVideo</c>, <c>barAudio</c>, <c>barInput</c>, <c>barGame</c> are taken over with their titles for the sections of
+/// those names, the remake's groups made from the same template. Without the advanced graphics
+/// (<see cref="OptionsSources.Advanced"/>) the advanced sections are left out: the graphics tab shows the display and the graphics
+/// preset (renderer.md §19).
 /// </para>
 /// <para>
 /// The grid [known: data, <c>menuoptions.xml</c>]: the controls in a base 20 / 70 below the bar's corner, rows 50 apart; a group
@@ -162,36 +178,20 @@ public static class OptionsLayout
     public static IReadOnlyList<string> OriginalBars { get; } = new[] { "barVideo", "barVideoLobby", "barAudio", "barInput", "barGame", "barNetwork" };
 
     /// <summary>
-    /// The tabs in their order with their buttons' text keys: the graphics (the window's display and the renderer's world
-    /// settings), the shadows, the picture quality, the sound, the keys, the interface (language, font) and the mods' settings
-    /// (core.game's camera, input and game options among them).
+    /// The template's tab buttons (<c>tabButton0</c> .. <c>tabButton7</c> of <c>tabControl</c>, 90 apart from x 5) and pages
+    /// [known: data, <c>templates.xml</c>]; a tab beyond them gets a button of the same template further along the row
+    /// [the remake's own: the original's tab controls never have more].
     /// </summary>
-    public static IReadOnlyList<(string Name, string TitleKey)> TabOrder { get; } = new[]
-    {
-        ("graphics", "!engine.options.tab.graphics"), ("shadows", "!engine.options.tab.shadows"), ("quality", "!engine.options.tab.quality"),
-        ("audio", "!engine.options.tab.audio"), ("keys", "!engine.options.tab.keys"), ("interface", "!engine.options.tab.interface"),
-        ("mods", "!engine.options.tab.mods"),
-    };
+    public const int TemplateTabs = 8;
 
     /// <summary>
-    /// Other <c>tab</c> names of <c>engine.options</c> and the tab they open (the old screens' names among them).
+    /// The tab buttons' first x and their distance (<c>tabControl</c>'s <c>tabButton0</c> at 5 0, <c>tabButton1</c> at 95 0).
     /// </summary>
-    public static IReadOnlyDictionary<string, string> TabAliases { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["video"] = "graphics", ["window"] = "graphics", ["display"] = "graphics", ["sound"] = "audio", ["input"] = "keys",
-        ["language"] = "interface", ["game"] = "mods", ["camera"] = "mods",
-    };
-
-    /// <summary>
-    /// The renderer's settings the options do not show: <c>Detail</c> (<c>cDetail</c>) and <c>TextureQuality</c>
-    /// (<c>cTextureQuality</c>) are stored but do nothing yet (their [TODO]s in <see cref="RenderSettings"/>); the maintainer may
-    /// decide to show them.
-    /// </summary>
-    public static IReadOnlyList<string> NotShownRender { get; } = new[] { nameof(RenderSettings.Detail), nameof(RenderSettings.TextureQuality) };
+    public const float TabButtonX = 5, TabButtonStep = 90;
 
     /// <summary>
     /// The original's 27 options and where each is now: its own control in a tab, the remake's finer control for the same value
-    /// (named), or not shown (why).
+    /// (named; on the advanced graphics' tabs for the graphics), or not shown (why).
     /// </summary>
     public static IReadOnlyDictionary<string, string> OriginalPlaces { get; } = new Dictionary<string, string>
     {
@@ -203,15 +203,50 @@ public static class OptionsLayout
         ["cLobbyMirrorQuality"] = "not shown: no lobby", ["cLobbyShaderDetail"] = "not shown: no lobby",
         ["cLobbyTextureQuality"] = "not shown: no lobby", ["cLobbyObjectDetails"] = "not shown: no lobby", ["cLobbyInvertMouse"] = "not shown: no lobby",
         ["masterVol"] = "shown: audio", ["musicVol"] = "shown: audio", ["effectVol"] = "shown: audio (the effects only)",
-        ["interfaceVol"] = "shown: audio (the interface only)", ["sScrollSpeed"] = "shown: mods", ["cBorderScrolling"] = "shown: mods",
-        ["cSmartCursor"] = "shown: mods", ["cFreeCamera"] = "shown: mods", ["cInvertScrolling"] = "shown: mods", ["cAutosave"] = "shown: mods",
+        ["interfaceVol"] = "shown: audio (the interface only)", ["sScrollSpeed"] = "shown: keys", ["cBorderScrolling"] = "shown: keys",
+        ["cSmartCursor"] = "shown: keys", ["cFreeCamera"] = "shown: keys", ["cInvertScrolling"] = "shown: keys", ["cAutosave"] = "shown: game",
         ["cConnectionType"] = "not shown: stored, no network session yet",
     };
+
+    /// <summary>
+    /// The original's controls that show an engine setting, by item (<see cref="EngineOptions.Item{T}"/>): the four volume sliders.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> OriginalEngineControls { get; } = new Dictionary<string, string>
+    {
+        [EngineOptions.Item<AudioSettings>(nameof(AudioSettings.Master))] = "masterVol",
+        [EngineOptions.Item<AudioSettings>(nameof(AudioSettings.Music))] = "musicVol",
+        [EngineOptions.Item<AudioSettings>(nameof(AudioSettings.Effects))] = "effectVol",
+        [EngineOptions.Item<AudioSettings>(nameof(AudioSettings.Interface))] = "interfaceVol",
+    };
+
+    /// <summary>
+    /// The prefix of a remake control's name by the engine section it shows a setting of (<c>gfxShadows</c>, <c>winMode</c>).
+    /// </summary>
+    public static IReadOnlyDictionary<Type, string> ControlPrefixes { get; } = new Dictionary<Type, string>
+    {
+        [typeof(RenderSettings)] = "gfx", [typeof(WindowSettings)] = "win", [typeof(AudioSettings)] = "aud", [typeof(InterfaceSettings)] = "ifc",
+        [typeof(NetworkSettings)] = "net",
+    };
+
+    /// <summary>
+    /// The name of the graphics preset's combo box.
+    /// </summary>
+    public const string PresetControl = "gfxPreset";
+
+    /// <summary>
+    /// The graphics preset's entries: the five presets (<see cref="GraphicsPresets.All"/>), and <c>Custom</c> after them when
+    /// <paramref name="custom"/>.
+    /// </summary>
+    public static IReadOnlyList<string> PresetEntries(bool custom) =>
+        GraphicsPresets.All.Select(p => p.TitleKey).Concat(custom ? new[] { GraphicsPresets.CustomKey } : Array.Empty<string>()).ToList();
 
     // ── the plan ──
 
     /// <summary>
-    /// Makes the options' tabs from <paramref name="src"/>.
+    /// Makes the options' tabs from <paramref name="src"/>: the shown tabs of the registry (<see cref="EngineOptions.Build"/>, the
+    /// engine's places, then the mods'), each section a group: one of the original's (<c>barVideo</c>, <c>barAudio</c>,
+    /// <c>barInput</c>, <c>barGame</c>) when the section's bar has the original's name, with the original's title, else a group of
+    /// the remake's (<see cref="Bar"/>); its items' controls on the grid in their order.
     /// </summary>
     public static OptionsPlan Plan(OptionsSources src)
     {
@@ -221,14 +256,14 @@ public static class OptionsLayout
         foreach (var b in originals) b.Remove();
         var controls = new List<OptionsControl>();
         var page = PageSize(src.Settings);
-        var tabs = new List<OptionsTab>();
+        var registry = EngineOptions.Build(src.Mods, src.Actions);
 
         XElement? Original(string name) =>
             originals.SelectMany(b => b.Descendants(name)).FirstOrDefault() is { } e ? new XElement(e) : null;
         XElement? OriginalBar(string name) => originals.FirstOrDefault(b => b.Name.LocalName == name);
 
         // a group: the controls on the grid in their order, each control's settings noted
-        XElement Group(string name, string titleKey, IEnumerable<(XElement? Control, string[] Settings)> list, bool original = false)
+        XElement Group(string name, string titleKey, IEnumerable<(XElement? Control, string[] Settings)> list)
         {
             var placed = new List<XElement>();
             int at = 0;
@@ -246,82 +281,92 @@ public static class OptionsLayout
                 placed.Add(c);
                 if (settings.Length > 0) controls.Add(new OptionsControl(c.Name.LocalName, settings));
             }
-            return original && OriginalBar(name) is { } bar ? FromOriginal(bar, placed) : Bar(name, titleKey, placed);
+            return OriginalBar(name) is { } bar ? FromOriginal(bar, placed) : Bar(name, titleKey, placed);
         }
 
-        string Id<T>(string property) => $"{typeof(T).Name}.{property}";
-        (XElement?, string[]) Gen<T>(string prefix, SettingsSection section, string property) =>
-            (Generic(prefix, section, property, src.HasText), new[] { Id<T>(property) });
-
-        // graphics: the window's display, then the renderer's world settings under the original's !VIDEO
-        var window = WindowSettings.Current;
-        var render = RenderSettings.Current;
-        var graphics = new List<XElement>
+        // an item's control and the settings it shows
+        (XElement?, string[]) ControlOf(string item)
         {
-            Group("barDisplay", "!engine.options.group.display", new[]
+            switch (item)
             {
-                (Original("cVideoMode"), new[] { Id<WindowSettings>(nameof(WindowSettings.Width)), Id<WindowSettings>(nameof(WindowSettings.Height)) }),
-                Gen<WindowSettings>("win", window, nameof(WindowSettings.Mode)),
-                ((XElement?)Combo("winScreen", src.Screens, "!engine.window.screen"), new[] { Id<WindowSettings>(nameof(WindowSettings.Screen)) }),
-                Gen<WindowSettings>("win", window, nameof(WindowSettings.VSync)),
-                Gen<WindowSettings>("win", window, nameof(WindowSettings.MaxFps)),
-            }),
-            Group("barVideo", "!VIDEO", RenderOf("").Select(s => Gen<RenderSettings>("gfx", render, s.Name)), original: true),
-        };
-        tabs.Add(Tab(page.Width, "graphics", graphics));
-        tabs.Add(Tab(page.Width, "shadows", new List<XElement>
-        {
-            Group("barShadows", "!engine.options.group.shadows", RenderOf("shadows").Select(s => Gen<RenderSettings>("gfx", render, s.Name))),
-        }));
-        tabs.Add(Tab(page.Width, "quality", new List<XElement>
-        {
-            Group("barQuality", "!engine.options.group.quality", RenderOf("quality").Select(s => Gen<RenderSettings>("gfx", render, s.Name))),
-        }));
-
-        // the sound: the original's four sliders, each for its own category (the remake's ambience and voice beside them)
-        var audio = SettingsSchema.Of<AudioSettings>();
-        tabs.Add(Tab(page.Width, "audio", new List<XElement>
-        {
-            Group("barAudio", "!AUDIO", new[]
+                case EngineOptions.WindowSize:
+                    return (Original("cVideoMode"), new[]
+                    {
+                        EngineOptions.Item<WindowSettings>(nameof(WindowSettings.Width)), EngineOptions.Item<WindowSettings>(nameof(WindowSettings.Height)),
+                    });
+                case EngineOptions.Preset:
+                    return (Combo(PresetControl, PresetEntries(custom: false), "!engine.options.preset"), new[] { item });
+                case EngineOptions.Language:
+                    return (Combo("ifcLanguage", src.Languages, "!engine.options.language"), new[] { item });
+            }
+            if (item.StartsWith(EngineOptions.InputPrefix, StringComparison.Ordinal))
             {
-                (Original("masterVol"), new[] { Id<AudioSettings>(nameof(AudioSettings.Master)) }),
-                (Original("musicVol"), new[] { Id<AudioSettings>(nameof(AudioSettings.Music)) }),
-                (Original("effectVol"), new[] { Id<AudioSettings>(nameof(AudioSettings.Effects)) }),
-                (Original("interfaceVol"), new[] { Id<AudioSettings>(nameof(AudioSettings.Interface)) }),
-                ((XElement?)VolumeSlider("audAmbience", audio.Find(nameof(AudioSettings.Ambience))!.TextKey), new[] { Id<AudioSettings>(nameof(AudioSettings.Ambience)) }),
-                ((XElement?)VolumeSlider("audVoice", audio.Find(nameof(AudioSettings.Voice))!.TextKey), new[] { Id<AudioSettings>(nameof(AudioSettings.Voice)) }),
-                Gen<AudioSettings>("aud", AudioSettings.Current, nameof(AudioSettings.MuteInBackground)),
-            }, original: true),
-        }));
-
-        // the keys: a group for the engine's actions, then one per mod
-        tabs.Add(Tab(page.Width, "keys", KeyGroups(src).Select((g, n) => Group(n == 0 ? "barKeys" : $"barKeys{n}", g.Title,
-            g.Actions.Select(a => ((XElement?)KeyBinding("key" + KeyName(a), ActionLabel(a, src.HasText)), new[] { "input:" + a })))).ToList()));
-
-        // the interface: the language and the font (the engine's)
-        tabs.Add(Tab(page.Width, "interface", new List<XElement>
-        {
-            Group("barInterface", "!engine.options.group.interface", new[]
+                var action = item[EngineOptions.InputPrefix.Length..];
+                return (KeyBinding("key" + KeyName(action), ActionLabel(action, src.HasText)), new[] { item });
+            }
+            if (EngineOptions.SettingOf(item) is var (type, s))
             {
-                ((XElement?)Combo("ifcLanguage", src.Languages, "!engine.options.language"), new[] { "language" }),
-                Gen<InterfaceSettings>("ifc", InterfaceSettings.Current, nameof(InterfaceSettings.Font)),
-            }),
-        }));
+                if (OriginalEngineControls.TryGetValue(item, out var original)) return (Original(original), new[] { item });
+                string name = ControlPrefixes[type] + s.Name;
+                if (type == typeof(WindowSettings) && s.Name == nameof(WindowSettings.Screen))
+                    return (Combo(name, src.Screens, "!engine.window.screen"), new[] { item });
+                // a volume of the remake's beside the original's four, made as theirs
+                if (type == typeof(AudioSettings) && s.Type == typeof(float))
+                    return (VolumeSlider(name, s.TextKey), new[] { item });
+                return (Generic(ControlPrefixes[type], type, s.Name, src.HasText), new[] { item });
+            }
+            if (src.Mods?.Find(item) is { } d)
+                return (CoreGameSettings.OriginalControls.TryGetValue(d.Name, out var original) ? Original(original) : ModElement(d, src.HasText),
+                        new[] { d.Name });
+            return (null, Array.Empty<string>());
+        }
 
-        // the mods: core.game's settings in the original's groups !INPUT and !GAME (its own controls for its options), then a
-        // group per mod with its user settings and, under a note, its startup settings
-        tabs.Add(Tab(page.Width, "mods", ModGroups(src, Original, Group)));
-
-        var shown = tabs.Where(t => t.Bars.Count > 0).ToList();
-        var tabControl = TabControlOf(src.Settings, shown);
-        foreach (var t in shown)
+        var tabs = new List<OptionsTab>();
+        int notes = 0;
+        foreach (var tab in registry.Shown(src.Advanced))
+        {
+            var bars = new List<XElement>();
+            foreach (var section in registry.SectionsOf(tab.Id, src.Advanced))
+            {
+                var items = new List<(XElement?, string[])>();
+                // a mod's user settings first, the original's controls among them first in the order the original places them,
+                // then its startup settings under the note
+                var user = section.Items.Where(i => src.Mods?.Find(i)?.Scope != SettingScope.Startup).Select(ControlOf).ToList();
+                items.AddRange(user.Where(c => IsOriginal(c.Item1)).OrderBy(c => OriginalX(c.Item1)));
+                items.AddRange(user.Where(c => !IsOriginal(c.Item1)));
+                var startup = section.Items.Where(i => src.Mods?.Find(i)?.Scope == SettingScope.Startup).ToList();
+                if (startup.Count > 0)
+                {
+                    items.Add((Note("noteStartup" + notes++, "!engine.options.mods.startup"), Array.Empty<string>()));
+                    items.AddRange(startup.Select(ControlOf));
+                }
+                if (items.All(i => i.Item1 is null)) continue;
+                bars.Add(Group(BarName(section.Id), section.TitleKey, items));
+            }
+            if (bars.Count > 0) tabs.Add(Tab(page.Width, tab.Id, tab.TitleKey, bars));
+        }
+        var tabControl = TabControlOf(src.Settings, tabs);
+        foreach (var t in tabs)
             foreach (var b in t.Bars) root.Add(b);
         if (tabControl is not null) root.Add(tabControl);
-        return new OptionsPlan(doc, tabControl, shown, controls, page);
+        return new OptionsPlan(doc, tabControl, tabs, controls, page, registry);
+
+        // an original control (one of menuoptions.xml's, the names of OriginalOptions) rather than one of the remake's
+        static bool IsOriginal(XElement? e) => e is not null && OriginalOptions.Names.Contains(e.Name.LocalName);
+    }
+
+    /// <summary>
+    /// The name of a section's group: <c>bar</c> and its id in Pascal case, other characters than letters and digits as <c>_</c>
+    /// (<c>input</c> → <c>barInput</c>, the original's group; <c>keys.core.game</c> → <c>barKeys_core_game</c>).
+    /// </summary>
+    public static string BarName(string sectionId)
+    {
+        var key = KeyName(sectionId);
+        return key.Length == 0 ? "bar" : "bar" + char.ToUpperInvariant(key[0]) + key[1..];
     }
 
     // the tab's bars one below the other from the page's top, each as wide as the page
-    static OptionsTab Tab(float width, string name, List<XElement> bars)
+    static OptionsTab Tab(float width, string name, string titleKey, List<XElement> bars)
     {
         float y = FirstBarY;
         foreach (var b in bars)
@@ -330,84 +375,7 @@ public static class OptionsLayout
             if (width > 0) SetBarWidth(b, width);
             y += GroupHeight + FurtherRow * (Math.Max(1, Rows(b)) - 1);
         }
-        return new OptionsTab(name, TabOrder.First(t => t.Name == name).TitleKey, bars, y);
-    }
-
-    /// <summary>
-    /// The renderer's settings of a tab (<c>""</c> the world, <c>shadows</c>, <c>quality</c>) in their declared order, without
-    /// <see cref="NotShownRender"/>.
-    /// </summary>
-    public static IEnumerable<SettingInfo> RenderOf(string tab) =>
-        SettingsSchema.Of<RenderSettings>().Settings.Where(s => s.Tab == tab && !NotShownRender.Contains(s.Name));
-
-    /// <summary>
-    /// The key groups: the engine's actions (<c>engine.</c>), then each mod's (an action belongs to the mod whose id it starts
-    /// with; one of no known mod to its first name part), in the actions' order.
-    /// </summary>
-    static List<(string Title, List<string> Actions)> KeyGroups(OptionsSources src)
-    {
-        var mods = src.Mods?.Declarations.Select(d => d.ModId).Distinct().ToList() ?? new List<string>();
-        string Owner(string action)
-        {
-            if (action.StartsWith("engine.", StringComparison.Ordinal)) return "engine";
-            return mods.Where(m => action.StartsWith(m + ".", StringComparison.Ordinal)).OrderByDescending(m => m.Length).FirstOrDefault()
-                ?? action.Split('.')[0];
-        }
-        var groups = new List<(string Owner, string Title, List<string> Actions)>();
-        foreach (var a in src.Actions)
-        {
-            var owner = Owner(a);
-            int i = groups.FindIndex(g => g.Owner == owner);
-            if (i < 0)
-            {
-                groups.Add((owner, owner == "engine" ? "!engine.options.group.keys" : src.Mods?.TitleOf(owner) ?? owner, new List<string>()));
-                i = groups.Count - 1;
-            }
-            groups[i].Actions.Add(a);
-        }
-        return groups.OrderBy(g => g.Owner == "engine" ? 0 : 1).Select(g => (g.Title, g.Actions)).ToList();
-    }
-
-    static List<XElement> ModGroups(OptionsSources src, Func<string, XElement?> original,
-                                    Func<string, string, IEnumerable<(XElement?, string[])>, bool, XElement> group)
-    {
-        var bars = new List<XElement>();
-        if (src.Mods is not { } mods) return bars;
-        var shown = mods.OfScope(SettingScope.User).Concat(mods.OfScope(SettingScope.Startup))
-            .Where(d => !CoreGameSettings.NotShown.Contains(d.Name)).ToList();
-        var order = mods.Declarations.Select(d => d.ModId).Distinct().ToList();
-        int n = 0;
-        foreach (var mod in shown.GroupBy(d => d.ModId).OrderBy(g => order.IndexOf(g.Key)))
-        {
-            // core.game's settings in the original's groups, the original's controls first in the order the original places them
-            foreach (var bar in new[] { "barInput", "barGame" })
-            {
-                var inBar = mod.Where(d => CoreGameSettings.OptionsGroups.GetValueOrDefault(d.Name) == bar).ToList();
-                if (inBar.Count == 0) continue;
-                var list = inBar.Where(d => CoreGameSettings.OriginalControls.ContainsKey(d.Name))
-                    .Select(d => (original(CoreGameSettings.OriginalControls[d.Name]), d))
-                    .OrderBy(p => OriginalX(p.Item1))
-                    .Concat(inBar.Where(d => !CoreGameSettings.OriginalControls.ContainsKey(d.Name)).Select(d => ((XElement?)ModElement(d, src.HasText), d)))
-                    .Select(p => (p.Item1, new[] { p.d.Name }));
-                bars.Add(group(bar, bar == "barInput" ? "!INPUT" : "!GAME", list, true));
-            }
-            var rest = mod.Where(d => !CoreGameSettings.OptionsGroups.ContainsKey(d.Name)).OrderBy(d => d.Scope == SettingScope.Startup).ToList();
-            if (rest.Count == 0) continue;
-            var items = new List<(XElement?, string[])>();
-            bool noted = false;
-            foreach (var d in rest)
-            {
-                if (d.Scope == SettingScope.Startup && !noted)
-                {
-                    items.Add((Note("noteStartup" + n, "!engine.options.mods.startup"), Array.Empty<string>()));
-                    noted = true;
-                }
-                items.Add((ModElement(d, src.HasText), new[] { d.Name }));
-            }
-            bars.Add(group(n == 0 ? "barMods" : $"barMods{n}", mods.TitleOf(mod.Key), items, false));
-            n++;
-        }
-        return bars;
+        return new OptionsTab(name, titleKey, bars, y);
     }
 
     // an original control's x in its base (its order in the original's row)
@@ -425,7 +393,7 @@ public static class OptionsLayout
     /// <summary>
     /// The tab control: a copy of <c>menuIngameSettings.xml</c>'s <c>tab</c> (its deployment, its template <c>tabControl</c>) with
     /// a page per tab (the size of its <c>tab0</c>) and a button per tab with the tab's text, upper case as the original's tab
-    /// captions; null without that layout.
+    /// captions (beyond the template's eight, <see cref="TemplateTabs"/>, further along its row); null without that layout.
     /// </summary>
     static XElement? TabControlOf(XDocument? settings, IReadOnlyList<OptionsTab> tabs)
     {
@@ -435,10 +403,22 @@ public static class OptionsLayout
         tab.SetAttributeValue("defaultTab", "0");
         var pageDeployment = source.Element("tab0")?.Element("deployment");
         for (int i = 0; i < tabs.Count; i++)
-            tab.Add(new XElement($"tab{i}", pageDeployment is null ? null : new XElement(pageDeployment)));
+        {
+            var p = new XElement($"tab{i}", pageDeployment is null ? null : new XElement(pageDeployment));
+            if (i >= TemplateTabs) p.SetAttributeValue("template", "tabBox");
+            tab.Add(p);
+        }
         for (int i = 0; i < tabs.Count; i++)
-            tab.Add(new XElement($"tabButton{i}", new XAttribute("visible", "true"),
-                new XElement("text", new XAttribute("content", tabs[i].TitleKey), new XAttribute("uppercase", "true"))));
+        {
+            var b = new XElement($"tabButton{i}", new XAttribute("visible", "true"),
+                new XElement("text", new XAttribute("content", tabs[i].TitleKey), new XAttribute("uppercase", "true")));
+            if (i >= TemplateTabs)
+            {
+                b.SetAttributeValue("template", "tabButton");
+                b.AddFirst(new XElement("deployment", new XAttribute("pos", Pair(TabButtonX + i * TabButtonStep, 0))));
+            }
+            tab.Add(b);
+        }
         return tab;
     }
 
@@ -608,9 +588,9 @@ public static class OptionsLayout
     /// The element of an engine setting: a combo box for a switch, an enum or a list of numbers, a slider for a range; null for
     /// another kind.
     /// </summary>
-    public static XElement? Generic(string prefix, SettingsSection section, string property, Func<string, bool> hasText)
+    public static XElement? Generic(string prefix, Type section, string property, Func<string, bool> hasText)
     {
-        var s = SettingsSchema.Of(section.GetType()).Find(property);
+        var s = SettingsSchema.Of(section).Find(property);
         if (s is null) return null;
         string name = prefix + s.Name;
         if (s.Type == typeof(bool)) return Combo(name, new[] { "!Off", "!On" }, s.TextKey);

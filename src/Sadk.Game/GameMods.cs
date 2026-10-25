@@ -65,7 +65,7 @@ public static class GameMods
         Log = line => GD.Print(line),
         Intents = Intents,
         Text = GameText.Service,
-        // the values of the mods' settings the player changed (the options screen's Mods tab)
+        // the values of the mods' settings the player changed (on the options' tabs)
         SettingValues = Profile.SettingValues,
     };
 

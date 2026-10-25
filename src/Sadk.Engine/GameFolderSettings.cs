@@ -119,6 +119,12 @@ public sealed class GameFolderSettings
     }
 
     /// <summary>
+    /// Whether the file holds a section's element: false on the first start (no file yet, or one written before the section
+    /// existed); every save writes the element of each bound section.
+    /// </summary>
+    public bool Holds(Type section) => doc.Root!.Element(SettingsSchema.Of(section).Element) is not null;
+
+    /// <summary>
     /// Keeps a section in this file: its values are read from the file now (what the file does not have keeps the
     /// section's value, what it has wrong is reported in <see cref="Problems"/>), and written back on every save.
     /// </summary>

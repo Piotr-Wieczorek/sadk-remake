@@ -343,11 +343,13 @@ and their addresses. Gaps that run through many elements:
   game shell's install, conversion, differences, message and mods screens (`src/Sadk.Game/Screens/`).
 - `Options/OptionsPanel.cs`, `Options/OptionsLayout.cs`: the options' tabs (`menuIngameSettings.xml`'s tab control in
   `menuoptions.xml`'s frame) and the remake's groups on them, made from the layout's templates (`t_headlinebar`, `t_combo`,
-  `t_combodesc`, `t_sliderVolume`, `slider_snap`): `barDisplay` (the window) beside `barVideo` (the renderer's world settings),
-  `barShadows`, `barQuality`; the ambience and voice sliders and the mute switch in `audioBase`; `barKeys..` (key bindings,
-  `Options/KeyBindingBox.cs` in the combo boxes' frame, a group for the engine's and one per mod); `barInterface` (language,
-  font); in the Mods tab core.game's camera style, zoom and pause band in `barInput` / `barGame` and `barMods..` for the other
-  mods; a page's scroll bar (template `ChatScrollbar`) when its groups do not fit (placements on the original's row grid, the
+  `t_combodesc`, `t_sliderVolume`, `slider_snap`), one group per section of the options registry (`bar<Section>`):
+  `barDisplay` (the window), `barPreset` (the graphics presets), with the advanced graphics `barVideo` (the renderer's world
+  settings), `barShadows`, `barQuality`; the ambience and voice sliders and the mute switch in `audioBase`; `barKeys..` (key
+  bindings, `Options/KeyBindingBox.cs` in the combo boxes' frame, a group for the engine's and one per mod) and core.game's
+  camera style and zoom in `barInput` on the keys tab; `barInterface` (language, font, the advanced graphics switch);
+  core.game's pause band in `barGame` on its own tab, `barRefined` after it; a tab button beyond the template's eight further
+  along its row; a page's scroll bar (template `ChatScrollbar`) when its groups do not fit (placements on the original's row grid, the
   columns 150 apart on the 940 page instead of 160, the remake's own).
 - `FreeGame/FreeGamePanel.cs`: the god-mode combo `GodMode` added under `GameSettingsPanel` (placement `[inferred]`).
 - `MatchMode.cs`: the `Back` button at `cbMenu`'s place, shown only without `menuingame.xml`; the debug panel

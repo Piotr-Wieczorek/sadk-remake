@@ -27,7 +27,7 @@ public enum InterfaceFont
 }
 
 /// <summary>
-/// The interface's settings (<c>&lt;Interface&gt;</c> of the game folder's <c>settings.xml</c>). A change rebuilds the UI theme,
+/// The interface's settings (<c>&lt;Interface&gt;</c> of the game folder's <c>settings.xml</c>). A new font rebuilds the UI theme,
 /// so every screen follows at once.
 /// </summary>
 [SettingsSection("Interface", "!engine.interface")]
@@ -43,4 +43,12 @@ public sealed class InterfaceSettings : SettingsSection
     /// </summary>
     [Setting("font")]
     public InterfaceFont Font { get; set; } = InterfaceFont.Vector;
+
+    /// <summary>
+    /// The options show every graphics control (the graphics tab's world settings, the shadows and quality tabs, and the
+    /// sections mods mark advanced); off, the default, they show the graphics presets only (<see cref="Rendering.GraphicsPresets"/>,
+    /// renderer.md §19 "Simple and advanced graphics", the maintainer, 2026-10-19).
+    /// </summary>
+    [Setting("advancedGraphics")]
+    public bool AdvancedGraphics { get; set; }
 }
