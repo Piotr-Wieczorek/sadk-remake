@@ -575,6 +575,7 @@ public sealed partial class MatchView : Node3D
         if (original is not null) { RemoveChild(original); original.QueueFree(); original = null; }
         if (orbit is not null) { RemoveChild(orbit); orbit.QueueFree(); orbit = null; }
         cameraStyle = style;
+        match.CameraStyle = style;
         if (style == MatchCameraStyle.Original)
         {
             original = new Camera.MatchCamera(renderer, new Camera.MapCameraTerrain(map.Geometry), HomeBuilding);

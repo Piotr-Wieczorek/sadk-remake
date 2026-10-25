@@ -113,6 +113,12 @@ public sealed partial class CurrentMatch
     }
 
     /// <summary>
+    /// The camera the match is seen through now (set by the match's node); it decides how a left click on the world is made
+    /// (<see cref="BuildMode.BuildController.LeftClickFires"/>).
+    /// </summary>
+    public MatchCameraStyle CameraStyle { get; set; }
+
+    /// <summary>
     /// The session hangs (no tick for 2 s of real time, or none yet, or the transport's reason): the game screen's keys
     /// and its left clicks on the world are swallowed, except the pause key (<c>OnChar</c> S 005eb180,
     /// <c>OnMouseButton0Down</c> S 005eaae0); the camera's keys, the wheel and the other buttons stay (camera-input-cutscenes.md

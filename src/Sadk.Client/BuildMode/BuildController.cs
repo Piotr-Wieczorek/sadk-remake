@@ -88,8 +88,9 @@ public sealed partial class BuildController : Node
     public const double FadeSeconds = 0.2;
 
     /// <summary>
-    /// How far the pointer may move between press and release for a click [the remake's own: the free camera pans with a
-    /// left drag].
+    /// How far the pointer may move between press and release for a click with the free camera [the remake's own: it pans with a
+    /// left drag; the original's camera clicks on the press, <see cref="LeftClickFires"/>]. The right button keeps this rule for
+    /// both cameras [TODO] S 005eab40 (the original's right press cancels at once and starts the look-around).
     /// </summary>
     public const float ClickSlop = 4;
 
@@ -791,17 +792,17 @@ public sealed partial class BuildController : Node
             selection.Cancel(silent: false);
             return;
         }
-        // clicks on the world: a press and a release close together; the press and release go on to the camera
+        // clicks on the world
         if (e is not InputEventMouseButton mb) return;
         if (mb.ButtonIndex == MouseButton.Left)
         {
-            if (mb.Pressed) leftDown = mb.Position;
-            else if (leftDown is { } d && d.DistanceTo(mb.Position) <= ClickSlop)
+            if (LeftClickFires(match.CameraStyle, mb.Pressed, mb.DoubleClick, leftDown, mb.Position))
             {
                 leftDown = null;
                 // left clicks on the world are swallowed while the session hangs (OnMouseButton0Down S 005eaae0)
                 if (!match.Hanging && CellUnder(mb.Position) is { } c) Click(c, mb.Position);
             }
+            else if (mb.Pressed && match.CameraStyle != MatchCameraStyle.Original) leftDown = mb.Position;
         }
         else if (mb.ButtonIndex == MouseButton.Right)
         {
@@ -812,6 +813,28 @@ public sealed partial class BuildController : Node
                 RightClick();
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a left button event is a click on the world. The original's rule (the original's camera): the click is the
+    /// <b>press</b> (<c>nMenu::Game::OnMouseButton0Down</c> S 005eaae0 → <c>Cursor::SelectAtCursor</c> S 00788370,
+    /// <c>MenuSelection::HandleClick</c> S 00617910); the release (<c>nUi::Object::OnMouseButton0Up</c> S 005f1150) does nothing,
+    /// no distance between press and release is looked at (the Game desktop has no mouse-move handler, S 0072db80), and the second
+    /// press of a double click is another event (<c>WM_LBUTTONDBLCLK</c> → S 005eab30, which only sets the focus state), so it
+    /// clicks nothing [known]. Nothing in the original's camera scrolls with the left button (<c>UpdateStandardMode</c>
+    /// S 00786e70), so a press that becomes a drag has acted already, as in the original. The free camera pans with a left drag
+    /// [the remake's own], so there the press does not click: the release does, when the pointer stayed within
+    /// <see cref="ClickSlop"/> of the press.
+    /// </summary>
+    /// <param name="style">the match camera</param>
+    /// <param name="pressed">the event is a press (else a release)</param>
+    /// <param name="doubleClick">the press is the second of a double click (Godot's <c>InputEventMouseButton.DoubleClick</c>)</param>
+    /// <param name="pressedAt">where the button went down, for the free camera</param>
+    /// <param name="at">the event's position</param>
+    public static bool LeftClickFires(MatchCameraStyle style, bool pressed, bool doubleClick, Vector2? pressedAt, Vector2 at)
+    {
+        if (style == MatchCameraStyle.Original) return pressed && !doubleClick;
+        return !pressed && pressedAt is { } d && d.DistanceTo(at) <= ClickSlop;
     }
 
     MapPos? CellUnder(Vector2 screen) =>
