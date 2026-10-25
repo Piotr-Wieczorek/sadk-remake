@@ -631,10 +631,12 @@ public sealed class RenderSettings : SettingsSection
     // ── quality ──
 
     /// <summary>
-    /// Multisample anti-aliasing of the 3D view; it also smooths the edges of cutout foliage (alpha to coverage).
+    /// Multisample anti-aliasing of the 3D view; it also smooths the cut edges of every alpha-tested surface (foliage,
+    /// rocks, houses, ships, animals: alpha to coverage, which needs MSAA). 2× by default (the maintainer, 2026-10-22:
+    /// alpha antialiasing on); off, or the cheaper screen-space SMAA, for integrated graphics.
     /// </summary>
     [Setting("AntiAliasing", "msaa", Tab = "quality")]
-    public MsaaLevel Msaa { get; set; } = MsaaLevel.Off;
+    public MsaaLevel Msaa { get; set; } = MsaaLevel.X2;
 
     /// <summary>
     /// Screen-space anti-aliasing.

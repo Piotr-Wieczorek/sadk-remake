@@ -42,6 +42,8 @@ void fragment() {
 	ALBEDO = sadk_lin(t.rgb);
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = FRAME_ALPHA_REF;
+	ALPHA_ANTIALIASING_EDGE = 0.3;                 // the remake's own: alpha to coverage, as the map objects' cutouts
+	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	FOG = sadk_fog(VERTEX, CAMERA_VISIBLE_LAYERS);
