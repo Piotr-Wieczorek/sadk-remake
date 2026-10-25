@@ -294,7 +294,7 @@ public sealed partial class OptionsPanel : Control
                 fitted.Add((label, key));
                 if (owner.TooltipText.Length == 0 && key.StartsWith('!'))
                 {
-                    owner.TooltipText = Locale.Current?.TryFetch(key + ".tip", out _) == true ? key + ".tip" : key;
+                    owner.TooltipText = plan!.TipKey(owner.Name, key, k => Locale.Current?.TryFetch(k, out _) == true);
                     if (owner.MouseFilter == MouseFilterEnum.Ignore) owner.MouseFilter = MouseFilterEnum.Pass;
                 }
             }

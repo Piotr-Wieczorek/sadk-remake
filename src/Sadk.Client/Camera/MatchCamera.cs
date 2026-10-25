@@ -221,6 +221,16 @@ public sealed partial class MatchCamera : Node
         renderer.SetView(Focus, eye.DistanceTo(Focus));
     }
 
+    /// <summary>
+    /// Whether a press of a hold action starts the hold. The second press of a right double click does not start the look-around:
+    /// Windows sends <c>WM_RBUTTONDBLCLK</c>, which reaches the game screen's third right-button slot (S 0072db80, returns 0)
+    /// and not <c>OnMouseButton1Down</c> S 005eab40, so the "right held" byte that <c>UpdateStandardMode</c> S 00786e70 reads
+    /// is never set [known]. The other buttons are not known to differ.
+    /// </summary>
+    /// <param name="action">the hold action</param>
+    /// <param name="doubleClick">the press is the second of a double click</param>
+    public static bool StartsHold(string action, bool doubleClick) => !(action == Look && doubleClick);
+
     public override void _Input(InputEvent e)
     {
         if (e is InputEventMouseMotion) mouseKnown = true;
@@ -230,7 +240,10 @@ public sealed partial class MatchCamera : Node
     {
         foreach (var a in HoldActions)
         {
-            if (e.IsActionPressed(a)) held.Add(a);
+            if (e.IsActionPressed(a))
+            {
+                if (StartsHold(a, e is InputEventMouseButton { DoubleClick: true })) held.Add(a);
+            }
             else if (e.IsActionReleased(a)) held.Remove(a);
         }
         if (e.IsActionPressed(ZoomIn)) Rules.WheelUp();

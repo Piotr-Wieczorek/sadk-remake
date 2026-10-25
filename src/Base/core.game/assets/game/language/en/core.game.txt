@@ -44,6 +44,8 @@
 !core.game.camera.zoom.tip	For the original camera. Stepless: the wheel zooms in small steps from the original's nearest view out to the free camera's farthest, the tilt following the zoom smoothly. Original steps: the original's five zoom steps and their tilts.
 !core.game.camera.zoom.Unlocked	Stepless
 !core.game.camera.zoom.Steps	Original steps
+!core.game.camera.invertScrolling.tip	Inverts the vertical movement of the view while the middle mouse button is held and dragged. The right mouse button looks around instead; "Invert mouse" inverts that one.
+!core.game.camera.invertLook.tip	Inverts the vertical axis of the look-around while the right mouse button is held and dragged. The middle mouse button drag that scrolls the view is inverted by "Invert scrolling".
 !core.game.pauseBar	Pause band
 !core.game.pauseBar.FullWidth	Whole screen width
 !core.game.pauseBar.Original	The original's size

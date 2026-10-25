@@ -1,4 +1,5 @@
 using Core.Game.Rendering;
+using Core.Game.Rendering.Camera;
 using Core.Game.Rendering.BuildMode;
 using Godot;
 
@@ -36,4 +37,13 @@ public sealed class WorldClickTests
         Vector2? pressedAt = seenPress ? Down : null;
         Assert.Equal(clicks, BuildController.WorldClickFires(style, pressed, doubleClick, pressedAt, Down + new Vector2(moved, 0)));
     }
+
+    // the second press of a right double click starts no look-around (S 0072db80); any other press of a hold action does
+    [Theory]
+    [InlineData(MatchCamera.Look, false, true)]
+    [InlineData(MatchCamera.Look, true, false)]
+    [InlineData(MatchCamera.Drag, true, true)]
+    [InlineData(MatchCamera.Up, false, true)]
+    public void OnlyTheSecondPressOfARightDoubleClickStartsNoHold(string action, bool doubleClick, bool starts) =>
+        Assert.Equal(starts, MatchCamera.StartsHold(action, doubleClick));
 }

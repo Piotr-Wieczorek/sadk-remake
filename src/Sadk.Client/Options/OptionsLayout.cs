@@ -101,6 +101,21 @@ public sealed class OptionsPlan
     public IReadOnlyList<OptionsControl> Controls { get; }
 
     /// <summary>
+    /// The text key of a control's tip [the remake's own]: the <c>.tip</c> of the first setting it shows that has one, else the
+    /// <c>.tip</c> of its label, else the label itself. A setting's text key is an engine setting's
+    /// <see cref="SettingInfo.TextKey"/> or <c>!</c> and a mod setting's name; an original control keeps the original's label,
+    /// which carries no tip of ours, so its tip is its setting's.
+    /// </summary>
+    /// <param name="control">the control's name in the layout</param>
+    /// <param name="labelKey">the text key of its label</param>
+    /// <param name="hasText">whether a text table has a key</param>
+    public string TipKey(string control, string labelKey, Func<string, bool> hasText) =>
+        (Controls.FirstOrDefault(c => c.Name == control)?.Settings ?? Array.Empty<string>())
+            .Select(s => (EngineOptions.SettingOf(s)?.Setting.TextKey ?? "!" + s) + ".tip")
+            .Append(labelKey + ".tip")
+            .FirstOrDefault(hasText) ?? labelKey;
+
+    /// <summary>
     /// A tab page's size (<c>tab0</c>'s deployment in <c>menuIngameSettings.xml</c>).
     /// </summary>
     public (float Width, float Height) PageSize { get; }

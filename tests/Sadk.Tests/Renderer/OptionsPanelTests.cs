@@ -320,6 +320,25 @@ public sealed class OptionsPanelTests
         CurrentMatch.SaveAction, HudFrame.OptionsAction, HudFrame.StatisticsAction, HudFrame.QuestsAction,
     };
 
+    [Fact]
+    public void AControlsTipIsItsSettingsElseItsLabels()
+    {
+        var plan = Plan();
+        if (plan is null) return;
+        // an original control keeps the original's label; its tip is its setting's
+        var invert = "!" + CoreGameSettings.InvertScrollingName + ".tip";
+        Assert.Equal(invert, plan.TipKey(CoreGameSettings.OriginalControls[CoreGameSettings.InvertScrollingName], "!INVERT SCROLLING",
+            k => k == invert || k == "!INVERT SCROLLING.tip"));
+        // an engine setting's tip by its text key
+        var (name, setting) = plan.Controls.Select(c => (c.Name, EngineOptions.SettingOf(c.Settings[0])?.Setting))
+            .First(c => c.Setting is not null);
+        Assert.Equal(setting!.TextKey + ".tip", plan.TipKey(name, "!some.label", k => k == setting.TextKey + ".tip"));
+        // without a setting's tip the label's, without that the label
+        Assert.Equal("!some.label.tip", plan.TipKey(name, "!some.label", k => k == "!some.label.tip"));
+        Assert.Equal("!some.label", plan.TipKey(name, "!some.label", _ => false));
+        Assert.Equal("!some.label", plan.TipKey("noSuchControl", "!some.label", _ => false));
+    }
+
     static OptionsPlan? Plan(ModSettings? mods = null, bool advanced = true)
     {
         var options = Converted(OptionsPanel.LayoutFile);

@@ -298,14 +298,66 @@ public sealed class SelectionTests
     }
 
     [Fact]
+    public void ARightClickInStreetPlacementWithoutAStreetModeIsConsumedAndChangesNothing()
+    {
+        if (Open() is not { } s) return;
+        var sel = s.Selection;
+        sel.SelectAt(CastleFlag);
+        int closed = 0;
+        sel.PanelClosed += () => closed++;
+        sel.Mode = 3;
+        // S 00617bc0 case 3: no street mode → consumed; no cancel, no reset, the panel stays
+        Assert.True(sel.RightClick());
+        Assert.Equal(3, sel.Mode);
+        Assert.Equal(0, closed);
+        Assert.NotEqual(SelectionKind.None, sel.Kind);
+    }
+
+    [Fact]
+    public void ARightClickOutsideStreetPlacementResetsTheSelectionAndIsNotConsumed()
+    {
+        if (Open() is not { } s) return;
+        var sel = s.Selection;
+        sel.SelectAt(CastleFlag);
+        int closed = 0;
+        sel.PanelClosed += () => closed++;
+        Assert.False(sel.RightClick());
+        Assert.Equal(1, closed);
+        Assert.Equal(SelectionKind.None, sel.Kind);
+    }
+
+    [Fact]
+    public void ARightClickOnACompletablePlanKeepsTheModeAndClosesThePanel()
+    {
+        if (Open() is not { } s) return;
+        var sel = s.Selection;
+        var to = Target(s.World, 5);
+        s.World.Execute(new CreateFlag(to.X, to.Y), 0);
+        s.World.TakeEvents();
+        sel.SelectAt(CastleFlag);
+        sel.Press(1);
+        Assert.Equal(StreetClick.Accepted, sel.ClickInStreetMode(to));
+        Assert.True(sel.Street!.PlanCanComplete);
+        int closed = 0;
+        sel.PanelClosed += () => closed++;
+        int sent = s.Sent.Count;
+        // S 00617bc0 case 3, the plan can be completed: no cancel, the mode stays, the panel closes, not consumed
+        Assert.False(sel.RightClick());
+        Assert.Equal(3, sel.Mode);
+        Assert.Equal(1, closed);
+        Assert.Equal(sent, s.Sent.Count);
+        Assert.False(sel.Street.Cancelled);
+    }
+
+    [Fact]
     public void StreetModeCancelSendsCancelOnlyAfterAWaypoint()
     {
         if (Open() is not { } s) return;
         var sel = s.Selection;
         sel.SelectAt(CastleFlag);
         sel.Press(1);
-        // a right click with only the start: the mode ends, no command
-        sel.RightClick();
+        // a right click with only the start: the mode ends, no command; consumed (S 00617bc0)
+        Assert.True(sel.RightClick());
         Assert.Equal(1, sel.Mode);
         Assert.Empty(s.Sent);
         Assert.True(sel.Street!.Ended);
@@ -315,7 +367,7 @@ public sealed class SelectionTests
         var to = Target(s.World, 4);
         sel.ClickInStreetMode(to);
         s.Publish();
-        sel.RightClick();
+        Assert.True(sel.RightClick());
         Assert.IsType<CancelStreet>(s.Sent[^1]);
         Assert.Equal(0x20007u, s.World.Catalog.Commands.Of(s.Sent[^1]).Original);
         Assert.Equal(1, sel.Mode);

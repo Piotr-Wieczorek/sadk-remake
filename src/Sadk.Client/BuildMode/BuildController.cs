@@ -205,7 +205,7 @@ public sealed partial class BuildController : Node
             panel = new ActionPanelView(panelLayout, selection, rc.Texture, b => intents.Emit("core.game.action", ("button", b), ("click", true)),
                 new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture));
             // the panel's right press returns 0 (S 005f06f0): the in-game screen's right click runs next (S 005eab40 → S 00617bc0)
-            panel.RightClickPassed += RightClick;
+            panel.RightClickPassed += () => RightClick();
             ui.AddChild(panel);
         }
         selection.Changed += SyncSelection;
@@ -633,21 +633,22 @@ public sealed partial class BuildController : Node
     }
 
     /// <summary>
-    /// A right click on the world (<c>HandleRightClick</c> S 00617bc0).
+    /// A right click on the world (<c>HandleRightClick</c> S 00617bc0). Mode 2 (build placement) shows the create-building box
+    /// again when it is hidden (<c>IsVisible</c> S 004a0100 → <c>SetVisible(1)</c> S 004a1090 on the box <c>InfoBoxCreateBuilding</c>),
+    /// consumed, the mode kept; when it is visible the mode returns to 1 and the selection resets. The other modes are
+    /// <see cref="MenuSelection.RightClick"/>.
     /// </summary>
-    public void RightClick()
+    /// <returns>whether the press is consumed (see <see cref="MenuSelection.RightClick"/>)</returns>
+    public bool RightClick()
     {
-        if (selection.Mode == 2)
+        if (selection.Mode != 2) return selection.RightClick();
+        if (!menu.Visible)
         {
-            if (!menu.Visible)
-            {
-                menu.Visible = true;
-                return;
-            }
-            Reset();
-            return;
+            menu.Visible = true;
+            return true;
         }
-        selection.RightClick();
+        Reset();
+        return false;
     }
 
     /// <summary>

@@ -44,6 +44,8 @@
 !core.game.camera.zoom.tip	Gilt für die Originalkamera. Stufenlos: Das Mausrad zoomt in kleinen Schritten von der nächsten Ansicht des Originals bis zur weitesten der freien Kamera, die Neigung folgt dem Zoom stufenlos. Originalstufen: die fünf Zoomstufen des Originals und ihre Neigungen.
 !core.game.camera.zoom.Unlocked	Stufenlos
 !core.game.camera.zoom.Steps	Originalstufen
+!core.game.camera.invertScrolling.tip	Kehrt die senkrechte Bewegung der Ansicht um, solange die mittlere Maustaste gedrückt und gezogen wird. Die rechte Maustaste dient stattdessen dem Umsehen; „Maus invertieren“ kehrt diese um.
+!core.game.camera.invertLook.tip	Kehrt die senkrechte Achse beim Umsehen um, solange die rechte Maustaste gedrückt und gezogen wird. Das Ziehen mit der mittleren Maustaste, das die Ansicht verschiebt, kehrt „Scrollen invertieren“ um.
 !core.game.pauseBar	Pausenband
 !core.game.pauseBar.FullWidth	Ganze Bildschirmbreite
 !core.game.pauseBar.Original	Größe des Originals

@@ -298,19 +298,39 @@ public sealed partial class MenuSelection
     }
 
     /// <summary>
-    /// A right click on the world (<c>HandleRightClick</c> S 00617bc0) in modes 1 and 3: mode 3 keeps the placement while the
-    /// accepted plan waits for the simulation to complete it, else cancels it; mode 1 resets the selection. (Mode 2 is the
-    /// build controller's.)
+    /// A right click on the world (<c>HandleRightClick</c> S 00617bc0) in modes 1 and 3 [known] (mode 2, the build placement,
+    /// is the build controller's, which owns the box it shows again):
+    /// <list type="bullet">
+    /// <item>mode 3 with no street mode: consumed, nothing else happens;</item>
+    /// <item>mode 3 with a street plan that cannot be completed (<see cref="StreetBuildMode.PlanCanComplete"/>, S 0078b180: the
+    /// planner's construction active and <c>CanComplete</c>): cancelled (<see cref="Cancel"/>, which resets the selection and so
+    /// closes the panel), consumed;</item>
+    /// <item>mode 3 with a plan that can be completed: the mode stays (<see cref="Update"/> ends it on the next frame), the action
+    /// panel closes (<c>CloseUnlessConfirming</c> S 005f0510), not consumed;</item>
+    /// <item>any other mode: the selection resets and the panel closes, not consumed. The original's mode 4 takes this path with
+    /// the mode set to 1 first; the remake has no mode 4.</item>
+    /// </list>
     /// </summary>
-    public void RightClick()
+    /// <returns>
+    /// whether the press is consumed (the original's return value: <c>nMenu::Game::OnMouseButton1Down</c> S 005eab40 hands it to
+    /// the widget tree, which then stops offering the press to the widgets behind the game screen; the camera's look-around
+    /// starts either way, S 00786e70, and the window layer ignores it, S 00401f30)
+    /// </returns>
+    public bool RightClick()
     {
-        if (Mode == 3)
+        if (Mode != 3)
         {
-            if (Street is { } s && s.PlanCanComplete) return;
-            Cancel(false);
-            return;
+            Reset();
+            return false;
         }
-        Reset();
+        if (Street is not { } s) return true;
+        if (!s.PlanCanComplete)
+        {
+            Cancel(false);
+            return true;
+        }
+        PanelClosed?.Invoke();
+        return false;
     }
 
     /// <summary>
