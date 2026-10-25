@@ -56,6 +56,10 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
     float[] overlayBlue = Array.Empty<float>();
     byte[] overlayBytes = Array.Empty<byte>();
     MapData? shownMap;
+    // the table's looks by name (RenderSettings.WaterLook), and the shore field a look asks for, made when it is first shown
+    readonly Dictionary<string, WaterLook> looks = new();
+    ShoreField? shore;
+    ImageTexture? shoreTexture;
 
     public string Name => "water";
 
@@ -90,6 +94,10 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         variants = ReflectionVariants.Read(table, TablePath, problems);
         report.AddRange(problems);
         ownShader = (string?)table.Attribute("shader");
+        var lookProblems = new List<string>();
+        foreach (var e in table.Elements("Look"))
+            if (WaterLook.Read(e, TablePath, lookProblems) is { } look) looks[look.Name] = look;
+        report.AddRange(lookProblems);
         readsMirror = string.Equals((string?)table.Attribute("mirror"), "true", StringComparison.OrdinalIgnoreCase);
         root = new Node3D { Name = "Water" };
         r.AddChild(root);
@@ -187,6 +195,15 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
                 }
         }
         overlay?.Update(Image.CreateFromData(tw, m.Height, false, Image.Format.Rgba8, overlayBytes));
+        if (shore is not null)
+        {
+            foreach (var c in heights)
+            {
+                var (bx0, bz0, bx1, bz1) = g.VertexBox(c.Rect);
+                shore.Update(g, bx0, bz0, bx1, bz1);
+            }
+            shoreTexture?.Update(shore.ToImage());
+        }
         // the regions where blocks came or went: their quads in block order, as Blocks lists them
         var lists = new Dictionary<int, List<WaterRect>>();
         foreach (int region in touched) lists[region] = new List<WaterRect>();
@@ -251,6 +268,9 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         overlayBlue = Array.Empty<float>();
         overlayBytes = Array.Empty<byte>();
         shownMap = null;
+        looks.Clear();
+        shore = null;
+        shoreTexture = null;
         mirrorBoxes = new List<Aabb>();
         renderer = null;
     }
@@ -266,7 +286,10 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
         bool fade = s.Fog != FogMode.Fixed;
         skirtMaterial?.SetShaderParameter("edge_fade", fade);
         if (material is null) return;
-        var path = variants.ShaderFor("shader", s.Reflections, ownShader, out bool fellBack);
+        // the look: a <Look> of the table by the setting's name draws with its own shaders and values, the original's
+        // look (no <Look> of that name) with the water's own
+        var look = looks.GetValueOrDefault(s.WaterLook.ToString());
+        var path = (look?.Variants ?? variants).ShaderFor("shader", s.Reflections, look?.Shader ?? ownShader, out bool fellBack);
         if (fellBack && readsMirror) Note($"water: {TablePath} has no {s.Reflections} variant: drawn without reflection");
         if (Shader(renderer.Context, path, "shader") is { } shader && material.Shader != shader)
         {
@@ -274,6 +297,20 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
             currentShader = path;
         }
         material.SetShaderParameter("reflection_strength", s.ReflectionStrength);
+        if (look is null) return;
+        foreach (var (name, value) in look.Values) material.SetShaderParameter(name, value);
+        if (look.ShoreCells > 0 && shownMap is { } map)
+        {
+            var g = map.Geometry;
+            float reach = look.ShoreCells * g.StepX;
+            if (shore is null || shore.MaxDistance != reach)
+            {
+                shore = ShoreField.Build(g, reach);
+                shoreTexture = ImageTexture.CreateFromImage(shore.ToImage());
+            }
+            material.SetShaderParameter("shore_field", shoreTexture!);
+            material.SetShaderParameter("shore_map", shore.Mapping);
+        }
     }
 
     public void Report(List<string> lines)

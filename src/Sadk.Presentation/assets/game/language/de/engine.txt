@@ -26,6 +26,11 @@
 !engine.graphics.Reflections.mode.tip	Planar (Original): ein zweites Bild der Szene, an der Wasserfläche gespiegelt. Bildschirmraum: aus dem Bild auf dem Bildschirm gewonnen, günstiger; was außerhalb des Bildschirms liegt, spiegelt sich nicht, dort zeigt sich der Himmel. Aus: das Original ohne Spiegelbild.
 !engine.graphics.Reflections.strength	Stärke der Spiegelung
 !engine.graphics.Reflections.strength.tip	Skaliert die Spiegelung des Wassers; 1 ist die des Originals.
+!engine.graphics.Water	Wasser
+!engine.graphics.Water.look	Wasser
+!engine.graphics.Water.look.tip	Original: das Wasser des Originals. Verfeinert: das eigene des Remakes, nach seiner Tiefe gefärbt, bei flachem Blick stärker spiegelnd (Fresnel), mit Schaum am Ufer.
+!engine.graphics.WaterStyle.Original	Original
+!engine.graphics.WaterStyle.Refined	Verfeinert
 !engine.graphics.Reflections.resolution	Auflösung des Spiegelbilds
 !engine.graphics.Reflections.resolution.tip	Größe des planaren Spiegelbilds im Verhältnis zum Fenster.
 !engine.graphics.Reflections.range	Reichweite des Spiegelbilds

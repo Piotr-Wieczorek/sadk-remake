@@ -302,6 +302,22 @@ public enum MsaaLevel
 }
 
 /// <summary>
+/// The water's look (<see cref="RenderSettings.WaterLook"/>).
+/// </summary>
+public enum WaterStyle
+{
+    /// <summary>
+    /// The original's water.
+    /// </summary>
+    Original,
+
+    /// <summary>
+    /// The remake's own: colour by depth, a Fresnel reflection, foam along the shore.
+    /// </summary>
+    Refined,
+}
+
+/// <summary>
 /// Screen-space anti-aliasing after the picture is drawn.
 /// </summary>
 public enum ScreenSpaceAA
@@ -365,6 +381,15 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Reflections", "strength", Min = 0, Max = 2, Step = 0.05)]
     public float ReflectionStrength { get; set; } = 1;
+
+    // ── water ──
+
+    /// <summary>
+    /// The water's look: the original's, or the remake's refined water (colour by depth, a Fresnel reflection, foam along
+    /// the shore; the <c>&lt;Look&gt;</c> of that name in <c>shaders/water/water.xml</c>).
+    /// </summary>
+    [Setting("Water", "look")]
+    public WaterStyle WaterLook { get; set; } = WaterStyle.Original;
 
     /// <summary>
     /// The mirror picture's size relative to the screen.
@@ -632,17 +657,18 @@ public sealed class RenderSettings : SettingsSection
 
     /// <summary>
     /// Multisample anti-aliasing of the 3D view; it also smooths the cut edges of every alpha-tested surface (foliage,
-    /// rocks, houses, ships, animals: alpha to coverage, which needs MSAA). 2× by default (the maintainer, 2026-10-22:
-    /// alpha antialiasing on); off, or the cheaper screen-space SMAA, for integrated graphics.
+    /// rocks, houses, ships, animals: alpha to coverage, which needs MSAA). Off by default: too expensive for a default
+    /// (the maintainer, 2026-10-25); the cheap screen-space pass is on instead.
     /// </summary>
     [Setting("AntiAliasing", "msaa", Tab = "quality")]
-    public MsaaLevel Msaa { get; set; } = MsaaLevel.X2;
+    public MsaaLevel Msaa { get; set; } = MsaaLevel.Off;
 
     /// <summary>
-    /// Screen-space anti-aliasing.
+    /// Screen-space anti-aliasing; FXAA by default, the cheapest pass and one every renderer has (SMAA is sharper and
+    /// costs more).
     /// </summary>
     [Setting("AntiAliasing", "screenSpace", Tab = "quality")]
-    public ScreenSpaceAA ScreenSpaceAA { get; set; } = ScreenSpaceAA.Off;
+    public ScreenSpaceAA ScreenSpaceAA { get; set; } = ScreenSpaceAA.Fxaa;
 
     /// <summary>
     /// Temporal anti-aliasing (Forward+).

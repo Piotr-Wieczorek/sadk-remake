@@ -10,4 +10,16 @@
 <Water shader="shaders/water/water.gdshader" skirt="shaders/water/skirt.gdshader" mirror="true">
   <Reflection mode="Off" shader="shaders/water/water_plain.gdshader"/>
   <Reflection mode="ScreenSpace" shader="shaders/water/water_ssr.gdshader"/>
+  <!-- the remake's refined look (RenderSettings.WaterLook; the remake's own): its shaders per reflection mode, the reach of
+       the shore distance field in cell steps (shore), and its values (WaterLook, water/refined.gdshaderinc) -->
+  <Look name="Refined" shader="shaders/water/refined.gdshader" shore="3">
+    <Reflection mode="Off" shader="shaders/water/refined_plain.gdshader"/>
+    <Reflection mode="ScreenSpace" shader="shaders/water/refined_ssr.gdshader"/>
+    <Value name="depth_absorption" value="0.4 0.18 0.08"/>
+    <Value name="depth_opacity" value="0.15"/>
+    <Value name="fresnel_f0" value="0.2"/>
+    <Value name="foam_width" value="0.3"/>
+    <Value name="foam_strength" value="0.75"/>
+    <Value name="foam_color" value="0.9 0.95 1.0"/>
+  </Look>
 </Water>

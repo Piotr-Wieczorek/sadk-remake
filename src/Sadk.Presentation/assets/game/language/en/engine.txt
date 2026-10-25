@@ -26,6 +26,11 @@
 !engine.graphics.Reflections.mode.tip	Planar (original): a second picture of the scene, mirrored about the water. Screen space: traced through the picture on the screen, cheaper; what lies outside the screen is not mirrored, the sky shows there instead. Off: the original without a mirror.
 !engine.graphics.Reflections.strength	Reflection strength
 !engine.graphics.Reflections.strength.tip	Scales the water's reflection; 1 is the original's.
+!engine.graphics.Water	Water
+!engine.graphics.Water.look	Water
+!engine.graphics.Water.look.tip	Original: the original's water. Refined: the remake's own, coloured by its depth, reflecting more at a flat view (Fresnel), with foam along the shore.
+!engine.graphics.WaterStyle.Original	Original
+!engine.graphics.WaterStyle.Refined	Refined
 !engine.graphics.Reflections.resolution	Mirror resolution
 !engine.graphics.Reflections.resolution.tip	The planar mirror picture's size relative to the window.
 !engine.graphics.Reflections.range	Mirror range
