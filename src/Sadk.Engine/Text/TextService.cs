@@ -218,6 +218,21 @@ public sealed class TextService
     }
 
     /// <summary>
+    /// Where the player's language keeps its variant of a file outside the language folder:
+    /// <c>game/gfx/techtree_egypt.dds</c> → <c>game/language/en/gfx/techtree_egypt.dds</c>; null for a file in the language
+    /// folder or outside <c>game/</c>. Pictures with words on them follow the language as fonts do, and a translation adds
+    /// its pictures beside the base language's instead of replacing them (the original has no such lookup: a translation
+    /// of it replaces the file in place). The caller resolves the path; the variant may be in another format.
+    /// </summary>
+    public string? LocalizedPath(string logicalPath)
+    {
+        var path = LogicalPath.Normalize(logicalPath);
+        var key = path.ToLowerInvariant();
+        if (!key.StartsWith("game/", StringComparison.Ordinal) || key.StartsWith(GamePrefix, StringComparison.Ordinal)) return null;
+        return $"{GamePrefix}{language}/{path["game/".Length..]}";
+    }
+
+    /// <summary>
     /// The merged game-scope table of one language, without fallback (for the presentation's translations).
     /// </summary>
     public IReadOnlyDictionary<string, string> GameTable(string language) => game.Of(Code(language));

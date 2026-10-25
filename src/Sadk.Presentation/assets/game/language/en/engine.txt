@@ -1,5 +1,7 @@
 // the engine's own texts (key TAB text, as the original's tables)
 !engine.language.name	English
+// who translated the original game's texts into this language (shown under the language on the options screen)
+!engine.language.credit	The original game's texts: English fan translation by KonradAr (moddb.com/games/the-settlers-rise-of-cultures/downloads/english-fan-translation-sadk)
 // the options screen (engine.options)
 !engine.options	Settings
 !engine.options.tab.language	Language

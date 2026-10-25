@@ -382,7 +382,12 @@ public sealed partial class OptionsPanel : Control
             {
                 if (!loading && i >= 0 && i < codes.Count && codes[i] != Locale.Current?.Language) intents.Emit("engine.language", ("code", codes[i]));
             };
-            refreshers.Add(() => language.Selected = codes.IndexOf(Locale.Current?.Language ?? ""));
+            refreshers.Add(() =>
+            {
+                language.Selected = codes.IndexOf(Locale.Current?.Language ?? "");
+                // who translated the original's texts into the chosen language, as the box's tip [the remake's own]
+                language.TooltipText = Locale.Current is { } text && text.GameTable(text.Language).TryGetValue("!engine.language.credit", out var credit) ? credit : "";
+            });
         }
         foreach (var box in FindChildren("key*", "", true, false).OfType<KeyBindingBox>())
         {

@@ -1,0 +1,1769 @@
+AEGYPTER 1	Muzdafti
+AEGYPTER 2	Asheeki
+AEGYPTER3	Asheekidafti
+AEGYPTER4	Asheekidafti, North
+AEGYPTER5	Asheekidafti, South
+AEGYPTER6	Asheekidafti
+ARBASHI	Asheeki
+BAJUWARE	Highwaymen
+BAJUWARE2	Henchmen
+FANS1	Moped Fans
+FANS2	Moped Pilgrims
+GARIBALD	Garibald
+HATSCHIPSUT	Hatshepsut
+MCDOYLE	McDoyle
+MCHAMMER	McHammer
+MUZDOOFI	Muzdafti
+PIRAT	Pirate Captain
+PIRAT2	Pirates
+SACHMET	Sekhmet
+SEVERIN	Rascal
+!!Open Mission Target.	View Mission Objectives
+!(Construction stopped)	(Construction halted)
+!(Under construction)	(Under construction)
+!1 Minute	1 minute
+!5 Minute	5 minutes
+!5 Minutes	5 minutes
+!10 Minutes	10 minutes
+!15 Minutes	15 minutes
+!20 Minutes	20 minutes
+!30 Minutes	30 minutes
+!45 Minutes	45 minutes
+!60 Minutes	60 minutes
+!1 Hour	1 hour
+!4 Hours	4 hours
+!16 Hours	16 hours
+!A Sacrifice is targeted at you!	An offering has been cast against you!
+!ACCOUNT_EXISTS	An account with this name already exists.
+!AI	COMPUTER
+!ALL	All
+!ALLOW_DOWNLOAD	Allowed
+!APPLY	APPLY
+!ATTACK	ATTACK
+!AUDIO	VOLUME
+!AUTOSAVE	AUTOSAVE
+!AVAILABLE	Available
+!AVAILABLE SACRIFICES	AVAILABLE OFFERINGS
+!Abort	Abort
+!Activated	Activated
+!AddOn Campaign	Add-on Campaign
+!Africans	Nubians
+!All goods in all depots and the castle	All goods in all storehouses and the Headquarters
+!All messages	All messages
+!All settlers in all depots and the castle	All settlers in all storehouses and the Headquarters
+!Allow Downloads:	Allow downloads:
+!Are you sure you want to execute this action?	Are you sure you wish to proceed with this action?
+!Arrangement	Troop strength relative to distance from enemy border
+!Arrangement Menu	Goods Distribution Menu
+!Arrangement of all goods to the buildings	Distribution of all goods to buildings
+!Arrangements for:	Goods distribution for:
+!Asynchronous	Asynchronous
+!Attack	Attack
+!Attack Menu	Attack Menu
+!Attack Strength	Attack Strength
+!Attack Target has been destructed	The enemy has destroyed the military building!
+!AttackFailure_Inactive	Inactive!
+!AttackFailure_NoShip	No ship available!
+!AttackFailure_NoSoldiers	No soldiers available!
+!AttackFailure_OutOfRange	Out of range!
+!AttackFailure_PeaceTime	Peacetime!
+!AttackFailure_ShipOnRoute	Ship is on another route!
+!AttackFailure_UnderAttack	We are under attack!
+!AttackFailure_UnderConstruction	Target building not yet completed!
+!Attacked Castle destroyed.	Enemy Headquarters destroyed.
+!Autosave...	Autosave…
+!BACK	BACK
+!BACKCONNECT_FAILED	The Matchmaking Server could not connect to your game. Please check your firewall settings.
+!BEGIN ATTACK	Attack
+!BIG	LARGE
+!BORDER SCROLLING	EDGE SCROLLING
+!BORDERDIST	PROXIMITY
+!BOWMEN	RANGED
+!BROWSE INTERNET GAMES	Browse Internet Games
+!BROWSE LAN GAMES	Browse LAN games
+!BUILD STREET	Construct Path
+!BUILDING	BUILDING
+!BUILDINGS	BUILDINGS
+!Back	Back
+!Back to Lobby	Exit game and return to Lobby?
+!Bad connection	Poor connection quality
+!Baker	Baker
+!Bavarian	Bavarians
+!BavarianShipName0	Augusta
+!BavarianShipName1	Benedicta
+!BavarianShipName2	Creszentia
+!BavarianShipName3	Dora
+!BavarianShipName4	Elsamarie
+!BavarianShipName5	Franziska
+!BavarianShipName6	Gerlinde
+!BavarianShipName7	Hanne
+!BavarianShipName8	Ingeborg
+!BavarianShipName9	Josefine
+!BavarianShipName10	Kunigunde
+!BavarianShipName11	Lisabettina
+!BavarianShipName12	Martha
+!BavarianShipName13	Notburga
+!BavarianShipName14	Ottilie
+!BavarianShipName15	Petra
+!BavarianShipName16	Quendoline
+!BavarianShipName17	Rosi
+!BavarianShipName18	Sophie
+!BavarianShipName19	Thusnelda
+!BavarianShipName20	Uschi
+!Black	Black
+!Blue	Blue
+!Bombardment stopped.	Bombardment halted.
+!Build Building or Flag	Construct building or flag
+!Building Elevation Map...	Generating height map…
+!Building constructed	Building completed!
+!Building destroyed by Catapult	One of our buildings has been destroyed!
+!Building hit by Catapult	We are taking fire! Catapult attack!
+!Building is not connected	Military building has no road connection!
+!Building not allowed	This building cannot be constructed on this map.
+!Building not available in mission	This building is not available in this mission.
+!Building without worker.	Building lacks a worker.
+!BuildingDestroyFailure_isBurning	Demolition failed: Building on fire!
+!BuildingDestroyFailure_isCastle	Headquarters!
+!BuildingDestroyFailure_isOnStrike	Demolition failed: Workers are on strike!
+!BuildingDestroyFailure_isSpecialBuilding	This is a special building!
+!BuildingDestroyFailure_isUnderDestruction	Destruction already in progress!
+!Buildings	Buildings
+!Bulldozer	Leveller
+!Bulldozing...	Levelling ground…
+!CALLSIGN	PLAYER NAME
+!CANCEL UPGRADE	Abort Upgrade
+!CASERN	BARRACKS
+!CATAPULT PAUSE	Cease fire!
+!CATAPULT RESUME	Open fire!
+!CHECKSUM MISMATCH	Checksum mismatch!
+!CHOOSE	Select…
+!CLOSED	CLOSED
+!COINS	COINS
+!COMPANY	COMPANY
+!CONNECTING TO MMSERVER	Connecting to lobby server
+!CONNECTION	CONNECTION
+!CONNECTION_CLOSED	Connection closed by Matchmaking Server
+!CONNECTION_FAILED	Connection to Matchmaking Server failed
+!CONNECTION_LOST	Connection lost
+!CONTINUE	CONTINUE
+!CONTINUE MAP	CONTINUE PLAYING
+!COSTS	Costs
+!COULD NOT RECONNECT	Reconnection failed!
+!COULD NOT START MATCHMAKING	Could not start lobby system!
+!COVERAGE	VEGETATION
+!CPU	CPU
+!CPU Easy	AI (weak)
+!CPU Hard	AI (strong)
+!CPU Medium	AI (normal)
+!CPU with SSE needed	CPU with SSE support required
+!CREATE BUILDING	CONSTRUCT BUILDING
+!CREATE FLAG	Erect Flag
+!CREATE_ACCOUNT	Create account
+!CREDITS	CREDITS
+!CREW	CREW
+!Call a scholar!	Send for Geologist
+!Call the explorer!	Send out Scout
+!Campaign Menu	Campaign Menu
+!Can not attack this building!	Cannot attack this building!
+!Cancel	Cancel
+!Cancel Tutorial	Cancel
+!Cancel expedition mode.	Cancel expedition
+!Cancel street construction.	Cancel path construction
+!Carrier	Carrier
+!Castle destroyed!	Your Headquarters has been destroyed! You have been defeated!
+!Castle was destroyed!	A rival's Headquarters has been destroyed:
+!Chat	Chat
+!Check Questbook	New objective received!
+!Check entry	Please check your entry.
+!Check entry CD key	Please check your entry and re-enter the CD key.
+!Check user name	Please check your username
+!Chest	Treasure chests
+!Chinese	Chinese
+!Choose different user name	Please choose a different user name
+!Click if ready for playing	Click when you are ready to play!
+!Client	Client
+!Close	Close
+!Close this dialog.	Close this window
+!Closed	Closed
+!Coin Amount	Number of coins
+!Coin supply stopped.	Coin supply stopped
+!Computer	Computer
+!Confirm	Confirm
+!Confusing...	Confusing…
+!Congratulations1	Congratulations!
+!Congratulations2	Well done!
+!ConnectWaterStreetFailure_isHarbor	This is a harbour!
+!ConnectWaterStreetFailure_noWaterNear	No water here!
+!Connecting to Game Server	Connecting to game server
+!Connection MM Server lost	The connection to the matchmaking server was lost.
+!Connection quality	Connection quality
+!Conquer 3/4 of the Map	Conquer 3/4 of the map
+!Construct harbor.	Build harbour
+!Construction in progress...	Building under construction…
+!ConstructionPauseFailure_isBurning	Cannot pause construction: Building is on fire!
+!ConstructionPauseFailure_isOnStrike	Cannot pause construction: Strike!
+!ConstructionResumeFailure_isBurning	Cannot resume construction: Building on fire!
+!ConstructionResumeFailure_isOnStrike	Cannot resume construction: Strike!
+!Constructor	Builder
+!Continue Game	Continue game
+!Continue Tutorial	Continue
+!Costs:	Costs:
+!Country	Country
+!Create	Create
+!Create Flag.	Erect Flag
+!Create a Waterway.	Construct waterway
+!Create a street.	Construct path
+!Create flag at position.	Erect flag
+!Create game	Create game
+!DAY NIGHT CYCLE	DAY/NIGHT CYCLE
+!DEFEAT	DEFEAT
+!DEFENSE	DEFENCE
+!DENY_DOWNLOAD	Disallow
+!DESCRIPTION	DESCRIPTION
+!DESTROY BUILDING	Demolish building
+!DESTROY STREET	Destroy path
+!DESYNC DETECTED	Games are no longer in sync!
+!DETAIL	OBJECT DETAILS
+!DIPLOMACY	CURRENT DIPLOMACY STATUS
+!DISABLE BOW TRAINING	Halt ranged unit training
+!DISABLE SWORD TRAINING	Halt melee unit training
+!DISABLE UPGRADING	Disable upgrades
+!DISPLAY MODE	DISPLAY MODE
+!DOWNLOADING	Downloading files
+!DSL	DSL
+!DSL/CABLE	DSL/CABLE
+!DayNightCycle	DAY/NIGHT CYCLE
+!Debug	Debug
+!Defeated Enemies	Enemies defeated
+!Defense	Defence
+!Defense Type (Weak/Strong)	Defence mode (Weak/Strong)
+!Delete	Delete
+!Delete file	Delete file?
+!Demand good	Request goods
+!Deploy Flag Menu	Flag placement menu
+!Deploy flag.	Erect flag
+!DescDefeat	You were defeated and unfortunately did not complete the mission. Keep your head up and try your luck again.
+!DescDefeatMP	You were defeated by one of your fellow players. Keep your head up and try your luck again.
+!DescWon	You have successfully completed all primary objectives and won the mission. You may continue playing on this map if you wish, but your final score will no longer improve. Note that any unresolved side objectives will remain open.
+!DescWonMP	You have won the multiplayer match and are rewarded with experience (XP). Congratulations!
+!Description:	Description:
+!Destroy all enemies	Destroy all enemies
+!Destroy the Construction.	Cancel construction
+!Destroy the building.	Demolish building
+!Destroy the flag.	Remove flag
+!Destroy the street.	Remove path
+!Destroy this wonderful innocent structure?	Confirm building demolition?
+!DirectIP	VIA IP ADDRESS
+!EFFECT VOLUME	EFFECTS
+!EMPTY	EMPTY
+!ENABLE BOW TRAINING	Enable ranged training
+!ENABLE SWORD TRAINING	Enable melee training
+!ENABLE UPGRADING	Enable upgrades
+!END MAP	QUIT
+!ENEMY	ENEMY
+!ENTRY DEPOT	ENTRANCE STOREHOUSE
+!ERROR	ERROR
+!ERROR CONNECTING TO MMSERVER	Error while connecting to lobby server
+!EXIT	EXIT GAME
+!EXIT MAP	Quit map
+!EXPEDITION	EXPEDITION
+!East	East
+!Economic	Economic
+!Economic messages	Economy messages
+!Economic state	State of the economy
+!Egyptian	Egyptian
+!EgyptianShipName0	Amenhotep
+!EgyptianShipName1	Beon
+!EgyptianShipName2	Khasekhemwy
+!EgyptianShipName3	Djoser
+!EgyptianShipName4	Akhenaten
+!EgyptianShipName5	Farouk
+!EgyptianShipName6	Geb
+!EgyptianShipName7	Hatshepsut
+!EgyptianShipName8	Imhothep
+!EgyptianShipName9	Yaqub-Har
+!EgyptianShipName10	Cleopatra
+!EgyptianShipName11	Luxor
+!EgyptianShipName12	Mentuhotep
+!EgyptianShipName13	Nefertiti
+!EgyptianShipName14	Oryx
+!EgyptianShipName15	Ptolemy
+!EgyptianShipName16	Qemau
+!EgyptianShipName17	Ramesses
+!EgyptianShipName18	Smenkhkare
+!EgyptianShipName19	Thutmosis
+!EgyptianShipName20	Userkaf
+!Email as user name	You may also use an email address as your username.
+!Empty	Empty
+!Empty Map: 125x125	Blank map: 125x125
+!Empty Map: 170x170	Blank map: 170x170
+!Empty Map: 200x200	Blank map: 200x200
+!Empty Map: 220x220	Blank map: 220x220
+!Empty Map: 255x255	Blank map: 255x255
+!Empty Map: 80x80	Blank map: 80x80
+!Endless	None (Endless)
+!Enemy Building destroyed by Catapult	Direct hit! Our catapult has destroyed an enemy building!
+!Engine Setting auto	Auto
+!Engine Setting individual	Custom
+!Engine Setting very high	Very high
+!Engine Setting very low	Very low
+!Engine Settings	Engine Settings
+!Engine settings	Engine settings
+!Enter IP address	Enter IP address:
+!Enter host IP address	Enter the IP address of the host computer.
+!Excellent connection	Excellent connection
+!Execute Action	Confirm
+!Executing old packages	Processing network packets…
+!Exit to Desktop	Quit to Desktop
+!Exit to Title	Main Menu
+!Exit to desktop?	Exit game and return to Windows?
+!Exit to title?	Exit game and return to the Main Menu?
+!Exited	Finished
+!Expedition management.	Expedition Control
+!ExpeditionCancelFailure_None	Expedition has not been started!
+!ExpeditionCancelFailure_NotStarted	Expedition has not been started!
+!ExpeditionFailure_NoShip	No ship available!
+!ExpeditionFailure_NotInTerritory	Shadow detail settings
+!ExpeditionFailure_OtherShipOnRoute	Route is currently in use!
+!ExpeditionFailure_ShipRouteCaptured	Route already active!
+!ExpeditionFinishFailure_NotArrived	Not in target area.
+!ExpeditionFinishFailure_NotStarted	Expedition has not been started.
+!Exploration is running!	Preparing expedition!
+!Exploration.	Prepare expedition
+!FAR	FAR
+!FIGHT OVERVIEW	COMBAT OVERVIEW
+!FILTER	Filter
+!FINISH EXPEDITION	End Expedition
+!FOW	Fog of war
+!FREE CAMERA	FREE CAMERA
+!FRIENDLY	FRIENDLY
+!Fair connection	Fair connection quality
+!Far	Far
+!FightRetreatFailure_AlreadyRetreating	We are already retreating!
+!FightRetreatFailure_TargetCaptured	Target building captured!
+!FightRetreatFailure_TargetDestroyed	Target building destroyed!
+!FightRetreatFailure_WaitForStart	Awaiting start of combat …
+!Finalizing world	Creating game world…
+!Finalizing...	Finalising…
+!Flag	Flag
+!Flag Menu	Flag menu
+!Flag too close to another flag.	Flag is too close to another.
+!FlagCreateFailure_InvalidPosition	Invalid position!
+!FlagDestroyFailure_BuildingIsUnderAttack	Building is under attack!
+!FlagDestroyFailure_isCastlesFlag	Cannot remove the flag at the Headquarters.
+!FlagDestroyFailure_isHarborFlag	Cannot remove the Harbour flag.
+!FlagDestroyFailure_isSpecialBuildingFlag	This is a special building!
+!Fleet	Ship Register
+!For all wares.	Apply to all
+!Found Coal!	Coal found!
+!Found Gold!	Gold found!
+!Found IronOre!	Iron Ore found!
+!Found Resource	A geologist found a resource!
+!Found Stone!	Stone found!
+!Found Water!	Water found!
+!Frags	Soldiers defeated
+!Free Game	Free Play
+!Fullscreen	Fullscreen Mode
+!GAME	GAME
+!GAME FULL	No further players can join!
+!GAME SPEED	GAME SPEED
+!GAMESERVER_EXISTS	Could not create game
+!GAMESERVER_FULL	Game is already full
+!GET_FILE	Loading
+!GET_FILE_FINISHED	Completed
+!GOOD ARRANGEMENT	GOODS DISTRIBUTION
+!GOODS	GOODS
+!GRAPHIC QUALITY	GRAPHICS QUALITY
+!GRAPHICS QUALITY	GRAPHICS QUALITY
+!GROUND DETAIL	GROUND DETAIL
+!Game Menu	Game Menu
+!Game Report	Match Results
+!Game Settings	Game Settings
+!Game info	Game information
+!Game settings	Game Settings
+!Gfx Settings	Graphics Settings
+!Global military management module	General Military Settings
+!Gold	Gold
+!Good Production	Goods Production
+!Good connection	Good connection quality
+!Good is delivered to:	Good is delivered to:
+!Goods	Goods
+!Goods on board	Goods on board
+!Graphics settings	Graphics Settings
+!Green	Green
+!Grey	Grey
+!HIGH	HIGH
+!HQ1	HQ 1
+!HQ2	HQ 2
+!HQ3	HQ 3
+!HQ4	HQ 4
+!HQ5	HQ 5
+!HQ6	HQ 6
+!Harbor is already captured!	Harbour already occupied!
+!Harbor is not Connected	Harbour has no road connection!
+!Harbour anchor symbol	A harbour can only be constructed at a designated site marked with an anchor symbol.
+!Harvest 100 gold	Collect 100 gold coins
+!Hide Ui for screenies...	Hide UI
+!High	High
+!High Priority	High Priority
+!High number of soldiers.	Large number of soldiers
+!Highest number of soldiers.	Maximum number of soldiers
+!Host	Host
+!Host Internet Game	HOST INTERNET GAME
+!Host LAN Game	HOST LAN GAME
+!IN WAR	AT WAR!
+!INFO WINDOW	INFO WINDOW
+!INPUT	INPUT
+!INTERFACE VOLUME	INTERFACE
+!INTERNAL_ERROR	Internal error
+!INTERNET	INTERNET
+!INTERNET GAME	Internet game
+!INTERNET SPEED	CONNECTION SPEED
+!INVALID_MAP	This file is not a valid map.
+!INVALID_SAVEGAME	This file is not a valid save game.
+!INVALID_URL	Invalid URL
+!INVENTORY	INVENTORY
+!INVERT MOUSE	Inverted Y-Axis
+!IS BEING ATTACKED BY %u SOLDIERS	Is under attack by %u soldiers
+!ISDN	ISDN
+!Ignore	Ignore
+!Incorrect login information	Your login details are incorrect or could not be verified.
+!Info	General
+!Infobox_Anchor_Help	An anchor is the symbol of the ship construction site. As soon as the construction of the ship is completed, the construction site is released again.
+!Infobox_CreateBuilding_Help	There are construction sites in three sizes. Small and medium-sized buildings can also be erected on large construction sites.
+!Infobox_Flag_Help	Flags are the start and finish of roads and waterways. They also divide them and serve as storage space when transporting goods.
+!Infobox_Harbor_Help	Each buoy has a harbour flag. To load goods onto a ship, the harbour flag must be connected to the road network.
+!Infobox_Mine_Help	Only mines can be built on mine sites. The geologist knows which mineral resources can be mined.
+!Infobox_Ship_Help	A ship carries goods and settlers after it has been assigned to a buoy and the harbour has a road connection.
+!Infobox_Shiproute_Help	Expeditions and later transport trips are undertaken from the buoys. Only one ship can be assigned per shipping route.
+!Infowindow	INFORMATION WINDOW
+!Input Settings	Input Settings
+!Input settings	Input settings
+!Intercepting Defenders	Intercepting Defenders
+!Invalid IP address	IP address invalid!
+!Invalid map	Invalid map!
+!Invalid password	Invalid password!
+!Inventory	Inventory
+!Inverted	Inverted
+!JOIN SERVER	Join
+!Join	Join
+!Join Internet Game	JOIN INTERNET GAME
+!Join LAN Game	JOIN LAN GAME
+!Join game	Join game
+!Jump to last one.	Jump to last message
+!Jump to next expedition	Jump to next expedition ship
+!Jump to port.	Jump to home port
+!Jump to ship.	Jump to ship
+!LAN	LAN
+!LAN GAME	LAN game
+!LOAD GAME	LOAD GAME
+!LOADING	LOADING
+!LOGIN	LOGIN
+!LOGIN_FAILED	Login failed. Please check your user name and password.
+!LOW	LOW
+!Language	Language
+!Left Click for go to, right click for delete.	Click to go to, right-click to delete report
+!List of all goods in depot.	List of all goods in storehouse
+!List of all settlers in depot.	List of all settlers in storehouse
+!Load	Load
+!Load Game	Load game
+!Load Map	Load map
+!Loading building configs...	Loading buildings…
+!Loading characters...	Loading settlers…
+!Loading config...	Loading settings…
+!Loading maprenderer...	Loading renderer…
+!Loading rest...	Load the rest of the technical stuff…
+!Loading scene...	Prepare scenes…
+!Login again	Please log in again.
+!Loser of game	Loser
+!Lost Military Building to enemy.	Military building lost to enemy!
+!Lost Territory.	Territory lost to enemy!
+!Lost!	You lost:
+!Low	Low
+!Low Priority	Low priority
+!Low number of soldiers.	Low number of soldiers
+!M1SUB	Moing! (Good morning)
+!M2SUB	An Guadn! (Cheers)
+!M3SUB	Moizeid! (Enjoy your meal)
+!M4SUB	Do schaug hea! (There, look)
+!M5SUB	Scarab
+!M6SUB	Arrows of Perdition
+!M7SUB	Desert Storm
+!M8SUB	Gaidheal - The Scots
+!M9SUB	Uisge Beatha (pronounced: Ooshkih beh-ha)
+!M10SUB	Robbery and Betrayal
+!M11SUB	The Verdict
+!MAIN MENU	Main menu
+!MAIN QUESTS	PRIMARY OBJECTIVES
+!MAP NOT EXISTING	The map does not exist on this PC!
+!MASTER VOLUME	MASTER
+!MATERIAL	BUILDING MATERIALS
+!MATERIALS	BUILDING MATERIALS
+!MAX	MAX
+!MEDIUM	MEDIUM
+!MELEE	Melee
+!MENU	MENU
+!MESSAGE FILTER	MESSAGE FILTER
+!MESSAGES	MESSAGES
+!MILITARY	MILITARY
+!MIN	MIN
+!MINE	MINE
+!MIRROR DETAILS	REFLECTION DETAILS
+!MIRROR QUALITY	REFLECTION QUALITY
+!MIRROR STRENGTH	REFLECTION INTENSITY
+!MISSION 1	Mission 1
+!MISSION 2	Mission 2
+!MISSION 3	Mission 3
+!MISSION 4	Mission 4
+!MISSION 5	Mission 5
+!MISSION 6	Mission 6
+!MISSION 7	Mission 7
+!MISSION 8	Mission 8
+!MISSION 9	Mission 9
+!MISSION 10	Mission 10
+!MISSION 11	Mission 11
+!MM_ACCOUNT	User Account
+!MM_JOINGAME	Join game
+!MM_JOINING_GAME_TEXT	Connecting to game server
+!MM_LEAVE_GAME	Leave Game
+!MM_LOGGEDINUSER	Logged-in Users
+!MM_LOGIN	Connect to Matchmaking Server
+!MM_MOTD	Message of the Day
+!MM_PASSWORT	Password
+!MM_REFRESH	Refresh
+!MM_REGISTER_SERVER	Connecting to Matchmaking Server…
+!MM_SERVERINFO	Selected Game
+!MM_SERVERLIST	Server List
+!MM_USERNAME	Username
+!MODE	DISPLAY MODE
+!MODEM	MODEM
+!MOUSE SCROLLING	MOUSE SCROLLING
+!MULTIPLAYER	MULTIPLAYER
+!MUSIC VOLUME	MUSIC
+!Magenta	Magenta
+!Main Campaign	Original Campaign
+!Main Menu	Main menu
+!Map	Map
+!Map Size	Map Size
+!Map Size:	Map Size:
+!Map being transferred	Map is being transferred…
+!Map:	Map:
+!Medium	Medium
+!Medium number of soldiers.	Average number of soldiers
+!Menu	Menu
+!Message	Message
+!Military	Military
+!Military Building Destruction executed	Military building successfully demolished!
+!Military Building conquered.	Military building captured!
+!Military Menu	Military Menu
+!Military Strength	Military Strength
+!Military building occupied!	Military building occupied!
+!Military management.	Military Control
+!Military messages	Military Messages
+!Military power	Military Power
+!Minimum length password	The password must be at least 6 characters long
+!Misc	Miscellaneous
+!Misc messages	Miscellaneous messages
+!Mission	Objective
+!Mission completed!	Objective completed successfully!
+!Mission not completed	Objective not completed
+!MissionTarget: Collect gold	Collect gold
+!MissionTarget: Conquer the map	Conquer the map
+!MissionTarget: Destroy all enemies	Destroy all enemies
+!MissionTarget: Produce coins	Produce coins
+!MissionTarget: Reach the portal	Reach the portal
+!Missions	Missions
+!Missiontarget: None	Free play / Endless game
+!Modem	Modem
+!Multiplayer Game	Multiplayer Match
+!NEAR	NEAR
+!NEEDED GOODS 	REQUIRED GOODS
+!NETWORK	NETWORK
+!NETWORK SETTINGS...	SETTINGS
+!NO SHIP	NO SHIP ASSIGNED
+!NO SYNC START	Game did not start in sync!
+!NONE	NONE
+!NORMAL	NORMAL
+!NOTHING	NOTHING
+!NVALID_FILE	File error
+!Name of the ship	Ship's Name
+!Navy	Seafaring
+!Needs:	Requires:
+!Net	Network
+!Network - Major Error Occured	Network - A critical error has occurred!
+!Network - Reconnecting	Network - Reconnecting
+!Network Settings	Network Settings
+!Network settings	Network settings
+!NetworkBasics/ErrorChecksumNoInList	No checksum received yet!
+!NetworkBasics/ErrorChecksumNotAllReceived	Not all checksum received yet!
+!NetworkBasics/ErrorChecksumSumDiffers	Checksum between NetAddress 0x%08X and 0x%08X differ ( 0x%08X != 0x%08X )
+!NetworkBasics/ErrorChecksumTooMuchReceived	Too many checksums received!
+!NetworkBasics/MessageHangingHostWaitingForUser	Waiting for user…
+!NetworkBasics/MessageHangingServerWaitingOnAllClients	Waiting on all clients
+!NetworkBasics/MessageStartingGame	Starting game…
+!New Sacrifice available	A new offering is available!
+!New main quest	New primary objective received!
+!New sub quest	New side objective received!
+!Next Page.	Next page
+!No	No
+!No Place for Ship found!	No suitable site for ship found!
+!No Soldier for Expedition found	A soldier is required!
+!No Valid Position for Building found!	Construction cancelled! No valid site found.
+!No connection to computer	Unable to connect to player's computer.
+!No connection to server	Unable to connect to server.
+!No expedition started	No expedition currently active
+!No explorer available	No scout available!
+!No resources found.	No resources found!
+!No scholar available	No geologist available!
+!No ship construction site found	Shipyard cannot find a suitable construction site.
+!No worker at home.	No worker in building
+!None	None
+!NorthEast	North-East
+!NorthWest	North-West
+!Not Activated	Disabled
+!Not Inverted	Not Inverted
+!Number of buildings	Number of buildings
+!Number of settlers	Number of settlers
+!OBJ DRAW DISTANCE	DEPTH OF DETAIL
+!OBJECT DETAILS	OBJECT DRAW DIST.
+!OK	OK
+!OPEN	OPEN
+!Off	Off
+!Okay	OK
+!On	On
+!Online	Online
+!Open Mission Target.	View Mission Objective and Status
+!Open master configuration dialog.	Open Global Economy Settings
+!Open options menu.	Open Game Menu
+!Open planning management sub system dialog (PMSSD).	Open Statistics
+!Options	Options
+!Overview Map	Overview Map
+!Overwrite file?	Overwrite save game?
+!PASSWORD MISMATCH	Passwords do not match
+!PASSWORD_MISMATCH	Password entered incorrectly!
+!PAUSE CONSTRUCTION	Pause construction
+!PLAYERS	PLAYERS
+!PLEASE WAIT	Please wait…
+!POST FX	POST FX
+!PREFERRED	PRIORITISED
+!PREPARING SACRIFICE	Preparing offering...
+!PRODUCT	PRODUCT
+!PRODUCTION PAUSE	Pause production
+!PRODUCTION RESUME	Resume production
+!PRODUCTIVITY	PRODUCTIVITY
+!Pause	Paused
+!Ping	Ping:
+!Planks and stones missing	A construction site lacks planks and stones:
+!Planks missing	A construction site lacks planks:
+!Play	Continue
+!Player	Player
+!Player cheat	has activated cheat codes.
+!Player defeated	has been defeated.
+!Player info	Player information
+!Player is trying to open a chest!	A player is trying to open a treasure chest!
+!Player joined game	has joined the game
+!Player left game	has left the game.
+!Player new server	is the new host.
+!Player orders sacrifice	Someone is preparing an offering!
+!Player started a sacrifice against you!	Someone has cast an offering against you!
+!Player statistics	Player statistics
+!Players	Players
+!Players:	Players:
+!Predefined	Predefined
+!Prefer strong soldiers	Prioritise strong soldiers
+!Prefer weak soldiers	Prioritise weak soldiers
+!Preparing...	Preparing…
+!Previous Page.	Previous Page
+!Produce only this tool.	Produce only this tool
+!Produced by:	Produced by:
+!Production is locked!	Production halted
+!Production statistices	Production statistics
+!Production stopped.	Production stopped
+!Production:	Production:
+!ProductionPauseFailure_isBurning	Cannot pause production: Building on fire!
+!ProductionPauseFailure_isOnStrike	Cannot pause production: Strike!
+!ProductionResumeFailure_isBurning	Cannot resume production: Building on fire!
+!ProductionResumeFailure_isOnStrike	Cannot resume production: Strike!
+!Productivity	Productivity
+!QUESTLOG	MISSION OBJECTIVES
+!QUESTS	OBJECTIVES
+!Quit	Quit
+!RANDOM	Random
+!RANGED	Ranged
+!RANK	Rank
+!READY	READY
+!READY_CHECK_TOOLTIP	Ready to start
+!READY_CHECK_UNUSABLE_TOOLTIP	An HQ is double-occupied!
+!REMOVE FLAG	Remove flag
+!RESEARCHED	Research
+!RESOLUTION	RESOLUTION
+!RESUME CONSTRUCTION	Resume construction
+!RESYNC DETECTED	Games are back in sync!
+!RETREAT	Retreat
+!Random	Random
+!Ready for playing	Ready to play
+!Realtime	Real-time
+!Recon on/off	Fog of War on/off
+!Red	Red
+!Regions	Regions
+!Remaining time	Remaining time:
+!Remove this file?	Are you sure you wish to delete this save game?
+!Request!	Confirm
+!Required by:	Required by:
+!Research Time:	Research effort:
+!Reset	Default settings
+!Reset Game Speed	Reset game speed
+!Reset dialog settings	Restore default settings
+!Restart as local server	Restart as local server
+!Retry	Retry
+!Romans	Romans
+!Running Time:	Duration:
+!SACRIFICE	Offering
+!SACRIFICE ABORT	Abort offering
+!SACRIFICE ABORT ORDER	Cancel offering
+!SACRIFICE ABORT RESEARCH	Abort research
+!SACRIFICE BUILDING	HALL OF OFFERINGS
+!SACRIFICE READY	Offering ready
+!SACRIFICE START	Commence offering
+!SCHOLARS	GEOLOGISTS
+!SCROLL SPEED	SCROLL SPEED
+!SECOND	second
+!SECONDS	seconds
+!SELECT MAP	SELECT MAP
+!SEND SCHOLAR	Dispatch geologist
+!SERVER LIST	Available Servers
+!SERVERIP	SERVER IP ADDRESS
+!SET TO BOWMEN	Garrison ranged units
+!SET TO SWORDSMEN	Garrison melee units
+!SETTINGS	SETTINGS
+!SETTLERS	SETTLERS
+!SHADER DETAIL	SHADER DETAIL
+!SHADERDETAIL	SHADER DETAIL
+!SHADOW DETAIL	SHADOW DETAIL
+!SHADOW QUALITY	SHADOW QUALITY
+!SHIP	SHIP
+!SHIP ROUTE	SHIP ROUTE
+!SHIP_SIZE	SHIP
+!SINGLE PLAYER	SINGLE PLAYER
+!SLOT TYPE CHANGED	You have been removed from the game!
+!SMALL	SMALL
+!SMART CURSOR	SMART CURSOR
+!SOLDIER ARRANGEMENT	TROOP DISTRIBUTION
+!SOLDIERS	SOLDIERS
+!SOLDIERS INSIDE	SOLDIERS INSIDE
+!SOUND VOLUME	EFFECTS
+!SPREADING	DISTRIBUTION
+!START CAMPAIGN	CAMPAIGN
+!START EXPEDITION	Start expedition
+!START FREE GAME	START FREE PLAY
+!STARTING	Starting…
+!STARTING_IN	Starting in
+!STARTING_NOW	Starting now!
+!START_BUTTON_TOOLTIP	Starts the game
+!STATISTIC	STATISTICS
+!STATS	STATISTICS
+!STATUS	STATUS
+!STONES	Stones
+!STOP EXPEDITION	Cancel expedition
+!STORY	STORY
+!SUB QUESTS	SIDE OBJECTIVES
+!SWORDSMEN	MELEE
+!Sacrifice	Offerings
+!Sacrifice Researched	A new offering has been researched!
+!Sacrifice expired!	Offering expired!
+!Sacrifice ordered	An offering is being prepared!
+!Sacrifice unlocked	A new offering is available!
+!SacrificeAbortOrderedFailure_Aborting	Already being aborted!
+!SacrificeAbortOrderedFailure_CanNotAbort	This specific offering cannot be cancelled!
+!SacrificeAbortOrderedFailure_NothingOrdered	No offering selected!
+!SacrificeAbortOrderedFailure_Running	Offering already active!
+!SacrificeAbortRunningFailure_CanNotAbort	This offering cannot be aborted.
+!SacrificeAbortRunningFailure_NothingRunning	No offering currently active.
+!SacrificeCanAbortResearchFailure_NoResearch	No research currently in progress.
+!SacrificeCanOrderFailure_Blocked	Offering cooling down
+!SacrificeCanOrderFailure_BuildingMissing	Required building is missing!
+!SacrificeCanOrderFailure_BuildingResearching	Research already in progress!
+!SacrificeCanOrderFailure_NoEnemy	No enemy found!
+!SacrificeCanOrderFailure_NotResearched	Not yet researched!
+!SacrificeCanOrderFailure_Running	Offering already active!
+!SacrificeCanStartResearchFailure_Researched	This offering has already been researched!
+!SacrificeStartOrderedFailure_Aborting	Abort already in progress.
+!SacrificeStartOrderedFailure_GatheringGoods	Sacrificial goods have not yet arrived!
+!SacrificeStartOrderedFailure_NoEnemy	No enemy available!
+!SacrificeStartOrderedFailure_NothingOrdered	No offering selected!
+!SacrificeStartOrderedFailure_Running	Offering already active!
+!SacrificeStartOrderedFailure_SameStillRunning	This offering is already active!
+!SacrificeStartOrderedFailure_TypeIsBlocked	This offering is currently unavailable!
+!Save	Save
+!Save Game	Save game
+!Save Map	Save map
+!Savegame deleted	Save game has been deleted.
+!Saving...	Saving game…
+!Scholar	Geologists
+!Scholar messages	Geologist messages
+!Scots	Scots
+!ScotsShipName0	Alexa
+!ScotsShipName1	Bonnie
+!ScotsShipName2	Clyde
+!ScotsShipName3	Deirdre
+!ScotsShipName4	Edwina
+!ScotsShipName5	Frances
+!ScotsShipName6	Georgina
+!ScotsShipName7	Henrietta
+!ScotsShipName8	Isabel
+!ScotsShipName9	Joan
+!ScotsShipName10	Katrina
+!ScotsShipName11	Leona
+!ScotsShipName12	Magnolia
+!ScotsShipName13	Nellie
+!ScotsShipName14	Oswina
+!ScotsShipName15	Pauline
+!ScotsShipName16	Quinioch
+!ScotsShipName17	Roberta
+!ScotsShipName18	Samantha
+!ScotsShipName19	Thomasina
+!ScotsShipName20	Uuradach
+!Scroll down.	Newer messages
+!Scroll up.	Older messages
+!Select Map	Select Map
+!Select colour	Select colour
+!Select game state to load.	Select a save game to load.
+!Select map	Select map
+!Select people	Select nation
+!Select player type	Select opponent
+!Select resources	Select starting resources
+!Select severity	Select difficulty
+!Select start positions	Select starting positions
+!Select team	Select team
+!Select victory condition	Select victory condition
+!Select/unselect all...	Toggle all languages…
+!Selected	Selected
+!Session	Session
+!Settings	Settings
+!Settlers	Settlers
+!Sfx Settings	Audio Settings
+!Ship	Ship
+!Ship Id: 10045	Ship Id: 10045
+!Ship Id: 428863	Ship Id: 428863
+!Ship Id: 9948	Ship Id: 9948
+!Ship constructed	A ship has been completed!
+!Ship has no target port.	Ship has no destination port
+!Ship waiting for Orders	Awaiting orders!
+!Show all messages	Show all messages
+!Show economic messages	Show economy messages
+!Show large buildings	Large buildings
+!Show medium buildings	Medium buildings
+!Show military messages	Show military messages
+!Show misc messages	Show miscellaneous messages
+!Show scholar messages	Show geologist messages
+!Show small buildings	Small buildings
+!Show/Hide Borders.	Toggle buildings and borders
+!Show/hide all other games	Toggle games in other languages
+!Show/hide all other versions	Toggle other game versions
+!Show/hide english games	Toggle English games
+!Show/hide french games	Toggle French games
+!Show/hide german games	Toggle German games
+!Show/hide italian games	Toggle Italian games
+!Show/hide spanish games	Toggle Spanish games
+!Size of region	Size of territory
+!Size of village and productivity	All buildings and their productivity
+!Soldier	Soldier
+!Soldier killed by Catapult	Soldier hit by catapult!
+!Soldiers	Soldiers
+!Soldiers moving out.	Building evacuated
+!Sound settings	Sound settings
+!SouthEast	South-East
+!SouthWest	South-West
+!Specialist	Geologist
+!SplashText	The Settlers - Rise of Cultures
+!SplashText0	THE SETTLERS - RISE OF CULTURES
+!SplashText1	©2008 Ubisoft Entertainment. All rights reserved. The Settlers, Blue Byte and the Blue Byte logo are trademarks of Red Storm Entertainment in the US and/or other countries. Ubisoft and the Ubisoft logo are trademarks of Ubisoft Entertainment in the US and/or other countries. Red Storm Entertainment, Inc. is a Ubisoft Entertainment company. Original Settlers II developed by Blue Byte Software. Developed by Funatics Studio Alpha.
+!SplashText2	Preparing to launch…
+!SplashTextDemo	The Settlers - Rise of Cultures (Demo)
+!SplashTextDemo0	THE SETTLERS - RISE OF CULTURES (DEMO)
+!SplashTextOpenBeta	The Settlers - Rise of Cultures ( Beta )
+!Start	Start
+!Start Chat.	Start Chat
+!Start Editor	Start Editor
+!Start debug session.	Start debug session
+!Start positions:	Start positions:
+!Start resources:	Start resources:
+!State coins	Coins produced
+!State enemies	Enemies defeated
+!State map	Map conquered
+!Static	Static
+!Statistics	Player Statistics
+!Stone support stopped.	Stone delivery halted.
+!Stones missing	A construction site lacks stones:
+!Street Menu	Path Menu
+!Street missing	Flag is not connected to the path network!
+!Surrender and back to Lobby	Surrender
+!Synchronous	Synchronous
+!TARGET	TARGET
+!TEAM	Team
+!TECHTREE	TECH TREE
+!TERRAIN QUALITY	TERRAIN QUALITY
+!TEXTURE QUALITY	TEXTURE QUALITY
+!TFTP_ERROR_ABORT	Download aborted
+!TFTP_ERROR_FILENOTFOUND	File not found.
+!TFTP_ERROR_NO_CONNECTION	Transfer not initialised.
+!TFTP_ERROR_NO_WRQ_ALLOWED	Write access denied
+!TFTP_ERROR_READERROR	Read error
+!TFTP_ERROR_WRITEERROR	Write Error
+!TIME SCALING	TIME SCALE
+!TIP OF THE DAY	TIP OF THE DAY
+!TOGGLE SOLDIER TYPE	Switch soldier type
+!TOOL	TOOL
+!TRANSPORT	TRANSPORT
+!TRANSPORT PRIORITY	TRANSPORT PRIORITY
+!TRIBE_NAME_BAVARIAN	Bavarians
+!TRIBE_NAME_EGYPTIANS	Egyptians
+!TRIBE_NAME_SCOTS	Scots
+!TUTORIAL	TUTORIAL
+!Team	Team
+!Team 1	Team 1
+!Team 2	Team 2
+!Team 3	Team 3
+!Team 4	Team 4
+!Team 5	Team 5
+!Team 6	Team 6
+!Team 7	Team 7
+!Team 8	Team 8
+!Team 9	Team 9
+!Team 10	Team 10
+!Time expired	Your playing time has expired.\n90 minutes of settling certainly passes quickly…\nWe hope you enjoyed THE SETTLERS: RISE OF CULTURES!\nThe full version offers you a campaign with 11 missions, several freeplay maps, and exciting multiplayer games with a fantastic online lobby\n\nAvailable everywhere from the first day of sale!
+!Time expired header	End of demo!
+!Tip:	TIP:
+!TitleDefeat	Defeat!
+!TitleWon	Victory!
+!Toggle Ai Debug Mode.	Toggle AI Debug Mode
+!Toggle Camera Mode.	Toggle Camera Mode
+!Toggle Flag Debug Info.	Toggle Flag Debug Info
+!Toggle Game Speed.	Toggle Game Speed
+!Toggle Grabbing Mode.	Toggle Grabbing Mode
+!Toggle Harbor Debug Info.	Toggle Harbour Debug Info
+!Toggle Messages On/Off.	Toggle Messages on/off
+!Toggle Moving soldiers out.	Toggle vacate building
+!Toggle between boat and ship.	Toggle between raft and ship production
+!Toggle bombardment ON/OFF.	Toggle bombardment on/off
+!Toggle coin supply ON/OFF.	Toggle coin supply on/off
+!Toggle construction view on/off.	Toggle Building Sites on/off
+!Toggle minimap on/off.	Toggle Minimap on/off
+!Toggle production ON/OFF.	Toggle production on/off
+!Toggle stone delivery service ON/OFF.	Toggle stone supply on/off
+!ToggleSoldierFailure_Attacking	We are currently attacking!
+!ToggleSoldierFailure_ExchangingSoldiers	Exchange already in progress!
+!ToggleSoldierFailure_UnderAttack	Building is under attack!
+!Too close to other military buildings.	Too close to other military buildings
+!Tool production settings	Tool production settings
+!Tools Menu	Tools Menu
+!Transport Menu	Transport Menu
+!Transport priority of the goods	Transport priority of the goods
+!UI VOLUME	INTERFACE
+!UNKNOWN_ERROR	Unknown error
+!UNLOADING	UNLOADING
+!UNLOCKED	Unlocked
+!UPDATE LIST	Refresh
+!UPGRADE	EXTEND
+!UPGRADE BUILDING	Extend building
+!USER	USER
+!Unknown CD key	CD key not recognised.
+!Unknown Hang Reason!	Inexplicable malfunction!
+!Unknown user name	Unknown username!
+!Unmark all	Clear selection
+!Upgrade Building	Extend building
+!Upgrade Running	Extending…
+!Upgrade finished	Military building extended
+!Upgrade no space	Extension not possible due to lack of space!
+!Upgrade not possible	Extension not possible!
+!UpgradeFailure_NoUpgrade	Extension not possible!
+!UpgradeFailure_NoValidPosition	Not enough space!
+!UpgradeFailure_OtherTribe	Cannot extend buildings of other nations!
+!UpgradeFailure_Running	Extension already in progress!
+!Use strong units first.	Deploy strong units first
+!Use weak units first.	Deploy weak units first
+!User	User
+!User name already existing	User name already exists
+!VERSION MISMATCH	Version mismatch!
+!VICTORY	VICTORY
+!VIDEO	GAME GRAPHICS
+!Very good connection	Very good connection quality
+!Victory condition:	Victory condition:
+!WARNING!	WARNING!
+!WORKER	WORKER
+!WORKERS	WORKERS
+!WORKINGPLACE	CONSTRUCTION SITE
+!WRONG_STATE	Invalid state
+!WRONG_VERSION	Incorrect game version
+!Waiting for clients	Waiting for other players…
+!Waiting for game start!	Game starting in a few seconds…
+!Waiting for restart	Waiting for restart…
+!Waiting for start	Waiting for game to start…
+!Waiting on packets	Waiting for network packets…
+!Ware Group	Goods group
+!Watchtower occupied!	Lookout tower manned!
+!West	West
+!White	White
+!Windowed	Windowed Mode
+!Winner	has won the match.
+!Winner coins	was the first to produce 100 gold coins.
+!Winner enemies	has defeated all opponents.
+!Winner map	has conquered 3/4 of the map.
+!Winner message coins	You were the first to produce 100 gold coins!
+!Winner message enemies	You have defeated all opponents.
+!Winner message map	You have conquered 3/4 of the map.
+!Winner of game	Winner
+!Won!	You have won:
+!Worker	Worker
+!Yellow	Yellow
+!Yes	Yes
+!You are under attack!	Alarm! We are under attack!
+!You have Mail!	New messages in your inbox!
+!You have conquered the map!	You have conquered the map!
+!You have destroyed all enemies!	You have defeated all enemies!
+!You have enough Coins in your depots!	You have collected enough coins!
+!You have enough Gold in your depots!	You have collected enough gold!
+!You have lost the Map!	Alas, you have lost the map!
+!You have reached the magic gate!	You have reached the portal!
+!You were kicked!	You have been kicked from the game!
+!attack averted	Enemy attack repelled!
+!attack failed	Our attack has failed!
+!audio_fx	Adjusts the sound effects volume
+!audio_music	Adjusts the music volume
+!audio_overall	Adjusts the overall volume
+!audio_ui	Adjusts the UI effects volume
+!blocked	blocked
+!chest found	Treasure chest discovered within our territory!
+!chest opened by Player!	A player has opened a treasure chest!
+!chest opened!	A treasure chest was opened! It contained gold for your Lobby Avatar.
+!completed	Finished
+!cz	Czech
+!de	German
+!description	Description:
+!es	Spanish
+!failed	failed
+!flag blocked	Goods congestion at a flag!
+!fr	French
+!game_buildui_GROSS	Select large buildings
+!game_buildui_KLEIN	Select small buildings
+!game_buildui_MITTEL	Select medium buildings
+!game_buildui_createflag	Erect flag
+!game_geb_efficon	Efficiency
+!game_geb_grauicon	Halted / Under construction
+!game_geb_hausicon	Buildings of this type
+!game_invent_hearticon	Requested / Transport active
+!game_invent_houseicon	Stored in buildings
+!game_mil_far	Target garrison (Hinterland)
+!game_mil_mid	Target garrison (General)
+!game_mil_near	Target garrison (Border proximity)
+!game_stats_gebtab	Building Overview
+!game_stats_invtab	Stock
+!game_stats_statstab	General Statistics
+!game_stats_timescale	Adjust time scale
+!game_ui_Welle	Statistics (S)
+!game_ui_chat	Toggle messages and chat on/off
+!game_ui_gluehbirne	Military and Economy Options
+!game_ui_haus	Toggle building sites on/off (Space)
+!game_ui_leftright	Select next/previous building of this type (,.)
+!game_ui_lines	Toggle economy display on/off (E)
+!game_ui_menu	Opens the Menu
+!game_ui_minimap	Minimap. Click the minimap to centre the camera. Use the mouse wheel to zoom.
+!game_ui_openquestlog	Display quest log (Q)
+!game_ui_runner	Toggle game speed (V)
+!game_ui_schwerter	Toggle military display on/off (M)
+!game_ui_showtutorial	Tutorial hints (T)
+!game_ui_v	Toggle resource overview
+!game_ui_wares	Goods in stock / Goods requested
+!game_ui_zahnrad	Military and Economy Options (L)
+!game_ware_transport	Drag to reorder transport priority
+!game_ware_verteil	Configure goods distribution
+!game_wares_melee_ba_1	Halberd Recruit
+!game_wares_melee_ba_2	Halberdier
+!game_wares_melee_ba_3	Guard Halberdier
+!game_wares_melee_eg_1	Swordsman
+!game_wares_melee_eg_2	Swordsman
+!game_wares_melee_sc_1	Claymore Recruit
+!game_wares_melee_sc_2	Claymore Warrior
+!game_wares_melee_sc_3	Claymore Duelist
+!game_wares_range_ba_1	Crossbow Recruit
+!game_wares_range_ba_2	Crossbowman
+!game_wares_range_ba_3	Crossbow Sharpshooter
+!game_wares_range_eg_1	Archer Recruit
+!game_wares_range_eg_2	Archer
+!game_wares_range_eg_3	Master Archer
+!game_wares_range_sc_1	Slinger
+!game_wares_range_sc_2	Sling Marksman
+!gb	English
+!hu	Hungarian
+!immediate	immediate
+!incomplete	incomplete
+!input_	Input
+!input_autosave	Sets the interval for automatic saving
+!input_borderscroll	Toggles whether the view scrolls when the cursor is near the edge
+!input_freecam	Toggle free camera
+!input_invscroll	Invert scrolling
+!input_scrollspd	Adjusts the speed of the map view movement
+!input_smartcurs	Smart Cursor
+!it	Italian
+!low resources	Low on resources!
+!low soldiers	Low on soldiers!
+!main quest failed	Primary objective failed!
+!main quest finished	Primary objective completed!
+!network_	Network
+!network_connspeed	Low on soldiers!
+!noEnemy	no enemy
+!options_detail	Overall level of detail
+!options_ground	Adjusts the level of detail for ground textures
+!options_mirrordeg	Adjusts the number of reflections
+!options_mirrorqual	Adjusts the quality level of reflections
+!options_mode	Switches between windowed and fullscreen mode
+!options_objectdet	Level of detail for objects
+!options_res	Screen resolution (pixels)
+!options_shaddet	The shepherd roams the area and captures wild sheep.
+!options_shaderdetail	Adjusts the level of detail for shaders
+!options_shadqual	Adjusts the quality level of shadows
+!options_texturequal	Adjusts the quality level of textures
+!ordered	ordered
+!paused	paused
+!pl	Polish
+!produce 100 coins	Collect 100 gold coins
+!produced Coins	Coins produced
+!ready	ready
+!researching	Research in progress!
+!ru	Russian
+!running	running
+!samestillrunning	already running
+!start gathering resources for soldiers	Begin training
+!stop gathering resources for soldiers	Halt training (ACTIVE)
+!sub quest failed	Side objective failed!
+!sub quest finished	Side objective completed!
+!tip00	A farm requires plenty of space for its fields, so choose its location carefully.
+!tip01	Only the Bavarians and Scots can replenish forests by employing a Forester.
+!tip02	Soldiers are trained and promoted in the Barracks.
+!tip03	Catapults deal damage to enemy military buildings and can cause them to collapse.
+!tip04	There is now only one type of tool: the Settler Universal Tool®. Indestructible, versatile, and comes in a stylish leather case!
+!tip05	Soldiers become stronger and more resilient when promoted using gold coins.
+!tip06	Minimise long transport routes by constructing storehouses in distant territories.
+!tip07	Select a flag to view which goods are currently held there.
+!tip08	You can order individual buildings to temporarily halt production.
+!tip09	A hunter will never run out of work with a bear den right on his doorstep!
+!tip10	A military building can only be garrisoned by either melee or ranged troops—never both.
+!tip11	Wounded soldiers automatically regenerate health once inside a military building.
+!tip12	As soon as enough gold coins reach the Barracks, a soldier is automatically summoned and promoted.
+!tip13	Depending on the map and your nation, different ritual offerings will be available at the Hall of Offerings.
+!tip14	You can construct multiple Halls of Offerings to prepare and cast different offerings simultaneously.
+!tip15	While an offering is being researched, no other research can be started at another Hall of Offerings.
+!tip16	Build a Hall of Offerings early, as several offerings must be researched before they can be used.
+!tip17	From his tent, the Geologist surveys the area and updates signposts detailing available mineral deposits.
+!tip18	Mines require different types of food to operate, depending on the mineral and nation.
+!tip19	If a fisherman's productivity drops to zero, he has fished the area dry and must be relocated.
+!tip20	Paths can be built across shallow water, allowing carriers to automatically use rafts to transport goods.
+!tip21	In the Military Options menu, you can configure how many soldiers will automatically defend a building under attack.
+!tip22	A Shipyard requires a designated coastal site, which is automatically vacated once a ship is built.
+!tip23	To colonise new lands, launch an Expedition from an anchorage and conclude it once a suitable harbour is discovered.
+!tip24	A ship assigned to a harbour route automatically ferries goods and settlers back and forth between anchorages.
+!tip25	When attacking an enemy on a distant island, your soldiers will automatically board a ship to be ferried across.
+!tip26	The Egyptians have renounced alcohol in favour of drinking goat's milk.
+!tip27	The Egyptians upgrade heavily used paths into roads, which are automatically assigned a second carrier.
+!tip28	Egyptian Grain Farms require a steady supply of water to cultivate crops.
+!tip29	The Scots cannot upgrade paths to paved roads. Plan your Scottish transport network with exceptional care!
+!tip30	The Scots possess several ritual offerings capable of significantly boosting their economy.
+!tip31	In addition to weapons and alcohol, the Scots require a third commodity to train soldiers: kilts.
+!tip32	The Scottish Weaver's Hut can only begin production once wild sheep have been bred and gathered by the Shepherd.
+!tip33	The Bavarians upgrade heavily used paths to paved roads, doubling transport capacity whenever oxen are available.
+!tip34	Guard your Headquarters well! You are defeated and the match is lost immediately if your Headquarters is destroyed.
+!tip35	Wells can draw fresh water even in the middle of a desert or from barren rock.
+!tip36	Gemstones are exceptionally valuable and are used exclusively for ritual offerings.
+!tip37	Demolishing a building refunds a portion of its construction costs, provided the entrance flag is not removed immediately.
+!tip38	Halt production in a building to have any materials stored inside returned to the nearest Storehouse or Headquarters.
+!tip39	Construction work on any building site can be paused at any time and resumed later.
+!tip40	The crossed swords icon on a building site indicates that a military structure can be erected there.
+!tip41	The flag icon on a site indicator shows whether a flag can be placed at that exact spot.
+!tip42	In the Goods Options menu, use Transport Priorities to determine which goods take precedence during transit.
+!tip43	In the Goods Options menu, use Goods Distribution settings to prioritise which buildings receive raw materials first.
+!tip44	The Lookout Tower clears the fog of war across a wider radius than any other military structure.
+!tip45	Green arrows in the UI indicate that a good is currently requested. Click the item icon to track its location.
+!tip46	You can order the Barracks to temporarily suspend the training or promotion of melee or ranged units.
+!tip47	All your vessels will be sunk if an enemy casts the "Mermaid's Curse" ritual offering upon you!
+!tip48	Invoke the "Blessing of the Satiated Miner" offering to allow all your mines to operate without consuming food.
+!tip49	Numerous ritual offerings exist that allow you to conjure specific raw materials out of thin air.
+!tip50	The "Ritual of Divine Truce" offering enforces a temporary peace, preventing all enemies from attacking you for a set duration.
+!tip_defensecount	Number of soldiers who will deploy to defend in the event of an enemy attack
+!tip_mainmenu_back	Return to the main menu
+!tip_mainmenu_campaign	Play the single-player campaign of The Settlers: Rise of Cultures
+!tip_mainmenu_continue	Loads the most recently saved game.
+!tip_mainmenu_free	Here you can play single-player and multiplayer maps alone or against the computer.
+!tip_mainmenu_load	Select a saved game to load.
+!tip_mainmenu_tutorial	An introduction to the world of The Settlers: Rise of Cultures
+!tip_militarydistance_far	Number of soldiers in hinterland buildings (far from enemy territory)
+!tip_militarydistance_medium	Number of soldiers in buildings within medium range of the enemy
+!tip_militarydistance_near	Number of soldiers in buildings adjacent to enemy territory
+!tool produced	Tool produced
+!tooltip_severity_easy	Easy Difficulty: You start the game with plentiful resources.
+!tooltip_severity_fun	Casual Play: In this mode, mines do not require food. Additionally, a wealth of starting resources is provided.
+!tooltip_severity_hardcore	Master Settler Difficulty: You start with modest resources, whereas your enemies receive a resource bonus and their mines do not require food.
+!tooltip_severity_normal	Normal Difficulty: You start with sufficient, though not excessive, resources.
+!versus	vs
+!video lobby_	LOBBY GRAPHICS
+!video lobby_mirrqual	Adjusts the quality level of reflections
+!video lobby_objdet	Adjusts the level of detail for objects
+!video lobby_shaddet	Adjusts the level of detail for shadows
+!video lobby_shadqual	Adjusts the quality level of shadows
+!video lobby_texqual	Adjusts the quality level of textures
+#	Harbour already occupied!
+-/-	-/-
+1st Chapter	Chapter One
+2nd Chapter	Chapter Two
+3rd Chapter	Chapter Three
+4th Chapter	Chapter Four
+5th Chapter	Chapter Five
+6th Chapter	Chapter Six
+7th Chapter	Chapter Seven
+8th Chapter	Chapter Eight
+9th Chapter	Chapter Nine
+A short demonstation of the text block control.	A short demonstration of the text block control
+Ambients	Ambience
+Animals	Animals
+Axe	Axe
+Baker	Baker
+Barracks	Guard Hut
+Bavarian_AI_0_0	Hagen the Decaf
+Bavarian_AI_0_1	Lutz Cloud-Castle-Kini
+Bavarian_AI_0_2	Guntram Sour-Grape
+Bavarian_AI_0_3	Augustin Hintertupf
+Bavarian_AI_0_4	Peter Wiesn-Blunza
+Bavarian_AI_0_5	Hilbert Millet-Field
+Bavarian_AI_0_6	Gerfried Goose-Foot
+Bavarian_AI_0_7	Idipfl Rider
+Bavarian_AI_0_8	Gerfried the Greave
+Bavarian_AI_0_9	Kuno Kipferl
+Bavarian_AI_1_0	Petzi the Prattle
+Bavarian_AI_1_1	Intriguing Isidor
+Bavarian_AI_1_2	Speckknödel-Sepp
+Bavarian_AI_1_3	Gustl Glass-Shard
+Bavarian_AI_1_4	Robert Root-Bitter
+Bavarian_AI_1_5	Reinhard the Blackhead
+Bavarian_AI_1_6	Ludwig the Second-ish
+Bavarian_AI_1_7	Leo Dandelion
+Bavarian_AI_1_8	Toni Lard-Bread
+Bavarian_AI_1_9	Rudi the Rootzuzler
+Bavarian_AI_2_0	Ludwig the Lustful
+Bavarian_AI_2_1	Gustl Goose-Fat
+Bavarian_AI_2_2	Franz-Joseph Run-Bird
+Bavarian_AI_2_3	Gernot the Merciless
+Bavarian_AI_2_4	Heinrich vom Berg
+Bavarian_AI_2_5	Reinhold the Yeti
+Bavarian_AI_2_6	Stone-Biter Karl
+Bavarian_AI_2_7	Bruno Bear-Skin
+Bavarian_AI_2_8	Schorsch the Handsome
+Bavarian_AI_2_9	Günther the Prohibitor
+Beer	Beer
+Boat	Raft
+Bow	Bow
+Bow0	Arch Carrier
+Bow1	Archer
+Bow2	Master Archer
+Bread	Bread
+Brewer	Brewer
+Brewery	Brewery
+Building Helper	Helper
+Buildings	Buildings
+Bulldozer	Leveller
+Cabinetmaker	Joiner
+CatapultStone	Stone
+Chapter: First	Chapter One
+Cheese	Cheese
+Cheeser	Cheesemaker
+Clay	Adobe
+Claymore	Claymore
+Claymore0	Claymore Squire
+Claymore1	Claymore Warrior
+Claymore2	Claymore Duelist
+Coal	Coal
+Coal (endless)	Coal (Endless)
+Coal (few)	Coal (Low)
+Coal (medium)	Coal (Medium)
+Coal (much)	Coal (High)
+Coin	Coins
+Coiner	Minter
+Constructor	Builder
+CopyPaste	Copy & Paste
+Corn	Grain
+CornBread	Flatbread
+CrossBow0	Crossbow Recruit
+CrossBow1	Crossbowman
+CrossBow2	Crossbow Sniper
+Crossbow	Crossbow
+Custom	Custom
+Debug	Debug
+Donkey	Pack Donkey
+Donkey Breeding	Donkey Farm
+DonkeyBreeder	Donkey Breeder
+Doodads	Doodads
+Egyptian_AI_0_0	Baby Bapho
+Egyptian_AI_0_1	Duamutef
+Egyptian_AI_0_2	Tut-Ankh-B-Mun
+Egyptian_AI_0_3	Duthank Cemun
+Egyptian_AI_0_4	Soon-Go-Undah
+Egyptian_AI_0_5	Shezumu
+Egyptian_AI_0_6	Chentechai
+Egyptian_AI_0_7	Menkauhor
+Egyptian_AI_0_8	Akhenaten
+Egyptian_AI_0_9	Ramesses
+Egyptian_AI_1_0	Hathor
+Egyptian_AI_1_1	Hapi
+Egyptian_AI_1_2	Imset
+Egyptian_AI_1_3	Kebechsenef
+Egyptian_AI_1_4	Haruer Chnumu
+Egyptian_AI_1_5	Sharun Hotspice
+Egyptian_AI_1_6	Merikare
+Egyptian_AI_1_7	Khufu
+Egyptian_AI_1_8	Djoser the Dozer
+Egyptian_AI_1_9	Ayeshteni
+Egyptian_AI_2_0	Hippop Otamus
+Egyptian_AI_2_1	Amenhotep
+Egyptian_AI_2_2	Amenothep
+Egyptian_AI_2_3	Horus
+Egyptian_AI_2_4	Upuaut
+Egyptian_AI_2_5	Osiris Chontamenti
+Egyptian_AI_2_6	Seth Apophis
+Egyptian_AI_2_7	Werethekau
+Egyptian_AI_2_8	Wakare Cheti
+Egyptian_AI_2_9	Thutmose
+Elevations	Elevations
+Empty	Empty
+Explorer	Scout
+Farmer	Farmer
+Fish	Fish
+Fisher	Fisher
+Fishing Rod	Fishing Rod
+Flesh	Ham
+Fleshham	Ham
+Flour	Flour
+Food	Food
+Food Bav	Food
+Food Scots	Food
+Forester	Forester
+Gemstones	Gemstones
+Gemstones (endless)	Gemstones (Endless)
+Gemstones (few)	Gemstones (Low)
+Gemstones (medium)	Gemstones (Medium)
+Gemstones (much)	Gemstones (High)
+General	General
+Goat	Goat
+GoatHam	Meat
+Gold	Gold
+Gold (endless)	Gold (Endless)
+Gold (few)	Gold (Low)
+Gold (medium)	Gold (Medium)
+Gold (much)	Gold (High)
+Granit (endless)	Stone (Endless)
+Granit (few)	Stone (Low)
+Granit (medium)	Stone (Medium)
+Granit (much)	Stone (High)
+Gripper	Tongs
+Halberd	Halberd
+Halberd0	Halberd Recruit
+Halberd1	Halberdier
+Halberd2	Guard Halberdier
+Hammer	Hammer
+Harbor	Harbour
+Hatchet	Hatchet
+Helper	Hand
+High	High
+Hunter	Hunter
+Iron	Iron
+Iron (endless)	Iron (Endless)
+Iron (few)	Iron (Low)
+Iron (medium)	Iron (Medium)
+Iron (much)	Iron (High)
+IronOre	Iron Ore
+Kilt	Kilt
+Leather	Leather
+Locksmith	Toolsmith
+Low	Low
+MainQuests:	Primary objectives:
+Medium	Medium
+Milk	Milk
+Miller	Miller
+Miner	Miner
+Multiplayer	Multiplayer
+Officer	Officer
+Oxen	Ox
+Patterns	Patterns
+Pickaxe	Pickaxe
+Pig	Swine
+Pig Farmer	Swineherd
+Piggerey	Swinery
+Plank	Planks
+Player #1: 	Player 1
+Player #2: 	Player 2
+Player #3: 	Player 3
+Player #4: 	Player 4
+Player #5: 	Player 5
+Player #6: 	Player 6
+Player 0	Player 0
+Player 1	Player 1
+Player 2	Player 2
+Player 3	Player 3
+Players	Players
+Pot	Crucible
+Presentation	Presentation
+Presentation1	Presentation1
+Pretzel	Pretzel
+Private	Private
+Private first class	Corporal
+Resources	Resources
+Rolling Pin	Rolling Pin
+S2cFolder	The Settlers II - 10th Anniversary
+Salt	Salt
+Salt (endless)	Salt (Endless)
+Salt (few)	Salt (Low)
+Salt (medium)	Salt (Medium)
+Salt (much)	Salt (High)
+Saw	Saw
+Scatter	Scatter
+Scholar	Geologist
+Scots_AI_0_0	William the Wee
+Scots_AI_0_1	Will the Wally
+Scots_AI_0_2	Wilfred the Wuss
+Scots_AI_0_3	Brucie the Juicy
+Scots_AI_0_4	Bernie Butterknife
+Scots_AI_0_5	Charlie the Chump
+Scots_AI_0_6	Prince Bonnie Chuck
+Scots_AI_0_7	Bornelius Bagpipe
+Scots_AI_0_8	Bobbie the First
+Scots_AI_0_9	Cairn Gormless
+Scots_AI_1_0	William Floorking
+Scots_AI_1_1	Bruce the Bruce
+Scots_AI_1_2	Harold Hebride
+Scots_AI_1_3	Cam Brian
+Scots_AI_1_4	Moray the Eel
+Scots_AI_1_5	Shane Shipstacker
+Scots_AI_1_6	Thomas Thistlekisser
+Scots_AI_1_7	Gary fra' Galloway
+Scots_AI_1_8	Michael MacThunder
+Scots_AI_1_9	Nessius Nauseous
+Scots_AI_2_0	William Wallace
+Scots_AI_2_1	Robert the Blues
+Scots_AI_2_2	Ronnie Razorblades
+Scots_AI_2_3	Bobby the Blade
+Scots_AI_2_4	Lomond Lochtinkler
+Scots_AI_2_5	Rhinn o' Galloway
+Scots_AI_2_6	Gramps Grampian
+Scots_AI_2_7	Brian Braemar
+Scots_AI_2_8	Carl Edonian
+Scots_AI_2_9	Shaun the Sheep-Boiler
+Scythe	Scythe
+Sergeant	Sergeant
+Set debug goods.	Set debug goods
+Sheep	Sheep
+SheepHam	Meat
+Sheepherd	Shepherd
+Shield	Shield
+Ship	Ship
+Ship Yard	Shipyard
+ShipBuilder	Shipwright
+Shovel	Shovel
+Slaughter	Butcher
+Sling	Sling
+Smelter	Iron Smelter
+Smith	Weaponsmith
+Spear	Spear
+Start Game	LET'S GO!
+Start Positions	Starting Positions
+Stone	Stone
+Stone0	Slinger
+Stone1	Sling Marksman
+Stonecutter	Stonemason
+Stones	Stones
+SubQuests:	Side objectives:
+Sword	Sword
+Sword0	Sword Recruit
+Tool	Tool
+Tools	Tools
+Trees	Trees
+Triggers	Triggers
+VeryHigh	Very high
+VeryLow	Very low
+Water	Water
+Weapons	Weapons
+Whisky	Whisky
+Wood	Logs
+Woodcutter	Woodcutter
+addonzusatz	27-05-2008
+controls	controls_de (03.08.2006)
+default	Default
+demomap	Demo Map
+new_demomap	Demo Map
+weissbeer	Wheat Beer
+sp01_ring_kurz	Ring of Brodgar
+sp01_ring_of_brodgar	Ring of Brodgar (1 player)
+sp02_perpetual_ice	Perpetual Ice (1 player)
+sp02_perpetual_kurz	Perpetual Ice
+sp03_the_kurz	The Scorching Sun
+sp03_the_sun	The Scorching Sun (1 player)
+sp04_hay_kurz	Mowed Meadows
+sp04_hayfield	Mowed Meadows (1 player)
+sp05_icebound	Into the Ice (1 player)
+sp05_icekurz	Into the Ice
+MP_2P_fata_morgana	Mirage (2 players)
+MP_2P_glacial_cave	Glacial Grotto (2 players)
+MP_2P_ladybird_isle	Ladybird, Ladybird (2 players)
+MP_2P_oases	The Oases (2 players)
+MP_2P_steinfjord	The Stony Fjord (2 players)
+MP_2P_thick_grove	Tangled Thicket (2 players)
+MP_4P_butterfly_isle	Butterflies (4 players)
+MP_4P_icicles	Icicle Peaks (4 players)
+kurzgreen	Verdant Vales
+MP_4P_luscious_green	Verdant Vales (4 players)
+MP_4P_quicksand	Quicksand (4 players)
+MP_4P_sudden_frost	Sudden Winter (4 players)
+MP_4P_white_desert_sun	Blazing Desert Sun (4 players)
+MP_6P_middle_of_nowhere	The Great Wasteland (6 players)
+MP_6P_ship_ahoi	Ship Ahoy! (6 players)
+MP_6P_snowflake	Snowflake (6 players)
+GE_bowEgypt	Cult of the Swift Bow
+GE_bowEgypt_desc	This offering conjures bows out of thin air—highly recommended if resources are scarce or time is of the essence.
+GE_clayEgypt	Ritual of the Conjured Brick
+GE_clayEgypt_desc	This offering summons mud bricks instantly. Highly useful when facing a sudden construction bottleneck.
+GE_claymoreScots	Rite of the Keen Claymore
+GE_claymoreScots_desc	Through this ritual, two-handed claymores are forged by magic. Ideal when raw materials are depleted or your army needs steel in a hurry.
+GE_coin	Cult of the Clandestine Coinage
+GE_coin_desc	This offering manifests gold coins instantly. A wise choice when you require funds for immediate soldier promotions.
+GE_corn	Conjuration of the Bountiful Harvest
+GE_corn_desc	This offering brings forth ripe grain—a blessing when your farmers struggle or fertile soil is nowhere to be found.
+GE_fish	The Angler's Apparition
+GE_fish_desc	This offering summons a fresh catch of fish. Highly recommended during a food shortage or when no fishing waters are available.
+GE_fleshEgypt	Cult of the Sacred Schnitzel
+GE_fleshEgypt_desc	This offering conjures fresh meat—a godsend for when your hunter finds the woods suspiciously quiet!
+GE_gemstones	Cult of the Fabled Fakes
+GE_gemstones_desc	This offering conjures gemstones of remarkable quality. Perfect when you lack a Gemstone Mine but urgently require jewels for your offerings.
+GE_gold	Manifestation of Midas
+GE_gold_desc	This offering summons pure gold. A wise choice if you lack a Gold Mine or the food required to satisfy your miners.
+GE_halberdBav	Liturgy of the Pointed Pike
+GE_halberdBav_desc	This offering manifests halberds instantly—highly recommended when resources are low or time is of the essence.
+GE_kiltScots	Conjuration of Courageous Kilts
+GE_kiltScots_desc	Through this ritual, kilts are summoned for your clan. Essential when you require kilts to train your Scottish warriors.
+GE_milkEgypt	Cult of the Bottomless Bucket
+GE_milkEgypt_desc	This offering provides a bountiful supply of goat's milk. Ideal if you urgently need milk for soldier training or cheese production.
+GE_stone	Ritual of the Risen Rock
+GE_stone_desc	This offering conjures stone out of thin air. Ideal when building materials are scarce and no natural granite can be found.
+GE_weissbeerBav	Incantation of the Overflowing Cask
+GE_weissbeerBav_desc	This offering conjures fine beer. Useful if you require beer to train your troops or to keep ham production flowing.
+GE_whiskyScots	Liturgy of the Water of Life
+GE_whiskyScots_desc	This offering conjures fine whisky—essential when you require the "Water of Life" to prepare your Scottish warriors for battle.
+GE_wood	Rites of the Rapid Root
+GE_wood_desc	This offering summons logs. A vital choice when facing a timber shortage or if your forests have been depleted.
+GE_woodEgypt	Liturgy of the Forester
+GE_woodEgypt_desc	This offering summons logs. A vital choice when facing a timber shortage or if your forests have been depleted.
+archerAttackSpeed	Blessing of the Nimble Archer
+archerAttackSpeed_desc	This offering increases the rate of fire for your archers, allowing them to deal significantly more damage in combat.
+archerHitChance	Hex of the Blighted Aim
+archerHitChance_desc	This curse causes enemy ranged troops to miss their targets, rendering them virtually harmless in battle.
+buildingArmor	Blessing of Fortified Foundations
+buildingArmor_desc	This offering reinforces the walls of your military buildings, making them far more resilient against incoming catapult fire.
+carrierSpeed	Rite of the Fleet-Footed
+carrierSpeed_desc	This offering grants your carriers supernatural speed across all roads, ensuring goods are transported much faster for a limited duration.
+cursedArrow	Ritual of the Unerring Eye
+cursedArrow_desc	Through this offering, your archers achieve absolute precision, hitting the bullseye with every single shot.
+destroyShips	The Mermaid's Malice
+destroyShips_desc	Cast this curse to capsize an enemy's fleet, sending their ships and all cargo on board to the bottom of the sea!
+expandTerritory	Rite of the Shifting Frontier
+expandTerritory_desc	This offering temporarily expands your territory by 5 tiles, allowing you to bypass obstacles such as lakes or deserts.
+exploreEnemies	Ritual of the Unseen Scout
+exploreEnemies_desc	This offering lifts the fog of war from an enemy's territory, allowing you to survey their production sites and military positions.
+generateBeer	Cult of the Zealous Brewmaster
+generateBeer_desc	This offering conjures fresh beer—a vital blessing, as the Egyptians cannot brew it themselves.
+indianWrestling	Incantation of Divine Benevolence
+indianWrestling_desc	This offering appeases Father Olympus himself, making him inclined to grant the petitioner's every whim.
+minerStarve	Blessing of the Satiated Miner
+minerStarve_desc	With this blessing, all mines operate without requiring food to extract mineral resources.
+nilflood	Blessing of the Bountiful Fields
+nilflood_desc	This offering doubles the yield of all farms—your farmers will produce twice as much grain.
+olympicFlame	Olympic Flame
+olympicFlame_desc	This offering ignites the Olympic Flame—ultimate proof to the All-Father that mankind is worthy of his grace.
+pacifySachmet	Cult of the Tipsy Goddess
+pacifySachmet_desc	This offering conjures beer to be slipped to Sekhmet, soothing her wrath with a bit of liquid persuasion.
+peaceTime	Ritual of Divine Truce
+peaceTime_desc	This offering prevents any attacks on your settlement. Use it when you need a breather or find yourself hopelessly outnumbered.
+prodSpeed	Cult of Swift Craftsmanship
+prodSpeed_desc	With this offering, all production sites operate more efficiently, accelerating the manufacture of goods for a limited time.
+shipSpeedDown	Curse of the Great Becalming
+shipSpeedDown_desc	This curse slows down an enemy's fleet, forcing their ships to take much longer when transporting goods or soldiers between islands.
+shipSpeedUp	Poseidon's Propulsion
+shipSpeedUp_desc	This blessing grants your ships supernatural speed, ferrying goods and soldiers between islands in record time.
+soldierArmor	Cult of the Iron Bulwark
+soldierArmor_desc	This offering bolsters the defence of all melee and ranged troops, allowing them to sustain far less damage when struck in combat.
+soldierHeal	Incantation of Vitality
+soldierHeal_desc	This magic heals all melee and ranged troops—invaluable when your army is heavily battered or facing overwhelming odds.
+soldierSpeed	Haste of the Harrier
+soldierSpeed_desc	This offering allows your soldiers to run faster—particularly useful when transferring troops between the barracks and military buildings.
+StoneToDust	Sorcery of Crumbling Stone
+StoneToDust_desc	This magic turns stubborn rocks into dust, clearing paths previously obstructed by heavy boulders.
+strongerSoldier	Ritual of Leonine Strength
+strongerSoldier_desc	Through this offering, your soldiers gain the strength of lions, dealing far more damage with every attack.
+waterExchange	Ritual of the Mystic Spring
+waterExchange_desc	This offering conjures fresh water—a wise choice when your wells have run dry.
+woodExchange	Sylvan Summoning
+woodExchange_desc	This offering summons logs. A vital choice when facing a timber shortage or if your forests have been depleted.
+workerPause	The Sluggard's Ceremony
+workerPause_desc	This curse forces an opponent's workers to take extended breaks, temporarily reducing their overall goods production.
+ForesterHouse	Forester's Hut
+!ForesterHouse_tip_kurz	The Forester plants trees around his hut.
+!ForesterHouse_tipp_lang	The Forester ensures that new trees are planted in the area surrounding his hut to maintain local woodlands.
+WoodcutterHut	Woodcutter's Hut
+!WoodcutterHut_tip_kurz	Trees are felled in the area surrounding the Woodcutter's Hut.
+!WoodcutterHut_tipp_lang	The Woodcutter fells all trees in the vicinity of his hut in a random order.
+Stone Pit	Quarry
+!Stone Pit_tip_kurz	The Quarry harvests loose stone found nearby.
+!Stone Pit_tipp_lang	The Quarry harvests stone. Unlike the Stone Mine, it can be built anywhere loose granite deposits lie scattered on the ground.
+Sawmill	Sawmill
+!Sawmill_tip_kurz	Planks are produced at the Sawmill.
+!Sawmill_tipp_lang	The Sawmill processes logs delivered by the Woodcutter into planks, which are essential for constructing buildings.
+Brickyard	Brickworks
+!Brickyard_tip_kurz	The Brickworks fires mud bricks.
+!Brickyard_tipp_lang	At the Brickworks, the Egyptians produce mud bricks, which they require instead of planks to construct their buildings.
+Bakery	Bakery
+!Bakery_tip_kurz	The Bakery produces baked goods.
+!Bakery_tipp_lang	The Bakery bakes faction-specific goods, such as bread or pretzels.
+Bakerypretzel	Bakery
+!Bakerypretzel_tip_kurz	The Bakery produces baked goods.
+!Bakerypretzel_tipp_lang	The Bakery bakes faction-specific goods, such as bread or pretzels.
+Butcher	Piggery
+!Sauerey_tip_kurz	The Piggery breeds and processes pigs.
+!Sauerey_tipp_lang	At the Piggery, pigs are raised and processed into ham—all within the same building.
+!Butcher_tip_kurz	The Butchery produces food.
+!Butcher_tipp_lang	In the Butchery, meat is prepared for the workers in the mines.
+SheepButcher	Butchery
+!SheepButcher_tip_kurz	The Butchery produces salted meat.
+!SheepButcher_tipp_lang	At the Butchery, the Scots produce salted meat—one of the three food types required by mine workers.
+HuntingLodge	Hunting Lodge
+!HuntingLodge_tip_kurz	Game is hunted in the area surrounding the Hunting Lodge.
+!HuntingLodge_tipp_lang	If the Hunter encounters wild game on his forays around the lodge, he will hunt and process it.
+FisherHut	Fisherman's Hut
+!FisherHut_tip_kurz	Fish are caught near the Fisherman's Hut.
+!FisherHut_tipp_lang	The Fisherman searches nearby open waters for a good catch to bring back to his hut.
+Cheese Dairy	Cheesery
+!Cheese Dairy_tip_kurz	The Cheesery produces cheese.
+!Cheese Dairy_tipp_lang	The Egyptians are the only nation with a Cheesery, granting them a fourth type of foodstuff.
+CrossBowSmithery	Crossbow Maker
+!CrossBowSmithery_tip_kurz	The Crossbow Maker crafts crossbows for ranged troops.
+!CrossBowSmithery_tipp_lang	The Crossbow Maker supplies Bavarian ranged units with their crossbows.
+BowSmithery	Bowyer
+!BowSmithery_tip_kurz	The Bowyer crafts bows for ranged troops.
+!BowSmithery_tipp_lang	The Bowyer crafts the famous composite bows used by Egyptian ranged units.
+Claymore Smithy	Armourer
+!Claymore Smithy_tip_kurz	The Armourer fashions weapons for melee troops.
+!Claymore Smithy_tipp_lang	At the Armourer, faction-specific melee weapons are forged: short swords, halberds, and claymores.
+HalberdSmithy	Armourer
+!HalberdSmithy_tip_kurz	The Armourer fashions weapons for melee troops.
+!HalberdSmithy_tipp_lang	At the Armourer, faction-specific melee weapons are forged: short swords, halberds, and claymores.
+Smithy	Armourer
+!Smithy_tip_kurz	The Armourer fashions weapons for melee troops.
+!Smithy_tipp_lang	At the Armourer, faction-specific melee weapons are forged: short swords, halberds, and claymores.
+Brauhaus	Brewery
+!Brauhaus_tip_kurz	The Brewery produces wheat beer.
+!Brauhaus_tipp_lang	The Brewery produces wheat beer, which, along with weapons, is an essential supply for Bavarian soldiers.
+WhiskyBrewery	Distillery
+!WhiskyBrewery_tip_kurz	Whisky is produced at the Distillery.
+!WhiskyBrewery_tipp_lang	At the Distillery, whisky is produced; alongside kilts and weapons, it is a staple supply for Scottish soldiers.
+Goat Breeder	Goat Farm
+!Goat Breeder_tip_kurz	The Goat Farm breeds goats and produces milk.
+!Goat Breeder_tipp_lang	At the Goat Farm, the Egyptians breed goats. These provide milk and are also required in other production chains.
+Coal Mine	Coal Mine
+!Coal Mine_tip_kurz	Coal is extracted at the Coal Mine.
+!Coal Mine_tipp_lang	The coal extracted here serves primarily as fuel for metalworking production sites.
+Iron Mine	Iron Mine
+!Iron Mine_tip_kurz	Iron ore is extracted at the Iron Mine.
+!Iron Mine_tipp_lang	Miners in the Iron Mine extract ore from deep shafts, which is later processed into weapons and tools.
+Gold Mine	Gold Mine
+!Gold Mine_tip_kurz	Gold is extracted in the Gold Mine.
+!Gold Mine_tipp_lang	The gold extracted here is the primary raw material used for minting coins.
+Stone Mine	Stone Mine
+!Stone Mine_tip_kurz	Stone is extracted at the Stone Mine.
+!Stone Mine_tipp_lang	At the Stone Mine, granite boulders are quarried and hewn into stone blocks, primarily used for building construction.
+Salt Mine	Salt Mine
+!Salt Mine_tip_kurz	Salt is extracted at the Salt Mine.
+!Salt Mine_tipp_lang	The Salt Mine extracts salt from deep within the mountains, a resource required by various nations across their production chains.
+Gemstone Mine	Gemstone Mine
+!Gemstone Mine_tip_kurz	Gemstones are extracted at the Gemstone Mine.
+!Gemstone Mine_tipp_lang	Deep within the shafts of the Gemstone Mine, miners dig for precious gems used in ritual offerings.
+Smeltery	Iron Smelter
+!Smeltery_tip_kurz	The Iron Smelter produces iron bars.
+!Smeltery_tipp_lang	At the Iron Smelter, raw iron ore is refined into iron bars.
+Locksmithery	Toolmaker
+!Locksmithery_tip_kurz	The Toolmaker is the primary supplier of tools.
+!Locksmithery_tipp_lang	At the Toolmaker's workshop, the essential tools required by every production site are manufactured.
+Mint	Mint
+!Mint_tip_kurz	Gold coins are struck at the Mint.
+!Mint_tipp_lang	The Mint produces gold coins, which are indispensable for promoting and upgrading your military.
+Farm	Farm
+!Farm_tip_kurz	Grain is grown in the fields of the Farm.
+!Farm_tipp_lang	Grain is cultivated in the fields of the Farm, provided there is sufficient open space surrounding the building.
+Oxen Breeding	Ox Stable
+!Oxen Breeding_tip_kurz	Beasts of burden are bred at the Ox Stable.
+!Oxen Breeding_tipp_lang	At the Ox Stable, beasts of burden are raised and trained. When deployed on upgraded roads, they double your settlement's transport capacity!
+Mill	Mill
+!Mill_tip_kurz	The Mill grinds grain into flour.
+!Mill_tipp_lang	Grain grown in the fields of the Farm is brought to the Mill to be ground into flour.
+Spring	Well
+!Spring_tip_kurz	Wells draw fresh spring water from the ground.
+!Spring_tipp_lang	Wells draw fresh spring water not only from fertile lands, but also from the most barren of regions.
+HerdHut	Shepherd's Hut
+!HerdHut_tip_kurz	Goods in stock / Goods requested
+!HerdHut_tipp_lang	Much like a hunter, the Shepherd roams the countryside surrounding his hut, gathering wild sheep.
+KiltSewing	Weaver's hut
+!KiltSewing_tip_kurz	Kilts are manufactured at the Weaver's Hut.
+!KiltSewing_tipp_lang	At the Weaver's Hut, the Scots weave cloth from wool to tailor their world-famous Scottish kilts.
+Sacrifice	Hall of Offerings
+!Sacrifice_tip_kurz	Ritual offerings are performed at the Hall of Offerings.
+!Sacrifice_tipp_lang	Offerings made at the Hall of Offerings can aid your own economy or military, or rain down misfortune upon enemy settlements.
+SacrificeOlympicFlame	Temple of Olympus
+!SacrificeOlympicFlame_tip_kurz	The Sacred Temple of Olympus and site of the Olympic Flame.
+!SacrificeOlympicFlame_tipp_lang	This ancient, columned sanctuary houses the Olympic Flame. Light its sacred fires to prove humanity's worth and appease Father Olympus himself!
+ScholarHut	Geologist's Tent
+!ScholarHut_tip_kurz	The Geologist surveys for natural resources.
+!ScholarHut_tipp_lang	The Geologist surveys the area around his tent to determine the location and quantity of mineral deposits.
+Sheep Breeding	Sheep Farm
+!Sheep Breeding_tip_kurz	Sheep are bred at the Sheep Farm.
+!Sheep Breeding_tipp_lang	At the Sheep Farm, sheep are bred and released to roam the Highlands as wild sheep.
+Tannery	Tannery
+!Tannery_tip_kurz	The Tanner produces leather from goat hides.
+!Tannery_tipp_lang	At the Egyptian Tannery, goat hides are tanned into the finest leather.
+Depot	Storehouse
+!Depot_tip_kurz	The Storehouse stores produced goods.
+!Depot_tipp_lang	In larger settlements, the Storehouse relieves transport congestion by storing goods locally rather than sending them to the Headquarters.
+WatchTower	Lookout Tower
+!WatchTower_tip_kurz	The Lookout Tower reveals vast stretches of unexplored land.
+!WatchTower_tipp_lang	The Lookout Tower clears the fog of war across a wider radius than any other structure.
+Construction	Construction Site
+!Construction_tip_kurz	A new structure is being built here.
+!Construction_tipp_lang	The construction site displays all required building materials. Click on a resource to track its progress in transit.
+ShipConstructionSite	Shipyard
+!ShipConstructionSite_tip_kurz	A ship is being constructed here.
+!ShipConstructionSite_tipp_lang	A seaworthy vessel is being constructed at this site.
+!FLAG	FLAG
+!FLAG_tip_kurz	Flags mark the start and end of transport routes and act as temporary staging points.
+!FLAG_tipp_lang	Flags mark the start and end points of paths and waterways, dividing routes and serving as temporary staging points for goods.
+!HARBOR BUOY	Anchorage
+!HARBOR BUOY_tip_kurz	The anchorage is the starting point and destination for naval expeditions.
+!HARBOR BUOY_tipp_lang	Assigned ships launch expeditions from the anchorage buoys, later establishing permanent transport routes between them.
+Catapult	Catapult
+!Catapult_tip_kurz	Catapults are used to bombard military structures from afar.
+!Catapult_tipp_lang	The Catapult attacks and destroys enemy military buildings from range. It requires stone blocks as ammunition.
+Casern	Barracks
+!Casern_tip_kurz	Melee and ranged troops are trained at the Barracks.
+!Casern_tipp_lang	In the Barracks, melee and ranged units are trained and promoted using gold coins.
+GuardHouse	Guardhouse
+!GuardHouse_tip_kurz	The Guardhouse is used for border expansion and defence.
+!GuardHouse_tipp_lang	Guardhouses expand territory and defend your borders. They are the smallest military structure in terms of influence range and garrison capacity.
+Tower	Watchtower
+!Tower_tip_kurz	The Watchtower is used for border expansion and defence.
+!Tower_tipp_lang	Watchtowers expand territory and defend your borders. They are a medium-sized military structure in terms of influence range and garrison capacity.
+Fortress	Fortress
+!Fortress_tip_kurz	The Fortress is used for border expansion and defence.
+!Fortress_tipp_lang	Fortresses expand territory and defend your borders. They are the largest military structure in terms of influence range and garrison capacity.
+Castle	Headquarters
+!Castle_tip_kurz	The Headquarters is the heart of every settlement.
+!Castle_tipp_lang	At the start of a match, the Headquarters is your sole structure, acting as primary storehouse and housing your settlers. If destroyed, the settlement is lost!

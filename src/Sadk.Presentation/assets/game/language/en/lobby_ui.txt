@@ -1,0 +1,608 @@
+!ABORT_BUTTON	Abort
+!ABORT_CHARACTER_CREATION_TEXT	<hcenter>Cancel avatar creation? All changes will be lost.
+!ADD_TO_FRIENDLIST_BUTTON	Add
+!ADD_TO_IGNORELIST_BUTTON	Add
+!ADVERTISE_MATCHMAKING	A tip on how to get gold quickly:\nFor each started Settlers game (button "Create game" in the character window), all participants receive 10 gold!\n
+!AI Difficulty	AI-Difficulty
+!AVATARSCREEN_CREATE_TITLE	AVATAR CREATION
+!AVATARSCREEN_ENTERWORLD_TITLE	ENTER WORLD…
+!AVATARSCREEN_SELECT_TITLE	AVATAR SELECTION
+!AVATAR_NAME_LABEL	Name
+!BACK_BUTTON	Back
+!BAVARIANS_LABEL	BAVARIANS
+!BROWSE_MY_FINE_GOODS	Come, step closer! Only the finest wares to be found right here!
+!CAMPAIGN	CAMPAIGN
+!CANCEL_BUTTON	Cancel
+!CDKEY_INVALID	Invalid CD key!
+!CDKEY_LABEL	Serial number
+!CHATCHANNEL_GLOBAL	GLOBAL
+!CHATCHANNEL_LOCAL	LOCAL
+!CHATCHANNEL_MINIGAME	MINIGAME
+!CHATCHANNEL_SETTLERS	SETTLER
+!CLEAR_BUTTON	Clear
+!CLOTH_COLOR_A_LABEL	CLOTHES COLOUR 1
+!CLOTH_COLOR_B_LABEL	CLOTHES COLOUR 2
+!COLOR_1_LABEL	COLOUR 1
+!COLOR_2_LABEL	COLOUR 2
+!COLOR_3_LABEL	COLOUR 3
+!COLOR_4_LABEL	COLOUR 4
+!COLOR_5_LABEL	COLOUR 5
+!COLOR_6_LABEL	COLOUR 6
+!COMM_LAYER_ERROR_CHAR_EXISTS	An avatar with this name already exists! Each name can only be assigned once.
+!COMM_LAYER_ERROR_INTERNAL	Internal error: Database error / Disconnection.
+!CONNECTION_LOST_TEXT	Lost connection to server
+!COULDNOT_CONNECT_TO_VILLAGE	Welcome to the village
+!COULD_NOT_CREATE_GAME	Could not initialise Settlers game. Please check your firewall.
+!CREATE_ACCOUNT_BUTTON	Register
+!CREATE_ACCOUNT_DIALOG	Register
+!CREATE_ACCOUNT_FAILED_TEXT	The user account could not be created.
+!CREATE_AVATAR_BUTTON	GENERATE
+!CREATE_AVATAR_DIALOG	Create Avatar
+!CREATE_CHARACTER_FAILED_TEXT	The avatar could not be created.
+!CREATE_CHARACTER_NAME_INVALID	Unfortunately, you can't use this name.
+!CREATING_ACCOUNT_TEXT	Create user account
+!CREATING_CHARACTER_TEXT	Create Avatar
+!Color	Colour
+!DELETE_AVATAR_BUTTON	Delete Avatar
+!DUMMY_PASSWORD_STARS	******
+!EGYPTIANS_LABEL	EGYPTIANS
+!EMAIL_LABEL	E-Mail address
+!EMOTE_APPLAUS	Applause
+!EMOTE_APPLAUS_TOOLTIP	Use /applaud to give a round of applause.
+!EMOTE_BOW	Bow down
+!EMOTE_BOW_TOOLTIP	Use /bow to give a proper, gentlemanly bow.
+!EMOTE_BYE	Say goodbye
+!EMOTE_BYE_TOOLTIP	Use /bye to bid your fellow players a fond farewell.
+!EMOTE_CHICKEN	Chicken!
+!EMOTE_CHICKEN_TOOLTIP	Use /chicken to show your opponent what they really are … a lily-livered coward!
+!EMOTE_CRYING	Cry
+!EMOTE_CRYING_TOOLTIP	Use /cry to start weeping. Oh, you poor soul!
+!EMOTE_DANCE	Dance
+!EMOTE_DANCE_TOOLTIP	Use /dance to cut a rug on the dance floor.
+!EMOTE_HELLO	Greet
+!EMOTE_HELLO_TOOLTIP	Use /hello to greet your fellow players.
+!EMOTE_JOKE	Joke
+!EMOTE_JOKE_TOOLTIP	Use /joke to tell a cracking joke.
+!EMOTE_LAUGH	Laugh
+!EMOTE_LAUGH_TOOLTIP	Type /laugh to have a giggle. Or to mock someone…
+!EMOTE_MONKEY	Monkey!
+!EMOTE_MONKEY_TOOLTIP	Use /monkey to let your opponent know you think they're a right monkey!
+!EMOTE_MSG_APPLAUS	%1$s applauds: Bravo!
+!EMOTE_MSG_BOW	%1$s gives a polite bow.
+!EMOTE_MSG_CRYING	%1$s is weeping bitterly.
+!EMOTE_MSG_DANCE	%1$s is cutting a rug!
+!EMOTE_MSG_LAUGH	%1$s is laughing out loud!
+!EMOTE_MSG_MONKEY	%1$s is jumping about like an overexcited monkey!
+!EMOTE_SING	Sing
+!EMOTE_SING_TOOLTIP	Use /sing, to serenade.
+!EMOTE_THANKS	Thanks
+!EMOTE_THANKS_TOOLTIP	With /thank, you can politely say thank you.
+!EMOTE_TRAIN	Train
+!EMOTE_TRAIN_TOOLTIP	What sound does the train make? CHOO CHOO goes the train... with /train you can do it too!
+!EMPTY_STRING	
+!EMPW_MUSTNOTIDENTICAL_TEXT	E-mail address and password must be different.
+!ENTERING_VILLAGE	Enter world…
+!ENTERPASSWORDDLG	ENTER PASSWORD
+!ENTER_VILLAGE_BUTTON	START GAME
+!ERROR_DIALOG	Error!
+!EXPERIENCE_SHORT_LABEL	XP
+!EXTRA_COLOR0_LABEL	COLOUR 1
+!EXTRA_COLOR1_LABEL	COLOUR 2
+!EXTRA_COLOR2_LABEL	COLOUR 3
+!EXTRA_COLOR3_LABEL	COLOUR 4
+!FREE GAME	FREE PLAY
+!HAIR_COLOR_LABEL	HAIR COLOUR
+!HALLOFFAME_BUTTON_URL1	Week
+!HALLOFFAME_BUTTON_URL2	Month
+!HALLOFFAME_BUTTON_URL3	Year
+!HALLOFFAME_TITLE	Hall of fame
+!IGNORE_BUTTON	Ignore
+!INVALID_ITEM_DESCRIPTION	An invalid object.
+!INVALID_ITEM_NAME	Invalid object
+!INVERT SCROLLING	Invert scrolling
+!ISSUE_DIALOG_ENTER_LONG_DESCRIPTION	Please enter a detailed description of the problem …
+!ISSUE_DIALOG_ENTER_SHORT_DESCRIPTION	Please enter a short description of the problem …
+!ISSUE_TYPE_GAME_CRASHED	Game crashed
+!ISSUE_TYPE_GAME_FREEZED	Game is frozen
+!ISSUE_TYPE_GRAPHIC_GLITCHES	I have graphic errors
+!ISSUE_TYPE_HARRASSED_BY_PLAYER	I am being harassed by another player
+!ISSUE_TYPE_MATCHMAKING_PROBLEMS	I'm having problems with SAdK matchmaking
+!ISSUE_TYPE_MINIGAME_PROBLEMS	I'm having trouble with the bar games
+!ISSUE_TYPE_MISC	I have an unlisted problem
+!LEAVE_VILLAGE	Leave village
+!LEAVE_VILLAGE_QUESTION	Do you really want to leave the village?
+!LEVEL_LABEL	LEVEL
+!LOADING - PLEASE WAIT!	Loading. Please wait …
+!LOBBY	LOBBY
+!LOBBY_ADD_FRIEND_DIALOG	Confirm entry
+!LOBBY_ADD_IGNORE_DIALOG	Add to ignore list?
+!LOBBY_ADD_TO_FRIENDLIST	Add %1$s to friends list?
+!LOBBY_ADD_TO_IGNORELIST	Add %1$s to ignore list?
+!LOBBY_BETGAME_LABEL	PLAY FOR GOLD
+!LOBBY_BROWSEGAME_CLOSE_BUTTON	Close
+!LOBBY_BROWSEGAME_CREATE_BUTTON	Create
+!LOBBY_BROWSEGAME_JOIN_BUTTON	Join
+!LOBBY_BROWSEGAME_MAPNAME_LABEL	Map
+!LOBBY_BROWSEGAME_NAME_LABEL	Game name
+!LOBBY_BROWSEGAME_PLAYERCOUNT_LABEL	Player
+!LOBBY_BROWSEGAME_PLAYERLIST	Players
+!LOBBY_BROWSEGAME_SETTINGS	Game settings
+!LOBBY_BROWSEGAME_TYPE_LABEL	Game type
+!LOBBY_BROWSE_GAME_DIALOG	SEARCH GAME
+!LOBBY_BUYPRICE_PER_ITEM	Purchase price
+!LOBBY_CANT_SELL_ITEM	You cannot sell this item!
+!LOBBY_CANT_SELL_ITEM_CAPTION	Item not for sale
+!LOBBY_CHAT_FROM	says
+!LOBBY_CHAT_HELP	/w <name> <text> - sends a private message (just like /whisper and /tell).\n/r <Text> - replies to the last private message. In the game window you can also press Shift+R
+!LOBBY_CHAT_WELCOME	Welcome
+!LOBBY_CONFIRM_DELETE_AVATAR_TEXT	<hcenter>Do you really want to remove the avatar? If you confirm with 'YES', this avatar will be irrevocably removed!
+!LOBBY_CREDITS_LABEL	Gold
+!LOBBY_DELETE_ITEM_TEXT	Do you really want to destroy the item?
+!LOBBY_DELETE_ITEM_TITLE	Destroy item?
+!LOBBY_DELETE_MAIL_BUTTON	DELETE
+!LOBBY_EDITCHARDIALOG_TITLE	CHARACTER
+!LOBBY_FOG_OF_WAR_LABEL	FOG OF WAR
+!LOBBY_FRIENDLIST_DIALOG	Friends
+!LOBBY_FRIENDS_BUTTON	FRIENDS
+!LOBBY_FRIENDS_TAB_BUTTON	FRIENDS
+!LOBBY_GAME	wants to play
+!LOBBY_GETPASSWORD_DIALOG_CAPTION	Enter password
+!LOBBY_GETPASSWORD_LABEL	PASSWORD
+!LOBBY_IGNORE_TAB_BUTTON	IGNORE
+!LOBBY_IMPORTANT_SYSTEM_MESSAGE	SYSTEM MESSAGE
+!LOBBY_ISSUE_LONG_DESCRIPTION_TIP	Please enter a detailed issue description here\nThank you!
+!LOBBY_ISSUE_SHORT_DESCRIPTION_TIP	Please enter a short issue description here\nThank you!
+!LOBBY_ISSUE_TYPE	Issue type
+!LOBBY_ISSUE_TYPE_TIP	Please select the type of issue you had
+!LOBBY_ITEM_BEER	Beer mug
+!LOBBY_ITEM_BEER_DESC	A cool drop with a proper head of foam.
+!LOBBY_ITEM_CAKE	Cake
+!LOBBY_ITEM_CAKE_DESC	Useful for more than just birthday bashes.
+!LOBBY_ITEM_CROWN	Crown
+!LOBBY_ITEM_CROWN_DESC	A glittering crown, encrusted with jewels.
+!LOBBY_ITEM_CUP	Trophy
+!LOBBY_ITEM_CUP_DESC	For all the champions with grand victories to toast.
+!LOBBY_ITEM_DRINKS	Drinks tray
+!LOBBY_ITEM_DRINKS_DESC	A sturdy tray is essential kit for any head waiter.
+!LOBBY_ITEM_FLOWER	Flower
+!LOBBY_ITEM_FLOWERREDMEDIUM	Bouquet
+!LOBBY_ITEM_FLOWERREDMEDIUM_DESC	Delightfully fragrant, low-allergy flowers.
+!LOBBY_ITEM_FLOWER_DESC	A bloom to adorn any fair maiden.
+!LOBBY_ITEM_FROG	Frog
+!LOBBY_ITEM_FROG_DESC	Think this chap might turn into a handsome prince?
+!LOBBY_ITEM_GLASSESHIPPIE	Hippie Shades
+!LOBBY_ITEM_GLASSESHIPPIE_DESC	These round green lenses are a real eye-catcher.
+!LOBBY_ITEM_HEADPHONES	Headphones
+!LOBBY_ITEM_HEADPHONES_DESC	Highly recommended for all music lovers.
+!LOBBY_ITEM_ICE	Ice Cream Cone
+!LOBBY_ITEM_ICE_DESC	Scrumptious, scrumptious, scrumptious…
+!LOBBY_ITEM_LAMP	Lantern
+!LOBBY_ITEM_LAMP_DESC	I wander with my lantern, and my lantern wanders with me…
+!LOBBY_ITEM_ORB	Crystal Ball
+!LOBBY_ITEM_ORB_DESC	With a bit of luck, one might foresee the future.
+!LOBBY_ITEM_PRESENT	Gift
+!LOBBY_ITEM_PRESENT_DESC	I wonder what's tucked away inside this parcel?
+!LOBBY_ITEM_RING	Ring
+!LOBBY_ITEM_RING_DESC	Many a lady fancies a bit of heavy bling on her finger.
+!LOBBY_ITEM_SKULL	Skull
+!LOBBY_ITEM_SKULL_DESC	This bone would make a cracking base for a skull candle.
+!LOBBY_ITEM_SLORD	A Sharp Sword
+!LOBBY_ITEM_SLORD_DESC	This polished blade is sharper than a mother-in-law's tongue.
+!LOBBY_ITEM_SORCERERHAT	Wizard's Hat
+!LOBBY_ITEM_SORCERERHAT_DESC	Fashionable headgear for those well-versed in magic.
+!LOBBY_ITEM_SUNGLASSES	Sunglasses
+!LOBBY_ITEM_SUNGLASSES_DESC	Dark shades for a crystal-clear outlook.
+!LOBBY_ITEM_SWORD	Sword of Power
+!LOBBY_ITEM_SWORD_DESC	A well-balanced blade that feels grand in the hand!
+!LOBBY_ITEM_TOPHAT	Top hat
+!LOBBY_ITEM_TOPHAT_DESC	A black silk topper. Might there be a rabbit inside?
+!LOBBY_ITEM_TURBAN	Turban
+!LOBBY_ITEM_TURBAN_DESC	A turban wound from the finest fabrics.
+!LOBBY_ITEM_WHITESUNGLASSES	White Sunglasses
+!LOBBY_ITEM_WHITESUNGLASSES_DESC	Sunglasses with white frames. Terribly modern!
+!LOBBY_LOADING_SERVERS	Search server…
+!LOBBY_MAILBOX_DIALOG	Mailbox
+!LOBBY_MAIL_NEED_RECIPIENT	Please enter a recipient
+!LOBBY_MAIL_NEED_SUBJECT	Please enter a subject
+!LOBBY_MAIL_NEED_TEXT	Please enter a text
+!LOBBY_MAIL_NOTSEND_CAPTION	Message not sent
+!LOBBY_MAIL_NOTSEND_TEXT	The message could not be sent
+!LOBBY_MAIL_SEND_CAPTION	Message sent
+!LOBBY_MAIL_SEND_TEXT	The message is on its way to the recipient
+!LOBBY_MAIN_MENU	MENU
+!LOBBY_MAIN_MENU_HOST_GAME	Host game
+!LOBBY_MAIN_MENU_JOIN_GAME	Join game
+!LOBBY_MAIN_MENU_LEAVE	Log out
+!LOBBY_MAIN_MENU_OPENSUPPORTWEBSITE	Support website
+!LOBBY_MAIN_MENU_REPORTISSUE	Support
+!LOBBY_MAIN_MENU_SETTINGS	SETTINGS
+!LOBBY_MAPNAME_LABEL	Map name
+!LOBBY_MAPSIZE_LABEL	MAP SIZE
+!LOBBY_MAP_DOWNLOADS_LABEL	DOWNLOADS
+!LOBBY_MATCHMAKING_FOW_DISABLED	Off
+!LOBBY_MATCHMAKING_FOW_ENABLED	On
+!LOBBY_MATCHMAKING_MAPDOWNLOADS_DISABLED	Forbidden
+!LOBBY_MATCHMAKING_MAPDOWNLOADS_ENABLED	Permitted
+!LOBBY_MATCHMAKING_RANKING	Ranking
+!LOBBY_MATCHMAKING_SETUP_AIDIFFICULTY	Adjust the difficulty level of the AI.
+!LOBBY_MATCHMAKING_SETUP_AIGENDER	Select the gender of the AI opponent.
+!LOBBY_MATCHMAKING_SETUP_BETGAME	Set the stakes for the match.
+!LOBBY_MATCHMAKING_SETUP_COLOR	Choose your player colour.
+!LOBBY_MATCHMAKING_SETUP_FOW	Toggle the Fog of War settings.
+!LOBBY_MATCHMAKING_SETUP_HQ	Select your HQ.
+!LOBBY_MATCHMAKING_SETUP_LEAVEBUTTON	Leave the current game lobby.
+!LOBBY_MATCHMAKING_SETUP_MINIMIZEBUTTON	Temporarily minimize the dialogue. You can find the maximize icon in the top-right corner of the screen.
+!LOBBY_MATCHMAKING_SETUP_PRIVATEGAME	Set a password. Only players who know the password will be able to join.
+!LOBBY_MATCHMAKING_SETUP_RANKEDGAME	Set this as a ranked match. This requires at least two human players competing against each other.
+!LOBBY_MATCHMAKING_SETUP_READYBUTTON	Signal that you are ready. This can only be clicked once all settings (Team, Start Position, etc.) are valid.
+!LOBBY_MATCHMAKING_SETUP_RESOURCES	Define the difficulty level (Normal: standard resources; Easy: high resources; Casual: mines operate without the need for food).
+!LOBBY_MATCHMAKING_SETUP_TEAM	Select your team. This function is disabled for gold-stake matches and ranked games.
+!LOBBY_MATCHMAKING_SETUP_TRIBE	Choose your nation or tribe.
+!LOBBY_MATCHMAKING_SETUP_TYPE	Set whether this slot is closed, open, or occupied by an AI.
+!LOBBY_MATCHMAKING_SETUP_WINCONDITION	Define the victory conditions for the match.
+!LOBBY_MATCHMAKING_STARTRESOURCES_HARDCORE	Difficult
+!LOBBY_MATCHMAKING_STARTRESOURCES_HIGH	Uncomplicated
+!LOBBY_MATCHMAKING_STARTRESOURCES_LOW	Normal
+!LOBBY_MATCHMAKING_STARTRESOURCES_MEDIUM	Easy
+!LOBBY_MATCHMAKING_WINCONDITION_COIN	Gold coins
+!LOBBY_MATCHMAKING_WINCONDITION_CONQUER	Conquer map
+!LOBBY_MATCHMAKING_WINCONDITION_DESTROYALLENEMIES	Destroy all
+!LOBBY_MATCHMAKING_WINCONDITION_ENDLESS	Endless
+!LOBBY_MAXPLAYER_LABEL	MAX PLAYERS
+!LOBBY_PET_BEAR	Bear
+!LOBBY_PET_BEAR_DESC	An impressive brown bear.
+!LOBBY_PET_BLACKCAT	Black Cat
+!LOBBY_PET_BLACKCAT_DESC	Black cats bring good fortune.
+!LOBBY_PET_BOXERDOG	Boxer
+!LOBBY_PET_BOXERDOG_DESC	A reliable hound.
+!LOBBY_PET_CAT	Alley Cat
+!LOBBY_PET_CAT_DESC	A cute and friendly feline.
+!LOBBY_PET_DOG	Dog
+!LOBBY_PET_DOG_DESC	A lovely dog who thinks cats are good enough to eat.
+!LOBBY_PET_FALCON	Falcon
+!LOBBY_PET_FALCON_DESC	A mighty hunting falcon.
+!LOBBY_PET_GOAT	Goat
+!LOBBY_PET_GOAT_DESC	A rather cranky goat.
+!LOBBY_PET_GOOP	Goop
+!LOBBY_PET_GOOP_DESC	A slimy, green, wobbling goop.
+!LOBBY_PET_MARMOT	Marmot
+!LOBBY_PET_MARMOT_DESC	It doesn't really murmur; it's more of a squeaker.
+!LOBBY_PET_POLARBEAR	Polar Bear
+!LOBBY_PET_POLARBEAR_DESC	An enchanting ice bear.
+!LOBBY_PET_RABBIT	Rabbit
+!LOBBY_PET_RABBIT_DESC	A tame bunny who's absolutely crackers about carrots.
+!LOBBY_PET_REDCAT	Ginger Tom
+!LOBBY_PET_REDCAT_DESC	A battle-hardened tomcat with ginger fur.
+!LOBBY_PET_SHEEP	Sheep
+!LOBBY_PET_SHEEP_DESC	A fluffy, soft, and woolly sheep.
+!LOBBY_PLAYER_NOT_READY	NOT READY
+!LOBBY_PLAYER_NOT_READY_MINIGAME	MINIGAME
+!LOBBY_PLAYER_READY	READY
+!LOBBY_PLAYMONEY_LABEL	Funnies
+!LOBBY_PLAY_FOR_GOLD_LABEL	PLAY FOR GOLD
+!LOBBY_PRIVATE_CHAT_FROM	whispers
+!LOBBY_PRIVATE_CHAT_TO	On
+!LOBBY_PRIVATE_GAME_LABEL	PASSWORD
+!LOBBY_RANKEDGAME_LABEL	RANKING
+!LOBBY_REPLY_MAIL_BUTTON	REPLY
+!LOBBY_REPORT_ISSUE_DISCLAIMER	Thank you for your help. Ubisoft and Funatics will process your report.\n\nReceiving and processing the report does not constitute an acknowledgment of any alleged defect.
+!LOBBY_SELECTAVATAR_CREDITS_LABEL	Gold
+!LOBBY_SELECTAVATAR_LEVEL_LABEL	Level
+!LOBBY_SELECTMAP_DIALOG	Choose map
+!LOBBY_SELECT_MAP_BUTTON	Choose map
+!LOBBY_SELLPRICE_PER_ITEM	Selling price
+!LOBBY_SELL_ITEM_CAPTION	Sell item
+!LOBBY_SELL_ITEM_QUESTION	I'll give you %2$d gold for %1$s. Do you really want to sell it?
+!LOBBY_SETPASSWORD_DIALOG_CAPTION	Set password
+!LOBBY_SETPASSWORD_LABEL	PASSWORD
+!LOBBY_SETUPGAME_LEAVE_BUTTON	Leave
+!LOBBY_SETUPGAME_MINIMIZE_BUTTON	Minimize
+!LOBBY_SETUPGAME_READY_BUTTON	Ready
+!LOBBY_SETUP_GAME_DIALOG	CREATE GAME
+!LOBBY_SHOP_NO_DESCRIPTION	No description available.
+!LOBBY_SHOP_STOCK_EMPTY	EMPTY
+!LOBBY_SLOT_AI	AI opponent
+!LOBBY_SLOT_CLOSED	Closed
+!LOBBY_SLOT_DISABLED	Not available
+!LOBBY_SLOT_OPEN	Open
+!LOBBY_START_RESOURCES_LABEL	DIFFICULTY LEVEL
+!LOBBY_TRADER_NOT_WANTS_ITEM	The trader is not interested in this item
+!LOBBY_WIN_CONDITION_LABEL	VICTORY CONDITION
+!LOGGING_IN_TEXT	<hcenter>Logging in.
+!LOGIN_ABORTED_TEXT	<hcenter>The login process has been aborted!
+!LOGIN_DIALOG	LOGIN
+!LOGIN_FAILED_TEXT	Login attempt failed.
+!LOGOUT_BUTTON	Leave
+!Lobby_login_firstlog_success	IMPORTANT! Keep your username and password safe. No Ubisoft or Funatics employee will ever ask for your password! Sharing a username with other people is always a risk.
+!Lobby_login_firstlog_success_tipp	IMPORTANT! Keep your username and password safe. No Ubisoft or Funatics employee will ever ask for your password! Sharing your account details always carries a risk.
+!Lobby_login_firstlogon	First time here?\nClick on 'Register' to sign up for the online lobby. You can find the serial number in the manual, on the box, or on the DVD case of "The Settlers - Rise of Cultures". You can choose the username freely (but no username will be assigned twice!).
+!Lobby_login_firstlogon_tipp	First time here?\nClick 'Register' to sign up for the Online Lobby. You can find your serial number in the manual, on the packaging, or the DVD case. You can choose any username (provided it isn't already taken!).
+!MAIL_DIALOG_LABEL	Mail from
+!MAIL_RECEIVER_LABEL	To
+!MAIL_SENDER_LABEL	From
+!MAIL_SUBJECT_LABEL	Subject
+!MGALL_GAMENAME	ALL GAMES
+!MGCHESS_CAPTUREPAWN	Pawn captured. Choose free square.
+!MGCHESS_CHECK	Check
+!MGCHESS_CHECKMATE	Checkmate
+!MGCHESS_GAMENAME	SETTLERS PAWN CHESS
+!MGCHESS_NEWGAME	NEW GAME
+!MGCHESS_OTHERTURN	's turn
+!MGCHESS_PLACEOTHERKING	is choosing King's position
+!MGCHESS_PLACEOWNKING	Choose King's starting position
+!MGCHESS_YOURTURN	Your move
+!MGCOMMON_ACCOUNTBUTTON	ACCOUNT
+!MGCOMMON_LOOSE	You lost!
+!MGCOMMON_NOMONEY	Out of funds!
+!MGCOMMON_STACKLABEL	STACK
+!MGCOMMON_WAITFORPLAYERS	Waiting for players...
+!MGCOMMON_WAITNEXTROUND	Waiting for next round…
+!MGCOMMON_WIN	You won!
+!MGDICE_DLGDICE_CAPTION	Roll Dice
+!MGDICE_GAMENAME	DICE GAME
+!MGDICE_HEAD_PHASEBET	PLACE YOUR BETS ( %1$d SEC )
+!MGDICE_HEAD_PHASEDICE_DEALER	PLEASE ROLL
+!MGDICE_HEAD_PHASEDICE_OTHER	is rolling
+!MGDICE_HEAD_XCREDITSLOST	LOST %1$d GOLD
+!MGDICE_HEAD_XCREDITSWON	WON %1$d GOLD
+!MGDICE_HEAD_XFUNNIESLOST	LOST %1$d FUNNIES
+!MGDICE_HEAD_XFUNNIESWON	WON %1$d FUNNIES
+!MGDICE_LOG_DICERESULT	rolled %1$d + %2$d = %3$d
+!MGDICE_RESULT	RESULT
+!MGDLG_LEAVEMINIGAME	Leave
+!MGMMDLG	MiniGame Matchmaking
+!MGMMDLG_ACCOUNTBALANCE	BALANCE
+!MGMMDLG_ACTIONCANCEL	CANCEL
+!MGMMDLG_ACTIONCREATE	CREATE
+!MGMMDLG_ACTIONJOIN	JOIN
+!MGMMDLG_ACTIONSEARCH	SEARCH
+!MGMMDLG_ACTIONSTART	START
+!MGMMDLG_ACTIVEGAMES	GAME NAME
+!MGMMDLG_BETMINDESC_DICE	Bet
+!MGMMDLG_BETMINDESC_PAWNCHESS	Bet
+!MGMMDLG_BETMINDESC_POKER	Big blind
+!MGMMDLG_CREATE_MINIGAME	Create minigame
+!MGMMDLG_GAMECREATE	CREATE GAME
+!MGMMDLG_GAMENAME	Game name
+!MGMMDLG_GAMESELECT	SELECT GAME
+!MGMMDLG_GAMETYPE	GAME TYPE
+!MGMMDLG_GAME_TYPE	Game type
+!MGMMDLG_INFO	INFO
+!MGMMDLG_INFO_CHESS	(2-Player Game)
+!MGMMDLG_INFO_DICE	(1-4 Player Game)
+!MGMMDLG_INFO_POKER	(2-8 Player Game)
+!MGMMDLG_JOIN_MINIGAME	Join minigame
+!MGMMDLG_MANUAL	Manual
+!MGMMDLG_MAXPLAYER	Max players
+!MGMMDLG_PASSWORD	PASSWORD (optional)
+!MGMMDLG_PLAYERCNTINGAME	Amount
+!MGMMDLG_PLAYERLIST	Players in game
+!MGMMDLG_PLAYMONEY	Play for Funnies
+!MGMMDLG_REFRESH	Refresh
+!MGMMDLG_SHORTBETMIN	Bet
+!MGMMDLG_TITLECREATE	CREATE MINIGAME
+!MGMMDLG_TITLEJOIN	SEARCH GAME
+!MGMMDLG_TITLESELECT	PLAY MINIGAME
+!MGPOKER_1	ACE
+!MGPOKER_2	2
+!MGPOKER_3	3
+!MGPOKER_4	4
+!MGPOKER_5	5
+!MGPOKER_6	6
+!MGPOKER_7	7
+!MGPOKER_8	8
+!MGPOKER_9	9
+!MGPOKER_10	10
+!MGPOKER_11	JACK
+!MGPOKER_12	QUEEN
+!MGPOKER_13	KING
+!MGPOKER_14	ACE
+!MGPOKER_ACTION	ACTION
+!MGPOKER_ALLIN	ALLIN
+!MGPOKER_BACK	BACK
+!MGPOKER_BET	BET
+!MGPOKER_BIGBLIND	BIGBLIND
+!MGPOKER_BOARD	BOARD
+!MGPOKER_CALL	CALL
+!MGPOKER_CHECK	CHECK
+!MGPOKER_FLOP	FLOP
+!MGPOKER_FLUSH	FLUSH
+!MGPOKER_FOLD	FOLD
+!MGPOKER_FULLHOUSE	FULL HOUSE
+!MGPOKER_GAMENAME	TEXAS HOLD'EM POKER
+!MGPOKER_HANDVALUEPREFIX	Current hand:
+!MGPOKER_MAINPOT	MAINPOT
+!MGPOKER_NOPAIR	HIGH CARD
+!MGPOKER_ONEPAIR	ONE PAIR
+!MGPOKER_PREFLOP	PREFLOP
+!MGPOKER_QUADS	FOUR OF A KIND
+!MGPOKER_RAISE	RAISE TO
+!MGPOKER_RIVER	RIVER
+!MGPOKER_SIDEPOT	SIDEPOT
+!MGPOKER_SITOUT	Sit Out
+!MGPOKER_SITOUT_TOOLTIP	Finish current round (Check if possible, otherwise Fold); skip subsequent rounds.
+!MGPOKER_SMALLBLIND	SMALLBLIND
+!MGPOKER_STRAIGHT	STRAIGHT
+!MGPOKER_STRAIGHTFLUSH	STRAIGHT FLUSH
+!MGPOKER_TRIPS	THREE OF A KIND
+!MGPOKER_TURN	TURN
+!MGPOKER_TWOPAIR	TWO PAIR
+!MGPOKER_WINRESULT	%1$s wins %2$d with %3$s
+!MG_POKER_TEN_SECONDS_LEFT	10 sec
+!MINIGAMEMANUAL_TITLE	Instructions
+!MINIGAME_1_MANUAL_PAGE1	In this dice game, each player places a wager of their choice on one or more numbers. To do so, select a chip from the bottom of the screen and click on the desired space on the table. Use the left mouse button to place a bet and the right mouse button to remove a chip from the board.\n\nAfter a set time—indicated by a countdown—no further bets can be placed, and a dice cup will appear before one of the players. Shake the cup by moving your mouse and cast the dice with a click. If the dice are not rolled promptly, they will be thrown automatically.\n\nFinally, the result of the roll is compared against the bets on the table.
+!MINIGAME_1_MANUAL_PAGE2	Correctly predicting a seven pays out 3 to 1 (3x your stake), while any other correctly predicted number pays out 5 to 1 (5x your stake).\n\nIf you bet on a number that was not rolled, but which lies in the same column as the winning result, your original stake is returned to you.
+!MINIGAME_2_MANUAL_PAGE1	This version follows standard Texas Hold'em rules for two to eight players. To begin, each player receives two private "Hole Cards". Your objective is to combine these with the five community cards on the board to make the strongest 5-card poker hand possible.\n\nPlay moves clockwise from the Dealer, who is marked by the Dealer Button. The player whose turn it is to act is indicated by a small Settler figurine.\n\nBefore any cards are dealt, two forced bets must be posted: the player to the Dealer's left posts the Small Blind (half the minimum bet), and the player to their left posts the Big Blind (the full minimum bet).
+!MINIGAME_2_MANUAL_PAGE2	Once the hole cards are dealt, the first betting round begins. Starting with the player to the left of the Big Blind, each player must choose to Fold (surrender their hand), Call (match the current bet), or Raise (increase the bet).\n\nTo increase the wager, click the Raise button. The minimum raise must equal the size of the previous bet or Big Blind. You can adjust your wager manually, use the arrow keys, or move the slider. Staking your entire chip stack means going "All-in".
+!MINIGAME_2_MANUAL_PAGE3	A betting round ends when all active players have either folded (leaving the last remaining player to scoop the pot) or matched the highest bet made.\n\nAfter the first round, the first three community cards (the Flop) are dealt face up. This triggers the second betting round. If no bets have been made in a round, you may Check to remain in the hand without wagering.\n\nNext, the fourth community card (the Turn) is revealed, followed by the third betting round. Finally, the fifth card (the River) is dealt, leading to the fourth and final betting round before the Showdown.
+!MINIGAME_2_MANUAL_PAGE4	At the Showdown, each player forms the best possible five-card poker hand using any combination of their two hole cards and the five community cards. The remaining sixth and seventh cards have no bearing on the outcome! Hands are ranked by their statistical rarity—the less likely a combination, the higher its value.\n\nIf multiple players share a hand of the same rank, the player with the higher cards wins (for instance, a higher pair or a straight with a higher high-card). If those are equal, the outcome is decided by the highest remaining side card(s), known as the Kicker.\n\nIf two or more players hold identical winning hands, a Split Pot occurs, and the chips are divided equally between them. If a player goes All-in with fewer chips than the full bet, a Side Pot is created, ensuring they can only win chips up to the amount they actually staked.
+!MINIGAME_2_MANUAL_PAGE5	If you need to step away briefly without leaving the game entirely, press the Sit Out button. You can rejoin the action at the start of the next round.\n\nHand Rankings (in ascending order):\nHigh Card: The highest single card held (from 2 up to Ace).\nOne Pair: Two cards of matching rank (e.g. 10, 10).\nTwo Pair: Two distinct matching pairs (e.g. J, J and 8, 8).\nThree of a Kind: Three cards of matching rank (e.g. Q, Q, Q).\nStraight: Five numerical cards in sequence, regardless of suit (e.g. 7, 8, 9, 10, J).\nFlush: Any five cards of the same suit.\nFull House: Three of a kind combined with a pair (e.g. Q, Q, Q and 7, 7).\nFour of a Kind: Four cards of matching rank (e.g. K, K, K, K).\nStraight Flush: Five cards in sequence, all of the same suit.\nRoyal Flush: A suit sequence ending with the Ace (10, J, Q, K, A of the same suit)—the ultimate poker hand!
+!MINIGAME_3_MANUAL_PAGE1	Settlers Chess is a tactical game for two players. Each player is assigned seven pawns and one king, placed along their respective baseline on an 8x8 grid. At the start of the match, you may choose your king's starting square freely.\n\nPlayers take turns moving one piece at a time. Pawns move one square straight forward and capture one square diagonally forward. The king can move or capture one square in any direction.\n\nThe objective is simple: either reach your opponent's baseline with one of your pawns, or deliver checkmate to the enemy king.
+!MINIGAME_3_MANUAL_PAGE2	When you capture an opponent's pawn, it is not removed from play—instead, it is added to your own ranks! You may then immediately redeploy the newly acquired pawn onto any vacant square within the same row as the capture.\n\nColoured highlights on the board will guide you when selecting valid moves and placement options.
+!MINIGAME_NOPLAYERSLOTLEFT	Table full
+!MINIGAME_NOTABLELEFT	No tables available
+!MOTD_DIALOG	Messages
+!MOTD_ERROR	An error has occurred. Error code: %d
+!NEW_AVATAR_BUTTON	New Avatar
+!NO_BUTTON	No
+!NO_REFEREE_SERVER_CONNECTION	No connection to the referee server!
+!NPC_Briefkasten	At the Postbox, you can collect your mail and pen letters to fellow players.
+!NPC_Gamer0	Looking for a little flutter? Have a gander inside the Inn!
+!NPC_Gamer1	Care to risk your fortune on a game of chance? Step inside! If it all goes pear-shaped, you can always apply for a job as a pot-washer …
+!NPC_Gamer2	How cruel! Your colleagues have plucked me like a Christmas goose! You couldn't lend me a gold piece, could you? Just to get me back to the tables?
+!NPC_Gamer3	Fancy a quick round, then? They call me "Lucky-Sleeve Luke" - or sometimes "Three-Queens Daniel" or "Full-House Frankie"…
+!NPC_Gamer4	From riches to rags, from the palace to the gutter, or vice versa - anything's possible! Through the magic of gambling, your wildest dreams can come true … with a fantastic win probability of one hundred per mille, you could be stinking rich! (Mind you, the chance of your worst nightmares coming true in our honest, fair circle is a piddling zero-point-nine times ten to the power of two percent! …) So come on … let us fleec - er - entertain you …
+!NPC_Gasthaus	Step inside, friend! In this Inn, you can put your luck and strategic cunning to the test in various minigames!
+!NPC_Gasthaus1	To start a minigame, head inside and have a word with McMoneymaker!
+!NPC_H2	Fine swords, polished to a mirror finish and hardly used! Ideal for showing off, optimal for dicing mountains of veg, and long enough to trim even the most distant of toenails … !
+!NPC_Haendler	Come, step closer! Only the very finest wares to be found right here!
+!NPC_Haendler1	Precious pets! Heart-warming hounds! Cuddly cats! Er … hairy hares! Magical marmots! Oof… fearsome falcons! Ghastly goops! Erm… butter-soft bears! Sweet-as-sugar sheep! Abominable alliterations! All this and much more, only here, only from me! Step up and empty your pockets!
+!NPC_MATCHMAKER	A tip for a quick bit of brass: for every Settlers game started, all participants are credited with 10 gold! To host a game, simply click the "HOST" button (bottom left of your character window).
+!NPC_Ruhmeshalle_aussen	Enter the Hall of Fame and speak with the Clerk to view the rankings of the world's finest strategists!
+!NPC_Ruhmeshalle_innen	Welcome, stranger! Here you shall learn all about the greatest strategists in the Settlers' world - and your own humble place in the global rankings.
+!NPC_Schneider	Here you can customise your avatar's appearance - but only in the full version!
+!NPC_gamer5	I'm skint. Don't suppose you'd like to take my place at the table?
+!NPC_gamer6	If only I could find someone to act as a guarantor … I could keep playing and pay off the debts from last week's guarantor!
+!NPC_gamer7	Right … that's my wages gone. Suppose I'll have to sign up as a mercenary to earn some more … Oy, you there! Wait! Are you a strategist? Looking for some seasoned fighters?
+!NPC_gamer8	Naturally, we only host honest, fair games here! How could it be otherwise? After all, we're talking about significant sums of money!
+!NPC_guard1	Welcome to our village!
+!NPC_guard2	Dissatisfied with your current look? The Tailor can surely help you sort that out!
+!NPC_guard3	Have you inspected the rankings of the finest strategists yet? Visit the Hall of Fame to learn more!
+!NPC_guard4	In the market for a new pet? The friendly Merchant outside the city gates is bound to have something for you!
+!NPC_guard5	Looking for a shiny blade or a sharp hat? The friendly Merchant at the marketplace is the man to see!
+!NPC_guard6	I don't suppose anyone would ever think of writing to me ... nevertheless, I check the Postbox every few days, just in case.
+!NPC_guard7	Halt! Aren't you that legendary strategist? What an honour ... Oh, Terribly sorry, must have mistaken you for someone else.
+!NPC_guard8	Great Strategist! Might I trouble you for an autograph? ... Oh, my mistake, I thought you were someone important.
+!NPC_guard9	Chests are hidden across the multiplayer maps. Should you find one, you must defend it against your rivals before the gold inside is credited to your lobby avatar.
+!NPC_guard10	Oi, you! Youngster! Shall I tell you of my days as a Marine? We were stationed in a fortress right by the harbour. One night, they bundled us onto a ship, pointed at a distant signal buoy - and then the signal for the assault came... our fleet attacked at daybreak... it was grizzly business. Want to see my scars?
+!NPC_guard11	Do you remember back then, when we had to fight the Romans just to find our wives again?
+!NPC_guard12	Do you recall Bjarni, that great, if somewhat vertically challenged hero? A brave Viking, he was, aye... he could even unscrew the horns on his helmet and use them as drinking cups. A clever Viking, that one, aye...
+!NPC_guard13	Buy Settlers II Gold! Unbeatably cheap, only at Ubisoft.com …
+!NPC_guard14	Using the Friends List, you can see at a glance whether your chums are currently online!
+!NPC_guard15	You can acquire gold by winning multiplayer matches with stakes, or by capturing treasure chests on multiplayer maps. You can also win a bit of coin at the minigames in the Inn.
+!NPC_guard16	We use two currencies! Gold must be earned through hard graft. However, if you're playing for "Funnies," you can always top up your supply if you run out of play money.
+!NPC_guard17	To get a functioning economy up and running quickly, it's best to start with two or three sawmills (or brickworks).
+!NPC_guard18	Generals are far mightier than simple soldiers! You must construct a barracks and mint gold coins to train your troops.
+!NPC_guard19	A well-planned road network is vital! Keep an eye on your transport routes and intervene immediately if bottlenecks start to form!
+!NPC_guard20	The Bavarians can build an Ox Farm quite early on. Oxen ensure a much swifter transport of goods!
+!NPC_guard21	To capture an enemy harbour, you need a harbour of your own, a ship, and a military building near your harbour. Select the enemy military building protecting their port and choose "Attack." The soldiers from the military buildings near your harbour will then launch an assault on the target!
+!OK_BUTTON	OK
+!PASSWORD_LABEL	Password
+!PW_NOTIDENTICAL_TEXT	The passwords do not match.
+!RANDOMIZE_BUTTON	Random
+!RECEIVE_MAIL_TAB_LABEL	Inbox
+!REGISTER_GAME_FAILED	Couldn't register game! Start the game anyway?
+!REMOVE_FROM_FRIENDLIST_BUTTON	Remove
+!REMOVE_FROM_IGNORELIST_BUTTON	Remove
+!REPORT_ISSUE_DIALOG_TITLE	Contact support
+!REPORT_ISSUE_NEED_SUBJECT	Please enter a short description of the issue!
+!REPORT_ISSUE_NOTSEND_CAPTION	Issue
+!REPORT_ISSUE_NOTSEND_TEXT	Your issue description cannot be forwarded at the moment. Please try again later
+!REPORT_ISSUE_SEND_CAPTION	Success
+!REPORT_ISSUE_SEND_TEXT	Your issue description has been forwarded. Thank you for your help.
+!RESET_POSITION_LABEL	Reset position
+!RETRIEVE_ACCOUNT_BUTTON	Forgot password?
+!RETRY_BUTTON	Retry
+!RETYPE_PASSWORD_LABEL	Repeat password
+!SAVE_LOGIN_LABEL	Save user data
+!SCOTS_LABEL	SCOTS
+!SELECT_AVATAR_DIALOG	SELECTION
+!SELECT_VILLAGE_DIALOG	Select village
+!SEND_BUTTON	Send
+!SEND_MAIL_TAB_LABEL	Send mail
+!SETSTACKDLG	STACK
+!SETSTACKDLG_CREDITS	BALANCE
+!SETSTACKDLG_STACK	STACK ( MINIMUM %1$d )
+!SKIN_COLOR_LABEL	SKIN COLOUR
+!START	Game start
+!SUBLINE	I eat two Brezen in the morning, I eat two Weißwürscht at night …
+!SUCCESS_DIALOG	Success!
+!Start Position	Start position
+!TAYLOR_CONFIRM	I like it!
+!TAYLOR_QUESTION	Good day! Would you care for me to spruce up your attire? I charge a modest fee of 50 gold.
+!TAYLOR_QUESTION_NOMONEY	I'm afraid you haven't nearly enough gold to compensate me for my expert tailoring. Do come back when you have at least 50 gold in your purse.
+!TAYLOR_SCREEN_TITLE	Tailor
+!TAYLOR_TITLE	Tailor
+!THE_GAMES_IN_THE_PUB_ARE_FUN	Come inside and have a flutter! Naturally, everything here is perfectly honest and above board. How could it be otherwise? After all, we're dealing with quite substantial sums of money!
+!THE_WILDEST_BEASTS_IMAGINABLE	I've got the fiercest, wildest beasts you could possibly imagine!
+!THIS_SHOP_IS_GREAT	Step into the Hall of Fame and have a word with the Clerk to view the rankings of the world's finest strategists!
+!TITLE_LABEL	The Settlers - Rise of Cultures
+!TRADE_INSTRUCTION_TEXT	Trade via drag & drop
+!Tribe	Nation
+!UNCKPWEM_EMPTY_TEXT	Neither username, password, email address nor serial number can be blank.
+!UNCKPW_EMPTY_TEXT	Neither username, password nor serial number can be empty.
+!UNKNOWN	Text not available
+!UNPW_MUSTNOTIDENTICAL_TEXT	Username and password must be different.
+!USERNAME_LABEL	Username
+!USER_ALREADY_EXISTS_TEXT	A user account with this name already exists. Please enter a different name.
+!USER_CREATION_SUCCESS_TEXT	The user account has been set up successfully.
+!USER_KEY_PROBLEM_TEXT	There was a problem with the serial number. Please contact support to resolve the issue.
+!VERSIONCHECK_FAILED_TEXT	You need a new version of the client software to be able to log into the lobby. Do you want to go to the website where you can download the latest version?
+!VIDEO LOBBY	LOBBY GRAPHICS
+!WAIT_DIALOG	Please wait
+!WARNING_DIALOG	Warning!
+!WELCOME_TO_THE_VILLAGE	Welcome to our village!
+!WE_WILL_SOON_OPEN_OUR_BUSINESS	Once my specialty shears from Solingen have arrived, I shall be able to fashion the most exquisite garments for you.
+!YES_BUTTON	Yes
+!lobby_all_x	Close
+!lobby_all_x_tipp	Close
+!lobby_charsel_Loeschen_tipp	Caution! This button will permanently delete an avatar!
+!lobby_charsel_Slot_tipp	Select Avatar
+!lobby_charsel_avatar_tipp	Hold the right mouse button and move the mouse to rotate your avatar.
+!lobby_charsel_neuer_tipp	Create a new avatar. You can have up to eight avatars.
+!lobby_charsel_starten_tipp	Enter the Lobby World
+!lobby_ingame_charscroll	Scroll Chat
+!lobby_ingame_charscroll_tipp	Scroll chat
+!lobby_ingame_chat	Chat window. Here you can chat with other players.
+!lobby_ingame_chat_tipp	Chat window. Here you can chat with other players.
+!lobby_ingame_chatlocal	Local Chat
+!lobby_ingame_chatlocal_tipp	Local Chat
+!lobby_ingame_chatpfeil	Open / Close chat window
+!lobby_ingame_chatpfeil_tipp	Open / Close chat window
+!lobby_ingame_chtatglobal	Global Chat
+!lobby_ingame_chtatglobal_tipp	Global Chat
+!lobby_ingame_friends	Friends list and Ignore list
+!lobby_ingame_friends_tipp	Friends list and Ignore list
+!lobby_ingame_gluehbirne	Inventory
+!lobby_ingame_gluehbirne_tipp	Inventory
+!lobby_ingame_host	HOST GAME: Start a multiplayer skirmish and look for opponents!
+!lobby_ingame_host_tipp	HOST GAME: Start a multiplayer skirmish and look for opponents!
+!lobby_ingame_join	JOIN GAME: Join an existing multiplayer skirmish!
+!lobby_ingame_join_tipp	JOIN GAME: Join an existing multiplayer skirmish!
+!lobby_ingame_kreislinks	Current selection
+!lobby_ingame_kreislinks_tipp	Current selection
+!lobby_ingame_kreisrechts	Minimap
+!lobby_ingame_kreisrechts_tipp	Minimap
+!lobby_ingame_menu	Open Menu
+!lobby_ingame_menu_tipp	Open Menu
+!lobby_ingame_pfeil	Switch Server: Leave this village and enter another Lobby village.
+!lobby_ingame_pfeil_tipp	Switch Server: Leave this village and enter another Lobby village.
+!lobby_ingame_signal	Connection quality
+!lobby_ingame_signal_tipp	Connection quality
+!lobby_ingame_zeit	Current time
+!lobby_ingame_zeit_tipp	Current time
+!lobby_login_forgot_tipp	If you have forgotten your password or username, click "Forgotten Login."
+!lobby_login_leave_tipp	Exit the login screen.
+!lobby_login_ok_tipp	Enter your credentials. Click 'OK' to log in to the server.
+!lobby_login_register_tipp	You must create an account with a username, password, and serial number to enter the Lobby.
+!lobby_main_Siedlerlogo_tipp	The Settlers: Rise of Cultures
+!lobby_main_credits_tipp	A list of people who worked on The Settlers: Rise of Cultures.
+!lobby_main_endgame_tipp	Back to desktop.
+!lobby_main_lobby_tipp	Meet friends online, try exciting minigames, or arrange multiplayer skirmishes.
+!lobby_main_settings_tipp	Adjust various settings here.
+!lobby_main_singleplayer_tipp	Play the campaign, load a save, or face the computer in Free Play!
+!lobby_matchmaker_gold_tipp	Play for Gold?
+!lobby_matchmaker_iconLL_tipp	Starting position
+!lobby_matchmaker_iconLR_tipp	Player ID
+!lobby_matchmaker_iconUL_tipp	Nation
+!lobby_matchmaker_iconUR_tipp	Colour
+!lobby_matchmaker_map_tipp	Select map
+!lobby_matchmaker_nebel_tipp	Toggle Fog of War on/off
+!lobby_matchmaker_pass_tipp	Password required to join this game
+!lobby_matchmaker_rang_tipp	Determines if the match result affects your ranking
+!lobby_matchmaker_siegbe_tipp	Set victory conditions or Endless Game
+!lobby_matchmaker_startroh_tipp	Starting resources
+2P_dummy	Two Player Map
+4P_dummy	Four Player Map
+6P_dummy	Six Player Map
+KEY NEU	TEXT

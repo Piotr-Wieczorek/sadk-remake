@@ -1,7 +1,8 @@
 # sadk-remake
 
 A remake of *Die Siedler: Aufbruch der Kulturen* (2008) in Godot 4.7.2 and C#. It ships no original data: on its first
-start it converts the player's own installation. Design and the original's behaviour are documented in
+start it converts the player's own installation; the one exception is the English translation (see Credits). Design
+and the original's behaviour are documented in
 [sadk-resurrected](https://github.com/J4n1X/SAdK-Resurrected) (`docs/remake/`, `docs/sim/`).
 
 **Status:** development build. A free game against computer players can be played; multiplayer, sound and the
@@ -30,3 +31,11 @@ Needs Godot 4.7.2 (.NET) and the .NET SDK 8 or newer.
 
 More: [docs/development.md](docs/development.md) (run options, debugging, the viewer, building on Linux) and
 [docs/ui-coverage.md](docs/ui-coverage.md) (what of the original's UI is built), [docs/known-bugs.md](docs/known-bugs.md).
+
+## Credits
+
+- **English translation of the original game's texts: KonradAr**, *SAdK English Fan Translation* v0.11 (October 2026),
+  <https://www.moddb.com/games/the-settlers-rise-of-cultures/downloads/english-fan-translation-sadk>. Shipped with
+  permission in `src/Sadk.Presentation/assets/game/language/en/` (texts, fonts, the tech tree and logo pictures); the
+  translator's notes are in `src/Sadk.Presentation/assets/credits/english-translation-readme.txt`.
+- Fonts: Liberation and Instrument Serif, SIL Open Font License (`src/Sadk.Presentation/assets/fonts/`).

@@ -1,5 +1,7 @@
 // the engine's own texts (key TAB text, as the original's tables)
 !engine.language.name	Deutsch
+// who translated the original game's texts into this language (empty: the original's own texts)
+!engine.language.credit	
 // the options screen (engine.options)
 !engine.options	Einstellungen
 !engine.options.tab.language	Sprache

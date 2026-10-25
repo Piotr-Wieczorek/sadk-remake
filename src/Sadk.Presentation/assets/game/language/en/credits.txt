@@ -1,0 +1,401 @@
+cr000	
+cr001	
+cr002	#The Settlers
+cr003	%RISE OF CULTURES
+cr004	
+cr005	
+cr006	
+cr007	#FUNATICS
+cr008	
+cr009	#Game Development
+cr010	
+cr011	%PROJECT PRODUCER
+cr012	Thomas Friedmann
+cr013	David Skreiner
+cr014	
+cr015	%GAME DESIGN
+cr016	Thomas Häuser
+cr017	Kathleen Kunze
+cr018	
+cr019	%ADDITIONAL GAME DESIGN
+cr020	Thomas Friedmann
+cr021	Thorsten Kneisel
+cr022	Peter Sprys
+cr023	
+cr024	%STORY CONCEPTION
+cr025	Kathleen Kunze
+cr026	Yvonne Kneisel
+cr027	
+cr028	%STORY AND DIALOGUE
+cr029	Kathleen Kunze
+cr030	
+cr031	%MISSION DESIGN
+cr032	Kathleen Kunze
+cr033	Yvonne Kneisel
+cr034	
+cr035	%ADDITIONAL TEXTS
+cr036	Kathleen Kunze
+cr037	David Skreiner
+cr038	
+cr039	%LEVEL DESIGN
+cr040	Yvonne Kneisel
+cr041	Christian Scholz
+cr042	
+cr043	%3D PROGRAMMERS
+cr044	Markus Kark
+cr045	Peter Sprys
+cr046	
+cr047	%INTERFACE PROGRAMMERS
+cr048	Nils Schneider
+cr049	Peter Sprys
+cr050	Stephan Dilly
+cr051	
+cr052	%LOGIC AND AI PROGRAMMERS
+cr053	Peter Sprys
+cr054	Stephan Dilly
+cr055	
+cr056	%TOOLS AND EDITOR
+cr057	Nils Schneider
+cr058	Stephan Dilly
+cr059	
+cr060	%ART DIRECTOR
+cr061	Thorsten Kneisel
+cr062	
+cr063	%WORLD DESIGN
+cr064	Heiko Achilles
+cr065	
+cr066	%CHARACTER DESIGN
+cr067	Thorsten Kneisel
+cr068	
+cr069	%ADDITIONAL CHARACTER DESIGN
+cr070	Heiko Achilles
+cr071	Heiko Höpfner
+cr072	Tobias Manglkammer
+cr073	Marco Penndorf
+cr074	
+cr075	%ANIMATIONS
+cr076	Frank Hebestreit
+cr077	
+cr078	%INTERFACE DESIGN
+cr079	Heiko Höpfner
+cr080	
+cr081	%BUILDING DESIGN
+cr082	Heiko Achilles
+cr083	Frank Hebestreit
+cr084	Daniela Brinkschulte
+cr085	
+cr086	%ADDITIONAL BUILDING DESIGN
+cr087	%ULYSSES GAMES
+cr088	Konstantin Fedchenko – concept artist
+cr089	Igor Terentiev – modeler
+cr090	Liliya Tkach – texture artist
+cr091	Sergey Poboroznyuk – modeler
+cr092	Alexander Tretyak – texture artist
+cr093	Pavel Lisunov – modeler
+cr094	Nataly Moskalenko – Project Manager
+cr095	
+cr096	ADDITIONAL BUILDING DESIGN
+cr097	Digitalmindsoft
+cr098	
+cr099	%CONCEPT SKETCHES
+cr100	Tobias Manglkammer
+cr101	
+cr102	%CUTSCENES
+cr103	Tobias Manglkammer
+cr104	
+cr105	%SOUND DESIGN
+cr106	Nugel Bros. Music
+cr107	
+cr108	%COMPOSER
+cr109	Aaron Marks, Nugel Bros. Music USA
+cr110	
+cr111	%SOUND EFFECTS
+cr112	Henning Nugel
+cr113	Nils Schneider
+cr114	
+cr115	%QA
+cr116	Patrick Binder
+cr117	David Skreiner
+cr118	Christian Scholz
+cr119	
+cr120	
+cr121	
+cr122	
+cr123	#Online Lobby
+cr124	
+cr125	%IDEA UND CONCEPTION
+cr126	Thomas Friedmann
+cr127	Thomas Häuser
+cr128	Thorsten Kneisel
+cr129	
+cr130	%PROGRAMMERS
+cr131	Daniel Horn
+cr132	Markus Oberrauter
+cr133	
+cr134	%3D-ENGINE PROGRAMMERS
+cr135	Markus Oberrauter
+cr136	Markus Kark
+cr137	
+cr138	%USES TINCAT NETWORK SYSTEM
+cr139	Copyright 1996-2008 by InstanceFour
+cr140	
+cr141	%INSTANCE FOUR
+cr142	Bernhard Ewers
+cr143	Michael Stoyke
+cr144	Jörg Rüppel
+cr145	
+cr146	%MINIGAME DESIGN
+cr147	Thomas Friedmann
+cr148	Kathleen Kunze
+cr149	
+cr150	%MINIGAME PROGRAMMERS
+cr151	Markus Oberrauter
+cr152	
+cr153	%ART DIRECTOR
+cr154	Thorsten Kneisel
+cr155	
+cr156	%INTERFACE DESIGN
+cr157	Heiko Höpfner
+cr158	
+cr159	%VILLAGE PLANING
+cr160	Frank Hebestreit
+cr161	
+cr162	%CHARACTER DESIGN
+cr163	Thorsten Kneisel
+cr164	Heiko Höpfner
+cr165	
+cr166	%ITEMS AND PETS
+cr167	Heiko Achilles
+cr168	Daniela Brinkschulte
+cr169	
+cr170	#Speaker of the German language version
+cr171	%GARIBALD
+cr172	Michael Schwarzmeier
+cr173	%HATSHEPSUT
+cr174	Daniela Arden
+cr175	%MCDOYLE
+cr176	Manfred Erdmann
+cr177	%MCHAMMER
+cr178	Andreas Borcherding
+cr179	%MOPED
+cr180	Micha Amler
+cr181	%OLYMPUS
+cr182	Claus Brockmeyer
+cr183	%SEKHMET
+cr184	Susanne v. Medvey
+cr185	%KOSTAS
+cr186	Jörg Struttmann
+cr187	%THEOFANOS
+cr188	Tommy Piper
+cr189	
+cr190	%RECORDING STUDIO
+cr191	Violetmedia, München
+cr192	
+cr193	%FMOD SOUND SYSTEM
+cr194	%BY FIRELIGHT TECHNOLOGIES
+cr195	
+cr196	#Blue Byte
+cr197	%MANAGING DIRECTOR
+cr198	Odile Limpach
+cr199	%PROJECT CONTROLLING
+cr200	Andreas Thiel
+cr201	%PRODUCER / INTERNATIONAL BRAND MANAGER
+cr202	Ronald Kaulbach
+cr203	%JUNIOR INTERNATIONAL PRODUCT MANAGER
+cr204	Jasmin Nagel
+cr205	%IT
+cr206	Andreas Hildebrand
+cr207	Klaus Inkmann
+cr208	%HUMAN RESOURCES
+cr209	Sarah Samson
+cr210	%QA MANAGER
+cr211	Achim Haaz
+cr212	%LEAD TESTER
+cr213	Björn Brodrück
+cr214	Dennis Strillinger
+cr215	%TESTERS
+cr216	Sascha Kohlmann
+cr217	Lennart Bobzien
+cr218	Knut Gerber
+cr219	
+cr220	#Ubisoft Bucharest
+cr221	
+cr222	%QUALITY CONTROL
+cr223	%QC FUNCTIONAL DIVISION MANAGER
+cr224	Marius Tudorel Potirniche
+cr225	%COMPLIANCE MANAGER
+cr226	Mircea Nutu
+cr227	%QC COORDINATOR
+cr228	Robert Neculau
+cr229	%COMPLIANCE SPECIALISTS
+cr230	Ionut Preda
+cr231	Codrut Catargiu
+cr232	%HARDWARE MANAGER
+cr233	Bogdan Alexandru Maniosu
+cr234	%HARDWARE ASSISTANTS
+cr235	Adrian Valentin Simion
+cr236	Valentin Cosmin Istrate
+cr237	%DATA MANAGER
+cr238	Marius Mardale
+cr239	%LEAD TESTER
+cr240	Ionut Rogobete
+cr241	%TESTERS
+cr242	Andrei Daniel Ionescu
+cr243	Andrei Pogorelets
+cr244	Floris-Lucian Costea Stefanescu
+cr245	
+cr246	#Publisher: Ubisoft Entertainment
+cr247	
+cr248	%PRESIDENT AND CEO
+cr249	Yves Guillemot
+cr250	%EXECUTIVE DIRECTOR, WORLDWIDE STUDIOS
+cr251	Christine Burgess-Quemard
+cr252	%CHIEF CREATIVE OFFICER
+cr253	Serge Hascoët
+cr254	%WORLDWIDE CONTENT DIRECTOR
+cr255	Lionel Raynaud
+cr256	%PRODUCTION CONTENT DIRECTOR
+cr257	Jean-Marc Geffroy
+cr258	%PRE-PRODUCTION MANAGER
+cr259	Fred Markus
+cr260	%CONCEPTION MANAGER
+cr261	Emeric Thoa
+cr262	%GAME CONTENT MANAGER
+cr263	Olivier Adelh
+cr264	
+cr265	%SCENARIO DIRECTOR
+cr266	Alexis Nolent
+cr267	%GAMEPLAY ENGINEERING
+cr268	%& ENTERTAINMENT ANALYSIS DIRECTOR
+cr269	Cyril Derouineau
+cr270	%WORLDWIDE LIVE DEVELOPMENT DIRECTOR
+cr271	Cyril Marchal
+cr272	%PROCESS & METHODS DIRECTOR
+cr273	Michel Pierfitte
+cr274	%WORLDWIDE PRODUCTION COORDINATION DIRECTOR
+cr275	Anne Blondel-Jouin
+cr276	%SENIOR PRODUCTION COORDINATION MANAGER
+cr277	Nicolas Schoener
+cr278	%PRODUCTION COORDINATION MANAGER(S)
+cr279	Benjamin Haddad
+cr280	
+cr281	%EMEA 1ST PARTY MANAGER
+cr282	Etienne Tardieu
+cr283	%EMEA 1ST PARTY COORDINATOR
+cr284	Anis Boujaouane
+cr285	%US PRODUCTION MANAGER
+cr286	Josh Ostrander
+cr287	%US PRODUCTION COORDINATOR
+cr288	Josh Taillon
+cr289	Adam Zachary
+cr290	%STUDIOS OPERATIONS DIRECTOR
+cr291	Pierre Escaich
+cr292	%GAMES LAB MANAGER
+cr293	Alexandre Debrousse
+cr294	%GAME ANALYSTS
+cr295	Yves Robin
+cr296	Yohan Cazaux
+cr297	Paola Joyaux
+cr298	Sebastien Odasso
+cr299	%CHIEF MARKETING OFFICER
+cr300	Anne Gleizes
+cr301	%INTERNATIONAL BRAND GROUP MANAGER
+cr302	Sebastien Wadoux
+cr303	%INTERNATIONAL BRAND MANAGER
+cr304	Ronald Kaulbach
+cr305	%JUNIOR INTERNATIONAL PRODUCT MANAGER
+cr306	Jasmin Nagel
+cr307	
+cr308	#Ubisoft Germany
+cr309	Managing Director
+cr310	Ralf Wirsing
+cr311	%MARKETING DIRECTOR
+cr312	Benedikt Schüler
+cr313	%HEAD OF PRODUCT MARKETING
+cr314	Thorsten Kapp
+cr315	%PRODUCT MANAGER
+cr316	Timo Gerken
+cr317	%HEAD OF PR
+cr318	Niels Bogdan
+cr319	%SENIOR PR MANAGER
+cr320	Karsten Lehmann
+cr321	%PR MANAGER
+cr322	Norman Habakuck
+cr323	%ONLINE MARKETING MANAGER
+cr324	Marc Homayounpour
+cr325	%JUNIOR ONLINE MARKETING MANAGER
+cr326	Annick Vins
+cr327	%WEBMASTER
+cr328	Stephan Schädel
+cr329	%HEAD OF TRADE MARKETING
+cr330	Elke Roß
+cr331	%TRADE MARKETING MANAGER
+cr332	Jörg Zimmermann
+cr333	
+cr334	%©2008 UBISOFT ENTERTAINMENT.
+cr335	%ALL RIGHTS RESERVED.
+cr336	The Settlers, Blue Byte and the Blue Byte logo are trademarks
+cr337	of Red Storm Entertainment in the US and/or other countries.
+cr338	Ubisoft and the Ubisoft logo are trademarks of
+cr339	Ubisoft Entertainment in the US and/or other countries.
+cr340	Red Storm Entertainment Inc. is a Ubisoft Entertainment company.
+cr341	Original Settlers II developed by Blue Byte Software.
+cr342	Developed by Funatics Studio Alpha.
+cr343	
+cr344	
+cr345	%SPECIAL THANKS:
+cr346	Erwan le Breton
+cr347	
+cr348	
+cr349	
+cr350	
+cr351	
+cr352	
+cr353	
+cr354	
+cr355	
+cr356	
+cr357	
+cr358	
+cr359	
+cr360	
+cr361	
+cr362	
+cr363	
+cr364	
+cr365	
+cr366	
+cr367	
+cr368	
+cr369	
+cr370	
+cr371	
+cr372	
+cr373	
+cr374	
+cr375	
+cr376	
+cr377	
+cr378	
+cr379	
+cr380	
+cr381	
+cr382	
+cr383	
+cr384	
+cr385	#Thank you for watching the credits
+cr386	#to the end!
+cr387	
+cr388	
+cr389	
+cr390	
+cr391	
+cr392	
+cr393	Type "WhatTheHell" into the console
+cr394	to speed up the game by 20x.
+cr395	
+cr396	
+cr397	Type "ThatsANiceView" into the console
+cr398	to switch to the free flight camera.
+cr399	
+cr400	

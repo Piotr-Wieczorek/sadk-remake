@@ -80,9 +80,16 @@ public sealed class RenderContext
     /// The file an original reference names (<c>[data]\map\textures\x.dds</c>): <c>[data]</c> is the original's
     /// <c>data\game</c>, so the logical path <c>game/map/textures/x.dds</c> comes first, by stem, so a converted or replaced
     /// format is found; then the path as written; then the original's bare-name rule over every layer
-    /// (docs/remake/assets.md §5.4), which the shipped data relies on in a few places.
+    /// (docs/remake/assets.md §5.4), which the shipped data relies on in a few places. The file found gives way to the
+    /// player's language's variant when a layer has one (<see cref="Sadk.Engine.Text.TextService.LocalizedPath"/>).
     /// </summary>
     public VfsEntry? Find(string reference, AssetKind kind)
+    {
+        var e = FindAsWritten(reference, kind);
+        return e is not null && Sadk.Engine.Text.Locale.Current?.LocalizedPath(e.Path) is { } own && Vfs.Resolve(own, kind) is { } variant ? variant : e;
+    }
+
+    VfsEntry? FindAsWritten(string reference, AssetKind kind)
     {
         var p = reference.Replace('\\', '/').Trim();
         if (p.StartsWith("[data]", StringComparison.OrdinalIgnoreCase) && Vfs.Resolve("game/" + LogicalPath.Normalize(p), kind) is { } e) return e;

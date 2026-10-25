@@ -148,6 +148,18 @@ public sealed class TextServiceTests
     }
 
     [Fact]
+    public void APictureOutsideTheLanguageFolderHasItsVariantInTheLanguagesFolder()
+    {
+        var vfs = Vfs(Install, Layer("engine", ("game/language/yy/gfx/T.png", "png")));
+        var t = new TextService(vfs, "xx", "yy");
+        Assert.Equal("game/language/yy/gfx/T.dds", t.LocalizedPath(@"game\gfx\T.dds"));
+        // the variant may be in another format of the kind, as RenderContext.Find resolves it
+        Assert.Equal("game/language/yy/gfx/T.png", vfs.Resolve(t.LocalizedPath("game/gfx/T.dds")!, AssetKinds.Texture)?.Path);
+        Assert.Null(t.LocalizedPath("game/language/xx/fonts/F.fnt"));
+        Assert.Null(t.LocalizedPath("locale/xx/map.txt"));
+    }
+
+    [Fact]
     public void AnUnknownBaseLanguageIsTheInstallationsOnlyFolder()
     {
         Assert.Equal("xx", new TextService(Vfs(Install), "").BaseLanguage);

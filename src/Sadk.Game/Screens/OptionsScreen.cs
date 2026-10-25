@@ -165,6 +165,13 @@ public sealed partial class OptionsScreen : Control
                 if (on && code != Locale.Current?.Language) intents.Emit("engine.language", ("code", code));
             };
             languages.AddChild(b);
+            // who translated the original's texts into the language (its own table's credit)
+            if (service.GameTable(code).TryGetValue("!engine.language.credit", out var credit) && credit.Length > 0)
+                languages.AddChild(new Label
+                {
+                    Text = credit, ThemeTypeVariation = ThemeVariations.Note, AutoTranslateMode = AutoTranslateModeEnum.Disabled,
+                    AutowrapMode = TextServer.AutowrapMode.WordSmart,
+                });
         }
     }
 

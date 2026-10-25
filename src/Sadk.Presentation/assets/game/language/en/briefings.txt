@@ -1,0 +1,1562 @@
+Intro_1_title	Olympus
+Intro_1	[none:0][olympus:1]Esteemed goddesses, esteemed gods! Dear angels!
+Intro_2_title	Kostas & Theofanos
+Intro_2	[Kostas:1][Theofanos:0]Oh dear… Olympus only ever starts like that when there's trouble brewing.
+Intro_3_title	Olympus
+Intro_3	[Kostas:0][olympus:1]Spot on, my dear angels. For have you taken a look at the preparations for the recent Olympic Games?! Sportsmanship and international camaraderie? Not a chance!
+Intro_4_title	Olympus
+Intro_4	[Kostas:0][olympus:1]Instead, it’s nothing but doping, commercialism, and military scuffles wherever you look. I shall no longer lend my good name to this farce!
+Intro_5_title	Kostas & Theofanos
+Intro_5	[Kostas:1][olympus:0]Does that mean there won't be any more Olympic Games?!
+Intro_6_title	Olympus
+Intro_6	[none:0][olympus:1]Precisely. I shall strip humanity of every single right associated with my name: Olympus. And after that… mankind will be punished for their wicked misdeeds!
+Intro_7_title	Sekhmet
+Intro_7	[sachmet:1]Oh, lovely! Does that mean I can pop down to Earth again? Just like the good old days, when I wiped all the infidels off the face of the Earth for the Egyptian sun god, Ra…
+Intro_8_title	Kostas & Theofanos
+Intro_8	[Kostas:0][Theofanos:1]… and took out half the innocent bystanders while you were at it! Olympus, you can't be serious!
+Intro_9_title	Olympus
+Intro_9	[Kostas:0][olympus:1]Why must you angels always try to give me a guilt trip?
+Intro_10_title	Kostas & Theofanos
+Intro_10	[Kostas:0][Theofanos:1]Because we’d be bored to tears if everyone down there were completely god-fearing and law-abiding…
+Intro_11_title	Kostas & Theofanos
+Intro_11	[Kostas:1][olympus:0]Ahem, what we mean to say, of course, is that every defendant deserves a proper defence.
+Intro_12_title	Olympus
+Intro_12	[Kostas:0][olympus:1]Hmph… Very well. Pick a nation, if you must, and deliver the message to their ruler: their people must prove on behalf of everyone that humanity is still worthy of divine grace.
+Intro_13_title	Kostas & Theofanos
+Intro_13	[Kostas:0][Theofanos:1]Us? … Why on earth does it have to be us?
+Intro_14_title	Olympus
+Intro_14	[Kostas:0][olympus:1]Because it's high time you did something useful for once, rather than lounging about on the edge of heaven all day, channel-hopping through the continents!
+B1_0_1_title	Kostas & Theofanos
+B1_0_1	[Kostas:1][Theofanos:0]A very pleasant good day to you. We are Kostas and Theofanos …
+B1_0_2_title	Colonel Rascal
+B1_0_2	[Severin:1]Beggars and pedlars! Guards, throw them in the dungeon!
+B1_0_3_title	Kostas & Theofanos
+B1_0_3	[Kostas:0][Theofanos:1]Erm, hang on a moment… we are angels!
+B1_0_4_title	Garibald
+B1_0_4	[Severin:0][Garibald:1]Rascal! You may be my finest strategist, but you're an incorrigible hothead, I'm afraid… Do forgive him, esteemed angels. How may we be of service?
+B1_0_5_title	Kostas & Theofanos
+B1_0_5	[Kostas:1][Garibald:0]To us? … More like to yourselves. You see, the gods are convinced that mankind is no longer worthy of their grace. You have been chosen as the people to prove otherwise.
+B1_0_6_title	Kostas & Theofanos
+B1_0_6	[Kostas:0][Theofanos:1]You must hold an exorbitant ritual offering at the Temple of Olympus. Should you fail, Sekhmet, goddess of vengeance, will be unleashed upon the Earth to reduce everything to dust and ashes.
+B1_0_7_title	Garibald
+B1_0_7	[none:0][Garibald:1]By my beer tankard and Bavarian honour, we shall save humanity! … But first and foremost, we really must get out of all this blasted snow!
+B1_4_1_title	Garibald
+B1_4_1	[Garibald:1]Great Lord in heaven, did this wretched ice really have to spread right across here and block our path?
+B1_4_2_title	Colonel Rascal
+B1_4_2	[Garibald:0][Severin:1]I shall have the cannons rolled out. A good barrage ought to blast the way open.
+B1_4_3_title	Garibald
+B1_4_3	[Garibald:1][Severin:0]Brute force is rarely the answer, Rascal. On this occasion, we'd do far better to rely on a splendid ritual offering.
+B1_4_4_title	Hint
+B1_4_4	If you haven't yet constructed a Hall of Offerings, you ought to do so now and see which offering will allow you to cross the ice.
+B1_6_title	Note
+B1_6	Paths can be built across shallow water. Simply place a flag on the undeveloped shore and connect it to the path network on the settled shore.
+B1_7_1_title	Colonel Rascal
+B1_7_1	[Severin:1][Garibald:0]My scouts have spotted an Egyptian baggage train led by Pharaoh Hatshepsut. As a precaution, I've already marshalled our entire army…
+B1_7_2_title	Garibald
+B1_7_2	[Severin:0][Garibald:1]Lord Almighty! Let's hope Hatshepsut doesn't take that as a provocation.
+B1_7_3_title	Hatshepsut
+B1_7_3	[Hatschipsut:1]I am Hatshepsut, mighty Queen of the Nile. You dare threaten me with your army? Pah! Archer regiment, ready your bows!
+B1_7_4_title	Garibald
+B1_7_4	[none:0][Garibald:1]Oh dear… this calls for a spot of diplomatic finesse.
+B1_7_5_title	Garibald
+B1_7_5	[Hatschipsut:0][Garibald:1]Esteemed Hatshepsut, we mean you no harm! We are en route to the temple to save humanity from divine wrath with a grand ritual offering.
+B1_7_6_title	Hatshepsut
+B1_7_6	[Hatschipsut:1][Garibald:0]In that case, we shall not test our might on the battlefield, but in a race. We Egyptians will reach the temple before you and save mankind in your stead.
+B1_7_7_title	Kostas & Theofanos
+B1_7_7	[Kostas:1][Theofanos:0]Well, this is bound to end in tears. Humans can never test their mettle without bashing each other's heads in.
+B1_7_8_title	Kostas & Theofanos
+B1_7_8	[Kostas:0][Theofanos:1]Couldn't agree more. And if Olympus catches wind of this, he'll be utterly… utterly, monumentally cross.
+B1_8_title	Warning!
+B1_8	Hatshepsut and the Egyptians have nearly reached the temple. You'll have to put your skates on!
+B1_9_1_title	Rascal
+B1_9_1	[none:0][Severin:1]No matter what I do, I just can't get a proper war going… Ye gods of war, ruin, and doom, aid me in my darkest hour!
+B1_9_2_title	Sekhmet
+B1_9_2	[sachmet:1][Severin:0]I am Sekhmet. They call me the "Mistress of Trembling." Did you summon me?
+B1_9_3_title	Colonel Rascal
+B1_9_3	[sachmet:0][Severin:1]Wh-what? … Erm, … Yes! … I - want - war!
+B1_9_4_title	Sekhmet
+B1_9_4	[sachmet:1][Severin:0]Then you must ensure the All-Father's wrath is thoroughly stoked. For then the Olympic Games shall be abolished, and…
+B1_9_5_title	Colonel Rascal
+B1_9_5	[sachmet:0][Severin:1]… and that means no more athletic contests, and no more mandatory truces while they're on!
+B1_9_6_title	Sekhmet
+B1_9_6	[sachmet:1][Severin:0]Quite so. Your best bet is to turn someone against Garibald.
+B1_9_7_title	Colonel Rascal
+B1_9_7	[sachmet:0][Severin:1]Hmm, … the Scots are a bellicose and rowdy bunch. Wind them up just a smidge, and they'll gladly leap into a brawl. I shall send their leader, McDoyle, a forged secret dispatch at once.
+B1_9_8_title	Sekhmet
+B1_9_8	[sachmet:1]How remarkably simple it is, time and again, to bend feeble-minded mortals to my will.
+B1_9_9_title	Sekhmet
+B1_9_9	[sachmet:1]This Rascal chap truly believes he's getting an era of glorious warfare? Not a chance. Long before that, I shall wipe out the whole of humanity in a blood-soaked frenzy. Mwahahahaha!
+B1_10_1_title	McDoyle
+B1_10_1	[McDoyle:1][Garibald:0]Garibald! Why are ye double-crossin' me and plottin' a campaign against my people?! I demand an explanation, laddie!
+B1_10_2_title	Garibald
+B1_10_2	[McDoyle:0][Garibald:1]Good heavens above! Never in a month of Sundays would I jeopardise the ancient alliance between the Bavarians and the Scots!
+B1_10_3_title	McDoyle
+B1_10_3	[McDoyle:1][Garibald:0]And what d'ye have to say about this dispatch, then: "McDoyle, be advised that Garibald and Hatshepsut shall meet at the Temple of Olympus to forge an alliance against you and bring about your subjugation."
+B1_10_4_title	Garibald
+B1_10_4	[McDoyle:0][Garibald:1]Holy Mother of God, what kind of utter blockhead cooked up such tripe?!
+B1_10_5_title	McDoyle
+B1_10_5	[McDoyle:1][Garibald:0]The dispatch bears nae sender's name. 'Tis merely signed with an 'S'.
+B1_10_6_title	Garibald
+B1_10_6	[McDoyle:0][Garibald:1]Whoever it may be, they are entirely mistaken. We're not planning an ambush at the Temple of Olympus; we are going there to save all of humanity. You might call it a divine quest.
+B1_10_7_title	McDoyle
+B1_10_7	[McDoyle:1][Garibald:0]Och, yer tale sounds nae less daft than the dispatch itself. I shall make me ain way tae the Temple of Olympus and see the truth o' yer words wi' me ain eyes.
+B1_10_8_title	McDoyle
+B1_10_8	[McDoyle:1]If this divine quest truly exists, ye can be right sure, me dear friend Garibald, that it'll most certainly be the Scots who save mankind!
+B1_10_9_title	Sekhmet
+B1_10_9	[sachmet:1]Ha! That's certainly not how Rascal pictured it going! How delightful that the outcome remains precisely the same for me: the moment Garibald fails against one of his rivals, I shall have Olympus's blessing to annihilate all of mankind.
+B1_11_title	Warning!
+B1_11	McDoyle and his Scottish clan have nearly reached the temple. You'll have to put your skates on!
+B1_12_title	Congratulations!
+B1_12	You have reached the Temple of Olympus ahead of your rivals. Now ensure that all required ritual offerings are available, and that the temple is connected to your road network.
+B1_13_1_title	Sekhmet
+B1_13_1	[sachmet:1][Severin:0]Death and damnation, the offering is prepared! To arms, Rascal! You must stop them from kindling the flame!
+B1_13_2_title	Colonel Rascal
+B1_13_2	[sachmet:0][Severin:1]With all due respect, noble Sekhmet, that's rather impossible. Every last weapon is sitting in the sacrificial brazier …
+B1_13_3_title	Sekhmet
+B1_13_3	[sachmet:1]Curse the Underworld! You rely on a mortal just once, and they leave you utterly stranded.
+B1_14_title	Pay Attention!
+B1_14	Planks will run out quickly during major construction projects. It is therefore advisable to build several woodcutters, sawmills, and foresters. Keep a close eye on the resource display in the top-right corner of the screen.
+B1_1_1_title	Kostas & Theofanos
+B1_1_1	[Kostas:1][Theofanos:0]They've done it! Didn't I tell you the Egyptians and the Scots wouldn't stand a chance against Garibald?
+B1_1_2_title	Olympus
+B1_1_2	[Kostas:0][olympus:1]What?! The Bavarians didn't complete the trial all on their own? Argggh… Why can't mortals do what one (God) asks of them just for once?! Always cheating their way through divine trials.
+B1_1_3_title	Olympus
+B1_1_3	[none:0][olympus:1]Just look at the Great Flood! One tries to drown the wretched sinners, and what do they do? Go and build an ark, herd every animal under the sun on board, and sail right around the whole ordeal!
+B1_1_4_title	Sekhmet
+B1_1_4	[sachmet:1][olympus:0]You can't let them get away with it this time, Olympus!
+B1_1_5_title	Olympus
+B1_1_5	[none:0][olympus:1]Too right. I shan't turn a blind eye this time. Humanity must be put through a proper (!) trial!
+B1_1_6_title	Olympus
+B1_1_6	[none:0][olympus:1]And so all the donkey work doesn't fall squarely on my shoulders, I am hereby establishing the Olympic Committee: I shall be the Boss, and you angels will do all the grafting.
+B1_1_7_title	Olympus
+B1_1_7	[none:0][olympus:1]Kostas and Theofanos, by what tasks shall mankind prove that they genuinely deserve the Olympic Games?
+B1_1_8_title	Kostas & Theofanos
+B1_1_8	[Kostas:1][olympus:0]They must provide adequate food and drink …
+B1_1_9_title	Kostas & Theofanos
+B1_1_9	[Kostas:0][Theofanos:1]… and supply proper lodgings for the athletes and spectators.
+B1_1_10_title	Olympus
+B1_1_10	[Kostas:0][olympus:1]Splendid. And as a third trial, they must invent a bespoke sporting discipline to persuade our committee of their leaders' sheer excellence.
+B1_1_11_title	Sekhmet
+B1_1_11	[sachmet:1]That's your idea of a divine trial?! Don't make me laugh.
+B1_1_12_title	Olympus
+B1_1_12	[sachmet:0][olympus:1]Oh, and what might your suggestion be, pray tell?
+B1_1_13_title	Sekhmet
+B1_1_13	[sachmet:1][olympus:0]Well now, I'm not telling a soul until you grant me a seat on the Olympic Committee too.
+B1_1_14_title	Olympus
+B1_1_14	[sachmet:0][olympus:1]Amongst mortals, that is known as blackmail. – But fine, you're in. Now spill the beans!
+B1_1_15_title	Sekhmet
+B1_1_15	[sachmet:1][olympus:0]All three nations must take part in the trial, and if a single one fails, they all fail!
+B1_1_16_title	Kostas & Theofanos
+B1_1_16	[none:0][Theofanos:1]That's utterly devious and downright spiteful!
+B1_1_17_title	Olympus
+B1_1_17	[none:0][olympus:1]That is pure genius! So be it: all three nations shall face the trial. And if a single one fails, the whole of humanity will pay the price!
+B1_1_18_title	Sekhmet
+B1_1_18	[sachmet:1]… And that one of them will fail is an absolute certainty! I shall see to that personally! Mwahahahaha!
+B1_2_title	Olympus
+B1_2	[olympus:1]Hold on a tick! What on earth are those mortals doing?! Simply twisting my rules to suit themselves … The Bavarians—and no other nation—were supposed to perform the offering. This simply won't do – the trial must be repeated!
+B2_0_1_title	Olympus
+B2_0_1	[none:0][olympus:1]Hear this, ye mortals! Upon further consideration, I have resolved that merely lighting the Olympic Flame is not quite sufficient to absolve you of your disgraceful conduct.
+B2_0_2_title	Garibald
+B2_0_2	[Garibald:1][olympus:0]Merciful heavens! All that bother and toil, and for what? Absolutely sod all!
+B2_0_3_title	Olympus
+B2_0_3	[Garibald:0][olympus:1]Consider it a warm-up exercise.
+B2_0_4_title	Kostas & Theofanos
+B2_0_4	[Garibald:0][Kostas:1]For you shall have to pass three further trials: brew intoxicating beverages and bake bread, erect proper lodgings, and invent a bespoke sporting discipline to demonstrate before us.
+B2_0_5_title	Kostas & Theofanos
+B2_0_5	[Theofanos:1][olympus:0]And not just you, Garibald! Hatshepsut's Egyptians and McDoyle's Scots have been assigned the very same tasks.
+B2_0_6_title	Olympus
+B2_0_6	[none:0][olympus:1]The final verdict on mankind shall be judged strictly on the basis of your poorest performer. And one more thing: should even one of you fail a task, the entire contest is forfeit!
+B2_0_7_title	Garibald
+B2_0_7	[Garibald:1][McDoyle:0]My dear McDoyle, esteemed Hatshepsut, this contest began with the kindling of the Olympic Flame. Let us make it a symbol of unity between our peoples!
+B2_0_8_title	McDoyle
+B2_0_8	[Hatschipsut:0][McDoyle:1]Aye! And let us swear upon the Olympic Flame that we shall compete fairly against ane anither …
+B2_0_9_title	Hatshepsut
+B2_0_9	[Hatschipsut:1]… and stand by each other in times of distress. Each of us shall give our absolute utmost, so that even the lowest score shall still result in humanity's acquittal.
+B2_0_10_title	Garibald
+B2_0_10	[Garibald:1]So let it be. And seeing as the Bavarians lit the flame, we shall be the first to take up the gauntlet.
+B2_3_1_title	Rascal
+B2_3_1	[none:0][Severin:1]Arrgh, still not a sniff of war anywhere in sight! I thoroughly despise these peaceful times!
+B2_3_2_title	Sekhmet
+B2_3_2	[sachmet:1][Severin:0]Then you had better thwart Garibald's progress without delay … As you well know: a single failed task means the abolition of the Olympic Games, and with that, no more mandatory truces …
+B2_3_3_title	Rascal
+B2_3_3	[sachmet:0][Severin:1]Ha, you again! And how am I supposed to pull that off? What next, am I meant to hijack the froth supply for the beer?
+B2_3_4_title	Sekhmet
+B2_3_4	[sachmet:1][Severin:0]I shall leave that entirely to your own inventive imagination!
+B2_4_1_title	Kostas & Theofanos
+B2_4_1	[Kostas:1][Theofanos:0]A very good day to you! We've popped by to remind you to submit the application for the Bavarians' bespoke sporting discipline to the Olympic Committee.
+B2_4_2_title	Garibald
+B2_4_2	[Garibald:1][Theofanos:0]Good Lord Almighty, this couldn't have come at a worse possible time!
+B2_4_3_title	Kostas & Theofanos
+B2_4_3	[Garibald:0][Theofanos:1]Just as a reminder: by inventing a bespoke sporting discipline, the ruler must demonstrate their creativity. The feasibility of the idea must subsequently be demonstrated through a trial run.
+B2_4_4_title	Colonel Rascal
+B2_4_4	[none:0][Severin:1]That gives me a magnificent idea! Sekhmet will be positively thrilled with me if I invent an impossible bespoke discipline on Garibald's behalf—one the Bavarians haven't a prayer of pulling off…
+B2_4_5_title	Kostas & Theofanos
+B2_4_5	[Garibald:0][Theofanos:1]Well, Garibald?
+B2_4_6_title	Garibald
+B2_4_6	[Garibald:1][Theofanos:0]Holy sacraments, whenever I'm stressed, I suffer from a chronic lack of inspiration!
+B2_4_7_title	Colonel Rascal
+B2_4_7	[Garibald:0][Severin:1]My dear Garibald, if you'll permit me, I would be delighted to take care of the matter.
+B2_4_8_title	Garibald
+B2_4_8	[Garibald:1][Severin:0]You are a godsend, Rascal! Agreed.
+B2_4_9_title	Colonel Rascal
+B2_4_9	[none:0][Severin:1]… More like a fiend-send. I shall most certainly dream up a marvellous new sport (one that is entirely impossible to accomplish).
+B2_5_1_title	Sekhmet
+B2_5_1	[sachmet:1][Severin:0]Rot, death, and festering boils! Why on earth is Bavarian production still trundling along so swimmingly?! Rascal, you were supposed to sabotage them!
+B2_5_2_title	Colonel Rascal
+B2_5_2	[sachmet:0][Severin:1]I came up with something far better! I submitted a bespoke sporting discipline to the Committee that will …
+B2_5_3_title	Sekhmet
+B2_5_3	[sachmet:1][Severin:0]Pah! Clearly you haven't read the agenda! The bespoke discipline isn't due until two tasks from now. I certainly shan't be waiting that long. You are to hire some highwaymen this instant to give Garibald a proper thrashing!
+B2_6_1_title	Hint
+B2_6_1	A vast deposit of gold lies at the very heart of this island.
+B2_7_1_title	Highwayman
+B2_7_1	[Bajuware:1]Don't you dare come any closer, Garibald! We are the feared masters of the catapult!
+B2_8_1_title	Highwayman
+B2_8_1	[Bajuware:1]We've just been slipped a tidy little sum to wipe you out, Garibald! Our catapults are already lined up and ready for action!
+B2_9_1_title	Congratulations!
+B2_9_1	You have constructed enough fortresses.
+B2_10_1_title	Bravo!
+B2_10_1	You have brewed the required quantity of Wheat Beer.
+B2_11_1_title	Splendid!
+B2_11_1	The gold deposit is now within your territory. Ensure that nobody tries to contest your claim to it. Mine the precious metal swiftly and mint coins from it.
+B2_12_1_title	Congratulations!
+B2_12_1	You have vanquished the highwaymen. Now you can finish the Olympic Committee's trial in peace and quiet.
+B2_13_title	Important Hint
+B2_13	The island is surrounded by towering cliffs, leaving your fishermen with no access to the sea. You should therefore compensate for the fish shortage with a ritual offering. (By the way, this offering will benefit all your mines!)
+B2_1_1_title	Rascal
+B2_1_1	[Severin:1]Confound it all! Next time, I won't be hiring the bargain-bin henchmen on special offer.
+B2_1_2_title	Sekhmet
+B2_1_2	[Severin:0][sachmet:1]For bungling things yet again, Rascal, I ought to pound you straight into the dirt like a blunt peg.
+B2_1_3_title	Garibald
+B2_1_3	[Garibald:1]Ha-ha! Job done, and with a rather respectable result, if I do say so myself!
+B2_1_4_title	Olympus
+B2_1_4	[Garibald:0][olympus:1]True enough, Garibald. If every trial goes this swimmingly, I shall indeed have to show some leniency when it comes to punishing mankind.
+B2_1_5_title	Kostas & Theofanos
+B2_1_5	[Kostas:1][Theofanos:0]I'll only believe the big boss has gone soft when Garibald finishes not just one task, but all of them –
+B2_1_6_title	Kostas & Theofanos
+B2_1_6	[Kostas:0][Theofanos:1]… and provided Hatshepsut and McDoyle prove just as triumphant!
+B2_2_1_title	Kostas & Theofanos
+B2_2_1	[Kostas:1][Theofanos:0]Oh dear, the Bavarians have completely botched it! … Well now, let's just pretend that was a dress rehearsal—and now we do it for real! (The Big Boss doesn't need to hear a peep about the do-over, after all.)
+B3_0_1_title	Olympus
+B3_0_1	[olympus:1]Kostas, Theofanos! Are you two slacking off in front of the telly on the edge of heaven again?! Make yourselves useful for once and tell me what the Bavarians ought to produce to feed the athletes and guests. Fish, perhaps?
+B3_0_2_title	Kostas & Theofanos
+B3_0_2	[olympus:0][Kostas:1]But Boss, mortals only ever eat fish on a Friday!
+B3_0_3_title	Olympus
+B3_0_3	[olympus:1][Kostas:0]Ham?
+B3_0_4_title	Kostas & Theofanos
+B3_0_4	[olympus:0][Theofanos:1]… rather ill-advised, considering the recent dodgy meat scandal in Bavarian lands, not to mention the ever-growing number of vegetarians.
+B3_0_5_title	Olympus
+B3_0_5	[olympus:1][Garibald:0]Bread it is, then. Bread tastes splendid, fills the belly, and builds strength. Garibald, the Committee expects the Bavarian bread shipment without delay.
+B3_0_6_title	Garibald
+B3_0_6	[olympus:0][Garibald:1]Merciful heavens, how on earth do you expect us to manage that? This place isn't a fertile isle, it's a futile pile of rock! Not so much as a single daisy grows here!
+B3_0_7_title	Olympus
+B3_0_7	[olympus:1][Garibald:0]In that case, you had better build a few ships quickly and relocate to the fertile mainland. While you're at it, you can also train for your bespoke sporting discipline: the Ship Relay Race.
+B3_0_8_title	Garibald
+B3_0_8	[olympus:0][Garibald:1]We're supposed to practise what?! A Ship Relay Race? God's holy sacrament, what sort of nonsense has that Rascal cooked up this time?! It almost feels as though he's actively working against us rather than for us!
+B3_0_9_title	Garibald
+B3_0_9	[none:0][Garibald:1]I think I'll need to have a very stern word with my commander, Colonel Rascal … But first, our pretzel production must be properly secured.
+B3_3_1_title	Garibald
+B3_3_1	[Garibald:1]At long last, solid ground beneath our feet again! And this land truly looks remarkably fertile. High time, then, to build farms, mills, and bakeries – and to have a good, stern talking-to with Rascal.
+B3_3_2_title	Garibald
+B3_3_2	[Garibald:1]Well, bless my soul … Rascal is nowhere to be found –
+B3_4_1_title	Chieftain of the Muzdafti
+B3_4_1	[Aegypter 1:1]We are Egyptians of the Muzdafti tribe. Our sovereign, Pharaoh Hatshepsut, has decreed peace. We heed her word and mean you no harm.
+B3_5_1_title	Chieftain of the Asheeki
+B3_5_1	[Aegypter 2:1]We are Egyptians of the Asheeki tribe. We come in peace, as our Pharaoh Hatshepsut has commanded a truce.
+B3_6_1_title	Sekhmet
+B3_6_1	[sachmet:1]Ha! That miserable Rascal has crawled into a hole out of sheer humiliation over his pitiful failure. Tsk, no skin off my nose. There are plenty of other cutthroats ready to do my bidding!
+B3_6_2_title	Sekhmet
+B3_6_2	[sachmet:1][Aegypter 1:0]Ye tribes of Muzdafti and Asheeki, prostrate yourselves humbly in the dust before the Mistress of Trembling!
+B3_6_3_title	Chieftain of the Muzdafti
+B3_6_3	[sachmet:0][Aegypter 1:1]Waaahhh … w-we … oooh-oooh … we …
+B3_6_4_title	Chieftain of the Asheeki
+B3_6_4	[sachmet:0][Aegypter 2:1]… sh-sh-shiver … sh-she has come … to … to collect the debt of our forefathers!
+B3_6_5_title	Sekhmet
+B3_6_5	[sachmet:1]Mwahahaha! Precisely! I spared your ancestors during my bloody rampage of vengeance two thousand years ago. Now I demand repayment: wipe out Garibald and his Bavarians!
+B3_6_6_title	Chieftain of the Muzdafti
+B3_6_6	[sachmet:0][Aegypter 1:1]But … whieeee-aaaaah-eeh-eeh …
+B3_6_7_title	Chieftain of the Asheeki
+B3_6_7	[sachmet:0][Aegypter 2:1]… we… we shall be severely punished if we defy the Pharaoh's peace decree … !
+B3_6_8_title	Sekhmet
+B3_6_8	[sachmet:1][Aegypter 2:0]Do you simple-minded maggots honestly think Hatshepsut's retribution could be worse than mine?! –
+B3_6_9_title	Sekhmet
+B3_6_9	[sachmet:1][Aegypter 1:0]A scorching desert storm shall tear across your lands and turn you all into shrunken heads if you don't stop Garibald this very second!
+B3_7_1_title	Chieftain of the Muzdafti
+B3_7_1	[Aegypter 1:1][Garibald:0]The peace is over, Garibald!
+B3_7_2_title	Chieftain of the Asheeki
+B3_7_2	[Aegypter 2:1][Garibald:0]We have our orders to wipe out you and your Bavarians!
+B3_7_3_title	Garibald
+B3_7_3	[none:0][Garibald:1]Merciful heavens above, then Hatshepsut has broken the solemn oath we swore upon the Olympic Flame!
+B3_7_4_title	Garibald
+B3_7_4	[none:0][Garibald:1]… and of all times, Colonel Rascal is nowhere to be found! … I must somehow manage this all on my own! I need gold, and every military ritual offering we can lay our hands on!
+B3_8_1_title	Sekhmet
+B3_8_1	[sachmet:1][Severin:0]So here is where you've been hiding, Rascal! Garibald is under fire, and you're skulking about? I thought you wanted war.
+B3_8_2_title	Rascal
+B3_8_2	[sachmet:0][Severin:1]That isn't a proper war; it's a pathetic little skirmish.
+B3_8_3_title	Sekhmet
+B3_8_3	[sachmet:1][Severin:0]True enough. And come to think of it, you won't be getting a proper war as long as Garibald remains King of the Bavarians…
+B3_8_4_title	Rascal
+B3_8_4	[sachmet:0][Severin:1]How astoundingly astute of you, Sekhmet! It took me the entire last few days of profound contemplation to arrive at that exact realisation. Mind you, I also spent a bit of time pondering the solution to this dilemma.
+B3_8_5_title	Sekhmet
+B3_8_5	[sachmet:1][Severin:0]Which is?
+B3_8_6_title	Rascal
+B3_8_6	[Severin:1]I am going to topple Garibald from the throne! And I shall strike the moment he least expects it.
+B3_9_1_title	Congratulations!
+B3_9_1	You have vanquished the renegade Muzdafti tribe. The survivors have scattered to the four winds.
+B3_10_1_title	Well Done!
+B3_10_1	The renegade Asheeki tribe has surrendered. In your great mercy, you send the survivors into exile.
+B3_1_1_title	Garibald
+B3_1_1	[none:0][Garibald:1]We've done it! We've done it! We have accomplished the task!
+B3_1_2_title	Olympus
+B3_1_2	[olympus:1]So the Bavarian bread shipment is fully delivered, is it? … What?! These puny little twisted knots are supposed to be bread loaves? This is just another cheap mortal trick to cheat their way through…
+B3_1_3_title	Garibald
+B3_1_3	[olympus:0][Garibald:1]Merciful heavens! We Bavarians are all honest, God-fearing pretzel-twisters! This hearty lye pastry is a time-honoured tradition! It tastes absolutely sublime—especially with a good pint of beer.
+B3_1_4_title	Kostas & Theofanos
+B3_1_4	[olympus:0][Kostas:1]Too right, Boss. Honestly, anyone who lounges about on the edge of heaven watching "My Baker, My Pretzel, and Me" knows that.
+B3_1_5_title	Olympus
+B3_1_5	[olympus:1][Kostas:0]You angels and your smart-aleck telly wisdom! Very well then, Garibald. You have passed this trial.
+B3_1_6_title	Garibald
+B3_1_6	[none:0][Garibald:1]Hallelujah! Pretzels and Weiss Beer on the house for everyone! … Oh crumbs, why has it suddenly gone pitch-black around me?
+B3_1_7_title	Colonel Rascal
+B3_1_7	[Severin:1]Because I've just overpowered you and shoved a sack over your head, you big softie! Now my hour has come! Guards! Ship this deposed milksop off to the back of beyond!
+B3_2_1_title	Olympus
+B3_2_1	[olympus:1]Arrgh! Why are those Egyptian tribes sticking their noses into my contest?! That is entirely non-regulation! The trial must be repeated under proper, fair conditions!
+B4_0_1_title	Garibald
+B4_0_1	[Garibald:1]Rascal! That two-faced scoundrel, that foul, black-hearted backstabber! Never in my wildest dreams did I imagine him capable of such utter villainy! –
+B4_0_2_title	Garibald
+B4_0_2	[Garibald:1]First he goes behind my back and registers a nautical discipline with the Olympic Committee that us landlubbers haven't the foggiest hope of pulling off—
+B4_0_3_title	Garibald
+B4_0_3	[Garibald:1]And then he pulls the rug right out from under me, steals my throne, and strands me and my loyal followers on this God-forsaken island!
+B4_0_4_title	Olympus
+B4_0_4	[Garibald:0][olympus:1]Excuses, Garibald, nothing but excuses! Kostas, Theofanos—read out the rules of the submitted bespoke sporting discipline.
+B4_0_5_title	Kostas & Theofanos
+B4_0_5	[none:0][Kostas:1]The Ship Relay Race. The candidate enters the competition with a fleet of vessels. He must expand his settlement from the starting point all the way to the destination island within a set time limit.
+B4_0_6_title	Garibald
+B4_0_6	[Garibald:1][olympus:0]Merciful Lord above! Olympus, I formally lodge an appeal for the annulment of this submitted sport!
+B4_0_7_title	Olympus
+B4_0_7	[none:0][olympus:1]You can save your diplomatic fiddle-faddle for someone else, Garibald. I can see straight through you mortals now, and I shall tolerate your tricks no longer. The clock is ticking from… now!
+B4_0_8_title	Garibald
+B4_0_8	[Garibald:1]Heavens above, we're in a proper pickle now!…
+B4_0_9_title	Hatshepsut
+B4_0_9	[Garibald:0][Hatschipsut:1]Esteemed Garibald, you have defended the honour of mankind with great dignity so far. And I have not forgotten the sacred oath we swore upon the Olympic Flame!
+B4_0_10_title	Hatshepsut
+B4_0_10	[Garibald:0][Hatschipsut:1]It pained me deeply to learn that two of my tribes defied my royal decree and marched against you in battle.
+B4_0_11_title	Hatshepsut
+B4_0_11	[Garibald:0][Hatschipsut:1]I cannot undo the past, but I can stand by you in your hour of need and dispatch the finest vessels of my royal fleet to your aid.
+B4_0_12_title	Garibald
+B4_0_12	[Garibald:1][Hatschipsut:0]You are an absolute treasure of a woman, Hatshepsut! Hope is restored at last!
+B4_0_13_title	Olympus
+B4_0_13	[Garibald:0][olympus:1]If I were in your shoes, Bavarians, I'd do less chinwagging and more sailing. Thanks to Hatshepsut's assistance you're making good time, but that could change in a heartbeat…
+B4_0_14_title	Olympus
+B4_0_14	[Theofanos:0][olympus:1]Kostas and Theofanos, you shall keep the Bavarians informed of their split times!
+B4_0_15_title	Kostas & Theofanos
+B4_0_15	[Theofanos:1][olympus:0]Oh, come off it! Why do we always get stuck with the dogsbody jobs?!
+B4_3_1_title	Hint
+B4_3_1	A gemstone deposit is located near your starting area. Exploit it, and you will be able to perform powerful ritual offerings.
+B4_4_1_title	Moped
+B4_4_1	[Moped:1][Garibald:0]Not another step, you Scottish pirates! Or you'll have me to reckon with!
+B4_4_2_title	Garibald
+B4_4_2	[Moped:0][Garibald:1]Gracious lady, my name is Garibald. My people and I are not Scottish pirates! We are Bavarian outcasts…
+B4_4_3_title	Moped
+B4_4_3	[Moped:1][Garibald:0]What?!
+B4_4_4_title	Garibald
+B4_4_4	[Moped:0][Garibald:1]Erm, castaways, I mean…
+B4_4_5_title	Moped
+B4_4_5	[Moped:1][Garibald:0]… ?
+B4_4_6_title	Garibald
+B4_4_6	[Moped:0][Garibald:1]Well, we were ambushed by treachery, stripped of all our worldly belongings, and marooned on a neighbouring island. – And who might you be? And what was that you said just now about "pirates"?
+B4_4_7_title	Moped
+B4_4_7	[Moped:1][Garibald:0]I am Moped, founder and chairwoman of the S.P.D.A.P.A., Reg. Charity — that is, the Society for the Protection of Doping-exposed Amateur and Professional Athletes.
+B4_4_8_title	Moped
+B4_4_8	[Moped:1][Garibald:0]I am searching for an isle to purchase on behalf of the association. An estate agent invited me out to view this island.
+B4_4_9_title	Moped
+B4_4_9	[Moped:1][Garibald:0]Everything was tickety-boo until those dreadful pirates ambushed us. The estate agent managed to swim to safety—but me, I absolutely loathe water. And that's why I've been stranded on this island ever since.
+B4_4_10_title	Moped
+B4_4_10	[Moped:1][Garibald:0]You wouldn't happen to be able to give me a lift, would you?
+B4_4_11_title	Garibald
+B4_4_11	[Moped:0][Garibald:1]Without question, noble Moped, we'd be delighted to have you aboard.
+B4_4_12_title	Kostas & Theofanos
+B4_4_12	[Kostas:1][Garibald:0]Oi, Garibald! You don't get stoppage time for Bavarian pleasantries! If we were you, we'd put our foot down—erm, hoist the mainsail!
+B4_5_1_title	Garibald
+B4_5_1	[Garibald:1][Moped:0]Pirates! God's holy sacrament, they're blockading the harbour! And the place is absolutely crawling with them—worse than an anthill! … And this is the island you were looking to buy, Moped?!
+B4_5_2_title	Moped
+B4_5_2	[Garibald:0][Moped:1]Well, yes, the estate agent assured me the pirates wouldn't be an issue. As she said it, she pointed rather meaningfully at a crate she had brought along with her.
+B4_5_3_title	Garibald
+B4_5_3	[Garibald:1][Moped:0]Merciful heavens, what on earth was inside that crate? An automated pirate exterminator? Fifty bottles of "Corsair-Be-Gone"?
+B4_5_4_title	Moped
+B4_5_4	[Garibald:0][Moped:1]Haven't the foggiest. If you fancy having a look, feel free. The estate agent abandoned the crate when she made her getaway. If you're lucky, you'll still find it on the small islet just north of here.
+B4_5_5_title	Kostas & Theofanos
+B4_5_5	[Garibald:0][Kostas:1]Oi, Garibald! Gallivanting about like that won't do your record time any favours!
+B4_5_6_title	Garibald
+B4_5_6	[Garibald:1][Kostas:0]God's holy sacrament, if it means I don't have to take up arms, I'll gladly take that gamble!
+B4_6_1_title	Garibald
+B4_6_1	[Garibald:1]The crate! I've found the estate agent's crate!
+B4_6_2_title	Moped
+B4_6_2	[none:0][Moped:1]Hm, what a shame … it's full of nothing but paperwork …
+B4_6_3_title	Garibald
+B4_6_3	[Garibald:1][Moped:0]Allow me, noble Moped. Parchments and manuscripts are my forte. … Hm, title deeds, specifications—and the Terms and Conditions of "Jerry-Built Constructions PLC". … Aha, look here, the small print!
+B4_6_4_title	Garibald
+B4_6_4	[Garibald:1][Moped:0]… "The landlord reserves the right to install a security mechanism in all properties, allowing undesirable tenants to be removed from the premises post-haste" … – Have you any earthly idea what that's on about?
+B4_6_5_title	Moped
+B4_6_5	[Garibald:0][Moped:1]Hmm…? Haven't a clue… but look… I've found this little contraption with a big red button on it. I wonder what it does?
+B4_6_6_title	Garibald
+B4_6_6	[Garibald:1]Merciful heavens, keep your mitts off that!
+B4_6_7_title	Moped
+B4_6_7	[none:0][Moped:1]Erm… too late! I've already pressed it…
+B4_7_1_title	Fair winds and following seas!
+B4_7_1	You have destroyed the main building of the first pirate outpost. Now watch as all remaining military buildings collapse like a house of cards! With that, you have vanquished the pirates and the harbour is clear for your onward voyage.
+B4_7_2_title	Hint
+B4_7_2	A landslide has torn a ravine through the mountains. Use it to lay a direct path between your harbours. Ahoy!
+B4_8_1_title	Place of Interest
+B4_8_1	You have settled land containing a Temple of Olympus. It is a tourist and pilgrim attraction, as it can be used for spectacular offerings. Perhaps it will prove useful to you once again.
+B4_9_1_title	Pirate Captain
+B4_9_1	[Pirat:1][Garibald:0]By the ghost o' the deep, ye dare venture into our sovereign waters, Garibald?! Turn back this very instant, or we'll open fire wi' the cannons, laddie!
+B4_9_2_title	Garibald
+B4_9_2	[Garibald:1]Holy cross and nails, we're so close to the finish line!
+B4_9_3_title	Moped
+B4_9_3	[Garibald:0][Moped:1]Erm… I don't think the pirates give a flying toss about that, to be frank…
+B4_9_4_title	Garibald
+B4_9_4	[Garibald:1][Moped:0]Merciful heavens, we can surely manage this last wee stretch!
+B4_10_1_title	Garibald
+B4_10_1	[Garibald:1][Moped:0]Land ahoy! We've made it at last!
+B4_10_2_title	Moped
+B4_10_2	[Garibald:0][Moped:1]I… I wouldn't be so sure… Look over there! The pirates' cannons are aiming right at us! … Quick, to the lifeboats!
+B4_10_3_title	Pirate Captain
+B4_10_3	[Pirat:1]Ha, direct hit! – Dinna say we didna warn ye, laddie!
+B4_10_4_title	Garibald
+B4_10_4	[Garibald:1][Moped:0]Merciful heavens, that was a close shave! Most revered Moped, I am deeply in your debt. Had it not been for your plucky intervention, we'd all be lying stone dead on the seabed right now.
+B4_10_5_title	Kostas & Theofanos
+B4_10_5	[Kostas:1][Theofanos:0]Ooh, crumbs! Making the finish line is going to be a proper skin-of-the-teeth job now!
+B4_10_6_title	Garibald
+B4_10_6	[Garibald:1][Moped:0]God's holy sacrament, if the pirates sink every single ship that puts out from this harbour, we haven't a prayer of reaching the destination island!
+B4_10_7_title	Moped
+B4_10_7	[Garibald:0][Moped:1]Garibald, you must persuade Olympus to call off the contest.
+B4_10_8_title	Garibald
+B4_10_8	[Garibald:1][Moped:0]I tried that before the starting whistle had even blown – to no avail!
+B4_10_9_title	Moped
+B4_10_9	[none:0][Moped:1]Pfft, typical Olympus. He's a stubborn old codger who needs his arm twisted three times for anything … But I've got an idea!
+B4_10_10_title	Moped
+B4_10_10	[Garibald:0][Moped:1]Before I founded my charity, I was a professional athlete myself. Ahead of every competition, I always got on Olympus's good side with a ritual offering. It did the trick back then, and it'll work like a charm this time too.
+B4_10_11_title	Garibald
+B4_10_11	[Garibald:1][Moped:0]Moped, you are my saviour! What must I do?
+B4_10_12_title	Moped
+B4_10_12	[Garibald:0][Moped:1]Och, it's hardly worth mentioning, really: a modest donation to the S.P.D.A.P.A., Reg. Charity—that is, the Society for the Protection of Doping-exposed Amateur and Professional Athletes—would suffice for me to perform said offering on your behalf.
+B4_10_13_title	Garibald
+B4_10_13	[Garibald:1][Moped:0]Merciful heavens, Moped! How can you brazenly profit off my misery? You are a right devious minx, you are!
+B4_10_14_title	Moped
+B4_10_14	[Garibald:0][Moped:1]Dearest Garibald, you completely misunderstand my character! I don't want the gold for myself; it's for the destitute doping victims!
+B4_10_15_title	Garibald
+B4_10_15	[Garibald:1][Moped:0]Argh… You do have a point, dear Moped. Everyone ought to have a tidy sum to spare for a worthy cause. It's just that… I'm rather strapped for cash at the moment…
+B4_10_16_title	Garibald
+B4_10_16	[Garibald:1]Ah well, I'm sure there's a ritual offering to be found that will help me scrape together the amount you demand.
+B4_11_1_title	Moped
+B4_11_1	[Moped:1]When the coin clinks in the tin, the offering can right begin! Thank you ever so much, dear Garibald. – I shall start at once, as soon as the Temple of Olympus is connected to your road network.
+B4_12_1_title	Pirate Captain
+B4_12_1	[Pirat:1][Garibald:0]We can sink ye hook, line, and sinker on land just as weel as on water, Garibald! Clear off while ye still have the legs for it, laddie!
+B4_13_1_title	Congratulations!
+B4_13_1	You have destroyed the second pirate outpost, forcing the corsairs back to their main island in the north. Well done.
+B4_14_1_title	Too Late, Alas …
+B4_14_1	The aid you would have found in the estate agent's crate is no longer of any use, as you have already vanquished the pirates on the field of battle.
+B4_1_1_title	Olympus
+B4_1_1	[none:0][olympus:1]Mmm… ahh, I was just having the most lovely dream about a pink gateau, piled high with candied cherries and hazelnut brittle…
+B4_1_2_title	Kostas & Theofanos
+B4_1_2	[Kostas:1][olympus:0]Beg pardon, big boss. But the Bavarians still haven't reached their destination …
+B4_1_3_title	Olympus
+B4_1_3	[none:0][olympus:1]Oh, never mind that, what does it matter? … Hold on, did I just say that out loud? … Well, I just seem to be in a remarkably generous mood for some reason.
+B4_1_4_title	Garibald
+B4_1_4	[Garibald:1]Yes! It worked!
+B4_1_5_title	Olympus
+B4_1_5	[Garibald:0][olympus:1]Hmm, I get the sneaking suspicion that you mortals have gone and manipulated me again! Be that as it may, Garibald, name your new bespoke sporting discipline—that was the Bavarians' wish, was it not?
+B4_1_6_title	Garibald
+B4_1_6	[Garibald:1]Yes! Oh, absolutely. Erm… well now… I… Oh, I'm not giving up this time. Just you wait, Rascal, I'll show you! I can be every bit as creative as you when I put my mind to it!…
+B4_1_7_title	Garibald
+B4_1_7	[Garibald:1]Great Lord in heaven, what I'd really love to do is leave Rascal high and dry, dangling at arm's length, while I leisurely down a lovely great tankard of beer!…
+B4_1_8_title	Olympus
+B4_1_8	[Garibald:0][olympus:1]Less waffling, if you please… your bespoke sporting discipline!
+B4_1_9_title	Garibald
+B4_1_9	[Garibald:1]Oh, what on earth am I supposed to say?! … I've got it! I'll simply combine "outstretched arm" and "wheat beer"! … The true Bavarian bespoke discipline shall be: Stein-Lifting!
+B4_1_10_title	Olympus
+B4_1_10	[Garibald:0][olympus:1]Well, now that genuinely sounds like the jewel in the crown of athletics! Kostas, Theofanos, fetch a few barrels from Garibald's first task so we can give this Stein-Drink—ahem, Stein-Lifting—a proper trial run!
+B4_1_11_title	Kostas & Theofanos
+B4_1_11	[Theofanos:1][olympus:0]Oh, come on, boss, why is it always us two?!
+B4_1_12_title	Olympus
+B4_1_12	[Kostas:0][olympus:1]Because I must issue the Bavarians with the renowned Olympic Certificate. It records every single score from the competition, accurate to three decimal places.
+B4_1_13_title	Olympus
+B4_1_13	[Garibald:0][olympus:1]Guard it well, Garibald. For once all the trials are concluded, this certificate must be presented to the Olympic Committee for humanity's final judgement.
+B4_2_1_title	Kostas & Theofanos
+B4_2_1	[Kostas:1][Theofanos:0]Do you hear that roaring snore coming from the Boss's office?
+B4_2_2_title	Kostas & Theofanos
+B4_2_2	[Kostas:0][Theofanos:1]Aye, you could hardly miss it. The Ship Relay Race was probably too much of a snoozefest for the Big Boss…
+B4_2_3_title	Garibald
+B4_2_3	[Garibald:1][Theofanos:0]Esteemed angels, you'll surely turn a blind eye and let Olympus sleep like a log while we start over from scratch, won't you?
+B5_0_1_title	Kostas & Theofanos
+B5_0_1	[Kostas:1][Theofanos:0]And now it is the turn of Pharaoh Hatshepsut and her Egyptians to pass the three trials set by our Olympic Committee.
+B5_0_2_title	Kostas & Theofanos
+B5_0_2	[Kostas:0][Theofanos:1]Spot on. Food and intoxicating beverages, proper lodgings, and the bespoke sporting discipline.
+B5_0_3_title	Olympus
+B5_0_3	[olympus:1][Hatschipsut:0]And so there can be no possible misunderstandings regarding your discipline this time around, tell me your crowning event right here and now, face to face.
+B5_0_4_title	Hatshepsut
+B5_0_4	[olympus:0][Hatschipsut:1]I need not ponder that for a single moment. The speciality of the Egyptians is archery.
+B5_0_5_title	Olympus
+B5_0_5	[olympus:1][Hatschipsut:0]Very well. The application is hereby officially approved. And now let us see whether you even make it far enough to put it into practice. Show us now that you are capable of providing lodgings and sustenance.
+B5_3_1_title	Hint
+B5_3_1	In the north-west lies a peninsula rich in mineral resources. A ship is already anchored at the harbour site, awaiting your arrival.
+B5_4_1_title	Hint
+B5_4_1	The southern part of the island is vast and offers plenty of room for grain cultivation.
+B5_5_1_title	Hatshepsut
+B5_5_1	[Hatschipsut:1][Pirat:0]By the sacred scarab! You dare capsize my ships with a ritual offering?! Who do you think you are, that you do not tremble before my wrath?
+B5_5_2_title	Pirate Captain
+B5_5_2	[Hatschipsut:0][Pirat:1]We are Scots! We're fearless, tough as old boots, and we dinna flinch for naebody! What's mair, we're under the protection o' a mighty goddess who took us in when a Bavarian milksop gave us a right proper wallopin'.
+B5_5_3_title	Pirate Captain
+B5_5_3	[Hatschipsut:0][Pirat:1]We now answer strictly to our new patron goddess, and her orders are plain: to wipe ye out, lassie!
+B5_5_4_title	Hatshepsut
+B5_5_4	[Hatschipsut:1][Pirat:0]From Scotland? Wipe us out?! How dare McDoyle break the sacred oath of the Olympic Flame!
+B5_5_5_title	Hatshepsut
+B5_5_5	[Hatschipsut:1]The competition can wait! Subjects, forge weapons and train soldiers. We march to war!
+B5_5_6_title	Hatshepsut
+B5_5_6	[Hatschipsut:1]And summon every priest you can lay your hands on, so that we may bolster our army's might with ritual offerings!
+B5_5_7_title	Hatshepsut
+B5_5_7	[Hatschipsut:1][Pirat:0]Mark my words well, Scots! Sinking our vessels will do you no good whatsoever. We shall find another way to ferry the raw materials to the mainland. And then, we shall drive you into the sea!
+B5_6_1_title	First-Class Effort!
+B5_6_1	The rocks have been destroyed and the fords are clear. You can now transport raw materials from the island to the mainland by raft, without having to expose your ships to the peril of Scottish offerings any longer.
+B5_7_1_title	Garibald
+B5_7_1	[Garibald:1][Hatschipsut:0]God's blessings and a hearty good day to you, revered Hatshepsut! Merciful Lord above, am I glad we've finally found you! We are here to return the… well, what's left of your fleet.
+B5_7_2_title	Hatshepsut
+B5_7_2	[Garibald:0][Hatschipsut:1]That is of little comfort to us right now. That Scotsman McDoyle has broken his word and declared war upon us!
+B5_7_3_title	Garibald
+B5_7_3	[Garibald:1][Hatschipsut:0]McDoyle?!
+B5_7_4_title	Hatshepsut
+B5_7_4	[Garibald:0][Hatschipsut:1]Look for yourself; the Scottish bastions are not far off. They are armed to the teeth and fight under a black Jolly Roger!
+B5_7_5_title	Garibald
+B5_7_5	[Garibald:1][Hatschipsut:0]That isn't McDoyle! Those are Scottish pirates! I've already had the distinct "pleasure" of crossing swords with them myself. They were the ones who decimated your fleet when …
+B5_7_6_title	Hatshepsut
+B5_7_6	[Garibald:0][Hatschipsut:1]Ha! We shall crush these Scottish pirates beneath our heel!
+B5_7_7_title	Garibald
+B5_7_7	[Garibald:1][Hatschipsut:0]I'm afraid I cannot offer you any military assistance…
+B5_7_8_title	Hatshepsut
+B5_7_8	[Garibald:0][Hatschipsut:1]That matters not, my dear Garibald. We shall put an end to these scoundrels' little game ourselves – and I am certain an opportunity will arise later for you to lend a hand.
+B5_8_1_title	Pirate Captain
+B5_8_1	[Pirat:1]By the ghost o' the deep, we're beaten! … Arrgh… and ye call yerself our patron goddess, Sekhmet?! What part o' the word "protection" did ye no' understand, eh?!
+B5_8_2_title	Hatshepsut
+B5_8_2	[none:0][Hatschipsut:1]Sekhmet, so you are the one behind this!
+B5_8_3_title	Sekhmet
+B5_8_3	[sachmet:1]Pah! I protect whom I please, and what I please! But above all, I DESTROY whom and what I please!
+B5_8_4_title	Hatshepsut
+B5_8_4	[sachmet:0][Hatschipsut:1]I have no fear of you, even if they call you the Mistress of Trembling. We have vanquished your henchmen, and we shall overcome whatever hurdle you throw at us next!
+B5_8_5_title	Garibald
+B5_8_5	[Garibald:1][Hatschipsut:0]Did I mention before that you are an absolute treasure of a woman, Hatshepsut? – So fearless, so noble … and beautiful. Allow me to pay you my humble respects.
+B5_8_6_title	Garibald
+B5_8_6	[Garibald:1][Hatschipsut:0]I shall dispatch a priest to grace your Hall of Offerings with a special barter trade, my most revered Pharaoh.
+B5_8_7_title	Rampage of Ruin!
+B5_8_7	In a fit of blind rage and sheer spite, Sekhmet has caused all Egyptian wells to collapse!
+B5_9_1_title	Important Hint!
+B5_9_1	Use Garibald's bartering offering to procure water.
+B5_10_1_title	Congratulations!
+B5_10_1	All required lodgings have been constructed.
+B5_11_1_title	Excellent!
+B5_11_1	The requested quantity of bread has been baked.
+B5_12_1_title	What a Calamity!
+B5_12_1	A pest has ruined part of your stored bread supply! Defeat your opponent swiftly so you can devote yourself entirely to agriculture once more.
+B5_13_title	Pay Attention!
+B5_13	Mud bricks can run out quickly during major construction projects. It is therefore advisable to build several brickworks and wells. Keep a close eye on the resource display in the top-right corner of the screen.
+B5_1_1_title	Sekhmet
+B5_1_1	[sachmet:1]Vermin, mould, and cesspits! May rot and putrefaction plague mankind until every last one of them has festered into black scabs …
+B5_1_2_title	Olympus
+B5_1_2	[sachmet:0][olympus:1]Whoa, steady on! Who rattled your cage, Sekhmet?
+B5_1_3_title	Kostas & Theofanos
+B5_1_3	[Theofanos:1][olympus:0]No one in particular… more like an Egyptian scarab named Hatshepsut.
+B5_1_4_title	Kostas & Theofanos
+B5_1_4	[Kostas:1][olympus:0]The Egyptians have successfully passed their first trial!
+B5_1_5_title	Olympus
+B5_1_5	[Kostas:0][olympus:1]Really now… Not half bad for a woman!
+B5_1_6_title	Hatshepsut
+B5_1_6	[Hatschipsut:1][olympus:0]For a woman?! What is that supposed to mean?!
+B5_1_7_title	Olympus
+B5_1_7	[Hatschipsut:0][olympus:1]Well… what I basically mean to say is the distinct possibility of matriarchy… erm… holding an equivalent status… I mean to say, female-led governance securing a majority—no, an absolute admiration…
+B5_1_8_title	Kostas & Theofanos
+B5_1_8	[Theofanos:1][olympus:0]Ahem, Boss… before you dig yourself an even bigger hole, you'd really best send Hatshepsut straight into the second trial!
+B5_2_1_title	Kostas & Theofanos
+B5_2_1	[Kostas:1]Well, if you look at it closely, the Bavarians had a fair bit of a tailwind during their trials. So it's only fair the Egyptians aren't left out in the cold. Start over from scratch… But don't you dare grass on us to the Big Boss!
+B6_0_1_title	Sekhmet
+B6_0_1	[sachmet:1]Those pathetic buffoons call themselves Scottish pirates?! Even that good-for-nothing Rascal is worth more than that lot!
+B6_0_2_title	Rascal
+B6_0_2	[sachmet:0][Severin:1]You are the cleverest, most gorgeous, and… most deliciously underhanded of all goddesses! It would be my absolute pleasure to be at your service!
+B6_0_3_title	Sekhmet
+B6_0_3	[sachmet:1][Severin:0]Splendid. Then destroy Hatshepsut!
+B6_0_4_title	Chieftain of the Asheekidafti
+B6_0_4	[Aegypter 1:1][Severin:0]Greetings! We are the last survivors of the Muzdafti and the Asheeki. We have joined forces and now call ourselves the Fearless Asheekidafti!
+B6_0_5_title	Chieftain of the Asheekidafti
+B6_0_5	[Aegypter 1:1][Severin:0]Hatshepsut is an ally of that Bavarian, Garibald—the very man who brought about the ruin of our two tribes! We stand with you, Colonel Rascal!
+B6_0_6_title	Rascal
+B6_0_6	[Aegypter 1:0][Severin:1]Any enemy of Garibald is a friend of mine—as is every extra blade! Together, we shall teach this Pharaoh what fear truly means!
+B6_0_7_title	Sekhmet
+B6_0_7	[sachmet:1]As if … Either way, I'm playing it safe this time. I shall smother this signature sport in its very infancy! And you, Rascal, will finish off the rest!
+B6_3_1_title	Hatshepsut
+B6_3_1	[Hatschipsut:1]I know this region well. By rights, there ought to be plenty of trees here, which we so desperately require for bowmaking.
+B6_3_2_title	Hatshepsut
+B6_3_2	[Hatschipsut:1]Ha, I've got it! For once, the forest dieback here has nothing to do with climate change, but with the wicked schemes of Sekhmet, goddess of vengeance!
+B6_3_3_title	Hatshepsut
+B6_3_3	[Hatschipsut:1][sachmet:0]Sekhmet! Cease ruining the woodland this very instant! Clear off, or I'll grass on you the moment I get a direct line to Olympus!
+B6_3_4_title	Sekhmet
+B6_3_4	[Hatschipsut:0][sachmet:1]You are sharp and swift, Hatshepsut. But unmasking me before every last tree has been destroyed will do you no good whatsoever. My allies from the south shall reach you soon enough. They will finish you off for good!
+B6_4_1_title	Moped
+B6_4_1	[Moped:1][Hatschipsut:0]Goodness me, am I glad to see another living soul for once!
+B6_4_2_title	Hatshepsut
+B6_4_2	[Moped:0][Hatschipsut:1]How peculiar … that Robinson Crusoe fellow from Garibald's tale was quite different from what I had imagined …
+B6_4_3_title	Moped
+B6_4_3	[Moped:1][Hatschipsut:0]No, no! My name is Moped. I've just returned from viewing an island just north of here – I had intended to purchase it. But with that appalling amount of woodland over there, it's completely out of the question!
+B6_4_4_title	Hatshepsut
+B6_4_4	[none:0][Hatschipsut:1]What marvellous news! Trees in the north! That must be the timber stock Sekhmet hasn't laid waste to yet. Quick, we simply must get over there. And you, Moped, shall guide us.
+B6_4_5_title	Sekhmet
+B6_4_5	[sachmet:1][Severin:0]May the bark beetle devour that cursed Pharaoh! Rascal! I know you Bavarians possess a potent ritual offering that …
+B6_4_6_title	Rascal
+B6_4_6	[sachmet:0][Severin:1]Say no more, you mean the offering that makes archers miss their mark completely. I shall prepare it at once.
+B6_5_1_title	Enter at Your Own Risk!
+B6_5_1	Crossing the desert requires: sturdy footwear, a mobile water source, and an unerring sense of direction.
+B6_6_1_title	Chieftain of the Asheekidafti
+B6_6_1	[Aegypter 1:1][Hatschipsut:0]At long last we meet face to face, Hatshepsut! Now your time has come!
+B6_6_2_title	Moped
+B6_6_2	[Moped:1][Hatschipsut:0]Well, either you conjure a colossal army of swordsmen out of thin air right this second, or you'd better start a Truce Offering post-haste.
+B6_6_3_title	Hatshepsut
+B6_6_3	[Moped:0][Hatschipsut:1]Who do you think you are to dare boss me around?! I am a mighty Egyptian ruler who … knows perfectly well herself that a Truce Offering is a remarkably clever move, provided …
+B6_6_4_title	Moped
+B6_6_4	[Moped:1][Hatschipsut:0]… provided one has sufficient gemstones at hand.
+B6_7_1_title	Hatshepsut
+B6_7_1	[Hatschipsut:1]By the sacred scarab, we have reached the Isle of Trees! Now the bowmakers can commence their work.
+B6_7_2_title	Moped
+B6_7_2	[Hatschipsut:0][Moped:1]The only thing that still gives me the collywobbles is that Bavarian offering – it could thoroughly ruin the score of your bespoke sporting discipline …
+B6_7_3_title	Hatshepsut
+B6_7_3	[Hatschipsut:1][Moped:0]I shall attend to that once I have assembled the requisite number of archers.
+B6_8_1_title	Rascal
+B6_8_1	[Severin:1]Ready the cannons! Hatshepsut's baggage train is near!
+B6_8_2_title	Kostas & Theofanos
+B6_8_2	[Kostas:1][Theofanos:0]Uh-oh, let's hope Hatshepsut isn't barmy enough to take Rascal on in an open fight. With Sekhmet backing him, he's like a hydra.
+B6_8_3_title	Kostas & Theofanos
+B6_8_3	[Kostas:0][Theofanos:1]Too true. Cut off one head of the hydra, and two more sprout in its place …
+B6_9_1_title	Splendid!
+B6_9_1	You have successfully defeated the Egyptian Asheekidafti tribe. Victory is now within your grasp.
+B6_10_1_title	Hatshepsut
+B6_10_1	[Hatschipsut:1][Moped:0]It's been nagging at the back of my mind. Tell me, Moped, don't I know you from somewhere?
+B6_10_2_title	Moped
+B6_10_2	[Hatschipsut:0][Moped:1]Could well be …
+B6_10_3_title	Hatshepsut
+B6_10_3	[Hatschipsut:1][Moped:0]Were you ever on "Crimewatch Offering"?
+B6_10_4_title	Moped
+B6_10_4	[Hatschipsut:0][Moped:1]No, but I was on "A Question of Sport."
+B6_10_5_title	Hatshepsut
+B6_10_5	[Hatschipsut:1][Moped:0]Ah, spot on! You're the one they kicked out for doping …
+B6_10_6_title	Moped
+B6_10_6	[Hatschipsut:0][Moped:1]I am Moped, the very woman who, at a mere eight stone two and barely five foot five, snatched fourteen gold medals in the shot put in a single season. – Nobody could fathom how that was possible without doping.
+B6_10_7_title	Moped
+B6_10_7	[Hatschipsut:0][Moped:1]So they gave me the sack, whereupon I founded the S.P.D.A.P.A., Reg. Charity — that is, the Society for the Protection of Doping-exposed Amateur and Professional Athletes. –
+B6_10_8_title	Moped
+B6_10_8	[Hatschipsut:0][Moped:1]Because there are offeri…—there are other means besides doping to improve one's chances of victory!…
+B6_11_1_title	Hatshepsut
+B6_11_1	[Hatschipsut:1]Marvellous! Soon we shall have amassed the required quantity of bows to equip our finest marksmen and take the field for the trial.
+B6_11_2_title	Sekhmet
+B6_11_2	[Hatschipsut:0][sachmet:1]Do you honestly believe a single one of your "finest" archers will hit the target once Rascal conducts the offering to make them miss their mark entirely?
+B6_11_3_title	Hatshepsut
+B6_11_3	[Hatschipsut:1][sachmet:0]You foul, treacherous fiend! … You wretched hussy posing as a goddess, I'll tear you to—
+B6_11_4_title	Moped
+B6_11_4	[Hatschipsut:0][Moped:1]Don't get your knickers in a twist, Hatshepsut! Any ritual offering can be neutralised by another. –
+B6_11_5_title	Moped
+B6_11_5	[Hatschipsut:0][Moped:1]Take me, for instance: from my active days as a shot putter, I happen to know a strictly confidential offering guaranteeing absolute precision for projectiles.
+B6_11_6_title	Moped
+B6_11_6	[Hatschipsut:0][Moped:1]Mind you, I only ever applied this offering to iron shot, but by rights, it ought to be transferable to arrows just as well… I could perform this offering at the Temple of Olympus on your behalf.
+B6_11_7_title	Moped
+B6_11_7	[Hatschipsut:0][Moped:1]However, I rather fear the perpetual financial hardships of my charity may prove exceedingly detrimental to my concentration… A modest donation on your part, however, would swiftly remedy the situation…
+B6_11_8_title	Hatshepsut
+B6_11_8	[Hatschipsut:1][Moped:0]Were I not in such a dire pickle, I would … arrgh … You shall have your donation!
+B6_12_1_title	Outstanding!
+B6_12_1	You have crossed the desert. Heartiest congratulations!
+B6_13_1_title	Place of Interest Discovered
+B6_13_1	You have settled land containing a Temple of Olympus. It is a tourist and pilgrim attraction, as it can be used for spectacular offerings. Perhaps it will prove useful to you once again.
+B6_14_1_title	Moped
+B6_14_1	[Moped:1]When gems upon the altar shine, the offering shall start in time! Thank you ever so much, dear Hatshepsut. I shall commence forthwith the moment the Temple of Olympus is connected to your road network.
+B6_15_1_title	Important Hint!
+B6_15_1	In the event that you run out of logs again in the future, the priests at your Hall of Offerings have devised a new offering that allows you to conjure tree trunks out of thin air.
+B6_1_1_title	Olympus
+B6_1_1	[Hatschipsut:0][olympus:1]My utmost compliments, Hatshepsut. One seldom sees such prowess. Every single archer hit the bullseye with pinpoint precision!
+B6_1_2_title	Sekhmet
+B6_1_2	[sachmet:1][Severin:0]What?! … How on earth is that possible?! Rascal! You told me your offering was completely foolproof! Why didn't a single Egyptian arrow miss its mark, then?
+B6_1_3_title	Rascal
+B6_1_3	[sachmet:0][Severin:1]I … erm, … am completely at a loss for words …
+B6_1_4_title	Olympus
+B6_1_4	[sachmet:0][olympus:1]Perhaps your little mortal friend was telling porkies, and his real name isn't Rascal at all, but Baron Munchausen … Ha-ha-ha-ha-ha-ha!
+B6_1_5_title	Sekhmet
+B6_1_5	[sachmet:1]Hmph.
+B6_1_6_title	Kostas & Theofanos
+B6_1_6	[Kostas:1][Theofanos:0]Called it! I knew it from the start!
+B6_1_7_title	Kostas & Theofanos
+B6_1_7	[Kostas:0][Theofanos:1]What? That Rascal is an utter fraud?
+B6_1_8_title	Kostas & Theofanos
+B6_1_8	[Kostas:0][Theofanos:1]Rubbish. That every Hydra has an Achilles' heel where you can grab it and bring it crashing down.
+B6_2_1_title	Hatshepsut
+B6_2_1	[Hatschipsut:1]What a total disaster! … But never fear. I shall grass on Sekhmet to Olympus, exactly as I threatened, and he'll have no choice whatsoever but to grant us a second chance.
+B7_0_1_title	Olympus
+B7_0_1	[Hatschipsut:0][olympus:1]The time has now come to provide intoxicating beverages. – And you'd better look lively with that delivery. Because Sekhmet beside me here is—for some reason or other—rather cross …
+B7_0_2_title	Sekhmet
+B7_0_2	[sachmet:1]I am not cross! I … am … INCREDIBLY- EXCEEDINGLY- VENGEFULLY- DOUBLE- AND- TRIPLE- LURIDLY LIVID!
+B7_0_3_title	Kostas & Theofanos
+B7_0_3	[Theofanos:1][Kostas:0]And the only remedy when Sekhmet is incredibly- exceedingly- vengefully- double- and- triple- luridly livid, is a proper skinful of beer …
+B7_0_4_title	Hatshepsut
+B7_0_4	[Hatschipsut:1]Beer?! That devil's brew numbs the senses! We Egyptians have foresworn all alcohol. We drink milk … wholesome goat's milk!
+B7_0_5_title	Olympus
+B7_0_5	[Hatschipsut:0][olympus:1]I don't give a toss what you drink. I, for one, want beer. I expect your delivery. End of discussion.
+B7_3_1_title	Notice
+B7_3_1	The Egyptians cannot produce beer. Obtain the beer through a bartering offering.
+B7_4_1_title	Information
+B7_4_1	Expand across the entire island. Use the space of each oasis wisely. Construct military buildings in such a way that your territory encompasses a new oasis.
+B7_5_1_title	Sekhmet
+B7_5_1	[sachmet:1]Those Egyptian renegades are utterly useless, and the Scottish pirates are nothing but bathtub commodores! Not to mention that bungling dabbler in ritual offerings, Rascal… Grrrr…
+B7_5_2_title	Sekhmet
+B7_5_2	[sachmet:1][Hatschipsut:0]Earthquakes, rumbling thunder, lightning storms!… Up until now, you have fought mere mortals, Hatshepsut. Now you must face a goddess! Mwahahahaha!
+B7_5_3_title	Hatshepsut
+B7_5_3	[sachmet:0][Hatschipsut:1]I do not fear your wrath!
+B7_5_4_title	Sekhmet
+B7_5_4	[sachmet:1][Hatschipsut:0]Well, you jolly well ought to! Because in short order, I shall render one of your oases barren and bring every building upon it crashing down… And there isn't a blessed thing you can do to stop me!
+B7_5_5_title	Hatshepsut
+B7_5_5	[none:0][Hatschipsut:1]To work, my subjects, to work! We must double our grain production and deliver the beer before Sekhmet begins her rampage of destruction! …
+B7_5_6_title	Hatshepsut
+B7_5_6	[none:0][Hatschipsut:1]In return, I promise you all extra annual leave … performance bonuses … profit-sharing upon completion! Just put your backs into it so that—
+B7_5_7_title	Moped
+B7_5_7	[Moped:1][Hatschipsut:0]If I might briefly interject … You can achieve double grain production far more economically … I suggest you pay your Hall of Offerings a little visit.
+B7_5_8_title	Hatshepsut
+B7_5_8	[none:0][Hatschipsut:1]Oh! … Workers, strike that from the record! To the temple!
+B7_6_1_title	Hatshepsut
+B7_6_1	[Hatschipsut:1][McDoyle:0]McDoyle! You here? Have you come to apologise for the scandalous behaviour of your countrymen, by any chance? Those Scottish pirates have caused us no end of grief.
+B7_6_2_title	McDoyle
+B7_6_2	[Hatschipsut:0][McDoyle:1]Och, I'm right sorry to hear that, noble Hatshepsut. Aye, in truth I've rallied me finest lads to put an end to those scoundrels' wee game.
+B7_6_3_title	Hatshepsut
+B7_6_3	[Hatschipsut:1][McDoyle:0]You would do such a thing for me? You really shouldn't have.
+B7_6_4_title	McDoyle
+B7_6_4	[Hatschipsut:0][McDoyle:1]Erm, … to be strictly accurate, lass, those dishonourable ruffians must be brought to heel because they're draggin' the good name o' all Scottish clans through the mud. Me lads and I shall carry out this mission from a neighbourin' isle.
+B7_7_1_title	McDoyle
+B7_7_1	[McDoyle:1][Hatschipsut:0]Ouch! Those pirates are a stubborn lot, Pharaoh, tougher than I figured. – We canna keep the blackguards at bay unless ye lend us a hand wi' some weapons and coin.
+B7_7_2_title	Hatshepsut
+B7_7_2	[McDoyle:0][Hatschipsut:1]How do you imagine that working? I must make haste with the delivery for Olympus, for I can already feel Sekhmet's fiery breath down the back of my neck …
+B7_7_3_title	McDoyle
+B7_7_3	[McDoyle:1][Hatschipsut:0]Did ye say Sekhmet? Just the other day, I had a right fascinatin' chinwag wi' an Egyptian scholar about Sekhmet …
+B7_7_4_title	Hatshepsut
+B7_7_4	[McDoyle:0][Hatschipsut:1]Then you know the tale of how Sekhmet was once sent down to Earth with orders to judge the non-believers, only to fly into a murderous frenzy. We cannot allow history to repeat itself!
+B7_7_5_title	McDoyle
+B7_7_5	[McDoyle:1][Hatschipsut:0]Then hear what I learned from that Egyptian scholar, lass: Sekhmet's bloodlust was halted back then by nae other than the sun god Ra – by gettin' her blind drunk!
+B7_7_6_title	Hatshepsut
+B7_7_6	[McDoyle:0][Hatschipsut:1]Drunk?! That is news to me! – With an offering, that ought to be entirely possible! I thank you for this counsel.
+B7_7_7_title	Hatshepsut
+B7_7_7	[McDoyle:0][Hatschipsut:1]By this trick, not only shall we buy ourselves precious time, but we shall most certainly have the means to grant your request for reinforcement.
+B7_8_1_title	Alarm!
+B7_8_1	Hurry and begin the offering that appeases Sekhmet before the "Mistress of Trembling" makes good on her threat and destroys the buildings in one of the oases!
+B7_9_1_title	Reminder
+B7_9_1	Do not forget that McDoyle requires weapons and coins to hold his own against the pirates.
+B7_10_1_title	Expression of Thanks
+B7_10_1	McDoyle has gratefully accepted the coins and weapons. Now he will be able to put an end to the Scottish pirates once and for all.
+B7_11_1_title	McDoyle
+B7_11_1	[McDoyle:1][Hatschipsut:0]Thanks tae yer grand help, Hatshepsut, we've smashed those Scottish pirates! And ye've done a massive favour no' just tae me, but tae me fellow countryman McHammer as weel.
+B7_11_2_title	McDoyle
+B7_11_2	[McDoyle:1][Hatschipsut:0]Seems he fell victim tae the pirates too, for I found McHammer's signet ring inside their headquarters. I'll return the ring post-haste and tell the clans all aboot the big-hearted generosity o' the Egyptian Pharaoh.
+B7_12_1_title	McDoyle
+B7_12_1	[McDoyle:1]A man must ken when it's time to leave! … Leave?! … Run for yer lives, mair like! Fall back, lads! Swim over to Hatshepsut's isle!
+B7_12_2_title	Hatshepsut
+B7_12_2	[McDoyle:0][Hatschipsut:1]McDoyle! … How delightful that you are taking advantage of a little swimming excursion to pay me a visit, and—
+B7_12_3_title	McDoyle
+B7_12_3	[McDoyle:1][Hatschipsut:0]A seaside dip?! We were runnin' for our bleedin' lives! And all because ye sent us a pair o' showroom display models instead of a proper shipment o' weapons!…
+B7_12_4_title	McDoyle
+B7_12_4	[McDoyle:1][Hatschipsut:0]To say naethin' o' the fact that one gets mair coin from a stingy pawnbroker than from you! … After a fright like that, I need a dram o' whisky, and sharpish!
+B7_12_5_title	Hatshepsut
+B7_12_5	[McDoyle:0][Hatschipsut:1]I … we … we haven't got any. Only beer, but—
+B7_12_6_title	McDoyle
+B7_12_6	[McDoyle:1][Hatschipsut:0]Beer? It's got alcohol in it … Hand it over!
+B7_12_7_title	Kostas & Theofanos
+B7_12_7	[Kostas:1][Theofanos:0]Did you see that? That McDoyle fellow can certainly put it away, can't he?
+B7_12_8_title	Kostas & Theofanos
+B7_12_8	[Kostas:0][Theofanos:1]Heh-heh, serves her right, poetic justice! If Hatshepsut had helped him as promised, he'd have stayed on his own island instead of draining her beer reserves dry.
+B7_13_1_title	Pirate Captain
+B7_13_1	[Pirat:1]Ha-ha! That McDoyle laddie is beaten! Now we can sail over to the desert island and pillage the Egyptian settlements!
+B7_14_1_title	Dire News
+B7_14_1	You failed to appease Sekhmet with an offering. Out of pure malice, she has rendered one of your oases barren and destroyed its buildings.
+B7_1_1_title	Olympus
+B7_1_1	[olympus:1]Why on earth are the Egyptians building lighthouses in the middle of the desert? …
+B7_1_2_title	Kostas & Theofanos
+B7_1_2	[olympus:0][Kostas:1]… perhaps so all the ships of the desert can navigate their way?
+B7_1_3_title	Kostas & Theofanos
+B7_1_3	[olympus:0][Theofanos:1]Rubbish, those aren't lighthouses at all. Those are glowing sacrificial braziers!
+B7_1_4_title	Sekhmet
+B7_1_4	[sachmet:1][Theofanos:0]Golden braziers … hic … brimmin' with rose petals … hic…
+B7_1_5_title	Olympus
+B7_1_5	[olympus:1][Theofanos:0]Aha … I see! One member of the Olympic Committee has already sampled and approved Hatshepsut's beverage production! Well then, my angels … that means we only need to split the delivered beer barrels three ways …
+B7_1_6_title	Kostas & Theofanos
+B7_1_6	[olympus:0][Kostas:1]Oi, boss! Why do us angels only get one single barrel between us, then?!
+B7_1_7_title	Olympus
+B7_1_7	[olympus:1][Kostas:0]Because I have to do all the dreary paperwork and issue Hatshepsut with her Olympic Certificate – and because you two need to keep a clear head. After all, we still need a messenger to deliver the documentation …
+B7_1_8_title	Kostas & Theofanos
+B7_1_8	[olympus:0][Kostas:1]Oh, come off it!… We'll miss our favourite telly show: "Only Fools and Settlers"!
+B7_1_9_title	Olympus
+B7_1_9	[olympus:1][Kostas:0]Not another peep out of you. You two shall deliver the Olympic Certificate to Hatshepsut – and then it's only the Scots left to prove their mettle.
+B7_2_1_title	Olympus
+B7_2_1	[olympus:1][sachmet:0]Sekhmet! You have meddled in the competition without authorisation, even though overt intervention strictly requires the unanimous consent of the entire Committee. Owing to this blatant foul, the contest must be repeated!
+B8_0_1_title	McDoyle
+B8_0_1	[McDoyle:1][olympus:0]Oi, Olympus! … Olympus! … What's goin' on up there wi' you lot? When can we finally get this contest underway?!
+B8_0_2_title	Olympus
+B8_0_2	[McDoyle:0][olympus:1]Uuuggh… Don't shout so loud! … My head still feels like absolute mush from all that beer… and our colleague Sekhmet is in the exact same state…
+B8_0_3_title	Kostas & Theofanos
+B8_0_3	[Kostas:1][Theofanos:0]Heavy drinking always catches up with you. That is precisely why we choose to abstain…
+B8_0_4_title	Olympus
+B8_0_4	[Kostas:0][olympus:1]Mmm… Arghh… my head!…
+B8_0_5_title	Kostas & Theofanos
+B8_0_5	[Kostas:0][Theofanos:1]Heh-heh, I reckon Sekhmet and the Big Boss wouldn't survive another drinking contest anytime soon…
+B8_0_6_title	Kostas & Theofanos
+B8_0_6	[Kostas:1][Theofanos:0]So the next trial is for catering, then?
+B8_0_7_title	Olympus
+B8_0_7	[Kostas:0][olympus:1]Urgh… I couldn't stomach a single morsel right now… No, no… start with the bespoke sporting discipline. McDoyle—what is the Scots' proposal?
+B8_0_8_title	McDoyle
+B8_0_8	[McDoyle:1][olympus:0]Caber tossing. 'Tis the crowning event for the heavyweights at our Highland Games!
+B8_0_9_title	Kostas & Theofanos
+B8_0_9	[Kostas:0][Theofanos:1]Oh, smashing! This'll be a right laugh—the lads wear skirts for that one, don't they?
+B8_0_10_title	McDoyle
+B8_0_10	[Theofanos:0][McDoyle:1]They're no' skirts! Kilts, if ye please!
+B8_3_1_title	Rascal
+B8_3_1	[Severin:1]Sekhmet lying in bed with a monumental hangover buys me a bit of breathing space. However, the moment her head clears and she sees the trials are still in full swing, she'll fly into an absolute fury…
+B8_3_2_title	Rascal
+B8_3_2	[Severin:1]And I rather fear I won't escape in one piece… Hmm, I'd better make good use of this time to get back in Sekhmet's good books by sabotaging McDoyle's preparations for the bespoke discipline!
+B8_4_1_title	McDoyle
+B8_4_1	[McDoyle:1][Garibald:0]Garibald! What a grand pleasure it is to see ye! Have ye chosen the Highlands for yer exile, then?
+B8_4_2_title	Garibald
+B8_4_2	[McDoyle:0][Garibald:1]Indeed. So long as that usurper Rascal keeps me from my homeland, I shall study under your Scottish swashbucklers to acquire the knowledge needed to reclaim my kingdom!
+B8_4_3_title	McDoyle
+B8_4_3	[McDoyle:1][Garibald:0]Splendidly spoken, Garibald! And who might this delightful wee lady at yer side be?
+B8_4_4_title	Garibald
+B8_4_4	[McDoyle:0][Garibald:1]Allow me to introduce Moped. Her profession is—or rather, was—the shot put. She heard that your Highland Games feature a discipline not entirely unlike the shot put…
+B8_4_5_title	McDoyle
+B8_4_5	[McDoyle:1][Moped:0]Aye, spot on! We call it "Putting the Stone"—stone putting.
+B8_4_6_title	Moped
+B8_4_6	[McDoyle:0][Moped:1]That must require a great deal of raw power—and that brings me to my primary purpose. I conduct educational outreach regarding doping, and I am looking to open a Highland branch of my charity.
+B8_4_7_title	Moped
+B8_4_7	[McDoyle:0][Moped:1]Should you require assistance with your bespoke sporting discipline or any other unforeseen hiccups, simply pay a visit to the charity's collection tin. In exchange for gemstones, you shall receive some rather splendid ritual offerings…
+B8_4_8_title	McDoyle
+B8_4_8	[McDoyle:1][Moped:0]Nae need, lass. Our druids developed offerings to kick the Scottish economy into high gear ages ago. What's mair, we hold offerings to sabotage the productivity o' our rivals, and…
+B8_4_9_title	Moped
+B8_4_9	[McDoyle:0][Moped:1]I am… thoroughly impressed… by you. Mmm, and all of a sudden, my knees have gone completely weak…
+B8_5_1_title	McDoyle
+B8_5_1	[McDoyle:1][Moped:0]Ye spoke earlier o' yer collection tin and o' gemstones, lass. Whatever gave ye the notion that I'd have any?
+B8_5_2_title	Moped
+B8_5_2	[McDoyle:0][Moped:1]Well, the air practically reeks of massive sparklers around here. Hadn't you noticed? There must be a right substantial gemstone deposit close by!
+B8_6_1_title	Rascal
+B8_6_1	[Severin:1]Garibald is here?! What a stroke of good fortune! That allows me to kill two birds with one stone! I'll sabotage McDoyle AND destroy that Bavarian milksop!
+B8_6_2_title	Rascal
+B8_6_2	[Severin:1]That way, I win Sekhmet's favour and simultaneously ensure no one can ever challenge my claim to the Bavarian throne!
+B8_6_3_title	Kostas & Theofanos
+B8_6_3	[Theofanos:1][Kostas:0]Could you grab me another bag of popcorn? Things are getting proper juicy down here with the Scots!
+B8_7_1_title	McDoyle
+B8_7_1	[McDoyle:1]Blast and damnation! A firebug has set fire tae the woodcutters' lodges an' the tailors' shops! Quick, build wells an' draw water so we can douse the flames an' get back tae work!
+B8_8_1_title	McDoyle
+B8_8_1	[McDoyle:1]Good grief! Now the flames have spread tae the storehouses too! We need mair wells tae douse the fires, an' sharpish! Otherwise we'll end up losin' our entire production!
+B8_9_1_title	Rascal
+B8_9_1	[Severin:1][McDoyle:0]Oi, you skirt-wearer! Clear off, or I'll snatch your throne right from under you as well!
+B8_10_1_title	Garibald
+B8_10_1	[Garibald:1][McDoyle:0]Help, McDoyle, help! Rascal's army is at the very gates of my settlement! Merciful heavens, there is nowhere on earth safe from that brawling brute! McDoyle, I beseech you, hasten to my aid!
+B8_10_2_title	Moped
+B8_10_2	[Moped:1][McDoyle:0]For goodness' sake, McDoyle! You must help Garibald. I mean… do something—just don't go charging into battle yourself!
+B8_10_3_title	McDoyle
+B8_10_3	[Moped:0][McDoyle:1]Dinna fret, me dear Moped. We'll stand by Garibald and read that brute Rascal the riot act!
+B8_10_4_title	Moped
+B8_10_4	[Moped:1][McDoyle:0]If there's no two ways about it, I must let you go. But please, perform a few ritual offerings beforehand to bolster your army—otherwise I won't have a single moment's peace until I see you safe and sound again!
+B8_11_1_title	Garibald
+B8_11_1	[Garibald:1][McDoyle:0]Victory! McDoyle, we are triumphant!
+B8_11_2_title	McDoyle
+B8_11_2	[Garibald:0][McDoyle:1]Tis no' a complete victory, Garibald. For Rascal has slipped through our fingers, an' his allies in the north…
+B8_11_3_title	Rascal's Firebug
+B8_11_3	[Bajuware:1][McDoyle:0]We surrender! Without Rascal's backing, we haven't a prayer. Please, accept our offer of peace!
+B8_12_1_title	Garibald
+B8_12_1	[Garibald:1][McDoyle:0]Rascal has captured my settlement! I only managed to escape his henchmen in the nick of time!
+B8_13_1_title	Top Hole!
+B8_13_1	You have produced enough kilts.
+B8_14_1_title	Spot on!
+B8_14_1	The required quantity of logs has been gathered for the contest.
+B8_15_1_title	Top Job!
+B8_15_1	The fires have been extinguished. Production can now resume.
+B8_16_1_title	Steady on!
+B8_16_1	Your settlement now borders enemy territory.
+B8_1_1_title	McDoyle
+B8_1_1	[none:0][McDoyle:1]Sorted! That was a piece o' cake!
+B8_1_2_title	Garibald
+B8_1_2	[Garibald:1][McDoyle:0]Well now, a fair bit of property got smashed to smithereens. And let us not forget all the bumps and bruises we sustained from that scrap with Rascal…
+B8_1_3_title	Moped
+B8_1_3	[Moped:1]Oh, Garibald—why must you always look on the dark side of everything? McDoyle, you are my hero!
+B8_1_4_title	Olympus
+B8_1_4	[olympus:1]Aye, you completed the trial with flying colours, McDoyle! And that's despite your men wearing skirts…
+B8_1_5_title	McDoyle
+B8_1_5	[olympus:0][McDoyle:1]They're no' skirts, they're kilts! KILTS!
+B8_1_6_title	Olympus
+B8_1_6	[olympus:1][McDoyle:0]All right, all right, keep your hair on… Get an early night, for tomorrow brings your next trial.
+B8_1_7_title	McDoyle
+B8_1_7	[olympus:0][McDoyle:1]Well now, lookin' at this charmin' company in the shape o' a certain ex-shot-putter, I'm afraid an early night is somethin' I canna rightly promise ye…
+B8_2_1_title	Olympus
+B8_2_1	[olympus:1][McDoyle:0]Well, that contest went properly pear-shaped—and that's despite the Scots not even wearing trousers! You have squandered humanity's dignity and must now face the wrath of the gods! Sekhmet!
+B8_2_2_title	Kostas & Theofanos
+B8_2_2	[olympus:0][Kostas:1]Sekhmet sends her apologies, Boss. She's still nursing a splitting headache…
+B8_2_3_title	Olympus
+B8_2_3	[olympus:1][McDoyle:0]What? How's that? The execution squad is indisposed?! Well, in that case… McDoyle, consider this a stay of execution and have another crack at the trial in the meantime!
+B9_0_1_title	Olympus
+B9_0_1	[none:0][olympus:1]The demonstration of the Scottish bespoke sporting discipline was rather edifying. Let us move on to the second trial…
+B9_0_2_title	Sekhmet
+B9_0_2	[sachmet:1][olympus:0]What?! We're already onto the Scots? The second trial already?!… How on earth did I miss that?!
+B9_0_3_title	Kostas & Theofanos
+B9_0_3	[sachmet:0][Kostas:1]That's what's known as a blackout, Sekhmet.
+B9_0_4_title	Sekhmet
+B9_0_4	[sachmet:1]Arrgh, … I shall have words with those mortals once I'm back at full strength!
+B9_0_5_title	McDoyle
+B9_0_5	[McDoyle:1]Hmm, what was it that Egyptian scholar said aboot Sekhmet again? "Sensible she is only when sober she is NOT"… or somethin' along those lines.
+B9_0_6_title	McDoyle
+B9_0_6	[McDoyle:1]I must see to it that her mind stays thoroughly pickled for a good while yet. Olympus, I'd be right pleased tae demonstrate Scottish beverage production tae ye now.
+B9_0_7_title	Olympus
+B9_0_7	[McDoyle:0][olympus:1]That is acceptable—provided it isn't beer…
+B9_0_8_title	McDoyle
+B9_0_8	[McDoyle:1][olympus:0]How would ye fancy fresh spring water—wi' a golden taste? We call it the "water o' life"…
+B9_0_9_title	Olympus
+B9_0_9	[McDoyle:0][olympus:1]That sounds splendid! Produce it, then, this golden water of yours—and don't be stingy with it!
+B9_0_10_title	Kostas & Theofanos
+B9_0_10	[Kostas:1][Theofanos:0]Rather crafty, keeping the Big Boss in the dark about the proof of this "water of life", eh?
+B9_0_11_title	Kostas & Theofanos
+B9_0_11	[Kostas:0][Theofanos:1]Aye, and Sekhmet's going to be absolutely thrilled, I'm sure!
+B9_3_1_title	Garibald
+B9_3_1	[Garibald:1][McDoyle:0]I must bid you farewell for a few days, McDoyle—pressing business commitments, you understand…
+B9_3_2_title	McDoyle
+B9_3_2	[Moped:0][McDoyle:1]"Parting is a bitter blow, especially when the sun has only just risen," as me good old pal McDonald used to say.
+B9_3_3_title	Moped
+B9_3_3	[Moped:1][McDoyle:0]If I am the sun you are referring to, McDoyle, I can put your mind at rest. I shan't be departing with Garibald; I am staying right here.
+B9_3_4_title	Moped
+B9_3_4	[Moped:1][McDoyle:0]The Highland branch of my charity is doing remarkably well, you see—and business will be booming even further once the whole world catches the feature on "A Doping-Free Career" on the telly show "Starting Pistol"…
+B9_3_5_title	McDoyle
+B9_3_5	[Moped:0][McDoyle:1]Well then, I'd best see to the whisky production double-quick, before me Highlands get completely overrun by swarms o' Moped fans, eh?
+B9_4_1_title	Sekhmet
+B9_4_1	[sachmet:1]Oof… this headache is going to be the death of me! Hardly the ideal state for taking on those wretched mortals!… Arrgh…
+B9_4_2_title	Moped
+B9_4_2	[Moped:1]How marvellous! It's just as McDoyle said: the broadcast of "A Doping-Free Career" hasn't been off the air an hour, and already the first pilgrims are arriving!
+B9_4_3_title	Sekhmet
+B9_4_3	[sachmet:1]Wh-what?! Egyptian pilgrims in the Highlands?!… Oh, then there is a way to intervene after all, without me having to lift a single finger myself!
+B9_5_1_title	Good Progress
+B9_5_1	You have settled the minimum number of islands. The farmers have resumed work. Maintain possession of the islands so the farmers do not strike again.
+B9_6_1_title	McDoyle
+B9_6_1	[McDoyle:1]Blasted thunder and lightning! Moped's fans are growin' by the dozen! They're poppin' up all over the place like mushrooms! 'Tis high time we took some security precautions, lads.
+B9_7_1_title	Moped
+B9_7_1	[Moped:1][Aegypter 1:0]Welcome, dear pilgrims! Welcome! … Hmm, hang on a moment, don't I know you from somewhere?
+B9_7_2_title	Moped-Fan
+B9_7_2	[Moped:0][Aegypter 1:1]Arrgh, the game is up…!
+B9_7_3_title	Moped-Fan
+B9_7_3	[Moped:0][Aegypter 2:1]Erm, what my colleague means to say is… Well, we're your groupies, Moped… Perhaps you recognise us from an autograph signing?…
+B9_7_4_title	Moped
+B9_7_4	[Moped:1][Aegypter 2:0]Yes… that must be it.
+B9_7_5_title	Sekhmet
+B9_7_5	[sachmet:1]Rancid entrails, that nearly went pear-shaped!
+B9_7_6_title	Sekhmet
+B9_7_6	[sachmet:1]… And I expressly told those clumsy halfwits—the heirs to those already clumsy Asheekidafti—time and again to watch their step when mingling amongst the Highland pilgrims disguised as fans!
+B9_8_1_title	Heir of the Asheekidafti
+B9_8_1	[Aegypter 1:1]Into battle! Now the heirs of the Asheekidafti shall avenge their fathers from the Asheeki and Muzdafti tribes! At last, we shall settle the debt of our ancestors with Sekhmet! Into battle against McDoyle!
+B9_8_2_title	McDoyle
+B9_8_2	[McDoyle:1]Our foes have disguised themselves as Moped groupies! To arms, lads! Secure the approaches tae the whisky distilleries first!
+B9_8_3_title	Moped
+B9_8_3	[Moped:1]Oh goodness me… oh dear, oh dear… this turn of events casts a terrible shadow over my charity! This is veeeery, very bad publicity…
+B9_9_1_title	Sigh of Relief …
+B9_9_1	Basic security has been established. It would nonetheless be advisable to expand your military even further.
+B9_10_1_title	Well done!
+B9_10_1	You have defeated the heirs of the Asheekidafti in the north, who so deceitfully mingled amongst the unsuspecting Moped fans.
+B9_11_1_title	Top-Notch!
+B9_11_1	You have defeated the despicable heirs of the Asheekidafti in the south, who underhandedly wormed their way in amongst the clueless Moped fans.
+B9_12_1_title	Farmers' Strike!
+B9_12_1	The Scottish farmers are refusing to work! They can no longer bear the sight of Moped fans heedlessly trampling over their fields on their pilgrimage tours.
+B9_12_2_title	Farmers' Strike!
+B9_12_2	The farmers will only resume work once areas with sufficient room for farms are made available on the neighbouring islands, where they can get some peace and quiet from the pilgrims.
+B9_1_1_title	Moped
+B9_1_1	[Moped:1]This is an utterly bleak day…
+B9_1_2_title	McDoyle
+B9_1_2	[Moped:0][McDoyle:1]But we've done it, Moped! The trial is passed!
+B9_1_3_title	Moped
+B9_1_3	[Moped:1]Bwaaaah-hu-hu-huuu… sob… an absooolutely pitch-black day… the reputation of my charity is completely down the pan!… Wuuuu-waaaah-hu-hu-huuu…
+B9_1_4_title	Olympus
+B9_1_4	[olympus:1][McDoyle:0]Ha, your "water of life" is the absolute business!… Mmmmm! Makes you forget all your troubles in two shakes of a lamb's tail—Moped ought to try a tipple herself…
+B9_1_5_title	Sekhmet
+B9_1_5	[none:0][sachmet:1]What a cursed heap of maggots! Those heirs of the Asheekidafti are truly even more bird-brained than I thought! A plague of boils upon their necks, the miserable good-for-nothings!
+B9_1_6_title	Olympus
+B9_1_6	[olympus:1][sachmet:0]Right then, Sekhmet. That's enough cursing out of you; get a wee dram of this "water of life" down your hatch…
+B9_1_7_title	Sekhmet
+B9_1_7	[olympus:0][sachmet:1]Pah, "water of life"!… My life is an utter tragedy… that is currently… hic… turning into a lovely pink mist of rose petals… All of a sudden, I feel like promoting world peace…
+B9_1_8_title	Kostas & Theofanos
+B9_1_8	[Kostas:1][Theofanos:0]Ha-ha, I'd say that McDoyle fellow pulled that off rather brilliantly! The trial is passed, and Sekhmet is in a drunken stupor once again…
+B9_1_9_title	Kostas & Theofanos
+B9_1_9	[Kostas:0][Theofanos:1]Too right… and the Highlands are free of Moped fans once more. As for McDoyle having to comfort poor Moped at great length afterwards—I don't suppose he'll have much to complain about, eh? Heh-heh-heh-heh!
+B9_2_1_title	Olympus
+B9_2_1	[olympus:1][McDoyle:0]What on earth are those Egyptians doing in Scotland?! This is yet another trick by you mortals to swindle me out of my "water of life" … McDoyle, this simply won't do. You shall start over from scratch at once!
+B10_0_1_title	McDoyle
+B10_0_1	[McDoyle:1]These trials are a right grand laugh! And wi' Sekhmet out o' commission, the final task is bound to be a piece o' cake!
+B10_0_2_title	Moped
+B10_0_2	[McDoyle:0][Moped:1]McDoyle! Garibald has returned!
+B10_0_3_title	McDoyle
+B10_0_3	[McDoyle:1]Those Bavarian ships are lookin' right battered, mind—and Garibald himself is hangin' over the gunwale, pale as a sheet and green around the gills! Well, the Bavarians are simply no' such crackin' sailors as us Scots…
+B10_0_4_title	Garibald
+B10_0_4	[McDoyle:0][Garibald:1]Merciful heavens, McDoyle! We only escaped a ruthless band of pirates by the skin of our teeth! They ambushed us and made off with several crates of gemstones and—Lord Almighty above—our Olympic Certificate!
+B10_0_5_title	McDoyle
+B10_0_5	[McDoyle:1][Garibald:0]"A vessel sailin' into harbour wi' burnin' sails seldom brings glad tidings," as me good old pal McDonald used to say in times like these. I ought tae have kenned somethin' was amiss…
+B10_0_6_title	Garibald
+B10_0_6	[McDoyle:0][Garibald:1]Good Lord Almighty, without that certificate we cannot prove the Bavarian victories!
+B10_0_7_title	McDoyle
+B10_0_7	[McDoyle:1]Aye, and if Olympus stubbornly insists ye never passed the trials in the first place… then things are lookin' right grim nae just for the Bavarians, but for the whole o' mankind!…
+B10_0_8_title	McDoyle
+B10_0_8	[McDoyle:1]I shall stall our final trial and set off in hot pursuit o' those pirates this very instant. There's far too much at stake if we dinna get yer certificate back!
+B10_3_1_title	McDoyle
+B10_3_1	[McDoyle:1]Ha! Tracked down those pirates at long last! What in the world?! They're the very same Scottish buccaneers I fought back in Egyptian waters—I thought I'd finished that lot off for good long ago…
+B10_3_2_title	McDoyle
+B10_3_2	[McDoyle:1]But now those reputation-wreckers are caught in a proper trap! Just north o' their camp lies the settlement o' McHammer…
+B10_3_3_title	McDoyle
+B10_3_3	[McDoyle:1][McHammer:0]Oi, McHammer! Ye still owe me a favour, laddie—remember when I brought back yer pricey signet ring after findin' it in the pirates' plunder?! Fight by me side against the pirates now!
+B10_3_4_title	McHammer
+B10_3_4	[McDoyle:0][McHammer:1]The pirates?… Erm… aye, right enough. The pirates! Attack them from the south. I'll fight me way forward from the north.
+B10_4_1_title	McDoyle
+B10_4_1	[McDoyle:1][McHammer:0]Oi, McHammer! Are me lads and I supposed to do all the graft on our own? Where've ye got to, then?
+B10_4_2_title	McHammer
+B10_4_2	[McDoyle:0][McHammer:1]These pirates are a right treacherous bunch! A ferocious battle is ragin' up here in the north…
+B10_4_3_title	Rascal
+B10_4_3	[Severin:1][sachmet:0]Oi, Sekhmet! McDoyle is being led right up the garden path by one of his own countrymen! We must exploit this tactically. The moment McDoyle is weakened enough, our time to strike will have arrived!
+B10_4_4_title	Sekhmet
+B10_4_4	[Severin:0][sachmet:1]Yes, yes… oooh, billows of whisky are clouding my brain… You have free rein as far as I'm concerned, Rascal. Do whatever you fancy.
+B10_5_1_title	Caution!
+B10_5_1	The pirates are getting rather cocky now. They snuck into your storehouses under cover of night and pinched your bread. Defeat them so this doesn't happen again!
+B10_6_1_title	McDoyle
+B10_6_1	[McDoyle:1]Thank the Lord, here are Garibald's belongings—the crates o' gemstones and the Bavarians' Olympic Certificate!
+B10_6_2_title	Garibald
+B10_6_2	[McDoyle:0][Garibald:1]Merciful heavens above, the pirates are fleeing north towards your countryman, McHammer!
+B10_6_3_title	McDoyle
+B10_6_3	[McDoyle:1]To McHammer?! Then that scoundrel was leadin' me by the nose the whole bloomin' time!
+B10_6_4_title	McDoyle
+B10_6_4	[McDoyle:1]That means McHammer is the pirates' true paymaster, and the signet ring I found on their isle in the Egyptian Sea wasna loot at all, but his letter o' marque! Curse it all!
+B10_6_5_title	McHammer
+B10_6_5	[McDoyle:0][McHammer:1]That realisation willna do ye a lick o' good now, McDoyle! Ye've blown me cover—and for that, ye must die!
+B10_7_1_title	Grand Job!
+B10_7_1	You have defeated McHammer! He will now be handed over to the clans so he can face a fair and proper trial.
+B10_8_1_title	Rascal
+B10_8_1	[Severin:1]Now or never! Storm the fortress and take that milksop Garibald prisoner!
+B10_8_2_title	Garibald
+B10_8_2	[Severin:0][Garibald:1]God's holy sacrament, is there nowhere on Earth safe from this ruthless rogue Rascal?!… Whaaaaaaaa… Keep your hands off me!… To my aid! Help!
+B10_8_3_title	Rascal
+B10_8_3	[Severin:1]Too late! Your settlement is mine, you lily-livered coward! Just like the Bavarian throne! Guards! Throw this milksop into the deepest dungeon of this fortress to rot! Ha-ha-ha-ha-ha!
+B10_9_1_title	Good Work!
+B10_9_1	You have constructed all fortresses and all storehouses.
+B10_10_1_title	McDoyle
+B10_10_1	[McDoyle:1]I canna bring this contest to a close so long as poor Garibald is held captive! Bakers, hand out yer bread to the needy! The trial willna end until I've set Garibald free!
+B10_11_1_title	Praise the Hero!
+B10_11_1	You have freed Garibald from the dungeon at last! But the villain Rascal has given you the slip.
+B10_12_1_title	Congratulations!
+B10_12_1	You have produced enough loaves of bread.
+B10_13_1_title	Ever so Grateful!
+B10_13_1	Garibald is thrilled and vastly relieved that the Bavarians' Olympic Certificate and the crates of gemstones have been safely recovered. By way of thanks, he presents you with a share of the jewels.
+B10_1_1_title	Garibald
+B10_1_1	[Garibald:1][McDoyle:0]God's holy sacrament, McDoyle! I am deeply indebted to you! You took an absolute battering to set me free. How can I ever repay you?
+B10_1_2_title	McDoyle
+B10_1_2	[Garibald:0][McDoyle:1]Och, 'tis naethin' to speak o'… 'tis merely a flesh wound!
+B10_1_3_title	Garibald
+B10_1_3	[Garibald:1][McDoyle:0]But you've lost an entire leg!
+B10_1_4_title	McDoyle
+B10_1_4	[Garibald:0][McDoyle:1]And what o' it? I see it just like me good old pal McDonald, who always said: "A wooden peg is a grand advantage in winter trenches—yer toes canna freeze off!"
+B10_1_5_title	Garibald
+B10_1_5	[Garibald:1][McDoyle:0]Oof… Oh, look over there, McDoyle! Olympus is coming in person to present you with your Olympic Certificate!
+B10_1_6_title	McDoyle
+B10_1_6	[Garibald:0][McDoyle:1]Aye, seems he's right proper impressed wi' what us mortals can pull off! Ha!
+B10_1_7_title	Sekhmet
+B10_1_7	[sachmet:1][Severin:0]Rascal! How could you let things come to this?! Why didn't you stop the Scots from winning the final trial?!
+B10_1_8_title	Rascal
+B10_1_8	[sachmet:0][Severin:1]I… erm… well… was rather occupied. Garibald was trying to contest my throne again! I had to make sure he was thrown into the dungeon…
+B10_1_9_title	Sekhmet
+B10_1_9	[sachmet:1][Severin:0]You imprisoned Garibald?! Instead of stopping McDoyle?! … You miserable, addlepated imbecile! … Hmm, though come to think of it… IMPRISONING! … That gives me a simply marvellous idea!
+B10_2_1_title	Olympus
+B10_2_1	[olympus:1]This Scottish bread … mmmmmm, absolutely scrumptious! A true symphony of flavours … not too dry, not too doughy, made from light, airy pastry with just a hint of cardamom and caraway … What?! All the bread is gone?!
+B10_2_2_title	Sekhmet
+B10_2_2	[olympus:0][sachmet:1]Nor will there be any more. The Scots have just failed their trial.
+B10_2_3_title	Olympus
+B10_2_3	[olympus:1]Pah! I demand more of that bread! Let the Scots repeat the trial at once …
+B11_0_1_title	Kostas & Theofanos
+B11_0_1	[Kostas:1][Theofanos:0]The tea is brewed, the conference table is groaning under the weight of scrumptious treats—and the Olympic Certificates of all three nations are laid out ready.
+B11_0_2_title	Kostas & Theofanos
+B11_0_2	[Kostas:0][Theofanos:1]Now we're just waiting on the Big Boss. Anyone care for a cuppa?
+B11_0_3_title	Sekhmet
+B11_0_3	[sachmet:1][Theofanos:0]You clumsy fools will only go and spill tea all over those precious certificates! I'll pop them in the safe just to be on the safe side…
+B11_0_4_title	Kostas & Theofanos
+B11_0_4	[sachmet:0][Theofanos:1]Erm… that wasn't the safe, Sekhmet. That was the paper shredder!
+B11_0_5_title	Sekhmet
+B11_0_5	[sachmet:1][Theofanos:0]Mwaaaaaaha-ha-ha-ha! Oh dear, my heart bleeds! And now, on to the vote! In light of the complete lack of proof of victory, no one can contest my ruling—and mankind shall be punished for their wicked misdeeds!
+B11_0_6_title	Kostas & Theofanos
+B11_0_6	[Kostas:1][Theofanos:0]Eek … this is far too dicey for my liking. I abstain.
+B11_0_7_title	Kostas & Theofanos
+B11_0_7	[Kostas:0][Theofanos:1]I abstain as well.
+B11_0_8_title	Sekhmet
+B11_0_8	[sachmet:1]Splendid, then it is decided! One death sentence against two abstentions. Marvellous.
+B11_0_9_title	Kostas & Theofanos
+B11_0_9	[sachmet:0][Theofanos:1]You can't possibly do that, Sekhmet! We must wait for Olympus! He's bound to have been held up because he… erm… accidentally locked himself in the bathroom…
+B11_0_10_title	Kostas & Theofanos
+B11_0_10	[Kostas:0][Theofanos:1]Spot on. And then accidentally flushed the key down the loo… We really ought to wait!
+B11_0_11_title	Sekhmet
+B11_0_11	[sachmet:1][Theofanos:0]For how long?!
+B11_0_12_title	Kostas & Theofanos
+B11_0_12	[sachmet:0][Theofanos:1]One day.
+B11_0_13_title	Sekhmet
+B11_0_13	[sachmet:1][Theofanos:0]Very well.
+B11_0_14_title	Kostas & Theofanos
+B11_0_14	[Kostas:1][Theofanos:0]And what if the Big Boss slipped on a bar of soap and is currently lying stark unconscious in the locked bathroom?…
+B11_0_15_title	Kostas & Theofanos
+B11_0_15	[Kostas:0][Theofanos:1]Then he won't be back in a day's time either… We must warn the mortals!
+B11_3_1_title	Garibald
+B11_3_1	[Kostas:0][Garibald:1]Good heavens above, your tidings, noble angels, are an absolute tragedy! This Sekhmet is every bit as scheming a vixen as Rascal is a wretched cutthroat!
+B11_3_2_title	McDoyle
+B11_3_2	[McDoyle:1][Theofanos:0]By thunder! And I'll wager me one good leg that Sekhmet is in cahoots wi' Rascal and the rest o' those scoundrels!
+B11_3_3_title	Hatshepsut
+B11_3_3	[Hatschipsut:1][Theofanos:0]Then we must vanquish them to get to the bottom of Olympus's disappearance!
+B11_3_4_title	Garibald
+B11_3_4	[Hatschipsut:0][Garibald:1]Did I mention before that you are an absolute treasure of a woman, Hatshepsut? … It is a magnificent idea to put an end to these scoundrels once and for all.
+B11_4_1_title	Enemy in Sight!
+B11_4_1	You or one of your allies has just discovered McHammer's camp!
+B11_5_1_title	Open Fire!
+B11_5_1	The camp of the descendants of the heirs of the Asheekidafti is now within range of your settlement or that of one of your allies!
+B11_6_1_title	Alarm!
+B11_6_1	The settlement of your ally McDoyle is under attack!
+B11_7_1_title	Alarm!
+B11_7_1	The settlement of your ally Hatshepsut is under attack!
+B11_8_1_title	McDoyle
+B11_8_1	[McDoyle:1][McHammer:0]McHammer! Last time ye managed to buy yerself out o' the clans' judgement. Now yer dishonourable carry-on comes to an end, laddie!
+B11_8_2_title	McHammer
+B11_8_2	[McDoyle:0][McHammer:1]Dinna kill me! I've got a clan, a crew o' pirates, and a pet golden hamster to feed…
+B11_8_3_title	McDoyle
+B11_8_3	[McDoyle:1][McHammer:0]Graaaagh!… Then tell me this very second what ye ken about Rascal's schemes and the machinations o' Sekhmet, goddess o' vengeance!
+B11_8_4_title	McHammer
+B11_8_4	[McDoyle:0][McHammer:1]Rascal is holed up far tae the north on his island. He's completely entrenched up there—as if he's guardin' somethin' o' monumental importance!
+B11_9_1_title	Garibald
+B11_9_1	[Garibald:1]Merciful heavens, they're waving a white flag over there now, those inherited descendants of the A… erm… dafties, or whatever on earth they're called!
+B11_9_2_title	Descendant of the Heirs of the Asheekidafti
+B11_9_2	[Garibald:0][Aegypter 1:1]We place our fate entirely in your hands, oh mighty commander Garibald!
+B11_9_3_title	Garibald
+B11_9_3	[Garibald:1]Eh?… Did you lot hear what they just called me?… Very well then. On one condition: tell me what you know about Rascal's schemes and the machinations of Sekhmet, goddess of vengeance!
+B11_9_4_title	Descendant of the Heirs of the Asheekidafti
+B11_9_4	[Garibald:0][Aegypter 1:1]They are in cahoots! Rascal is holding a person of monumental importance captive on Sekhmet's behalf!
+B11_10_1_title	Hatshepsut
+B11_10_1	[Hatschipsut:1][McDoyle:0]It is hardly difficult to put two and two together now…
+B11_10_2_title	McDoyle
+B11_10_2	[Hatschipsut:0][McDoyle:1]Aye, ye have the right of it, lass. Sekhmet must've somehow managed to overpower Olympus…
+B11_10_3_title	Garibald
+B11_10_3	[Hatschipsut:0][Garibald:1]Merciful heavens above! And Rascal has holed himself up in his fortress because he's keeping Olympus prisoner there!
+B11_10_4_title	Hatshepsut
+B11_10_4	[Hatschipsut:1][Garibald:0]Indeed. They intend to let him rot in that dungeon until the one-day deadline expires, allowing Sekhmet to force through her judgement upon mankind.
+B11_10_5_title	McDoyle
+B11_10_5	[McDoyle:1][Garibald:0]By thunder, we must liberate Olympus double-quick an' stop Sekhmet before she gets tae indulge her bloodlust!
+B11_10_6_title	Garibald
+B11_10_6	[McDoyle:0][Garibald:1]Good Lord Almighty, they say Rascal's fortress is an impenetrable stronghold… That aside, we cannot even reach his settlement because an enormous mountain range blocks our path!
+B11_10_7_title	Hatshepsut
+B11_10_7	[Hatschipsut:1]We Egyptians possess a ritual offering capable of turning solid rock to dust. I shall order this offering to be performed immediately!
+B11_11_1_title	Triumph!
+B11_11_1	Hatshepsut's ritual offering has blasted passes through the mountains! You can now advance upon Rascal's settlement and launch your assault.
+B11_12_1_title	Rascal
+B11_12_1	[Severin:1][Garibald:0]You are and always will be a pathetic coward, Garibald! But I have divine backing on my side!
+B11_12_2_title	Sekhmet
+B11_12_2	[sachmet:1]Hwaaaagh!… From the ocean floor—let rocky crags arise! Jagged stones shall be your doom! Mwahahahaha!
+B11_12_3_title	Rascal
+B11_12_3	[Severin:1][Garibald:0]Never in a month of Sundays shall you lot set foot upon my island! And as for me—I can hold out here for a loooong time yet!
+B11_12_4_title	Garibald
+B11_12_4	[Severin:0][Garibald:1]Merciful heavens above!
+B11_12_5_title	McDoyle
+B11_12_5	[McDoyle:1][Garibald:0]We willna let ourselves be spooked, Garibald! We'll bring this villain Rascal tae his knees—even withoot settin' foot on his island, laddie!
+B11_13_1_title	Dreadful Tidings
+B11_13_1	One of your allies has been defeated!
+B11_1_1_title	Garibald
+B11_1_1	[none:0][Garibald:1]I am Garibald the Great, rightful King of the Bavarians! Guards, seize this scoundrel Rascal at once!
+B11_1_2_title	Sekhmet
+B11_1_2	[sachmet:1]Bitter gall and snotty drivel! What a simply fabulous ending!… I do believe I need a glass of the "water of life" right about now—or better yet, a whole bloomin' barrel!
+B11_1_3_title	Olympus
+B11_1_3	[olympus:1]I am deeply touched, my earthly children, that you have delivered me from this murky crypt. Now the final verdict upon mankind shall most certainly prove favourable… My angels, bring forth the certificates…
+B11_1_4_title	Kostas & Theofanos
+B11_1_4	[olympus:0][Theofanos:1]Erm, Big Boss… the certificates are no more. Sekhmet fed them through the paper shredder…
+B11_1_5_title	Olympus
+B11_1_5	[olympus:1]Mmh… in that case, I cannot pass judgement on the dignity of mankind…
+B11_1_6_title	Garibald
+B11_1_6	[olympus:0][Garibald:1]Merciful heavens, he's about to tell us we have to do the whole blooming thing all over again!
+B11_1_7_title	Kostas & Theofanos
+B11_1_7	[olympus:0][Theofanos:1]Oh, smashing, Olympus! A second series would be cracking!
+B11_1_8_title	Olympus
+B11_1_8	[olympus:1]Garibald, Hatshepsut, McDoyle—you have proven that mortals are capable of being selfless and noble-hearted.
+B11_1_9_title	Olympus
+B11_1_9	[olympus:1]You set me free despite knowing your victories could no longer be verified due to the destroyed certificates. You placed yourselves trustingly in my hands. This shall not work to your detriment.
+B11_1_10_title	Kostas & Theofanos
+B11_1_10	[Kostas:0][Theofanos:1]Now the old man is genuinely bringing a tear to my eye. At long last, he speaks of mortals as a father would of his own children…
+B11_1_11_title	Kostas & Theofanos
+B11_1_11	[Kostas:1][Theofanos:0]They've truly grown on him, haven't they?– Or rather, grown on his stomach and liver…
+B11_1_12_title	Olympus
+B11_1_12	[olympus:1]Kostas and Theofanos, why don't you two pop over to the edge of Heaven and do a spot of channel-hopping across the continents?…
+B11_1_13_title	Olympus
+B11_1_13	[olympus:1][Hatschipsut:0]All three nations have fought valiantly—even if I am lacking the precise figures. Therefore, I shall stay my hand and not punish humanity for their villainy for the time being.
+B11_1_14_title	Olympus
+B11_1_14	[olympus:1][Garibald:0]And as for the Olympic Games… continue to hold contests in my name, lay down your arms while the games are underway, and compete against one another in fair fellowship.
+B11_1_15_title	Olympus
+B11_1_15	[olympus:1][McDoyle:0]And now, go forth and carry the Olympic spirit out into the world! Seek out like-minded allies and welcome them into your midst.
+B11_1_16_title	Olympus
+B11_1_16	[olympus:1][McDoyle:0]And always remember the words of a wise old Scotsman named McDonald, who said: "He who seeks to achieve great things must make great — offerings."
+B11_2_1_title	Sekhmet
+B11_2_1	[sachmet:1]I was supposed to finish off mankind, me, me, ME! … And now they go and wipe each other out while I twiddle my thumbs waiting for this stupid one-day deadline to expire … This simply won't do!
+Extro_1_title	Epilogue
+Extro_1	For kidnapping Olympus, Sekhmet is sentenced to countless hours of community service, which she carries out pulling pints at the beer stalls of various Olympic stadiums.
+Extro_2_title	Epilogue
+Extro_2	A new charity is founded in Egypt: "Donate to the Orphans of the Descendants of the Heirs of the Asheekidafti, Reg. Charity."
+Extro_3_title	Epilogue
+Extro_3	McHammer and the pirates emigrate to a far-off continent and carve out a stellar career as stunt pirates in a famous town called Hollywood.
+Extro_4_title	Epilogue
+Extro_4	Garibald reclaims his kingdom and Rascal is locked behind bars. While inside, he repents all his misdeeds, writes a tell-all memoir, and is terribly eager to earn his referee licence upon early release for good behaviour.
+Extro_5_title	Epilogue
+Extro_5	In memoriam, McDoyle publishes an anthology of sayings by his good old friend McDonald, which rockets up the bestseller lists in next to no time.
+Extro_6_title	Epilogue
+Extro_6	Moped clinches victory at the Highland Games in "Putting the Stone", and McDoyle gets down on one knee to propose.
+Extro_7_title	Garibald
+Extro_7	[Garibald:1][Moped:0]My dear Moped, I have spoken to dozens of athletes by now, and I still haven't fathomed how you managed to win so many gold medals in your day without doping.
+Extro_8_title	Moped
+Extro_8	[Garibald:0][Moped:1]Through rigorous training and self-belief, my dear Garibald. And through the right ritual offerings. For when one believes in oneself, and the favour of the gods is on your side, you can achieve anything!
+C01	Moing! (Morning!)
+C01_sub	The Olympic Flame
+C01_desc	The All-Father Olympus has decreed that mankind shall be punished for their wicked transgressions—unless the chosen people succeed in lighting the Olympic Flame.
+C01_Q01	The Olympic Flame
+C01_Q01_desc	Make a ritual offering of [10] weapons and [10] gold coins at the Temple of Olympus in the north to ignite the "Olympic Flame" and prove to the gods that humanity is still worthy of their grace.
+C01_SQ01	Cross the Ice
+C01_SQ01_desc	In order to construct a military building on the far side of the ice, you must perform a ritual offering that temporarily expands your territory. To do this, the construction of a Hall of Oferrings is required.
+C01_SQ02	Win the Race
+C01_SQ02_desc	Expand swiftly towards the temple and reach the territory before your rivals.
+C02	An Guadn! (Cheers)
+C02_sub	Fine prospects of a foaming tankard of Weissbier.
+C02_desc	The All-Father Olympus felt betrayed by mortals and convened the Olympic Committee. Now, three nations must face his trials before a final verdict upon humanity is delivered.
+C02_Q01	Oktoberfest
+C02_Q01_desc	Demonstrate that neither athletes nor guests need fear thirst under your watch. Brew [60] barrels of wheat beer.
+C02_Q02	Lodgings
+C02_Q02_desc	Showcase the skill of your master builders and erect [5] fortresses.
+C02_SQ01	Seize the Gold Mine:
+C02_SQ01_desc	First come, first served when it comes to formidable soldiers. Extract gold and mint coins to promote your fighters.
+C02_SQ02	Defeat the Henchmen
+C02_SQ02_desc	Highwaymen are threatening your borders. Vanquish them so you can complete the Olympic Committee's first task in peace.
+C03	Moizeid! (Enjoy your meal)
+C03_sub	The Bavarian "Belle Cuisine"
+C03_desc	Garibald has passed his first trial with flying colours—though not without difficulty, as certain treacherous forces, both within and without, are plotting against him. Now, the Bavarian bakers must put their skills to the test.
+C03_Q01	Pretzel Bakery
+C03_Q01_desc	Demonstrate that the Bavarians can keep the athletes and guests well-fed. Bake [99] pretzels.
+C03_Q02	Expedition to the Mainland
+C03_Q02_desc	There is far too little room for grain production on this barren isle. Construct a ship and set sail for the mainland.
+C03_SQ01	Defeat the Muzduffis
+C03_SQ01_desc	The Muzdafti are renegades who have let themselves be riled up by Sekhmet. Defeat them so you can get back to baking pretzels in peace.
+C03_SQ02	Defeat the Arbatties
+C03_SQ02_desc	The Asheekis, too, have been goaded by Sekhmet into disrupting your pretzel production. Defeat them to restore peace and quiet to your lands.
+C04	Do schaug hea! (Well, look at that!)
+C04_sub	The Ship Relay Race
+C04_desc	In grand style, the Bavarians have proven they can cater for and house athletes and visitors alike. Now they must test their mettle in a sport of their own making.
+C04_Q01	Master the Ship Relay
+C04_Q01_desc	Reach the finish line island in the ship relay race. The angels Kostas and Theofanos will keep you posted on your split times.
+C04_Q02	Liberate the Harbour
+C04_Q02_desc	Pirates have occupied the harbour needed to continue the relay. Overpower the scoundrels so shipping can resume.
+C04_Q03	A Donation for Moped
+C04_Q03_desc	Perform an Offering of [8] gold coins so that Moped may reveal the secret of how to appease the All-Father Olympus.
+C04_Q04	Appease Olympus
+C04_Q04_desc	Connect the Temple of Olympus to your road network and supply the required offerings.
+C04_SQ01	Find the Crate
+C04_SQ01_desc	Track down the crate containing the estate agent's papers. It might just hold the key to solving your pirate problem.
+C04_SQ02	Repel the Pirates
+C04_SQ02_desc	Drive the pirates back to their main island so they don't scupper your plans.
+C05	Scarab
+C05_sub	None Shall Defy Hatshepsut
+C05_desc	Until now, Hatshepsut could only take part in the trials of the gods by lending Garibald a portion of her fleet. Now, the Pharaoh must face her very first test herself.
+C05_Q01	Baking Bread
+C05_Q01_desc	Prove that the Egyptians can keep the athletes and guests well-fed. Bake [50] loaves of bread.
+C05_Q02	Great Pyramids
+C05_Q02_desc	Prepare accommodation for visitors during the Olympic Games. Erect [2] fortresses.
+C05_Q03	Death to the Jolly Roger
+C05_Q03_desc	Defeat the Scottish pirates—and look sharp about it, before those ruffians get too strong!
+C05_Q04	Small Pyramids
+C05_Q04_desc	Prepare for the supply of athletes and guests. Ensure a steady flow of goods and raw materials by constructing [4] storehouses.
+C05_SQ01	Offerings for the Military
+C05_SQ01_desc	Bolster your troops through extensive offerings to hold your own against those Scottish sabre-rattlers.
+C05_SQ02	Abandon the Ships
+C05_SQ02_desc	Scottish offerings are sinking your vessels! Find an alternative route to reach the resource island in the north.
+C06	Arrows of Doom
+C06_sub	Egypt's Crowning Event
+C06_desc	Hatshepsut has delivered a vast supply of bread and outdone her ancestors by building multiple pyramids in her own lifetime. Now, the Pharaoh must prove her mettle in Egypt's bespoke sporting discipline.
+C06_Q01	Train Archers
+C06_Q01_desc	For Egypt's bespoke sporting discipline, [50] archers must step up, each boasting 100% accuracy.
+C06_Q02	Island of Trees
+C06_Q02_desc	The bowyer needs timber for his trade. Fetch him logs from the Island of Trees in the north-east.
+C06_Q03	Gemstone Donation
+C06_Q03_desc	Collect [15] gemstones for Moped… ahem… for the Society for the Protection of Doping-exposed Amateur and Professional Athletes, Registered Charity.
+C06_Q04	Sharpshooting Archers
+C06_Q04_desc	Connect the Temple of Olympus to your road network and supply the required offerings.
+C06_SQ01	Conquer the Desert
+C06_SQ01_desc	Cross the desert by erecting suitable military posts in key locations along the border.
+C06_SQ02	Peaceful Respite
+C06_SQ02_desc	Use the "Ritual of Divine Truce" offering to gain a quick breathing space or a lead over your rivals.
+C06_SQ03	Call to Arms
+C06_SQ03_desc	Defeat the Asheekidafti tribe so you don't get caught in the crossfire, bringing the contest to a swift conclusion.
+C07	Desert Storm
+C07_sub	The Necessity of Brewing Beer
+C07_desc	Hatshepsut has emerged victorious in every trial so far, inflaming the wrath of the vengeful goddess Sekhmet. Now, the Pharaoh must bring all her skill to bear to escape Sekhmet's vengeance and wring life from the barren desert oases.
+C07_Q01	Beer Delivery
+C07_Q01_desc	The Olympic Committee demands [60] barrels of beer as proof of your prowess. Procure them through an offering.
+C07_SQ01	Settle All Oases
+C07_SQ01_desc	Plan carefully and link all the oases by strategically placing military outposts.
+C07_SQ02	Full Granaries
+C07_SQ02_desc	Double your grain output with the help of an offering.
+C07_SQ03	Arms for McDoyle
+C07_SQ03_desc	McDoyle and his men can keep the pirates off your back. In return, they request your support in the form of [15] melee or ranged weapons.
+C07_SQ04	Appease Sekhmet
+C07_SQ04_desc	Perform offerings regularly to appease Sekhmet, lest she vent her fury on your buildings.
+C07_SQ05	Coinage for McDoyle
+C07_SQ05_desc	McDoyle's men will struggle against the pirates unless you provide [10] coins to fund their promotion.
+C08	Gaidheal - The Scots
+C08_sub	… and the Caber Toss
+C08_desc	At first, McDoyle and his Scots view the divine trials as a welcome distraction from their Highland Games training. Soon, however, they find themselves facing some rather fiery arguments.
+C08_Q01	Provide Logs
+C08_Q01_desc	The Scots' bespoke sporting discipline is the Caber Toss. Procure [25] logs for the competition.
+C08_Q02	Tailor Kilts
+C08_Q02_desc	All Scottish events are contested in traditional national dress. Produce [50] kilts for the occasion.
+C08_Q03	Water at the Ready!
+C08_Q03_desc	Build wells and draw [20] buckets of water to get those blazes doused double-quick!
+C08_SQ01	Economic Offerings
+C08_SQ01_desc	Boost the Scottish economy with offerings to speed up your carriers or force your rivals to take an extended tea break.
+C08_SQ02	Gemstones
+C08_SQ02_desc	Locate and exploit the gemstone mine. Gemstones will allow you to make high-tier offerings.
+C08_SQ03	Aid Garibald
+C08_SQ03_desc	Remember the Oath of the Olympic Flame and lend a hand to your fellow competitor, Garibald.
+C09	The Water of Life
+C09_sub	Uisge Beatha (pronounced: Ooshkih beh-ha)
+C09_desc	The Scots managed to win over Olympus with their bespoke sporting discipline, despite Rascal's meddling. Now, McDoyle must charm the gods with the intoxicating art of Scottish distilling.
+C09_Q01	Whisky Production
+C09_Q01_desc	Olympus eagerly awaits delivery of the "Water of Life". For you, this means one thing: produce [120] casks of whisky.
+C09_Q02	Settle the Islands
+C09_Q02_desc	The farmers are demanding breathing space and a bit of peace and quiet from Moped's fans. Unless you control at least [3] of the surrounding islands, the farmers will flatly refuse to grow any grain.
+C09_SQ01	Security Measures
+C09_SQ01_desc	Moped's fan base grows by the day. High time to implement proper security measures! Train [20] melee troops.
+C09_SQ02	Call to Arms
+C09_SQ02_desc	Defeat the heirs of the Asheekidafti, who have infiltrated Scottish lands under pressure from Sekhmet.
+C10	Robbery and Treachery
+C10_sub	We Fight for Freedom!
+C10_desc	McDoyle faces his final trial. He is positively exultant; Sekhmet, goddess of vengeance, is out for the count, and the Highlands are as blissfully deserted as ever. Little does McDoyle suspect that danger will soon strike from within his own ranks…
+C10_Q01	Pat-a-cake, Pat-a-cake!
+C10_Q01_desc	Prove that the Scots are more than capable of catering for the Olympic delegations and their guests. Bake [75] loaves of bread.
+C10_Q02	Five-Star Hotels
+C10_Q02_desc	Erect [5] fortresses to showcase Scottish excellence in the hospitality trade.
+C10_Q03	Garibald's Certificate
+C10_Q03_desc	Pirates have pinched Garibald's Olympic Certificate! Track them down to the north-west and recover the document for him.
+C10_Q04	Free Garibald
+C10_Q04_desc	Rascal has seized the Bavarian settlement and clapped poor Garibald in the dungeon! Defeat Rascal and liberate Garibald.
+C10_Q05	Logistics Check
+C10_Q05_desc	Impress the Olympic Committee with Scottish logistics by constructing [5] storehouses and easing the strain on your supply routes.
+C10_SQ01	Defeat McHammer
+C10_SQ01_desc	Vanquish McHammer so he and his pirate crew can be brought to book and stand trial.
+C11	The Verdict
+C11_sub	One for All - All for One
+C11_desc	The hour has arrived to pass judgment on the worthiness of mankind. One thing is certain: Sekhmet must abandon her bloody crusade, for all three nations have passed their trials. How will the Mistress of Trembling react?…
+C11_Q01	Solve the Mystery of Olympus' Disappearance
+C11_Q01_desc	Expand your borders and search for clues to solve the mystery of Olympus' disappearance. But beware: certain parties will stop at nothing to prevent the truth coming to light!
+C11_Q02	Alliance of the Olympic Flame
+C11_Q02_desc	Rally to your allies the moment hostilities break out. Neither McDoyle nor Hatshepsut must fall in battle!
+C11_Q03	Vanquish the Egyptians
+C11_Q03_desc	The descendants of the heirs of the Asheekidafti must be defeated once and for all, purging them of Sekhmet's evil influence.
+C11_Q04	Defeat the Scots
+C11_Q04_desc	McHammer has bought his way out of a conviction and taken the field against you with his pirates. Subdue him!
+C11_Q05	Destroy Rascal's Fortress
+C11_Q05_desc	Rascal appears to be the architect behind all this villainy. Overpower the scoundrel so that all may end well!
+tutorial_01	The Objective
+tutorial_01_desc	The objective is to establish a settlement with a flourishing economy and efficient logistics, defending it against rival players where necessary. Throughout the game, you will construct buildings and connect them via paths. Goods are either produced or processed within these structures, making site selection and road network efficiency of paramount importance. At the start of the game, a selection of basic goods is available in your Headquarters.
+tutorial_02	Constructing Buildings
+tutorial_02_desc	First, enable the Construction Site Display (the top icon on the edge of the mini-map). Icons in three different sizes indicate the available space. Selecting an icon will open a menu at the bottom centre of the screen. Large sites can also accommodate medium and small buildings; simply switch between the menu tabs to view smaller structures. Select a building from the menu to begin construction. All buildings are available from the outset, leaving you free to decide what to build and when. Crucial early on are your building material suppliers: namely the Woodcutter's Hut and Sawmill to produce planks, and the Stonemason or Granite Mine for stone.
+tutorial_03	Paths
+tutorial_03_desc	For goods to be transported or delivered, buildings must be connected by paths. To do this, select the flag in front of a building, choose "Build Road" from the menu that appears at your cursor, and drag the path to your desired destination—for example, to the flag of another building.
+tutorial_04	Tools (new)
+tutorial_04_desc	For goods to be produced or processed within a finished building, a worker is required. The worker sets out from the Headquarters, but can only begin duties once supplied with a tool. It makes no difference whether the job requires a wooden spoon or a blacksmith's hammer—there is only one universal tool for all professions.
+tutorial_05	Flags
+tutorial_05_desc	All goods are transported across the road network from flag to flag. A carrier is stationed between every pair of flags, waiting to haul goods dropped off at their post to the far end of their section. Every building automatically features a flag at its entrance. You can further subdivide roads by placing additional flags via the radial menu at your cursor.
+tutorial_06	Offerings (new)
+tutorial_06_desc	The Hall of Offerings is a powerful structure, allowing you to grant boons to your own settlement or rain down misfortune upon an opponent. Some ritual offerings are available from the start, whilst others must be researched first. Researching takes time. Performing a ritual offering costs goods—once selected in the building menu, these goods are requested by the Hall of Offerings. As soon as all items arrive, the offering is ready. You can then trigger it via the building's radial menu or the icon at the top right of the screen. Each ritual offering lasts for a limited duration and requires a cooldown before it can be used again.
+tutorial_07	Expanding Territory
+tutorial_07_desc	When building sites in your initial territory become scarce, you must expand. To do so, construct a military building near your border: a Sentry Hut, Guard Tower, or Fortress. Military buildings cannot be placed too close together. If a potential site lies too near an existing military structure, the small circle with crossed swords will be missing from its map icon.
+tutorial_08	Demolishing Buildings
+tutorial_08_desc	At times, you may need to demolish a building—whether to streamline your settlement layout or because local raw materials have run dry. Demolishing a building does not destroy stored goods; they are simply moved to the flag at the entrance. You will also recover a portion of the original construction materials. The Demolish command is located in the radial menu of every building.
+tutorial_09	Natural Resources
+tutorial_09_desc	Not all resources in the Settlers world are visible at a glance. Six underground resources can be extracted via mines: Granite, Iron Ore, Coal, Gold, Salt, and Gemstones. Keep a close eye on mountain ranges—an occasional glint or sparkle reveals a hidden deposit. Mines cannot be placed anywhere; they must be built on designated sites marked by a special mine icon.
+tutorial_10	The Geologist (new)
+tutorial_10_desc	To determine which resources lie beneath the surface, you must construct a Geologist's Tent on a small building site. Once the tent is finished and the worker has arrived, he will begin surveying the surrounding rocks. Upon discovering resources, he will erect a corresponding sign and send you a notification. As the game progresses, the Geologist will continue to monitor the remaining deposits near his tent. However, if you demolish the tent, you will lose access to this vital information.
+tutorial_11	Mines (new)
+tutorial_11_desc	Miners require food to extract resources from the earth. The type of food needed varies depending on the mine. While miners are often content with a variety of provisions, they occasionally demand something specific. Select a mine to see which foodstuffs your workers currently require.
+tutorial_12	Salt (new)
+tutorial_12_desc	Salt is a new raw material extracted from Salt Mines. For the Bavarians, salt is essential for baking salted pretzels. The other two nations also process salt, though within different production chains.
+tutorial_13	Resources
+tutorial_13_desc	Certain resources are finite. Above-ground stone deposits fall into this category, as do fishing grounds in lakes and seas. If a fisherman stops working, he has fished the area dry and must be relocated. All other wildlife is infinite. Underground mineral deposits are usually finite; however, specially marked locations offer an infinite supply of resources.
+tutorial_14	Paths and Roads
+tutorial_14_desc	Paths that are heavily used will automatically upgrade to paved roads, allowing a higher volume of goods to be transported. To take full advantage of this, you must breed oxen. These pack animals replace standard carriers and can transport two items at a time instead of one. If no oxen are available, the path may look like a paved road, but its transport capacity will remain identical to a regular path.
+tutorial_15	Waterways (new)
+tutorial_15_desc	You can construct paths across shallow water. Carriers will automatically equip a raft to ferry goods across. To build a waterway, place a flag directly at the water's edge, select "Build Road" from the radial menu, and drag the path across to a second flag on the opposite shore. Paths cannot be built over deep water.
+tutorial_16	Wildlife (new)
+tutorial_16_desc	Wild animals can be found outside the deep woods as well. Bears, for instance, live in dens easily recognised by their distinctive shape and cave entrances. Wildlife is hunted by the Hunter and poses no threat to your settlers or production chain. Animals are a renewable resource, meaning their supply is infinite.
+tutorial_17	Opponents
+tutorial_17_desc	On many maps, you will encounter other factions who may be either friendly or hostile. You can only launch attacks against enemy factions.
+tutorial_18	The Barracks (New)
+tutorial_18_desc	To expand your territory, a military building must not only be constructed, but also garrisoned by a soldier upon completion. You begin the game with a small contingent of troops. Should you require additional forces for expansion or combat, you must construct a Barracks. Training soldiers requires specific goods; once available, the Barracks will request them and recruitment will begin automatically. You can pause or resume training at any time via the Barracks' building menu.
+tutorial_19	Soldiers (new)
+tutorial_19_desc	Forces consist of melee and ranged troops, both of which are trained in the Barracks. A melee soldier requires 1 unit of beer and 1 halberd, while a ranged soldier requires 1 unit of beer and 1 crossbow. Both unit types can be promoted using gold coins. Promotion occurs automatically whenever coins are available in the Barracks, unless disabled via the building menu. Veteran soldiers hit harder, boast superior defence, and have higher health points. They are automatically dispatched to garrison military posts along your borders. Wounded soldiers recover health while stationed inside a military building; this process occurs automatically and consumes no resources. Note that a military building can only garrison one type of unit at a time (melee or ranged). You can alter the garrison type via the structure's radial menu.
+tutorial_20	Combat (new)
+tutorial_20_desc	When attacked, your forces will defend according to the settings configured in the "Military Options" menu under the Defence tab. If you find yourself outmatched during a battle, quickly demolish the targeted building—this is the only way to prevent the enemy from capturing it. To launch an assault of your own, you must share a direct border with an enemy. Select a hostile military structure and choose "Attack" from the radial menu. Use the slider to set how many soldiers to send into the fray. This number cannot be adjusted once the attack is underway; however, if the battle turns against you, you can call off the assault via the structure's radial menu.
+tutorial_21	Catapults (new)
+tutorial_21_desc	Catapults are loaded with stone and fire upon enemy military structures or opposing catapults. Incoming hits set target buildings ablaze, dealing heavy damage; if sustained for long enough, the building will collapse. Should a catapult attack be interrupted—due to a lack of stone, for instance—the damaged building will gradually repair itself. This process occurs automatically and consumes no resources.
+tutorial_22	Opponents II
+tutorial_22_desc	A faction’s stance is never set in stone. Friendly nations may suddenly change their tune and declare war on you without warning. Always ensure you maintain a sufficient standing army for such emergencies.
+tutorial_23	Shipbuilding (new)
+tutorial_23_desc	Along the shores of large bodies of water, you will find building sites marked with an anchor icon. Here, you can establish a Shipyard to construct a vessel. Naturally, the site must be connected to your settlement's road network. Once a ship is completed, the site is vacated automatically. If you wish to build another vessel, you must erect a new Shipyard.
+tutorial_24	Shipping (new)
+tutorial_24_desc	Newly built ships must be assigned to a shipping route. To set up a route, locate a Harbour Site—identified by an offshore buoy and an adjacent shore depot bearing your banner. Select the buoy and launch an Expedition via the radial menu. An unassigned ship will sail to the buoy and request supplies. Ensure the harbour's flag is connected to your road network so goods can be delivered. Once fully loaded, the expedition sets sail. When the vessel discovers land, conclude the expedition to build a military outpost from the onboard materials, expanding your territory. From then on, the ship will automatically cruise between the two buoys, ferrying settlers and goods back and forth.
+tutorial_25	Naval Attack (new)
+tutorial_25_desc	You can attack enemy military buildings even if they are located on a different island. Once you command an "Attack" via the target building's radial menu, the required soldiers will board a ship and sail to the nearest harbour. Upon arrival, they will disembark and charge into battle.
+tutorial_26	The Egyptians (new)
+tutorial_26_desc	The Egyptians construct their buildings primarily from mud brick and stone, requiring wood far less frequently. Consequently, they do not employ a Forester. Furthermore, the Egyptians abstain from alcohol—instead of beer, they produce goat's milk on specialized farms. As desert soil is arid and infertile, a Farm must be supplied with water before any grain can be sown.
+tutorial_27	Logistics (new)
+tutorial_27_desc	Egyptian paths automatically upgrade to paved roads with heavy traffic. However, the Egyptians do not rely on pack animals; instead, a second carrier is automatically dispatched to busy road sections, doubling transport capacity seamlessly without requiring any player intervention.
+tutorial_28	The Military (new)
+tutorial_28_desc	Egyptian strength lies in economy and logistics. In military matters, they must rely on "quantity over quality", as their soldiers possess inferior attack power and defence compared to other nations. Training Egyptian troops requires weapons and goat's milk. Note that the Egyptians can promote their archers, but not their melee forces.
+tutorial_29	The Scots (new)
+tutorial_29_desc	The Scots are a simple yet feisty folk. In industrial matters, their primary distinction from other nations is that they breed sheep to produce kilts. Furthermore, rather than brewing beer, the Scots prefer to distil fine whisky.
+tutorial_30	The Logistics (new)
+tutorial_30_desc	The Achilles' heel of the Scots is their logistics. Unable to upgrade paths to paved roads, they cannot transport goods as swiftly in the late game as the Bavarians or Egyptians. Players must take extra care to avoid long transport routes or rely on ritual offerings to speed up the movement of goods.
+tutorial_31	The Military (new)
+tutorial_31_desc	Scottish warriors are unsurpassed in both attack power and defence; even a small band of troops can successfully turn the tide against a much larger force. Their melee fighters are particularly feared across the lands. While their ranged units—armed with slings—are effective, they are not exceptionally powerful and can only be promoted to the second rank. It is an open secret that the sheer might of a Scottish warrior comes down to the whisky—and, of course, the kilt! Both are required alongside weapons to train your troops.
+!VictoryCond_0	Endless Game
+!VictoryCond_0_desc	There is no specific victory condition for this map. So play as long as you like.
+!VictoryCond_1	Eliminate All
+!VictoryCond_1_desc	The player who destroys all opponents, i.e. destroys their main houses, wins.
+!VictoryCond_2	Conquer Map
+!VictoryCond_2_desc	The player who first takes 75% of the map wins.
+!VictoryCond_3	Gold Rush
+!VictoryCond_3_desc	The first player to produce 100 gold coins wins the match. (Note: Coins may be spent. They do not need to remain in your storehouses.)
+Demo_0_1_title	
+Demo_0_1	[olympus:1]Esteemed goddesses, esteemed gods! Dear angels!
+Demo_0_2_title	
+Demo_0_2	[Theofanos:0][Kostas:1]Oh dear… Olympus only ever starts like that when there's trouble brewing.
+Demo_0_3_title	
+Demo_0_3	[olympus:1][Kostas:0]Spot on, my dear angels. People must be subjected to a trial!
+Demo_0_4_title	
+Demo_0_4	[olympus:1][Kostas:0]Kostas and Theofanos, by what tasks shall mankind prove that they are still worthy of the gods' grace?
+Demo_0_5_title	
+Demo_0_5	[olympus:0][Kostas:1]Ha, I would say the ship relay race.
+Demo_0_6_title	
+Demo_0_6	[olympus:1][Kostas:0]Well, now that genuinely sounds like the jewel in the crown of athletics! 
+Demo_0_7_title	
+Demo_0_7	[Theofanos:1][Kostas:0]Well, Garibald?
+Demo_0_8_title	
+Demo_0_8	[Theofanos:0][Garibald:1]Ship relay race? Good golly, how do you imagine that?
+Demo_0_9_title	
+Demo_0_9	[olympus:1][Garibald:0]Kostas and Theofanos, read the rules of the special sport submitted.
+Demo_0_10_title	
+Demo_0_10	[olympus:0][Kostas:1]The ship relay race. The examinee enters the competition with a fleet. He builds his settlement from the starting point to the destination island, for which he has a certain amount of time.
+Demo_0_11_title	
+Demo_0_11	[olympus:0][Garibald:1]My goodness gracious, this doesn't suit me at all right now!
+Demo_0_12_title	
+Demo_0_12	[olympus:1][Garibald:0]If I were you, Bavarians, I would talk less and sail more.
+Demo_1_1_title	
+Demo_1_1	[Garibald:1]Ha-ha! I did it, and with quite a passable result, in my opinion.
+Demo_1_2_title	
+Demo_1_2	[Kostas:1][olympus:0]Hey, boss! I told you that the Egyptians and the Scots don't stand a chance against Garibald …
+Demo_1_3_title	
+Demo_1_3	[Garibald:0][olympus:1]Yes, you have completed the test admirably, Garibald. The competition has been passed.
+Demo_1_4_title	
+Demo_1_4	[Garibald:1]Hallelujah! Pretzels and Weiss Beer for everyone!
+Demo_2_1_title	
+Demo_2_1	[Garibald:1]Good golly once again! … Whaaaaaaaa … Don't touch me! … Help! Help!
+Demo_2_2_title	
+Demo_2_2	[Kostas:1][Theofanos:0]Oh dear, the Bavarians have messed it up! … Well, let's say that was the dress rehearsal - and now it's time for the real thing! (The chief doesn't have to know about the rehearsal).
+Demo_3_1_title	
+Demo_3_1	[Garibald:1]Finally we have solid ground under our feet again! And this land here does look very productive indeed.
+Demo_3_2_title	
+Demo_3_2	[Garibald:0][Moped:1]Not a step further, you Scottish pirates! Or you'll have me to deal with.
+Demo_3_3_title	
+Demo_3_3	[Garibald:1][Moped:0]My people and I are not Scottish pirates! My name is Garibald.
+Demo_3_4_title	
+Demo_3_4	[Garibald:0][Moped:1]I am Moped. You couldn't give me a lift by any chance?
+Demo_3_5_title	
+Demo_3_5	[Garibald:1][Moped:0]Of course, we will take you with us, dear Moped.
+Demo_4_1_title	
+Demo_4_1	[Moped:1][Garibald:0]Dearest Garibald, there must be a decent deposit of gems nearby!
+Demo_4_2_title	
+Demo_4_2	[Moped:0][Garibald:1]Dear Moped, you are my salvation!
+Demo_5_1_title	
+Demo_5_1	Gems are particularly valuable because - used in offerings - they can be of great benefit.
+Demo_6_1_title	
+Demo_6_1	[Moped:1][Garibald:0]Ah, I'm so glad to see a human being again!
+Demo_6_2_title	
+Demo_6_2	[Moped:0][Garibald:1]Good golly! They are Scottish pirates.
+Demo_6_3_title	
+Demo_6_3	[Pirat:1][Garibald:0]That realization won't do you any good! You have blown my cover - you have to die for that!
+Demo_6_4_title	
+Demo_6_4	[Garibald:1]Dear heaven, good advice is now needed! …
+Demo_6_5_title	
+Demo_6_5	[Moped:1][Garibald:0]If I may interfere for a moment … It would be best if you paid a visit to your Hall of Offerings
+Demo_6_6_title	
+Demo_6_6	[Moped:0][Garibald:1]You are right, dear Moped. I need gold and all the military offerings that are available.
+Demo_6_7_title	
+Demo_6_7	[Moped:0][Garibald:1]It is an excellent idea to put a stop to these bastards …
+Demo_6_8_title	
+Demo_6_8	[Moped:1][Garibald:0]… if you have enough gems.
+Demo_7_1_title	
+Demo_7_1	[Garibald:1][sachmet:0]Servus and God Bless. Dear lady, my name is Garibald
+Demo_7_2_title	
+Demo_7_2	[Garibald:0][sachmet:1]I am Sekhmet. They call me "The Mistress of Trembling". Until now you have fought against humans, now you have to take on a goddess! Huuuu-ha-ha! Destroy Garibald and his Bavarians!
+Demo_7_3_title	
+Demo_7_3	[Garibald:1][sachmet:0]Bolloks, I … I'll show you!
+Demo_7_4_title	
+Demo_7_4	[Garibald:0][sachmet:1]Miserable imbecile! I will wipe out all mankind in a bloodlust!
+Demo_7_5_title	
+Demo_7_5	[Garibald:0][Moped:1]Oh dear … oh dear … oh dear … So either you conjure up a huge army out of thin air now or you have to start a peacetime offering very quickly.
+Demo_8_1_title	
+Demo_8_1	[Pirat:1]Blister me tripes, we are beaten! … Arrgh, …
+Demo_8_2_title	
+Demo_8_2	[Garibald:1][Moped:0]Ha-ha, we made it! Now there is hope again, dear Moped.
+Demo_8_3_title	
+Demo_8_3	[Garibald:0][Moped:1]How wonderful, you are my hero!
+Demo_9_1_title	
+Demo_9_1	[Garibald:1][sachmet:0]Victory! We have won!
+Demo_9_2_title	
+Demo_9_2	[Garibald:0][sachmet:1]What?! How is that possible? - I'll take on the humans for that when I'm fully recovered. Harrrrr!
+Demo_10_1_title	
+Demo_10_1	Well done! You have reached the last island! The destination of the ship relay race is the Temple of Olympus. Include it in your settlement area.
+Demo_11_1_title	
+Demo_11_1	[Kostas:1][Garibald:0]Hey, Garibald! -
+Demo_11_2_title	
+Demo_11_2	[Theofanos:1][Garibald:0]Now hold an exorbitant offering at the Temple of Olympus. If you fail, Olympus will be mighty … mighty, mad at you.
+Demo_11_3_title	
+Demo_11_3	[Theofanos:0][Garibald:1]Good golly, now we can do this too.
+Demo_11_4_title	
+Demo_11_4	[Moped:1][Garibald:0]Dearest Garibald, I could make the offering for you at the Temple of Olympus.
+Demo_11_5_title	
+Demo_11_5	[Moped:0][Garibald:1]Heaven sent you, dear Moped! Agreed.
+Demo_11_6_title	
+Demo_11_6	[Moped:1][Garibald:0]I will start immediately as soon as the Temple of Olympus is connected to your road network.
+Demo_12_1_title	
+Demo_12_1	A large forest area blocks the shortest way to the next harbour. Get your woodcutters to work a little overtime - or take the long way around the forest …
+Demo_13_1_title	
+Demo_13_1	Your woodcutters have done a great job. They have cleared the way to the harbour. Now quickly move on to the next island!
+Demo_14_1_title	
+Demo_14_1	You have reached the first route point of the ship relay race. You are well on time. Keep it up!
+Demo_15_1_title	
+Demo_15_1	You have reached the second route point of the ship relay race. So far you are doing well. But Moped's mention of the pirates should give you pause for thought.
+Demo_16_1_title	
+Demo_16_1	You have reached the third route point of the ship relay race. Now the goal is within reach. Make an effort to reach the finish island.
+Demo	A Nautical Royal Discipline
+Demo_sub	The Ship Relay Race
+Demo_desc	The father of gods Olympus is dissatisfied with humans. Therefore, a people shall be subjected to the divine test to restore the dignity of humanity. The angels Kostas and Theofanos choose Garibald and his Bavarians …
+Demo_Q01	End Ship Relay Race
+Demo_Q01_desc	Find the ship route to the destination island and light the Sacred Flame in the Olympus Temple there.
+Demo_Q02	Relay Race Route Point 1
+Demo_Q02_desc	Build a ship and discover the first island on the ship relay race route.
+Demo_Q03	Relay Race Route Point 2
+Demo_Q03_desc	Discover the next island on the ship relay race route.
+Demo_Q04	Relay Race Route Point 3
+Demo_Q04_desc	Discover the penultimate island on the ship relay race route.
+Demo_SQ01	Woodcutter Piecework
+Demo_SQ01_desc	Cut a path through the forest to reach the harbour site to the next island in the fastest way.
+Demo_SQ02	Defeat the Pirates
+Demo_SQ02_desc	Go into battle against the Scottish ruffians. Defeat them by destroying their main house.
+Demo_SQ03	Defeat the Egyptians
+Demo_SQ03_desc	Fight against the Egyptian goddess of vengeance Sekhmet. Defeat her by destroying the main house of the Egyptians.
+waitsec_title	
+waitsec	
