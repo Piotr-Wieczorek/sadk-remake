@@ -23,6 +23,18 @@ public sealed partial class VillageSystem : IEntityProvider
     public IReadOnlyList<Building> DepotBuildings => depotBuildings;
 
     /// <summary>
+    /// <c>NVillage::System::FindCompletedBuildingOfPlayerInList20</c> S 00558730: the first building of
+    /// <see cref="DepotBuildings"/> owned by the player whose two remaining construction values are both ≤ 0
+    /// (<see cref="Building.Finished"/>), in the list's order; null when there is none.
+    /// </summary>
+    public Building? FirstFinishedDepot(int player)
+    {
+        foreach (var b in depotBuildings)
+            if (b.Owner == player && b.Finished) return b;
+        return null;
+    }
+
+    /// <summary>
     /// +0x3c: the buildings whose type has <c>territoryBuilding</c>.
     /// </summary>
     public IReadOnlyList<Building> TerritoryBuildings => territoryBuildings;

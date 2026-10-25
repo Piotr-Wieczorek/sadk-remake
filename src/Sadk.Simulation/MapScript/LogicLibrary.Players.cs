@@ -28,15 +28,9 @@ public sealed partial class LogicLibrary
 
     /// <summary>
     /// <c>NVillage::System::FindCompletedBuildingOfPlayerInList20</c> S 00558730: the first finished building of the player in the
-    /// village's depot list (+0x20), list order; null when there is none.
+    /// village's depot list (+0x20), list order; null when there is none (<see cref="VillageSystem.FirstFinishedDepot"/>).
     /// </summary>
-    internal static Building? FirstFinishedDepot(int player)
-    {
-        if (Sys<VillageSystem>() is not { } village) return null;
-        foreach (var b in village.DepotBuildings)
-            if (b.Owner == player && b.Finished) return b;
-        return null;
-    }
+    internal static Building? FirstFinishedDepot(int player) => Sys<VillageSystem>()?.FirstFinishedDepot(player);
 
     // ---- stocks and counts (caches the player's update refreshes, lua.md §5.2 "Q/cache")
 

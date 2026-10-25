@@ -46,7 +46,7 @@ test with its path.
 
 | File | Built | Partial | Missing | Dev-only | Unused |
 |---|---|---|---|---|---|
-| `menuingame.xml` | 190 | 100 | 4 | 1 | 12 |
+| `menuingame.xml` | 190 | 101 | 3 | 1 | 12 |
 | `menuIngameSettings.xml` | 44 | 10 | 0 | 0 | 1 |
 | `menuStatistics.xml` | 26 | 17 | 0 | 0 | 0 |
 | `menugameend.xml` | 2 | 4 | 1 | 0 | 2 |
@@ -62,14 +62,14 @@ test with its path.
 | `menusplash_dev.xml` | 0 | 0 | 16 | 0 | 0 |
 | `menusplash.xml` | 0 | 0 | 0 | 0 | 8 |
 | `menucampaign.xml` | 0 | 0 | 0 | 0 | 1 |
-| `templates.xml` | 92 | 9 | 72 | 0 | 115 |
+| `templates.xml` | 99 | 8 | 66 | 0 | 115 |
 | `iconconfig.xml` | 2 | 6 | 0 | 0 | 3 |
 | `goodinfosets.xml` | 1 | 0 | 0 | 0 | 0 |
 | `mapSymbols.xml` | 1 | 0 | 0 | 0 | 0 |
 | `cursors.xml` | 0 | 0 | 4 | 0 | 0 |
 | `campaigns.xml` | 0 | 0 | 1 | 0 | 0 |
 | the 32 lobby files | 0 | 0 | 124 | 0 | 3 |
-| **all** | **464** | **178** | **395** | **1** | **147** |
+| **all** | **471** | **178** | **388** | **1** | **147** |
 
 ### Missing, in the order a player meets them
 
@@ -86,7 +86,7 @@ Most visible first: what every player sees in every session, then every match, t
 5. **Campaign and tutorial screens**: `tutorial/*`, `menucinematic.xml` (12), the code-built briefing `Book`,
     `campaigns.xml`, the main menu's campaign panel (scope: campaign).
 6. **The logo sequence** (`menusplash_dev.xml`, 16).
-7. **Multiplayer**: the in-match chat (`chat`, `LobbyChat`, `ChatScrollbar`, `ChatButton`, `ChatButtonActive`), the network
+7. **Multiplayer**: the in-match chat's network transport (`Sadk.Session/ChatTransport.cs`, S 00410410, S 00409f60), the network
     info dialog (`menunetinfo.xml`, 48) (scope: multiplayer).
 8. **Invisible in the original too**: `overlayPanel/alphaPlane` (no shape), the overlay members `exclamation0..2` (empty
     atlas cells), `templates.xml` `overlaySettler` (no settler overlay is ever made), `menugameend.xml` `close` (hidden by
@@ -130,6 +130,7 @@ and their addresses. Gaps that run through many elements:
 
 **menuingame.xml**
 
+- `chat`: nUi::ChatSystem made in code (Game +0xcc88) and configured by this node over LobbyChat (Hud/ChatPanel.cs, Hud/ChatLog.cs): frame, ChatOutput (small_no_alias_white, ChatLog::Draw S 004ac430, String_WordWrap S 004b69c0, 1024 lines), ChatInput (EditEx), ChatScrollbar (synced by Update S 004ae670), ChatMinimize/ChatMaximize, the channel tab Chat (AddChannel S 004ae450, UpdateLayout S 004acdd0); Enter opens it and sends (Shift: team) through the session's chat seam (Sadk.Session/ChatTransport.cs; offline the line comes back as name (!ALL): text, S 005ef320, S 005ef530); the 15 s fade (S 0049fe70); the start line !START; offline the typed cheats (Hud/TypedCheats.cs, S 005ec340); missing: the tutorial gate of the opening (no tutorial panel), the line-click listeners (the lobby's), the network transport (S 00410410, S 00409f60), the profile name (S 0041f4e0: the literal default)
 - `t_sacrificebutton`: local template of the temple box sacrifice buttons (selection/infoboxSacrificeSelect/cont0..1/sacrifice_*_*, infoboxSacrificeRunning/sacrifice), applied by UiSacrificeButton there; not used by the sacrifice bar. SetSacrifice S 0062f4e0 with its tooltip kind 1 (SacrificeTip) built; the state frames (mapping_cursorover, mapping_cursoroverandpressed) drawn over the icon are [inferred]: how ApplyGoodIcon S 0060f3f0 and the button's state mappings combine was not read
 - `t_sacrificebutton/alphafanResearch`: research fan with its timed texture at the button's questionmarkalpha, drawn with a white vertex colour (no disabled colour, BuildFanVertices S 004cd4a0); shown while the research of this sacrifice runs at this building (S 00561210 / S 0065fb80); the progress branch of SetSacrifice is register-garbled in the decompile and was not compared instruction by instruction
 - `t_sacrificebutton/alphafan`: the constructor (S 0062f9c0: AlphaFanPicture::ctor S 004ce490) sets no texture, so the code default timedGoodButton (AlphaFanPicture::Create S 004cdc00) is drawn; the cool-down / running-sacrifice branches of SetSacrifice are register-garbled in the decompile and were not compared instruction by instruction
@@ -320,7 +321,6 @@ and their addresses. Gaps that run through many elements:
 - `progressbarBlue/*`: applied by name in code: OverlayBuilding::InitAndAttachToParent; users: menuingame.xml `selection/infoboxProduction/productivity`; the remake applies it only through its layout users, not by name as the original does
 - `graph/*`: applied by name in code: StatsGraphPlayers::LoadFromXml (through the layout's graph0..7), StatsGraphInventory::CreateGraph (UiTemplates.Template("graph")); UiGraph reads every attribute (Graph::LoadFromXml S 004c9940) and draws the mesh of BuildLineMesh S 004c8fd0 with the vertex program of ui_graphshader.fx on the CPU, alphaani and lineani included; missing: the stencil of Graph::Draw S 004c7f90; users: menuStatistics.xml (9)
 - `NormalDialog_BigButton/*`: applied for menurequester.xml yes / no and the message boxes; other users not built yet
-- `ChatScrollbar/*`: applied for the quest log's slider and descslider; the chat's bars not built
 - `sliderV/*`: applied as the SliderEx of the built list boxes (menuLoadSave.xml `listbox/slider`, menuselectmapdialog.xml `Dialog/MapList/slider`); the lobby users not built; [inferred] whether a press on the throttle picture reaches the slider
 - `tipDefault/*`: the default popup of every widget tip and of the world tip (TipListenerDefault::CreatePopup S 004c5e30: text wrapped at 200 px, border, minsize, the text block centred with its offset); the widget tips' Tip::Update S 004b5a70 and UiHoverTooltip_Cancel S 004b5a20 run in the tip host in place of Godot's tooltips (0.07 s still hover, 0.2 s eased fades, closed by a mouse button and by leaving); [inferred] the widget whose tip shows is the hovered control or its first ancestor with a tip (Godot's tooltip walk; nUi's hover flag was not compared); the world tip and the widget tips use two popup objects where the original shares one
 - `tipGood/*`: TooltipGood::ShowFor S 00647d20 ported: lbGoodName, !Produced by: and the local tribe's producers (Economy_CollectProducerBuildings S 00534d00) in lbBuildingName, the good's costs in good0..3; users: good buttons (GoodButton::SetEntry S 00630530, kind 2), goods bar (S 00645e90), production box products (S 00635c50), the castle's company buttons; [inferred] the text block (a TextBlock) is laid out by a Godot rich text wrapped in its box; TextBlock's own line layout was not read
@@ -373,7 +373,7 @@ said):
 - the message box `MsgBox` (dialog slot 6; its style-8 buttons made in code, S 005ff150);
 - the world hover tooltip (`UpdateWorldHoverTooltip` S 005ef740, S 005efd60) and the network hang notice (S 005ebf90,
   `Subline_Garamond` on `uiTip`);
-- the chat object (`ChatSystem`, S 004ade70), only configured by `menuingame.xml` `chat`;
+- the chat object (`ChatSystem`, S 004ade70), configured by `menuingame.xml` `chat`: built (`Hud/ChatPanel.cs`, its row);
 - the message rows: eight icon buttons and labels (`Messages::InitAndAttachToParent` S 005f8fa0; the remake makes them),
   which also makes `up`, `down`, `last` in code before the layout applies;
 - the statistics tab control's pages (S 00621d20) and one inventory `Graph` per switched-on good (S 00642970; the remake
@@ -381,8 +381,8 @@ said):
 - the splash's logo, start button, labels, text block and "video" pictures (`Splash::OnShow` S 0060bbd0, `nUi::Video`
   S 00768ab0), the main menu's title logo `uiTitle_addon`, banner picture and credits scroller (`Main::Activate`
   S 005deee0), the network info's `exit` button (configured by the layout);
-- the edit field's scroll bar (`EditExVScroll`, `EditEx::Create` S 0049e4a0) and the active chat channel button
-  (`ChatButtonActive`, S 004acdd0), applied by name;
+- the edit field's scroll bar (`EditExVScroll`, `EditEx::Create` S 0049e4a0), applied by name; the active chat channel button
+  (`ChatButtonActive`, S 004acdd0) is built;
 - a hidden row of five debug icons from `uiElements3` (`Game::SetupHud` S 005ed700);
 - `lobbyEmptyScreen.xml`: the image names it (S 007d7668, `EmptyScreen`), the installation lacks it.
 
@@ -393,7 +393,7 @@ said):
 
 ### menuingame.xml
 
-The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game::LoadFromXml` S 005ecaf0 loads its members by name, `Game::SetupHud` S 005ed700 attaches them on entering a match (ingame-ui.md §3.4). 158 built, 84 partial, 52 missing, 1 dev-only, 12 unused.
+The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game::LoadFromXml` S 005ecaf0 loads its members by name, `Game::SetupHud` S 005ed700 attaches them on entering a match (ingame-ui.md §3.4). 158 built, 85 partial, 51 missing, 1 dev-only, 12 unused.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
@@ -401,7 +401,7 @@ The game screen: `nMenu::Game`, constructed once at start-up (S 005ee5d0); `Game
 | `t_sacrificebutton/alphafanResearch` | partial | `Selection/UiSacrificeButton.cs`, `Selection/InfoBoxSacrifice.cs` | S 0062f4e0, S 004cdb80, S 004cd4a0 | research fan with its timed texture at the button's questionmarkalpha, drawn with a white vertex colour (no disabled colour, BuildFanVertices S 004cd4a0); shown while the research of this sacrifice runs at this building (S 00561210 / S 0065fb80); the progress branch of SetSacrifice is register-garbled in the decompile and was not compared instruction by instruction |
 | `t_sacrificebutton/alphafan` | partial | `Selection/UiSacrificeButton.cs` | S 0062f4e0, S 0062f9c0 | the constructor (S 0062f9c0: AlphaFanPicture::ctor S 004ce490) sets no texture, so the code default timedGoodButton (AlphaFanPicture::Create S 004cdc00) is drawn; the cool-down / running-sacrifice branches of SetSacrifice are register-garbled in the decompile and were not compared instruction by instruction |
 | `t_sacrificebutton/questionmark` | built | `Selection/UiSacrificeButton.cs`, `Selection/InfoBoxSacrifice.cs` | S 0062f4e0, S 0062f310, S 0062f8e0, S 004aa310 | shown when the sacrifice needs research (S 00556510), is not researched (S 00662660) and its research does not run at this building (S 00561210 / S 0065fb80); attached last, over the icon (S 0062f8e0); alpha questionmarkalpha (LoadFromXml S 0062f310, default 0.5 S 0062f9c0); on a disabled button drawn in the shape's default disabled colour 0.467 (UiSprite_RenderToOwnerRect S 004aa310, Shape::ctor S 004aa5a0) |
-| `chat` | missing |  | S 004ade70, S 005ec340, S 005ef320 | nUi::ChatSystem made in code (Game +0xcc88) and configured by this node (template LobbyChat); offline it is also the input line of the typed cheats (ingame-ui.md §8); the remake has no chat |
+| `chat` | partial | `Hud/ChatPanel.cs`, `Hud/ChatLog.cs`, `Hud/HudFrame.Chat.cs`, `Hud/TypedCheats.cs` | S 004ade70, S 004aca00, S 004ad150, S 004ae670, S 004acdd0, S 004ae200, S 004adb20, S 004ac430, S 004b69c0, S 005ec340, S 005eaed0, S 005ef320, S 005ef530 | nUi::ChatSystem made in code (Game +0xcc88) and configured by this node over LobbyChat (Hud/ChatPanel.cs, Hud/ChatLog.cs): frame, ChatOutput (small_no_alias_white, ChatLog::Draw S 004ac430, String_WordWrap S 004b69c0, 1024 lines), ChatInput (EditEx), ChatScrollbar (synced by Update S 004ae670), ChatMinimize/ChatMaximize, the channel tab Chat (AddChannel S 004ae450, UpdateLayout S 004acdd0); Enter opens it and sends (Shift: team) through the session's chat seam (Sadk.Session/ChatTransport.cs; offline the line comes back as name (!ALL): text, S 005ef320, S 005ef530); the 15 s fade (S 0049fe70); the start line !START; offline the typed cheats (Hud/TypedCheats.cs, S 005ec340); missing: the tutorial gate of the opening (no tutorial panel), the line-click listeners (the lobby's), the network transport (S 00410410, S 00409f60), the profile name (S 0041f4e0: the literal default) |
 | `selectionPicBG` | built | `Hud/HudFrame.cs` | S 005ed700 | masked picture |
 | `selectionPicture` | partial (in progress: selection3) | `Hud/HudFrame.cs`, `Hud/SelectionPreview.cs` | S 00615990, S 0068cae0, S 00681300 | render of the selected building or flag, else noSelectionTexture; when the original redraws it is [inferred] (no writer of MenuSelection +0x2c / +0x49 found); SetupHud S 005ed700 sets its canReceiveFocus, so the picture takes the hover and clicks over it do not reach the world, while UiBuilder makes it mouse-transparent |
 | `selectionPicture/btTutorial` | missing | `Hud/HudFrame.cs` | S 005daa30 | instantiated hidden (layout) and disabled; the original shows it once a tutorial page exists and it opens the tutorial panel, which the remake lacks |
@@ -1261,7 +1261,7 @@ Not loaded by the image (frontend-screens.md §1). 1 unused.
 
 ### templates.xml
 
-The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) and the ones code applies by name; one entry per template, covering its subtree. A template is `built` when the remake applies it (through `Panels/UiElement.cs` for the users it builds, or by name where the original applies it by name); the users' behaviour is in their own rows, and the notes count the game users the remake does not build yet. 73 built, 8 partial, 92 missing, 115 unused.
+The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) and the ones code applies by name; one entry per template, covering its subtree. A template is `built` when the remake applies it (through `Panels/UiElement.cs` for the users it builds, or by name where the original applies it by name); the users' behaviour is in their own rows, and the notes count the game users the remake does not build yet. 99 built, 8 partial, 66 missing, 115 unused.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
@@ -1526,13 +1526,13 @@ The templates every layout applies with `template="X"` (ingame-ui.md §3.1.3) an
 | `ArrowLeft/*` | missing |  |  | users: lobbySelectionInfoDialog.xml `Dialog/PersonalAvatarInfo/InventoryBackground/ButtonLeft`; scope: lobby |
 | `ArrowRight/*` | missing |  |  | users: lobbySelectionInfoDialog.xml `Dialog/PersonalAvatarInfo/InventoryBackground/ButtonRight`; scope: lobby |
 | `MiniButton/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
-| `ChatButtonActive/*` | missing |  | S 004acdd0 | applied by name in code: ChatSystem::UpdateLayout: the active channel button |
-| `ChatButton/*` | missing |  |  | users: templates `LobbyChat`, `chat` |
-| `ChatScrollbar/*` | partial | Panels/UiSliderEx.cs |  | applied for the quest log's slider and descslider; the chat's bars not built |
-| `ChatInput/*` | missing |  |  | users: templates `LobbyChat` |
-| `ChatMinimize/*` | missing |  |  | users: templates `LobbyChat` |
-| `ChatMaximize/*` | missing |  |  | users: templates `LobbyChat` |
-| `LobbyChat/*` | missing |  |  | users: menuingame.xml `chat`; lobbyWorldScreen.xml `Chat` |
+| `ChatButtonActive/*` | built | `Hud/ChatPanel.cs` | S 004acdd0 | applied by name in code: ChatSystem::UpdateLayout: the active channel button (the chat's tab rebuilt in its look) |
+| `ChatButton/*` | built | `Hud/ChatPanel.cs` | S 004ae450, S 004acdd0 | the chat's channel tab (AddChannel S 004ae450, labelled in code); users: templates `LobbyChat`, `chat` |
+| `ChatScrollbar/*` | built | Panels/UiSliderEx.cs, `Hud/ChatPanel.cs` | S 004ae670 | applied for the quest log's slider and descslider, the options' page scroll bar and the in-match chat's scroll bar |
+| `ChatInput/*` | built | `Panels/UiEdit.cs`, `Hud/ChatPanel.cs` | S 0049e4a0 | the chat's edit field (maxLength 255, clearonesc); users: templates `LobbyChat` |
+| `ChatMinimize/*` | built | `Hud/ChatPanel.cs` | S 004ae670 | the chat's minimise button (MinHeight); users: templates `LobbyChat` |
+| `ChatMaximize/*` | built | `Hud/ChatPanel.cs` | S 004ae670 | the chat's maximise button (MaxHeight); users: templates `LobbyChat` |
+| `LobbyChat/*` | built | `Hud/ChatPanel.cs` | S 004ad150 | applied for menuingame.xml `chat`; the lobby's user (lobbyWorldScreen.xml `Chat`) is not built (no lobby) |
 | `EmptyInventorySlot/*` | missing |  |  | users: lobbySelectionInfoDialog.xml (16); lobbyShopDialog.xml (25); scope: lobby |
 | `EditExLabel/*` | unused |  |  | no layout user, no string in the image, no script names it [known: string search] |
 | `XPProgressBar/*` | missing |  |  | users: lobbySelectionInfoDialog.xml `Dialog/XPProgress`; scope: lobby |

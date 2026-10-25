@@ -102,13 +102,9 @@ public sealed partial class GodModeSystem : SimSystem, IVillageBatchEditing
     }
 
     /// <summary>
-    /// <c>WhatCanEyeSee</c> (S 005ec340): <c>ExploreArea((width / 2, height / 2), height, player)</c>.
+    /// <c>WhatCanEyeSee</c> (S 005ec340), <see cref="Cheats.Explore"/>.
     /// </summary>
-    void Reveal(int player)
-    {
-        if (!World.TryGetSystem<MapSystem>(out var map) || map.Width == 0 || !World.System<PlayerTable>().IsActive(player)) return;
-        map.ExploreArea(new MapPos(map.Width / 2, map.Height / 2), map.Height, player);
-    }
+    void Reveal(int player) => Cheats.Explore(World, player);
 
     /// <summary>
     /// Every completed depot of a god player, in the village's depot order, topped up (<see cref="TopUp"/>).
@@ -122,22 +118,20 @@ public sealed partial class GodModeSystem : SimSystem, IVillageBatchEditing
     }
 
     /// <summary>
-    /// The goods of <c>Cheat_FillStoreWithGoods</c> S 005eba50 (the tribe's goods, then its jobs; good types 2 and 3 skipped)
-    /// brought up to <see cref="StockLevel"/> in the building's output stock; a settler good only where the building takes it.
+    /// The goods of <c>Cheat_FillStoreWithGoods</c> S 005eba50 (<see cref="Cheats.JackpotGoods"/>: the tribe's goods, then its
+    /// jobs; good types 2 and 3 skipped) brought up to <see cref="StockLevel"/> in the building's output stock; a settler good only where the building takes it.
     /// </summary>
     void TopUp(VillageSystem village, Building b, TribeDef tribe)
     {
         bool changed = false;
-        foreach (var list in new[] { tribe.Goods, tribe.Jobs })
-            foreach (var r in list)
-            {
-                if (r.Entry is not { Definition: GoodDef { Type: not (GoodType.WareGroup or GoodType.EitherGroup) } good } entry) continue;
-                if (good.Type == GoodType.Settler && !village.CanAcceptSettler(b, entry)) continue;
-                int missing = StockLevel - b.OutputStock.GetCount(entry);
-                if (missing <= 0) continue;
-                b.OutputStock.AddEntry(entry, missing);
-                changed = true;
-            }
+        foreach (var (entry, good) in Cheats.JackpotGoods(tribe))
+        {
+            if (good.Type == GoodType.Settler && !village.CanAcceptSettler(b, entry)) continue;
+            int missing = StockLevel - b.OutputStock.GetCount(entry);
+            if (missing <= 0) continue;
+            b.OutputStock.AddEntry(entry, missing);
+            changed = true;
+        }
         if (changed) World.Emit(new BuildingStockChanged(b.Id));
     }
 

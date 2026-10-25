@@ -16,6 +16,26 @@ public sealed partial class MatchView
     /// <see cref="MatchDecided"/>: victory when the local player is on the winning side, else defeat;
     /// <see cref="PlayerDefeated"/> of the local player before that: its castle is gone.
     /// </summary>
+    bool completionShown;
+
+    /// <summary>
+    /// The typed cheat <c>DontWantToLose</c> (S 005ec340): the original records the map as completed in the user profile
+    /// (<c>UserMapStates::RecordCurrentMapCompleted</c> S 0057b680, the same call as a real victory's in
+    /// <c>VictoryConditions::DeclareWinner</c> S 00535990) and <c>Game::Update</c> S 005efea0 opens the end dialog for the
+    /// pending completion once (map state 0 → 1), after the local player's defeat, which it tests first. Local only: the
+    /// simulation goes on. [TODO] S 0057b680, S 00579430: the remake has no user profile with map states, so the completion
+    /// is kept for this match only. [TODO] S 005efea0: the original opens the victory dialog (screen 3) on a map of type 1 or
+    /// 0x65 and the report (screen 0) on any other; the remake's end dialog is the victory in both, as for a real victory.
+    /// </summary>
+    void CompleteMapLocally()
+    {
+        if (completionShown || outcome.Visible) return;
+        completionShown = true;
+        outcome.Text = "!core.game.match.victory";
+        outcome.Visible = true;
+        gameEnd?.Open(true);
+    }
+
     void ApplyOutcome(SimEvent e)
     {
         switch (e)
@@ -23,7 +43,9 @@ public sealed partial class MatchView
             case MatchDecided d:
                 bool won = d.Winners.Contains(localPlayer);
                 outcome.Text = won ? "!core.game.match.victory" : "!core.game.match.defeat";
-                if (!outcome.Visible || won) gameEnd?.Open(won);
+                // a map whose completion was shown already (DontWantToLose) is not shown again (RecordMapCompleted S 0057b330
+                // keeps the map state 1)
+                if ((!outcome.Visible || won) && !(won && completionShown)) gameEnd?.Open(won);
                 outcome.Visible = true;
                 break;
             case PlayerDefeated { WasActive: true } d when d.Index == localPlayer && !outcome.Visible:

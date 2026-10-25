@@ -96,4 +96,47 @@ public sealed class MatchCameraTests
         // the view looks beyond its focus: the focus is south of the point looked at
         Assert.True(c.Focus.Z < p.Z);
     }
+
+    [Fact]
+    public void ThatsANiceViewTogglesTheFreeFlight()
+    {
+        // the cheat ThatsANiceView (S 005ec340): standard → ResetView(2), free flight → ResetView(0), another mode unchanged
+        var g = Map();
+        var c = new CameraRules(new MapCameraTerrain(g));
+        c.FocusOn(Original(g, 16, 18));
+        Assert.True(c.ToggleFreeFlight());
+        Assert.Equal(CameraRules.CameraMode.FreeFlight, c.Mode);
+        c.FocusOn(Original(g, 16, 18));
+        // UpdateFreeFlyMode S 00786ae0: the eye is the focus, the look along the target direction
+        var screen = new Vector2(1024, 768);
+        c.Update(new CameraInput { Dt = 0.04f, Screen = screen });
+        Assert.Equal(c.Focus, c.Eye);
+        Assert.Equal(c.LookDirTarget, c.LookDir);
+        // Up: the focus along the whole move direction by 2 · 15 dt · 0.2 (1 with Shift), its height included
+        var start = c.Focus;
+        var d = c.MoveDir.Normalized();
+        c.Update(new CameraInput { Dt = 0.04f, Screen = screen, Up = true });
+        Assert.Equal(start.Y + 2f * 0.6f * 0.2f * d.Y, c.Focus.Y, 3);
+        Assert.Equal(start.Z + 2f * 0.6f * 0.2f * d.Z, c.Focus.Z, 3);
+        start = c.Focus;
+        c.Update(new CameraInput { Dt = 0.04f, Screen = screen, Up = true, Shift = true });
+        Assert.Equal(start.Z + 2f * 0.6f * d.Z, c.Focus.Z, 3);
+        // the wheel moves the focus down (forward) and up (back) by 2 · 10 dt
+        start = c.Focus;
+        c.WheelUp(0.04f, shift: false);
+        Assert.Equal(start.Y - 0.8f, c.Focus.Y, 3);
+        c.WheelDown(0.04f, shift: true);
+        Assert.Equal(start.Y - 0.8f + 4f, c.Focus.Y, 3);
+        // the middle button turns the view by the cursor's move
+        var look = c.LookDirTarget;
+        c.Update(new CameraInput { Dt = 0.04f, Screen = screen, Middle = true, MouseMove = new Vector2(0.01f, 0f) });
+        Assert.NotEqual(look, c.LookDirTarget);
+        Assert.True(c.ToggleFreeFlight());
+        Assert.Equal(CameraRules.CameraMode.Standard, c.Mode);
+        // the look-around: no change
+        c.Update(new CameraInput { Dt = 0.04f, Screen = screen, RightButton = true });
+        Assert.Equal(CameraRules.CameraMode.LookAround, c.Mode);
+        Assert.False(c.ToggleFreeFlight());
+        Assert.Equal(CameraRules.CameraMode.LookAround, c.Mode);
+    }
 }

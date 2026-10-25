@@ -34,7 +34,9 @@ public interface ICameraTerrain
 
 /// <summary>
 /// The input the camera reads in a frame (camera-input-cutscenes.md §2.7, §3.9): the mouse in pixels and its movement since
-/// the previous frame in fractions of the window, the window's size and focus, the held arrow keys, the middle and right
+/// the previous frame in fractions of the window (<see cref="MouseDelta"/> from the drag's anchor, which the standard and the
+/// look-around mode put the pointer back to; <see cref="MouseMove"/> from the previous frame's position, for the free flight,
+/// which leaves the pointer where it is), the window's size and focus, the held arrow keys and Shift, the middle and right
 /// buttons held on the game screen, the frame's seconds and the user profile's options.
 /// </summary>
 public struct CameraInput
@@ -42,6 +44,8 @@ public struct CameraInput
     public float Dt;
     public Vector2 Mouse;
     public Vector2 MouseDelta;
+    public Vector2 MouseMove;
+    public bool Shift;
     public Vector2 Screen;
     public bool Foreground;
     public bool MouseKnown;
@@ -60,8 +64,8 @@ public readonly record struct CursorRequest(bool? Show, bool Restore);
 /// <summary>
 /// The original's match camera <c>nGame::Camera</c> (camera-input-cutscenes.md §2.1, §3.1 to §3.5), its state and per-frame
 /// rules without Godot, in the original's world (left-handed, Y up). The modes the shipped game enters: standard (0) and
-/// look-around (1); free flight (2, the cheat <c>ThatsANiceView</c>), the screensaver (3), frozen (4) and the scripted
-/// cutscene (5) are not built [TODO] S 00786ae0, S 00786140: no remake code enters them yet.
+/// look-around (1), and free flight (2), which only the typed cheat <c>ThatsANiceView</c> enters (<see cref="ToggleFreeFlight"/>);
+/// the screensaver (3), frozen (4) and the scripted cutscene (5) are not built [TODO] S 00786140: no remake code enters them.
 /// <para>
 /// The zoom is unlocked by default (<see cref="Unlocked"/>, the maintainer's choice of 2026-10-19; core.game's user setting
 /// <c>core.game.camera.zoom</c>): the wheel moves the zoom in small steps over a range from the original's nearest view to the
@@ -75,7 +79,7 @@ public readonly record struct CursorRequest(bool? Show, bool Restore);
 /// </summary>
 public sealed class CameraRules
 {
-    public enum CameraMode { Standard = 0, LookAround = 1 }
+    public enum CameraMode { Standard = 0, LookAround = 1, FreeFlight = 2 }
 
     readonly ICameraTerrain terrain;
 
@@ -157,11 +161,13 @@ public sealed class CameraRules
     public bool SlowLookSmoothing { get; private set; }
 
     /// <summary>
-    /// <c>ResetView(0)</c> S 007867c0 without its <c>FocusOnLocalPlayerBuilding</c> (the caller focuses afterwards).
+    /// <c>ResetView(mode)</c> S 007867c0 without its <c>FocusOnLocalPlayerBuilding</c> (the caller focuses afterwards) and the
+    /// cursor shown at its end (<see cref="CursorRequest"/> of the next frame); the same for every mode. The focus height cache
+    /// stays.
     /// </summary>
-    public void ResetView()
+    public void ResetView(CameraMode mode = CameraMode.Standard)
     {
-        Mode = CameraMode.Standard;
+        Mode = mode;
         LookDirTarget = MoveDir = LookDir = new Vector3(0, -1, 1);
         Focus = Eye = new Vector3(0, 10, -10);
         ZoomTarget = ZoomCurrent = 3f;
@@ -325,11 +331,20 @@ public sealed class CameraRules
     }
 
     /// <summary>
-    /// <c>OnWheelUp</c> S 00786960 (standard mode): a step nearer; unlocked, by <see cref="UnlockedStep"/> or the factor
-    /// <see cref="UnlockedFactorIn"/>, whichever is more, down to 0.
+    /// <c>OnWheelUp</c> S 00786960: in the standard mode a step nearer; unlocked, by <see cref="UnlockedStep"/> or the factor
+    /// <see cref="UnlockedFactorIn"/>, whichever is more, down to 0. In free flight down by <c>MoveVertical(−10 dt)</c>, five
+    /// times that with Shift (<paramref name="dt"/>: the frame's seconds when the wheel turned).
+    /// [TODO] S 00786960: mode 3 (the screensaver) goes back to the standard mode; the remake has no screensaver.
     /// </summary>
-    public void WheelUp()
+    public void WheelUp(float dt = 0f, bool shift = false)
     {
+        if (Mode == CameraMode.FreeFlight)
+        {
+            float step = dt * 10f;
+            if (shift) step *= 5f;
+            MoveVertical(-step);
+            return;
+        }
         if (Mode == CameraMode.Standard && ZoomTarget > 0f)
         {
             SlowLookSmoothing = false;
@@ -338,12 +353,21 @@ public sealed class CameraRules
     }
 
     /// <summary>
-    /// <c>OnWheelDown</c> S 00786a10 (standard mode): a step farther, up to <see cref="ZoomMax"/>; unlocked, by
+    /// <c>OnWheelDown</c> S 00786a10: in the standard mode a step farther, up to <see cref="ZoomMax"/>; unlocked, by
     /// <see cref="UnlockedStep"/> or the factor <see cref="UnlockedFactorOut"/>, whichever is more, up to
-    /// <see cref="UnlockedZoomMax"/>.
+    /// <see cref="UnlockedZoomMax"/>. In free flight up by twice <c>10 dt</c> (five times that with Shift), the focus's height
+    /// alone (<c>MoveVertical</c>'s rule, written out in the original).
+    /// [TODO] S 00786a10: mode 3 (the screensaver) goes back to the standard mode; the remake has no screensaver.
     /// </summary>
-    public void WheelDown()
+    public void WheelDown(float dt = 0f, bool shift = false)
     {
+        if (Mode == CameraMode.FreeFlight)
+        {
+            float step = dt * 10f;
+            if (shift) step *= 5f;
+            MoveVertical(step);
+            return;
+        }
         float max = Unlocked ? UnlockedZoomMax : ZoomMax;
         if (Mode == CameraMode.Standard && ZoomTarget < max)
         {
@@ -415,8 +439,66 @@ public sealed class CameraRules
             if (MathF.Abs(diff) < MathF.Abs(step)) step = diff;
             ZoomCurrent += step;
         }
-        return Mode == CameraMode.Standard ? UpdateStandardMode(input) : UpdateLookAroundMode(input);
+        return Mode switch
+        {
+            CameraMode.Standard => UpdateStandardMode(input),
+            CameraMode.LookAround => UpdateLookAroundMode(input),
+            _ => UpdateFreeFlightMode(input),
+        };
     }
+
+    /// <summary>
+    /// The typed cheat <c>ThatsANiceView</c> (<c>nMenu::Game::OnKeyDown</c> S 005ec340): in the standard mode
+    /// <c>ResetView(2)</c>, in free flight <c>ResetView(0)</c>, in any other mode nothing. Returns whether the view was reset
+    /// (the caller then focuses on the local player's building, <c>FocusOnLocalPlayerBuilding</c> S 007860e0).
+    /// </summary>
+    public bool ToggleFreeFlight()
+    {
+        if (Mode == CameraMode.Standard) ResetView(CameraMode.FreeFlight);
+        else if (Mode == CameraMode.FreeFlight) ResetView(CameraMode.Standard);
+        else return false;
+        return true;
+    }
+
+    /// <summary>
+    /// <c>UpdateFreeFlyMode</c> S 00786ae0: with <c>v = 15 dt</c> and the factor 0.2 (1 while Shift is held), Left and Right
+    /// strafe by ∓ <c>v f</c> from the focus, Up and Down move the focus along the whole move direction (its height kept) by
+    /// ± <c>2 v f</c> (<c>SetFocusPointClamped</c>), and while the middle button is held the cursor's movement turns the view
+    /// (<c>RotateLook(2 f dx, 2 f dy)</c>, no inversion option); then the eye is the focus and the look and move directions are
+    /// the target direction. No ground or water clearance, no edge scrolling, no drag; the cursor is left alone (shown, not
+    /// put back). [TODO] S 00786ae0: the look's second condition (<c>nMenu::System.uiSuppressed</c> and a query of the game
+    /// system) is not built: the remake never suppresses the interface.
+    /// </summary>
+    CursorRequest UpdateFreeFlightMode(in CameraInput i)
+    {
+        float v = i.Dt * 15f;
+        float f = i.Shift ? 1f : 0.2f;
+        if (i.Left) Strafe(-(v * f), false);
+        if (i.Right) Strafe(v * f, false);
+        if (i.Up || i.Down)
+        {
+            var d = Normalized(MoveDir);
+            if (i.Up)
+            {
+                float s = f * v + f * v;
+                SetFocusClamped(new Vector3(Focus.X + s * d.X, Focus.Y + s * d.Y, Focus.Z + s * d.Z));
+            }
+            if (i.Down)
+            {
+                float s = -(v * f) + -(v * f);
+                SetFocusClamped(new Vector3(Focus.X + s * d.X, Focus.Y + s * d.Y, Focus.Z + s * d.Z));
+            }
+        }
+        if (i.Middle) RotateLook(2f * f * i.MouseMove.X, 2f * f * i.MouseMove.Y);
+        Eye = Focus;
+        LookDir = MoveDir = LookDirTarget;
+        return new CursorRequest(null, false);
+    }
+
+    /// <summary>
+    /// <c>MoveVertical</c> S 00785b90: the focus moved up by twice <paramref name="d"/> (<c>SetFocusPointClamped</c>).
+    /// </summary>
+    public void MoveVertical(float d) => SetFocusClamped(new Vector3(Focus.X, Focus.Y + 2f * d, Focus.Z));
 
     /// <summary>
     /// The scroll step of a frame: <c>s · 5 · s · 5 · min(25 dt, 1)</c> (S 00786e70).

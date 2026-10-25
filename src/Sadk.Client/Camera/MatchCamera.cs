@@ -110,8 +110,9 @@ public sealed partial class MatchCamera : Node
     readonly WorldRenderer renderer = null!;
     readonly Func<Vector3?> home = null!;
     readonly HashSet<string> held = new();
-    Vector2 anchor;
-    bool anchored, mouseKnown, cursorHidden;
+    Vector2 anchor, lastMouse;
+    bool anchored, mouseKnown, cursorHidden, shift, lastMouseKnown;
+    float lastDt;
 
     /// <summary>
     /// The camera's state and rules.
@@ -171,6 +172,27 @@ public sealed partial class MatchCamera : Node
     /// </summary>
     public Vector3 LookedAt => ToGodot(Rules.LookedAt());
 
+    /// <summary>
+    /// The typed cheat <c>ThatsANiceView</c> (S 005ec340, <see cref="CameraRules.ToggleFreeFlight"/>): free flight from the
+    /// standard mode, the standard mode from free flight, each through <c>ResetView</c> with its
+    /// <c>FocusOnLocalPlayerBuilding</c>; nothing in another mode.
+    /// </summary>
+    public void ToggleFreeFlight()
+    {
+        if (!Rules.ToggleFreeFlight()) return;
+        GoHome();
+        Apply();
+    }
+
+    /// <summary>
+    /// <c>ResetToStandardMode</c> S 00784eb0 when the camera is in another mode (<c>Messages::Update</c> S 005f86a0 before a
+    /// message's jump).
+    /// </summary>
+    public void ToStandardMode()
+    {
+        if (Rules.Mode != CameraRules.CameraMode.Standard) Rules.ResetToStandardMode();
+    }
+
     void GoHome()
     {
         if (home() is not { } at) return;
@@ -218,7 +240,9 @@ public sealed partial class MatchCamera : Node
         if (look.LengthSquared() < 1e-12f) return;
         var up = Mathf.Abs(look.Normalized().Dot(Vector3.Up)) > 0.999f ? Vector3.Forward : Vector3.Up;
         renderer.Camera.LookAtFromPosition(eye, eye + look, up);
-        renderer.SetView(Focus, eye.DistanceTo(Focus));
+        // in free flight the eye is the focus: the fog and the shadows' range take the reference distance (the remake's own)
+        float distance = eye.DistanceTo(Focus);
+        renderer.SetView(Focus, distance > 1e-3f ? distance : renderer.ReferenceEyeDistance);
     }
 
     /// <summary>
@@ -238,6 +262,8 @@ public sealed partial class MatchCamera : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
+        // Shift as a key of the camera's key set (HandleKeyDown S 00787790 records VK 0x10 unless a text field has the focus)
+        if (e is InputEventKey { Keycode: Key.Shift } k) shift = k.Pressed && GetViewport().GuiGetFocusOwner() is null;
         foreach (var a in HoldActions)
         {
             if (e.IsActionPressed(a))
@@ -246,8 +272,8 @@ public sealed partial class MatchCamera : Node
             }
             else if (e.IsActionReleased(a)) held.Remove(a);
         }
-        if (e.IsActionPressed(ZoomIn)) Rules.WheelUp();
-        else if (e.IsActionPressed(ZoomOut)) Rules.WheelDown();
+        if (e.IsActionPressed(ZoomIn)) Rules.WheelUp(lastDt, shift);
+        else if (e.IsActionPressed(ZoomOut)) Rules.WheelDown(lastDt, shift);
         else if (e.IsActionPressed(TurnRight)) Rules.TurnDelete();
         else if (e.IsActionPressed(TurnLeft)) Rules.TurnInsert();
         // 'h' (nMenu::Game::OnChar S 005eb180): home, in the standard mode
@@ -260,6 +286,7 @@ public sealed partial class MatchCamera : Node
     {
         // a release the interface took ends the hold as well
         held.RemoveWhere(a => !Input.IsActionPressed(a));
+        if (!Input.IsKeyPressed(Key.Shift)) shift = false;
         var viewport = GetViewport();
         var screen = viewport.GetVisibleRect().Size;
         var mouse = viewport.GetMousePosition();
@@ -270,10 +297,13 @@ public sealed partial class MatchCamera : Node
             anchored = true;
         }
         var deltaMouse = dragging && screen.X > 0 && screen.Y > 0 ? new Vector2((mouse.X - anchor.X) / screen.X, (mouse.Y - anchor.Y) / screen.Y) : Vector2.Zero;
+        // GetMoveDelta S 004925c0: the cursor's move since the previous frame in fractions of the screen
+        var moved = lastMouseKnown && screen.X > 0 && screen.Y > 0 ? new Vector2((mouse.X - lastMouse.X) / screen.X, (mouse.Y - lastMouse.Y) / screen.Y) : Vector2.Zero;
+        lastDt = (float)PresentationClock.Current.RealDelta;
         var input = new CameraInput
         {
-            Dt = (float)PresentationClock.Current.RealDelta,
-            Mouse = mouse, MouseDelta = deltaMouse, Screen = screen,
+            Dt = lastDt,
+            Mouse = mouse, MouseDelta = deltaMouse, MouseMove = moved, Shift = shift, Screen = screen,
             Foreground = DisplayServer.GetName() != "headless" && DisplayServer.WindowIsFocused(), MouseKnown = mouseKnown,
             Up = held.Contains(Up), Down = held.Contains(Down), Left = held.Contains(Left), Right = held.Contains(Right),
             Middle = held.Contains(Drag), RightButton = held.Contains(Look),
@@ -290,6 +320,8 @@ public sealed partial class MatchCamera : Node
             if (DisplayServer.GetName() != "headless") viewport.WarpMouse(to);
         }
         if (!dragging) anchored = false;
+        lastMouse = viewport.GetMousePosition();
+        lastMouseKnown = true;
         if (cursor.Show is { } show && show == cursorHidden)
         {
             cursorHidden = !show;

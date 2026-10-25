@@ -25,7 +25,8 @@ public sealed class SimulationCatalogTests
                      {
                          "core.game.abortexpedition", "core.game.abortsacrifice", "core.game.abortsacrificeresearch",
                          "core.game.assignship", "core.game.attack",
-                         "core.game.cancelstreet", "core.game.cancelupgrade", "core.game.cinematicfinished", "core.game.continueconstruction",
+                         "core.game.cancelstreet", "core.game.cancelupgrade", "core.game.cheat.explore", "core.game.cheat.jackpot",
+                         "core.game.cinematicfinished", "core.game.continueconstruction",
                          "core.game.createflag", "core.game.debug.godmode", "core.game.debug.spawnsettlers", "core.game.defensefactor",
                          "core.game.destroybuilding", "core.game.distributionreset", "core.game.distributionweight",
                          "core.game.extendstreet", "core.game.farfactor", "core.game.foundcolony", "core.game.mediumfactor",

@@ -479,10 +479,30 @@ public partial class Boot : Node
                         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     }
                     break;
-                case "key" when words.Length >= 2 && OS.FindKeycodeFromString(words[1]) is var key && key != Key.None:
-                    Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true });
-                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                    Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+                case "key" when words.Length >= 2 && OS.FindKeycodeFromString(words[1].Split('+')[^1]) is var key && key != Key.None:
+                    {
+                        // modifiers before the key: Shift+Enter, Ctrl+A
+                        var mods = words[1].Split('+')[..^1];
+                        bool Has(string m) => mods.Any(x => x.Equals(m, StringComparison.OrdinalIgnoreCase));
+                        InputEventKey Event(bool pressed) => new()
+                        {
+                            Keycode = key, PhysicalKeycode = key, Pressed = pressed,
+                            ShiftPressed = Has("Shift"), CtrlPressed = Has("Ctrl"), AltPressed = Has("Alt"),
+                        };
+                        Input.ParseInputEvent(Event(true));
+                        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                        Input.ParseInputEvent(Event(false));
+                        break;
+                    }
+                case "type" when words.Length >= 2:
+                    // each character as a key press with its character, as typing it does (a focused edit field takes it)
+                    foreach (char ch in parts[1]["type".Length..].Trim())
+                    {
+                        var typed = new InputEventKey { Unicode = ch, Pressed = true, Keycode = OS.FindKeycodeFromString(ch.ToString().ToUpperInvariant()) };
+                        Input.ParseInputEvent(typed);
+                        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                        Input.ParseInputEvent(new InputEventKey { Unicode = ch, Pressed = false, Keycode = typed.Keycode });
+                    }
                     break;
                 case "focus" when words.Length >= 2:
                     GetTree().Root.PropagateNotification(words[1] == "out" ? (int)NotificationApplicationFocusOut : (int)NotificationApplicationFocusIn);

@@ -6,7 +6,7 @@ menuingame.xml	t_sacrificebutton	partial
 menuingame.xml	t_sacrificebutton/alphafanResearch	partial
 menuingame.xml	t_sacrificebutton/alphafan	partial
 menuingame.xml	t_sacrificebutton/questionmark	built
-menuingame.xml	chat	missing
+menuingame.xml	chat	partial
 menuingame.xml	selectionPicBG	built
 menuingame.xml	selectionPicture	partial	selection3
 menuingame.xml	selectionPicture/btTutorial	missing
@@ -1015,13 +1015,13 @@ templates.xml	TribeButton/*	missing
 templates.xml	ArrowLeft/*	missing
 templates.xml	ArrowRight/*	missing
 templates.xml	MiniButton/*	unused
-templates.xml	ChatButtonActive/*	missing
-templates.xml	ChatButton/*	missing
-templates.xml	ChatScrollbar/*	partial
-templates.xml	ChatInput/*	missing
-templates.xml	ChatMinimize/*	missing
-templates.xml	ChatMaximize/*	missing
-templates.xml	LobbyChat/*	missing
+templates.xml	ChatButtonActive/*	built
+templates.xml	ChatButton/*	built
+templates.xml	ChatScrollbar/*	built
+templates.xml	ChatInput/*	built
+templates.xml	ChatMinimize/*	built
+templates.xml	ChatMaximize/*	built
+templates.xml	LobbyChat/*	built
 templates.xml	EmptyInventorySlot/*	missing
 templates.xml	EditExLabel/*	unused
 templates.xml	XPProgressBar/*	missing

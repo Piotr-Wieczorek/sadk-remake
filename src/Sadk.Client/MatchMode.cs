@@ -440,7 +440,12 @@ public sealed partial class MatchView : Node3D
                 Minimap.MinimapSymbols.Read(rc.Document(Minimap.MinimapSymbols.File)));
             frame.AttachMinimap(panelUi, minimap, intents);
             var list = new Messages.MessageListView(panelUi, gameRoot.Child("messages"), messages, rc.Texture);
-            list.GoTo += FocusCell;
+            // Messages::Update S 005f86a0: a camera in another mode goes back to the standard one before the jump
+            list.GoTo += cell =>
+            {
+                original?.ToStandardMode();
+                FocusCell(cell);
+            };
             list.Symbol += (type, cell) => minimap.Symbols.Add(type, cell.X, cell.Y);
             frame.AttachMessages(list);
             var statistics = new Hud.StatisticsPanel(panelUi, rc.Document(Hud.StatisticsPanel.LayoutFile), host, local, colours,
@@ -501,6 +506,16 @@ public sealed partial class MatchView : Node3D
             // the quest lines at the right edge (questInfo), standing still while the game is paused
             frame.AttachQuestInfo(panelUi, quests, () => match.Paused);
             frame.Paused = () => match.Paused;
+            // the chat with the offline session's chat; offline, the typed cheats: the world's as commands of the local player,
+            // the camera's and the map completion here
+            var cheatHost = host;
+            bool network = world.Setup.Network;
+            frame.AttachChat(panelUi, new OfflineChat(local, OfflineChat.LocalName(null)), () => !network, new Hud.TypedCheats
+            {
+                Submit = c => cheatHost.Submit(c),
+                ToggleView = () => original?.ToggleFreeFlight(),
+                MapCompleted = CompleteMapLocally,
+            });
         }
         // the end-of-game dialogs (menuGameEnd.xml); leaving through them goes the back button's way
         gameEnd = new Hud.GameEndDialog(panelUi, rc.Document(Hud.GameEndDialog.LayoutFile), frame.Statistics);

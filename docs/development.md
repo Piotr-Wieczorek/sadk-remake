@@ -109,8 +109,9 @@ real seconds from the end of the start (whatever the game speed, also while paus
 `--quit` run is: the start asks nothing (after a reconversion it does not wait for the conversion screen's Continue,
 differences with the original are only logged). The steps: `<seconds> <intent>` emits an
 intent, `press <button text>` presses a visible button as `--press` does, `click <x> <y> [right]` clicks at a point of the
-window through the viewport's input, `key <name>` presses and releases a key (Godot's key names: `Escape`, `Space`, `V`),
-`hold <name> <seconds>` holds a key that long, `move <x> <y>` moves the mouse there, `drag <x0> <y0> <x1> <y1>
+window through the viewport's input, `key <name>` presses and releases a key (Godot's key names: `Escape`, `Space`, `V`;
+modifiers before it: `Shift+Enter`, `Ctrl+A`), `type <text>` types the rest of the line character by character (into the
+focused edit field, e.g. the chat's), `hold <name> <seconds>` holds a key that long, `move <x> <y>` moves the mouse there, `drag <x0> <y0> <x1> <y1>
 left|right|middle [frames]` presses a button at the first point and moves the mouse by the way to the second in even steps
 from wherever the pointer is each frame (10 by default; the original camera's drag and look-around put the pointer back, as
 under a hand), then releases it; with a display the mouse moves are the system pointer's (the viewport's mouse position
@@ -185,6 +186,23 @@ save's extension part), and a network match has none (the command is refused the
 ```
 xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility -- --install=$HOME/sadk_game \
     --quit "--emit=core.game.match?map=MP_2P_steinfjord&god=true&place=woodCutter" --shot-after=40 --shot=god.png
+```
+
+**Chat and typed cheats.** The in-match chat (`Hud/ChatPanel.cs`, `menuingame.xml` `chat`) opens with Enter; Enter sends
+the line (Shift+Enter to the team) and closes it, Esc empties it. Lines travel through the session's chat seam
+(`Sadk.Session/ChatTransport.cs`: `IChatTransport`; offline `OfflineChat` sends each line back at once as the local player's,
+`default (All): text`, as the original's offline manager does). Offline, the line is first compared with the original's five
+cheats (`Hud/TypedCheats.cs`, exact and case-sensitive; the line is still shown): `WhatTheHell` (game speed 20, the command
+`core.game.speed`), `WhatCanEyeSee` (the map explored, `core.game.cheat.explore`), `ItsLikeAJackpot` (10 of each good into the
+first finished depot, `core.game.cheat.jackpot`), `ThatsANiceView` (the original camera's free flight on and off, arrows
+and middle-button look, the wheel moves up and down) and `DontWantToLose` (the victory dialog). The world's cheats are commands
+of the local player, so they are in the command log and replay; the cheat commands are refused in a network match. The god
+mode shares their rules (`Simulation/Debug/Cheats.cs`). A smoke run:
+
+```
+printf '2 core.game.match?map=MP_2P_steinfjord\n28 key Enter\n29 type ItsLikeAJackpot\n30 key Enter\n32 shot jackpot.png\n33 quit\n' > chat.txt
+xvfb-run -a godot --path src/Sadk.Game --rendering-driver opengl3 --rendering-method gl_compatibility --audio-driver Dummy \
+    -- --install=$HOME/sadk_game --script=chat.txt
 ```
 
 **Options, camera and autosave.** The options panel is a tabbed menu in the original's look: the frame and close button
