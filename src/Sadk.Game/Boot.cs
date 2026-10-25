@@ -37,7 +37,8 @@ namespace Sadk.Game;
 /// picture is taken after that time whatever shows (the next frame drawn after it), and the game ends;
 /// <c>--shot-count=&lt;n&gt;</c> with <c>--shot-every=&lt;seconds&gt;</c> takes a sequence of <c>n</c> pictures from then on, numbered
 /// <c>&lt;name&gt;_00.png</c>, <c>&lt;name&gt;_01.png</c>, ..., before the game ends; <c>--script=&lt;file&gt;</c> runs a timed flow
-/// across modes (intents, button presses, mouse clicks, focus changes, the end; see <c>RunScript</c>).
+/// across modes (intents, button presses, mouse clicks, focus changes, the end; see <c>RunScript</c>); it implies an
+/// unattended start as <c>--quit</c> does (the start asks nothing), but the game ends only with the script's <c>quit</c>.
 /// </para>
 /// </summary>
 public partial class Boot : Node
@@ -163,7 +164,13 @@ public partial class Boot : Node
         await Start(Args.GetValueOrDefault("install"));
     }
 
-    bool Unattended => Args.ContainsKey("quit");
+    /// <summary>
+    /// No player at the screen: <c>--quit</c>, or a <c>--script</c> run (its flow starts only after the start, so a
+    /// start screen that waits for a press, the conversion's <c>Continue</c> after a reconversion among them, would
+    /// hold it forever). The start then asks nothing: the default conversion folder, the conversion goes straight on,
+    /// differences with the original are only logged, and a start that cannot go on ends with an exit code.
+    /// </summary>
+    bool Unattended => Args.ContainsKey("quit") || Args.ContainsKey("script");
 
     public override void _Process(double delta)
     {

@@ -105,7 +105,9 @@ on focus loss and each door that opens or closes (its building, cell and positio
 (before the `--`) runs the audio without a sound device, as on the build machine.
 
 `--script=<file>` runs a flow across modes as a player goes through it (`Boot.RunScript`): one step per line at its time in
-real seconds from the end of the start (whatever the game speed, also while paused): `<seconds> <intent>` emits an
+real seconds from the end of the start (whatever the game speed, also while paused). A script run is unattended as a
+`--quit` run is: the start asks nothing (after a reconversion it does not wait for the conversion screen's Continue,
+differences with the original are only logged). The steps: `<seconds> <intent>` emits an
 intent, `press <button text>` presses a visible button as `--press` does, `click <x> <y> [right]` clicks at a point of the
 window through the viewport's input, `key <name>` presses and releases a key (Godot's key names: `Escape`, `Space`, `V`),
 `hold <name> <seconds>` holds a key that long, `move <x> <y>` moves the mouse there, `drag <x0> <y0> <x1> <y1>
