@@ -149,6 +149,13 @@
 !engine.graphics.TerrainCacheStage.Low	Low
 !engine.graphics.TerrainCacheStage.Medium	Medium
 !engine.graphics.TerrainCacheStage.High	High
+!engine.graphics.Terrain.occlusion	Ground shading
+!engine.graphics.Terrain.occlusion.tip	Ambient occlusion baked from the map: valleys, creases and the foot of slopes are darker, so the ground shows more depth. Terrain shades by the heights alone; Terrain and objects also darkens the ground around trees, rocks and buildings. Computed once when the map is shown and again only where the ground or its objects change, so it costs the graphics card one texture read. Off (original) draws the original's light.
+!engine.graphics.GroundOcclusionLevel.Off	Off (original)
+!engine.graphics.GroundOcclusionLevel.Terrain	Terrain
+!engine.graphics.GroundOcclusionLevel.Objects	Terrain and objects
+!engine.graphics.Terrain.occlusionStrength	Ground shading strength
+!engine.graphics.Terrain.occlusionStrength.tip	How strongly the ground shading darkens: 1 as computed, less is fainter, more is darker.
 !engine.graphics.CharacterLodMode.Original	Original
 !engine.graphics.CharacterLodMode.Refined	Godot's levels
 !engine.graphics.SkyStyle.Clouds	Cloud layer

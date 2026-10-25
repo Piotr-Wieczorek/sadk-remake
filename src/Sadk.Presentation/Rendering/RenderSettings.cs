@@ -120,6 +120,28 @@ public enum TerrainLodMode
 }
 
 /// <summary>
+/// The ground's baked ambient occlusion (renderer.md §25 item 1; the remake's own, the original has none):
+/// <c>&lt;Terrain occlusion&gt;</c> in settings.xml.
+/// </summary>
+public enum GroundOcclusionLevel
+{
+    /// <summary>
+    /// None: the original's light (the default).
+    /// </summary>
+    Off,
+
+    /// <summary>
+    /// Valleys, creases and the foot of slopes darker, baked from the heights.
+    /// </summary>
+    Terrain,
+
+    /// <summary>
+    /// The terrain's occlusion and around the map objects and buildings the ground they hide from the sky.
+    /// </summary>
+    Objects,
+}
+
+/// <summary>
 /// How much of the terrain's built level meshes is kept on the CPU for the next rebuild (renderer.md §10.4):
 /// <c>&lt;Terrain cache&gt;</c> in settings.xml. Each stage is a memory budget for the original's levels (the fine grid and
 /// coarser), kept least recently used first out; the levels finer than the fine grid (the refined settings' near levels) are
@@ -497,6 +519,21 @@ public sealed class RenderSettings : SettingsSection
     /// </summary>
     [Setting("Terrain", "cache")]
     public TerrainCacheStage TerrainCache { get; set; } = TerrainCacheStage.Medium;
+
+    // ── baked ambient occlusion (renderer.md §25 item 1) ──
+
+    /// <summary>
+    /// The ground's ambient occlusion, baked on the CPU when a map is shown and where its heights or objects change; Off (the
+    /// default) draws the original's light.
+    /// </summary>
+    [Setting("Terrain", "occlusion")]
+    public GroundOcclusionLevel TerrainOcclusion { get; set; } = GroundOcclusionLevel.Off;
+
+    /// <summary>
+    /// How strongly the baked occlusion darkens: its visibility raised to this power (1 = as baked, 0 = none).
+    /// </summary>
+    [Setting("Terrain", "occlusionStrength", Min = 0, Max = 3, Step = 0.05)]
+    public float TerrainOcclusionStrength { get; set; } = 1;
 
     /// <summary>
     /// The sky.

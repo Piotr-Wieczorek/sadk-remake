@@ -30,6 +30,8 @@ void fragment() {
 	vec3 emission;
 	ALBEDO = terrain_surface(view, d.rgb + (mask.r * 2.0 - 1.0), d.a, p, cam, uv, nm, COLOR, emission);
 	EMISSION = emission;
+	// the baked ambient occlusion (occlusion.gdshaderinc; 1 with the setting Off): not on the emission (lava, ice)
+	ALBEDO *= sadk_ground_occlusion_factor(wpos);
 	ALBEDO = terrain_debug(ALBEDO, UV);
 	ALPHA = mask.a;
 	// the fog of war (CalcFOW, the last step of every pass of terrain_shader.fx) with the distance fog

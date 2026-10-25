@@ -20,6 +20,7 @@ render_mode depth_draw_never, cull_back;
 #include "vfs://shaders/sadk/mirror.gdshaderinc"
 #include "vfs://shaders/sadk/fog.gdshaderinc"
 #include "vfs://shaders/fow/fow.gdshaderinc"
+#include "vfs://shaders/terrain/occlusion.gdshaderinc"
 #include "vfs://shaders/sadk/light_original_model.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float depth_bias = 0.0;
@@ -43,7 +44,8 @@ void vertex() {
 void fragment() {
 	if (sadk_is_mirror_pass(CAMERA_VISIBLE_LAYERS) && v_world.y < sadk_water_level) discard;
 	vec4 t = texture(albedo_tex, UV);
-	v_tex = sadk_lin(t.rgb);
+	// darkened as the ground under it (the baked ambient occlusion; 1 with the setting Off)
+	v_tex = sadk_lin(t.rgb) * sadk_ground_occlusion_factor(v_world);
 	v_alpha = t.a;
 	v_fog = sadk_fog_fow(VERTEX, CAMERA_VISIBLE_LAYERS, v_world);
 	v_blend_dst = sadk_blend_dst(SCREEN_UV);

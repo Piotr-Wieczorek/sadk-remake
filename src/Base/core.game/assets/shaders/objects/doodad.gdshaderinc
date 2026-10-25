@@ -2,6 +2,7 @@
 // shader map also points signs_shader.fx and harborflag_shader.fx here: both draw the same (harborflag_shader.fx
 // computes a wave strength and never applies it).
 #include "vfs://shaders/objects/common.gdshaderinc"
+#include "vfs://shaders/objects/ground_occlusion.gdshaderinc"
 #include "vfs://shaders/sadk/light_original.gdshaderinc"
 
 void vertex() {
@@ -12,7 +13,8 @@ void vertex() {
 	v_direct = original_direct(nw, v_factor);
 	VERTEX = fow_vertex(fow_block_shown(MODEL_MATRIX[3].xyz), VERTEX);   // fog of war: not drawn in a block not revealed
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_ground_occlusion = sadk_object_ground_occlusion(world_pos, MODEL_MATRIX);
 }
 
-vec3 object_colour(vec4 texel, vec4 vertex_colour) { return texel.rgb; }
+vec3 object_colour(vec4 texel, vec4 vertex_colour) { return texel.rgb * v_ground_occlusion; }
 vec4 object_haze() { return vec4(0.0, 0.0, 0.0, 1.0); }

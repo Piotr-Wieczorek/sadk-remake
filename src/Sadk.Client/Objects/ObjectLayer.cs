@@ -91,6 +91,9 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
     readonly List<string> decalLog = new();
     int regionBlocks = 1;
     bool blendedFoliage, useVisibility;
+    // the ground's baked occlusion, told what each object occludes (renderer.md §25 item 1)
+    Terrain.GroundOcclusionLayer? occlusion;
+    const string OcclusionSource = "objects";
     // the terrain surface the objects were placed on (the terrain layer sets it from the terrain detail)
     Terrain.SurfaceMode heightMode;
     int placed;
@@ -139,6 +142,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
             renderer.Settings.Reflections);
         Root = new Node3D { Name = "Objects" };
         renderer.AddChild(Root);
+        occlusion = renderer.Layer<Terrain.GroundOcclusionLayer>();
         lightTravel = LightTravel();
         // the decals take the buildings' decal shader: the original draws them in the same HouseDecalRenderer
         decals = new HouseDecalSet<ObjectId>(rc, map, Root, BuildingLooks.Parse(rc.Document("visuals/buildings.xml")).DecalShader,
@@ -194,6 +198,8 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         }
         placer = null;
         placed = 0;
+        occlusion?.RemoveOccluders(OcclusionSource);
+        occlusion = null;
         decals?.Clear();
         decals = null;
         decalBlocks.Clear();
@@ -456,6 +462,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         if (colour is { } c) r.Colour = c;
         records[id] = r;
         Place(r, transform);
+        Occlude(r);
         // Harborplace::ctor S 006db7a0: the decal is added with the instance, at its world matrix, mesh or not
         if (objectVisuals?.GroundDecalOf(e?.Type) is { } decal && decals?.Add(id, decal, transform) == true)
             decalBlocks[id] = BlockOf(vertex, transform.Origin);
@@ -470,6 +477,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         if (!records.Remove(id, out var r)) return false;
         Leave(r);
         FreeNotifier(r);
+        occlusion?.RemoveOccluder(new(OcclusionSource, id.Entity, id.Sub));
         // Harborplace::dtor S 006db700: the decal goes with the instance
         if (decals?.Remove(id) == true) decalBlocks.Remove(id);
         Release(id);
@@ -500,6 +508,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
             if (r.Visual?.Fx.Mirror == true) mirrorDirty = true;
         }
         if (inspected.TryGetValue(id, out var node)) PutNode(node, r);
+        Occlude(r);
         // a moved object's decal follows it (Harborplace::UpdateGroundHeight S 006db8d0 lays it again at the new matrix)
         if (relayDecals) decals?.Relay(id, transform);
         return true;
@@ -597,6 +606,15 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
             b.Free();
             batches.Remove((b.Visual, b.Region, b.ShadowOnly));
         }
+    }
+
+    // what the object hides of the sky around it: the sphere of its world box over its origin's ground (an object only
+    // following the ground keeps it); none without a visual or a shadow (the element's shadowCast, never an additive one:
+    // fog and glow hide no sky)
+    void Occlude(MapObjectRecord r)
+    {
+        if (occlusion is null || r.Visual is not { } v || !(v.CastsShadow || v.ShadowMesh.IsValid)) return;
+        occlusion.SetOccluder(new(OcclusionSource, r.Id.Entity, r.Id.Sub), Terrain.Occluder.Of(r.Transform * v.Bounds, r.Transform.Origin.Y));
     }
 
     // whether the object holds its slots: it has a visual and is in view, or has no notifier

@@ -1,6 +1,7 @@
 // tree_shader2.fx and tree_shader_winter.fx (sadk-resurrected docs/sim/rendering.md §3.11): the tree wind, the
 // direct light without the vertex colour; their passes blend (the shader map's passBlend).
 #include "vfs://shaders/objects/common.gdshaderinc"
+#include "vfs://shaders/objects/ground_occlusion.gdshaderinc"
 #include "vfs://shaders/sadk/light_original.gdshaderinc"
 #include "vfs://shaders/sadk/wind.gdshaderinc"
 
@@ -15,7 +16,8 @@ void vertex() {
 	VERTEX = sadk_from_d3d(p);
 	VERTEX = fow_vertex(fow_block_shown(MODEL_MATRIX[3].xyz), VERTEX);   // fog of war: not drawn in a block not revealed
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_ground_occlusion = sadk_object_ground_occlusion(world_pos, MODEL_MATRIX);
 }
 
-vec3 object_colour(vec4 texel, vec4 vertex_colour) { return texel.rgb; }
+vec3 object_colour(vec4 texel, vec4 vertex_colour) { return texel.rgb * v_ground_occlusion; }
 vec4 object_haze() { return vec4(0.0, 0.0, 0.0, 1.0); }

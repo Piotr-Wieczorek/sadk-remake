@@ -149,6 +149,13 @@
 !engine.graphics.TerrainCacheStage.Low	Niedrig
 !engine.graphics.TerrainCacheStage.Medium	Mittel
 !engine.graphics.TerrainCacheStage.High	Hoch
+!engine.graphics.Terrain.occlusion	Bodenschattierung
+!engine.graphics.Terrain.occlusion.tip	Aus der Karte berechnete Umgebungsverdeckung: Täler, Rinnen und der Fuß von Hängen sind dunkler, so zeigt der Boden mehr Tiefe. Gelände schattiert allein nach den Höhen; Gelände und Objekte verdunkelt auch den Boden um Bäume, Felsen und Gebäude. Einmal berechnet, wenn die Karte gezeigt wird, und wieder nur dort, wo sich der Boden oder seine Objekte ändern, so kostet sie die Grafikkarte einen Texturzugriff. Aus (Original) zeichnet das Licht des Originals.
+!engine.graphics.GroundOcclusionLevel.Off	Aus (Original)
+!engine.graphics.GroundOcclusionLevel.Terrain	Gelände
+!engine.graphics.GroundOcclusionLevel.Objects	Gelände und Objekte
+!engine.graphics.Terrain.occlusionStrength	Stärke der Bodenschattierung
+!engine.graphics.Terrain.occlusionStrength.tip	Wie stark die Bodenschattierung verdunkelt: 1 wie berechnet, weniger ist schwächer, mehr ist dunkler.
 !engine.graphics.CharacterLodMode.Original	Original
 !engine.graphics.CharacterLodMode.Refined	Godots Stufen
 !engine.graphics.SkyStyle.Clouds	Wolkenschicht

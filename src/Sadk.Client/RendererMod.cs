@@ -5,7 +5,7 @@ namespace Core.Game.Rendering;
 
 /// <summary>
 /// core.game's client entry point: registers core.game's map layers with the engine's world renderers
-/// (<see cref="MapLayers"/>: the fog of war, environment, terrain, water, map objects, territory borders, particles, buildings, characters, goods, the build overlay), the
+/// (<see cref="MapLayers"/>: the fog of war, environment, terrain, the ground's occlusion, water, map objects, territory borders, particles, buildings, characters, goods, the build overlay), the
 /// original's character families (<see cref="Characters.CharacterFamilies"/>) and the game screen's input actions
 /// (<see cref="CurrentMatch.Actions"/>, <see cref="BuildMode.BuildController.Actions"/>), and disposes the registrations when
 /// the mod set is unloaded. The renderer's globals, camera actions and shared shaders are the engine's; the map view mode
@@ -28,6 +28,10 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalRectGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 1, 1));
         RenderGlobals.Declare(Terrain.TerrainLayer.NormalOnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         RenderGlobals.Declare(Terrain.TerrainLayer.FineLevelsGlobal, RenderingServer.GlobalShaderParameterType.Int, 0);
+        // the ground's baked ambient occlusion (renderer.md §25 item 1), read by the ground's and the map objects' shaders
+        RenderGlobals.Declare(Terrain.GroundOcclusionLayer.TextureGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
+        RenderGlobals.Declare(Terrain.GroundOcclusionLayer.MappingGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 0, 0));
+        RenderGlobals.Declare(Terrain.GroundOcclusionLayer.StrengthGlobal, RenderingServer.GlobalShaderParameterType.Float, 0f);
         // the player colour table of the characters' shaders (renderer.md §7.3, §9)
         RenderGlobals.Declare(Characters.CharacterLayer.PlayerColoursGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         // the fog of war's textures and switch (renderer.md §4.5), read by every world shader through fow/fow.gdshaderinc
@@ -36,6 +40,8 @@ public sealed class RendererMod : IClientMod
         registrations.Add(MapLayers.Register("core.game.fogofwar", 50, () => new FogOfWar.FogOfWarLayer()));
         registrations.Add(MapLayers.Register("core.game.environment", 100, () => new MapEnvironmentLayer()));
         registrations.Add(MapLayers.Register("core.game.terrain", 200, () => new Terrain.TerrainLayer()));
+        // after the terrain, which sets the surface it bakes; before the objects and buildings, which report their occluders
+        registrations.Add(MapLayers.Register("core.game.occlusion", 210, () => new Terrain.GroundOcclusionLayer()));
         registrations.Add(MapLayers.Register("core.game.water", 300, () => new WaterLayer()));
         registrations.Add(MapLayers.Register("core.game.objects", 400, () => new Objects.ObjectLayer()));
         registrations.Add(MapLayers.Register("core.game.streets", 450, () => new Streets.StreetLayer()));
@@ -73,6 +79,9 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalRectGlobal);
         RenderGlobals.Remove(Terrain.TerrainLayer.NormalOnGlobal);
         RenderGlobals.Remove(Terrain.TerrainLayer.FineLevelsGlobal);
+        RenderGlobals.Remove(Terrain.GroundOcclusionLayer.TextureGlobal);
+        RenderGlobals.Remove(Terrain.GroundOcclusionLayer.MappingGlobal);
+        RenderGlobals.Remove(Terrain.GroundOcclusionLayer.StrengthGlobal);
         RenderGlobals.Remove(Characters.CharacterLayer.PlayerColoursGlobal);
         foreach (var (name, _, _) in FogOfWar.FogOfWarLayer.Globals) RenderGlobals.Remove(name);
     }

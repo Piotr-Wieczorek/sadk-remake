@@ -251,6 +251,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         cast = ShadowCasters.CastSetting(renderer.Settings.ShadowQuality, ShadowCasters.Buildings);
         Root = new Node3D { Name = "Buildings" };
         renderer.Animated.AddChild(Root);
+        occlusion = renderer.Layer<Terrain.GroundOcclusionLayer>();
         lightTravel = LightTravel();
         Connect();
     }
@@ -258,6 +259,8 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     public void Clear()
     {
         Disconnect();
+        occlusion?.RemoveOccluders(OcclusionSource);
+        occlusion = null;
         foreach (var r in records.Values.Concat(leaving))
         {
             EndClipSounds(r);
@@ -410,6 +413,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
             if (visuals.Get(decalName) is { } dead) LayDecal(r, dead);
         }
         else if (spawn.Building is not null) Report($"ruin {spawn.Remains}: the dead building {spawn.Building} has no descriptor: no ground decal");
+        Occlude(r);
         added++;
         return true;
     }
@@ -446,6 +450,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     public bool Remove(long id, BuildingExit exit)
     {
         if (!records.Remove(id, out var r)) return false;
+        occlusion?.RemoveOccluder(new(OcclusionSource, id));
         if (exit == BuildingExit.Vanish || r.Visual.Ruin)
         {
             EndClipSounds(r);
@@ -644,6 +649,20 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         // the flag
         if (state.CatapultFiring && !r.Firing) Sounds?.Play(WorldSounds.CatapultShot, WorldPosition(r));
         r.Firing = state.CatapultFiring;
+        Occlude(r);
+    }
+
+    // the ground's baked occlusion (renderer.md §25 item 1), told what each building occludes
+    Terrain.GroundOcclusionLayer? occlusion;
+    const string OcclusionSource = "buildings";
+
+    // what the building hides of the sky around it: the sphere of its model's box, as high as the site has grown (the mean
+    // of its frame and main phase, in quarters, so a rising site composes its texels again four times, not every tick)
+    void Occlude(Record r)
+    {
+        if (occlusion is null) return;
+        float grown = r.State.UnderConstruction ? MathF.Floor((r.State.Frame + r.State.Build) / 2 * 4) / 4 : 1;
+        occlusion.SetOccluder(new(OcclusionSource, r.Id), Terrain.Occluder.Of(r.Node.Transform * r.Visual.Bounds, r.Base.Y, grown));
     }
 
     // the frame and the cut for this moment
