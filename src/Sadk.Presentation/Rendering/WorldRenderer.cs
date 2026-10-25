@@ -186,6 +186,16 @@ public partial class WorldRenderer : Node3D
     /// </summary>
     public WorldRenderer() { }
 
+    /// <summary>
+    /// The <see cref="Node.ProcessPriority"/> of every node that moves <see cref="Camera"/> (the camera controllers).
+    /// Godot runs <c>_Process</c> in ascending priority, ties in tree order: a controller below the default 0 moves
+    /// the camera before any node that reads its transform in the same frame (the renderer's layers, the screen
+    /// overlays that project world points through <see cref="Camera3D.UnprojectPosition"/>), so none of them works
+    /// from the previous frame's camera and trails the scene while it moves. Stays above the presentation clock's
+    /// <c>int.MinValue</c>.
+    /// </summary>
+    public const int CameraProcessPriority = -1000;
+
     /// <param name="worldKind">the kind of world, the key of its registered layers</param>
     /// <param name="context">what the renderer reads from the mod set</param>
     /// <param name="settings">the switches</param>

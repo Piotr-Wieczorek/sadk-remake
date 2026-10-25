@@ -133,6 +133,7 @@ public sealed partial class MatchCamera : Node
         this.home = home;
         Name = "MatchCamera";
         ProcessMode = ProcessModeEnum.Always;
+        ProcessPriority = WorldRenderer.CameraProcessPriority;
         Rules = new CameraRules(terrain);
     }
 

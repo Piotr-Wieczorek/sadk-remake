@@ -77,6 +77,7 @@ public sealed partial class OrbitCamera : Node
         this.renderer = renderer;
         Name = "OrbitCamera";
         ProcessMode = ProcessModeEnum.Always;
+        ProcessPriority = WorldRenderer.CameraProcessPriority;
         Distance = renderer.ReferenceEyeDistance;
         renderer.Shown += WorldShown;
     }
