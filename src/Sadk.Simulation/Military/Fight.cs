@@ -88,7 +88,8 @@ public sealed class Fight : IFightView
     public bool Ending { get; internal set; }
 
     /// <summary>
-    /// <c>+0xbc</c>: the ships carrying its soldiers (none: ships are not built).
+    /// <c>+0xbc</c>: the ships carrying its soldiers (<c>ReferencesShip</c>): added by <c>Fight::AddShip</c> S 005706f0 from
+    /// <c>NavyLink_LinkMilitaryFight</c> S 0053c130 (a sea attack's ship), removed by <c>Fight::RemoveShip</c> S 00571500.
     /// </summary>
     public List<EntityId> Ships { get; } = new();
 

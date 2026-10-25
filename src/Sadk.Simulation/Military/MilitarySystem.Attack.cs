@@ -534,7 +534,8 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
 
     /// <summary>
     /// <c>Military_TryAssignSoldierToBuilding</c> S 00574c50: while <c>wanted − garrison − orders − 1 &lt; 0</c> an open order is
-    /// cancelled; with none left and still negative the soldier is not taken; else it leaves its old home and joins the garrison.
+    /// cancelled; with none left and still negative the soldier is not taken; else it leaves its old home, leaves the mission of
+    /// the ship that brought it (<c>NavyLink_UnlinkMilitarySoldier</c> S 0053c0a0) and joins the garrison.
     /// </summary>
     void TryAssignSoldierToBuilding(Building b, Soldier s)
     {
@@ -544,7 +545,14 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
             Village.RemoveOrder(b.Orders[0]);
         }
         if (BuildingById(s.Building) is { } old) UnlinkSoldierQuietly(old, s);
-        s.Ship = EntityId.None;
+        // [known] S 00574c50 unlinks a valid ship reference (+0xf8) through NavyLink_UnlinkMilitarySoldier: the soldier's link and
+        // its entry in the mission's soldiers. Without the list entry the mission (S 005ba250 state 5) would wait for a soldier
+        // that sits in the captured building, the ship would never come home and its fight would stay active.
+        if (s.Ship.IsValid)
+        {
+            if (Navy is { } navy) navy.UnlinkMilitarySoldier(s);
+            else s.Ship = EntityId.None;
+        }
         LinkSoldier(b, s);
     }
 
