@@ -282,6 +282,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         MirrorBlocks = 0;
         rebuilds?.Close();
         rebuilds = null;
+        lastEye = null;
         materials.Clear();
         workerMaterials = new();
         shaded.Clear();
@@ -331,7 +332,14 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         RenderGlobals.Set(EyeGlobal, new Vector2(eye.X, eye.Y));
         PlaceNormals();
         PatchNormals();
-        foreach (var b in rebuilds!.Step(eye, sync)) Apply(b);
+        // a jump of the eye (minimap, good button, message list): the levels of the new place are built before the frame is
+        // drawn, as the first picture's are, so no old coarse mesh shows and then swaps in under the geomorph
+        bool jumped = !sync && lastEye is { } before && TerrainRebuilds.IsJump(before, eye, rebuilds!.JumpDistance);
+        lastEye = eye;
+        var stepWatch = jumped ? System.Diagnostics.Stopwatch.StartNew() : null;
+        foreach (var b in rebuilds!.Step(eye, sync || jumped)) Apply(b);
+        if (stepWatch is not null)
+            GD.Print($"terrain: camera jump, levels of the new place built in {stepWatch.Elapsed.TotalMilliseconds:F0} ms");
         if (rebuilds.Failure is { } failure && !failureReported)
         {
             failureReported = true;
@@ -349,6 +357,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     }
 
     bool failureReported;
+    // the selection point of the last frame: the next one is a jump when it is farther than a region from it
+    System.Numerics.Vector2? lastEye;
     Task<(int Generation, byte[] Texels, Image Image)>? normalBake;
     ImageTexture? normalTexture;
 

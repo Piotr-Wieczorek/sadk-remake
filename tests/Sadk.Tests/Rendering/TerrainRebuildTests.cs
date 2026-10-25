@@ -408,4 +408,45 @@ public class TerrainRebuildTests
         Assert.True(compared > 1000);
         Assert.Contains(at.Values, r => r.Item2 > chain.BandEnds[0] * 2);
     }
+
+    /// <summary>
+    /// A jump of the eye (a minimap click, a good button) is stepped with <c>sync</c>: the levels of the new place are all in
+    /// place when the step returns, while the same move stepped asynchronously still shows the old place's levels (the
+    /// meshes that swapped in and morphed after a jump).
+    /// </summary>
+    [Theory]
+    [InlineData(TerrainDetail.Faithful)]
+    [InlineData(TerrainDetail.Low)]
+    [InlineData(TerrainDetail.VeryHigh)]
+    public void AJumpStepsSynchronouslyAndShowsTheNewPlacesLevelsAtOnce(TerrainDetail detail)
+    {
+        var mesher = Mesher(Map(40, 40, Hills));
+        var chain = Chain(detail);
+        var grid = mesher.Grid;
+        var from = grid.Centres[0];
+        var to = grid.Centres[grid.Count - 1];
+        var rebuilds = new TerrainRebuilds(mesher, chain, 4, new ManualWorkers());
+        Assert.True(TerrainRebuilds.IsJump(from, to, rebuilds.JumpDistance));
+        Assert.False(TerrainRebuilds.IsJump(from, from + new Vector2(rebuilds.JumpDistance * 0.5f, 0), rebuilds.JumpDistance));
+        rebuilds.Step(from, sync: true);
+        var old = rebuilds.Shown.ToArray();
+
+        // asynchronously the old levels stay until the workers are done
+        Assert.Empty(rebuilds.Step(to, sync: false));
+        Assert.Equal(old, rebuilds.Shown);
+        rebuilds.Close();
+
+        // as a jump the new levels are in place in the same step, and nothing is left to plan
+        rebuilds = new TerrainRebuilds(mesher, chain, 4, new ManualWorkers());
+        rebuilds.Step(from, sync: true);
+        var applied = rebuilds.Step(to, sync: true);
+        Assert.NotEmpty(applied);
+        var shown = rebuilds.Shown.ToArray();
+        Assert.NotEqual(old, shown);
+        Assert.Empty(rebuilds.Step(to, sync: false));
+        Assert.Equal(shown, rebuilds.Shown);
+        if (detail == TerrainDetail.Faithful)
+            for (int b = 0; b < grid.Count; b++) Assert.Equal(chain.OriginalLevel(Vector2.Distance(grid.Centres[b], to)), shown[b]);
+        rebuilds.Close();
+    }
 }
