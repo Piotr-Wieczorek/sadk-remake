@@ -22,7 +22,9 @@ namespace Core.Game.Rendering.Terrain;
 /// batch built are kept for the next batches within the budget of the setting <c>Terrain cache</c> (least recently used out,
 /// dropped when their ground changes), so a region rebuilt for one block's new level builds only that block. The vertex shader only
 /// blends a refined vertex toward the coarser position it carries (global <c>sadk_terrain_eye</c>). With the setting
-/// <c>Terrain lod="Shape"</c> each block's bands reach as far as its shape needs (<see cref="TerrainLodScales"/>).
+/// <c>Terrain lod="Shape"</c> each block's bands reach as far as its shape needs (<see cref="TerrainLodScales"/>). The meshes
+/// laid on the finest level (the ground decals) follow the drawn surface through the blocks' drawn levels, a texture updated
+/// in the frame a batch is put in place, and the chain's blend distances (<see cref="TerrainFollow"/>).
 /// </para>
 /// <para>
 /// All of it runs on Godot's <c>WorkerThreadPool</c> at low priority (<see cref="TerrainRebuilds"/>,
@@ -51,6 +53,18 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     public const string EyeGlobal = "sadk_terrain_eye", MorphGlobal = "sadk_terrain_morph", DebugGlobal = "sadk_terrain_debug",
         NormalsGlobal = "sadk_terrain_normals", NormalRectGlobal = "sadk_terrain_normal_rect", NormalOnGlobal = "sadk_terrain_normal_on",
         FineLevelsGlobal = "sadk_terrain_fine_levels";
+
+    /// <summary>
+    /// The globals the meshes laid on the terrain read to follow its drawn surface (<see cref="TerrainFollow"/>,
+    /// <c>shaders/terrain/follow.gdshaderinc</c>): per block the level it is drawn at (an R8 texture, a texel per block) and
+    /// one over its blend scale per blending level (RGBA float; all 1 but with <c>Terrain lod="Shape"</c>,
+    /// <see cref="TerrainLodScales.Scale"/>); per blending level where its blend starts and ends (the chain's distances; four
+    /// at most) and how far a point of its triangles lies from their corners (<see cref="TerrainFollow.Reach"/>); and how many
+    /// levels blend.
+    /// </summary>
+    public const string LevelsGlobal = "sadk_terrain_levels", BlendScalesGlobal = "sadk_terrain_blend_scales",
+        MorphStartGlobal = "sadk_terrain_morph_start", MorphEndGlobal = "sadk_terrain_morph_end",
+        FollowReachGlobal = "sadk_terrain_follow_reach", FollowLevelsGlobal = "sadk_terrain_follow_levels";
 
     /// <summary>
     /// A cell triangle edge's subdivision at the fine grid (one vertex per height sample, rendering.md §3.3): the levels
@@ -240,6 +254,7 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         renderer.AddChild(root);
         RequestMirror();
         RenderGlobals.Set(MorphGlobal, !chain.Faithful);
+        SetFollowGlobals(chain, mesher.Grid, g.StepX);
         // the levels that keep every height sample (renderer.md §10.2): the baked normals light only them; a coarser level
         // is lit by its own vertices' normals interpolated, as the original lights each level with the stored normals of
         // the height samples it keeps (rendering.md §3.3, TerrainDrawBatch::AddPatch S 006bd940)
@@ -290,6 +305,11 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         normalBake = null;
         normalTexture = null;
         normalTexels = null;
+        levelTexels = null;
+        levelImage = null;
+        levelTexture = null;
+        scaleImage = null;
+        scaleTexture = null;
         normalPatch = null;
         pendingNormals = null;
         RenderGlobals.Set(NormalOnGlobal, false);
@@ -337,7 +357,13 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         // before the frame is drawn, as the first picture's are, so no old coarse mesh shows and then swaps in under the geomorph
         bool jumped = !sync && renderer.ViewJumped;
         long stepStart = System.Diagnostics.Stopwatch.GetTimestamp();
-        foreach (var b in rebuilds!.Step(eye, sync || jumped)) Apply(b);
+        bool applied = false;
+        foreach (var b in rebuilds!.Step(eye, sync || jumped))
+        {
+            Apply(b);
+            applied = true;
+        }
+        if (applied) UploadLevels();
         if (jumped)
             counters = counters with
             {
@@ -361,6 +387,77 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
     }
 
     bool failureReported;
+
+    // the drawn level of every block for the meshes that follow the terrain (LevelsGlobal): one byte per block, in rows; and
+    // one over each block's blend scales (BlendScalesGlobal)
+    byte[]? levelTexels;
+    Image? levelImage;
+    ImageTexture? levelTexture;
+    Image? scaleImage;
+    ImageTexture? scaleTexture;
+
+    /// <summary>
+    /// The chain's blend distances and the textures for the meshes that follow the drawn terrain
+    /// (<see cref="TerrainFollow"/>): set when the terrain is shown; the level texture filled as batches are put in place,
+    /// the scale texture when the blend scales change.
+    /// </summary>
+    void SetFollowGlobals(TerrainLodChain c, TerrainBlockGrid grid, float stepX)
+    {
+        var start = new float[TerrainFollow.MaxLevels];
+        var end = new float[TerrainFollow.MaxLevels];
+        var reach = new float[TerrainFollow.MaxLevels];
+        for (int l = 0; l < TerrainFollow.MaxLevels; l++)
+        {
+            (start[l], end[l]) = l < c.Count ? c.Morph[l] : (TerrainLodChain.Never, TerrainLodChain.Never);
+            reach[l] = l < c.Count ? TerrainFollow.Reach(c, stepX, l) : 0;
+        }
+        RenderGlobals.Set(MorphStartGlobal, new Vector4(start[0], start[1], start[2], start[3]));
+        RenderGlobals.Set(MorphEndGlobal, new Vector4(end[0], end[1], end[2], end[3]));
+        RenderGlobals.Set(FollowReachGlobal, new Vector4(reach[0], reach[1], reach[2], reach[3]));
+        RenderGlobals.Set(FollowLevelsGlobal, Math.Min(c.Count - 1, TerrainFollow.MaxLevels));
+        levelTexels = new byte[grid.Count];
+        levelImage = Image.CreateFromData(grid.Columns, grid.Rows, false, Image.Format.R8, levelTexels);
+        levelTexture = ImageTexture.CreateFromImage(levelImage);
+        RenderGlobals.Set(LevelsGlobal, levelTexture);
+        scaleImage = Image.CreateFromData(grid.Columns, grid.Rows, false, Image.Format.Rgbaf, ScaleTexels(grid.Count));
+        scaleTexture = ImageTexture.CreateFromImage(scaleImage);
+        RenderGlobals.Set(BlendScalesGlobal, scaleTexture);
+    }
+
+    // per block and blending level one over its blend scale (1: the chain's distances), as floats
+    byte[] ScaleTexels(int blocks)
+    {
+        var texels = new float[blocks * 4];
+        Array.Fill(texels, 1f);
+        if (mesher?.Scales is { } scales && chain is not null)
+            for (int b = 0; b < blocks; b++)
+                for (int l = 0; l < Math.Min(chain.Count, TerrainFollow.MaxLevels); l++)
+                    texels[4 * b + l] = 1 / scales.Scale(b, l);
+        return MemoryMarshal.AsBytes(texels.AsSpan()).ToArray();
+    }
+
+    /// <summary>
+    /// The blend scales changed (<c>Terrain lod="Shape"</c>, ground changed): the scale texture anew.
+    /// </summary>
+    void UploadScales()
+    {
+        if (scaleImage is null || scaleTexture is null || mesher is null) return;
+        scaleImage.SetData(scaleImage.GetWidth(), scaleImage.GetHeight(), false, Image.Format.Rgbaf, ScaleTexels(mesher.Grid.Count));
+        scaleTexture.Update(scaleImage);
+    }
+
+    /// <summary>
+    /// The blocks' drawn levels into the level texture, in the frame their meshes are put in place.
+    /// </summary>
+    void UploadLevels()
+    {
+        if (rebuilds is null || levelTexels is null || levelImage is null || levelTexture is null) return;
+        var shown = rebuilds.Shown;
+        for (int b = 0; b < levelTexels.Length; b++) levelTexels[b] = (byte)Math.Max(0, shown[b]);
+        levelImage.SetData(levelImage.GetWidth(), levelImage.GetHeight(), false, Image.Format.R8, levelTexels);
+        levelTexture.Update(levelImage);
+    }
+
     Task<(int Generation, byte[] Texels, Image Image)>? normalBake;
     ImageTexture? normalTexture;
 
@@ -478,7 +575,11 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
             heightChanges++;
             var touched = mesher.BlocksTouching(c.Rect.X0, c.Rect.Y0, c.Rect.X1, c.Rect.Y1).ToList();
             // with Terrain lod="Shape" the blocks whose bands changed with the ground, and their neighbours, blend anew
-            if (mesher.Scales is { } scales) touched = touched.Union(scales.Update(touched)).ToList();
+            if (mesher.Scales is { } scales)
+            {
+                touched = touched.Union(scales.Update(touched)).ToList();
+                UploadScales();
+            }
             blocks += rebuilds.Changed(touched);
             if (!chain.Faithful)
             {

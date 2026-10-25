@@ -146,7 +146,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         lightTravel = LightTravel();
         // the decals take the buildings' decal shader: the original draws them in the same HouseDecalRenderer
         decals = new HouseDecalSet<ObjectId>(rc, map, Root, BuildingLooks.Parse(rc.Document("visuals/buildings.xml")).DecalShader,
-            renderer.Settings.TerrainDetail, renderer.Settings.DecalClip, decalLog.Add, GroundDecalDepthBias);
+            renderer.Settings.TerrainDetail, renderer.Settings.DecalClip, decalLog.Add);
 
         var registry = map.Registry;
         string? Gfx<T>(string kind, int id, Func<T, string> gfx) where T : class =>
@@ -392,16 +392,6 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
             if (blocks.Any(r => b.X >= r.X0 && b.X <= r.X1 && b.Y >= r.Y0 && b.Y <= r.Y1) && records.TryGetValue(id, out var rec))
                 decals.Relay(id, rec.Transform);
     }
-
-    /// <summary>
-    /// How far the vertices of the map objects' ground decals (<see cref="MapObjectVisuals.GroundDecalOf"/>: the harbour places'
-    /// plots in the base game) are pulled toward the eye (world units): the remake's own, as the streets' 0.1
-    /// (<c>depth_bias</c> of <c>streets/street.gdshader</c>). The original's plot lies 0.01 above the terrain triangles it draws
-    /// (<c>GroundDecalMesh::Build</c> S 006da2a0) with no bias (<c>house_decal.fx</c>), over a terrain without levels of detail;
-    /// the remake's terrain morphs and may be smooth, so the drawn surface can rise above a plot laid once and cut into it
-    /// [inferred; the original's rule is the 0.01 lift alone]. A plot has no model standing on it, which a pull would cover.
-    /// </summary>
-    public const float GroundDecalDepthBias = 0.1f;
 
     /// <summary>
     /// The map cells per terrain block along each axis (<c>DAT_00881e7c</c>, <c>DAT_00881e80</c>, both 4 in the image;

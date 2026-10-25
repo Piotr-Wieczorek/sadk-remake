@@ -4,9 +4,8 @@
 // Include it in a transparent (blended) shader only: Godot reads the stencil only there.
 stencil_mode read, compare_not_equal, 1;
 
-// The pull toward the eye of the ground layers that lie on the remake's terrain (streets/street.gdshader, the sea routes,
-// buildings/decal.gdshader): the clip position of v with its view-space position moved bias units toward the camera; a bias
-// of 0 leaves it in place.
+// The pull toward the eye of the ground layers that lie on the remake's terrain (streets/street.gdshader, the sea routes):
+// the clip position of v with its view-space position moved bias units toward the camera; a bias of 0 leaves it in place.
 vec4 sadk_pulled_position(mat4 modelview, mat4 projection, vec3 v, float bias) {
 	vec4 view = modelview * vec4(v, 1.0);
 	float d = length(view.xyz);

@@ -7,13 +7,13 @@ shader_type spatial;
 //     rgb = (ambient + saturate(N . -L) * lightColor * shadow) * tex.rgb,   a = tex.a
 // The texture is the decal renderer's own house_decal.dds (HouseDecalRenderer::ctor S 006b44b0, full mip chain), sampled at
 // the mesh's texture coordinates without the half-texel offset of the other passes.
-// The original lays a decal on the terrain triangles it draws (lift 0.01, no depth bias: house_decal.fx), and its terrain has no
-// level of detail. The remake's terrain morphs toward coarser levels away from the camera and may be smooth (TerrainLayer), so
-// the surface drawn can lie above a decal laid once: depth_bias (0 = the original's) pulls the vertices toward the eye as the
-// streets do (sadk_pulled_position, sadk/ground_layer.gdshaderinc), the remake's own for decals that no model stands on (the
-// harbour places' plots).
+// The original lays a decal 0.01 above the fine terrain triangles (no depth bias: house_decal.fx), and its terrain keeps the
+// fine grid within half its level-of-detail distance, the view near the focus. The remake's refined terrain draws coarser
+// levels from the eye and blends between them (TerrainLayer), so the vertices follow the surface it draws there
+// (terrain/follow.gdshaderinc: CUSTOM0..3 per blending level, UV2 the block; the remake's own, nothing in the faithful look).
 render_mode depth_draw_never, cull_back;
 #include "vfs://shaders/sadk/ground_layer.gdshaderinc"
+#include "vfs://shaders/terrain/follow.gdshaderinc"
 #include "vfs://shaders/sadk/gamma_blend.gdshaderinc"
 #include "vfs://shaders/sadk/globals.gdshaderinc"
 #include "vfs://shaders/sadk/gamma.gdshaderinc"
@@ -23,7 +23,6 @@ render_mode depth_draw_never, cull_back;
 #include "vfs://shaders/terrain/occlusion.gdshaderinc"
 #include "vfs://shaders/sadk/light_original_model.gdshaderinc"
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float depth_bias = 0.0;
 varying vec3 v_world;
 // written in fragment(), read in light() (gamma_blend)
 varying vec3 v_tex;
@@ -37,8 +36,9 @@ void vertex() {
 	v_normal = nw;
 	v_normal_len = length(nw);
 	v_direct = original_direct(nw, v_factor);
+	// the mesh is built in world space (its model matrix is the identity)
+	VERTEX.y += sadk_terrain_follow(VERTEX.xz, CUSTOM0, CUSTOM1, CUSTOM2, CUSTOM3, UV2);
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	POSITION = sadk_pulled_position(MODELVIEW_MATRIX, PROJECTION_MATRIX, VERTEX, depth_bias);
 }
 
 void fragment() {

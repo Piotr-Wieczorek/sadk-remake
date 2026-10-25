@@ -198,15 +198,50 @@ public sealed class TerrainSurface
     /// along the diagonal from (1, 0) to (0, 1), odd rows from (0, 0) to (1, 1).
     /// </summary>
     public void Locate(Vector2 p, out (int X, int Y) a, out (int X, int Y) b, out (int X, int Y) c,
+        out float wa, out float wb, out float wc) =>
+        Locate(p, VertexWidth, VertexHeight, out a, out b, out c, out wa, out wb, out wc);
+
+    /// <summary>
+    /// A terrain level's surface at a grid-space point, as the terrain draws the level (<see cref="TerrainMesher.BuildBlock"/>,
+    /// renderer.md §10.3): the level splits every cell triangle's edges <paramref name="resolution"/> times, so its vertices
+    /// are the fine grid's lattice scaled by <c>4 / resolution</c> grid steps (4: the fine grid itself, 2: every second fine
+    /// vertex, 1: the cell corners), placed on the surface in <paramref name="mode"/> and flat between them. Returns the
+    /// height there; <paramref name="corners"/> gets the level's triangle under the point (grid space) and
+    /// <paramref name="weights"/> the point's weights on its corners.
+    /// </summary>
+    public float LevelHeight(Vector2 p, int resolution, SurfaceMode mode, Span<Vector2> corners, Span<float> weights)
+    {
+        LevelTriangle(p, resolution, corners, weights);
+        float h = 0;
+        for (int k = 0; k < 3; k++) h += weights[k] * At(corners[k], mode).Height;
+        return h;
+    }
+
+    /// <summary>
+    /// The triangle of a terrain level under a grid-space point (<see cref="LevelHeight"/>): its corners in grid space and
+    /// the point's weights on them.
+    /// </summary>
+    public void LevelTriangle(Vector2 p, int resolution, Span<Vector2> corners, Span<float> weights)
+    {
+        float spacing = 4f / resolution;
+        int width = (int)((VertexWidth - 1) / spacing) + 1, height = (int)((VertexHeight - 1) / spacing) + 1;
+        Locate(p / spacing, width, height, out var a, out var b, out var c, out weights[0], out weights[1], out weights[2]);
+        corners[0] = spacing * GridPoint(a.X, a.Y);
+        corners[1] = spacing * GridPoint(b.X, b.Y);
+        corners[2] = spacing * GridPoint(c.X, c.Y);
+    }
+
+    // Locate on a lattice of the fine grid's shape with width × height vertices
+    static void Locate(Vector2 p, int width, int height, out (int X, int Y) a, out (int X, int Y) b, out (int X, int Y) c,
         out float wa, out float wb, out float wc)
     {
-        float fy = Math.Clamp(p.Y, 0, VertexHeight - 1);
-        int r = Math.Min((int)fy, VertexHeight - 2);
+        float fy = Math.Clamp(p.Y, 0, height - 1);
+        int r = Math.Min((int)fy, height - 2);
         float t = Math.Clamp(fy - r, 0, 1);
         bool even = (r & 1) == 0;
         float s = even ? p.X - 0.5f * t : p.X - 0.5f * (1 - t);
-        s = Math.Clamp(s, 0, VertexWidth - 1);
-        int i = Math.Min((int)s, VertexWidth - 2);
+        s = Math.Clamp(s, 0, width - 1);
+        int i = Math.Min((int)s, width - 2);
         float sf = Math.Clamp(s - i, 0, 1);
         if (even)
         {

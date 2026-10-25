@@ -4,9 +4,10 @@ namespace Core.Game.Rendering.Buildings;
 
 /// <summary>
 /// A building's ground decal as triangles in world space (Godot's axes): positions, texture coordinates and normals,
-/// three per triangle, each triangle facing up in Godot's front-face order.
+/// three per triangle, each triangle facing up in Godot's front-face order; with the refined terrain the data its vertices
+/// follow the drawn surface by (<see cref="Terrain.TerrainFollow"/>; null: they stay where they are laid).
 /// </summary>
-public sealed record DecalGeometry(Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals)
+public sealed record DecalGeometry(Vector3[] Positions, Vector2[] Uvs, Vector3[] Normals, Terrain.TerrainFollowData? Follow = null)
 {
     public int TriangleCount => Positions.Length / 3;
 }
@@ -14,15 +15,23 @@ public sealed record DecalGeometry(Vector3[] Positions, Vector2[] Uvs, Vector3[]
 /// <summary>
 /// The ground under a decal: the terrain triangles the clipper cuts the decal with (those under a box, with the vertex
 /// normals their edge planes lean along), the height a clipped vertex is laid at (given the vertex where the clip left it),
-/// the ground's normal at a point (for a caller without mesh normals), and how often each clipped piece is split where the
-/// drawn surface is curved (1 = the drawn triangles are flat, as the original's and the refined look's lowest terrain detail
-/// draw them).
+/// the ground's normal at a point (for a caller without mesh normals), and the lines the clipped pieces are split along
+/// where the drawn terrain's finest level is finer than the fine grid (null: the drawn triangles are the fine grid's, as the
+/// original's and the refined look's lowest terrain detail draw them).
 /// </summary>
 public sealed record DecalGround(
     Func<Aabb, IReadOnlyList<DecalTerrainTriangle>> Triangles,
     Func<Vector3, float> Height,
     Func<float, float, Vector3> Normal,
-    int Subdivision);
+    DecalLattice? Lattice = null);
+
+/// <summary>
+/// The lines between the triangles of a terrain level finer than the fine grid (docs/remake/renderer.md §10.3: the fine
+/// grid's lattice at <see cref="Spacing"/> grid steps): three families of upright planes, each the points where a linear
+/// function <c>a·x + b·z + c</c> of Godot's x, z (the vector's x, y, z) is a whole multiple of <see cref="Spacing"/>: across
+/// the rows, and along the lattice's two slanted directions.
+/// </summary>
+public sealed record DecalLattice(Vector3 Rows, Vector3 Rising, Vector3 Falling, float Spacing);
 
 /// <summary>
 /// One triangle of the original's clipping list (<c>TriangleListNode</c>: three positions, three normals, three texture
@@ -96,8 +105,9 @@ public readonly record struct DecalPlane(Vector3 Normal, float D)
 /// S 006da2a0].
 /// </para>
 /// <para>
-/// The remake's own parts: where the drawn terrain is curved (the refined look's finer terrain details) each clipped piece is
-/// split as often as the terrain triangles are and laid on the drawn surface, so the decal follows it; every triangle is
+/// The remake's own parts: where the drawn terrain's finest level is finer than the fine grid (the refined look's finer
+/// terrain details) each clipped piece is cut along that level's lattice (<see cref="DecalGround.Lattice"/>) and laid on
+/// it, so every part lies in one of the drawn triangles; every triangle is
 /// turned to face up in Godot's front-face order; the edge planes are oriented so that the terrain triangle's third vertex
 /// lies in front (the original's index winding does the same: with its inside behind the planes no decal would show), since
 /// Godot's mirrored z turns every plane's sign. A caller without mesh normals (the selection ring) gets the ground's normal
@@ -130,7 +140,6 @@ public static class GroundDecal
         var pos = new List<Vector3>();
         var uv = new List<Vector2>();
         var nrm = new List<Vector3>();
-        int k = Math.Max(1, ground.Subdivision);
         var source = new List<DecalTriangle>();
         for (int t = 0; t + 2 < triangles.Count; t += 3)
             source.Add(new DecalTriangle
@@ -154,25 +163,25 @@ public static class GroundDecal
             list.Clear();
             list.AddRange(source);
             ClipByPlanes(list, planes);
-            foreach (var q in list)
-                foreach (var piece in Split(q, k))
+            if (ground.Lattice is { } lattice) SplitAlong(list, lattice);
+            foreach (var piece in list)
+            {
+                int first = pos.Count;
+                for (int i = 0; i < 3; i++)
                 {
-                    int first = pos.Count;
-                    for (int i = 0; i < 3; i++)
-                    {
-                        var p = piece.P(i);
-                        pos.Add(new Vector3(p.X, ground.Height(p) + Lift, p.Z));
-                        uv.Add(piece.U(i));
-                        nrm.Add(normals is null ? ground.Normal(p.X, p.Z) : piece.N(i));
-                    }
-                    // facing up in Godot's clockwise front-face order
-                    if ((pos[first + 1] - pos[first]).Cross(pos[first + 2] - pos[first]).Y > 0)
-                    {
-                        (pos[first + 1], pos[first + 2]) = (pos[first + 2], pos[first + 1]);
-                        (uv[first + 1], uv[first + 2]) = (uv[first + 2], uv[first + 1]);
-                        (nrm[first + 1], nrm[first + 2]) = (nrm[first + 2], nrm[first + 1]);
-                    }
+                    var p = piece.P(i);
+                    pos.Add(new Vector3(p.X, ground.Height(p) + Lift, p.Z));
+                    uv.Add(piece.U(i));
+                    nrm.Add(normals is null ? ground.Normal(p.X, p.Z) : piece.N(i));
                 }
+                // facing up in Godot's clockwise front-face order
+                if ((pos[first + 1] - pos[first]).Cross(pos[first + 2] - pos[first]).Y > 0)
+                {
+                    (pos[first + 1], pos[first + 2]) = (pos[first + 2], pos[first + 1]);
+                    (uv[first + 1], uv[first + 2]) = (uv[first + 2], uv[first + 1]);
+                    (nrm[first + 1], nrm[first + 2]) = (nrm[first + 2], nrm[first + 1]);
+                }
+            }
         }
         return new DecalGeometry(pos.ToArray(), uv.ToArray(), nrm.ToArray());
     }
@@ -307,27 +316,79 @@ public static class GroundDecal
 
     static Vector2 Lerp(Vector2 f, Vector2 b, float t) => new((b.X - f.X) * t + f.X, (b.Y - f.Y) * t + f.Y);
 
-    // a clipped triangle split into k × k by its barycentric grid in (x, z) (the remake's finer terrain details)
-    static IEnumerable<DecalTriangle> Split(DecalTriangle q, int k)
+    /// <summary>
+    /// Cuts every triangle of a list along the lines of a lattice (the remake's own: the parts of a piece each lie in one
+    /// triangle of the drawn level), positions, normals and texture coordinates interpolated linearly; the parts are fanned
+    /// from their first corner. Parts keep no particular order or winding (<see cref="Build"/> turns them up).
+    /// </summary>
+    public static void SplitAlong(List<DecalTriangle> list, DecalLattice lattice)
     {
-        if (k == 1)
+        var parts = new List<DecalTriangle>(list.Count);
+        foreach (var f in new[] { lattice.Rows, lattice.Rising, lattice.Falling })
         {
-            yield return q;
-            yield break;
+            parts.Clear();
+            foreach (var t in list) SplitByLines(t, f, lattice.Spacing, parts);
+            list.Clear();
+            list.AddRange(parts);
         }
-        (Vector3, Vector3, Vector2) At(int i, int j)
+    }
+
+    // How close to a line (in lattice steps) a corner counts as on it: no sliver is cut off there.
+    const float OnLine = 1e-4f;
+
+    // one triangle cut by every line of one family that crosses it, from the lowest line up
+    static void SplitByLines(DecalTriangle t, Vector3 f, float spacing, List<DecalTriangle> output)
+    {
+        float F(Vector3 p) => (f.X * p.X + f.Y * p.Z + f.Z) / spacing;
+        float lo = MathF.Min(F(t.P0), MathF.Min(F(t.P1), F(t.P2))), hi = MathF.Max(F(t.P0), MathF.Max(F(t.P1), F(t.P2)));
+        var rest = new List<DecalTriangle> { t };
+        var above = new List<DecalTriangle>();
+        for (float line = MathF.Floor(lo + OnLine) + 1; line < hi - OnLine; line++)
         {
-            float u = (float)i / k, w = (float)j / k;
-            return (q.P0 + (q.P1 - q.P0) * u + (q.P2 - q.P0) * w, q.N0 + (q.N1 - q.N0) * u + (q.N2 - q.N0) * w,
-                q.U0 + (q.U1 - q.U0) * u + (q.U2 - q.U0) * w);
+            above.Clear();
+            foreach (var r in rest) Cut(r, p => F(p) - line, output, above);
+            (rest, above) = (above, rest);
         }
-        DecalTriangle Tri((Vector3 P, Vector3 N, Vector2 U) a, (Vector3 P, Vector3 N, Vector2 U) b, (Vector3 P, Vector3 N, Vector2 U) c) =>
-            new() { P0 = a.P, P1 = b.P, P2 = c.P, N0 = a.N, N1 = b.N, N2 = c.N, U0 = a.U, U1 = b.U, U2 = c.U };
-        for (int j = 0; j < k; j++)
-            for (int i = 0; i + j < k; i++)
+        output.AddRange(rest);
+    }
+
+    // a triangle cut by the line where d is 0 into the polygon below it and the one above it, each fanned into triangles
+    static void Cut(DecalTriangle t, Func<Vector3, float> d, List<DecalTriangle> below, List<DecalTriangle> above)
+    {
+        Span<float> dist = stackalloc float[3];
+        for (int i = 0; i < 3; i++)
+        {
+            dist[i] = d(t.P(i));
+            if (MathF.Abs(dist[i]) < OnLine) dist[i] = 0;
+        }
+        if (dist[0] <= 0 && dist[1] <= 0 && dist[2] <= 0) { below.Add(t); return; }
+        if (dist[0] >= 0 && dist[1] >= 0 && dist[2] >= 0) { above.Add(t); return; }
+        var lo = new List<(Vector3 P, Vector3 N, Vector2 U)>(4);
+        var hi = new List<(Vector3 P, Vector3 N, Vector2 U)>(4);
+        for (int i = 0; i < 3; i++)
+        {
+            int j = (i + 1) % 3;
+            var v = (t.P(i), t.N(i), t.U(i));
+            if (dist[i] <= 0) lo.Add(v);
+            if (dist[i] >= 0) hi.Add(v);
+            if (dist[i] * dist[j] < 0)
             {
-                yield return Tri(At(i, j), At(i + 1, j), At(i, j + 1));
-                if (i + j + 1 < k) yield return Tri(At(i + 1, j), At(i + 1, j + 1), At(i, j + 1));
+                float s = dist[i] / (dist[i] - dist[j]);
+                var x = (Lerp(t.P(i), t.P(j), s), Lerp(t.N(i), t.N(j), s), Lerp(t.U(i), t.U(j), s));
+                lo.Add(x);
+                hi.Add(x);
             }
+        }
+        Fan(lo, below);
+        Fan(hi, above);
+    }
+
+    static void Fan(List<(Vector3 P, Vector3 N, Vector2 U)> polygon, List<DecalTriangle> output)
+    {
+        for (int k = 1; k + 1 < polygon.Count; k++)
+        {
+            var (a, b, c) = (polygon[0], polygon[k], polygon[k + 1]);
+            output.Add(new DecalTriangle { P0 = a.P, P1 = b.P, P2 = c.P, N0 = a.N, N1 = b.N, N2 = c.N, U0 = a.U, U1 = b.U, U2 = c.U });
+        }
     }
 }

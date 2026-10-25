@@ -273,7 +273,8 @@ public sealed partial class SelectionRing : MeshInstance3D
             .Select(t => new DecalTerrainTriangle(t.A, t.B, t.C, Normal(t.A.X, t.A.Z), Normal(t.B.X, t.B.Z), Normal(t.C.X, t.C.Z)))
             .ToList();
         var geometry = GroundDecal.Build(new[] { a, b, c, a, c, d }, new[] { ua, ub, uc, ua, uc, ud },
-            new DecalGround(Ground, p => surface.HeightAt(p.X, p.Z, mode), Normal, Math.Max(1, chain.Resolutions[0] / 4)));
+            new DecalGround(Ground, p => surface.HeightAt(p.X, p.Z, mode), Normal,
+                chain.Resolutions[0] == TerrainLayer.FineResolution ? null : DecalMeshes.Lattice(surface, chain.Resolutions[0])));
         if (geometry.TriangleCount == 0) { ring.Visible = false; return; }
         // DecalProjector::BuildVertices S 004efe20: a vertex below the sea level is put on it with the up normal, then every vertex
         // goes 0.3 along its normal

@@ -3,6 +3,7 @@ using Sadk.Engine.Assets;
 using Sadk.Formats.Gltf;
 using Sadk.Presentation.Assets;
 using Sadk.Presentation.Rendering;
+using Core.Game.Rendering.Terrain;
 
 namespace Core.Game.Rendering.Buildings;
 
@@ -49,42 +50,59 @@ public static class DecalMeshes
 
     /// <summary>
     /// Lays a decal mesh placed by <paramref name="toWorld"/> (its owner's world matrix, which <c>HouseDecal::ctor</c>
-    /// S 006da650 hands to <c>GroundDecalMesh::Build</c> S 006da2a0) on the drawn terrain surface of a terrain detail, on a
-    /// worker thread (renderer.md §13). The mesh is cut by the original's terrain triangles under its world box with their
-    /// unpacked vertex normals (<see cref="TerrainGrid.CollectTriangles"/>). At one triangle per fine triangle (the faithful
-    /// and the lowest refined detail: the drawn terrain is flat between the samples) each clipped vertex takes the height the
+    /// S 006da650 hands to <c>GroundDecalMesh::Build</c> S 006da2a0) on the finest level of a terrain detail, on a worker
+    /// thread (renderer.md §13). The mesh is cut by the original's terrain triangles under its world box with their unpacked
+    /// vertex normals (<see cref="TerrainGrid.CollectTriangles"/>). Where the finest level is the fine grid (the faithful and
+    /// the lowest refined detail: the drawn terrain is flat between the samples) each clipped vertex takes the height the
     /// original's <c>TerrainGrid::SampleHeightAndNormal</c> S 00687e60 gives at it (<see cref="TerrainGrid.SampleHeight"/>;
-    /// where it finds no triangle the vertex keeps its height); at the detail's finer levels a curved surface is split as the
-    /// terrain splits it and the pieces lie on it. The mesh's normals are turned by the matrix's 3 × 3, not renormalised
-    /// (<c>TriangleList::AddMeshTransformed</c> S 0076e530). <paramref name="clip"/> <see cref="DecalClipMode.Vertical"/> (the
-    /// remake's setting) stands the edge planes upright (<see cref="Ground"/>); everything else stays the original's.
-    /// <paramref name="elapsed"/> gets the Stopwatch ticks the laying took.
+    /// where it finds no triangle the vertex keeps its height); a finer level's pieces are cut along its lattice and laid on
+    /// it (<see cref="TerrainSurface.LevelHeight"/>). The refined details' vertices carry what they need to follow the
+    /// coarser levels the terrain draws away from the eye (<see cref="TerrainFollow"/>). The mesh's normals are turned by the
+    /// matrix's 3 × 3, not renormalised (<c>TriangleList::AddMeshTransformed</c> S 0076e530). <paramref name="clip"/>
+    /// <see cref="DecalClipMode.Vertical"/> (the remake's setting) stands the edge planes upright (<see cref="Ground"/>);
+    /// everything else stays the original's. <paramref name="elapsed"/> gets the Stopwatch ticks the laying took.
     /// </summary>
     public static Task<DecalGeometry> LayOnWorker(MapData map, TerrainDetail detail, DecalClipMode clip, IReadOnlyList<Vector3> positions,
         Vector2[] uvs, IReadOnlyList<Vector3> normals, Transform3D toWorld, Action<long>? elapsed = null)
     {
         var g = map.Geometry;
-        var chain = Terrain.TerrainLodChain.For(detail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
-        int k = Math.Max(1, chain.Resolutions[0] / 4);
+        var chain = TerrainLodChain.For(detail, map.Settings.LandscapeLodDistance, g.StepX, g.StepZ);
+        int finest = chain.Resolutions[0];
         var mode = chain.Mode;
         var surface = g.Surface;
         var world = positions.Select(p => toWorld * p).ToArray();
         var turned = normals.Select(n => toWorld.Basis * n).ToArray();
         var box = positions.Count > 0 ? GroundDecal.WorldBox(positions, toWorld) : new Aabb();
-        Func<Vector3, float> height = k == 1
-            ? p => TerrainGrid.SampleHeight(g, p) ?? p.Y
-            : p => surface.HeightAt(p.X, p.Z, mode);
+        var lattice = finest == TerrainLayer.FineResolution ? null : Lattice(surface, finest);
         return Task.Run(() =>
         {
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var follow = TerrainFollow.For(g, chain);
+            Func<Vector3, float> height = finest == TerrainLayer.FineResolution
+                ? p => TerrainGrid.SampleHeight(g, p) ?? p.Y
+                : p => follow!.FinestHeight(p.X, p.Z);
             var geometry = GroundDecal.Build(world, uvs, new DecalGround(
                 b => Ground(TerrainGrid.CollectTriangles(g, b), clip),
                 height,
                 (x, z) => { var nn = surface.NormalAt(x, z, mode); return new Vector3(nn.X, nn.Y, nn.Z); },
-                k), turned, box);
+                lattice), turned, box);
+            if (follow is not null) geometry = geometry with { Follow = follow.Of(geometry.Positions) };
             elapsed?.Invoke(System.Diagnostics.Stopwatch.GetTimestamp() - start);
             return geometry;
         });
+    }
+
+    /// <summary>
+    /// The lattice of a terrain level <paramref name="resolution"/> times finer than the cells along a cell triangle's edge
+    /// (<see cref="TerrainSurface.LevelHeight"/>), as lines in Godot's x, z: across the rows (the grid row), and along the
+    /// lattice's two slanted directions (the grid column minus and plus half the row).
+    /// </summary>
+    public static DecalLattice Lattice(TerrainSurface s, int resolution)
+    {
+        // grid column u = (x − originX) / stepX, grid row = (−z − originZ) / stepZ
+        var row = new Vector3(0, -1 / s.StepZ, -s.OriginZ / s.StepZ);
+        var u = new Vector3(1 / s.StepX, 0, -s.OriginX / s.StepX);
+        return new DecalLattice(row, u - row / 2, u + row / 2, 4f / resolution);
     }
 
     /// <summary>
@@ -103,7 +121,8 @@ public static class DecalMeshes
 
     /// <summary>
     /// The node that draws a laid decal: its positions are in world space (so it is top level), on the objects' render
-    /// layer, casting no shadow; null when the decal has no triangle.
+    /// layer, casting no shadow; with the data to follow the drawn terrain (its bounds grown by how far that moves the
+    /// vertices); null when the decal has no triangle.
     /// </summary>
     public static MeshInstance3D? Node(DecalGeometry geometry, Material material, string name)
     {
@@ -113,9 +132,16 @@ public static class DecalMeshes
         arrays[(int)Mesh.ArrayType.Vertex] = geometry.Positions;
         arrays[(int)Mesh.ArrayType.Normal] = geometry.Normals;
         arrays[(int)Mesh.ArrayType.TexUV] = geometry.Uvs;
+        var format = geometry.Follow?.AddTo(arrays) ?? 0;
         var mesh = new ArrayMesh { ResourceName = name };
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, format);
         mesh.SurfaceSetMaterial(0, material);
+        if (geometry.Follow is { } follow)
+        {
+            float reach = follow.Reach;
+            var box = mesh.GetAabb();
+            mesh.CustomAabb = new Aabb(box.Position - new Vector3(0, reach, 0), box.Size + new Vector3(0, 2 * reach, 0));
+        }
         return new MeshInstance3D
         {
             Name = "Decal", Mesh = mesh, Layers = RenderLayers.Objects, TopLevel = true,
@@ -152,7 +178,6 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     readonly Node3D root;
     readonly Action<string> report;
     readonly string shaderPath;
-    readonly float depthBias;
     readonly Dictionary<string, DecalMesh?> meshes = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<TKey, Entry> entries = new();
     readonly List<(TKey Key, Entry Entry)> pending = new();
@@ -169,17 +194,13 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
     /// <param name="detail">the terrain detail the decals are laid for</param>
     /// <param name="clip">how the decals are cut along the terrain (the setting <c>&lt;Decals clip&gt;</c>)</param>
     /// <param name="report">receives each problem once</param>
-    /// <param name="depthBias">how far the decals' vertices are pulled toward the eye in world units (the decal shader's
-    /// <c>depth_bias</c>): the remake's own, for the drawn terrain's level-of-detail morph and smooth surface that the original's
-    /// terrain does not have; 0 is the original's (<c>house_decal.fx</c> has no bias)</param>
     public HouseDecalSet(RenderContext rc, MapData map, Node3D root, string shaderPath, TerrainDetail detail, DecalClipMode clip,
-        Action<string> report, float depthBias)
+        Action<string> report)
     {
         this.rc = rc;
         this.map = map;
         this.root = root;
         this.shaderPath = shaderPath;
-        this.depthBias = depthBias;
         this.detail = detail;
         this.clip = clip;
         this.report = report;
@@ -314,7 +335,6 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
         if (Shader() is not { } s) return null;
         var material = new ShaderMaterial { Shader = s };
         material.SetShaderParameter("albedo_tex", tex);
-        material.SetShaderParameter("depth_bias", depthBias);
         return new DecalMesh(ground.Positions, ground.Uvs, ground.Normals, material);
     }
 

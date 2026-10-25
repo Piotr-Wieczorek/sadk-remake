@@ -381,7 +381,7 @@ public sealed class BuildingsTests
     // ── ground decal ────────────────────────────────────────────────────────────────────────────────────────────
 
     // a flat ground of unit right triangles at height 2 (two per unit square), as the terrain's triangles under a box
-    static DecalGround FlatGround(int subdivision = 1) => new(
+    static DecalGround FlatGround(DecalLattice? lattice = null) => new(
         box =>
         {
             var list = new List<DecalTerrainTriangle>();
@@ -394,7 +394,7 @@ public sealed class BuildingsTests
                 }
             return list;
         },
-        _ => 2f, (_, _) => Vector3.Up, subdivision);
+        _ => 2f, (_, _) => Vector3.Up, lattice);
 
     // a grid of 16 × 16 vertices with the original's scaling (graphics.xml <Map scaling="1.5 0.001 1.2990375"/>)
     static MapGeometry Grid(Func<int, int, int> height)
@@ -453,7 +453,7 @@ public sealed class BuildingsTests
         Vector3 a = new(c.X - 3, y, -c.Z - 3), b = new(c.X + 3, y, -c.Z - 3), d = new(c.X + 3, y, -c.Z + 3), e = new(c.X - 3, y, -c.Z + 3);
         var tris = new[] { a, b, d, a, d, e };
         var ground = new DecalGround(box => TerrainGrid.CollectTriangles(g, box), p => TerrainGrid.SampleHeight(g, p) ?? p.Y,
-            (_, _) => Vector3.Up, 1);
+            (_, _) => Vector3.Up);
         var geo = GroundDecal.Build(tris, new Vector2[6], ground, Enumerable.Repeat(Vector3.Up, 6).ToList());
         Assert.Equal(36f, Area(geo), 2);
         Assert.All(geo.Positions, p => Assert.Equal((-p.Z - g.OriginZ) / g.StepZ * 0.1f + GroundDecal.Lift, p.Y, 3));
@@ -475,7 +475,7 @@ public sealed class BuildingsTests
         float y = c.Y + above;
         Vector3 a = new(c.X - 3, y, -c.Z - 3), b = new(c.X + 3, y, -c.Z - 3), d = new(c.X + 3, y, -c.Z + 3), e = new(c.X - 3, y, -c.Z + 3);
         var ground = new DecalGround(box => DecalMeshes.Ground(TerrainGrid.CollectTriangles(g, box), clip),
-            p => TerrainGrid.SampleHeight(g, p) ?? p.Y, (_, _) => Vector3.Up, 1);
+            p => TerrainGrid.SampleHeight(g, p) ?? p.Y, (_, _) => Vector3.Up);
         var geo = GroundDecal.Build(new[] { a, b, d, a, d, e }, new Vector2[6], ground, Enumerable.Repeat(Vector3.Up, 6).ToList());
         var terrain = TerrainGrid.CollectTriangles(g, new Aabb(new Vector3(c.X - 4, -100, -c.Z - 4), new Vector3(8, 200, 8)));
         static (float U, float V, float W) Bary(DecalTerrainTriangle t, float x, float z)
@@ -572,14 +572,25 @@ public sealed class BuildingsTests
     }
 
     [Fact]
-    public void OnACurvedSurfaceTheDecalIsSplitAsTheTerrainIs()
+    public void AFinerLevelCutsTheDecalAlongItsLatticeSoEveryPartLiesInOneOfItsTriangles()
     {
+        // the remake's finer terrain details: the clipped pieces are cut along the drawn level's lines (here every 0.25 across
+        // z, x and x + z, the unit squares' diagonal family), nothing lost or doubled
         var tris = new[] { new Vector3(0.2f, 0, 0.2f), new Vector3(0.8f, 0, 0.2f), new Vector3(0.2f, 0, 0.8f) };
         var uvs = new Vector2[3];
-        var one = GroundDecal.Build(tris, uvs, FlatGround(1));
-        var four = GroundDecal.Build(tris, uvs, FlatGround(2));
-        Assert.Equal(one.TriangleCount * 4, four.TriangleCount);
-        Assert.Equal(Area(one), Area(four), 4);
+        var lattice = new DecalLattice(new Vector3(0, 1, 0), new Vector3(1, 0, 0), new Vector3(1, 1, 0), 0.25f);
+        var one = GroundDecal.Build(tris, uvs, FlatGround());
+        var cut = GroundDecal.Build(tris, uvs, FlatGround(lattice));
+        Assert.True(cut.TriangleCount > one.TriangleCount);
+        Assert.Equal(Area(one), Area(cut), 4);
+        for (int i = 0; i < cut.Positions.Length; i += 3)
+            foreach (var f in new[] { lattice.Rows, lattice.Rising, lattice.Falling })
+            {
+                float F(Vector3 p) => (f.X * p.X + f.Y * p.Z + f.Z) / lattice.Spacing;
+                float lo = MathF.Min(F(cut.Positions[i]), MathF.Min(F(cut.Positions[i + 1]), F(cut.Positions[i + 2])));
+                float hi = MathF.Max(F(cut.Positions[i]), MathF.Max(F(cut.Positions[i + 1]), F(cut.Positions[i + 2])));
+                Assert.True(MathF.Floor(lo + 1e-3f) + 1 >= hi - 1e-3f, $"a part crosses a line: {lo} .. {hi}");
+            }
         // a triangle wholly outside the terrain triangle's edge planes is removed (ClipByPlanes S 006ed6e0)
         var planes = new DecalPlane[3];
         GroundDecal.EdgePlanes(new Vector3(0, 0, 0), new Vector3(1, 0, 0), new Vector3(0, 0, 1), Vector3.Up, Vector3.Up, Vector3.Up, planes);
