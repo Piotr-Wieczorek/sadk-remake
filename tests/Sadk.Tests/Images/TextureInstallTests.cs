@@ -22,8 +22,8 @@ public sealed class InstallFactAttribute : FactAttribute
 
 /// <summary>
 /// Runs every texture and image job over the installation and checks the outputs against their sources: unchanged
-/// textures byte for byte, expansions texel for texel, BC1 → BC7 alpha exactly, normal maps to BC5 within 40 steps, chains complete except for UI
-/// textures and colour-index maps, PNGs texel for texel. The converted tree goes to <c>SADK_TEST_OUTPUT</c> (kept) or to
+/// textures byte for byte, expansions texel for texel, BC1 → BC7 alpha exactly, normal maps to BC5 within 40 steps,
+/// chains complete except for UI textures and colour-index maps, PNGs texel for texel. The converted tree goes to <c>SADK_TEST_OUTPUT</c> (kept) or to
 /// the test's own folder (deleted afterwards).
 /// </summary>
 public class TextureInstallTests
@@ -118,7 +118,8 @@ public class TextureInstallTests
         Assert.Empty(collisions);
         Assert.Equal(1050, jobs.Count(j => j.Kind == "texture"));
         Assert.Equal(234, report.Count("texture: BC1 with alpha → BC7"));
-        Assert.True(report.Count("texture: normal map → BC5") > 0);
+        Assert.Equal(6, report.Count("texture: normal map → BC5"));   // five terrain patterns' maps (z rebuilt by Godot) and simple_crossing_n
+        Assert.Equal(25, report.Count("texture: normal map kept as A8R8G8B8"));
         Assert.Equal(2, report.Count("texture: cube map kept"));
         Assert.All(formats.Keys.Where(k => k.StartsWith("dds")), k => Assert.Contains(k, new[] { "dds Dxt1", "dds Dxt3", "dds Dxt5", "dds A8R8G8B8", "dds Bc7", "dds Bc5" }));
     }

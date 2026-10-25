@@ -282,9 +282,14 @@ public sealed class GameSettings
         return File.Exists(dir) ? dir : null;
     }
 
-    internal static XDocument Xml(string path)
+    internal static XDocument Xml(string path) => ParseXml(SadkContainer.ReadFile(path));
+
+    /// <summary>
+    /// A settings file's plain bytes as XML: Latin-1 text, a leading UTF-8 byte-order mark skipped.
+    /// </summary>
+    public static XDocument ParseXml(byte[] plain)
     {
-        var text = System.Text.Encoding.Latin1.GetString(SadkContainer.ReadFile(path));
+        var text = System.Text.Encoding.Latin1.GetString(plain);
         if (text.StartsWith("ï»¿")) text = text[3..];               // UTF-8 BOM read as Latin-1
         return XDocument.Parse(text);
     }

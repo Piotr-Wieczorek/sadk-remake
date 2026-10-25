@@ -1,44 +1,37 @@
 namespace Sadk.Formats.Images;
 
 /// <summary>
-/// BC4 (one channel, 8 bytes per 4 x 4 block) and BC5 (two channels as two BC4 blocks, 16 bytes), the RGTC formats
-/// (DXGI_FORMAT_BC4_UNORM, BC5_UNORM; OpenGL's ARB_texture_compression_rgtc), written from the format's published
-/// layout. A block holds two 8-bit end points and 3-bit indices; end point 0 above end point 1 gives eight evenly
-/// spaced values, end point 0 at or below end point 1 gives six and the extremes 0 and 255. The encoder tries both
-/// ways per block (range of the texels, then rounds of least squares with the indices re-chosen) and writes the one
-/// with the smaller squared error. Integer decisions only, so the output depends on the input alone. A BC5 normal map
-/// stores x and y; the shader rebuilds z as <c>sqrt(1 - x * x - y * y)</c>.
+/// BC5 (DXGI_FORMAT_BC5_UNORM; OpenGL's ARB_texture_compression_rgtc): red and green as two BC4 blocks of 8 bytes per
+/// 4 x 4 texels, written from the format's published layout. A BC4 block holds two 8-bit end points and 3-bit indices;
+/// end point 0 above end point 1 gives eight evenly spaced values, end point 0 at or below end point 1 gives six and
+/// the extremes 0 and 255. The encoder tries both ways per block (range of the texels, then rounds of least squares
+/// with the indices re-chosen) and writes the one with the smaller squared error. Each block is encoded on its own and
+/// the arithmetic does not depend on thread order, so the output depends on the input alone. A BC5 normal map stores
+/// x and y; the shader rebuilds z as <c>sqrt(1 - x * x - y * y)</c>.
 /// </summary>
 public static class RgtcCompression
 {
     /// <summary>
-    /// One channel of <c>image</c> (0 = red .. 3 = alpha) as BC4.
+    /// The red and green channels of <c>image</c> as BC5, red's block first.
     /// </summary>
-    public static byte[] EncodeBc4(RgbaImage image, int channel = 0) => Encode(image, new[] { channel }, 8);
-
-    /// <summary>
-    /// Two channels of <c>image</c> (default red and green) as BC5, the first channel's block first.
-    /// </summary>
-    public static byte[] EncodeBc5(RgbaImage image, int channel0 = 0, int channel1 = 1) => Encode(image, new[] { channel0, channel1 }, 16);
-
-    static byte[] Encode(RgbaImage image, int[] channels, int blockBytes)
+    public static byte[] EncodeBc5(RgbaImage image)
     {
         int bw = Math.Max(1, (image.Width + 3) / 4), bh = Math.Max(1, (image.Height + 3) / 4);
-        var o = new byte[bw * bh * blockBytes];
+        var o = new byte[bw * bh * 16];
         void Row(int by)
         {
             var st = new State();
             var v = st.V;
             for (int bx = 0; bx < bw; bx++)
-                for (int c = 0; c < channels.Length; c++)
+                for (int c = 0; c < 2; c++)
                 {
                     for (int y = 0; y < 4; y++)
                         for (int x = 0; x < 4; x++)
                         {
                             int sx = Math.Min(bx * 4 + x, image.Width - 1), sy = Math.Min(by * 4 + y, image.Height - 1);
-                            v[y * 4 + x] = image.Pixels[(sy * image.Width + sx) * 4 + channels[c]];
+                            v[y * 4 + x] = image.Pixels[(sy * image.Width + sx) * 4 + c];
                         }
-                    EncodeBlock(st, o.AsSpan((by * bw + bx) * blockBytes + c * 8, 8));
+                    EncodeBlock(st, o.AsSpan((by * bw + bx) * 16 + c * 8, 8));
                 }
         }
         if (bw * bh >= 2048) Parallel.For(0, bh, Row);
@@ -50,7 +43,7 @@ public static class RgtcCompression
     /// The eight palette values of end points (e0, e1): eight steps if e0 &gt; e1 (integer division as the reference
     /// decoders), else six and 0 and 255.
     /// </summary>
-    public static void Palette(int e0, int e1, Span<int> pal)
+    static void Palette(int e0, int e1, Span<int> pal)
     {
         pal[0] = e0;
         pal[1] = e1;
@@ -72,15 +65,8 @@ public static class RgtcCompression
     }
 
     /// <summary>
-    /// Encodes 16 values into an 8-byte block.
+    /// Encodes the 16 values <c>st.V</c> into an 8-byte BC4 block.
     /// </summary>
-    public static void EncodeBlock(ReadOnlySpan<int> v, Span<byte> dst)
-    {
-        var st = new State();
-        v.CopyTo(st.V);
-        EncodeBlock(st, dst);
-    }
-
     static void EncodeBlock(State st, Span<byte> dst)
     {
         var v = st.V;
@@ -186,27 +172,20 @@ public static class RgtcCompression
     }
 
     /// <summary>
-    /// BC4 to RGBA: red = the value, green and blue 0, alpha 255 (what GPUs sample).
+    /// BC5 to RGBA: red and green, blue 0, alpha 255 (what GPUs sample).
     /// </summary>
-    public static RgbaImage DecodeBc4(ReadOnlySpan<byte> data, int width, int height) => Decode(data, width, height, 8, 1);
-
-    /// <summary>
-    /// BC5 to RGBA: red and green, blue 0, alpha 255.
-    /// </summary>
-    public static RgbaImage DecodeBc5(ReadOnlySpan<byte> data, int width, int height) => Decode(data, width, height, 16, 2);
-
-    static RgbaImage Decode(ReadOnlySpan<byte> data, int width, int height, int blockBytes, int channels)
+    public static RgbaImage DecodeBc5(ReadOnlySpan<byte> data, int width, int height)
     {
         int bw = Math.Max(1, (width + 3) / 4), bh = Math.Max(1, (height + 3) / 4);
-        if (data.Length < bw * bh * blockBytes) throw new InvalidDataException($"RGTC data of {data.Length} bytes for {width} x {height}");
+        if (data.Length < bw * bh * 16) throw new InvalidDataException($"RGTC data of {data.Length} bytes for {width} x {height}");
         var img = new RgbaImage(width, height);
         var p = img.Pixels;
         for (int i = 0; i < width * height; i++) p[i * 4 + 3] = 255;
         for (int by = 0; by < bh; by++)
             for (int bx = 0; bx < bw; bx++)
-                for (int c = 0; c < channels; c++)
+                for (int c = 0; c < 2; c++)
                 {
-                    var blk = data.Slice((by * bw + bx) * blockBytes + c * 8, 8);
+                    var blk = data.Slice((by * bw + bx) * 16 + c * 8, 8);
                     for (int y = 0; y < 4 && by * 4 + y < height; y++)
                         for (int x = 0; x < 4 && bx * 4 + x < width; x++)
                             p[((by * 4 + y) * width + bx * 4 + x) * 4 + c] = (byte)Value(blk, y * 4 + x);

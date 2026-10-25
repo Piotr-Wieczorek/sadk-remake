@@ -1,6 +1,5 @@
-using System.Text;
-using System.Xml.Linq;
 using Sadk.Formats.Images;
+using Sadk.Formats.Settings;
 
 namespace Sadk.Convert.Jobs;
 
@@ -15,9 +14,11 @@ namespace Sadk.Convert.Jobs;
 /// full chain only (a partial chain fails its size check; seen with Redot 26.2, a Godot 4.5 build); every UI texture of the installation has
 /// one of the two.</description></item>
 /// <item><description><b>Colour-index maps</b> (<c>*_colorindices_*</c>, animation-models.md §3.15) are kept exact.</description></item>
-/// <item><description><b>Normal maps</b>: the textures the materials bind as normal maps are named by the attributes containing "normal" in
-/// <c>game/settings/terrain_static_data.xml</c> (patterns) and <c>game/settings/graphics.xml</c> (streets, crossings, water). Those whose
-/// source is uncompressed become BC5 when the rules of <c>DdsConversion</c> allow it; the job depends on both files.</description></item>
+/// <item><description><b>Normal maps</b>: the textures the settings bind as normal maps (<c>GameSettings</c>: the terrain patterns'
+/// <c>normal</c>, the streets' and crossings' <c>normal0/1</c>, the water presets' <c>normalMap0/1</c>), each with how
+/// its readers sample it (<c>NormalMapUse</c>); those whose source is uncompressed become BC5 when the rules of
+/// <c>DdsConversion</c> allow it. The use is part of the job's name, so a settings change that changes it converts the
+/// texture again and one that does not leaves it alone.</description></item>
 /// <item><description><c>game/animals/pig.dds</c> holds a BMP (formats-inventory.md §3.13): written as <c>game/animals/pig.png</c>.</description></item>
 /// </list>
 /// </summary>
@@ -25,50 +26,48 @@ sealed class TextureJob : ConversionJob
 {
     public static readonly IJobFactory Factory = new TextureFactory();
 
-    static readonly string[] NormalMapSettings = { "game/settings/terrain_static_data.xml", "game/settings/graphics.xml" };
-
     sealed class TextureFactory : IJobFactory
     {
         public IEnumerable<ConversionJob> Claim(Installation install, ISet<string> unclaimed)
         {
-            var normals = NormalMaps(install);
-            var deps = NormalMapSettings.Where(p => install.Get(p) is not null).ToArray();
+            var normalMaps = NormalMaps(install);
             foreach (var path in unclaimed.Where(p => PerFileFactory.HasExtension(p, ".dds")).ToList())
-            {
-                bool normal = normals.Contains(path);
-                yield return new TextureJob(path, normal)
-                {
-                    Weight = install.Get(path)!.Size,
-                    Dependencies = normal ? deps : Array.Empty<string>(),
-                };
-            }
+                yield return new TextureJob(path, normalMaps.GetValueOrDefault(path)) { Weight = install.Get(path)!.Size };
         }
     }
 
     /// <summary>
-    /// The logical paths of the textures the settings name as normal maps: every attribute whose name contains "normal"
-    /// in the pattern and graphics settings, its value a <c>[data]\...</c> reference resolved below <c>game/</c>.
+    /// The settings files that name normal maps; the others read as absent.
     /// </summary>
-    public static HashSet<string> NormalMaps(Installation install)
+    static readonly string[] NormalMapSettings = { "graphics.xml", "terrain_static_data.xml" };
+
+    /// <summary>
+    /// The textures the settings bind as normal maps, by logical path, and how the shaders read them: the terrain hands
+    /// a pattern's map to Godot's <c>NORMAL_MAP</c> (z rebuilt), the street shader reads the stored z unless the map is
+    /// BC5, the water shader reads its maps raw. A texture bound in several places takes the strictest use.
+    /// </summary>
+    static Dictionary<string, NormalMapUse> NormalMaps(Installation install)
     {
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in NormalMapSettings)
+        var settings = GameSettings.Load(name =>
+            NormalMapSettings.Contains(name) && install.Get("game/settings/" + name) is { } f ? GameSettings.ParseXml(install.Read(f.Path)) : null);
+        var uses = new Dictionary<string, NormalMapUse>(StringComparer.OrdinalIgnoreCase);
+        void Add(string? reference, NormalMapUse use)
         {
-            if (install.Get(file) is null) continue;
-            XDocument doc;
-            try { doc = XDocument.Parse(Encoding.Latin1.GetString(install.Read(file)).TrimStart('\uFEFF', 'ï', '»', '¿')); }
-            catch (System.Xml.XmlException) { continue; }
-            foreach (var attribute in doc.Descendants().SelectMany(e => e.Attributes()))
-            {
-                if (!attribute.Name.LocalName.Contains("normal", StringComparison.OrdinalIgnoreCase)) continue;
-                var reference = attribute.Value.Trim();
-                if (!reference.EndsWith(".dds", StringComparison.OrdinalIgnoreCase)) continue;
-                const string data = "[data]\\";
-                if (reference.StartsWith(data, StringComparison.OrdinalIgnoreCase)) reference = reference[data.Length..];
-                if (install.Get("game/" + reference.Replace('\\', '/')) is { } file2) set.Add(file2.Path);
-            }
+            if (reference is null) return;
+            var path = "game/" + reference.Trim().Replace("[data]", "", StringComparison.OrdinalIgnoreCase).TrimStart('\\', '/').Replace('\\', '/');
+            if (install.Get(path) is not { } file) return;
+            uses[file.Path] = uses.TryGetValue(file.Path, out var known) && known < use ? known : use;
         }
-        return set;
+        foreach (var pattern in settings.Patterns) Add(pattern.Normal, NormalMapUse.RebuiltZ);
+        if (settings.Street is { } street)
+            foreach (var map in new[] { street.Normal0, street.Normal1, street.CrossingNormal0, street.CrossingNormal1 })
+                Add(map, NormalMapUse.StoredZ);
+        foreach (var water in settings.WaterPresets)
+        {
+            Add(water.NormalMap0, NormalMapUse.None);
+            Add(water.NormalMap1, NormalMapUse.None);
+        }
+        return uses;
     }
 
     public const string TopicBc7 = "texture: BC1 with alpha → BC7";
@@ -79,9 +78,10 @@ sealed class TextureJob : ConversionJob
     public const string TopicCube = "texture: cube map kept";
     public const string TopicBmp = "texture: BMP inside a .dds → .png";
 
-    readonly bool normalMap;
+    readonly NormalMapUse normalMap;
 
-    TextureJob(string path, bool normalMap) : base("texture:" + path, new[] { path }) => this.normalMap = normalMap;
+    TextureJob(string path, NormalMapUse normalMap)
+        : base(normalMap == NormalMapUse.None ? "texture:" + path : $"normalmap({normalMap}):{path}", new[] { path }) => this.normalMap = normalMap;
 
     public override string Kind => "texture";
 

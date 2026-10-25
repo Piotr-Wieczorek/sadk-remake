@@ -3,20 +3,6 @@ using System.Numerics;
 namespace Sadk.Formats.Images;
 
 /// <summary>
-/// What the BC7 encoder minimises: the squared difference of each channel times its weight (integers, default 1).
-/// A colour map whose alpha must stay exact raises <c>Alpha</c>. <c>ClearColourPercent</c> scales the colour weights
-/// of texels whose alpha is 0: 100 treats them like every other texel (the default), less lets the colours of
-/// visible texels win over the colour of invisible ones.
-/// </summary>
-public readonly record struct Bc7Weights(int Red = 1, int Green = 1, int Blue = 1, int Alpha = 1, int ClearColourPercent = 100)
-{
-    /// <summary>
-    /// Equal weights for the four channels, clear texels like the others (<c>new Bc7Weights()</c> of a struct is all zeros).
-    /// </summary>
-    public static Bc7Weights Default => new(1, 1, 1, 1, 100);
-}
-
-/// <summary>
 /// BC7 (BPTC, DXGI_FORMAT_BC7_UNORM) for 8-bit RGBA, written from the format's published layout (Khronos Data
 /// Format Specification, "BPTC Compressed Texture Image Formats"; Direct3D 11 functional specification). The encoder
 /// writes three modes, which together cover what the remake needs:
@@ -31,20 +17,27 @@ public readonly record struct Bc7Weights(int Red = 1, int Green = 1, int Blue = 
 /// texels are black next to opaque texels of several colours (BC1's three-colour blocks).</description></item>
 /// </list>
 /// Per block the modes are fitted (principal axis of the texels, then rounds of least squares on the end points
-/// with the indices re-chosen each time) and the one with the smallest weighted squared error is written (mode 7 only for the best three partitions by a cheap measure). The output
-/// depends only on the input texels: single-threaded per block, integer error sums, no dependence on thread order, so
-/// the same input gives the same bytes on every run. The decoder reads modes 5, 6 and 7 (what the encoder writes) and
-/// throws <see cref="NotSupportedException"/> for the others.
+/// with the indices re-chosen each time) and the one with the smallest weighted squared error is written; mode 7 is
+/// fitted for the <see cref="Mode7Tries"/> partitions that a cheap measure ranks best. The error is the squared
+/// difference per channel, alpha times <c>alphaWeight</c>. The output depends only on the input texels: each block is
+/// encoded on its own, integer error sums, no dependence on thread order, so the same input gives the same bytes on
+/// every run. The decoder reads modes 5, 6 and 7 (what the encoder writes) and throws
+/// <see cref="NotSupportedException"/> for the others.
 /// </summary>
 public static class Bc7Compression
 {
     /// <summary>
-    /// Mode 7 is tried only when the better of modes 5 and 6 leaves more than this weighted squared error (an RMS of about 3
-    /// per colour channel over the block at weight 1: 16 texels x 3 channels x 100 x 3²).
+    /// Mode 7 is tried only when the better of modes 5 and 6 leaves more than this weighted squared error (an RMS of
+    /// about 3 per colour channel over the block: 16 texels x 3 channels x 3²).
     /// </summary>
-    const long Mode7Threshold = 16 * 3 * 100 * 9;
+    const long Mode7Threshold = 16 * 3 * 9;
 
-    // Interpolation weights of BC7 (out of 64) for 2-, 3- and 4-bit indices.
+    /// <summary>
+    /// How many partitions mode 7 fits, the best by the weighted variance of their two subsets.
+    /// </summary>
+    const int Mode7Tries = 6;
+
+    // Interpolation weights of BC7 (out of 64) for 2- and 4-bit indices.
     static readonly int[] Weights2 = { 0, 21, 43, 64 };
     static readonly int[] Weights4 = { 0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64 };
 
@@ -52,11 +45,11 @@ public static class Bc7Compression
 
     /// <summary>
     /// <c>image</c> as BC7: 16 bytes per 4 x 4 block, rows of blocks top to bottom. A side that is not a multiple of
-    /// four repeats its last texels into the block.
+    /// four repeats its last texels into the block. <c>alphaWeight</c> is the weight of the alpha error against the
+    /// colour channels' 1: a texture whose alpha must stay exact raises it.
     /// </summary>
-    public static byte[] Encode(RgbaImage image, Bc7Weights? weightsOrNull = null)
+    public static byte[] Encode(RgbaImage image, int alphaWeight = 1)
     {
-        var weights = weightsOrNull ?? Bc7Weights.Default;
         int bw = Math.Max(1, (image.Width + 3) / 4), bh = Math.Max(1, (image.Height + 3) / 4);
         var output = new byte[bw * bh * 16];
         void Row(int by)
@@ -65,7 +58,7 @@ public static class Bc7Compression
             for (int bx = 0; bx < bw; bx++)
             {
                 GatherBlock(image, bx, by, px);
-                EncodeBlock(px, weights, output.AsSpan((by * bw + bx) * 16, 16));
+                EncodeBlock(px, alphaWeight, output.AsSpan((by * bw + bx) * 16, 16));
             }
         }
         if (bw * bh >= 2048) Parallel.For(0, bh, Row);
@@ -76,7 +69,7 @@ public static class Bc7Compression
     /// <summary>
     /// One 4 x 4 block of <c>image</c> as 16 x (R, G, B, A); texels beyond the picture repeat the last row or column.
     /// </summary>
-    internal static void GatherBlock(RgbaImage image, int bx, int by, Span<int> px)
+    static void GatherBlock(RgbaImage image, int bx, int by, Span<int> px)
     {
         var p = image.Pixels;
         for (int y = 0; y < 4; y++)
@@ -89,12 +82,16 @@ public static class Bc7Compression
     }
 
     /// <summary>
-    /// Encodes the 16 texels <c>px</c> (R, G, B, A each) into <c>dst</c> (16 bytes) with the better of modes 6 and 5.
+    /// Encodes the 16 texels <c>px</c> (R, G, B, A each) into <c>dst</c> (16 bytes) with the best of modes 6, 5 and 7.
     /// </summary>
-    public static void EncodeBlock(ReadOnlySpan<int> px, Bc7Weights weights, Span<byte> dst)
+    static void EncodeBlock(ReadOnlySpan<int> px, int alphaWeight, Span<byte> dst)
     {
         Span<int> tw = stackalloc int[64];
-        TexelWeights(px, weights, tw);
+        for (int i = 0; i < 16; i++)
+        {
+            tw[i * 4] = tw[i * 4 + 1] = tw[i * 4 + 2] = 1;
+            tw[i * 4 + 3] = alphaWeight;
+        }
         Span<byte> a = stackalloc byte[16], b = stackalloc byte[16];
         long e6 = EncodeMode6(px, tw, a);
         if (e6 == 0)
@@ -114,34 +111,7 @@ public static class Bc7Compression
         a.CopyTo(dst);
     }
 
-    /// <summary>
-    /// The weighted squared error of <c>EncodeBlock</c>'s two modes for the texels; for tests and tuning.
-    /// </summary>
-    internal static (long Mode6, long Mode5) ModeErrors(ReadOnlySpan<int> px, Bc7Weights weights)
-    {
-        Span<int> tw = stackalloc int[64];
-        TexelWeights(px, weights, tw);
-        Span<byte> t = stackalloc byte[16];
-        return (EncodeMode6(px, tw, t), EncodeMode5(px, tw, t));
-    }
-
-    /// <summary>
-    /// The weight of every channel of every texel: the channel's weight times 100, the colour channels of a texel with
-    /// alpha 0 times the clear-colour percentage instead.
-    /// </summary>
-    static void TexelWeights(ReadOnlySpan<int> px, Bc7Weights w, Span<int> tw)
-    {
-        for (int i = 0; i < 16; i++)
-        {
-            int colour = px[i * 4 + 3] == 0 ? w.ClearColourPercent : 100;
-            tw[i * 4] = w.Red * colour;
-            tw[i * 4 + 1] = w.Green * colour;
-            tw[i * 4 + 2] = w.Blue * colour;
-            tw[i * 4 + 3] = w.Alpha * 100;
-        }
-    }
-
-    // ---- the fit shared by both modes -------------------------------------------------------------------------
+    // ---- the fit shared by the three modes -------------------------------------------------------------------------
 
     enum Quant { Bits7PBit, Bits5PBit, Bits7, Bits8 }
 
@@ -440,17 +410,14 @@ public static class Bc7Compression
         return err;
     }
 
-
-
     // ---- mode 7 (two subsets of RGBA, 5 bits and a p-bit per end point) -----------------------------------------------
 
     /// <summary>
-    /// Tries the partitions whose two subsets fit the texels' colours and alpha best by a cheap measure (the weighted
-    /// variance of each subset) and writes the best fitted one; returns its error.
+    /// Fits the <see cref="Mode7Tries"/> partitions whose two subsets fit the texels' colours and alpha best by a cheap
+    /// measure (the weighted variance of each subset) and writes the best fitted one; returns its error.
     /// </summary>
     static long EncodeMode7(ReadOnlySpan<int> px, ReadOnlySpan<int> tw, Span<byte> dst)
     {
-        const int Tries = 6;
         Span<long> cost = stackalloc long[64];
         Span<long> sumw = stackalloc long[8], sumsq = stackalloc long[8];
         for (int part = 0; part < 64; part++)
@@ -468,8 +435,7 @@ public static class Bc7Compression
                     sumsq[sub * 4 + c] += w * v * v;
                 }
             }
-            // The weighted sum of squares around each subset's per-channel mean (per-channel weights differ per texel, so
-            // this is the measure of how well one colour per subset would do).
+            // The weighted sum of squares around each subset's per-channel mean: how well one colour per subset would do.
             for (int sub = 0; sub < 2; sub++)
                 for (int c = 0; c < 4; c++)
                 {
@@ -479,8 +445,8 @@ public static class Bc7Compression
                 }
             cost[part] = sq;
         }
-        Span<int> chosen = stackalloc int[Tries];
-        for (int t = 0; t < Tries; t++)
+        Span<int> chosen = stackalloc int[Mode7Tries];
+        for (int t = 0; t < Mode7Tries; t++)
         {
             int best = -1;
             for (int part = 0; part < 64; part++)
@@ -498,7 +464,7 @@ public static class Bc7Compression
         Span<int> ch = stackalloc int[] { 0, 1, 2, 3 };
         Span<int> cand = stackalloc int[16], candIdx = stackalloc int[16];
         Span<int> a = stackalloc int[4], b = stackalloc int[4], ix = stackalloc int[16];
-        for (int t = 0; t < Tries; t++)
+        for (int t = 0; t < Mode7Tries; t++)
         {
             int part = chosen[t];
             var map = Bc7Tables.Partition2[part];
@@ -559,7 +525,7 @@ public static class Bc7Compression
     // ---- decoder -------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// BC7 blocks of modes 5 and 6 (what <see cref="Encode"/> writes, rotation 0 to 3) to RGBA.
+    /// BC7 blocks of modes 5 (rotation 0 to 3), 6 and 7 (what <see cref="Encode"/> writes) to RGBA.
     /// </summary>
     public static RgbaImage Decode(ReadOnlySpan<byte> data, int width, int height)
     {
@@ -580,9 +546,9 @@ public static class Bc7Compression
     }
 
     /// <summary>
-    /// One block of mode 5 or 6 as 16 x (R, G, B, A).
+    /// One block of mode 5, 6 or 7 as 16 x (R, G, B, A).
     /// </summary>
-    public static void DecodeBlock(ReadOnlySpan<byte> blk, Span<int> px)
+    static void DecodeBlock(ReadOnlySpan<byte> blk, Span<int> px)
     {
         int mode = BitOperations.TrailingZeroCount((uint)blk[0] | 0x100u);
         int pos = mode + 1;

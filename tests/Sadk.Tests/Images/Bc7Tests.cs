@@ -1,14 +1,34 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using Sadk.Formats.Images;
 
 namespace Sadk.Tests.Images;
 
 /// <summary>
-/// The BC7 encoder (modes 5, 6, 7): round-trip error bounds on synthetic pictures, byte-identical output on a second
-/// run, the BC1 → BC7 transcode of random BC1 data against the BC1 decode, and the DX10 header of the written files.
+/// The BC7 encoder (modes 5, 6, 7): the decoder against bcdec's decode of fixed blocks, round-trip error bounds on
+/// synthetic pictures, byte-identical output on a second run, the BC1 → BC7 transcode of random BC1 data against the
+/// BC1 decode, and the DX10 header of the written files.
 /// </summary>
 public class Bc7Tests
 {
+    /// <summary>
+    /// Blocks of pseudo-random bits with the mode (and for mode 7 the partition) set, and their texels (16 x RGBA, row
+    /// by row) as bcdec v0.985 (github.com/iOrange/bcdec, MIT / Unlicense) decodes them: an independent reading of
+    /// the bit layout, the partitions, the anchors and the interpolation.
+    /// </summary>
+    [Theory]
+    [InlineData("400465AA1FAD1D5ADAE5AC1B1E5F1370", "18C0754E25E9C29F18C0754E27EFCDAB23E4B99520DAA78222DFB08C12AB4F2627EFCDAB12AB4F2628F4D6B418C0754E15B6633B12AB4F2610A6461C1BCB8A63")] // mode 6
+    [InlineData("C06CFD10FF19AF601D04ACB41D022B46", "C96584B6B61B7FAFC14782B3B20E7EAEDFB88ABDD89D88BBC14782B3DCAA89BCE3C58BBEB61B7FAFBA2C80B1B20E7EAEDCAA89BCBA2C80B1C96584B6C14782B3")] // mode 6, p-bits
+    [InlineData("20733AF2DF5FAEB70859D1EE3910CB48", "E791FBEBE8B5DA6BE791FB2DE8DBB8EBE791FBEBE9FF97EBE8DBB8ADE8DBB8EBE791FB2DE8DBB86BE8DBB8EBE8B5DA2DE9FF97EBE8B5DA6BE9FF97EBE9FF97AD")] // mode 5, rotation 0
+    [InlineData("A0B5CC892911FF06B6622EDF3CF935FD", "58BF5967448190805881596758BF596758AB59676A95244E3281C5996A81244E32ABC59958AB59675881596744BF908032ABC5993281C5994481908058815967")] // mode 5, rotation 2
+    [InlineData("808028CA097C44B3025E965FB3EA6DAC", "14146DBE218A9B80602F39B4602F39B41B4D849F1B4D849F7514867D7514867D218A9B801B4D849F7514867D553C14CF218A9B801B4D849F602F39B4602F39B4")] // mode 7, partition 0 (anchor 15)
+    [InlineData("8011816E69AFE0E6874C9C04E7D2365D", "40DEDEA775553C4D6D65343A5D86241462E9E0B620D3DB9A40DEDEA75D86241462E9E0B640DEDEA782F3E3C320D3DB9A40DEDEA782F3E3C340DEDEA740DEDEA7")] // mode 7, partition 17 (anchor 2)
+    [InlineData("8062C9EAF479F686A0EB9326E46212D5", "5DD0BEA051380049CB9A8238496D4D64496D4D6428EBDBD3496D4D645DD0BEA096B59F6B513800495DD0BEA051380049496D4D645DD0BEA0496D4D64CB9A8238")] // mode 7, partition 34 (anchor 6)
+    public void DecodesAsTheReferenceDecoder(string block, string texels)
+    {
+        Assert.Equal(System.Convert.FromHexString(texels), Bc7Compression.Decode(System.Convert.FromHexString(block), 4, 4).Pixels);
+    }
+
     /// <summary>
     /// A diagonal ramp in colour (and alpha): every block's texels lie near a line, which one BC7 subset holds.
     /// </summary>
@@ -85,7 +105,7 @@ public class Bc7Tests
             img.Pixels[i * 4 + 2] = (byte)rng.Next(120);
             img.Pixels[i * 4 + 3] = 255;
         }
-        var decoded = Bc7Compression.Decode(Bc7Compression.Encode(img, DdsConversion.Bc1AlphaWeights), 32, 32);
+        var decoded = Bc7Compression.Decode(Bc7Compression.Encode(img, DdsConversion.Bc1AlphaWeight), 32, 32);
         for (int i = 0; i < 32 * 32; i++) Assert.Equal(img.Pixels[i * 4 + 3], decoded.Pixels[i * 4 + 3]);
     }
 
@@ -121,7 +141,7 @@ public class Bc7Tests
             Bc1Block(three ? Math.Min(a, c) : Math.Max(a, c), three ? Math.Max(a, c) : Math.Min(a, c), (uint)rng.Next() ^ (uint)rng.Next() << 16).CopyTo(bc1, b * 8);
         }
         var src = BlockCompression.DecodeBc1(bc1, w, h);
-        var dst = Bc7Compression.Decode(Bc7Compression.Encode(src, DdsConversion.Bc1AlphaWeights), w, h);
+        var dst = Bc7Compression.Decode(Bc7Compression.Encode(src, DdsConversion.Bc1AlphaWeight), w, h);
         int opaque = 0, transparent = 0;
         DdsConversion.MeasureAgainst(src, dst, ref opaque, ref transparent);
         for (int i = 0; i < w * h; i++) Assert.Equal(src.Pixels[i * 4 + 3], dst.Pixels[i * 4 + 3]);
@@ -142,7 +162,9 @@ public class Bc7Tests
         for (int i = 0; i < 16; i++) idx |= (uint)(i % 4) << 2 * i;
         var bc1 = Bc1Block(Math.Min(c0, c1), Math.Max(c0, c1), idx);
         var src = BlockCompression.DecodeBc1(bc1, 4, 4);
-        var dst = Bc7Compression.Decode(Bc7Compression.Encode(src, DdsConversion.Bc1AlphaWeights), 4, 4);
+        var bc7 = Bc7Compression.Encode(src, DdsConversion.Bc1AlphaWeight);
+        Assert.Equal(7, BitOperations.TrailingZeroCount(bc7[0])); // two subsets: the colour line and the black texels
+        var dst = Bc7Compression.Decode(bc7, 4, 4);
         int opaque = 0, transparent = 0;
         DdsConversion.MeasureAgainst(src, dst, ref opaque, ref transparent);
         Assert.InRange(opaque, 0, 8);
@@ -152,7 +174,7 @@ public class Bc7Tests
     [Fact]
     public void Dx10HeaderRoundTripsAndNamesTheFormat()
     {
-        foreach (var (format, dxgi) in new[] { (DdsFormat.Bc7, 98u), (DdsFormat.Bc5, 83u), (DdsFormat.Bc4, 80u) })
+        foreach (var (format, dxgi) in new[] { (DdsFormat.Bc7, 98u), (DdsFormat.Bc5, 83u) })
         {
             var levels = new List<byte[]>();
             for (int i = 0; i < 4; i++) levels.Add(new byte[DdsFile.LevelByteCount(format, Math.Max(1, 8 >> i), Math.Max(1, 8 >> i))]);
