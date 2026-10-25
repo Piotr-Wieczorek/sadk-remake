@@ -177,7 +177,8 @@ public sealed partial class InfoBoxView : Control
         AddChild(body);
         if (Picture(box.Frame) is { } frame)
         {
-            var nine = new NinePatchRect
+            // on the original's whole-pixel rectangle (UiSprite_RenderToOwnerRect S 004aa310), so a box between two pixels sits as there
+            var nine = new SnappedNinePatch
             {
                 Texture = frame, PatchMarginLeft = box.Frame!.Border, PatchMarginRight = box.Frame.Border, PatchMarginTop = box.Frame.Border,
                 PatchMarginBottom = box.Frame.Border, MouseFilter = MouseFilterEnum.Stop,

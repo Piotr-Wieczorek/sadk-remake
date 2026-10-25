@@ -167,7 +167,8 @@ public sealed class UiBuilder
     /// <summary>
     /// The widget's <c>&lt;shape&gt;</c> drawn over its rectangle (ingame-ui.md §3.1.6): one picture, or a nine-slice with
     /// <c>border</c> (edges stretched with <c>stretch="true"</c>, else tiled); <c>color</c> tints it. The mapping falls back to
-    /// the widget's own <c>mapping</c> attribute (a button's).
+    /// the widget's own <c>mapping</c> attribute (a button's). The picture sits on the whole-pixel rectangle the original draws
+    /// (<see cref="UiPixelSnap"/>).
     /// </summary>
     public Control? Shape(Control c, UiElement shape, UiElement owner)
     {
@@ -182,13 +183,13 @@ public sealed class UiBuilder
         if (left > 0 || right > 0 || top > 0 || bottom > 0)
         {
             var mode = shape.Bool("stretch", false) ? NinePatchRect.AxisStretchMode.Stretch : NinePatchRect.AxisStretchMode.TileFit;
-            drawn = new NinePatchRect
+            drawn = new SnappedNinePatch
             {
                 Texture = picture, PatchMarginLeft = left, PatchMarginRight = right, PatchMarginTop = top, PatchMarginBottom = bottom,
                 AxisStretchHorizontal = mode, AxisStretchVertical = mode,
             };
         }
-        else drawn = new TextureRect { Texture = picture, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale };
+        else drawn = new SnappedTextureRect { Texture = picture, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale };
         drawn.Name = "Shape";
         drawn.MouseFilter = Control.MouseFilterEnum.Ignore;
         if (BuildMenuLayout.Colour(shape.Attr("color")) is { } colour) drawn.SelfModulate = colour;

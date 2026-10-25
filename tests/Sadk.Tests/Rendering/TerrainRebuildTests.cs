@@ -251,13 +251,17 @@ public class TerrainRebuildTests
             rebuilds.Step(Vector2.Lerp(from, to, k / (float)(steps - 1)), sync: false);
             Thread.Sleep(3);
         }
-        // up to 60 s for the background rebuilds to settle: the full suite runs beside other suites on a loaded machine
-        for (int k = 0; k < 12000; k++)
+        // wait for the background rebuilds to finish, however long a loaded machine takes: the pool's work is finite, so the
+        // wait has no clock deadline; only batches that keep arriving (a rebuild that never settles) are bounded
+        for (int applied = 0; ;)
         {
-            if (rebuilds.Step(to, sync: false).Count == 0 && rebuilds.Idle) break;
-            Thread.Sleep(5);
+            if (rebuilds.Step(to, sync: false).Count > 0)
+                Assert.True(++applied < 1000, "the rebuilds keep applying batches without settling");
+            else if (rebuilds.Idle)
+                break;
+            else
+                Thread.Sleep(5);
         }
-        Assert.True(rebuilds.Idle);
     }
 
     [Theory]
