@@ -73,4 +73,9 @@ public interface ISettlerView : IEntityView, IActionTimerView
     /// <c>SettlerMovement::IsAboardShip</c> S 005b9d00: a ship reference, no flag it waits at, and the wait state 4 (aboard).
     /// </summary>
     bool AboardShip { get; }
+
+    /// <summary>
+    /// <c>+0xf8</c>: the ship the settler rides (its cargo or on its way to board), none when it rides no ship.
+    /// </summary>
+    EntityId Ship { get; }
 }

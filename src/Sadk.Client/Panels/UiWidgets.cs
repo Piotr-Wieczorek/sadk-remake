@@ -539,11 +539,11 @@ public partial class UiButton : TextureButton, IUiTipOwner
 
 /// <summary>
 /// One entry of a good list (<c>ai::ui::GoodListEntry</c>, 0x38 bytes; S 0064a3b0, S 0064a150, S 006308b0): the good, the
-/// counts (amount, maximum, the extra count after a <c>+</c>), the indicator flags, the unit the button focuses, the unit's
-/// progress (−1 none).
+/// counts (amount, maximum, the extra count after a <c>+</c>), the indicator flags, the unit the button focuses (null: none, the
+/// default entry's unique −1, <c>GoodListEntry::Init</c> S 0062fdc0), the unit's progress (−1 none).
 /// </summary>
 public readonly record struct GoodSlot(Sadk.Engine.Registry.RegistryEntry? Good, int Amount = 0, int Max = 0, int Extra = 0, bool Arrow = false,
-    bool NotAvailable = false, bool Moving = false, bool Working = false, Sadk.Engine.Simulation.EntityId Unit = default)
+    bool NotAvailable = false, bool Moving = false, bool Working = false, Sadk.Engine.Simulation.EntityId? Unit = null)
 {
     /// <summary>
     /// A soldier in a fight (entry <c>+0x27</c>, <c>GoodListEntry::InitFromSettler</c> S 0062fed0): the "fighting" mark, which
@@ -571,7 +571,7 @@ public readonly record struct GoodSlot(Sadk.Engine.Registry.RegistryEntry? Good,
     /// <summary>
     /// The rich tip's data (<c>GoodButton::SetEntry</c> S 00630530): the unit for a soldier tip with a valid unit, else the good.
     /// </summary>
-    public object? TipData => TipKind == RichTipKinds.Soldier && Unit.IsValid ? Unit : Good;
+    public object? TipData => TipKind == RichTipKinds.Soldier && Unit is { IsValid: true } unit ? unit : Good;
 
     /// <summary>
     /// The count text of <c>GoodButton::SetEntry</c> S 00630530 when the list shows counts: <c>amount/max</c> with a maximum,

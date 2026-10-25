@@ -409,13 +409,13 @@ public sealed class SelectionTests
         var list = InfoBoxContent.For(s.World, SelectionKind.Flag, target, "!FLAG").List;
         Assert.Equal(4, list.Count);
         Assert.All(list, e => Assert.Equal(1, e.Amount));
-        Assert.Equal(put.Select(p => p.Id).OrderBy(i => i.Value), list.Select(e => e.Unit).OrderBy(i => i.Value));
+        Assert.Equal(put.Select(p => p.Id).OrderBy(i => i.Value), list.Select(e => e.Unit!.Value).OrderBy(i => i.Value));
         // stack by stack, as the flag's six stacks hold them (GoodList::SetFromFlagGoods S 0064a9b0)
         var stacks = new List<FlagStackView>();
         Assert.True(s.World.View<IStreetNetView>()!.StacksOf(target.Id, stacks));
         Assert.Equal(stacks.SelectMany(t => Enumerable.Repeat(t.Good, t.Count)), list.Select(e => e.Good));
         // each stack's packages in push order, unsorted (sort flag +0x1ac clear, S 00649543)
-        Assert.Equal(stacks.SelectMany(t => t.Packages), list.Select(e => e.Unit));
+        Assert.Equal(stacks.SelectMany(t => t.Packages), list.Select(e => e.Unit!.Value));
         Assert.Equal(3, list.Count(e => e.Good == goods[0]));
         // the box: contGoods, the caption and the list on it, 12 buttons, counts off (InfoBoxFlag::ctor S 00638850)
         var members = InfoBoxView.Members(SelectionKind.Flag)!;

@@ -364,7 +364,7 @@ public sealed partial class InfoBoxView
     void SetCountedList(string name, IReadOnlyList<GoodSlot> entries)
     {
         if (members.GetValueOrDefault(name) is not UiGoodList list) return;
-        var key = string.Join(",", entries.Select(e => $"{e.Good?.Key}:{e.Amount}:{e.Max}:{e.Arrow}:{e.NotAvailable}:{e.Moving}:{e.Unit.Value}"));
+        var key = string.Join(",", entries.Select(e => $"{e.Good?.Key}:{e.Amount}:{e.Max}:{e.Arrow}:{e.NotAvailable}:{e.Moving}:{e.Unit?.Value}"));
         if (shipListKeys.TryGetValue(name, out var old) && old == key) return;
         shipListKeys[name] = key;
         list.SetEntries(entries, Look);

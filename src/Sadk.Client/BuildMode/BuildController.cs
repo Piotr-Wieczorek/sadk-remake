@@ -197,6 +197,7 @@ public sealed partial class BuildController : Node
         box.MoveOutTime = LayoutSeconds(frame, "moveOutTime", InfoBoxMoveTime);
         box.CloseRequested += () => selection.Reset();
         box.GoodClicked += good => selection.ToggleGoodFlag(good);
+        box.GoodButtonClicked += GoodButtonClicked;
         ui.AddChild(box);
         if (selectionLayout.Panel is { } panelLayout)
         {
@@ -293,6 +294,29 @@ public sealed partial class BuildController : Node
     /// The action panel.
     /// </summary>
     public ActionPanelView? Panel => panel;
+
+    /// <summary>
+    /// Moves the camera to a cell (the match's <c>FocusCell</c>: <c>Camera::FocusOnCell</c> S 00785fe0); set by the match.
+    /// </summary>
+    public Action<MapPos>? FocusCell { get; set; }
+
+    /// <summary>
+    /// <c>GoodButton::OnClicked</c> S 0062fe50: the action panel closes (<c>ActionButtonPanel::CloseUnlessConfirming</c>
+    /// S 005f0510, before the unique is looked at), then a usable unique has the camera jump to its cell
+    /// (<c>nMenu_FocusCameraOnUnique</c> S 00648de0, <see cref="GoodButtonRules.TryResolveCell"/>). The selection stays. The click
+    /// sound and the parent's <c>OnChildClicked</c> are the button's own (<see cref="Panels.UiButton"/>, the store's toggle).
+    /// <para>
+    /// [TODO] S 00648de0: the map object's render instance of the unique (<c>GetInstanceByUnique</c> S 0068e0f0) pre-sets the
+    /// camera's eye to its position (<c>Camera::SetEyePosition</c> S 00784f10; the eye's z is the only part that survives the
+    /// next view solve, [inferred]). [TODO] S 00648de0: the second <c>CloseUnlessConfirming</c> after a focus restarts the
+    /// 0.2 s fade; here the panel's fade runs once.
+    /// </para>
+    /// </summary>
+    void GoodButtonClicked(EntityId unit)
+    {
+        panel?.CloseUnlessConfirming();
+        if (GoodButtonRules.TryResolveCell(host.World, unit, out var cell)) FocusCell?.Invoke(cell);
+    }
 
     /// <summary>
     /// The street preview drawn.

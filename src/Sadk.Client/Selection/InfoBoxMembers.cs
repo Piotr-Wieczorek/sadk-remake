@@ -131,6 +131,12 @@ public sealed partial class InfoBoxView
     public event Action<RegistryEntry>? GoodClicked;
 
     /// <summary>
+    /// Any good button of the box was clicked (<c>GoodButton::OnClicked</c> S 0062fe50): the unique stored in the button
+    /// (<c>GoodListEntry.unique</c>, <see cref="GoodSlot.Unit"/>), <see cref="EntityId.None"/> for an entry without one.
+    /// </summary>
+    public event Action<EntityId>? GoodButtonClicked;
+
+    /// <summary>
     /// A member built for the box shown, or null.
     /// </summary>
     public Control? Member(string name) => members.GetValueOrDefault(name);
@@ -178,11 +184,20 @@ public sealed partial class InfoBoxView
                 // list shows them by its collapse="true"
                 var list = UiGoodList.Build(ui!, e, parent, parentSize, showCounts: m.Counts, count: m.Items);
                 list.EmptyIcon = Picture(goods.Of(GoodIcons.EmptyGood));
-                list.Clicked += k => OnListClicked(list, k);
+                list.Clicked += k =>
+                {
+                    // GoodButton::OnClicked runs before the parent's OnChildClicked (S 004b12d0 is the last call)
+                    GoodButtonClicked?.Invoke(k < list.Items.Count ? list.Items[k].Entry?.Unit ?? EntityId.None : EntityId.None);
+                    OnListClicked(list, k);
+                };
                 c = list;
             }
             else c = ui!.Build(e, parent, parentSize, m.Kind);
-            if (c is UiGoodButton single) single.EmptyIcon = Picture(goods.Of(GoodIcons.EmptyGood));
+            if (c is UiGoodButton single)
+            {
+                single.EmptyIcon = Picture(goods.Of(GoodIcons.EmptyGood));
+                single.Pressed += () => GoodButtonClicked?.Invoke(single.Entry?.Unit ?? EntityId.None);
+            }
             // the products are AlphaFanPictures made by code (AlphaFanPicture::Create S 004cdbe0: the timed texture
             // timedGoodButton.png, clipping on), their fans inverted by the box's constructor (S 00635710)
             if (m.Name is "product0" or "product1" && UiAlphaFan.Build(ui!, e, c, UiSacrificeButton.DefaultFanTexture) is { } fan)
@@ -293,7 +308,7 @@ public sealed partial class InfoBoxView
     void SetFixedEntries(string name, IReadOnlyList<GoodSlot> entries)
     {
         if (members.GetValueOrDefault(name) is not UiGoodList list) return;
-        var key = name + "|" + string.Join(",", entries.Select(e => $"{e.Good?.Key}:{e.Amount}:{e.Extra}:{e.Arrow}:{e.NotAvailable}:{e.Unit.Value}"));
+        var key = name + "|" + string.Join(",", entries.Select(e => $"{e.Good?.Key}:{e.Amount}:{e.Extra}:{e.Arrow}:{e.NotAvailable}:{e.Unit?.Value}"));
         if (key == listKey) return;
         listKey = key;
         list.SetEntries(entries, Look);
@@ -305,7 +320,7 @@ public sealed partial class InfoBoxView
     void SetSlots(string name, IReadOnlyList<GoodSlot> entries, int visible)
     {
         if (members.GetValueOrDefault(name) is not UiGoodList list) return;
-        var key = name + "|" + visible + "|" + string.Join(",", entries.Select(e => $"{e.Good?.Key}:{e.Amount}:{e.Extra}:{e.Arrow}:{e.NotAvailable}:{e.Unit.Value}"));
+        var key = name + "|" + visible + "|" + string.Join(",", entries.Select(e => $"{e.Good?.Key}:{e.Amount}:{e.Extra}:{e.Arrow}:{e.NotAvailable}:{e.Unit?.Value}"));
         if (key == listKey) return;
         listKey = key;
         list.SetEntries(entries, Look);
