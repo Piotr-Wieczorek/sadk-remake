@@ -85,7 +85,6 @@ public partial class ModelViewer : Node3D
         layer.AddChild(panel);
         var box = new VBoxContainer();
         panel.AddChild(box);
-        box.AddChild(App.ModeSwitch(0));
         filter = new LineEdit { PlaceholderText = "Filter (part of the path)" };
         filter.TextChanged += FillFiles;
         box.AddChild(filter);

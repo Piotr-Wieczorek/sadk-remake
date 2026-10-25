@@ -1,0 +1,89 @@
+// Texte von tools.mapviewer (Schlüssel TAB Text, wie die Tabellen des Originals); {0}, {1}, ... füllt der Code
+!tools.mapviewer.open	KARTENBETRACHTER
+!tools.mapviewer.back	← Hauptmenü
+!tools.mapviewer.maps	Karten
+!tools.mapviewer.filter	Filter
+!tools.mapviewer.pick	Eine Karte aus der Liste wählen.
+!tools.mapviewer.overlays	Ebenen
+!tools.mapviewer.ontop	Ebenen obenauf (durch Hügel)
+!tools.mapviewer.help	Links ziehen oder W A S D: schieben · rechts ziehen, Q, E: drehen · Rad: zoomen · R: zurücksetzen
+!tools.mapviewer.cell	Zelle unter der Maus
+!tools.mapviewer.legend	Legende
+!tools.mapviewer.group.grid	Gitterbits
+!tools.mapviewer.group.resources	Rohstoffe
+!tools.mapviewer.group.creatures	Lebewesen
+!tools.mapviewer.group.navy	Seefahrt
+!tools.mapviewer.group.players	Spieler
+!tools.mapviewer.group.other	Sonstiges
+!tools.mapviewer.layer.blocked	Blockiert
+!tools.mapviewer.layer.water	Wasser
+!tools.mapviewer.layer.shore	Ufer
+!tools.mapviewer.layer.mining	Bergbauboden
+!tools.mapviewer.layer.cliff	Klippenschnitt
+!tools.mapviewer.layer.depositbit	Vorkommenszelle
+!tools.mapviewer.layer.buildable	Bebaubar
+!tools.mapviewer.layer.logicobject	Logikobjekt (Spawn, blockierendes Doodad)
+!tools.mapviewer.layer.dockbit	Anleger
+!tools.mapviewer.layer.harborbit	Hafen
+!tools.mapviewer.layer.exitbit	Hafenausgang
+!tools.mapviewer.layer.routebit	Schiffsroute
+!tools.mapviewer.layer.shipground	Schiffsgrund
+!tools.mapviewer.layer.resources	Bodenrohstoffe
+!tools.mapviewer.layer.deposits	Vorkommen (Bäume, Steine, Felder)
+!tools.mapviewer.layer.doodads	Blockierende Doodads
+!tools.mapviewer.layer.animals	Tiere
+!tools.mapviewer.layer.ranges	Streifgebiete der Tiere (um ihr Zuhause)
+!tools.mapviewer.layer.spawns	Spawnpunkte
+!tools.mapviewer.layer.routes	Schiffsrouten
+!tools.mapviewer.layer.harbors	Häfen, Ausgänge und Anleger
+!tools.mapviewer.layer.starts	Startpositionen
+!tools.mapviewer.layer.chests	Truhenpositionen
+!tools.mapviewer.layer.ambients	Umgebungsgeräusche
+!tools.mapviewer.layer.continents	Kontinente
+!tools.mapviewer.layer.patterns	Geländemuster
+!tools.mapviewer.legend.bit	{0} (Bit 0x{1}): {2} Zellen
+!tools.mapviewer.legend.resource	{0}: {1} Zellen, Mengen {2}–{3}
+!tools.mapviewer.legend.count	{0}: {1}
+!tools.mapviewer.legend.deposit	{0} → {1}: {2}
+!tools.mapviewer.legend.doodads	{0} blockierende Doodads (Liste 2)
+!tools.mapviewer.legend.range	{0}: Reichweite {1} Zellen
+!tools.mapviewer.legend.spawn	{0} ({1}): {2}
+!tools.mapviewer.legend.route	Route {0}: {1} Zellen, Häfen {2} ↔ {3}
+!tools.mapviewer.legend.harbours	{0} Häfen (Beschriftung: Ausrichtung)
+!tools.mapviewer.legend.exits	{0} Ausgänge
+!tools.mapviewer.legend.docks	{0} Anleger
+!tools.mapviewer.legend.start	Start {0} bei {1}
+!tools.mapviewer.legend.chests	{0} mögliche Truhenzellen (beim Spielstart gefüllt)
+!tools.mapviewer.legend.ambients	{0} Geräuschquellen (Beschriftung: Name des Geräuschs)
+!tools.mapviewer.legend.continents	{0} Landmassen, {1} Gewässer, {2} Zellen in keinem
+!tools.mapviewer.legend.pattern	{0} ({1}): {2}
+!tools.mapviewer.label.start	Start {0}
+!tools.mapviewer.cell.head	[b]Zelle {0}[/b]  Eckpunkt ({1}, {2}), Höhe {3}
+!tools.mapviewer.cell.underwater	 (unter dem Wasserspiegel)
+!tools.mapviewer.cell.pattern	Muster {0} (Grafik {1})
+!tools.mapviewer.cell.grid	Gitter 0x{0}: {1}
+!tools.mapviewer.cell.nocontinent	Kontinent: keiner
+!tools.mapviewer.cell.continent	Kontinent {0} ({1}, {2} Zellen)
+!tools.mapviewer.cell.water	Wasser
+!tools.mapviewer.cell.land	Land
+!tools.mapviewer.cell.resource	Bodenrohstoff {0} × {1}
+!tools.mapviewer.cell.territory	Gebiet von Spieler {0}
+!tools.mapviewer.cell.deposit	Vorkommen [b]{0}[/b] (Grafik {1}), Wachstum {2}, Feinposition {3}
+!tools.mapviewer.cell.doodad	Doodad {0} ({1}{2})
+!tools.mapviewer.cell.static	statisch
+!tools.mapviewer.cell.temporary	vorübergehend
+!tools.mapviewer.cell.blocking	blockierend
+!tools.mapviewer.cell.lifetime	, Lebensdauer {0}
+!tools.mapviewer.cell.animal	Tier [b]{0}[/b], Zuhause {1}, Streifweite {2}, Zustand {3}, Zähler {4}
+!tools.mapviewer.cell.animalhome	Zuhause eines Tiers {0}
+!tools.mapviewer.cell.spawn	Spawnpunkt [b]{0}[/b] ({1}{2})
+!tools.mapviewer.cell.spawns	, erzeugt {0}
+!tools.mapviewer.cell.harbour	Hafen [b]{0}[/b] Nummer {1}, {2} Ausgänge
+!tools.mapviewer.cell.exit	Hafenausgang von {0}
+!tools.mapviewer.cell.exitroute	, Route {0} beginnt oder endet hier
+!tools.mapviewer.cell.exitnoroute	, keine Route
+!tools.mapviewer.cell.dock	Anleger von Hafen {0}
+!tools.mapviewer.cell.route	Schiffsroute {0}, Schritt {1} von {2}
+!tools.mapviewer.cell.start	[b]Startposition {0}[/b]
+!tools.mapviewer.cell.chest	mögliche Truhenzelle
+!tools.mapviewer.cell.ambient	Umgebungsgeräusch {0}

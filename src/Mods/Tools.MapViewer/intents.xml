@@ -1,0 +1,13 @@
+<!-- The map viewer's entry in the main menu: pure wiring, so it is written here rather than in code; the mode it leads to
+     is declared by an attribute in the code (MapViewerMode). The text is a key of the mod's own tables
+     (assets/game/language/<lang>/tools.mapviewer.txt); the menu's buttons translate it. -->
+<Intents>
+  <Listeners>
+    <On id="tools.mapviewer.menu.open" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="tools.mapviewer.open"/>
+      <Set name="text" value="!tools.mapviewer.open"/>
+      <Set name="emit" value="tools.mapviewer.open"/>
+      <Set name="order" value="105"/>
+    </On>
+  </Listeners>
+</Intents>

@@ -20,6 +20,7 @@
          referenced by its code -->
     <ProjectReference Include="../Mods/Refined/Refined.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Mods/Tools.AssetBrowser/Tools.AssetBrowser.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Mods/Tools.MapViewer/Tools.MapViewer.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <!-- the finished builds (tools/export-game.sh) carry the SDK's example sources: never part of the game's own code -->
   <ItemGroup>

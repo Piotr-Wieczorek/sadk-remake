@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- tools.mapviewer: a map of the installation drawn by core.game's renderer, with overlays of what the map stores
+       (grid bits, resources, routes, harbours, positions, ...) and a cell inspector; a development tool, reached from the
+       main menu. Built against core.game's Godot side (Sadk.Client), which the game loads itself. -->
+  <PropertyGroup>
+    <ModId>tools.mapviewer</ModId>
+    <RootNamespace>Tools.MapViewer</RootNamespace>
+  </PropertyGroup>
+  <Import Project="../Mod.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../Sadk.Client/Sadk.Client.csproj" Private="false" />
+  </ItemGroup>
+</Project>

@@ -6,7 +6,7 @@
 # Into <output folder>/windows/ or /linux/: the executable, its .pck, the data_ folder with the game's assemblies,
 # engine/ (the engine's own assets: shared shaders, skies, texts; the bottom layer of the file system),
 # base/ (the data of the base game built into the engine, core.game and core.mainmenu: mod.xml, intents.xml, assets/;
-# mounted above the installation, below every mod), mods/ (refined, tools.assetbrowser, built with the export) and sdk/ (README.md, Mod.props, Godot's source
+# mounted above the installation, below every mod), mods/ (refined, tools.assetbrowser, tools.mapviewer, built with the export) and sdk/ (README.md, Mod.props, Godot's source
 # generator, the example mod; docs/remake/mods.md §7.1), then checks the SDK as an editor sees it (tools/check-sdk.sh).
 # Nothing else in the output folder is touched, so a game folder's settings.xml and profiles/ stay.
 #

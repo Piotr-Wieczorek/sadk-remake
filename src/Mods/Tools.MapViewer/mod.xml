@@ -1,0 +1,12 @@
+<Mod id="tools.mapviewer" version="0.1.0">
+  <Title>Map viewer</Title>
+  <Description>Development tool: every map of the installation drawn by the game's renderer, with overlays of what the map stores (grid bits, resources, deposits, animals, spawns, ship routes, harbours, start and chest positions, ambient sounds, continents, patterns), a legend and an inspector of the cell under the mouse. Adds its entry to the main menu.</Description>
+  <EnabledByDefault>true</EnabledByDefault>
+  <Dependencies>
+    <Requires id="core.game"/>
+    <Requires id="core.mainmenu"/>
+  </Dependencies>
+  <Assemblies>
+    <Client>bin/Tools.MapViewer.dll</Client>
+  </Assemblies>
+</Mod>

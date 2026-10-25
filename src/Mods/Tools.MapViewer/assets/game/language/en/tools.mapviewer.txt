@@ -1,0 +1,89 @@
+// tools.mapviewer's texts (key TAB text, as the original's tables); {0}, {1}, ... are filled in by the code
+!tools.mapviewer.open	MAP VIEWER
+!tools.mapviewer.back	← Main menu
+!tools.mapviewer.maps	Maps
+!tools.mapviewer.filter	Filter
+!tools.mapviewer.pick	Pick a map from the list.
+!tools.mapviewer.overlays	Overlays
+!tools.mapviewer.ontop	Overlays on top (through hills)
+!tools.mapviewer.help	Left drag or W A S D: move · right drag, Q, E: turn · wheel: zoom · R: reset
+!tools.mapviewer.cell	Cell under the mouse
+!tools.mapviewer.legend	Legend
+!tools.mapviewer.group.grid	Grid bits
+!tools.mapviewer.group.resources	Resources
+!tools.mapviewer.group.creatures	Creatures
+!tools.mapviewer.group.navy	Navy
+!tools.mapviewer.group.players	Players
+!tools.mapviewer.group.other	Other
+!tools.mapviewer.layer.blocked	Blocked
+!tools.mapviewer.layer.water	Water
+!tools.mapviewer.layer.shore	Shore
+!tools.mapviewer.layer.mining	Mining ground
+!tools.mapviewer.layer.cliff	Cliff cut
+!tools.mapviewer.layer.depositbit	Deposit cell
+!tools.mapviewer.layer.buildable	Buildable
+!tools.mapviewer.layer.logicobject	Logic object (spawn, blocking doodad)
+!tools.mapviewer.layer.dockbit	Dock
+!tools.mapviewer.layer.harborbit	Harbour
+!tools.mapviewer.layer.exitbit	Harbour exit
+!tools.mapviewer.layer.routebit	Ship route
+!tools.mapviewer.layer.shipground	Ship ground
+!tools.mapviewer.layer.resources	Ground resources
+!tools.mapviewer.layer.deposits	Deposits (trees, stones, fields)
+!tools.mapviewer.layer.doodads	Blocking doodads
+!tools.mapviewer.layer.animals	Animals
+!tools.mapviewer.layer.ranges	Animal roam ranges (around home)
+!tools.mapviewer.layer.spawns	Spawn points
+!tools.mapviewer.layer.routes	Ship routes
+!tools.mapviewer.layer.harbors	Harbours, exits and docks
+!tools.mapviewer.layer.starts	Start positions
+!tools.mapviewer.layer.chests	Chest positions
+!tools.mapviewer.layer.ambients	Ambient sounds
+!tools.mapviewer.layer.continents	Continents
+!tools.mapviewer.layer.patterns	Terrain patterns
+!tools.mapviewer.legend.bit	{0} (bit 0x{1}): {2} cells
+!tools.mapviewer.legend.resource	{0}: {1} cells, amounts {2}–{3}
+!tools.mapviewer.legend.count	{0}: {1}
+!tools.mapviewer.legend.deposit	{0} → {1}: {2}
+!tools.mapviewer.legend.doodads	{0} blocking doodads (list 2)
+!tools.mapviewer.legend.range	{0}: range {1} cells
+!tools.mapviewer.legend.spawn	{0} ({1}): {2}
+!tools.mapviewer.legend.route	route {0}: {1} cells, harbours {2} ↔ {3}
+!tools.mapviewer.legend.harbours	{0} harbours (label: facing)
+!tools.mapviewer.legend.exits	{0} exits
+!tools.mapviewer.legend.docks	{0} docks
+!tools.mapviewer.legend.start	start {0} at {1}
+!tools.mapviewer.legend.chests	{0} chest candidate cells (filled at match start)
+!tools.mapviewer.legend.ambients	{0} emitters (label: sound name)
+!tools.mapviewer.legend.continents	{0} land masses, {1} water bodies, {2} cells in none
+!tools.mapviewer.legend.pattern	{0} ({1}): {2}
+!tools.mapviewer.label.start	Start {0}
+!tools.mapviewer.cell.head	[b]Cell {0}[/b]  vertex ({1}, {2}), height {3}
+!tools.mapviewer.cell.underwater	 (below the water level)
+!tools.mapviewer.cell.pattern	pattern {0} (gfx {1})
+!tools.mapviewer.cell.grid	grid 0x{0}: {1}
+!tools.mapviewer.cell.nocontinent	continent: none
+!tools.mapviewer.cell.continent	continent {0} ({1}, {2} cells)
+!tools.mapviewer.cell.water	water
+!tools.mapviewer.cell.land	land
+!tools.mapviewer.cell.resource	ground resource {0} × {1}
+!tools.mapviewer.cell.territory	territory of player {0}
+!tools.mapviewer.cell.deposit	deposit [b]{0}[/b] (gfx {1}), growth {2}, fine position {3}
+!tools.mapviewer.cell.doodad	doodad {0} ({1}{2})
+!tools.mapviewer.cell.static	static
+!tools.mapviewer.cell.temporary	temporary
+!tools.mapviewer.cell.blocking	blocking
+!tools.mapviewer.cell.lifetime	, lifetime {0}
+!tools.mapviewer.cell.animal	animal [b]{0}[/b], home {1}, roam range {2}, state {3}, counter {4}
+!tools.mapviewer.cell.animalhome	home of a {0}
+!tools.mapviewer.cell.spawn	spawn point [b]{0}[/b] ({1}{2})
+!tools.mapviewer.cell.spawns	, spawns {0}
+!tools.mapviewer.cell.harbour	harbour [b]{0}[/b] id {1}, {2} exits
+!tools.mapviewer.cell.exit	harbour exit of {0}
+!tools.mapviewer.cell.exitroute	, route {0} starts or ends here
+!tools.mapviewer.cell.exitnoroute	, no route
+!tools.mapviewer.cell.dock	dock of harbour {0}
+!tools.mapviewer.cell.route	ship route {0}, step {1} of {2}
+!tools.mapviewer.cell.start	[b]start position {0}[/b]
+!tools.mapviewer.cell.chest	chest candidate cell
+!tools.mapviewer.cell.ambient	ambient sound {0}
