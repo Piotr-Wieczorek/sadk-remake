@@ -265,7 +265,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         {
             EndClipSounds(r);
             r.Node.QueueFree();
-            map?.FinestGround.Release(r);
+            if (map is not null) DecalMeshes.Release(map, r);
         }
         if (ownSounds)
         {
@@ -452,8 +452,9 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     {
         if (!records.Remove(id, out var r)) return false;
         occlusion?.RemoveOccluder(new(OcclusionSource, id));
-        // a vanished building, a ruin and a demolition take their decal along: the terrain blends its ground again
-        map?.FinestGround.Release(r);
+        // a vanished building, a ruin and a demolition take their decal along: the terrain blends its ground again and the
+        // streets show there again
+        if (map is not null) DecalMeshes.Release(map, r);
         if (exit == BuildingExit.Vanish || r.Visual.Ruin)
         {
             EndClipSounds(r);
@@ -1219,15 +1220,16 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         if (!keepOld) Free(ref r.Decal);
         r.DecalJob = null;
         r.DecalVisual = null;
-        if (v.Ground is not { } ground || v.DecalMaterial is null || map is null || renderer is null)
+        if (v.Ground is not { } ground || v.DecalMaterial is null || v.DecalTexture is not { } texture || map is null || renderer is null)
         {
-            map?.FinestGround.Release(r);
+            if (map is not null) DecalMeshes.Release(map, r);
             return;
         }
         r.DecalVisual = v;
         r.DecalToWorld = toWorld ?? r.Node.Transform;
-        // the refined terrain keeps the finest level under the plot at every distance (FinestGround)
-        DecalMeshes.Claim(map, r, ground.Positions, r.DecalToWorld);
+        // the refined terrain keeps the finest level under the plot at every distance (FinestGround); the streets fade out
+        // under it (PlotCover)
+        DecalMeshes.Claim(map, r, ground.Positions, ground.Uvs, r.DecalToWorld, texture);
         r.DecalJob = DecalMeshes.LayOnWorker(map, decalDetail, decalClip, ground.Positions, ground.Uvs, ground.Normals, r.DecalToWorld,
             t => Interlocked.Add(ref decalTicks, t));
         pendingDecals.Add(r);

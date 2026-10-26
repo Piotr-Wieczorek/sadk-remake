@@ -32,6 +32,10 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Declare(Terrain.GroundOcclusionLayer.TextureGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         RenderGlobals.Declare(Terrain.GroundOcclusionLayer.MappingGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 0, 0));
         RenderGlobals.Declare(Terrain.GroundOcclusionLayer.StrengthGlobal, RenderingServer.GlobalShaderParameterType.Float, 0f);
+        // the ground the house decals cover (renderer.md §8.2), read by the streets' shader
+        RenderGlobals.Declare(Buildings.PlotCoverLayer.TextureGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
+        RenderGlobals.Declare(Buildings.PlotCoverLayer.MappingGlobal, RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0, 0, 0, 0));
+        RenderGlobals.Declare(Buildings.PlotCoverLayer.OnGlobal, RenderingServer.GlobalShaderParameterType.Bool, false);
         // the player colour table of the characters' shaders (renderer.md §7.3, §9)
         RenderGlobals.Declare(Characters.CharacterLayer.PlayerColoursGlobal, RenderingServer.GlobalShaderParameterType.Sampler2D, default(Variant));
         // the fog of war's textures and switch (renderer.md §4.5), read by every world shader through fow/fow.gdshaderinc
@@ -44,6 +48,8 @@ public sealed class RendererMod : IClientMod
         registrations.Add(MapLayers.Register("core.game.occlusion", 210, () => new Terrain.GroundOcclusionLayer()));
         registrations.Add(MapLayers.Register("core.game.water", 300, () => new WaterLayer()));
         registrations.Add(MapLayers.Register("core.game.objects", 400, () => new Objects.ObjectLayer()));
+        // the plots' cover before the streets that fade out by it; the plots claim it as their layers lay them
+        registrations.Add(MapLayers.Register("core.game.plotcover", 440, () => new Buildings.PlotCoverLayer()));
         registrations.Add(MapLayers.Register("core.game.streets", 450, () => new Streets.StreetLayer()));
         registrations.Add(MapLayers.Register("core.game.borders", 460, () => new Borders.BorderLayer()));
         // the particles before their owners: the buildings start fires as they are added
@@ -82,6 +88,9 @@ public sealed class RendererMod : IClientMod
         RenderGlobals.Remove(Terrain.GroundOcclusionLayer.TextureGlobal);
         RenderGlobals.Remove(Terrain.GroundOcclusionLayer.MappingGlobal);
         RenderGlobals.Remove(Terrain.GroundOcclusionLayer.StrengthGlobal);
+        RenderGlobals.Remove(Buildings.PlotCoverLayer.TextureGlobal);
+        RenderGlobals.Remove(Buildings.PlotCoverLayer.MappingGlobal);
+        RenderGlobals.Remove(Buildings.PlotCoverLayer.OnGlobal);
         RenderGlobals.Remove(Characters.CharacterLayer.PlayerColoursGlobal);
         foreach (var (name, _, _) in FogOfWar.FogOfWarLayer.Globals) RenderGlobals.Remove(name);
     }

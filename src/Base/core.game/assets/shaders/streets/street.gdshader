@@ -19,6 +19,7 @@ render_mode blend_mix, depth_draw_never, cull_disabled;
 #include "vfs://shaders/sadk/fog.gdshaderinc"
 #include "vfs://shaders/fow/fow.gdshaderinc"
 #include "vfs://shaders/terrain/occlusion.gdshaderinc"
+#include "vfs://shaders/buildings/plot_cover.gdshaderinc"
 // street_shader.fx samples u clamped and v wrapped (ADDRESS_MODE_U0/U1 Clamp, V0/V1 Wrap): the strip's two edges must not
 // blend with each other (their normals tilt opposite ways), so u is clamped by the sampler and v is wrapped by hand, with the
 // unwrapped derivatives so the mip level and the anisotropy stay the ones the wrap would give. Godot has no address mode per
@@ -58,7 +59,8 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	// darkened as the ground under it (the baked ambient occlusion; 1 with the setting Off)
 	ALBEDO = sadk_lin(t.rgb) * sadk_ground_occlusion_factor(v_world);
-	ALPHA = t.a;
+	// faded out under the building plots, which the original blends over it (buildings/plot_cover.gdshaderinc)
+	ALPHA = t.a * sadk_plot_uncovered(v_world);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	FOG = sadk_fog_fow(VERTEX, CAMERA_VISIBLE_LAYERS, v_world);

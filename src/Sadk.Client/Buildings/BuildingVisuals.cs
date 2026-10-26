@@ -75,6 +75,11 @@ public sealed class BuildingVisual
     public Material? DecalMaterial { get; init; }
 
     /// <summary>
+    /// The decal material's texture (its alpha says how much of the ground the plot covers, <see cref="PlotCover"/>).
+    /// </summary>
+    public Texture2D? DecalTexture { get; init; }
+
+    /// <summary>
     /// The model's height for the construction cut: <c>maxY − minY</c> of the last LOD part loaded (every part writes
     /// the same bounds field, rendering.md §3.9).
     /// </summary>
@@ -275,6 +280,7 @@ public sealed class BuildingVisuals
 
         (Vector3[], Vector2[], Vector3[])? ground = null;
         Material? decal = null;
+        Texture2D? decalTexture = null;
         if (DecalMeshes.Read(model, GroundMesh) is { } g)
         {
             var path = g.Texture;
@@ -288,6 +294,7 @@ public sealed class BuildingVisuals
                     mat.SetShaderParameter("albedo_tex", tex);
                     return mat;
                 });
+                decalTexture = tex;
                 ground = (g.Positions, g.Uvs, g.Normals);
             }
         }
@@ -302,7 +309,7 @@ public sealed class BuildingVisuals
         return new BuildingVisual
         {
             Descriptor = d, Skeleton = skeleton, Parts = parts, Frame = frame, StageCount = stages,
-            Ground = ground, DecalMaterial = decal, ModelHeight = last.Size.Y, Bounds = bounds,
+            Ground = ground, DecalMaterial = decal, DecalTexture = decalTexture, ModelHeight = last.Size.Y, Bounds = bounds,
             DoorClips = door, WorkClips = work,
             FireBones = fire, FlagBone = skeleton?.FindBone(FlagBoneName) >= 0 ? FlagBoneName : null, Ruin = ruin,
         };

@@ -86,6 +86,12 @@ public sealed class MapData : IDisposable
     public Terrain.FinestGround FinestGround { get; } = new();
 
     /// <summary>
+    /// The ground the house decals cover: the plots' shapes, claimed by the layers that lay them and read by the plot cover
+    /// layer, which the streets fade out by (renderer.md §8.2).
+    /// </summary>
+    public Buildings.PlotCover PlotCover { get; } = new();
+
+    /// <summary>
     /// Opens a map package by logical path or name (<c>MP_2P_steinfjord</c> finds <c>maps/MP_2P_steinfjord.sadkmap</c>). A match
     /// passes the map as its simulation holds it (<c>parsed</c>, read once) and the source of its objects.
     /// </summary>
