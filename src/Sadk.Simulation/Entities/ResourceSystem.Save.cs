@@ -1,7 +1,7 @@
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 
-namespace Core.Game;
+namespace Core.Game.Entities;
 
 /// <summary>
 /// The resource system's part of a save: the <c>resources</c> section of the map part (<see cref="ExportMap"/>), read back by the

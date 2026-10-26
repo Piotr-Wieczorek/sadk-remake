@@ -15,6 +15,7 @@ namespace Sadk.Engine.Simulation;
 /// (sim-boundary.md §4.3) needs no lock for it.
 /// </para>
 /// </summary>
+[ModApi]
 [AttributeUsage(AttributeTargets.Interface, Inherited = false)]
 public sealed class GameRuleAttribute(string name) : Attribute
 {
@@ -35,6 +36,7 @@ public sealed class GameRuleAttribute(string name) : Attribute
 /// }
 /// ]]></code>
 /// </summary>
+[ModApi]
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class RuleAttribute : Attribute
 {
@@ -97,6 +99,7 @@ public sealed class ResolvedRule
 /// a single implementation (the base game, compatibility mode) adds nothing, and its checksum stays the original's.
 /// </para>
 /// </summary>
+[ModApi]
 public sealed class RuleSet
 {
     readonly Dictionary<Type, ResolvedRule> byContract;

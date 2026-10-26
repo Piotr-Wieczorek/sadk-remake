@@ -9,6 +9,7 @@ namespace Sadk.Engine.Simulation;
 /// <c>MoveToFinePos</c> S 006574d0 and <c>SettlerMovement::Update</c> S 00658140). The presentation rebuilds the street
 /// spline or the straight step from the next motion sample.
 /// </summary>
+[ModApi]
 public sealed record SettlerPathChanged(EntityId Id) : SimEvent;
 
 /// <summary>
@@ -17,6 +18,7 @@ public sealed record SettlerPathChanged(EntityId Id) : SimEvent;
 /// alternative work, 6 dying) and the duration in ticks as started (float32: 3.3 lasts four ticks). The animation choice
 /// is the presentation's (animation-models.md §3.9).
 /// </summary>
+[ModApi]
 public sealed record ActionTimerStarted(EntityId Entity, int Kind, float TotalTicks) : SimEvent;
 
 /// <summary>
@@ -24,12 +26,14 @@ public sealed record ActionTimerStarted(EntityId Entity, int Kind, float TotalTi
 /// in the numbering of its kind (settlers: settlers-jobs.md §2.4, one numbering for all classes; animals: dying, dead,
 /// disappearing, map-resources.md §3.10).
 /// </summary>
+[ModApi]
 public sealed record EntityStateChanged(EntityId Entity, int State) : SimEvent;
 
 /// <summary>
 /// What a settler carries changed (sim-boundary.md §5.1): the good of the package in its hands (null: empty hands) and the
 /// package's id (none: no package entity, as the carried tool of a profession).
 /// </summary>
+[ModApi]
 public sealed record CarriedPackageChanged(EntityId Settler, RegistryEntry? Good, EntityId Package) : SimEvent;
 
 /// <summary>
@@ -39,12 +43,14 @@ public sealed record CarriedPackageChanged(EntityId Settler, RegistryEntry? Good
 /// (<c>CharacterWorker::GetWorkplaceTypeId</c> S 006c8620, animation-models.md §3.9), and the building plays its work
 /// animation while the worker works in it (<c>CharacterWorker::UpdateWorkplaceWork</c> S 006c88c0, §3.10).
 /// </summary>
+[ModApi]
 public sealed record WorkplaceChanged(EntityId Settler, EntityId Workplace) : SimEvent;
 
 /// <summary>
 /// An entity's action timer (sim-boundary.md §6.1, <c>IActionTimerView</c>; settlers-jobs.md §2.5): the running kind (0 none),
 /// the ticks left and the duration it was started with (float32, as the simulation keeps them).
 /// </summary>
+[ModApi]
 public interface IActionTimerView
 {
     int ActionKind { get; }
@@ -59,6 +65,7 @@ public interface IActionTimerView
 /// target flag of a specialist; none otherwise), the look-at cell (a presentation hint the original saves and hashes;
 /// <see cref="MapPos.None"/> when unset), the good in its hands and its last motion sample.
 /// </summary>
+[ModApi]
 public interface ISettlerView : IEntityView, IActionTimerView
 {
     RegistryEntry? Profession { get; }

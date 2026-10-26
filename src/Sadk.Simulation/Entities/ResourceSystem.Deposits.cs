@@ -1,8 +1,9 @@
+using Core.Game.Map;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Entities;
 
 // Deposits (map-resources.md §3.9): growth, removal, creation, harvest, sowing, the searches the jobs call.
 public sealed partial class ResourceSystem
@@ -78,7 +79,7 @@ public sealed partial class ResourceSystem
     // the two constructors' common part (S 005432d0, S 00542f80): a new id, the type's time-to-live, layer 3 and the bits
     Deposit NewDeposit(RegistryEntry type, MapPos cell)
     {
-        var d = new Deposit { Type = type, TypeId = type.OriginalId ?? -1, Cell = cell };
+        var d = new Deposit { Type = type, TypeId = type.Id, Cell = cell };
         d.Id = World.Ids.NewId();
         d.TtlWithoutOwner = DefOf(d).LifeTime;
         return d;
@@ -175,7 +176,7 @@ public sealed partial class ResourceSystem
         if (def.UndergroundPatterns.Count > 0)
         {
             var pick = def.UndergroundPatterns[(int)(World.Random.Next() % (uint)def.UndergroundPatterns.Count)];
-            if (pick.Entry?.OriginalId is { } pattern) SetCellPattern(d.Cell, pattern);
+            if (pick.Entry?.Id is { } pattern) SetCellPattern(d.Cell, pattern);
         }
         ResetAmountFromProperty(d);
     }
@@ -277,7 +278,7 @@ public sealed partial class ResourceSystem
     }
 
     PatternDef PatternOf(int id) =>
-        World.Registry is { } r && r.TryGetByOriginalId(BaseKinds.Pattern, id, out var e) && e.Definition is PatternDef p ? p : new PatternDef();
+        World.Registry is { } r && r.TryGetById(BaseKinds.Pattern, id, out var e) && e.Definition is PatternDef p ? p : new PatternDef();
 
     void Refresh(MapSystem map, MapPos cell, uint bit, bool on)
     {
@@ -429,7 +430,7 @@ public sealed partial class ResourceSystem
         var pattern = PatternOf(Map.PatternAt(cell));
         uint rnd = World.Random.Next();
         if (World.Registry is not { } registry) return null;
-        var fits = registry.EntriesByOriginalId(BaseKinds.Deposit)
+        var fits = registry.EntriesById(BaseKinds.Deposit)
             .Where(e => e.Definition is DepositDef d && d.TreeTypes.Contains(pattern.TreeType) && d.TreeTypes.Contains(MapTreeType)).ToList();
         return fits.Count == 0 ? null : fits[(int)(rnd % (uint)fits.Count)];
     }

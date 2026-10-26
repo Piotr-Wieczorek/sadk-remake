@@ -1,11 +1,16 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Net;
+using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
+using Core.Game.Statistics;
 using Core.Game.Transport.Kernels;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Transport;
 
 /// <summary>
 /// The hand-over at a flag (streets-transport.md §3.8, §3.9): the admission test with its tickets, the exchange, the drop and
@@ -337,7 +342,7 @@ public sealed partial class TransportSystem
 
         public void CreateCarriedPackage(SettlerCore settler, int good)
         {
-            if (t.World.Registry?.EntriesByOriginalId(Sadk.Engine.Content.BaseKinds.Good).FirstOrDefault(e => e.OriginalId == good) is { } entry)
+            if (t.World.Registry?.EntriesById(Sadk.Engine.Content.BaseKinds.Good).FirstOrDefault(e => e.Id == good) is { } entry)
                 t.CreateCarriedPackage(S(settler), entry);
         }
 

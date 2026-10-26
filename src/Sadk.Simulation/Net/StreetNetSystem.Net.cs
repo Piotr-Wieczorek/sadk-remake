@@ -1,7 +1,7 @@
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// Lookups and configuration the street net's own parts share.

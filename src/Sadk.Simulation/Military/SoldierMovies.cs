@@ -1,8 +1,9 @@
-using Core.Game.Map.Kernels;
+using Core.Game.Map;
+using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 /// <summary>
 /// <c>NMovie::ReturnToMilitaryBuilding</c> (ctor S 00779640, vftable 00834794): <c>Start</c> S 00779820 walks to the cell of the

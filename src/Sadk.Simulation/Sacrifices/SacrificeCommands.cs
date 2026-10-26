@@ -1,6 +1,7 @@
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Sacrifices;
 
 // The five sacrifice commands (game-commands.md §3.4, executors S 00782510, S 00782660, S 007825b0, S 00782700, S 007827a0). Each
 // looks the building up by its unique id and needs its type's working mode 9; the executors check no owner (the component's

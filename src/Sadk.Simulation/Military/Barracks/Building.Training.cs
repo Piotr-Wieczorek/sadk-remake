@@ -1,4 +1,6 @@
-namespace Core.Game;
+using Core.Game.Military.Barracks;
+
+namespace Core.Game.Village;
 
 // The barracks part of a building (military.md §2.5): the soldier training component every building carries, and the
 // production switch as the original asks it.

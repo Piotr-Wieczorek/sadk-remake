@@ -1,6 +1,6 @@
 using Sadk.Engine.Lua;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 // logic.se_* (lua-runtime.md §3.6 "Settlers / NPCs", S 005ae160..S 005ae660): (player, settler property id, cell[, target]),
 // acting on the NPC of that property at the cell owned by the player. Every call in the shipped scripts is commented out. The

@@ -2,7 +2,7 @@ using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 
-namespace Core.Game;
+namespace Core.Game.Entities;
 
 /// <summary>
 /// How the map's stored objects enter the world: their ids as stored, their types from the registry, and the original's
@@ -31,7 +31,7 @@ static class StoredIds
     /// </summary>
     public static RegistryEntry? Type(WorldBuild build, string kind, int id, string what)
     {
-        if (build.Registry.TryGetByOriginalId(kind, id, out var e)) return e;
+        if (build.Registry.TryGetById(kind, id, out var e)) return e;
         build.Warn($"{what}: the type {(uint)id:x8} is not in the registry ({kind}); left out");
         return null;
     }

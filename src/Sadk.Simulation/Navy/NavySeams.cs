@@ -1,6 +1,10 @@
+using Core.Game.AI;
+using Core.Game.Net;
+using Core.Game.Sacrifices;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 /// <summary>
 /// The navy's side of the village (<c>NVillage::Construction::dtor</c> S 0055e8c0): removing a ship-building site erases the ship it

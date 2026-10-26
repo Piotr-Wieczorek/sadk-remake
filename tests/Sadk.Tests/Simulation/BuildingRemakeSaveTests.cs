@@ -1,4 +1,5 @@
-using Core.Game;
+using Core.Game.Sacrifices;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 

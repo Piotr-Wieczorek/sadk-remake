@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Debug;
 
 /// <summary>
 /// The god flags as an extension section of the remake (the original has no god mode): a save keeps who is a god now, which

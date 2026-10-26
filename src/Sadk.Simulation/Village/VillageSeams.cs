@@ -1,8 +1,9 @@
+using Core.Game.Debug;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // What the village asks of the systems that are built beside it (village-buildings.md §5.3). Each side is an interface; the
 // village uses the first system in tick order that implements it (as the world finds its INewPlayerHandlers). Without one

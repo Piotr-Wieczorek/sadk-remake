@@ -1,4 +1,3 @@
-using Core.Game;
 using Sadk.Engine.Content;
 using Sadk.Engine.Content.Properties;
 using Sadk.Engine.Lua;
@@ -64,7 +63,7 @@ public sealed class NamedIdsTests
         var h = new PropertiesHarness();
         var r = h.Call("pa_createNamed", "marble_00");
         int id = (int)(double)r[0]!;
-        var e = h.Registry.GetByOriginalId(BaseKinds.Pattern, id);
+        var e = h.Registry.GetById(BaseKinds.Pattern, id);
         Assert.Equal("base.marble_00", e.Key);
         Assert.IsType<PatternDef>(e.Definition);
         Assert.Equal(unchecked((int)NamedIds.Start(BaseKinds.Pattern, "base.marble_00")), id);
@@ -74,7 +73,7 @@ public sealed class NamedIdsTests
         Assert.Equal(id, (int)(double)new PropertiesHarness().Call("pa_createNamed", "base.marble_00")[0]!);
         // a global assigned the id does not rename a named record
         h.Assign("pattern_marble", r[0]);
-        Assert.Equal("base.marble_00", h.Registry.GetByOriginalId(BaseKinds.Pattern, id).Key);
+        Assert.Equal("base.marble_00", h.Registry.GetById(BaseKinds.Pattern, id).Key);
     }
 
     [Fact]
@@ -101,7 +100,7 @@ public sealed class NamedIdsTests
         h.Db.Owner = "core.game";
         var e = Assert.Throws<LuaBindingException>(() => h.Call("pa_create", ((uint)id).ToString("x8")));
         Assert.Contains("marble.marble_00", e.Message);
-        Assert.Equal("marble", h.Registry.GetByOriginalId(BaseKinds.Pattern, id).Owner);
+        Assert.Equal("marble", h.Registry.GetById(BaseKinds.Pattern, id).Owner);
         // the same mod may still create over its own id
         h.Db.Owner = "marble";
         h.Call("pa_create", ((uint)id).ToString("x8"));

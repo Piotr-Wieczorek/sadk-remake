@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 /// <summary>
 /// The map script's save section as data (save-format.md §3.3 items 10 and 11; lua-runtime.md §7): the event flag, the

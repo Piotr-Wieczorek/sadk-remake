@@ -1,6 +1,7 @@
+using Core.Game.Map;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// The terrain under a street (streets-transport.md §3.4): <c>MapModifier::SetElevationAlongStreet</c> S 00673370, the

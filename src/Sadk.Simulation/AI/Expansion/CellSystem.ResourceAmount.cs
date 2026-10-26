@@ -1,3 +1,6 @@
+using Core.Game.AI.Expansion;
+using Core.Game.Map;
+
 namespace Core.Game.AI;
 
 // The economy's read of the shared low-res resource map (ai-player.md §3.2 CellClearing, §3.9 foresters).

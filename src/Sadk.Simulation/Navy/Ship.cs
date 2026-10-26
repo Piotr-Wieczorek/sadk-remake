@@ -1,7 +1,9 @@
+using Core.Game.Entities;
 using Core.Game.Settlers.Kernels;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 /// <summary>
 /// <c>EShipState</c> (<c>Ship +0x28</c>, navy.md §2.4; names of 0..4 from the debug overlay strings S 0061a5c0).

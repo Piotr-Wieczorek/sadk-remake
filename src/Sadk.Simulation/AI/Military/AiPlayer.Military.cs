@@ -1,3 +1,11 @@
+using Core.Game.AI.Expansion;
+using Core.Game.AI.Military;
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Navy;
+using Core.Game.Settlers;
+using Core.Game.Statistics;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
@@ -527,7 +535,7 @@ public sealed partial class AiPlayer
         if (p.Tribe is { } t)
             for (int kind = 0; kind < SoldierTable.Kinds; kind++)
                 foreach (int level in SoldierTable.LevelRange(config, t, kind, false))
-                    if (SoldierTable.GetSoldier(config, t, kind, level)?.Entry?.OriginalId is int id)
+                    if (SoldierTable.GetSoldier(config, t, kind, level)?.Entry?.Id is int id)
                         sum += p.Stock.CountOf(id) * StatisticsSystem.StrengthWeight(level);
         return sum;
     }
@@ -844,14 +852,4 @@ public sealed partial class AiPlayer
         foreach (var r in FightHistory) r.Write(w);
         Limiter.Write(w);
     }
-}
-
-/// <summary>
-/// The order of the attack candidates (<c>Stl_MapFloatDesc</c>): descending float keys.
-/// </summary>
-sealed class DescendingFloat : IComparer<float>
-{
-    public static readonly DescendingFloat Instance = new();
-
-    public int Compare(float a, float b) => b.CompareTo(a);
 }

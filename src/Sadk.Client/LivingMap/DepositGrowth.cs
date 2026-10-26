@@ -1,3 +1,4 @@
+using Core.Game.Entities;
 using Godot;
 using Core.Game.Rendering.Characters;
 using Core.Game.Rendering.Objects;

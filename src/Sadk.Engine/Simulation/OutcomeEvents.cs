@@ -9,6 +9,7 @@ namespace Sadk.Engine.Simulation;
 /// <param name="Index">The player slot 0..7.</param>
 /// <param name="Tick">The logic tick of the elimination (the slot's <c>stateTime</c>).</param>
 /// <param name="WasActive">The slot holds a player (false for the unused slots of the first tick).</param>
+[ModApi]
 public sealed record PlayerDefeated(int Index, int Tick, bool WasActive) : SimEvent;
 
 /// <summary>
@@ -22,6 +23,7 @@ public sealed record PlayerDefeated(int Index, int Tick, bool WasActive) : SimEv
 /// <param name="Declared">The slot the declaration was made for: the lowest index of the winning side that was still playing.</param>
 /// <param name="Losers">The slots that lost by this declaration (state 2), ascending.</param>
 /// <param name="Tick">The logic tick.</param>
+[ModApi]
 public sealed record MatchDecided(IReadOnlyList<int> Winners, int Declared, IReadOnlyList<int> Losers, int Tick) : SimEvent;
 
 /// <summary>
@@ -33,6 +35,7 @@ public sealed record MatchDecided(IReadOnlyList<int> Winners, int Declared, IRea
 /// <param name="Player">The player slot.</param>
 /// <param name="Current">The current value.</param>
 /// <param name="Goal">The goal.</param>
+[ModApi]
 public sealed record VictoryProgress(int Player, int Current, int Goal) : SimEvent;
 
 /// <summary>
@@ -40,6 +43,7 @@ public sealed record VictoryProgress(int Player, int Current, int Goal) : SimEve
 /// slot the state, the <c>won</c> flag, the state's tick and the progress; whether a slot's side has reached the condition
 /// (the quest-0 finished flag of the local player). The victory conditions are not saved and not in the checksum.
 /// </summary>
+[ModApi]
 public interface IVictoryView
 {
     /// <summary>

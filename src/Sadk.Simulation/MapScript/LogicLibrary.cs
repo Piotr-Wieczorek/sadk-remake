@@ -1,7 +1,9 @@
+using Core.Game.Map;
+using Core.Game.Victory;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 /// <summary>
 /// The original's <c>logic</c> table (<c>GameScript_RegisterLuaLibraries</c> S 005b2990; lua-surface.md §3.6, lua-runtime.md

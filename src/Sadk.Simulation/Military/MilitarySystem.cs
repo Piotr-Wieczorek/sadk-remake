@@ -1,8 +1,11 @@
+using Core.Game.Map;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 /// <summary>
 /// Step 13: the field military (<c>NMilitary::System</c>, 0x20, <c>GameSystem+0x40</c>, S 00570260; military.md). It owns the

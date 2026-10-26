@@ -11,6 +11,7 @@ namespace Sadk.Engine.Simulation;
 /// <param name="Package">The package.</param>
 /// <param name="Flag">The flag.</param>
 /// <param name="Attached">True when it was put on the flag, false when it was taken off.</param>
+[ModApi]
 public sealed record PackagePile(EntityId Package, EntityId Flag, bool Attached) : SimEvent;
 
 /// <summary>
@@ -22,6 +23,7 @@ public sealed record PackagePile(EntityId Package, EntityId Flag, bool Attached)
 /// <param name="MessageKey">The text key (<c>"!flag blocked"</c>).</param>
 /// <param name="Type">The original's message type (3 for <c>"!flag blocked"</c>, streets-transport.md §5).</param>
 /// <param name="Cell">The cell the message points at.</param>
+[ModApi]
 public sealed record MessagePosted(int Player, string MessageKey, int Type, MapPos Cell) : SimEvent
 {
     /// <summary>
@@ -89,6 +91,7 @@ public sealed record MessagePosted(int Player, string MessageKey, int Type, MapP
 /// sim-boundary.md §6.1): its good and where it is, on a flag or in a settler's hands. Its cell is the flag's cell, or the
 /// carrier's cell while carried.
 /// </summary>
+[ModApi]
 public interface IPackageView : IEntityView
 {
     /// <summary>
@@ -124,6 +127,7 @@ public interface IPackageView : IEntityView
 /// S 006d09b0, <c>Item::Update</c> S 006d0720; world-objects-rendering.md §3.3). A package that does not implement it is on
 /// no ship.
 /// </summary>
+[ModApi]
 public interface IPackageCargoView
 {
     EntityId CargoShip { get; }

@@ -6,6 +6,7 @@ namespace Sadk.Engine.Mods;
 /// runs. Everything a mod registers goes through its <c>ModContext</c>, so that unloading the mod set (in-process, the
 /// maintainer's decision 2026-10-15) can take it all back.
 /// </summary>
+[ModApi]
 public interface IMod
 {
     void OnLoad(ModContext ctx);
@@ -21,6 +22,7 @@ public interface IMod
 /// A client assembly's entry point (mods.md §7.2): presentation registrations, called after every simulation entry
 /// point. Client code may reference Godot; it never changes simulation state (mods.md §7.6).
 /// </summary>
+[ModApi]
 public interface IClientMod
 {
     void OnLoad(ModContext ctx);

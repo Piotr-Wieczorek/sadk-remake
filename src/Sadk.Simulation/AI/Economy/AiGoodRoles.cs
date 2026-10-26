@@ -1,7 +1,7 @@
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Economy;
 
 /// <summary>
 /// The goods the computer player's economy rules name by a <b>literal good id</b> in the original's code (ai-player.md §3.2,
@@ -70,7 +70,7 @@ public sealed class AiGoodRolesDef : ComponentDef
         var missing = new List<int>();
         foreach (var (id, set) in OriginalRoles)
         {
-            if (!registry.TryGetByOriginalId(BaseKinds.Good, id, out var entry) || entry.Definition is not GoodDef good)
+            if (!registry.TryGetById(BaseKinds.Good, id, out var entry) || entry.Definition is not GoodDef good)
             {
                 missing.Add(id);
                 continue;
@@ -176,8 +176,8 @@ public static class EconomyTribe
     public static int FirstGoodWithRole(Registry? registry, Func<AiGoodRolesDef, bool> role)
     {
         if (registry is null || !registry.TryGetKind(BaseKinds.Good, out _)) return -1;
-        foreach (var e in registry.EntriesByOriginalId(BaseKinds.Good))
-            if (AiGoodRolesDef.Of(e.Definition as GoodDef) is { } r && role(r)) return e.OriginalId ?? -1;
+        foreach (var e in registry.EntriesById(BaseKinds.Good))
+            if (AiGoodRolesDef.Of(e.Definition as GoodDef) is { } r && role(r)) return e.Id;
         return -1;
     }
 }

@@ -25,13 +25,9 @@ public readonly record struct LoggedChecksum(int NetTick, int Tick, uint Value);
 /// <summary>
 /// What a log's header holds: enough to load the same mod set and build the same world before the commands are read.
 /// </summary>
-public sealed record CommandLogHeader(MatchSetup Setup, string RegistryChecksum, IReadOnlyList<(string Id, string Version)> Mods)
-{
-    /// <summary>
-    /// The game rules the session ran by (<see cref="RuleSet.Record"/>); empty for a log of format 4 or older.
-    /// </summary>
-    public IReadOnlyList<(string Name, IReadOnlyList<RuleLayer> Layers)> Rules { get; init; } = Array.Empty<(string, IReadOnlyList<RuleLayer>)>();
-}
+/// <param name="Setup">the setup the session's world was built from</param>
+/// <param name="Identity">what the session ran with, as far as the log's format records it</param>
+public sealed record CommandLogHeader(MatchSetup Setup, MatchIdentity Identity);
 
 /// <summary>
 /// The record of a session (docs/remake/sim-boundary.md §4.1): every command in the order it ran, with its tick and
@@ -41,9 +37,11 @@ public sealed record CommandLogHeader(MatchSetup Setup, string RegistryChecksum,
 /// <para>
 /// File form (<c>.sadkreplay</c>), in the simulation's binary form (<see cref="SimBinaryWriter"/>): the magic
 /// <c>SADKCLOG</c> and a format version (u16; 2 since the setup carries the map and the slots, 3 since it carries the network
-/// flag, 4 since it carries the god players, 5 since it carries the game rules; 1 to 4 are still read, their setups as offline
-/// sessions without gods as far as they lack the fields, without rules); a header block (registry checksum, mods as id and
-/// version, the setup, from 5 on the rules with their layers, <see cref="RuleSet.Record"/>); the
+/// flag, 4 since it carries the god players, 5 since it carries the game rules, 6 since it carries the whole
+/// <see cref="MatchIdentity"/>; 1 to 5 are still read, their setups as offline sessions without gods as far as they lack the
+/// fields, their identities with the registry checksum and the mods, from 5 on the rules); a header block (from 6 on the
+/// match identity, then the setup; up to 5 the registry checksum, the mods as id and version, the setup, from 5 on the rules
+/// with their layers); the
 /// end (last tick, checksum at the end); the command table (id, version and field signature of every command used, so a
 /// command that changed incompatibly is noticed); the commands (tick, phase, sender, table index, fields as a block); the
 /// checksums (net tick, tick, value).
@@ -56,26 +54,17 @@ public sealed class CommandLog
     /// <summary>
     /// The version of the file form this code writes.
     /// </summary>
-    public static ushort FormatVersion => 5;
+    public static ushort FormatVersion => 6;
 
     public CommandLog(MatchSetup setup) => Setup = setup;
 
     public MatchSetup Setup { get; }
 
     /// <summary>
-    /// The registry checksum of the mod set the session ran with (docs/remake/mods.md §6.5).
+    /// What the session ran with (<see cref="World.Identity"/>): the registry checksum, the mods with their versions, the
+    /// systems, the game rules, the startup settings.
     /// </summary>
-    public string RegistryChecksum { get; set; } = "";
-
-    /// <summary>
-    /// The simulation mods of the session in load order, as id and version.
-    /// </summary>
-    public IReadOnlyList<(string Id, string Version)> Mods { get; set; } = Array.Empty<(string, string)>();
-
-    /// <summary>
-    /// The game rules of the session (<see cref="RuleSet.Record"/>): each rule's name and layers.
-    /// </summary>
-    public IReadOnlyList<(string Name, IReadOnlyList<RuleLayer> Layers)> Rules { get; set; } = Array.Empty<(string, IReadOnlyList<RuleLayer>)>();
+    public MatchIdentity Identity { get; set; } = new();
 
     public List<LoggedCommand> Commands { get; } = new();
     public List<LoggedChecksum> Checksums { get; } = new();
@@ -90,7 +79,7 @@ public sealed class CommandLog
     /// </summary>
     public uint? EndChecksum { get; set; }
 
-    public CommandLogHeader Header => new(Setup, RegistryChecksum, Mods) { Rules = Rules };
+    public CommandLogHeader Header => new(Setup, Identity);
 
     public void Write(Stream stream, CommandRegistry registry)
     {
@@ -98,17 +87,8 @@ public sealed class CommandLog
         w.Bytes(Magic);
         w.UInt16(FormatVersion);
         var header = new SimBinaryWriter();
-        header.String(RegistryChecksum);
-        header.VarUInt((ulong)Mods.Count);
-        foreach (var (id, version) in Mods) { header.String(id); header.String(version); }
+        Identity.Write(header);
         Setup.Write(header);
-        header.VarUInt((ulong)Rules.Count);
-        foreach (var (name, layers) in Rules)
-        {
-            header.String(name);
-            header.VarUInt((ulong)layers.Count);
-            foreach (var l in layers) { header.String(l.Owner); header.String(l.Implementation); }
-        }
         w.Block(header.Written);
         w.VarInt(EndTick);
         w.Bool(EndChecksum.HasValue);
@@ -162,13 +142,20 @@ public sealed class CommandLog
     static CommandLogHeader ReadHeader(SimBinaryReader r, int version)
     {
         var h = r.Block();
+        // the setup's form: the log's version up to 4; formats 5 and 6 changed the identity around a setup of form 4
+        if (version >= 6)
+        {
+            var identity = MatchIdentity.Read(h);
+            return new CommandLogHeader(MatchSetup.Read(h, 4), identity);
+        }
         var checksum = h.String() ?? "";
         var mods = new (string, string)[h.Count(2)];
         for (int i = 0; i < mods.Length; i++) mods[i] = (h.String() ?? "", h.String() ?? "");
-        // the setup's form: the log's version up to 4; format 5 added the rules after a setup of form 4
         var setup = MatchSetup.Read(h, Math.Min(version, 4));
-        var rules = new List<(string, IReadOnlyList<RuleLayer>)>();
+        List<(string, IReadOnlyList<RuleLayer>)>? rules = null;
         if (version >= 5)
+        {
+            rules = new();
             for (int i = h.Count(2); i > 0; i--)
             {
                 string name = h.String() ?? "";
@@ -176,7 +163,8 @@ public sealed class CommandLog
                 for (int k = 0; k < layers.Length; k++) layers[k] = new RuleLayer(h.String() ?? "", h.String() ?? "");
                 rules.Add((name, layers));
             }
-        return new CommandLogHeader(setup, checksum, mods) { Rules = rules };
+        }
+        return new CommandLogHeader(setup, new MatchIdentity { RegistryChecksum = checksum, Mods = mods, Rules = rules });
     }
 
     /// <summary>
@@ -192,7 +180,7 @@ public sealed class CommandLog
     {
         var r = Open(data);
         var header = ReadHeader(r, VersionOf(data));
-        var log = new CommandLog(header.Setup) { RegistryChecksum = header.RegistryChecksum, Mods = header.Mods, Rules = header.Rules };
+        var log = new CommandLog(header.Setup) { Identity = header.Identity };
         log.EndTick = (int)r.VarInt();
         bool hasEnd = r.Bool();
         uint end = r.UInt32();

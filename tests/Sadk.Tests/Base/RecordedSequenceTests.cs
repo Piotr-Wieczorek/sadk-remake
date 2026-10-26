@@ -1,4 +1,3 @@
-using Core.Game;
 using Sadk.Engine.Content;
 using Sadk.Engine.Content.Properties;
 using Sadk.Engine.Lua;
@@ -107,7 +106,7 @@ public sealed class RecordedSequenceTests
             h.Registry.Entries(BaseKinds.Good).Select(e => e.Key));
         Assert.Equal(new[] { "weissbeer", "water", "plank", "stoneBav", "sacrificeGood", "good_brewerBav",
                 "good_bowSoldierCrossBow0", "good_soldierHalberd0", "corn" },
-            h.Registry.EntriesByOriginalId(BaseKinds.Good).Select(e => e.Key));
+            h.Registry.EntriesById(BaseKinds.Good).Select(e => e.Key));
         Assert.Empty(h.Registry.Warnings);
         Assert.Equal(Feed().Registry.Also(r => r.Freeze()).Checksum, h.Registry.Checksum);
     }

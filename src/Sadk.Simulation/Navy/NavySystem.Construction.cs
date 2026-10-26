@@ -1,9 +1,12 @@
 using Core.Game.Logic;
-using Core.Game.Map.Kernels;
+using Core.Game.Map;
+using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
+using Core.Game.Village;
+using Core.Game.Village.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 /// <summary>
 /// <c>NMovie::ShipConstruct</c> (<c>Start</c> S 0077fa30, <c>Update</c> S 0077f9c0; read 2026-10-16; navy.md §3.3 step d): the hammering

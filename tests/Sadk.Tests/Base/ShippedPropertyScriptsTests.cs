@@ -105,7 +105,7 @@ public sealed class ShippedPropertyScriptsTests
         Assert.Equal(unchecked((int)0xb0d378a3), r.Registry.Get(BaseKinds.Tribe, "bavarians").OriginalId);
         Assert.Equal("castle", r.Registry.Entries(BaseKinds.Building)[0].Key);
         Assert.Equal(1, r.Registry.Get(BaseKinds.AiProfile, "ai_weak").OriginalId);
-        Assert.Equal(new[] { "bavarians", "egyptians", "scots" }, r.Registry.EntriesByOriginalId(BaseKinds.Tribe).Select(e => e.Key));
+        Assert.Equal(new[] { "bavarians", "egyptians", "scots" }, r.Registry.EntriesById(BaseKinds.Tribe).Select(e => e.Key));
         Assert.Equal(r.Db.Creates.Where(c => c.Kind == BaseKinds.Building).Select(c => c.Id),
             r.Registry.Entries(BaseKinds.Building).Select(e => e.OriginalId!.Value));
     }

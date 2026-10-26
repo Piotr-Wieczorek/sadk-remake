@@ -1,10 +1,12 @@
+using Core.Game.Entities;
 using Core.Game.Logic;
+using Core.Game.Map;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 /// <summary>
 /// A building (<c>NVillage::Building</c>, 0x140 bytes, village-buildings.md §2.3): its type, owner, anchor cell and id, the

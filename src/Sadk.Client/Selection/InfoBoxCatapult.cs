@@ -1,3 +1,4 @@
+using Core.Game.Village;
 using Godot;
 using Core.Game.Rendering.Buildings;
 using Core.Game.Rendering.Hud;

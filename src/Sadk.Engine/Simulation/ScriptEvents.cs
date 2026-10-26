@@ -16,6 +16,7 @@ namespace Sadk.Engine.Simulation;
 /// <param name="StartTick">The tick the slot was filled (<c>Quest +0x54</c>): the order of the quest lines and the quest log.</param>
 /// <param name="TextTick">The tick of the last text change (<c>Quest +0x50</c>): a quest line changed in the last 10 ticks is
 /// drawn active again.</param>
+[ModApi]
 public sealed record QuestChanged(int Slot, int Kind, string Id, bool Finished, bool Failed, MapPos Marker, string Text, bool Visible,
     int StartTick = 0, int TextTick = 0) : SimEvent;
 
@@ -29,6 +30,7 @@ public sealed record QuestChanged(int Slot, int Kind, string Id, bool Finished, 
 /// <param name="Player">The player the request is for, −1 for every human player.</param>
 /// <param name="Function">The binding's full name (<c>menu.addCinematicPage</c>, <c>gfx.createParticel</c>).</param>
 /// <param name="Args">The arguments.</param>
+[ModApi]
 public sealed record ScriptUi(int Player, string Function, IReadOnlyList<object?> Args) : SimEvent
 {
     /// <summary>
@@ -60,12 +62,14 @@ public sealed record ScriptUi(int Player, string Function, IReadOnlyList<object?
 /// per binding name, for the reports (the original discards script errors, lua-runtime.md §3.4).
 /// </summary>
 /// <param name="Message">The report line.</param>
+[ModApi]
 public sealed record ScriptReport(string Message) : SimEvent;
 
 /// <summary>
 /// What the presentation and the runners read of the map script (<c>World.View&lt;IMapScriptView&gt;()</c>): whether one runs,
 /// the <c>sd_</c> store, the host's reports and the error count.
 /// </summary>
+[ModApi]
 public interface IMapScriptView
 {
     /// <summary>

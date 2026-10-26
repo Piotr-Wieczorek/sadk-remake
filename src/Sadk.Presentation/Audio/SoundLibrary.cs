@@ -92,7 +92,7 @@ public sealed record SoundRecord
     {
         Id = id, Key = key, Name = d.Name, Files = d.FileNames.ToArray(), Looping = d.Looping, Type = d.Type, Volume = d.Volume,
         Priority = d.Priority, MinDistance3D = d.MinDistance3D, MaxDistance3D = d.MaxDistance3D, Is3D = d.Is3D,
-        Distance2D = d.Distance2D, MusicTribe = d.MusicTribe?.Entry?.OriginalId ?? -1, Percussion = d.Percussion,
+        Distance2D = d.Distance2D, MusicTribe = d.MusicTribe?.Entry?.Id ?? -1, Percussion = d.Percussion,
         AudibleDistanceSq = d.MinDistance3DScaledSquared,
     };
 }
@@ -190,8 +190,8 @@ public sealed class SoundLibrary
     public static SoundLibrary FromRegistry(Registry registry, Func<string, string?> resolve)
     {
         var list = new List<SoundRecord>();
-        foreach (var e in registry.EntriesByOriginalId(BaseKinds.Sound))
-            if (e.Definition is SoundDef d && e.OriginalId is { } id) list.Add(SoundRecord.From(d, id, e.Key));
+        foreach (var e in registry.EntriesById(BaseKinds.Sound))
+            if (e.Definition is SoundDef d) list.Add(SoundRecord.From(d, e.Id, e.Key));
         return new SoundLibrary(list, resolve);
     }
 

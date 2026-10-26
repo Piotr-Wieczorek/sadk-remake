@@ -1,6 +1,10 @@
-using Core.Game;
 using Core.Game.AI;
+using Core.Game.AI.Expansion;
+using Core.Game.Entities;
 using Core.Game.Logic;
+using Core.Game.Map;
+using Core.Game.Net;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Xunit.Abstractions;

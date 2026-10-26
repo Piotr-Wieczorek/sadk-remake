@@ -1,6 +1,7 @@
-using Core.Game;
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
-using Core.Game.Settlers.Kernels;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
@@ -28,8 +29,8 @@ public sealed class SettlerMatchTests(ITestOutputHelper output)
         var records = new List<TickRecord>(host.Flush().Records);
         records.AddRange(host.Step().Records); // commands before tick 0 are dropped, as the original drops them
         var start = world.System<MapSystem>().Info.StartPositions[0];
-        var npc = MatchKit.Registry.EntriesByOriginalId(BaseKinds.Good).First(e => e.Definition is GoodDef { SettlerType: SettlerType.Npc });
-        var worker = MatchKit.Registry.EntriesByOriginalId(BaseKinds.Good).First(e => e.Definition is GoodDef { SettlerType: SettlerType.Worker });
+        var npc = MatchKit.Registry.EntriesById(BaseKinds.Good).First(e => e.Definition is GoodDef { SettlerType: SettlerType.Npc });
+        var worker = MatchKit.Registry.EntriesById(BaseKinds.Good).First(e => e.Definition is GoodDef { SettlerType: SettlerType.Worker });
         Assert.True(host.Submit(new DebugSpawnSettlers(0, npc.OriginalId!.Value, start.X, start.Y, 6, start.X + 8, start.Y)).Queued);
         Assert.True(host.Submit(new DebugSpawnSettlers(0, worker.OriginalId!.Value, start.X, start.Y, 2, LeaveBuilding: true)).Queued);
         return (world, host, records);

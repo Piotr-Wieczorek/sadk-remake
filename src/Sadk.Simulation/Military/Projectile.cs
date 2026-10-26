@@ -1,6 +1,7 @@
+using Core.Game.Settlers;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 /// <summary>
 /// <c>ai::military::MilitaryProjectile</c> (0xd8, S 00572b80; military.md §2.7, §3.7): an arrow, bolt, sling stone or catapult

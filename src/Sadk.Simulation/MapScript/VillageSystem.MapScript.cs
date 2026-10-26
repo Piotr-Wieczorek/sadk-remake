@@ -1,7 +1,9 @@
+using Core.Game.Map;
+using Core.Game.Settlers;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The village's operations that only map scripts reach directly (lua-runtime.md §3.7: menu.createBuilding S 005d9a30,
 // menu.createBuildingWithSettler S 005d9ac0), kept beside the bindings.

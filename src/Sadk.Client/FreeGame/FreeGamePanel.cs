@@ -236,7 +236,11 @@ public sealed partial class FreeGamePanel : Control
             row.Type.Selected = 0;
             row.Type.ItemSelected += i => Change(() => setup.SetType(r, i));
         }
-        if (row.Tribe is not null) row.Tribe.ItemSelected += i => Change(() => setup.SetTribe(r, i));
+        if (row.Tribe is not null)
+        {
+            for (int t = row.Tribe.Entries.Count; t < setup.Tribes.Count; t++) row.Tribe.Add("!" + setup.Tribes[t]);
+            row.Tribe.ItemSelected += i => Change(() => setup.SetTribe(r, i));
+        }
         if (row.Team is not null) row.Team.Pressed += () => Change(() => setup.CycleTeam(r));
         if (row.Colour is not null) row.Colour.Pressed += () => Change(() => setup.CycleColour(r));
         if (row.Hq is not null) row.Hq.Pressed += () => Change(() => setup.CycleStart(r));

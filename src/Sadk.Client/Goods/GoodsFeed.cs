@@ -117,6 +117,6 @@ public sealed class GoodsFeed(ItemLayer layer, MapGeometry geometry)
     // S 006d8240 takes the goods with a count above 0); the scaffold reads the building's own construction (logic building
     // +0x44, +0x10), and an upgrade makes none (Building::Update S 006abcf0 creates it only while under construction)
     static List<(string Good, int Count)>? SiteStock(IBuildingView b) =>
-        b.Upgrading ? null : b.SiteStock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.OriginalId ?? 0)
+        b.Upgrading ? null : b.SiteStock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id)
             .Select(kv => ((kv.Key.Definition as GoodDef)?.Name ?? kv.Key.Key, kv.Value)).ToList();
 }

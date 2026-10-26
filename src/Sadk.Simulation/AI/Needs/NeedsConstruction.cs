@@ -1,7 +1,10 @@
+using Core.Game.AI.Construction;
+using Core.Game.AI.Save;
+using Core.Game.Statistics;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Needs;
 
 /// <summary>
 /// <c>NAI::NeedsConstruction</c> (ai-player.md §3.5; read 2026-10-16): what to build next and its order. Every 17 ticks

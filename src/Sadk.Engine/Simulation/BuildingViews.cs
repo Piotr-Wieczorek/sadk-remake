@@ -8,6 +8,7 @@ namespace Sadk.Engine.Simulation;
 /// construction. A building has no state enum: it is under construction while either remaining fraction is above 0
 /// (<c>IsUnderConstruction</c> S 00526ed0).
 /// </summary>
+[ModApi]
 public interface IBuildingView : IEntityView
 {
     /// <summary>
@@ -136,6 +137,7 @@ public interface IBuildingView : IEntityView
 /// One requested unit of a building (<c>NTransport::NeedGoods</c> element <c>{goodId, packageRef}</c>): the good and the package
 /// serving it, <see cref="EntityId.None"/> while the request is open.
 /// </summary>
+[ModApi]
 public readonly record struct BuildingRequest(RegistryEntry Good, EntityId Package)
 {
     /// <summary>
@@ -148,6 +150,7 @@ public readonly record struct BuildingRequest(RegistryEntry Good, EntityId Packa
 /// What the presentation reads of a flag (<c>NNet::Flag</c>, streets-transport.md §2.2): its owner and cell
 /// (<see cref="IEntityView"/>) and the building whose entrance flag it is.
 /// </summary>
+[ModApi]
 public interface IFlagView : IEntityView
 {
     /// <summary>
@@ -167,6 +170,7 @@ public interface IFlagView : IEntityView
 /// building marked its anchor cell): with what its drawing needs at once, the tribe variant, the entrance and the
 /// construction state (a fresh site 1/1, a building completed at placement 0/0).
 /// </summary>
+[ModApi]
 public sealed record BuildingAdded(EntityId Id, RegistryEntry? Type, int Owner, MapPos Cell, FinePos FinePos, AddReason Reason,
     RegistryEntry? Tribe, MapPos Entrance, float RemainingA, float RemainingB) : EntityAdded(Id, EntityKind.Building, Type, Owner, Cell, FinePos, Reason);
 
@@ -177,12 +181,14 @@ public sealed record BuildingAdded(EntityId Id, RegistryEntry? Type, int Owner, 
 /// building that left them (the remains object's <c>+0x08</c>, whose ground decal the ruin lays) and the tribe of its variant
 /// (<c>+0x40</c>, the prefix of both descriptor names).
 /// </summary>
+[ModApi]
 public sealed record RemainsAdded(EntityId Id, RegistryEntry? Type, MapPos Cell, FinePos FinePos, AddReason Reason,
     RegistryEntry? BuildingType, RegistryEntry? Tribe) : EntityAdded(Id, EntityKind.Remains, Type, -1, Cell, FinePos, Reason);
 
 /// <summary>
 /// A building's construction changed (work done, paused, continued): its two remaining fractions and the pause.
 /// </summary>
+[ModApi]
 public sealed record ConstructionChanged(EntityId Id, float RemainingA, float RemainingB, bool Paused) : SimEvent;
 
 /// <summary>
@@ -190,4 +196,5 @@ public sealed record ConstructionChanged(EntityId Id, float RemainingA, float Re
 /// <c>AdvanceWork</c> S 0055eff0 when the main phase drops below 0: the original's "building completed" notification to the
 /// observer list at <c>NLogic::CallbackManager+0x04</c>, village-buildings.md §3.4).
 /// </summary>
+[ModApi]
 public sealed record BuildingCompleted(EntityId Id) : SimEvent;

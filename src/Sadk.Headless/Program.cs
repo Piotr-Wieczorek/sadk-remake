@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Core.Game.Village;
 using Sadk.Convert;
 using Sadk.Engine;
 using Sadk.Engine.Assets;
@@ -304,11 +305,12 @@ static partial class Program
         var path = opts.GetValueOrDefault("log") is { Length: > 0 } l ? l : throw new InvalidOperationException("--log=<file.sadkreplay> needed");
         var data = File.ReadAllBytes(path);
         var header = Sadk.Session.CommandLog.ReadHeader(data);
-        Console.WriteLine($"log {path}: mods {string.Join(", ", header.Mods.Select(m => $"{m.Id} {m.Version}"))}, players {string.Join(",", header.Setup.Players)}" +
+        var mods = header.Identity.Mods ?? Array.Empty<(string Id, string Version)>();
+        Console.WriteLine($"log {path}: mods {string.Join(", ", mods.Select(m => $"{m.Id} {m.Version}"))}, players {string.Join(",", header.Setup.Players)}" +
                           (header.Setup.Map is { } m ? $", map {m.Path}" : ""));
         var (_, output) = Locate(opts);
         // the log's simulation mods, unless --enable names others
-        var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : header.Mods.Select(m => m.Id).ToArray();
+        var enabled = opts.TryGetValue("enable", out var list) ? list.Split(',', StringSplitOptions.RemoveEmptyEntries) : mods.Select(m => m.Id).ToArray();
         if (LoadModSet(opts, output, enabled) is not { } loaded) return 1;
         int ticks = opts.TryGetValue("ticks", out var t) && int.TryParse(t, out var n) ? n : -1;
         int code = RunReplay(loaded.Set, loaded.Vfs, data, ticks);
@@ -326,10 +328,8 @@ static partial class Program
         Sadk.Session.CommandLog log;
         try { log = Sadk.Session.CommandLog.Read(data, set.Simulation!.Commands); }
         catch (InvalidDataException e) { Console.WriteLine($"error: {e.Message}"); return 1; }
-        if (log.RegistryChecksum.Length > 0 && log.RegistryChecksum != set.Registry.Checksum)
-            Console.WriteLine($"warning: the log's registry checksum {log.RegistryChecksum[..Math.Min(16, log.RegistryChecksum.Length)]}… differs from this mod set's {set.Registry.Checksum[..Math.Min(16, set.Registry.Checksum.Length)]}…");
-        if (log.Rules.Count > 0 && Sadk.Engine.Simulation.RuleSet.FingerprintOf(log.Rules) is var logged && logged != set.Simulation!.Rules.Fingerprint)
-            Console.WriteLine($"warning: the log ran by the rules {logged}; this mod set's are {set.Simulation.Rules.Fingerprint}");
+        foreach (var warning in log.Identity.Compare(Sadk.Engine.Simulation.MatchIdentity.Of(set.Simulation!, set.Registry), "the log"))
+            Console.WriteLine($"warning: {warning}");
         Sadk.Engine.Simulation.WorldInputs? inputs = null;
         if (log.Setup.Map is { } mapRef)
         {
@@ -507,7 +507,7 @@ static partial class Program
             // building, or a computer player burning a building it expects to lose, ai-player.md §3.13) shows no event
             var countdowns = new List<string>();
             Sadk.Session.FrameTicks frame;
-            if (scripted || !world.TryGetSystem<Core.Game.VillageSystem>(out var countdownVillage)) frame = host.Step(ticks);
+            if (scripted || !world.TryGetSystem<Core.Game.Village.VillageSystem>(out var countdownVillage)) frame = host.Step(ticks);
             else
             {
                 var running = new HashSet<Sadk.Engine.Simulation.EntityId>();

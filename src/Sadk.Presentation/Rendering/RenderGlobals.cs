@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 using GlobalType = Godot.RenderingServer.GlobalShaderParameterType;
 
 namespace Sadk.Presentation.Rendering;
@@ -114,6 +115,7 @@ public static class RenderGlobals
     /// Declares one global unless it is declared already (then the first declaration's type and value stand). Dispose the
     /// result to give the declaration back: the global is taken away when no declaration of it is held any more.
     /// </summary>
+    [ModApi]
     public static IDisposable Declare(string name, GlobalType type, Variant value)
     {
         if (declared.TryGetValue(name, out int held)) declared[name] = held + 1;

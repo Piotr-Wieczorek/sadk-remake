@@ -470,14 +470,14 @@ public sealed partial class OptionsPanel : Control
                     refreshers.Add(() => combo.Selected = (bool)mods.NextValue(decl.Name) ? 1 : 0);
                     break;
                 case UiCombo combo when decl.Choices is { Count: > 0 } choices:
-                    combo.ItemSelected += i => SetMod(decl, choices[i]);
-                    refreshers.Add(() => combo.Selected = choices.ToList().IndexOf((string)mods.NextValue(decl.Name)));
+                    combo.ItemSelected += i => SetMod(decl, decl.ChoiceValue(i));
+                    refreshers.Add(() => combo.Selected = decl.ChoiceIndex(mods.NextValue(decl.Name)));
                     break;
                 case UiSlider slider:
                     slider.ValueChanged += v =>
                     {
                         double x = decl.Min + (decl.Max - decl.Min) * v;
-                        SetMod(decl, decl.Default is int ? (object)(int)Math.Round(x) : (float)x);
+                        SetMod(decl, decl.FromNumber(x));
                     };
                     refreshers.Add(() => slider.SetValue((float)((Convert.ToDouble(mods.NextValue(decl.Name), System.Globalization.CultureInfo.InvariantCulture) - decl.Min)
                         / (decl.Max - decl.Min)), notify: false));
@@ -485,9 +485,9 @@ public sealed partial class OptionsPanel : Control
                 case UiEdit edit:
                     edit.TextChanged += text =>
                     {
-                        if (ModSettings.Parse(decl, text) is { } v) SetMod(decl, v);
+                        if (decl.Parse(text) is { } v) SetMod(decl, v);
                     };
-                    refreshers.Add(() => edit.SetText(ModSettings.Format(mods.NextValue(decl.Name))));
+                    refreshers.Add(() => edit.SetText(SettingValue.Format(mods.NextValue(decl.Name))));
                     break;
             }
         }

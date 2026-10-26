@@ -103,7 +103,7 @@ public static class SettingsRules
         for (int i = 0; i < group.Entries.Count && shown < EntryPairs; i++)
         {
             var e = group.Entries[i];
-            var building = registry.TryGetByOriginalId(BaseKinds.Building, e.BuildingType, out var entry) ? entry.Definition as BuildingDef : null;
+            var building = registry.TryGetById(BaseKinds.Building, e.BuildingType, out var entry) ? entry.Definition as BuildingDef : null;
             if (building?.Production.ArrangementLocked == true) continue;
             shown++;
             yield return (i, e, building);

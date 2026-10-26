@@ -1,10 +1,11 @@
-using Core.Game.Map.Kernels;
+using Core.Game.Map;
+using Core.Game.Military;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 /// <summary>
 /// <c>NSettlers::Worker</c> (0x480, ctor S 0065d080, vftable 007f84dc; settlers-jobs.md §2.6, §3.5). <c>Worker::Update</c>

@@ -1,9 +1,10 @@
 using Core.Game.Logic;
+using Core.Game.Map;
 using Core.Game.Net.Kernels;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// Removing flags, streets on lost territory, and the per-tick update of step 7 (streets-transport.md §3.3, §3.7, §4).

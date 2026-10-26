@@ -1,8 +1,16 @@
+using Core.Game.AI;
+using Core.Game.Entities;
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Net;
+using Core.Game.Settlers;
+using Core.Game.Transport;
+using Core.Game.Village;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 /// <summary>
 /// Step 14 of the tick: the navy (<c>NNavy::System</c>, 0x68 bytes, vftable S 007eb3d0, navy.md): the ships in creation order, the
@@ -150,7 +158,7 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
         foreach (var s in build.Map.Harbors)
         {
             int typeId = unchecked((int)s.PropertyId);
-            build.Registry.TryGetByOriginalId(BaseKinds.Harbour, typeId, out var type);
+            build.Registry.TryGetById(BaseKinds.Harbour, typeId, out var type);
             var h = new Harbour
             {
                 Id = StoredIds.Of(s.Id), Type = type, TypeId = typeId, Owner = s.Player, Cell = StoredIds.Of(s.Cell), Flag = StoredIds.Of(s.Flag),

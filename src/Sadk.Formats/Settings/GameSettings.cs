@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 using Sadk.Formats.Container;
+using Sadk.Formats.Install;
 
 namespace Sadk.Formats.Settings;
 
@@ -60,9 +61,15 @@ public sealed class GameSettings
     /// </summary>
     public Dictionary<string, BuildingGfx> Buildings { get; } = new(StringComparer.Ordinal);
     /// <summary>
-    /// The root's <c>colorMap</c>; the code's default without it (rendering.md §3.9).
+    /// The root's <c>colorMap</c>; the code's default without it (<see cref="DefaultBuildingColorMap"/>, rendering.md §3.9).
     /// </summary>
-    public string BuildingColorMap = "[data]\\buildings\\colors.tga";
+    public string BuildingColorMap = DefaultBuildingColorMap;
+
+    /// <summary>
+    /// The colour map of the buildings when <c>buildings.xml</c>'s root has no <c>colorMap</c>: the exe's literal at
+    /// S 007f9070, which <c>Scene_LoadBuildingsXml</c> takes at S 006822a1 [known].
+    /// </summary>
+    public const string DefaultBuildingColorMap = @"[data]\buildings\colors.tga";
     public int BuildingVariations = 1;
 
     /// <summary>
@@ -258,13 +265,21 @@ public sealed class GameSettings
     }
 
     /// <summary>
-    /// <c>[data]\map\textures\x.dds</c> → the file under data/game.
+    /// The file under data/game an original reference names (<see cref="OriginalReference.Readings"/>):
+    /// <c>[data]\map\textures\x.dds</c> → <c>&lt;GameData&gt;/map/textures/x.dds</c>, matched without regard to case; the
+    /// last reading's path when no reading is a file.
     /// </summary>
     public string Resolve(string path)
     {
-        var p = path.Replace("[data]", "", StringComparison.OrdinalIgnoreCase).TrimStart('\\', '/');
-        var full = Path.Combine(GameData, p.Replace('\\', Path.DirectorySeparatorChar));
-        return File.Exists(full) ? full : FindIgnoringCase(GameData, p.Split('\\', '/')) ?? full;
+        string? last = null;
+        foreach (var p in OriginalReference.Readings(path))
+        {
+            var full = Path.Combine(GameData, p.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(full)) return full;
+            if (FindIgnoringCase(GameData, p.Split('/')) is { } found) return found;
+            last = full;
+        }
+        return last!;
     }
 
     /// <summary>

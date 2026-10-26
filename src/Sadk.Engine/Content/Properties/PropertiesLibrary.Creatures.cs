@@ -169,7 +169,7 @@ public partial class PropertiesLibrary
     {
         var sp = SpawnPoint(a);
         int id = a.Int(1);
-        sp.UniqueIds.Add(Db.Registry.TryGetByOriginalId(BaseKinds.Animal, id, out var e) ? Ref.To(e) : Ref.Raw(id, BaseKinds.Animal));
+        sp.UniqueIds.Add(Db.Registry.TryGetById(BaseKinds.Animal, id, out var e) ? Ref.To(e) : Ref.Raw(id, BaseKinds.Animal));
         return Nothing;
     }
 

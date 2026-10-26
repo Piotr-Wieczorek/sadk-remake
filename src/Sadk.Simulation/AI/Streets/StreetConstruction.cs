@@ -1,6 +1,9 @@
+using Core.Game.Map;
+using Core.Game.Net;
+using Core.Game.Net.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Streets;
 
 /// <summary>
 /// <c>NAI::StreetConstruction</c> (ctor S 005a33e4, <c>Store</c> S 005a2280; ai-player.md §3.7): every 7 ticks one step of the

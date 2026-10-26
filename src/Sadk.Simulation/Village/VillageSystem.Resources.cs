@@ -1,6 +1,7 @@
+using Core.Game.Entities;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The village's links to the resources (core.game's ResourceSystem; map-resources.md §3.9, §3.10): the linked deposit and
 // hunted animal of a building, forgotten when the resources break the link.

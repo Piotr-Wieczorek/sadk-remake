@@ -11,6 +11,7 @@ namespace Sadk.Engine.Mods;
 /// // a mod's OnLoad: ctx.Own(Things.Register("Settler", () => new MySettler()));
 /// ]]></code>
 /// </summary>
+[ModApi]
 public sealed class NamedRegistry<T>
 {
     readonly Dictionary<string, List<Registration>> byName;

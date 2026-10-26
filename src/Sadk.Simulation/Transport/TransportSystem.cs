@@ -1,7 +1,9 @@
+using Core.Game.Net;
+using Core.Game.Settlers;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Transport;
 
 /// <summary>
 /// Step 10: transport (<c>NTransport::System</c>, 0x454 bytes, <c>NLogic::System+0x1c</c>; streets-transport.md §2.5, §2.6,
@@ -74,7 +76,7 @@ public sealed partial class TransportSystem : SimSystem
     /// the list; a lower rank is carried first.
     /// </summary>
     public int RankOf(int player, RegistryEntry good) =>
-        PlayerTable.IsSlot(player) ? World.System<PlayerTable>()[player].Priorities.RankOf(good.OriginalId ?? -1) : 0;
+        PlayerTable.IsSlot(player) ? World.System<PlayerTable>()[player].Priorities.RankOf(good.Id) : 0;
 
     internal Settler? SettlerOf(EntityId id) => id.IsValid ? Settlers.ById(id) : null;
 }

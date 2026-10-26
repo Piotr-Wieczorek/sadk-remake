@@ -1,8 +1,8 @@
-using Core.Game.Map.Kernels;
+using Core.Game.Map;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 /// <summary>
 /// <c>NMovie::LeaveMap</c> (vftable 008343c0, ctor S 007769c0; settlers-jobs.md §3.4): going home, the settler's state 3.

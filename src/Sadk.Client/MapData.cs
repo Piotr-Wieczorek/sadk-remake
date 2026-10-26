@@ -111,7 +111,7 @@ public sealed class MapData : IDisposable
                       ?? throw new InvalidDataException($"{entry.Path}: no world/*.s2m");
             var registry = rc.Registry;
             parsed ??= S2mReader.Parse(package.Files.ReadAllBytes(s2m),
-                id => registry.TryGetByOriginalId(BaseKinds.Doodad, id, out var d) && d.Definition is DoodadDef { LifeTime: >= 0 });
+                id => registry.TryGetById(BaseKinds.Doodad, id, out var d) && d.Definition is DoodadDef { LifeTime: >= 0 });
             var settings = rc.GameSettings();
             var scaling = settings.MapScaling ?? throw new InvalidDataException("graphics.xml gives no <Map scaling>: the map has no geometry");
             var log = new List<string>(settings.Problems);
@@ -153,7 +153,7 @@ public sealed class MapData : IDisposable
     /// The registry's pattern for a map pattern id (<c>pa_*</c>, <c>PatternDef</c>), or null.
     /// </summary>
     public PatternDef? PatternDefOf(int mapPatternId) =>
-        Registry.TryGetByOriginalId(BaseKinds.Pattern, mapPatternId, out var e) ? e.Definition as PatternDef : null;
+        Registry.TryGetById(BaseKinds.Pattern, mapPatternId, out var e) ? e.Definition as PatternDef : null;
 
     /// <summary>
     /// The terrain pattern (<c>terrain_static_data.xml &lt;Pattern&gt;</c>) a map pattern id draws with, by its gfx name;

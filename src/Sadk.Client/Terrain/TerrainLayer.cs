@@ -207,9 +207,8 @@ public sealed class TerrainLayer : IMapLayer, IMapChangeListener
         var g = map.Geometry;
         // the records from every pattern property, in the original's order (CTerrainPatternManager::Init S 006bb3a0); a
         // pattern whose type the table does not know keeps its record and is not drawn, like an id without a record
-        var properties = map.Registry.EntriesByOriginalId(Sadk.Engine.Content.BaseKinds.Pattern)
-            .Where(e => e.OriginalId is not null)
-            .Select(e => (e.OriginalId!.Value, (e.Definition as Sadk.Engine.Content.PatternDef)?.GfxName));
+        var properties = map.Registry.EntriesById(Sadk.Engine.Content.BaseKinds.Pattern)
+            .Select(e => (e.Id, (e.Definition as Sadk.Engine.Content.PatternDef)?.GfxName));
         bool Drawable(TerrainPattern p)
         {
             if (types.Get(p.Type) is not null) return true;

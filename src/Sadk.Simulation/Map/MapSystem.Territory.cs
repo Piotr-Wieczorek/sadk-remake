@@ -1,6 +1,8 @@
+using Core.Game.Net;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Map;
 
 /// <summary>
 /// A territory source (<c>{x, y, player, radius}</c>, S 0067a260; map-resources.md §3.6): not stored, collected from the

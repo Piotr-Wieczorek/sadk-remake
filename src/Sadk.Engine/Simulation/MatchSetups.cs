@@ -96,11 +96,11 @@ public static class MatchSetups
 
     static int? Tribe(string text, Registry.Registry registry)
     {
-        if (registry.TryGet(BaseKinds.Tribe, text, out var e)) return e.OriginalId;
+        if (registry.TryGet(BaseKinds.Tribe, text, out var e)) return e.Id;
         foreach (var t in registry.Entries(BaseKinds.Tribe))
             if (string.Equals(t.Key, text, StringComparison.OrdinalIgnoreCase)
-                || string.Equals((t.Definition as TribeDef)?.Name, text, StringComparison.OrdinalIgnoreCase)) return t.OriginalId;
-        return int.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int id) && registry.TryGetByOriginalId(BaseKinds.Tribe, id, out _)
+                || string.Equals((t.Definition as TribeDef)?.Name, text, StringComparison.OrdinalIgnoreCase)) return t.Id;
+        return int.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int id) && registry.TryGetById(BaseKinds.Tribe, id, out _)
             ? id : null;
     }
 }

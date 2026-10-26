@@ -1,4 +1,5 @@
 using Core.Game;
+using Core.Game.Transport;
 using Core.Game.Transport.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -127,7 +128,7 @@ public sealed class TransportSettingsCommandTests
     [Fact]
     public void ACommandLogKeepsTheListsAndAnOlderLogStillReads()
     {
-        var log = new CommandLog(new MatchSetup { Players = new[] { 0, 1 } }) { RegistryChecksum = "r" };
+        var log = new CommandLog(new MatchSetup { Players = new[] { 0, 1 } }) { Identity = new MatchIdentity { RegistryChecksum = "r" } };
         var commands = new IGameCommand[]
         {
             List((1, 2), (3, 4)), List(), new ResetTransportPriorities(), new SetDistributionWeight(9, 1, 0.25f), new ResetDistribution(9),
@@ -253,7 +254,7 @@ public sealed class TransportSettingsCommandTests
         var arrangement = world.System<PlayerTable>()[0].Arrangement;
         var group = arrangement.Groups.First();
         Assert.True(group.Entries.Count >= 2);
-        var goods = registry.EntriesByOriginalId(BaseKinds.Good);
+        var goods = registry.EntriesById(BaseKinds.Good);
         // the panel sends the group's id as the good; any good of the group finds it
         int good = goods.First(e => e.Definition is GoodDef d && GoodArrangement.GroupIdOf(d) == group.GroupId).OriginalId!.Value;
         var defaults = group.Entries.Select(e => e.Weight).ToArray();
@@ -290,7 +291,7 @@ public sealed class TransportSettingsCommandTests
         // where the original would not survive: refused, nothing changes
         uint set = world.ComputeChecksum();
         int noGroup = goods.First(e => e.Definition is GoodDef d && arrangement.FindGroupForGood(d) is null).OriginalId!.Value;
-        int unknown = Enumerable.Range(1, 100).First(i => !registry.TryGetByOriginalId(BaseKinds.Good, i, out _));
+        int unknown = Enumerable.Range(1, 100).First(i => !registry.TryGetById(BaseKinds.Good, i, out _));
         Assert.Equal(CommandResult.Refused("no-such-entry"), world.Execute(new SetDistributionWeight(good, group.Entries.Count, 1f), 0));
         Assert.Equal(CommandResult.Refused("no-such-entry"), world.Execute(new SetDistributionWeight(good, -1, 1f), 0));
         Assert.Equal(CommandResult.Refused("no-such-group"), world.Execute(new SetDistributionWeight(noGroup, 0, 1f), 0));

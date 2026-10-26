@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 /// <summary>
 /// The military's section of the logic part (save-format.md §3.3 item 6, military.md §7): <c>NMilitary::System::Store</c>

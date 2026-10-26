@@ -1,4 +1,4 @@
-using Core.Game;
+using Core.Game.Navy;
 using Core.Game.Rendering.Characters;
 using Sadk.Engine.Simulation;
 using Sadk.Session;

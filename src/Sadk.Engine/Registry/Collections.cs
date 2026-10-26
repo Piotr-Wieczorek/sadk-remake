@@ -6,6 +6,7 @@ namespace Sadk.Engine.Registry;
 /// A list in a definition: the original's vectors, in script order (properties-data.md §8: list order is script
 /// order and breaks ties). Read-only after the freeze.
 /// </summary>
+[ModApi]
 public class DefList<T> : Freezable, IList<T>, IReadOnlyList<T>
 {
     readonly List<T> items = new();
@@ -76,6 +77,7 @@ public class DefList<T> : Freezable, IList<T>, IReadOnlyList<T>
 /// speed). Keys compare with <c>Ref.SameTarget</c>, entries keep insertion order (the original only looks these maps up by
 /// key, properties-data.md §8; no hash order anywhere, architecture §7). Read-only after the freeze.
 /// </summary>
+[ModApi]
 public class RefMap<TKey, TValue> : Freezable, IEnumerable<KeyValuePair<Ref<TKey>, TValue>> where TKey : Def
 {
     readonly List<KeyValuePair<Ref<TKey>, TValue>> items = new();

@@ -1,4 +1,8 @@
 using System.Xml.Linq;
+using Core.Game.Settlers;
+using Core.Game.Transport;
+using Core.Game.Village;
+using Core.Game.Village.Orders;
 using Godot;
 using Core.Game.Rendering.BuildMode;
 using Core.Game.Rendering.Panels;
@@ -118,7 +122,7 @@ public static class GoodStockQuery
     {
         if (!world.TryGetSystem<PlayerTable>(out var players) || !PlayerTable.IsSlot(player)) return (0, 0);
         var p = players[player];
-        int id = good.OriginalId ?? 0;
+        int id = good.Id;
         int amount = p.Stock.CountOf(id) + p.MobileStock.CountOf(id);
         int delta = 0;
         if (p.TribeDef?.WorkerToolGood?.Entry == good && world.TryGetSystem<VillageSystem>(out var orders))

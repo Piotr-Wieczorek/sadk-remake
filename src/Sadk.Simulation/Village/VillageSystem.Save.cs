@@ -1,8 +1,12 @@
+using Core.Game.Map;
+using Core.Game.Net;
+using Core.Game.Transport;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The village's section of the logic part (save-format.md §3.3 item 3, village-buildings.md §7): NVillage::System::Store
 // S 00557cc0 with StoreBuildings S 00557a20, StoreRemains S 00557b60 and OrderSystem::Store S 00561f90; the load mirrors them
@@ -113,7 +117,7 @@ public sealed partial class VillageSystem : ISaveSection
             int owner = r.Int32();
             if (!PlayerTable.IsSlot(owner)) throw r.Fail($"a building of the player {owner}");
             var player = players[owner];
-            var b = new Building { Type = type, TypeId = type.OriginalId ?? -1, Owner = owner };
+            var b = new Building { Type = type, TypeId = type.Id, Owner = owner };
             b.Requests.Transport = TransportSys;
             CreateTraining(b, player);
             var links = b.Load(r, load.Registry);
@@ -133,7 +137,7 @@ public sealed partial class VillageSystem : ISaveSection
             var type = r.Entry(BaseKinds.Remains) ?? throw r.Fail("remains without a type");
             var buildingType = r.Entry(BaseKinds.Building);
             r.Section("VillageRemains", 0);
-            var rem = new Remains { Type = type, TypeId = type.OriginalId ?? -1, Owner = -1, BuildingType = buildingType };
+            var rem = new Remains { Type = type, TypeId = type.Id, Owner = -1, BuildingType = buildingType };
             rem.Id = r.Unique();
             rem.Cell = r.Cell();
             rem.FinePos = rem.Cell.SampleVertex;
@@ -144,7 +148,7 @@ public sealed partial class VillageSystem : ISaveSection
             int size = r.Int32();
             rem.Size = blocking == 0 ? size switch { 0 => 7, 1 => 6, 2 => 4, 3 => 8, 4 => 16, _ => size } : size;
             rem.VariantKey = r.Int32();
-            rem.Tribe = rem.VariantKey == -1 ? null : load.Registry.TryGetByOriginalId(BaseKinds.Tribe, rem.VariantKey, out var tribe) ? tribe : null;
+            rem.Tribe = rem.VariantKey == -1 ? null : load.Registry.TryGetById(BaseKinds.Tribe, rem.VariantKey, out var tribe) ? tribe : null;
             if (!remains.TryAdd(rem.Id, rem)) throw r.Fail($"the remains id {rem.Id} twice");
         }
 

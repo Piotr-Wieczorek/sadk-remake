@@ -1,8 +1,10 @@
-using Core.Game.Map.Kernels;
+using Core.Game.Map;
+using Core.Game.Net;
+using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Transport;
 
 /// <summary>
 /// The street carriers (streets-transport.md §3.8-§3.10, settlers-jobs.md §3.6): their state machines

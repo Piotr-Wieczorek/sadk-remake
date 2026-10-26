@@ -1,7 +1,7 @@
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 
-namespace Core.Game;
+namespace Core.Game.Entities;
 
 public sealed partial class DoodadSystem : IMapPartSource
 {

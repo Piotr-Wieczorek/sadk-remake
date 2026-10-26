@@ -1,8 +1,7 @@
-using Core.Game.Settlers.Kernels;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 public sealed partial class GoToConstructionPlace
 {

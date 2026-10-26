@@ -1,9 +1,10 @@
+using Core.Game.Map;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 /// <summary>
 /// Step 9: settlers (<c>NSettlers::System</c>, ctor S 00654dd0, vftable 007f8394; settlers-jobs.md §2.2, §3.1, §3.3, §4).

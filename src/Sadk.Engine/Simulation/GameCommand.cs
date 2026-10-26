@@ -20,6 +20,7 @@ namespace Sadk.Engine.Simulation;
 /// and the result goes out as <see cref="CommandResolved"/> either way.
 /// </para>
 /// </summary>
+[ModApi]
 public interface IGameCommand
 {
     /// <summary>
@@ -45,6 +46,7 @@ public interface IGameCommand
 /// public sealed record SetGameSpeed(int Speed) : IGameCommand { ... }
 /// ]]></code>
 /// </summary>
+[ModApi]
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class GameCommandAttribute : Attribute
 {
@@ -65,6 +67,7 @@ public sealed class GameCommandAttribute : Attribute
 /// the tick. Offline commands run between two ticks with the counter of the previous tick, network commands at the start
 /// of the tick that closes a net tick (sim-boundary.md §4.1).
 /// </summary>
+[ModApi]
 public sealed class CommandContext
 {
     public CommandContext(World world, int sender)
@@ -86,6 +89,7 @@ public sealed class CommandContext
 /// A command's validation result: accepted, or refused with a reason (a short code the presentation can map to a text
 /// key, <c>player-inactive</c>).
 /// </summary>
+[ModApi]
 public readonly record struct CommandResult(bool Accepted, string? Reason)
 {
     public static CommandResult Ok => new(true, null);

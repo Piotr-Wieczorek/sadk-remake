@@ -1,4 +1,4 @@
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 /// <summary>
 /// The state numbers of <c>Settler +0x54</c> (settlers-jobs.md §2.4): one numbering for all classes, kept as the original's

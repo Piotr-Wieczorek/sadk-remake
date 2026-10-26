@@ -1,4 +1,9 @@
 using Core.Game;
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Navy;
+using Core.Game.Net;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;

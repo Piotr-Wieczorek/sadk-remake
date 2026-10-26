@@ -1,5 +1,4 @@
 using System.Xml.Linq;
-using Core.Game;
 using Core.Game.Rendering.Audio;
 using Core.Game.Rendering.Buildings;
 using Core.Game.Rendering.Characters;

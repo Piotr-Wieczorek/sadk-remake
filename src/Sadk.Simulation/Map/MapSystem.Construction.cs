@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Map;
 
 // The construction map (ConstructionMap, map-resources.md §2.3, §3.5): a u32 per cell and player, computed from the placement
 // predicates (GameQuery) whenever the map-update batch hands over a dirty area. Not stored, not in the checksum.

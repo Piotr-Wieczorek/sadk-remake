@@ -1,8 +1,9 @@
+using Core.Game.Village;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 // The catapult (NVillage::Catapult, Building+0xf4; military.md §3.10, village-buildings.md §3.15): the target search
 // (Catapult::SelectTarget S 00567d20, CatapultTargetSearch S 00567c60 / S 00567be0 / S 00567ac0, Military::IsValidCatapultTarget

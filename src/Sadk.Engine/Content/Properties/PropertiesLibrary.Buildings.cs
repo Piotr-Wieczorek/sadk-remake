@@ -395,8 +395,8 @@ public partial class PropertiesLibrary
         int id = a.Int(1);
         var r = Db.Registry;
         b.Production.ProducedSettler = id == -1 ? null
-            : r.TryGetByOriginalId(BaseKinds.Good, id, out var g) ? Ref.To(g)
-            : r.TryGetByOriginalId(BaseKinds.Animal, id, out var an) ? Ref.To(an)
+            : r.TryGetById(BaseKinds.Good, id, out var g) ? Ref.To(g)
+            : r.TryGetById(BaseKinds.Animal, id, out var an) ? Ref.To(an)
             : Ref.ById(id, BaseKinds.Good, BaseKinds.Animal);
         return Nothing;
     }

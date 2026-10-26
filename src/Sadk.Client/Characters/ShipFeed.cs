@@ -349,7 +349,7 @@ public sealed class ShipFeed
         var (colour, tribe) = players.GetValueOrDefault(a.Owner, (-1, null));
         string type = (tribe?.Definition as TribeDef)?.Name ?? "";
         var h = new Hull { Pose = new CharacterPose(Water(a.FinePos), YawOffset), Type = type, Ground = vertex(a.FinePos) };
-        if (!layer.Add(a.Id.Value, new CharacterSpec(CharacterFamily.Ship, type, colour, tribe?.OriginalId), tick, h.Pose)) return;
+        if (!layer.Add(a.Id.Value, new CharacterSpec(CharacterFamily.Ship, type, colour, tribe?.Id), tick, h.Pose)) return;
         // the constructor takes the global's phase (S 006a547b) for every S2CG::Ship, in the order the ships come
         h.Phase = swell.Take();
         hulls[a.Id.Value] = h;

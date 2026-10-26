@@ -1,3 +1,4 @@
+using Core.Game.Navy;
 using Godot;
 using Sadk.Engine.Simulation;
 
@@ -95,7 +96,7 @@ public sealed class SimulationObjects : IMapObjectSource
         if (list == MapObjectList.Flag && ServesHarbour?.Invoke(e.Id) == true) list = MapObjectList.HarborFlag;
         var nodes = new List<LinkedListNode<PlacementRequest>>();
         int index = added++;
-        int type = e.Type?.OriginalId ?? -1;
+        int type = e.Type?.Id ?? -1;
         string what = $"{e.Kind} {e.Id}";
         if (e is ShipRouteAdded route)
         {

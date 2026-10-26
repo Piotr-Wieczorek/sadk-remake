@@ -34,13 +34,15 @@ public sealed class FreeGameSetup
     public const int MaxTeam = 5;
 
     /// <summary>
-    /// The tribe combo's entries by index, as the tribe property names they look up (the table S 0087f328 read by
+    /// The original's tribe combo entries by index, as the tribe property names they look up (the table S 0087f328 read by
     /// S 005e6be0); the combo's texts are the layout's (<c>!Bavarian</c>, <c>!Scots</c>, <c>!Egyptian</c>).
     /// </summary>
     public static IReadOnlyList<string> TribeNames { get; } = new[] { "Bavarian", "Scots", "Egyptian" };
 
     /// <summary>
-    /// The tribe id <c>SetMap</c> S 005e8410 writes when a row's tribe combo gives none (the Bavarians' original id).
+    /// The tribe id <c>SetMap</c> S 005e8410 writes when a row's tribe combo gives none (−1): the exe's immediate at
+    /// S 005e8681, the Bavarians' original id [known]. The command-line map start (S 00401350) writes the same immediate
+    /// (S 004013c7) for slot 0; no other instruction carries it.
     /// </summary>
     public static int FallbackTribe => unchecked((int)0xb0d378a3);
 
@@ -55,7 +57,20 @@ public sealed class FreeGameSetup
     readonly int[] tribeEntry = new int[Rows];
     readonly int[] typeEntry = new int[Rows];
 
-    public FreeGameSetup(Sadk.Engine.Registry.Registry registry) => this.registry = registry;
+    public FreeGameSetup(Sadk.Engine.Registry.Registry registry)
+    {
+        this.registry = registry;
+        Tribes = TribeNames.Concat(registry.Entries(BaseKinds.Tribe).Select(t => (t.Definition as TribeDef)?.Name)
+            .OfType<string>().Where(n => n.Length > 0 && !TribeNames.Contains(n)).Distinct()).ToArray();
+    }
+
+    /// <summary>
+    /// The tribe combo's entries by index, as the tribe property names they look up: the original's
+    /// <see cref="TribeNames"/>, then every other named tribe of the registry in definition order (a mod's tribes, which
+    /// the panel adds after the layout's entries as the text keys <c>!&lt;name&gt;</c>; the original offers only its
+    /// table's tribes, docs/sim/tribes-content.md).
+    /// </summary>
+    public IReadOnlyList<string> Tribes { get; }
 
     /// <summary>
     /// The chosen map: its package's logical path; null before a map was chosen.
@@ -138,7 +153,7 @@ public sealed class FreeGameSetup
     public int TypeEntry(int row) => typeEntry[row];
 
     /// <summary>
-    /// The row's tribe combo entry: the index of the slot's tribe name in <see cref="TribeNames"/>, the last entry otherwise.
+    /// The row's tribe combo entry: the index of the slot's tribe name in <see cref="Tribes"/>, the last entry otherwise.
     /// </summary>
     public int TribeEntry(int row) => tribeEntry[row];
 
@@ -269,7 +284,7 @@ public sealed class FreeGameSetup
             SlotKind.RemoteHuman => "remote",
             _ => "closed",
         };
-        var tribe = registry.TryGetByOriginalId(BaseKinds.Tribe, s.Tribe, out var e) ? e.Key : "";
+        var tribe = registry.TryGetById(BaseKinds.Tribe, s.Tribe, out var e) ? e.Key : "";
         return string.Create(CultureInfo.InvariantCulture, $"{kind}:{tribe}:{s.Team}:{s.AiLevel}:{s.Colour}");
     }));
 
@@ -295,18 +310,18 @@ public sealed class FreeGameSetup
         var s = slots[row];
         if (s.Kind == SlotKind.Closed) typeEntry[row] = 0;
         else if (s.Kind == SlotKind.Computer && s.AiLevel is >= 0 and <= 2) typeEntry[row] = 1 + s.AiLevel;
-        for (int t = 0; t < TribeNames.Count; t++)
+        for (int t = 0; t < Tribes.Count; t++)
             if (TribeOf(t) == s.Tribe) { tribeEntry[row] = t; break; }
     }
 
     /// <summary>
-    /// The tribe whose property name is the entry's (<c>FindTribeIdByName</c> S 00546050 over <see cref="TribeNames"/>).
+    /// The tribe whose property name is the entry's (<c>FindTribeIdByName</c> S 00546050 over <see cref="Tribes"/>).
     /// </summary>
     public int? TribeOf(int entry)
     {
-        if (entry < 0 || entry >= TribeNames.Count) return null;
+        if (entry < 0 || entry >= Tribes.Count) return null;
         foreach (var t in registry.Entries(BaseKinds.Tribe))
-            if (t.Definition is TribeDef d && d.Name == TribeNames[entry] && t.OriginalId is { } id) return id;
+            if (t.Definition is TribeDef d && d.Name == Tribes[entry]) return t.Id;
         return null;
     }
 }

@@ -1,7 +1,9 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Net;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Construction;
 
 /// <summary>
 /// The AI's construction path analyzer (<c>System+0x5c</c>, step cost <c>NAI::ConstructionPathAnalyzer::GetStepCost</c>

@@ -1,6 +1,8 @@
+using Core.Game.AI.Save;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Construction;
 
 /// <summary>
 /// <c>ConstructionOrder</c> (ai-player.md §7; <c>Store</c> S 005a1690): one construction request of an order owner: by cell

@@ -630,7 +630,7 @@ public static class OptionsLayout
         if (d.Default is bool) return Combo(name, new[] { "!Off", "!On" }, label);
         if (d.Choices is { Count: > 0 } choices)
             return Combo(name, choices.Select(c => hasText($"!{d.Name}.{c}") ? $"!{d.Name}.{c}" : c).ToList(), label);
-        if (d.HasRange && d.Default is int or float)
+        if (d.HasRange && d.IsNumber)
         {
             var (snap, format) = ModSlider(d);
             return RangeSlider(name, label, d.Min, d.Max, snap, format);

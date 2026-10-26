@@ -1,7 +1,9 @@
 using System.Xml.Linq;
-using Core.Game;
+using Core.Game.Military;
+using Core.Game.Net;
 using Core.Game.Rendering.BuildMode;
 using Core.Game.Rendering.Selection;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 using Sadk.Tests.Simulation;
 using Xunit.Abstractions;

@@ -5,6 +5,7 @@ namespace Sadk.Engine.Simulation;
 /// <summary>
 /// The kind of a street (<c>NNet::Street +0xe4</c>, streets-transport.md §2.3).
 /// </summary>
+[ModApi]
 public enum StreetType
 {
     /// <summary>
@@ -36,6 +37,7 @@ public enum StreetType
 /// raises none. A street under construction is not attached and raises none either; its cells come with
 /// <see cref="StreetPlannerChanged"/>.
 /// </summary>
+[ModApi]
 public sealed record StreetAdded(EntityId Id, int Owner, MapPos Cell, FinePos FinePos, AddReason Reason, IReadOnlyList<MapPos> Path,
     StreetType StreetType, EntityId StartFlag, EntityId EndFlag)
     : EntityAdded(Id, EntityKind.Street, null, Owner, Cell, FinePos, Reason);
@@ -45,6 +47,7 @@ public sealed record StreetAdded(EntityId Id, int Owner, MapPos Cell, FinePos Fi
 /// S 00668e10, callback slot +0x44): the original's scene draws it with texture set 1 from then on and promotes the crossings
 /// at both ends (world-objects-rendering.md §3.6).
 /// </summary>
+[ModApi]
 public sealed record StreetUpgraded(EntityId Street, int Owner) : SimEvent;
 
 /// <summary>
@@ -56,12 +59,14 @@ public sealed record StreetUpgraded(EntityId Street, int Owner) : SimEvent;
 /// <c>Street</c> its id (<see cref="EntityId.None"/> when none). <c>Command</c> is the original command id that caused the
 /// change (0 for the per-tick validity check).
 /// </summary>
+[ModApi]
 public sealed record StreetPlannerChanged(int Player, int State, IReadOnlyList<MapPos> Path, StreetType StreetType, EntityId Street,
     int Command) : SimEvent;
 
 /// <summary>
 /// What the presentation and the panels read of one street (sim-boundary.md §6.1).
 /// </summary>
+[ModApi]
 public interface IStreetView : IEntityView
 {
     /// <summary>
@@ -98,6 +103,7 @@ public interface IStreetView : IEntityView
 /// <summary>
 /// One link of a flag: the flag at the other end and the street (<c>NNet::FlagLink</c>).
 /// </summary>
+[ModApi]
 public readonly record struct FlagLinkView(EntityId Other, EntityId Street);
 
 /// <summary>
@@ -105,6 +111,7 @@ public readonly record struct FlagLinkView(EntityId Other, EntityId Street);
 /// stack's <c>PackageContainer</c> vector, <c>PackageStack::Push</c> S 006713a0; a package a carrier has taken in hand stays
 /// in it until it is detached).
 /// </summary>
+[ModApi]
 public readonly record struct FlagStackView(RegistryEntry? Good, int Count, int Capacity)
 {
     /// <summary>
@@ -117,6 +124,7 @@ public readonly record struct FlagStackView(RegistryEntry? Good, int Count, int 
 /// The street net of a world as the presentation reads it (sim-boundary.md §6.1; streets-transport.md §2): flags and streets
 /// per player in creation order, streets under construction included. Valid between two advances of the tick driver.
 /// </summary>
+[ModApi]
 public interface IStreetNetView
 {
     /// <summary>
@@ -149,6 +157,7 @@ public interface IStreetNetView
 /// The pure street queries of the placement interface (sim-boundary.md §6.1, <c>IQueries</c>): their own scratch buffers and
 /// their own cell search, no random draw, never the street net's checksummed path-cost cache or the flags' search marks.
 /// </summary>
+[ModApi]
 public interface IStreetNetQueries
 {
     /// <summary>

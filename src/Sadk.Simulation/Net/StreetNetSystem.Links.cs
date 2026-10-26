@@ -1,7 +1,7 @@
 using Core.Game.Net.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// Links between flags, streets and carriers, and the net continents (streets-transport.md §3.5).

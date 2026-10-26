@@ -327,14 +327,14 @@ public sealed class Overlays
     /// The definition of a kind with an original id, null when the registry has none.
     /// </summary>
     internal T? Def<T>(string kind, int id) where T : class =>
-        registry.TryGetByOriginalId(kind, id, out var e) ? e.Definition as T : null;
+        registry.TryGetById(kind, id, out var e) ? e.Definition as T : null;
 
     /// <summary>
     /// The property script's name (<c>xx_setName</c>) of a kind's original id; the id in hex when the registry has none.
     /// </summary>
     internal string Name(string kind, int id)
     {
-        if (!registry.TryGetByOriginalId(kind, id, out var e)) return $"{unchecked((uint)id):x8}";
+        if (!registry.TryGetById(kind, id, out var e)) return $"{unchecked((uint)id):x8}";
         return e.Definition switch
         {
             DepositDef d => d.Name,
@@ -353,7 +353,7 @@ public sealed class Overlays
     /// A ground resource's name: its type is a good's id (a deposit's in some maps).
     /// </summary>
     internal string GoodName(int id) =>
-        registry.TryGetByOriginalId(BaseKinds.Good, id, out _) ? Name(BaseKinds.Good, id) : Name(BaseKinds.Deposit, id);
+        registry.TryGetById(BaseKinds.Good, id, out _) ? Name(BaseKinds.Good, id) : Name(BaseKinds.Deposit, id);
 
     /// <summary>
     /// A text of the mod's tables with its <c>{0}</c>.. filled in.

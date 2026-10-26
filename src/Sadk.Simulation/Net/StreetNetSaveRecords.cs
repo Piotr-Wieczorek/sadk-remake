@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// The reference containers the street net's records share (save-format.md §2.1): each is a tag, a u32 count and one

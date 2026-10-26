@@ -1,7 +1,8 @@
 using System.Xml.Linq;
-using Core.Game;
+using Core.Game.Navy;
 using Core.Game.Rendering.Panels;
 using Core.Game.Rendering.Selection;
+using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Simulation;
 using Sadk.Tests.Simulation;

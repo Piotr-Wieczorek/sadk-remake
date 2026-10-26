@@ -106,8 +106,8 @@ machine, without a window there unless it has a desktop.
 ```
 
 A mod may have several assemblies of each kind: list them in the order they load. The base game's code is part of the
-game's own assemblies, which `Mod.props` references for every mod: `Sadk.Simulation` (core.game's simulation, namespace
-`Core.Game`), `Sadk.Client` (its renderer, `Core.Game.Rendering`) and `Sadk.MainMenu` (`Core.MainMenu`); a mod that
+game's own assemblies, which `Mod.props` references for every mod: `Sadk.Simulation` (core.game's simulation, one
+namespace per folder: `Core.Game.Village`, `Core.Game.Settlers`, …), `Sadk.Client` (its renderer, `Core.Game.Rendering`) and `Sadk.MainMenu` (`Core.MainMenu`); a mod that
 requires core.game may use them (a map editor uses the renderer). For a mod of several assemblies, keep one `mod.xml` in a folder and a project per assembly below it, each
 with the same `ModId` and `<ModRoot>$(MSBuildProjectDirectory)/..</ModRoot>`; a client project references its
 simulation project with `Private="false"`, and in the game both share one copy of the simulation assembly.
@@ -364,6 +364,62 @@ Godot's own, in the same colour and over the same distances. That is exactly the
 chosen it reads slightly differently at mid distance. Additive effects (glows, sparks)
 are not fogged in the original: give them `render_mode fog_disabled;`. The shared includes under `shaders/sadk/`
 (light, shadow, gamma, reflection) are the engine's and may be replaced by a mod like any other file.
+
+## The supported surface
+
+Every type of the game is public, so your mod can reach anything (and change it with Harmony where it must). The part
+you can rely on across versions carries `[ModApi]` (`Sadk.Engine.ModApiAttribute`, shown on the declaration in your
+editor): a change to a marked type or member is a breaking change and is named in the release notes. A mark on a type
+covers its public members. Anything unmarked may change in any version without notice; if your mod needs it, ask for it
+to be marked. The marked types and members (the test `ModApiSurfaceTests` keeps this list equal to the marks):
+
+<!-- ModApi list: kept by ModApiSurfaceTests -->
+- `Core.Game.Rendering`: `IMapLayer`, `MapLayers.Register`
+- `Core.Game.Rendering.Characters`: `CharacterFamilies.Register`
+- `Core.Game.Rendering.Panels`: `UiTips.RegisterProvider`
+- `Sadk.Engine`: `EngineIds`, `ModApiAttribute`
+- `Sadk.Engine.Assets`: `AssetKind`, `AssetLoader<TDecoded>`, `AssetLoaders`, `AssetSource`, `IAssetLoader`
+- `Sadk.Engine.Content`: `AiAttackLimiterSection`, `AiBattleSection`, `AiCatapultSection`, `AiMilitaryMode`,
+  `AiProfileDef`, `AiSacrificeSection`, `AiSpecialSection`, `AnimalDef`, `BaseKinds`, `BuildingAiSection`,
+  `BuildingDef`, `BuildingWorkingMode`, `ConstructionSection`, `DepositDef`, `DoodadDef`, `DoodadType`,
+  `FavoriteSacrifice`, `GameConfigDef`, `GoodAiSection`, `GoodAmount`, `GoodAmountList`, `GoodDef`, `GoodType`,
+  `HarbourDef`, `MilitaryConfigDef`, `MilitarySection`, `PatternDef`, `Position`, `ProductionSection`, `ProjectileType`,
+  `RemainsDef`, `Rgba`, `SacrificeCategory`, `SacrificeDef`, `SacrificeEffect`, `SacrificeEffectType`,
+  `SacrificeTarget`, `SettlerType`, `ShipConfigDef`, `SignDoodad`, `SignList`, `SignTableDef`, `SoldierKindTable`,
+  `SoldierLevelTable`, `SoldierSection`, `SoldierType`, `SoundDef`, `SoundType`, `SpawnPointTypeDef`, `SpawnType`,
+  `TribeDef`
+- `Sadk.Engine.Data`: `DataStageContext`, `DataSubStage`, `IDataStage`, `ModLog`
+- `Sadk.Engine.Intents`: `EventAttribute`, `HandlerAttribute`, `Intent`, `IntentEmitter`, `IntentView`, `Mode`,
+  `Mode<TParams>`, `ModeAttribute`, `OnAttribute`, `Overlay`, `Overlay<TParams>`, `OverlayAttribute`, `RouteAttribute`
+- `Sadk.Engine.Mods`: `IClientMod`, `IMod`, `ISettingsStage`, `ModContext`, `ModSettings.Bool`, `ModSettings.Changed`,
+  `ModSettings.Choice`, `ModSettings.Double`, `ModSettings.Enum`, `ModSettings.Float`, `ModSettings.Get`,
+  `ModSettings.Has`, `ModSettings.Int`, `ModSettings.Section`, `ModSettings.Set`, `ModSettings.String`,
+  `ModSettings.Tab`, `ModSettings.Unlisted`, `ModSettings.Value`, `NamedRegistry<T>`, `SettingScope`
+- `Sadk.Engine.Registry`: `ComponentDef`, `Def`, `DefList<T>`, `DefSection`, `Freezable`, `PresentationAttribute`,
+  `Ref`, `Ref<T>`, `RefMap<TKey, TValue>`, `Registry`, `RegistryEntry`, `RegistryException`, `RegistryIgnoreAttribute`,
+  `RegistryKind`, `ValidationContext`
+- `Sadk.Engine.Simulation`: `ActionTimerStarted`, `AddReason`, `BuildOrderAttribute`, `BuildingAdded`,
+  `BuildingCompleted`, `BuildingRemoved`, `BuildingRequest`, `BuildingStockChanged`, `CarriedPackageChanged`,
+  `CatapultChanged`, `CellLayer`, `CellResource`, `ChecksumWriter`, `CommandContext`, `CommandResolved`,
+  `CommandResult`, `ConstructionBits`, `ConstructionChanged`, `DepositDepleted`, `DepositShown`, `EntityAdded`,
+  `EntityId`, `EntityKind`, `EntityRemoved`, `EntityStateChanged`, `FightChanged`, `FightPhase`, `FinePos`,
+  `FlagLinkView`, `FlagStackView`, `GameCommandAttribute`, `GameRuleAttribute`, `GarrisonChanged`, `GoodFlagChanged`,
+  `GridBits`, `GridRect`, `GroupMembershipQuery`, `HarbourLinked`, `HexGrid`, `HitpointsChanged`, `IActionTimerView`,
+  `IAttackQueries`, `IBuildingView`, `IEntityView`, `IFightListView`, `IFightView`, `IFlagView`, `IGameCommand`,
+  `IGroupMembershipRule`, `IGrowthView`, `IMapScriptView`, `IMapView`, `IMilitaryBuildingView`, `IMilitaryQueries`,
+  `IMotionView`, `INavyQueries`, `IPackageCargoView`, `IPackageView`, `IPlayerContactsView`, `IProductAmountRule`,
+  `ISacrificesView`, `ISettlerView`, `IShipRouteView`, `IShipView`, `ISoldierTrainingView`, `ISoldierView`,
+  `IStatisticsView`, `IStreetNetQueries`, `IStreetNetView`, `IStreetView`, `IUpgradeQueries`, `IVictoryView`,
+  `IWorldView`, `MapChanged`, `MapLayer`, `MapPos`, `MatchDecided`, `MessagePosted`, `NetTickLengthChanged`,
+  `PackagePile`, `PlayerAdded`, `PlayerDefeated`, `PlayerRemoved`, `PlayerRenamed`, `ProductAmountQuery`,
+  `ProductionChanged`, `ProjectileAdded`, `ProjectileEnded`, `QuestChanged`, `RemainsAdded`, `RemoveReason`,
+  `RuleAttribute`, `RuleSet`, `RunningSacrificeInfo`, `SacrificeEffectApplied`, `SacrificeEffectKind`, `SacrificeState`,
+  `SacrificeStateKind`, `ScriptReport`, `ScriptUi`, `SettlerPathChanged`, `SimEvent`, `SimRandom`, `SimSystem`,
+  `SimSystemAttribute`, `SoldierFightLinkChanged`, `SoldierLifeChanged`, `SpawnTriggered`, `SpeedChanged`,
+  `StatisticsSampled`, `StreetAdded`, `StreetPlannerChanged`, `StreetType`, `StreetUpgraded`, `StrikeLanded`,
+  `TrainingChanged`, `UniqueIds`, `UpgradeCancelled`, `UpgradeChanged`, `UpgradeStarted`, `VictoryProgress`,
+  `WorkplaceChanged`, `World`, `WorldBuild`, `WorldBuildBegin`, `WorldBuildEnd`, `WorldBuildPhase`
+- `Sadk.Presentation.Rendering`: `IWorldLayer`, `RenderGlobals.Declare`, `WorldLayers.Register`
 
 ## Rules that keep the game stable
 

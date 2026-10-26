@@ -1,5 +1,10 @@
 using Core.Game;
 using Core.Game.Logic;
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Net;
+using Core.Game.Sacrifices;
+using Core.Game.Village;
 using Core.Game.Village.Kernels;
 using Core.Game.Rendering.Messages;
 using Sadk.Engine.Content;

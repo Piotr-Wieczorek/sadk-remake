@@ -1,8 +1,11 @@
+using Core.Game.Map;
+using Core.Game.Sacrifices;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 // logic.vi_* (lua-runtime.md §3.6 "Buildings"; read in Ghidra 2026-10-16). "The building at the cell" is the building anchored
 // on it (object layer 1, NVillage::System::FindBuildingAtOrNearest(cell, 0) S 00558890: VillageSystem.BuildingAt); "finished"
@@ -25,7 +28,7 @@ public sealed partial class LogicLibrary
     {
         if (!ValidCell(a.Int(1), a.Int(2)) || !ValidPlayer(a.Int(0))) return LuaResult.None;
         var b = OwnBuildingAt(a.Int(0), Cell(a, 1));
-        return LuaResult.Of(b is not null && b.Type?.OriginalId == a.Int(3));
+        return LuaResult.Of(b is not null && b.Type?.Id == a.Int(3));
     }
 
     /// <summary>
@@ -39,7 +42,7 @@ public sealed partial class LogicLibrary
         if (!ValidPlayer(player) || Sys<VillageSystem>() is not { } village) return LuaResult.None;
         int type = a.Int(1);
         foreach (var b in village.Buildings)
-            if (b.Owner == player && b.Finished && b.Type?.OriginalId == type) return Position(b.Cell);
+            if (b.Owner == player && b.Finished && b.Type?.Id == type) return Position(b.Cell);
         return LuaResult.None;
     }
 
@@ -74,7 +77,7 @@ public sealed partial class LogicLibrary
         if (name.Length == 0) return LuaResult.None;
         var script = Script;
         foreach (var b in village.Buildings.ToArray())
-            if (village.ById(b.Id) == b && b.Owner == player && b.Finished && b.Type?.OriginalId == type)
+            if (village.ById(b.Id) == b && b.Owner == player && b.Finished && b.Type?.Id == type)
                 script.CallIfDefined(name, (double)b.Cell.X, (double)b.Cell.Y);
         return LuaResult.None;
     }
@@ -247,7 +250,7 @@ public sealed partial class LogicLibrary
     /// A good by its original id; a Lua error for an id the registry lacks.
     /// </summary>
     static Sadk.Engine.Registry.RegistryEntry GoodOfId(int id) =>
-        World.Registry is { } r && r.TryGetByOriginalId(BaseKinds.Good, id, out var e)
+        World.Registry is { } r && r.TryGetById(BaseKinds.Good, id, out var e)
             ? e
             : throw new LuaBindingException($"no good {(uint)id:x8} in the registry");
 }

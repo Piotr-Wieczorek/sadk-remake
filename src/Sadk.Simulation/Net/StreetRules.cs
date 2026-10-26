@@ -1,6 +1,7 @@
+using Core.Game.Map;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// The cell predicates of the street net that read only the map (<c>ai::game::GameQuery</c>; streets-transport.md §3.1,

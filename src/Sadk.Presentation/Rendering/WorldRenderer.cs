@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 using Sadk.Engine.Mods;
 
 namespace Sadk.Presentation.Rendering;
@@ -10,6 +11,7 @@ namespace Sadk.Presentation.Rendering;
 /// <see cref="WorldRenderer.Environment"/> where it is the world's environment, and asks for the mirror picture through
 /// <see cref="WorldRenderer.Mirror"/> where its materials read it.
 /// </summary>
+[ModApi]
 public interface IWorldLayer
 {
     /// <summary>
@@ -78,6 +80,7 @@ public static class WorldLayers
     /// layer (a mod's own terrain for <c>core.game.terrain</c>) until it is disposed; then the one it replaced is back.
     /// Dispose the result to take the layer away again.
     /// </summary>
+    [ModApi]
     public static IDisposable Register(string world, string name, int order, Func<IWorldLayer> create) =>
         Of(world).Register(name, new Entry(name, order, create));
 

@@ -1,6 +1,10 @@
+using Core.Game.AI.Save;
+using Core.Game.Map;
+using Core.Game.Navy;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Expansion;
 
 /// <summary>
 /// <c>MilitaryMapElement</c> (0x28; ai-player.md §2.2): the military weights of one player in one 8 x 8 low-res cell.

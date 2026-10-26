@@ -162,7 +162,7 @@ public sealed class GameRulesTests
         host.Step(10);
         var bytes = host.Save();
         var save = SaveGame.Parse(bytes, MatchKit.Registry);
-        Assert.Equal(catalog.Rules.Fingerprint, RuleSet.FingerprintOf(save.Rules!));
+        Assert.Equal(catalog.Rules.Fingerprint, RuleSet.FingerprintOf(save.Identity!.Rules!));
         var same = World.Load(catalog, MatchKit.Registry, save);
         Assert.DoesNotContain(same.BuildWarnings, w => w.Contains("rules"));
         var again = MatchKit.Host(same);
@@ -173,7 +173,7 @@ public sealed class GameRulesTests
         using var stream = new MemoryStream();
         host.Log.Write(stream, world.Catalog.Commands);
         var header = CommandLog.ReadHeader(stream.ToArray());
-        Assert.Equal(catalog.Rules.Fingerprint, RuleSet.FingerprintOf(header.Rules));
-        Assert.Equal(catalog.Rules.Fingerprint, RuleSet.FingerprintOf(CommandLog.Read(stream.ToArray(), catalog.Commands).Rules));
+        Assert.Equal(catalog.Rules.Fingerprint, RuleSet.FingerprintOf(header.Identity.Rules!));
+        Assert.Equal(catalog.Rules.Fingerprint, RuleSet.FingerprintOf(CommandLog.Read(stream.ToArray(), catalog.Commands).Identity.Rules!));
     }
 }

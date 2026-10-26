@@ -1,3 +1,4 @@
+using Core.Game.AI.Economy;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;

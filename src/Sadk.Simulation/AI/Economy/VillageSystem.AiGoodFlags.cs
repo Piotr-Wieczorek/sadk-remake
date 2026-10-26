@@ -1,7 +1,7 @@
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The good-flag setter the computer player calls (ai-player.md §3.9 GoodsArrangement), beside the toggle of command 0x2001e.
 public sealed partial class VillageSystem

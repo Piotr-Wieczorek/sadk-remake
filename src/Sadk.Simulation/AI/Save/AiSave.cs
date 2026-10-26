@@ -1,6 +1,8 @@
+using Core.Game.AI.Construction;
+using Core.Game.AI.Needs;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Save;
 
 /// <summary>
 /// The value types of the AI's save records (ai-player.md §7, "Encodings of the shared value types"): an AI grid position

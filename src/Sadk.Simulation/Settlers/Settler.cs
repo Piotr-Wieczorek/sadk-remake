@@ -1,10 +1,12 @@
+using Core.Game.Entities;
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 /// <summary>
 /// <c>NSettlers::Settler</c> (0x118 bytes, vftable 007f83bc; settlers-jobs.md §2.3): the base of every walking figure. It
@@ -34,7 +36,7 @@ public abstract partial class Settler : SettlerCore, IListedSettler, ISettlerVie
         System = system;
         Id = id;
         Profession = profession;
-        ProfessionId = profession.OriginalId ?? -1;
+        ProfessionId = profession.Id;
         LeaveMap = new LeaveMap(this);
         // a worker standing at its idle position leaves through its own movie (LeaveBuilding::Start S 00776f40)
         LeaveBuilding = this is Worker worker && system.WorkerJobs is { } jobs

@@ -3,7 +3,7 @@ using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Statistics;
 
 /// <summary>
 /// One player's statistics (<c>NLogic::PlayerStatistics</c>, 0xb4 bytes, players-victory.md §2.5): whether it samples (+0x04),

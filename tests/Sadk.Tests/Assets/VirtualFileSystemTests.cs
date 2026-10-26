@@ -25,7 +25,8 @@ public sealed class VirtualFileSystemTests : IDisposable
     }
 
     [Theory]
-    [InlineData(@"[data]\game\Buildings\X.kex", "game/Buildings/X.kex")]
+    [InlineData(@"[data]\Buildings\X.kex", "game/Buildings/X.kex")]
+    [InlineData(@" [DATA]/map//x.dds", "game/map/x.dds")]
     [InlineData("game//a/./b.dds", "game/a/b.dds")]
     [InlineData("data/data.lua", "data/data.lua")]
     [InlineData("/game/a.txt", "game/a.txt")]
@@ -47,7 +48,7 @@ public sealed class VirtualFileSystemTests : IDisposable
         using var vfs = new VirtualFileSystem();
         vfs.Mount(new DirectoryLayer("install", Layer("install", "game/b/House.dds", "game/b/House.kex")));
         vfs.Mount(new DirectoryLayer("mod:pack", Layer("mod", "game/b/house.png")));
-        var tex = vfs.Resolve(@"[data]\game\b\HOUSE.tga", AssetKinds.Texture);
+        var tex = vfs.Resolve(@"[data]\b\HOUSE.tga", AssetKinds.Texture);
         Assert.Equal("mod:pack", tex!.Layer.Name);
         Assert.Equal("game/b/house.png", tex.Path);
         // within one layer the kind's order decides: .glb before .kex, .dds before .png

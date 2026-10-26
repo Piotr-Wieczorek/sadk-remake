@@ -1,8 +1,12 @@
+using Core.Game.Entities;
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Construction;
 
 /// <summary>
 /// <c>ai::game::GameQueryHelper::ScoreSite(player, type, pos)</c> S 00534830 (ai-player.md §3.6; the body read 2026-10-16): the

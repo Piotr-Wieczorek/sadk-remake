@@ -84,28 +84,19 @@ public sealed record SimHostOptions
 #endif
 
     /// <summary>
-    /// For the command log: the mod set's registry checksum and its simulation mods.
+    /// The options of a loaded mod set: the tick interval from its registry.
     /// </summary>
-    public string RegistryChecksum { get; init; } = "";
-
-    public IReadOnlyList<(string Id, string Version)> Mods { get; init; } = Array.Empty<(string, string)>();
-
-    /// <summary>
-    /// The options of a loaded mod set: the tick interval from its registry, its registry checksum and match set.
-    /// </summary>
-    public static SimHostOptions For(ModSet set, int localPlayer = 0) => For(set.Registry, set.MatchSet, localPlayer);
+    public static SimHostOptions For(ModSet set, int localPlayer = 0) => For(set.Registry, localPlayer);
 
     /// <summary>
     /// The same from a mod's context (a mode or overlay that runs a world).
     /// </summary>
-    public static SimHostOptions For(ModContext ctx, int localPlayer = 0) => For(ctx.Registry, ctx.MatchSet, localPlayer);
+    public static SimHostOptions For(ModContext ctx, int localPlayer = 0) => For(ctx.Registry, localPlayer);
 
-    static SimHostOptions For(Sadk.Engine.Registry.Registry registry, IReadOnlyList<(string Id, string Version)> matchSet, int localPlayer) => new()
+    static SimHostOptions For(Sadk.Engine.Registry.Registry registry, int localPlayer) => new()
     {
         TickInterval = registry.Get<GameConfigDef>(BaseKinds.Config, BaseKinds.GameConfigKey).GameSpeed,
         LocalPlayer = localPlayer,
-        RegistryChecksum = registry.Checksum,
-        Mods = matchSet,
     };
 }
 
@@ -160,7 +151,7 @@ public sealed partial class SimHost : ISimHost
         this.transport = transport;
         this.options = options;
         checksum = options.Checksum ?? (w => w.ComputeChecksum());
-        Log = new CommandLog(world.Setup) { RegistryChecksum = options.RegistryChecksum, Mods = options.Mods, Rules = world.Rules.Record };
+        Log = new CommandLog(world.Setup) { Identity = world.Identity };
         // what the world's build emitted is published with the first frame
         var events = world.TakeEvents();
         if (events.Length > 0) built = new TickRecord(-1, true, events, null, 0);

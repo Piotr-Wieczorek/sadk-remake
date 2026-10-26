@@ -1,9 +1,13 @@
 using Core.Game.Logic;
+using Core.Game.Military;
+using Core.Game.Net;
+using Core.Game.Settlers;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 public sealed partial class Building
 {
@@ -272,7 +276,7 @@ public sealed partial class VillageSystem
         if (!PlayerTable.IsSlot(player) || World.System<PlayerTable>()[player] is not { Tribe: { } tribe } p) return 0;
         int total = 0;
         foreach (int level in SoldierTable.LevelRange(MilitaryConfig, tribe, kind, false))
-            if (SoldierTable.GetSoldier(MilitaryConfig, tribe, kind, level)?.Entry is { OriginalId: { } id }) total += p.Stock.CountOf(id);
+            if (SoldierTable.GetSoldier(MilitaryConfig, tribe, kind, level)?.Entry is { Id: var id }) total += p.Stock.CountOf(id);
         return total;
     }
 }

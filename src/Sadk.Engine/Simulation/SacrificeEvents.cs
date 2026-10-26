@@ -7,6 +7,7 @@ namespace Sadk.Engine.Simulation;
 /// +0xa0..+0xb4, quests-sacrifices-stats.md §9): the scene's effect movies at the sacrifice building, the buffs on the
 /// owner's settlers and buildings, the HUD's sacrifice bar.
 /// </summary>
+[ModApi]
 public enum SacrificeStateKind : byte
 {
     /// <summary>
@@ -50,6 +51,7 @@ public enum SacrificeStateKind : byte
 /// research states); <c>Owner</c> and <c>Target</c> the players (the target only for a started or removed sacrifice, else
 /// −1).
 /// </summary>
+[ModApi]
 public sealed record SacrificeState(EntityId Building, SacrificeStateKind State) : SimEvent
 {
     public EntityId Sacrifice { get; init; } = EntityId.None;
@@ -61,6 +63,7 @@ public sealed record SacrificeState(EntityId Building, SacrificeStateKind State)
 /// <summary>
 /// The four one-shot effects the scene shows on a subject (callback slots +0xb8..+0xc4, quests-sacrifices-stats.md §3.2.7).
 /// </summary>
+[ModApi]
 public enum SacrificeEffectKind : byte
 {
     /// <summary>
@@ -92,6 +95,7 @@ public enum SacrificeEffectKind : byte
 /// before the effect itself, as the original raises its callback first. <c>Sacrifice</c> is the running sacrifice, <c>Owner</c>
 /// its owner, <c>Cell</c> where the scene plays the effect.
 /// </summary>
+[ModApi]
 public sealed record SacrificeEffectApplied(SacrificeEffectKind Kind, EntityId Subject) : SimEvent
 {
     public EntityId Sacrifice { get; init; } = EntityId.None;
@@ -111,6 +115,7 @@ public sealed record SacrificeEffectApplied(SacrificeEffectKind Kind, EntityId S
 /// <param name="StartTick">the logic tick of the start (shifted forward after a cinematic)</param>
 /// <param name="Progress"><c>Sacrifice::GetProgress</c> S 00660090: elapsed over duration, float32</param>
 /// <param name="RemainingTicks"><c>Sacrifice::GetRemainingTicks</c> S 00660070</param>
+[ModApi]
 public sealed record RunningSacrificeInfo(EntityId Id, EntityId Building, int Owner, int Target, RegistryEntry Definition, int StartTick,
     float Progress, int RemainingTicks);
 
@@ -119,6 +124,7 @@ public sealed record RunningSacrificeInfo(EntityId Id, EntityId Building, int Ow
 /// cool-downs and the research of a player, the modifier tables, and the state of a sacrifice building with the check codes
 /// of its buttons (quests-sacrifices-stats.md §3.2; ingame-ui.md §3.8.9). Valid between two advances of the tick driver.
 /// </summary>
+[ModApi]
 public interface ISacrificesView
 {
     /// <summary>

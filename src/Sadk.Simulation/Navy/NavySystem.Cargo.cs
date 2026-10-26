@@ -1,8 +1,11 @@
-using Core.Game.Map.Kernels;
+using Core.Game.Map;
+using Core.Game.Net;
+using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
+using Core.Game.Transport;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 // The cargo (ai::navy::NavyCargo, navy.md §2.7, §3.9): packages and settlers aboard, loading and unloading at the harbour flags.
 // Read 2026-10-16: S 005bd4e0, S 005bcea0, S 005bcfa0, S 005bcd10, S 005bd270, S 005bd3b0, S 005bd0f0, S 005bce30, S 005bb420,

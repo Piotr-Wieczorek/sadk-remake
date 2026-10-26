@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// Placing a flag, which splits a street that passes the cell (streets-transport.md §3.1).

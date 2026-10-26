@@ -1,3 +1,5 @@
+using Core.Game.Navy;
+using Core.Game.Net;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
@@ -576,8 +578,9 @@ public sealed partial class MenuSelection
     public void ToggleGoodFlag(Sadk.Engine.Registry.RegistryEntry good)
     {
         // SendToggleGoodFlag reads the game's selection (GameTarget)
-        if (GameTarget.Kind != GameSelection.Building || good.OriginalId is not { } id || id == 0 || id == -1) return;
-        Send(new Core.Game.ToggleGoodFlag(GameTarget.Id.Value, id));
+        int id = good.Id;
+        if (GameTarget.Kind != GameSelection.Building || id == 0 || id == -1) return;
+        Send(new Core.Game.Village.ToggleGoodFlag(GameTarget.Id.Value, id));
     }
 
     /// <summary>

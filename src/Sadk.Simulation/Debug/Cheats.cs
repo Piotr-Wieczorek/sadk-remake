@@ -1,8 +1,10 @@
+using Core.Game.Map;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Debug;
 
 /// <summary>
 /// The simulation parts of the original's typed cheats (the chat line, <c>nMenu::Game::OnKeyDown</c> S 005ec340;

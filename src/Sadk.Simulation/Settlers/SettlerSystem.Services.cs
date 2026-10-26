@@ -1,10 +1,12 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Sacrifices;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 public sealed partial class SettlerSystem
 {

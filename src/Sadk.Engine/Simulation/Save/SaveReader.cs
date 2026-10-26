@@ -1,7 +1,5 @@
-using System.Buffers.Binary;
-using System.Text;
 using Sadk.Engine.Registry;
-using Sadk.Formats.Container;
+using Sadk.Formats.Binary;
 
 namespace Sadk.Engine.Simulation;
 
@@ -15,24 +13,13 @@ public sealed class SaveFormatException : Exception
 }
 
 /// <summary>
-/// Reads what <see cref="SaveWriter"/> wrote, in the same order (the original's <c>Load</c> slots, save-format.md §2.2). Unlike
-/// the original's reader (which uses only the version of a tag and never compares its name, S 0057cf80) it checks the name's
-/// CRC and length of every tag and refuses a version it does not know, so a save written by another layout fails at the first
-/// section that differs instead of desynchronising silently (save-format.md §9).
+/// Reads what <see cref="SaveWriter"/> wrote, in the same order (the original's <c>Load</c> slots, save-format.md §2.2), in the
+/// original's tagged-section form with its checks (<see cref="TaggedReader"/>); what cannot be read is a
+/// <see cref="SaveFormatException"/>.
 /// </summary>
-public sealed class SaveReader
+public sealed class SaveReader : TaggedReader
 {
-    readonly byte[] data;
-    readonly int end;
-
-    public SaveReader(byte[] data, int offset, int count, Registry.Registry? registry)
-    {
-        if (offset < 0 || count < 0 || offset + count > data.Length) throw new ArgumentOutOfRangeException(nameof(count));
-        this.data = data;
-        Position = offset;
-        end = offset + count;
-        Registry = registry;
-    }
+    public SaveReader(byte[] data, int offset, int count, Registry.Registry? registry) : base(data, offset, count) => Registry = registry;
 
     public SaveReader(byte[] data, Registry.Registry? registry) : this(data, 0, data.Length, registry) { }
 
@@ -41,112 +28,23 @@ public sealed class SaveReader
     /// </summary>
     public Registry.Registry? Registry { get; }
 
-    public int Position { get; private set; }
-    public int Remaining => end - Position;
-
-    public SaveFormatException Fail(string what) => new($"save @0x{Position:x}: {what}");
-
-    ReadOnlySpan<byte> Take(int n)
-    {
-        if (n < 0 || n > end - Position) throw Fail($"needs {n} bytes, {end - Position} left");
-        var s = data.AsSpan(Position, n);
-        Position += n;
-        return s;
-    }
+    public override SaveFormatException Fail(string what) => new($"save @0x{Position:x}: {what}");
 
     /// <summary>
-    /// A section tag (<c>ReadSection</c> S 0057cf80): returns the stored version. The name must be <paramref name="name"/> and
-    /// the version one of <paramref name="versions"/> (any version when none are given).
+    /// <c>NLogic::Unique::Load</c> S 00538710 (<see cref="TaggedReader.UniqueId"/>).
     /// </summary>
-    public int Section(string name, params int[] versions)
-    {
-        int at = Position;
-        int v = Int32();
-        uint crc = UInt32(), len = UInt32();
-        var bytes = Encoding.ASCII.GetBytes(name);
-        if (crc != Crc32.Compute(bytes) || len != bytes.Length)
-        {
-            Position = at;
-            throw Fail($"expected the section \"{name}\" (a tag with crc {crc:x8}, length {len})");
-        }
-        if (versions.Length > 0 && Array.IndexOf(versions, v) < 0)
-        {
-            Position = at;
-            throw Fail($"\"{name}\" version {v} is not one this reader knows ({string.Join(", ", versions)})");
-        }
-        return v;
-    }
-
-    /// <summary>
-    /// Whether the next bytes are the tag of <paramref name="name"/> (the stream does not move).
-    /// </summary>
-    public bool AtSection(string name)
-    {
-        if (Remaining < 12) return false;
-        var bytes = Encoding.ASCII.GetBytes(name);
-        return BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(Position + 4)) == Crc32.Compute(bytes)
-               && BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(Position + 8)) == bytes.Length;
-    }
-
-    /// <summary>
-    /// A bool of 4 bytes, any value other than 0 is true (<c>ReadBool</c> S 00780490).
-    /// </summary>
-    public bool Bool() => UInt32() != 0;
-
-    public byte Byte() => Take(1)[0];
-    public ushort UInt16() => BinaryPrimitives.ReadUInt16LittleEndian(Take(2));
-    public short Int16() => BinaryPrimitives.ReadInt16LittleEndian(Take(2));
-    public int Int32() => BinaryPrimitives.ReadInt32LittleEndian(Take(4));
-    public uint UInt32() => BinaryPrimitives.ReadUInt32LittleEndian(Take(4));
-    public long Int64() => BinaryPrimitives.ReadInt64LittleEndian(Take(8));
-    public ulong UInt64() => BinaryPrimitives.ReadUInt64LittleEndian(Take(8));
-    public float Single() => BitConverter.UInt32BitsToSingle(UInt32());
-    public double Double() => BitConverter.UInt64BitsToDouble(UInt64());
-    public byte[] Bytes(int n) => Take(n).ToArray();
-
-    /// <summary>
-    /// A u32 count, refused when that many records of at least <paramref name="minBytesEach"/> bytes cannot fit in what is
-    /// left (the original has no such check and allocates what the file says).
-    /// </summary>
-    public int Count(int minBytesEach = 1)
-    {
-        uint n = UInt32();
-        if ((long)n * Math.Max(1, minBytesEach) > Remaining) throw Fail($"a count of {n} cannot fit in {Remaining} bytes");
-        return (int)n;
-    }
-
-    /// <summary>
-    /// <c>ReadString</c> S 007808d0 bounded: a length of 0x800 or more is refused (the original overflows its stack buffer);
-    /// the bytes are Latin-1; like the original's, the result ends at the first zero byte.
-    /// </summary>
-    public string String()
-    {
-        uint n = UInt32();
-        if (n >= 0x800) throw Fail($"a string of {n} bytes");
-        var bytes = Take((int)n);
-        int zero = bytes.IndexOf((byte)0);
-        return Encoding.Latin1.GetString(zero >= 0 ? bytes[..zero] : bytes);
-    }
-
-    /// <summary>
-    /// <c>NLogic::Unique::Load</c> S 00538710: the tag <c>logic UniqueId</c> and the id.
-    /// </summary>
-    public EntityId Unique()
-    {
-        Section("logic UniqueId", 0);
-        return new EntityId(Int64());
-    }
+    public EntityId Unique() => new(UniqueId());
 
     public MapPos Cell()
     {
-        Section("PatternCursor", 0);
-        return new MapPos(Int32(), Int32());
+        var c = PatternCursor();
+        return new MapPos(c.X, c.Y);
     }
 
     public FinePos Fine()
     {
-        Section("ElevationCursor", 0);
-        return new FinePos(Int32(), Int32());
+        var c = ElevationCursor();
+        return new FinePos(c.X, c.Y);
     }
 
     public List<MapPos> Cells()
@@ -172,7 +70,7 @@ public sealed class SaveReader
             string key = String();
             return registry.TryGet(kind, key, out var keyed) ? keyed : throw Fail($"the {kind} '{key}' is not in the registry");
         }
-        return registry.TryGetByOriginalId(kind, id, out var e) ? e : throw Fail($"the {kind} with the property id {id:x8} is not in the registry");
+        return registry.TryGetById(kind, id, out var e) ? e : throw Fail($"the {kind} with the property id {id:x8} is not in the registry");
     }
 
     /// <summary>
@@ -191,8 +89,8 @@ public sealed class SaveReader
     public SaveReader Block()
     {
         int n = Count();
-        var inner = new SaveReader(data, Position, n, Registry);
-        Position += n;
+        var inner = new SaveReader(Data, Position, n, Registry);
+        Skip(n);
         return inner;
     }
 

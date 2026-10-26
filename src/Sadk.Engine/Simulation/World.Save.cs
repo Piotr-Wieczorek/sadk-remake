@@ -194,10 +194,10 @@ public sealed partial class World
         }
         foreach (var id in save.Extensions.Keys)
             if (SystemById(id) is not ISaveSection) load.Warn($"the save's section of {id} has no system in this mod set: skipped");
-        // the rules the save ran by (RuleSet.Record): a mod set that resolves others plays on by its own, which differs
-        // from the saved match from here on (docs/remake/mods.md §14)
-        if (save.Rules is { } rules && RuleSet.FingerprintOf(rules) is var saved && saved != Rules.Fingerprint)
-            load.Warn($"the save ran by the rules {saved}; this mod set's are {Rules.Fingerprint}");
+        // what the save ran with (its mods, systems, rules, startup settings): a mod set that differs plays on by its own,
+        // which differs from the saved match from here on (docs/remake/mods.md §10, §14 item 7)
+        if (save.Identity is { } saved)
+            foreach (var warning in saved.Compare(Identity, "the save")) load.Warn(warning);
         // the net tick length is the session's; the game speed is not restored: the original's is a profile value that every
         // game entered starts at 1.0 (save-format.md §7, a game saved at speed 3 ran at speed 1 after the load, live
         // 2026-10-12), so a game saved at another speed continues at 1 (and its checksums differ by the speed)

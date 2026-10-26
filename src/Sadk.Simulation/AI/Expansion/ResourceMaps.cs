@@ -1,8 +1,11 @@
+using Core.Game.AI.Save;
+using Core.Game.Entities;
 using Core.Game.Logic;
+using Core.Game.Map;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Expansion;
 
 /// <summary>
 /// <c>NAI::ResourceMapElement</c> (0x14; ai-player.md §2.2; <c>ctor_Init</c> S 0059c010): one resource of a resource cell. Source

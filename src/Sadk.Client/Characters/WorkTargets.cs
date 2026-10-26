@@ -1,3 +1,9 @@
+using Core.Game.Entities;
+using Core.Game.Map;
+using Core.Game.Navy;
+using Core.Game.Settlers;
+using Core.Game.Settlers.Kernels;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.Characters;

@@ -1,6 +1,7 @@
+using Core.Game.AI.Needs;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Military;
 
 // The attack modules of the computer player's MilitarySystem (ai-player.md §2.1, §3.12, §3.13; read 2026-10-25): the
 // AttackSystem (+0x84) with its target selection (+0xc) and execution (+0x6c), the MilitaryLimiter (+0x28c), the attack

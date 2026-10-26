@@ -1,8 +1,11 @@
+using Core.Game.Map;
+using Core.Game.Settlers;
+using Core.Game.Transport;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // A new game's start buildings (Game_CreatePlayersFromDescriptor S 005abb60 step 7; players-victory.md §3.4).
 public sealed partial class VillageSystem : INewPlayerHandler
@@ -36,7 +39,7 @@ public sealed partial class VillageSystem : INewPlayerHandler
         var registry = World.Registry;
         foreach (var (good, amount) in start.InitialGoods)
         {
-            if (registry is not null && registry.TryGetByOriginalId(BaseKinds.Good, good, out var entry)) b.OutputStock.AddEntry(entry, amount);
+            if (registry is not null && registry.TryGetById(BaseKinds.Good, good, out var entry)) b.OutputStock.AddEntry(entry, amount);
             else Warn($"player {start.Player.Index}: the start good {(uint)good:x8} is not in the registry");
         }
         b.OutputStock.AddList(start.Bonus);
@@ -61,12 +64,12 @@ public sealed partial class VillageSystem : INewPlayerHandler
         player.MobileStock.Clear();
         if (TransportSys is { } transport)
             foreach (var p in transport.PackagesOf(player.Index))
-                if (p.Good.OriginalId is { } id) player.MobileStock.Add(id);
+                player.MobileStock.Add(p.Good.Id);
         if (!World.TryGetSystem<SettlerSystem>(out var settlers)) return;
         int carrierGood = -1;
         if (player.TribeDef is { } tribe)
             foreach (var job in tribe.Jobs)
-                if (job.Definition is { SettlerType: not SettlerType.Soldier } && job.Entry?.OriginalId is { } id) carrierGood = id;
+                if (job.Definition is { SettlerType: not SettlerType.Soldier } && job.Entry?.Id is { } id) carrierGood = id;
         if (carrierGood != -1)
             foreach (var s in settlers.Of(SettlerType.Carrier))
                 if (s.Player == player.Index && s.ProfessionId == carrierGood) player.MobileStock.Add(carrierGood);
@@ -76,7 +79,7 @@ public sealed partial class VillageSystem : INewPlayerHandler
         static void AddStock(Player player, Building b)
         {
             foreach (var (good, n) in b.OutputStock.Entries)
-                if (good.OriginalId is { } id) player.Stock.Add(id, n);
+                player.Stock.Add(good.Id, n);
         }
     }
 
@@ -95,7 +98,7 @@ public sealed partial class VillageSystem : INewPlayerHandler
         {
             if (b.Owner != player.Index) continue;
             bool counts = b.Type == type
-                || b.Definition.Military.TerritoryBuilding && (b.Tribe?.OriginalId ?? -1) != player.TribeId && b.Definition.Size == size;
+                || b.Definition.Military.TerritoryBuilding && (b.Tribe?.Id ?? -1) != player.TribeId && b.Definition.Size == size;
             if (!counts) continue;
             if (b.Finished) finished++;
             else unfinished++;

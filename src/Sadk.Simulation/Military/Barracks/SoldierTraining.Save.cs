@@ -1,7 +1,7 @@
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military.Barracks;
 
 public sealed partial class SoldierTraining
 {

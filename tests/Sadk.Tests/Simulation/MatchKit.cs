@@ -1,4 +1,5 @@
 using Core.Game;
+using Core.Game.Village;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Content;
 using Sadk.Engine.Content.Properties;
@@ -43,7 +44,9 @@ static class MatchKit
 
     static readonly Lazy<Loaded?> Shared = new(Load);
 
-    static Loaded? Load()
+    static Loaded? Load() => Load(null);
+
+    static Loaded? Load(Action<Sadk.Engine.Registry.Registry>? definitions)
     {
         if (Conversion is not { } conversion) return null;
         var vfs = new VirtualFileSystem();
@@ -54,6 +57,7 @@ static class MatchKit
         var library = new PropertiesLibrary();
         library.Attach(db);
         CoreGameDataStage.Define(db, vfs, new ModLog("core.game", _ => { }), new MoonSharpPropertyHost(library));
+        definitions?.Invoke(registry);
         registry.Freeze();
         return new Loaded(registry, vfs, db.Creates);
     }
@@ -67,6 +71,13 @@ static class MatchKit
     public static VirtualFileSystem Vfs => Shared.Value!.Vfs;
 
     public static LoadedMap Map(string name) => MatchMaps.Load(Vfs, Registry, name);
+
+    /// <summary>
+    /// A registry of its own (not the shared one): core.game's data stage, then <paramref name="definitions"/> as a mod's data
+    /// stage would add them, then the freeze. Null without a conversion.
+    /// </summary>
+    public static Sadk.Engine.Registry.Registry? RegistryWith(Action<Sadk.Engine.Registry.Registry> definitions) =>
+        Load(definitions)?.Registry;
 
     /// <summary>
     /// What a match state needs from the mod set, as core.game alone gives it: its match libraries (without texts, so

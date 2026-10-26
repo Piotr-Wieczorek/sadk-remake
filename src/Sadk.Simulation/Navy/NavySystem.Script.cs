@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 // What the map script's bindings need of the navy beyond the other partial files (MapScript/LogicLibrary.Navy.cs).
 public sealed partial class NavySystem

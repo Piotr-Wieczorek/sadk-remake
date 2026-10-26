@@ -1,4 +1,5 @@
 using Core.Game;
+using Core.Game.Navy;
 using Sadk.Engine.Simulation;
 
 namespace Sadk.Tests.Simulation;

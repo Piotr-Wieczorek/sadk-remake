@@ -1,6 +1,8 @@
+using Core.Game.Military.Barracks;
+using Core.Game.Statistics;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The village's side of the soldier training (military.md §3.4): the component made at placement and switched off for the
 // headquarters, the casern branches of the production calls (CanStartProduction S 00565bd0, StartProductionCycle S 005657c0,

@@ -1,6 +1,7 @@
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Victory;
 
 /// <summary>
 /// <c>0x2002B GE_PlayerLeftGame</c> (<c>Event1Integer</c>: the player index that left, not the sender;

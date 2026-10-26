@@ -1,7 +1,8 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// <c>NLogic::AStarStreet</c> (streets-transport.md §3.2; the virtual slots of <c>NMap::AStar</c>, vtable S 007f89c8): the

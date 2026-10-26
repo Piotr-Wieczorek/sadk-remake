@@ -1,7 +1,13 @@
+using Core.Game.Map;
+using Core.Game.MapScript;
+using Core.Game.Navy;
+using Core.Game.Settlers;
+using Core.Game.Statistics;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Sacrifices;
 
 /// <summary>
 /// The navy's side of the one-shot sacrifice effects (quests-sacrifices-stats.md §3.2.7): the harbours every

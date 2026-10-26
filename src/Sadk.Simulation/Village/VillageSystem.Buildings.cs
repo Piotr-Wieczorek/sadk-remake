@@ -1,7 +1,11 @@
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Military.Barracks;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The village's buildings (NVillage::System, 0xc0 bytes, village-buildings.md §2.2): the vector in insertion order (the update
 // and save order), the id map and the category lists, with the lookups the map and the predicates ask of it.
@@ -192,7 +196,7 @@ public sealed partial class VillageSystem : IEntityProvider
             w.Single(b.Construction.RemainingB);
             w.Int64(b.OwnBuilder.Value);
             b.Construction.Stock.WriteChecksum(w);
-            w.Int32(b.ConstructionType?.OriginalId ?? -1);
+            w.Int32(b.ConstructionType?.Id ?? -1);
             w.Bool(b.Construction.Paused);
             w.Bool(b.Production.Enabled);
             w.Bool(b.Production.CycleRunning);
@@ -228,7 +232,7 @@ public sealed partial class VillageSystem : IEntityProvider
         foreach (var r in remains.Values)
         {
             w.Int32(r.TypeId);
-            w.Int32(r.BuildingType?.OriginalId ?? -1);
+            w.Int32(r.BuildingType?.Id ?? -1);
             w.Int64(r.Id.Value);
             w.Int32(r.Cell.X);
             w.Int32(r.Cell.Y);

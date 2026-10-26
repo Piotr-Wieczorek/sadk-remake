@@ -5,6 +5,7 @@ namespace Sadk.Engine.Assets;
 /// extension a reference carries as a hint only (docs/remake/assets.md §5.2), so a mod replaces a <c>.kex</c> model by a
 /// <c>.glb</c> or a <c>.dds</c> texture by a <c>.png</c> at the same path.
 /// </summary>
+[ModApi]
 public sealed class AssetKind
 {
     public string Name { get; }

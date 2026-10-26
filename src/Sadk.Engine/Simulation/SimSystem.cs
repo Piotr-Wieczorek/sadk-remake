@@ -6,6 +6,7 @@ namespace Sadk.Engine.Simulation;
 /// (<see cref="SimSystemAttribute"/>). A system holds its own state, writes it into the checksum and offers read-only views
 /// by implementing view interfaces (<see cref="World.View{TView}"/>).
 /// </summary>
+[ModApi]
 public abstract class SimSystem
 {
     public World World { get; private set; } = null!;
@@ -58,6 +59,7 @@ public abstract class SimSystem
 /// system between two neighbours by naming both: <c>[SimSystem("brewery.yeast", After = "core.game.village", Before =
 /// "core.game.streetnet")]</c>. The id is namespaced like a command's.
 /// </summary>
+[ModApi]
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class SimSystemAttribute : Attribute
 {

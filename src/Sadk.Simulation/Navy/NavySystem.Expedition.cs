@@ -1,8 +1,14 @@
+using Core.Game.Military;
+using Core.Game.Net;
+using Core.Game.Settlers;
+using Core.Game.Transport;
+using Core.Game.Village;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 // Expeditions (NNavy::Expedition, navy.md §2.8, §3.10; navy-and-military.md §6): a ship assigned to a route toward a harbour the
 // player does not own collects a soldier and the building materials, sails, waits for the order and founds a colony. Read

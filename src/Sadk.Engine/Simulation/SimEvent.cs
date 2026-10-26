@@ -8,6 +8,7 @@ namespace Sadk.Engine.Simulation;
 /// whether anyone listens changes nothing. An event carries what its consumer needs at emission time, since the object it
 /// describes may be gone when the event is consumed.
 /// </summary>
+[ModApi]
 public abstract record SimEvent;
 
 /// <summary>
@@ -18,14 +19,17 @@ public abstract record SimEvent;
 /// <param name="Sender">the player index of the sender; -1 for the session itself</param>
 /// <param name="Command">the command's id (<c>core.game.speed</c>)</param>
 /// <param name="Result">accepted, or refused with a reason</param>
+[ModApi]
 public sealed record CommandResolved(int Sender, string Command, CommandResult Result) : SimEvent;
 
 /// <summary>
 /// The game speed was set (sim-boundary.md §5.1, session group): the presentation's time scale follows it.
 /// </summary>
+[ModApi]
 public sealed record SpeedChanged(int Speed) : SimEvent;
 
 /// <summary>
 /// The number of base logic ticks per net tick was set (the original's session event 0x3000D, logic-core.md §3.2).
 /// </summary>
+[ModApi]
 public sealed record NetTickLengthChanged(int Length) : SimEvent;

@@ -1,8 +1,10 @@
+using Core.Game.Map;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Sacrifices;
 
 // Running sacrifices (quests-sacrifices-stats.md §3.2.4..§3.2.9), read in Ghidra 2026-10-16: SacrificePlayerData::StartSacrifice
 // S 006624f0, RemoveSacrifice S 006620a0, UpdateSacrifices S 006621f0, SacrificePlayerTable::RecomputeModifiers S 00662fb0,

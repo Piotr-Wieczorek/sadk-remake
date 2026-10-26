@@ -1,8 +1,9 @@
+using Core.Game.Transport;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 /// <summary>
 /// One requested unit of a ware (<c>NTransport::NeedGoods</c> element <c>{goodId, packageRef}</c>, streets-transport.md §2.6):

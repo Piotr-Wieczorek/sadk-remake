@@ -1,6 +1,8 @@
-using Core.Game.Map.Kernels;
+using Core.Game.Map;
+using Core.Game.Navy;
+using Core.Game.Settlers;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 // A soldier on its way to a ship (an expedition's unit; NSettlers::Soldier::Update S 006594a0, states 0x26 and 0x36; the
 // MoveToShip movie, Settler +0x5c: Start S 00776980, Update S 007768e0). Read 2026-10-16.

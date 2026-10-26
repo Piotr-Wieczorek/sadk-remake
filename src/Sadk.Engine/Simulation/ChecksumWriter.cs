@@ -10,6 +10,7 @@ namespace Sadk.Engine.Simulation;
 /// itself may hash any canonical form (logic-core.md §9). Unlike the original's stream, a string is hashed whole
 /// (UTF-8 bytes after their length), not its first four bytes.
 /// </summary>
+[ModApi]
 public sealed class ChecksumWriter
 {
     static readonly uint[] Table = BuildTable();

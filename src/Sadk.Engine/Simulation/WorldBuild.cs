@@ -13,6 +13,7 @@ namespace Sadk.Engine.Simulation;
 /// recomputes the construction flags of the changed cells).
 /// </para>
 /// </summary>
+[ModApi]
 public enum WorldBuildPhase
 {
     /// <summary>
@@ -67,6 +68,7 @@ public enum WorldBuildPhase
 /// points). The moves are applied to the tick order one after the other, in tick order of the moving systems; naming a
 /// system no loaded mod declares is an error of the catalog.
 /// </summary>
+[ModApi]
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
 public sealed class BuildOrderAttribute : Attribute
 {
@@ -89,6 +91,7 @@ public sealed class BuildOrderAttribute : Attribute
 /// What a world's build hands its systems: the world, its setup and registry, the map (null in no phase that runs: a
 /// world without a map has no phases), whether it is a new game, and the build's report.
 /// </summary>
+[ModApi]
 public sealed class WorldBuild
 {
     internal WorldBuild(World world, S2mMap map, bool newGame, MapScriptSource? script)

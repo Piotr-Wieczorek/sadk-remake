@@ -8,6 +8,7 @@ namespace Sadk.Engine.Registry;
 /// the data stage, frozen afterwards and checksummed for multiplayer. It knows no content: kinds and entries come from
 /// the mods, <c>base</c> first. A new mod set builds a new registry (mods.md §9.3).
 /// </summary>
+[ModApi]
 public sealed partial class Registry
 {
     readonly List<RegistryKind> kinds = new();
@@ -109,14 +110,18 @@ public sealed partial class Registry
         return kindByName.TryGetValue(kind, out var k) && k.byKey.TryGetValue(key, out entry!);
     }
 
-    public bool TryGetByOriginalId(string kind, int originalId, out RegistryEntry entry)
+    /// <summary>
+    /// The entry with this <see cref="RegistryEntry.Id"/>. Before the freeze only the entries defined with an original id
+    /// are found.
+    /// </summary>
+    public bool TryGetById(string kind, int id, out RegistryEntry entry)
     {
         entry = null!;
-        return kindByName.TryGetValue(kind, out var k) && k.byId.TryGetValue(originalId, out entry!);
+        return kindByName.TryGetValue(kind, out var k) && k.byId.TryGetValue(id, out entry!);
     }
 
-    public RegistryEntry GetByOriginalId(string kind, int originalId) =>
-        TryGetByOriginalId(kind, originalId, out var e) ? e : throw new KeyNotFoundException($"no {kind} with id {(uint)originalId:x8}");
+    public RegistryEntry GetById(string kind, int id) =>
+        TryGetById(kind, id, out var e) ? e : throw new KeyNotFoundException($"no {kind} with id {(uint)id:x8}");
 
     /// <summary>
     /// The entries of a kind in definition order.
@@ -124,19 +129,15 @@ public sealed partial class Registry
     public IReadOnlyList<RegistryEntry> Entries(string kind) => Kind(kind).entries;
 
     /// <summary>
-    /// The entries of a kind in ascending <b>signed</b> original id order, as the original's <c>std::map&lt;int, T&gt;</c> iterates
-    /// (properties-data.md §2.2, §8); entries without an id follow in definition order. Fixed at the freeze; before
-    /// it, computed from the current entries.
+    /// The entries of a kind in ascending <b>signed</b> <see cref="RegistryEntry.Id"/> order, as the original's
+    /// <c>std::map&lt;int, T&gt;</c> iterates (properties-data.md §2.2, §8); a mod's entries take their place by the id the
+    /// freeze gave them. Fixed at the freeze; before it, computed from the entries defined with an id.
     /// </summary>
-    public IReadOnlyList<RegistryEntry> EntriesByOriginalId(string kind)
+    public IReadOnlyList<RegistryEntry> EntriesById(string kind)
     {
         var k = Kind(kind);
-        return k.byIdOrder ?? OrderByOriginalId(k);
+        return k.byIdOrder ?? k.byId.Values.OrderBy(e => e.Id).ToArray();
     }
-
-    static RegistryEntry[] OrderByOriginalId(RegistryKind k) =>
-        k.entries.Where(e => e.OriginalId is not null).OrderBy(e => e.OriginalId!.Value)
-            .Concat(k.entries.Where(e => e.OriginalId is null)).ToArray();
 
     /// <summary>
     /// Gives an entry another key (the global naming of <c>base</c>'s entries, lua.md §3.3). References hold the entry, so
@@ -174,13 +175,14 @@ public sealed partial class Registry
     // ---- freeze ----
 
     /// <summary>
-    /// Ends the data stage (mods.md §6.5): resolves every pending reference, assigns the dense indices and the
-    /// signed-id order, validates every definition, makes everything read-only and computes the checksum. Errors of a
+    /// Ends the data stage (mods.md §6.5): gives the entries a mod defined without an original id their id (mods.md
+    /// §6.4), resolves every pending reference, assigns the dense indices and the signed-id order, validates every definition, makes everything read-only and computes the checksum. Errors of a
     /// step are collected and thrown together as a <c>RegistryException</c>; the registry then stays unfrozen.
     /// </summary>
     public void Freeze()
     {
         ThrowIfFrozen("the registry");
+        AssignIds();
         ResolveReferences();
         AssignIndices();
         Validate();
@@ -189,6 +191,48 @@ public sealed partial class Registry
         Checksum = ComputeChecksum();
         IsFrozen = true;
     }
+
+    /// <summary>
+    /// An entry without an original id gets the id its key hashes to (<see cref="IdFromKey"/>). The id is taken in its kind
+    /// like an original one; a clash with another entry's id, or the original's "none" (−1), is an error naming both
+    /// entries. Nothing is assigned unless every entry gets its id.
+    /// </summary>
+    void AssignIds()
+    {
+        var errors = new List<string>();
+        var assigned = new List<(RegistryEntry Entry, int Id)>();
+        foreach (var k in kinds)
+        {
+            var taken = new Dictionary<int, RegistryEntry>(k.byId);
+            foreach (var e in k.entries)
+            {
+                if (e.OriginalId is not null) continue;
+                int id = IdFromKey(e.Key);
+                if (id == -1)
+                    errors.Add($"{e.Owner}: {e}: its key hashes to the id ffffffff, the original's \"none\"; rename it");
+                else if (taken.TryGetValue(id, out var clash))
+                    errors.Add($"{e.Owner}: {e}: its key hashes to the id {(uint)id:x8}, which is already {clash} of {clash.Owner}; rename one");
+                else
+                {
+                    taken[id] = e;
+                    assigned.Add((e, id));
+                }
+            }
+        }
+        if (errors.Count > 0) throw new RegistryException(errors);
+        foreach (var (e, id) in assigned)
+        {
+            e.Id = id;
+            e.Kind.byId[id] = e;
+        }
+    }
+
+    /// <summary>
+    /// The id of an entry a mod defines without an original id: its key hashed like a mod command's wire id
+    /// (<see cref="Sadk.Engine.Simulation.CommandType.HashWireId"/>: FNV-1a over the UTF-8 bytes, top bit set), read as
+    /// signed 32 bit (mods.md §6.4).
+    /// </summary>
+    public static int IdFromKey(string key) => unchecked((int)Sadk.Engine.Simulation.CommandType.HashWireId(key));
 
     void ResolveReferences()
     {
@@ -237,8 +281,8 @@ public sealed partial class Registry
         {
             for (int i = 0; i < k.entries.Count; i++) k.entries[i].Index = i;
             if (!k.OrderedByOriginalId) continue;
-            k.byIdOrder = OrderByOriginalId(k);
-            for (int i = 0; i < k.byIdOrder.Length; i++) k.byIdOrder[i].OriginalIdIndex = i;
+            k.byIdOrder = k.entries.OrderBy(e => e.Id).ToArray();
+            for (int i = 0; i < k.byIdOrder.Length; i++) k.byIdOrder[i].IdIndex = i;
         }
     }
 
@@ -257,7 +301,8 @@ public sealed partial class Registry
     }
 
     /// <summary>
-    /// Per entry: SHA-256 over kind, key, original id and the definition's canonical form. In total: SHA-256 over the
+    /// Per entry: SHA-256 over kind, key, original id and the definition's canonical form. An id the freeze assigned is
+    /// left out: it is a function of the key, which is in. In total: SHA-256 over the
     /// simulation kinds in ordinal name order, each with its entry count and its entries' hashes in definition order
     /// (definition order is the runtime index order, which the simulation sees).
     /// </summary>

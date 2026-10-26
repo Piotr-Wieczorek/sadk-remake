@@ -1,8 +1,12 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Net;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Transport;
 
 /// <summary>
 /// The free packages (<c>PackageNeedSystem</c>, +0xa0; streets-transport.md §2.6, §3.12): packages without a need, in

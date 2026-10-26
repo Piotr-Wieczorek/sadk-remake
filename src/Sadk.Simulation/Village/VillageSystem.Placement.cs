@@ -1,9 +1,14 @@
-using Core.Game.Logic;
+using Core.Game.AI;
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Net;
+using Core.Game.Statistics;
+using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 /// <summary>
 /// The systems that remove the animals standing on a new building's footprint (<c>NResources::System::RemoveAllAnimalsAt</c>
@@ -95,7 +100,7 @@ public sealed partial class VillageSystem
     {
         var b = new Building
         {
-            Type = type, TypeId = type.OriginalId ?? -1, Owner = owner.Index, Cell = cell, FinePos = cell.SampleVertex,
+            Type = type, TypeId = type.Id, Owner = owner.Index, Cell = cell, FinePos = cell.SampleVertex,
             VariantKey = owner.TribeId, Tribe = owner.Tribe,
         };
         CreateTraining(b, owner);
@@ -152,7 +157,7 @@ public sealed partial class VillageSystem
         var registry = World.Registry;
         foreach (var (good, amount) in World.System<MapSystem>().Info.InitialGoodsFor(owner.TribeId))
         {
-            if (registry is not null && registry.TryGetByOriginalId(BaseKinds.Good, good, out var entry)) b.OutputStock.AddEntry(entry, amount);
+            if (registry is not null && registry.TryGetById(BaseKinds.Good, good, out var entry)) b.OutputStock.AddEntry(entry, amount);
             else Warn($"player {owner.Index}: the start good {(uint)good:x8} is not in the registry");
         }
         if (owner.GetsStartBonus && owner.TribeDef is { } tribe) b.OutputStock.AddList(tribe.BonusResources);

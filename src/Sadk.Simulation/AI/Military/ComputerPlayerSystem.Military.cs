@@ -1,6 +1,7 @@
+using Core.Game.Military;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.AI;
 
 // The fight hooks of the computer players (ai-player.md §3.13, §4 "Event-driven entries"): the military calls them through
 // IMilitaryAi. Each forwards to the computer player of the fight's attacker (+0x18), then of its defender (+0x1c), when that one

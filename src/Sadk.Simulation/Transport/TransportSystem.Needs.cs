@@ -1,10 +1,12 @@
 using Core.Game.Logic;
+using Core.Game.Net;
 using Core.Game.Transport.Kernels;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Transport;
 
 /// <summary>
 /// The needs (<c>NeedSystem</c>, streets-transport.md §2.6, §3.11): the village's requests as needs, the open-need index and
@@ -460,7 +462,7 @@ public sealed partial class TransportSystem
         if (World.System<PlayerTable>()[player].TribeDef is not { } tribe || tribe.ConstructionGood?.Entry is not { } construction) return -1;
         foreach (var r in tribe.Buildings)
             if (r.Entry?.Definition is BuildingDef b && ReferenceEquals(b.Production.Product.Good?.Entry, construction))
-                return r.Entry.OriginalId ?? -1;
+                return r.Entry.Id;
         return -1;
     }
 
@@ -481,7 +483,7 @@ public sealed partial class TransportSystem
     // whether the type joins; an entry added here is released (AddEntry leaves it unused) and kept. No type (-1): nothing.
     void Admit(int player, RegistryEntry good, int typeId, bool site, ArrangementGroup group)
     {
-        if (typeId == -1 || !World.Registry!.TryGetByOriginalId(BaseKinds.Building, typeId, out var type)) return;
+        if (typeId == -1 || !World.Registry!.TryGetById(BaseKinds.Building, typeId, out var type)) return;
         if (GroupMembership.Admit(new GroupMembershipQuery(player, good, type, site)) is { } weight) group.AddEntry(typeId, weight);
     }
 

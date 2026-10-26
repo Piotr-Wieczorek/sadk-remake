@@ -2,7 +2,7 @@ using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 [SaveSection(SavePart.Logic, After = "core.game.village")]
 public sealed partial class SettlerSystem : ISaveSection

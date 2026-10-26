@@ -1,7 +1,9 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Sacrifices;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 // The ships' movement (navy.md §3.4, §3.5): NMovement::Base with the slots of NNavy::Movement (vftable S 007eb4ec), the route
 // legs, the anchorage. Read 2026-10-16: S 005b97f0, S 005b99d0, S 005b9b90, S 005b92e0, S 005b9340, S 005b9220, S 005b9260,

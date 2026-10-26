@@ -1,4 +1,6 @@
-using Core.Game;
+using Core.Game.Military;
+using Core.Game.Net;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Xunit.Abstractions;

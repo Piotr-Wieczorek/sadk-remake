@@ -1,5 +1,11 @@
 using Core.Game;
-using Core.Game.Logic;
+using Core.Game.Map;
+using Core.Game.MapScript;
+using Core.Game.Military.Barracks;
+using Core.Game.Settlers;
+using Core.Game.Statistics;
+using Core.Game.Victory;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;

@@ -1,6 +1,10 @@
+using Core.Game.Military;
+using Core.Game.Settlers;
+using Core.Game.Settlers.Kernels;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 // The ship side of sea attacks (navy.md §2.9, §3.11; navy-and-military.md §5): the harbour finders the military asks
 // (IMilitaryNavy), the ship choice of AttackConnector::SendSoldiersBySea, the links of a ship to its route, its fight and its

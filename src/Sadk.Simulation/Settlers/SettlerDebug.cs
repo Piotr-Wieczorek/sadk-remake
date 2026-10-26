@@ -1,7 +1,8 @@
+using Core.Game.Map;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 /// <summary>
 /// A debug command of the remake, not the original's (it has no original id and maps to no original event): makes
@@ -31,7 +32,7 @@ public sealed record DebugSpawnSettlers(int Player, int Good, int X, int Y, int 
         if (!world.System<PlayerTable>().IsActive(Player)) return CommandResult.Refused("player-inactive");
         if (!map.InMap(new MapPos(X, Y))) return CommandResult.Refused("cell-outside-map");
         if (Count is < 1 || Count > MaxCount) return CommandResult.Refused("count");
-        if (world.Registry is not { } registry || !registry.TryGetByOriginalId(BaseKinds.Good, Good, out var e)
+        if (world.Registry is not { } registry || !registry.TryGetById(BaseKinds.Good, Good, out var e)
             || e.Definition is not GoodDef { SettlerType: not SettlerType.None })
             return CommandResult.Refused("not-a-settler-good");
         return CommandResult.Ok;
@@ -41,7 +42,7 @@ public sealed record DebugSpawnSettlers(int Player, int Good, int X, int Y, int 
     {
         var world = ctx.World;
         var settlers = world.System<SettlerSystem>();
-        var good = world.Registry!.GetByOriginalId(BaseKinds.Good, Good);
+        var good = world.Registry!.GetById(BaseKinds.Good, Good);
         var targets = TargetX >= 0 ? HexGrid.Spiral(new MapPos(TargetX, TargetY), 10).GetEnumerator() : null;
         for (int i = 0; i < Count; i++)
         {

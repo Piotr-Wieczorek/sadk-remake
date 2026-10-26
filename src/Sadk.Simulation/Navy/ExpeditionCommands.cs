@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 // The ship-route commands (navy.md §5.1; navy-and-military.md §6.1): the route's unique id and a player index
 // (EventInt64_1Integer). The handlers take the player from the payload and do not compare it with the sender; a route that is not

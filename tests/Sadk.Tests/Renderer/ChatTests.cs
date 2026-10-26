@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Core.Game;
+using Core.Game.Debug;
 using Core.Game.Rendering.BuildMode;
 using Core.Game.Rendering.Hud;
 using Core.Game.Rendering.Panels;

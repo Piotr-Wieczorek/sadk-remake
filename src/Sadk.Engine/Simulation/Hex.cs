@@ -4,6 +4,7 @@ namespace Sadk.Engine.Simulation;
 /// A cell of the hex grid (the original's <c>MapPos</c>, map-resources.md §2.1): <c>0..W-1</c>, <c>0..H-1</c>, linear index
 /// <c>y·W + x</c>, odd rows shifted half a cell to the right. <see cref="None"/> is the original's "no position" (−1, −1).
 /// </summary>
+[ModApi]
 public readonly record struct MapPos(int X, int Y)
 {
     /// <summary>
@@ -25,6 +26,7 @@ public readonly record struct MapPos(int X, int Y)
 /// A vertex of the height grid, the original's fine position (<c>ElevationCursor</c>, map-resources.md §2.1):
 /// <c>0..4W</c>, <c>0..4H</c>, linear index <c>y·(4W+1) + x</c>; its rows are shifted like the cells'.
 /// </summary>
+[ModApi]
 public readonly record struct FinePos(int X, int Y)
 {
     public override string ToString() => $"({X}, {Y})";
@@ -34,6 +36,7 @@ public readonly record struct FinePos(int X, int Y)
 /// An inclusive rectangle of cells or vertices (the original's dirty rectangles, map-resources.md §2.4). The empty
 /// rectangle has <c>X0 &gt; X1</c>; <see cref="Include(int, int)"/> and <see cref="Union"/> grow it.
 /// </summary>
+[ModApi]
 public readonly record struct GridRect(int X0, int Y0, int X1, int Y1)
 {
     /// <summary>
@@ -98,6 +101,7 @@ public readonly record struct GridRect(int X0, int Y0, int X1, int Y1)
 /// code and documents use the numbers.
 /// </para>
 /// </summary>
+[ModApi]
 public static class HexGrid
 {
     static readonly int[] EvenDx = { 1, 0, -1, -1, -1, 0, 0, 0 };

@@ -141,5 +141,5 @@ public sealed class GameMusicState
     bool HasLocal(IPlayerContactsView players, int local) => local >= 0 && local < Math.Min(players.Slots, TribeTracksAdded.Length) && players.IsActive(local);
 
     // Player +0x44 tribeId: the tribe's original id, as SoundRecord.MusicTribe holds it
-    static int TribeOf(IPlayerContactsView players, int slot) => players.TribeOf(slot)?.OriginalId ?? -1;
+    static int TribeOf(IPlayerContactsView players, int slot) => players.TribeOf(slot)?.Id ?? -1;
 }

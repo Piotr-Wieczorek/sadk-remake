@@ -1,4 +1,4 @@
-using Core.Game;
+using Core.Game.Military;
 using Sadk.Engine.Content;
 
 namespace Sadk.Tests.Simulation;

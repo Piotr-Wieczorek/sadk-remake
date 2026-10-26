@@ -1,8 +1,10 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Net;
 using Core.Game.Net.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Streets;
 
 /// <summary>
 /// <c>NAI::StreetPathAnalyzer</c> (<c>NAI::System+0x58</c>, vftable S 007e9f08; ai-player.md §3.7): the computer players' street

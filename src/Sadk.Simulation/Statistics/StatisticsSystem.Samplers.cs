@@ -1,8 +1,12 @@
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Statistics;
 
 // The samplers of the statistics' phases (ai::game::GameQueryHelper, read 2026-10-16; players-victory.md §3.11): each answers
 // one value per player slot. An owner index outside 0..7 is passed over where the original would write outside its array.
@@ -100,8 +104,8 @@ public sealed partial class StatisticsSystem
             var p = table[i];
             if (!p.Active || p.TribeDef is not { } tribe) continue;
             foreach (var r in tribe.Jobs)
-                if (r.Entry is { Definition: GoodDef { Type: GoodType.Settler } } job && job.OriginalId is int id)
-                    counts[i] += p.Stock.CountOf(id);
+                if (r.Entry is { Definition: GoodDef { Type: GoodType.Settler } } job)
+                    counts[i] += p.Stock.CountOf(job.Id);
         }
         return counts;
     }
@@ -133,7 +137,7 @@ public sealed partial class StatisticsSystem
             if (!p.Active || p.Tribe is not { } tribe) continue;
             for (int kind = 0; kind < SoldierTable.Kinds; kind++)
                 foreach (int level in SoldierTable.LevelRange(config, tribe, kind, false))
-                    if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.OriginalId is int id)
+                    if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.Id is int id)
                         sums[i] += p.Stock.CountOf(id) * StrengthWeight(level);
         }
         return sums;

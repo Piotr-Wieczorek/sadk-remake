@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 /// <summary>
 /// The map script's two sections, after the statistics' (<c>GameFile_SaveLogic</c> S 005a9ec0 items 10 and 11): the script's

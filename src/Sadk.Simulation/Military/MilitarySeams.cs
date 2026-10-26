@@ -1,6 +1,9 @@
+using Core.Game.AI;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 // What the military asks of the systems that are built beside it (military.md §3.9, §4: the spec's seams). Each side is an
 // interface; the military uses the first system in tick order that implements it, as the village does with its seams. Without

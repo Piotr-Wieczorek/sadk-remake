@@ -1,7 +1,8 @@
+using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 public sealed partial class ShipConstruct
 {

@@ -1,4 +1,5 @@
 using Sadk.Formats.Images;
+using Sadk.Formats.Install;
 using Sadk.Formats.Settings;
 
 namespace Sadk.Convert.Jobs;
@@ -54,8 +55,9 @@ sealed class TextureJob : ConversionJob
         void Add(string? reference, NormalMapUse use)
         {
             if (reference is null) return;
-            var path = "game/" + reference.Trim().Replace("[data]", "", StringComparison.OrdinalIgnoreCase).TrimStart('\\', '/').Replace('\\', '/');
-            if (install.Get(path) is not { } file) return;
+            var file = OriginalReference.Readings(reference)
+                .Select(p => install.Get(OriginalReference.DataFolder + "/" + p)).FirstOrDefault(f => f is not null);
+            if (file is null) return;
             uses[file.Path] = uses.TryGetValue(file.Path, out var known) && known < use ? known : use;
         }
         foreach (var pattern in settings.Patterns) Add(pattern.Normal, NormalMapUse.RebuiltZ);

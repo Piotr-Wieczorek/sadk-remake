@@ -1,6 +1,12 @@
 using Core.Game;
 using Core.Game.Logic;
+using Core.Game.Map;
+using Core.Game.Net;
+using Core.Game.Settlers;
+using Core.Game.Statistics;
+using Core.Game.Village;
 using Core.Game.Village.Kernels;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;

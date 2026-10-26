@@ -1,7 +1,8 @@
+using Core.Game.Sacrifices;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 /// <summary>
 /// The original's <c>menu</c> table as map scripts use it (<c>nMenu::System::Initialize</c> S 005dda30 registers it at

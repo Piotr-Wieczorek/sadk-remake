@@ -1,9 +1,10 @@
+using Core.Game.Net;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // A construction site (NVillage::Construction, village-buildings.md §2.4, §3.4): the builder request of every tick, the calls
 // the builder's movies make (NMovie::ConstructBuilding S 0077daf0, NMovie::Construct S 0077fb50 / S 0077fe70), the pause and

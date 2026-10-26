@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Statistics;
 
 /// <summary>
 /// The statistics' section, after the computer players' (<c>GameFile_SaveLogic</c> S 005a9ec0 item 9). The original has no

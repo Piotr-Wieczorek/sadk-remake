@@ -1,8 +1,9 @@
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Sacrifices;
 
 /// <summary>
 /// One running sacrifice (<c>ai::logic::Sacrifice</c>, 0x58 bytes, ctor S 00661850; quests-sacrifices-stats.md §2.2): its unique
@@ -55,7 +56,7 @@ public sealed class RunningSacrifice
     /// <summary>
     /// The definition's original id (<c>SacrificeProperty +0x00</c>).
     /// </summary>
-    public int DefinitionId => Definition.OriginalId ?? -1;
+    public int DefinitionId => Definition.Id;
 
     /// <summary>
     /// +0x44: one bit per entry of the definition's effect list, set when a one-shot fired.

@@ -1,3 +1,5 @@
+using Core.Game.Map;
+using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Intents;

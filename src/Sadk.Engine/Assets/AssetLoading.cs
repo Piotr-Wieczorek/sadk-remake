@@ -6,6 +6,7 @@ namespace Sadk.Engine.Assets;
 /// The file a loader works on, with access to the rest of the file system for the files it names (a font's page,
 /// a model's textures).
 /// </summary>
+[ModApi]
 public sealed class AssetSource
 {
     public VirtualFileSystem Vfs { get; }
@@ -35,6 +36,7 @@ public sealed class AssetSource
 /// <c>Decode</c> reads and decodes and may run on any thread; <c>Finish</c> makes what has to be made on the main thread
 /// (GPU resources) and returns the asset. Loaders without a main-thread part return the decoded value unchanged.
 /// </summary>
+[ModApi]
 public interface IAssetLoader
 {
     AssetKind Kind { get; }
@@ -46,6 +48,7 @@ public interface IAssetLoader
 /// <summary>
 /// A loader written as two functions.
 /// </summary>
+[ModApi]
 public sealed class AssetLoader<TDecoded> : IAssetLoader where TDecoded : notnull
 {
     readonly Func<AssetSource, TDecoded> decode;
@@ -70,6 +73,7 @@ public sealed class AssetLoader<TDecoded> : IAssetLoader where TDecoded : notnul
 /// (mods.md §6.7); registrations keep their owner (<c>engine</c> or a mod id), and removing an owner's loaders brings the
 /// replaced ones back, so a mod set can be unloaded (decision 2026-10-15).
 /// </summary>
+[ModApi]
 public sealed class AssetLoaders
 {
     readonly Dictionary<(string, string), List<(string Owner, IAssetLoader Loader)>> loaders = new();

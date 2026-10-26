@@ -1,8 +1,13 @@
+using Core.Game.AI.Needs;
+using Core.Game.AI.Save;
+using Core.Game.Map;
+using Core.Game.Navy;
+using Core.Game.Net;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Expansion;
 
 /// <summary>
 /// <c>NAI::ExpansionSystem</c> (<c>Player+0x2c</c>; ai-player.md §3.8; read 2026-10-16): the arbiter of the expansion requests.

@@ -1,10 +1,12 @@
-using Core.Game.Logic;
+using Core.Game.Entities;
+using Core.Game.Map;
+using Core.Game.Statistics;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The production of a finished building (NVillage::Production; village-buildings.md §3.7, §3.8): the calls the worker's
 // movies make (CanStartProduction S 00565bd0, StartProductionCycle S 005657c0, GetProductionDuration S 00565ed0,

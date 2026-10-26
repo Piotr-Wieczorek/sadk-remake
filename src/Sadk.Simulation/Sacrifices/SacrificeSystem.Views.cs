@@ -1,8 +1,10 @@
+using Core.Game.Map;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Sacrifices;
 
 // What the panels, the presentation and (later) the map scripts read of the sacrifices, and the system's state in the save's
 // order (quests-sacrifices-stats.md §3.2.1, §3.2.12, §7).
@@ -48,7 +50,7 @@ public sealed partial class SacrificeSystem : ISacrificesView
     }
 
     public bool IsResearched(int player, RegistryEntry definition) =>
-        PlayerTable.IsSlot(player) && players[player].Research.Researched.ContainsKey(definition.OriginalId ?? -1);
+        PlayerTable.IsSlot(player) && players[player].Research.Researched.ContainsKey(definition.Id);
 
     public (int State, RegistryEntry? Definition, float Delivered)? BuildingState(EntityId building)
     {
@@ -58,7 +60,7 @@ public sealed partial class SacrificeSystem : ISacrificesView
     }
 
     int ISacrificesView.CheckCanOrder(EntityId building, RegistryEntry definition) =>
-        BuildingOf(building) is { } b && IsSacrificeBuilding(b) ? CheckCanOrder(b, definition.OriginalId ?? -1) : -1;
+        BuildingOf(building) is { } b && IsSacrificeBuilding(b) ? CheckCanOrder(b, definition.Id) : -1;
 
     int ISacrificesView.CheckCanStart(EntityId building) =>
         BuildingOf(building) is { } b && IsSacrificeBuilding(b) ? CheckCanStart(b) : -1;
@@ -67,7 +69,7 @@ public sealed partial class SacrificeSystem : ISacrificesView
         BuildingOf(building) is { } b && IsSacrificeBuilding(b) ? AbortOrCancelBlockReason(b) : -1;
 
     int ISacrificesView.ResearchState(EntityId building, RegistryEntry definition) =>
-        BuildingOf(building) is { } b && IsSacrificeBuilding(b) && PlayerTable.IsSlot(b.Owner) ? ResearchState(b, definition.OriginalId ?? -1) : -1;
+        BuildingOf(building) is { } b && IsSacrificeBuilding(b) && PlayerTable.IsSlot(b.Owner) ? ResearchState(b, definition.Id) : -1;
 
     float ISacrificesView.Effective(int player, int type) => Modifiers(player).Effective((SacrificeEffectType)type);
 
@@ -175,7 +177,7 @@ public sealed partial class SacrificeSystem : ISacrificesView
             {
                 w.Int32(r.StartTick);
                 w.Int64(r.Building.Value);
-                w.Int32(r.Definition?.OriginalId ?? -1);
+                w.Int32(r.Definition?.Id ?? -1);
             }
             w.Int32(r.Researched.Count);
             foreach (int id in r.Researched.Keys) w.Int32(id);

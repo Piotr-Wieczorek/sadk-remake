@@ -1,7 +1,9 @@
 using System.Numerics;
-using Core.Game;
+using Core.Game.Entities;
+using Core.Game.Map;
 using Core.Game.Rendering.Borders;
 using Core.Game.Rendering.Terrain;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
@@ -253,11 +255,11 @@ public class MapChangeTests
         world.TakeEvents();
         var resources = world.System<ResourceSystem>();
         var map = world.System<MapSystem>();
-        var fieldType = world.Registry!.EntriesByOriginalId(BaseKinds.Deposit)
+        var fieldType = world.Registry!.EntriesById(BaseKinds.Deposit)
             .First(e => e.Definition is DepositDef { UndergroundPatterns.Count: > 0 });
         var shown = CopyWithPatterns(world.Map!);
         // a pattern per pattern property, named after its id (the records of CTerrainPatternManager::Init S 006bb3a0)
-        var ids = world.Registry.EntriesByOriginalId(BaseKinds.Pattern).Where(e => e.OriginalId is not null).Select(e => e.OriginalId!.Value).ToList();
+        var ids = world.Registry.EntriesById(BaseKinds.Pattern).Where(e => e.OriginalId is not null).Select(e => e.OriginalId!.Value).ToList();
         var defs = ids.Select(id => new TerrainPattern { Name = $"p{id:x}", Rank = id & 0xff }).ToList();
         var records = TerrainMesher.BuildRecords(ids.Select(id => (id, (string?)$"p{id:x}")), defs);
         var mesher = new TerrainMesher(shown, Scaling, records);

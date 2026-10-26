@@ -1,3 +1,7 @@
+using Core.Game.AI.Construction;
+using Core.Game.AI.Expansion;
+using Core.Game.AI.Save;
+using Core.Game.Net;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;

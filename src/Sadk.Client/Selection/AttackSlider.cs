@@ -1,3 +1,4 @@
+using Core.Game.Military;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.Selection;

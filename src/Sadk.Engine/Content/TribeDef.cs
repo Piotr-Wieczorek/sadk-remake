@@ -6,6 +6,7 @@ namespace Sadk.Engine.Content;
 /// <c>TribeProperty</c> (0xc4, ctor S 00556300; properties-data.md §2.3), <c>tp_*</c>. Three records: bavarians, egyptians,
 /// scots. Everything tribe-specific is expressed by these lists (§3.11).
 /// </summary>
+[ModApi]
 public class TribeDef : Def
 {
     string name = "Unknown";

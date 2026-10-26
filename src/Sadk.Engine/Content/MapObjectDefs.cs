@@ -6,6 +6,7 @@ namespace Sadk.Engine.Content;
 /// <c>DepositProperty</c> (0x84, ctor S 005553d0; properties-data.md §2.6), <c>dp_*</c>: trees, fields, stone piles. Use in
 /// map-resources.md §2.5, §3.8-§3.11.
 /// </summary>
+[ModApi]
 public class DepositDef : Def
 {
     string name = "unknown", gfxName = "unknown";
@@ -91,6 +92,7 @@ public class DepositDef : Def
 /// <summary>
 /// <c>PatternProperty</c> (0x4c, ctor S 00555c00; properties-data.md §2.6), <c>pa_*</c>: terrain patterns.
 /// </summary>
+[ModApi]
 public class PatternDef : Def
 {
     string name = "unknown", gfxName = "?";
@@ -149,6 +151,7 @@ public class PatternDef : Def
 /// <summary>
 /// <c>DoodadProperty</c> (0x4c, stored inline, ctor S 00555970; properties-data.md §2.6), <c>dd_*</c>.
 /// </summary>
+[ModApi]
 public class DoodadDef : Def
 {
     string name = "unknown", gfxName = "unknown";
@@ -202,6 +205,7 @@ public class DoodadDef : Def
 /// <c>RemainsProperty</c> (0x44, inline, ctor S 005558a0; properties-data.md §2.6), <c>rm_*</c>: ruins. Readers
 /// <c>NVillage::Remains::ctor</c> / <c>ctor_ForLoad</c>.
 /// </summary>
+[ModApi]
 public class RemainsDef : Def
 {
     string name = "unknown", gfxName = "unknown";
@@ -233,6 +237,7 @@ public class RemainsDef : Def
 /// <summary>
 /// <c>AnimalProperty</c> (0x68, ctor S 00555190; properties-data.md §2.6), <c>an_*</c>.
 /// </summary>
+[ModApi]
 public class AnimalDef : Def
 {
     string name = "unknown", gfxName = "unknown";
@@ -301,6 +306,7 @@ public class AnimalDef : Def
 /// <summary>
 /// <c>SpRecord</c>, a spawn point type (0x74, ctor S 00557530; properties-data.md §2.6), <c>sp_*</c>.
 /// </summary>
+[ModApi]
 public class SpawnPointTypeDef : Def
 {
     string name = "unknown", gfxName = "unknown", particleName = "";

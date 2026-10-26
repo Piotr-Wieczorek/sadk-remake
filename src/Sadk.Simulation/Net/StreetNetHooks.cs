@@ -1,7 +1,7 @@
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// What the street net asks of the systems that own buildings, settlers, packages and settler orders (streets-transport.md

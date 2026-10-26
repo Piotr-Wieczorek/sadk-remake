@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 /// <summary>
 /// <c>NMilitary::Fight</c> (0xd0, S 00570ae0; military.md §2.7): an attack on one building, with the two side lists

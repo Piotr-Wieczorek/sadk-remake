@@ -1,6 +1,7 @@
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military.Barracks;
 
 /// <summary>
 /// <c>0x20018 GE_Casern_ToggleTraining</c> (<c>EventInt64_1Integer</c>: building unique, slot 0 sword / 1 bow; the barracks

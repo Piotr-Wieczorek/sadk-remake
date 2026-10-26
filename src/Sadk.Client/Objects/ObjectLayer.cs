@@ -152,7 +152,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
 
         var registry = map.Registry;
         string? Gfx<T>(string kind, int id, Func<T, string> gfx) where T : class =>
-            registry.TryGetByOriginalId(kind, id, out var e) && e.Definition is T d ? gfx(d) : null;
+            registry.TryGetById(kind, id, out var e) && e.Definition is T d ? gfx(d) : null;
         var names = new PlacementNames(
             id => Gfx<DepositDef>(BaseKinds.Deposit, id, d => d.GfxName),
             id => Gfx<DoodadDef>(BaseKinds.Doodad, id, d => d.GfxName),

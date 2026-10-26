@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Victory;
 
 /// <summary>
 /// One slot's progress record (<c>ai::game::VictoryPlayerEntry</c>, 0x1c bytes, players-victory.md §2.3), refreshed every tick

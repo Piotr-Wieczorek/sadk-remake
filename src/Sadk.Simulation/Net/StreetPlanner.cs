@@ -1,7 +1,8 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// A player's street planner (<c>ai::logic::StreetPlanner</c>, 0x10 bytes, game-commands.md §2.6) with its street constructor

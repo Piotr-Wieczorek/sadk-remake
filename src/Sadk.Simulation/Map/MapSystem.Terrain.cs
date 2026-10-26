@@ -1,7 +1,7 @@
 using Core.Game.Map.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Map;
 
 // The terrain edits of gameplay (ai::map::MapModifier, map-resources.md §3.4): the flag's flattening and the bulldozing's
 // levelling. They write heights directly inside an elevation bracket of their own and grow the elevation dirty rectangle by

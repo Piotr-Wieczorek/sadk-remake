@@ -1,7 +1,8 @@
+using Core.Game.Map;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Entities;
 
 /// <summary>
 /// Step 12 of the tick: doodads (<c>NDoodads::System</c>, map-resources.md §2.7, §3.11): three id-keyed containers (static:
@@ -168,7 +169,7 @@ public sealed partial class DoodadSystem : SimSystem, IEntityProvider, IMapBatch
         if (def.Blocking) at = cell.SampleVertex;
         var d = new Doodad
         {
-            Id = World.Ids.NewId(), Type = type, TypeId = type.OriginalId ?? -1, FinePos = at, Cell = cell, Class = cls, Lifetime = def.LifeTime,
+            Id = World.Ids.NewId(), Type = type, TypeId = type.Id, FinePos = at, Cell = cell, Class = cls, Lifetime = def.LifeTime,
         };
         classes[(int)cls][d.Id] = d;
         int key = at.Y * map.VertexWidth + at.X;

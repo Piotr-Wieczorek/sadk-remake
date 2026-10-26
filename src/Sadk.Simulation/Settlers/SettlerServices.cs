@@ -1,7 +1,7 @@
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 // What the settlers need from the village, the street net and the transport. Those systems are built by other parts of
 // core.game; each implements the interface of its side, and the settler system finds the implementation the way the world

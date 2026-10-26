@@ -22,13 +22,16 @@ public sealed class SimulationCatalog
     readonly Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases;
 
     SimulationCatalog(CommandRegistry commands, IReadOnlyList<SystemType> systems, IReadOnlyList<string> errors,
-        Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases, RuleSet rules)
+        Dictionary<WorldBuildPhase, IReadOnlyList<SystemType>> phases, RuleSet rules,
+        IReadOnlyList<(string Id, string Version)> matchSet, IReadOnlyList<(string Name, string Value)> startupSettings)
     {
         Commands = commands;
         Systems = systems;
         Errors = errors;
         this.phases = phases;
         Rules = rules;
+        MatchSet = matchSet;
+        StartupSettings = startupSettings;
     }
 
     /// <summary>
@@ -50,6 +53,17 @@ public sealed class SimulationCatalog
     public RuleSet Rules { get; }
 
     /// <summary>
+    /// The mod set's match set (docs/remake/mods.md §9.1, <c>ModSet.MatchSet</c>): the mods whose content reaches the simulation,
+    /// in load order, as id and version; empty for a catalog built without a mod set.
+    /// </summary>
+    public IReadOnlyList<(string Id, string Version)> MatchSet { get; }
+
+    /// <summary>
+    /// The mod set's startup settings and their values as the catalog was built (<see cref="Mods.ModSettings.Startup"/>).
+    /// </summary>
+    public IReadOnlyList<(string Name, string Value)> StartupSettings { get; }
+
+    /// <summary>
     /// What kept the catalog from being complete; a mod set with errors does not load.
     /// </summary>
     public IReadOnlyList<string> Errors { get; }
@@ -67,8 +81,10 @@ public sealed class SimulationCatalog
     /// <summary>
     /// The catalog of the engine and the given sources (in load order). <paramref name="settings"/> are the mod set's settings,
     /// which the rules' switches read (<see cref="RuleAttribute.Setting"/>); a source without switched rules needs none.
+    /// <paramref name="matchSet"/> is the mod set's match set (<see cref="MatchSet"/>).
     /// </summary>
-    public static SimulationCatalog Build(IEnumerable<SimulationSource> mods, Mods.ModSettings? settings = null)
+    public static SimulationCatalog Build(IEnumerable<SimulationSource> mods, Mods.ModSettings? settings = null,
+        IReadOnlyList<(string Id, string Version)>? matchSet = null)
     {
         var errors = new List<string>();
         var commands = new CommandRegistry();
@@ -97,7 +113,8 @@ public sealed class SimulationCatalog
         }
         var ordered = Order(declared, errors);
         var rules = RuleSet.Resolve(ruleSources, settings, errors);
-        return new SimulationCatalog(commands, ordered, errors, PhaseOrders(ordered, errors), rules);
+        return new SimulationCatalog(commands, ordered, errors, PhaseOrders(ordered, errors), rules,
+            matchSet ?? Array.Empty<(string, string)>(), settings?.Startup().ToList() ?? new List<(string, string)>());
     }
 
     /// <summary>

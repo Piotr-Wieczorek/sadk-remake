@@ -1,7 +1,7 @@
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Economy;
 
 /// <summary>
 /// <c>NAI::ProductionControl</c> (ai-player.md §3.9; read 2026-10-16): switches the producers of one controllable good per
@@ -189,13 +189,4 @@ public sealed class ProductionControl
         Cursor = r.Int32();
         if (Active) RefreshTribeGoods();
     }
-}
-
-// The construction selection asks the production control (§3.5).
-public sealed partial class NeedsConstruction
-{
-    /// <summary>
-    /// <c>ProductionControl::IsProductionWanted</c> S 0058bb80, the hook of <c>SelectConstruction</c> S 00593190.
-    /// </summary>
-    partial void ProductionWanted(GoodDef g, ref bool wanted) => wanted = player.ProductionControl.IsProductionWanted(g);
 }

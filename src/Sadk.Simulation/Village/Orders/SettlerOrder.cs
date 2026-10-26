@@ -2,7 +2,7 @@ using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village.Orders;
 
 /// <summary>
 /// A settler order (<c>NVillage::Order</c>, 0x160 bytes, derives from <c>NLogic::Need</c>; village-buildings.md §2.6): the

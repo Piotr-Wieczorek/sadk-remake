@@ -1,7 +1,7 @@
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 /// <summary>
 /// <c>0x20002 GE_Building_Create</c> (<c>Event3Integer</c>: type id, x, y; <c>HandlePlaceBuilding</c> S 00781980): a
@@ -62,13 +62,13 @@ public sealed record ToggleGoodFlag(long Building, int Good) : IGameCommand
     {
         var exists = VillageCommandChecks.Exists(ctx, Building);
         if (!exists.Accepted) return exists;
-        return ctx.World.Registry is { } r && r.TryGetByOriginalId(BaseKinds.Good, Good, out _) ? CommandResult.Ok : CommandResult.Refused("unknown-good");
+        return ctx.World.Registry is { } r && r.TryGetById(BaseKinds.Good, Good, out _) ? CommandResult.Ok : CommandResult.Refused("unknown-good");
     }
 
     public void Execute(CommandContext ctx)
     {
         var village = ctx.World.System<VillageSystem>();
-        if (village.ById(new EntityId(Building)) is { } b && ctx.World.Registry!.TryGetByOriginalId(BaseKinds.Good, Good, out var good))
+        if (village.ById(new EntityId(Building)) is { } b && ctx.World.Registry!.TryGetById(BaseKinds.Good, Good, out var good))
             village.ToggleGoodFlag(b, good);
     }
 }

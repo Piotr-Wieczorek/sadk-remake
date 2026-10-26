@@ -1,7 +1,9 @@
+using Core.Game.AI.Save;
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Construction;
 
 /// <summary>
 /// <c>NAI::SearchConstructionPlace</c> (ai-player.md §3.6; read 2026-10-16): a site search in one AI cell (cell mode,

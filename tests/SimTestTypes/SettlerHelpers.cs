@@ -1,4 +1,4 @@
-using Core.Game;
+using Core.Game.Settlers;
 using Sadk.Engine.Simulation;
 
 namespace SimTestTypes;

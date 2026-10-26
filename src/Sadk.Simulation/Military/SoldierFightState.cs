@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 /// <summary>
 /// <c>ai::military::SoldierFightState</c> (0x104, <c>Soldier+0x230</c>; military.md §2.6): the soldier's part in a fight. The

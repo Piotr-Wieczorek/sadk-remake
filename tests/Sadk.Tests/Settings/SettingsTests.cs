@@ -262,7 +262,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(new[] { "mymod.foam", "mymod.speed" }, settings.OfScope(SettingScope.User).Select(d => d.Name));
 
         var profile = ModProfile.Load(dir);
-        profile.SetSettingValue("mymod.speed", ModSettings.Format(2.25f));
+        profile.SetSettingValue("mymod.speed", SettingValue.Format(2.25f));
         profile.SetSettingValue("mymod.foam", "false");
         profile.SetSettingValue("mymod.foam", null);
         Assert.True(profile.TrySave());

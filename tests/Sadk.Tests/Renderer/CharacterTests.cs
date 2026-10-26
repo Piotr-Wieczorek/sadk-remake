@@ -510,8 +510,8 @@ public sealed class CharacterTests
         // CCharacterMgr::CreateCharacter S 00695490: a carrier of good_oxen (0xd4157c5f) becomes the <Donkey>, the transport ox
         if (!Simulation.MatchKit.Available) return;
         var registry = Simulation.MatchKit.Registry;
-        var oxen = (Sadk.Engine.Content.GoodDef)registry.GetByOriginalId(Sadk.Engine.Content.BaseKinds.Good, unchecked((int)0xd4157c5f)).Definition!;
-        var helper = (Sadk.Engine.Content.GoodDef)registry.GetByOriginalId(Sadk.Engine.Content.BaseKinds.Good, 0x7bff15ce).Definition!;
+        var oxen = (Sadk.Engine.Content.GoodDef)registry.GetById(Sadk.Engine.Content.BaseKinds.Good, unchecked((int)0xd4157c5f)).Definition!;
+        var helper = (Sadk.Engine.Content.GoodDef)registry.GetById(Sadk.Engine.Content.BaseKinds.Good, 0x7bff15ce).Definition!;
         Assert.True(Core.Game.Logic.GoodRulesDef.Of(oxen)?.DrawnAsDonkey);
         var tribe = registry.Entries(Sadk.Engine.Content.BaseKinds.Tribe)
             .First(t => t.Definition is Sadk.Engine.Content.TribeDef d && ReferenceEquals(d.SecondCarrier?.Entry?.Definition, oxen));

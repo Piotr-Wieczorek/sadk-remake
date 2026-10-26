@@ -1,8 +1,10 @@
-using Core.Game.Map.Kernels;
+using Core.Game.Map;
+using Core.Game.Net;
 using Core.Game.Settlers.Kernels;
+using Core.Game.Transport;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 /// <summary>
 /// The job movies of a carrier (<c>NSettlers::Carrier</c> ctor S 0065ab20, settlers-jobs.md §2.7) besides its own

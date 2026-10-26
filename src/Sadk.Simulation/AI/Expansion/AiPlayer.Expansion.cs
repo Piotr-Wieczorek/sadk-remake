@@ -1,3 +1,7 @@
+using Core.Game.AI.Expansion;
+using Core.Game.AI.Needs;
+using Core.Game.Navy;
+using Core.Game.Net;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;

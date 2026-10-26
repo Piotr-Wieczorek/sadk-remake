@@ -1,7 +1,7 @@
 using Sadk.Engine.Simulation;
-using static Core.Game.StreetNetSaveRecords;
+using static Core.Game.Net.StreetNetSaveRecords;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 public sealed partial class Street
 {

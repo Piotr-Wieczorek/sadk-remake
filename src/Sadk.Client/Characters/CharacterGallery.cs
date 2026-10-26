@@ -187,7 +187,7 @@ public sealed partial class CharacterGallery : Node3D
         string tribe = p.Tribe ?? "Bavarian";
         int owner = p.Owner ?? 0;
         int? tribeId = rc.Registry.Entries(Sadk.Engine.Content.BaseKinds.Tribe)
-            .FirstOrDefault(e => e.Definition is Sadk.Engine.Content.TribeDef t && t.Name == tribe)?.OriginalId;
+            .FirstOrDefault(e => e.Definition is Sadk.Engine.Content.TribeDef t && t.Name == tribe)?.Id;
         var types = settings.Settlers.Where(c => c.Name.StartsWith(tribe + "_", StringComparison.Ordinal)).Select(c => c.Name).ToList();
         var centre = FindSpot();
         int columns = Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(types.Count)));

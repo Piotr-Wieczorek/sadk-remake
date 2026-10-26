@@ -1,9 +1,15 @@
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Net;
+using Core.Game.Sacrifices;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 // The menu functions that change the simulation (lua-runtime.md §3.7; lua.md §5.3), read in Ghidra 2026-10-16: addResource
 // S 005d9970, clearResources S 005d9c30, createBuilding S 005d9a30, createBuildingWithSettler S 005d9ac0, createStreet S 005dada0,
@@ -32,7 +38,7 @@ public sealed partial class MenuLibrary
         LogicLibrary.FirstFinishedDepot(p.Index) ?? throw new LuaBindingException($"player {p.Index} has no finished depot (the original dereferences null)");
 
     static RegistryEntry Entry(string kind, int id, string what) =>
-        World.Registry is { } r && r.TryGetByOriginalId(kind, id, out var e) ? e : throw new LuaBindingException($"no {what} {(uint)id:x8}");
+        World.Registry is { } r && r.TryGetById(kind, id, out var e) ? e : throw new LuaBindingException($"no {what} {(uint)id:x8}");
 
     /// <summary>
     /// <c>menu.addResource(p, good, amount)</c> S 005d9970: <c>Stock::AddEntry(good, amount)</c> on the store stock of the player's
@@ -63,7 +69,7 @@ public sealed partial class MenuLibrary
     static Building? Place(Player owner, int typeId, MapPos cell)
     {
         if (Sys<VillageSystem>() is not { } village || Sys<MapSystem>() is not { } map || !map.InMap(cell)) return null;
-        if (World.Registry is not { } r || !r.TryGetByOriginalId(BaseKinds.Building, typeId, out var type) || type.Definition is not BuildingDef)
+        if (World.Registry is not { } r || !r.TryGetById(BaseKinds.Building, typeId, out var type) || type.Definition is not BuildingDef)
             return null;
         return village.PlaceBuilding(owner, type, cell);
     }
@@ -98,7 +104,7 @@ public sealed partial class MenuLibrary
         var owner = SlotPlayer(a);
         int typeId = a.Int(1);
         var cell = Cell(a, 2);
-        var def = World.Registry is { } r && r.TryGetByOriginalId(BaseKinds.Building, typeId, out var e) ? e.Definition as BuildingDef : null;
+        var def = World.Registry is { } r && r.TryGetById(BaseKinds.Building, typeId, out var e) ? e.Definition as BuildingDef : null;
         if (def is { Military.TerritoryBuilding: true } && Sys<MapSystem>() is { } map && map.InMap(cell))
             map.AddTerritorySource(cell, CreateTerritoryRadius, owner.Index, false);
         if (Place(owner, typeId, cell) is not { } b) return LuaResult.None;

@@ -1,8 +1,10 @@
+using Core.Game.Map;
 using Core.Game.Net.Kernels;
+using Core.Game.Transport;
 using Core.Game.Transport.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// The street net's part of a flag (streets-transport.md §2.2): its links in attach order, the search scratch, the six

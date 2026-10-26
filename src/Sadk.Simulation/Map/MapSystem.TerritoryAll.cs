@@ -1,6 +1,8 @@
+using Core.Game.Net;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Map;
 
 // The full territory recomputation (map-resources.md §3.6 "Full recomputation"), read in Ghidra 2026-10-16:
 // MapModifier::RecalcTerritoryAll S 00672f10, NMap::Territory::RecalcAll S 0067a3b0, RecalcFullMap S 00679ac0,

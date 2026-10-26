@@ -1,8 +1,9 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 // What the presentation reads (docs/remake/sim-boundary.md §5, §6): the settlers as entities (ISettlerView), their motion
 // samples after each tick. The events come from the settlers themselves: EntityAdded at creation, EntityRemoved (Entered,

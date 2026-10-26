@@ -1,4 +1,6 @@
-using Core.Game;
+using Core.Game.Navy;
+using Core.Game.Net;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 using Xunit.Abstractions;
 

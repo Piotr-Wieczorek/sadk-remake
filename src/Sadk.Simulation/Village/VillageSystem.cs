@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 /// <summary>
 /// Step 6: buildings (<c>NVillage::System::Update</c>; village-buildings.md).

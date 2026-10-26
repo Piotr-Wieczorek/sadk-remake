@@ -31,13 +31,7 @@ public sealed class MapBatchEndSystem : SimSystem
     public override void Update() => World.MapBatch.End();
 }
 
-/// <summary>
-/// Step 15: statistics, when initialised (<c>NLogic::Statistics::Update</c> S 00537ba0).
-/// </summary>
-[SimSystem("core.game.statistics", After = "core.game.navy")]
-public sealed partial class StatisticsSystem : SimSystem { }
-
-// Step 16, the computer players, is AI/ComputerPlayerSystem.cs.
+// Step 15, the statistics, is Statistics/StatisticsSystem.cs; step 16, the computer players, AI/ComputerPlayerSystem.cs.
 
 
 /// <summary>

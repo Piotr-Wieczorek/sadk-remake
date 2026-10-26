@@ -1,6 +1,8 @@
+using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
+using Core.Game.Village;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 /// <summary>
 /// <c>NMovie::RotateCatapult</c> (<c>Start</c> S 0077e980, <c>Update</c> S 0077e950; military.md §3.10 step 3): <c>Start</c>

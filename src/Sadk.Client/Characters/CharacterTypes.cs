@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 
 namespace Core.Game.Rendering.Characters;
 
@@ -137,6 +138,7 @@ public static class CharacterFamilies
     /// <summary>
     /// Registers the resolver of a family, over the one registered before until the result is disposed.
     /// </summary>
+    [ModApi]
     public static IDisposable Register(string family, Func<CharacterLibrary, string, CharacterVisual?> resolve) =>
         resolvers.Register(family, resolve);
 

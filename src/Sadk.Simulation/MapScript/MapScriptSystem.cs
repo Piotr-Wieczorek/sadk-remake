@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Core.Game.Properties;
+using Core.Game.Sacrifices;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Content;
 using Sadk.Engine.Content.Properties;
@@ -8,7 +9,7 @@ using Sadk.Engine.Lua;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Install;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 /// <summary>
 /// Step 23: the map script (lua-runtime.md §4; docs/remake/lua.md §4). One Lua state per world, made in the world build's

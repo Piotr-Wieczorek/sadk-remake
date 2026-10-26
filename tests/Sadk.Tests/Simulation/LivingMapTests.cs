@@ -1,4 +1,5 @@
-using Core.Game;
+using Core.Game.Entities;
+using Core.Game.Map;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
@@ -78,7 +79,7 @@ public sealed class LivingMapTests
         }
     }
 
-    static Sadk.Engine.Registry.RegistryEntry Entry(PropertiesHarness h, string kind, int id) => h.Registry.GetByOriginalId(kind, id);
+    static Sadk.Engine.Registry.RegistryEntry Entry(PropertiesHarness h, string kind, int id) => h.Registry.GetById(kind, id);
 
     // ── Deposits ────────────────────────────────────────────────────────────────────────────────────────────────────
 

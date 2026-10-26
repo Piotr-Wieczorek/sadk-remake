@@ -1,7 +1,8 @@
+using Core.Game.Navy;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 // logic.na_* (lua-runtime.md §3.6 "Ships", navy.md; read in Ghidra 2026-10-16). "The ship at the cell" is the first ship in the
 // navy's vector whose movement cell is the cell (NNavy::System::FindShipAtPosition S 005b3960); "the route through the cell" the

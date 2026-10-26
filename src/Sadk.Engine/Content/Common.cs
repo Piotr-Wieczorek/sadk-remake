@@ -7,6 +7,7 @@ namespace Sadk.Engine.Content;
 /// <c>{good, amount}</c> of the original's cost and resource lists and of a building's product slots
 /// (properties-data.md §2.3-§2.7). <c>Good</c> null is the original's -1, "no record".
 /// </summary>
+[ModApi]
 public sealed record GoodAmount(Ref<GoodDef>? Good, int Amount);
 
 /// <summary>
@@ -14,6 +15,7 @@ public sealed record GoodAmount(Ref<GoodDef>? Good, int Amount);
 /// (properties-data.md §3.2): an entry of the same good gets the amount added, otherwise the pair is appended; entries
 /// without a good (-1) never merge. So a good appears at most once and the list keeps first-appearance order.
 /// </summary>
+[ModApi]
 public class GoodAmountList : Freezable, IReadOnlyList<GoodAmount>
 {
     readonly List<GoodAmount> items = new();
@@ -93,39 +95,46 @@ public class GoodAmountList : Freezable, IReadOnlyList<GoodAmount>
 /// <summary>
 /// A cell offset as the original stores it (<c>{float x, float y}</c>).
 /// </summary>
+[ModApi]
 public readonly record struct Position(float X, float Y);
 
 /// <summary>
 /// A colour of four bytes (<c>pa_setMiniMapColor</c>: r, g, b, 255).
 /// </summary>
+[ModApi]
 public readonly record struct Rgba(byte R, byte G, byte B, byte A);
 
 /// <summary>
 /// <c>GoodProperty.type</c> (<c>Goods.lua</c>; properties-data.md §2.4).
 /// </summary>
+[ModApi]
 public enum GoodType { Invalid = -1, Ware = 0, Settler = 1, WareGroup = 2, EitherGroup = 3 }
 
 /// <summary>
 /// <c>GoodProperty.settlerType</c>, Ghidra <c>ESettlerType</c> (<c>Jobs.lua</c>; properties-data.md §2.4); -1 for goods that are not
 /// settlers.
 /// </summary>
+[ModApi]
 public enum SettlerType { None = -1, Worker = 0, Constructor = 1, Carrier = 2, Soldier = 3, Specialist = 4, Npc = 5 }
 
 /// <summary>
 /// <c>GoodProperty.soldierType</c>: <c>soldierType_Sword</c> 0, <c>soldierType_Bow</c> 1; also the kind index of the soldier tables
 /// (properties-data.md §2.4, §3.3).
 /// </summary>
+[ModApi]
 public enum SoldierType { Sword = 0, Bow = 1 }
 
 /// <summary>
 /// <c>GoodProperty.projectileType</c> (properties-data.md §2.4): 1 is not set by any script (the catapult stone, set in
 /// code, military.md §2.1).
 /// </summary>
+[ModApi]
 public enum ProjectileType { None = -1, Arrow = 0, CatapultStone = 1, Bolt = 2, SlingStone = 3 }
 
 /// <summary>
 /// <c>BuildingProperty.workingMode</c> (<c>buildings.lua</c> <c>BuildingWorkingMode_*</c>; properties-data.md §2.5).
 /// </summary>
+[ModApi]
 public enum BuildingWorkingMode
 {
     Foresting = 0,
@@ -145,32 +154,38 @@ public enum BuildingWorkingMode
 /// <summary>
 /// <c>DoodadProperty.type</c> (<c>doodad_Type_*</c>; properties-data.md §2.6).
 /// </summary>
+[ModApi]
 public enum DoodadType { Landscape = 0, Sign = 1 }
 
 /// <summary>
 /// <c>SpRecord.type</c> (<c>SpawnType_*</c>; properties-data.md §2.6): -1 creates nothing.
 /// </summary>
+[ModApi]
 public enum SpawnType { None = -1, Resource = 0, Animal = 1 }
 
 /// <summary>
 /// <c>SoundProperty.type</c> (<c>SoundType_*</c>; properties-data.md §2.9).
 /// </summary>
+[ModApi]
 public enum SoundType { Ambient = 0, Music = 1, Gui = 2, Sound = 3 }
 
 /// <summary>
 /// <c>SacrificeProperty.target</c> (<c>Target_*</c>; properties-data.md §2.7).
 /// </summary>
+[ModApi]
 public enum SacrificeTarget { Owner = 0, Enemies = 1 }
 
 /// <summary>
 /// <c>SacrificeProperty.category</c> (<c>SacrificeCategory_*</c>; properties-data.md §2.7): the AI's trigger class.
 /// </summary>
+[ModApi]
 public enum SacrificeCategory { Economic = 0, Military = 1, Navy = 2, Fight = 3, Exchange = 4 }
 
 /// <summary>
 /// The effect types of a sacrifice (<c>Effect_*</c>; properties-data.md §2.7, §3.9): below 15 modifiers while it runs,
 /// above 15 one-shot actions.
 /// </summary>
+[ModApi]
 public enum SacrificeEffectType
 {
     NoEffect = 0,
@@ -201,4 +216,5 @@ public enum SacrificeEffectType
 /// <summary>
 /// <c>AiProperty.militaryMode</c> (<c>AI_MilitaryMode_*</c>; properties-data.md §2.8).
 /// </summary>
+[ModApi]
 public enum AiMilitaryMode { Safe = 0, Normal = 1, Aggressive = 2 }

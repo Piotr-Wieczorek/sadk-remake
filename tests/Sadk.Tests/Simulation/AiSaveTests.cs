@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Core.Game;
 using Core.Game.AI;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 using Xunit.Abstractions;
 

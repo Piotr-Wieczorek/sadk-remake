@@ -1,4 +1,4 @@
-using Core.Game;
+using Core.Game.Net;
 using Core.Game.Rendering.Selection;
 using Sadk.Engine.Simulation;
 

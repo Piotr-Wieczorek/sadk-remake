@@ -3,7 +3,7 @@ using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military.Barracks;
 
 /// <summary>
 /// One training slot of a barracks (<c>ai::village::SoldierTrainingSlot</c>, 0x10 bytes, military.md §2.5): whether it is

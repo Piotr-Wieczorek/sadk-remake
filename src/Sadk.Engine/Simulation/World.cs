@@ -7,6 +7,7 @@ namespace Sadk.Engine.Simulation;
 /// advances of the tick driver. Systems offer views by implementing view interfaces; the map is one of them, and the
 /// systems that hold entities answer the entity lookups.
 /// </summary>
+[ModApi]
 public interface IWorldView
 {
     /// <summary>
@@ -65,6 +66,7 @@ public interface IWorldView
 /// (<see cref="Execute"/>), <see cref="UpdateSystems"/>, then it takes the tick's events (<see cref="TakeEvents"/>).
 /// </para>
 /// </summary>
+[ModApi]
 public sealed partial class World : IWorldView
 {
     readonly SimSystem[] systems;
@@ -112,6 +114,12 @@ public sealed partial class World : IWorldView
     /// the rule it calls once (<c>World.Rules.Get&lt;IProductAmountRule&gt;()</c>) and keeps it.
     /// </summary>
     public RuleSet Rules => Catalog.Rules;
+
+    /// <summary>
+    /// What the world runs with, as a save and a command log record it (<see cref="MatchIdentity.Of"/>: its catalog and its
+    /// registry).
+    /// </summary>
+    public MatchIdentity Identity => MatchIdentity.Of(Catalog, Registry);
 
     /// <summary>
     /// The registry the world's types come from; null for a world built without one (a world without a map may).

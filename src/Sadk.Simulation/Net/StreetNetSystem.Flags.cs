@@ -1,6 +1,8 @@
+using Core.Game.Map;
+using Core.Game.Navy;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 // The flags of the street net (NNet::System, streets-transport.md §2.1, §3.1): per player the flags in creation order and by
 // id, the net-continent index, and the placement of a flag. The streets, the planner and transport are further parts of

@@ -1,7 +1,8 @@
 using Core.Game.Logic;
+using Core.Game.Transport.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Transport;
 
 /// <summary>
 /// The transport's part of the checksum (streets-transport.md §7, §8): <c>NTransport::System::Store</c> S 0064cdd0 without the

@@ -1,7 +1,9 @@
+using Core.Game.Net;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Map;
 
 /// <summary>
 /// The original's placement predicates (<c>ai::game::GameQuery</c>, village-buildings.md §3.1, streets-transport.md §3.1,

@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 /// <summary>
 /// One quest slot (<c>NLogic::Quest</c>, 0x58 bytes; quests-sacrifices-stats.md §2.1, lua-runtime.md §2.5). The engine

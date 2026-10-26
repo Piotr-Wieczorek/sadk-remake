@@ -162,16 +162,17 @@ public sealed class RegistryTests
     {
         var r = NewRegistry();
         r.Define("thing", "pos", new ThingDef(), "base", originalId: 0x12e67603);
-        r.Define("thing", "mod", new ThingDef(), "mod-x");                          // no id: after all ids
+        r.Define("thing", "mod", new ThingDef(), "mod-x");                          // no id: the freeze gives it df9e7283
         r.Define("thing", "neg", new ThingDef(), "base", originalId: unchecked((int)0xb0d378a3));
         r.Define("thing", "zero", new ThingDef(), "base", originalId: 0);
         r.Freeze();
 
         Assert.Equal(new[] { 0, 1, 2, 3 }, r.Entries("thing").Select(e => e.Index));
         // the original's std::map<int, T>: 0x80000000..0xffffffff before 0..0x7fffffff (properties-data.md §2.2)
-        Assert.Equal(new[] { "neg", "zero", "pos", "mod" }, r.EntriesByOriginalId("thing").Select(e => e.Key));
-        Assert.Equal(0, r.Get("thing", "neg").OriginalIdIndex);
-        Assert.Equal(3, r.Get("thing", "mod").OriginalIdIndex);
+        // the mod's entry takes its place by the id its key hashes to
+        Assert.Equal(new[] { "neg", "mod", "zero", "pos" }, r.EntriesById("thing").Select(e => e.Key));
+        Assert.Equal(0, r.Get("thing", "neg").IdIndex);
+        Assert.Equal(1, r.Get("thing", "mod").IdIndex);
     }
 
     [Fact]

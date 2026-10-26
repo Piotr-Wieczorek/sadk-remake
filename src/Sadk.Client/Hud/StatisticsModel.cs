@@ -1,4 +1,7 @@
 using System.Xml.Linq;
+using Core.Game.Military;
+using Core.Game.Statistics;
+using Core.Game.Village;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
@@ -186,7 +189,7 @@ public static class StatisticsRules
     {
         var def = (BuildingDef)type.Definition!;
         var p = world.System<PlayerTable>()[player];
-        var (finished, unfinished) = type.OriginalId is int id && p.BuildingCounts.TryGetValue(id, out var n) ? n : (0, 0);
+        var (finished, unfinished) = p.BuildingCounts.TryGetValue(type.Id, out var n) ? n : (0, 0);
         float opacity = unfinished + finished < 1 ? 0.4f : 1f;
         if (def.Health > 0)
         {

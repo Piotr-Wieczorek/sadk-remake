@@ -2,6 +2,7 @@ using System.Numerics;
 using Core.Game;
 using Core.Game.Rendering;
 using Core.Game.Rendering.Terrain;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Gltf;

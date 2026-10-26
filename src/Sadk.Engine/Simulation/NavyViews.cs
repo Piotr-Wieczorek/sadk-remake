@@ -6,6 +6,7 @@ namespace Sadk.Engine.Simulation;
 /// remaining-work values and the cell the constructor hammers at, whether its cargo is empty, its name number. Its position
 /// comes as motion samples (<see cref="IMotionSource"/>).
 /// </summary>
+[ModApi]
 public interface IShipView : IEntityView
 {
     /// <summary>
@@ -114,6 +115,7 @@ public interface IShipView : IEntityView
 /// their entity views' <see cref="IEntityView.Owner"/>), the ships assigned to it in assignment order, and its path. Its cell is
 /// the path's first cell.
 /// </summary>
+[ModApi]
 public interface IShipRouteView : IEntityView
 {
     /// <summary>
@@ -141,6 +143,7 @@ public interface IShipRouteView : IEntityView
 /// The navy's answers for the action buttons and the ship boxes (game-commands.md §5.1, ingame-ui.md §3.6): pure reads of the
 /// navy's state, valid between two advances.
 /// </summary>
+[ModApi]
 public interface INavyQueries
 {
     /// <summary>
@@ -184,4 +187,5 @@ public interface INavyQueries
 /// <param name="Harbour">The harbour.</param>
 /// <param name="Flag">The flag on its cell; none after a detach.</param>
 /// <param name="Owner">The new owner, −1 for none.</param>
+[ModApi]
 public sealed record HarbourLinked(EntityId Harbour, EntityId Flag, int Owner) : SimEvent;

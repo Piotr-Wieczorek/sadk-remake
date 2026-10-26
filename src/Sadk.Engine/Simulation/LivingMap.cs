@@ -16,6 +16,7 @@ namespace Sadk.Engine.Simulation;
 /// <param name="FinePos">the vertex it is drawn at</param>
 /// <param name="Reason">why it appeared</param>
 /// <param name="Growth">its growth at the event, 1 for a full deposit (<see cref="IGrowthView.Growth"/>)</param>
+[ModApi]
 public sealed record DepositShown(EntityId Id, RegistryEntry? Type, MapPos Cell, FinePos FinePos, AddReason Reason, float Growth)
     : EntityAdded(Id, EntityKind.Deposit, Type, -1, Cell, FinePos, Reason);
 
@@ -26,6 +27,7 @@ public sealed record DepositShown(EntityId Id, RegistryEntry? Type, MapPos Cell,
 /// </summary>
 /// <param name="Id">the deposit</param>
 /// <param name="DepletedTicks">the removal counter at the event: 1</param>
+[ModApi]
 public sealed record DepositDepleted(EntityId Id, int DepletedTicks) : SimEvent;
 
 /// <summary>
@@ -34,12 +36,14 @@ public sealed record DepositDepleted(EntityId Id, int DepletedTicks) : SimEvent;
 /// The presentation plays the point's particle effect.
 /// </summary>
 /// <param name="Id">the spawn point</param>
+[ModApi]
 public sealed record SpawnTriggered(EntityId Id) : SimEvent;
 
 /// <summary>
 /// The growth of a deposit (sim-boundary.md §6.2: state the scene samples per tick without movement): what a tree's or a
 /// field's model scale and a disappearing deposit's fade follow.
 /// </summary>
+[ModApi]
 public interface IGrowthView
 {
     /// <summary>
@@ -56,6 +60,7 @@ public interface IGrowthView
 /// <summary>
 /// An entity that moves on the map: its motion sample of the last tick (sim-boundary.md §6.2).
 /// </summary>
+[ModApi]
 public interface IMotionView
 {
     MotionSample Motion { get; }

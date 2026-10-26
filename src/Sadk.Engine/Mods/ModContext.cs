@@ -13,6 +13,7 @@ namespace Sadk.Engine.Mods;
 /// (a map layer, a character family, a rich tip, a render global, a <see cref="NamedRegistry{T}"/> entry) is given to
 /// <see cref="Own{T}"/> and taken back with the set, also when the mod's load failed.
 /// </summary>
+[ModApi]
 public sealed class ModContext
 {
     public required ModManifest Manifest { get; init; }

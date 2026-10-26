@@ -1,7 +1,11 @@
 using System.Globalization;
+using Core.Game.Map;
+using Core.Game.MapScript;
+using Core.Game.Statistics;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Victory;
 
 /// <summary>
 /// <c>EWinCondition</c>, the values of <c>MapInfo+0x1c8</c> <c>winCondition</c> (players-victory.md §2.4; the names are the UI

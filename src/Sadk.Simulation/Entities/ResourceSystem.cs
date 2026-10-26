@@ -1,8 +1,10 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Entities;
 
 /// <summary>
 /// A system that holds links to deposits or animals (a building's deposit or hunted animal): told when the resource side

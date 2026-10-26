@@ -112,7 +112,7 @@ public class PropertyDatabase
     {
         int id = HexId.Parse(argument);
         bool replaced = false;
-        if (Registry.TryGetByOriginalId(kind, id, out var entry))
+        if (Registry.TryGetById(kind, id, out var entry))
         {
             if (named.Contains(entry) && entry.Owner != Owner)
                 throw new LuaBindingException(
@@ -169,7 +169,7 @@ public class PropertyDatabase
             return known;
         }
         long taken = Registry.Entries(kind).Count(e => e.OriginalId is not null);
-        int id = NamedIds.Find(kind, key, i => Registry.TryGetByOriginalId(kind, i, out _), taken)
+        int id = NamedIds.Find(kind, key, i => Registry.TryGetById(kind, i, out _), taken)
                  ?? throw new LuaBindingException($"{function}: every {kind} id is taken");
         var def = new T();
         RegistryEntry entry;
@@ -193,7 +193,7 @@ public class PropertyDatabase
     /// </summary>
     public T Record<T>(string kind, int id) where T : Def
     {
-        if (Registry.TryGetByOriginalId(kind, id, out var e) && e.Definition is T def) return def;
+        if (Registry.TryGetById(kind, id, out var e) && e.Definition is T def) return def;
         throw new LuaBindingException($"properties: no {kind} with id {(uint)id:x8}");
     }
 
@@ -201,7 +201,7 @@ public class PropertyDatabase
     /// A reference to the record with this id: the entry itself when it exists, else pending until the freeze.
     /// </summary>
     public Ref<T> RefTo<T>(string kind, int id) where T : Def =>
-        Registry.TryGetByOriginalId(kind, id, out var e) ? Ref<T>.To(e) : Ref<T>.ById(kind, id);
+        Registry.TryGetById(kind, id, out var e) ? Ref<T>.To(e) : Ref<T>.ById(kind, id);
 
     /// <summary>
     /// As <c>RefTo</c>, with the original's "no record" -1 as null.

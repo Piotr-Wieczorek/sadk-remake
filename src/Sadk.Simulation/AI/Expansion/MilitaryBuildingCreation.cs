@@ -1,7 +1,14 @@
+using Core.Game.AI.Construction;
+using Core.Game.AI.Needs;
+using Core.Game.AI.Save;
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Expansion;
 
 /// <summary>
 /// <c>NAI::MilitaryBuildingCreation</c> (0x68, <c>MilitarySystem+0x0c</c>; ai-player.md §3.8; read 2026-10-16): the military
@@ -145,7 +152,7 @@ public sealed class MilitaryBuildingCreation : IOrderOwner
         if (config is null || player.Tribe?.Entry is not { } tribe) return false;
         for (int kind = 0; kind < SoldierTable.Kinds; kind++)
             foreach (int level in SoldierTable.LevelRange(config, tribe, kind, true))
-                if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.OriginalId is { } id && player.Stock(id) > 0) return true;
+                if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.Id is { } id && player.Stock(id) > 0) return true;
         return false;
     }
 
@@ -506,7 +513,7 @@ public sealed class MilitaryBuildingRanking
         int sum = 0;
         for (int kind = 0; kind < SoldierTable.Kinds; kind++)
             foreach (int level in SoldierTable.LevelRange(config, tribe, kind, true))
-                if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.OriginalId is { } id) sum += player.Stock(id);
+                if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.Id is { } id) sum += player.Stock(id);
         return sum;
     }
 

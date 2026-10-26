@@ -13,6 +13,7 @@ namespace Sadk.Engine.Simulation;
 /// <param name="Player">the building's owner</param>
 /// <param name="DoublingFlag">the owner's sacrifice modifier flag 12 (<see cref="SacrificeEffectType.CornDoubleProduction"/>,
 /// <c>SacrificeModifiers +0x30</c>): above 0 while a blessing of the fields of the owner runs, 0 otherwise</param>
+[ModApi]
 public readonly record struct ProductAmountQuery(BuildingDef Type, int Slot, RegistryEntry Good, int Amount, int Player, int DoublingFlag);
 
 /// <summary>
@@ -24,6 +25,7 @@ public readonly record struct ProductAmountQuery(BuildingDef Type, int Slot, Reg
 /// (<c>PutDownPackage</c> S 0077a8e0) and the building's sacrifice buff in the presentation (<c>S2CG::Building::Update</c>
 /// S 006abcf0).
 /// </summary>
+[ModApi]
 [GameRule("production.productAmount")]
 public interface IProductAmountRule
 {
@@ -42,6 +44,7 @@ public interface IProductAmountRule
 /// <param name="BuildingType">the need's building type as the distribution counts it: the building's type, for a construction
 /// site the owner's default type (<c>Player_FindBuildingTypeProducingTribeGoodB4</c> S 00533b20)</param>
 /// <param name="Site">the need is a construction site's</param>
+[ModApi]
 public readonly record struct GroupMembershipQuery(int Player, RegistryEntry Good, RegistryEntry BuildingType, bool Site);
 
 /// <summary>
@@ -52,6 +55,7 @@ public readonly record struct GroupMembershipQuery(int Player, RegistryEntry Goo
 /// met, whether its type joins the group. The base game's (core.game): never, as the original (<c>ArrangementBase::ReleaseId</c>
 /// S 005c3220 finds no entry and does nothing).
 /// </summary>
+[ModApi]
 [GameRule("transport.groupMembership")]
 public interface IGroupMembershipRule
 {

@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 
@@ -10,6 +11,7 @@ namespace Core.Game.Rendering;
 /// the renderer (or its instances to <c>renderer.GetWorld3D().Scenario</c>) and asks for the mirror picture through
 /// <see cref="WorldRenderer.Mirror"/> where its materials read it.
 /// </summary>
+[ModApi]
 public interface IMapLayer : IWorldLayer
 {
     /// <summary>
@@ -61,6 +63,7 @@ public static class MapLayers
     /// <summary>
     /// Registers a map layer factory; lower <c>order</c> is shown, updated and reported first.
     /// </summary>
+    [ModApi]
     public static IDisposable Register(string name, int order, Func<IMapLayer> create) =>
         WorldLayers.Register(MapRenderer.Kind, name, order, create);
 }

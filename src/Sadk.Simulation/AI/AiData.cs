@@ -19,12 +19,12 @@ public sealed class AiData
     /// <summary>
     /// The original id of a reference (<c>-1</c> for none).
     /// </summary>
-    public static int IdOf(Ref? r) => r is null ? -1 : r.Entry?.OriginalId ?? r.OriginalId ?? -1;
+    public static int IdOf(Ref? r) => r is null ? -1 : r.Entry?.Id ?? r.OriginalId ?? -1;
 
     /// <summary>
     /// The original id of a definition (<c>-1</c> for none).
     /// </summary>
-    public static int IdOf(Def? d) => d?.Entry?.OriginalId ?? -1;
+    public static int IdOf(Def? d) => d?.Entry?.Id ?? -1;
 
     /// <summary>
     /// <c>PropertiesDb::GetGoodProperty(id)</c>; null when the registry has no such good.
@@ -32,7 +32,7 @@ public sealed class AiData
     public GoodDef? Good(int id) => GoodEntry(id)?.Definition as GoodDef;
 
     public RegistryEntry? GoodEntry(int id) =>
-        id != -1 && registry is { } r && r.TryGetKind(BaseKinds.Good, out _) && r.TryGetByOriginalId(BaseKinds.Good, id, out var e) ? e : null;
+        id != -1 && registry is { } r && r.TryGetKind(BaseKinds.Good, out _) && r.TryGetById(BaseKinds.Good, id, out var e) ? e : null;
 
     /// <summary>
     /// <c>PropertiesDb::GetBuildingProperty(id)</c>; null when the registry has no such type.
@@ -40,13 +40,13 @@ public sealed class AiData
     public BuildingDef? Building(int id) => BuildingEntry(id)?.Definition as BuildingDef;
 
     public RegistryEntry? BuildingEntry(int id) =>
-        id != -1 && registry is { } r && r.TryGetKind(BaseKinds.Building, out _) && r.TryGetByOriginalId(BaseKinds.Building, id, out var e) ? e : null;
+        id != -1 && registry is { } r && r.TryGetKind(BaseKinds.Building, out _) && r.TryGetById(BaseKinds.Building, id, out var e) ? e : null;
 
     /// <summary>
     /// <c>PropertiesDb::GetAiProperty(id)</c> S 005476e0: the profile with the original id, null when there is none.
     /// </summary>
     public AiProfileDef? Profile(int id) =>
-        registry is { } r && r.TryGetKind(BaseKinds.AiProfile, out _) && r.TryGetByOriginalId(BaseKinds.AiProfile, id, out var e)
+        registry is { } r && r.TryGetKind(BaseKinds.AiProfile, out _) && r.TryGetById(BaseKinds.AiProfile, id, out var e)
             ? e.Definition as AiProfileDef : null;
 
     /// <summary>

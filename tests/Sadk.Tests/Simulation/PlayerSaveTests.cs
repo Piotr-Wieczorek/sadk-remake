@@ -1,4 +1,5 @@
 using Core.Game;
+using Core.Game.Statistics;
 using Sadk.Engine.Simulation;
 
 namespace Sadk.Tests.Simulation;

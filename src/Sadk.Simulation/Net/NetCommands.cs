@@ -1,6 +1,7 @@
+using Core.Game.Map;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 // The street net's commands (game-commands.md §3.4 "Flags and streets", streets-transport.md §5). Each keeps the original's
 // id; the original's executors fail silently, so a command is refused exactly where the original's executor does nothing.

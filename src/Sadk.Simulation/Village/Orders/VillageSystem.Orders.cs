@@ -1,8 +1,12 @@
+using Core.Game.Navy;
+using Core.Game.Net;
+using Core.Game.Settlers;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The settler order system (NVillage::OrderSystem, VillageSystem+0xb8; village-buildings.md §2.6, §3.12), read in Ghidra
 // 2026-10-16: CreateOrder S 00562940, Order::ctor S 00568b80, Update S 005626c0, FindSupplierBuilding S 00562280,

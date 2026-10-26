@@ -1,8 +1,11 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Net.Kernels;
+using Core.Game.Transport;
+using Core.Game.Transport.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// The street net's views, its entity lookups for streets, its pure queries (sim-boundary.md §6.1) and its checksum part

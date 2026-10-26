@@ -1,8 +1,9 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Net.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// The street net's streets (streets-transport.md §2.1, §3.2-§3.4): the per-player street lists, the street constructor and

@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Godot;
+using Sadk.Engine;
 using Sadk.Presentation.Ui;
 
 namespace Core.Game.Rendering.Panels;
@@ -169,6 +170,7 @@ public static class UiTips
     /// or replaces these and hands the registration to its context (<c>ctx.Own</c>). Disposing the result takes the maker
     /// away: the one it replaced is back, and a kind without any shows its widgets' text in the default popup.
     /// </summary>
+    [ModApi]
     public static IDisposable RegisterProvider(string kind, Func<Control, object?, Control?> make) => providers.Register(kind, make);
 
     /// <summary>

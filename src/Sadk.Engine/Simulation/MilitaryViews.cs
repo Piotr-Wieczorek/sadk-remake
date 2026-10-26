@@ -5,6 +5,7 @@ namespace Sadk.Engine.Simulation;
 /// <summary>
 /// What the presentation reads of a soldier (<c>NSettlers::Soldier</c>, military.md §2.6).
 /// </summary>
+[ModApi]
 public interface ISoldierView : IEntityView
 {
     /// <summary>
@@ -76,6 +77,7 @@ public interface ISoldierView : IEntityView
 /// <summary>
 /// The phases of a fight (<c>Fight::GetPhase</c> S 005708a0).
 /// </summary>
+[ModApi]
 public enum FightPhase
 {
     Fighting = 0,
@@ -88,6 +90,7 @@ public enum FightPhase
 /// <summary>
 /// What the presentation reads of a fight (<c>NMilitary::Fight</c>, military.md §2.7).
 /// </summary>
+[ModApi]
 public interface IFightView : IEntityView
 {
     /// <summary>
@@ -154,6 +157,7 @@ public interface IFightView : IEntityView
 /// <summary>
 /// What the presentation reads of the fight list as a whole (<c>ai::military::FightList</c>).
 /// </summary>
+[ModApi]
 public interface IFightListView
 {
     /// <summary>
@@ -167,6 +171,7 @@ public interface IFightListView
 /// <summary>
 /// What the presentation reads of a building's military part (<c>NVillage::Military</c>, military.md §2.4) and its catapult.
 /// </summary>
+[ModApi]
 public interface IMilitaryBuildingView
 {
     /// <summary>
@@ -240,6 +245,7 @@ public interface IMilitaryBuildingView
 /// The attack queries of the menu and the computer player (<c>NMilitary::Attack</c>, navy-and-military.md §2, §3; military.md
 /// §5 "Offers"). Pure: they change no simulation state (sim-boundary.md §6.1).
 /// </summary>
+[ModApi]
 public interface IAttackQueries
 {
     /// <summary>
@@ -272,6 +278,7 @@ public interface IAttackQueries
 /// The military's queries of one building that the menu asks (military.md §3.3; game-commands.md §5.1). Pure: they change no
 /// simulation state (sim-boundary.md §6.1).
 /// </summary>
+[ModApi]
 public interface IMilitaryQueries
 {
     /// <summary>
@@ -292,6 +299,7 @@ public interface IMilitaryQueries
 /// What the barracks box reads of a building's soldier training (<c>ai::village::SoldierTraining</c>, <c>Building+0x124</c>,
 /// military.md §2.5); every building has one, only barracks use it.
 /// </summary>
+[ModApi]
 public interface ISoldierTrainingView
 {
     /// <summary>

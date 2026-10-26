@@ -1,3 +1,5 @@
+using Sadk.Formats.Binary;
+
 namespace Sadk.Formats.Map;
 
 public static partial class S2mReader
@@ -9,7 +11,7 @@ public static partial class S2mReader
     /// </summary>
     public static S2mMap ParseMapPart(byte[] data, Func<int, bool> doodadHasLifetime, out int end)
     {
-        var r = new R(data);
+        var r = new TaggedReader(data);
         var m = ParsePart(r, doodadHasLifetime);
         end = r.Position;
         return m;

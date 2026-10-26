@@ -1,7 +1,12 @@
+using Core.Game.AI.Construction;
+using Core.Game.Net;
+using Core.Game.Settlers;
+using Core.Game.Statistics;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Economy;
 
 /// <summary>
 /// <c>NAI::DestructionSystem</c> (ai-player.md §3.9; <c>Update</c> S 0058de80, read 2026-10-16): one branch per tick: every 41

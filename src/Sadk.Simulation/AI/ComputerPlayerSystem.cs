@@ -1,8 +1,12 @@
 using Core.Game.AI;
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Net;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.AI;
 
 /// <summary>
 /// Step 16: computer players (<c>NAI::System::Tick</c> S 00581a30; ai-player.md). For a new game its grids are sized and filled
@@ -173,7 +177,7 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
     public BuildingDef? ProducerOf(int good)
     {
         if (World.Registry is not { } r || !r.TryGetKind(BaseKinds.Building, out _)) return null;
-        foreach (var e in r.EntriesByOriginalId(BaseKinds.Building))
+        foreach (var e in r.EntriesById(BaseKinds.Building))
             if (e.Definition is BuildingDef b && (AiData.Product(b, 0).Good == good || AiData.Product(b, 1).Good == good)) return b;
         return null;
     }

@@ -1,3 +1,4 @@
+using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Simulation;
@@ -60,17 +61,16 @@ public sealed class BuildHandlers
 }
 
 /// <summary>
-/// A building to place: the type's original id and the anchor cell.
+/// A building to place: the type's id and the anchor cell.
 /// </summary>
 public sealed record BuildParams(int Type, int X, int Y)
 {
     /// <summary>
-    /// What a menu button sends for a cell, or null when the original sends nothing: a type without an original id, or
-    /// the id 0, which <c>InfoBoxCreateBuilding::OnChildClicked</c> S 006340b0 ignores (it tests the button's id against 0
-    /// and −1).
+    /// What a menu button sends for a cell, or null when the original sends nothing: the ids 0 and −1, which
+    /// <c>InfoBoxCreateBuilding::OnChildClicked</c> S 006340b0 ignores (it tests the button's id against 0 and −1).
     /// </summary>
     public static BuildParams? For(BuildMenuEntry entry, MapPos cell) =>
-        entry.Entry.OriginalId is { } id && id != 0 && id != -1 ? new BuildParams(id, cell.X, cell.Y) : null;
+        entry.Entry.Id is var id && id != 0 && id != -1 ? new BuildParams(id, cell.X, cell.Y) : null;
 
     /// <summary>
     /// The command: <c>0x20002</c> with the type id and the cell (<c>Event3Integer</c>, game-commands.md §3.4).

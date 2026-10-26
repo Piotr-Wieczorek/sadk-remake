@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 // The navy's answers to the presentation (INavyQueries; game-commands.md §5.1, ingame-ui.md §3.6): the route actions'
 // availability and failure codes, a ship's expedition requests and its name key. Pure reads.

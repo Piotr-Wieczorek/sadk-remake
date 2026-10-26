@@ -1,6 +1,7 @@
+using Core.Game.Settlers;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 /// <summary>
 /// <c>FightGroupSizePlan::Init</c> S 00578aa0 (military.md §3.6.2): <c>own</c> soldiers against <c>enemy</c> targets at

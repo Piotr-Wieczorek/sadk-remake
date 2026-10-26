@@ -1,6 +1,7 @@
+using Core.Game.Transport;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // Two reference lists of a building that its components keep for others (read in Ghidra 2026-10-16): the packages returning to
 // a depot (ReturningGoodSystem, Depot+0x5c) and the settlers whose home reference names the building (BuildingOrderingComp

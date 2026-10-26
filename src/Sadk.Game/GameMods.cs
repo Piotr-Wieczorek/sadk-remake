@@ -2,6 +2,7 @@ using Godot;
 using Sadk.Engine;
 using Sadk.Engine.Intents;
 using Sadk.Engine.Mods;
+using Sadk.Engine.Settings;
 
 namespace Sadk.Game;
 
@@ -130,7 +131,7 @@ public static class GameMods
     static void KeepSetting(string name)
     {
         if (Current?.Settings is not { } settings) return;
-        Profile.SetSettingValue(name, ModSettings.Format(settings.NextValue(name)));
+        Profile.SetSettingValue(name, SettingValue.Format(settings.NextValue(name)));
         if (!Profile.TrySave()) GD.PrintErr($"cannot write {Profile.Path}");
     }
 

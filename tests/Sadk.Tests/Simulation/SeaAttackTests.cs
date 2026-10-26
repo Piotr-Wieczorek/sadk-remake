@@ -1,4 +1,9 @@
 using Core.Game;
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Navy;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Xunit.Abstractions;
@@ -107,7 +112,7 @@ public sealed class SeaAttackTests(ITestOutputHelper output)
         Assert.Single(fight.Ships);
 
         // one soldier of player 0 on the home harbour cell, linked to the mission, standing still (state 0xc without a home)
-        var good = MatchKit.Registry.EntriesByOriginalId(BaseKinds.Good).First(e => e.Definition is GoodDef { SettlerType: SettlerType.Soldier });
+        var good = MatchKit.Registry.EntriesById(BaseKinds.Good).First(e => e.Definition is GoodDef { SettlerType: SettlerType.Soldier });
         var soldier = (Soldier)run.World.System<SettlerSystem>().CreateSettler(0, home.Cell, good, false)!;
         soldier.State = MilitarySystem.States.InBuilding;
         navy.LinkMilitarySoldier(soldier, ship.Id);

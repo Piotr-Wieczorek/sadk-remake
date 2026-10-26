@@ -169,11 +169,8 @@ public sealed class SettlerColours
 
     static TgaImage? LoadTable(string path, GameSettings settings, List<string> log)
     {
+        // three ramps name "data\character\..." without the [data] prefix; Resolve reads them below [data] (OriginalReference)
         var full = settings.Resolve(path);
-        // three ramps name "data\character\..." without the [data] prefix, and every Egyptian settler uses them, so
-        // the game resolves them somehow ([TODO] in animation-models.md); here they are read as below [data]
-        if (!File.Exists(full) && path.StartsWith("data\\", StringComparison.OrdinalIgnoreCase))
-            full = settings.Resolve("[data]\\" + path[5..]);
         try { return TgaImage.Parse(SadkContainer.ReadFile(full)); }
         catch (Exception e) { log.Add($"ramp table {path}: {e.Message}"); return null; }
     }

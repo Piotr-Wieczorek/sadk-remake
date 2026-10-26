@@ -1,9 +1,10 @@
-using Core.Game.Logic;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Transport;
 
 /// <summary>
 /// What the transport asks of the village (streets-transport.md §4 "Village"): the depot list, a building's stock, good flags

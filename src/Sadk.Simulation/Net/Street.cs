@@ -1,7 +1,8 @@
+using Core.Game.Entities;
 using Core.Game.Net.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// A street (<c>NNet::Street</c>, 0x108 bytes, streets-transport.md §2.3): an edge of a player's street graph, the cell path

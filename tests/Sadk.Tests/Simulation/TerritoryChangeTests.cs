@@ -1,5 +1,7 @@
 using Core.Game;
+using Core.Game.Map;
 using Core.Game.Rendering.Messages;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;

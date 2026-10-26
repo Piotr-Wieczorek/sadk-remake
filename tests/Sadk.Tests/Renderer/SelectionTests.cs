@@ -1,13 +1,15 @@
 using System.Xml.Linq;
-using Core.Game;
+using Core.Game.Net;
 using Core.Game.Rendering.BuildMode;
 using Core.Game.Rendering.Selection;
+using Core.Game.Transport;
+using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Tests.Simulation;
-using CoreRemoveFlag = Core.Game.RemoveFlag;
-using CoreRemoveStreet = Core.Game.RemoveStreet;
+using CoreRemoveFlag = Core.Game.Net.RemoveFlag;
+using CoreRemoveStreet = Core.Game.Net.RemoveStreet;
 
 namespace Sadk.Tests.Renderer;
 

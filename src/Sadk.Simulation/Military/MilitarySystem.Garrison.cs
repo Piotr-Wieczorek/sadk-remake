@@ -1,8 +1,12 @@
+using Core.Game.Net;
+using Core.Game.Settlers;
+using Core.Game.Village;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 // The garrison of military buildings (military.md §2.4, §3.1..§3.3): the soldier links (VillageLink_LinkSoldier S 0053c4c0,
 // VillageLink_UnlinkSoldier S 0053c4f0), the presence tests, the HP-scaled capacity, the enemy distances and zones, the

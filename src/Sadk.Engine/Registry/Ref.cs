@@ -11,6 +11,7 @@ namespace Sadk.Engine.Registry;
 /// is -1 there and <c>null</c> here.
 /// </para>
 /// </summary>
+[ModApi]
 public class Ref
 {
     readonly string[] kinds;
@@ -96,7 +97,7 @@ public class Ref
         if (ReferenceEquals(this, other)) return true;
         if (Entry is not null && other.Entry is not null) return ReferenceEquals(Entry, other.Entry);
         if (!KindsOverlap(other)) return false;
-        int? a = Entry?.OriginalId ?? OriginalId, b = other.Entry?.OriginalId ?? other.OriginalId;
+        int? a = Entry?.IdIfAssigned ?? OriginalId, b = other.Entry?.IdIfAssigned ?? other.OriginalId;
         if (a is not null && b is not null) return a == b;
         string? x = Entry?.Key ?? Key, y = other.Entry?.Key ?? other.Key;
         return x is not null && x == y;
@@ -125,6 +126,7 @@ public class Ref
 /// write <c>building.Production.Worker = "good_brewerBav"</c>; the freeze looks the key up in the kinds whose definition
 /// type is a <c>T</c>.
 /// </summary>
+[ModApi]
 public sealed class Ref<T> : Ref where T : Def
 {
     Ref(string[] kinds, string? key, int? originalId, RegistryEntry? entry) : base(kinds, key, originalId, entry, false) { }

@@ -1,6 +1,8 @@
+using Core.Game.Map;
+using Core.Game.Transport;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// The street net's save section (save-format.md §3.3 item 7, streets-transport.md §7): <c>NNet::System::Store</c> S 006640d0,

@@ -1,6 +1,7 @@
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Economy;
 
 /// <summary>
 /// <c>NAI::LockSmith</c> (ai-player.md §3.9, §3.16; <c>Update</c> S 0058d130, read 2026-10-16): keeps the tribe's worker tool

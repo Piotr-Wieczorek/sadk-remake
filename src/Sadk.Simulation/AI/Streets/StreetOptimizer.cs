@@ -1,7 +1,12 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Navy;
+using Core.Game.Net;
+using Core.Game.Net.Kernels;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Streets;
 
 /// <summary>
 /// <c>NAI::StreetOptimizer</c> (<c>Store</c> S 005a43f0; ai-player.md §3.7): every 67 ticks, with the profile's

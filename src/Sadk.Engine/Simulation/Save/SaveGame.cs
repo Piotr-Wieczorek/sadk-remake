@@ -12,9 +12,10 @@ namespace Sadk.Engine.Simulation;
 /// <para>
 /// The layout of the plaintext is the original's up to the end of the logic part: <c>Game File Map</c> v1 with the map file's
 /// sections (§3.2), then <c>Game File Logic</c> v6 with the random generator and the subsystems' sections (§3.3). The original
-/// reads nothing after its chests, and the remake appends its own part there: the tag <c>Remake Save</c> v2 with the registry's
-/// checksum, the systems of the mod set, the game rules with their layers (<see cref="RuleSet.Record"/>; v1 has none), the
-/// match setup, the session values and the extension sections
+/// reads nothing after its chests, and the remake appends its own part there: the tag <c>Remake Save</c> v3 with the match's
+/// identity (<see cref="MatchIdentity"/>: the registry's checksum, the mods with their versions, the systems, the game rules
+/// with their layers, the startup settings; v2 has the checksum, the systems and the rules, v1 no rules), the match setup,
+/// the session values and the extension sections
 /// (<see cref="SavePart.Extension"/>), each under its system's id and with its length; then a 16-byte footer, <c>SADKSAVE</c>,
 /// the offset of the remake part and the footer's version, so the remake part is found without reading the logic part.
 /// A save without the footer is one of the original's.
@@ -30,7 +31,7 @@ public sealed class SaveGame
     /// <summary>
     /// The version of the remake part (<c>Remake Save</c>).
     /// </summary>
-    public const int RemakeVersion = 2;
+    public const int RemakeVersion = 3;
 
     /// <summary>
     /// The extension of the files the game writes (the original's map type 110, <c>.aav</c>; save-format.md §2.6).
@@ -74,18 +75,11 @@ public sealed class SaveGame
     /// </summary>
     public MatchSetup? Setup { get; private set; }
 
-    public string RegistryChecksum { get; private set; } = "";
-
     /// <summary>
-    /// The systems of the saving world's mod set: id and owner.
+    /// What the saving world ran with (<see cref="World.Identity"/>), as far as the remake part's version records it; null for
+    /// one of the original's saves.
     /// </summary>
-    public IReadOnlyList<(string Id, string Owner)> Systems { get; private set; } = Array.Empty<(string, string)>();
-
-    /// <summary>
-    /// The game rules the saving world ran by: each rule's name and layers (<see cref="RuleSet.Record"/>); null for a save
-    /// that records none (one of the original's, or of the remake part's version 1).
-    /// </summary>
-    public IReadOnlyList<(string Name, IReadOnlyList<RuleLayer> Layers)>? Rules { get; private set; }
+    public MatchIdentity? Identity { get; private set; }
 
     public int GameSpeed { get; private set; } = 1;
     public int NetTickLength { get; private set; } = 1;
@@ -125,7 +119,7 @@ public sealed class SaveGame
     /// </summary>
     public static SaveGame Parse(byte[] plain, Registry.Registry registry)
     {
-        var map = S2mReader.ParseMapPart(plain, id => registry.TryGetByOriginalId(BaseKinds.Doodad, id, out var d) && d.Definition is DoodadDef { LifeTime: >= 0 },
+        var map = S2mReader.ParseMapPart(plain, id => registry.TryGetById(BaseKinds.Doodad, id, out var d) && d.Definition is DoodadDef { LifeTime: >= 0 },
             out int logic);
         var save = new SaveGame(plain, map, logic);
         save.ReadRemakePart(registry);
@@ -164,23 +158,8 @@ public sealed class SaveGame
         if (offset < LogicOffset || offset > d.Length - 16) throw new SaveFormatException($"the remake part at 0x{offset:x} lies outside the save");
         RemakeOffset = offset;
         var r = new SaveReader(d, offset, d.Length - 16 - offset, registry);
-        int version = r.Section("Remake Save", 1, RemakeVersion);
-        RegistryChecksum = r.String();
-        var systems = new (string, string)[r.Count(8)];
-        for (int i = 0; i < systems.Length; i++) systems[i] = (r.String(), r.String());
-        Systems = systems;
-        if (version >= 2)
-        {
-            var rules = new (string, IReadOnlyList<RuleLayer>)[r.Count(8)];
-            for (int i = 0; i < rules.Length; i++)
-            {
-                string name = r.String();
-                var layers = new RuleLayer[r.Count(8)];
-                for (int k = 0; k < layers.Length; k++) layers[k] = new RuleLayer(r.String(), r.String());
-                rules[i] = (name, layers);
-            }
-            Rules = rules;
-        }
+        int version = r.Section("Remake Save", 1, 2, RemakeVersion);
+        Identity = version >= 3 ? ReadIdentity(r.Block()) : ReadIdentityV2(r, version);
         var setup = r.Block();
         int setupVersion = setup.Int32();
         var bytes = setup.Bytes(setup.Remaining);
@@ -201,23 +180,53 @@ public sealed class SaveGame
     }
 
     /// <summary>
+    /// The identity of the remake part from version 3 on: a block with <see cref="MatchIdentity.Write"/>'s form.
+    /// </summary>
+    static MatchIdentity ReadIdentity(SaveReader block)
+    {
+        var r = new SimBinaryReader(block.Bytes(block.Remaining));
+        var identity = MatchIdentity.Read(r);
+        if (!r.AtEnd) throw block.Fail($"{r.Remaining} bytes after the match identity");
+        return identity;
+    }
+
+    /// <summary>
+    /// The identity of the remake part's versions 1 and 2: the registry's checksum and the systems (id, owner); from version 2
+    /// on the game rules with their layers.
+    /// </summary>
+    static MatchIdentity ReadIdentityV2(SaveReader r, int version)
+    {
+        string checksum = r.String();
+        var systems = new (string, string)[r.Count(8)];
+        for (int i = 0; i < systems.Length; i++) systems[i] = (r.String(), r.String());
+        (string, IReadOnlyList<RuleLayer>)[]? rules = null;
+        if (version >= 2)
+        {
+            rules = new (string, IReadOnlyList<RuleLayer>)[r.Count(8)];
+            for (int i = 0; i < rules.Length; i++)
+            {
+                string name = r.String();
+                var layers = new RuleLayer[r.Count(8)];
+                for (int k = 0; k < layers.Length; k++) layers[k] = new RuleLayer(r.String(), r.String());
+                rules[i] = (name, layers);
+            }
+        }
+        return new MatchIdentity { RegistryChecksum = checksum, Systems = systems, Rules = rules };
+    }
+
+    /// <summary>
     /// The remake part and the footer for a world's save (<see cref="World.Save(Stream, LogicClock, IMessageArchive)"/>).
     /// </summary>
     internal static void WriteRemakePart(SaveWriter w, World world, IReadOnlyList<(string Id, byte[] Bytes)> extensions)
     {
         int offset = w.Length;
         w.Section("Remake Save", RemakeVersion);
-        w.String(world.Registry?.Checksum ?? "");
-        w.Count(world.Catalog.Systems.Count);
-        foreach (var s in world.Catalog.Systems) { w.String(s.Id); w.String(s.Owner); }
-        var rules = world.Rules.Record;
-        w.Count(rules.Count);
-        foreach (var (name, layers) in rules)
+        w.Block(b =>
         {
-            w.String(name);
-            w.Count(layers.Count);
-            foreach (var l in layers) { w.String(l.Owner); w.String(l.Implementation); }
-        }
+            var identity = new SimBinaryWriter();
+            world.Identity.Write(identity);
+            b.Bytes(identity.Written);
+        });
         w.Block(b =>
         {
             b.Int32(MatchSetup.FormatVersion);

@@ -1,6 +1,7 @@
+using Core.Game.AI.Streets;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Construction;
 
 // The street modules of the construction system (ai-player.md §3.7, §4 row 7, §7): StreetConstruction (+0xf8),
 // StreetOptimizer (+0x19c), StreetRouteOptimizer (+0x1b0).

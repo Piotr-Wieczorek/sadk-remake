@@ -124,7 +124,7 @@ static class Distribution
     {
         group = null;
         if (!PlayerTable.IsSlot(ctx.Sender)) return CommandResult.Refused("no-such-player");
-        if (ctx.World.Registry is not { } registry || !registry.TryGetByOriginalId(BaseKinds.Good, good, out var entry)
+        if (ctx.World.Registry is not { } registry || !registry.TryGetById(BaseKinds.Good, good, out var entry)
             || entry.Definition is not GoodDef def)
             return CommandResult.Refused("no-such-good");
         group = ctx.World.System<PlayerTable>()[ctx.Sender].Arrangement.FindGroupForGood(def);

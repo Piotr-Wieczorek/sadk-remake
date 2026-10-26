@@ -1,8 +1,9 @@
+using Core.Game.Entities;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 /// <summary>
 /// The ruins of a building (<c>NVillage::Remains</c>, 0x48 bytes, ctor S 00564210; village-buildings.md §2.7, §3.17): the

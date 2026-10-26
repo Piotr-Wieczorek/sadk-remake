@@ -80,28 +80,40 @@ public sealed class ModSource
     bool? changesSimulation;
 
     /// <summary>
-    /// Whether the mod changes the simulation, read from its contents (mods.md §2): a simulation assembly, a data-stage
-    /// script (<c>data/data.lua</c>, <c>data/data-updates.lua</c>, <c>data/data-final-fixes.lua</c>; <c>data/settings.lua</c>
-    /// only declares settings) or a Lua library under <c>scripts/</c>. Every player of a match needs such a mod; the
-    /// registry checksum (mods.md §6.5) catches what this misses. The files are looked at once, on the first question.
+    /// Whether the mod changes the simulation, read from its contents (mods.md §2, <see cref="ChangesSimulationIn"/>). Every
+    /// player of a match needs such a mod; the registry checksum (mods.md §6.5) catches what this misses. The files are
+    /// looked at once, on the first question.
     /// </summary>
     public bool ChangesSimulation => changesSimulation ??= ReadChangesSimulation();
 
     bool ReadChangesSimulation()
     {
-        if (Origin == ModOrigin.BuiltIn) return BuiltInEntryTypes.Any(t => typeof(IMod).IsAssignableFrom(t));
-        if (Manifest.SimulationAssemblies.Count > 0) return true;
+        if (HasSimulationCode) return true;
         try
         {
             using var files = OpenFiles();
-            return ModSet.DataFiles.Any(f => files.TryGet(LogicalPath.Key(f.File), out _))
-                   || files.Entries.Any(e => e.Key.StartsWith("scripts/", StringComparison.Ordinal));
+            return ChangesSimulationIn(files);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             return false;   // unreadable: the load reports it
         }
     }
+
+    /// <summary>
+    /// The rule of mods.md §2 over the mod's files (<see cref="OpenFiles"/>): the mod changes the simulation when it has
+    /// simulation code (a simulation assembly; a built-in mod's simulation entry point), a data-stage script
+    /// (<c>data/data.lua</c>, <c>data/data-updates.lua</c>, <c>data/data-final-fixes.lua</c>; <c>data/settings.lua</c> only
+    /// declares settings) or a Lua library under <c>scripts/</c> (map scripts of a match require them). The catalog
+    /// (<see cref="ChangesSimulation"/>) and a loaded set's match set (<see cref="LoadedMod.ChangesSimulation"/>) both ask it.
+    /// </summary>
+    public bool ChangesSimulationIn(VfsLayer files) =>
+        HasSimulationCode
+        || ModSet.DataFiles.Any(f => files.TryGet(LogicalPath.Key(f.File), out _))
+        || files.Entries.Any(e => e.Key.StartsWith("scripts/", StringComparison.Ordinal));
+
+    bool HasSimulationCode =>
+        Origin == ModOrigin.BuiltIn ? BuiltInEntryTypes.Any(t => typeof(IMod).IsAssignableFrom(t)) : Manifest.SimulationAssemblies.Count > 0;
 
     /// <summary>
     /// The whole mod as a layer of its own (manifest, <c>bin/</c>, <c>data/</c>, <c>assets/</c>, <c>patches/</c>, <c>scripts/</c>, <c>maps/</c>);

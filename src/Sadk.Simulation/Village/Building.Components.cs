@@ -1,9 +1,11 @@
 using Core.Game.Logic;
+using Core.Game.Military;
 using Core.Game.Village.Kernels;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The components of a building that the economy uses (village-buildings.md §2.3): the depot's requests, the production, the
 // workers, the settler spawn, the good flags, the hit points, the military's destroy countdown, the search counters, the

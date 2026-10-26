@@ -9,6 +9,7 @@ namespace Sadk.Engine.Content;
 /// table. Professions and soldier ranks are goods (type <c>Settler</c>) in the original's one goods table, so there is no
 /// separate <c>job</c> kind.
 /// </summary>
+[ModApi]
 public static class BaseKinds
 {
     public const string Tribe = "tribe";

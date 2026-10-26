@@ -1,3 +1,5 @@
+using Core.Game.AI.Military;
+using Core.Game.AI.Save;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;

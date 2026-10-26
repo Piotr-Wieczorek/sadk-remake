@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Core.Game;
 using Core.Game.Rendering.Hud;
+using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;

@@ -1,7 +1,11 @@
+using Core.Game.Entities;
+using Core.Game.Transport;
+using Core.Game.Village;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 /// <summary>
 /// The navy's part of a save (navy.md §7; save-format.md §3.2 item 6). The sea routes and the harbours go into the map part's

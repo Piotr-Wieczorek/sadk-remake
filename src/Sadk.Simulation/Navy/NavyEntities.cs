@@ -1,7 +1,8 @@
+using Core.Game.Entities;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 /// <summary>
 /// A sea route between two harbours (<c>ai::navy::NavyShipRoute</c>, 0xa0 bytes, navy.md §2.3; map-format.md §6.2): the harbour

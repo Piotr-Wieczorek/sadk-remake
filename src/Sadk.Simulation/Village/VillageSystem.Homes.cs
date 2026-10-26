@@ -1,8 +1,12 @@
+using Core.Game.Map;
+using Core.Game.Navy;
+using Core.Game.Net;
+using Core.Game.Settlers;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The village's side of the settlers' homes and walks (SettlerServices.cs; settlers-jobs.md §3.2..§3.4): the two building
 // searches of BuildingList_FindNearestReachable S 00557fe0 / BuildingList_FindNearestConnected S 00557ef0, a home resolved,

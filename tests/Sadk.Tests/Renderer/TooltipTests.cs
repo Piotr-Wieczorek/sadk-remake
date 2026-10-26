@@ -274,7 +274,7 @@ public sealed class TooltipTests
         var dependants = RichTipRules.Dependants(scots, sawMill);
         Assert.Equal(dependants.Distinct().Count(), dependants.Count);
         Assert.All(dependants, d => Assert.True(RichTipRules.ConsumesGood(d, plank)));
-        Assert.Equal(dependants.OrderBy(d => d.Entry!.OriginalIdIndex), dependants);
+        Assert.Equal(dependants.OrderBy(d => d.Entry!.IdIndex), dependants);
     }
 
     [Fact]

@@ -1,6 +1,7 @@
+using Core.Game.Sacrifices;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The two sacrifice members of a building (village-buildings.md §2.3; quests-sacrifices-stats.md §2.2): the sacrifice
 // component +0x128 and the research reference +0x12c. The rules are the sacrifice system's (SacrificeSystem.Building.cs).

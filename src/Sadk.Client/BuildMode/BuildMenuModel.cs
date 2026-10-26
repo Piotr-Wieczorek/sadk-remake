@@ -1,3 +1,4 @@
+using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
@@ -7,7 +8,7 @@ namespace Core.Game.Rendering.BuildMode;
 /// <summary>
 /// One button of the build menu: the building type, its tab and whether it can be chosen.
 /// </summary>
-/// <param name="Entry">the type's registry entry (<see cref="RegistryEntry.OriginalId"/> is what <see cref="PlaceBuilding"/> carries)</param>
+/// <param name="Entry">the type's registry entry (<see cref="RegistryEntry.Id"/> is what <see cref="PlaceBuilding"/> carries)</param>
 /// <param name="Building">its definition</param>
 /// <param name="Tab">0 small, 1 medium, 2 large, 3 mine, 4 harbour: the lowest of the type's size bits 0..4</param>
 /// <param name="Enabled">the type fits the opening cell's flags and is not locked for the player</param>

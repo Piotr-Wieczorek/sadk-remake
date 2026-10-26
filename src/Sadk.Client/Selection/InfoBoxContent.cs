@@ -1,5 +1,8 @@
 using Core.Game.Logic;
+using Core.Game.Military;
 using Core.Game.Rendering.Panels;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;

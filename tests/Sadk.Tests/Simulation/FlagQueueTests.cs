@@ -1,6 +1,8 @@
-using Core.Game;
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
-using Core.Game.Settlers.Kernels;
+using Core.Game.Navy;
+using Core.Game.Net;
+using Core.Game.Settlers;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
@@ -60,7 +62,7 @@ public sealed class FlagQueueTests
 
     static Npc NewNpc(Run run, MapPos cell)
     {
-        var good = MatchKit.Registry.EntriesByOriginalId(BaseKinds.Good).First(e => e.Definition is GoodDef { SettlerType: SettlerType.Npc });
+        var good = MatchKit.Registry.EntriesById(BaseKinds.Good).First(e => e.Definition is GoodDef { SettlerType: SettlerType.Npc });
         return (Npc)run.Settlers.CreateSettler(0, cell, good, false)!;
     }
 

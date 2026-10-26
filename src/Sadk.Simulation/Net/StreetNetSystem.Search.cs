@@ -1,9 +1,10 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Net.Kernels;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// The path search over the flag graph (streets-transport.md §3.6, §3.13): the one path finder, the checksummed path-cost

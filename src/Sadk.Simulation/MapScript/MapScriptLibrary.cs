@@ -1,7 +1,7 @@
 using Sadk.Engine.Lua;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 /// <summary>
 /// Base of the map script's binding tables (<c>logic</c>, <c>menu</c>, <c>ui</c>, <c>gfx</c>, <c>Default</c>; docs/remake/lua.md §5,

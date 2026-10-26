@@ -1,8 +1,12 @@
+using Core.Game.Entities;
+using Core.Game.Navy;
+using Core.Game.Net;
 using Core.Game.Transport.Kernels;
+using Core.Game.Village;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Transport;
 
 /// <summary>
 /// A package (<c>NTransport::Package</c>, 0x108 bytes, streets-transport.md §2.5): one unit of a good outside a building's
@@ -20,7 +24,7 @@ public sealed partial class Package : MapEntity, IFlagPackage, IPackageView, IPa
         Owner = owner;
         Good = good;
         Type = good;
-        TypeId = good.OriginalId ?? -1;
+        TypeId = good.Id;
     }
 
     public override EntityKind Kind => EntityKind.Package;

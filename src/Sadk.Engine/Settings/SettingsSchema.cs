@@ -81,7 +81,7 @@ public sealed class SettingInfo
     public string ChoiceKey(int value) => $"{TextKey}.{value.ToString(CultureInfo.InvariantCulture)}";
 
     public bool IsInteger => Type == typeof(int);
-    public bool IsNumber => Type == typeof(int) || Type == typeof(float) || Type == typeof(double);
+    public bool IsNumber => SettingValue.IsNumber(Type);
     public bool HasRange => !double.IsNaN(Min) && !double.IsNaN(Max);
 
     /// <summary>
@@ -90,41 +90,13 @@ public sealed class SettingInfo
     public string Where(string section) => Element.Length == 0 ? $"<{section} {Attribute}>" : $"<{section}><{Element} {Attribute}>";
 
     /// <summary>
-    /// Parses a value as the file writes it; false when it is not one of the type's.
+    /// Parses a value as the file writes it (<see cref="SettingValue.TryParse"/>); false when it is not one of the type's.
     /// </summary>
     public bool TryParse(string text, out object value)
     {
-        value = Default;
-        text = text.Trim();
-        if (Type == typeof(bool))
-        {
-            if (!bool.TryParse(text, out var b)) return false;
-            value = b;
-        }
-        else if (Type == typeof(int))
-        {
-            if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i)) return false;
-            value = i;
-        }
-        else if (Type == typeof(float))
-        {
-            if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var f) || !float.IsFinite(f)) return false;
-            value = f;
-        }
-        else if (Type == typeof(double))
-        {
-            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) || !double.IsFinite(d)) return false;
-            value = d;
-        }
-        else if (Type.IsEnum)
-        {
-            // by name only: a number is no value of the file's
-            if (text.Length == 0 || char.IsDigit(text[0]) || text[0] == '-' || !Enum.TryParse(Type, text, ignoreCase: true, out var e)
-                || !Enum.IsDefined(Type, e!)) return false;
-            value = e!;
-        }
-        else value = text;
-        return true;
+        bool ok = SettingValue.TryParse(Type, text, out var v);
+        value = ok ? v! : Default;
+        return ok;
     }
 
     /// <summary>
@@ -133,33 +105,17 @@ public sealed class SettingInfo
     public string? Check(object value)
     {
         if (!IsNumber) return null;
-        double v = Convert.ToDouble(value, CultureInfo.InvariantCulture);
-        // the limits in the setting's own precision (0.1 as a float is a little more than 0.1 as a double)
-        double min = Type == typeof(float) ? (float)Min : Min, max = Type == typeof(float) ? (float)Max : Max;
-        if (!double.IsNaN(min) && v < min) return $"below {Format(Min)}";
-        if (!double.IsNaN(max) && v > max) return $"above {Format(Max)}";
-        if (Choices is { Length: > 0 } c && double.IsNaN(Min) && double.IsNaN(Max) && !c.Contains((int)v))
+        if (SettingValue.CheckRange(value, Min, Max) is { } why) return why;
+        if (Choices is { Length: > 0 } c && double.IsNaN(Min) && double.IsNaN(Max)
+            && !c.Contains((int)Convert.ToDouble(value, CultureInfo.InvariantCulture)))
             return $"not one of {string.Join(", ", c)}";
         return null;
     }
 
     /// <summary>
-    /// A value as the file writes it: invariant numbers, <c>true</c>/<c>false</c>, an enum's name.
-    /// </summary>
-    public static string Format(object value) => value switch
-    {
-        bool b => b ? "true" : "false",
-        float f => f.ToString("R", CultureInfo.InvariantCulture),
-        double d => d.ToString("R", CultureInfo.InvariantCulture),
-        IFormattable n => n.ToString(null, CultureInfo.InvariantCulture),
-        _ => value.ToString() ?? "",
-    };
-
-    /// <summary>
     /// A number as a value of the setting's type (an integer rounded).
     /// </summary>
-    public object FromNumber(double v) =>
-        Type == typeof(int) ? (int)Math.Round(v) : Type == typeof(float) ? (float)v : (object)v;
+    public object FromNumber(double v) => SettingValue.FromNumber(Type, v);
 
     public object Get(object section) => Property.GetValue(section)!;
 
@@ -192,7 +148,7 @@ public sealed class SettingsSchema
             if (p.GetCustomAttribute<SettingAttribute>() is not { } a) continue;
             if (!p.CanRead || !p.CanWrite) throw new ArgumentException($"{type.Name}.{p.Name}: a setting needs get and set");
             var t = p.PropertyType;
-            if (t != typeof(bool) && t != typeof(int) && t != typeof(float) && t != typeof(double) && t != typeof(string) && !t.IsEnum)
+            if (!SettingValue.IsSettingType(t))
                 throw new ArgumentException($"{type.Name}.{p.Name}: {t.Name} is no setting type");
             list.Add(new SettingInfo(p, a, p.GetValue(defaults)!, TextPrefix));
         }
@@ -241,7 +197,7 @@ public sealed class SettingsSchema
                         : s.Check(value) is { } bad ? $"{attr.Value} is {bad}"
                         : null;
             if (why is null) { s.Set(target, value); continue; }
-            problems.Add($"{s.Where(Element)}: {why}; the default {SettingInfo.Format(s.Default)} is used");
+            problems.Add($"{s.Where(Element)}: {why}; the default {SettingValue.Format(s.Default)} is used");
             s.Set(target, s.Default);
         }
         target.ReadElement(section, problems);
@@ -260,7 +216,7 @@ public sealed class SettingsSchema
                 at = section.Element(s.Element);
                 if (at is null) section.Add(at = new XElement(s.Element));
             }
-            at.SetAttributeValue(s.Attribute, SettingInfo.Format(s.Get(target)));
+            at.SetAttributeValue(s.Attribute, SettingValue.Format(s.Get(target)));
         }
         target.WriteElement(section);
     }

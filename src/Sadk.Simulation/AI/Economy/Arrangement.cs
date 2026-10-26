@@ -1,7 +1,9 @@
+using Core.Game.Military;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Economy;
 
 /// <summary>
 /// <c>NAI::FoodArrangement</c> (ai-player.md §3.9; read 2026-10-16): sets the weights of the player's goods distribution

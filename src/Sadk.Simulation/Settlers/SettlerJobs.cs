@@ -1,7 +1,7 @@
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 // The jobs of the settler classes need buildings, streets, transport and the military, which are built elsewhere. Each class
 // runs the generic part of its state machine itself (the active test, the invalid-reference rule that sends it home, the

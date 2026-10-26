@@ -1,7 +1,7 @@
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 
-namespace Core.Game;
+namespace Core.Game.Map;
 
 /// <summary>
 /// The world's map info (<c>NLogic::MapInfo</c>, map-format.md §4.2; the object at <c>NLogic::System + 0x2c</c>): name and size,

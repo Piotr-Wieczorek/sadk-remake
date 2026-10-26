@@ -4,6 +4,7 @@ namespace Sadk.Engine.Intents;
 /// How a mod emits intents: under its own id, through the game's bus. A mod gets one in its <c>ModContext</c>, its modes
 /// and overlays have one as <c>Intents</c>, and a constructor may ask for one.
 /// </summary>
+[ModApi]
 public sealed class IntentEmitter
 {
     readonly IntentBus? bus;
@@ -42,6 +43,7 @@ public sealed class IntentEmitter
 /// <summary>
 /// What modes and overlays share: their id, owner and emitter. Mods derive from <c>Mode</c> or <c>Overlay</c>.
 /// </summary>
+[ModApi]
 public abstract class IntentView
 {
     private protected IntentView() { }
@@ -79,6 +81,7 @@ public abstract class IntentView
 /// match. <c>Enter</c> builds its view; the host shows it in place of the previous mode's. A new instance is made for
 /// every entry; the constructor may ask for the mod's <c>ModContext</c>, its emitter or its entry point.
 /// </summary>
+[ModApi]
 public abstract class Mode : IntentView
 {
     internal sealed override object? Begin(Intent intent) => Enter(intent);
@@ -95,6 +98,7 @@ public abstract class Mode : IntentView
 /// <summary>
 /// A mode whose parameters are a record.
 /// </summary>
+[ModApi]
 public abstract class Mode<TParams> : Mode where TParams : class
 {
     public sealed override object? Enter(Intent intent) => Enter(IntentParams.Create<TParams>(intent));
@@ -106,6 +110,7 @@ public abstract class Mode<TParams> : Mode where TParams : class
 /// <c>keep</c>). Emitting its intent while it is open calls <c>Reopen</c> instead of opening a second one; minimizing is the
 /// overlay's own business.
 /// </summary>
+[ModApi]
 public abstract class Overlay : IntentView
 {
     internal sealed override object? Begin(Intent intent) => Open(intent);
@@ -132,6 +137,7 @@ public abstract class Overlay : IntentView
 /// <summary>
 /// An overlay whose parameters are a record.
 /// </summary>
+[ModApi]
 public abstract class Overlay<TParams> : Overlay where TParams : class
 {
     public sealed override object? Open(Intent intent) => Open(IntentParams.Create<TParams>(intent));

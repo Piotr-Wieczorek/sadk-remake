@@ -1,9 +1,12 @@
 using System.Runtime.CompilerServices;
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 /// <summary>
 /// The path-length caches of <c>NMilitary::Attack</c> (<c>MilitaryAttack_GetCachedPathLength</c> S 00575b70): key

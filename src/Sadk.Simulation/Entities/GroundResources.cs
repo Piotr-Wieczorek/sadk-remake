@@ -1,8 +1,9 @@
 using Core.Game.Logic;
+using Core.Game.Map;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Entities;
 
 /// <summary>
 /// The ground resources (map-resources.md §2.3, §3.8): per cell <c>{amount, good id}</c>, empty <c>{0, −1}</c>, an amount of 1..7
@@ -39,7 +40,7 @@ public static class GroundResources
     }
 
     static bool OnWater(MapSystem map, int type) =>
-        map.World.Registry is { } r && r.TryGetByOriginalId(BaseKinds.Good, type, out var e) && GoodRulesDef.Of(e)?.GroundResourceOnWater == true;
+        map.World.Registry is { } r && r.TryGetById(BaseKinds.Good, type, out var e) && GoodRulesDef.Of(e)?.GroundResourceOnWater == true;
 
     /// <summary>
     /// <c>MapModifier::AddResourceAtCell</c> S 006745e0: when the cell may hold the type, an empty cell takes it; a cell of that

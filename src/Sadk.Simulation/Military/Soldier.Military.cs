@@ -1,9 +1,10 @@
-using Core.Game.Map.Kernels;
+using Core.Game.Military;
 using Core.Game.Settlers.Kernels;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 /// <summary>
 /// The military part of <c>NSettlers::Soldier</c> (0x398, ctor S 00658420; military.md §2.6): life points with the

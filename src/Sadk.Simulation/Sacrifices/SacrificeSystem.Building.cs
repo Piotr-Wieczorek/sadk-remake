@@ -1,8 +1,9 @@
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Sacrifices;
 
 // The sacrifice part of a building (ai::village::VillageSacrifice, quests-sacrifices-stats.md §3.2.2..§3.2.4, §3.2.8), read in
 // Ghidra 2026-10-16: Update S 00561940, CheckCanOrder S 00561240, Order S 00561410, CheckCanStart S 00560f20, Start S 005615e0,

@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// Step 7: the street net (<c>NNet::System::Update</c>; streets-transport.md).

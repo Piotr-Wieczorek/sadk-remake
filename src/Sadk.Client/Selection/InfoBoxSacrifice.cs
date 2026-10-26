@@ -1,3 +1,4 @@
+using Core.Game.Sacrifices;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Intents;
@@ -406,9 +407,9 @@ public sealed partial class MenuSelection
     /// </summary>
     public void SacrificeButtonClicked(RegistryEntry def)
     {
-        if (Target.Kind != GameSelection.Building || def.OriginalId is not { } id || world().View<ISacrificesView>() is not { } view) return;
-        if (view.CheckCanOrder(Target.Id, def) == 0) Send(new OrderSacrifice(Target.Id.Value, id));
-        else if (view.ResearchState(Target.Id, def) == 0) Send(new StartSacrificeResearch(Target.Id.Value, id));
+        if (Target.Kind != GameSelection.Building || world().View<ISacrificesView>() is not { } view) return;
+        if (view.CheckCanOrder(Target.Id, def) == 0) Send(new OrderSacrifice(Target.Id.Value, def.Id));
+        else if (view.ResearchState(Target.Id, def) == 0) Send(new StartSacrificeResearch(Target.Id.Value, def.Id));
     }
 
     /// <summary>

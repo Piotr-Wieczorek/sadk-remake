@@ -1,7 +1,7 @@
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 
-namespace Core.Game;
+namespace Core.Game.Map;
 
 /// <summary>
 /// The map (<c>NMap::System</c>, map-resources.md §2.2, §2.3; <c>MapModifier</c> §2.4): the seven stored grids exactly as the map

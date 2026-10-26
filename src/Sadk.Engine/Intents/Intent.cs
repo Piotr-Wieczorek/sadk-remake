@@ -7,6 +7,7 @@ namespace Sadk.Engine.Intents;
 /// <c>float</c> or <c>bool</c>. Nothing of a mod travels in it, so an intent may cross a mod-set reload, arrive over the network
 /// or be logged. Parameter names are compared without regard to case.
 /// </summary>
+[ModApi]
 public sealed class Intent
 {
     public string Key { get; }

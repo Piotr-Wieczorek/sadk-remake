@@ -1,8 +1,12 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
+using Core.Game.Statistics;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 // The soldier in a fight (Soldier::Update S 006594a0 states 0x28..0x30, read 2026-10-16; military.md §3.6.2, §3.7): the
 // decisions, the cells it stands on, the strike with its hit roll and damage (NMovie::Fight S 007798d0 / S 00779a70 /

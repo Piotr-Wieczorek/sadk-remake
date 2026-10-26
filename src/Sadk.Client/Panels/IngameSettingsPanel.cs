@@ -311,7 +311,7 @@ public sealed partial class IngameSettingsPanel : Control
         }
     }
 
-    GoodDef? GoodOf(int id) => host.World is World w && w.Registry is { } r && r.TryGetByOriginalId(BaseKinds.Good, id, out var e) ? e.Definition as GoodDef : null;
+    GoodDef? GoodOf(int id) => host.World is World w && w.Registry is { } r && r.TryGetById(BaseKinds.Good, id, out var e) ? e.Definition as GoodDef : null;
 
     void SlotClicked(int rank)
     {
@@ -383,7 +383,7 @@ public sealed partial class IngameSettingsPanel : Control
             b.Visible = i < groups.Count;
             b.Marked = i == selectedGroup;
             if (i >= groups.Count) continue;
-            var good = registry.TryGetByOriginalId(BaseKinds.Good, groups[i].GroupId, out var g) ? g : null;
+            var good = registry.TryGetById(BaseKinds.Good, groups[i].GroupId, out var g) ? g : null;
             var name = (good?.Definition as GoodDef)?.Name;
             b.Set(new GoodSlot(good), false, name is null ? null : ui.Picture(goods.Of(name)), name);
         }

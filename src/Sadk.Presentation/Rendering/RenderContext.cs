@@ -78,10 +78,12 @@ public sealed class RenderContext
 
     /// <summary>
     /// The file an original reference names (<c>[data]\map\textures\x.dds</c>): <c>[data]</c> is the original's
-    /// <c>data\game</c>, so the logical path <c>game/map/textures/x.dds</c> comes first, by stem, so a converted or replaced
-    /// format is found; then the path as written; then the original's bare-name rule over every layer
-    /// (docs/remake/assets.md §5.4), which the shipped data relies on in a few places. The file found gives way to the
-    /// player's language's variant when a layer has one (<see cref="Sadk.Engine.Text.TextService.LocalizedPath"/>).
+    /// <c>data\game</c>, so the logical path <c>game/map/textures/x.dds</c> (<see cref="OriginalReference.ToLogical"/>; a
+    /// reference without the prefix as written) comes first, by stem, so a converted or replaced format is found; then the
+    /// original's bare-name rule over every layer (docs/remake/assets.md §5.4), which the shipped data relies on in a few
+    /// places; then a reference written <c>data\...</c> without the prefix, read below <c>[data]</c>
+    /// (<see cref="OriginalReference.WithDataPrefix"/>). The file found gives way to the player's language's variant when a
+    /// layer has one (<see cref="Sadk.Engine.Text.TextService.LocalizedPath"/>).
     /// </summary>
     public VfsEntry? Find(string reference, AssetKind kind)
     {
@@ -91,11 +93,10 @@ public sealed class RenderContext
 
     VfsEntry? FindAsWritten(string reference, AssetKind kind)
     {
-        var p = reference.Replace('\\', '/').Trim();
-        if (p.StartsWith("[data]", StringComparison.OrdinalIgnoreCase) && Vfs.Resolve("game/" + LogicalPath.Normalize(p), kind) is { } e) return e;
-        if (Vfs.Resolve(p, kind) is { } direct) return direct;
+        if (Vfs.Resolve(reference, kind) is { } e) return e;
         names ??= new BareNameIndex(Vfs.EnumerateFiles().Select(f => f.Path));
-        return names.Resolve(LogicalPath.Normalize(p)) is { } found ? Vfs.Resolve(found, kind) : null;
+        if (names.Resolve(OriginalReference.BelowData(reference)) is { } found) return Vfs.Resolve(found, kind);
+        return OriginalReference.WithDataPrefix(reference) is { } below ? Vfs.Resolve(OriginalReference.ToLogical(below), kind) : null;
     }
 
     /// <summary>

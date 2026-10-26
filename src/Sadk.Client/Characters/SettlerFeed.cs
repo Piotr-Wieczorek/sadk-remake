@@ -1,3 +1,4 @@
+using Core.Game.Settlers;
 using Godot;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Content;
@@ -257,9 +258,9 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     public static CharacterSpec SpecOf(GoodDef? good, RegistryEntry? tribe, int colour)
     {
         if (good is { SettlerType: SettlerType.Carrier } && Logic.GoodRulesDef.Of(good) is { DrawnAsDonkey: true })
-            return new CharacterSpec(CharacterFamily.Ox, "", colour, tribe?.OriginalId);
+            return new CharacterSpec(CharacterFamily.Ox, "", colour, tribe?.Id);
         return new CharacterSpec(CharacterFamily.Settler, $"{(tribe?.Definition as TribeDef)?.Name ?? ""}_{good?.Name ?? ""}", colour,
-            tribe?.OriginalId);
+            tribe?.Id);
     }
 
     /// <summary>

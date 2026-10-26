@@ -1,5 +1,9 @@
 using Core.Game;
+using Core.Game.Entities;
+using Core.Game.Map;
 using Core.Game.Rendering.Messages;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Xunit.Abstractions;
@@ -156,7 +160,7 @@ public sealed class GeologistMessageTests(ITestOutputHelper output)
             Assert.Equal((0, 2, true, 7), (m.Player, m.Type, m.Refresh, m.RefreshDistance));
             Assert.Contains((tick, m.Cell), signs);
             var good = world.System<MapSystem>().ResourceAt(m.Cell).Type;
-            Assert.True(world.Registry!.TryGetByOriginalId(BaseKinds.Good, good, out var entry));
+            Assert.True(world.Registry!.TryGetById(BaseKinds.Good, good, out var entry));
             Assert.Equal(((GoodDef)entry.Definition).Name, m.Args[0]);
         }
         // one message per group: listed messages of one good lie 7 or more apart, and every find lies within 6 of one

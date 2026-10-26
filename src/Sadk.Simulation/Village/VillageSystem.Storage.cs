@@ -1,9 +1,10 @@
+using Core.Game.Settlers;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // Storage buildings and barracks (village-buildings.md §2.7, §3.10, §3.11): the good flags, the stock keeping of the ordering
 // component (S 00563f40, S 00563cc0), the settlers stored as goods (SettlerSpawn) and the carriers a store sends out.

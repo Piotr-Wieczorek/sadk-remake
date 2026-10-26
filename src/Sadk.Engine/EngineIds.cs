@@ -4,6 +4,7 @@ namespace Sadk.Engine;
 /// The engine's own ids: the owner name of what the engine itself defines (record kinds, systems and commands, intents,
 /// asset loaders, options tabs) and its intents (mods.md §11a), which a mod emits, routes to or replaces by these names.
 /// </summary>
+[ModApi]
 public static class EngineIds
 {
     /// <summary>

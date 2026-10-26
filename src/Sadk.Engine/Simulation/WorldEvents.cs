@@ -10,6 +10,7 @@ namespace Sadk.Engine.Simulation;
 /// <param name="Map">the map's name (its <c>MapInfo</c> name), null for a world without a map</param>
 /// <param name="Width">cells across, 0 without a map</param>
 /// <param name="Height">cells down, 0 without a map</param>
+[ModApi]
 public sealed record WorldBuildBegin(string? Map, int Width, int Height) : SimEvent;
 
 /// <summary>
@@ -18,12 +19,14 @@ public sealed record WorldBuildBegin(string? Map, int Width, int Height) : SimEv
 /// removed under the start buildings, the construction flags) and the map script's <c>onStarted</c> and <c>onLoaded</c>
 /// follow it, still before tick 0 and in the same published record.
 /// </summary>
+[ModApi]
 public sealed record WorldBuildEnd : SimEvent;
 
 /// <summary>
 /// The kind of an entity (sim-boundary.md §5.1): an open name, so a mod's entities have kinds of their own. The engine's
 /// kinds are the original's object classes that have add and remove events (logic-core.md §3.7).
 /// </summary>
+[ModApi]
 public readonly record struct EntityKind(string Name)
 {
     public static EntityKind Building => new("building");
@@ -50,6 +53,7 @@ public readonly record struct EntityKind(string Name)
 /// <summary>
 /// Why an entity appeared.
 /// </summary>
+[ModApi]
 public enum AddReason : byte
 {
     /// <summary>
@@ -81,6 +85,7 @@ public enum AddReason : byte
 /// <summary>
 /// Why an entity went away.
 /// </summary>
+[ModApi]
 public enum RemoveReason : byte
 {
     /// <summary>
@@ -130,12 +135,14 @@ public enum RemoveReason : byte
 /// types), owner (a player index, −1 for none), its cell and the vertex it is drawn at, and why. Open for a kind that
 /// needs more at emission (a sea route's path); consumers that know only this record still get the common part.
 /// </summary>
+[ModApi]
 public record EntityAdded(EntityId Id, EntityKind Kind, RegistryEntry? Type, int Owner, MapPos Cell, FinePos FinePos, AddReason Reason) : SimEvent;
 
 /// <summary>
 /// An entity went away (sim-boundary.md §5.1), with what its consumer needs at emission, since the entity is gone when
 /// the event is consumed: kind, type, owner, cell, vertex, the reason and whether it leaves remains.
 /// </summary>
+[ModApi]
 public record EntityRemoved(EntityId Id, EntityKind Kind, RegistryEntry? Type, int Owner, MapPos Cell, FinePos FinePos, RemoveReason Reason,
     bool LeavesRemains = false) : SimEvent
 {
@@ -149,6 +156,7 @@ public record EntityRemoved(EntityId Id, EntityKind Kind, RegistryEntry? Type, i
 /// A layer of the map that the presentation mirrors (sim-boundary.md §5.1): an open name, so a mod's layers have names of
 /// their own.
 /// </summary>
+[ModApi]
 public readonly record struct MapLayer(string Name)
 {
     /// <summary>
@@ -196,6 +204,7 @@ public readonly record struct MapLayer(string Name)
 /// <c>Player</c> is the player whose layer it is (exploration, construction flags), −1 for a layer of the map or for every
 /// player's (the simulation has no local player; the original announces the whole map's exploration for its local one).
 /// </summary>
+[ModApi]
 public sealed record MapChanged(MapLayer Layer, GridRect Rect, int Player = -1) : SimEvent;
 
 /// <summary>
@@ -203,14 +212,17 @@ public sealed record MapChanged(MapLayer Layer, GridRect Rect, int Player = -1) 
 /// (a text key when <c>NameIsKey</c>: the original's localised computer names), kind as the setup gave it (the local and
 /// the remote human differ per machine), tribe, colour index and team (−1 none).
 /// </summary>
+[ModApi]
 public sealed record PlayerAdded(int Index, string Name, bool NameIsKey, SlotKind Kind, RegistryEntry? Tribe, int Colour, int Team) : SimEvent;
 
 /// <summary>
 /// A player's name changed (a computer gets its localised name after its creation; <c>NameIsKey</c>: a text key).
 /// </summary>
+[ModApi]
 public sealed record PlayerRenamed(int Index, string Name, bool NameIsKey) : SimEvent;
 
 /// <summary>
 /// A player left the world.
 /// </summary>
+[ModApi]
 public sealed record PlayerRemoved(int Index) : SimEvent;

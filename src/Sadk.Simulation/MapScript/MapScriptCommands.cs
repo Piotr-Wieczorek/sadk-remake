@@ -1,6 +1,7 @@
+using Core.Game.Sacrifices;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 /// <summary>
 /// The end of a cinematic (sim-boundary.md §7; lua.md §4.3): the presentation sends it when the cinematic screen closes,

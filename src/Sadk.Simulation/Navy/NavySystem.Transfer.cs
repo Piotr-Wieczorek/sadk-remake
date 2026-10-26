@@ -1,4 +1,4 @@
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 // A player's fleet changes hands (navy.md §3.2, "Ownership transfer"). Read 2026-10-16: TransferShipsOfPlayer S 005b44e0 and its one
 // caller, NLogic::System::TransferPlayerAssets S 00529040 (the script's pl_changePlayer, Lua binding S 005ad4e0), which hands over

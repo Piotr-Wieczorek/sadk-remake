@@ -5,6 +5,7 @@ namespace Sadk.Engine.Simulation;
 /// the grids as the simulation holds them, read-only and valid between two advances of the tick driver. Cells are
 /// <c>y·W + x</c>, vertices <c>y·(4W+1) + x</c>.
 /// </summary>
+[ModApi]
 public interface IMapView
 {
     /// <summary>
@@ -87,6 +88,7 @@ public interface IMapView
 /// A cell's ground resource (map-resources.md §2.3): an amount 1..7, 1000 for unlimited, and a good id; empty is
 /// <c>{0, −1}</c>.
 /// </summary>
+[ModApi]
 public readonly record struct CellResource(int Amount, int Type)
 {
     public static CellResource None => new(0, -1);
@@ -96,6 +98,7 @@ public readonly record struct CellResource(int Amount, int Type)
 /// The object layers of a cell (<c>ObjectLayers</c> S 00672d10, map-resources.md §2.3): one entity id per cell each; not
 /// saved, rebuilt by every object's post-load.
 /// </summary>
+[ModApi]
 public enum CellLayer
 {
     /// <summary>
@@ -128,6 +131,7 @@ public enum CellLayer
 /// The grid-state bits of a cell (map-resources.md §2.3, map-format.md §5.4). Maps store them; nothing recomputes them at
 /// load.
 /// </summary>
+[ModApi]
 public static class GridBits
 {
     /// <summary>
@@ -219,6 +223,7 @@ public static class GridBits
 /// <summary>
 /// A player's construction flags of a cell (map-resources.md §2.3, §3.5): the low five bits hold 7, 3, 1, 8, 16 or 0.
 /// </summary>
+[ModApi]
 public static class ConstructionBits
 {
     public static uint Small => 0x1;
@@ -250,6 +255,7 @@ public interface IEntityProvider
 /// <summary>
 /// What every entity view offers: its identity, kind, type, owner and place.
 /// </summary>
+[ModApi]
 public interface IEntityView
 {
     EntityId Id { get; }

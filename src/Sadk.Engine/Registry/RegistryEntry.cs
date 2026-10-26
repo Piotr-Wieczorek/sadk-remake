@@ -6,6 +6,7 @@ namespace Sadk.Engine.Registry;
 /// A kind of registry entry (<c>building</c>, <c>good</c>, <c>tribe</c>, …; mods.md §6.4). The set is open: <c>base</c> registers its
 /// kinds, mods may add their own. The engine itself knows none (architecture §3).
 /// </summary>
+[ModApi]
 public sealed class RegistryKind
 {
     internal readonly List<RegistryEntry> entries = new();
@@ -54,9 +55,10 @@ public sealed class RegistryKind
 }
 
 /// <summary>
-/// One entry of the registry: a kind, a key unique within the kind, the original's id where there is one, the mod
-/// that defined it, and its definition (mods.md §6.4).
+/// One entry of the registry: a kind, a key unique within the kind, its id (the original's where there is one), the
+/// mod that defined it, and its definition (mods.md §6.4).
 /// </summary>
+[ModApi]
 public sealed class RegistryEntry
 {
     internal RegistryEntry(RegistryKind kind, string key, int? originalId, string owner, Def definition)
@@ -64,6 +66,7 @@ public sealed class RegistryEntry
         Kind = kind;
         Key = key;
         OriginalId = originalId;
+        id = originalId;
         Owner = owner;
         Definition = definition;
     }
@@ -76,11 +79,30 @@ public sealed class RegistryEntry
     /// </summary>
     public string Key { get; internal set; }
 
+    int? id;
+
     /// <summary>
-    /// The original's id (signed 32 bit): stored in maps and saves (properties-data.md §2.2). None for entries a mod
-    /// defines without one.
+    /// The original's id (signed 32 bit, properties-data.md §2.2). None for entries a mod defines without one; those get
+    /// their <see cref="Id"/> at the freeze.
     /// </summary>
     public int? OriginalId { get; }
+
+    /// <summary>
+    /// The entry's id (signed 32 bit): what maps, saves, commands and every rule that keys on an id use. The original's
+    /// id where there is one; for an entry a mod defines without one, assigned at the freeze from its key with the
+    /// scheme of a mod command's wire id (<see cref="Sadk.Engine.Simulation.CommandType.HashWireId"/>), the same on every
+    /// peer with the same mod set (mods.md §6.4). Before the freeze such an entry has none and reading it throws.
+    /// </summary>
+    public int Id
+    {
+        get => id ?? throw new InvalidOperationException($"{this} gets its id at the registry freeze");
+        internal set => id = value;
+    }
+
+    /// <summary>
+    /// <see cref="Id"/>, or none before the freeze gave an entry without an original id its own.
+    /// </summary>
+    internal int? IdIfAssigned => id;
 
     /// <summary>
     /// The mod that defined the entry.
@@ -95,10 +117,9 @@ public sealed class RegistryEntry
     public int Index { get; internal set; } = -1;
 
     /// <summary>
-    /// Position in the kind's signed-original-id order (entries without an id after all others, in definition
-    /// order); -1 before the freeze or for kinds not ordered by id.
+    /// Position in the kind's signed <see cref="Id"/> order; -1 before the freeze or for kinds not ordered by id.
     /// </summary>
-    public int OriginalIdIndex { get; internal set; } = -1;
+    public int IdIndex { get; internal set; } = -1;
 
     /// <summary>
     /// SHA-256 of the entry's canonical serialisation (hex); empty before the freeze and for presentation kinds.
@@ -115,6 +136,7 @@ public sealed class RegistryEntry
 /// <summary>
 /// Errors of the data stage or the freeze; <c>Errors</c> holds one line per problem, each naming the mod and the entry.
 /// </summary>
+[ModApi]
 public sealed class RegistryException : Exception
 {
     public RegistryException(string message) : this(new[] { message }) { }

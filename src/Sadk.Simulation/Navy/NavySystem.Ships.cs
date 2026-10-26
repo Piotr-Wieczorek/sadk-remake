@@ -1,6 +1,8 @@
+using Core.Game.Net;
+using Core.Game.Settlers;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 // The ships (navy.md §3.2, §3.6, §3.7, §3.8): creation and deletion, the state machine of Ship::Update S 005bb500 (read
 // 2026-10-16), condition and sinking, idle ships taking up ferry service.

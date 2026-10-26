@@ -1,6 +1,7 @@
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Sacrifices;
 
 // Research (quests-sacrifices-stats.md §3.2.10; game-commands.md §3.4 0x20027, 0x20028), read in Ghidra 2026-10-16:
 // VillageSacrifice::GetResearchState S 005610c0, SacrificeResearch::Start S 0065fae0, Update S 0065ff00, Complete S 0065fde0,
@@ -51,7 +52,7 @@ public sealed partial class SacrificeSystem
         var b = BuildingOf(research.Building);
         if (b is not null)
             World.Emit(new MessagePosted(b.Owner, "!Sacrifice Researched", MessageType, b.Cell) { Args = new[] { def.Name } });
-        research.Researched.TryAdd(research.Definition!.OriginalId ?? -1, World.Tick);
+        research.Researched.TryAdd(research.Definition!.Id, World.Tick);
         World.Emit(new SacrificeState(research.Building, SacrificeStateKind.ResearchEnded) { Definition = research.Definition, Owner = b?.Owner ?? -1 });
         research.Running = false;
         UnlinkResearch(b, research);

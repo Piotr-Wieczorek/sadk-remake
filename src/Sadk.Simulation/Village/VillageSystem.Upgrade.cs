@@ -1,10 +1,11 @@
 using Core.Game.Logic;
+using Core.Game.Map;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // Building upgrades (NVillage::Upgrade, village-buildings.md §3.13, §3.19; game-commands.md 0x2000F, 0x20010), read in Ghidra
 // 2026-10-16: GetBlockReason S 005670c0, Start S 005671a0, Update S 00567590, Complete S 005672c0, Cancel S 00567320,
@@ -145,7 +146,7 @@ public sealed partial class VillageSystem : IUpgradeQueries
     {
         b.MaxHitpoints = b.MaxHitpoints;   // Hitpoints+0x0c keeps the old type's value until the rescale
         b.Type = type;
-        b.TypeId = type.OriginalId ?? -1;
+        b.TypeId = type.Id;
         b.Destroyed = true;
         World.Emit(new BuildingRemoved(b.Id, b.Type, b.Owner, b.Cell, b.FinePos, RemoveReason.TypeChanged, false, true, b.Tribe));
         b.Destroyed = false;
@@ -233,14 +234,14 @@ public sealed partial class VillageSystem : IUpgradeQueries
         var up = b.Upgrade;
         w.Bool(up.Active);
         if (!up.Active) return;
-        w.Int32(up.Target?.OriginalId ?? -1);
+        w.Int32(up.Target?.Id ?? -1);
         w.Single(up.Site.RemainingA);
         w.Single(up.Site.RemainingB);
         w.Int64(up.Builder.Value);
         up.Site.Stock.WriteChecksum(w);
-        w.Int32(up.SiteTypeEntry?.OriginalId ?? -1);
+        w.Int32(up.SiteTypeEntry?.Id ?? -1);
         w.Bool(up.Site.Paused);
-        w.Int32(up.BulldozingType?.OriginalId ?? -1);
+        w.Int32(up.BulldozingType?.Id ?? -1);
     }
 }
 

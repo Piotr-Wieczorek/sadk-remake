@@ -1,5 +1,8 @@
-using Core.Game;
 using Core.Game.AI;
+using Core.Game.AI.Construction;
+using Core.Game.AI.Economy;
+using Core.Game.Map;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Xunit;

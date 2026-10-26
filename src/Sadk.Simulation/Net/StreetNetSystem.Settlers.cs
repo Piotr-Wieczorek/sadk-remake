@@ -1,7 +1,9 @@
+using Core.Game.Navy;
+using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// The street net's side of walking (<see cref="ISettlerStreets"/>, settlers-jobs.md §3.8.5): the settler system finds it

@@ -6,12 +6,14 @@ namespace Sadk.Engine.Content;
 /// A favourite sacrifice of an AI profile with its weight (<c>ai_addFavoritSacrifice</c>, parallel vectors in the
 /// original; properties-data.md §2.8).
 /// </summary>
+[ModApi]
 public sealed record FavoriteSacrifice(Ref<SacrificeDef> Sacrifice, int Weight);
 
 /// <summary>
 /// <c>AiProperty</c> (0xd0, ctor S 00555e80; properties-data.md §2.8), <c>ai_*</c>: one computer-player profile. The rules that
 /// read the fields are in ai-player.md.
 /// </summary>
+[ModApi]
 public class AiProfileDef : Def
 {
     string name = "unknown";
@@ -88,6 +90,7 @@ public class AiProfileDef : Def
 /// <summary>
 /// The battle evaluation of an AI profile (properties-data.md §2.8).
 /// </summary>
+[ModApi]
 public class AiBattleSection : DefSection
 {
     int retreatChance = 50, destroyLostBuildingChance = 50;
@@ -123,6 +126,7 @@ public class AiBattleSection : DefSection
 /// <summary>
 /// The catapult rules of an AI profile (properties-data.md §2.8).
 /// </summary>
+[ModApi]
 public class AiCatapultSection : DefSection
 {
     bool enabled = true;
@@ -169,6 +173,7 @@ public class AiCatapultSection : DefSection
 /// <summary>
 /// The attack limiter of an AI profile (properties-data.md §2.8): all 0 by default.
 /// </summary>
+[ModApi]
 public class AiAttackLimiterSection : DefSection
 {
     int delay, delayRandom, attackCount, attackCountRandom;
@@ -197,6 +202,7 @@ public class AiAttackLimiterSection : DefSection
 /// <summary>
 /// The five <c>ai_setSpecial*</c> keys (properties-data.md §2.8): registered but never called by the shipped scripts.
 /// </summary>
+[ModApi]
 public class AiSpecialSection : DefSection
 {
     float attackMinFactor = 0.1f, attackBestChance = 0.1f, defenseFactor = 0.1f;
@@ -231,6 +237,7 @@ public class AiSpecialSection : DefSection
 /// <summary>
 /// The sacrifice planning of an AI profile (properties-data.md §2.8).
 /// </summary>
+[ModApi]
 public class AiSacrificeSection : DefSection
 {
     float startTime = float.MaxValue;

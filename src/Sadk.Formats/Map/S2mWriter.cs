@@ -1,6 +1,4 @@
-using System.Buffers.Binary;
-using System.Text;
-using Sadk.Formats.Container;
+using Sadk.Formats.Binary;
 
 namespace Sadk.Formats.Map;
 
@@ -19,7 +17,7 @@ public static class S2mWriter
     /// </summary>
     public static byte[] Write(S2mMap m)
     {
-        var w = new W();
+        var w = new TaggedWriter();
         Write(w, m);
         return w.ToArray();
     }
@@ -33,109 +31,109 @@ public static class S2mWriter
         into.Write(bytes);
     }
 
-    static void Write(W w, S2mMap m)
+    static void Write(TaggedWriter w, S2mMap m)
     {
-        w.Hdr("Game File Map", 1);
+        w.Section("Game File Map", 1);
         WriteMapInfo(w, m.Info);
-        w.Hdr("LogicSystem", 8);                                   // NLogic::System::Save S 005275c0
-        w.I64(m.UidCounter); w.B32(m.Running); w.F32(m.FrameDelta); w.F32(m.NextTickTime); w.F32(m.AccumulatedTime);
-        w.U32(m.TickCounter);
+        w.Section("LogicSystem", 8);                                   // NLogic::System::Save S 005275c0
+        w.Int64(m.UidCounter); w.Bool(m.Running); w.Single(m.FrameDelta); w.Single(m.NextTickTime); w.Single(m.AccumulatedTime);
+        w.UInt32(m.TickCounter);
         WriteMapSystem(w, m);
         WriteResources(w, m);
-        w.Hdr("DoodadsSystem", 0); w.B32(true);                     // NDoodads::System::Store S 00543bf0
+        w.Section("DoodadsSystem", 0); w.Bool(true);                     // NDoodads::System::Store S 00543bf0
         foreach (var list in m.Doodads)
         {
             w.Count(list.Count);
             foreach (var d in list)
             {
-                w.I32(d.PropertyId);
-                w.Hdr("DoodadsObject", 1);
-                w.Uniq(d.Id); w.Ec(d.FinePos);
-                if (d.Lifetime is { } life) w.I32(life);
+                w.Int32(d.PropertyId);
+                w.Section("DoodadsObject", 1);
+                w.Uniq(d.Id); w.ElevationCursor(d.FinePos);
+                if (d.Lifetime is { } life) w.Int32(life);
             }
         }
-        w.Hdr("Logic Ambients", 0); w.B32(true);                    // NLogic::Ambients::Store S 00536600
+        w.Section("Logic Ambients", 0); w.Bool(true);                    // NLogic::Ambients::Store S 00536600
         w.Count(m.Ambients.Count);
-        foreach (var a in m.Ambients) { w.I32(a.Type); w.Pc(a.Cell); }
+        foreach (var a in m.Ambients) { w.Int32(a.Type); w.PatternCursor(a.Cell); }
         WriteNavy(w, m);
-        w.Hdr("Logic SpawnSystem", 0); w.B32(true);                 // LogicSpawnSystem::Save S 0052cb70
+        w.Section("Logic SpawnSystem", 0); w.Bool(true);                 // LogicSpawnSystem::Save S 0052cb70
         w.Count(m.Spawns.Count);
         foreach (var s in m.Spawns)
         {
-            w.I32(s.PropertyId);
-            w.Hdr("Logic Spawn", 0);
-            w.Uniq(s.Id); w.Pc(s.Cell);
+            w.Int32(s.PropertyId);
+            w.Section("Logic Spawn", 0);
+            w.Uniq(s.Id); w.PatternCursor(s.Cell);
         }
     }
 
-    static void WriteMapInfo(W w, MapInfo i)                        // NLogic::MapInfo::Store S 00529db0, v15
+    static void WriteMapInfo(TaggedWriter w, MapInfo i)                        // NLogic::MapInfo::Store S 00529db0, v15
     {
-        w.Hdr("MapInfo", 15);
-        w.PcVec(i.StartPositions);
-        w.Str(i.Name);
-        w.I32(i.Width); w.I32(i.Height);
-        for (int k = 0; k < 8; k++) w.I32(i.PlayerController[k]);
-        for (int k = 0; k < 8; k++) { var p = i.Players[k]; w.I32(p.Tribe); w.I32(p.Colour); w.I32(p.Team); w.I32(p.Ai); }
-        w.I32(i.WinCondition); w.I32(i.WaterPreset); w.I32(i.MapType);
-        w.Hdr("Core UUID", 0); w.B32(i.GuidValid);                  // NCore::UUID::Serialize S 0057ce20
+        w.Section("MapInfo", 15);
+        w.PatternCursors(i.StartPositions);
+        w.String(i.Name);
+        w.Int32(i.Width); w.Int32(i.Height);
+        for (int k = 0; k < 8; k++) w.Int32(i.PlayerController[k]);
+        for (int k = 0; k < 8; k++) { var p = i.Players[k]; w.Int32(p.Tribe); w.Int32(p.Colour); w.Int32(p.Team); w.Int32(p.Ai); }
+        w.Int32(i.WinCondition); w.Int32(i.WaterPreset); w.Int32(i.MapType);
+        w.Section("Core UUID", 0); w.Bool(i.GuidValid);                  // NCore::UUID::Serialize S 0057ce20
         if (i.Guid.Length != 16) throw new InvalidDataException($"a map UUID of {i.Guid.Length} bytes");
-        w.Raw(i.Guid);
-        w.B32(i.NetworkGame);
-        for (int k = 0; k < 8; k++) w.Str(i.PlayerNames[k] ?? "");
-        w.I32(i.SaveGeneration);
-        w.PcVec(i.ChestPositions);
+        w.Bytes(i.Guid);
+        w.Bool(i.NetworkGame);
+        for (int k = 0; k < 8; k++) w.String(i.PlayerNames[k]);
+        w.Int32(i.SaveGeneration);
+        w.PatternCursors(i.ChestPositions);
         w.Count(i.InitialGoods.Count);
         foreach (var (tribe, list) in i.InitialGoods.OrderBy(e => e.Key))
         {
-            w.I32(tribe);
+            w.Int32(tribe);
             w.Count(list.Count);
-            foreach (var (good, amount) in list) { w.I32(good); w.I32(amount); }
+            foreach (var (good, amount) in list) { w.Int32(good); w.Int32(amount); }
         }
         w.Count(i.Sacrifices.Count);
         foreach (var (tribe, list) in i.Sacrifices.OrderBy(e => e.Key))
         {
-            w.I32(tribe);
+            w.Int32(tribe);
             w.Count(list.Count);
-            foreach (var s in list) w.I32(s);
+            foreach (var s in list) w.Int32(s);
         }
     }
 
-    static void WriteMapSystem(W w, S2mMap m)                       // NMap::System::Store S 00671930
+    static void WriteMapSystem(TaggedWriter w, S2mMap m)                       // NMap::System::Store S 00671930
     {
         int cells = checked(m.Width * m.Height);
-        w.Hdr("MapSystem", 0); w.B32(true); w.I32(m.Width); w.I32(m.Height);
-        w.Hdr("ElevationMap", 1); w.B32(true);
-        w.I32(m.MinHeight); w.I32(m.VertexWidth); w.I32(m.VertexHeight);
+        w.Section("MapSystem", 0); w.Bool(true); w.Int32(m.Width); w.Int32(m.Height);
+        w.Section("ElevationMap", 1); w.Bool(true);
+        w.Int32(m.MinHeight); w.Int32(m.VertexWidth); w.Int32(m.VertexHeight);
         if (m.Heights.Length != m.VertexWidth * m.VertexHeight) throw new InvalidDataException("the height grid does not match its size");
-        w.I32s(m.Heights);
-        w.Hdr("PatternMap", 0); w.B32(true); w.Count(m.Patterns.Length); w.I32s(m.Patterns);
-        w.Hdr("GridStatesMap", 0); w.B32(true); w.Count(m.GridStates.Length);
-        foreach (var g in m.GridStates) w.U32(g);
-        w.Hdr("Map Resources", 0); w.B32(true); w.I32(m.Width); w.I32(m.Height);
+        w.Int32s(m.Heights);
+        w.Section("PatternMap", 0); w.Bool(true); w.Count(m.Patterns.Length); w.Int32s(m.Patterns);
+        w.Section("GridStatesMap", 0); w.Bool(true); w.Count(m.GridStates.Length);
+        foreach (var g in m.GridStates) w.UInt32(g);
+        w.Section("Map Resources", 0); w.Bool(true); w.Int32(m.Width); w.Int32(m.Height);
         Same(m.GroundResources.Length, cells, "ground resource");
-        foreach (var g in m.GroundResources) { w.I32(g.Amount); w.I32(g.Type); }
-        w.Hdr("Map Territory", 0); w.B32(true); w.I32(m.Width); w.I32(m.Height);
+        foreach (var g in m.GroundResources) { w.Int32(g.Amount); w.Int32(g.Type); }
+        w.Section("Map Territory", 0); w.Bool(true); w.Int32(m.Width); w.Int32(m.Height);
         Same(m.Territory.Length, cells, "territory");
-        w.I32s(m.Territory);
-        w.Hdr("Map Exploration", 1); w.B32(true); w.I32(m.Width); w.I32(m.Height);
+        w.Int32s(m.Territory);
+        w.Section("Map Exploration", 1); w.Bool(true); w.Int32(m.Width); w.Int32(m.Height);
         for (int p = 0; p < 8; p++)
         {
             Same(m.Exploration[p].Length, cells, "exploration");
-            foreach (var e in m.Exploration[p]) w.I32(e != 0 ? 1 : 0);
+            foreach (var e in m.Exploration[p]) w.Int32(e != 0 ? 1 : 0);
         }
-        w.Hdr("Map Continents", 1); w.B32(true); w.I32(m.Width); w.I32(m.Height);   // Continents::Store
+        w.Section("Map Continents", 1); w.Bool(true); w.Int32(m.Width); w.Int32(m.Height);   // Continents::Store
         Same(m.Continent.Length, cells, "continent");
-        w.I32s(m.Continent);
+        w.Int32s(m.Continent);
         w.Count(m.Continents.Count);
         foreach (var c in m.Continents)
         {
-            w.Hdr("Map Continent", 4);
-            w.U32(c.CellCount); w.B32(c.IsWater); w.I32(c.Id);
+            w.Section("Map Continent", 4);
+            w.UInt32(c.CellCount); w.Bool(c.IsWater); w.Int32(c.Id);
             var (x0, y0, x1, y1) = c.Rect ?? (0, 0, 0, 0);
-            w.I32(x0); w.I32(y0); w.I32(x1); w.I32(y1);
-            w.Count(c.Neighbours.Length); w.I32s(c.Neighbours);
+            w.Int32(x0); w.Int32(y0); w.Int32(x1); w.Int32(y1);
+            w.Count(c.Neighbours.Length); w.Int32s(c.Neighbours);
         }
-        w.U32(m.LandCellCount);
+        w.UInt32(m.LandCellCount);
     }
 
     static void Same(int length, int cells, string what)
@@ -143,116 +141,72 @@ public static class S2mWriter
         if (length != cells) throw new InvalidDataException($"the {what} grid has {length} cells, the map {cells}");
     }
 
-    static void WriteResources(W w, S2mMap m)                       // NResources::System::Store S 0053e960, v6
+    static void WriteResources(TaggedWriter w, S2mMap m)                       // NResources::System::Store S 0053e960, v6
     {
-        w.Hdr("resources", 6); w.B32(true);
+        w.Section("resources", 6); w.Bool(true);
         w.Count(m.Deposits.Count);
         foreach (var d in m.Deposits)
         {
-            w.I32(d.PropertyId);
-            w.Hdr("deposit", 1);
-            w.Uniq(d.Id); w.Pc(d.Cell); w.Uniq(d.ReservingBuilding); w.Ec(d.FinePos); w.F32(d.Growth);
-            w.I32(d.DepletedTicks); w.I32(d.TtlWithoutOwner);
+            w.Int32(d.PropertyId);
+            w.Section("deposit", 1);
+            w.Uniq(d.Id); w.PatternCursor(d.Cell); w.Uniq(d.ReservingBuilding); w.ElevationCursor(d.FinePos); w.Single(d.Growth);
+            w.Int32(d.DepletedTicks); w.Int32(d.TtlWithoutOwner);
         }
         w.Count(m.Animals.Count);
         foreach (var a in m.Animals)
         {
-            w.I32(a.PropertyId);
-            w.Hdr("Resources Animal", 3);
-            w.Uniq(a.Id); w.F32(a.TimeStamp); w.Pc(a.Home);
-            w.Hdr("Navy Movement", a.RegisteredCell is null ? 0 : 1);
-            w.Hdr("Resources Path", 0);
-            w.Hdr("Movement Path Base", 1);
-            w.B32(a.PathActive);
-            if (a.PathActive) { w.PcVec(a.Path); w.B32(a.PathValid); w.U32(a.PathIndex); w.B32(a.PathNew); }
-            if (a.RegisteredCell is { } reg) w.Pc(reg);
-            w.Hdr("Movement Base", 0);
-            w.Pc(a.CurrentCell); w.Pc(a.TargetCell); w.Pc(a.NextCell);
-            w.Hdr("Movement Interpolator", 0); w.F32(a.InterpolatorProgress); w.F32(a.InterpolatorA); w.F32(a.InterpolatorB);
-            w.I32(a.State); w.I32(a.Counter); w.Uniq(a.Hunter); w.U32(a.StackIndex);
+            w.Int32(a.PropertyId);
+            w.Section("Resources Animal", 3);
+            w.Uniq(a.Id); w.Single(a.TimeStamp); w.PatternCursor(a.Home);
+            w.Section("Navy Movement", a.RegisteredCell is null ? 0 : 1);
+            w.Section("Resources Path", 0);
+            w.Section("Movement Path Base", 1);
+            w.Bool(a.PathActive);
+            if (a.PathActive) { w.PatternCursors(a.Path); w.Bool(a.PathValid); w.UInt32(a.PathIndex); w.Bool(a.PathNew); }
+            if (a.RegisteredCell is { } reg) w.PatternCursor(reg);
+            w.Section("Movement Base", 0);
+            w.PatternCursor(a.CurrentCell); w.PatternCursor(a.TargetCell); w.PatternCursor(a.NextCell);
+            w.Section("Movement Interpolator", 0); w.Single(a.InterpolatorProgress); w.Single(a.InterpolatorA); w.Single(a.InterpolatorB);
+            w.Int32(a.State); w.Int32(a.Counter); w.Uniq(a.Hunter); w.UInt32(a.StackIndex);
         }
-        w.I32(m.RoamTurn); w.I32(m.RoamSearchesThisTick);
-        w.I32(m.MapTreeType);
+        w.Int32(m.RoamTurn); w.Int32(m.RoamSearchesThisTick);
+        w.Int32(m.MapTreeType);
     }
 
-    static void WriteNavy(W w, S2mMap m)                            // NNavy::System::Store S 005b35d0
+    static void WriteNavy(TaggedWriter w, S2mMap m)                            // NNavy::System::Store S 005b35d0
     {
-        w.Hdr("Navy System", 3); w.B32(true);
-        w.U32(0);                                                   // ships: the remake's map record has none
-        w.Hdr("Navy ShipRoutes", 0); w.B32(true);
+        w.Section("Navy System", 3); w.Bool(true);
+        w.UInt32(0);                                                   // ships: the remake's map record has none
+        w.Section("Navy ShipRoutes", 0); w.Bool(true);
         w.Count(m.Routes.Count);
         foreach (var rt in m.Routes)
         {
-            w.Hdr("navy ShipRoute", 1);
+            w.Section("navy ShipRoute", 1);
             w.Uniq(rt.Id); w.Uniq(rt.HarborA); w.Uniq(rt.HarborB);
-            w.Hdr("Logic ReferncesShip", 0); w.U32(0);
-            w.Uniq(rt.Street); w.PcVec(rt.Path);
+            w.Section("Logic ReferncesShip", 0); w.UInt32(0);
+            w.Uniq(rt.Street); w.PatternCursors(rt.Path);
         }
-        w.Hdr("Navy Harbors", 0); w.B32(true);
+        w.Section("Navy Harbors", 0); w.Bool(true);
         w.Count(m.Harbors.Count);
         foreach (var h in m.Harbors)
         {
-            w.U32(h.PropertyId);
-            w.Hdr("navy harbor", 2);
-            w.Uniq(h.Id); w.I32(h.Player); w.Pc(h.Cell);
+            w.UInt32(h.PropertyId);
+            w.Section("navy harbor", 2);
+            w.Uniq(h.Id); w.Int32(h.Player); w.PatternCursor(h.Cell);
             w.Count(h.Exits.Count);
             foreach (var e in h.Exits)
             {
-                w.Hdr("Ship Route Position", 0);
+                w.Section("Ship Route Position", 0);
                 w.Count(e.Docks.Count);
-                foreach (var (cell, ship) in e.Docks) { w.Hdr("Navy Docking Position", 0); w.Uniq(ship); w.Pc(cell); }
-                w.Uniq(e.Route); w.Pc(e.Cell);
+                foreach (var (cell, ship) in e.Docks) { w.Section("Navy Docking Position", 0); w.Uniq(ship); w.PatternCursor(cell); }
+                w.Uniq(e.Route); w.PatternCursor(e.Cell);
             }
             w.Uniq(h.Flag);
         }
     }
 
-    sealed class W
-    {
-        byte[] d = new byte[0x10000];
-        int p;
-
-        public byte[] ToArray() => d.AsSpan(0, p).ToArray();
-
-        Span<byte> Grow(int n)
-        {
-            if (p + n > d.Length) Array.Resize(ref d, Math.Max(d.Length * 2, p + n));
-            var s = d.AsSpan(p, n);
-            p += n;
-            return s;
-        }
-
-        public void U32(uint v) => BinaryPrimitives.WriteUInt32LittleEndian(Grow(4), v);
-        public void I32(int v) => BinaryPrimitives.WriteInt32LittleEndian(Grow(4), v);
-        public void I64(long v) => BinaryPrimitives.WriteInt64LittleEndian(Grow(8), v);
-        public void F32(float v) => U32(BitConverter.SingleToUInt32Bits(v));
-        public void B32(bool v) => U32(v ? 1u : 0u);
-        public void Raw(ReadOnlySpan<byte> v) => v.CopyTo(Grow(v.Length));
-        public void Count(int n) => U32(checked((uint)n));
-
-        public void I32s(int[] values)
-        {
-            var s = Grow(4 * values.Length);
-            for (int i = 0; i < values.Length; i++) BinaryPrimitives.WriteInt32LittleEndian(s[(4 * i)..], values[i]);
-        }
-
-        public void Str(string s)                                   // WriteString S 00780580
-        {
-            if (s.Length >= 0x800) throw new InvalidDataException($"a string of {s.Length} characters");
-            U32((uint)s.Length);
-            var span = Grow(s.Length);
-            for (int i = 0; i < s.Length; i++) span[i] = s[i] <= 'ÿ' ? (byte)s[i] : (byte)'?';
-        }
-
-        public void Hdr(string name, int version)                   // BeginWriteSection S 0057cfc0
-        {
-            var bytes = Encoding.ASCII.GetBytes(name);
-            I32(version); U32(Crc32.Compute(bytes)); U32((uint)bytes.Length);
-        }
-
-        public void Pc(Cell c) { Hdr("PatternCursor", 0); I32(c.X); I32(c.Y); }
-        public void Ec(Cell c) { Hdr("ElevationCursor", 0); I32(c.X); I32(c.Y); }
-        public void PcVec(IReadOnlyCollection<Cell> cells) { Count(cells.Count); foreach (var c in cells) Pc(c); }
-        public void Uniq(long? id) { Hdr("logic UniqueId", 0); I64(id ?? -1); }
-    }
+    /// <summary>
+    /// A unique id of the map record: null is none (-1).
+    /// </summary>
+    static void Uniq(this TaggedWriter w, long? id) => w.UniqueId(id ?? -1);
 }

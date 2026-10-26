@@ -1,4 +1,4 @@
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // What the map script's bindings read of the village beyond the other partial files (MapScript/LogicLibrary.Village.cs).
 public sealed partial class VillageSystem

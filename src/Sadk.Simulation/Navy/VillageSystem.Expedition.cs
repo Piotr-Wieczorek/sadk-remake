@@ -1,7 +1,11 @@
+using Core.Game.Map;
+using Core.Game.Navy;
+using Core.Game.Settlers;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The village's part of an expedition (navy.md §3.10): the soldier order linked to a ship, its supply status at the harbour flag,
 // and the expedition building of a colony.

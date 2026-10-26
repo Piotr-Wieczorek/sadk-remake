@@ -9,7 +9,7 @@ namespace Core.Game.Logic;
 /// good-flag map's find S 00562dd0, both with signed jumps; village-buildings.md §2.5). A good whose hash id has the top
 /// bit set (<c>plank</c> 0xc5c945a3) therefore comes before <c>stone</c> (0x55e952d3).
 /// <para>
-/// The registry keeps that order at the freeze as <c>RegistryEntry.OriginalIdIndex</c> (goods without an original id,
+/// The registry keeps that order at the freeze as <c>RegistryEntry.IdIndex</c> (goods without an original id,
 /// which only mods define, follow all others in definition order), so the comparer reads only that index: it needs a
 /// frozen registry.
 /// </para>
@@ -35,26 +35,18 @@ public sealed class GoodOrder : IComparer<RegistryEntry>
     }
 
     /// <summary>
-    /// The good's place in the signed-id order of its kind (<c>OriginalIdIndex</c>).
+    /// The good's place in the signed-id order of its kind (<c>IdIndex</c>).
     /// </summary>
     /// <exception cref="InvalidOperationException">The registry is not frozen, or the kind is not ordered by id.</exception>
     public static int Position(RegistryEntry good) =>
-        good.OriginalIdIndex >= 0
-            ? good.OriginalIdIndex
+        good.IdIndex >= 0
+            ? good.IdIndex
             : throw new InvalidOperationException(
                 $"{good} has no place in the signed-id order: the registry is not frozen or its kind is not ordered by original id");
 
     /// <summary>
-    /// How a good is hashed into the checksum: its original id as the original's stream writes it (a u32 good id,
-    /// <c>Stock::StoreContents</c> S 00539910); a good a mod defined without an id writes -1 and then its key.
+    /// How a good is hashed into the checksum: its id as the original's stream writes it (a u32 good id,
+    /// <c>Stock::StoreContents</c> S 00539910); a good a mod defined writes the id the registry freeze gave it.
     /// </summary>
-    public static void WriteId(ChecksumWriter w, RegistryEntry good)
-    {
-        if (good.OriginalId is int id) w.Int32(id);
-        else
-        {
-            w.Int32(-1);
-            w.String(good.Key);
-        }
-    }
+    public static void WriteId(ChecksumWriter w, RegistryEntry good) => w.Int32(good.Id);
 }

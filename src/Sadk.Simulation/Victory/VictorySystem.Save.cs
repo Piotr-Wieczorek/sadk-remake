@@ -1,7 +1,7 @@
 using System.Globalization;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Victory;
 
 /// <summary>
 /// The victory conditions as an extension section of the remake (decision of the save and load work, for review). The original

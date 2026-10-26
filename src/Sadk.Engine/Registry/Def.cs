@@ -4,12 +4,14 @@ namespace Sadk.Engine.Registry;
 /// A field that only presentation reads (a gfx name, a texture, a minimap colour): walked for references, but not
 /// part of the registry checksum (mods.md §6.5). On a definition class, the whole definition is presentation (sounds).
 /// </summary>
+[ModApi]
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Class, Inherited = true)]
 public sealed class PresentationAttribute : Attribute { }
 
 /// <summary>
 /// A property the registry does not walk at all: no references, no freezing, no checksum (back-pointers, caches).
 /// </summary>
+[ModApi]
 [AttributeUsage(AttributeTargets.Property, Inherited = true)]
 public sealed class RegistryIgnoreAttribute : Attribute { }
 
@@ -25,6 +27,7 @@ public sealed class RegistryFrozenException : InvalidOperationException
 /// Something of the registry that becomes read-only at the freeze: definitions, their sections and collections. The
 /// freeze walks every definition and marks what it reaches; setters go through <c>Set</c>, collections check on every write.
 /// </summary>
+[ModApi]
 public abstract class Freezable
 {
     [RegistryIgnore]
@@ -50,6 +53,7 @@ public abstract class Freezable
 /// <summary>
 /// A group of fields of a definition (architecture §5: <c>b.Production.WorkTicks</c>), or a component a mod adds.
 /// </summary>
+[ModApi]
 public abstract class DefSection : Freezable
 {
     /// <summary>
@@ -63,6 +67,7 @@ public abstract class DefSection : Freezable
 /// A component definition a mod attaches to an existing type (architecture §3, level 2: "add components to existing
 /// types"): the parameters on the type; its per-instance state is created by the simulation.
 /// </summary>
+[ModApi]
 public abstract class ComponentDef : DefSection { }
 
 /// <summary>
@@ -70,6 +75,7 @@ public abstract class ComponentDef : DefSection { }
 /// Fields are plain properties or sections; values are never <c>const</c>. The registry walks the public properties by
 /// reflection: references are resolved, everything is frozen and checksummed, <c>[Presentation]</c> fields excepted.
 /// </summary>
+[ModApi]
 public abstract class Def : Freezable
 {
     /// <summary>
@@ -115,6 +121,7 @@ public abstract class Def : Freezable
 /// <summary>
 /// What <c>Validate</c> reports into. Errors stop the freeze; warnings are kept in <c>Registry.Warnings</c>.
 /// </summary>
+[ModApi]
 public sealed class ValidationContext
 {
     internal readonly List<string> Errors = new();

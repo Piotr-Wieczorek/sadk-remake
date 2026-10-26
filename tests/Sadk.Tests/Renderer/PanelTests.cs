@@ -3,6 +3,8 @@ using Core.Game;
 using Core.Game.Rendering.BuildMode;
 using Core.Game.Rendering.Panels;
 using Core.Game.Rendering.Selection;
+using Core.Game.Statistics;
+using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;

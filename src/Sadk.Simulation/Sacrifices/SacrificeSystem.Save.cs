@@ -2,7 +2,7 @@ using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Sacrifices;
 
 /// <summary>
 /// The sacrifices' section of the logic part (save-format.md §3.3 item 12, quests-sacrifices-stats.md §7):

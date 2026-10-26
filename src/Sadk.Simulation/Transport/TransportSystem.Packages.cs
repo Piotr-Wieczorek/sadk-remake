@@ -1,8 +1,11 @@
+using Core.Game.Net;
+using Core.Game.Settlers;
 using Core.Game.Transport.Kernels;
+using Core.Game.Village;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Transport;
 
 /// <summary>
 /// The packages (<c>PackageSystem</c>, streets-transport.md §2.5, §2.6): their life cycle, the links to flags and settlers, and

@@ -1,7 +1,8 @@
+using Core.Game.Entities;
 using Sadk.Engine.Simulation;
 using Sadk.Formats.Map;
 
-namespace Core.Game;
+namespace Core.Game.Map;
 
 public sealed partial class MapInfoState
 {

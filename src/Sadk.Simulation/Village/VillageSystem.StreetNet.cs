@@ -1,6 +1,8 @@
+using Core.Game.Net;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 /// <summary>
 /// The village's answers to the street net (<see cref="IStreetNetHooks"/>): a building's cell for the carrier taken over by

@@ -1,3 +1,7 @@
+using Core.Game.Map;
+using Core.Game.MapScript;
+using Core.Game.Military;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
@@ -186,7 +190,7 @@ public sealed partial class GoodPriorities
         foreach (var r in tribe.Goods)
         {
             if (r.Entry?.Definition is not GoodDef good || good.Type == GoodType.Settler) continue;
-            int id = r.Entry.OriginalId ?? -1;
+            int id = r.Entry.Id;
             if (!good.TransportPriority.TryGetValue(tribe, out int rank))
             {
                 warn($"the good {r.Entry.Key} has no transport priority for the tribe {tribe.Name}: rank 0");
@@ -270,7 +274,7 @@ public sealed class ArrangementGroup
     public void ResetToDefaults(Sadk.Engine.Registry.Registry registry)
     {
         foreach (var e in Entries)
-            if (registry.TryGetByOriginalId(BaseKinds.Building, e.BuildingType, out var type) && type.Definition is BuildingDef b)
+            if (registry.TryGetById(BaseKinds.Building, e.BuildingType, out var type) && type.Definition is BuildingDef b)
                 e.SetWeight(b.Production.ArrangementValue);
     }
 
@@ -336,7 +340,7 @@ public sealed partial class GoodArrangement
             if (r.Entry?.Definition is not BuildingDef b) continue;
             float weight = b.Production.ArrangementValue;
             if (!(weight >= 0.0f) || b.Production.Product.Good?.Entry?.Definition is not GoodDef product) continue;
-            int type = r.Entry.OriginalId ?? -1;
+            int type = r.Entry.Id;
             foreach (var input in product.Costs)
             {
                 if (input.Good?.Entry?.Definition is not GoodDef good) continue;
@@ -364,7 +368,7 @@ public sealed partial class GoodArrangement
     /// The distribution group a good is listed under (<c>GoodProperty+0x78</c>, <c>gp_setArrangementGoodId</c>; the good's own
     /// id unless the data names another, properties-data.md).
     /// </summary>
-    public static int GroupIdOf(GoodDef good) => good.ArrangementGood?.Entry?.OriginalId ?? good.ArrangementGood?.OriginalId ?? -1;
+    public static int GroupIdOf(GoodDef good) => good.ArrangementGood?.Entry?.Id ?? good.ArrangementGood?.OriginalId ?? -1;
 
     /// <summary>
     /// <c>NPlayer::GoodArrangement::FindGroupForGood</c> S 005c10f0: the first group whose id is the good's group
@@ -810,7 +814,7 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
         int sum = 0;
         for (int kind = 0; kind < SoldierTable.Kinds; kind++)
             foreach (int level in SoldierTable.LevelRange(config, tribe, kind, false))
-                if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.OriginalId is { } id) sum += p.Stock.CountOf(id);
+                if (SoldierTable.GetSoldier(config, tribe, kind, level)?.Entry?.Id is { } id) sum += p.Stock.CountOf(id);
         return sum;
     }
 
@@ -835,12 +839,12 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
         var village = World.TryGetSystem<VillageSystem>(out var v) ? v : null;
         if (p.UpdatePhase == 0) village?.RecountStocks(p);
         if (p.UpdatePhase == 1 && village is not null && World.Registry is { } registry && registry.TryGetKind(BaseKinds.Building, out _))
-            foreach (var type in registry.EntriesByOriginalId(BaseKinds.Building))
-                if (type.OriginalId is { } id) p.BuildingCounts[id] = village.CountPlayerBuildingsOfType(p, type);
+            foreach (var type in registry.EntriesById(BaseKinds.Building))
+                p.BuildingCounts[type.Id] = village.CountPlayerBuildingsOfType(p, type);
         if (p.UpdatePhase != 10 || unchecked((uint)World.Tick) <= 50 || p.TribeDef is not { } tribe) return;
         foreach (var (good, threshold) in LowResourceThresholds(tribe))
         {
-            int id = good.OriginalId ?? -1;
+            int id = good.Id;
             if (p.Stock.CountOf(id) + p.MobileStock.CountOf(id) < threshold)
                 World.Emit(new MessagePosted(p.Index, "!low resources", 3, MapPos.None)
                 {
@@ -853,8 +857,8 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
 
     void InitNeutral()
     {
-        var tribe = World.Registry is { } r && r.TryGetKind(BaseKinds.Tribe, out _) ? r.EntriesByOriginalId(BaseKinds.Tribe).FirstOrDefault() : null;
-        Neutral.Init(-1, "Unknown", SlotKind.Closed, tribe, tribe?.OriginalId ?? -1, -1, StartResourceLevels.Low, _ => { });
+        var tribe = World.Registry is { } r && r.TryGetKind(BaseKinds.Tribe, out _) ? r.EntriesById(BaseKinds.Tribe).FirstOrDefault() : null;
+        Neutral.Init(-1, "Unknown", SlotKind.Closed, tribe, tribe?.Id ?? -1, -1, StartResourceLevels.Low, _ => { });
         NeutralInitialized = true;
     }
 
@@ -887,7 +891,7 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
         var info = map.Info;
         var setup = build.Setup;
         var startBuilding = registry.TryGetKind(BaseKinds.Building, out _)
-            ? registry.EntriesByOriginalId(BaseKinds.Building).FirstOrDefault(e => e.Definition is BuildingDef { Depot: true } b
+            ? registry.EntriesById(BaseKinds.Building).FirstOrDefault(e => e.Definition is BuildingDef { Depot: true } b
                                                                                     && b.Military.Casern && b.Military.TerritoryBuilding)
             : null;
         if (startBuilding is null) build.Warn("no building type has depot, casern and territory building: the players get no start building");
@@ -904,7 +908,7 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
             var slot = SlotAt(i);
             if (slot.Kind == SlotKind.Closed) continue;
             RegistryEntry? tribe = null;
-            if (slot.Tribe != -1 && !registry.TryGetByOriginalId(BaseKinds.Tribe, slot.Tribe, out tribe!))
+            if (slot.Tribe != -1 && !registry.TryGetById(BaseKinds.Tribe, slot.Tribe, out tribe!))
             {
                 build.Warn($"slot {i}: the tribe {(uint)slot.Tribe:x8} is not in the registry");
                 tribe = null;

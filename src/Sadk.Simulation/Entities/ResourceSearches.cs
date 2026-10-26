@@ -1,9 +1,10 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Entities;
 
 /// <summary>
 /// <c>NResources::AnimalAStar::GetStepCost</c> S 00543490 (map-resources.md §3.12, read 2026-10-16), the step cost of the

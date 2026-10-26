@@ -1,9 +1,14 @@
+using Core.Game.AI;
+using Core.Game.Entities;
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Statistics;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The village's step of the tick (NVillage::System::Update S 0055a640, Building::Update S 0055e2f0; village-buildings.md §3.6,
 // §4), read in Ghidra 2026-10-16, and the services the village asks of the systems beside it (VillageSeams.cs).
@@ -191,7 +196,7 @@ public sealed partial class VillageSystem
         b.ResourceSearchCounter = 0;
         var d = b.Definition;
         if (b.WorkerCount < 1 || !b.FieldConnection.IsNone || d.Production.Product.Good is null || d.Military.Catapult) return;
-        var cell = MiningGoodOf(d) is { OriginalId: { } type }
+        var cell = MiningGoodOf(d) is { Id: var type }
             ? World.System<MapSystem>().FindNearestResourceCell(b.Cell, type, d.Production.WorkingRadius)
             : MapPos.None;
         if (!cell.IsNone)

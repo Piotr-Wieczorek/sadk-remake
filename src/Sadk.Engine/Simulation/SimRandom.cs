@@ -11,6 +11,7 @@ namespace Sadk.Engine.Simulation;
 /// equal the count at the start of the next, unless a command ran in between.
 /// </para>
 /// </summary>
+[ModApi]
 public sealed class SimRandom
 {
     /// <summary>
@@ -118,6 +119,7 @@ public sealed class SimRandom
 /// and part of the checksum; the order of the draws is simulation state. Presentation code never takes an id (the id
 /// fence, sim-boundary.md §10).
 /// </summary>
+[ModApi]
 public sealed class UniqueIds
 {
     /// <summary>
@@ -157,6 +159,7 @@ public sealed class UniqueIds
 /// as none (object layers, map-resources.md §2.3). Ids compare as signed 64-bit numbers, as <c>NLogic::Unique::Less</c>
 /// S 005370b0 orders the original's containers (high dword signed, low dword unsigned).
 /// </summary>
+[ModApi]
 public readonly record struct EntityId(long Value) : IComparable<EntityId>
 {
     /// <summary>

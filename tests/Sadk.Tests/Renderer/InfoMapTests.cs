@@ -1,5 +1,4 @@
 using System.Xml.Linq;
-using Core.Game;
 using Core.Game.Rendering.InfoMaps;
 using Core.Game.Rendering.Panels;
 using Godot;

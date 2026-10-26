@@ -1,5 +1,9 @@
 using Core.Game;
 using Core.Game.AI;
+using Core.Game.AI.Military;
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;

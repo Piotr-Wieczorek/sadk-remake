@@ -1,0 +1,104 @@
+using System.Buffers.Binary;
+using System.Text;
+using Sadk.Formats.Container;
+using Sadk.Formats.Map;
+
+namespace Sadk.Formats.Binary;
+
+/// <summary>
+/// The original's tagged-section form, as its file streams write it (<c>NCore::FileStream</c> and <c>NCore::FileStreamCrypt</c>
+/// share every typed slot; save-format.md §2.2, map-format.md §2): little endian, unaligned, unpadded; a bool is <b>4 bytes</b>
+/// (<c>WriteBool</c> S 00780520); a count is a u32; a string is its u32 length and its bytes without terminator
+/// (<c>WriteString</c> S 00780580); a section tag is 12 bytes (<see cref="Section"/>). There are no lengths and no end marks: the
+/// data is the plain concatenation of every write in call order, so one field too many or too few shifts everything after it
+/// (save-format.md §2.1). The map files and the saves are written in it (<c>S2mWriter</c>, <c>SaveWriter</c>).
+/// <para>
+/// The small records the original's sections share are here too, in its form (map-format.md §2.3): a unique id
+/// (<see cref="UniqueId"/>), a cell (<see cref="PatternCursor"/>) and a vertex (<see cref="ElevationCursor"/>).
+/// </para>
+/// </summary>
+public class TaggedWriter : LittleEndianWriter
+{
+    public TaggedWriter(int capacity = 0x10000) : base(capacity) { }
+
+    /// <summary>
+    /// <c>BeginWriteSection</c> S 0057cfc0: the 12-byte tag of a section (save-format.md §2.4, map-format.md §2.2): i32 version,
+    /// the zlib CRC-32 of the name, the name's length in bytes. The name is exact, spelling mistakes included (save-format.md
+    /// Appendix A).
+    /// </summary>
+    public void Section(string name, int version)
+    {
+        var bytes = Encoding.ASCII.GetBytes(name);
+        Int32(version);
+        UInt32(Crc32.Compute(bytes));
+        UInt32((uint)bytes.Length);
+    }
+
+    /// <summary>
+    /// A bool as 4 bytes, 0 or 1 (<c>WriteBool</c> S 00780520). The checksum feeds one byte; a file four.
+    /// </summary>
+    public void Bool(bool v) => Int32(v ? 1 : 0);
+
+    /// <summary>
+    /// A count as the original writes it before a list (u32).
+    /// </summary>
+    public void Count(int n)
+    {
+        if (n < 0) throw new ArgumentOutOfRangeException(nameof(n), n, "a negative count");
+        UInt32((uint)n);
+    }
+
+    /// <summary>
+    /// <c>WriteString</c> S 00780580: the u32 length, then the bytes, no terminator. The original's strings are 8-bit (the
+    /// reader decodes Latin-1); a character above U+00FF is written as <c>?</c>, and null as the empty string (the original's
+    /// <c>std::string</c> has no null). Its reader refuses 0x800 bytes or more (<c>ReadString</c> S 007808d0 copies into a
+    /// 0x800-byte stack buffer), so a longer string is refused here.
+    /// </summary>
+    public void String(string? s)
+    {
+        s ??= "";
+        if (s.Length >= 0x800) throw new ArgumentException($"a string of {s.Length} characters: the original's reader takes at most 0x7ff bytes", nameof(s));
+        var span = Grow(4 + s.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(span, (uint)s.Length);
+        for (int i = 0; i < s.Length; i++) span[4 + i] = s[i] <= 'ÿ' ? (byte)s[i] : (byte)'?';
+    }
+
+    /// <summary>
+    /// <c>NLogic::Unique::Store</c> S 005386e0: the tag <c>logic UniqueId</c> v0, then the 64-bit id; none is -1,
+    /// <c>ff ff ff ff ff ff ff ff</c> (map-format.md §2.3). A <c>Reference*</c> member stores the same record (S 00538db0).
+    /// </summary>
+    public void UniqueId(long id)
+    {
+        Section("logic UniqueId", 0);
+        Int64(id);
+    }
+
+    /// <summary>
+    /// A cell (<c>ai::map::PatternCursor</c>): the tag <c>PatternCursor</c> v0, then x and y as i32.
+    /// </summary>
+    public void PatternCursor(Cell c)
+    {
+        Section("PatternCursor", 0);
+        Int32(c.X);
+        Int32(c.Y);
+    }
+
+    /// <summary>
+    /// A vertex of the height grid (<c>ai::map::ElevationCursor</c>): the tag <c>ElevationCursor</c> v0, then x and y as i32.
+    /// </summary>
+    public void ElevationCursor(Cell c)
+    {
+        Section("ElevationCursor", 0);
+        Int32(c.X);
+        Int32(c.Y);
+    }
+
+    /// <summary>
+    /// A cell vector: u32 count, then each cell (<see cref="PatternCursor"/>).
+    /// </summary>
+    public void PatternCursors(IReadOnlyCollection<Cell> cells)
+    {
+        Count(cells.Count);
+        foreach (var c in cells) PatternCursor(c);
+    }
+}

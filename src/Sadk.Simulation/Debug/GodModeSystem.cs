@@ -1,8 +1,9 @@
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Debug;
 
 /// <summary>
 /// The remake's god mode, a debug feature the original does not have (sadk-resurrected docs/sim/camera-input-cutscenes.md §3.12,

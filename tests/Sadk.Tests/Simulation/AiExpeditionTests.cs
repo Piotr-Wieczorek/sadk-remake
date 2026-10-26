@@ -1,5 +1,7 @@
 using Core.Game;
 using Core.Game.AI;
+using Core.Game.Navy;
+using Core.Game.Net;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;

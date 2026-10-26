@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// The street planners in a save. The original does not save them (they belong to <c>NLogic::System</c>, not to a section of

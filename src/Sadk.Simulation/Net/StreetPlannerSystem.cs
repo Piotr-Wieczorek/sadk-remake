@@ -1,6 +1,6 @@
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// Step 3: the eight street planners (<c>NLogic::System::streetPlanners[8]</c>, game-commands.md §2.6): each tick, right after

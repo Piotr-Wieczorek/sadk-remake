@@ -1,7 +1,7 @@
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 public sealed partial class IdleWalk : ISavedIdleWalk
 {

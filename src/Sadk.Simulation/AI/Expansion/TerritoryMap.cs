@@ -1,6 +1,7 @@
+using Core.Game.Map;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Expansion;
 
 /// <summary>
 /// <c>TerritoryMapElement</c> (0x30; ai-player.md §2.2): the AI cell covering a low-res cell and the seven bookkeeping counters of

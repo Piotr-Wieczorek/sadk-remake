@@ -1,6 +1,6 @@
 using System.Xml.Linq;
-using Core.Game;
 using Core.Game.Rendering.BuildMode;
+using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
@@ -257,12 +257,12 @@ public sealed class BuildModeTests
         foreach (var m in BuildMenuModel.For(tribe, 0))
         {
             var p = BuildParams.For(m, new MapPos(21, 34));
-            if (m.Entry.OriginalId is 0 or null) { Assert.Null(p); continue; }
+            if (m.Entry.Id is 0 or -1) { Assert.Null(p); continue; }
             var command = p!.Command();
-            Assert.Equal(new PlaceBuilding(m.Entry.OriginalId!.Value, 21, 34), command);
+            Assert.Equal(new PlaceBuilding(m.Entry.Id, 21, 34), command);
         }
         // the original's button ignores the id 0 (S 006340b0)
-        var zero = MatchKit.Registry.Kind(BaseKinds.Building).Entries.FirstOrDefault(e => e.OriginalId == 0);
+        var zero = MatchKit.Registry.Kind(BaseKinds.Building).Entries.FirstOrDefault(e => e.Id == 0);
         if (zero is not null) Assert.Null(BuildParams.For(new BuildMenuEntry(zero, (BuildingDef)zero.Definition, 0, true), new MapPos(1, 1)));
     }
 

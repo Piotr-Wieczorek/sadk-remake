@@ -20,6 +20,7 @@ namespace Sadk.Engine.Simulation;
 /// <param name="TargetCell">The cell it lands on.</param>
 /// <param name="LaunchTick">The logic tick of the launch.</param>
 /// <param name="ImpactTick">The logic tick of the landing (launch plus the flight ticks).</param>
+[ModApi]
 public sealed record ProjectileAdded(EntityId Id, int Owner, MapPos Cell, FinePos FinePos, int ProjectileType, EntityId Source, EntityId Target,
     MapPos TargetCell, int LaunchTick, int ImpactTick)
     : EntityAdded(Id, EntityKind.Projectile, null, Owner, Cell, FinePos, AddReason.Spawned);
@@ -29,16 +30,19 @@ public sealed record ProjectileAdded(EntityId Id, int Owner, MapPos Cell, FinePo
 /// </summary>
 /// <param name="Id">The projectile.</param>
 /// <param name="Hit">True when it hit a soldier or a building, false when it landed on a position (a miss).</param>
+[ModApi]
 public sealed record ProjectileEnded(EntityId Id, bool Hit) : SimEvent;
 
 /// <summary>
 /// A soldier entered or left a fight (slots +0x28 / +0x2c, S 005308a0 / S 00530920).
 /// </summary>
+[ModApi]
 public sealed record SoldierFightLinkChanged(EntityId Soldier, EntityId Fight, bool Entered) : SimEvent;
 
 /// <summary>
 /// A fight's phase, sides or gathering cells changed.
 /// </summary>
+[ModApi]
 public sealed record FightChanged(EntityId Fight) : SimEvent;
 
 /// <summary>
@@ -49,19 +53,23 @@ public sealed record FightChanged(EntityId Fight) : SimEvent;
 /// <param name="Target">The soldier hit.</param>
 /// <param name="At">The position the original passes.</param>
 /// <param name="Damage">The life points taken.</param>
+[ModApi]
 public sealed record StrikeLanded(EntityId Attacker, EntityId Target, FinePos At, int Damage) : SimEvent;
 
 /// <summary>
 /// A catapult's direction, pending direction or aim changed (<c>NVillage::Catapult</c>, military.md §2.7).
 /// </summary>
+[ModApi]
 public sealed record CatapultChanged(EntityId Building, int Direction, int PendingDirection, MapPos Aim) : SimEvent;
 
 /// <summary>
 /// A military building's garrison changed: the flag's soldier count and the zone stripes (military.md §5 "Offers").
 /// </summary>
+[ModApi]
 public sealed record GarrisonChanged(EntityId Building, int FlagSoldiers, int Zone) : SimEvent;
 
 /// <summary>
 /// A soldier's life points changed (a hit, a heal, a restore from a building's memory).
 /// </summary>
+[ModApi]
 public sealed record SoldierLifeChanged(EntityId Soldier, int LifePoints, float Ratio) : SimEvent;

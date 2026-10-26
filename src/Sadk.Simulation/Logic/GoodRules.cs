@@ -115,7 +115,7 @@ public sealed class GoodRulesDef : ComponentDef
         var missing = new List<int>();
         foreach (var (id, set) in OriginalRules)
         {
-            if (!registry.TryGetByOriginalId(BaseKinds.Good, id, out var entry) || entry.Definition is not GoodDef good)
+            if (!registry.TryGetById(BaseKinds.Good, id, out var entry) || entry.Definition is not GoodDef good)
             {
                 missing.Add(id);
                 continue;

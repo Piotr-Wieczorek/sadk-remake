@@ -1,9 +1,12 @@
 using Core.Game.Logic;
-using Core.Game.Village.Kernels;
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Net;
+using Core.Game.Statistics;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // Ownership change (village-buildings.md §3.16, military.md §3.8 "Re-binding on transfer"): TransferBuildingOwnership S 0055a210,
 // Building::ctor_Transfer S 0055d4e0, ConquerBuilding S 0055a890, TransferAllBuildingsOfPlayer S 0055aac0. The military is its
@@ -33,7 +36,7 @@ public sealed partial class VillageSystem
         var owner = World.System<PlayerTable>()[newOwner];
         var b = new Building
         {
-            Type = type, TypeId = type.OriginalId ?? -1, Owner = newOwner, Cell = cell, FinePos = cell.SampleVertex, VariantKey = variant, Tribe = tribe,
+            Type = type, TypeId = type.Id, Owner = newOwner, Cell = cell, FinePos = cell.SampleVertex, VariantKey = variant, Tribe = tribe,
         };
         b.Id = World.Ids.NewId();
         b.DepotFlag08 = true;

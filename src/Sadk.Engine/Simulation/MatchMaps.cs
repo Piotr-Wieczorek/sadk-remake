@@ -92,7 +92,7 @@ public static class MatchMaps
     /// <c>LifeTime</c> is at least 0 (<c>NDoodads::Object::Load</c> S 00545260); an unknown type carries none.
     /// </summary>
     public static S2mMap Parse(byte[] s2m, Registry.Registry registry) =>
-        S2mReader.Parse(s2m, id => registry.TryGetByOriginalId(BaseKinds.Doodad, id, out var d) && d.Definition is DoodadDef { LifeTime: >= 0 });
+        S2mReader.Parse(s2m, id => registry.TryGetById(BaseKinds.Doodad, id, out var d) && d.Definition is DoodadDef { LifeTime: >= 0 });
 
     static byte[] WorldPart(MapPackage package)
     {

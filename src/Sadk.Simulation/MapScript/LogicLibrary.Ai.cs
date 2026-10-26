@@ -1,8 +1,10 @@
 using Core.Game.AI;
+using Core.Game.AI.Military;
+using Core.Game.Map;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 // logic.ai_* (lua-runtime.md §3.6 "Computer players", ai-player.md §2.5; addresses lua-surface.md §3.6): the computer players of
 // ComputerPlayerSystem (NAI::System, g_pGameSystem->ai). Every binding returns no value. The "AI guard" A of the original is

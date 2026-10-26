@@ -1,7 +1,7 @@
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 /// <summary>
 /// The soldier level lookups of <c>ai::properties::MilitaryConfig</c> (military.md §2.2) over the registry's

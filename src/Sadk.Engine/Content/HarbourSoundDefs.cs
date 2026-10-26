@@ -6,6 +6,7 @@ namespace Sadk.Engine.Content;
 /// <c>HarbourProperty</c> (0x9c, ctor S 00554900; properties-data.md §2.9), <c>hp_*</c>: one record per facing; the id is the
 /// orientation stored in maps.
 /// </summary>
+[ModApi]
 public class HarbourDef : Def
 {
     string name = "unknown", gfxName = "unknown";
@@ -36,6 +37,7 @@ public class HarbourDef : Def
 /// <c>SoundProperty</c> (0x5c, inline, ctor S 00555a80; properties-data.md §2.9), <c>sn_*</c>. Presentation only: not part of
 /// the simulation, so not part of the checksum.
 /// </summary>
+[ModApi]
 [Presentation]
 public class SoundDef : Def
 {

@@ -138,7 +138,7 @@ public sealed class EngineContentTests : IDisposable
         public void Definitions(DataStageContext ctx)
         {
             int id = ctx.Properties.CreateNamed<TribeDef>("tp_createNamed", BaseKinds.Tribe, "vikings", replace: true);
-            ctx.Registry.GetByOriginalId(BaseKinds.Tribe, id).As<TribeDef>().Name = "Wikinger";
+            ctx.Registry.GetById(BaseKinds.Tribe, id).As<TribeDef>().Name = "Wikinger";
         }
     }
 }

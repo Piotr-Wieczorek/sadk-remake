@@ -1,6 +1,8 @@
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 // The fight object and the soldiers' links to it (military.md §3.5.1, §3.6.1): creation and deletion, the fight tick
 // (Fight::Update S 005715a0, read 2026-10-16), the side lists, entering and leaving (SoldierFightState::EnterFight S 0065b840,

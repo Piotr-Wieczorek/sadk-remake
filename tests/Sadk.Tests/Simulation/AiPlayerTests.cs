@@ -1,5 +1,8 @@
 using Core.Game;
 using Core.Game.AI;
+using Core.Game.Map;
+using Core.Game.Net;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Xunit.Abstractions;
@@ -43,7 +46,7 @@ public sealed class AiPlayerTests(ITestOutputHelper output)
         Assert.True(p.Active && p.Enabled);
         int raw = loaded.Map.Info.Players[1].Ai;
         int key = raw switch { 1 => 2, 2 => 3, _ => 1 };
-        Assert.Same(world.Registry!.GetByOriginalId(BaseKinds.AiProfile, key).Definition, p.Profile);
+        Assert.Same(world.Registry!.GetById(BaseKinds.AiProfile, key).Definition, p.Profile);
         Assert.Equal(key, p.ProfileId);
         Assert.True(p.ExpansionEnabled && p.CoinProductionEnabled && p.NeedsEnabled && p.SacrificesEnabled && p.CatapultsLocalEnabled
                     && p.ShipConstructionEnabled && p.ForestingEnabled && p.AttackAllowed);
@@ -163,8 +166,8 @@ public sealed class AiPlayerTests(ITestOutputHelper output)
         Assert.Contains(placed, x => x.B.TypeId == Producer(c[1]));
         Assert.Contains(placed, x => x.B.Definition.Military.TerritoryBuilding && x.B.Definition.Military.SoldierLimit > 0);
         Assert.Contains(placed, x => x.B.Definition.Production.WorkingMode == BuildingWorkingMode.Mining
-                                     && AiData.IdOf(world.Registry!.GetByOriginalId(BaseKinds.Good, AiData.Product(x.B.Definition, 0).Good).As<GoodDef>().MiningGood) is var m
-                                     && m != -1 && m != AiData.IdOf(world.Registry!.GetByOriginalId(BaseKinds.Good, c[1]).As<GoodDef>().MiningGood));
+                                     && AiData.IdOf(world.Registry!.GetById(BaseKinds.Good, AiData.Product(x.B.Definition, 0).Good).As<GoodDef>().MiningGood) is var m
+                                     && m != -1 && m != AiData.IdOf(world.Registry!.GetById(BaseKinds.Good, c[1]).As<GoodDef>().MiningGood));
         Assert.Contains(placed, x => completed.Contains(x.B.Id));
         Assert.True(net.Streets(1).Count(s => s.Attached) >= 2);
         int territoryAfter = Enumerable.Range(0, map.Width * map.Height).Count(i => map.TerritoryAt(new MapPos(i % map.Width, i / map.Width)) == 1);

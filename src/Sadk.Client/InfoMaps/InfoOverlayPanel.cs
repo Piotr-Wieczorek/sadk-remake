@@ -383,7 +383,7 @@ public sealed partial class InfoOverlayPanel : Control
             // once each, in the goods' order, at most ten
             var stock = b.InputStock.Where(kv => kv.Value > 0).Select(kv => kv.Key).ToHashSet();
             foreach (var good in b.Requests.Where(r => !r.OnTheWay).Select(r => r.Good).Where(g => !stock.Contains(g)).Distinct()
-                         .OrderBy(g => g.OriginalId ?? int.MaxValue).Take(BuildingOverlayView.GoodIconCount))
+                         .OrderBy(g => g.Id).Take(BuildingOverlayView.GoodIconCount))
                 missing.Add(GoodIcon(good.Definition is GoodDef gd ? gd.Name : good.Key) ?? (emptyGoodTexture ??= ui.Picture(emptyGood)));
         }
         view.Apply(state, missing);

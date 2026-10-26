@@ -1,8 +1,13 @@
 using System.Text;
 using System.Xml.Linq;
 using Core.Game;
+using Core.Game.Entities;
+using Core.Game.Map;
+using Core.Game.Net;
 using Core.Game.Rendering.Characters;
 using Core.Game.Rendering.Goods;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;

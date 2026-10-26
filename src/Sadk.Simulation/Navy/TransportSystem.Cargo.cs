@@ -1,7 +1,9 @@
+using Core.Game.Navy;
+using Core.Game.Net;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Transport;
 
 // The transport's side of a ship's cargo (streets-transport.md §2.5, §3.9; navy.md §3.9), kept with the navy: a package taken off
 // a harbour flag into a hold and handed back to a flag. Read 2026-10-16: S 0064cd60, S 0064d0b0, S 0053c260.

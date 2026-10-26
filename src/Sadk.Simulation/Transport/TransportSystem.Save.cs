@@ -1,7 +1,9 @@
+using Core.Game.Net;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Transport;
 
 /// <summary>
 /// The transport's save section (save-format.md §3.3 item 5, streets-transport.md §7): <c>NTransport::System::Store</c>

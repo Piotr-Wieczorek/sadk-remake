@@ -1,3 +1,5 @@
+using Core.Game.Military;
+using Core.Game.Military.Barracks;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;

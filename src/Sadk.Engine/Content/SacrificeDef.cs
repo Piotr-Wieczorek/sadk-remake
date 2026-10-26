@@ -8,6 +8,7 @@ namespace Sadk.Engine.Content;
 /// truncated (S 0054f670). For <c>FunctionGoodExchange</c> (1001) <c>arg1</c> is a good id; <c>Good</c> holds it as a reference, so
 /// it resolves like every other one and a mod can name a good by key.
 /// </summary>
+[ModApi]
 public sealed record SacrificeEffect(SacrificeEffectType Type, int Arg1, int Arg2, int Threshold)
 {
     public Ref<GoodDef>? Good { get; init; }
@@ -16,6 +17,7 @@ public sealed record SacrificeEffect(SacrificeEffectType Type, int Arg1, int Arg
 /// <summary>
 /// <c>SacrificeProperty</c> (0xa4, ctor S 005567e0; properties-data.md §2.7), <c>sf_*</c>.
 /// </summary>
+[ModApi]
 public class SacrificeDef : Def
 {
     string name = "unknown", gfxName = "unknown", buffGfxName = "unknown";

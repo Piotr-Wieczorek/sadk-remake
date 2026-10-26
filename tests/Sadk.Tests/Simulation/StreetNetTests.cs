@@ -1,10 +1,14 @@
-using Core.Game;
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Net;
 using Core.Game.Net.Kernels;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
-using CoreRemoveFlag = Core.Game.RemoveFlag;
-using CoreRemoveStreet = Core.Game.RemoveStreet;
+using CoreRemoveFlag = Core.Game.Net.RemoveFlag;
+using CoreRemoveStreet = Core.Game.Net.RemoveStreet;
 
 namespace Sadk.Tests.Simulation;
 

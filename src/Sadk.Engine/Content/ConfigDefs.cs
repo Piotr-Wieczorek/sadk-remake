@@ -6,6 +6,7 @@ namespace Sadk.Engine.Content;
 /// <c>GameConfig</c> (0x60, <c>PropertiesDb+0x24</c>, ctor S 00555780; properties-data.md §2.10), <c>cfg_*</c>: the game's scalar
 /// constants. The registration flag (+0x3c) and the unread +0x4c are left out.
 /// </summary>
+[ModApi]
 public class GameConfigDef : Def
 {
     float settlerSpeed = 0.1f, gameSpeed = 0.1f, pickupTime = 10f, dropTime = 10f, bulldozeTime = 10f, constructTime = 10f;
@@ -132,6 +133,7 @@ public class GameConfigDef : Def
 /// <c>MilitaryConfig</c> (0x120, <c>PropertiesDb+0x5c</c>, ctor S 00554380; properties-data.md §2.10), <c>mi_*</c>; use in
 /// military.md §2.2. The unread +0x108 (20) and the registration flag are left out.
 /// </summary>
+[ModApi]
 public class MilitaryConfigDef : Def
 {
     int regenerationRate, waitForTacticTime = 100, actionsInFightDelayTime = 300, healthExchangeDistance = 200;
@@ -194,6 +196,7 @@ public class MilitaryConfigDef : Def
 /// <summary>
 /// The soldier table of one kind (properties-data.md §2.10, §3.3): five levels, and the highest level per tribe.
 /// </summary>
+[ModApi]
 public class SoldierKindTable : DefSection
 {
     /// <summary>
@@ -210,6 +213,7 @@ public class SoldierKindTable : DefSection
 /// <summary>
 /// One level of a soldier kind: per tribe the soldier good and its health cached at <c>mi_setSoldierId</c>.
 /// </summary>
+[ModApi]
 public class SoldierLevelTable : DefSection
 {
     /// <summary>
@@ -227,6 +231,7 @@ public class SoldierLevelTable : DefSection
 /// <c>ShipConfig</c> (0x30, <c>PropertiesDb+0x68</c>, ctor S 005556c0; properties-data.md §2.10), <c>sh_*</c>; use in
 /// navy-and-military.md. The registration flag (+0x00) is left out.
 /// </summary>
+[ModApi]
 public class ShipConfigDef : Def
 {
     int size = 1, stockLimit = 12, waitTime = 40, sinkingTime = 30;
@@ -289,11 +294,13 @@ public class ShipConfigDef : Def
 /// <summary>
 /// A geologist's sign for a resource amount: the doodad shown from <c>Threshold</c> on.
 /// </summary>
+[ModApi]
 public sealed record SignDoodad(int Threshold, Ref<DoodadDef>? Doodad);
 
 /// <summary>
 /// The signs of one good (null = the original's key -1, the "nothing found" sign), sorted by threshold.
 /// </summary>
+[ModApi]
 public class SignList : DefSection
 {
     Ref<GoodDef>? good;
@@ -308,6 +315,7 @@ public class SignList : DefSection
 /// <c>si_addSignDoodadId(good, threshold, doodad)</c> S 0054cc80 → S 005574f0: per good a list of {threshold, doodad}
 /// kept sorted by threshold. The registration flag is left out.
 /// </summary>
+[ModApi]
 public class SignTableDef : Def
 {
     /// <summary>

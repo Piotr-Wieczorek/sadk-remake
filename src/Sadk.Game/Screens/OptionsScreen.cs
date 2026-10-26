@@ -377,11 +377,11 @@ public sealed partial class OptionsScreen : Control
         {
             // a startup setting waits in the profile for the next load of the mods
             if (!startup) settings.Set(d.Name, value);
-            GameMods.Profile.SetSettingValue(d.Name, ModSettings.Format(value));
+            GameMods.Profile.SetSettingValue(d.Name, SettingValue.Format(value));
             if (!GameMods.Profile.TrySave()) GD.PrintErr($"cannot write {GameMods.Profile.Path}");
         }
         // a startup setting shows what the profile holds (the next load's value), which may differ from the running one
-        var stored = startup ? GameMods.Profile.SettingValues.Where(v => v.Name == d.Name).Select(v => ModSettings.Parse(d, v.Value)).FirstOrDefault() : null;
+        var stored = startup ? GameMods.Profile.SettingValues.Where(v => v.Name == d.Name).Select(v => d.Parse(v.Value)).FirstOrDefault() : null;
         var current = stored ?? settings.Value(d.Name);
         Control control;
         switch (d.Default)
@@ -390,19 +390,23 @@ public sealed partial class OptionsScreen : Control
                 var c = new CheckBox { Text = label, ButtonPressed = (bool)current, AutoTranslateMode = keyed ? AutoTranslateModeEnum.Inherit : AutoTranslateModeEnum.Disabled };
                 c.Toggled += v => Store(v);
                 return c;
-            case int or float:
+            case int or float or double:
                 var spin = new SpinBox
                 {
                     AllowGreater = true, AllowLesser = true, Step = d.Default is int ? 1 : 0.01,
                     Value = System.Convert.ToDouble(current, CultureInfo.InvariantCulture),
                 };
-                spin.ValueChanged += v => Store(d.Default is int ? (object)(int)Math.Round(v) : (float)v);
+                spin.ValueChanged += v => Store(d.FromNumber(v));
                 control = spin;
                 break;
             default:
-                var edit = new LineEdit { Text = (string)current };
-                edit.TextSubmitted += t => Store(t);
-                edit.FocusExited += () => { if (edit.Text != (string)settings.Value(d.Name)) Store(edit.Text); };
+                var edit = new LineEdit { Text = SettingValue.Format(current) };
+                void StoreText(string t)
+                {
+                    if (d.Parse(t) is { } v && d.Accepts(v)) Store(v);
+                }
+                edit.TextSubmitted += StoreText;
+                edit.FocusExited += () => { if (edit.Text != SettingValue.Format(settings.Value(d.Name))) StoreText(edit.Text); };
                 control = edit;
                 break;
         }

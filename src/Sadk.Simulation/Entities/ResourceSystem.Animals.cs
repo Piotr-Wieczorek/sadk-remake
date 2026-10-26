@@ -1,9 +1,10 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Entities;
 
 // Animals (map-resources.md §3.10): the state machine, the roam scheduler and search, the movement (NResources::Movement
 // on NMovement::Base, not the settlers' ai::movement::Movement), creation, removal and the hunters' interface.
@@ -278,7 +279,7 @@ public sealed partial class ResourceSystem
     /// </summary>
     public Animal SpawnAnimal(RegistryEntry type, MapPos cell, AddReason reason = AddReason.Spawned)
     {
-        var a = new Animal { Type = type, TypeId = type.OriginalId ?? -1, Home = cell, Cell = cell, Target = cell, Next = MapPos.None, Registered = cell };
+        var a = new Animal { Type = type, TypeId = type.Id, Home = cell, Cell = cell, Target = cell, Next = MapPos.None, Registered = cell };
         a.FinePos = cell.SampleVertex;
         var def = DefOf(a);
         if (Map.InMap(cell)) Register(a, cell);

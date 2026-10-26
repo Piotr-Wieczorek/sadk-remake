@@ -1,6 +1,7 @@
+using Core.Game.Entities;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// A flag of the street net (<c>NNet::Flag</c>, 0x1b8 bytes, streets-transport.md §2.2): its owner and cell, its id and the ids

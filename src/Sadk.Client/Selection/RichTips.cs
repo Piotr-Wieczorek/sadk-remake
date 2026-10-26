@@ -178,7 +178,7 @@ public static class RichTipRules
     }
 
     // a building type's id order: the original's id where it has one, mods' types after in definition order
-    static int TypeOrder(BuildingDef b) => b.Entry is { } e ? (e.OriginalIdIndex >= 0 ? e.OriginalIdIndex : 1_000_000 + e.Index) : int.MaxValue;
+    static int TypeOrder(BuildingDef b) => b.Entry is { } e ? (e.IdIndex >= 0 ? e.IdIndex : 1_000_000 + e.Index) : int.MaxValue;
 
     /// <summary>
     /// The good tip's producer line's value (S 00647d20): the producers' names, localised and joined by <c>", "</c>, or

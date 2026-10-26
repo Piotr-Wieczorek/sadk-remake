@@ -7,6 +7,7 @@ namespace Sadk.Engine.Simulation;
 /// <c>Player +0x44 tribeId</c>, the spotted flags): the match's music adds a tribe's tracks when the local player first sees one
 /// of its players (<c>GameMusic_Update</c> S 0078c220).
 /// </summary>
+[ModApi]
 public interface IPlayerContactsView
 {
     /// <summary>

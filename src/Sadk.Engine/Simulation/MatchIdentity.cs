@@ -1,0 +1,169 @@
+namespace Sadk.Engine.Simulation;
+
+/// <summary>
+/// What a match ran with, as a save and a command log record it (docs/remake/mods.md §9.1, §10): the registry checksum
+/// (mods.md §6.5), the match set (the simulation mods in load order, id and version), the systems of the tick (id and owner),
+/// the game rules with their layers (<see cref="RuleSet.Record"/>) and the startup settings with their values
+/// (<see cref="Mods.ModSettings.Startup"/>). A load or replay compares it with the running mod set's (<see cref="Compare"/>) and
+/// warns of every part that differs: the match goes on by the running set's code and data, which differs from the recorded
+/// match from there on.
+/// <para>
+/// A part an older file does not record is null (the registry checksum empty) and is not compared. Equality of two identities
+/// is <see cref="Compare"/> yielding nothing, not the record's <c>==</c> (whose lists compare by reference).
+/// </para>
+/// </summary>
+public sealed record MatchIdentity
+{
+    /// <summary>
+    /// The version of the form <see cref="Write"/> writes.
+    /// </summary>
+    public const int FormatVersion = 1;
+
+    /// <summary>
+    /// The registry checksum of the mod set; empty when not recorded.
+    /// </summary>
+    public string RegistryChecksum { get; init; } = "";
+
+    /// <summary>
+    /// The match set: the mods whose content reaches the simulation, in load order, as id and version.
+    /// </summary>
+    public IReadOnlyList<(string Id, string Version)>? Mods { get; init; }
+
+    /// <summary>
+    /// The systems of the tick in their order, as id and owner.
+    /// </summary>
+    public IReadOnlyList<(string Id, string Owner)>? Systems { get; init; }
+
+    /// <summary>
+    /// The game rules: each rule's name and layers, in name order (<see cref="RuleSet.Record"/>).
+    /// </summary>
+    public IReadOnlyList<(string Name, IReadOnlyList<RuleLayer> Layers)>? Rules { get; init; }
+
+    /// <summary>
+    /// The startup settings and their values, in name order.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Value)>? StartupSettings { get; init; }
+
+    /// <summary>
+    /// The identity of a mod set's simulation: its catalog's match set, systems, rules and startup settings, and the registry's
+    /// checksum.
+    /// </summary>
+    public static MatchIdentity Of(SimulationCatalog catalog, Registry.Registry? registry) => new()
+    {
+        RegistryChecksum = registry?.Checksum ?? "",
+        Mods = catalog.MatchSet,
+        Systems = catalog.Systems.Select(s => (s.Id, s.Owner)).ToList(),
+        Rules = catalog.Rules.Record,
+        StartupSettings = catalog.StartupSettings,
+    };
+
+    /// <summary>
+    /// The identity in the simulation's binary form: the form version, the registry checksum, then each part as its count plus
+    /// one (0: not recorded) and its entries as strings.
+    /// </summary>
+    public void Write(SimBinaryWriter w)
+    {
+        w.VarUInt(FormatVersion);
+        w.String(RegistryChecksum);
+        WritePairs(w, Mods);
+        WritePairs(w, Systems);
+        if (Rules is null) w.VarUInt(0);
+        else
+        {
+            w.VarUInt((ulong)Rules.Count + 1);
+            foreach (var (name, layers) in Rules)
+            {
+                w.String(name);
+                w.VarUInt((ulong)layers.Count);
+                foreach (var l in layers) { w.String(l.Owner); w.String(l.Implementation); }
+            }
+        }
+        WritePairs(w, StartupSettings);
+    }
+
+    /// <summary>
+    /// Reads what <see cref="Write"/> wrote; a form newer than this build's is an <c>InvalidDataException</c>.
+    /// </summary>
+    public static MatchIdentity Read(SimBinaryReader r)
+    {
+        ulong version = r.VarUInt();
+        if (version is < 1 or > FormatVersion) throw r.Fail($"a match identity of form {version}; this build reads 1..{FormatVersion}");
+        var checksum = r.String() ?? "";
+        var mods = ReadPairs(r);
+        var systems = ReadPairs(r);
+        List<(string, IReadOnlyList<RuleLayer>)>? rules = null;
+        if (Present(r) is int count)
+        {
+            rules = new(count);
+            for (int i = 0; i < count; i++)
+            {
+                string name = r.String() ?? "";
+                var layers = new RuleLayer[r.Count(2)];
+                for (int k = 0; k < layers.Length; k++) layers[k] = new RuleLayer(r.String() ?? "", r.String() ?? "");
+                rules.Add((name, layers));
+            }
+        }
+        var startup = ReadPairs(r);
+        return new MatchIdentity { RegistryChecksum = checksum, Mods = mods, Systems = systems, Rules = rules, StartupSettings = startup };
+    }
+
+    static void WritePairs(SimBinaryWriter w, IReadOnlyList<(string, string)>? pairs)
+    {
+        if (pairs is null) { w.VarUInt(0); return; }
+        w.VarUInt((ulong)pairs.Count + 1);
+        foreach (var (a, b) in pairs) { w.String(a); w.String(b); }
+    }
+
+    /// <summary>
+    /// A part's count plus one: null for 0 (not recorded); a count whose entries (two bytes at least) cannot fit is refused.
+    /// </summary>
+    static int? Present(SimBinaryReader r)
+    {
+        ulong n = r.VarUInt();
+        if (n == 0) return null;
+        if (n - 1 > (ulong)r.Remaining / 2) throw r.Fail($"a count of {n - 1} does not fit the {r.Remaining} bytes left");
+        return (int)(n - 1);
+    }
+
+    static List<(string, string)>? ReadPairs(SimBinaryReader r)
+    {
+        if (Present(r) is not int count) return null;
+        var pairs = new List<(string, string)>(count);
+        for (int i = 0; i < count; i++) pairs.Add((r.String() ?? "", r.String() ?? ""));
+        return pairs;
+    }
+
+    /// <summary>
+    /// The warnings of a match recorded as this identity and continued with <paramref name="current"/>, one per part both
+    /// record and that differs: the registry checksum, the mods, the systems, the rules, the startup settings.
+    /// <paramref name="what"/> names the record ("the save", "the log").
+    /// </summary>
+    public IReadOnlyList<string> Compare(MatchIdentity current, string what)
+    {
+        var warnings = new List<string>();
+        if (RegistryChecksum.Length > 0 && current.RegistryChecksum.Length > 0 && RegistryChecksum != current.RegistryChecksum)
+            warnings.Add($"{what}'s registry checksum {Short(RegistryChecksum)}… differs from this mod set's {Short(current.RegistryChecksum)}…");
+        if (Mods is { } mods && current.Mods is { } now && !mods.SequenceEqual(now))
+            warnings.Add($"{what} ran with the mods {List(mods, " ")}; this mod set's are {List(now, " ")}");
+        if (Systems is { } systems && current.Systems is { } running && !systems.SequenceEqual(running))
+        {
+            var missing = systems.Select(s => s.Id).Except(running.Select(s => s.Id)).ToList();
+            var added = running.Select(s => s.Id).Except(systems.Select(s => s.Id)).ToList();
+            warnings.Add(missing.Count + added.Count == 0
+                ? $"{what}'s systems run in another order or with other owners in this mod set"
+                : $"{what}'s systems differ from this mod set's: {Ids(missing)} missing, {Ids(added)} added");
+        }
+        if (Rules is { } rules && current.Rules is { } by && RuleSet.FingerprintOf(rules) is var recorded && recorded != RuleSet.FingerprintOf(by))
+            warnings.Add($"{what} ran by the rules {recorded}; this mod set's are {RuleSet.FingerprintOf(by)}");
+        if (StartupSettings is { } startup && current.StartupSettings is { } values && !startup.SequenceEqual(values))
+            warnings.Add($"{what} ran with the startup settings {List(startup, "=")}; this mod set's are {List(values, "=")}");
+        return warnings;
+    }
+
+    static string Short(string checksum) => checksum[..Math.Min(16, checksum.Length)];
+
+    static string List(IReadOnlyList<(string, string)> pairs, string between) =>
+        pairs.Count == 0 ? "none" : string.Join(", ", pairs.Select(p => p.Item1 + between + p.Item2));
+
+    static string Ids(IReadOnlyList<string> ids) => ids.Count == 0 ? "none" : string.Join(", ", ids);
+}

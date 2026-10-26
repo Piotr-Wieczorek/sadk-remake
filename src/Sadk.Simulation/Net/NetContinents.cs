@@ -1,6 +1,7 @@
+using Core.Game.Map;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// <c>ai::nnet::NetContinentIds</c> (0x2c bytes, streets-transport.md §2.8): which map continents (land masses) the flags of each

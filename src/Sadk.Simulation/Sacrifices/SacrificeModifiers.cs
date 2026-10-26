@@ -1,7 +1,7 @@
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Sacrifices;
 
 /// <summary>
 /// One player's sacrifice modifier table (<c>ai::logic::SacrificeModifiers</c>, 0xf8 bytes inside the player's sacrifice

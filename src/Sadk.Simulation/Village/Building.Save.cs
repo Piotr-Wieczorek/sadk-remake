@@ -1,9 +1,13 @@
+using Core.Game.Military;
+using Core.Game.Military.Barracks;
+using Core.Game.Sacrifices;
 using Core.Game.Village.Kernels;
+using Core.Game.Village.Orders;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // A building's savegame record (village-buildings.md §7): Building::StoreSavegame S 0055c470 and its mirror Building::Load
 // S 0055d290 with every component's Store and Load, read in Ghidra 2026-10-16.
@@ -300,7 +304,7 @@ public sealed partial class Building
         if (pattern != d.Size) BlockingSize = pattern;
         r.Int32();                                              // +0x38 reserved38
         VariantKey = r.Int32();
-        Tribe = VariantKey == -1 ? null : registry.TryGetByOriginalId(BaseKinds.Tribe, VariantKey, out var tribe) ? tribe : null;
+        Tribe = VariantKey == -1 ? null : registry.TryGetById(BaseKinds.Tribe, VariantKey, out var tribe) ? tribe : null;
         EntranceFlag = r.Unique();
         LoadSettlerSpawn(r);
         FieldConnection = r.Cell();

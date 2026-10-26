@@ -1,4 +1,6 @@
-using Core.Game;
+using Core.Game.Map;
+using Core.Game.Map.Kernels;
+using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;

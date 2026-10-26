@@ -1,10 +1,12 @@
 using Core.Game.Logic;
+using Core.Game.MapScript;
+using Core.Game.Village;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military.Barracks;
 
 /// <summary>
 /// The soldier training of a building (<c>ai::village::SoldierTraining</c>, 0x6c bytes, <c>Building+0x124</c>; military.md

@@ -1,7 +1,7 @@
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 /// <summary>
 /// The buildings' state that the original does not save (its <c>VillageBuilding</c> record, <see cref="Building.Save"/>, ends

@@ -1,9 +1,10 @@
-using Core.Game.Logic;
+using Core.Game.Settlers;
+using Core.Game.Transport;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The village's side of the transport (ITransportVillage; streets-transport.md §4 "Village"): the depot list, the good flags,
 // the settler spawn of a store that sends a ware out with a carrier, the carriers it sent (Depot+0x74), the stocks and the

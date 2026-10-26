@@ -6,4 +6,5 @@ namespace Sadk.Engine.Simulation;
 /// building's training.
 /// </summary>
 /// <param name="Id">The building.</param>
+[ModApi]
 public sealed record TrainingChanged(EntityId Id) : SimEvent;

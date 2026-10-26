@@ -2,7 +2,7 @@ using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Entities;
 
 /// <summary>
 /// An entity on the map: its identity (the stored or a new unique id), kind, type, owner, cell and drawing vertex, and the

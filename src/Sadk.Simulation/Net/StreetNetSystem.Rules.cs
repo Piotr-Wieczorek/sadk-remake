@@ -1,6 +1,7 @@
+using Core.Game.Map;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Net;
 
 /// <summary>
 /// The street placement predicates that read the net (<c>ai::game::GameQuery</c>; streets-transport.md §3.2).

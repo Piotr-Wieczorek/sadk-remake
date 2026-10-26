@@ -246,7 +246,7 @@ public sealed partial class Player
         TribeId = r.Int32();
         if (Active && TribeId != -1)
         {
-            if (load.Registry.TryGetByOriginalId(BaseKinds.Tribe, TribeId, out var tribe)) Tribe = tribe;
+            if (load.Registry.TryGetById(BaseKinds.Tribe, TribeId, out var tribe)) Tribe = tribe;
             else load.Warn($"player {Index}: the tribe {(uint)TribeId:x8} is not in the registry");
         }
         Priorities.Load(r);

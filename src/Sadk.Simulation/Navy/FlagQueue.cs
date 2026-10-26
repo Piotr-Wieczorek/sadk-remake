@@ -1,8 +1,11 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Net;
+using Core.Game.Settlers;
 using Core.Game.Settlers.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 /// <summary>
 /// The flag queue (settlers-jobs.md §3.8.5, §3.8.6; streets-transport.md §3.13): settlers that wait at a flag, in the flag's

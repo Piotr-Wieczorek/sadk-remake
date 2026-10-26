@@ -1,6 +1,7 @@
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 // The military's commands (game-commands.md §3.4, military.md §5). Like the original's executors they check no owner: an attack
 // on an own or allied building is started ([original-bug]; whether the Refined mod refuses non-enemies is an open decision,

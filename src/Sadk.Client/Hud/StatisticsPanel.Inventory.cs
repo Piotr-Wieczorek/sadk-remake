@@ -1,3 +1,4 @@
+using Core.Game.Village;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
@@ -254,7 +255,7 @@ public sealed partial class StatisticsPanel
     /// </summary>
     void SetGoodGraphShown(RegistryEntry good, bool shown)
     {
-        int id = good.OriginalId ?? 0;
+        int id = good.Id;
         if (shown)
         {
             if (inventoryCurves.ContainsKey(id) || inventoryGraph is null || curveTemplate is null) return;

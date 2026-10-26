@@ -1,8 +1,10 @@
+using Core.Game.Military;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Sacrifices;
 
 /// <summary>
 /// Step 17: sacrifices (<c>NSacrifice::System</c>, 0xc60 bytes, vtable S 007f8690; quests-sacrifices-stats.md §2.2, §3.2, §4):
@@ -121,7 +123,7 @@ public sealed partial class SacrificeSystem : SimSystem, IVillageSacrifices, IMi
     public RegistryEntry? Definition(int id)
     {
         if (definitions.TryGetValue(id, out var e)) return e;
-        e = World.Registry is { } r && r.TryGetByOriginalId(BaseKinds.Sacrifice, id, out var found) && found.Definition is SacrificeDef ? found : null;
+        e = World.Registry is { } r && r.TryGetById(BaseKinds.Sacrifice, id, out var found) && found.Definition is SacrificeDef ? found : null;
         definitions[id] = e;
         return e;
     }

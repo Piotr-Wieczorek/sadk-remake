@@ -3,7 +3,7 @@ using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military.Barracks;
 
 /// <summary>
 /// The promotion part of a barracks (<c>ai::village::SoldierUpgrade</c>, embedded at <c>SoldierTraining+0x10</c>,

@@ -6,6 +6,7 @@ namespace Sadk.Engine.Content;
 /// <c>GoodProperty</c> (0xc0, ctor S 00554da0; properties-data.md §2.4), <c>gp_*</c>. One table for wares, settler professions
 /// and soldier ranks (type <c>Settler</c>, <c>Jobs.lua</c>) and good groups; the defaults are the ctor's.
 /// </summary>
+[ModApi]
 public class GoodDef : Def
 {
     GoodType type = GoodType.Ware;
@@ -103,6 +104,7 @@ public class GoodDef : Def
 /// <summary>
 /// The soldier fields of a good (properties-data.md §2.4; rules in military.md).
 /// </summary>
+[ModApi]
 public class SoldierSection : DefSection
 {
     SoldierType soldierType = SoldierType.Sword;
@@ -164,6 +166,7 @@ public class SoldierSection : DefSection
 /// <summary>
 /// The computer player's fields of a good (properties-data.md §2.4; ai-player.md).
 /// </summary>
+[ModApi]
 public class GoodAiSection : DefSection
 {
     int randomValue;

@@ -1,8 +1,11 @@
 using Core.Game;
+using Core.Game.Map;
+using Core.Game.Net;
 using Core.Game.Rendering.Characters;
-using Core.Game.Settlers.Kernels;
+using Core.Game.Settlers;
 using Core.Game.Rendering.LivingMap;
 using Core.Game.Rendering.Streets;
+using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;

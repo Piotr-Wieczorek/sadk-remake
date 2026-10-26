@@ -231,10 +231,7 @@ public sealed class CharacterLibrary
     // a ramp table through the file system: the converted picture's pixels as ARGB, row 0 the top row
     TgaImage? RampTable(string reference, List<string> log)
     {
-        // three ramps name "data\character\..." without the [data] prefix; every Egyptian settler map uses them, so the
-        // original resolves them, read here as below [data] (animation-models.md §6.3, its open question 17)
-        if (Context.Find(reference, AssetKinds.Texture) is null && reference.StartsWith("data\\", StringComparison.OrdinalIgnoreCase))
-            reference = "[data]\\" + reference[5..];
+        // three ramps name "data\character\..." without the [data] prefix; Find reads them below [data] (OriginalReference)
         if (Context.Find(reference, AssetKinds.Texture) is null) { log.Add($"ramp table {reference}: not found"); return null; }
         if (Context.Texture(reference) is not Texture2D t || t.GetImage() is not { } img) { log.Add($"ramp table {reference}: does not load"); return null; }
         img = (Image)img.Duplicate();

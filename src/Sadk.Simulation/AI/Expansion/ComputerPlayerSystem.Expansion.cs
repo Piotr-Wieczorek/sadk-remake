@@ -1,7 +1,8 @@
-using Core.Game.AI;
+using Core.Game.AI.Expansion;
+using Core.Game.Map;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.AI;
 
 // The shared grids of the computer players (ai-player.md §2.2, §4): the resource map (NAI::System+0x84), the low-res resource
 // map (+0x88) and the eight military maps (+0x30), read 2026-10-16.

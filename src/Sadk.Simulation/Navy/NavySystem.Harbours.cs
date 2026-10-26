@@ -1,7 +1,11 @@
+using Core.Game.AI;
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Net;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 // The harbours (navy.md §3.1): the flag on the harbour cell and the owner it gives, the loss of that flag, the docking positions.
 public sealed partial class NavySystem

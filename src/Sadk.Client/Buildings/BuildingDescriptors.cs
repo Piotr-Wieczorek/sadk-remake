@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Sadk.Formats.Settings;
 
 namespace Core.Game.Rendering.Buildings;
 
@@ -108,9 +109,9 @@ public sealed class BuildingDescriptors
     public float? LodScale { get; private set; }
 
     /// <summary>
-    /// The colour map (the root's <c>colorMap</c>, default <c>[data]\buildings\colors.tga</c>).
+    /// The colour map (the root's <c>colorMap</c>, default <see cref="GameSettings.DefaultBuildingColorMap"/>).
     /// </summary>
-    public string ColorMap { get; private set; } = "[data]\\buildings\\colors.tga";
+    public string ColorMap { get; private set; } = GameSettings.DefaultBuildingColorMap;
 
     /// <summary>
     /// The root's <c>numVariations</c>, 1 without it (S 008819d0).

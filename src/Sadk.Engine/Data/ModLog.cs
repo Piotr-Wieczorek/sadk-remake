@@ -3,6 +3,7 @@ namespace Sadk.Engine.Data;
 /// <summary>
 /// A log that prefixes every line with the mod id (mods.md §11). Lines go to the engine's sink.
 /// </summary>
+[ModApi]
 public sealed class ModLog
 {
     public string ModId { get; }

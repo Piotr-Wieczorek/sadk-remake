@@ -3,7 +3,7 @@ using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 /// <summary>
 /// A building's upgrade component (<c>NVillage::Upgrade</c>, <c>Building+0x104</c>; village-buildings.md §3.13): whether an

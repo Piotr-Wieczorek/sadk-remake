@@ -1,3 +1,4 @@
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;

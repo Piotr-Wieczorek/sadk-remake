@@ -138,6 +138,21 @@ public sealed class DataStageTests : IDisposable
     }
 
     [Fact]
+    public void TheMatchSetHasTheModsTheCatalogCallsSimulationMods()
+    {
+        kit.File(kit.Mod("looks"), "assets/textures/a.dds", "x");
+        kit.File(kit.Mod("options"), "data/settings.lua", "-- settings only");
+        kit.File(kit.Mod("rules"), "data/data-updates.lua", "-- a registry change");
+        kit.File(kit.Mod("library"), "Scripts/Helpers.lua", "return {}");
+        var all = new[] { "library", "looks", "options", "rules" };
+        var set = Load(all);
+        Assert.Equal(new[] { ("library", "1.0.0"), ("rules", "1.0.0") }, set.MatchSet);
+        Assert.Equal(set.MatchSet.Select(m => m.Id),
+            kit.Catalog().Mods.Where(m => m.ChangesSimulation).Select(m => m.Id).Order(StringComparer.Ordinal));
+        Assert.True(set.Unload().Clean);
+    }
+
+    [Fact]
     public void ALuaErrorStopsTheLoadNamingModFileAndLine()
     {
         var c = kit.Mod("c");

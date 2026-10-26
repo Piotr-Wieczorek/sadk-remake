@@ -1,10 +1,20 @@
 using Core.Game.Logic;
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Navy;
+using Core.Game.Net;
+using Core.Game.Sacrifices;
+using Core.Game.Settlers;
+using Core.Game.Statistics;
+using Core.Game.Transport;
+using Core.Game.Victory;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 // logic.pl_* (lua-runtime.md §3.6 "Players"; docs/remake/lua.md §5.2), read in Ghidra 2026-10-16 where the doc leaves a gap:
 // the bindings at S 005acb50..S 005b1000, the fight-list queries S 005738c0 / S 00573930 / S 005739a0, the productivity mean
@@ -24,7 +34,7 @@ public sealed partial class LogicLibrary
     /// A good (or any property of the good table) by its original id; null when the registry has none.
     /// </summary>
     static RegistryEntry? Good(int id) =>
-        World.Registry is { } r && r.TryGetByOriginalId(BaseKinds.Good, id, out var e) ? e : null;
+        World.Registry is { } r && r.TryGetById(BaseKinds.Good, id, out var e) ? e : null;
 
     /// <summary>
     /// <c>NVillage::System::FindCompletedBuildingOfPlayerInList20</c> S 00558730: the first finished building of the player in the

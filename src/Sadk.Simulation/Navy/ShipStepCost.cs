@@ -1,7 +1,8 @@
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 /// <summary>
 /// The ships' search (<c>NNavy::AStar</c>, vftable S 007eb5a8, navy.md §3.4) on the shared A* core (<see cref="AStar"/>):

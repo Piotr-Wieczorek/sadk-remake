@@ -1,7 +1,8 @@
+using Core.Game.Map;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 public sealed partial class VillageSystem
 {
@@ -17,7 +18,7 @@ public sealed partial class VillageSystem
     internal CommandResult ValidatePlace(PlaceBuilding command, CommandContext ctx)
     {
         if (!PlayerTable.IsSlot(ctx.Sender)) return CommandResult.Refused("no-such-player");
-        if (World.Registry is not { } registry || !registry.TryGetByOriginalId(BaseKinds.Building, command.Type, out var type))
+        if (World.Registry is not { } registry || !registry.TryGetById(BaseKinds.Building, command.Type, out var type))
             return CommandResult.Refused("unknown-type");
         if (!World.TryGetSystem<MapSystem>(out var map)) return CommandResult.Refused("no-map");
         var cell = new MapPos(command.X, command.Y);
@@ -27,7 +28,7 @@ public sealed partial class VillageSystem
 
     internal void ExecutePlace(PlaceBuilding command, CommandContext ctx)
     {
-        World.Registry!.TryGetByOriginalId(BaseKinds.Building, command.Type, out var type);
+        World.Registry!.TryGetById(BaseKinds.Building, command.Type, out var type);
         PlaceBuilding(World.System<PlayerTable>()[ctx.Sender], type, new MapPos(command.X, command.Y));
     }
 }

@@ -1,6 +1,8 @@
+using Core.Game.Map;
+using Core.Game.Net;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Navy;
 
 // The routes (navy.md §2.3, §3.12): the ships assigned to a route, the one-ship-per-player rule and the sea street.
 public sealed partial class NavySystem

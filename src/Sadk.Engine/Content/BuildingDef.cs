@@ -6,6 +6,7 @@ namespace Sadk.Engine.Content;
 /// <c>BuildingProperty</c> (0xf8, ctor S 00553cf0; properties-data.md §2.5), <c>bp_*</c>. Field use is specified in
 /// village-buildings.md §2.1 and §6; the defaults are the ctor's.
 /// </summary>
+[ModApi]
 public class BuildingDef : Def
 {
     string name = "unknown", gfxName = "unknown";
@@ -87,6 +88,7 @@ public class BuildingDef : Def
 /// <summary>
 /// What the building's worker does (properties-data.md §2.5; village-buildings.md §3.7).
 /// </summary>
+[ModApi]
 public class ProductionSection : DefSection
 {
     GoodAmount product = new(null, 0), secondProduct = new(null, 0);
@@ -182,6 +184,7 @@ public class ProductionSection : DefSection
 /// <summary>
 /// Construction and the settlers' standing points (properties-data.md §2.5).
 /// </summary>
+[ModApi]
 public class ConstructionSection : DefSection
 {
     int constructionTime = 500;
@@ -222,6 +225,7 @@ public class ConstructionSection : DefSection
 /// <summary>
 /// Territory, garrison and catapult fields (properties-data.md §2.5; military.md).
 /// </summary>
+[ModApi]
 public class MilitarySection : DefSection
 {
     int territoryRange, soldierLimit, exploreRadius, catapultDamage;
@@ -272,6 +276,7 @@ public class MilitarySection : DefSection
 /// <summary>
 /// The computer player's fields of a building (properties-data.md §2.5).
 /// </summary>
+[ModApi]
 public class BuildingAiSection : DefSection
 {
     int threat, score = 20;

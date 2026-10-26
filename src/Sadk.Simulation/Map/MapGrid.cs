@@ -1,7 +1,7 @@
 using Core.Game.Map.Kernels;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Map;
 
 /// <summary>
 /// The map system's geometry and grids as the kernels see them (<see cref="IHexGrid"/>, <see cref="IWalkTerrain"/>): the

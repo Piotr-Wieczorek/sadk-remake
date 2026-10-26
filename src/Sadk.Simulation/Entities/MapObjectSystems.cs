@@ -1,7 +1,8 @@
+using Core.Game.Map;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Entities;
 
 /// <summary>
 /// Step 18 of the tick: spawn points (<c>LogicSpawnSystem</c>, logic-core.md §2.8, §3.5): the map's animal and resource
@@ -115,7 +116,7 @@ public sealed partial class SpawnPointSystem : SimSystem, IEntityProvider
     {
         if (def.UniqueIds.Count == 0) return;
         var first = def.UniqueIds[0];
-        if ((first.Entry?.OriginalId ?? first.OriginalId) is not { } type) return;
+        if ((first.Entry?.Id ?? first.OriginalId) is not { } type) return;
         var map = World.System<MapSystem>();
         foreach (var c in HexGrid.Spiral(s.Cell, Math.Max(0, def.Range)))
             if (map.InMap(c)) map.AddResourceAt(c, type, 1);

@@ -8,6 +8,7 @@ namespace Sadk.Engine.Simulation;
 /// percent, 1 buildings, 2 population, 3 stored goods, 4 military strength, 5 coin counter, 6 average productivity percent,
 /// 7 kills), the cumulative history of each good and job of the tribe, and the counters; per building its productivity.
 /// </summary>
+[ModApi]
 public interface IStatisticsView
 {
     /// <summary>
@@ -62,4 +63,5 @@ public interface IStatisticsView
 /// <param name="Player">The player 0..7.</param>
 /// <param name="Series">The series 0..7.</param>
 /// <param name="Value">The sample.</param>
+[ModApi]
 public sealed record StatisticsSampled(int Player, int Series, int Value) : SimEvent;

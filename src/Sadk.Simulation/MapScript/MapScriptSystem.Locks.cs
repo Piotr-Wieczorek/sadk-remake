@@ -1,4 +1,4 @@
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 public sealed partial class MapScriptSystem
 {

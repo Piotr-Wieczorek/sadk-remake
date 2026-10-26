@@ -102,6 +102,12 @@ public sealed class LoadedMod
     public ModObjects Objects { get; }
     public string Id => Source.Id;
 
+    /// <summary>
+    /// Whether the mod's content reaches the simulation: the catalog's rule over its files
+    /// (<see cref="ModSource.ChangesSimulationIn"/>), or a data stage in C# its code registered at load.
+    /// </summary>
+    public bool ChangesSimulation => Source.ChangesSimulationIn(Files) || Context.DataStages.Count > 0;
+
     public LoadedMod() => Objects = new ModObjects(this);
 }
 
@@ -146,13 +152,12 @@ public sealed class ModSet : IModObjects
     public SimulationCatalog? Simulation { get; private set; }
 
     /// <summary>
-    /// The match set (docs/remake/mods.md §9.1): the mods whose content reaches the simulation (simulation code or a data
-    /// stage) in load order, as id and version; what a command log records and a replay loads again. The content hashes
-    /// of §9.1 come with the transfer of mods.
+    /// The match set (docs/remake/mods.md §9.1): the mods whose content reaches the simulation
+    /// (<see cref="LoadedMod.ChangesSimulation"/>) in load order, as id and version; what a command log records and a replay
+    /// loads again. The content hashes of §9.1 come with the transfer of mods.
     /// </summary>
     public IReadOnlyList<(string Id, string Version)> MatchSet =>
-        mods.Where(m => m.SimulationCode.Count > 0 || m.Context.DataStages.Count > 0 || DataFiles.Any(f => m.Files.TryGet(f.File, out _)))
-            .Select(m => (m.Id, m.Source.Manifest.Version.ToString())).ToList();
+        mods.Where(m => m.ChangesSimulation).Select(m => (m.Id, m.Source.Manifest.Version.ToString())).ToList();
 
     /// <summary>
     /// The owner of what the engine itself defines in the registry: the record kinds and the singleton blocks.
@@ -293,10 +298,10 @@ public sealed class ModSet : IModObjects
                     if (t.IsDefined(typeof(GameCommandAttribute), false) || t.IsDefined(typeof(SimSystemAttribute), false))
                         errors.Add($"[{m.Id}] {t.FullName} is client code ({asm.GetName().Name}); game commands and systems belong in a simulation assembly");
             }
-        var catalog = SimulationCatalog.Build(mods.Select(m => new SimulationSource(m.Id, m.SimulationCode)), Settings);
+        var matchSet = MatchSet;
+        var catalog = SimulationCatalog.Build(mods.Select(m => new SimulationSource(m.Id, m.SimulationCode)), Settings, matchSet);
         errors.AddRange(catalog.Errors);
         Simulation = catalog;
-        var matchSet = MatchSet;
         MatchScripts = new MatchScriptSupport(LuaLibraries, Properties?.Creates ?? Array.Empty<CreateCall>());
         foreach (var m in mods)
         {

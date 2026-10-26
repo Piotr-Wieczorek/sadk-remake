@@ -1,4 +1,6 @@
-namespace Core.Game;
+using Core.Game.Settlers;
+
+namespace Core.Game.Transport;
 
 public sealed partial class TransportSystem
 {

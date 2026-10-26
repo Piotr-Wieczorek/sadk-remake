@@ -1,10 +1,16 @@
+using Core.Game.AI;
 using Core.Game.Logic;
+using Core.Game.Map;
+using Core.Game.Military;
+using Core.Game.Navy;
+using Core.Game.Net;
+using Core.Game.Transport;
 using Core.Game.Village.Kernels;
 using Sadk.Engine.Content;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // Demolition and removal (village-buildings.md §3.5, §3.17), read in Ghidra 2026-10-16: DestroyBuilding S 0055a7a0,
 // RemoveBuilding S 00559db0, Building::dtor S 0055ce70, Village_SpillBuildingGoodsOnRemoval S 005594e0, CreateRemains
@@ -154,7 +160,7 @@ public sealed partial class VillageSystem
     {
         var r = new Remains
         {
-            Type = type, TypeId = type.OriginalId ?? -1, Owner = -1, Cell = cell, FinePos = cell.SampleVertex, BuildingType = buildingType,
+            Type = type, TypeId = type.Id, Owner = -1, Cell = cell, FinePos = cell.SampleVertex, BuildingType = buildingType,
             VariantKey = variant, Tribe = tribe, Size = size,
         };
         r.Id = World.Ids.NewId();

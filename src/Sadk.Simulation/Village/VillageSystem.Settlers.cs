@@ -1,7 +1,8 @@
+using Core.Game.Settlers;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Village;
 
 // The village's links to the settlers (core.game's SettlerSystem): making a settler at a building's entrance and the
 // references that make it a worker, a builder or a stored settler (VillageLink_* S 0053c410..S 0053c460,

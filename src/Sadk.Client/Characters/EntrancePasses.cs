@@ -1,3 +1,4 @@
+using Core.Game.Settlers;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 using Sadk.Session;

@@ -1,6 +1,9 @@
-using Core.Game;
 using Core.Game.AI;
+using Core.Game.AI.Streets;
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
+using Core.Game.Net;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 using Xunit.Abstractions;
 

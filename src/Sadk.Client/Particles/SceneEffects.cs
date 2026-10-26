@@ -1,5 +1,6 @@
 using Core.Game.Rendering.Buildings;
 using Core.Game.Rendering.Characters;
+using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;

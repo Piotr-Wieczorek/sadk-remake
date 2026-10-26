@@ -1,8 +1,10 @@
-using Core.Game.Map.Kernels;
-using Core.Game.Settlers.Kernels;
+using Core.Game.Map;
+using Core.Game.Navy;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Military;
 
 // The soldier's states (ISoldierJobs; NSettlers::Soldier::Update S 006594a0, read in Ghidra 2026-10-16; military.md §3.5.1).
 // The generic part (exploration, death, regeneration, the "no job" rule) runs in Soldier.UpdateClass and calls back here; the

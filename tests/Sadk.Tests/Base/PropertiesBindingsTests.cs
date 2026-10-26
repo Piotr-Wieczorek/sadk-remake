@@ -1,4 +1,3 @@
-using Core.Game;
 using Sadk.Engine.Content;
 using Sadk.Engine.Content.Properties;
 using Sadk.Engine.Lua;
@@ -124,7 +123,7 @@ public sealed class PropertiesBindingsTests
         var h = new PropertiesHarness();
         var r = h.Call("bp_create", "f6e26cb3");
         Assert.Equal(new object?[] { (double)unchecked((int)0xf6e26cb3) }, r);
-        var e = h.Registry.GetByOriginalId(BaseKinds.Building, unchecked((int)0xf6e26cb3));
+        var e = h.Registry.GetById(BaseKinds.Building, unchecked((int)0xf6e26cb3));
         Assert.Equal("building_f6e26cb3", e.Key);
         Assert.Equal("base", e.Owner);
         var b = e.As<BuildingDef>();
@@ -185,11 +184,11 @@ public sealed class PropertiesBindingsTests
         h.Assign("alias", h.Registry.Get(BaseKinds.Building, "brauhaus").OriginalId);
         h.Assign("SizeSmall", 7);
         h.Assign("addBaseStack", new object());
-        Assert.Equal("brauhaus", h.Registry.GetByOriginalId(BaseKinds.Building, 0x12345678).Key);
+        Assert.Equal("brauhaus", h.Registry.GetById(BaseKinds.Building, 0x12345678).Key);
 
         // a create no global names keeps <kind>_<hex id>
         h.Call("dd_create", "deadbeef");
-        Assert.Equal("doodad_deadbeef", h.Registry.GetByOriginalId(BaseKinds.Doodad, unchecked((int)0xdeadbeef)).Key);
+        Assert.Equal("doodad_deadbeef", h.Registry.GetById(BaseKinds.Doodad, unchecked((int)0xdeadbeef)).Key);
         Assert.Single(h.Db.Unnamed);
 
         // through a local first: the global assignment later still names it

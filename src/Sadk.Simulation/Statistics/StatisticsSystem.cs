@@ -1,13 +1,18 @@
+using Core.Game.Village;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Statistics;
 
 // The statistics' schedule (NLogic::Statistics::Update S 00537ba0, read 2026-10-16; players-victory.md §3.11): the tick-0
 // activation, the productivity decay and the five sampling phases of every 600-tick period. The statistics are not part of
 // the original's lockstep checksum (nGame::System::ComputeChecksum S 00784080 has no statistics section): everything here is
 // in the full state hash only.
-public sealed partial class StatisticsSystem : IStatisticsView
+/// <summary>
+/// Step 15: statistics, when initialised (<c>NLogic::Statistics::Update</c> S 00537ba0).
+/// </summary>
+[SimSystem("core.game.statistics", After = "core.game.navy")]
+public sealed partial class StatisticsSystem : SimSystem, IStatisticsView
 {
     /// <summary>
     /// The sampling period in ticks (<c>tick % 600</c>, S 00537ba0).

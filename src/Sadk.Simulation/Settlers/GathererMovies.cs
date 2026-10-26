@@ -1,9 +1,12 @@
+using Core.Game.Entities;
+using Core.Game.Map;
 using Core.Game.Map.Kernels;
 using Core.Game.Settlers.Kernels;
+using Core.Game.Village;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 // The gatherers' movies (settlers-jobs.md §3.5.5; read in Ghidra 2026-10-16): GoMining (modes 1, 2), GoAfforest (0, 2),
 // GoFishing (3), GoHunting (7), and the way home with a product (BringGoodHome) or without one (ReturnHome). Each package
@@ -530,7 +533,7 @@ public sealed partial class LookForFishing(Worker worker, VillageSystem village)
         if (candidates.Count > 0)
         {
             Target = candidates[(int)(village.World.Random.Next() % (uint)candidates.Count)];
-            b.FieldConnection = VillageSystem.ProductMiningGood(b.Definition) is { OriginalId: { } type }
+            b.FieldConnection = VillageSystem.ProductMiningGood(b.Definition) is { Id: var type }
                 ? map.FindNearestResourceCell(Target, type, distance)
                 : MapPos.None;
             return true;

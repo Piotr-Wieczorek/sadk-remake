@@ -1,9 +1,12 @@
+using Core.Game.Entities;
+using Core.Game.Map;
+using Core.Game.Net;
 using Sadk.Engine.Content;
 using Sadk.Engine.Lua;
 using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.MapScript;
 
 // logic.map_* (lua-runtime.md §3.6 "Map", §3.6.1, §3.6.2; read in Ghidra 2026-10-16). Cells are column and row; the spiral
 // functions walk the original's hex spiral (HexGrid.Spiral, the order of S 005af910, S 005b1290, S 005afaa0), the rectangle
@@ -214,7 +217,7 @@ public sealed partial class LogicLibrary
     /// A registry entry of a kind by its original id; a Lua error for an id the registry lacks.
     /// </summary>
     static RegistryEntry Entry(string kind, int id) =>
-        World.Registry is { } r && r.TryGetByOriginalId(kind, id, out var e)
+        World.Registry is { } r && r.TryGetById(kind, id, out var e)
             ? e
             : throw new LuaBindingException($"no {kind} {(uint)id:x8} in the registry");
 }

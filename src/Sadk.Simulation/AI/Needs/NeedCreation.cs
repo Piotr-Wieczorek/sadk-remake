@@ -1,6 +1,7 @@
+using Core.Game.Military;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game.AI;
+namespace Core.Game.AI.Needs;
 
 /// <summary>
 /// <c>NAI::NeedCreation</c> (ai-player.md §3.3; <c>Update</c> S 0058d370, read 2026-10-16): the build order. Every 47 ticks,

@@ -1,3 +1,8 @@
+using Core.Game.Map;
+using Core.Game.MapScript;
+using Core.Game.Military;
+using Core.Game.Settlers;
+using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Engine.Intents;
@@ -778,9 +783,8 @@ public sealed partial class MatchView : Node3D
             foreach (var c in HexGrid.Spiral(ms.Info.StartPositions[local], 20))
                 if (ms.InMap(c) && ms.Query.CanPlaceBuildingTypeAt(def, c, local)) { cell = c; break; }
         if (cell is not { } at) { GD.PrintErr($"place: no cell for {parts[0]}"); return; }
-        if (entry.OriginalId is not { } type) { GD.PrintErr($"place: {parts[0]} has no original id"); return; }
-        var result = h.Submit(new PlaceBuilding(type, at.X, at.Y));
-        GD.Print($"place: {parts[0]} ({entry.OriginalId:x}) at {at}: {result}");
+        var result = h.Submit(new PlaceBuilding(entry.Id, at.X, at.Y));
+        GD.Print($"place: {parts[0]} ({entry.Id:x}) at {at}: {result}");
     }
 
     // after a frame's ticks: the state the scene samples per tick (sim-boundary.md §6.2)
@@ -816,8 +820,8 @@ public sealed partial class MatchView : Node3D
         int local = Enumerable.Range(0, world.Setup.Slots.Count).FirstOrDefault(i => world.Setup.Slots[i].Kind == SlotKind.LocalHuman);
         if (local >= ms.Info.StartPositions.Count) return;
         var start = ms.Info.StartPositions[local];
-        int? Good(Sadk.Engine.Content.SettlerType type) => registry.EntriesByOriginalId(Sadk.Engine.Content.BaseKinds.Good)
-            .FirstOrDefault(e => e.Definition is Sadk.Engine.Content.GoodDef g && g.SettlerType == type)?.OriginalId;
+        int? Good(Sadk.Engine.Content.SettlerType type) => registry.EntriesById(Sadk.Engine.Content.BaseKinds.Good)
+            .FirstOrDefault(e => e.Definition is Sadk.Engine.Content.GoodDef g && g.SettlerType == type)?.Id;
         if (Good(Sadk.Engine.Content.SettlerType.Npc) is { } npc)
             h.Submit(new DebugSpawnSettlers(local, npc, start.X, start.Y, count, start.X + 8, start.Y));
         if (Good(Sadk.Engine.Content.SettlerType.Worker) is { } worker && count / 2 > 0)

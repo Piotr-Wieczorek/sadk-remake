@@ -1,7 +1,9 @@
+using Core.Game.Military;
 using Core.Game.Settlers.Kernels;
+using Core.Game.Village;
 using Sadk.Engine.Simulation;
 
-namespace Core.Game;
+namespace Core.Game.Settlers;
 
 public sealed partial class Soldier
 {

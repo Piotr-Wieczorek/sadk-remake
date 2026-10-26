@@ -1,4 +1,6 @@
-namespace Core.Game;
+using Core.Game.Sacrifices;
+
+namespace Core.Game.MapScript;
 
 /// <summary>
 /// The player entries' lock maps that the sacrifice system does not keep (players-victory.md §3.10): <c>lockMaps[c]</c>, a
