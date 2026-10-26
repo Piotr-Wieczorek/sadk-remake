@@ -853,7 +853,7 @@ The loading panel `nMenu::LoadingPanel` S 0062ae40, created by `Game::OnEnter` S
 
 ### menuLoadSave.xml
 
-The load / save panel `nMenu::LoadSavePanel` S 0060ce40 (`cbMenu` Save and Load, the main menu's Load; frontend-screens.md §2.4, §3.6). 4 built, 4 partial.
+The load / save panel `nMenu::LoadSavePanel` S 0060ce40 (`cbMenu` Save and Load, the main menu's Load; frontend-screens.md §2.4, §3.6). In a match the HUD's panels (Hud/HudFrame.cs, MatchMode.cs); over the main menu the overlay `core.game.loadgame` (Hud/LoadGameOverlay.cs), the same panel in the load mode. 4 built, 4 partial.
 
 | Element | Status | Remake | Original | Notes |
 |---|---|---|---|---|
@@ -1008,7 +1008,7 @@ The main menu `nMenu::Main` S 005e4ea0 with its campaign panel and credits (fron
 | `Banner/PanelSinglePlayer` | missing |  | S 005e0bb0, S 005df8b0 | panel 1 |
 | `Banner/PanelSinglePlayer/BtCampaign` | missing |  | S 005e27c0 | scope: campaign |
 | `Banner/PanelSinglePlayer/BtFreegame` | missing |  | S 005e27c0, S 005de8e0 | the remake stub has an entry with the same text key (core.game intents.xml) that opens the free-game panel |
-| `Banner/PanelSinglePlayer/BtLoad` | missing |  | S 005e27c0 | opens the load panel (menuLoadSave.xml, mode 0) |
+| `Banner/PanelSinglePlayer/BtLoad` | missing |  | S 005e27c0 | opens the load panel (menuLoadSave.xml, mode 0); the remake stub has an entry with the same text key (core.game intents.xml) that opens it (Hud/LoadGameOverlay.cs, `core.game.loadgame`) |
 | `Banner/PanelSinglePlayer/BtContinue` | missing |  | S 005e27c0, S 005e1dfd | continues the last save; disabled without one |
 | `Banner/PanelSinglePlayer/BtBack` | missing |  | S 005e27c0, S 005dfc00 |  |
 | `Banner/PanelCampaign` | missing |  | S 005e0bb0, S 005df440, S 005e2d30 | campaign panel: difficulty buttons, mission scroller and tiles, back button; scope: campaign |

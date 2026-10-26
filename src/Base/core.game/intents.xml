@@ -10,5 +10,11 @@
       <Set name="emit" value="core.game.freegame"/>
       <Set name="order" value="50"/>
     </On>
+    <On id="core.game.menu.loadgame" event="engine.start" emit="core.mainmenu.addmenuitem">
+      <Set name="id" value="core.game.loadgame"/>
+      <Set name="text" value="!LOAD GAME"/>
+      <Set name="emit" value="core.game.loadgame"/>
+      <Set name="order" value="60"/>
+    </On>
   </Listeners>
 </Intents>

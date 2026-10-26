@@ -475,13 +475,7 @@ public sealed partial class MatchView : Node3D
             if (frame.SavePanel is { } savePanel)
                 savePanel.SaveRequested += name => intents.Emit(Intent.Of(CurrentMatch.SaveAction, ("name", name)));
             if (frame.LoadPanel is { } loadPanel)
-                loadPanel.LoadRequested += path =>
-                {
-                    // the menu system starts the save (StartPendingMap): the match mode again from it, with the loading panel
-                    var args = new List<(string, object)> { ("load", path), ("loading", true) };
-                    if (p.Back is { } way) args.Add(("back", way));
-                    intents.Emit(Intent.Of("core.game.match", args.ToArray()));
-                };
+                loadPanel.LoadRequested += path => intents.Emit(Hud.LoadSavePanel.LoadIntent(path, p.Back));
             if (frame.LeaveRequester is { } requester)
                 requester.Confirmed += type =>
                 {

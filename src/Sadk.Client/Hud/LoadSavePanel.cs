@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Godot;
 using Core.Game.Rendering.Panels;
+using Sadk.Engine.Intents;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.Rendering.Hud;
@@ -182,6 +183,18 @@ public sealed partial class LoadSavePanel : Control
     /// The player saves the match: the name (as typed; <c>GameFile_Save</c> makes it safe).
     /// </summary>
     public event Action<string>? SaveRequested;
+
+    /// <summary>
+    /// What a chosen save starts, from the match's load panel and from the main menu's (<see cref="LoadGameOverlay"/>): the
+    /// menu system starts it (<c>StartPendingMap</c>), the match mode again from the save with the loading panel, and
+    /// <paramref name="back"/> as the match's way back (null: the match's default).
+    /// </summary>
+    public static Intent LoadIntent(string path, string? back)
+    {
+        var args = new List<(string, object)> { ("load", path), ("loading", true) };
+        if (back is not null) args.Add(("back", back));
+        return Intent.Of("core.game.match", args.ToArray());
+    }
 
     /// <summary>
     /// The save names of a folder as the panel lists them: the files <c>*.aav</c> without their extension, by name without
