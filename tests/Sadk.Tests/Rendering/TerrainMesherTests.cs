@@ -223,4 +223,47 @@ public class TerrainMesherTests
         Assert.Equal(2, t.Problems.Count);
         Assert.Single(TerrainTypes.Read(null).Problems);
     }
+
+    [Theory]
+    [InlineData(TerrainDetail.Low)]
+    [InlineData(TerrainDetail.Moderate)]
+    [InlineData(TerrainDetail.High)]
+    [InlineData(TerrainDetail.VeryHigh)]
+    public void TheSolidAndBlendLayersGiveEveryPointOnePositionAndOneBlend(TerrainDetail detail)
+    {
+        // the blend passes lie on the solid ones (terrain/common.gdshaderinc pulls them toward the eye only against the
+        // depth's last bits): wherever vertices of any surface meet, at block edges toward finer or coarser neighbours too,
+        // they have one height and, where they move, one blend target and one blend range
+        var rng = new Random(3);
+        var m = Map(40, 40, (_, _) => 1 + rng.Next(3),
+            (vx, vy) => (int)(2000 * MathF.Sin(vx * 0.37f) * MathF.Cos(vy * 0.23f)) + (vx % 7 == 0 ? 1500 : 0));
+        var mesher = Mesher(m, (1, Pattern("low", 0)), (2, Pattern("mid", 1)), (3, Pattern("high", 2)));
+        var chain = TerrainLodChain.For(detail, 50, 1.5f, 1.2990375f);
+        var grid = mesher.Grid;
+        var failures = new List<string>();
+        foreach (var eye in new[] { grid.Centres[grid.Count / 2], grid.Centres[0], grid.Centres[grid.Count / 3 + 3] })
+        {
+            var selector = new TerrainLodSelector(grid, chain);
+            selector.Update(eye);
+            var levels = selector.Levels.ToArray();
+            var masks = new int[grid.Count];
+            TerrainLayer.StitchMasks(grid, chain, levels, masks);
+            var blocks = Enumerable.Range(0, grid.Count).Select(b => mesher.BuildBlock(b, chain, levels[b])).ToList();
+            var seen = new Dictionary<(long, long), (Vector3 P, Vector4 Morph)>();
+            foreach (var s in mesher.Merge(0, blocks, x => masks[x], x => levels[x], chain))
+                for (int i = 0; i < s.Positions.Length; i++)
+                {
+                    var p = s.Positions[i];
+                    var morph = s.Morph[i];
+                    var key = ((long)MathF.Round(p.X * 512), (long)MathF.Round(p.Z * 512));
+                    if (!seen.TryGetValue(key, out var o)) { seen[key] = (p, morph); continue; }
+                    // a vertex whose target is itself (a coarser level's own vertex) does not move: its range does not matter
+                    bool moves = Vector3.Distance(new Vector3(morph.X, morph.Y, morph.Z), p) > 1e-4f
+                                 || Vector3.Distance(new Vector3(o.Morph.X, o.Morph.Y, o.Morph.Z), o.P) > 1e-4f;
+                    if (MathF.Abs(o.P.Y - p.Y) > 1e-4f || (moves && Vector4.Distance(o.Morph, morph) > 1e-3f))
+                        failures.Add($"eye {eye}: ({p.X:0.###}, {p.Z:0.###}) {o.P.Y} {o.Morph} against {p.Y} {morph}");
+                }
+        }
+        Assert.True(failures.Count == 0, $"{failures.Count} points differ, e.g.\n" + string.Join("\n", failures.Take(5)));
+    }
 }

@@ -1,7 +1,8 @@
 // The terrain's shared part, a port of terrain_shader.fx (sadk-resurrected docs/sim/rendering.md §3.3, §3.4; remake
 // docs/remake/renderer.md §7.1, §10.1). A terrain shader is composed of this file, one type part (types/*: the
 // pattern type's texture coordinate and surface), one light part (light/*) and one pass (passes/solid or
-// passes/blend). Colours are computed in gamma space and handed to Godot as linear values (sadk/gamma).
+// passes/blend; a blend pass's wrapper defines TERRAIN_BLEND_PASS before its includes). Colours are computed in gamma
+// space and handed to Godot as linear values (sadk/gamma).
 //
 // A type part defines:
 //   vec2 terrain_uv(vec2 uv, vec3 p)
@@ -23,6 +24,7 @@
 #include "../sadk/reflection.gdshaderinc"
 #include "../fow/fow.gdshaderinc"
 #include "occlusion.gdshaderinc"
+#include "../sadk/pull.gdshaderinc"
 uniform sampler2D diffuse_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_normal;
@@ -66,6 +68,15 @@ void vertex() {
 	int level = int(UV.x + 0.5);
 	baked_weight = level < sadk_terrain_fine_levels - 1 ? 1.0 : level == sadk_terrain_fine_levels - 1 ? 1.0 - m : 0.0;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef TERRAIN_BLEND_PASS
+	// a blend layer lies on the solid pass's triangles (the same positions and blend targets: TerrainMesher), but its vertex
+	// code is compiled apart from the solid pass's, and [inferred] that gave depths differing from theirs in the last bits:
+	// whole triangles failed the depth test, the lower pattern showed through and flickered as the view moved (the refined
+	// details on Forward+). Moved 0.05 units toward the eye [the remake's own: enough at every distance, too little to see],
+	// it lies in front of them. The original's passes transform the same vertices with the same code and no blend
+	// (TerrainVertexShader, terrain_shader.fx)
+	POSITION = sadk_pulled_position(MODELVIEW_MATRIX, PROJECTION_MATRIX, VERTEX, 0.05);
+#endif
 }
 
 // The world normal the light uses with the baked normals on: the baked one on the levels that keep every height sample,

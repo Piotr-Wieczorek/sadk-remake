@@ -1,6 +1,10 @@
 // The blend pass of a pattern: laid over the lower patterns through its transition mask, whose alpha is the cover and
 // whose red channel brightens or darkens the seam (UV2: two masks side by side, centred on the corner that differs).
-// The wrapper sets render_mode blend_mix, depth_draw_never. A ground layer: the buildings drawn after it cover it.
+// The wrapper sets render_mode blend_mix, depth_draw_never and defines TERRAIN_BLEND_PASS before its includes, by which
+// the shared part (common.gdshaderinc) pulls it toward the eye. A ground layer: the buildings drawn after it cover it.
+#ifndef TERRAIN_BLEND_PASS
+#error "a terrain blend wrapper defines TERRAIN_BLEND_PASS before its includes"
+#endif
 #include "vfs://shaders/sadk/ground_layer.gdshaderinc"
 uniform sampler2D mask_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 

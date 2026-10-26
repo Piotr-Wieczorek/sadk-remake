@@ -192,6 +192,8 @@ public class TerrainRebuildTests
     [InlineData(TerrainDetail.Low, false, TerrainCacheStage.High)]
     [InlineData(TerrainDetail.VeryHigh, false, TerrainCacheStage.Medium)]
     [InlineData(TerrainDetail.Low, true, TerrainCacheStage.High)]
+    [InlineData(TerrainDetail.High, false, TerrainCacheStage.High)]
+    [InlineData(TerrainDetail.Moderate, false, TerrainCacheStage.High)]
     public void TheAsyncRebuildsGiveTheMeshesOfASynchronousBuild(TerrainDetail detail, bool shape, TerrainCacheStage cache)
     {
         var map = Map(40, 40, Hills);
