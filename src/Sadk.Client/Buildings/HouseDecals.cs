@@ -99,26 +99,33 @@ public static class DecalMeshes
     }
 
     /// <summary>
-    /// The owner's decal (the mesh placed by <paramref name="toWorld"/>) claimed twice. Its x, z box as ground the refined
-    /// terrain keeps at its finest level at every distance (<see cref="FinestGround"/>, renderer.md §10.3): the house on it
-    /// stands at its levelled height and the decal lies on that level, and the coarser levels the terrain blends to away from
-    /// the eye do not keep that ground. Its shape with the alpha of its <paramref name="texture"/> as ground it covers
-    /// (<see cref="PlotCover"/>, renderer.md §8.2), which the streets end under. A decal without triangles claims
-    /// nothing.
+    /// The owner's decal box (the mesh placed by <paramref name="toWorld"/>, in x and z) claimed as ground the refined terrain
+    /// keeps at its finest level at every distance (<see cref="FinestGround"/>, renderer.md §10.3): the house on it stands at
+    /// its levelled height and the decal lies on that level, and the coarser levels the terrain blends to away from the eye
+    /// do not keep that ground. A decal without triangles claims nothing.
     /// </summary>
-    public static void Claim(MapData map, object owner, IReadOnlyList<Vector3> positions, IReadOnlyList<Vector2> uvs,
-        Transform3D toWorld, Texture2D texture)
+    public static void Claim(MapData map, object owner, IReadOnlyList<Vector3> positions, Transform3D toWorld)
     {
-        if (positions.Count == 0) { Release(map, owner); return; }
+        if (positions.Count == 0) { map.FinestGround.Release(owner); return; }
         var box = GroundDecal.WorldBox(positions, toWorld);
         map.FinestGround.Claim(owner, new FinestGround.Area(box.Position.X, box.Position.Z, box.End.X, box.End.Z));
-        if (map.PlotCover.AlphaOf(texture) is not { } alpha) { map.PlotCover.Release(owner); return; }
+    }
+
+    /// <summary>
+    /// The owner's decal shape, with the alpha of its <paramref name="texture"/>, claimed as ground that cuts the streets off
+    /// (<see cref="PlotCover"/>, renderer.md §8.2): the plots of building sites and harbour places. A decal without triangles
+    /// or a texture without a picture covers nothing.
+    /// </summary>
+    public static void CoverStreets(MapData map, object owner, IReadOnlyList<Vector3> positions, IReadOnlyList<Vector2> uvs,
+        Transform3D toWorld, Texture2D texture)
+    {
+        if (positions.Count == 0 || map.PlotCover.AlphaOf(texture) is not { } alpha) { map.PlotCover.Release(owner); return; }
         var corners = positions.Select(p => toWorld * p).Select(p => new Vector2(p.X, p.Z)).ToArray();
         map.PlotCover.Claim(owner, new PlotCover.Shape(corners, uvs.ToArray(), alpha));
     }
 
     /// <summary>
-    /// The owner's decal lets both its claims go (<see cref="Claim"/>).
+    /// The owner's decal lets its claims go (<see cref="Claim"/>, <see cref="CoverStreets"/>).
     /// </summary>
     public static void Release(MapData map, object owner)
     {
@@ -339,7 +346,9 @@ public sealed class HouseDecalSet<TKey> where TKey : notnull
 
     void Lay(TKey key, Entry e)
     {
-        DecalMeshes.Claim(map, (this, key), e.Mesh.Positions, e.Mesh.Uvs, e.ToWorld, e.Mesh.Texture);
+        DecalMeshes.Claim(map, (this, key), e.Mesh.Positions, e.ToWorld);
+        // a harbour place is a plot without its building yet: it cuts the streets off as a building site's does
+        DecalMeshes.CoverStreets(map, (this, key), e.Mesh.Positions, e.Mesh.Uvs, e.ToWorld, e.Mesh.Texture);
         e.Job = DecalMeshes.LayOnWorker(map, detail, clip, e.Mesh.Positions, e.Mesh.Uvs, e.Mesh.Normals, e.ToWorld,
             t => Interlocked.Add(ref ticks, t));
         pending.Add((key, e));

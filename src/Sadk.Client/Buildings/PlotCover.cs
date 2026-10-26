@@ -4,14 +4,15 @@ using Core.Game.Rendering.Terrain;
 namespace Core.Game.Rendering.Buildings;
 
 /// <summary>
-/// The ground the house decals cover (docs/remake/renderer.md §8.2; the remake's own): every plot of a building or a harbour
-/// place as its decal's triangles in Godot's x, z, their texture coordinates and the decal texture's alpha. The original
-/// draws the streets before the house decals (<c>CMapRenderer::Render</c> S 006898f0: the streets are layer 2, the buildings
-/// with their decals layer 4) and blends the decal over them (<c>house_decal.fx</c>), so a street that runs under a plot's
-/// soft rim (its alpha rises from 0 to about 0.8) shows through it. The remake cuts the streets off under the plots
-/// instead (<see cref="PlotCoverLayer"/>, <c>shaders/buildings/plot_cover.gdshaderinc</c>), a fix of the look outside the
-/// simulation. The layers that lay a decal claim its shape here (<see cref="DecalMeshes.Claim"/>); an open registry: any
-/// owner may claim, by its own key. Main thread only.
+/// The ground the house decals cover (docs/remake/renderer.md §8.2; the remake's own): the plots of the building sites and
+/// the harbour places as their decals' triangles in Godot's x, z, their texture coordinates and the decal texture's alpha.
+/// The original draws the streets before the house decals (<c>CMapRenderer::Render</c> S 006898f0: the streets are layer 2,
+/// the buildings with their decals layer 4) and blends the decal over them (<c>house_decal.fx</c>), so a street that runs
+/// under a plot's soft rim (its alpha rises from 0 to about 0.8) shows through it. The remake cuts the streets off under
+/// these plots instead (<see cref="PlotCoverLayer"/>, <c>shaders/buildings/plot_cover.gdshaderinc</c>), a fix of the look
+/// outside the simulation; a finished building's plot lets them show through as the original's (the maintainer's choice,
+/// 2026-10-26). The layers that lay a decal claim its shape here (<see cref="DecalMeshes.CoverStreets"/>) for as long as
+/// it covers; an open registry: any owner may claim, by its own key. Main thread only.
 /// </summary>
 public sealed class PlotCover
 {

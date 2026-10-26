@@ -86,8 +86,8 @@ public sealed class MapData : IDisposable
     public Terrain.FinestGround FinestGround { get; } = new();
 
     /// <summary>
-    /// The ground the house decals cover: the plots' shapes, claimed by the layers that lay them and read by the plot cover
-    /// layer, which the streets are cut off by (renderer.md §8.2).
+    /// The ground the house decals cover: the shapes of the building sites' and the harbour places' plots, claimed by the
+    /// layers that lay them and read by the plot cover layer, which the streets are cut off by (renderer.md §8.2).
     /// </summary>
     public Buildings.PlotCover PlotCover { get; } = new();
 

@@ -645,6 +645,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         }
         n.UpgradeTarget = state.Upgrade?.Target ?? "";
         if (state.UnderConstruction && (r.Door.Pending || r.WorkRunning)) StopClips(r);
+        if (Site(state) != Site(old)) CoverStreets(r);
         Shape(r, now);
         SetFlag(r, state);
         UpdateFires(r);
@@ -654,6 +655,19 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         if (state.CatapultFiring && !r.Firing) Sounds?.Play(WorldSounds.CatapultShot, WorldPosition(r));
         r.Firing = state.CatapultFiring;
         Occlude(r);
+    }
+
+    // a building site (under construction, or an upgrade under way)
+    static bool Site(BuildingState s) => s.UnderConstruction || s.Upgrade is not null;
+
+    // the plot of a building site cuts the streets off at its edge (PlotCover, renderer.md §8.2; the maintainer's choice); a
+    // finished building's lets them show through its rim, as the original draws every plot over the streets
+    void CoverStreets(Record r)
+    {
+        if (map is null) return;
+        if (Site(r.State) && r.DecalVisual is { Ground: { } g, DecalTexture: { } texture })
+            DecalMeshes.CoverStreets(map, r, g.Positions, g.Uvs, r.DecalToWorld, texture);
+        else map.PlotCover.Release(r);
     }
 
     // the ground's baked occlusion (renderer.md §25 item 1), told what each building occludes
@@ -1220,16 +1234,16 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         if (!keepOld) Free(ref r.Decal);
         r.DecalJob = null;
         r.DecalVisual = null;
-        if (v.Ground is not { } ground || v.DecalMaterial is null || v.DecalTexture is not { } texture || map is null || renderer is null)
+        if (v.Ground is not { } ground || v.DecalMaterial is null || map is null || renderer is null)
         {
             if (map is not null) DecalMeshes.Release(map, r);
             return;
         }
         r.DecalVisual = v;
         r.DecalToWorld = toWorld ?? r.Node.Transform;
-        // the refined terrain keeps the finest level under the plot at every distance (FinestGround); the streets end
-        // under it (PlotCover)
-        DecalMeshes.Claim(map, r, ground.Positions, ground.Uvs, r.DecalToWorld, texture);
+        // the refined terrain keeps the finest level under the plot at every distance (FinestGround)
+        DecalMeshes.Claim(map, r, ground.Positions, r.DecalToWorld);
+        CoverStreets(r);
         r.DecalJob = DecalMeshes.LayOnWorker(map, decalDetail, decalClip, ground.Positions, ground.Uvs, ground.Normals, r.DecalToWorld,
             t => Interlocked.Add(ref decalTicks, t));
         pendingDecals.Add(r);
