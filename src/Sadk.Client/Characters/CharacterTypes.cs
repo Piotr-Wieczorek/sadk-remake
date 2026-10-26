@@ -126,44 +126,25 @@ public readonly record struct CharacterClock(int Tick, float Alpha, double TickI
 
 /// <summary>
 /// The open registry of character families (renderer.md §1 item 13): a family name maps to a resolver that turns a type
-/// of that family into a visual. core.game registers its four (<see cref="CharacterFamily"/>); a mod registers its own in its
-/// <c>OnLoad</c> and disposes the registration in its <c>OnUnload</c>.
+/// of that family into a visual. core.game registers its four (<see cref="CharacterFamily"/>); a mod registers its own, or
+/// replaces one by its name, in its <c>OnLoad</c> and hands the registration to its context (<c>ctx.Own</c>): when the mod
+/// goes, the resolver it replaced is back.
 /// </summary>
 public static class CharacterFamilies
 {
-    static readonly Dictionary<string, Func<CharacterLibrary, string, CharacterVisual?>> resolvers = new(StringComparer.Ordinal);
-
-    sealed record Registration(string Family, Func<CharacterLibrary, string, CharacterVisual?> Resolve) : IDisposable
-    {
-        public void Dispose()
-        {
-            lock (resolvers)
-                if (resolvers.TryGetValue(Family, out var r) && r == Resolve) resolvers.Remove(Family);
-        }
-    }
+    static readonly Sadk.Engine.Mods.NamedRegistry<Func<CharacterLibrary, string, CharacterVisual?>> resolvers = new();
 
     /// <summary>
-    /// Registers (or replaces) the resolver of a family.
+    /// Registers the resolver of a family, over the one registered before until the result is disposed.
     /// </summary>
-    public static IDisposable Register(string family, Func<CharacterLibrary, string, CharacterVisual?> resolve)
-    {
-        lock (resolvers) resolvers[family] = resolve;
-        return new Registration(family, resolve);
-    }
+    public static IDisposable Register(string family, Func<CharacterLibrary, string, CharacterVisual?> resolve) =>
+        resolvers.Register(family, resolve);
 
-    internal static Func<CharacterLibrary, string, CharacterVisual?>? Find(string family)
-    {
-        lock (resolvers) return resolvers.GetValueOrDefault(family);
-    }
+    internal static Func<CharacterLibrary, string, CharacterVisual?>? Find(string family) =>
+        resolvers.TryGet(family, out var r) ? r : null;
 
     /// <summary>
     /// The registered family names.
     /// </summary>
-    public static IReadOnlyList<string> Names
-    {
-        get
-        {
-            lock (resolvers) return resolvers.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
-        }
-    }
+    public static IReadOnlyList<string> Names => resolvers.Names;
 }

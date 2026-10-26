@@ -31,10 +31,7 @@ namespace Core.Game.Rendering.FogOfWar;
 /// </summary>
 public sealed class FogOfWarGrid
 {
-    /// <summary>
-    /// Cells per terrain block side (<c>DAT_00881e7c</c>, <c>DAT_00881e80</c> in S 006b6ea0, S 006b7070; rendering.md §2.5).
-    /// </summary>
-    public const int BlockCells = 4;
+    const int BlockCells = MapGeometry.BlockCells;
 
     /// <summary>
     /// The texel value of an explored cell (alpha 0xff, S 006bef70).

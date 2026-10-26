@@ -173,7 +173,8 @@ public sealed partial class NavySystem
         switch (s.ExpeditionState)
         {
             case ExpeditionStates.SailToStart:
-                // the original sails to ChooseStartHarbor's result unchecked; with no own end the ship stays (guard)
+                // [deviation: crash] S 005b8ac0: the original sails to ChooseStartHarbor's result unchecked; with no own end the
+                // ship stays
                 if (ChooseStartHarbour(s) is { } start) MoveToHarbour(s, start);
                 s.ExpeditionState = ExpeditionStates.WaitStartIdle;
                 return false;

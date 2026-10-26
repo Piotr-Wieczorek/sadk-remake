@@ -213,6 +213,7 @@ public sealed class MapScriptTests
     /// <c>logic.ai_*</c> calls reach the computer players (<see cref="CampaignAi"/>) without an unbuilt report, and offline no
     /// <c>!DEFEAT</c> letter is written, also on the maps that store a kind-3 slot (C01, C04).
     /// </summary>
+    [Heavy]
     [Theory]
     [InlineData("C01")]
     [InlineData("C02")]
@@ -248,7 +249,7 @@ public sealed class MapScriptTests
         Assert.DoesNotContain(run.Script.Reports, r => WiredAi.Any(f => r.Contains(f + " is not built", StringComparison.Ordinal)));
         Assert.DoesNotContain(run.Of<MessagePosted>(), m => m.MessageKey == "!DEFEAT");
         // every map sets up its quests: the scenario win condition and at least one main quest
-        Assert.Equal(VictorySystem.ScenarioMode, run.World.System<VictorySystem>().WinCondition);
+        Assert.Equal(WinConditions.Scenario, run.World.System<VictorySystem>().WinCondition);
         Assert.Contains(run.Script.Quests.All, q => q.Kind == 0);
     }
 
@@ -377,7 +378,7 @@ public sealed class MapScriptTests
         if (!MatchKit.Available) return;
         var run = new Run(MatchKit.BuildScripted(MatchKit.Map("C01"))) { FinishCinematics = false };
         var quests = run.Script.Quests;
-        Assert.Equal(VictorySystem.ScenarioMode, run.World.System<VictorySystem>().WinCondition);
+        Assert.Equal(WinConditions.Scenario, run.World.System<VictorySystem>().WinCondition);
         Assert.Equal(("Intro", 0, false), (quests[0].Id, quests[0].Kind, quests[0].Visible));
         Assert.Equal(("sawmillInfo", 1), (quests[18].Id, quests[18].Kind));
         Assert.Equal(2, quests.All.Count(q => q.InUse));
@@ -406,6 +407,7 @@ public sealed class MapScriptTests
         Assert.False(run.World.System<SacrificeSystem>().CinematicActive);
     }
 
+    [Heavy]
     [Fact]
     public void TheSameCampaignRunGivesTheSameChecksums()
     {

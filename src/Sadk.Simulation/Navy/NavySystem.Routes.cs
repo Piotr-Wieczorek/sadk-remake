@@ -74,7 +74,8 @@ public sealed partial class NavySystem
             if (ShipById(id) is not { } ship) continue;
             int player = ship.Owner;
             if (a.Owner != player || a.Owner != b.Owner) continue;
-            // the original reads both exits unchecked; a route is always bound to an exit of each end in map data
+            // [deviation: crash] S 005b71d0: the original reads both exits unchecked; a route is always bound to an exit of each
+            // end in map data
             if (a.ExitForRoute(r.Id) is not { } exitA || b.ExitForRoute(r.Id) is not { } exitB) return;
             var planner = PlannerFor(net, player);
             planner.BuildStreet(a.Cell, StreetType.Sea);

@@ -71,8 +71,9 @@ public sealed partial class VillageSystem
     /// (<c>workerCount != 0</c>), the present soldiers in no fight counted per level of the old owner's tribe (kind
     /// <c>soldierKind</c>), the transfer without messages, then a worker made on the new building when there was one
     /// (<c>Workers::SpawnWorker</c> S 0055b6a0, <see cref="SpawnWorker"/>: the type's worker created at the entrance, inside), one
-    /// soldier per counted soldier at the same level of the new owner's tribe (a level the new tribe lacks spawns nothing, where the
-    /// original would look up an undefined good; guarded in both modes), and the output and input stocks moved back.
+    /// soldier per counted soldier at the same level of the new owner's tribe (a level the new tribe lacks spawns nothing,
+    /// [deviation: crash] S 0055a890: the original would look up an undefined good), and the output and input stocks moved
+    /// back.
     /// </summary>
     public Building? ConquerBuilding(Building old, int newOwner)
     {

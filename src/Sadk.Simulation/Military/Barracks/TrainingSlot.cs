@@ -30,14 +30,14 @@ public sealed class TrainingSlot
 
     /// <summary>
     /// <c>SoldierTrainingSlot::GetCostList</c> S 00569c90: the good's <c>gp_addCost</c> list (weapon and drink, and the like);
-    /// empty without a good (the original looks −1 up unchecked).
+    /// empty without a good ([deviation: crash] S 00569c90: the original looks −1 up unchecked).
     /// </summary>
     public IReadOnlyList<GoodAmount> Costs => Good?.Definition is GoodDef g ? g.Costs : GoodLists.Empty;
 
     /// <summary>
     /// <c>VillageSoldierTrainingSlot_CanStart</c> S 00569cb0: switched on, the input stock holds the whole cost list
-    /// (<c>Stock::HasAll</c>) and the good is not locked for the owner (<c>Player::IsLocked(3, good)</c>; the lock maps are set
-    /// only by map scripts, so nothing is locked, players-victory.md §3.10). A slot without a good never starts.
+    /// (<c>Stock::HasAll</c>) and the good is not locked for the owner (<c>Player::IsLocked(3, good)</c>;
+    /// <see cref="SoldierTraining.IsJobLocked"/>, a [TODO]: nothing is locked). A slot without a good never starts.
     /// </summary>
     public bool CanStart(Stock input) => Enabled && Good is not null && input.HasAll(Costs) && !SoldierTraining.IsJobLocked(Good);
 

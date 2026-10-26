@@ -74,6 +74,7 @@ public sealed class FightEndTests(ITestOutputHelper output)
     /// The scenarios: player 0 attacks player 1's guard house from one to three of its own; both are gods (complete buildings,
     /// garrisons from the headquarters). The variants interfere at a tick after the fight's start.
     /// </summary>
+    [Heavy]
     [Theory]
     [InlineData("plain", 1, 0, 0)]
     [InlineData("plain", 3, 0, 0)]
@@ -194,6 +195,7 @@ public sealed class FightEndTests(ITestOutputHelper output)
     /// A match against the computer: player 0, a god, builds guard houses towards the enemy and attacks whatever it can, over and
     /// over; every fight must end.
     /// </summary>
+    [Heavy]
     [Theory]
     [InlineData("MP_2P_steinfjord", 1, 40000)]
     [InlineData("MP_4P_luscious_green", 3, 50000)]

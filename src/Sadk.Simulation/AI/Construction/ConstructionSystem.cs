@@ -206,7 +206,7 @@ public sealed partial class ConstructionSystem
             if (ActiveOwnerId != 0) Building.Start(Order);
             return;
         }
-        // the original divides by the profile's ticker unguarded (a ticker of 0 crashes there, §4)
+        // [deviation: crash] S 00592210: the original divides by the profile's ticker unguarded (a ticker of 0 crashes there, §4)
         int ticker = Player.Profile?.ConstructionTicker ?? 1;
         if (ticker == 0 || t % (uint)ticker != 0) return;
         Building.Update();

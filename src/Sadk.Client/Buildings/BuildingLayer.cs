@@ -1174,7 +1174,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
     Aabb BlockBox(Record r)
     {
         var g = map!.Geometry;
-        const int block = FogOfWar.FogOfWarGrid.BlockCells;
+        const int block = MapGeometry.BlockCells;
         int x0 = r.Node.Cell.X / block * block, y0 = r.Node.Cell.Y / block * block;
         int x1 = Math.Min(x0 + block, g.Map.Width - 1), y1 = Math.Min(y0 + block, g.Map.Height - 1);
         var box = r.Node.Transform * r.Visual.Bounds;

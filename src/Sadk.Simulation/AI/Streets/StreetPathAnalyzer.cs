@@ -120,7 +120,7 @@ public sealed class StreetPathAnalyzer : IAStarStepCost
     /// </summary>
     int DefaultStepCost(AStarQuery query, GridCell a, GridCell b, bool isStart, int arg)
     {
-        // the original reads the player through the bound flag unguarded
+        // [deviation: crash] S 005894a0: the original reads the player through the bound flag unguarded
         if (Flag is not { } flag) return -1;
         var cell = MapGrid.Of(b);
         if (!Map.Query.IsOwnedCellFree(cell, flag.Owner, false)) return -1;
@@ -128,7 +128,8 @@ public sealed class StreetPathAnalyzer : IAStarStepCost
         var onCell = Map.ObjectAt(cell, CellLayer.Street);
         if (LatchEnabled && street && onCell.IsValid && !TargetStreet.IsValid)
         {
-            // FindStreetById is dereferenced unguarded in the original; a street bit always comes with its street
+            // [deviation: crash] S 005894a0: FindStreetById is dereferenced unguarded in the original; a street bit always comes
+            // with its street
             if (Net.FindStreet(onCell) is { } s && (s.StartFlag == flag.Id || s.EndFlag == flag.Id)) TargetStreet = onCell;
         }
         if (street && !(TargetStreet.IsValid && onCell.IsValid && TargetStreet == onCell) && !isStart) return -1;
@@ -351,7 +352,7 @@ public sealed class AiStreetPlan
         if (!end.IsValid || state != AStarState.Found) return;
         s.BuildPath(cells, true, system.World.Random);
         if (!AcceptCells(cells.Count, HexGrid.Distance(targetFlag.Cell, startFlag.Cell))) return;
-        // the original dereferences the found street unguarded
+        // [deviation: crash] S 005a97d0: the original dereferences the found street unguarded
         if (system.World.System<StreetNetSystem>().FindStreet(end) is not { } street) return;
         PathLength = cells.Count;
         Street = street;

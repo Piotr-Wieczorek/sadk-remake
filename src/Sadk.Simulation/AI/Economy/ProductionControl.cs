@@ -47,7 +47,8 @@ public sealed class ProductionControl
 
     /// <summary>
     /// <c>ProductionControl::Activate</c> S 0058c000: the cursor on the tribe's first good, active, the tribe goods cached
-    /// (<see cref="RefreshTribeGoods"/>). The original reads the first good of an empty list unchecked; here −1.
+    /// (<see cref="RefreshTribeGoods"/>). [deviation: crash] S 0058c000: the original reads the first good of an empty list
+    /// unchecked; here −1.
     /// </summary>
     internal void Activate()
     {
@@ -59,8 +60,8 @@ public sealed class ProductionControl
     /// <summary>
     /// <c>ProductionControl::RefreshTribeGoods</c> S 0058bf30 (also run by <c>Load</c>): the input list of the construction
     /// good (+0xb4), the second carrier (+0xb0, when set), the planted good of the first working-mode-2 building
-    /// (S 0059faf0), the slot-0 product of the fish producer (S 0059fb80). The original reads the product of producer −1
-    /// unchecked; here −1.
+    /// (S 0059faf0), the slot-0 product of the fish producer (S 0059fb80). [deviation: crash] S 0058bf30: the original reads
+    /// the product of producer −1 unchecked; here −1.
     /// </summary>
     internal void RefreshTribeGoods()
     {

@@ -103,7 +103,7 @@ public sealed partial class StreetNetSystem : IStreetNetView, IStreetNetQueries
     /// of <c>Flag::Store</c> S 0066a370 (links, stacks, specialists, orders, <c>lastServedTicket</c>, harbour, waiting settlers,
     /// parking); the street count and per player and street in list order the owner and <c>Street::Store</c> S 00669090; the
     /// 16 path-cost caches; the net-continent index (<c>NetContinentIds::Store</c> S 0066d8e0). The fields are the original's,
-    /// in its order within each record; the records are not yet interleaved as <c>StoreForChecksum</c> S 00664550 does.
+    /// in its order within each record; [TODO] S 00664550: the records are not interleaved as <c>StoreForChecksum</c> does.
     /// </summary>
     partial void WriteOtherChecksum(ChecksumWriter w)
     {

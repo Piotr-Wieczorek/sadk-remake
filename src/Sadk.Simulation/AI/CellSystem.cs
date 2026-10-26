@@ -211,7 +211,8 @@ public sealed partial class CellSystem
     /// <summary>
     /// <c>NAI_CellPosition_AnyCornerHasGridValue(pos, player)</c> S 00596000: one of the map cells <c>(x0, y0)</c>,
     /// <c>(x0 + 16, y0 + 16)</c>, <c>(x0, y0 + 16)</c>, <c>(x0 + 16, y0)</c> (in that order) is owned by the player
-    /// (<c>x0 = 16x</c>, <c>y0 = 16y</c>). The original reads the first corner unchecked; outside the map it counts as not owned.
+    /// (<c>x0 = 16x</c>, <c>y0 = 16y</c>). [deviation: crash] S 00596000: the original reads the first corner unchecked; outside
+    /// the map it counts as not owned.
     /// </summary>
     public bool AnyCornerOwned(GridPos pos)
     {

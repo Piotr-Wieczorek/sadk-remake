@@ -60,7 +60,9 @@ public static class WaterMesher
     /// <summary>
     /// The 4 × 4 cell blocks across and down: <c>(W − 1 + 4) / 4</c> and <c>(H − 1 + 4) / 4</c> (S 006b73b0).
     /// </summary>
-    public static (int Columns, int Rows) BlockCount(MapGeometry g) => ((g.Map.Width + 3) / 4, (g.Map.Height + 3) / 4);
+    public static (int Columns, int Rows) BlockCount(MapGeometry g) => (BlocksAcross(g.Map.Width), BlocksAcross(g.Map.Height));
+
+    static int BlocksAcross(int cells) => (cells + MapGeometry.BlockCells - 1) / MapGeometry.BlockCells;
 
     /// <summary>
     /// The region of a block (<see cref="Blocks"/>).
@@ -68,7 +70,8 @@ public static class WaterMesher
     public static int RegionOf(MapGeometry g, int bx, int by, int regionBlocks)
     {
         regionBlocks = Math.Max(1, regionBlocks);
-        int regionsX = (g.Map.Width + 4 * regionBlocks - 1) / (4 * regionBlocks);
+        int side = MapGeometry.BlockCells * regionBlocks;
+        int regionsX = (g.Map.Width + side - 1) / side;
         return by / regionBlocks * regionsX + bx / regionBlocks;
     }
 
@@ -90,7 +93,8 @@ public static class WaterMesher
     static (int X0, int Y0, int X1, int Y1, int OverhangX) BlockCells(MapGeometry g, int bx, int by)
     {
         int W = g.Map.Width, H = g.Map.Height;
-        int x0 = 4 * bx, y0 = 4 * by, x1 = x0 + 4, y1 = y0 + 4, ox = 0;
+        const int b = MapGeometry.BlockCells;
+        int x0 = b * bx, y0 = b * by, x1 = x0 + b, y1 = y0 + b, ox = 0;
         if (W <= x1) { ox = x1 - W + 1; x1 = W - 1; }
         if (H <= y1) y1 = H - 1;
         return (x0, y0, x1, y1, ox);

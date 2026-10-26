@@ -43,6 +43,7 @@ public sealed class FontConversionTests
         return (pad, spacing, scaleW, scaleH, glyphs);
     }
 
+    [Heavy]
     [InstallFact]
     public void EveryShippedFontDrawsTheOriginalsGlyphs()
     {

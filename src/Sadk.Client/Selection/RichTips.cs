@@ -304,26 +304,57 @@ public sealed partial class SoldierTip : UiRichTip
 }
 
 /// <summary>
-/// Registers the base game's rich tips (<c>TooltipCache</c>, S 0062bfd0) with the tip host's registry (<see cref="UiTips"/>), for
-/// a match: the providers read the world, the local player's tribe and the icons through the given functions.
+/// What the base game's rich tips read in a match: the builder with <c>templates.xml</c>, the world shown, the local player's
+/// tribe and a good's icon (<c>iconconfig.xml</c>). The world and the tribe are read when a tip opens.
+/// </summary>
+public sealed record RichTipSource(UiBuilder Ui, Func<IWorldView> World, Func<TribeDef?> Tribe, Func<GoodDef, Texture2D?> Icon);
+
+/// <summary>
+/// The base game's rich tips (<c>TooltipCache</c>, S 0062bfd0) in the tip host's registry (<see cref="UiTips"/>): registered
+/// once, when core.game loads (<see cref="Register"/>); each provider reads the running match's <see cref="RichTipSource"/>,
+/// which the match's build controller gives (<see cref="Use"/>) and which goes with it, so no closed match stays alive
+/// through a tip. Without a running match the providers make nothing and the widgets show their text.
 /// </summary>
 public static class RichTips
 {
+    // the controller of the running match and its source: held only as long as the controller is
+    static WeakReference<Node>? owner;
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node, RichTipSource> sources = new();
+
     /// <summary>
-    /// Registers the providers of <see cref="RichTipKinds"/> (a mod may replace any of them afterwards).
+    /// Makes <paramref name="source"/> the one the tips read while <paramref name="match"/> (the match's build controller)
+    /// is in the tree; a later match's call replaces it.
     /// </summary>
-    /// <param name="ui">the builder with <c>templates.xml</c></param>
-    /// <param name="world">the world shown</param>
-    /// <param name="tribe">the local player's tribe</param>
-    /// <param name="icon">a good's icon</param>
-    public static void Register(UiBuilder ui, Func<IWorldView> world, Func<TribeDef?> tribe, Func<GoodDef, Texture2D?> icon)
+    public static void Use(Node match, RichTipSource source)
     {
-        UiTips.RegisterProvider(RichTipKinds.Good, (_, data) => Def<GoodDef>(data) is { } g ? new GoodTip(ui, g, tribe(), icon) : null);
-        UiTips.RegisterProvider(RichTipKinds.Building, (_, data) => Def<BuildingDef>(data) is { } b ? new BuildingTip(ui, b, icon) : null);
-        UiTips.RegisterProvider(RichTipKinds.InfoboxBuilding, (_, data) => Def<BuildingDef>(data) is { } b ? new InfoboxBuildingTip(ui, b, tribe()) : null);
-        UiTips.RegisterProvider(RichTipKinds.Soldier, (_, data) => data is EntityId id ? SoldierTip.TryMake(ui, world(), id) : null);
-        UiTips.RegisterProvider(RichTipKinds.Sacrifice, (_, data) => Def<SacrificeDef>(data) is { } s ? new SacrificeTip(ui, s, icon) : null);
+        sources.AddOrUpdate(match, source);
+        owner = new WeakReference<Node>(match);
     }
+
+    /// <summary>
+    /// The running match's source, null when there is none.
+    /// </summary>
+    public static RichTipSource? Current =>
+        owner is not null && owner.TryGetTarget(out var node) && GodotObject.IsInstanceValid(node) && node.IsInsideTree()
+            && sources.TryGetValue(node, out var source) ? source : null;
+
+    /// <summary>
+    /// Registers the providers of <see cref="RichTipKinds"/> (a mod may replace any of them afterwards, by kind); dispose the
+    /// results to take them away.
+    /// </summary>
+    public static IDisposable[] Register() => new[]
+    {
+        UiTips.RegisterProvider(RichTipKinds.Good, (_, data) =>
+            Current is { } m && Def<GoodDef>(data) is { } g ? new GoodTip(m.Ui, g, m.Tribe(), m.Icon) : null),
+        UiTips.RegisterProvider(RichTipKinds.Building, (_, data) =>
+            Current is { } m && Def<BuildingDef>(data) is { } b ? new BuildingTip(m.Ui, b, m.Icon) : null),
+        UiTips.RegisterProvider(RichTipKinds.InfoboxBuilding, (_, data) =>
+            Current is { } m && Def<BuildingDef>(data) is { } b ? new InfoboxBuildingTip(m.Ui, b, m.Tribe()) : null),
+        UiTips.RegisterProvider(RichTipKinds.Soldier, (_, data) =>
+            Current is { } m && data is EntityId id ? SoldierTip.TryMake(m.Ui, m.World(), id) : null),
+        UiTips.RegisterProvider(RichTipKinds.Sacrifice, (_, data) =>
+            Current is { } m && Def<SacrificeDef>(data) is { } s ? new SacrificeTip(m.Ui, s, m.Icon) : null),
+    };
 
     // a tip's data: the definition itself, its registry entry or a reference to it
     static T? Def<T>(object? data) where T : Def => data switch

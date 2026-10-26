@@ -375,6 +375,7 @@ public sealed class PlacementTests
     /// Every shipped free-game map: a castle for every active slot, completed, with its flag, a territory of its own and
     /// construction flags on owned cells only; no warning; and two builds agree.
     /// </summary>
+    [Heavy]
     [Fact]
     public void EveryFreeGameMapStartsWithItsCastlesAndConstructionFlags()
     {

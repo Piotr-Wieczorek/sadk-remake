@@ -34,11 +34,14 @@ public sealed class ModSetTests : IDisposable
         kit.CodeMod("patcher", "PatchMod");
         var loaders = new AssetLoaders();
         CoreLoaders.Register(loaders);
+        using var own = NamedTarget.Values.Register("value", () => 1);
         for (int round = 0; round < 3; round++)
         {
             var set = LoadAndCheckPatcher(loaders);
             var result = set.Unload();
             Assert.Equal(1, PatchTarget.Value());
+            Assert.True(NamedTarget.Values.TryGet("value", out var value));
+            Assert.Equal(1, value());   // the registration the mod handed to its context is gone, the one it covered is back
             Assert.True(result.Clean, $"still loaded: {string.Join(", ", result.StillLoaded)}");
             Assert.IsType<AssetLoader<TextTableAsset>>(loaders.Get(AssetKinds.TextTable, ".txt"));   // the engine's loader is back
         }
@@ -58,6 +61,8 @@ public sealed class ModSetTests : IDisposable
         Assert.Contains(set.PatchReport, l => l.Contains("PatchTarget.Value") && l.Contains("patcher postfix"));
         Assert.Equal(3, set.Settings.Get<int>("patcher.strength"));
         Assert.Equal("from patchmod", loaders.Get(AssetKinds.TextTable, ".txt")!.Decode(null!));
+        Assert.True(NamedTarget.Values.TryGet("value", out var value));
+        Assert.Equal(42, value());
         return set;
     }
 

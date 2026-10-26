@@ -92,7 +92,8 @@ public static class BuildingBuffs
     /// Whether a buff's test concerns a building type at all (else its handle is not touched), and if so whether the effect
     /// runs:
     /// <list type="bullet">
-    /// <item><description><see cref="BuildingBuff.MinersFed"/>: <c>size == 8</c> and working mode 6 (a mine); runs unless
+    /// <item><description><see cref="BuildingBuff.MinersFed"/>: a mine, that is <c>size == 8</c> (<c>SizeMine</c>) and working
+    /// mode 6 (<c>Producing</c>; <c>S2CG::Building::Update</c> S 006abcf0 compares <c>+0x3c</c> and <c>+0x80</c>); runs unless
     /// <c>MinersNeedFood</c> (S 00663430: <c>flags[7] != 1</c>).</description></item>
     /// <item><description><see cref="BuildingBuff.Armor"/>: an active military building; runs while
     /// <c>ScaleCatapultDamage(100)</c> (S 006633f0: <c>trunc(100 / effective[11])</c>) is below 100.</description></item>

@@ -167,6 +167,12 @@ public sealed class DdsFile
 
     public static bool IsDds(ReadOnlySpan<byte> data) => data.Length >= 4 && BinaryPrimitives.ReadUInt32LittleEndian(data) == Magic;
 
+    /// <summary>
+    /// Whether the header of a DDS file says cube map (caps2), without reading its surfaces.
+    /// </summary>
+    public static bool PeekIsCubeMap(ReadOnlySpan<byte> data) => data.Length >= 116 && IsDds(data)
+        && (BinaryPrimitives.ReadUInt32LittleEndian(data[112..]) & Caps2CubeMap) != 0;
+
     public static DdsFile Parse(ReadOnlySpan<byte> d)
     {
         if (d.Length < 128 || !IsDds(d)) throw new InvalidDataException("not a DDS file");

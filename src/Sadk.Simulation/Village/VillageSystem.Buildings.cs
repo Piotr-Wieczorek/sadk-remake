@@ -103,7 +103,7 @@ public sealed partial class VillageSystem : IEntityProvider
     /// <c>NVillage::System::MarkBuildingsOutsideTerritoryNear(pos, radius)</c> S 00558170 (read 2026-10-16): every building of the
     /// vector nearer than <c>radius</c> with a footprint cell that is not a territory cell of its owner
     /// (<c>Building::IsFootprintOutsideTerritory</c> S 0055c0b0: <c>IsPlayerTerritoryCell</c> without water or border allowance)
-    /// is marked; the village's update removes it (not built yet).
+    /// is marked; the village's update removes it (<see cref="Update()"/>).
     /// </summary>
     internal void MarkBuildingsOutsideTerritoryNear(MapPos pos, int radius)
     {

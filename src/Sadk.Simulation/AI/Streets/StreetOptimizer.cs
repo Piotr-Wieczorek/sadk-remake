@@ -34,7 +34,8 @@ public sealed class StreetOptimizer
     /// wraps to 0 at the end of the player's street list (the street net's list, creation order); unless the street at the
     /// cursor is a water (2) or sea (3) street, <c>TryPlaceFlagOnStreet</c> S 005a44b0 places a flag (<c>Logic_PlaceFlag</c>,
     /// which splits the street) on the first cell of its path, in path order, where <c>CanPlaceFlagAt</c> holds; the cursor
-    /// moves on. The original reads the profile unguarded; without one the switch counts as on (the profile default).
+    /// moves on. [deviation: crash] S 005a4550: the original reads the profile unguarded; without one the switch counts as on
+    /// (the profile default).
     /// </summary>
     internal void Update()
     {
@@ -238,7 +239,8 @@ public sealed class StreetRouteOptimizer
     /// </summary>
     bool ProcessEntry(AiBuilding entry)
     {
-        // the original dereferences the building unguarded; a mirror always has one while it is in the map
+        // [deviation: crash] S 005a52c0: the original dereferences the building unguarded; a mirror always has one while it is
+        // in the map
         if (entry.Village is not { } building) return true;
         var village = player.Village;
         Building? partner = null;
@@ -299,7 +301,7 @@ public sealed class StreetRouteOptimizer
         }
         else
         {
-            // the original reads the building's cell unguarded
+            // [deviation: crash] S 005a52c0: the original reads the building's cell unguarded
             if (entry.Cell is not { } cell) return true;
             uint index = 0;
             for (int dx = -1; dx < 2 && partner is null; dx++)

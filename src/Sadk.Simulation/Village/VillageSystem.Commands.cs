@@ -11,8 +11,8 @@ public sealed partial class VillageSystem
     /// failure is silent. Like the original it checks neither the type's lock for the player, nor the tribe, nor the
     /// construction time (the build menu filters those, village-buildings.md §3.1), so a castle type placed by command
     /// completes at once. Where the original would read outside its tables (a sender that is no slot, a type id the registry
-    /// lacks) the command is refused. The maintainer's decision to validate lock, tribe and construction time at execution in
-    /// the refined mode waits for a mode switch: the simulation has none yet.
+    /// lacks) the command is refused ([deviation: crash] S 00781980). [original-bug] S 00781980: no lock, tribe or construction
+    /// time check at execution; the maintainer decided that the Refined mod validates all three, which it does not do yet.
     /// </summary>
     internal CommandResult ValidatePlace(PlaceBuilding command, CommandContext ctx)
     {

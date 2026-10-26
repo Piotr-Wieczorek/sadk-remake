@@ -189,7 +189,7 @@ public class PropertyDatabase
 
     /// <summary>
     /// The record with this id: the original's unchecked <c>operator[]</c> (§3.1 item 3), which faults or silently creates a
-    /// default record for an id never created; here a Lua error (lua.md §3.3).
+    /// default record for an id never created; [deviation: crash]: here a Lua error (lua.md §3.3).
     /// </summary>
     public T Record<T>(string kind, int id) where T : Def
     {

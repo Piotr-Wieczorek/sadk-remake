@@ -44,8 +44,9 @@ public sealed partial class StatisticsSystem : SimSystem { }
 /// Step 19: map chests (<c>LogicChestSystem::Update</c> S 0052d660; logic-core.md §3.5). Its post-load (the "chest added"
 /// events) runs before the spawn points', as in <c>NLogic::System::PostLoad</c>. A new game with a game seed (a network
 /// match) distributes the chests after the players (<c>Game_DistributeChestsForNetworkMatch</c> S 00775dd0,
-/// players-victory.md §3.4); an offline match has no seed and no chests. The distribution is not built yet: a seeded setup
-/// is reported.
+/// players-victory.md §3.4); an offline match has no seed and no chests. [TODO] S 00775dd0: the distribution is not
+/// ported; a seeded setup is reported. [TODO] S 0052d660: the chests themselves (the update, the chest records) are not
+/// ported; the system has none.
 /// </summary>
 [SimSystem("core.game.chests", After = "core.game.spawns")]
 [BuildOrder(WorldBuildPhase.PostLoad, Before = "core.game.spawns")]

@@ -27,8 +27,8 @@ public sealed partial class StatisticsSystem
     /// <summary>
     /// <c>Statistics::AddGoodAmount</c> S 00537230: when the good is the soldier upgrade good of the player's tribe
     /// (<c>Player+0x48 → TribeProperty+0xb8</c>) the coin counter counts one, then the player's record adds the amount to the
-    /// good's history (<see cref="PlayerStatistics.AddGoodAmount"/>). A player index outside the table changes nothing (the
-    /// original indexes unchecked).
+    /// good's history (<see cref="PlayerStatistics.AddGoodAmount"/>). [deviation: crash] S 00537230: a player index outside the
+    /// table changes nothing (the original indexes unchecked).
     /// </summary>
     void GoodAmountAdded(int player, RegistryEntry good, int amount)
     {

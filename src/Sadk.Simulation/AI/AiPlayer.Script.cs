@@ -14,7 +14,7 @@ public sealed partial class AiPlayer
     /// <summary>
     /// S 005824c0 → <c>Stl_VectorMapPos_EraseValue</c> S 00674ed0: the first equal cell erased from
     /// <see cref="ForbiddenHarborPositions"/>. For a cell not in the list the original's shift loop starts past the end and
-    /// never meets it (undefined, a crash); here nothing changes [refined: no crash to reproduce].
+    /// never meets it (undefined, a crash); [deviation: crash] S 00674ed0: here nothing changes.
     /// </summary>
     public void AllowHarborPosition(MapPos cell)
     {
@@ -36,8 +36,8 @@ public sealed partial class AiPlayer
     /// <summary>
     /// <c>NAI::Player::RemoveEnemyExclusion</c> S 00583650: the first <c>other</c> erased from <see cref="EnemyExclusions"/>, then
     /// the ignore-distance flag for <c>other</c> cleared (also when a duplicate stays in the list). For a player not in the list
-    /// the original's shift loop runs past the vector's end (undefined, a crash) before the flag is reached; here nothing
-    /// changes [refined: no crash to reproduce].
+    /// the original's shift loop runs past the vector's end (undefined, a crash) before the flag is reached;
+    /// [deviation: crash] S 00583650: here nothing changes.
     /// </summary>
     public void RemoveEnemyExclusion(int other)
     {

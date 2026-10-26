@@ -138,6 +138,7 @@ public sealed class NavyTests(ITestOutputHelper output)
         Assert.Contains(navy.Harbours.SelectMany(h => h.Exits).SelectMany(e => e.Docks), d => d.Ship == ship.Id && d.Cell == ship.Cell);
     }
 
+    [Heavy]
     [Fact]
     public void ShipsSailOneCellPerSpeedFraction()
     {
@@ -182,6 +183,7 @@ public sealed class NavyTests(ITestOutputHelper output)
         Assert.Equal(expected.Skip(1).Take(gaps.Count), gaps);
     }
 
+    [Heavy]
     [Fact]
     public void AShipyardBuildsOneShipAndGoes() => ShipyardBuildsOneShip(god: false);
 
@@ -191,6 +193,7 @@ public sealed class NavyTests(ITestOutputHelper output)
     /// now builds it normally (<see cref="GodModeSystem"/>): the constructor comes, the ship stands on
     /// <c>FindShipPlacement</c> S 005b4370's water cell, rises on the slipway and the site goes.
     /// </summary>
+    [Heavy]
     [Fact]
     public void AGodsShipyardBuildsItsShipOnTheSlipwayToo() => ShipyardBuildsOneShip(god: true);
 
@@ -257,6 +260,7 @@ public sealed class NavyTests(ITestOutputHelper output)
         Assert.Single(navy.Ships, s => s.Owner == 0);
     }
 
+    [Heavy]
     [Fact]
     public void TheNavyIsDeterministic()
     {

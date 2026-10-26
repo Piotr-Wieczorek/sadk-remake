@@ -18,10 +18,8 @@ public sealed partial class Building
     /// type); hit points; projectile references; the soldier training (only a <c>casern</c> type); the sacrifice component and
     /// the research reference (only working mode 9); <c>markedOutsideTerritory</c>.
     /// <para>
-    /// The remake's tail after the original's last field (a deviation, the original does not store them and starts them anew
-    /// on a load): <c>Hitpoints+0x10</c> <c>lastRegenTick</c> (the original's 0 makes the first regeneration step due at once
-    /// after a load) and, for working mode 9, <c>VillageSacrifice.freeTicket</c> and <c>.targetPlayer</c> (quests-sacrifices-stats.md
-    /// §7: not saved by the original).
+    /// The state the original does not store (<c>Hitpoints+0x10</c> <c>lastRegenTick</c>, <c>VillageSacrifice.freeTicket</c> and
+    /// <c>.targetPlayer</c>) is the remake's extension (<see cref="VillageRemakeStateSystem"/>).
     /// </para>
     /// <para>
     /// Not kept by the remake and written empty: the projectile references; a ship-building site's ship reference is the
@@ -93,12 +91,6 @@ public sealed partial class Building
             w.Unique(new EntityId(SacrificeResearchRef));
         }
         w.Bool(MarkedOutsideTerritory);
-        w.Int32(LastRegenTick);
-        if (sacrifice)
-        {
-            w.Bool(Sacrifice.FreeTicket);
-            w.Int32(Sacrifice.TargetPlayer);
-        }
     }
 
     /// <summary>
@@ -352,12 +344,6 @@ public sealed partial class Building
             SacrificeResearchRef = version >= 2 ? (int)r.Unique().Value : -1;
         }
         MarkedOutsideTerritory = version >= 1 && r.Bool();
-        LastRegenTick = r.Int32();
-        if (sacrifice)
-        {
-            Sacrifice.FreeTicket = r.Bool();
-            Sacrifice.TargetPlayer = r.Int32();
-        }
         return links;
     }
 

@@ -111,6 +111,7 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
         Assert.Empty(s.Site.NeedGoods);
     }
 
+    [Heavy]
     [Fact]
     public void AFinishedWorkshopGetsItsWorkerWhoProducesFromTheDeliveredInputs()
     {
@@ -201,6 +202,7 @@ public sealed class VillageMatchTests(ITestOutputHelper output)
         Assert.False(site.UnderConstruction);
     }
 
+    [Heavy]
     [Fact]
     public void TheSameSessionTwiceGivesTheSameChecksumsEveryTick()
     {

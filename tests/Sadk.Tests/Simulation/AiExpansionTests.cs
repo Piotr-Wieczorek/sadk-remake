@@ -261,6 +261,7 @@ public sealed class AiExpansionTests(ITestOutputHelper output)
     /// Two worlds of the same setup with a computer player stay identical, the AI's state (resource maps, military maps, the
     /// player's modules) included in the state hash.
     /// </summary>
+    [Heavy]
     [Fact]
     public void TwoIdenticalWorldsStayIdentical()
     {

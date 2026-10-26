@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Core.Game.Rendering.Objects;
+using Sadk.Engine.Simulation;
 using Sadk.Formats.Container;
 using Sadk.Formats.Map;
 using Sadk.Formats.Properties;
@@ -189,7 +190,7 @@ public sealed class MapObjectsTests
         var m = new S2mMap { Width = 8, Height = 8, VertexWidth = 32, VertexHeight = 32, Heights = new int[32 * 32] };
         m.Harbors.Add(new Harbor { Id = 1, Cell = new Cell(3, 3) });
         var grid = FlatGrid(m);
-        var (vx, vy) = S2mMap.CellVertex(3, 3);
+        var (vx, vy) = HexGrid.SampleVertex(new MapPos(3, 3));
         float plainZ = -grid.D3DZ(vy);
         var shifted = MapObjectPlacement.Place(m, elements, names, grid, 2f).Objects.Single();
         Assert.Equal(2f * 1.3f, MathF.Abs(shifted.Z - plainZ), 4);
@@ -232,7 +233,7 @@ public sealed class MapObjectsTests
         var m = new S2mMap { Width = mapSize, Height = mapSize, VertexWidth = vw, VertexHeight = vw, Heights = new int[vw * vw] };
         var grid = FlatGrid(m);
         var placer = new MapObjectPlacer(new Dictionary<string, LandscapeElement> { ["z_flag_00"] = flag }, names, grid, 1f);
-        var (vx, vy) = S2mMap.CellVertex(cx, cy);
+        var (vx, vy) = HexGrid.SampleVertex(new MapPos(cx, cy));
         var o = placer.Place(new PlacementRequest(new ObjectId(1), MapObjectList.Flag, 0, 0, vx, vy, "flag", 0))!;
         Assert.Equal(grid.D3DX(vx, vy), o.X, 4);
         Assert.Equal(-(grid.D3DZ(vy) + sign * 1.3f), o.Z, 4);   // Godot's z is the original's z negated

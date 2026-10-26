@@ -157,7 +157,7 @@ public sealed class ModSet : IModObjects
     /// <summary>
     /// The owner of what the engine itself defines in the registry: the record kinds and the singleton blocks.
     /// </summary>
-    public const string EngineOwner = "engine";
+    public const string EngineOwner = EngineIds.Owner;
 
     /// <summary>
     /// The engine's property database of this set (lua.md §3.3): the record kinds every game has, defined by the engine
@@ -524,7 +524,8 @@ public sealed class ModSet : IModObjects
     }
 
     /// <summary>
-    /// Takes the whole set back, in reverse order: entry points' <c>OnUnload</c>, registrations, Harmony patches, layers,
+    /// Takes the whole set back, in reverse order: entry points' <c>OnUnload</c>, the registrations each mod handed over
+    /// (<see cref="ModContext.Own{T}"/>, last first) and the ones recorded with it, Harmony patches, layers,
     /// registry and caches; then unloads every mod's code and checks that it is gone (WeakReference after GC). Mods
     /// still loaded afterwards are named in the result.
     /// </summary>
@@ -545,6 +546,12 @@ public sealed class ModSet : IModObjects
                 foreach (var e in m.ClientEntries) TryLog(m, () => e.OnUnload(m.Context), "client OnUnload");
                 foreach (var e in m.Entries) TryLog(m, () => e.OnUnload(m.Context), "OnUnload");
             }
+            for (int k = m.Context.Owned.Count - 1; k >= 0; k--)
+            {
+                var owned = m.Context.Owned[k];
+                TryLog(m, owned.Dispose, "dispose a registration");
+            }
+            m.Context.Owned.Clear();
             m.Objects.Clear();
             m.Code.Clear();
             m.SimulationCode.Clear();

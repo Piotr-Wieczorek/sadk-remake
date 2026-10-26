@@ -1,7 +1,7 @@
-using System.Buffers.Binary;
 using Godot;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Fonts;
+using Sadk.Formats.Images;
 
 namespace Sadk.Presentation.Assets;
 
@@ -49,42 +49,39 @@ public static class GodotLoaders
     }
 
     /// <summary>
-    /// A DDS file: Godot's loader for 2D textures; cube maps (caps2 0xFE00) face by face, since Godot's loader reads
+    /// A DDS file: Godot's loader for 2D textures; cube maps (the caps2 cube bit) face by face, since Godot's loader reads
     /// only the first face [viewer].
     /// </summary>
     static object DecodeDds(byte[] b)
     {
-        if (b.Length < 128 || BinaryPrimitives.ReadUInt32LittleEndian(b) != 0x20534444) throw new InvalidDataException("not a DDS file");
-        if ((BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(112)) & 0xFE00) == 0xFE00) return DecodeCube(b);
+        if (DdsFile.PeekIsCubeMap(b)) return DecodeCube(DdsFile.Parse(b));
         var img = new Image();
         var err = img.LoadDdsFromBuffer(b);
         if (err != Error.Ok) throw new InvalidDataException($"DDS not readable: {err}");
         return img;
     }
 
-    static Godot.Collections.Array<Image> DecodeCube(byte[] b)
+    /// <summary>
+    /// The six faces of a cube map, in any format <c>DdsFile</c> reads (the BC formats Godot uploads as they are, every
+    /// other format decoded to RGBA8). A chain that stops short of 1 x 1 keeps only level 0, decompressed and regenerated.
+    /// </summary>
+    static Godot.Collections.Array<Image> DecodeCube(DdsFile dds)
     {
-        int h = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(12)), w = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(16));
-        int mips = Math.Max(1, BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(28)));
-        string fourcc = System.Text.Encoding.ASCII.GetString(b, 84, 4);
-        (Image.Format fmt, int block, int bpp) = fourcc switch
+        Image.Format? gpu = dds.Format switch
         {
-            "DXT1" => (Image.Format.Dxt1, 8, 0), "DXT3" => (Image.Format.Dxt3, 16, 0), "DXT5" => (Image.Format.Dxt5, 16, 0),
-            _ when BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(88)) == 32 => (Image.Format.Rgba8, 0, 4),
-            _ => throw new NotSupportedException($"cube map format {fourcc}"),
+            DdsFormat.Dxt1 => Image.Format.Dxt1, DdsFormat.Dxt3 => Image.Format.Dxt3, DdsFormat.Dxt5 => Image.Format.Dxt5,
+            DdsFormat.Bc5 => Image.Format.RgtcRg, DdsFormat.Bc7 => Image.Format.BptcRgba,
+            _ => null,
         };
-        int Bytes(int mw, int mh) => block > 0 ? Math.Max(1, (mw + 3) / 4) * Math.Max(1, (mh + 3) / 4) * block : mw * mh * bpp;
-        int full = 1 + (int)Math.Floor(Math.Log2(Math.Max(w, h)));
-        int faceBytes = 0;
-        for (int i = 0, mw = w, mh = h; i < mips; i++, mw = Math.Max(1, mw / 2), mh = Math.Max(1, mh / 2)) faceBytes += Bytes(mw, mh);
-        bool complete = mips == full;
+        bool complete = dds.LevelCount == MipChain.FullLength(dds.Width, dds.Height);
+        int levels = complete ? dds.LevelCount : 1;
         var faces = new Godot.Collections.Array<Image>();
-        for (int f = 0; f < 6; f++)
+        for (int f = 0; f < dds.Faces.Length; f++)
         {
-            var data = new byte[complete ? faceBytes : Bytes(w, h)];
-            Array.Copy(b, 128 + f * faceBytes, data, 0, data.Length);
-            if (bpp == 4) for (int k = 0; k < data.Length; k += 4) (data[k], data[k + 2]) = (data[k + 2], data[k]);   // BGRA → RGBA
-            var img = Image.CreateFromData(w, h, complete, fmt, data);
+            var data = Concat(gpu is null
+                ? Enumerable.Range(0, levels).Select(l => dds.DecodeLevel(l, f).Pixels)
+                : dds.Faces[f].Take(levels));
+            var img = Image.CreateFromData(dds.Width, dds.Height, complete, gpu ?? Image.Format.Rgba8, data);
             if (!complete)
             {
                 if (img.IsCompressed()) img.Decompress();
@@ -93,6 +90,15 @@ public static class GodotLoaders
             faces.Add(img);
         }
         return faces;
+    }
+
+    static byte[] Concat(IEnumerable<byte[]> levels)
+    {
+        var parts = levels.ToList();
+        var all = new byte[parts.Sum(p => p.Length)];
+        int at = 0;
+        foreach (var p in parts) { p.CopyTo(all, at); at += p.Length; }
+        return all;
     }
 
     static Image DecodeImage(AssetSource s, Func<Image, byte[], Error> load)

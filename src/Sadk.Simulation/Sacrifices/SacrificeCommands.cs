@@ -66,8 +66,9 @@ public sealed record AbortSacrifice(long Building) : IGameCommand
 /// <summary>
 /// <c>0x20026 GE_Sacrifice_StartOrdered</c> (<c>EventInt64_1Integer</c>: building, target player; action 22 with the owner's
 /// own index, or the target chooser <c>SacrificeTargetPanel::OnChildClicked</c> S 00626c20): <c>CheckCanStart() == 0</c> → the
-/// target stored, then <see cref="SacrificeSystem.StartOrdered"/>. The original does not validate the target; for a definition aimed
-/// at enemies an index that is not a player reads its player table out of bounds, so it is refused here (§3.2.4). For one
+/// target stored, then <see cref="SacrificeSystem.StartOrdered"/>. [deviation: crash]: the original does not validate the target;
+/// for a definition aimed at enemies an index that is not a player reads its player table out of bounds, so it is refused
+/// here (§3.2.4). For one
 /// aimed at the owner the target is overwritten with the owner's index, whatever was sent.
 /// </summary>
 [GameCommand("core.game.startsacrifice", Original = 0x20026)]

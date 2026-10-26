@@ -26,9 +26,9 @@ public sealed partial class SacrificeSystem
     /// <c>VillageSacrifice::Update</c> S 00561940, called by the village for every finished building of working mode 9 after its
     /// stock keeping and before its hit points (<c>Building::Update</c> S 0055e2f0): a spent building whose output stock holds
     /// no good at all becomes ready (definition −1); an ordered building of the automatic class starts when
-    /// <see cref="CheckCanStart"/> is 0, with the target stored (−1 unless a command set it). A definition aimed at an enemy
-    /// with a target that is not a player index is not started: the original reads its player table out of bounds there
-    /// (§3.2.4).
+    /// <see cref="CheckCanStart"/> is 0, with the target stored (−1 unless a command set it). [deviation: crash] S 00561940: a
+    /// definition aimed at an enemy with a target that is not a player index is not started; the original reads its player
+    /// table out of bounds there (§3.2.4).
     /// </summary>
     public void UpdateBuilding(Building b)
     {

@@ -170,12 +170,15 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         output.WriteLine($"flag {flag.Cell}; first product in the hands at {s.TickOf(e => e is CarriedPackageChanged c && c.Settler == s.Worker && c.Good is not null)}");
     }
 
+    [Heavy]
     [Fact]
     public void AWoodcutterFellsATreeAndPutsTheWoodOnItsFlag() => OneHarvest(BuildingWorkingMode.Mining, "woodCutter", "woodcutter");
 
+    [Heavy]
     [Fact]
     public void AStonePitCutsAStonePileAndPutsTheStoneOnItsFlag() => OneHarvest(BuildingWorkingMode.Mining, "stonePit", "stone pit");
 
+    [Heavy]
     [Fact]
     public void AForesterPlantsASaplingThatGrows()
     {
@@ -189,7 +192,7 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         output.WriteLine($"sapling {sapling.Id} ({sapling.Type?.Key}) at {sapling.Cell}: growth {sapling.Growth}, sown at {s.TickOf(e => e == shown[0])}");
         Assert.True(sapling.Growth > shown[0].Growth);       // the living map grows it
         Assert.False(sapling.ReservingBuilding.IsValid);    // unlinked at the end of GoAfforest
-        Assert.Contains(s.Events, e => e is EntityStateChanged { State: VillageSystem.ReturnHomeState } c && c.Entity == s.Worker);
+        Assert.Contains(s.Events, e => e is EntityStateChanged { State: SettlerStates.ReturnHome } c && c.Entity == s.Worker);
     }
 
     [Fact]
@@ -215,7 +218,7 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         for (int i = 0; i < s.Events.Count; i++)
             if (s.Events[i] is EntityStateChanged c && c.Entity == s.Worker) last[s.Ticks[i]] = c.State;
         foreach (var (tick, state) in last)
-            if (state == VillageSystem.WorkState) return tick;
+            if (state == SettlerStates.Work) return tick;
         return -1;
     }
 
@@ -265,7 +268,7 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         else
         {
             // no animal at the arrival: the rest of restTime ticks, then the retry finds the linked one
-            Assert.Equal(VillageSystem.RestState, arrivalState);
+            Assert.Equal(SettlerStates.Rest, arrivalState);
             Assert.Equal(arrival + rest, hunt);
         }
     }
@@ -277,6 +280,7 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
     /// <c>LookForAnimal::Start</c> S 00778e40 fails and the worker rests the type's whole <c>restTime</c> (1500 ticks, S 0077b6d0)
     /// before he looks again. The original's rule, measured.
     /// </summary>
+    [Heavy]
     [Fact]
     public void AGodsHunterRestsHisRestTimeBeforeTheFirstHunt()
     {
@@ -298,12 +302,13 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         Report(s, "god's hunter");
         output.WriteLine($"placed after tick {placed}, animal linked {linked}, first hunt {hunt}: {hunt - placed} ticks; rest time {rest}");
         // the failed start in the first update (0x1d, then rest 0x23 in the same tick)
-        Assert.Contains(s.Events.Select((e, i) => (e, i)), p => p.e is EntityStateChanged { State: VillageSystem.RestState } c && c.Entity == s.Worker
+        Assert.Contains(s.Events.Select((e, i) => (e, i)), p => p.e is EntityStateChanged { State: SettlerStates.Rest } c && c.Entity == s.Worker
             && s.Ticks[p.i] == placed + 1);
         Assert.Equal(placed + 51, linked);                  // the 51st update of the finished lodge
         Assert.Equal(placed + 1 + rest, hunt);              // restTime ticks of rest, then the retry finds the animal
     }
 
+    [Heavy]
     [Fact]
     public void AFisherCatchesAFish()
     {
@@ -335,6 +340,7 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         Assert.Equal(before - 1, Fish());
     }
 
+    [Heavy]
     [Fact]
     public void AFarmSowsAFieldAndHarvestsItWhenItIsGrown()
     {
@@ -396,6 +402,7 @@ public sealed class GathererMatchTests(ITestOutputHelper output)
         Assert.Equal(2, d[0]);
     }
 
+    [Heavy]
     [Fact]
     public void TheSameWoodcutterSessionTwiceGivesTheSameChecksumsEveryTick()
     {

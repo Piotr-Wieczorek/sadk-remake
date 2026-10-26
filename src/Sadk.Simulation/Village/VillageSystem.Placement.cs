@@ -197,8 +197,9 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>Bulldozing::IsGroundLevel</c> S 00567e90: the height of the anchor's sample vertex equals the heights of the sample
-    /// vertices of the six neighbour cells, visited from the neighbour in direction 4 stepping in the directions 0..5. The
-    /// original reads a neighbour outside the vertex grid unchecked; here such a neighbour counts as not level.
+    /// vertices of the six neighbour cells, visited from the neighbour in direction 4 stepping in the directions 0..5.
+    /// [deviation: crash] S 00567e90: the original reads a neighbour outside the vertex grid unchecked; here such a neighbour
+    /// counts as not level.
     /// </summary>
     static bool IsGroundLevel(MapPos anchor, MapSystem map)
     {

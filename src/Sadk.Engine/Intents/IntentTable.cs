@@ -103,7 +103,7 @@ public sealed record IntentSource(string ModId, IReadOnlyList<Assembly> Code, XD
 public sealed class IntentTable
 {
     public const string FileName = "intents.xml";
-    public const string Engine = "engine";
+    public const string Engine = EngineIds.Owner;
 
     static readonly (string Group, string Element, IntentKind? Kind)[] Groups =
     {
@@ -134,20 +134,20 @@ public sealed class IntentTable
     /// </summary>
     public static IReadOnlyList<IntentDeclaration> EngineIntents { get; } = new[]
     {
-        new IntentDeclaration { Id = "engine.start", Kind = IntentKind.Event, Owner = Engine, Source = "engine" },
-        new IntentDeclaration { Id = "engine.quit", Kind = IntentKind.Handler, Owner = Engine, Source = "engine",
+        new IntentDeclaration { Id = EngineIds.Start, Kind = IntentKind.Event, Owner = Engine, Source = Engine },
+        new IntentDeclaration { Id = EngineIds.Quit, Kind = IntentKind.Handler, Owner = Engine, Source = Engine,
                                 Params = new[] { new ParamDeclaration("code", "int", false, 0) } },
-        new IntentDeclaration { Id = "engine.close", Kind = IntentKind.Handler, Owner = Engine, Source = "engine",
+        new IntentDeclaration { Id = EngineIds.Close, Kind = IntentKind.Handler, Owner = Engine, Source = Engine,
                                 Params = new[] { new ParamDeclaration("overlay", "string", true, null) } },
-        new IntentDeclaration { Id = "engine.mods", Kind = IntentKind.Mode, Owner = Engine, Source = "engine" },
-        new IntentDeclaration { Id = "engine.language", Kind = IntentKind.Handler, Owner = Engine, Source = "engine",
+        new IntentDeclaration { Id = EngineIds.Mods, Kind = IntentKind.Mode, Owner = Engine, Source = Engine },
+        new IntentDeclaration { Id = EngineIds.Language, Kind = IntentKind.Handler, Owner = Engine, Source = Engine,
                                 Params = new[] { new ParamDeclaration("code", "string", true, null) } },
-        new IntentDeclaration { Id = "engine.shell", Kind = IntentKind.Mode, Owner = Engine, Source = "engine",
+        new IntentDeclaration { Id = EngineIds.Shell, Kind = IntentKind.Mode, Owner = Engine, Source = Engine,
                                 Params = new[] { new ParamDeclaration("reason", "string", false, null) } },
         // the options over any mode: the game's own screen (language, graphics, window, mods' settings; tab picks the tab:
         // language, graphics, shadows, quality, window, mods), which a mod may route to its own (core.game: the original's
         // options panel, its tab a group)
-        new IntentDeclaration { Id = "engine.options", Kind = IntentKind.Overlay, Owner = Engine, Source = "engine", Modal = true,
+        new IntentDeclaration { Id = EngineIds.Options, Kind = IntentKind.Overlay, Owner = Engine, Source = Engine, Modal = true,
                                 Params = new[] { new ParamDeclaration("tab", "string", false, null) } },
     };
 

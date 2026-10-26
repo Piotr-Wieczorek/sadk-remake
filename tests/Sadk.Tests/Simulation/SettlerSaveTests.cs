@@ -23,6 +23,7 @@ public sealed class SettlerSaveTests
         1400 core.game.attack {"Building": 69627, "Fraction": 1.0}
         """;
 
+    [Heavy]
     [Fact]
     public void TheSettlerSectionRoundTrips() => RoundTrip(Woodcutter, 300, 700, 1100, 1700, 2600);
 
@@ -30,6 +31,7 @@ public sealed class SettlerSaveTests
     /// Soldiers in the guard house and on their way to the attacked castle (before a fight exists, whose objects are the
     /// military's).
     /// </summary>
+    [Heavy]
     [Fact]
     public void TheSoldiersRoundTrip() => RoundTrip(Attack, 1300, 1405, 1420);
 

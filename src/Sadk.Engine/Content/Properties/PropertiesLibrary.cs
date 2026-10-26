@@ -9,8 +9,8 @@ namespace Sadk.Engine.Content.Properties;
 /// <list type="bullet">
 /// <item><description><c>X_create("hex")</c> parses the id (<c>HexId</c>), creates the record with the ctor's defaults and returns the id as a
 /// signed number; over an existing id a pointer table's record is replaced, an inline table's kept;</description></item>
-/// <item><description>setters and adders return nothing; a record id never created is a Lua error (the original faults or creates a
-/// default record);</description></item>
+/// <item><description>setters and adders return nothing; a record id never created is a Lua error ([deviation: crash]: the original
+/// faults or creates a default record);</description></item>
 /// <item><description>arguments convert as the original's <c>Lua_ToInt</c> / <c>Lua_ToFloat</c> / <c>Lua_ToBool</c> (<c>LuaArgs</c>), except the four
 /// setters that read an integer and store <c>!= 0</c> (<c>bp_setSpawn</c>, <c>bp_setDepot</c>, <c>gp_enableDeposits</c>,
 /// <c>gp_enableFields</c>), <c>bp_setWorkingRadius</c> and <c>sf_addEffect</c>'s threshold (float, then truncated) and the position
@@ -66,7 +66,8 @@ public partial class PropertiesLibrary : LuaLibrary
         float.IsNaN(f) || f >= 2147483648f || f < -2147483648f ? int.MinValue : (int)MathF.Truncate(f);
 
     /// <summary>
-    /// An index the original writes without a bounds check (memory past the array); a Lua error here.
+    /// An index the original writes without a bounds check (memory past the array); a Lua error here ([deviation: crash], each
+    /// caller cites its setter).
     /// </summary>
     static int Index(LuaArgs a, int argument, int count, string what)
     {

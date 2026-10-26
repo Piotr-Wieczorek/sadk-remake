@@ -123,9 +123,9 @@ public sealed class WorkCycleTests(ITestOutputHelper output)
         Report(s, what);
         var works = WorkStarts(s);
         Assert.True(works.Length >= cycles, $"{works.Length} work steps");
-        var bring = StateTicks(s, VillageSystem.BringGoodHomeState);
-        var rest = StateTicks(s, VillageSystem.RestState);
-        var mining = StateTicks(s, VillageSystem.WorkState);
+        var bring = StateTicks(s, SettlerStates.BringGoodHome);
+        var rest = StateTicks(s, SettlerStates.Rest);
+        var mining = StateTicks(s, SettlerStates.Work);
         for (int i = 0; i + 1 < cycles; i++)
         {
             int w = works[i];
@@ -165,8 +165,8 @@ public sealed class WorkCycleTests(ITestOutputHelper output)
         Report(s, "sawmill");
         var works = WorkStarts(s);
         Assert.True(works.Length >= 3, $"{works.Length} productions");
-        var bringOut = StateTicks(s, VillageSystem.BringGoodOutState);
-        var rest = StateTicks(s, VillageSystem.RestState);
+        var bringOut = StateTicks(s, SettlerStates.BringGoodOut);
+        var rest = StateTicks(s, SettlerStates.Rest);
         for (int i = 1; i + 1 < works.Length; i++)
         {
             int w = works[i];
@@ -263,13 +263,13 @@ public sealed class WorkCycleTests(ITestOutputHelper output)
         Run(s, 1600, x =>
         {
             if (x.World.System<SettlerSystem>().ById(x.Worker) is not Worker w) return;
-            if (w.State == VillageSystem.WorkState && w.Timer.Kind == 4)
+            if (w.State == SettlerStates.Work && w.Timer.Kind == 4)
             {
                 producingSeen = true;
                 Assert.False(w.IsAwayFromWorkplace);
                 Assert.Equal(1f, village.WorkAnimSpeedFactor(w));
             }
-            if (w.State == VillageSystem.BringGoodOutState && w.Movement.IsBusy)
+            if (w.State == SettlerStates.BringGoodOut && w.Movement.IsBusy)
             {
                 walkingSeen = true;
                 Assert.True(w.IsAwayFromWorkplace);

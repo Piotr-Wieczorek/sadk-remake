@@ -59,7 +59,8 @@ public partial class PropertiesLibrary
     /// <item><description><c>{good, 1}</c> into the costs of the good named by <c>GameConfig.sacrificeGoodId</c> (so that list counts the calls
     /// naming each good);</description></item>
     /// <item><description>when the cost good's arrangement group is not the good itself, <c>{group, 1}</c> into the same list.
-    /// The sacrifice good and the cost good are read through the unchecked getter: both must exist (a Lua error here).</description></item>
+    /// The sacrifice good and the cost good are read through the unchecked getter: both must exist ([deviation: crash] S 0054f520:
+    /// a Lua error here).</description></item>
     /// </list>
     /// </summary>
     [LuaFunction("sf_addCost", Class = BindingClass.Data)]

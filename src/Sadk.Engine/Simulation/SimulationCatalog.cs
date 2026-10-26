@@ -57,7 +57,7 @@ public sealed class SimulationCatalog
     /// <summary>
     /// The owner name of the engine's own commands and systems.
     /// </summary>
-    public static string EngineOwner => "engine";
+    public const string EngineOwner = EngineIds.Owner;
 
     /// <summary>
     /// The engine's assembly as a source.

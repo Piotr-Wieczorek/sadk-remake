@@ -336,7 +336,8 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     /// target, persistent) + 0.5) + 1</c> to the count of its soldier kind (<c>Military+0x68</c>; the scale is not applied); every
     /// other building of the target's owner <see cref="ScaledAttackerCount"/> of its <c>GetAvailableAttackers(target, building,
     /// persistent)</c> and the scale. The computer player's attack and defence scores call it with persistent = 1 and the scale 1.0
-    /// (S 0059e810, S 0059ea50). The original indexes the counts by the kind unchecked; kinds 0 and 1 only here (as
+    /// (S 0059e810, S 0059ea50). [deviation: crash] S 005760a0: the original indexes the counts by the kind unchecked; kinds 0 and 1 only
+    /// here (as
     /// <see cref="CountAttackersByKind(int, EntityId, float, bool)"/>).
     /// </summary>
     public (int Sword, int Bow) CountDefendersByKind(Building target, bool persistent, float scale)
@@ -533,8 +534,8 @@ public sealed partial class MilitarySystem : IAttackQueries, IMilitaryQueries
     /// <c>checkAvailability</c>, a non-zero <c>GetAttackAvailability</c> S 005759f0 returns at once with the counts untouched,
     /// and the caller <c>AttackSlider::UpdateLabels</c> S 006247a0 has zeroed them, so (0, 0) is what it shows. The original
     /// does not clear the counts itself and indexes them by the kind unchecked (S 0057607c <c>ADD [EBP + ESI*4]</c>,
-    /// ESI = military+0x68); the remake counts kinds 0 and 1 only, a guard of its own that never differs for the soldier kinds
-    /// the military table defines (<see cref="SoldierTable.Kinds"/>).
+    /// ESI = military+0x68); [deviation: crash] S 00575fd0: the remake counts kinds 0 and 1 only, which never differs for the
+    /// soldier kinds the military table defines (<see cref="SoldierTable.Kinds"/>).
     /// <para>The menu passes persistent = 0 (S 00623f37, S 00623f50, S 0062473f); the computer player's overload below forwards
     /// persistent = 1 to <c>GetAvailableAttackers</c> (S 00575fd0 passes [ESP+0x20] through) and to the availability.</para>
     /// </summary>

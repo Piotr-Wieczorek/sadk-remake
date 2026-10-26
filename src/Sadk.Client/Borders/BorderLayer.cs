@@ -91,7 +91,7 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
         renderer = r;
         map = m;
         regionBlocks = Math.Max(1, r.Settings.RegionBlocks);
-        int side = 4 * regionBlocks;
+        int side = MapGeometry.BlockCells * regionBlocks;
         regionsX = (m.Map.Width + side - 1) / side;
         regionsY = (m.Map.Height + side - 1) / side;
         var doc = r.Context.Document("visuals/map-objects.xml")?.Root?.Element("Border");
@@ -156,7 +156,7 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
             else continue;
             var r = cells.Clamp(map.Map.Width, map.Map.Height);
             if (r.IsEmpty) continue;
-            int side = 4 * regionBlocks;
+            int side = MapGeometry.BlockCells * regionBlocks;
             for (int y = r.Y0 / side; y <= r.Y1 / side; y++)
                 for (int x = r.X0 / side; x <= r.X1 / side; x++) dirty.Add((x, y));
         }
@@ -178,7 +178,7 @@ public sealed class BorderLayer : IMapLayer, IMapChangeListener
     {
         var m = map!;
         var g = m.Geometry;
-        int side = 4 * regionBlocks;
+        int side = MapGeometry.BlockCells * regionBlocks;
         var cells = new GridRect(region.X * side, region.Y * side, region.X * side + side - 1, region.Y * side + side - 1);
         var posts = new List<(Vector3 Position, Color Colour)>[] { new(), new() };
         foreach (var p in TerritoryBorders.Points(m.Map, cells))

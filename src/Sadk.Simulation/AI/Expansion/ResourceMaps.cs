@@ -59,7 +59,8 @@ public sealed class ResourceMapElements
     /// an entry counts when the continent of its area (a water body) has <c>area</c> as a neighbour ([known]
     /// <c>NMap::Continent::HasNeighbour</c> S 00677120: membership of the id in the continent's neighbour list +0x20, filled by
     /// <c>AddNeighbour</c> S 00677420 from <c>FloodFillContinent</c> S 00678d70, i.e. the map's continent neighbour list); an area
-    /// off the continent list (a fault in the original: <c>_invalid_parameter_noinfo</c>) does not count.
+    /// off the continent list does not count ([deviation: crash] S 0059c240: a fault in the original,
+    /// <c>_invalid_parameter_noinfo</c>).
     /// </summary>
     public int GetAmount(ComputerPlayerSystem ai, int resourceId, int area, int kind)
     {

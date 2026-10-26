@@ -107,6 +107,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
 
     static void MarkResearched(Run r, int player, RegistryEntry def) => r.Sacrifices.PlayerData(player).Research.Researched[Id(def)] = 0;
 
+    [Heavy]
     [Fact]
     public void EachModifierHasItsValueWhileItRunsAndEndsAfterItsDuration()
     {
@@ -186,6 +187,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
             }
     }
 
+    [Heavy]
     [Fact]
     public void AGoodExchangeGivesItsGoodsOnItsLastTickAndCoolsDownBeforeTheNextOrder()
     {
@@ -224,6 +226,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
         Assert.True(r.Do(new OrderSacrifice(flame.Id.Value, Id(def))).Accepted);
     }
 
+    [Heavy]
     [Fact]
     public void ResearchTakesItsDurationAndThenAllowsTheOrder()
     {
@@ -348,6 +351,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
         Assert.True(r.Do(new OrderSacrifice(flame.Id.Value, Id(def))).Accepted);
     }
 
+    [Heavy]
     [Fact]
     public void AProductionSpeedSacrificeShortensAWorkshopsCycle()
     {
@@ -421,6 +425,7 @@ public sealed class SacrificeTests(ITestOutputHelper output)
         return (def.Production.ProductionTime, lengths);
     }
 
+    [Heavy]
     [Fact]
     public void TheSameSacrificeSessionTwiceGivesTheSameChecksumsAndState()
     {

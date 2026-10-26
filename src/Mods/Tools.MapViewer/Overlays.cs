@@ -177,7 +177,7 @@ public sealed class Overlays
 
     void BlockingDoodads(OverlayLayer l)
     {
-        var cells = m.Doodads[2].Select(d => d.NearestCell()).ToHashSet();
+        var cells = m.Doodads[2].Select(d => CellInspector.DoodadCell(m, d)).ToHashSet();
         var c = new Color(1, 0.3f, 0.6f);
         l.Node!.AddChild(HexMesh(x => cells.Contains(x) ? c : null));
         l.Legend.Add((c, T("!tools.mapviewer.legend.doodads", m.Doodads[2].Count)));

@@ -6,8 +6,8 @@ namespace Core.Game;
 /// <summary>
 /// The navy's side of the one-shot sacrifice effects (quests-sacrifices-stats.md §3.2.7): the harbours every
 /// <c>FunctionExploreHarbors</c> reveals and the ships a <c>FunctionDestroyShips</c> sinks. The sacrifice system uses the first
-/// system in tick order that implements it; without one (the navy is not built) the two effects do nothing but set their
-/// fired bit.
+/// system in tick order that implements it (<see cref="NavySystem"/>); without one (a mod that removes the navy) the two
+/// effects do nothing but set their fired bit.
 /// </summary>
 public interface ISacrificeNavy
 {
@@ -29,8 +29,8 @@ public interface ISacrificeNavy
 
 /// <summary>
 /// The map script's side of <c>FunctionRunScript</c> (1006, S 005b2410): the script global <c>sacrifice_execute(definition
-/// id)</c> called when a map script is loaded. Without an implementing system (the script host is not built) the effect does
-/// nothing.
+/// id)</c> called when a map script is loaded. The sacrifice system uses the first system that implements it
+/// (<see cref="MapScriptSystem"/>); without one the effect does nothing.
 /// </summary>
 public interface ISacrificeScript
 {

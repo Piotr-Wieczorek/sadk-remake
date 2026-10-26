@@ -19,6 +19,23 @@ namespace Core.Game.Rendering;
 /// </summary>
 public sealed class MapGeometry
 {
+    /// <summary>
+    /// The map cells per terrain block along each axis (<c>DAT_00881e7c</c>, <c>DAT_00881e80</c>, both 4 in the image, read
+    /// by <c>CTerrainCellMgr::CreateTerrainCells</c> S 006b73b0, <c>CTerrainCellMgr::AddObject</c> S 006b7070 and S 006b6ea0)
+    /// [known]. The terrain block is the original's culling, LOD, reveal and batching unit.
+    /// </summary>
+    public const int BlockCells = 4;
+
+    /// <summary>
+    /// The vertex steps from one cell's sample vertex to the next in a row (<c>HexGrid.SampleVertex</c>: <c>4x + 2(y &amp; 1)</c>).
+    /// </summary>
+    public const int VertexStepsPerCell = 4;
+
+    /// <summary>
+    /// The vertex steps per terrain block along each axis: 4 cells of 4 steps, 16.
+    /// </summary>
+    public const int BlockVertexSteps = BlockCells * VertexStepsPerCell;
+
     public S2mMap Map { get; }
     public float StepX { get; }
     public float HeightScale { get; }
@@ -93,6 +110,23 @@ public sealed class MapGeometry
     {
         var v = HexGrid.SampleVertex(c);
         return Vertex(v.X, v.Y);
+    }
+
+    /// <summary>
+    /// The terrain block a Godot position lies in (<see cref="BlockVertexSteps"/> vertex steps a side), clamped to the map's
+    /// first row and column.
+    /// </summary>
+    public (int X, int Y) BlockOf(Vector3 p) =>
+        (Math.Max(0, (int)MathF.Floor((p.X - OriginX) / (BlockVertexSteps * StepX))),
+         Math.Max(0, (int)MathF.Floor((-p.Z - OriginZ) / (BlockVertexSteps * StepZ))));
+
+    /// <summary>
+    /// The region of a Godot position: its terrain block divided by the region size in blocks.
+    /// </summary>
+    public (int X, int Y) RegionOf(Vector3 p, int regionBlocks)
+    {
+        var (bx, by) = BlockOf(p);
+        return (bx / regionBlocks, by / regionBlocks);
     }
 
     /// <summary>

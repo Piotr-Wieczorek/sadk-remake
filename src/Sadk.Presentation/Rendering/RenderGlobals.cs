@@ -10,8 +10,9 @@ namespace Sadk.Presentation.Rendering;
 /// <c>shaders/sadk/globals.gdshaderinc</c> (and <c>fog.gdshaderinc</c>), which declare each one once. Switches are globals
 /// so that they apply at once without recompiling a shader.
 /// <para>
-/// A mod that needs globals of its own declares them with <see cref="Declare"/> in its <c>OnLoad</c> and takes them away
-/// with <see cref="Remove"/> in its <c>OnUnload</c>; the names of the engine's globals start with <c>sadk_</c>.
+/// A mod that needs globals of its own declares them with <see cref="Declare"/> in its <c>OnLoad</c> and hands the
+/// declarations to its context (<c>ctx.Own(RenderGlobals.Declare(...))</c>), so they go with the mod; a global stays declared
+/// while any declaration of it is held. The names of the engine's globals start with <c>sadk_</c>.
 /// </para>
 /// </summary>
 public static class RenderGlobals
@@ -76,11 +77,24 @@ public static class RenderGlobals
         new("sadk_anim_own_phase", GlobalType.Bool, false),
     };
 
-    // the rendering server lists its globals only in the editor, so the declared ones are tracked here
-    static readonly HashSet<string> declared = new(StringComparer.Ordinal);
+    // the rendering server lists its globals only in the editor, so the declared ones are tracked here, each with the number
+    // of declarations held
+    static readonly Dictionary<string, int> declared = new(StringComparer.Ordinal);
+
+    sealed class Declaration(string name) : IDisposable
+    {
+        bool disposed;
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            Release(name);
+        }
+    }
 
     /// <summary>
-    /// Declares the engine's globals (once, when the game starts).
+    /// Declares the engine's globals (once, when the game starts); they stay until <see cref="RemoveAll"/>.
     /// </summary>
     public static void DeclareAll()
     {
@@ -92,24 +106,34 @@ public static class RenderGlobals
     /// </summary>
     public static void RemoveAll()
     {
-        foreach (var name in declared.ToArray()) Remove(name);
+        foreach (var name in declared.Keys.ToArray()) RenderingServer.GlobalShaderParameterRemove(name);
+        declared.Clear();
     }
 
     /// <summary>
-    /// Declares one global unless this class declared it already.
+    /// Declares one global unless it is declared already (then the first declaration's type and value stand). Dispose the
+    /// result to give the declaration back: the global is taken away when no declaration of it is held any more.
     /// </summary>
-    public static void Declare(string name, GlobalType type, Variant value)
+    public static IDisposable Declare(string name, GlobalType type, Variant value)
     {
-        if (!declared.Add(name)) return;
-        RenderingServer.GlobalShaderParameterAdd(name, type, value);
+        if (declared.TryGetValue(name, out int held)) declared[name] = held + 1;
+        else
+        {
+            declared[name] = 1;
+            RenderingServer.GlobalShaderParameterAdd(name, type, value);
+        }
+        return new Declaration(name);
     }
 
-    /// <summary>
-    /// Takes one global away.
-    /// </summary>
-    public static void Remove(string name)
+    static void Release(string name)
     {
-        if (declared.Remove(name)) RenderingServer.GlobalShaderParameterRemove(name);
+        if (!declared.TryGetValue(name, out int held)) return;
+        if (held > 1) declared[name] = held - 1;
+        else
+        {
+            declared.Remove(name);
+            RenderingServer.GlobalShaderParameterRemove(name);
+        }
     }
 
     /// <summary>

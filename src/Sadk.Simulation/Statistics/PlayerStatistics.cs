@@ -72,8 +72,8 @@ public sealed partial class PlayerStatistics
     /// <summary>
     /// <c>PlayerStatistics::Activate</c> S 0053bab0 (at tick 0 for every active player): active, the three counters 0, then
     /// <c>InitGoodAndJobHistories</c> S 0053b8f0: for every good of the tribe's goods list and then every good of its jobs list,
-    /// in list order, a 0 appended to the good's history (made when missing; a good in both lists gets two). A player without a
-    /// tribe gets no history (the original reads the tribe unchecked).
+    /// in list order, a 0 appended to the good's history (made when missing; a good in both lists gets two). [deviation: crash]
+    /// S 0053b8f0: a player without a tribe gets no history (the original reads the tribe unchecked).
     /// </summary>
     internal void Activate(TribeDef? tribe)
     {

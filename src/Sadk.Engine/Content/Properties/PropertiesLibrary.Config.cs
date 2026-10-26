@@ -215,8 +215,8 @@ public partial class PropertiesLibrary
 
     /// <summary>
     /// S 0054cb60 → <c>MilitaryConfig::SetSoldierId</c> S 00554290 (§3.3): <c>(tribe, kind, level, good)</c>. The good's health
-    /// is read now, so the good must exist (unchecked getter in the original). The original checks neither kind nor
-    /// level (kind 0..1 and level 0..4 index member maps); outside them it is a Lua error here.
+    /// is read now, so the good must exist (unchecked getter in the original). [deviation: crash] S 00554290: the original
+    /// checks neither kind nor level (kind 0..1 and level 0..4 index member maps); outside them it is a Lua error here.
     /// </summary>
     [LuaFunction("mi_setSoldierId", Class = BindingClass.Data)]
     public LuaResult MiSetSoldierId(LuaArgs a)

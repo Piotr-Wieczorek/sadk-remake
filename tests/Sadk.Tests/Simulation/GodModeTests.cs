@@ -208,6 +208,7 @@ public sealed class GodModeTests(ITestOutputHelper output)
         Assert.Equal(new[] { 0 }, again.System<GodModeSystem>().Gods);
     }
 
+    [Heavy]
     [Fact]
     public void TheSameGodSessionTwiceGivesTheSameChecksums()
     {

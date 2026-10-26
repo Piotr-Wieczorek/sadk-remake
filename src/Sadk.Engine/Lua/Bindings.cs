@@ -148,7 +148,7 @@ public readonly struct LuaArgs
     };
 
     /// <summary>
-    /// A string; a number is formatted with <c>%.14g</c>. Nil is a Lua error where the original crashes.
+    /// A string; a number is formatted with <c>%.14g</c>. [deviation: crash]: nil is a Lua error where the original crashes.
     /// </summary>
     public string String(int i) => Raw(i) switch
     {

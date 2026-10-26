@@ -4,7 +4,8 @@ namespace Core.Game;
 
 /// <summary>
 /// The chests' section, the last of the logic part, after the sacrifices' (<c>GameFile_SaveLogic</c> S 005a9ec0 item 13;
-/// quests-sacrifices-stats.md §7). The chests are not built: the system has none.
+/// quests-sacrifices-stats.md §7). [TODO] S 0052d200: the chest records are not ported (the system has none), so the
+/// section always writes the empty table.
 /// </summary>
 [SaveSection(SavePart.Logic, After = "core.game.sacrifices")]
 public sealed partial class ChestSystem : ISaveSection

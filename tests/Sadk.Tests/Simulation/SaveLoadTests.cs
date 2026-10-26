@@ -83,6 +83,7 @@ public sealed class SaveLoadTests(ITestOutputHelper output)
         return package.Files.ReadAllBytes(file);
     }
 
+    [Heavy]
     [Fact]
     public void EveryShippedMapRoundTripsAtTheStart()
     {
@@ -93,6 +94,7 @@ public sealed class SaveLoadTests(ITestOutputHelper output)
         Assert.Empty(failures);
     }
 
+    [Heavy]
     [Fact]
     public void AConstructionRoundTrips()
     {
@@ -100,6 +102,7 @@ public sealed class SaveLoadTests(ITestOutputHelper output)
         Assert.Empty(RoundTrip("MP_2P_steinfjord", Woodcutter, new[] { 200, 900 }, 2000));
     }
 
+    [Heavy]
     [Fact]
     public void AFightRoundTrips()
     {
@@ -107,6 +110,7 @@ public sealed class SaveLoadTests(ITestOutputHelper output)
         Assert.Empty(RoundTrip("MP_2P_steinfjord", Attack, new[] { 1450, 1700 }, 2500, computers: false));
     }
 
+    [Heavy]
     [Fact]
     public void AnUpgradeRoundTrips()
     {

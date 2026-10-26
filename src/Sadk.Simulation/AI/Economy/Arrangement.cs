@@ -60,9 +60,9 @@ public sealed class FoodArrangement
     /// <summary>
     /// <c>FoodArrangement::Update</c> S 0058ced0: the group of the first input of the stone mine's product; the stone mine's entry
     /// = 1.0 while the player's stock of its product is below 5, else 0.5; then every other entry of the group whose type is a
-    /// mine (<c>size</c> 8, working mode 6) gets the weight of <see cref="UpdateProducerPriority"/> for its slot-0 product. The
-    /// original reads the mine, its product's first input, the group and the entry unchecked; a missing one ends the update
-    /// here.
+    /// mine (<c>size</c> 8, working mode 6) gets the weight of <see cref="UpdateProducerPriority"/> for its slot-0 product.
+    /// [deviation: crash] S 0058ced0: the original reads the mine, its product's first input, the group and the entry
+    /// unchecked; a missing one ends the update here.
     /// </summary>
     internal void Update()
     {

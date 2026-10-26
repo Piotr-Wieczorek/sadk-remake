@@ -110,9 +110,9 @@ public sealed partial class StatisticsSystem
     /// <c>GameQueryHelper::ComputeMilitaryStrengthPerPlayer</c> S 005335b0: every soldier of the soldier list adds
     /// <see cref="StrengthWeight"/> of its level (<c>MilitaryConfig::FindSoldierLevel</c> with its owner's tribe) to its owner;
     /// then every active player adds, for both kinds and every level of its tribe (<c>SoldierLevelRange</c>, descending), the
-    /// count of that soldier good in its building stock cache (<see cref="Player.Stock"/>) times the level's weight. The
-    /// original's level loop runs once even for a kind without levels (level −1, read unchecked); here such a kind adds
-    /// nothing.
+    /// count of that soldier good in its building stock cache (<see cref="Player.Stock"/>) times the level's weight.
+    /// [deviation: crash] S 005335b0: the original's level loop runs once even for a kind without levels (level −1, read
+    /// unchecked); here such a kind adds nothing.
     /// </summary>
     public int[] ComputeMilitaryStrengthPerPlayer()
     {

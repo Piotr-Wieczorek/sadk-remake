@@ -212,6 +212,17 @@ public sealed class WorldBuildTests
     }
 
     [Fact]
+    public void TheSpawnPointQueryAnswersInFileOrder()
+    {
+        var m = SmallMap();
+        m.Spawns.Add(new Spawn(0x41, 600, new Cell(2, 6)));
+        var world = Small(Types(), map: m);
+        var found = new List<EntityId>();
+        world.System<SpawnPointSystem>().Query(EntityKind.SpawnPoint, new GridRect(0, 0, 32, 32), found);
+        Assert.Equal(new[] { new EntityId(700), new EntityId(600) }, found);
+    }
+
+    [Fact]
     public void PlayersComeFromTheSlotsInSlotOrderAndOnlyForStartPositions()
     {
         var types = Types();
@@ -383,6 +394,7 @@ public sealed class WorldBuildTests
     /// Every shipped free-game map: its objects with their stored ids and counts, the counter, the grids as stored, the
     /// post-load order of the "added" events, no warning.
     /// </summary>
+    [Heavy]
     [Fact]
     public void EveryFreeGameMapBuildsAsTheFileHoldsIt()
     {
@@ -512,6 +524,7 @@ public sealed class WorldBuildTests
     /// for every shipped map they are the objects, the order and the vertices of the map view, which reads the lists itself,
     /// so the presentation's draws are the same.
     /// </summary>
+    [Heavy]
     [Fact]
     public void TheWorldsEventsGiveTheMapViewsObjectsInItsOrder()
     {

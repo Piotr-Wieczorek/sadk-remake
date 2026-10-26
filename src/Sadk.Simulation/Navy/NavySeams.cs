@@ -27,12 +27,18 @@ public sealed partial class NavySystem : IStreetNetHooks, ISacrificeNavy
 {
     /// <summary>
     /// The last two parts of <c>NNet::Flag::dtor</c> S 0066a8d0: the queued settlers unlinked (<see cref="FlagQueue.FlagDestroyed"/>),
-    /// then the harbour (<c>NavyLink_UnlinkHarborBuilding</c> S 0053c1f0): the flag's harbour loses it (<see cref="DetachFlag"/>).
+    /// then the harbour (<c>NavyLink_UnlinkHarborBuilding</c> S 0053c1f0): the flag's harbour loses it (<see cref="DetachFlag"/>),
+    /// then <c>Flag::UnlinkNavyObject</c> S 00669eb0: the computer players told while the flag still holds its harbour
+    /// (<c>AIPlayers_NotifyHarborRemoved</c> S 0053be70, <see cref="INavyAi"/>), then the flag's harbour reference cleared.
     /// </summary>
     void IStreetNetHooks.FlagDestroyed(Flag flag)
     {
         Net?.Queue.FlagDestroyed(flag);
-        if (HarbourById(flag.Harbour) is { } h && h.Flag == flag.Id) DetachFlag(h);
+        if (HarbourById(flag.Harbour) is { } h && h.Flag == flag.Id)
+        {
+            DetachFlag(h);
+            Ai?.HarborRemoved(flag);
+        }
         flag.Harbour = EntityId.None;
     }
 

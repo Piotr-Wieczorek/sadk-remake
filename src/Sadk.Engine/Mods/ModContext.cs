@@ -9,7 +9,9 @@ namespace Sadk.Engine.Mods;
 /// <summary>
 /// What a mod's entry point gets (mods.md §7.2): its id, log, Harmony instance (id = mod id) and the registration
 /// APIs. Every registration is recorded with the mod as owner, so the engine can take it back when the mod set is
-/// unloaded (in-process, decision 2026-10-15).
+/// unloaded (in-process, decision 2026-10-15). A registration of an open registry that hands back an <see cref="IDisposable"/>
+/// (a map layer, a character family, a rich tip, a render global, a <see cref="NamedRegistry{T}"/> entry) is given to
+/// <see cref="Own{T}"/> and taken back with the set, also when the mod's load failed.
 /// </summary>
 public sealed class ModContext
 {
@@ -81,6 +83,7 @@ public sealed class ModContext
     internal readonly List<ISettingsStage> SettingsStages = new();
     internal readonly List<(LuaContext Context, LuaLibraryEntry Library)> LuaLibraries = new();
     internal readonly List<IAssetLoader> AssetLoaders = new();
+    internal readonly List<IDisposable> Owned = new();
 
     /// <summary>
     /// The mod's C# part of the data stage.
@@ -109,4 +112,22 @@ public sealed class ModContext
     /// A loader for an asset format (assets.md §5.2).
     /// </summary>
     public void AddAssetLoader(IAssetLoader loader) => AssetLoaders.Add(loader);
+
+    /// <summary>
+    /// Hands a registration to the engine: it is disposed when the mod set is unloaded, after the mod's <c>OnUnload</c>, the
+    /// last one handed over first; also when the set's load failed and no <c>OnUnload</c> runs.
+    /// <code><![CDATA[
+    /// ctx.Own(WorldLayers.Register("core.game.map", "mymod.grid", 500, () => new GridLayer()));
+    /// ]]></code>
+    /// </summary>
+    public T Own<T>(T registration) where T : IDisposable
+    {
+        Owned.Add(registration);
+        return registration;
+    }
+
+    /// <summary>
+    /// <see cref="Own{T}"/> for each of several registrations, in their order.
+    /// </summary>
+    public void OwnAll(IEnumerable<IDisposable> registrations) => Owned.AddRange(registrations);
 }

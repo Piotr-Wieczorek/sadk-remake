@@ -171,6 +171,7 @@ public sealed class CharacterLogicTests
         Assert.False(passes.UpdateInside(2, 1));
     }
 
+    [Heavy]
     [Fact]
     public void TheSettlersOfAMatchStepAlongTheSplinesOfTheirStreetsAndPaths()
     {

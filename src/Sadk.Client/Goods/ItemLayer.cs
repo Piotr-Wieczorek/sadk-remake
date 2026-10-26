@@ -601,11 +601,5 @@ public sealed partial class ItemLayer : IMapLayer
         batches.Remove((b.Visual.Type.Index, b.Region));
     }
 
-    (int X, int Y) RegionOf(Vector3 p)
-    {
-        var g = map!.Geometry;
-        int bx = (int)MathF.Floor((p.X - g.OriginX) / (16 * g.StepX));
-        int by = (int)MathF.Floor((-p.Z - g.OriginZ) / (16 * g.StepZ));
-        return (Math.Max(0, bx) / regionBlocks, Math.Max(0, by) / regionBlocks);
-    }
+    (int X, int Y) RegionOf(Vector3 p) => map!.Geometry.RegionOf(p, regionBlocks);
 }

@@ -8,9 +8,9 @@ namespace Core.Game.AI;
 /// <c>ai::game::GameQueryHelper::ScoreSite(player, type, pos)</c> S 00534830 (ai-player.md §3.6; the body read 2026-10-16): the
 /// quality of a site for a building type. Its callers are the AI's site search and its demolition rule. [known] S 00534830
 /// and its helpers S 00532640, S 00532540, S 0052cae0, S 00539060, S 005326e0, S 005345d0, S 00533760, S 00534230,
-/// S 00540940 / S 00542890 / S 00542900, S 005409f0 / S 00542870 / S 00542d00, S 00557830, S 00557fe0. The <c>InMap</c> guard
-/// before the construction flags and the null checks on the good and the planting deposit are the remake's (the original
-/// indexes unguarded); they matter only for out-of-map positions or broken data.
+/// S 00540940 / S 00542890 / S 00542900, S 005409f0 / S 00542870 / S 00542d00, S 00557830, S 00557fe0. [deviation: crash] S 00534830:
+/// the <c>InMap</c> guard before the construction flags and the null checks on the good and the planting deposit are the
+/// remake's (the original indexes unguarded); they matter only for out-of-map positions or broken data.
 /// </summary>
 public static class SiteScore
 {

@@ -6,8 +6,8 @@ namespace Core.Game;
 /// <c>0x20018 GE_Casern_ToggleTraining</c> (<c>EventInt64_1Integer</c>: building unique, slot 0 sword / 1 bow; the barracks
 /// panel's actions 15..18; <c>HandleCommand_20018</c> S 007823f0): the slot's switch of the building's soldier training
 /// toggled and the requests resynchronised (<see cref="VillageSystem.ToggleTrainingSlot"/>). Like the original: no owner
-/// check, and any building (every building has the component). The original indexes the slot unchecked; another index is
-/// refused (game-commands.md §3.4).
+/// check, and any building (every building has the component). [deviation: crash] S 00566db0: the original indexes the slot
+/// unchecked; another index is refused (game-commands.md §3.4).
 /// </summary>
 [GameCommand("core.game.togglecaserntraining", Original = 0x20018)]
 public sealed record ToggleCasernTraining(long Building, int Slot) : IGameCommand

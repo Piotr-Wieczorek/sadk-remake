@@ -1,4 +1,5 @@
 using Godot;
+using Sadk.Engine.Mods;
 
 namespace Sadk.Presentation.Rendering;
 
@@ -47,57 +48,56 @@ public interface IWorldLayer
 
 /// <summary>
 /// The layers every world renderer of a kind is made with, in order: a map renderer gets the layers registered for maps,
-/// a lobby renderer those for the lobby village. A mod registers its layers when it loads and disposes the registrations
-/// in its <c>OnUnload</c>, so nothing keeps its code alive:
+/// a lobby renderer those for the lobby village. A mod registers its layers when it loads and hands the registrations to
+/// its context, which disposes them with the mod, so nothing keeps its code alive:
 /// <code><![CDATA[
-/// registration = WorldLayers.Register("core.game.map", "mymod.grid", 500, () => new GridLayer());
-/// // OnUnload:
-/// registration.Dispose();
+/// ctx.Own(WorldLayers.Register("core.game.map", "mymod.grid", 500, () => new GridLayer()));
 /// ]]></code>
 /// A renderer made before a registration does not get the layer; <see cref="WorldRenderer.AddLayer"/> adds one to a
 /// single renderer.
 /// </summary>
 public static class WorldLayers
 {
-    sealed record Entry(string World, string Name, int Order, Func<IWorldLayer> Create) : IDisposable
+    sealed record Entry(string Name, int Order, Func<IWorldLayer> Create);
+
+    // per world kind, the layers by name: a later registration of a name replaces the earlier one until it is disposed
+    static readonly Dictionary<string, NamedRegistry<Entry>> worlds = new(StringComparer.Ordinal);
+
+    static NamedRegistry<Entry> Of(string world)
     {
-        public void Dispose()
+        lock (worlds)
         {
-            lock (entries) entries.Remove(this);
+            if (!worlds.TryGetValue(world, out var layers)) worlds[world] = layers = new NamedRegistry<Entry>();
+            return layers;
         }
     }
 
-    static readonly List<Entry> entries = new();
-
     /// <summary>
     /// Registers a layer factory for renderers of one world kind (<see cref="WorldRenderer.WorldKind"/>); a lower
-    /// <c>order</c> is shown, updated and reported first. Dispose the result to take the layer away again.
+    /// <c>order</c> is shown, updated and reported first. A registration under a name the kind has already replaces that
+    /// layer (a mod's own terrain for <c>core.game.terrain</c>) until it is disposed; then the one it replaced is back.
+    /// Dispose the result to take the layer away again.
     /// </summary>
-    public static IDisposable Register(string world, string name, int order, Func<IWorldLayer> create)
-    {
-        var e = new Entry(world, name, order, create);
-        lock (entries) entries.Add(e);
-        return e;
-    }
+    public static IDisposable Register(string world, string name, int order, Func<IWorldLayer> create) =>
+        Of(world).Register(name, new Entry(name, order, create));
 
     /// <summary>
     /// A new layer of every kind registered for a world kind, in order.
     /// </summary>
-    public static IReadOnlyList<IWorldLayer> CreateAll(string world)
-    {
-        List<Entry> matching;
-        lock (entries) matching = entries.Where(e => e.World == world).ToList();
-        return matching.OrderBy(e => e.Order).ThenBy(e => e.Name, StringComparer.Ordinal).Select(e => e.Create()).ToList();
-    }
+    public static IReadOnlyList<IWorldLayer> CreateAll(string world) =>
+        Of(world).Entries.Select(e => e.Value).OrderBy(e => e.Order).ThenBy(e => e.Name, StringComparer.Ordinal)
+            .Select(e => e.Create()).ToList();
 
     /// <summary>
-    /// What is registered: world kind, layer name and order.
+    /// What is registered: world kind, layer name and order (each name's layer in effect).
     /// </summary>
     public static IReadOnlyList<(string World, string Name, int Order)> Registered
     {
         get
         {
-            lock (entries) return entries.Select(e => (e.World, e.Name, e.Order)).ToList();
+            List<(string, NamedRegistry<Entry>)> all;
+            lock (worlds) all = worlds.Select(p => (p.Key, p.Value)).ToList();
+            return all.SelectMany(w => w.Item2.Entries.Select(e => (w.Item1, e.Name, e.Value.Order))).ToList();
         }
     }
 }

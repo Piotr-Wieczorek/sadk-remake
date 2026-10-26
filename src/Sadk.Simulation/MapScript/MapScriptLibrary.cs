@@ -43,7 +43,8 @@ public abstract class MapScriptLibrary : LuaLibrary
         World.Map is { } map && x >= 0 && y >= 0 && x < map.Width && y < map.Height;
 
     /// <summary>
-    /// A call the remake does not provide yet (its system or operation is not built): reported once per binding (the log,
+    /// A call the remake does not provide yet (its system or operation is not ported; the binding's doc names it as a
+    /// <c>[TODO]</c>): reported once per binding (the log,
     /// <see cref="MapScriptSystem.Reports"/>), then answered with the original's neutral result, by default no value (the
     /// failed-guard convention; a predicate reads it as nil).
     /// </summary>
@@ -116,7 +117,7 @@ public sealed class DefaultLibrary : MapScriptLibrary
 
     /// <summary>
     /// <c>Default.Wait(seconds)</c> S 005cde50 yields the calling thread by wall time; no shipped script calls it, and the
-    /// remake's wait by ticks (lua.md §2.8) is not built.
+    /// remake's wait by ticks (lua.md §2.8) is a [TODO] S 005cde50: not built, the call is reported once.
     /// </summary>
     [LuaFunction("Wait", Class = BindingClass.Local)]
     public LuaResult Wait(LuaArgs a) => Unbuilt("Default.Wait", "waits by ticks, lua.md §2.8");

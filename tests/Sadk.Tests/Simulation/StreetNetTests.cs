@@ -229,6 +229,7 @@ public sealed class StreetNetTests
         Assert.Equal(street.Length, s.Net.GetFlagPathCost(castle, end, 0));
     }
 
+    [Heavy]
     [Fact]
     public void AStreetIsUpgradedAfterTheMeasuringPeriodOnlyWhenItsTribeHasASecondCarrier()
     {
@@ -432,6 +433,7 @@ public sealed class StreetNetTests
     /// flag's removal with reason 3 (the tooltip <c>Action_Flag_Destroy_3</c>), tested before the building's other reasons; the
     /// command 0x20005 is refused. The attack session of SaveLoadTests (a guard house, its street, the attack at tick 1400).
     /// </summary>
+    [Heavy]
     [Fact]
     public void ABuildingUnderAttackBlocksItsFlagsRemovalWithReasonThree()
     {

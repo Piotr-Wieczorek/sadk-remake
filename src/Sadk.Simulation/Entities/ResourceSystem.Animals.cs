@@ -38,14 +38,14 @@ public sealed partial class ResourceSystem
         var def = DefOf(a);
         switch (a.State)
         {
-            case 0:
+            case AnimalStates.Idle:
                 if (--a.Counter < 0)
                 {
                     a.Counter = -1;
-                    a.State = 1;
+                    a.State = AnimalStates.WantsToRoam;
                 }
                 break;
-            case 1:
+            case AnimalStates.WantsToRoam:
                 if (RoamSearchesThisTick > 1)
                 {
                     a.Counter++;
@@ -65,7 +65,7 @@ public sealed partial class ResourceSystem
                 RoamSearchesThisTick++;
                 Roam(a, def);
                 break;
-            case 2:
+            case AnimalStates.Walking:
                 // FLDZ; FCOMP progress; TEST AH,0x41; JNP: at rest when the progress is below 0 (or NaN)
                 if (!(a.Interpolator.Progress >= 0f))
                 {
@@ -75,18 +75,18 @@ public sealed partial class ResourceSystem
                         a.Counter = (int)(diff * def.IdleTimeFactor * 10.0f);
                     }
                     else a.Counter = 0;
-                    a.State = 0;
+                    a.State = AnimalStates.Idle;
                 }
                 break;
-            case 5:
-                if (++a.Counter >= def.DyingTime) SetState(a, 7);
+            case AnimalStates.Dying:
+                if (++a.Counter >= def.DyingTime) SetState(a, AnimalStates.Dead);
                 break;
-            case 6:
+            case AnimalStates.JustSpawned:
                 StartWalk(a, HexGrid.Step(a.Cell, 1));
                 // the constant at S 007db630 is the double of 0.1f, so this is float arithmetic
                 a.TimeStamp = 0.1f / def.MovementSpeed + a.TimeStamp;
                 break;
-            case 8:
+            case AnimalStates.Disappearing:
                 if (++a.Counter >= def.DisappearingTime) return true;
                 break;
         }
@@ -124,7 +124,7 @@ public sealed partial class ResourceSystem
     {
         a.TimeStamp = Now() / 10.0f;
         StartMoveTo(a, target);
-        a.State = 2;
+        a.State = AnimalStates.Walking;
     }
 
     void SetState(Animal a, int state)
@@ -282,7 +282,7 @@ public sealed partial class ResourceSystem
         a.FinePos = cell.SampleVertex;
         var def = DefOf(a);
         if (Map.InMap(cell)) Register(a, cell);
-        a.State = 0;
+        a.State = AnimalStates.Idle;
         int rnd = (int)World.Random.Next();
         int n = (int)((float)def.MoveDistance / def.MovementSpeed * def.IdleTimeFactor);
         // the original divides by n with no test (IDIV); the remake takes 0 for a type whose quotient truncates to 0
@@ -303,7 +303,7 @@ public sealed partial class ResourceSystem
     public Animal SpawnAnimalWalking(RegistryEntry type, MapPos cell)
     {
         var a = SpawnAnimal(type, cell);
-        a.State = 6;
+        a.State = AnimalStates.JustSpawned;
         return a;
     }
 
@@ -316,7 +316,7 @@ public sealed partial class ResourceSystem
     {
         if (!animals.TryGetValue(a.Id, out var held) || held != a) return;
         AreaRemove(a);
-        a.State = 9;
+        a.State = AnimalStates.Destroyed;
         if (a.Hunter.IsValid) UnlinkHunter(a.Hunter, a, erase: false);
         World.Emit(a.Removed(reason));
         if (a.Interpolator.IsMoving)
@@ -369,7 +369,7 @@ public sealed partial class ResourceSystem
     /// </summary>
     public void LinkHunter(Animal a, EntityId building)
     {
-        SetState(a, 4);
+        SetState(a, AnimalStates.LinkedByHunter);
         a.Hunter = building;
     }
 
@@ -385,7 +385,7 @@ public sealed partial class ResourceSystem
         foreach (var h in LinkHandlers) h.HuntedAnimalUnlinked(building, a);
         if (!a.IsDead) return;
         if (erase) EraseAnimal(a, RemoveReason.Destroyed);
-        else a.State = a.Interpolator.Progress >= 0f ? 2 : 0;
+        else a.State = a.Interpolator.Progress >= 0f ? AnimalStates.Walking : AnimalStates.Idle;
     }
 
     /// <summary>
@@ -396,7 +396,7 @@ public sealed partial class ResourceSystem
     {
         if (a.IsDead) return;
         a.Counter = 0;
-        SetState(a, 5);
+        SetState(a, AnimalStates.Dying);
     }
 
     /// <summary>
@@ -406,7 +406,7 @@ public sealed partial class ResourceSystem
     public void StartDisappearing(Animal a)
     {
         a.Counter = 0;
-        SetState(a, 8);
+        SetState(a, AnimalStates.Disappearing);
     }
 
     /// <summary>

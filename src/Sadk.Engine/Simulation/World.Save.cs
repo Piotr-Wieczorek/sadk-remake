@@ -107,9 +107,9 @@ public sealed partial class World
 
     /// <summary>
     /// The map part's record: the logic system's record (<c>NLogic::System::Save</c> S 005275c0: the next unique id,
-    /// <c>running</c>, the three timing floats, the tick counter), then every <see cref="IMapPartSource"/> in tick order. Until a
-    /// navy system exports its section, the sea routes and harbours are the ones the world was built with (they do not change
-    /// without ships).
+    /// <c>running</c>, the three timing floats, the tick counter), then every <see cref="IMapPartSource"/> in tick order; the
+    /// sections none of them names (<see cref="IMapPartSource.MapSections"/>) are the ones the world was built with
+    /// (<see cref="MapPartSections"/>).
     /// </summary>
     public S2mMap ExportMapPart(LogicClock clock)
     {
@@ -123,13 +123,16 @@ public sealed partial class World
             AccumulatedTime = clock.AccumulatedTime,
             TickCounter = unchecked((uint)Tick),
         };
+        var claimed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var s in systems)
-            if (s is IMapPartSource source) source.ExportMap(m);
-        if (!systems.Any(s => s is IMapPartSource && s.Id == "core.game.navy") && inputMap is not null)
-        {
-            m.Routes.AddRange(inputMap.Routes);
-            m.Harbors.AddRange(inputMap.Harbors);
-        }
+            if (s is IMapPartSource source)
+            {
+                source.ExportMap(m);
+                claimed.UnionWith(source.MapSections);
+            }
+        if (inputMap is not null)
+            foreach (var (name, copy) in MapPartSections.All)
+                if (!claimed.Contains(name)) copy(inputMap, m);
         return m;
     }
 

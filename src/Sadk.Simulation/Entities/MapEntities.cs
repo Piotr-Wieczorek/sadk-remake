@@ -90,6 +90,16 @@ public sealed class Deposit : MapEntity, IGrowthView
 }
 
 /// <summary>
+/// The states of <c>Animal +0x88</c> (<c>Animal::Update</c> S 005420c0, map-resources.md §3.10; the names are the remake's): kept
+/// as the original's numbers because saves store them and the checksum compares them. No code read writes 3.
+/// </summary>
+public static class AnimalStates
+{
+    public const int Idle = 0, WantsToRoam = 1, Walking = 2, LinkedByHunter = 4, Dying = 5, JustSpawned = 6, Dead = 7,
+        Disappearing = 8, Destroyed = 9;
+}
+
+/// <summary>
 /// A wild animal (<c>NResources::Animal</c>, 0xb8 bytes, map-resources.md §2.6, §3.10), with its movement
 /// (<c>NResources::Movement</c> at +0x2c: <c>NMovement::Base</c>, the owner, the path, the registered cell) as the map stores
 /// it. Its <see cref="MapEntity.Cell"/> is the movement's current cell (+0x30) and its <see cref="MapEntity.FinePos"/> that
@@ -166,8 +176,7 @@ public sealed class Animal : MapEntity, IMotionView
     public int Heading { get; set; }
 
     /// <summary>
-    /// +0x88: 0 idle, 1 wants to roam, 2 walking, 4 linked by a hunter, 5 dying, 6 just spawned, 7 dead, 8 disappearing,
-    /// 9 destroyed.
+    /// +0x88: one of <see cref="AnimalStates"/>.
     /// </summary>
     public int State { get; set; }
 
@@ -189,7 +198,8 @@ public sealed class Animal : MapEntity, IMotionView
     /// <summary>
     /// The states in which it is dead or dying (<c>NResources::Animal::IsDead</c> S 0053bda0: 5, 7, 8, 9).
     /// </summary>
-    public bool IsDead => State is 5 or 7 or 8 or 9;
+    public bool IsDead => State is AnimalStates.Dying or AnimalStates.Dead or AnimalStates.Disappearing
+        or AnimalStates.Destroyed;
 
     /// <summary>
     /// <c>Animal::IsAliveAndUnreserved</c> S 00541c60: not dead and no hunter reserved it.

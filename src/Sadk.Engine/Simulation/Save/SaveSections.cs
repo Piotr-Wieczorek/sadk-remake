@@ -88,11 +88,108 @@ public interface ISaveSection
 /// spawn points): on a save it copies its live state into the map record that is then written in the map file's own layout
 /// (<c>S2mWriter</c>), and on a load the world's build reads it back through the ordinary <see cref="WorldBuildPhase.LoadMap"/>
 /// phase, as the original's <c>GameFile_LoadMap</c> reads a save's map part with the map loader. Systems are asked in tick
-/// order; the record starts empty, with the logic system's record (id counter, timing, tick) already set by the world.
+/// order; the record starts empty, with the logic system's record (id counter, timing, tick) already set by the world. Each
+/// source names the map part's sections it writes (<see cref="MapSections"/>); a section no system of the mod set writes is
+/// the one the world was built with, copied by the world (<see cref="MapPartSections"/>).
 /// </summary>
 public interface IMapPartSource
 {
+    /// <summary>
+    /// The sections of the map part this system writes in <see cref="ExportMap"/>, by their names in
+    /// <see cref="MapPartSections"/>.
+    /// </summary>
+    IReadOnlyList<string> MapSections { get; }
+
     void ExportMap(S2mMap map);
+}
+
+/// <summary>
+/// The sections of the map part after the logic system's record, named by their tags in the map file (<c>GameFile_SaveMap</c>
+/// S 005a9fa0, the order of <c>S2mWriter</c>; save-format.md §3.2), each with the fields of the map record (<c>S2mMap</c>) it
+/// holds. A section that no <see cref="IMapPartSource"/> of the mod set claims is copied from the map the world was built
+/// with (a mod set without ships keeps the map's sea routes and harbours, which do not change without them).
+/// </summary>
+public static class MapPartSections
+{
+    /// <summary>
+    /// <c>MapInfo</c>: the map's name, players, start positions, chests, initial goods and sacrifices.
+    /// </summary>
+    public const string Info = "MapInfo";
+
+    /// <summary>
+    /// <c>MapSystem</c>: the size, the elevation, patterns, grid states, ground resources, territory, exploration and continents.
+    /// </summary>
+    public const string Map = "MapSystem";
+
+    /// <summary>
+    /// <c>resources</c>: the deposits, the animals, the map's tree type and the animals' roam scheduling.
+    /// </summary>
+    public const string Resources = "resources";
+
+    /// <summary>
+    /// <c>DoodadsSystem</c>: the doodads of the three lists.
+    /// </summary>
+    public const string Doodads = "DoodadsSystem";
+
+    /// <summary>
+    /// <c>Logic Ambients</c>: the ambient sound sources.
+    /// </summary>
+    public const string Ambients = "Logic Ambients";
+
+    /// <summary>
+    /// <c>Navy System</c>: the sea routes and the harbours.
+    /// </summary>
+    public const string Navy = "Navy System";
+
+    /// <summary>
+    /// <c>Logic SpawnSystem</c>: the spawn points.
+    /// </summary>
+    public const string Spawns = "Logic SpawnSystem";
+
+    /// <summary>
+    /// The sections in the map part's order, each with how it is copied from one record into another.
+    /// </summary>
+    public static IReadOnlyList<(string Name, Action<S2mMap, S2mMap> Copy)> All { get; } = new (string, Action<S2mMap, S2mMap>)[]
+    {
+        (Info, (from, to) => to.Info = from.Info),
+        (Map, (from, to) =>
+        {
+            to.Width = from.Width;
+            to.Height = from.Height;
+            to.MinHeight = from.MinHeight;
+            to.VertexWidth = from.VertexWidth;
+            to.VertexHeight = from.VertexHeight;
+            to.Heights = from.Heights;
+            to.Patterns = from.Patterns;
+            to.GridStates = from.GridStates;
+            to.GroundResources = from.GroundResources;
+            to.Territory = from.Territory;
+            to.Exploration = from.Exploration;
+            to.Continent = from.Continent;
+            to.Continents.AddRange(from.Continents);
+            to.LandCellCount = from.LandCellCount;
+        }),
+        (Resources, (from, to) =>
+        {
+            to.ResourcesVersion = from.ResourcesVersion;
+            to.Deposits.AddRange(from.Deposits);
+            to.Animals.AddRange(from.Animals);
+            to.MapTreeType = from.MapTreeType;
+            to.RoamTurn = from.RoamTurn;
+            to.RoamSearchesThisTick = from.RoamSearchesThisTick;
+        }),
+        (Doodads, (from, to) =>
+        {
+            for (int i = 0; i < to.Doodads.Length && i < from.Doodads.Length; i++) to.Doodads[i].AddRange(from.Doodads[i]);
+        }),
+        (Ambients, (from, to) => to.Ambients.AddRange(from.Ambients)),
+        (Navy, (from, to) =>
+        {
+            to.Routes.AddRange(from.Routes);
+            to.Harbors.AddRange(from.Harbors);
+        }),
+        (Spawns, (from, to) => to.Spawns.AddRange(from.Spawns)),
+    };
 }
 
 /// <summary>

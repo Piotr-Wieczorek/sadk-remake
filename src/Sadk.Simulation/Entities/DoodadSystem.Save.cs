@@ -6,6 +6,11 @@ namespace Core.Game;
 public sealed partial class DoodadSystem : IMapPartSource
 {
     /// <summary>
+    /// The map part's sections this system writes.
+    /// </summary>
+    public IReadOnlyList<string> MapSections => new[] { MapPartSections.Doodads };
+
+    /// <summary>
     /// <c>NDoodads::System::Store</c> S 00543bf0: the static, the temporary and the blocking doodads, each by ascending id; a
     /// record carries the lifetime when its type has one (map-format.md §4.13). The vertex indices are rebuilt by the load.
     /// </summary>

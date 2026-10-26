@@ -125,6 +125,7 @@ public sealed class GroundOcclusionTests
     /// and a tree's arrival, timed (reported, not asserted). With <c>SADK_OCCLUSION_DUMP=&lt;file.pgm&gt;</c> the R channel is
     /// written as a picture.
     /// </summary>
+    [Heavy]
     [InstallationFact]
     public void SteinfjordBakeTimes()
     {

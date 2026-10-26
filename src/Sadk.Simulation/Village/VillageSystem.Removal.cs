@@ -167,8 +167,9 @@ public sealed partial class VillageSystem
 
     /// <summary>
     /// <c>RemoveRemains</c> S 00558ec0: the remains destroyed (footprint unblocked, "remains destroyed"); a remains type with a
-    /// doodad after finishing leaves it on the cell (all three are commented out in the shipped <c>remains.lua</c>; the doodad
-    /// system's placement is not built, so it is reported); the construction flags within radius 4 invalidated.
+    /// doodad after finishing leaves it on the cell (all three are commented out in the shipped <c>remains.lua</c>;
+    /// [TODO] S 00558ec0: that doodad is not placed, a remains type with one is reported); the construction flags within
+    /// radius 4 invalidated.
     /// </summary>
     void RemoveRemains(Remains r)
     {

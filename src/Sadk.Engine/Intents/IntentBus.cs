@@ -254,8 +254,8 @@ public sealed class IntentBus
             foreach (var o in overruled)
                 host.Log($"intents: {ev.Id}: the listener {o.Listener.Name} would switch to {o.Intent.Key}; {b.Listener.Name} wins");
         }
-        else if (ev.Id == "engine.start" && hostModes.ContainsKey("engine.shell"))
-            Emit(Intent.Of("engine.shell", ("reason", "no mod enters a mode at engine.start")).WithEmitter(IntentTable.Engine));
+        else if (ev.Id == EngineIds.Start && hostModes.ContainsKey(EngineIds.Shell))
+            Emit(Intent.Of(EngineIds.Shell, ("reason", "no mod enters a mode at engine.start")).WithEmitter(IntentTable.Engine));
     }
 
     static bool Beats(IntentListener a, IntentListener b) =>
@@ -307,8 +307,8 @@ public sealed class IntentBus
         catch (Exception e)
         {
             host.LogError($"intents: the mode {decl.Id} of {decl.Owner} failed to enter: {Unwrap(e)}");
-            if (decl.Id != "engine.shell" && hostModes.ContainsKey("engine.shell") && table?.Find("engine.shell") is { } shell)
-                Enter(shell, Intent.Of("engine.shell", ("reason", $"the mode {decl.Id} failed: {Unwrap(e)}")));
+            if (decl.Id != EngineIds.Shell && hostModes.ContainsKey(EngineIds.Shell) && table?.Find(EngineIds.Shell) is { } shell)
+                Enter(shell, Intent.Of(EngineIds.Shell, ("reason", $"the mode {decl.Id} failed: {Unwrap(e)}")));
             return;
         }
         current = mode;
@@ -360,7 +360,7 @@ public sealed class IntentBus
     /// <summary>
     /// An overlay's own close: queued as <c>engine.close</c>, so the view is not freed inside its own button's signal.
     /// </summary>
-    internal void Close(Overlay overlay) => Emit(Intent.Of("engine.close", ("overlay", overlay.Id)).WithEmitter(overlay.Owner));
+    internal void Close(Overlay overlay) => Emit(Intent.Of(EngineIds.Close, ("overlay", overlay.Id)).WithEmitter(overlay.Owner));
 
     void CloseAt(int i)
     {
@@ -377,7 +377,7 @@ public sealed class IntentBus
         try
         {
             if (hostHandlers.TryGetValue(decl.Id, out var run)) run(args);
-            else if (decl.Id == "engine.close")
+            else if (decl.Id == EngineIds.Close)
             {
                 int at = overlays.FindIndex(o => o.Decl.Id == args.String("overlay"));
                 if (at >= 0) CloseAt(at);

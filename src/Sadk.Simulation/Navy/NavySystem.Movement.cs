@@ -66,7 +66,8 @@ public sealed partial class NavySystem
     {
         var m = s.Movement;
         if (HexGrid.Distance(target, m.Cell) == 0) return false;
-        // the original searches toward the static empty docking position (−1, −1) unchecked (navy.md §3.1 rule 4); not reached
+        // [deviation: crash] S 00772b00: the original searches toward the static empty docking position (−1, −1) unchecked
+        // (navy.md §3.1 rule 4); not reached
         if (!Map.InMap(target) || !Map.InMap(m.Cell))
         {
             ClearPath(m);

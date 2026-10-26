@@ -51,6 +51,7 @@ public sealed class ShipFeedTests
         }
     }
 
+    [Heavy]
     [Fact]
     public void TheShipFeedShowsShips()
     {

@@ -100,8 +100,8 @@ public sealed class DestructionSystem
     /// <c>enableDeposits</c> or <c>enableFields</c>, or the type hunts; the building is a construction site or has a worker; and
     /// <see cref="SiteScore.Score"/> at its position is not above 0, or, above 0, the type fishes (working mode 3) and its
     /// productivity statistic is 0. A building whose product has the <see cref="AiGoodRolesDef.Timber"/> role stays when its
-    /// cell has a forester and exactly one production of that good. The original reads worker slot 0 unchecked; an empty slot
-    /// counts as not working.
+    /// cell has a forester and exactly one production of that good. [deviation: crash] S 0058dae0: the original reads worker slot 0
+    /// unchecked; an empty slot counts as not working.
     /// </summary>
     public bool CanDemolish(AiBuilding b)
     {

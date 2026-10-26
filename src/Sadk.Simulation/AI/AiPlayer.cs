@@ -242,7 +242,8 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// Row 6 of §4: <c>MilitarySystem::Update</c> S 00585380 (MilitaryBuildingCreation 311 in Expansion/, the attack system, the
-    /// attack watches and the limiter in Military/; the soldier, weapon, coin, catapult, upgrade and casern modules not built).
+    /// attack watches and the limiter in Military/; [TODO] S 00585380: the soldier, weapon, coin, catapult, upgrade and casern
+    /// modules are not ported).
     /// </summary>
     partial void UpdateMilitary(uint t);
 

@@ -110,7 +110,7 @@ public sealed partial class NavySystem : IMilitaryNavy
     public Harbour? FindOwnHarbourConnectedToTargetHarbour(MapPos from, MapPos target, int player, int targetOwner, bool militaryActive)
     {
         int status = 0;
-        // the original passes H1 on unchecked; a missing landing harbour connects to nothing
+        // [deviation: crash] S 005b65d0: the original passes H1 on unchecked; a missing landing harbour connects to nothing
         if (FindNearestWithPlayerShipRoute(target, player, targetOwner, militaryActive, ref status) is not { } h1) return null;
         return FindNearestConnectedTo(from, player, h1, 25);
     }
@@ -167,7 +167,7 @@ public sealed partial class NavySystem : IMilitaryNavy
     {
         if (FindOwnHarbourConnectedToTargetHarbour(building.Cell, target.Cell, building.Owner, target.Owner, true) is not { } h2) return EntityId.None;
         int status = 0;
-        // the original reads H1 unchecked
+        // [deviation: crash] S 00575510: the original reads H1 unchecked
         if (FindNearestWithPlayerShipRoute(target.Cell, building.Owner, target.Owner, true, ref status) is not { } h1) return EntityId.None;
         if (FindExitConnectedTo(h1, h2) is null) return EntityId.None;
         if (HexGrid.Distance(h1.Cell, target.Cell) >= target.TerritoryRange + 1) return EntityId.None;
@@ -335,7 +335,7 @@ public sealed partial class NavySystem : IMilitaryNavy
                 break;
             }
         if (all) return true;
-        // the original reads the harbour unchecked
+        // [deviation: crash] S 005b9f30: the original reads the harbour unchecked
         if (HarbourById(s.Movement.TargetHarbour) is not { } h) return false;
         foreach (var id in s.MilitarySoldiers.ToArray())
         {
@@ -367,8 +367,8 @@ public sealed partial class NavySystem : IMilitaryNavy
                 // [known] S 005ba250 case 0 is unchecked: GetEndHarborOwnedBy S 005b6970 returns null when no end is the owner's (and
                 // reads a null route), and MoveToHarbor S 005b97f0 dereferences it (harbor+0x18, FindDockingPositionOf), so the original
                 // crashes. It can happen: a harbour exit (UnlinkMovementsOfPlayer S 005b70a0 -> NavyLink_UnlinkMovementRoute S 0053c3f0)
-                // takes the ship off its route without finishing the mission. Refined deviation of a crash (compatibility mode cannot
-                // reproduce it): the ship stays where it is.
+                // takes the ship off its route without finishing the mission. [deviation: crash] S 005ba250: the ship stays where it
+                // is.
                 if (route is not null && EndHarbourOwnedBy(route, s.Owner) is { } own) MoveToHarbour(s, own);
                 s.MilitaryState = 1;
                 return false;
@@ -384,7 +384,7 @@ public sealed partial class NavySystem : IMilitaryNavy
                 // [known] the fight read (S 005ba250, Generic_GetDword18 of +0x20, then +0x1c) is unchecked but cannot be reached while
                 // the mission is active: the Fight dtor unlinks it through NavyLink_UnlinkMilitaryFight S 0053c160 -> Military::Finish
                 // S 005ba190 (here: DeleteFight -> FightDeleted -> UnlinkMilitaryFight -> FinishMilitary). A null route here (harbour
-                // exit, S 005b70a0 / S 0053c3f0) is a crash in the original; the remake goes to 7 (refined deviation of a crash). The
+                // exit, S 005b70a0 / S 0053c3f0) is a crash in the original; [deviation: crash] S 005ba250: the remake goes to 7. The
                 // original goes to 7 only when the defender owns no route end.
                 var fight = Military?.FightById(s.MilitaryFight);
                 if (route is not null && fight is not null && EndHarbourOwnedBy(route, fight.DefenderPlayer) is { } enemy)

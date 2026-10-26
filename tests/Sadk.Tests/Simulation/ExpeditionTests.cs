@@ -38,6 +38,7 @@ public sealed class ExpeditionTests(ITestOutputHelper output)
         return new Run(world, world.System<NavySystem>(), world.System<StreetNetSystem>());
     }
 
+    [Heavy]
     [Fact]
     public void AnExpeditionLandsAndPlacesItsBuilding()
     {

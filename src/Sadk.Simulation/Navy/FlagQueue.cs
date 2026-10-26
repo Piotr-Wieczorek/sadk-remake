@@ -70,7 +70,7 @@ public sealed class FlagQueue : IFlagQueue
         var net = Net;
         if (net.FlagAt(MapGrid.Of(walker.Cell)) is not { } flag || !flag.Harbour.IsValid || walker.NextFlag.IsNone) return false;
         if (net.FlagAt(MapGrid.Of(walker.NextFlag)) is not { } next || !next.Harbour.IsValid) return false;
-        // NNet::Flag::FindShortestLinkToFlag(next, flag); the original reads the link's street unchecked
+        // NNet::Flag::FindShortestLinkToFlag(next, flag); [deviation: crash]: the original reads the link's street unchecked
         if (next.FindShortestLinkToFlag(flag) is not { } street || !street.ShipRoute.IsValid) return false;
         LinkWaitingSettler(flag, owner);
         return true;

@@ -164,6 +164,7 @@ public sealed class AiStreetsTests(ITestOutputHelper output)
         Assert.True(streets.Active);
     }
 
+    [Heavy]
     [Fact]
     public void TwoMatchesWithTheComputerStayIdentical()
     {

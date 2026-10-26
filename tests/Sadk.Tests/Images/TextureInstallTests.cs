@@ -32,6 +32,7 @@ public class TextureInstallTests
 
     public TextureInstallTests(ITestOutputHelper output) => this.output = output;
 
+    [Heavy]
     [InstallFact]
     public void ConvertsEveryTextureAndImage()
     {

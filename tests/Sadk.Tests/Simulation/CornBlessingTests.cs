@@ -132,6 +132,7 @@ public sealed class CornBlessingTests(ITestOutputHelper output)
     /// units, 4 under <c>sacrifice_nilflood</c>; the Egyptians' farm (<c>egyptCorn</c> 1) puts down 1 with or without
     /// <c>sacrifice_nilfloodEgypt</c>, since the original doubles only the literal <c>corn</c> (S 00661c50).
     /// </summary>
+    [Heavy]
     [Fact]
     public void TheOriginalRuleDoublesOnlyCorn()
     {
@@ -147,6 +148,7 @@ public sealed class CornBlessingTests(ITestOutputHelper output)
     /// farm's product, so the Bavarians' still doubles <c>corn</c> and the Egyptians' now doubles <c>egyptCorn</c>; without a
     /// blessing nothing changes. With its setting <c>refined.fieldBlessing</c> off the rule is the original's again.
     /// </summary>
+    [Heavy]
     [Fact]
     public void TheRefinedModDoublesEachTribesGrain()
     {

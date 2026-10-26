@@ -16,7 +16,7 @@ namespace Core.Game;
 /// </summary>
 [SimSystem("core.game.ai", After = "core.game.statistics")]
 [BuildOrder(WorldBuildPhase.NewGame, Before = "core.game.players")]
-public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler, IVillageAi, IMilitaryAi
+public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler, IVillageAi, IMilitaryAi, INavyAi
 {
     AiPlayer[] players = Array.Empty<AiPlayer>();
     AiData? data;
@@ -122,6 +122,26 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
     }
 
     /// <summary>
+    /// <c>AIPlayers_NotifyHarborAdded</c> S 0053be50, from <c>Flag::LinkNavyObject</c> S 00669e60 when a flag is linked to the
+    /// harbour on its cell: the flag owner's computer player, when active, files the harbour (<see cref="AiPlayer.AddHarbor"/>).
+    /// [deviation: crash] S 0053be50: the original indexes its players with the owner unchecked; an owner that is no slot files
+    /// nothing.
+    /// </summary>
+    public void HarborAdded(Flag flag)
+    {
+        if (PlayerTable.IsSlot(flag.Owner) && players.Length > flag.Owner && players[flag.Owner].Active) players[flag.Owner].AddHarbor(flag);
+    }
+
+    /// <summary>
+    /// <c>AIPlayers_NotifyHarborRemoved</c> S 0053be70, from <c>Flag::UnlinkNavyObject</c> S 00669eb0 while the flag still holds
+    /// its harbour: the flag owner's computer player, when active, drops it (<see cref="AiPlayer.RemoveHarbor"/>).
+    /// </summary>
+    public void HarborRemoved(Flag flag)
+    {
+        if (PlayerTable.IsSlot(flag.Owner) && players.Length > flag.Owner && players[flag.Owner].Active) players[flag.Owner].RemoveHarbor(flag);
+    }
+
+    /// <summary>
     /// <c>NAI::System::Tick</c> S 00581a30 (read 2026-10-16): while enabled the AI tick raised; per slot 0..7 the military map
     /// stepped when the slot's game player is active, then an active computer player is deactivated when it has no cell, else
     /// updated with the AI tick; then the shared resource maps stepped.
@@ -185,6 +205,23 @@ public sealed partial class ComputerPlayerSystem : SimSystem, INewPlayerHandler,
     partial void WriteMilitaryMap(ChecksumWriter w, int slot);
 
     partial void WriteResourceMaps(ChecksumWriter w);
+}
+
+/// <summary>
+/// The computer players' side of the harbours (<c>AIPlayers_NotifyHarborAdded</c> / <c>Removed</c>): the navy calls the first
+/// system in tick order that implements it when a flag is linked to its harbour and when that link goes.
+/// </summary>
+public interface INavyAi
+{
+    /// <summary>
+    /// S 0053be50.
+    /// </summary>
+    void HarborAdded(Flag flag);
+
+    /// <summary>
+    /// S 0053be70.
+    /// </summary>
+    void HarborRemoved(Flag flag);
 }
 
 /// <summary>

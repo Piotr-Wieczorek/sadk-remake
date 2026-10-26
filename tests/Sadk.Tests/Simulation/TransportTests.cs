@@ -281,6 +281,7 @@ public sealed class TransportTests(ITestOutputHelper output)
         Assert.True(s.Transport.IsFree(p));
     }
 
+    [Heavy]
     [Fact]
     public void ACarrierAtAFullFlagGivesThePackageUpAfterThreeHundredSixtyFailedTries()
     {
@@ -334,6 +335,7 @@ public sealed class TransportTests(ITestOutputHelper output)
         Assert.Equal(SettlerStates.CarrierWaitForPackage, settlers.ById(toSite.Carrier)!.State);
     }
 
+    [Heavy]
     [Fact]
     public void TheSameSessionTwiceGivesTheSameChecksums()
     {

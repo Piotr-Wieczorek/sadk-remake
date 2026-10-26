@@ -195,6 +195,7 @@ public sealed class AiPlayerTests(ITestOutputHelper output)
     /// Every free-game map with its own setup (a human in slot 0, computers in the other start positions) runs 10 000 ticks
     /// without an exception, every computer player active and its castle mirrored.
     /// </summary>
+    [Heavy]
     [Theory]
     [MemberData(nameof(FreeGameMaps))]
     public void EveryFreeGameMapRunsWithItsComputerPlayers(string name)

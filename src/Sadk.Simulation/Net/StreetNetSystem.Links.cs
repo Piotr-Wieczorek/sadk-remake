@@ -93,11 +93,10 @@ public sealed partial class StreetNetSystem
 
     /// <summary>
     /// <c>NNet::System::RecomputeFlagContinent(flag, kind)</c> S 00667a30 (nothing while the net is cleared, which a load
-    /// does; not built yet): the owner's
-    /// path-cost cache of the kind emptied, the owner's search marks reset, every flag reachable through streets usable for
-    /// the kind collected depth first in link order (<c>NNet_CollectConnectedFlags</c> S 00666250), one new id drawn, each
-    /// collected flag's old continent removed from the index and the new id stored, the new id entered with the collected
-    /// flags.
+    /// does; [TODO] S 00667a30: that early-out is not ported): the owner's path-cost cache of the kind emptied, the owner's
+    /// search marks reset, every flag reachable through streets usable for the kind collected depth first in link order
+    /// (<c>NNet_CollectConnectedFlags</c> S 00666250), one new id drawn, each collected flag's old continent removed from the
+    /// index and the new id stored, the new id entered with the collected flags.
     /// </summary>
     internal void RecomputeFlagContinent(Flag flag, int netKind)
     {

@@ -164,8 +164,8 @@ public sealed class ForesterConstruction : IOrderOwner
     /// <c>A</c> = the cell's amount of <c>Q</c> (<see cref="CellSystem.GetResourceAmountForCell"/>). A cell with foresters (its
     /// consumer list) has every finished one switched off when <c>A</c> is above the threshold and on otherwise (only when its
     /// state differs); a cell without one, with <c>A</c> below the threshold and a production of <c>P</c>, gets a forester
-    /// request by cell, priority 50. The cursor then advances. The original reads the cost lists unchecked; an empty one ends
-    /// the update here.
+    /// request by cell, priority 50. The cursor then advances. [deviation: crash] S 005a41d0: the original reads the cost lists
+    /// unchecked; an empty one ends the update here.
     /// </summary>
     internal void Update()
     {
@@ -320,8 +320,8 @@ public sealed class ShipConstruction : IOrderOwner
     /// and each cell's harbours (list order): the AI cell at the harbour flag's position, unless it is marked full for the ship
     /// good; when the usable sea routes on the harbour's continent (<see cref="CountSeaRoutesOnContinent"/>) outnumber the own
     /// ships there (<see cref="CountOwnShipsOnContinent"/>) and the cell has no free production of the ship good: a request by
-    /// position (the harbour flag, radius 16) for the shipyard, priority 10, and the update ends. The original reads the AI cell
-    /// at the flag unchecked; a flag outside every AI cell is skipped here.
+    /// position (the harbour flag, radius 16) for the shipyard, priority 10, and the update ends. [deviation: crash] S 005a5d00:
+    /// the original reads the AI cell at the flag unchecked; a flag outside every AI cell is skipped here.
     /// </summary>
     internal void Update()
     {
@@ -475,7 +475,7 @@ public sealed class ConstructionHunter : IOrderOwner
 /// <summary>
 /// The sacrifice site planner (<c>AI ConstructionSacrificeSite</c>; ai-player.md §3.15): its state is only the saved active
 /// byte and the tribe's sacrifice good (S 005a1d10, not saved). Its update (S 005a1e30, every 389 ticks) adds the need for a
-/// sacrifice building and belongs to the military half: here it does nothing.
+/// sacrifice building and belongs to the military half: [TODO] S 005a1e30, here it does nothing.
 /// </summary>
 public sealed class SacrificeSitePlanner
 {
@@ -520,7 +520,7 @@ public sealed class SacrificeSitePlanner
     }
 
     /// <summary>
-    /// S 005a1e30: the military half's (§3.15); not built.
+    /// [TODO] S 005a1e30: the military half's (§3.15); not ported, empty.
     /// </summary>
     internal void Update()
     {

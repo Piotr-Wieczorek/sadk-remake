@@ -189,8 +189,8 @@ public sealed partial class BuildController : Node
             new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture));
         // the rich tips (TooltipCache S 0062bfd0): for the local player's tribe, with the goods' icons of iconconfig.xml
         var tipUi = new Panels.UiBuilder(rc.Document(BuildMenuLayout.TemplatesFile), rc.Texture);
-        RichTips.Register(tipUi, () => host.World, () => host.World.View<IPlayersView>()?.PlayerOf(local).Tribe?.Definition as TribeDef,
-            good => tipUi.Picture(goodIcons.Of(good.Name)));
+        RichTips.Use(this, new RichTipSource(tipUi, () => host.World,
+            () => host.World.View<IPlayersView>()?.PlayerOf(local).Tribe?.Definition as TribeDef, good => tipUi.Picture(goodIcons.Of(good.Name))));
         box.Selection = selection;
         box.Renderer = renderer;
         // the frame's out times (InfoBox::LoadFromXml S 00631310; the shipped 0.2 / 0.3, the constructor's too)

@@ -89,6 +89,20 @@ public class DdsTests
         Assert.Same(bytes, r.Bytes);
     }
 
+    [Fact]
+    public void Dx10CubeMapIsReadFaceByFace()
+    {
+        var dds = DdsFile.Create(DdsFormat.Bc7, 8, 8, new[] { Surface(DdsFormat.Bc7, 8, 8, 0) });
+        dds.Caps2 = DdsFile.Caps2CubeMap | DdsFile.Caps2CubeFaces;
+        dds.Faces = Enumerable.Range(0, 6).Select(f => new List<byte[]> { Surface(DdsFormat.Bc7, 8, 8, 10 + f) }).ToArray();
+        var bytes = dds.ToArray();
+        Assert.True(DdsFile.PeekIsCubeMap(bytes));
+        var back = DdsFile.Parse(bytes);
+        Assert.Equal((DdsFormat.Bc7, 6), (back.Format, back.Faces.Length));
+        Assert.Equal(dds.Faces[3][0], back.Faces[3][0]);
+        Assert.False(DdsFile.PeekIsCubeMap(DdsFile.Create(DdsFormat.Bc7, 8, 8, new[] { Surface(DdsFormat.Bc7, 8, 8, 0) }).ToArray()));
+    }
+
     static byte[] Pixels16(params ushort[] v) => v.SelectMany(x => new[] { (byte)x, (byte)(x >> 8) }).ToArray();
 
     [Fact]

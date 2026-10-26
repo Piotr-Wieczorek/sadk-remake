@@ -228,6 +228,10 @@ public sealed partial class World : IWorldView
     /// </summary>
     public void Emit(SimEvent e) => events.Add(e ?? throw new ArgumentNullException(nameof(e)));
 
+    /// <summary>
+    /// Builds the world: <c>NLogic::System::SetUp</c> S 005280a0, then, with a map, <c>Game_LoadWorldFromDescriptor</c>
+    /// S 005ac770 as the build phases in their order. [TODO] S 005280a0, S 005ac770: completeness not audited.
+    /// </summary>
     void Build(S2mMap? map, MapScriptSource? script)
     {
         // NLogic::System::SetUp S 005280a0: the generator is set up (the constructor's), one map-update bracket is closed,

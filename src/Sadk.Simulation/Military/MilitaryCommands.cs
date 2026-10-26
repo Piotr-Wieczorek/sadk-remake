@@ -3,8 +3,9 @@ using Sadk.Engine.Simulation;
 namespace Core.Game;
 
 // The military's commands (game-commands.md §3.4, military.md §5). Like the original's executors they check no owner: an attack
-// on an own or allied building is started (faithful; the refined mode may refuse non-enemies, spec Q5). Where the original would
-// index outside its tables the command is refused.
+// on an own or allied building is started ([original-bug]; whether the Refined mod refuses non-enemies is an open decision,
+// spec Q5). Where the original would index outside its tables the command is refused ([deviation: crash], each command cites
+// its executor).
 
 /// <summary>
 /// <c>0x2000D GE_Military_StartAttack</c> (<c>EventInt64_1Integer</c>: the target building, the fraction as f32 bits;

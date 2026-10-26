@@ -91,6 +91,7 @@ public sealed class SeaCargoTests(ITestOutputHelper output)
         return new Setup(s, home, far, ship, site, homeFlag, farFlag);
     }
 
+    [Heavy]
     [Fact]
     public void ConstructionGoodsCrossByShipToASiteBehindTheFarHarbour()
     {
@@ -146,6 +147,7 @@ public sealed class SeaCargoTests(ITestOutputHelper output)
         Assert.Contains(riders.Values, r => r.Type == SettlerType.Constructor);
     }
 
+    [Heavy]
     [Fact]
     public void TheSessionIsDeterministic()
     {

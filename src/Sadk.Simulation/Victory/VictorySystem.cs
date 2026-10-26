@@ -4,6 +4,39 @@ using Sadk.Engine.Simulation;
 namespace Core.Game;
 
 /// <summary>
+/// <c>EWinCondition</c>, the values of <c>MapInfo+0x1c8</c> <c>winCondition</c> (players-victory.md §2.4; the names are the UI
+/// keys' <c>!LOBBY_MATCHMAKING_WINCONDITION_*</c>, 5 the one <c>logic.victory_setupQuests</c> S 005af7e0 sets): kept as the
+/// original's numbers because the map info and saves store them.
+/// </summary>
+public static class WinConditions
+{
+    /// <summary>
+    /// Nobody can win; eliminations are still tracked.
+    /// </summary>
+    public const int Endless = 0;
+
+    /// <summary>
+    /// No enemy owns a headquarters.
+    /// </summary>
+    public const int DestroyAllEnemies = 1;
+
+    /// <summary>
+    /// The own side holds at least 75 % of the ownable land.
+    /// </summary>
+    public const int Conquer = 2;
+
+    /// <summary>
+    /// The own side has minted at least 100 coins.
+    /// </summary>
+    public const int Coin = 3;
+
+    /// <summary>
+    /// The main quests decide the match.
+    /// </summary>
+    public const int Scenario = 5;
+}
+
+/// <summary>
 /// Step 20: eliminations, progress, the winner (<c>VictoryCond_Update</c> S 00535d70, read 2026-10-16; players-victory.md
 /// §3.6, §3.7). The win condition is the map info's (<c>MapInfo+0x1c8</c>, the setup's for a new game). What the original
 /// derives from its local player (the quest-0 text and flags, the victory and defeat screens, the profile's map completion,
@@ -11,8 +44,9 @@ namespace Core.Game;
 /// <see cref="PlayerDefeated"/>, <see cref="MatchDecided"/> and the view (sim-boundary.md §10: no state depends on the local
 /// player).
 /// <para>
-/// Faithful in both modes so far, for review with a refined mode: unused slots are eliminated on the first tick (and raise
-/// <see cref="PlayerDefeated"/>), and an ally eliminated before the declaration shares the win (players-victory.md §9).
+/// [original-bug] S 00535d70 (players-victory.md §9), kept: unused slots are eliminated on the first tick (and raise
+/// <see cref="PlayerDefeated"/>), and an ally eliminated before the declaration shares the win. Whether the Refined mod
+/// changes either is an open decision.
 /// </para>
 /// </summary>
 [SimSystem("core.game.victory", After = "core.game.chests")]
@@ -36,14 +70,9 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
     public VictoryConditions Conditions { get; } = new();
 
     /// <summary>
-    /// <c>MapInfo+0x1c8</c> <c>winCondition</c>: 0 endless, 1 destroy all enemies, 2 conquer, 3 coins, 5 scenario.
+    /// <c>MapInfo+0x1c8</c> <c>winCondition</c>: one of <see cref="WinConditions"/>.
     /// </summary>
     public int WinCondition => World.TryGetSystem<MapSystem>(out var map) ? map.Info.WinCondition : World.Setup.WinCondition;
-
-    /// <summary>
-    /// The scenario win condition: the main quests decide the match (<c>logic.victory_setupQuests</c>).
-    /// </summary>
-    public static int ScenarioMode => 5;
 
     /// <summary>
     /// <c>VictoryCond_Update</c> S 00535d70 (read 2026-10-16), once per logic tick, last of the systems:
@@ -63,7 +92,7 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
         int mode = WinCondition;
         int tick = World.Tick;
         var quests = World.TryGetSystem<MapScriptSystem>(out var script) ? script.Quests : null;
-        if (mode != ScenarioMode && tick == 0)
+        if (mode != WinConditions.Scenario && tick == 0)
             quests?.SetQuest(0, "!VictoryCond_" + mode.ToString(CultureInfo.InvariantCulture), 0, MapPos.None, true, tick, World);
         var state = Conditions.State;
         for (int i = 0; i < PlayerTable.SlotCount; i++)
@@ -93,7 +122,7 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
     {
         int local = script.LocalPlayer;
         var quests = script.Quests;
-        if (mode == ScenarioMode)
+        if (mode == WinConditions.Scenario)
         {
             if (Conditions.Won[local] || Conditions.State[local] != VictoryConditions.Playing) return;
             if (quests.AreAllMainQuestsFinished())
@@ -106,7 +135,7 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
             return;
         }
         var (current, goal) = ProgressOf(local);
-        string text = mode is 1 or 2 or 3
+        string text = mode is WinConditions.DestroyAllEnemies or WinConditions.Conquer or WinConditions.Coin
             ? current.ToString(CultureInfo.InvariantCulture) + "/" + goal.ToString(CultureInfo.InvariantCulture)
             : "";
         quests.SetText(0, text, World.Tick, World);
@@ -183,7 +212,7 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
         var e = Conditions.Entries[i];
         switch (mode)
         {
-            case 1:
+            case WinConditions.DestroyAllEnemies:
                 int enemies = 0;
                 for (int j = 0; j < PlayerTable.SlotCount; j++)
                     if (table[j].Active && table[j].IsEnemyOf(p)) enemies++;
@@ -194,10 +223,10 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
                 e.EnemyCount = enemies;
                 e.EnemiesWithoutHq = enemies - castles;
                 break;
-            case 2:
+            case WinConditions.Conquer:
                 e.Mode2Value = World.TryGetSystem<StatisticsSystem>(out var s2) ? s2[i].LatestValue(0) : 0;
                 break;
-            case 3:
+            case WinConditions.Coin:
                 e.Mode3Value = World.TryGetSystem<StatisticsSystem>(out var s3) ? s3[i].CoinCount : 0;
                 break;
         }
@@ -218,15 +247,15 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
         int mode = WinCondition;
         switch (mode)
         {
-            case 1:
+            case WinConditions.DestroyAllEnemies:
                 return Conditions.Entries[i].EnemyCount == Conditions.Entries[i].EnemiesWithoutHq;
-            case 2:
-            case 3:
+            case WinConditions.Conquer:
+            case WinConditions.Coin:
                 int sum = 0;
                 for (int j = 0; j < PlayerTable.SlotCount; j++)
                     if (table[j].Active && !table[j].IsEnemyOf(p))
-                        sum += mode == 2 ? Conditions.Entries[j].Mode2Value : Conditions.Entries[j].Mode3Value;
-                return sum > (mode == 2 ? TerritoryThreshold : CoinThreshold);
+                        sum += mode == WinConditions.Conquer ? Conditions.Entries[j].Mode2Value : Conditions.Entries[j].Mode3Value;
+                return sum > (mode == WinConditions.Conquer ? TerritoryThreshold : CoinThreshold);
             default:
                 return false;
         }
@@ -275,9 +304,9 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
         var e = Conditions.Entries[player];
         return WinCondition switch
         {
-            1 => (e.EnemiesWithoutHq, e.EnemyCount),
-            2 => (e.Mode2Value, TerritoryThreshold + 1),
-            3 => (e.Mode3Value, CoinThreshold + 1),
+            WinConditions.DestroyAllEnemies => (e.EnemiesWithoutHq, e.EnemyCount),
+            WinConditions.Conquer => (e.Mode2Value, TerritoryThreshold + 1),
+            WinConditions.Coin => (e.Mode3Value, CoinThreshold + 1),
             _ => (0, 0),
         };
     }
@@ -285,7 +314,7 @@ public sealed partial class VictorySystem : SimSystem, IVictoryView
     // the original writes the quest text every tick; the event goes out when an active player's value changes
     void EmitProgress(int mode)
     {
-        if (mode is not (1 or 2 or 3)) return;
+        if (mode is not (WinConditions.DestroyAllEnemies or WinConditions.Conquer or WinConditions.Coin)) return;
         var table = World.System<PlayerTable>();
         for (int i = 0; i < PlayerTable.SlotCount; i++)
         {

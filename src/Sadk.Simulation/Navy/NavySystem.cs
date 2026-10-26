@@ -71,6 +71,25 @@ public sealed partial class NavySystem : SimSystem, IEntityProvider, IMotionSour
 
     internal PlayerTable Players => World.System<PlayerTable>();
 
+    INavyAi? ai;
+    bool aiResolved;
+
+    /// <summary>
+    /// The computer players' side (<see cref="INavyAi"/>); null = no computer players.
+    /// </summary>
+    INavyAi? Ai
+    {
+        get
+        {
+            if (!aiResolved)
+            {
+                aiResolved = true;
+                ai = World.Systems.OfType<INavyAi>().FirstOrDefault();
+            }
+            return ai;
+        }
+    }
+
     // pPathfinderA (+0x10), the free ship movement's A*; made for the map on first use as NNavy::System::Init S 005b3360 does
     AStar Search => search ??= new AStar(Map.Grid);
 

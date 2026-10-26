@@ -51,12 +51,14 @@ public sealed partial class Worker : Settler
     /// <summary>
     /// Slot 9, S 0065c7b0: state 0, 1, 3 or 4.
     /// </summary>
-    public override bool HasNotArrived => State is 0 or 1 or 3 or 4;
+    public override bool HasNotArrived => State is SettlerStates.LeavingBuilding or SettlerStates.Ready or SettlerStates.GoingHome
+        or SettlerStates.GoToWorkingPlace;
 
     /// <summary>
     /// <c>Worker::IsInWorkCycle</c> S 0065c7d0: state 0x1d, 0x1e, 0x20, 0x21, 0x24 or 0x35.
     /// </summary>
-    public override bool IsInWorkCycle => State is 0x1d or 0x1e or 0x20 or 0x21 or 0x24 or 0x35;
+    public override bool IsInWorkCycle => State is SettlerStates.Work or SettlerStates.SecondWork or SettlerStates.BringGoodHome
+        or SettlerStates.ReturnHome or SettlerStates.ReleaseProduct or SettlerStates.BringGoodOut;
 
     /// <summary>
     /// <c>Worker::IsAwayFromWorkplace</c> S 0065cd70: in a work cycle (<see cref="IsInWorkCycle"/>, vtable slot 10) and
@@ -169,12 +171,16 @@ public sealed partial class Carrier : Settler
     /// <summary>
     /// Slot 9, S 0065a7e0: state 0, 1, 3 or 0x11.
     /// </summary>
-    public override bool HasNotArrived => State is 0 or 1 or 3 or 0x11;
+    public override bool HasNotArrived => State is SettlerStates.LeavingBuilding or SettlerStates.Ready or SettlerStates.GoingHome
+        or SettlerStates.CarrierLeaveBuilding;
 
     /// <summary>
     /// <c>Carrier::IsInWorkCycle</c> S 0065a800: state 0x12..0x15 or 0x17..0x1a.
     /// </summary>
-    public override bool IsInWorkCycle => State is 0x12 or 0x13 or 0x14 or 0x15 or 0x17 or 0x18 or 0x19 or 0x1a;
+    public override bool IsInWorkCycle => State is SettlerStates.ToPackageTargetOrNpcWalk
+        or SettlerStates.CarrierEnterOrReturnFromIdle or SettlerStates.CarrierDeliver or SettlerStates.CarrierLeaveAfterDelivery
+        or SettlerStates.CarrierToPackageFlag or SettlerStates.CarrierPickup or SettlerStates.CarrierPutDown
+        or SettlerStates.CarrierStepBackOrNpcFineWalk;
 
     protected override void ReleaseLinks() => System.CarrierJobs?.ReleaseLinks(this);
 
@@ -255,7 +261,8 @@ public sealed partial class Constructor : Settler
     /// <summary>
     /// Slot 9, S 0065c7b0: state 0, 1, 3 or 4.
     /// </summary>
-    public override bool HasNotArrived => State is 0 or 1 or 3 or 4;
+    public override bool HasNotArrived => State is SettlerStates.LeavingBuilding or SettlerStates.Ready or SettlerStates.GoingHome
+        or SettlerStates.GoToWorkingPlace;
 
     protected override void UpdateClass()
     {
@@ -316,12 +323,13 @@ public sealed partial class Specialist : Settler
     /// <summary>
     /// Slot 9, S 0065eae0: state 0, 1, 3 or 8.
     /// </summary>
-    public override bool HasNotArrived => State is 0 or 1 or 3 or 8;
+    public override bool HasNotArrived => State is SettlerStates.LeavingBuilding or SettlerStates.Ready or SettlerStates.GoingHome
+        or SettlerStates.SpecialistToFlag;
 
     /// <summary>
     /// Slot 10, S 0065eb00: state 10 or 11.
     /// </summary>
-    public override bool IsInWorkCycle => State is 10 or 11;
+    public override bool IsInWorkCycle => State is SettlerStates.SpecialistDigging or SettlerStates.SpecialistReturn;
 
     protected override void ReleaseLinks() => System.SpecialistJobs?.ReleaseLinks(this);
 
@@ -407,7 +415,7 @@ public sealed partial class Npc : Settler
     /// <summary>
     /// Slot 9, S 0065dc40: state 0, 1 or 3.
     /// </summary>
-    public override bool HasNotArrived => State is 0 or 1 or 3;
+    public override bool HasNotArrived => State is SettlerStates.LeavingBuilding or SettlerStates.Ready or SettlerStates.GoingHome;
 
     /// <summary>
     /// <c>NPC::SetMoveTargetCell</c> S 0065df90 (<c>se_moveNPCTo</c>): a look-at cell is cleared, a busy movement finishes its
@@ -528,7 +536,8 @@ public sealed partial class Soldier : Settler
     /// <summary>
     /// Slot 9, S 00658830: state 0, 1, 3, 4, 0x11 or 0x26.
     /// </summary>
-    public override bool HasNotArrived => State is 0 or 1 or 3 or 4 or 0x11 or 0x26;
+    public override bool HasNotArrived => State is SettlerStates.LeavingBuilding or SettlerStates.Ready or SettlerStates.GoingHome
+        or SettlerStates.GoToWorkingPlace or SettlerStates.CarrierLeaveBuilding or MilitarySystem.States.ShipArrived;
 
     /// <summary>
     /// <c>Livepoints::Damage</c> S 0065dc20: the points subtracted (a negative amount restores), unless the cinematic flag
@@ -552,7 +561,7 @@ public sealed partial class Soldier : Settler
         var previous = TakePreviousCell();
         if (!SettlerStates.IsActive(State))
         {
-            if (State == SettlerStates.GoingHome && Ship.IsValid && Movement.IsAboard) State = 0x26;
+            if (State == SettlerStates.GoingHome && Ship.IsValid && Movement.IsAboard) State = MilitarySystem.States.ShipArrived;
             return;
         }
         var jobs = System.SoldierJobs;

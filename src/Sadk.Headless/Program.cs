@@ -88,11 +88,15 @@ static partial class Program
 
     static int Usage()
     {
-        Console.Error.WriteLine("usage: Sadk.Headless convert|check|verify [--install=<game folder>] [--out=<folder>] [--full] [--jobs=<n>]");
+        Console.Error.WriteLine("usage: Sadk.Headless convert|check [--install=<game folder>] [--out=<folder>] [--full] [--jobs=<n>] [--accept-differences]");
+        Console.Error.WriteLine("       Sadk.Headless verify [--install=<game folder>] [--out=<folder>]");
         Console.Error.WriteLine("       Sadk.Headless compare <conversion a> <conversion b>");
-        Console.Error.WriteLine("       Sadk.Headless validate-mods [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>] [--setting=<name>=<value>;...]");
-        Console.Error.WriteLine("       Sadk.Headless replay --log=<file.sadkreplay> [--ticks=<n>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>]");
-        Console.Error.WriteLine("       Sadk.Headless world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--god[=<slots>]] [--enable=<id>,<id>] [--setting=<name>=<value>;...] [--ticks=<n>] [--log=<file>]");
+        Console.Error.WriteLine("       Sadk.Headless reference --install=<original> --name=<id> [--exe-kind=<kind>] [--drm-free=<exe>] [--description=<text>] --out=<file.json.gz>");
+        Console.Error.WriteLine("       Sadk.Headless validate-mods [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>] [--profile=<name>] [--setting=<name>=<value>;...]");
+        Console.Error.WriteLine("       Sadk.Headless replay --log=<file.sadkreplay> [--ticks=<n>] [--game-folder=<folder>] [--mod-dir=<a>;<b>] [--enable=<id>,<id>] [--setting=<name>=<value>;...]");
+        Console.Error.WriteLine("       Sadk.Headless world --map=<name> [--slots=<list>] [--resources=<0..3>] [--reveal] [--win=<0..3>] [--god[=<slots>]] [--commands=<file>] [--enable=<id>,<id>] [--setting=<name>=<value>;...] [--ticks=<n>] [--log=<file>] [--save=<file.aav>] [--navy]");
+        Console.Error.WriteLine("       Sadk.Headless world --load=<file.aav> [--commands=<file>] [--ticks=<n>] [--save=<file.aav>] [--navy]");
+        Console.Error.WriteLine("       Sadk.Headless world --map=<name> --roundtrip=<tick>,<tick> [--ticks=<end>] [--commands=<file>] [--save=<folder>]");
         return 2;
     }
 
@@ -371,9 +375,6 @@ static partial class Program
     }
 
     /// <summary>
-    /// The god players of <c>--god</c> (the local human) or <c>--god=&lt;slots&gt;</c> (<see cref="Sadk.Engine.Simulation.MatchSetups.GodPlayers"/>).
-    /// </summary>
-    /// <summary>
     /// The mods' setting values of <c>--setting=&lt;name&gt;=&lt;value&gt;;…</c> (mods.md §6.2), as the game's profile hands them to the
     /// mod set: <c>--setting=refined.fieldBlessing=false</c>.
     /// </summary>
@@ -381,6 +382,9 @@ static partial class Program
         (opts.GetValueOrDefault("setting") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Split('=', 2)).Select(kv => (kv[0].Trim(), kv.Length > 1 ? kv[1].Trim() : "")).ToList();
 
+    /// <summary>
+    /// The god players of <c>--god</c> (the local human) or <c>--god=&lt;slots&gt;</c> (<see cref="Sadk.Engine.Simulation.MatchSetups.GodPlayers"/>).
+    /// </summary>
     static IReadOnlyList<int> God(Dictionary<string, string> opts, Sadk.Engine.Simulation.MatchSetup setup) =>
         opts.TryGetValue("god", out var g) ? Sadk.Engine.Simulation.MatchSetups.GodPlayers(g is { Length: > 0 } ? g : "true", setup.Slots) : Array.Empty<int>();
 
@@ -593,12 +597,6 @@ static partial class Program
     }
 
     /// <summary>
-    /// The milestones of a scripted session's ticks with their ticks: each command's result, the settlers made, the buildings
-    /// added, removed, upgraded and completed, the player messages (added to the players' lists or refreshing a listed one,
-    /// <see cref="MessageTally"/>), the ships and harbours, the packages made and taken off
-    /// the map, the deposits harvested, the military's garrisons, fights, strikes and deaths, the eliminations and the winner.
-    /// </summary>
-    /// <summary>
     /// A map script's events of one tick (−1: the build): the quest slots that changed, the player messages, the presentation
     /// requests (letters, tutorial and cinematic pages, book pages; the rest counted), the host's reports.
     /// </summary>
@@ -654,6 +652,12 @@ static partial class Program
     /// </summary>
     static readonly MessageTally Messages = new();
 
+    /// <summary>
+    /// The milestones of a scripted session's ticks with their ticks: each command's result, the settlers made, the buildings
+    /// added, removed, upgraded and completed, the player messages (added to the players' lists or refreshing a listed one,
+    /// <see cref="MessageTally"/>), the ships and harbours, the packages made and taken off
+    /// the map, the deposits harvested, the military's garrisons, fights, strikes and deaths, the eliminations and the winner.
+    /// </summary>
     static void PrintMilestones(Sadk.Session.FrameTicks frame)
     {
         foreach (var r in frame.Records)

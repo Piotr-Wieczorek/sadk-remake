@@ -318,8 +318,8 @@ public sealed partial class MilitarySystem
     /// soldier of the building's kind; below 0 the oldest orders are cancelled, absent garrison entries unlinked (no
     /// cooldown), and when the cooldown is 0 the weakest present soldier in no fight is dismissed (cooldown 10).
     /// <para>
-    /// The original passes the index −1 unchecked when every present soldier is in a fight and ends the process
-    /// (<c>Soldiers::GetSoldierObject</c> S 00566140 → <c>_invalid_parameter</c>); here nobody is dismissed then, in both modes
+    /// [deviation: crash] S 00566140: the original passes the index −1 unchecked when every present soldier is in a fight and
+    /// ends the process (<c>Soldiers::GetSoldierObject</c> → <c>_invalid_parameter</c>); here nobody is dismissed then
     /// (military.md §10 Q4).
     /// </para>
     /// </summary>
@@ -480,8 +480,8 @@ public sealed partial class MilitarySystem
     /// <summary>
     /// <c>Soldier::IsPairedSettlerTypeEqualSoldierType</c> S 00658df0: a paired soldier, no order building, and the paired
     /// soldier's <b>settler type</b> (<c>GoodProperty+0x7c</c>, 3 for every soldier) equal to this soldier's <b>soldier kind</b>
-    /// (<c>+0x80</c>, 0 or 1): never true with the shipped data. Kept as the original compares it, in both modes until a mode
-    /// switch exists (military.md §3.3, spec Q3).
+    /// (<c>+0x80</c>, 0 or 1): never true with the shipped data. [original-bug] S 00658df0: kept as the original compares it;
+    /// whether the Refined mod compares the soldier types instead is an open decision (military.md §3.3, spec Q3).
     /// </summary>
     bool IsPairedSettlerTypeEqualSoldierType(Soldier s) =>
         SoldierById(s.PairedSoldier) is { } paired && !s.OrderBuilding.IsValid && (int)paired.SettlerType == s.SoldierKind;

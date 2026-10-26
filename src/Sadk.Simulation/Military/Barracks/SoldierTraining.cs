@@ -73,7 +73,8 @@ public sealed partial class SoldierTraining
 
     /// <summary>
     /// <c>Player::IsLocked(player, 3, good)</c> for the training's soldier goods: the lock maps are set only by map scripts
-    /// (<c>menu.lockJob</c>), which the remake does not run yet, so no good is locked (players-victory.md §3.10).
+    /// (<c>menu.lockJob</c>, kept by <see cref="PlayerLocks"/>; players-victory.md §3.10). [TODO] S 005be970: not wired to
+    /// <see cref="PlayerLocks.IsLocked"/> (it has no owner here), so no good is locked.
     /// </summary>
     public static bool IsJobLocked(RegistryEntry good) => false;
 
@@ -130,7 +131,8 @@ public sealed partial class SoldierTraining
 
     /// <summary>
     /// <c>SoldierTraining::SetSlotEnabled</c> S 00566db0: the slot switched, then <see cref="UpdateInputRequests"/>. The original
-    /// indexes the slot unchecked; the commands refuse other indices.
+    /// indexes the slot unchecked; the commands refuse other indices (<see cref="ToggleCasernTraining"/>, a
+    /// [deviation: crash]).
     /// </summary>
     public void SetSlotEnabled(int index, bool enabled)
     {

@@ -9,7 +9,8 @@ namespace Core.Game;
 // property database does not have, use a group the player does not have, or an entry beyond the group, or copy an empty
 // list, the original does not survive the command: a null or stray pointer, the CRT's invalid-parameter path
 // (_invalid_parameter S 006f26de, whose handler pointer only __init_pointers S 006f9cbd sets, to none, so it ends in
-// __invoke_watson), or vector::at's out_of_range (S 005c0f40). The remake refuses those commands and changes nothing.
+// __invoke_watson), or vector::at's out_of_range (S 005c0f40). [deviation: crash]: the remake refuses those commands and
+// changes nothing (each command cites its executor).
 
 /// <summary>
 /// One entry of a transport priority list (<c>NPlayer::GoodPriorities</c>, 8 bytes): a good's original id and its rank,
@@ -21,8 +22,9 @@ public readonly record struct GoodRank(int Good, int Rank);
 /// <c>0x20021 GE_Good_MoveTransportPriority</c> (<c>EventData</c>: <c>count × {i32 good, i32 rank}</c>, the byte count
 /// <c>count × 8</c>). The settings panel's confirm sends the whole edited list (<c>SendSetGoodPrioritiesCommand</c>
 /// S 00783070); <c>HandleSetGoodPriorities</c> S 007844b0 replaces the sender's list with it, unchecked
-/// (<see cref="GoodPriorities.Replace"/>). An empty list is refused: the executor takes the address of the first element of
-/// the empty vector it copies into, which reaches <c>_invalid_parameter_noinfo</c> S 006f2702 and ends the original.
+/// (<see cref="GoodPriorities.Replace"/>). [deviation: crash] S 007844b0: an empty list is refused; the executor takes the
+/// address of the first element of the empty vector it copies into, which reaches <c>_invalid_parameter_noinfo</c>
+/// S 006f2702 and ends the original.
 /// </summary>
 [GameCommand("core.game.transportpriorities", Original = 0x20021)]
 public sealed record SetTransportPriorities(IReadOnlyList<GoodRank> Entries) : IGameCommand
@@ -113,7 +115,8 @@ public sealed record ResetDistribution(int Good) : IGameCommand
 static class Distribution
 {
     /// <summary>
-    /// The sender's distribution group for a good, as both executors find it: a slot of the player table, a good the
+    /// The sender's distribution group for a good, as both executors find it, each check a [deviation: crash] (the command is
+    /// refused where the original reads out of its tables): a slot of the player table, a good the
     /// registry has (<c>PropertiesDb::GetGoodProperty</c> S 00547560 dereferences <c>end()</c> for an unknown id), a group
     /// for it (<c>FindGroupForGood</c> returns null, which the executors use unchecked).
     /// </summary>

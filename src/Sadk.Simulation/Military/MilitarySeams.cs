@@ -2,7 +2,7 @@ using Sadk.Engine.Simulation;
 
 namespace Core.Game;
 
-// What the military asks of the systems that are built beside it (military.md §3.9, §4; the spec's "stub seams"). Each side is an
+// What the military asks of the systems that are built beside it (military.md §3.9, §4: the spec's seams). Each side is an
 // interface; the military uses the first system in tick order that implements it, as the village does with its seams. Without
 // one the military behaves as the original in a world without that subsystem: every factor 1.0, no peace time, no cinematic,
 // no harbour.

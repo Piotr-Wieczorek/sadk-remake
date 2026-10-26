@@ -51,7 +51,8 @@ public sealed class NeedCreation
     /// stock is below <c>trunc(territory / 32)</c> resp. <c>trunc(territory / 16)</c> divided by <c>max(1, needs of the
     /// good)</c>.</description></item>
     /// </list>
-    /// The original links the stage-1 needs of <c>C[0]</c> to the depot unchecked; here a missing depot leaves them unattached
+    /// [deviation: crash] S 0058d370: the original links the stage-1 needs of <c>C[0]</c> to the depot unchecked; here a missing depot
+    /// leaves them unattached
     /// as every other branch does.
     /// </summary>
     internal void Update()
@@ -113,7 +114,8 @@ public sealed class NeedCreation
     }
 
     /// <summary>
-    /// <c>Casern.placementEnabled</c> (MilitarySystem +0x268): the military half's casern placement (§3.10), not built.
+    /// <c>Casern.placementEnabled</c> (MilitarySystem +0x268): the military half's casern placement (§3.10);
+    /// [TODO] S 00597cf0: the Casern module (activated there) and its placement, which reads the switch, are not ported.
     /// </summary>
     void EnableCasernPlacement() => player.CasernPlacementEnabled = true;
 

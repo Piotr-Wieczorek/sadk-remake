@@ -4,13 +4,14 @@ using Sadk.Engine.Simulation;
 namespace Core.Game;
 
 /// <summary>
-/// The original's <c>menu</c> table as map scripts use it (<c>nMenu::System::Initialize</c> S 005dda30 registers it at start-up;
-/// lua-runtime.md §3.7; docs/remake/lua.md §5.3, §6.1). Two kinds of function: those that change the simulation (resources,
-/// buildings, streets, the lock maps, the sacrifice offers; <c>MenuLibrary.World.cs</c>), which the original runs unguarded
-/// and the remake guards with a Lua error, and the presentation's (letters, book, cinematic pages, tutorial pages, minimap
-/// symbols, action overrides), which become <see cref="ScriptUi"/> events. <c>menu.startCinematic</c> is both: it pauses the
-/// sacrifices and the cinematic's other subsystems inside the calling tick (<c>nGame::System::BeginCinematic</c> S 00782b60),
-/// and the presentation ends it with the command <see cref="CinematicFinished"/>.
+/// The original's <c>menu</c> table as map scripts use it (<c>nMenu::System::Initialize</c> S 005dda30 registers it at
+/// start-up; lua-runtime.md §3.7; docs/remake/lua.md §5.3, §6.1). Two kinds of function: those that change the simulation
+/// (resources, buildings, streets, the lock maps, the sacrifice offers; <c>MenuLibrary.World.cs</c>), which the original
+/// runs unguarded and the remake guards with a Lua error ([deviation: crash]), and the presentation's (letters, book,
+/// cinematic pages, tutorial pages, minimap symbols, action overrides), which become <see cref="ScriptUi"/> events.
+/// <c>menu.startCinematic</c> is both: it pauses the sacrifices and the cinematic's other subsystems inside the calling tick
+/// (<c>nGame::System::BeginCinematic</c> S 00782b60), and the presentation ends it with the command
+/// <see cref="CinematicFinished"/>.
 /// </summary>
 [LuaLibrary("menu")]
 public sealed partial class MenuLibrary : MapScriptLibrary

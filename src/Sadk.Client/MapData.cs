@@ -24,6 +24,8 @@ public sealed record TerrainBlock(int X, int Y, Aabb Bounds, int LowestHeight, i
 /// </summary>
 public sealed class MapData : IDisposable
 {
+    const int BlockCells = MapGeometry.BlockCells;
+
     readonly VirtualFileSystem vfs;
     readonly VfsLayer? assetsLayer;
     readonly Dictionary<int, TerrainPattern?> patterns = new();
@@ -185,13 +187,13 @@ public sealed class MapData : IDisposable
     /// <summary>
     /// The blocks across a row of <see cref="Blocks"/>.
     /// </summary>
-    public int BlockColumns => (Map.Width + 3) / 4;
+    public int BlockColumns => (Map.Width + BlockCells - 1) / BlockCells;
 
     List<TerrainBlock> ComputeBlocks()
     {
         var list = new List<TerrainBlock>();
-        for (int by = 0; by * 4 < Map.Height; by++)
-            for (int bx = 0; bx * 4 < Map.Width; bx++) list.Add(ComputeBlock(bx, by));
+        for (int by = 0; by * BlockCells < Map.Height; by++)
+            for (int bx = 0; bx * BlockCells < Map.Width; bx++) list.Add(ComputeBlock(bx, by));
         return list;
     }
 
@@ -199,7 +201,7 @@ public sealed class MapData : IDisposable
     (int Vx0, int Vy0, int Vx1, int Vy1) BlockVertices(int bx, int by)
     {
         var m = Map;
-        int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, m.Width - 1), y1 = Math.Min(y0 + 4, m.Height - 1);
+        int x0 = bx * BlockCells, y0 = by * BlockCells, x1 = Math.Min(x0 + BlockCells, m.Width - 1), y1 = Math.Min(y0 + BlockCells, m.Height - 1);
         return (4 * x0 + 2 * (y0 & 1), 4 * y0, Math.Min(4 * x1 + 2 * (y1 & 1), m.VertexWidth - 1), Math.Min(4 * y1, m.VertexHeight - 1));
     }
 
@@ -207,7 +209,7 @@ public sealed class MapData : IDisposable
     {
         var m = Map;
         var g = Geometry;
-        int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, m.Width - 1), y1 = Math.Min(y0 + 4, m.Height - 1);
+        int x0 = bx * BlockCells, y0 = by * BlockCells, x1 = Math.Min(x0 + BlockCells, m.Width - 1), y1 = Math.Min(y0 + BlockCells, m.Height - 1);
         var (vx0, vy0, vx1, vy1) = BlockVertices(bx, by);
         int lo = int.MaxValue, hi = int.MinValue;
         for (int vy = vy0; vy <= vy1; vy++)

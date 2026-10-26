@@ -70,9 +70,10 @@ public sealed partial class LogicLibrary
 
     /// <summary>
     /// <c>logic.map_createDoodad(x, y, doodad)</c> S 005ad880: <c>NDoodads::System::AddDoodadAtCell</c> S 00545150; a blocking type
-    /// (property byte +0x48) then rebuilds the continents and refreshes the computer players and their resource map (not built:
-    /// reported), invalidates the construction flags around the cell and removes a street through the cell. A doodad type the
-    /// registry lacks is a Lua error (the original dereferences a null property).
+    /// (property byte +0x48) then rebuilds the continents and refreshes the computer players and their resource map
+    /// ([TODO] S 00679430: not ported, reported; <see cref="ContinentsNotRebuilt"/>), invalidates the construction flags around
+    /// the cell and removes a street through the cell. A doodad type the registry lacks is a Lua error (the original
+    /// dereferences a null property).
     /// </summary>
     [LuaFunction("map_createDoodad", Class = BindingClass.Sim)]
     public LuaResult CreateDoodad(LuaArgs a)
@@ -94,7 +95,8 @@ public sealed partial class LogicLibrary
     /// <summary>
     /// <c>logic.map_removeDoodads(x, y, radius, doodad)</c> S 005af910: every doodad of the type found at a cell of the spiral
     /// (<c>FindDoodadAtCell(cell, 0)</c> S 00543dc0) is removed (<c>RemoveDoodad</c> S 00544480); when the last one removed is of a
-    /// blocking type, the continents are rebuilt and the computer players refreshed once at the end (not built: reported).
+    /// blocking type, the continents are rebuilt and the computer players refreshed once at the end ([TODO] S 00679430: not
+    /// ported, reported; <see cref="ContinentsNotRebuilt"/>).
     /// </summary>
     [LuaFunction("map_removeDoodads", Class = BindingClass.Sim)]
     public LuaResult RemoveDoodads(LuaArgs a)
@@ -189,7 +191,8 @@ public sealed partial class LogicLibrary
 
     /// <summary>
     /// <c>logic.map_createChest(x, y, good, amount)</c> S 005ad740: for <c>good != −1</c>, <c>LogicChestSystem::AddChest(kind 1,
-    /// cell)</c> and <c>SetContentGood(good, amount)</c>. The chest system is not built (<see cref="ChestSystem"/>).
+    /// cell)</c> and <c>SetContentGood(good, amount)</c>. [TODO] S 005ad740: not ported, the chests are not (<see cref="ChestSystem"/>);
+    /// the call is reported once.
     /// </summary>
     [LuaFunction("map_createChest", Class = BindingClass.Sim)]
     public LuaResult CreateChest(LuaArgs a)
@@ -200,7 +203,8 @@ public sealed partial class LogicLibrary
 
     /// <summary>
     /// <c>MapModifier::RebuildContinents</c> S 00679430 and <c>NAI::System::RefreshPlayersAndResourceMap</c>, which a blocking
-    /// doodad triggers: neither is built; the map keeps the continents it was loaded with. Reported once per binding.
+    /// doodad triggers: [TODO] S 00679430: neither is ported; the map keeps the continents it was loaded with. Reported once per
+    /// binding.
     /// </summary>
     static void ContinentsNotRebuilt(string function) =>
         Script.ReportOnce("continents:" + function,

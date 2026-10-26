@@ -196,6 +196,22 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
+    /// <c>Player::RemoveHarbor</c> S 005837d0 after the navy test: the harbour filed under the flag's Unique, <c>Harbor::Reset</c>
+    /// S 0058a4d0 (unlinked from its AI cell, <c>NAI_UnlinkHarborCell</c> S 00597b90 with <c>Cell::RemoveHarbor</c> S 00594770; its
+    /// flag reference cleared; no exits with a route, no continent), then deleted and erased from the map.
+    /// [deviation: crash] S 005837d0: the original looks the entry up unchecked; a flag the AI never filed is left alone.
+    /// </summary>
+    partial void RemoveHarborOf(Flag flag)
+    {
+        if (!Harbors.TryGetValue(flag.Id, out var h)) return;
+        h.AiCell?.RemoveHarbor(h);
+        h.AiCell = null;
+        h.ExitCount = 0;
+        h.ContinentId = -1;
+        Harbors.Remove(flag.Id);
+    }
+
+    /// <summary>
     /// <c>Player::IsEnemy(p)</c> S 00583620: not in the script's exclusions and an enemy of the game player
     /// (<c>Player::IsEnemyOf</c>).
     /// </summary>
@@ -210,8 +226,8 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// <c>MilitarySystem::SumOwnGridValue3x3(k, p)</c> S 00584d80: the player's own military map, <c>value[k]</c> over the 3 x 3
-    /// cells around <c>p</c> inside the grid (dx outer, dy inner), weight 0.5, except 1.0 at offset (+1, +1) (the original's
-    /// quirk, §3.11).
+    /// cells around <c>p</c> inside the grid (dx outer, dy inner), weight 0.5, except 1.0 at offset (+1, +1)
+    /// ([original-bug] S 00584d80: the original's quirk, §3.11; the Refined mod does not change it).
     /// </summary>
     public float SumOwnGridValue3x3(int k, GridPos p)
     {

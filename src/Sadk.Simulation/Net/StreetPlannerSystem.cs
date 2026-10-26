@@ -41,7 +41,8 @@ public sealed partial class StreetPlannerSystem : SimSystem
     /// <summary>
     /// <c>NLogic::System::BuildPlannedStreet(player)</c> S 005289b0: the type of the street under construction, its path taken
     /// out of the planner (<see cref="StreetPlanner.TakePath"/>, which cancels it), then <see cref="StreetNetSystem.BuildStreet"/>
-    /// with that path and type. Nothing when there is no street under construction (the original would crash).
+    /// with that path and type. [deviation: crash] S 005289b0: nothing when there is no street under construction (the
+    /// original would crash).
     /// </summary>
     public Street? BuildPlannedStreet(int player)
     {

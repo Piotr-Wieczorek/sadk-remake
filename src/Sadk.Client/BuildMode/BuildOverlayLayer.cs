@@ -69,7 +69,7 @@ public sealed class BuildOverlayLayer : IMapLayer, IMapChangeListener
     /// Cells per block side: the original's terrain block (<c>TerrainCell</c>, 4 × 4 cells, S 00881e7c and S 00881e80), the
     /// unit <c>AddCellsInRect</c> S 006b36d0 walks.
     /// </summary>
-    public const int RegionCells = BuildOverlayBlocks.BlockCells;
+    public const int RegionCells = MapGeometry.BlockCells;
 
     /// <summary>
     /// The layer's shader, an asset of core.game.

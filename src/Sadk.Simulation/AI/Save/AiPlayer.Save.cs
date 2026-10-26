@@ -354,7 +354,8 @@ public sealed partial class AiPlayer
         AiSave.Grid(w, new GridPos(TerritoryMap.Width, TerritoryMap.Height));
         w.Single(float.MaxValue);
         AiSave.Grid(w, GridPos.None);
-        // the original divides by the profile's time / 5 unguarded (a time below 5, or no profile, faults there); 1 here
+        // [deviation: crash] S 00585280: the original divides by the profile's time / 5 unguarded (a time below 5, or no
+        // profile, faults there); 1 here
         int sweep = (Profile?.Catapult.ConstructionTime ?? 0) / 5;
         int perStep = sweep == 0 ? 1 : TerritoryMap.Width * TerritoryMap.Height / sweep;
         w.UInt32((uint)Math.Max(1, perStep));

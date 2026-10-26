@@ -38,7 +38,7 @@ public sealed class OptionsRegistry
     /// <summary>
     /// The owner of the engine's tabs and sections.
     /// </summary>
-    public const string Engine = "engine";
+    public const string Engine = EngineIds.Owner;
 
     readonly List<OptionsTabInfo> tabs = new();
     readonly List<OptionsSectionInfo> sections = new();

@@ -150,7 +150,7 @@ public sealed partial class NavySystem
         foreach (var id in s.Packages)
         {
             if (PackageOf(id) is not { } p || !IsUntargetedOrAtPosition(p, h.Cell)) continue;
-            // the original reads the flag unchecked; a harbour without a flag takes nothing
+            // [deviation: crash] S 005bcea0: the original reads the flag unchecked; a harbour without a flag takes nothing
             if (flag is null || flag.Stacks.CannotTakePackage(p)) continue;
             t.UnloadPackageFromCargo(s, p, flag);
             return true;

@@ -270,7 +270,8 @@ public sealed partial class LogicLibrary
     /// <c>logic.pl_sendOrderSacrificeMessage(p, sacrifice)</c> S 005b1000 (only <c>p &lt; 8</c> tested): <c>!Player orders
     /// sacrifice</c> with the player's name, then <c>!Sacrifice ordered</c> with the definition's name, each a type-4 message
     /// without a position to every active player but <c>p</c> (<c>PlayerMessages_SendToAllExcept</c> S 005c0120). An unknown
-    /// definition is a null dereference in the original; a Lua error here, after the first message.
+    /// definition is a null dereference in the original; [deviation: crash] S 005b1000: a Lua error here, after the first
+    /// message.
     /// </summary>
     [LuaFunction("pl_sendOrderSacrificeMessage", Class = BindingClass.Msg)]
     public LuaResult SendOrderSacrificeMessage(LuaArgs a)
@@ -326,8 +327,8 @@ public sealed partial class LogicLibrary
     /// S 00654bd0: the six kind vectors in order, each in vector order); <c>from</c>'s flags removed, last to first; the remembered
     /// flags placed for <c>to</c> (<c>Logic_PlaceFlag</c>) and the remembered streets built for <c>to</c> as land streets, each with a
     /// carrier on it (<c>NNet::Street::SpawnCarrier</c> S 00668be0); the ships transferred
-    /// (<see cref="NavySystem.TransferShipsOfPlayer"/>). The original's <c>SpawnCarrier</c> on a street that could not be built
-    /// would dereference null; here that street is skipped.
+    /// (<see cref="NavySystem.TransferShipsOfPlayer"/>). [deviation: crash] S 00668be0: the original's <c>SpawnCarrier</c> on a
+    /// street that could not be built would dereference null; here that street is skipped.
     /// </summary>
     [LuaFunction("pl_changePlayer", Class = BindingClass.Sim)]
     public LuaResult ChangePlayer(LuaArgs a)

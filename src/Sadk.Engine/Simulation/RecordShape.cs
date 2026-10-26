@@ -333,8 +333,8 @@ public abstract class FieldCodec
         }
 
         /// <summary>
-        /// A byte count that is not a whole number of elements is refused: the original's executor sizes its vector by the
-        /// whole elements and then copies all the bytes (S 007844b0), past the vector's end.
+        /// [deviation: crash] S 007844b0: a byte count that is not a whole number of elements is refused; the original's
+        /// executor sizes its vector by the whole elements and then copies all the bytes, past the vector's end.
         /// </summary>
         internal override object? ReadOriginal(SimBinaryReader r)
         {

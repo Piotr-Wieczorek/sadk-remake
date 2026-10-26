@@ -14,7 +14,8 @@ namespace Core.Game;
 /// place.</description></item>
 /// <item><description>A stored id not below the unique id counter (user maps with random spawn ids, map-format.md §7 X5):
 /// kept; a later new object may take the same number.</description></item>
-/// <item><description>A type the registry lacks: the object is left out (the original would dereference a missing property).</description></item>
+/// <item><description>A type the registry lacks: the object is left out ([deviation: crash] S 00540fd0, S 00544ef0: the original
+/// would dereference a missing property).</description></item>
 /// </list>
 /// </summary>
 static class StoredIds

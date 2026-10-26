@@ -178,8 +178,8 @@ public partial class PropertiesLibrary
     HarbourDef Harbour(LuaArgs a) => Rec<HarbourDef>(BaseKinds.Harbour, a);
 
     /// <summary>
-    /// S 0054b120: <c>(h, index, x, y)</c>; <c>x</c>, <c>y</c> read as integers and stored as floats. The original has no bounds
-    /// check; an index outside 0..3 is a Lua error here.
+    /// S 0054b120: <c>(h, index, x, y)</c>; <c>x</c>, <c>y</c> read as integers and stored as floats. [deviation: crash]
+    /// S 0054b120: the original has no bounds check; an index outside 0..3 is a Lua error here.
     /// </summary>
     [LuaFunction("hp_setWaterStreetPosition", Class = BindingClass.Data)]
     public LuaResult HpSetWaterStreetPosition(LuaArgs a)

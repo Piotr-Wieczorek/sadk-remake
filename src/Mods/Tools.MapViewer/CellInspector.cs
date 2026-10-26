@@ -3,6 +3,9 @@ using Core.Game.Rendering;
 using Sadk.Engine.Content;
 using Sadk.Formats.Map;
 using static Tools.MapViewer.Overlays;
+using FinePos = Sadk.Engine.Simulation.FinePos;
+using HexGrid = Sadk.Engine.Simulation.HexGrid;
+using MapPos = Sadk.Engine.Simulation.MapPos;
 
 namespace Tools.MapViewer;
 
@@ -30,7 +33,7 @@ public sealed class CellInspector
         string[] lists = { T("!tools.mapviewer.cell.static"), T("!tools.mapviewer.cell.temporary"), T("!tools.mapviewer.cell.blocking") };
         for (int l = 0; l < 3; l++)
             foreach (var d in m.Doodads[l])
-                Add(d.NearestCell(), T("!tools.mapviewer.cell.doodad", N(BaseKinds.Doodad, d.PropertyId), lists[l],
+                Add(DoodadCell(m, d), T("!tools.mapviewer.cell.doodad", N(BaseKinds.Doodad, d.PropertyId), lists[l],
                     d.Lifetime is { } t ? T("!tools.mapviewer.cell.lifetime", t) : ""));
         foreach (var a in m.Animals)
         {
@@ -60,6 +63,15 @@ public sealed class CellInspector
         foreach (var a in m.Ambients) Add(a.Cell, T("!tools.mapviewer.cell.ambient", N(BaseKinds.Sound, a.Type)));
     }
 
+    /// <summary>
+    /// The cell a doodad belongs to: the nearest cell to its vertex, the original's rule (<see cref="HexGrid.NearestCell"/>).
+    /// </summary>
+    internal static Cell DoodadCell(S2mMap map, Doodad d)
+    {
+        var c = HexGrid.NearestCell(new FinePos(d.FinePos.X, d.FinePos.Y), map.Width, map.Height);
+        return new Cell(c.X, c.Y);
+    }
+
     void Add(Cell c, string s) { if (!entries.TryGetValue(c, out var l)) entries[c] = l = new(); l.Add(s); }
     string N(string kind, int id) => names.Name(kind, id);
 
@@ -70,7 +82,7 @@ public sealed class CellInspector
     {
         var sb = new StringBuilder();
         int i = m.CellIndex(c.X, c.Y);
-        var (vx, vy) = S2mMap.CellVertex(c.X, c.Y);
+        var (vx, vy) = HexGrid.SampleVertex(new MapPos(c.X, c.Y));
         int h = m.HeightAt(vx, vy);
         sb.Append(T("!tools.mapviewer.cell.head", c, vx, vy, h)).Append(h < m.MinHeight ? T("!tools.mapviewer.cell.underwater") : "").Append('\n');
         sb.Append(T("!tools.mapviewer.cell.pattern", N(BaseKinds.Pattern, m.Patterns[i]), names.Def<PatternDef>(BaseKinds.Pattern, m.Patterns[i])?.GfxName)).Append('\n');

@@ -103,6 +103,7 @@ public sealed class SacrificeDeliveryTests(ITestOutputHelper output)
     /// never arrives while its ungrouped <c>tool</c> and its <c>goat</c> do. The original's rule (S 00652b70, S 005c1370), core.game's
     /// <c>transport.groupMembership</c>; the same with the refined mod's fix switched off (<c>refined.groupedGoods</c>).
     /// </summary>
+    [Heavy]
     [Fact]
     public void ATempleReceivesGroupedGoodsAndAnOlympicFlameDoesNot()
     {
@@ -126,6 +127,7 @@ public sealed class SacrificeDeliveryTests(ITestOutputHelper output)
     /// when its need meets the group's selection, so the olympic flame receives its <c>milk</c> as well, every cost arrives and
     /// the flame starts the sacrifice; the temple, already an entry of every group, gets all its costs as before.
     /// </summary>
+    [Heavy]
     [Fact]
     public void TheRefinedModGivesAnOlympicFlameItsGroupedGoods()
     {

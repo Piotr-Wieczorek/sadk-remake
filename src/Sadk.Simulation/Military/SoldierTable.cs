@@ -7,8 +7,8 @@ namespace Core.Game;
 /// The soldier level lookups of <c>ai::properties::MilitaryConfig</c> (military.md §2.2) over the registry's
 /// <see cref="MilitaryConfigDef"/>: per tribe, two kinds (0 sword, 1 bow) of five levels each.
 /// <para>
-/// The original fails (<c>_invalid_parameter_noinfo</c>) where a tribe has no entry in a map; these return "none" (null,
-/// −1) there instead.
+/// [deviation: crash]: the original fails (<c>_invalid_parameter_noinfo</c>) where a tribe has no entry in a map; these
+/// return "none" (null, −1) there instead.
 /// </para>
 /// </summary>
 public static class SoldierTable

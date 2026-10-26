@@ -144,8 +144,9 @@ public partial class PropertiesLibrary
 
     /// <summary>
     /// S 0054d7e0 → S 00553a50: <c>(b, tribe, i, x, y)</c>; <c>x</c>, <c>y</c> read as integers (fractions are lost) and stored as
-    /// floats; the tribe's vector grows to <c>i + 1</c> with (0, 0). A negative index (memory before the vector in the
-    /// original) or one above 4095 (an allocation the original could not survive either) is a Lua error here.
+    /// floats; the tribe's vector grows to <c>i + 1</c> with (0, 0). [deviation: crash] S 00553a50: a negative index (memory
+    /// before the vector in the original) or one above 4095 (an allocation the original could not survive either) is a Lua
+    /// error here.
     /// </summary>
     [LuaFunction("bp_setConstructionPosition", Class = BindingClass.Data)]
     public LuaResult BpSetConstructionPosition(LuaArgs a)

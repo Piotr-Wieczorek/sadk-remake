@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The Godot side: asset loaders that make engine resources now; renderer, audio, UI framework later. -->
+  <!-- The Godot side of the engine: asset loaders that make engine resources, audio, settings, text, the layout UI framework, the renderer's shared parts and the simulation bridge. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>

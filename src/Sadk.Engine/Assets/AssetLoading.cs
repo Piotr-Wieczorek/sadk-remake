@@ -75,7 +75,7 @@ public sealed class AssetLoaders
     readonly Dictionary<(string, string), List<(string Owner, IAssetLoader Loader)>> loaders = new();
     public event Action<string>? Log;
 
-    public void Register(IAssetLoader loader, string owner = "engine")
+    public void Register(IAssetLoader loader, string owner = EngineIds.Owner)
     {
         var key = (loader.Kind.Name, loader.Extension.ToLowerInvariant());
         if (!loaders.TryGetValue(key, out var stack)) loaders[key] = stack = new List<(string, IAssetLoader)>();

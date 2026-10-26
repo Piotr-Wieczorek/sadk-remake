@@ -107,6 +107,16 @@ public sealed partial class AiCell
         UpdateCentreIfCloser(h.Cell);
         UpdateThreatTrigger();
     }
+
+    /// <summary>
+    /// <c>Cell::RemoveHarbor</c> S 00594770 (through <c>NAI_UnlinkHarborCell</c> S 00597b90): the harbour's entry taken off the cell
+    /// by its Unique (<c>AiReferences_RemoveByUniqueId</c>); the centre and the threat trigger stay.
+    /// </summary>
+    internal void RemoveHarbor(AiHarbor h)
+    {
+        int i = Harbors.FindIndex(x => x.Id == h.Id);
+        if (i >= 0) Harbors.RemoveAt(i);
+    }
 }
 
 public sealed partial class NeedsArrangement

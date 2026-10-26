@@ -29,8 +29,8 @@ public sealed partial class MilitarySystem
 
     /// <summary>
     /// <c>Soldier::TryCompleteOrderAtCurrentPos</c> S 0065a340 (from <c>MoveToHome::Start</c>): a homeless soldier at an own
-    /// building or flag takes an open order there (<c>OrderSystem::FindOrderForSoldier</c>). Not built: it never completes one,
-    /// so the soldier walks on to a barracks.
+    /// building or flag takes an open order there (<c>OrderSystem::FindOrderForSoldier</c>). [TODO] S 0065a340: not ported;
+    /// it never completes one, so the soldier walks on to a barracks.
     /// </summary>
     public bool TryCompleteOrderAtCurrentPos(Soldier soldier) => false;
 
@@ -112,7 +112,7 @@ public sealed partial class MilitarySystem
     /// source becomes a position at the soldier's cell, <c>MilitaryLink_UnlinkProjectileFromSourceSoldier</c> S 0053ce90 →
     /// <c>ProjectileOwner::ClearSettler</c> S 00570530). A soldier whose <c>inFight</c> is set without a fight reference makes
     /// the original's <c>ReleaseAll</c> pass a null fight to <c>Fight::RemoveSoldier</c> S 005719b0 and crash (a ship deleted
-    /// with soldiers of an active mission aboard); the remake skips the side list there.
+    /// with soldiers of an active mission aboard); [deviation: crash] S 0065a4e0: the remake skips the side list there.
     /// </summary>
     public void Destroyed(Soldier soldier)
     {
@@ -221,7 +221,7 @@ public sealed partial class MilitarySystem
             case States.GoHome:
                 if (s.Ship.IsValid)
                 {
-                    // the ship's harbour (read unchecked in the original)
+                    // the ship's harbour ([deviation: crash] S 006594a0: read unchecked in the original)
                     var harbour = Navy?.ShipTargetHarbourCell(s.Ship) ?? MapPos.None;
                     if (harbour.X >= 0 && s.SetStateAndStartMovie(s.MoveToPositionMovie, MapGrid.Of(harbour), States.HomeToShip)) return;
                 }

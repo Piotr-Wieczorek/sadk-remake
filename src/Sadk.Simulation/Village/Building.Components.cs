@@ -123,7 +123,8 @@ public sealed partial class Building
     public int Hitpoints { get; internal set; }
 
     /// <summary>
-    /// <c>Hitpoints+0x10</c> <c>lastRegenTick</c>: 0 from the constructor, not saved.
+    /// <c>Hitpoints+0x10</c> <c>lastRegenTick</c>: 0 from the constructor, not saved by the original (the remake's extension,
+    /// <see cref="VillageRemakeStateSystem"/>).
     /// </summary>
     public int LastRegenTick { get; internal set; }
 

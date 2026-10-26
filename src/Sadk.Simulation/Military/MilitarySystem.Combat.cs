@@ -644,8 +644,8 @@ public sealed partial class MilitarySystem
     /// target's entrance flag cell <c>F</c> to the attackers' origin (non-random); <c>d</c> = hex distance origin–<c>F</c>; on the
     /// path, every cell tested in order and the last match kept: centre at <c>d / 2</c> from <c>F</c>, far at
     /// <c>min(d/2 + r/2, d)</c>, near at <c>max(d/2 − r/2, 0)</c> (<c>r</c> the smallest bow range of both sides; with no bow
-    /// soldier far = <c>d</c>, near = 0). Where the original dereferences a null harbour (no path and no water-body harbour) the
-    /// positions are left as they are, in both modes.
+    /// soldier far = <c>d</c>, near = 0). [deviation: crash] S 00576fb0: where the original dereferences a null harbour (no
+    /// path and no water-body harbour) the positions are left as they are.
     /// </summary>
     void ComputeGatheringPositions(Fight f)
     {
@@ -685,9 +685,9 @@ public sealed partial class MilitarySystem
     /// none → the first attacker's owner's nearest finished territory building from that soldier's cell; the landing harbour of
     /// that owner at <c>F</c> for the target's owner (<see cref="IMilitaryNavy.FindNearestWithPlayerShipRoute"/>, the mission flag
     /// set) wins unless the building's entrance (with no building the first soldier's cell) is at least as close to <c>F</c> and the
-    /// building stands on <c>F</c>'s continent; the building's entrance flag cell, else the first soldier's cell. The original reads
-    /// the first attacker unchecked (an empty list gives none here) and, with a harbour, no building and the soldier at least as
-    /// close, the null building (here: the soldier's cell).
+    /// building stands on <c>F</c>'s continent; the building's entrance flag cell, else the first soldier's cell.
+    /// [deviation: crash] S 00576d00: the original reads the first attacker unchecked (an empty list gives none here) and,
+    /// with a harbour, no building and the soldier at least as close, the null building (here: the soldier's cell).
     /// </summary>
     MapPos AttackOriginCell(Fight f, MapPos flag)
     {

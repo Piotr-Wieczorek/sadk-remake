@@ -8,7 +8,8 @@ namespace Core.Game;
 /// §3.6; docs/remake/lua.md §5.2): reading and changing the simulation from a map script. One partial file per group: time,
 /// random, user, script data, quests and the scenario victory here; players, village, map, ships, computer players and
 /// settlers in their own files. Every binding follows the original's conventions (truncated integers, 0 is true, no value on
-/// a failed guard); a call whose system or operation is not built is reported once and returns the original's neutral value.
+/// a failed guard); a call whose system or operation is not ported (a <c>[TODO]</c> in its doc) is reported once and returns
+/// the original's neutral value.
 /// <para>
 /// The original registers <c>logic</c> only in an offline session (S 00784d40, S 004083d0); the remake registers it in every
 /// match state until the network session exists (lua.md §4.5 leaves the compatibility-mode rule to the maintainer).
@@ -213,7 +214,7 @@ public sealed partial class LogicLibrary : MapScriptLibrary
     [LuaFunction("victory_setupQuests", Class = BindingClass.Sim)]
     public LuaResult SetupQuests(LuaArgs a)
     {
-        if (Sys<MapSystem>() is { } map) map.Info.WinCondition = VictorySystem.ScenarioMode;
+        if (Sys<MapSystem>() is { } map) map.Info.WinCondition = WinConditions.Scenario;
         return LuaResult.None;
     }
 

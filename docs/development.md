@@ -36,6 +36,19 @@ written as is, `<list type="bullet">` / `"number"` for lists, `<param>` where a 
 writes its documentation file (`Directory.Build.props`); a missing comment is no warning, malformed XML is (CS1570),
 and the build stays free of it.
 
+Comments cite the original as `S <address>` and mark what differs from it with one greppable vocabulary:
+
+- `[TODO] S <address>`: an omission, original behaviour not ported yet; a few words say what is missing.
+- `[deviation: crash] S <address>`: a guard where the original would crash or read out of bounds. It runs in both
+  modes (a crashed original cannot stay in lockstep, so the guard does not break faithful mode); the comment says what
+  the original does and what the remake does instead.
+- `[original-bug] S <address>`: a bug of the original that faithful mode keeps on purpose; the comment says whether
+  the Refined mod fixes it, does not yet, or whether that is an open decision.
+- "refined" names only code in the Refined mod's rule path (`src/Mods/Refined`).
+
+`Repository/StatusTagTests` keeps this: omission prose ("not built", "stub", "not yet here", a parked mode switch)
+needs a `[TODO]` in the same comment block, and the old crash-guard wordings ("refined deviation", `[refined:`) fail.
+
 ## Game
 
 Needs **Godot 4.7.2 (.NET build)** and a **.NET SDK 8 or newer**. On Windows: open Godot, *Import*, choose
@@ -336,8 +349,23 @@ dotnet run --project src/Sadk.Headless -- world --map=MP_2P_steinfjord --game-fo
     # a scripted session, one command per line: "<tick> core.game.startstreet {\"X\": 46, \"Y\": 55, \"Water\": false}", then
     # --ticks more; its milestones (settlers, packages, completions) and the end summary cover both; the match
     # mode shows a logged session with "--emit=core.game.match?map=MP_2P_steinfjord&replay=<file.sadkreplay>"
-dotnet test tests/Sadk.Tests
+dotnet test tests/Sadk.Tests --no-build --filter "Category!=Heavy"   # the light suite (~30 s)
+dotnet test tests/Sadk.Tests --no-build                              # the full suite (~12 min)
 ```
+
+### Tests
+
+`tests/Sadk.Tests` holds two kinds of test. Most check one rule, one reader or one model in milliseconds. About 75 play
+whole matches on the shipped maps or convert the whole installation (every free-game map with its computer players, the
+campaign maps' scripts, save round trips over every map, fights to their end, the texture conversion); they take seconds
+to minutes each and carry `[Heavy]` (`tests/Sadk.Tests/HeavyAttribute.cs`, trait `Category=Heavy`).
+
+- **The light suite** (`--filter "Category!=Heavy"`, about 30 s) is what a change runs while it is worked on, together
+  with the focused tests of the area (`--filter "FullyQualifiedName~Navy"`).
+- **The full suite** (no filter) runs once, when a task is complete and before it merges.
+- A new test that takes more than about two seconds gets `[Heavy]`; the light suite stays under a minute.
+
+The integration tests (light and heavy) read `~/sadk_game` and pass without checking anything when it is missing.
 
 ### Map viewer (`tools.mapviewer`)
 

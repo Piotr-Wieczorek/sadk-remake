@@ -29,10 +29,14 @@ public sealed partial class SpawnPointSystem : SimSystem, IEntityProvider
         return found;
     }
 
+    /// <summary>
+    /// The spawn points on the cells, in file order: the order of the original's vector (<c>LogicSpawnSystem +0x08</c>), the only
+    /// one its code walks (<c>Update</c> S 0052ccc0, <c>PostLoad</c> S 0052cd70); the original has no area query of its own.
+    /// </summary>
     public void Query(EntityKind kind, GridRect cells, ICollection<EntityId> into)
     {
         if (kind != EntityKind.SpawnPoint) return;
-        foreach (var s in byId.Values)
+        foreach (var s in spawns)
             if (cells.Contains(s.Cell)) into.Add(s.Id);
     }
 

@@ -183,8 +183,8 @@ public sealed class WaterLayer : IMapLayer, IMapChangeListener
             WaterMesher.ElevationOverlay(g, overlayBlue, ry0, ry1);
             for (int i = ry0 * tw; i < (ry1 + 1) * tw; i++) overlayBytes[4 * i + 2] = (byte)Math.Clamp((int)MathF.Round(overlayBlue[i] * 255), 0, 255);
             // the blocks whose vertices the rectangle touches
-            for (int by = Math.Max(0, c.Rect.Y0 / 16 - 1); by <= Math.Min(rows - 1, c.Rect.Y1 / 16 + 1); by++)
-                for (int bx = Math.Max(0, c.Rect.X0 / 16 - 1); bx <= Math.Min(columns - 1, c.Rect.X1 / 16 + 1); bx++)
+            for (int by = Math.Max(0, c.Rect.Y0 / MapGeometry.BlockVertexSteps - 1); by <= Math.Min(rows - 1, c.Rect.Y1 / MapGeometry.BlockVertexSteps + 1); by++)
+                for (int bx = Math.Max(0, c.Rect.X0 / MapGeometry.BlockVertexSteps - 1); bx <= Math.Min(columns - 1, c.Rect.X1 / MapGeometry.BlockVertexSteps + 1); bx++)
                 {
                     var (vx0, vy0, vx1, vy1) = WaterMesher.BlockVertices(g, bx, by);
                     if (vx1 < c.Rect.X0 || vx0 > c.Rect.X1 || vy1 < c.Rect.Y0 || vy0 > c.Rect.Y1) continue;

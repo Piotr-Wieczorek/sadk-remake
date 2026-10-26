@@ -6,6 +6,11 @@ namespace Core.Game;
 public sealed partial class SpawnPointSystem : IMapPartSource
 {
     /// <summary>
+    /// The map part's sections this system writes.
+    /// </summary>
+    public IReadOnlyList<string> MapSections => new[] { MapPartSections.Spawns };
+
+    /// <summary>
     /// <c>LogicSpawnSystem::Save</c> S 0052cb70: per spawn point in vector order the type id, then its id and cell.
     /// </summary>
     public void ExportMap(S2mMap m)
@@ -17,6 +22,11 @@ public sealed partial class SpawnPointSystem : IMapPartSource
 
 public sealed partial class AmbientSystem : IMapPartSource
 {
+    /// <summary>
+    /// The map part's sections this system writes.
+    /// </summary>
+    public IReadOnlyList<string> MapSections => new[] { MapPartSections.Ambients };
+
     /// <summary>
     /// <c>NLogic::Ambients::Store</c> S 00536600: per ambient sound its id and cell.
     /// </summary>

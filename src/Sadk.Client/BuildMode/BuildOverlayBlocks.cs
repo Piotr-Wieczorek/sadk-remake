@@ -22,11 +22,7 @@ namespace Core.Game.Rendering.BuildMode;
 /// </summary>
 public sealed class BuildOverlayBlocks
 {
-    /// <summary>
-    /// Cells per block side: the original's terrain block (<c>TerrainCell</c>, 4 × 4 cells, S 00881e7c and S 00881e80), the
-    /// unit <c>AddCellsInRect</c> S 006b36d0 walks.
-    /// </summary>
-    public const int BlockCells = 4;
+    const int BlockCells = MapGeometry.BlockCells;
 
     /// <summary>
     /// One icon: the cell and the icon's index (<see cref="ConstructionIcons.IconIndex"/>).

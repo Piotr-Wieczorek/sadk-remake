@@ -51,6 +51,7 @@ public class TerrainDeterminismTests
         return System.Convert.ToHexString(sha.GetHashAndReset());
     }
 
+    [Heavy]
     [Theory]
     [InlineData(TerrainDetail.Faithful)]
     [InlineData(TerrainDetail.Moderate)]
@@ -72,6 +73,7 @@ public class TerrainDeterminismTests
         }
     }
 
+    [Heavy]
     [Theory]
     [InlineData(TerrainDetail.Faithful)]
     [InlineData(TerrainDetail.VeryHigh)]

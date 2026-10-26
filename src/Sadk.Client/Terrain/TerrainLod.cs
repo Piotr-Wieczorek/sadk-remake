@@ -444,8 +444,8 @@ public sealed class TerrainLodScales
     IEnumerable<int> BlocksOf(Cell c)
     {
         var grid = mesher.Grid;
-        for (int by = Math.Max(0, c.Y / 4 - 1); by <= Math.Min(grid.Rows - 1, c.Y / 4); by++)
-            for (int bx = Math.Max(0, c.X / 4 - 1); bx <= Math.Min(grid.Columns - 1, c.X / 4); bx++)
+        for (int by = Math.Max(0, c.Y / MapGeometry.BlockCells - 1); by <= Math.Min(grid.Rows - 1, c.Y / MapGeometry.BlockCells); by++)
+            for (int bx = Math.Max(0, c.X / MapGeometry.BlockCells - 1); bx <= Math.Min(grid.Columns - 1, c.X / MapGeometry.BlockCells); bx++)
             {
                 int b = by * grid.Columns + bx;
                 if (Holds(b, c)) yield return b;

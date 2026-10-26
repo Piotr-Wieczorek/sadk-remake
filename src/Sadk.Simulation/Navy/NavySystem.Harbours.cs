@@ -27,9 +27,11 @@ public sealed partial class NavySystem
 
     /// <summary>
     /// <c>NavyLink_LinkHarborBuilding</c> S 0053c1d0 from <c>Logic_PlaceFlag</c> S 00538cd0 when a harbour stands on the flag's
-    /// cell: the flag's harbour reference (<c>Flag::LinkNavyObject</c>), then <c>Harbor::AttachFlag</c> S 005b49f0: the harbour's
-    /// flag reference, the flag owner's index as the harbour's owner, and the sea street of every exit's route refreshed
-    /// (<see cref="UpdateSeaStreet"/>) in exit order.
+    /// cell: <c>Harbor::AttachFlag</c> S 005b49f0 (the harbour's flag reference, the flag owner's index as the harbour's owner,
+    /// and the sea street of every exit's route refreshed, <see cref="UpdateSeaStreet"/>, in exit order), then
+    /// <c>Flag::LinkNavyObject</c> S 00669e60: the flag's harbour reference and the computer players told
+    /// (<c>AIPlayers_NotifyHarborAdded</c> S 0053be50, <see cref="INavyAi"/>). The remake sets the flag's reference first; nothing
+    /// between reads it.
     /// </summary>
     public void AttachFlag(Harbour h, Flag flag)
     {
@@ -39,6 +41,7 @@ public sealed partial class NavySystem
         World.Emit(new HarbourLinked(h.Id, flag.Id, h.Owner));
         foreach (var e in h.Exits)
             if (RouteById(e.Route) is { } r) UpdateSeaStreet(r);
+        Ai?.HarborAdded(flag);
     }
 
     /// <summary>

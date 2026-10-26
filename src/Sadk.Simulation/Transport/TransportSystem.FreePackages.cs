@@ -171,8 +171,8 @@ public sealed partial class TransportSystem
         }
     }
 
-    // the in-hand branch of S 006506a0 (see UpdateFreePackages); the original dereferences the movement's street without a
-    // test, the remake skips a settler whose movement has none
+    // the in-hand branch of S 006506a0 (see UpdateFreePackages); [deviation: crash] S 006506a0: the original dereferences the
+    // movement's street without a test, the remake skips a settler whose movement has none
     void AssignInHand(FreePackage e, Settler s)
     {
         var next = s.Movement.NextFlag;

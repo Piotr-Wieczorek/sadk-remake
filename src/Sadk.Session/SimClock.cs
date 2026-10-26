@@ -29,7 +29,7 @@ public readonly record struct SimClock(
     /// <summary>
     /// The interpolation factor between the previous and the current tick sample (rendering.md §2.2:
     /// <c>1 − (nextTickTime − now) / interval</c>). While stalled, the faithful picture follows the rolled-back accumulator
-    /// (the original's saw-tooth); the refined one holds at 1 (sim-boundary.md §4.1).
+    /// (the original's saw-tooth); the smooth one (the faithful look switched off) holds at 1 (sim-boundary.md §4.1).
     /// </summary>
     public float Alpha(bool faithful) =>
         Stalled && !faithful ? 1f : Math.Clamp((float)(1.0 - (NextTickTime - Now) / TickInterval), 0f, 1f);

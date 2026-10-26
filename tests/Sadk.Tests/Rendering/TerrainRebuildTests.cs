@@ -181,6 +181,7 @@ public class TerrainRebuildTests
         Assert.True(rebuilds.TakeCounters().Dropped > 0);
     }
 
+    [Heavy]
     [Theory]
     [InlineData(TerrainDetail.Faithful, false, TerrainCacheStage.Off)]
     [InlineData(TerrainDetail.Low, false, TerrainCacheStage.Off)]
@@ -266,6 +267,7 @@ public class TerrainRebuildTests
         }
     }
 
+    [Heavy]
     [Theory]
     [InlineData(TerrainDetail.Faithful, false)]
     [InlineData(TerrainDetail.Low, false)]
@@ -420,6 +422,7 @@ public class TerrainRebuildTests
     /// the levels of the new place are all in place when the step returns, while the same move stepped asynchronously still
     /// shows the old place's levels (the meshes that swapped in and morphed after a jump).
     /// </summary>
+    [Heavy]
     [Theory]
     [InlineData(TerrainDetail.Faithful)]
     [InlineData(TerrainDetail.Low)]

@@ -12,8 +12,9 @@ namespace Core.Game.AI;
 /// <c>NMap::AStar::GetStepCost</c> S 00676840 with the same arguments (= <see cref="FreeWalkStepCost"/>). The depth is
 /// <c>cfg_setMaxWaterStreetWaterDepth</c> (GameConfig+0x40), which S 0052e550 caches in a static on its first use in the
 /// process (guard S 00889a18); the remake reads the current configuration.</para>
-/// <para>The <c>InMap</c> guard is the remake's: the original indexes the state grid unguarded (an out-of-range index
-/// faults in <c>_invalid_parameter_noinfo</c> S 006f2702); the A* hands in in-map neighbours only, so it never fires.</para>
+/// <para>[deviation: crash] S 00676840: the <c>InMap</c> guard is the remake's; the original indexes the state grid
+/// unguarded (an out-of-range index faults in <c>_invalid_parameter_noinfo</c> S 006f2702); the A* hands in in-map
+/// neighbours only, so it never fires.</para>
 /// </summary>
 public sealed class ConstructionStepCost : IAStarStepCost
 {

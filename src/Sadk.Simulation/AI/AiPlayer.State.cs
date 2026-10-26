@@ -25,6 +25,18 @@ public sealed partial class AiPlayer
     partial void AddHarborOf(Flag flag);
 
     /// <summary>
+    /// <c>Player::RemoveHarbor(flag)</c> S 005837d0: only while the flag still has its navy object (+0x17c); the harbour filed
+    /// under the flag's Unique is taken out (Expansion/ unlinks it from its cell).
+    /// </summary>
+    internal void RemoveHarbor(Flag flag)
+    {
+        if (!flag.Harbour.IsValid) return;
+        RemoveHarborOf(flag);
+    }
+
+    partial void RemoveHarborOf(Flag flag);
+
+    /// <summary>
     /// <c>NAI::Player::Store</c> S 00583180: bActive; the profile id; and only when active: the start position, ConstructionSystem,
     /// NeedsArrangement, NeedsConstruction, ResourceMapAdds, LowResResourceMapAdds, the building map, needsA, needsB, the
     /// productions, TerritoryMap, CellSystem, ExpansionSystem, MilitarySystem, ResourceSystem, DestructionSystem, NeedCreation,

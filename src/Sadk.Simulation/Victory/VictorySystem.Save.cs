@@ -67,7 +67,7 @@ public sealed partial class VictorySystem : ISaveSection
     {
         // the victory quest (slot 0) is the map script's quest table now, restored and announced by its section
         int mode = WinCondition;
-        if (mode is not (1 or 2 or 3)) return;
+        if (mode is not (WinConditions.DestroyAllEnemies or WinConditions.Conquer or WinConditions.Coin)) return;
         var table = World.System<PlayerTable>();
         for (int i = 0; i < PlayerTable.SlotCount; i++)
         {

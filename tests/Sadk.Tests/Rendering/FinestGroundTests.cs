@@ -251,6 +251,7 @@ public class FinestGroundTests(ITestOutputHelper output)
     /// terrain before) and with it. Prints the numbers, the extra triangles with the eye far away and the rebuild time of the
     /// kept blocks; checks that with the claim the ground stays.
     /// </summary>
+    [Heavy]
     [Theory]
     [InlineData(TerrainDetail.Low, 0.25f, false)]
     [InlineData(TerrainDetail.Low, 1f, false)]

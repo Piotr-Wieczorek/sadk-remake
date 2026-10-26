@@ -24,7 +24,8 @@ public sealed partial class MilitarySystem
     /// <summary>
     /// <c>Soldier::TryStartGoToWorkplace</c>'s ship branch: the state written (0x26, or 0x36 from an order taken on the way), then
     /// <c>MoveToShip::Start</c> S 00776980: the soldier's ship link → the ship's harbour → its flag → the flag's cell, a street walk
-    /// there (step 0x16). The original resolves each link unchecked; a missing one fails the start here.
+    /// there (step 0x16). [deviation: crash] S 00776980: the original resolves each link unchecked; a missing one fails the
+    /// start here.
     /// </summary>
     bool StartMoveToShip(Soldier s, int state)
     {

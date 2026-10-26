@@ -307,7 +307,8 @@ public sealed partial class StreetPath
     {
         if (cells.Count == 0)
         {
-            // only reachable with an emptied street path under a running step; the original would read past the vector
+            // [deviation: crash] S 007746a0: only reachable with an emptied street path under a running step; the original
+            // would read past the vector
             ReplanPending = false;
             return;
         }

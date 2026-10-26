@@ -190,8 +190,9 @@ public sealed partial class AiPlayer
     /// <c>MilitaryMap::HasNeighborOwnHarborCandidate(cell, ai)</c> S 00586160: one of the 8 neighbours (<see cref="MilitaryMap.Neighbor"/>,
     /// directions 0..7) inside the grid lists a harbour cell, in list order, that is not one of the AI's forbidden harbour positions
     /// (<c>Player::IsHarborPositionForbidden</c>), whose navy harbour (<c>HarborList::FindAtPos</c> S 005b5d20, the first at the
-    /// cell) belongs to the map's player and whose <c>Harbor::EvaluateRouteToPlayer(h, ai, ai, 0)</c> S 005b48c0 is 0. The original
-    /// dereferences the harbour without a null test; a cell without one is skipped here.
+    /// cell) belongs to the map's player and whose <c>Harbor::EvaluateRouteToPlayer(h, ai, ai, 0)</c> S 005b48c0 is 0.
+    /// [deviation: crash] S 00586160: the original dereferences the harbour without a null test; a cell without one is skipped
+    /// here.
     /// </summary>
     bool HasNeighborOwnHarborCandidate(MilitaryMap map, GridPos c)
     {
@@ -704,8 +705,8 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
-    /// <c>MilitarySystem::RemoveAttackWatch(fight)</c> S 00585810: the fight's watch dropped. The original's map lookup is unchecked
-    /// (a fight without a watch is not expected); here nothing happens then.
+    /// <c>MilitarySystem::RemoveAttackWatch(fight)</c> S 00585810: the fight's watch dropped. [deviation: crash] S 00585810: the
+    /// original's map lookup is unchecked (a fight without a watch is not expected); here nothing happens then.
     /// </summary>
     internal void RemoveAttackWatch(Fight f) => AttackWatches.Remove(f.Id);
 

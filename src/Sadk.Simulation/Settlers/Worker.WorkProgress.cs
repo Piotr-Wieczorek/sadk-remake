@@ -19,10 +19,11 @@ public sealed partial class Worker
     /// <item><description>7 (hunting): state 0x1d <c>GoHunting</c> × 0.75, state 0x20 as above;</description></item>
     /// </list>
     /// every other mode or state 1.0. A worker without a workplace has no mode and gives 1.0, a guard for a case that cannot
-    /// happen: [known] S 0065ce80 reads the workplace unchecked; its only caller chain <c>InfoBoxProduction::Update</c> S 00635c50
-    /// → <c>Production::IsWorkerInWorkCycle</c> S 00565740 (needs <c>HasWorkers</c>) → <c>Production::GetWorkProgress</c>
-    /// S 00565770 passes the building's workers[0], whose workplace <c>VillageLink_LinkWorker</c> S 0053c410 /
-    /// <c>VillageLink_UnlinkWorker</c> S 0053c440 set and clear together with the list entry.
+    /// happen ([deviation: crash] S 0065ce80): [known] S 0065ce80 reads the workplace unchecked; its only caller chain
+    /// <c>InfoBoxProduction::Update</c> S 00635c50 → <c>Production::IsWorkerInWorkCycle</c> S 00565740 (needs
+    /// <c>HasWorkers</c>) → <c>Production::GetWorkProgress</c> S 00565770 passes the building's workers[0], whose workplace
+    /// <c>VillageLink_LinkWorker</c> S 0053c410 / <c>VillageLink_UnlinkWorker</c> S 0053c440 set and clear together with the
+    /// list entry.
     /// </summary>
     public float WorkProgress
     {
@@ -30,27 +31,27 @@ public sealed partial class Worker
         {
             if (!System.World.TryGet<IBuildingView>(WorkplaceBuilding, out var b) || b.Type?.Definition is not BuildingDef def) return 1f;
             var g = Movies?.Gatherers;
-            switch ((int)def.Production.WorkingMode)
+            switch (def.Production.WorkingMode)
             {
-                case 0:
+                case BuildingWorkingMode.Foresting:
                     if (State == SettlerStates.Work && g is not null) return StepProgress(g.GoAfforest.CurrentStep) * 0.75f;
                     if (State == SettlerStates.ReturnHome && g is not null) return ReturnHomeProgress(g.ReturnHome.CurrentStep) * 0.25f + 0.75f;
                     break;
-                case 1:
-                case 2:
+                case BuildingWorkingMode.Mining:
+                case BuildingWorkingMode.Farming:
                     if (State == SettlerStates.Work && g is not null) return StepProgress(g.GoMining.CurrentStep) * 0.75f;
                     if (State == SettlerStates.BringGoodHome && g is not null) return BringGoodHomeProgress(g.BringGoodHome.CurrentStep) * 0.25f + 0.75f;
                     break;
-                case 3:
+                case BuildingWorkingMode.Fishing:
                     if (State == SettlerStates.Work && g is not null) return StepProgress(g.GoFishing.CurrentStep) * 0.75f;
                     if (State == SettlerStates.BringGoodHome && g is not null) return BringGoodHomeProgress(g.BringGoodHome.CurrentStep) * 0.25f + 0.75f;
                     break;
-                case 4:
-                case 6:
-                case 10:
+                case BuildingWorkingMode.SettlerBreeding:
+                case BuildingWorkingMode.Producing:
+                case BuildingWorkingMode.AnimalBreeding:
                     if (State == SettlerStates.Work) return ProduceGoodProgress(Timer.Total, Timer.Remaining);
                     break;
-                case 7:
+                case BuildingWorkingMode.Hunting:
                     if (State == SettlerStates.Work && g is not null) return StepProgress(g.GoHunting.CurrentStep) * 0.75f;
                     if (State == SettlerStates.BringGoodHome && g is not null) return BringGoodHomeProgress(g.BringGoodHome.CurrentStep) * 0.25f + 0.75f;
                     break;

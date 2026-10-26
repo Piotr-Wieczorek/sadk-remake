@@ -288,7 +288,7 @@ public sealed class LivingMapTests
         world.TakeEvents();
         Tick(world);                                                       // tick 10
         Assert.Single(resources.Animals);
-        Assert.Equal(6, resources.Animals.Single().State);
+        Assert.Equal(AnimalStates.JustSpawned, resources.Animals.Single().State);
         Assert.Contains(world.TakeEvents(), e => e is SpawnTriggered s && s.Id == new EntityId(1790));
         Assert.Equal(2, world.Random.Draws);                              // the type and the idle counter
         for (int i = 0; i < 4; i++) resources.SpawnAnimal(Entry(types, "animal", 0x21), new MapPos(1, 1));
@@ -456,6 +456,7 @@ public sealed class LivingMapTests
     /// Every shipped free-game map runs 300 ticks twice with the same state hash and generator, without an exception; its
     /// animals roam.
     /// </summary>
+    [Heavy]
     [Fact]
     public void EveryFreeGameMapLivesTheSameTwice()
     {

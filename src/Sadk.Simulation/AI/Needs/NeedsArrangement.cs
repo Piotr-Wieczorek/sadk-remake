@@ -116,7 +116,7 @@ public sealed partial class NeedsArrangement
                 weights[total] = m;
             }
         }
-        // the original divides by the total unguarded and reads past an empty map
+        // [deviation: crash] S 005943c0: the original divides by the total unguarded and reads past an empty map
         if (total <= 0 || weights.Count == 0) return false;
         int roll = (int)(player.World.Random.Next() % (uint)total);
         int pick = weights.FirstOrDefault(kv => roll < kv.Key, weights.Last()).Value;

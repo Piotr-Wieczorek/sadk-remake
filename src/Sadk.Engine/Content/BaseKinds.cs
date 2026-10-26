@@ -11,29 +11,29 @@ namespace Sadk.Engine.Content;
 /// </summary>
 public static class BaseKinds
 {
-    public static string Tribe => "tribe";
-    public static string Good => "good";
-    public static string Building => "building";
-    public static string Deposit => "deposit";
-    public static string Pattern => "pattern";
-    public static string Doodad => "doodad";
-    public static string Remains => "remains";
-    public static string Animal => "animal";
-    public static string SpawnPointType => "spawnPointType";
-    public static string Sacrifice => "sacrifice";
-    public static string AiProfile => "aiProfile";
-    public static string Harbour => "harbour";
-    public static string Sound => "sound";
+    public const string Tribe = "tribe";
+    public const string Good = "good";
+    public const string Building = "building";
+    public const string Deposit = "deposit";
+    public const string Pattern = "pattern";
+    public const string Doodad = "doodad";
+    public const string Remains = "remains";
+    public const string Animal = "animal";
+    public const string SpawnPointType = "spawnPointType";
+    public const string Sacrifice = "sacrifice";
+    public const string AiProfile = "aiProfile";
+    public const string Harbour = "harbour";
+    public const string Sound = "sound";
 
     /// <summary>
     /// The singleton blocks, one entry each: <c>game</c> (<c>GameConfig</c>), <c>military</c> (<c>MilitaryConfig</c>), <c>ship</c>
     /// (<c>ShipConfig</c>), <c>signs</c> (the sign table).
     /// </summary>
-    public static string Config => "config";
-    public static string GameConfigKey => "game";
-    public static string MilitaryConfigKey => "military";
-    public static string ShipConfigKey => "ship";
-    public static string SignTableKey => "signs";
+    public const string Config = "config";
+    public const string GameConfigKey = "game";
+    public const string MilitaryConfigKey = "military";
+    public const string ShipConfigKey = "ship";
+    public const string SignTableKey = "signs";
 
     /// <summary>
     /// Registers the kinds. Every record table of the original is a <c>std::map&lt;int, T&gt;</c> ordered by signed id

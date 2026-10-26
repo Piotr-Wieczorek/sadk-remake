@@ -31,6 +31,7 @@ public sealed class AiSaveTests(ITestOutputHelper output)
     /// vector (<c>OrderSystem</c> post-load S 005625c0; village-buildings.md §7), so the entries' first-use order is lost; the
     /// computer players' state is never the first to differ. Then the loaded game's computer players go on building.
     /// </summary>
+    [Heavy]
     [Fact]
     public void TheComputerPlayersOfShipAhoiRoundTrip()
     {
@@ -77,6 +78,7 @@ public sealed class AiSaveTests(ITestOutputHelper output)
     /// the first tick activates the five computer slots of the start setup and sizes the grids, and the computer players
     /// place buildings within the next 3000 ticks.
     /// </summary>
+    [Heavy]
     [Fact]
     public void AnOldSaveWithoutComputerPlayersIsRepaired()
     {

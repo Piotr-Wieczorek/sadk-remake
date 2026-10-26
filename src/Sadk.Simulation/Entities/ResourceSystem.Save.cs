@@ -11,6 +11,11 @@ namespace Core.Game;
 public sealed partial class ResourceSystem : IMapPartSource, ISaveSection
 {
     /// <summary>
+    /// The map part's sections this system writes.
+    /// </summary>
+    public IReadOnlyList<string> MapSections => new[] { MapPartSections.Resources };
+
+    /// <summary>
     /// <c>NResources::System::Store</c> S 0053e960 (v6; map-resources.md §7): the deposits in vector order, the animals in id
     /// order, <c>roamTurn</c>, <c>roamSearchesThisTick</c>, <c>mapTreeType</c>. An animal's registered cell is written as the
     /// "Navy Movement" v1 record carries it.

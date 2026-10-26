@@ -546,6 +546,7 @@ public sealed class OutcomeTests
         Assert.Single(run.Events.Select(e => e.Event).OfType<MatchDecided>());
     }
 
+    [Heavy]
     [Fact]
     public void TheSameSessionGivesTheSameStateEveryTick()
     {

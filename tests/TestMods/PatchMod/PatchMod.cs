@@ -6,7 +6,8 @@ using Sadk.TestTargets;
 namespace PatchMod;
 
 /// <summary>
-/// Patches PatchTarget.Value to return 42, declares a setting and registers an asset loader.
+/// Patches PatchTarget.Value to return 42, declares a setting, registers an asset loader and overrides the entry "value"
+/// of NamedTarget.Values with 42, handing that registration to its context.
 /// </summary>
 public sealed class Entry : IMod
 {
@@ -16,6 +17,7 @@ public sealed class Entry : IMod
                           postfix: new HarmonyMethod(typeof(Entry), nameof(Postfix)));
         ctx.AddSettingsStage(new Settings());
         ctx.AddAssetLoader(new AssetLoader<string>(AssetKinds.TextTable, ".txt", s => "from patchmod"));
+        ctx.Own(NamedTarget.Values.Register("value", () => 42));
     }
 
     public static void Postfix(ref int __result) => __result = 42;

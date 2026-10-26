@@ -112,16 +112,17 @@ public sealed class GameQuery
     }
 
     /// <summary>
-    /// <c>GameQueryHelper::SumOwnBuildingWeightAround(building)</c> S 005327f0 ([known]: disassembly S 005328a4..005328bd; ai-player.md §3.13):
-    /// the defensive weight the attack execution orders its candidates by (<c>AttackExecution::Update</c> S 005a0dd0, not built
-    /// yet). The original's spiral of rings 0..10 around the building's anchor (the walk of <see cref="HexGrid.Spiral(MapPos, int)"/>,
-    /// each cell once with its ring as the counter), for every in-map cell whose building lookup
-    /// <c>FindBuildingAtOrNearest(cell, 0)</c> S 00558890 finds a building of the same owner, adds
-    /// <c>aiScore / (ring − 3 &gt; 1.0 ? ring − 3 : 1.0)</c> (the double 1.0 of S 007d8a08) to a float sum, at the x87's 24-bit
-    /// precision (<c>FILD; FDIV float; FADD float; FSTP float</c>). The lookup reads object layer 1, which holds a building only
-    /// on its anchor (<c>MapModifier::SetBuildingAtCell</c> S 006737d0 is called with the anchor by its only callers
-    /// <c>ctor_Place</c> S 0055d980, <c>ctor_Transfer</c> S 0055d4e0, <c>PostLoad</c> S 0055c260 and <c>dtor</c> S 0055ce70), so a
-    /// building counts once, at its anchor's ring, whatever its footprint; the building itself counts at ring 0.
+    /// <c>GameQueryHelper::SumOwnBuildingWeightAround(building)</c> S 005327f0 ([known]: disassembly S 005328a4..005328bd;
+    /// ai-player.md §3.13): the defensive weight the attack execution orders its candidates by
+    /// (<c>AttackExecution::Update</c> S 005a0dd0, <see cref="AI.AiPlayer.UpdateAttackExecution"/>). The original's spiral
+    /// of rings 0..10 around the building's anchor (the walk of <see cref="HexGrid.Spiral(MapPos, int)"/>, each cell once
+    /// with its ring as the counter), for every in-map cell whose building lookup <c>FindBuildingAtOrNearest(cell, 0)</c>
+    /// S 00558890 finds a building of the same owner, adds <c>aiScore / (ring − 3 &gt; 1.0 ? ring − 3 : 1.0)</c> (the double
+    /// 1.0 of S 007d8a08) to a float sum, at the x87's 24-bit precision (<c>FILD; FDIV float; FADD float; FSTP float</c>).
+    /// The lookup reads object layer 1, which holds a building only on its anchor (<c>MapModifier::SetBuildingAtCell</c>
+    /// S 006737d0 is called with the anchor by its only callers <c>ctor_Place</c> S 0055d980, <c>ctor_Transfer</c>
+    /// S 0055d4e0, <c>PostLoad</c> S 0055c260 and <c>dtor</c> S 0055ce70), so a building counts once, at its anchor's ring,
+    /// whatever its footprint; the building itself counts at ring 0.
     /// </summary>
     public float SumOwnBuildingWeightAround(Building building)
     {

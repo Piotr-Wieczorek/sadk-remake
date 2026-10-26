@@ -24,12 +24,6 @@ public sealed partial class WorkerMovies
 public sealed partial class VillageSystem
 {
     /// <summary>
-    /// The states of the way home: <c>BringGoodHome</c> 0x20, <c>ReturnHome</c> 0x21 (<c>Worker::Update</c> S 0065d7f0: when
-    /// either finishes, <see cref="RestOrIdleOutside"/>).
-    /// </summary>
-    public const int BringGoodHomeState = 0x20, ReturnHomeState = 0x21;
-
-    /// <summary>
     /// The ticks a felled tree's time-to-live runs beyond the work duration (<c>Working::Start</c> S 0077eda0:
     /// <c>trunc(duration) + 5</c>).
     /// </summary>
@@ -209,13 +203,13 @@ public sealed partial class VillageSystem
         if (GatherersOf(w) is not { } g) return false;
         return b.Definition.Production.WorkingMode switch
         {
-            BuildingWorkingMode.Foresting => w.SetStateAndStartMovie(g.GoAfforest, WorkState),
-            BuildingWorkingMode.Mining => w.SetStateAndStartMovie(g.GoMining, WorkState),
+            BuildingWorkingMode.Foresting => w.SetStateAndStartMovie(g.GoAfforest, SettlerStates.Work),
+            BuildingWorkingMode.Mining => w.SetStateAndStartMovie(g.GoMining, SettlerStates.Work),
             BuildingWorkingMode.Farming => b.Deposit.IsValid
-                ? w.SetStateAndStartMovie(g.GoMining, WorkState)
-                : w.SetStateAndStartMovie(g.GoAfforest, SecondWorkState),
-            BuildingWorkingMode.Fishing => w.SetStateAndStartMovie(g.GoFishing, WorkState),
-            BuildingWorkingMode.Hunting => w.SetStateAndStartMovie(g.GoHunting, WorkState),
+                ? w.SetStateAndStartMovie(g.GoMining, SettlerStates.Work)
+                : w.SetStateAndStartMovie(g.GoAfforest, SettlerStates.SecondWork),
+            BuildingWorkingMode.Fishing => w.SetStateAndStartMovie(g.GoFishing, SettlerStates.Work),
+            BuildingWorkingMode.Hunting => w.SetStateAndStartMovie(g.GoHunting, SettlerStates.Work),
             _ => false,
         };
     }
@@ -236,21 +230,21 @@ public sealed partial class VillageSystem
     {
         if (mode == BuildingWorkingMode.Scholar) return UpdateDigging(w);
         if (!IsGathering(mode) || GatherersOf(w) is not { } g) return false;
-        if (w.State == SecondWorkState && mode == BuildingWorkingMode.Farming)
+        if (w.State == SettlerStates.SecondWork && mode == BuildingWorkingMode.Farming)
         {
             if (!g.GoAfforest.Update()) return true;
             Stamp(w);
-            w.SetStateAndStartMovie(g.ReturnHome, ReturnHomeState);
+            w.SetStateAndStartMovie(g.ReturnHome, SettlerStates.ReturnHome);
             return true;
         }
-        if (w.State != WorkState) return false;
+        if (w.State != SettlerStates.Work) return false;
         switch (mode)
         {
             case BuildingWorkingMode.Foresting:
                 if (!g.GoAfforest.Update()) return true;
                 Stamp(w);
                 RegisterProductionEvent(b);
-                w.SetStateAndStartMovie(g.ReturnHome, ReturnHomeState);
+                w.SetStateAndStartMovie(g.ReturnHome, SettlerStates.ReturnHome);
                 return true;
             case BuildingWorkingMode.Mining or BuildingWorkingMode.Farming:
                 if (g.GoMining.Update()) BringHomeOrReturn(w, b, g, g.GoMining.CurrentStep == MovieSteps.Work);
@@ -264,7 +258,7 @@ public sealed partial class VillageSystem
                 {
                     Stamp(w);
                     if (b.Animal.IsValid && ResourceSys?.AnimalById(b.Animal) is { } a) ResourceSys.UnlinkHunter(b.Id, a, true);
-                    w.SetStateAndStartMovie(g.ReturnHome, ReturnHomeState);
+                    w.SetStateAndStartMovie(g.ReturnHome, SettlerStates.ReturnHome);
                 }
                 else BringHomeOrReturn(w, b, g, true);
                 return true;
@@ -276,11 +270,11 @@ public sealed partial class VillageSystem
         Stamp(w);
         if (!caught)
         {
-            w.SetStateAndStartMovie(g.ReturnHome, ReturnHomeState);
+            w.SetStateAndStartMovie(g.ReturnHome, SettlerStates.ReturnHome);
             return;
         }
         RegisterProductionEvent(b);
-        w.SetStateAndStartMovie(g.BringGoodHome, BringGoodHomeState);
+        w.SetStateAndStartMovie(g.BringGoodHome, SettlerStates.BringGoodHome);
     }
 
     void Stamp(Worker w) => w.LastWorkTick = unchecked((uint)World.Tick);
@@ -300,7 +294,7 @@ public sealed partial class VillageSystem
     void UpdateWayHome(Worker w)
     {
         if (GatherersOf(w) is not { } g) return;
-        var movie = w.State == BringGoodHomeState ? (Movie)g.BringGoodHome : g.ReturnHome;
+        var movie = w.State == SettlerStates.BringGoodHome ? (Movie)g.BringGoodHome : g.ReturnHome;
         if (movie.Update()) RestOrIdleOutside(w);
     }
 

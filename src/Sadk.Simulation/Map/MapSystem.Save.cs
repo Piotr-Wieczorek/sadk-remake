@@ -6,6 +6,11 @@ namespace Core.Game;
 public sealed partial class MapSystem : IMapPartSource
 {
     /// <summary>
+    /// The map part's sections this system writes.
+    /// </summary>
+    public IReadOnlyList<string> MapSections => new[] { MapPartSections.Info, MapPartSections.Map };
+
+    /// <summary>
     /// The map info and the seven grids of a save's map part (<c>NMap::System::Store</c> S 00671930; map-resources.md §7):
     /// heights, patterns, grid states, ground resources, territory, exploration, continents. Not saved, as in the original:
     /// the construction flags (recomputed for the whole map by <see cref="WorldBuildPhase.InitAfterMapLoad"/>) and the object

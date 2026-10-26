@@ -197,8 +197,8 @@ public sealed partial class MapScriptSystem : SimSystem, ISacrificeScript, IMapS
     /// <summary>
     /// The vocabulary (lua.md §2.2): the property scripts run again with the <c>properties</c> table in replay mode, so the
     /// globals map scripts pass (<c>woodCutter</c>, <c>SizeLarge</c>, <c>sacrifice_olympicFlame</c>) and the helper functions
-    /// exist with the data stage's values. The mods' own data files are not replayed yet: create calls of the recording left
-    /// over after core.game's scripts (another mod's records) are reported, not refused.
+    /// exist with the data stage's values. [TODO] (lua.md §2.2, the remake's own): the mods' own data files are not replayed;
+    /// create calls of the recording left over after core.game's scripts (another mod's records) are reported, not refused.
     /// </summary>
     void ReplayVocabulary(LuaState lua, MapScriptSource script)
     {

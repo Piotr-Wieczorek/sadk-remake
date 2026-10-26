@@ -84,6 +84,7 @@ public sealed class AiAttackTests(ITestOutputHelper output)
     /// an attack on an enemy building (its primary target, the fight's attacker), both parties watch the fight, and its start is
     /// recorded in both histories.
     /// </summary>
+    [Heavy]
     [Fact]
     public void AComputerPlayerAttacksOnSteinfjord()
     {
@@ -128,6 +129,7 @@ public sealed class AiAttackTests(ITestOutputHelper output)
     /// the next value burns (a test device: it changes the world's random sequence), so the countdown and the destruction are
     /// covered whatever the session's own roll is.
     /// </summary>
+    [Heavy]
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -231,6 +233,7 @@ public sealed class AiAttackTests(ITestOutputHelper output)
     /// of a computer player, loaded and saved again, the bytes are equal and the computer players' state hash stays equal with the
     /// uninterrupted world for 300 ticks.
     /// </summary>
+    [Heavy]
     [Fact]
     public void TheAttackStateRoundTripsThroughASave()
     {

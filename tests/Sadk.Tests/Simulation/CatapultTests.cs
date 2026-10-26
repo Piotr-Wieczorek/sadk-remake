@@ -76,6 +76,7 @@ public sealed class CatapultTests(ITestOutputHelper output)
     /// state 0x1e; every hit 10 hit points; the last one removes the house as destroyed. Player 1's catapult, switched off once it
     /// has its worker and stones, never fires; its candidate list holds player 0's catapult twice.
     /// </summary>
+    [Heavy]
     [Fact]
     public void ACatapultNearTheBorderAttacksTheEnemysBuildings()
     {
@@ -161,7 +162,7 @@ public sealed class CatapultTests(ITestOutputHelper output)
             int home = changes.First(c => c.Tick > cleared && c.C.Direction == 1 && c.C.PendingDirection == 1).Tick;
             Assert.Equal(cleared + back, home);
             // the rest: state 0x1e from the end of the attack for 55 ticks
-            Assert.Contains((home, VillageSystem.SecondWorkState), states);
+            Assert.Contains((home, SettlerStates.SecondWork), states);
             if (states.FirstOrDefault(s => s.Tick > home) is { Tick: > 0 } next) Assert.Equal(home + 55, next.Tick);
             int before = hitpoints[end.Tick - 1], after = hitpoints[end.Tick];
             if (hits == 0) Assert.Equal(guard1.Definition.Health, before);

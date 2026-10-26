@@ -1,3 +1,5 @@
+using Sadk.Engine.Content;
+using Sadk.Engine.Registry;
 using Sadk.Engine.Simulation;
 
 namespace Core.Game.AI;
@@ -180,29 +182,74 @@ public sealed class ExpansionSystem
 }
 
 /// <summary>
-/// <c>NAI::Expedition</c> (<c>ExpansionSystem+0x38</c>; ai-player.md §3.8): expedition ships towards unexplored or free harbours.
-/// <para>
-/// <c>Expedition::UpdateShipRoutes</c> S 005a02c0 (read 2026-10-16), every 211 ticks: only when the player's stock holds both cost
-/// lists of the tribe's expedition building (<c>ShipConfig::GetExpeditionBuilding</c>); then over the cells in vector order and
-/// their harbours whose flag cell is not a forbidden harbour position, for each exit with a ship route: an active expedition of
-/// the player on the route that waits for orders is told to found a colony; without one, when the far harbour's cell is
-/// unexplored for the player or that harbour has no owner and <c>CanAssignShip</c> allows it, the nearest idle ship is assigned
-/// (<c>AssignNearestIdleShip</c>).
-/// </para>
-/// <para>
-/// Not built: the remake's navy has no expedition yet (<c>NavySystem.UpdateExpedition</c> releases every expedition), so there is
-/// nothing to order. The module keeps its saved byte only.
-/// </para>
+/// <c>NAI::Expedition</c> (<c>ExpansionSystem+0x38</c>; ai-player.md §3.8): expedition ships towards unexplored or free harbours,
+/// through the navy's route interface (<see cref="NavySystem"/>, NavySystem.Expedition.cs). Its only state is the saved
+/// <see cref="Active"/> byte (ctor S 005a02a0, Store S 005a0240, Load S 005a0280), which <see cref="UpdateShipRoutes"/> does not
+/// read.
 /// </summary>
 public sealed class Expedition
 {
     public bool Active { get; internal set; }
 
     /// <summary>
-    /// S 005a02c0; a stub until the navy's expedition exists (see the class remarks).
+    /// <c>Expedition::UpdateShipRoutes</c> S 005a02c0 (read 2026-10-26), every 211 ticks (<see cref="ExpansionSystem.Update"/>; the
+    /// <see cref="Active"/> byte is not consulted), no random draw:
+    /// <list type="number">
+    /// <item><description>only when the player's stock holds the cost of the tribe's expedition building
+    /// (<c>ShipConfig::GetExpeditionBuilding</c> S 00555510): the frame cost and the cost (<c>+0x58</c>, <c>+0x68</c>) joined with
+    /// <c>GoodAmountList_AddList</c> S 00552bb0 (a good of both lists once, with the sum; <see cref="AiData.CostSet"/>), tested by
+    /// <c>Stock::HasAll</c> S 00539a90 (<see cref="AiPlayer.StockHasAll"/>);</description></item>
+    /// <item><description>then over the AI cells in vector order, the harbours of each cell (<c>Cell+0xfc</c>) in order whose flag
+    /// cell is not a forbidden harbour position (<c>Player::IsHarborPositionForbidden</c> S 00583610, <c>Player+0xb0</c>), and the
+    /// exits of the flag's navy harbour in order that have a ship route; no break: every route is visited, an assignment made
+    /// on the way is seen by the routes after it;</description></item>
+    /// <item><description>per route: an active expedition of the player on it (<c>HasActivePlayerExpedition</c> S 005ba780) is told
+    /// to found the colony when it waits for orders (<c>IsPlayerExpeditionWaitingForOrders</c> S 005ba870,
+    /// <c>OrderPlayerExpeditionFoundColony</c> S 005ba8f0), else nothing; without one, the route's far end (harbour A unless A is
+    /// this harbour, then B): when its cell is unexplored for the player or it has no owner (<c>+0x08 == -1</c>), and
+    /// <c>CanAssignShip</c> S 005baa90 (<c>GetAssignShipBlockReason</c> S 005ba970 == 0) allows it, the nearest idle ship is
+    /// assigned (<c>AssignNearestIdleShip</c> S 005ba720).</description></item>
+    /// </list>
+    /// <para>
+    /// Completeness: S 005a02c0 complete; its callees are the navy's ports (<see cref="NavySystem.HasActivePlayerExpedition"/>,
+    /// <see cref="NavySystem.IsPlayerExpeditionWaitingForOrders"/>, <see cref="NavySystem.OrderPlayerExpeditionFoundColony"/>,
+    /// <see cref="NavySystem.GetAssignShipBlockReason"/>, <see cref="NavySystem.AssignNearestIdleShip"/>).
+    /// [deviation: crash] S 005a02c0: the original reads an undefined value for a tribe without an expedition building and
+    /// resolves its references unchecked; the remake then orders nothing, or skips the harbour or route whose reference is gone
+    /// (guards for cases the shipped data and the reference links do not produce).
+    /// </para>
     /// </summary>
     internal void UpdateShipRoutes(AiPlayer player)
     {
+        var world = player.World;
+        if (!world.TryGetSystem<NavySystem>(out var navy) || !world.TryGetSystem<StreetNetSystem>(out var net)) return;
+        var game = player.GamePlayer;
+        if (game.Tribe is not { } tribe || !navy.Config.ExpeditionBuilding.TryGetValue(Ref<TribeDef>.To(tribe), out var building)
+            || building.Entry?.Definition is not BuildingDef def)
+            return;
+        if (!player.StockHasAll(AiData.CostSet(def, 1))) return;
+        int pi = game.Index;
+        var map = player.Map;
+        foreach (var cell in player.Cells.All)
+            foreach (var aiHarbour in cell.Harbors)
+            {
+                if (net.FlagById(aiHarbour.Flag) is not { } flag || player.ForbiddenHarborPositions.Contains(flag.Cell)) continue;
+                if (navy.HarbourById(flag.Harbour) is not { } harbour) continue;
+                foreach (var exit in harbour.Exits)
+                {
+                    if (!exit.Route.IsValid || navy.RouteById(exit.Route) is not { } route) continue;
+                    if (navy.HasActivePlayerExpedition(route, pi))
+                    {
+                        if (navy.IsPlayerExpeditionWaitingForOrders(route, pi)) navy.OrderPlayerExpeditionFoundColony(route, pi);
+                        continue;
+                    }
+                    var farId = route.HarbourA != harbour.Id ? route.HarbourA : route.HarbourB;
+                    if (navy.HarbourById(farId) is not { } far) continue;
+                    bool unexplored = map.InMap(far.Cell) && !map.IsExplored(far.Cell, pi);
+                    if ((unexplored || far.Owner == -1) && navy.GetAssignShipBlockReason(route, pi) == 0)
+                        navy.AssignNearestIdleShip(route, pi);
+                }
+            }
     }
 }
 

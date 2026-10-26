@@ -242,7 +242,8 @@ public sealed partial class ResourceSystem
     /// S 006732c4..00673327): all four bounds minus 4 (<c>SUB EAX/ECX/EBP/EBX, 4</c>), each clamped to the map, and the two
     /// corners (min − 4) and (max − 4) added to the rectangle (<c>ExpandToPoint</c>). The result is
     /// <c>[minX − 4 .. maxX] × [minY − 4 .. maxY]</c> clamped: the original never reaches the four cells beyond the maximum
-    /// (presumably meant as + 4; a fault of the original that changes simulation state, kept).
+    /// (presumably meant as + 4). [original-bug] S 006730e0: kept, it changes simulation state; the Refined mod does not fix it
+    /// yet.
     /// </summary>
     public static GridRect PatternFlushRect(GridRect dirty, int width, int height)
     {

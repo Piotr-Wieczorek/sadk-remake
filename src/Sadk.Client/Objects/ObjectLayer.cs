@@ -388,18 +388,12 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
         {
             var lo = HexGrid.CellOfVertex(new FinePos(c.Rect.X0, c.Rect.Y0));
             var hi = HexGrid.CellOfVertex(new FinePos(c.Rect.X1, c.Rect.Y1));
-            return (X0: lo.X / BlockCells, Y0: lo.Y / BlockCells, X1: hi.X / BlockCells, Y1: hi.Y / BlockCells);
+            return (X0: lo.X / MapGeometry.BlockCells, Y0: lo.Y / MapGeometry.BlockCells, X1: hi.X / MapGeometry.BlockCells, Y1: hi.Y / MapGeometry.BlockCells);
         }).ToList();
         foreach (var (id, b) in decalBlocks)
             if (blocks.Any(r => b.X >= r.X0 && b.X <= r.X1 && b.Y >= r.Y0 && b.Y <= r.Y1) && records.TryGetValue(id, out var rec))
                 decals.Relay(id, rec.Transform);
     }
-
-    /// <summary>
-    /// The map cells per terrain block along each axis (<c>DAT_00881e7c</c>, <c>DAT_00881e80</c>, both 4 in the image;
-    /// <c>CTerrainCellMgr::CreateTerrainCells</c> S 006b73b0).
-    /// </summary>
-    public const int BlockCells = 4;
 
     // the terrain block an object is attached to: InstanceMeshRenderer::AddInstance S 006b90a0 hands its listener (the
     // terrain cell manager, CTerrainCellMgr::AddObject S 007fad9c slot 0 = S 006b7070) the cell of
@@ -418,7 +412,7 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
             cell = HexGrid.CellOfVertex(new FinePos(vx, vy));
         }
         int cx = Math.Clamp(cell.X, 0, m.Width - 1), cy = Math.Clamp(cell.Y, 0, m.Height - 1);
-        return (cx / BlockCells, cy / BlockCells);
+        return (cx / MapGeometry.BlockCells, cy / MapGeometry.BlockCells);
     }
 
     /// <summary>
@@ -749,22 +743,13 @@ public sealed class ObjectLayer : IMapLayer, IMapChangeListener
             if (r.Notifier.IsValid) RenderingServer.VisibilityNotifierSetAabb(r.Notifier, NotifierBox(r));
     }
 
-    /// <summary>
-    /// The region of a Godot position: its terrain block (4 × 4 cells = 16 × 16 vertex steps) divided by the region size.
-    /// </summary>
-    (int X, int Y) RegionOf(Vector3 p)
-    {
-        var g = map!.Geometry;
-        int bx = (int)MathF.Floor((p.X - g.OriginX) / (16 * g.StepX));
-        int by = (int)MathF.Floor((-p.Z - g.OriginZ) / (16 * g.StepZ));
-        return (Math.Max(0, bx) / regionBlocks, Math.Max(0, by) / regionBlocks);
-    }
+    (int X, int Y) RegionOf(Vector3 p) => map!.Geometry.RegionOf(p, regionBlocks);
 
     MapObjectRegion RegionNode((int X, int Y) region)
     {
         if (regions.TryGetValue(region, out var n)) return n;
         var g = map!.Geometry;
-        float side = regionBlocks * 16;
+        float side = regionBlocks * MapGeometry.BlockVertexSteps;
         n = new MapObjectRegion
         {
             Name = $"Region {region.X}_{region.Y}", Region = new Vector2I(region.X, region.Y),

@@ -271,9 +271,9 @@ public sealed partial class VillageSystem : IConstructorJobs
                     builder.StopAndSetState3();
                     return;
                 }
-                builder.SetStateAndStartMovie(movies.ConstructBuilding, ConstructingState);
+                builder.SetStateAndStartMovie(movies.ConstructBuilding, SettlerStates.ConstructBuilding);
                 return;
-            case ConstructingState:
+            case SettlerStates.ConstructBuilding:
                 if (!movies.ConstructBuilding.Update()) return;
                 UnlinkBuilder(site, builder.Id);
                 builder.Site = EntityId.None;
@@ -281,11 +281,6 @@ public sealed partial class VillageSystem : IConstructorJobs
                 return;
         }
     }
-
-    /// <summary>
-    /// The builder's state while <c>ConstructBuilding</c> runs (0x1b).
-    /// </summary>
-    public const int ConstructingState = 0x1b;
 
     /// <summary>
     /// The size of a ship-building site (<c>SizeShip</c>, the constructor's routine test S 0065ea20).

@@ -152,7 +152,7 @@ public static class UiTips
 
     // the rich popups by kind (TooltipCache_GetOrCreate S 0062bfd0 over Tooltip::CreateByKind S 0062bc70), and each widget's
     // provider and data (nUi::Tip +0x50 and +0x40)
-    static readonly Dictionary<string, Func<Control, object?, Control?>> providers = new(StringComparer.Ordinal);
+    static readonly Sadk.Engine.Mods.NamedRegistry<Func<Control, object?, Control?>> providers = new();
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, ProviderUse> uses = new();
 
     sealed class ProviderUse(string kind, object? data)
@@ -166,19 +166,15 @@ public static class UiTips
     /// there is nothing to show (the original's <c>ShowFor</c> returning 0, e.g. the soldier tip of a settler that is gone).
     /// The base game registers the original's kinds by their template names (<c>tipBuilding</c>, <c>tipSacrifice</c>,
     /// <c>tipGood</c>, <c>tipSoldier</c>, <c>tipInfoboxBuilding</c>; <c>Tooltip::Open</c> S 006464c0); a mod adds its own kinds
-    /// or replaces these.
+    /// or replaces these and hands the registration to its context (<c>ctx.Own</c>). Disposing the result takes the maker
+    /// away: the one it replaced is back, and a kind without any shows its widgets' text in the default popup.
     /// </summary>
-    public static void RegisterProvider(string kind, Func<Control, object?, Control?> make) => providers[kind] = make;
-
-    /// <summary>
-    /// Removes a rich tip kind; widgets that use it show their text in the default popup.
-    /// </summary>
-    public static bool UnregisterProvider(string kind) => providers.Remove(kind);
+    public static IDisposable RegisterProvider(string kind, Func<Control, object?, Control?> make) => providers.Register(kind, make);
 
     /// <summary>
     /// Whether a rich tip kind is registered.
     /// </summary>
-    public static bool HasProvider(string kind) => providers.ContainsKey(kind);
+    public static bool HasProvider(string kind) => providers.Contains(kind);
 
     /// <summary>
     /// Gives a widget a rich tip (<c>Tip::SetProvider</c> S 004b5960 with the shared popup of the kind, and the data at
@@ -210,12 +206,12 @@ public static class UiTips
     /// The popup of a widget's rich tip; null when it has none, its kind is not registered or the provider shows nothing.
     /// </summary>
     public static Control? MakeRich(Control owner) =>
-        uses.TryGetValue(owner, out var u) && providers.TryGetValue(u.Kind, out var make) ? make(owner, u.Data) : null;
+        uses.TryGetValue(owner, out var u) && providers.TryGet(u.Kind, out var make) ? make(owner, u.Data) : null;
 
     /// <summary>
     /// Makes a popup of a kind directly (the world tooltip's soldier tip); null as <see cref="MakeRich"/>.
     /// </summary>
-    public static Control? Make(string kind, Control owner, object? data) => providers.TryGetValue(kind, out var make) ? make(owner, data) : null;
+    public static Control? Make(string kind, Control owner, object? data) => providers.TryGet(kind, out var make) ? make(owner, data) : null;
 
     // the fade of each popup (nUi::Object +0x134 ownedAnimations: one alpha fade at a time)
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Tween> fades = new();

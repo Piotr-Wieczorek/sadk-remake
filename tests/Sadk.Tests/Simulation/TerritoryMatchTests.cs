@@ -206,6 +206,7 @@ public sealed class TerritoryMatchTests(ITestOutputHelper output)
         public IReadOnlyList<SavedMessage>? MessagesOf(int player) => player == 0 ? player0 : null;
     }
 
+    [Heavy]
     [Fact]
     public void TheSameSessionTwiceHashesTheSame()
     {

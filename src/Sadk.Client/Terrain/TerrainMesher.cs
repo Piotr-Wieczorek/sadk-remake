@@ -365,14 +365,15 @@ public sealed class TerrainMesher
     (BlockPatches[], TerrainBlockGrid) BuildPatches()
     {
         int W = m.Width, H = m.Height;
-        int columns = Math.Max(1, (W - 1 + 3) / 4), rows = Math.Max(1, (H - 1 + 3) / 4);
+        const int b = MapGeometry.BlockCells;
+        int columns = Math.Max(1, (W - 1 + b - 1) / b), rows = Math.Max(1, (H - 1 + b - 1) / b);
         var list = new BlockPatches[columns * rows];
         var centres = new Vector2[list.Length];
         var rects = new (Vector2, Vector2)[list.Length];
         for (int by = 0; by < rows; by++)
             for (int bx = 0; bx < columns; bx++)
             {
-                int x0 = bx * 4, y0 = by * 4, x1 = Math.Min(x0 + 4, W - 1), y1 = Math.Min(y0 + 4, H - 1);
+                int x0 = bx * b, y0 = by * b, x1 = Math.Min(x0 + b, W - 1), y1 = Math.Min(y0 + b, H - 1);
                 list[by * columns + bx] = PatchesOf(x0, y0, x1, y1);
                 var min = new Vector2(float.MaxValue); var max = new Vector2(float.MinValue);
                 for (int y = y0; y < y1; y++)

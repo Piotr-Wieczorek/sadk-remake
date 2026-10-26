@@ -215,6 +215,10 @@ public sealed partial class SimHost : ISimHost
         return result;
     }
 
+    /// <summary>
+    /// One rendered frame: the frame-to-tick conversion of <c>NLogic::System::Update</c> S 00527070 (logic-core.md §3.1), with
+    /// the commands due between ticks run in the gaps. [TODO] S 00527070: completeness not audited.
+    /// </summary>
     public FrameTicks Advance(double simSeconds, double realSeconds)
     {
         if (!(simSeconds > 0)) simSeconds = 0;

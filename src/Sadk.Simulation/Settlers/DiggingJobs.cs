@@ -239,7 +239,8 @@ public sealed partial class GoDigging : MoviePackage
     /// long as each lies within 6 cells of the first find's message (a refresh keeps the message's cell) and that message is
     /// still listed; the message list is the presentation's (<see cref="MessagePosted"/>), so this changes no simulation state.
     /// <para>
-    /// Deviations (refined, of a crash): a good without a sign list, or an amount below its list's first threshold, gets no sign.
+    /// [deviation: crash] S 00556d70, S 00556cb0: a good without a sign list, or an amount below its list's first threshold,
+    /// gets no sign.
     /// [known] No sign list: <c>SignDoodadTable::GetDoodadId</c> S 00556d70 reaches <c>end()</c> and calls
     /// <c>_invalid_parameter_noinfo</c> S 006f2702 → <c>_invalid_parameter</c> S 006f26de → <c>__invoke_watson</c> (no handler
     /// is installed: only the CRT init <c>__initp_heap_handler</c> at 006f25dc writes 0088f5c0), so the process terminates. An
@@ -274,7 +275,8 @@ public sealed partial class GoDigging : MoviePackage
             });
     }
 
-    // a good without a sign list terminates the original (S 00556d70 -> _invalid_parameter_noinfo); here it gets no sign
+    // [deviation: crash] S 00556d70: a good without a sign list terminates the original (-> _invalid_parameter_noinfo); here
+    // it gets no sign
     static bool HasSigns(SignTableDef table, GoodDef? good) =>
         table.Goods.Any(l => ReferenceEquals(l.Good?.Entry?.Definition, good));
 
@@ -350,8 +352,8 @@ public sealed partial class VillageSystem : ISpecialistJobs
     bool TryStartDigging(Worker w)
     {
         if (GatherersOf(w) is not { } g || !g.GoDigging.StartSearchPosition()) return false;
-        if (IsAtIdlePosition(w)) return w.SetStateAndStartMovie(MoviesOf(w).ReturnFromIdle, ReturnFromIdleState);
-        return w.SetStateAndStartMovie(g.GoDigging, WorkState);
+        if (IsAtIdlePosition(w)) return w.SetStateAndStartMovie(MoviesOf(w).ReturnFromIdle, SettlerStates.CarrierEnterOrReturnFromIdle);
+        return w.SetStateAndStartMovie(g.GoDigging, SettlerStates.Work);
     }
 
     /// <summary>
@@ -359,11 +361,11 @@ public sealed partial class VillageSystem : ISpecialistJobs
     /// </summary>
     bool UpdateDigging(Worker w)
     {
-        if (w.State != WorkState || GatherersOf(w) is not { } g) return false;
+        if (w.State != SettlerStates.Work || GatherersOf(w) is not { } g) return false;
         if (g.GoDigging.Update())
         {
             Stamp(w);
-            w.SetStateAndStartMovie(g.ReturnHome, ReturnHomeState);
+            w.SetStateAndStartMovie(g.ReturnHome, SettlerStates.ReturnHome);
         }
         return true;
     }

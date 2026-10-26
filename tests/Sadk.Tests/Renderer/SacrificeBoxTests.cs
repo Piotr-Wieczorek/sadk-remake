@@ -69,6 +69,7 @@ public sealed class SacrificeBoxTests
 
     // ── the offers ───────────────────────────────────────────────────────────────────────────────────────────────
 
+    [Heavy]
     [Fact]
     public void EachTribesSiteOffersTheMapsListForThatTribe()
     {

@@ -50,10 +50,6 @@ public sealed class S2mMap
 
     public int CellIndex(int x, int y) => y * Width + x;
     public bool InMap(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height;
-    /// <summary>
-    /// The vertex a cell samples its height at (the reader's copy of the engine's <c>HexGrid.SampleVertex</c>).
-    /// </summary>
-    public static (int vx, int vy) CellVertex(int x, int y) => (4 * x + 2 * (y & 1), 4 * y);
     public int HeightAt(int vx, int vy) => Heights[vy * VertexWidth + vx];
 }
 
@@ -112,14 +108,6 @@ public sealed class Doodad
     public long? Id;
     public Cell FinePos;               // vertex coordinates
     public int? Lifetime;
-
-    /// <summary>
-    /// The fallback branch of <c>ai::map::FinePos::ToNearestPatternCursor</c> S 00675500 (map-format.md §4.13): the cell of the
-    /// truncating vertex-to-cell formula. The original's doodad cell is the nearest cell's sample vertex
-    /// (<c>Sadk.Engine.Simulation.HexGrid.NearestCell</c>), which this formula misses for a vertex left of or above its
-    /// sample vertex; the testbed viewer's overlays use it.
-    /// </summary>
-    public Cell NearestCell() { int cy = FinePos.Y / 4; return new((FinePos.X - 2 * (cy & 1)) / 4, cy); }
 }
 
 public readonly record struct Ambient(int Type, Cell Cell);   // a sounds.lua id at a cell

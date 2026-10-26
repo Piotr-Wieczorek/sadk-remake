@@ -2,6 +2,8 @@ using System.Buffers.Binary;
 using Sadk.Engine.Assets;
 using Sadk.Formats.Audio;
 using Sadk.Formats.Fonts;
+using Sadk.Formats.Gltf;
+using Sadk.Formats.Images;
 
 namespace Sadk.Headless;
 
@@ -34,20 +36,15 @@ static class HeadlessProbes
         }));
         loaders.Register(new AssetLoader<Probe>(AssetKinds.Model, ".glb", s =>
         {
-            var b = s.ReadAllBytes();
-            if (b.Length < 20 || BinaryPrimitives.ReadUInt32LittleEndian(b) != 0x46546C67 || BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(4)) != 2
-                || BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(8)) != b.Length)
-                throw new InvalidDataException("not a glTF 2.0 binary");
+            GlbReader.Read(s.ReadAllBytes());
             return new Probe("glb");
         }));
     }
 
     static Probe Dds(byte[] b)
     {
-        if (b.Length < 128 || BinaryPrimitives.ReadUInt32LittleEndian(b) != 0x20534444) throw new InvalidDataException("not a DDS file");
-        int h = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(12)), w = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(16));
-        if (w <= 0 || h <= 0) throw new InvalidDataException($"DDS size {w}x{h}");
-        return new Probe($"dds {w}x{h}");
+        var dds = DdsFile.Parse(b);
+        return new Probe($"dds {dds.Width}x{dds.Height}");
     }
 
     static Probe Png(byte[] b)

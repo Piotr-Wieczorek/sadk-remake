@@ -244,6 +244,7 @@ public class MapChangeTests
     /// (<c>MapChanged(Patterns)</c> over that cell); the terrain gives the blocks holding the cell new pattern patches, a pattern
     /// new to the map its record, and those blocks then build as a mesher of the new patterns builds them, all others as before.
     /// </summary>
+    [Heavy]
     [Fact]
     public void ASownFieldChangesItsCellsPatternAndTheTerrainRebuildsTheirBlocks()
     {
@@ -324,6 +325,7 @@ public class MapChangeTests
         && a.Parts.Zip(b.Parts).All(p => p.First.Pattern == p.Second.Pattern && p.First.Blend == p.Second.Blend
                                          && p.First.Pos.SequenceEqual(p.Second.Pos) && p.First.Idx.SequenceEqual(p.Second.Idx));
 
+    [Heavy]
     [Fact]
     public void TheStartCastlesLevellingOnSteinfjordRebuildsItsBlocks()
     {

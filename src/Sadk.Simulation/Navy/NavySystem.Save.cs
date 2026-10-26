@@ -8,8 +8,8 @@ namespace Core.Game;
 /// <c>Navy System</c> section in the map file's layout (<see cref="ExportMap"/>, read back by the map loader with the docks'
 /// ships); the ships and the routes' ship lists go into an extension section of the remake's own (<see cref="Save"/>),
 /// because the map record (<c>S2mMap</c>) has no ship records yet: the map part's ship count is 0 and its routes carry no ship
-/// references, so the original's reader would load such a save without ships [deviation, open: the ship record of navy.md
-/// §7 in the map part]. The extension writes each ship in the original's <c>Ship::Store</c> order S 005bb060 (unique,
+/// references, so the original's reader would load such a save without ships ([TODO] S 005bb060: the ship record of
+/// navy.md §7 in the map part). The extension writes each ship in the original's <c>Ship::Store</c> order S 005bb060 (unique,
 /// construction, movement, state, countdown, expedition, ship number, cargo, condition, military) and then what the original
 /// does not save: the sinking timer (the original loads it as (−1, 0, 0), navy.md §7, so a ship saved while sinking reaches
 /// state 7 on its first update; the remake keeps it so that a loaded game continues identically), the heading and the cached
@@ -18,6 +18,11 @@ namespace Core.Game;
 [SaveSection(SavePart.Extension)]
 public sealed partial class NavySystem : IMapPartSource, ISaveSection
 {
+    /// <summary>
+    /// The map part's sections this system writes.
+    /// </summary>
+    public IReadOnlyList<string> MapSections => new[] { MapPartSections.Navy };
+
     /// <summary>
     /// The routes in vector order (id, the two harbours, the street, the path) and the harbours (type id, id, owner, cell, the
     /// exits with their docking positions and the ship at each, the flag): <c>ShipRouteList</c> and <c>HarborList</c> of

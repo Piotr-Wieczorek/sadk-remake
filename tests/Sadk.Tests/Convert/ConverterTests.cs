@@ -64,6 +64,7 @@ public sealed class ConverterTests : IDisposable
         Assert.Equal(CheckState.UpToDate, StartCheck.Run(Installation.Open(Install), Output).State);
     }
 
+    [Heavy]
     [Fact]
     public async Task ADeletedSourceRemovesItsOutputs()
     {

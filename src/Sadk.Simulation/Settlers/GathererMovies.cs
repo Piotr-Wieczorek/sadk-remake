@@ -142,8 +142,8 @@ public sealed partial class MoveToDeposit(Worker worker, VillageSystem village) 
         // is destroyed during the walk: Lua map_killDeposits S 005afc80 / KillDepositAt S 00540e60 (MarkDepleted S 00542de0, no
         // reservation test; removed at depletedTicks 20 by S 00540340), or a chest placed on the cell (S 0052d110 ->
         // RemoveResourceAt S 0053f790); Deposit::dtor S 005430a0 clears the building's reference (VillageLink_UnlinkDeposit
-        // S 0053c530). Only the TTL expiry (Deposit::Update S 005431a0) respects the reservation. The remake ends the walk
-        // (refined deviation of a crash).
+        // S 0053c530). Only the TTL expiry (Deposit::Update S 005431a0) respects the reservation. [deviation: crash] S 007778f0:
+        // the remake ends the walk.
         if (village.LinkedDeposit(worker) is not { } d) return true;
         m.SetStopDistance(d.Definition?.ElevationSize ?? 0);
         m.MoveToFinePos(MapGrid.Of(d.FinePos));

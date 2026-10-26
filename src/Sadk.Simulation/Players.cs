@@ -173,9 +173,10 @@ public sealed partial class GoodPriorities
     /// <summary>
     /// <c>InitFromGoodTable</c> S 005c2bf0: the tribe's goods (<c>tp_addGood</c> order) whose type is not <c>Settler</c>; a
     /// player without a tribe gets none; the list is initialised either way. A good the tribe has no rank for is listed with
-    /// rank 0 and reported (the original looks the key up unchecked). The original appends to the list; its two callers run
-    /// it on an empty one (<c>HandleResetGoodPriorities</c> S 007828d0 clears it first, <c>Player::Init</c> S 005bea90 runs
-    /// on players the set-up has just reset with <c>Player::Reset</c> S 005bea50), so this one empties it itself.
+    /// rank 0 and reported ([deviation: crash] S 005c2bf0: the original looks the key up unchecked). The original appends to
+    /// the list; its two callers run it on an empty one (<c>HandleResetGoodPriorities</c> S 007828d0 clears it first,
+    /// <c>Player::Init</c> S 005bea90 runs on players the set-up has just reset with <c>Player::Reset</c> S 005bea50), so
+    /// this one empties it itself.
     /// </summary>
     public void InitFromGoodTable(TribeDef? tribe, Action<string> warn)
     {
@@ -415,7 +416,7 @@ public interface IPlayerView
     int Team { get; }
 
     /// <summary>
-    /// The start resources the player was created with (the original's <c>state</c>), 0..3.
+    /// The start resources the player was created with (the original's <c>state</c>), one of <see cref="StartResourceLevels"/>.
     /// </summary>
     int State { get; }
 
@@ -440,9 +441,20 @@ public interface IPlayersView
 }
 
 /// <summary>
+/// The values of <c>Player+0xec</c> <c>state</c>, the start resources of the match (<c>GameLoadDescriptor+0x20</c>, the setup's
+/// <c>StartResources</c> combo box, players-victory.md §2.4; the names are the UI keys' <c>..._STARTRESOURCES_*</c>): kept as the
+/// original's numbers because saves store them and the checksum compares them.
+/// </summary>
+public static class StartResourceLevels
+{
+    public const int High = 0, Medium = 1, Low = 2, Hardcore = 3;
+}
+
+/// <summary>
 /// One slot of the player table (<c>ai::player::Player</c>, 0xf0 bytes, players-victory.md §2.2). The constructor's values are
-/// <c>Player::ctor</c>'s (S 005bfed0): index −1, colour 0, kind 0, name "?", state 2, inactive. Not yet here: the lock maps (set
-/// by map scripts), the messages (presentation state, sim-boundary.md §7).
+/// <c>Player::ctor</c>'s (S 005bfed0): index −1, colour 0, kind 0, name "?", state 2, inactive. The lock maps
+/// (set by map scripts) are kept by <see cref="PlayerLocks"/> and the sacrifice system; the messages are presentation state
+/// (sim-boundary.md §7).
 /// </summary>
 public sealed partial class Player : IPlayerView
 {
@@ -514,9 +526,10 @@ public sealed partial class Player : IPlayerView
     public int Team { get; private set; } = -1;
 
     /// <summary>
-    /// +0xec: the start resources of the match, 0..3 (the original calls it <c>state</c>), 2 by default.
+    /// +0xec: the start resources of the match, one of <see cref="StartResourceLevels"/> (the original calls it <c>state</c>),
+    /// <see cref="StartResourceLevels.Low"/> by default.
     /// </summary>
-    public int State { get; private set; } = 2;
+    public int State { get; private set; } = StartResourceLevels.Low;
 
     /// <summary>
     /// +0x34: the goods in the player's buildings (a cache, recounted by the player's update).
@@ -561,13 +574,15 @@ public sealed partial class Player : IPlayerView
     /// <c>Player::IsStateDefault</c> S 005be350 (read 2026-10-16): whether the start stock gets the tribe's bonus list: a
     /// computer at start resources 3, anyone else at 0 or 1.
     /// </summary>
-    public bool GetsStartBonus => Kind == SlotKind.Computer ? State == 3 : State is 0 or 1;
+    public bool GetsStartBonus => Kind == SlotKind.Computer
+        ? State == StartResourceLevels.Hardcore
+        : State is StartResourceLevels.High or StartResourceLevels.Medium;
 
     /// <summary>
     /// <c>Player::IsStateNotDefault</c> S 005be330: whether the player's mines need food: a computer unless at start
     /// resources 3, anyone else unless at 0.
     /// </summary>
-    public bool MinesNeedFood => Kind == SlotKind.Computer ? State != 3 : State != 0;
+    public bool MinesNeedFood => Kind == SlotKind.Computer ? State != StartResourceLevels.Hardcore : State != StartResourceLevels.High;
 
     /// <summary>
     /// <c>Player::Init</c> S 005bea90 (players-victory.md §3.3): index and colour, name, kind, a fresh building count and
@@ -839,7 +854,7 @@ public sealed partial class PlayerTable : SimSystem, IPlayersView, IPlayerContac
     void InitNeutral()
     {
         var tribe = World.Registry is { } r && r.TryGetKind(BaseKinds.Tribe, out _) ? r.EntriesByOriginalId(BaseKinds.Tribe).FirstOrDefault() : null;
-        Neutral.Init(-1, "Unknown", SlotKind.Closed, tribe, tribe?.OriginalId ?? -1, -1, 2, _ => { });
+        Neutral.Init(-1, "Unknown", SlotKind.Closed, tribe, tribe?.OriginalId ?? -1, -1, StartResourceLevels.Low, _ => { });
         NeutralInitialized = true;
     }
 

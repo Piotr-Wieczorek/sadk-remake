@@ -30,6 +30,7 @@ public sealed class MilitarySacrificeSaveTests(ITestOutputHelper output)
         return loaded;
     }
 
+    [Heavy]
     [Fact]
     public void AFightSavedAndLoadedSavesToTheSameBytes()
     {
@@ -102,7 +103,7 @@ public sealed class MilitarySacrificeSaveTests(ITestOutputHelper output)
         Assert.Equal(StateOf(world, "core.game.military"), StateOf(loaded, "core.game.military"));
     }
 
-    static Building PlaceFlame(World world, int player)
+    internal static Building PlaceFlame(World world, int player)
     {
         var type = world.Registry!.Get(BaseKinds.Building, "sacrificeOlympicFlame");
         var village = world.System<VillageSystem>();

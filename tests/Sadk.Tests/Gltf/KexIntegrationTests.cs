@@ -31,6 +31,7 @@ public class KexIntegrationTests
     /// Every <c>.kex</c> of the installation through the model jobs into <c>SADK_TEST_OUT</c> (else the test's output folder),
     /// every output read back: equal to a fresh conversion, and written again to the same bytes.
     /// </summary>
+    [Heavy]
     [InstallFact]
     public void ConvertsEveryKex()
     {

@@ -395,7 +395,7 @@ public sealed class StreetConstruction
                     var other = street.Start == to ? street.End : street.Start;
                     Net.RemoveStreet(street.Id);
                     sys.BuildStreetTo(from, to.Cell, StreetType.Land);
-                    // the original builds from the resolved reference unguarded
+                    // [deviation: crash] S 005a34a0: the original builds from the resolved reference unguarded
                     if (other is not null) built = sys.BuildStreetTo(other, Via, StreetType.Land);
                 }
                 plan.Reset();

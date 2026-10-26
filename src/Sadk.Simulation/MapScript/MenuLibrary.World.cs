@@ -9,7 +9,8 @@ namespace Core.Game;
 // S 005d9970, clearResources S 005d9c30, createBuilding S 005d9a30, createBuildingWithSettler S 005d9ac0, createStreet S 005dada0,
 // the lock maps (players-victory.md §3.10) and the sacrifice offers (quests-sacrifices-stats.md §3.2.12). The original runs them
 // without guards: a player index of 8 or more, a player without a finished depot or an unknown id dereferences garbage or null.
-// The remake raises a Lua error there instead (lua.md §2.7), which aborts the calling callback at the statement.
+// [deviation: crash]: the remake raises a Lua error there instead (lua.md §2.7), which aborts the calling callback at the
+// statement.
 public sealed partial class MenuLibrary
 {
     /// <summary>
@@ -25,7 +26,7 @@ public sealed partial class MenuLibrary
 
     /// <summary>
     /// The player's first finished depot (<c>FindCompletedBuildingOfPlayerInList20</c> S 00558730); none is a Lua error where the
-    /// original dereferences null.
+    /// original dereferences null ([deviation: crash]).
     /// </summary>
     static Building Depot(Player p) =>
         LogicLibrary.FirstFinishedDepot(p.Index) ?? throw new LuaBindingException($"player {p.Index} has no finished depot (the original dereferences null)");

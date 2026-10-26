@@ -42,7 +42,8 @@ public sealed class LockSmith
     /// switched on (<c>GetNeedBuilding</c> S 0058d0c0). At 20 or more that building is switched off when it is finished. Then,
     /// with a tool stock of exactly 0, one tool is added to the output stock (Depot +0x28) of the player's first completed
     /// depot-list building (<see cref="VillageSystem.FindCompletedDepotOf"/>; <c>NLogic::Stock::AddOne</c>): the free tool of
-    /// §3.16. The original resolves a need that no longer exists unchecked; here it counts as no building.
+    /// §3.16. [deviation: crash] S 0058d130: the original resolves a need that no longer exists unchecked; here it counts as no
+    /// building.
     /// </summary>
     public void Update()
     {

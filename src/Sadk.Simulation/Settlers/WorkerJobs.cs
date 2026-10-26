@@ -137,17 +137,6 @@ public sealed partial class IdleWalk(SettlerCore owner, int firstStep, int secon
 // catapult in Catapult.cs.
 public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
 {
-    /// <summary>
-    /// The worker's state while its work movie runs (0x1d), the second work state (0x1e), the breeders' release state (0x24).
-    /// </summary>
-    public const int WorkState = 0x1d, SecondWorkState = 0x1e, ReleaseState = 0x24;
-
-    /// <summary>
-    /// The states of the idle movies and the delivery: <c>IdleOutside</c> 0x0c, <c>ReturnFromIdle</c> 0x13, <c>Rest</c> 0x23,
-    /// <c>BringGoodOut</c> 0x35.
-    /// </summary>
-    public const int IdleOutsideState = 0x0c, ReturnFromIdleState = 0x13, RestState = 0x23, BringGoodOutState = 0x35;
-
     ICarryWorld? CarryWorld => TransportSys?.Carry;
 
     WorkerMovies MoviesOf(Worker w) => w.Movies ??= new WorkerMovies(w, this, CarryWorld, MilitarySys);
@@ -230,8 +219,8 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
         if (movies.BringGoodOut is { } bringOut && DepotHasAnyWare(b))
         {
             MilitarySystem.ClearCatapultTarget(b);
-            if (IsAtIdlePosition(worker)) worker.SetStateAndStartMovie(movies.ReturnFromIdle, ReturnFromIdleState);
-            else worker.SetStateAndStartMovie(bringOut, BringGoodOutState);
+            if (IsAtIdlePosition(worker)) worker.SetStateAndStartMovie(movies.ReturnFromIdle, SettlerStates.CarrierEnterOrReturnFromIdle);
+            else worker.SetStateAndStartMovie(bringOut, SettlerStates.BringGoodOut);
             return;
         }
         if (!b.ProductionEnabled)
@@ -245,8 +234,8 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
         {
             case BuildingWorkingMode.SettlerBreeding or BuildingWorkingMode.Producing or BuildingWorkingMode.AnimalBreeding:
                 if (!CanStartProduction(b)) started = false;
-                else if (IsAtIdlePosition(worker)) started = worker.SetStateAndStartMovie(movies.ReturnFromIdle, ReturnFromIdleState);
-                else started = worker.SetStateAndStartMovie(movies.ProduceGood, WorkState);
+                else if (IsAtIdlePosition(worker)) started = worker.SetStateAndStartMovie(movies.ReturnFromIdle, SettlerStates.CarrierEnterOrReturnFromIdle);
+                else started = worker.SetStateAndStartMovie(movies.ProduceGood, SettlerStates.Work);
                 break;
             case BuildingWorkingMode.Foresting or BuildingWorkingMode.Mining or BuildingWorkingMode.Farming or BuildingWorkingMode.Fishing
                 or BuildingWorkingMode.Hunting:
@@ -259,7 +248,7 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
                 started = TryStartDigging(worker);
                 break;
             case BuildingWorkingMode.Idling:
-                worker.State = WorkState;
+                worker.State = SettlerStates.Work;
                 return;
             case BuildingWorkingMode.Sacrifice:
                 return;
@@ -281,8 +270,8 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
         if (MilitarySys is not { } military || movies.CatapultAttack is not { } attack) return false;
         military.SelectCatapultTarget(b);
         if (!MilitarySystem.HasCatapultAmmo(b) || b.Military.Catapult.Target.X == -1) return false;
-        if (IsAtIdlePosition(worker)) return worker.SetStateAndStartMovie(movies.ReturnFromIdle, ReturnFromIdleState);
-        return worker.SetStateAndStartMovie(attack, WorkState);
+        if (IsAtIdlePosition(worker)) return worker.SetStateAndStartMovie(movies.ReturnFromIdle, SettlerStates.CarrierEnterOrReturnFromIdle);
+        return worker.SetStateAndStartMovie(attack, SettlerStates.Work);
     }
 
     /// <summary>
@@ -293,8 +282,8 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
     {
         var movies = MoviesOf(worker);
         if (unchecked((uint)World.Tick - worker.LastWorkTick) > GameConfig.IdleOutsideDelay && !IsAtIdlePosition(worker))
-            worker.SetStateAndStartMovie(movies.IdleOutside, IdleOutsideState);
-        else worker.SetStateAndStartMovie(movies.Rest, RestState);
+            worker.SetStateAndStartMovie(movies.IdleOutside, SettlerStates.IdleOutside);
+        else worker.SetStateAndStartMovie(movies.Rest, SettlerStates.Rest);
     }
 
     /// <summary>
@@ -312,32 +301,32 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
         if (UpdateGathering(worker, b, mode)) return;
         switch (worker.State)
         {
-            case BringGoodHomeState or ReturnHomeState:
+            case SettlerStates.BringGoodHome or SettlerStates.ReturnHome:
                 UpdateWayHome(worker);
                 return;
-            case IdleOutsideState:
+            case SettlerStates.IdleOutside:
                 if (movies.IdleOutside.Update()) ChooseNextWork(worker);
                 return;
-            case ReturnFromIdleState:
+            case SettlerStates.CarrierEnterOrReturnFromIdle:
                 if (movies.ReturnFromIdle.Update()) ChooseNextWork(worker);
                 return;
-            case RestState:
+            case SettlerStates.Rest:
                 if (movies.Rest.Update()) ChooseNextWork(worker);
                 return;
-            case BringGoodOutState:
+            case SettlerStates.BringGoodOut:
                 if (movies.BringGoodOut?.Update() != false)
                 {
                     if (mode is BuildingWorkingMode.Idling or BuildingWorkingMode.Sacrifice) ChooseNextWork(worker);
                     else RestOrIdleOutside(worker);
                 }
                 return;
-            case WorkState:
+            case SettlerStates.Work:
                 UpdateWorkState(worker, b, movies, mode);
                 return;
-            case SecondWorkState when mode == BuildingWorkingMode.Catapult:
+            case SettlerStates.SecondWork when mode == BuildingWorkingMode.Catapult:
                 if (movies.Rest.Update()) ChooseNextWork(worker);
                 return;
-            case ReleaseState:
+            case SettlerStates.ReleaseProduct:
                 UpdateRelease(worker, b, mode);
                 return;
         }
@@ -350,7 +339,7 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
             // S 0065d7f0 mode 5: the attack finished → stamp, Rest in state 0x1e
             if (movies.CatapultAttack?.Update() != true) return;
             worker.LastWorkTick = unchecked((uint)World.Tick);
-            worker.SetStateAndStartMovie(movies.Rest, SecondWorkState);
+            worker.SetStateAndStartMovie(movies.Rest, SettlerStates.SecondWork);
             return;
         }
         if (mode is not (BuildingWorkingMode.SettlerBreeding or BuildingWorkingMode.Producing or BuildingWorkingMode.AnimalBreeding)) return;
@@ -358,10 +347,10 @@ public sealed partial class VillageSystem : IWorkerJobs, IWorkplaceWorld
         worker.LastWorkTick = unchecked((uint)World.Tick);
         if (mode != BuildingWorkingMode.Producing)
         {
-            worker.State = ReleaseState;
+            worker.State = SettlerStates.ReleaseProduct;
             return;
         }
-        if (movies.BringGoodOut is { } bringOut) worker.SetStateAndStartMovie(bringOut, BringGoodOutState);
+        if (movies.BringGoodOut is { } bringOut) worker.SetStateAndStartMovie(bringOut, SettlerStates.BringGoodOut);
         else RestOrIdleOutside(worker);
     }
 

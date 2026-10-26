@@ -80,8 +80,9 @@ public sealed class SoldierUpgrade
     /// the promotion is no longer due.</description></item>
     /// </list>
     /// The loop starts at level 0, whose cost is weapon and drink, so with those in the <b>output</b> stock a level-0 soldier
-    /// is made here and the coin stays in the output stock (military.md §3.4, faithful). A level the data skips (a gap below
-    /// <c>max</c>) is passed over; the original reads it unchecked.
+    /// is made here and the coin stays in the output stock ([original-bug] S 00569970, military.md §3.4; the Refined mod does
+    /// not fix it yet). A level the data skips (a gap below
+    /// <c>max</c>) is passed over ([deviation: crash] S 00569970: the original reads it unchecked).
     /// </summary>
     internal void Finish(MilitaryConfigDef config, RegistryEntry? tribe, Stock input, Stock output, Village.Kernels.IWareRequests requests,
         Action<RegistryEntry> produced)
