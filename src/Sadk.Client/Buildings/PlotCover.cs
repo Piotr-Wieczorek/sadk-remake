@@ -8,7 +8,7 @@ namespace Core.Game.Rendering.Buildings;
 /// place as its decal's triangles in Godot's x, z, their texture coordinates and the decal texture's alpha. The original
 /// draws the streets before the house decals (<c>CMapRenderer::Render</c> S 006898f0: the streets are layer 2, the buildings
 /// with their decals layer 4) and blends the decal over them (<c>house_decal.fx</c>), so a street that runs under a plot's
-/// soft rim (its alpha rises from 0 to about 0.8) shows through it. The remake fades the streets out under the plots
+/// soft rim (its alpha rises from 0 to about 0.8) shows through it. The remake cuts the streets off under the plots
 /// instead (<see cref="PlotCoverLayer"/>, <c>shaders/buildings/plot_cover.gdshaderinc</c>), a fix of the look outside the
 /// simulation. The layers that lay a decal claim its shape here (<see cref="DecalMeshes.Claim"/>); an open registry: any
 /// owner may claim, by its own key. Main thread only.
@@ -126,7 +126,7 @@ public sealed class DecalAlpha
 
 /// <summary>
 /// The plots' cover as texels over the map's x, z (one byte per texel, 255 fully covered): each texel the most a plot covers
-/// of it, the mean over 4 × 4 points of that plot's decal alpha there. Its readers fade a ground layer out where it is covered
+/// of it, the mean over 4 × 4 points of that plot's decal alpha there. Its readers cut a ground layer off where it is covered
 /// (<c>shaders/buildings/plot_cover.gdshaderinc</c>).
 /// </summary>
 public sealed class PlotCoverTexels

@@ -1227,7 +1227,7 @@ public sealed class BuildingLayer : IMapLayer, IBuildingSink, IMapChangeListener
         }
         r.DecalVisual = v;
         r.DecalToWorld = toWorld ?? r.Node.Transform;
-        // the refined terrain keeps the finest level under the plot at every distance (FinestGround); the streets fade out
+        // the refined terrain keeps the finest level under the plot at every distance (FinestGround); the streets end
         // under it (PlotCover)
         DecalMeshes.Claim(map, r, ground.Positions, ground.Uvs, r.DecalToWorld, texture);
         r.DecalJob = DecalMeshes.LayOnWorker(map, decalDetail, decalClip, ground.Positions, ground.Uvs, ground.Normals, r.DecalToWorld,

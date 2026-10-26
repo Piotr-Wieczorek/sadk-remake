@@ -48,6 +48,8 @@ void fragment() {
 	// the derivatives before the discard: they need the whole pixel quad in uniform control flow
 	vec2 uv = vec2(UV.x, fract(UV.y));
 	vec2 dx = dFdx(UV), dy = dFdy(UV);
+	// cut off under the building plots, which the original blends over it (buildings/plot_cover.gdshaderinc)
+	float uncovered = sadk_plot_uncovered(v_world);
 	if (sadk_is_mirror_pass(CAMERA_VISIBLE_LAYERS) && v_world.y < sadk_water_level) discard;
 	vec4 t = textureGrad(albedo_tex, uv, dx, dy) * color_modifier;
 	vec3 n = v_n;
@@ -59,8 +61,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	// darkened as the ground under it (the baked ambient occlusion; 1 with the setting Off)
 	ALBEDO = sadk_lin(t.rgb) * sadk_ground_occlusion_factor(v_world);
-	// faded out under the building plots, which the original blends over it (buildings/plot_cover.gdshaderinc)
-	ALPHA = t.a * sadk_plot_uncovered(v_world);
+	ALPHA = t.a * uncovered;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	FOG = sadk_fog_fow(VERTEX, CAMERA_VISIBLE_LAYERS, v_world);

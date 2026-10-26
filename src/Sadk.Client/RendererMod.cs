@@ -48,7 +48,7 @@ public sealed class RendererMod : IClientMod
         registrations.Add(MapLayers.Register("core.game.occlusion", 210, () => new Terrain.GroundOcclusionLayer()));
         registrations.Add(MapLayers.Register("core.game.water", 300, () => new WaterLayer()));
         registrations.Add(MapLayers.Register("core.game.objects", 400, () => new Objects.ObjectLayer()));
-        // the plots' cover before the streets that fade out by it; the plots claim it as their layers lay them
+        // the plots' cover before the streets cut off by it; the plots claim it as their layers lay them
         registrations.Add(MapLayers.Register("core.game.plotcover", 440, () => new Buildings.PlotCoverLayer()));
         registrations.Add(MapLayers.Register("core.game.streets", 450, () => new Streets.StreetLayer()));
         registrations.Add(MapLayers.Register("core.game.borders", 460, () => new Borders.BorderLayer()));

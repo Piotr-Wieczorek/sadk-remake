@@ -87,7 +87,7 @@ public sealed class MapData : IDisposable
 
     /// <summary>
     /// The ground the house decals cover: the plots' shapes, claimed by the layers that lay them and read by the plot cover
-    /// layer, which the streets fade out by (renderer.md §8.2).
+    /// layer, which the streets are cut off by (renderer.md §8.2).
     /// </summary>
     public Buildings.PlotCover PlotCover { get; } = new();
 

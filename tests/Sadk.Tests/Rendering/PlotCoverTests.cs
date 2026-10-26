@@ -76,12 +76,14 @@ public class PlotCoverTests
     }
 
     [Fact]
-    public void TheStreetsFadeOutUnderThePlotsInEveryRenderer()
+    public void TheStreetsAreCutOffUnderThePlotsInEveryRenderer()
     {
         foreach (var renderer in ShaderSources.Renderers)
         {
             var street = ShaderSources.For("shaders/streets/street.gdshader", renderer);
-            Assert.Contains("ALPHA = t.a * sadk_plot_uncovered(v_world)", street);
+            Assert.Contains("ALPHA = t.a * uncovered", street);
+            // the cut's derivative is taken before the mirror view's discard
+            Assert.True(street.IndexOf("sadk_plot_uncovered(v_world)", StringComparison.Ordinal) < street.IndexOf("discard", StringComparison.Ordinal));
             Assert.Contains("global uniform sampler2D sadk_plot_cover", street);
         }
     }

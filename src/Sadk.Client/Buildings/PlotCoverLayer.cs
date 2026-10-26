@@ -8,7 +8,7 @@ namespace Core.Game.Rendering.Buildings;
 /// core.game's map of the ground the house decals cover (<see cref="PlotCover"/>; docs/remake/renderer.md §8.2, the remake's
 /// own): <see cref="PlotCoverTexels"/> kept as an R8 texture in the globals <see cref="TextureGlobal"/>,
 /// <see cref="MappingGlobal"/> and <see cref="OnGlobal"/> (core.game's, <c>shaders/buildings/plot_cover.gdshaderinc</c>), which
-/// the streets fade out by. The plots claimed on the shown map's <see cref="MapData.PlotCover"/> are rastered by one job at a
+/// the streets are cut off by. The plots claimed on the shown map's <see cref="MapData.PlotCover"/> are rastered by one job at a
 /// time on a worker, the whole map when it is shown and then the texels a plot that comes, goes or moves reaches; the job owns
 /// the texels while it runs, and its image is uploaded whole on the main thread (Godot updates a texture only whole).
 /// </summary>

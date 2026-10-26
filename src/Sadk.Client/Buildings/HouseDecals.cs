@@ -103,7 +103,7 @@ public static class DecalMeshes
     /// terrain keeps at its finest level at every distance (<see cref="FinestGround"/>, renderer.md §10.3): the house on it
     /// stands at its levelled height and the decal lies on that level, and the coarser levels the terrain blends to away from
     /// the eye do not keep that ground. Its shape with the alpha of its <paramref name="texture"/> as ground it covers
-    /// (<see cref="PlotCover"/>, renderer.md §8.2), which the streets fade out under. A decal without triangles claims
+    /// (<see cref="PlotCover"/>, renderer.md §8.2), which the streets end under. A decal without triangles claims
     /// nothing.
     /// </summary>
     public static void Claim(MapData map, object owner, IReadOnlyList<Vector3> positions, IReadOnlyList<Vector2> uvs,
