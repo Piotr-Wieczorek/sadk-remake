@@ -226,11 +226,14 @@ public partial class Boot : Node
     }
 
     /// <summary>
-    /// The game folder's settings; the user folder's when the game folder has none but the user folder has (a game
-    /// folder that was not writable at the first start).
+    /// The settings file given with <c>--settings=&lt;file&gt;</c> (a run from the editor with a game folder's settings);
+    /// else the game folder's, or the user folder's when the game folder has none but the user folder has (a game folder
+    /// that was not writable at the first start).
     /// </summary>
     static GameFolderSettings LoadSettings()
     {
+        if (Args.TryGetValue("settings", out var file) && file.Length > 0)
+            return GameFolderSettings.LoadFile(Path.GetFullPath(file));
         var own = GameFolderSettings.Load(GameFolder);
         if (!File.Exists(own.Path) && File.Exists(Path.Combine(UserData.Root, GameFolderSettings.FileName)))
             return GameFolderSettings.Load(UserData.Root);

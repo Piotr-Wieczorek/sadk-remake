@@ -51,9 +51,14 @@ public sealed class GameFolderSettings
     /// The settings of a game folder; empty when the file does not exist yet. A file that is not readable XML is
     /// replaced by empty settings (the first start asks again) and kept as <c>settings.xml.bad</c>.
     /// </summary>
-    public static GameFolderSettings Load(string gameFolder)
+    public static GameFolderSettings Load(string gameFolder) => LoadFile(System.IO.Path.Combine(gameFolder, FileName));
+
+    /// <summary>
+    /// The settings in a file of any name (the game's <c>--settings=&lt;file&gt;</c>), as <see cref="Load"/> reads a game
+    /// folder's.
+    /// </summary>
+    public static GameFolderSettings LoadFile(string path)
     {
-        var path = System.IO.Path.Combine(gameFolder, FileName);
         if (File.Exists(path))
         {
             try { return new GameFolderSettings(path, XDocument.Load(path)); }

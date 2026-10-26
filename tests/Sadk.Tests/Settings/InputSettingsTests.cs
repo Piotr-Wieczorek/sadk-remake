@@ -20,6 +20,22 @@ public sealed class InputSettingsTests : IDisposable
     string FilePath => Path.Combine(dir, GameFolderSettings.FileName);
 
     [Fact]
+    public void ASettingsFileOfAnyNameIsReadAndWrittenWhereItIs()
+    {
+        // the game's --settings=<file>: another folder's settings, under any name
+        var path = Path.Combine(dir, "elsewhere", "my-settings.xml");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "<Settings><Conversion folder=\"C:\\games\\conversion\" /></Settings>");
+        var file = GameFolderSettings.LoadFile(path);
+        Assert.Equal(path, file.Path);
+        Assert.Equal(@"C:\games\conversion", file.ConversionFolder);
+        file.ConversionFolder = "D:\\other";
+        Assert.True(file.TrySave());
+        Assert.Equal("D:\\other", GameFolderSettings.LoadFile(path).ConversionFolder);
+        Assert.False(File.Exists(FilePath));
+    }
+
+    [Fact]
     public void EveryBindingGoesThroughTheFileAndBack()
     {
         var file = GameFolderSettings.Load(dir);

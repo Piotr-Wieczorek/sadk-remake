@@ -41,6 +41,11 @@ and the build stays free of it.
 Needs **Godot 4.7.2 (.NET build)** and a **.NET SDK 8 or newer**. On Windows: open Godot, *Import*, choose
 `src\Sadk.Game\project.godot` of this folder (over the share as for the viewer), then run it (F5).
 
+The game keeps its settings in `settings.xml` in its own folder (run from the editor: `src/Sadk.Game`); `-- --settings=<file>`
+reads and writes another file instead, e.g. an exported game's, with its installation and conversion folders. From the
+editor: Project Settings, Editor, Run, *Main Run Args* (`-- --settings=C:\...\settings.xml`); a relative conversion
+folder in that file is relative to the folder the game runs in, so give it as a full path.
+
 At its first start the game looks for the original game: the folder given with `-- --install=<folder>`, the one it
 recorded last time, the retail folders on drives C to F, `~/sadk_game`; if none holds `data/game`, it asks for the
 folder. It then converts the installation into its user folder (`%APPDATA%\sadk-remake` on Windows,
