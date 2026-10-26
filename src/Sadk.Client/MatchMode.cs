@@ -1,6 +1,3 @@
-using Core.Game.Map;
-using Core.Game.MapScript;
-using Core.Game.Military;
 using Core.Game.Settlers;
 using Core.Game.Village;
 using Godot;
@@ -23,7 +20,8 @@ namespace Core.Game.Rendering;
 /// stats?, settlers?, place?, replay?, hud?, load?, god?}</c>: an offline free game on a map (docs/remake/sim-boundary.md §4, §5): the simulation builds the world from the
 /// map in the tick driver (<see cref="World"/>, <see cref="SimHost"/>), the renderer shows the map as the world holds it,
 /// and the map objects come from the world's entity events (<see cref="SimulationObjects"/>), not from the map's lists.
-/// The tick driver, the pause and the debug panel are the debug world's (<see cref="SimDebugView"/>).
+/// The match owns its tick driver (<see cref="MatchSession"/>: the driver, the pause and speed keys, an unattended run's stop);
+/// the debug panel (<see cref="SimDebugView"/>) only shows it.
 /// <para>
 /// <c>map</c> is a package's logical path or name (the first map package when absent); <c>slots</c> changes the map's own
 /// slots (<see cref="MatchSetups.ParseSlots"/>: <c>human:bavarians,computer:egyptians::2</c>); <c>resources</c> is the start
@@ -110,8 +108,8 @@ public sealed record MatchParams(string? Map = null, string? Slots = null, int R
 
 /// <summary>
 /// The match's node: the renderer, the match camera (the original's or the engine's orbit camera), the game screen's frame (<see cref="Hud.HudFrame"/> with the
-/// minimap and the message list), a back button and, with <c>debug</c>, the build's report and the debug panel whose tick
-/// driver runs the world (hidden otherwise, it runs all the same). Each published tick record goes to the map objects in
+/// minimap and the message list), a back button, the match's session whose tick driver runs the world and, with <c>debug</c>,
+/// the build's report and the debug panel that shows the session (hidden otherwise). Each published tick record goes to the map objects in
 /// order.
 /// </summary>
 public sealed partial class MatchView : Node3D
@@ -123,6 +121,8 @@ public sealed partial class MatchView : Node3D
     Camera.MatchCamera? original;
     bool posed;
     MapPos startCell = MapPos.None;
+    // the slot the match is shown as, once per match (MatchSeat.Of)
+    MatchSeat seat;
     readonly Label report = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 0) };
     readonly CurrentMatch match = null!;
     readonly SimulationObjects objects = new();
@@ -137,13 +137,15 @@ public sealed partial class MatchView : Node3D
     string? debugPlace;
     PlayerColours? colours;
     MapChangeRelay? mapChanges;
-    World? simWorld;
+    // the registry the world's types come from (the debug commands look their types up in it)
+    Sadk.Engine.Registry.Registry? registry;
     Characters.SettlerFeed? settlers;
     Characters.EntrancePasses? doors;
     Characters.ShipFeed? ships;
     Goods.GoodsFeed? goods;
     // the scene's effect callbacks: sacrifice movies, strikes, building buffs (particles.md §3.13)
     Particles.SceneEffects? effects;
+    MatchSession? session;
     SimDebugView? debug;
     BuildMode.BuildController? build;
     SimHost? host;
@@ -246,8 +248,12 @@ public sealed partial class MatchView : Node3D
         yield return LoadStep.Await(building);
         if (TakeWorld(building, mapPath) is not { } built) yield break;
         var (world, loaded) = built;
-        int local = Enumerable.Range(0, world.Setup.Slots.Count).FirstOrDefault(i => world.Setup.Slots[i].Kind == SlotKind.LocalHuman);
-        localPlayer = local;
+        // what the presentation reads of the world from here on: its read-only views (sim-boundary.md §6.1) and its setup
+        IWorldView shown = world;
+        var setup = world.Setup;
+        seat = MatchSeat.Of(setup);
+        int local = seat.Slot;
+        registry = world.Registry;
         ICommandTransport transport = new OfflineTransport(catalog.Commands);
         if (p.Replay is { Length: > 0 } replay)
             try { transport = new ReplayTransport(CommandLog.Read(replay, catalog.Commands)); }
@@ -261,13 +267,12 @@ public sealed partial class MatchView : Node3D
         tickSeconds = (float)host.Clock.TickInterval;
         match.Begin(host);
         match.MessageArchive = new Messages.LocalMessageArchive(messages, local);
-        Summarise(loaded, world, local);
+        Summarise(loaded, world);
         // the players' colours for flags and borders, known before their events reach the renderer
         colours = new PlayerColours(PlayerPalette(rc));
-        if (world.TryGetSystem<PlayerTable>(out var table))
-            foreach (var pl in table.ActivePlayers) colours.Set(pl.Index, pl.ColorIndex);
+        foreach (var pl in ActivePlayers(world)) colours.Set(pl.Index, pl.ColorIndex);
         objects.Colours = colours;
-        objects.ServesHarbour = id => world.TryGet<IFlagView>(id, out var f) && f.Harbour.IsValid;
+        objects.ServesHarbour = id => shown.TryGet<IFlagView>(id, out var f) && f.Harbour.IsValid;
 
         // the renderer reads the grids as the world holds them after its build (the start buildings levelled the ground)
         var view = world.Map!;
@@ -316,31 +321,30 @@ public sealed partial class MatchView : Node3D
             // a worker's work drives its workplace's animations while it is not away from it, and turns its figure to the work
             // (CharacterWorker::Update S 006c8ab0 reads the logic worker: Worker::IsAwayFromWorkplace S 0065cd70, the speed
             // factor, the work's target)
-            if (world.TryGetSystem<SettlerSystem>(out var settlerSystem) && world.TryGetSystem<VillageSystem>(out var village))
+            if (shown.View<ISettlerWorkView>() is { } work)
             {
-                settlers.WorkTarget = id => settlerSystem.ById(new EntityId(id)) is Worker w ? Characters.WorkTargets.Of(world, w) : null;
-                settlers.WorkObjectOf = id => settlerSystem.ById(new EntityId(id)) is Worker w ? Characters.WorkTargets.DepositOf(world, w) : null;
+                settlers.WorkTarget = id => work.WorkTarget(new EntityId(id));
+                settlers.WorkObjectOf = id => work.WorkDeposit(new EntityId(id)) is { IsValid: true } deposit ? deposit.Value : null;
                 // the felled trees fall on the map objects layer (CharacterWorker::UpdateFellingObject S 006c87d0)
                 if (renderer.Layer<ObjectLayer>() is { } workObjects) settlers.WorkObjects = new DepositWorkObjects(growth, workObjects, map);
                 // what the other render logics face (CharacterConstructor::Update S 006c8480, CharacterSettler::Update S 006c7640)
-                settlers.SiteTarget = id => settlerSystem.ById(new EntityId(id)) is Constructor c ? Characters.WorkTargets.SiteOf(world, c) : null;
-                settlers.ShipTarget = id => settlerSystem.ById(new EntityId(id)) is { } s ? Characters.WorkTargets.ShipRideOf(world, s) : null;
-                settlers.LookAt = id => world.TryGet<ISettlerView>(new EntityId(id), out var view) ? view.LookAt : null;
-                settlers.FightTarget = id => Characters.WorkTargets.OpponentOf(world, id);
+                settlers.SiteTarget = id => work.SiteTarget(new EntityId(id));
+                settlers.ShipTarget = id => work.ShipRideTarget(new EntityId(id));
+                settlers.LookAt = id => shown.TryGet<ISettlerView>(new EntityId(id), out var view) ? view.LookAt : null;
+                settlers.FightTarget = id => Characters.WorkTargets.OpponentOf(shown, id);
                 // the route splines of the walks (CharacterMovement::SetPath S 006c5160, StepAlongSpline S 006c4d90): the street
                 // in object layer 2 of a cell and the logic path
-                settlers.Evasion.Paths = id => settlerSystem.ById(new EntityId(id)) is { } walker ? Characters.WorkTargets.WalkPathOf(walker) : null;
-                settlers.Evasion.StreetAt = cell => world.Map is { } streetMap && cell.X >= 0 && cell.Y >= 0 && cell.X < streetMap.Width
+                settlers.Evasion.Paths = id => work.RouteOf(new EntityId(id)) is { } route ? new Characters.WalkPath(route.Cells, route.Index) : null;
+                settlers.Evasion.StreetAt = cell => shown.Map is { } streetMap && cell.X >= 0 && cell.Y >= 0 && cell.X < streetMap.Width
                                                     && cell.Y < streetMap.Height && streetMap.ObjectAt(cell, CellLayer.Street) is { IsValid: true } street
                     ? street.Value : -1;
                 // the inside flag of a soldier (CharacterSoldier::UpdateAttachedItem S 006c7b50 → Soldier::IsPresentInBuilding)
-                if (doors is not null && world.TryGetSystem<MilitarySystem>(out var military))
-                    doors.SoldierInBuilding = id => military.SoldierById(new EntityId(id)) is { } soldier && military.IsPresentInBuilding(soldier, true);
+                if (doors is not null)
+                    doors.SoldierInBuilding = id => shown.TryGet<ISoldierView>(new EntityId(id), out var soldier) && soldier.PresentInBuilding;
                 if (renderer.Layer<BuildingLayer>() is { } workplaces)
                 {
                     settlers.Workplaces = workplaces;
-                    settlers.WorkplaceAnimSpeed = id =>
-                        settlerSystem.ById(new EntityId(id)) is Worker { IsAwayFromWorkplace: false } w ? village.WorkAnimSpeedFactor(w) : null;
+                    settlers.WorkplaceAnimSpeed = id => work.WorkAnimSpeed(new EntityId(id));
                 }
             }
             // the street evasion resolves only the streets in view (CCharacterMgr::Update S 00692a30)
@@ -382,9 +386,7 @@ public sealed partial class MatchView : Node3D
         yield return LoadStages.Finalizing;
         debugSettlers = p.Settlers;
         debugPlace = p.Place;
-        simWorld = world;
-        var start = world.TryGetSystem<MapSystem>(out var ms) && local < ms.Info.StartPositions.Count ? ms.Info.StartPositions[local] : MapPos.None;
-        startCell = start;
+        startCell = StartOf(world, local) ?? MapPos.None;
         posed = p.Yaw is not null || p.Pitch is not null || p.Distance is not null;
         if (posed && CoreGameSettings.Camera == MatchCameraStyle.Original)
             GD.Print("core.game.match: yaw, pitch or distance given: the free camera for this run");
@@ -401,22 +403,25 @@ public sealed partial class MatchView : Node3D
         // the autosave timer (nGame::Autosave, ticked by nGame::System::Update S 00780d20 every frame)
         AddChild(new Autosave(host, match, messages, local, () => intents.Emit("core.game.save", ("name", Autosave.SaveName))));
 
-        // the tick driver lives in the debug panel; its records feed the map objects (the build's record comes first)
-        debug = new SimDebugView(host, match, intents, new SimDebugParams(p.Ticks, p.Quit, p.Log), "!core.game.match.title");
-        debug.Driver.Published += Apply;
-        debug.Driver.Advanced += FlushMapChanges;
-        debug.Driver.Advanced += Sample;
-        debug.Finished += ok => Finished?.Invoke(ok);
-        // its close button hides it; the match runs on. Hidden unless asked for (debug=true): the tick driver runs all the same
+        // the match's tick driver; its records feed the map objects (the build's record comes first)
+        var running = session = new MatchSession(host, match, intents, p.Ticks, p.Log);
+        running.Driver.Published += Apply;
+        running.Driver.Advanced += FlushMapChanges;
+        running.Driver.Advanced += Sample;
+        running.Finished += ok => Finished?.Invoke(ok);
+        // the debug panel shows the session; its close button hides it, the match runs on. Hidden unless asked for (debug=true)
+        debug = new SimDebugView(running, match, intents, new SimDebugParams(), "!core.game.match.title");
         debug.CloseRequested += () => debug.Visible = false;
         debug.Visible = showDebug;
         ui.AddChild(debug);
+        // the session's node right after the panel, where the panel's driver ran before
+        ui.AddChild(running);
         yield return LoadStages.Finalizing;
         // the build menu, the placement clicks and the info-map overlay
         build = BuildMode.BuildController.ForMatch(renderer, ui, match, intents, host, local);
         build.Ships = ships;
         build.FocusCell = FocusCell;
-        debug.Driver.Published += build.Apply;
+        running.Driver.Published += build.Apply;
         AddChild(build);
         yield return LoadStages.Finalizing;
         // the in-game settings panel (btSettings, the key L): transport priorities, goods distribution, military sliders
@@ -489,17 +494,16 @@ public sealed partial class MatchView : Node3D
                     else intents.Emit(Intent.Parse(p.Back ?? "core.mainmenu.main"));
                 };
             // the sacrifice target chooser behind action 22 of a sacrifice aimed at other players
-            frame.AttachSacrificeTargets(panelUi, build.Selection, () => host.World, slot => slot < world.Setup.Slots.Count
-                && world.Setup.Slots[slot].Kind != SlotKind.Closed, world.Setup.MapType == 1, local, colours!);
+            frame.AttachSacrificeTargets(panelUi, build.Selection, () => host.World, slot => slot < setup.Slots.Count
+                && setup.Slots[slot].Kind != SlotKind.Closed, setup.MapType == 1, local, colours!);
             // the sacrifice bar right of the goods bar and the sacrifice effect (ingame-ui.md §3.8.9); a click on a bar button selects
             // its building
             frame.AttachSacrifices(panelUi, Selection.GoodIcons.Read(rc.Document(BuildMode.BuildingIcons.File)), local);
             if (frame.Sacrifices is { } sacrificeBar && build is { } sacrificeBuild && host is { } sacrificeHost)
                 sacrificeBar.BuildingClicked += (id, cursor) => Hud.Sacrifices.SacrificeBar.SelectBuilding(sacrificeBuild, sacrificeHost.World, id, cursor);
             // the quest log behind btQuests, from the quest slots (the victory code's slot 0 is filled before the first record)
-            if (world.TryGetSystem<MapScriptSystem>(out var script))
-                foreach (var slot in script.Quests.All)
-                    if (slot.InUse) quests.Note(slot.ToEvent(), world.Tick);
+            if (world.View<IMapScriptView>() is { } script)
+                foreach (var quest in script.Quests) quests.Note(quest, world.Tick);
             int difficulty = world.View<IPlayersView>() is { } players && players.IsActive(local) ? players.PlayerOf(local).State : 2; // Player::ctor S 005bfed0: state 2
             frame.AttachQuestLog(panelUi, quests, difficulty);
             // the quest lines at the right edge (questInfo), standing still while the game is paused
@@ -508,7 +512,7 @@ public sealed partial class MatchView : Node3D
             // the chat with the offline session's chat; offline, the typed cheats: the world's as commands of the local player,
             // the camera's and the map completion here
             var cheatHost = host;
-            bool network = world.Setup.Network;
+            bool network = setup.Network;
             frame.AttachChat(panelUi, new OfflineChat(local, OfflineChat.LocalName(null)), () => !network, new Hud.TypedCheats
             {
                 Submit = c => cheatHost.Submit(c),
@@ -619,8 +623,8 @@ public sealed partial class MatchView : Node3D
         if (record.Tick >= 0) quests.Advance(record.Tick);
         foreach (var e in record.Events.Span)
         {
-            if (e is MessagePosted m && m.Player == localPlayer) messages.Post(m);
-            if (e is MessagesLoaded ml && ml.Player == localPlayer) messages.Restore(ml.Messages);
+            if (e is MessagePosted m && m.Player == seat.Slot) messages.Post(m);
+            if (e is MessagesLoaded ml && ml.Player == seat.Slot) messages.Restore(ml.Messages);
             if (e is StatisticsSampled ss && frame?.Statistics is { } statistics) statistics.Note(ss);
             if (e is QuestChanged q) quests.Note(q, record.Tick);
             if (record.Tick >= 0) minimap?.Note(e);
@@ -653,8 +657,8 @@ public sealed partial class MatchView : Node3D
         goods?.Apply(record);
         // after the feeds: the characters and buildings the effects are placed on exist
         effects?.Apply(record, host?.World);
-        if (debugSettlers > 0 && record.Tick >= 0 && host is { } h && simWorld is { } w) SpawnDebugSettlers(h, w);
-        if (debugPlace is not null && record.Tick >= 0 && host is { } h2 && simWorld is { } w2) PlaceDebugBuilding(h2, w2);
+        if (debugSettlers > 0 && record.Tick >= 0 && host is { } h) SpawnDebugSettlers(h);
+        if (debugPlace is not null && record.Tick >= 0 && host is { } h2) PlaceDebugBuilding(h2);
     }
 
     void FlushMapChanges(FrameTicks frame)
@@ -752,10 +756,10 @@ public sealed partial class MatchView : Node3D
     /// </summary>
     Vector3? HomeBuilding()
     {
-        if (simWorld is not { Map: { } m } w || map is null) return null;
+        if (host?.World is not { Map: { } m } w || map is null) return null;
         var ids = new List<EntityId>();
         w.Query(EntityKind.Building, new GridRect(0, 0, m.Width - 1, m.Height - 1), ids);
-        int local = localPlayer;
+        int local = seat.Slot;
         foreach (var id in ids.OrderBy(i => i))
             if (w.TryGet<IBuildingView>(id, out var b) && b.Owner == local && b.Type?.Definition is Sadk.Engine.Content.BuildingDef { Depot: true }
                 && b.RemainingA <= 0 && b.RemainingB <= 0)
@@ -765,23 +769,24 @@ public sealed partial class MatchView : Node3D
 
     // the debug command of the place parameter (place=<building key>[@x,y]), once, after the first tick: a construction
     // site of that type for the local player at the cell, or at the placeable cell nearest to its start position
-    void PlaceDebugBuilding(SimHost h, World world)
+    void PlaceDebugBuilding(ISimHost h)
     {
         var spec = debugPlace!;
         debugPlace = null;
-        if (world.Registry is not { } registry || !world.TryGetSystem<MapSystem>(out var ms)) return;
-        int local = Enumerable.Range(0, world.Setup.Slots.Count).FirstOrDefault(i => world.Setup.Slots[i].Kind == SlotKind.LocalHuman);
+        var world = h.World;
+        if (registry is not { } types || world.Map is not { } m || world.View<IBuildingPlacementQueries>() is not { } placement) return;
+        int local = seat.Slot;
         var parts = spec.Split('@');
-        if (!registry.TryGet(Sadk.Engine.Content.BaseKinds.Building, parts[0], out var entry) || entry.Definition is not Sadk.Engine.Content.BuildingDef def)
+        if (!types.TryGet(Sadk.Engine.Content.BaseKinds.Building, parts[0], out var entry) || entry.Definition is not Sadk.Engine.Content.BuildingDef def)
         {
             GD.PrintErr($"place: no building {parts[0]}");
             return;
         }
         MapPos? cell = null;
         if (parts.Length > 1 && parts[1].Split(',') is [var xs, var ys] && int.TryParse(xs, out int x) && int.TryParse(ys, out int y)) cell = new MapPos(x, y);
-        else if (local < ms.Info.StartPositions.Count)
-            foreach (var c in HexGrid.Spiral(ms.Info.StartPositions[local], 20))
-                if (ms.InMap(c) && ms.Query.CanPlaceBuildingTypeAt(def, c, local)) { cell = c; break; }
+        else if (StartOf(world, local) is { } start)
+            foreach (var c in HexGrid.Spiral(start, 20))
+                if (m.InMap(c) && placement.CanPlaceBuildingTypeAt(local, def, c)) { cell = c; break; }
         if (cell is not { } at) { GD.PrintErr($"place: no cell for {parts[0]}"); return; }
         var result = h.Submit(new PlaceBuilding(entry.Id, at.X, at.Y));
         GD.Print($"place: {parts[0]} ({entry.Id:x}) at {at}: {result}");
@@ -796,6 +801,18 @@ public sealed partial class MatchView : Node3D
         goods?.Sample(host.World);
         buildings.Sample(host.World);
     }
+
+    // the active players in slot order (the player table, ai::player::PlayerTable)
+    static IEnumerable<IPlayerView> ActivePlayers(IWorldView world)
+    {
+        if (world.View<IPlayersView>() is not { } players) yield break;
+        for (int i = 0; i < PlayerTable.SlotCount; i++)
+            if (players.IsActive(i)) yield return players.PlayerOf(i);
+    }
+
+    // a slot's start position of the map's info record; null for none
+    static MapPos? StartOf(IWorldView world, int slot) =>
+        world.View<IMapInfoView>()?.StartPositions is { } starts && slot >= 0 && slot < starts.Count ? starts[slot] : null;
 
     // the player colours of menu.cfg by colour index (g_PlayerColors S 0087ead8; the military flags' cloth)
     internal static Func<int, Color> PlayerPalette(RenderContext rc)
@@ -812,15 +829,13 @@ public sealed partial class MatchView : Node3D
     }
 
     // the debug command of the settlers parameter, once, after the first tick (commands before tick 0 are dropped)
-    void SpawnDebugSettlers(SimHost h, World world)
+    void SpawnDebugSettlers(ISimHost h)
     {
         int count = debugSettlers;
         debugSettlers = 0;
-        if (world.Registry is not { } registry || !world.TryGetSystem<MapSystem>(out var ms)) return;
-        int local = Enumerable.Range(0, world.Setup.Slots.Count).FirstOrDefault(i => world.Setup.Slots[i].Kind == SlotKind.LocalHuman);
-        if (local >= ms.Info.StartPositions.Count) return;
-        var start = ms.Info.StartPositions[local];
-        int? Good(Sadk.Engine.Content.SettlerType type) => registry.EntriesById(Sadk.Engine.Content.BaseKinds.Good)
+        int local = seat.Slot;
+        if (registry is not { } types || StartOf(h.World, local) is not { } start) return;
+        int? Good(Sadk.Engine.Content.SettlerType type) => types.EntriesById(Sadk.Engine.Content.BaseKinds.Good)
             .FirstOrDefault(e => e.Definition is Sadk.Engine.Content.GoodDef g && g.SettlerType == type)?.Id;
         if (Good(Sadk.Engine.Content.SettlerType.Npc) is { } npc)
             h.Submit(new DebugSpawnSettlers(local, npc, start.X, start.Y, count, start.X + 8, start.Y));
@@ -829,18 +844,17 @@ public sealed partial class MatchView : Node3D
     }
 
     // the world as built: the map, the counter, the players, the entities by kind, the build's warnings
-    void Summarise(LoadedMap loaded, World world, int local)
+    void Summarise(LoadedMap loaded, World world)
     {
         summary.Add($"match on {loaded.Ref.Path} ({loaded.Map.Width} × {loaded.Map.Height}), unique id counter {world.Ids.Next}, " +
-                    $"checksum {world.ComputeChecksum():x8}, local player {local}");
+                    $"checksum {world.ComputeChecksum():x8}, local player {seat.Slot}{(seat.Plays ? "" : " (watched: no local human)")}");
         // the game rules a mod changed (docs/remake/mods.md §14): the base game's alone are not listed
         if (world.Rules.Layered) summary.Add($"rules {world.Rules.Fingerprint}");
         if (world.View<IMapScriptView>() is { HasScript: true } script)
             summary.Add($"map script {loaded.Script?.Name}: {script.ErrorCount} Lua errors in the build" +
                         (script.Reports.Count > 0 ? $"; {string.Join("; ", script.Reports.Take(3))}" : ""));
-        if (world.TryGetSystem<PlayerTable>(out var players))
-            foreach (var pl in players.ActivePlayers)
-                summary.Add($"  player {pl.Index}: {pl.Kind} {pl.Name}{(pl.NameIsKey ? " (text key)" : "")}, {pl.Tribe?.Key ?? "no tribe"}, colour {pl.ColorIndex}, team {pl.Team}");
+        foreach (var pl in ActivePlayers(world))
+            summary.Add($"  player {pl.Index}: {pl.Kind} {pl.Name}{(pl.NameIsKey ? " (text key)" : "")}, {pl.Tribe?.Key ?? "no tribe"}, colour {pl.ColorIndex}, team {pl.Team}");
         foreach (var w in world.BuildWarnings.Take(10)) summary.Add($"  warning: {w}");
     }
 
@@ -901,13 +915,13 @@ public sealed partial class MatchView : Node3D
         if (renderer is null) return;
         if (renderer.Layer<BuildingLayer>() is { } layer) layer.Source = null;
         if (renderer.Layer<Streets.StreetLayer>() is { } streetLayer) streetLayer.Source = null;
-        if (debug is not null)
+        if (session is not null)
         {
-            debug.Driver.Published -= Apply;
-            debug.Driver.Advanced -= FlushMapChanges;
-            if (build is not null) debug.Driver.Published -= build.Apply;
-            debug.Driver.Advanced -= Sample;
-            debug.Stop();
+            session.Driver.Published -= Apply;
+            session.Driver.Advanced -= FlushMapChanges;
+            if (build is not null) session.Driver.Published -= build.Apply;
+            session.Driver.Advanced -= Sample;
+            session.Stop();
         }
         build?.Close();
         match.Settings = null;

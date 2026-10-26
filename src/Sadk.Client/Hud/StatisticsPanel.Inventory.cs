@@ -1,4 +1,3 @@
-using Core.Game.Village;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
@@ -157,9 +156,10 @@ public sealed partial class StatisticsPanel
 
     List<List<RegistryEntry?>> SoldierLines()
     {
-        if (World is not { } w || !w.TryGetSystem<PlayerTable>(out var table) || !PlayerTable.IsSlot(local) || table[local].Tribe is not { } tribe)
-            return new List<List<RegistryEntry?>>();
-        var config = w.TryGetSystem<VillageSystem>(out var v) ? v.MilitaryConfig : new MilitaryConfigDef();
+        if (!PlayerTable.IsSlot(local) || World.View<IPlayersView>()?.PlayerOf(local).Tribe is not { } tribe) return new List<List<RegistryEntry?>>();
+        // the registry's military configuration, its constructor defaults without one (as the village reads it)
+        var config = World.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.MilitaryConfigKey, out var e) && e.Definition is MilitaryConfigDef c
+            ? c : new MilitaryConfigDef();
         return StatisticsRules.SoldierRowGoods(config, tribe);
     }
 
@@ -168,14 +168,14 @@ public sealed partial class StatisticsPanel
     /// <c>FillFromGoodTable</c> S 006446c0 (soldiers) fill the rows in order (<see cref="StatisticsRules.GoodRowGoods"/>,
     /// <see cref="StatisticsRules.SoldierRowGoods"/>) and hide the rest.
     /// </summary>
-    void RefreshGoodLists(World w)
+    void RefreshGoodLists(IWorldView w)
     {
-        if (!w.TryGetSystem<PlayerTable>(out var table) || !PlayerTable.IsSlot(local)) return;
-        var me = table[local];
+        if (!PlayerTable.IsSlot(local) || w.View<IPlayersView>() is not { } table || w.View<IPlayerStockView>() is not { } stock) return;
+        var tribeDef = table.PlayerOf(local).Tribe?.Definition as TribeDef;
         foreach (var list in goodLists)
         {
             IEnumerable<RegistryEntry?> goods = list.FillMode == 0
-                ? me.TribeDef is { } tribe ? StatisticsRules.GoodRowGoods(tribe, list.Rows.Count) : Enumerable.Empty<RegistryEntry?>()
+                ? tribeDef is { } tribe ? StatisticsRules.GoodRowGoods(tribe, list.Rows.Count) : Enumerable.Empty<RegistryEntry?>()
                 : SoldierLines().SelectMany(l => l);
             int k = 0;
             foreach (var good in goods)
@@ -187,7 +187,7 @@ public sealed partial class StatisticsPanel
                     row.Button.Visible = false;
                     continue;
                 }
-                SetGoodData(row, StatisticsRules.GoodRow(w, local, good));
+                SetGoodData(row, StatisticsRules.GoodRow(stock, local, good));
                 row.Button.Visible = true;
             }
             for (; k < list.Rows.Count; k++) list.Rows[k].Button.Visible = false;
@@ -269,7 +269,7 @@ public sealed partial class StatisticsPanel
             if (!inventoryCurves.Remove(id, out var gone)) return;
             gone.Curve.QueueFree();
         }
-        if (World is { } w) RefreshInventoryGraph(w);
+        RefreshInventoryGraph(World);
     }
 
     /// <summary>
@@ -279,11 +279,8 @@ public sealed partial class StatisticsPanel
     {
         if (minutes == inventoryRange) return;
         inventoryRange = minutes;
-        if (World is { } w)
-        {
-            RefreshTimeLabels(inventoryTimeLabels, inventoryRange);
-            RefreshInventoryGraph(w);
-        }
+        RefreshTimeLabels(inventoryTimeLabels, inventoryRange);
+        RefreshInventoryGraph(World);
     }
 
     /// <summary>
@@ -291,7 +288,7 @@ public sealed partial class StatisticsPanel
     /// <c>CommitSamplePeriod</c>, <c>AddSample</c> notify it, S 00642930); the remake looks every frame whether a shown history's
     /// length or last element changed. The time labels are rewritten every frame (S 0064be30).
     /// </summary>
-    void RefreshInventoryGraphIfChanged(World w)
+    void RefreshInventoryGraphIfChanged(IWorldView w)
     {
         RefreshTimeLabels(inventoryTimeLabels, inventoryRange);
         var stats = w.View<IStatisticsView>();
@@ -306,7 +303,7 @@ public sealed partial class StatisticsPanel
     /// (<see cref="StatisticsRules.InventoryMax"/>), then the curve's place from its point list's size; one maximum for all (1
     /// when 0); the points (<see cref="StatisticsCurves.Points"/>, element 0 included); the value labels.
     /// </summary>
-    void RefreshInventoryGraph(World w)
+    void RefreshInventoryGraph(IWorldView w)
     {
         inventoryDirty = false;
         var stats = w.View<IStatisticsView>();

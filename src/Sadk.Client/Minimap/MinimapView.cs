@@ -54,7 +54,7 @@ public sealed partial class MinimapView : Control
 {
     readonly MinimapPixels pixels = null!;
     readonly IMapView map = null!;
-    readonly World world = null!;
+    readonly IWorldView world = null!;
     readonly MapData shown = null!;
     readonly int local;
     readonly PlayerColours colours = null!;
@@ -105,7 +105,7 @@ public sealed partial class MinimapView : Control
     /// a jump of the view (the press), false for the moves of a left drag</param>
     /// <param name="renderer">the match's map renderer: the scene the map picture is drawn from, its camera the view frame's</param>
     /// <param name="symbols">the symbol definitions</param>
-    public MinimapView(UiBuilder ui, UiElement e, RenderContext rc, MapData shown, World world, int local, PlayerColours colours,
+    public MinimapView(UiBuilder ui, UiElement e, RenderContext rc, MapData shown, IWorldView world, int local, PlayerColours colours,
                        Action<int, int, bool> focus, MapRenderer renderer, MinimapSymbols symbols)
     {
         Name = "miniMap";

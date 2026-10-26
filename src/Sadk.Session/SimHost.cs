@@ -26,6 +26,12 @@ public interface ISimHost
     bool Local { get; }
 
     /// <summary>
+    /// The commands the match knows (the base game's and the mods'): what the presentation looks up to make and offer a
+    /// command, so it never reaches into the world for it.
+    /// </summary>
+    CommandRegistry Commands { get; }
+
+    /// <summary>
     /// A command of the local player. While the session hangs it is dropped (game-commands.md §3.1) unless <c>force</c> is
     /// set (the session's own commands). A command the transport hands back for the gap between ticks (offline) runs at
     /// once, inside this call, as the original runs it inside the interface call; its events are published with the next
@@ -176,6 +182,7 @@ public sealed partial class SimHost : ISimHost
     public NetTickState Net => State;
 
     public bool Local => transport.Local;
+    public CommandRegistry Commands => world.Catalog.Commands;
 
     NetTickState State => new(world.Tick, netTick, subTick, world.Session.TicksPerNetTick);
 

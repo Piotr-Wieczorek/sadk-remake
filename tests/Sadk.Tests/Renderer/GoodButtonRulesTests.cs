@@ -92,6 +92,8 @@ public sealed class GoodButtonRulesTests
             return false;
         }
         public void Query(EntityKind kind, GridRect cells, List<EntityId> into) { }
+        public MatchSetup Setup => null!;
+        public Sadk.Engine.Registry.Registry? Registry => null;
     }
 
     static EntityId Id(long v) => new(v);

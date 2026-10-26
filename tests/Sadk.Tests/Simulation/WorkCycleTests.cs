@@ -308,7 +308,7 @@ public sealed class WorkCycleTests(ITestOutputHelper output)
             working++;
             var tree = x.World.System<ResourceSystem>().DepositById(x.Site.Deposit);
             Assert.NotNull(tree);
-            Assert.Equal(tree!.FinePos, WorkTargets.Of(x.World, w));
+            Assert.Equal(tree!.FinePos, x.World.View<ISettlerWorkView>()!.WorkTarget(w.Id));
             Assert.True(HexGrid.Distance(w.Cell, tree.Cell) <= 1);
         });
         Assert.Equal((int)MathF.Ceiling(s.Site.Definition.Production.ProductionTime), working);

@@ -151,6 +151,7 @@ public sealed partial class Soldier : ISoldierView
     bool ISoldierView.Fighting => FightState.IsInFight;
     bool ISoldierView.NotArrived => HasNotArrived;
     EntityId ISoldierView.PairedSoldier => PairedSoldier;
+    bool ISoldierView.PresentInBuilding => Military?.IsPresentInBuilding(this, true) ?? false;
 }
 
 public sealed partial class Soldier

@@ -47,7 +47,7 @@ public sealed partial class StatisticsPanel
     /// </summary>
     void BuildBuildings(UiElement root, Control page)
     {
-        if (World is not { } w || !w.TryGetSystem<PlayerTable>(out var table) || !PlayerTable.IsSlot(local) || table[local].TribeDef is not { } tribe) return;
+        if (LocalTribe is not { } tribe) return;
         var offset = root.Pair("bldOffset") ?? Vector2.Zero;
         var spread = root.Pair("bldSpread") ?? Vector2.Zero;
         int perLine = root.Int("numBldPerLine", 0);
@@ -107,12 +107,12 @@ public sealed partial class StatisticsPanel
     /// <c>StatsBuilding::Refresh</c> S 00643f60 for every row (every frame, S 00643780): the counts, the row's opacity and the bar
     /// (<see cref="StatisticsRules.BuildingRow"/>).
     /// </summary>
-    void RefreshBuildingRows(World w)
+    void RefreshBuildingRows(IWorldView w)
     {
-        if (!w.TryGetSystem<PlayerTable>(out _) || !PlayerTable.IsSlot(local)) return;
+        if (!PlayerTable.IsSlot(local) || w.View<IPlayerBuildingsView>() is not { } buildings) return;
         foreach (var row in buildingRows)
         {
-            var v = StatisticsRules.BuildingRow(w, local, row.Type);
+            var v = StatisticsRules.BuildingRow(buildings, local, row.Type);
             if (row.TextHouse1?.Label is { } h1) h1.Text = v.Finished.ToString();
             if (row.TextHouse2?.Label is { } h2) h2.Text = v.Unfinished.ToString();
             // the opacity of the row and its children (vtbl+0x40 with the recursive flag)
@@ -129,14 +129,15 @@ public sealed partial class StatisticsPanel
 
     /// <summary>
     /// <c>StatsBuilding::OnButtonClick</c> S 00643a90: the local player's building of the row's type nearest to cell (0, 0)
-    /// (<see cref="StatisticsRules.NearestOfType"/>, 9 999 999, finished or not); when there is one it becomes the selection
+    /// (<see cref="IPlayerBuildingsView.NearestOfType"/>, 9 999 999, finished or not); when there is one it becomes the selection
     /// (<c>Selection::ResetHandles</c>, <c>SelectBuilding</c>; its cell into <c>MenuSelection +0x8c</c>,
     /// <c>RefreshFromGameSelection(0, 1)</c>: no panel, the camera to the cell) through <see cref="BuildingChosen"/>, and the
     /// statistics panel toggles (<c>Game::ToggleStatisticPanel</c> S 005eb780, which closes it). No command.
     /// </summary>
     void BuildingRowClicked(BuildingRowView row)
     {
-        if (World is not { } w || StatisticsRules.NearestOfType(w, local, new MapPos(0, 0), row.Type, 9999999, completedOnly: false) is not { } b) return;
+        if (World.View<IPlayerBuildingsView>() is not { } buildings
+            || !World.TryGet<IBuildingView>(buildings.NearestOfType(local, new MapPos(0, 0), row.Type, 9999999, completedOnly: false), out var b)) return;
         BuildingChosen?.Invoke(b.Id, b.Cell);
         Toggle();
     }
@@ -157,7 +158,7 @@ public sealed partial class StatisticsPanel
     /// </summary>
     void ShowTechTree(Control page)
     {
-        if (World is not { } w || !w.TryGetSystem<PlayerTable>(out var table) || !PlayerTable.IsSlot(local) || table[local].TribeDef is not { } tribe) return;
+        if (LocalTribe is not { } tribe) return;
         if (page.FindChild("techtree" + tribe.Name, true, false) is Control tree) tree.Visible = true;
         else GD.PrintErr($"core.game.statistics: {LayoutFile} has no techtree{tribe.Name}");
     }

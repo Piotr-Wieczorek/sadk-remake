@@ -224,7 +224,8 @@ public sealed class CharacterLogicTests
             {
                 if (settlers.ById(m.Id) is not { } s) continue;
                 if (!m.Moving || (m.Flags & MotionFlags.FineMode) != 0 || m.From == m.To) continue;
-                var walk = WorkTargets.WalkPathOf(s);
+                var route = world.View<ISettlerWorkView>()!.RouteOf(s.Id)!.Value;
+                var walk = new WalkPath(route.Cells, route.Index);
                 IReadOnlyList<MapPos> cells;
                 if (m.Street.IsValid)
                 {

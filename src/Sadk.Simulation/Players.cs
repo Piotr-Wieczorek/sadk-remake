@@ -235,7 +235,7 @@ public sealed partial class GoodPriorities
 /// One consumer of a distribution group (<c>ArrangementObject</c>, 0x14 bytes): its weight, accumulator and building type,
 /// and whether it was picked this round.
 /// </summary>
-public sealed class ArrangementEntry
+public sealed class ArrangementEntry : IArrangementEntryView
 {
     /// <summary>
     /// The lowest weight an entry takes: the float at S 007e3c20, 0.001.
@@ -259,11 +259,13 @@ public sealed class ArrangementEntry
 /// A goods-distribution group (<c>GoodArrangementGroup</c>): the group id (an input good's <c>gp_setArrangementGoodId</c>) and
 /// the building types that consume it.
 /// </summary>
-public sealed class ArrangementGroup
+public sealed class ArrangementGroup : IArrangementGroupView
 {
     public int GroupId { get; init; }
     public bool Initialized { get; set; } = true;
     public List<ArrangementEntry> Entries { get; } = new();
+
+    IReadOnlyList<IArrangementEntryView> IArrangementGroupView.Entries => Entries;
 
     /// <summary>
     /// <c>NPlayer::GoodArrangementGroup::ResetToDefaults</c> S 005c0d40 (command <c>0x20020</c>): every entry, in order, takes

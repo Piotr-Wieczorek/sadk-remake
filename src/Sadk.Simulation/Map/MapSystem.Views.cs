@@ -1,0 +1,15 @@
+using Sadk.Engine.Content;
+using Sadk.Engine.Simulation;
+
+namespace Core.Game.Map;
+
+// What the presentation reads of the map's info record and asks of the building placement (sim-boundary.md §6.1).
+public sealed partial class MapSystem : IMapInfoView, IBuildingPlacementQueries
+{
+    string IMapInfoView.Name => Info.Name;
+
+    IReadOnlyList<MapPos> IMapInfoView.StartPositions => Info.StartPositions;
+
+    bool IBuildingPlacementQueries.CanPlaceBuildingTypeAt(int player, BuildingDef type, MapPos cell) =>
+        Query.CanPlaceBuildingTypeAt(type, cell, player);
+}

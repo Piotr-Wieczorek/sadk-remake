@@ -63,7 +63,7 @@ public static class InfoBoxFight
     {
         if (!PlayerTable.IsSlot(player) || world.View<IPlayersView>() is not { } players) return ("", false);
         var p = players.PlayerOf(player);
-        return world is World w ? DiplomacyRules.DisplayName(p, local, w.Setup.MapType, w.Setup.Network) : (p.Name, p.NameIsKey);
+        return DiplomacyRules.DisplayName(p, local, world.Setup.MapType, world.Setup.Network);
     }
 
     /// <summary>

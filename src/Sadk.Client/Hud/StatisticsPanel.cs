@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Godot;
+using Sadk.Engine.Content;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Simulation;
 using Sadk.Session;
@@ -153,7 +154,10 @@ public sealed partial class StatisticsPanel : Control
         Build(ui.Templates.Element(root));
     }
 
-    World? World => host.World as World;
+    IWorldView World => host.World;
+
+    // the local player's tribe, null while the player table has none for it
+    TribeDef? LocalTribe => PlayerTable.IsSlot(local) ? World.View<IPlayersView>()?.PlayerOf(local).Tribe?.Definition as TribeDef : null;
 
     /// <summary>
     /// The page shown (0 statistics, 1 inventory, 2 buildings, 3 tech tree).
@@ -286,7 +290,7 @@ public sealed partial class StatisticsPanel : Control
     void RefreshAll()
     {
         inventoryDirty = true;
-        if (World is not { } w) return;
+        var w = World;
         RefreshPlayerRows(w);
         RefreshPlayerGraph(w);
         RefreshGoodLists(w);
@@ -296,7 +300,8 @@ public sealed partial class StatisticsPanel : Control
 
     public override void _Process(double delta)
     {
-        if (!Visible || World is not { } w) return;
+        if (!Visible) return;
+        var w = World;
         // the widgets update while visible, every frame (hud-panels.md §4): the player rows, the player graph (its update thunk
         // S 00643570 refreshes it every frame), the good lists, the inventory graph (on the listener: here when a shown history
         // changed), the building rows and both graphs' time labels

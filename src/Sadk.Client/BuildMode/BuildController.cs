@@ -170,7 +170,7 @@ public sealed partial class BuildController : Node
         this.host = host;
         this.local = local;
         flags = flagsOverride ?? (c => host.World.Map is { } m && m.InMap(c) ? m.ConstructionFlagsAt(c, local) : 0);
-        selection = new MenuSelection(() => host.World, local, flags, Submit, (host.World as World)?.Catalog.Commands);
+        selection = new MenuSelection(() => host.World, local, flags, Submit, host.Commands);
         var rc = renderer.Context;
         var layoutDoc = rc.Document(BuildMenuLayout.LayoutFile);
         var layout = BuildMenuLayout.Read(layoutDoc, rc.Document(BuildMenuLayout.TemplatesFile));

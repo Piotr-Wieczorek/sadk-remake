@@ -101,7 +101,7 @@ public sealed partial class StatisticsPanel
     void PlayerSwitched(int id, bool marked)
     {
         graphEnabled[id] = marked;
-        if (World is { } w) RefreshPlayerGraph(w);
+        RefreshPlayerGraph(World);
     }
 
     /// <summary>
@@ -124,14 +124,14 @@ public sealed partial class StatisticsPanel
     /// <c>colRed</c> when the viewer is an enemy of the player (<c>Player::IsEnemyOf</c> S 005be280), else <c>textFriendly</c> in
     /// <c>colGreen</c>, the switch and the avatar, with <c>textEmpty</c> hidden; any other row only <c>textEmpty</c>.
     /// </summary>
-    void RefreshPlayerRows(World w)
+    void RefreshPlayerRows(IWorldView w)
     {
-        if (!w.TryGetSystem<PlayerTable>(out var table) || !PlayerTable.IsSlot(local)) return;
-        var me = table[local];
+        if (!PlayerTable.IsSlot(local) || w.View<IPlayersView>() is not { } table) return;
+        var me = table.PlayerOf(local);
         for (int i = 0; i < playerRows.Count; i++)
         {
             var row = playerRows[i];
-            var p = table[i];
+            var p = table.PlayerOf(i);
             bool shows = StatisticsRules.Shows(p, me, w.Setup.MapType);
             Show(row.Empty, !shows);
             Show(row.Name, shows);
@@ -201,11 +201,8 @@ public sealed partial class StatisticsPanel
     {
         if (minutes == range) return;
         range = minutes;
-        if (World is { } w)
-        {
-            RefreshTimeLabels(playerTimeLabels, range);
-            RefreshPlayerGraph(w);
-        }
+        RefreshTimeLabels(playerTimeLabels, range);
+        RefreshPlayerGraph(World);
     }
 
     /// <summary>
@@ -218,7 +215,7 @@ public sealed partial class StatisticsPanel
         foreach (var c in curves) c.ClearPoints();
         category = series;
         if (filter is not null && filter.Selected != series) filter.Selected = series;
-        if (World is { } w) RefreshPlayerGraph(w);
+        RefreshPlayerGraph(World);
     }
 
     /// <summary>
@@ -236,15 +233,15 @@ public sealed partial class StatisticsPanel
     /// Nothing more when no player is shown. With no series of two or more samples the maximum stays the smallest integer: the
     /// labels show 0 and the curves keep their points.
     /// </summary>
-    void RefreshPlayerGraph(World w)
+    void RefreshPlayerGraph(IWorldView w)
     {
         RefreshTimeLabels(playerTimeLabels, range);
-        if (w.View<IStatisticsView>() is not { } stats || !w.TryGetSystem<PlayerTable>(out var table) || !PlayerTable.IsSlot(local)) return;
-        var me = table[local];
+        if (w.View<IStatisticsView>() is not { } stats || !PlayerTable.IsSlot(local) || w.View<IPlayersView>() is not { } table) return;
+        var me = table.PlayerOf(local);
         var shown = new List<int>();
         for (int i = 0; i < curves.Count; i++)
         {
-            bool show = graphEnabled[i] && StatisticsRules.Shows(table[i], me, w.Setup.MapType);
+            bool show = graphEnabled[i] && StatisticsRules.Shows(table.PlayerOf(i), me, w.Setup.MapType);
             curves[i].Visible = show;
             if (show) shown.Add(i);
         }

@@ -72,6 +72,12 @@ public interface ISoldierView : IEntityView
     /// when none: the "upgrading" mark of its good button (S 0062fed0).
     /// </summary>
     EntityId PairedSoldier { get; }
+
+    /// <summary>
+    /// <c>Soldier::IsPresentInBuilding(ignoreFight = true)</c> S 00658f90: a home, not moving, on the home's door cell
+    /// (<c>+0xf8</c>): the inside flag its figure reads (<c>CharacterSoldier::UpdateAttachedItem</c> S 006c7b50).
+    /// </summary>
+    bool PresentInBuilding { get; }
 }
 
 /// <summary>

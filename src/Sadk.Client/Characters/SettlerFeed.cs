@@ -445,13 +445,13 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     }
 
     /// <summary>
-    /// The cell or work object a working worker faces (<see cref="WorkTargets"/>), as the match mode reads it from the logic
-    /// worker; null: none.
+    /// The cell or work object a working worker faces (<see cref="ISettlerWorkView.WorkTarget"/>), as the match mode reads it from the
+    /// simulation; null: none.
     /// </summary>
     public Func<long, FinePos?>? WorkTarget { get; set; }
 
     /// <summary>
-    /// The deposit a worker of a mining workplace works at (<see cref="WorkTargets.DepositOf"/>); null: none.
+    /// The deposit a worker of a mining workplace works at (<see cref="ISettlerWorkView.WorkDeposit"/>); null: none.
     /// </summary>
     public Func<long, long?>? WorkObjectOf { get; set; }
 
@@ -462,12 +462,12 @@ public sealed class SettlerFeed(CharacterLayer layer, MapGeometry geometry)
     public IWorkObjects? WorkObjects { get; set; }
 
     /// <summary>
-    /// What a builder faces while it hammers (<see cref="WorkTargets.SiteOf"/>); null: none.
+    /// What a builder faces while it hammers (<see cref="ISettlerWorkView.SiteTarget"/>); null: none.
     /// </summary>
     public Func<long, FinePos?>? SiteTarget { get; set; }
 
     /// <summary>
-    /// The ship a settler waits for and faces (<see cref="WorkTargets.ShipRideOf"/>); null: none.
+    /// The ship a settler waits for and faces (<see cref="ISettlerWorkView.ShipRideTarget"/>); null: none.
     /// </summary>
     public Func<long, FinePos?>? ShipTarget { get; set; }
 

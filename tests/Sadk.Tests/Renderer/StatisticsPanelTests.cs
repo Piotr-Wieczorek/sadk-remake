@@ -151,7 +151,7 @@ public sealed class StatisticsPanelTests
         Assert.All(lines.SelectMany(l => l), g => Assert.Equal(SettlerType.Soldier, ((GoodDef)g!.Definition!).SettlerType));
         Assert.True(lines.Sum(l => l.Count) <= 6);
         // a row's count is the stock and the mobile stock
-        var row = StatisticsRules.GoodRow(world, 0, goods[0]);
+        var row = StatisticsRules.GoodRow(world.View<IPlayerStockView>()!, 0, goods[0]);
         int id = goods[0].OriginalId!.Value;
         Assert.Equal(p.Stock.CountOf(id) + p.MobileStock.CountOf(id), row.Count);
     }
@@ -168,21 +168,22 @@ public sealed class StatisticsPanelTests
         var castleType = types.FirstOrDefault(t => ReferenceEquals(t.Definition, castle.Definition));
         if (castleType is not null)
         {
-            var v = StatisticsRules.BuildingRow(world, 0, castleType);
+            var v = StatisticsRules.BuildingRow(world.View<IPlayerBuildingsView>()!, 0, castleType);
             Assert.Equal(1f, v.Opacity);
             Assert.Equal(1, v.Finished + v.Unfinished);
         }
         // a type the player has none of: 0.4 opaque
         var none = types.First(t => !world.System<VillageSystem>().Buildings.Any(b => b.Owner == 0 && ReferenceEquals(b.Definition, t.Definition)));
-        var empty = StatisticsRules.BuildingRow(world, 0, none);
+        var empty = StatisticsRules.BuildingRow(world.View<IPlayerBuildingsView>()!, 0, none);
         Assert.Equal(0.4f, empty.Opacity);
-        Assert.Null(StatisticsRules.NearestOfType(world, 0, new MapPos(0, 0), none, 9999999, false));
-        var nearest = StatisticsRules.NearestOfType(world, 0, new MapPos(0, 0), p.TribeDef!.Buildings.Select(r => r.Entry!).First(e => ReferenceEquals(e.Definition, castle.Definition)), 9999999, false);
-        Assert.Same(castle, nearest);
+        var buildings = world.View<IPlayerBuildingsView>()!;
+        Assert.Equal(EntityId.None, buildings.NearestOfType(0, new MapPos(0, 0), none, 9999999, false));
+        var nearest = buildings.NearestOfType(0, new MapPos(0, 0), p.TribeDef!.Buildings.Select(r => r.Entry!).First(e => ReferenceEquals(e.Definition, castle.Definition)), 9999999, false);
+        Assert.Equal(castle.Id, nearest);
         // a building with hit points shows the red bar with the mean ratio; a productive one without the green bar at 0
         foreach (var t in types)
         {
-            var row = StatisticsRules.BuildingRow(world, 0, t);
+            var row = StatisticsRules.BuildingRow(world.View<IPlayerBuildingsView>()!, 0, t);
             var def = (BuildingDef)t.Definition!;
             if (def.Health > 0) Assert.Equal(1, row.Bar);
             else if (def.Production.Productivity && (def.Production.PlantingDeposit is not null || def.Production.Product.Good is not null))
@@ -204,7 +205,7 @@ public sealed class StatisticsPanelTests
         var castle = world.System<VillageSystem>().Buildings.First(b => b.Owner == 0);
         var castleType = p.TribeDef!.Buildings.Select(r => r.Entry!).First(e => ReferenceEquals(e.Definition, castle.Definition));
         Assert.Equal((1, 0), p.BuildingCounts[castleType.OriginalId!.Value]);
-        var row = StatisticsRules.BuildingRow(world, 0, castleType);
+        var row = StatisticsRules.BuildingRow(world.View<IPlayerBuildingsView>()!, 0, castleType);
         Assert.Equal((1, 0, 1f), (row.Finished, row.Unfinished, row.Opacity));
     }
 }

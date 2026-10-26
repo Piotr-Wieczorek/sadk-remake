@@ -20,7 +20,7 @@ namespace Sadk.Tests.Simulation;
 /// <summary>
 /// What the original's render logic turns a standing figure toward, measured on a shipped map with the shipped data
 /// (MP_2P_steinfjord, player 0): a builder hammering faces its site's entrance (<c>CharacterConstructor::Update</c>
-/// S 006c8480, <see cref="WorkTargets.SiteOf"/>); a worker idling outside its workplace faces its flag (the look-at cell
+/// S 006c8480, <see cref="ISettlerWorkView.SiteTarget"/>); a worker idling outside its workplace faces its flag (the look-at cell
 /// <c>Settler +0x70</c> that <c>IdleOutside</c> sets, <c>CharacterSettler::Update</c> S 006c7640). Each test reports how far
 /// the direction of the figure's last step (all the remake's figures showed before: the feed turned only toward steps) lies
 /// from the original's target, and checks that the turn of <see cref="CharacterTurn"/> reaches the target within the
@@ -108,7 +108,7 @@ public sealed class FacingTests(ITestOutputHelper output)
             float? target = null;
             if (b.Timer.Kind == ActionKinds.Work)
             {
-                var at = WorkTargets.SiteOf(world, b);
+                var at = world.View<ISettlerWorkView>()!.SiteTarget(b.Id);
                 Assert.Equal(HexGrid.SampleVertex(site.Entrance), at);
                 target = CharacterTurn.Towards(pos, geometry.Vertex(at!.Value.X, at.Value.Y));
             }

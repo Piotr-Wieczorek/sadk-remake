@@ -1,7 +1,5 @@
 using System.Xml.Linq;
 using Core.Game.Military;
-using Core.Game.Statistics;
-using Core.Game.Village;
 using Godot;
 using Core.Game.Rendering.Panels;
 using Sadk.Engine.Content;
@@ -67,7 +65,7 @@ public readonly record struct StatsGoodRow(RegistryEntry Good, int Count, int De
 public readonly record struct StatsBuildingRow(int Finished, int Unfinished, float Opacity, int Bar, float Fill, string Text);
 
 /// <summary>
-/// The statistics panel's rules over the simulation (hud-panels.md §3.1.4 to §3.1.6), without Godot nodes: which players and
+/// The statistics panel's rules over the world's views (hud-panels.md §3.1.4 to §3.1.6), without Godot nodes: which players and
 /// goods the rows show, the rows' numbers and the inventory curves' points.
 /// </summary>
 public static class StatisticsRules
@@ -145,12 +143,12 @@ public static class StatisticsRules
     /// <summary>
     /// A good row's numbers (<c>FillFromGoodVectors</c> / <c>FillFromGoodTable</c>): the count is the good in the list player's
     /// stock and mobile stock (<c>Player +0x34</c> + <c>+0xa0</c>, <c>NLogic::Stock::GetCount</c>); the trend is the second
-    /// value of <c>GameQuery_GetPlayerGoodStockAndPending</c> S 00533c40 for the screen's local player (<see cref="GoodStockQuery"/>).
-    /// Both players are the local one.
+    /// value of <c>GameQuery_GetPlayerGoodStockAndPending</c> S 00533c40 for the screen's local player
+    /// (<see cref="IPlayerStockView"/>). Both players are the local one.
     /// </summary>
-    public static StatsGoodRow GoodRow(World world, int player, RegistryEntry good)
+    public static StatsGoodRow GoodRow(IPlayerStockView stock, int player, RegistryEntry good)
     {
-        var (amount, delta) = GoodStockQuery.Of(world, player, good);
+        var (amount, delta) = stock.StockAndPending(player, good);
         return new StatsGoodRow(good, amount, delta);
     }
 
@@ -184,89 +182,21 @@ public static class StatisticsRules
     /// <c>GetAverageBuildingProductivity</c> S 00533160;</description></item>
     /// <item><description>else no bar and no text.</description></item>
     /// </list>
+    /// The counts and the means come from <see cref="IPlayerBuildingsView"/>.
     /// </summary>
-    public static StatsBuildingRow BuildingRow(World world, int player, RegistryEntry type)
+    public static StatsBuildingRow BuildingRow(IPlayerBuildingsView buildings, int player, RegistryEntry type)
     {
         var def = (BuildingDef)type.Definition!;
-        var p = world.System<PlayerTable>()[player];
-        var (finished, unfinished) = p.BuildingCounts.TryGetValue(type.Id, out var n) ? n : (0, 0);
+        var (finished, unfinished) = buildings.CountOf(player, type);
         float opacity = unfinished + finished < 1 ? 0.4f : 1f;
         if (def.Health > 0)
         {
-            float mean = AverageHealth(world, player, type);
+            float mean = buildings.AverageHealth(player, type);
             return new StatsBuildingRow(finished, unfinished, opacity, 1, mean, (int)(mean * 100.0) + "%");
         }
         if (!def.Production.Productivity || (def.Production.PlantingDeposit is null && def.Production.Product.Good is null))
             return new StatsBuildingRow(finished, unfinished, opacity, -1, 0f, "");
-        float avg = AverageProductivity(world, player, type);
+        float avg = buildings.AverageProductivity(player, type);
         return new StatsBuildingRow(finished, unfinished, opacity, 0, (float)(avg * (double)0.01f), (int)(avg + 0.5) + "%");
-    }
-
-    /// <summary>
-    /// <c>GameQueryHelper::GetAverageBuildingProductivity</c> S 00533160: over the productivity table in ascending building id,
-    /// every entry whose building exists, is of the type, belongs to the player and is finished adds its value (float32) and
-    /// counts one; <c>(sum / count) · 100</c>, 0 when none.
-    /// </summary>
-    public static float AverageProductivity(World world, int player, RegistryEntry type)
-    {
-        if (!world.TryGetSystem<StatisticsSystem>(out var statistics) || !world.TryGetSystem<VillageSystem>(out var village)) return 0f;
-        float count = 0f, sum = 0f;
-        foreach (ulong id in statistics.Productivity.Buildings)
-        {
-            if (village.ById(new EntityId(unchecked((long)id))) is not { } b || b.Owner != player || !ReferenceEquals(b.Definition, type.Definition)
-                || !b.Finished) continue;
-            statistics.Productivity.TryGet(id, out float value);
-            count += 1f;
-            sum += value;
-        }
-        return count != 0f ? (float)(sum / count * 100.0) : 0f;
-    }
-
-    /// <summary>
-    /// <c>GameQueryHelper::GetAverageBuildingHealth</c> S 00533e60: over the village's buildings in order, every building of the
-    /// player whose type is the type, or whose type is a territory building of the same <c>size</c> while the building's tribe
-    /// (<c>+0x34</c>) differs from its owner's (a captured building), adds <c>Hitpoints::GetRatio</c> S 0055b850 and counts one
-    /// (float32); the mean, 0 when none.
-    /// </summary>
-    public static float AverageHealth(World world, int player, RegistryEntry type)
-    {
-        if (!world.TryGetSystem<VillageSystem>(out var village)) return 0f;
-        var def = (BuildingDef)type.Definition!;
-        var ownerTribe = world.System<PlayerTable>()[player].Tribe;
-        float sum = 0f, count = 0f;
-        foreach (var b in village.Buildings)
-        {
-            if (b.Owner != player) continue;
-            bool same = ReferenceEquals(b.Definition, def)
-                || (b.Definition.Military.TerritoryBuilding && !ReferenceEquals(b.Tribe, ownerTribe) && b.Definition.Size == def.Size);
-            if (!same) continue;
-            sum += b.HitpointRatio;
-            count += 1f;
-        }
-        return count > 0f ? sum / count : sum;
-    }
-
-    /// <summary>
-    /// <c>NVillage::System::FindNearestBuildingOfType(player, pos, type, completedOnly, maxDist)</c> S 00557830: the player's
-    /// building of the type nearest to <paramref name="from"/> closer than <c>maxDist + 1</c>, the first of equal distances in
-    /// the village's order. A building row's click asks from cell (0, 0) with 9 999 999 and finished or not
-    /// (<c>StatsBuilding::OnButtonClick</c> S 00643a90), so "nearest" is nearest to the map's origin.
-    /// </summary>
-    public static Building? NearestOfType(World world, int player, MapPos from, RegistryEntry type, int maxDist, bool completedOnly)
-    {
-        if (!world.TryGetSystem<VillageSystem>(out var village)) return null;
-        Building? best = null;
-        long bestD = (long)maxDist + 1;
-        foreach (var b in village.Buildings)
-        {
-            if (b.Owner != player || (completedOnly && !b.Finished) || !ReferenceEquals(b.Definition, type.Definition)) continue;
-            int d = HexGrid.Distance(b.Cell, from);
-            if (d < bestD)
-            {
-                bestD = d;
-                best = b;
-            }
-        }
-        return best;
     }
 }

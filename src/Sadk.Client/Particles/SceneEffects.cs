@@ -1,6 +1,5 @@
 using Core.Game.Rendering.Buildings;
 using Core.Game.Rendering.Characters;
-using Core.Game.Village;
 using Godot;
 using Sadk.Engine.Content;
 using Sadk.Engine.Simulation;
@@ -48,10 +47,7 @@ public sealed class SceneEffects
 
     sealed class Site
     {
-        public required BuildingDef Def;
-        public int Owner;
         public bool Scaffold, Upgrading;
-        public int Zone = -1;
         public readonly EffectEmitter?[] Buffs = new EffectEmitter?[6];
     }
 
@@ -96,16 +92,16 @@ public sealed class SceneEffects
     public void Apply(TickRecord record, IWorldView? world)
     {
         foreach (var e in record.Events.Span) Apply(e, record.Tick, world);
-        if (record.Tick >= 0) UpdateBuffs(world?.View<ISacrificesView>(), world?.Rules.TryGet<IProductAmountRule>(out var rule) == true ? rule : null);
+        if (record.Tick >= 0) UpdateBuffs(world?.View<IBuildingBuffsView>());
     }
 
     void Apply(SimEvent e, int tick, IWorldView? world)
     {
         switch (e)
         {
-            case BuildingAdded a when a.Type?.Definition is BuildingDef def:
+            case BuildingAdded a when a.Type?.Definition is BuildingDef:
                 Remove(a.Id.Value);
-                sites[a.Id.Value] = new Site { Def = def, Owner = a.Owner, Scaffold = a.RemainingA > 0 || a.RemainingB > 0 };
+                sites[a.Id.Value] = new Site { Scaffold = a.RemainingA > 0 || a.RemainingB > 0 };
                 break;
             case ConstructionChanged c when sites.TryGetValue(c.Id.Value, out var s):
                 s.Scaffold = c.RemainingA > 0 || c.RemainingB > 0;
@@ -118,9 +114,6 @@ public sealed class SceneEffects
                 break;
             case UpgradeCancelled u when sites.TryGetValue(u.Id.Value, out var s):
                 s.Upgrading = false;
-                break;
-            case GarrisonChanged g when sites.TryGetValue(g.Building.Value, out var s):
-                s.Zone = g.Zone;
                 break;
             case EntityRemoved r when r.Kind == EntityKind.Building:
                 Remove(r.Id.Value);
@@ -327,20 +320,17 @@ public sealed class SceneEffects
 
     // ── building buffs (S 006abcf0) ───────────────────────────────────────────────────────────────────────────────────────
 
-    void UpdateBuffs(ISacrificesView? view, IProductAmountRule? productAmount)
+    void UpdateBuffs(IBuildingBuffsView? view)
     {
         if (view is null || Particles is not { } particles || Buildings is not { } layer) return;
         foreach (var (id, s) in sites)
         {
             if (s.Scaffold || s.Upgrading || layer.Node(id) is not { } node) continue;
-            int owner = s.Owner;
-            var def = s.Def;
-            bool military = VillageSystem.IsHeadquartersType(def) || def.Military.Catapult || def.Military.SoldierLimit != 0 && s.Zone >= 0;
-            var inputs = new BuffInputs(t => view.Effective(owner, t), t => view.Flag(owner, t), military, owner, productAmount);
+            var tests = view.BuffsOf(new EntityId(id));
             for (int i = 0; i < s.Buffs.Length; i++)
             {
                 var buff = (BuildingBuff)i;
-                if (BuildingBuffs.Runs(buff, def, inputs) is not { } runs) continue;
+                if (tests[buff] is not { } runs) continue;
                 var e = s.Buffs[i];
                 bool live = e is not null && GodotObject.IsInstanceValid(e) && e.Emits;
                 if (runs && !live)

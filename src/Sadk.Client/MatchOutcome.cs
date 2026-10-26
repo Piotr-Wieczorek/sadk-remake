@@ -10,7 +10,6 @@ public sealed partial class MatchView
 {
     readonly Label outcome = new() { Visible = false };
     Hud.GameEndDialog? gameEnd;
-    int localPlayer;
 
     /// <summary>
     /// <see cref="MatchDecided"/>: victory when the local player is on the winning side, else defeat;
@@ -41,14 +40,14 @@ public sealed partial class MatchView
         switch (e)
         {
             case MatchDecided d:
-                bool won = d.Winners.Contains(localPlayer);
+                bool won = d.Winners.Contains(seat.Slot);
                 outcome.Text = won ? "!core.game.match.victory" : "!core.game.match.defeat";
                 // a map whose completion was shown already (DontWantToLose) is not shown again (RecordMapCompleted S 0057b330
                 // keeps the map state 1)
                 if ((!outcome.Visible || won) && !(won && completionShown)) gameEnd?.Open(won);
                 outcome.Visible = true;
                 break;
-            case PlayerDefeated { WasActive: true } d when d.Index == localPlayer && !outcome.Visible:
+            case PlayerDefeated { WasActive: true } d when d.Index == seat.Slot && !outcome.Visible:
                 outcome.Text = "!core.game.match.eliminated";
                 outcome.Visible = true;
                 gameEnd?.Open(false);

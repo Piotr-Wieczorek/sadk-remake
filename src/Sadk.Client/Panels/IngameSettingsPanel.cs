@@ -73,7 +73,7 @@ public sealed partial class IngameSettingsPanel : Control
     UiButton? drag;
     Texture2D? notUsed;
     PriorityCopy? copy;
-    IReadOnlyList<ArrangementGroup> groups = Array.Empty<ArrangementGroup>();
+    IReadOnlyList<IArrangementGroupView> groups = Array.Empty<IArrangementGroupView>();
     int picked = -1, selectedGroup = -1;
     Tween? fade;
     bool closing;
@@ -224,7 +224,11 @@ public sealed partial class IngameSettingsPanel : Control
 
     IEnumerable<T> FindAll<T>(string name) where T : class => FindChildren(name, "", true, false).OfType<T>();
 
-    Player? Me => (host.World as World) is { } w && w.TryGetSystem<PlayerTable>(out var t) && PlayerTable.IsSlot(local) ? t[local] : null;
+    // the local player's view, null while the player table has none for it
+    IPlayerView? Me => PlayerTable.IsSlot(local) ? host.World.View<IPlayersView>()?.PlayerOf(local) : null;
+
+    // the local player's transport priorities and goods distribution
+    IPlayerSettingsView? Settings => host.World.View<IPlayerSettingsView>();
 
     /// <summary>
     /// Opens the panel as a new one (fade in): the sliders take the local player's values, a fresh priority copy is taken, the
@@ -246,9 +250,9 @@ public sealed partial class IngameSettingsPanel : Control
         far?.SetValue(me.Military.FarFactor, notify: true);
         defense?.SetValue(me.Military.DefenseFactor, notify: true);
         CancelDrag(silent: true);
-        LoadCopy(me);
+        LoadCopy();
         selectedGroup = -1;
-        LoadGroups(me);
+        LoadGroups();
         // a new panel's tab control shows its page at once (TabControl::LoadFromXml S 004bad00 with the fade time 0)
         tabs?.Select(tab >= 0 && tab < tabs.Pages.Count ? tab : tabs.DefaultTab, notify: false, fade: false);
         UpdateDiplomacy();
@@ -288,9 +292,9 @@ public sealed partial class IngameSettingsPanel : Control
         else Open(tab);
     }
 
-    void LoadCopy(Player me)
+    void LoadCopy()
     {
-        copy = PriorityCopy.Of(me.Priorities);
+        copy = PriorityCopy.Of(Settings?.PrioritiesOf(local) ?? Array.Empty<(int, int)>());
         picked = -1;
         RedrawSlots();
     }
@@ -311,7 +315,7 @@ public sealed partial class IngameSettingsPanel : Control
         }
     }
 
-    GoodDef? GoodOf(int id) => host.World is World w && w.Registry is { } r && r.TryGetById(BaseKinds.Good, id, out var e) ? e.Definition as GoodDef : null;
+    GoodDef? GoodOf(int id) => host.World.Registry is { } r && r.TryGetById(BaseKinds.Good, id, out var e) ? e.Definition as GoodDef : null;
 
     void SlotClicked(int rank)
     {
@@ -373,10 +377,10 @@ public sealed partial class IngameSettingsPanel : Control
     /// one panel, so the pairs first go back to the layout's state of a new panel (<c>OpenIngameSettingsPanel</c> S 005eaf00 makes
     /// a new one at every opening).
     /// </summary>
-    void LoadGroups(Player me)
+    void LoadGroups()
     {
-        if (host.World is not World { Registry: { } registry }) return;
-        groups = SettingsRules.Groups(me.Arrangement, registry);
+        if (host.World.Registry is not { } registry || Settings is not { } settings) return;
+        groups = SettingsRules.Groups(settings.ArrangementOf(local), registry);
         for (int i = 0; i < groupButtons.Length; i++)
         {
             if (groupButtons[i] is not { } b) continue;
@@ -417,7 +421,7 @@ public sealed partial class IngameSettingsPanel : Control
     int SelectedGood => selectedGroup < 0 ? -1 : selectedGroup < groups.Count ? groups[selectedGroup].GroupId : 0;
 
     // the local player's first group of a good (the searches of S 006413c0 and S 006412f0 over all its groups)
-    ArrangementGroup? GroupOf(int good) => good < 0 || Me is not { } me ? null : me.Arrangement.Groups.FirstOrDefault(g => g.GroupId == good);
+    IArrangementGroupView? GroupOf(int good) => good < 0 || Settings is not { } settings ? null : settings.ArrangementOf(local).FirstOrDefault(g => g.GroupId == good);
 
     /// <summary>
     /// <c>ShowGoodDistribution</c> S 006413c0: the player's first group of the good (none: the pairs stay as they are), up to six
@@ -426,7 +430,7 @@ public sealed partial class IngameSettingsPanel : Control
     /// </summary>
     void FillPairs(int good)
     {
-        if (GroupOf(good) is not { } group || host.World is not World { Registry: { } registry }) return;
+        if (GroupOf(good) is not { } group || host.World.Registry is not { } registry) return;
         var entries = SettingsRules.Unlocked(group, registry).ToList();
         for (int i = 0; i < pairs.Length; i++)
         {
@@ -457,12 +461,13 @@ public sealed partial class IngameSettingsPanel : Control
     /// </summary>
     void UpdateDiplomacy()
     {
-        if (host.World is not World w || !w.TryGetSystem<PlayerTable>(out var table) || !PlayerTable.IsSlot(local)) return;
-        var me = table[local];
+        var w = host.World;
+        if (!PlayerTable.IsSlot(local) || w.View<IPlayersView>() is not { } table) return;
+        var me = table.PlayerOf(local);
         for (int i = 0; i < rows.Length; i++)
         {
             var row = rows[i];
-            var p = table[i];
+            var p = table.PlayerOf(i);
             if (!DiplomacyRules.Shows(p, me, w.Setup.MapType))
             {
                 Show(row.Empty, true);

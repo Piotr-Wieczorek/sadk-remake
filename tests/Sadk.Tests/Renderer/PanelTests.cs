@@ -215,8 +215,7 @@ public sealed class PanelTests
     {
         if (!MatchKit.Available) return;
         var world = MatchKit.Build(MatchKit.Map("MP_2P_steinfjord"));
-        var me = world.System<PlayerTable>()[0];
-        var groups = SettingsRules.Groups(me.Arrangement, world.Registry!);
+        var groups = SettingsRules.Groups(world.View<IPlayerSettingsView>()!.ArrangementOf(0), world.Registry!);
         Assert.NotEmpty(groups);
         Assert.True(groups.Count <= SettingsRules.GroupButtons);
         foreach (var g in groups)

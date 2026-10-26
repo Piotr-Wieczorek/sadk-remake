@@ -87,6 +87,8 @@ public sealed partial class MapScriptSystem : SimSystem, ISacrificeScript, IMapS
 
     IReadOnlyDictionary<string, int> IMapScriptView.ScriptData => Data;
 
+    IReadOnlyList<QuestChanged> IMapScriptView.Quests => Quests.All.Where(slot => slot.InUse).Select(slot => slot.ToEvent()).ToArray();
+
     /// <summary>
     /// The system of the world whose script runs in a state; bindings reach their world through it. A Lua error when the
     /// state belongs to no world (a binding called from another context).

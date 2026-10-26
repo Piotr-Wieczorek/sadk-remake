@@ -433,7 +433,7 @@ public sealed partial class InfoOverlayPanel : Control
         if (tribe is null) return new();
         if (soldierGoods.TryGetValue(tribe, out var map)) return map;
         map = new Dictionary<RegistryEntry, int>();
-        if ((w as World)?.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.MilitaryConfigKey, out var e)
+        if (w.Registry is { } r && r.TryGet(BaseKinds.Config, BaseKinds.MilitaryConfigKey, out var e)
             && e.Definition is MilitaryConfigDef config && tribe.Definition is TribeDef t)
             for (int kind = 0; kind < config.SoldierKinds.Count; kind++)
                 foreach (var level in config.SoldierKinds[kind].Levels)

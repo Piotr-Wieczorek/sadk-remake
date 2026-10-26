@@ -1,4 +1,3 @@
-using Core.Game.Map;
 using Godot;
 using Sadk.Engine;
 using Sadk.Engine.Intents;
@@ -55,7 +54,7 @@ public sealed partial class CurrentMatch
     /// The map's name of the running match, translated (a text key in the original's maps), which the default save name ends
     /// in (S 0060dd90).
     /// </summary>
-    public string MapName => Host is SimHost host && host.World.TryGetSystem<MapSystem>(out var ms) ? TranslationServer.Translate(ms.Info.Name).ToString() : "match";
+    public string MapName => Host?.World.View<IMapInfoView>() is { } info ? TranslationServer.Translate(info.Name).ToString() : "match";
 
     /// <summary>
     /// Writes the running match into the save folder, between two ticks (the handler runs from the input, outside the tick

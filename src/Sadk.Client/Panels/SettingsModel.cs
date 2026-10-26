@@ -17,9 +17,9 @@ public sealed class PriorityCopy
     public PriorityCopy(IEnumerable<GoodRank> from) => entries = from.ToList();
 
     /// <summary>
-    /// The copy of a player's list.
+    /// The copy of a player's list (<see cref="IPlayerSettingsView.PrioritiesOf"/>).
     /// </summary>
-    public static PriorityCopy Of(GoodPriorities p) => new(p.Entries.Select(e => new GoodRank(e.Good, e.Rank)));
+    public static PriorityCopy Of(IReadOnlyList<(int Good, int Rank)> list) => new(list.Select(e => new GoodRank(e.Good, e.Rank)));
 
     public IReadOnlyList<GoodRank> Entries => entries;
 
@@ -52,8 +52,8 @@ public sealed class PriorityCopy
     /// <summary>
     /// Same entries in the same order as a player's list.
     /// </summary>
-    public bool SameAs(GoodPriorities p) =>
-        p.Entries.Count == entries.Count && p.Entries.Select(e => new GoodRank(e.Good, e.Rank)).SequenceEqual(entries);
+    public bool SameAs(IReadOnlyList<(int Good, int Rank)> list) =>
+        list.Count == entries.Count && list.Select(e => new GoodRank(e.Good, e.Rank)).SequenceEqual(entries);
 }
 
 /// <summary>
@@ -90,14 +90,14 @@ public static class SettingsRules
     /// (<c>CountUnlockedEntries</c>: the entry's building type does not have <c>arrangementLocked</c>), at most
     /// <see cref="GroupButtons"/>.
     /// </summary>
-    public static IReadOnlyList<ArrangementGroup> Groups(GoodArrangement arrangement, Registry registry) =>
-        arrangement.Groups.Where(g => Unlocked(g, registry).Count() > 1).Take(GroupButtons).ToList();
+    public static IReadOnlyList<IArrangementGroupView> Groups(IReadOnlyList<IArrangementGroupView> arrangement, Registry registry) =>
+        arrangement.Where(g => Unlocked(g, registry).Count() > 1).Take(GroupButtons).ToList();
 
     /// <summary>
     /// <c>HandleWaregroupClick</c> S 00641570: a group's unlocked entries in entry order with their index in the group (the
     /// slider's user value, the entry index <c>0x2001F</c> sends), at most <see cref="EntryPairs"/>.
     /// </summary>
-    public static IEnumerable<(int Index, ArrangementEntry Entry, BuildingDef? Building)> Unlocked(ArrangementGroup group, Registry registry)
+    public static IEnumerable<(int Index, IArrangementEntryView Entry, BuildingDef? Building)> Unlocked(IArrangementGroupView group, Registry registry)
     {
         int shown = 0;
         for (int i = 0; i < group.Entries.Count && shown < EntryPairs; i++)
@@ -114,7 +114,7 @@ public static class SettingsRules
     /// <c>GoodArrangementPanel::OnSliderValueChanged</c> S 006412f0: <c>0x2001F</c> with the selected group's good id, the
     /// slider's entry index and the value.
     /// </summary>
-    public static IGameCommand Weight(ArrangementGroup group, int entryIndex, float value) => new SetDistributionWeight(group.GroupId, entryIndex, value);
+    public static IGameCommand Weight(IArrangementGroupView group, int entryIndex, float value) => new SetDistributionWeight(group.GroupId, entryIndex, value);
 }
 
 /// <summary>

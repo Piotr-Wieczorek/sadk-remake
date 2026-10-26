@@ -67,7 +67,7 @@ public sealed record ScriptReport(string Message) : SimEvent;
 
 /// <summary>
 /// What the presentation and the runners read of the map script (<c>World.View&lt;IMapScriptView&gt;()</c>): whether one runs,
-/// the <c>sd_</c> store, the host's reports and the error count.
+/// the <c>sd_</c> store, the host's reports, the error count and the quest slots in use.
 /// </summary>
 [ModApi]
 public interface IMapScriptView
@@ -91,4 +91,10 @@ public interface IMapScriptView
     /// The Lua errors raised so far.
     /// </summary>
     int ErrorCount { get; }
+
+    /// <summary>
+    /// The quest slots in use (<c>QuestSlots</c>), in slot order, each as the <see cref="QuestChanged"/> its last change
+    /// announced: what the quest log holds before the first tick record (a load's quests, the victory code's slot 0).
+    /// </summary>
+    IReadOnlyList<QuestChanged> Quests { get; }
 }

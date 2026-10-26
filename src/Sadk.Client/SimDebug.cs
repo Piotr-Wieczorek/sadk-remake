@@ -30,6 +30,7 @@ public sealed class SimDebugOverlay : Overlay<SimDebugParams>
 {
     readonly CurrentMatch match;
     readonly ModContext ctx;
+    MatchSession? session;
     SimDebugView? view;
 
     public SimDebugOverlay(CurrentMatch match, ModContext ctx)
@@ -44,7 +45,10 @@ public sealed class SimDebugOverlay : Overlay<SimDebugParams>
         var world = new World(catalog, new MatchSetup { Players = new[] { 0 } });
         var host = new SimHost(world, new OfflineTransport(catalog.Commands), SimHostOptions.For(ctx));
         match.Begin(host);
-        view = new SimDebugView(host, match, Intents, p);
+        session = new MatchSession(host, match, Intents, p.Ticks, p.Log);
+        view = new SimDebugView(session, match, Intents, p);
+        // the overlay owns the session; it lives under the panel, the overlay's one node
+        view.AddChild(session);
         view.CloseRequested += Close;
         view.Finished += ok =>
         {
@@ -55,8 +59,12 @@ public sealed class SimDebugOverlay : Overlay<SimDebugParams>
 
     public override void Closed()
     {
-        if (view is not null) match.End(view.Host);
-        view?.Stop();
+        if (session is not null)
+        {
+            match.End(session.Host);
+            session.Stop();
+        }
+        session = null;
         view = null;
     }
 }
@@ -64,12 +72,13 @@ public sealed class SimDebugOverlay : Overlay<SimDebugParams>
 public sealed record SimDebugParams(int Ticks = 0, bool Quit = false, string? Log = null, int PauseAt = 0, string? Shots = null);
 
 /// <summary>
-/// The overlay's panel; the tick driver's node is its child and goes with it. It runs while the tree is paused (overlays
-/// process always), as the original's game screen does.
+/// The debug panel of a running match (<see cref="MatchSession"/>, which its owner keeps): it shows the tick driver's records
+/// and state, saves the command log on request, and with <c>pauseat</c> pauses as the pause key would and takes the pictures.
+/// It runs while the tree is paused (overlays process always), as the original's game screen does.
 /// </summary>
 public sealed partial class SimDebugView : PanelContainer
 {
-    readonly SimDriver driver = new();
+    readonly MatchSession session = null!;
     readonly CurrentMatch match = null!;
     readonly IntentEmitter intents = null!;
     readonly SimDebugParams p = null!;
@@ -82,40 +91,39 @@ public sealed partial class SimDebugView : PanelContainer
 
     public SimDebugView() { }
 
-    /// <param name="host">the tick driver it shows and advances</param>
-    /// <param name="match">the game's current match (pause, keys)</param>
+    /// <param name="session">the running match it shows</param>
+    /// <param name="match">the game's current match (pause)</param>
     /// <param name="intents">where its buttons emit</param>
-    /// <param name="p">ticks to run, quit, log file, pause pictures</param>
+    /// <param name="p">the pause pictures (<c>pauseat</c>, <c>shots</c>); the session runs <c>ticks</c> and writes <c>log</c></param>
     /// <param name="title">its heading, a text key (the debug world's by default; a match names its own)</param>
-    public SimDebugView(SimHost host, CurrentMatch match, IntentEmitter intents, SimDebugParams p, string title = "!core.game.simdebug.title")
+    public SimDebugView(MatchSession session, CurrentMatch match, IntentEmitter intents, SimDebugParams p, string title = "!core.game.simdebug.title")
     {
-        Host = host;
+        this.session = session;
         this.match = match;
         this.intents = intents;
         this.p = p;
         this.title = title;
-        driver.Host = host;
+        session.Driver.Published += Show;
+        session.Driver.Advanced += _ => CheckPause();
+        session.Finished += Finish;
+        session.LogWritten += path =>
+        {
+            saved.Text = Locale.Format("!core.game.simdebug.saved", path);
+            saved.Visible = true;
+        };
     }
 
     readonly string title = "!core.game.simdebug.title";
 
-    public SimHost Host { get; } = null!;
-
-    /// <summary>
-    /// The tick driver's node: its <see cref="SimDriver.Published"/> records reach the match's other consumers (the map
-    /// objects of a match) in order.
-    /// </summary>
-    public SimDriver Driver => driver;
+    SimHost Host => session.Host;
 
     public event Action? CloseRequested;
 
     /// <summary>
-    /// After <c>ticks</c> ticks or the pictures: whether the log and the pictures were written (when asked) and the
+    /// After the session's <c>ticks</c> or the pictures: whether the log and the pictures were written (when asked) and the
     /// simulation did not fail.
     /// </summary>
     public event Action<bool>? Finished;
-
-    public void Stop() => driver.Host = null;
 
     public override void _Ready()
     {
@@ -129,17 +137,13 @@ public sealed partial class SimDebugView : PanelContainer
         var row = new HBoxContainer { ThemeTypeVariation = ThemeVariations.ButtonRow };
         row.AddChild(Button("!core.game.simdebug.speed", () => intents.Emit("core.game.cyclespeed")));
         row.AddChild(Button("!core.game.simdebug.pause", () => intents.Emit("core.game.pause")));
-        row.AddChild(Button("!core.game.simdebug.save", () => Save(null)));
+        row.AddChild(Button("!core.game.simdebug.save", () => session.WriteLog(null)));
         row.AddChild(Button("!core.game.simdebug.close", () => CloseRequested?.Invoke()));
         box.AddChild(row);
         AddChild(box);
         // in the top right corner, growing to the left as its texts get longer
         GrowHorizontal = GrowDirection.Begin;
         SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight, LayoutPresetMode.Minsize, 16);
-        driver.Published += Show;
-        driver.Advanced += _ => Check();
-        driver.Failed += _ => Finish(false);
-        AddChild(driver);
         Show(null);
     }
 
@@ -148,24 +152,6 @@ public sealed partial class SimDebugView : PanelContainer
         var b = new Button { Text = text };
         b.Pressed += pressed;
         return b;
-    }
-
-    /// <summary>
-    /// The game screen's keys: the pause key always; the others are swallowed while the session hangs
-    /// (<see cref="CurrentMatch.TakesKey"/>). The camera's keys are not the game screen's and stay.
-    /// </summary>
-    public override void _UnhandledInput(InputEvent e)
-    {
-        foreach (var (action, intent) in new[] { (CurrentMatch.PauseAction, "core.game.pause"), (CurrentMatch.SpeedAction, "core.game.cyclespeed") })
-        {
-            if (!e.IsActionPressed(action)) continue;
-            GetViewport().SetInputAsHandled();
-            if (!match.TakesKey(action)) return;
-            // btSpeed's hotkey v clicks it while it is shown and enabled (HandleHotkey S 0049ffc0); the pause is no button
-            if (action == CurrentMatch.SpeedAction) match.Hud?.HotkeyClick("btSpeed");
-            intents.Emit(intent);
-            return;
-        }
     }
 
     void Show(TickRecord? record)
@@ -186,19 +172,13 @@ public sealed partial class SimDebugView : PanelContainer
         if (state.IsHanging) hang.Text = Locale.Format("!core.game.simdebug.hang", state.ToString());
     }
 
-    void Check()
+    // pauseat: the pause key's pause after that many ticks, and the pictures
+    void CheckPause()
     {
-        if (!done && !pausedOnce && p.PauseAt > 0 && Host.Clock.Tick >= p.PauseAt - 1)
-        {
-            pausedOnce = true;
-            intents.Emit("core.game.pause");
-            if (p.Shots is { } folder) _ = Pictures(folder);
-        }
-        if (done || p.Ticks <= 0 || Host.Clock.Tick < p.Ticks - 1) return;
-        driver.Host = null;
-        var log = Host.FinishLog();
-        GD.Print($"core.game.simdebug: {log.EndTick + 1} ticks, net tick {Host.Net.NetTick}, {log.Commands.Count} commands, checksum {log.EndChecksum:x8}");
-        Finish(p.Log is null || Save(p.Log));
+        if (done || pausedOnce || p.PauseAt <= 0 || Host.Clock.Tick < p.PauseAt - 1) return;
+        pausedOnce = true;
+        intents.Emit("core.game.pause");
+        if (p.Shots is { } folder) _ = Pictures(folder);
     }
 
     /// <summary>
@@ -240,29 +220,6 @@ public sealed partial class SimDebugView : PanelContainer
     {
         if (done) return;
         done = true;
-        Finished?.Invoke(ok && driver.Failure is null);
-    }
-
-    /// <summary>
-    /// Writes the command log (to the user folder's <c>replays/</c> when no path is given); false when it cannot.
-    /// </summary>
-    bool Save(string? path)
-    {
-        path ??= Path.Combine(OS.GetUserDataDir(), "replays", $"simdebug-{DateTime.Now:yyyyMMdd-HHmmss}.sadkreplay");
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            var log = Host.FinishLog();
-            log.Write(path, Host.World.Catalog.Commands);
-            saved.Text = Locale.Format("!core.game.simdebug.saved", path);
-            saved.Visible = true;
-            GD.Print($"core.game.simdebug: log written to {path}");
-            return true;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            GD.PrintErr($"core.game.simdebug: cannot write {path}: {e.Message}");
-            return false;
-        }
+        Finished?.Invoke(ok && session.Driver.Failure is null);
     }
 }

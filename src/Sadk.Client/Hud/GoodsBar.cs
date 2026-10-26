@@ -1,8 +1,4 @@
 using System.Xml.Linq;
-using Core.Game.Settlers;
-using Core.Game.Transport;
-using Core.Game.Village;
-using Core.Game.Village.Orders;
 using Godot;
 using Core.Game.Rendering.BuildMode;
 using Core.Game.Rendering.Panels;
@@ -102,65 +98,13 @@ public sealed class SmallGoodIcons
 }
 
 /// <summary>
-/// <c>GameQuery_GetPlayerGoodStockAndPending(player, good)</c> S 00533c40 (hud-panels.md §3.2.2), the goods bar's and both
-/// statistics lists' numbers, read from core.game's simulation:
-/// <list type="bullet">
-/// <item><description><c>amount</c>: the good in the player's stock and in its mobile stock (<c>Player +0xa0</c>, <c>+0x34</c>);</description></item>
-/// <item><description><c>delta</c>, starting at 0: for the tribe's tool good (<c>TribeProperty +0xbc</c>) −1 per open settler order of the
-/// player whose settler good costs that good (<c>OrderSystem</c> list, <c>GoodAmountList_HasPositiveAmount</c>); −1 per need of
-/// the player for the good whose target is no building or a building that is not a depot (the transport's need list, the
-/// target property's <c>+0x54</c>, the depot flag; [known] S 00533c40, disassembly 00533d7b-00533da2: the building reference
-/// invalid (a ship need), or <c>BuildingProperty +0x54</c> == 0, written only by <c>bp_setDepot</c> S 0054d320); +1 per building of the player whose product
-/// slot 0 is the good and whose first worker is in a work cycle (<c>Worker::IsInWorkCycle</c> S 0065c7d0, the worker's
-/// virtual slot +0x28, ai-player.md).</description></item>
-/// </list>
-/// It reads the simulation's systems directly (a presentation read; no engine view carries it yet).
-/// </summary>
-public static class GoodStockQuery
-{
-    public static (int Amount, int Delta) Of(World world, int player, RegistryEntry good)
-    {
-        if (!world.TryGetSystem<PlayerTable>(out var players) || !PlayerTable.IsSlot(player)) return (0, 0);
-        var p = players[player];
-        int id = good.Id;
-        int amount = p.Stock.CountOf(id) + p.MobileStock.CountOf(id);
-        int delta = 0;
-        if (p.TribeDef?.WorkerToolGood?.Entry == good && world.TryGetSystem<VillageSystem>(out var orders))
-            foreach (var o in orders.Orders)
-                if (OwnerOf(world, o) == player && o.Good.Definition is GoodDef settler
-                    && settler.Costs.Any(c => c.Good?.Entry == good && c.Amount > 0))
-                    delta--;
-        if (world.TryGetSystem<TransportSystem>(out var transport))
-            foreach (var n in transport.Needs)
-            {
-                int owner = n.Building?.Owner ?? (world.TryGet<IEntityView>(n.Ship, out var ship) ? ship.Owner : -1);
-                if (owner == player && n.Good == good && (n.Building is null || !n.Building.Definition.Depot)) delta--;
-            }
-        if (world.TryGetSystem<VillageSystem>(out var village) && world.TryGetSystem<SettlerSystem>(out var settlers))
-            foreach (var b in village.Buildings)
-                if (b.Owner == player && b.Definition.Production.Product.Good?.Entry == good && b.WorkerCount > 0
-                    && b.WorkerSlots.Count > 0 && settlers.ById(b.WorkerSlots[0]) is { IsInWorkCycle: true })
-                    delta++;
-        return (amount, delta);
-    }
-
-    // an order's player: its building's, else its flag's, street's or ship's owner (Need::GetOwner, the order's vtbl +4)
-    static int OwnerOf(World world, SettlerOrder o)
-    {
-        if (o.Building is { } b) return b.Owner;
-        foreach (var target in new[] { o.Flag, o.Street, o.Ship })
-            if (target.IsValid && world.TryGet<IEntityView>(target, out var v)) return v.Owner;
-        return -1;
-    }
-}
-
-/// <summary>
 /// The goods bar top right (<c>nMenu::GoodInfoPanel</c>, <c>menuingame.xml &lt;goodInfoPanel&gt;</c>; hud-panels.md §2.3, §3.2.1,
 /// ingame-ui.md §3.8.3): the panel's picture (<c>ui_ingame 600 0 420 32</c>), the <c>selector</c> (no picture but on hover,
 /// <c>mapping_cursorover="568 0 29 24"</c>, tip <c>!game_ui_v</c>) and four entries built from the shared <c>&lt;goodInfo&gt;</c> at the
 /// places of <c>goodInfo0..3</c>: the good's icon (<c>picGood</c>, from <c>iconconfig.xml &lt;SmallGoods&gt;</c>, the map at <c>IconConfig +0x28</c> that
 /// <c>IconConfig::LoadFromXml</c> S 00611320 fills from that section; hidden when it has none) and the
-/// text <c>"&lt;amount&gt; / &lt;delta&gt;"</c> with <c>+</c> before a positive delta in <c>small_no_alias_white</c>, coloured
+/// text <c>"&lt;amount&gt; / &lt;delta&gt;"</c> (<c>GameQuery_GetPlayerGoodStockAndPending</c> S 00533c40,
+/// <see cref="IPlayerStockView"/>) with <c>+</c> before a positive delta in <c>small_no_alias_white</c>, coloured
 /// <c>textColRed</c> when <c>amount &lt; −delta</c>, else <c>textColGreen</c> (<c>textColOrange</c> is read by the original but never
 /// used); the good's name as tooltip (<c>GoodInfo::Refresh</c> S 006460d0, <c>SetupGoodTooltip</c> S 00645e90), refreshed every
 /// frame (S 00646310).
@@ -196,7 +140,7 @@ public sealed partial class GoodsBar : Control
     /// <param name="e">its element</param>
     /// <param name="sets">the sets of <c>goodinfosets.xml</c></param>
     /// <param name="icons">the goods' small icons of <c>iconconfig.xml &lt;SmallGoods&gt;</c></param>
-    /// <param name="host">the world the numbers are read from</param>
+    /// <param name="host">the tick driver whose world's views give the numbers (<see cref="IPlayerStockView"/>)</param>
     /// <param name="local">the local player</param>
     public GoodsBar(UiBuilder ui, Control panel, UiElement e, IReadOnlyList<GoodSet> sets, SmallGoodIcons icons, ISimHost host, int local)
     {
@@ -257,8 +201,8 @@ public sealed partial class GoodsBar : Control
     /// </summary>
     public void ApplySet()
     {
-        if (host.World is not World world || !world.TryGetSystem<PlayerTable>(out var players) || !PlayerTable.IsSlot(local)) return;
-        tribe = players[local].TribeDef;
+        if (!PlayerTable.IsSlot(local) || host.World.View<IPlayersView>() is not { } players) return;
+        tribe = players.PlayerOf(local).Tribe?.Definition as TribeDef;
         if (GoodSets.NthForTribe(sets, SetIndex, tribe?.Name ?? "") is not { } set) return;
         // ApplyGoodSet S 00628720: the first four goods; the original indexes the set without a bound
         for (int k = 0; k < entries.Length && k < set.Goods.Count; k++)
@@ -288,12 +232,12 @@ public sealed partial class GoodsBar : Control
 
     public override void _Process(double delta)
     {
-        if (host.World is not World world) return;
         if (tribe is null) ApplySet();
+        if (host.World.View<IPlayerStockView>() is not { } stock) return;
         foreach (var e in entries)
         {
             if (e.Good is not { } good) continue;
-            var (amount, change) = GoodStockQuery.Of(world, local, good);
+            var (amount, change) = stock.StockAndPending(local, good);
             if (e.Label is null) continue;
             e.Label.Text = $"{amount} / {(change > 0 ? "+" : "")}{change}";
             e.Label.SelfModulate = amount < -change ? red : green;

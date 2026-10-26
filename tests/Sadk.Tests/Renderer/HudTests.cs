@@ -268,12 +268,12 @@ public sealed class HudTests
             var good = GoodSets.Resolve(tribe, name);
             Assert.NotNull(good);
             int id = good!.OriginalId!.Value;
-            var (amount, delta) = GoodStockQuery.Of(world, 0, good);
+            var (amount, delta) = world.View<IPlayerStockView>()!.StockAndPending(0, good);
             // the amount is the stock and the mobile stock (S 00533c40); before the first tick nothing is produced or ordered
             Assert.Equal(players[0].Stock.CountOf(id) + players[0].MobileStock.CountOf(id), amount);
             Assert.True(delta <= 0, $"{name}: {delta}");
         }
-        Assert.Contains(set.Goods, n => GoodStockQuery.Of(world, 0, GoodSets.Resolve(tribe, n)!).Amount > 0);
+        Assert.Contains(set.Goods, n => world.View<IPlayerStockView>()!.StockAndPending(0, GoodSets.Resolve(tribe, n)!).Amount > 0);
     }
 
     [Fact]

@@ -50,7 +50,7 @@ public sealed class ModContentMatchTests
         // the stock and the statistics count the good by its id
         player.Stock.Add(malt.Id, 5);
         Assert.Equal(5, player.Stock.CountOf(malt.Id));
-        Assert.Equal(5, StatisticsRules.GoodRow(world, 0, malt).Count);
+        Assert.Equal(5, StatisticsRules.GoodRow(world.View<IPlayerStockView>()!, 0, malt).Count);
 
         // the placement command carries the building's id
         var village = world.System<VillageSystem>();
@@ -67,7 +67,7 @@ public sealed class ModContentMatchTests
         var host = MatchKit.Host(world);
         host.Step(24);
         Assert.Contains(maltery, StatisticsRules.BuildingTypes((TribeDef)registry.Entries(BaseKinds.Tribe)[0].Definition));
-        Assert.Equal((0, 1), (StatisticsRules.BuildingRow(world, 0, maltery).Finished, StatisticsRules.BuildingRow(world, 0, maltery).Unfinished));
+        Assert.Equal((0, 1), (StatisticsRules.BuildingRow(world.View<IPlayerBuildingsView>()!, 0, maltery).Finished, StatisticsRules.BuildingRow(world.View<IPlayerBuildingsView>()!, 0, maltery).Unfinished));
 
         // a save writes the site's type by its id, as the original's entries, and a load finds it again
         var loaded = World.Load(MatchKit.Catalog(), registry, SaveGame.Parse(host.Save(), registry));

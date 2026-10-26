@@ -44,6 +44,16 @@ public interface IWorldView
     /// The ids of the entities of a kind whose cell lies in a rectangle, ordered by id.
     /// </summary>
     void Query(EntityKind kind, GridRect cells, List<EntityId> into);
+
+    /// <summary>
+    /// The match's setup (map type, network, slots): fixed for the world's life.
+    /// </summary>
+    MatchSetup Setup { get; }
+
+    /// <summary>
+    /// The registry the world was built from (the game's data, fixed for the match); null for a world without one.
+    /// </summary>
+    Registry.Registry? Registry { get; }
 }
 
 /// <summary>
